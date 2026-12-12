@@ -246,6 +246,11 @@ pub struct World {
     /// moving many things touches only their places, never their whole
     /// records. An emptied slot's place is left as it was, unused.
     pub(crate) places: Vec<Transform>,
+    /// Each slot's links, in one more packed list the same length: whether
+    /// something's there and which time round, its parent and whether it
+    /// has children. Moving things, and the grids, walk these and the
+    /// places, never the records.
+    pub(crate) links: Vec<Link>,
     /// Slots emptied, to reuse.
     pub(crate) free: Vec<u32>,
     /// Where each entity is seen, kept current as entities change: what
@@ -298,6 +303,36 @@ impl LevelMusic {
 
 /// One place for an entity: the entity in it now, if any, and how many
 /// times it's been emptied, which makes old numbers for it find nothing.
+/// A slot's links, kept beside its record (see [`World::links`]): copied
+/// from it whenever it changes, so the two always agree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Link {
+    /// The slot's generation, as its record's.
+    pub(crate) generation: u32,
+    /// Its parent's slot, or [`NO_SLOT`].
+    pub(crate) up: u32,
+    /// Whether an entity is there.
+    pub(crate) alive: bool,
+    /// Whether it has children.
+    pub(crate) parent_of: bool,
+}
+
+/// No slot: a link with no parent.
+pub(crate) const NO_SLOT: u32 = u32::MAX;
+
+impl Link {
+    /// The links `slot` has, read from its record.
+    pub(crate) fn of(slot: &Slot) -> Link {
+        let entity = slot.entity.as_ref();
+        Link {
+            generation: slot.generation,
+            up: entity.and_then(|e| e.parent).map_or(NO_SLOT, |p| p.index),
+            alive: entity.is_some(),
+            parent_of: entity.is_some_and(|e| !e.children.is_empty()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Slot {
     pub(crate) generation: u32,
@@ -338,6 +373,7 @@ impl World {
             self.places[index as usize] = local;
             let slot = &mut self.slots[index as usize];
             slot.entity = Some(entity);
+            self.links[index as usize] = Link::of(slot);
             return EntityId {
                 index,
                 generation: slot.generation,
@@ -350,6 +386,7 @@ impl World {
             entity: Some(entity),
         });
         self.places.push(local);
+        self.links.push(Link::of(&self.slots[index as usize]));
         EntityId {
             index,
             generation: 0,
@@ -387,8 +424,7 @@ impl World {
     /// without measuring it (cheaper than [`World::get_mut`], which marks
     /// it changed in any way). For moving things: a step, a slide, a turn.
     pub fn place_mut(&mut self, id: EntityId) -> Option<&mut Transform> {
-        let slot = self.slots.get(id.index as usize)?;
-        if slot.generation != id.generation || slot.entity.is_none() {
+        if !self.lives(id) {
             return None;
         }
         if let Some(kept) = self.sights.as_mut() {
@@ -403,8 +439,40 @@ impl World {
     /// Where the entity `id` is, relative to its parent if it has one; to
     /// the world otherwise.
     pub fn local(&self, id: EntityId) -> Option<Transform> {
-        self.get(id)?;
+        if !self.lives(id) {
+            return None;
+        }
         self.places.get(id.index as usize).copied()
+    }
+
+    /// Whether `id` is in the world, read from the packed links alone.
+    pub(crate) fn lives(&self, id: EntityId) -> bool {
+        self.links
+            .get(id.index as usize)
+            .is_some_and(|link| link.alive && link.generation == id.generation)
+    }
+
+    /// Copies `slot`'s links from its record again, after it changed.
+    pub(crate) fn relink(&mut self, slot: usize) {
+        if let (Some(record), Some(link)) = (self.slots.get(slot), self.links.get_mut(slot)) {
+            *link = Link::of(record);
+        }
+    }
+
+    /// Whether the packed links agree with every record (for tests).
+    #[cfg(test)]
+    pub(crate) fn links_agree(&self) -> bool {
+        self.links.len() == self.slots.len()
+            && self
+                .slots
+                .iter()
+                .zip(&self.links)
+                .all(|(slot, link)| Link::of(slot) == *link)
+    }
+
+    /// The links of the entity in `slot` now, if there is one.
+    pub(crate) fn link(&self, slot: usize) -> Option<Link> {
+        self.links.get(slot).copied().filter(|link| link.alive)
     }
 
     /// The entity `id` and its place, both to change, if it's in the
@@ -484,11 +552,10 @@ impl World {
 
     /// The entity in `slot` now, if there is one.
     pub(crate) fn at_slot(&self, slot: usize) -> Option<EntityId> {
-        let found = self.slots.get(slot)?;
-        found.entity.as_ref()?;
+        let link = self.link(slot)?;
         Some(EntityId {
             index: slot as u32,
-            generation: found.generation,
+            generation: link.generation,
         })
     }
 
@@ -637,6 +704,9 @@ impl World {
         if let Some(entity) = self.get_mut(child) {
             entity.parent = parent;
         }
+        for id in [Some(child), old, parent].into_iter().flatten() {
+            self.relink(id.index as usize);
+        }
         Ok(())
     }
 
@@ -662,6 +732,7 @@ impl World {
                 self.kinds.get_mut().mark(at.index as usize);
                 going.extend(entity.children);
                 slot.generation = slot.generation.wrapping_add(1);
+                self.links[at.index as usize] = Link::of(slot);
                 self.free.push(at.index);
             }
         }
@@ -692,28 +763,33 @@ impl World {
     /// through each of its parents in turn.
     pub fn world_transform(&self, id: EntityId) -> Option<Transform> {
         // From the top down, the way the grids place parts, so both give
-        // the same place to the last bit.
-        let entity = self.get(id)?;
-        if entity.parent.is_none() {
+        // the same place to the last bit; read from the packed lists alone.
+        if !self.lives(id) {
+            return None;
+        }
+        let first = self.links[id.index as usize];
+        if first.up == NO_SLOT {
             // Most things have no parent: their place is the world's.
             return Some(self.places[id.index as usize]);
         }
         let mut few = [Transform::default(); 16];
         let mut more = Vec::new();
         let mut depth = 0;
-        let mut at = Some(id);
-        while let Some(here) = at {
-            let Some(entity) = self.get(here) else {
-                break;
-            };
-            let place = self.places[here.index as usize];
+        let mut at = id.index as usize;
+        loop {
+            let place = self.places[at];
             if depth < few.len() {
                 few[depth] = place;
             } else {
                 more.push(place);
             }
             depth += 1;
-            at = entity.parent;
+            match self.link(at) {
+                Some(link) if link.up != NO_SLOT && self.link(link.up as usize).is_some() => {
+                    at = link.up as usize;
+                }
+                _ => break,
+            }
         }
         let local = |at: usize| {
             if at < few.len() {

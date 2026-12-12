@@ -193,7 +193,7 @@ mod random {
     proptest! {
         #[test]
         fn the_grid_finds_what_looking_at_everything_finds(
-            ops in prop::collection::vec((0u8..6, 0usize..12, -60.0f32..60.0, -60.0f32..60.0), 1..60),
+            ops in prop::collection::vec((0u8..7, 0usize..12, -60.0f32..60.0, -60.0f32..60.0), 1..60),
             asks in prop::collection::vec((-60.0f32..60.0, -60.0f32..60.0, 0.0f32..30.0), 1..6),
         ) {
             let mut world = World::default();
@@ -212,10 +212,17 @@ mod random {
                     (3, Some(_)) => {
                         history.commit(&world, "Step");
                         history.undo(&mut world);
+                        prop_assert!(world.links_agree(), "links after undo");
+                        history.redo(&mut world);
                     }
                     (4, Some(id)) => world.parts_mut(id).unwrap().1.rotation = *x,
+                    (5, Some(id)) => {
+                        let other = living.get((pick + 1) % living.len()).copied();
+                        let _ = world.set_parent(id, other.filter(|o| *o != id));
+                    }
                     (_, Some(id)) => world.parts_mut(id).unwrap().1.position = [*x, *y],
                 }
+                prop_assert!(world.links_agree(), "links after op {}", n);
                 // Asked now and then, so changes pile up between asks.
                 if n % 3 == 0 {
                     world.seen_in([[0.0, 0.0], [1.0, 1.0]], 0, unit);
