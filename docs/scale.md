@@ -151,6 +151,19 @@ The study's own method 5, run beside it, is 2 to 4 times quicker still (0.0074, 
 
 **What's left, measured.** Handing the grid a record that's always the same one, so it's never read from memory, changes nothing (0.0160 against 0.0165 ms): on this machine, reading a thing's record for its box costs almost nothing, so packing looks too would gain next to nothing here. What's left of the 16 millionths of a millisecond per moved thing is the grid's own bookkeeping: its cells are kept in a hash map, where the study's method 5 uses a plain grid of cells.
 
+### Veer 0.32 (2026-12-12)
+
+The engine moved from Veer 0.26 to 0.32, whose last three versions run game code faster while doing exactly the same. Run three times each beside the engine on 0.26, alternately:
+
+| Case | Veer 0.26 | Veer 0.32 |
+| --- | --- | --- |
+| A module on each of 1,000 units moving it, a tick | 1.93 to 2.13 ms | 1.27 to 1.30 ms |
+| One module moving all 1,000 units, a tick | 1.36 to 1.39 ms | 1.10 to 1.12 ms |
+| Veer modules moving 1,000 units, a tick | 3.29 to 3.76 ms | 2.40 to 2.50 ms |
+| Veer arithmetic alone, 1,000 times round a loop | 0.04 ms | 0.03 ms |
+
+What game code asks of the engine (what blocks under 1,000 units, 0.45 ms; moving 1,000 units, 0.31 ms) is the same: there the time is the engine's own, not Veer's.
+
 ### The transform study (2026-12-11)
 
 The project lead's idea, tested: a tree where moving a node moves its branch, so only what changed is worked out again; with three other ways of not redoing work, timed against today's. Asked for: a way 100 times faster than today's. In `crates/game/src/transform_study.rs` (test-only):

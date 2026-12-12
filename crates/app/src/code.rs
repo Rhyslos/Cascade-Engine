@@ -400,10 +400,9 @@ pub(crate) fn starter(module: &str, example: bool) -> String {
              import Input, Action from \"game\";\n\
              \n\
              module {module} {{\n    \
-                 has {{\n        \
-                     group \"Moving\";\n        \
-                     float speed: 5 (0..20, \"How fast it moves, in units a second\");\n    \
-                 }}\n\
+                 group \"Moving\";\n        \
+                 float speed: 5 (0..20, \"How fast it moves, in units a second\");\n    \
+\n\
              \n    \
                  update {{\n        \
                      Vector2 move: Input.axis(Action.Move);\n        \

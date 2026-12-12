@@ -21,11 +21,9 @@ export state TraceOneWay = [FromAbove, Always, Never];
 -- What a line trace hit first: where, which way the surface faces, and
 -- how far along; its `entity` is the one whose collider it hit.
 export module Hit {
-    has {
-        Vector2 point: [0, 0];
-        Vector2 normal: [0, 0];
-        float distance: 0;
-    }
+    Vector2 point: [0, 0];
+    Vector2 normal: [0, 0];
+    float distance: 0;
 }
 
 export single module Colliders {
@@ -47,15 +45,13 @@ pub(super) fn layers_library(names: &[String]) -> String {
             continue;
         }
         seen.push(name);
-        fields.push_str(&format!("        lock int {name}: {};\n", n + 1));
+        fields.push_str(&format!("    lock int {name}: {};\n", n + 1));
     }
     format!(
         "-- The collision layers by name, as named in Project settings › Layers: each
 -- is its layer's number.
 export single module Layer {{
-    has {{
-{fields}    }}
-}}
+{fields}}}
 "
     )
 }

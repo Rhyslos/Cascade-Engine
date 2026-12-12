@@ -88,11 +88,11 @@ fn a_project_s_files_are_read_together_and_their_modules_offered() {
         &[
             (
                 "player.vr",
-                "module Walker {\n    has {\n        float speed: 2;\n    }\n}\nend\n",
+                "module Walker {\n    float speed: 2;\n}\nend\n",
             ),
             (
                 "enemies/goblin.vr",
-                "export module Goblin {\n    has {\n        int hp: 3;\n    }\n}\nend\n",
+                "export module Goblin {\n    int hp: 3;\n}\nend\n",
             ),
             ("bad#name.vr", "end\n"),
         ],
@@ -119,7 +119,8 @@ fn a_project_s_files_are_read_together_and_their_modules_offered() {
     let mut walker = game::code::Component::new("Walker");
     walker.values.insert("speed".to_string(), Saved::Float(4.0));
     world.get_mut(id).unwrap().code = vec![walker];
-    let text = "module Walker {\n    has {\n        float speed: 2;\n    }\n    init {\n        print(speed);\n    }\n}\nend\n";
+    let text =
+        "module Walker {\n    float speed: 2;\n    init {\n        print(speed);\n    }\n}\nend\n";
     std::fs::write(folder.join("player.vr"), text).unwrap();
     let checked = check(&input);
     let mut bridge = ready(
@@ -182,7 +183,7 @@ fn problems_name_mistakes_and_components_that_lost_their_module_or_field() {
         "problems",
         &[(
             "walker.vr",
-            "module Walker {\n    has {\n        float speed: 2;\n    }\n}\nend\n",
+            "module Walker {\n    float speed: 2;\n}\nend\n",
         )],
     );
     let checked = check(&input);
@@ -218,7 +219,7 @@ fn problems_name_mistakes_and_components_that_lost_their_module_or_field() {
 
 #[test]
 fn a_file_saved_while_playing_goes_into_the_running_game_keeping_values() {
-    let before = "module Counter {\n    has {\n        int n: 0;\n    }\n    update {\n        n +: 1;\n        print(n);\n    }\n}\nend\n";
+    let before = "module Counter {\n    int n: 0;\n    update {\n        n +: 1;\n        print(n);\n    }\n}\nend\n";
     let (folder, input) = project("reload", &[("counter.vr", before)]);
     let mut world = game::world::World::default();
     let id = world.spawn("Hero", game::world::Transform::default());
@@ -265,7 +266,7 @@ fn a_file_saved_while_playing_goes_into_the_running_game_keeping_values() {
 
 #[test]
 fn a_screen_s_values_are_read_from_the_game_and_misspelt_ones_are_its_mistakes() {
-    let code = "export single module Score {\n    has {\n        int coins: 3;\n        float hp: 5;\n    }\n}\nend\n";
+    let code = "export single module Score {\n    int coins: 3;\n    float hp: 5;\n}\nend\n";
     let (folder, mut input) = project("screens", &[("score.vr", code)]);
     let mut hud = game::screens::Screen::default();
     let mut gold = game::screens::Element::text("Gold");

@@ -345,10 +345,8 @@ fn veer_runs_its_top_first_then_a_frame_each_tick() {
     let source = r#"
 print("ready");
 single module Counter {
-    has {
-        int ticks: 0;
-        float seconds: 0.0;
-    }
+    int ticks: 0;
+    float seconds: 0.0;
     update {
         ticks +: 1;
         seconds +: delta;
@@ -489,7 +487,7 @@ fn veer_s_one_of_a_kind_module_is_not_put_on_an_entity() {
     let mut world = world_with(&["Hero"]);
     let hero = world.iter().next().unwrap().0;
     let mut bridge = Bridge::veer(
-        "single module Score { has { int n: 0; } }\nend\n",
+        "single module Score { int n: 0; }\nend\n",
         "test.vr",
         1,
         &[],
@@ -609,11 +607,9 @@ fn a_module_plays_clips_shows_looks_faces_ways_and_hears_frame_events() {
 import Clip, Look, FrameEvent, Facing from "game";
 
 module Walker {
-    has {
-        int steps: 0;
-        int lifts: 0;
-        int ticks: 0;
-    }
+    int steps: 0;
+    int lifts: 0;
+    int ticks: 0;
     link entity.Frame: onFrame;
     init {
         print("playing", entity.clip, "in", entity.look, "facing", entity.facing);
@@ -677,9 +673,7 @@ fn a_frame_event_is_heard_once_on_the_tick_its_frame_comes_before_update() {
 import FrameEvent from "game";
 
 module Listener {
-    has {
-        int ticks: 0;
-    }
+    int ticks: 0;
     link entity.Frame: onFrame;
     method onFrame(FrameEvent which) {
         is which == FrameEvent.Step? then {
@@ -1024,9 +1018,7 @@ fn game_code_asks_what_blocks_at_a_point() {
 const PATROL: &str = r#"import Collider, Colliders from "game";
 
 module Patrol {
-    has {
-        float way: 1;                      -- 1 walking right, -1 left
-    }
+    float way: 1;                      -- 1 walking right, -1 left
     update {
         Vector2 ahead: entity.position + [way * 0.5, -0.25];
         is Colliders.at(ahead) == nothing? then {
@@ -1077,9 +1069,7 @@ lock float JUMP: 9;                       -- units a second, leaving the ground
 lock float FALL: 30;                      -- units a second, each second
 
 module Runner {
-    has {
-        float rising: 0;
-    }
+    float rising: 0;
     update {
         rising -: FALL * delta;
         is entity.isOnGround() && Input.isPressed(Action.Jump)? then {
@@ -1322,7 +1312,7 @@ fn a_problem_game_code_carries_on_past_names_its_file_and_line() {
 
 #[test]
 fn new_code_goes_in_while_the_game_runs_keeping_its_values() {
-    let before = "module Counter {\n    has {\n        int n: 0;\n    }\n    update {\n        n +: 1;\n        print(\"tick {n}\");\n    }\n}\nend\n";
+    let before = "module Counter {\n    int n: 0;\n    update {\n        n +: 1;\n        print(\"tick {n}\");\n    }\n}\nend\n";
     let mut world = world_with(&["Hero"]);
     let hero = world.iter().next().unwrap().0;
     let mut bridge = Bridge::veer(before, "counter.vr", 1, &[]).unwrap();
@@ -1333,10 +1323,7 @@ fn new_code_goes_in_while_the_game_runs_keeping_its_values() {
     assert_eq!(bridge.take_printed(), vec!["tick 1", "tick 2", "tick 3"]);
     // Counting by tens now, with a new field: n is kept, the new field starts.
     let after = before
-        .replace(
-            "        int n: 0;\n",
-            "        int n: 0;\n        int step: 10;\n",
-        )
+        .replace("    int n: 0;\n", "    int n: 0;\n    int step: 10;\n")
         .replace("n +: 1;", "n +: step;");
     let Reloaded::In { summary, lines } = bridge.reload(&after, "counter.vr", &[]).unwrap() else {
         panic!("the new code has no mistakes");
@@ -1352,7 +1339,7 @@ fn new_code_goes_in_while_the_game_runs_keeping_its_values() {
         panic!("the new code has a mistake");
     };
     assert!(
-        mistakes[0].starts_with("counter.vr, line 7: "),
+        mistakes[0].starts_with("counter.vr, line 5: "),
         "{mistakes:?}"
     );
     bridge.tick(&mut world, &Frame::default(), 5).unwrap();
@@ -1397,9 +1384,7 @@ end
 fn a_whole_number_chosen_for_a_number_field_is_given_as_a_number() {
     let source = r#"
 module Walker {
-    has {
-        float speed: 5;
-    }
+    float speed: 5;
     init {
         print(speed / 4);
     }
@@ -1428,10 +1413,8 @@ fn a_problem_in_a_linked_method_is_said_and_the_game_goes_on() {
 import FrameEvent from "game";
 
 module Listener {
-    has {
-        Array(int) none: [];
-        int ticks: 0;
-    }
+    Array(int) none: [];
+    int ticks: 0;
     link entity.Frame: onFrame;
     method onFrame(FrameEvent which) {
         print(none[3]);
@@ -1453,7 +1436,7 @@ end
     }
     let printed = bridge.take_printed();
     assert!(
-        printed.iter().any(|l| l.starts_with("test.vr:11:")),
+        printed.iter().any(|l| l.starts_with("test.vr:9:")),
         "{printed:?}"
     );
     assert_eq!(printed.last().map(String::as_str), Some("still going"));
@@ -1464,9 +1447,7 @@ fn a_move_sends_landed_and_hit_wall_once_each_time_they_start() {
     use crate::colliders::{Collider, NEW_BOX, Shape};
     let source = r#"
 module Faller {
-    has {
-        int ticks: 0;
-    }
+    int ticks: 0;
     link entity.Landed: landed;
     link entity.HitWall: bumped;
     method landed() {
@@ -1532,9 +1513,7 @@ fn a_clip_played_once_sends_clip_ended_as_it_comes_to_its_end() {
 import Clip from "game";
 
 module Swinger {
-    has {
-        int ticks: 0;
-    }
+    int ticks: 0;
     link entity.ClipEnded: ended;
     method ended(Clip clip) {
         print("{clip} ended before update {ticks + 1}");
@@ -1585,9 +1564,7 @@ fn game_code_sends_its_own_events_between_entities_and_files() {
 export event Scored(int points);
 
 export single module Score {
-    has {
-        int total: 0;
-    }
+    int total: 0;
     method add(int points) {
         total +: points;
         print("total {total}");
@@ -1600,10 +1577,8 @@ end
 import Scored from "score";
 
 module Coin {
-    has {
-        int worth: 5;
-        bool taken: false;
-    }
+    int worth: 5;
+    bool taken: false;
     update {
         is not taken? then {
             taken: true;
@@ -1665,9 +1640,7 @@ module Faller {
 }
 
 module Watcher {
-    has {
-        Entity watched: nothing;
-    }
+    Entity watched: nothing;
     update {
         is watched == nothing? then {
             Hit hit: Colliders.lineTrace([0.5, 5], [0.5, 1]);
@@ -1701,9 +1674,7 @@ fn the_events_example_in_the_docs_is_veer_the_engine_reads() {
 event Scored(int points);                 -- game-wide
 
 module Coin {
-    has {
-        int worth: 5;
-    }
+    int worth: 5;
     method take() {
         send Scored(worth);
     }
@@ -1766,9 +1737,7 @@ fn a_zone_hears_what_comes_in_and_goes_out_and_the_walker_hears_the_zone() {
 import Entity from "game";
 
 module Watch {
-    has {
-        int ticks: 0;
-    }
+    int ticks: 0;
     link entity.Entered: came;
     link entity.Exited: went;
     method came(Entity who) {
@@ -1921,7 +1890,7 @@ end
 
 #[test]
 fn a_game_file_named_like_the_library_is_a_plain_mistake() {
-    let source = "module Coin { has { int worth: 5; } }\nend\n";
+    let source = "module Coin { int worth: 5; }\nend\n";
     let Err(error) = Bridge::veer(source, "game.vr", 1, &[]) else {
         panic!("a file named like the library can't run");
     };
@@ -1941,9 +1910,7 @@ import Entity from "game";
 
 module Door {
     event Opened(int times);
-    has {
-        int times: 0;
-    }
+    int times: 0;
     method open(Entity who) {
         times +: 1;
         print("door opens for {who.position.y}");
@@ -2076,10 +2043,8 @@ fn states_change_on_the_game_s_ticks_with_exit_then_enter() {
 state Phase = [Calm, Fighting];
 
 single module Guard {
-    has {
-        state: Phase.Calm;
-        int ticks: 0;
-    }
+    state: Phase.Calm;
+    int ticks: 0;
     update {
         ticks +: 1;
     }
@@ -2171,9 +2136,7 @@ fn new_code_keeps_a_module_s_state_and_its_timers_running() {
 state Phase = [Calm, Fighting];
 
 module Guard {
-    has {
-        state: Phase.Calm;
-    }
+    state: Phase.Calm;
     init {
         after 1 {
             print("a second on");
@@ -2413,9 +2376,7 @@ fn game_code_makes_saved_entities_reads_their_components_and_removes_them() {
 import Entity, EntityFile, World from "game";
 
 module Bullet {
-    has {
-        float speed: 1;
-    }
+    float speed: 1;
     init {
         print("bullet made at {speed}");
     }
@@ -2424,19 +2385,15 @@ module Bullet {
 state Light = [On];
 
 module Glow {
-    has {
-        state: Light.On;
-    }
+    state: Light.On;
     exit On {
         print("glow out");
     }
 }
 
 module Gun {
-    has {
-        int ticks: 0;
-        Entity projectile: nothing;
-    }
+    int ticks: 0;
+    Entity projectile: nothing;
     update {
         ticks +: 1;
         is ticks == 1? then {
@@ -2565,9 +2522,7 @@ import Entity from "game";
 state Life = [Alive];
 
 module Bullet {
-    has {
-        state: Life.Alive;
-    }
+    state: Life.Alive;
     link entity.Hit: struck;
     method struck(Entity what) {
         print("bullet hit something");
@@ -2616,17 +2571,13 @@ fn going_to_another_level_keeps_code_for_the_whole_game_and_ends_the_rest() {
 import Entity, LevelFile, World from "game";
 
 single module Score {
-    has {
-        int points: 0;
-    }
+    int points: 0;
 }
 
 state Life = [Alive];
 
 module Door {
-    has {
-        state: Life.Alive;
-    }
+    state: Life.Alive;
     update {
         Score.points +: 1;
         World.changeLevel(LevelFile.Cave);
@@ -2690,9 +2641,7 @@ fn game_code_shows_and_hides_screens_and_sets_what_they_say() {
 import Screens, ScreenFile, ScreenPart from "game";
 
 single module Hud {
-    has {
-        int ticks: 0;
-    }
+    int ticks: 0;
     update {
         ticks +: 1;
         is ticks == 1? then {
@@ -2743,10 +2692,8 @@ import World from "game";
 state Mood = [Calm, Angry];
 
 module Goblin {
-    has {
-        int hp: 10;
-        state: Mood.Calm;
-    }
+    int hp: 10;
+    state: Mood.Calm;
     update {
         print("hp {hp}, {state}");
     }
@@ -2757,9 +2704,7 @@ module Goblin {
 }
 
 single module Saver {
-    has {
-        int ticks: 0;
-    }
+    int ticks: 0;
     update {
         ticks +: 1;
         is ticks == 1? then {
@@ -2860,9 +2805,7 @@ fn game_code_turns_aims_and_reads_bones() {
 import Bone, Input from "game";
 
 module Soldier {
-    has {
-        int ticks: 0;
-    }
+    int ticks: 0;
     update {
         ticks +: 1;
         is ticks == 1? then {
@@ -2992,9 +2935,7 @@ module Puff {
 }
 
 single module Maker {
-    has {
-        int ticks: 0;
-    }
+    int ticks: 0;
     update {
         ticks +: 1;
         is ticks == 30? then {
@@ -3179,7 +3120,7 @@ fn the_looks_example_in_docs_game_code_md_runs() {
     let code = &code[code.find("```\n").unwrap() + 4..];
     let code = &code[..code.find("```").unwrap()];
     let source = format!(
-        "{code}\nmodule Tester {{\n    has {{ bool done: false; }}\n    update {{\n        is not done? then {{\n            Soldier s: entity.get(Soldier);\n            s.hurt();\n            done: true;\n        }}\n    }}\n}}\nend\n"
+        "{code}\nmodule Tester {{\n    bool done: false;\n    update {{\n        is not done? then {{\n            Soldier s: entity.get(Soldier);\n            s.hurt();\n            done: true;\n        }}\n    }}\n}}\nend\n"
     );
     let mut world = World::default();
     let soldier = world.spawn("Soldier", Transform::default());
@@ -3274,7 +3215,7 @@ fn game_code_changes_an_entitys_clips_file_and_its_clip_carries_on() {
 import ClipsFile from "game";
 
 module Hero {
-    has { int ticks: 0; }
+    int ticks: 0;
     update {
         ticks +: 1;
         is ticks == 1? then {
@@ -3630,10 +3571,8 @@ end
 fn a_module_s_fields_are_read_live_and_a_value_tried_while_playing() {
     let source = r#"
 module Soldier {
-    has {
-        int health: 100;
-        float speed: 3.5;
-    }
+    int health: 100;
+    float speed: 3.5;
     update {
         health -: 1;
     }
@@ -3710,10 +3649,8 @@ fn layers_are_reached_by_name_or_number_alike() {
 import Entity, Layer from "game";
 
 module Mover {
-    has {
-        bool same: false;
-        int enemies: 0;
-    }
+    bool same: false;
+    int enemies: 0;
     init {
         entity.layers: [Layer.Ground, Layer.Enemies, 5];
         same: Layer.Ground == 1;
@@ -3781,7 +3718,7 @@ fn a_game_with_no_layer_names_still_has_layer_and_says_a_missing_one() {
 fn veer_s_tweens_move_an_entity_s_place_on_the_game_s_clock() {
     let source = r#"
 module Door {
-    has { Spring follow: 0.2; }
+    Spring follow: 0.2;
     init {
         tween entity.position: [4, 0] over 1;
     }
@@ -3809,9 +3746,7 @@ fn game_code_plays_a_skeletons_clip() {
 import Bone, BoneClip from "game";
 
 module Soldier {
-    has {
-        int ticks: 0;
-    }
+    int ticks: 0;
     update {
         ticks +: 1;
         is ticks == 1? then {
@@ -3947,9 +3882,7 @@ fn game_code_pauses_and_moves_a_path_follower_and_hears_its_end() {
     use crate::paths::{Follows, Goes, Path};
     let source = r#"
 module Lift {
-    has {
-        int ticks: 0;
-    }
+    int ticks: 0;
     link entity.PathEnded: ended;
     method ended() {
         print("ended at {ticks}");
@@ -4100,9 +4033,7 @@ fn game_code_hears_a_character_jump_and_land_and_turns_it_off() {
     use crate::input::{Actions, Devices};
     let source = r#"
 module Hero {
-    has {
-        int ticks: 0;
-    }
+    int ticks: 0;
     link entity.Jumped: jumped;
     link entity.Landed: landed;
     link entity.HitWall: walled;
@@ -4230,9 +4161,7 @@ fn a_character_turned_on_again_in_the_air_cant_jump_there() {
     use crate::input::{Actions, Devices};
     let source = r#"
 module Hero {
-    has {
-        int ticks: 0;
-    }
+    int ticks: 0;
     link entity.Jumped: jumped;
     method jumped() {
         print("jumped at {ticks}");

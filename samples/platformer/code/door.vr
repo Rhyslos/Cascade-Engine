@@ -5,15 +5,11 @@ import Entity, Tag from "game";
 export state KeyColour = [Red, Blue, Gold];
 
 single module Keyring {
-    has {
-        Array(KeyColour) held: [];
-    }
+    Array(KeyColour) held: [];
 }
 
 module Key {
-    has {
-        KeyColour colour: KeyColour.Red;
-    }
+    KeyColour colour: KeyColour.Red;
     link entity.Entered: touched;
     method touched(Entity who) {
         is who.hasTag(Tag.Player)? then {
@@ -24,9 +20,7 @@ module Key {
 }
 
 module Door {
-    has {
-        KeyColour needs: KeyColour.Red;
-    }
+    KeyColour needs: KeyColour.Red;
     link entity.Entered: knocked;
     method knocked(Entity who) {
         is who.hasTag(Tag.Player) && Keyring.held.has(value: needs)? then {

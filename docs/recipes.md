@@ -19,12 +19,10 @@ import Entity from "game";
 export event Died(Entity who);
 
 export module Health {
-    has {
-        int most: 3 (1..20, "How much it can take");
-        float safeFor: 1 (0..5, "Seconds it can't be hurt after a hit");
-        private int left: 0;
-        private float safe: 0;
-    }
+    int most: 3 (1..20, "How much it can take");
+    float safeFor: 1 (0..5, "Seconds it can't be hurt after a hit");
+    private int left: 0;
+    private float safe: 0;
     init {
         left: most;
     }
@@ -64,9 +62,7 @@ import Entity from "game";
 import Health from "health";
 
 module Hazard {
-    has {
-        int damage: 1 (1..10, "How much it hurts each time");
-    }
+    int damage: 1 (1..10, "How much it hurts each time");
     update {
         loop (Entity who in entity.inside()) {
             Health health: who.get(Health);
@@ -91,9 +87,7 @@ import Entity, Tag from "game";
 import Health, Died from "health";
 
 single module Respawn {
-    has {
-        Vector2 point: [0, 0];
-    }
+    Vector2 point: [0, 0];
 }
 
 module Checkpoint {
@@ -133,9 +127,7 @@ import Entity, Tag from "game";
 export event Collected(int worth);
 
 module Coin {
-    has {
-        int worth: 1 (1..100, "What it's worth");
-    }
+    int worth: 1 (1..100, "What it's worth");
     link entity.Entered: touched;
     method touched(Entity who) {
         is who.hasTag(Tag.Player)? then {
@@ -146,9 +138,7 @@ module Coin {
 }
 
 export single module Purse {
-    has {
-        int coins: 0;
-    }
+    int coins: 0;
     link Collected: add;
     method add(int worth) {
         coins +: worth;
@@ -170,15 +160,11 @@ import Entity, Tag from "game";
 export state KeyColour = [Red, Blue, Gold];
 
 single module Keyring {
-    has {
-        Array(KeyColour) held: [];
-    }
+    Array(KeyColour) held: [];
 }
 
 module Key {
-    has {
-        KeyColour colour: KeyColour.Red;
-    }
+    KeyColour colour: KeyColour.Red;
     link entity.Entered: touched;
     method touched(Entity who) {
         is who.hasTag(Tag.Player)? then {
@@ -189,9 +175,7 @@ module Key {
 }
 
 module Door {
-    has {
-        KeyColour needs: KeyColour.Red;
-    }
+    KeyColour needs: KeyColour.Red;
     link entity.Entered: knocked;
     method knocked(Entity who) {
         is who.hasTag(Tag.Player) && Keyring.held.has(value: needs)? then {

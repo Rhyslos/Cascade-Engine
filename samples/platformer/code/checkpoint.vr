@@ -4,9 +4,7 @@ import Entity, Tag from "game";
 import Health, Died from "code/health";
 
 single module Respawn {
-    has {
-        Vector2 point: [0, 0];
-    }
+    Vector2 point: [0, 0];
 }
 
 module Checkpoint {

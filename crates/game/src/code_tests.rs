@@ -18,27 +18,23 @@ import Clip from "game";
 state Mood = [Calm, Angry, Combat [Melee, Ranged]];
 
 module Walker {
-    has {
-        group "Moving";
-        float speed: 5 (0..10, "How fast it walks");
-        int lives: 3;
-        group "Looks";
-        Colour tint: "#59A1E0";
-        Vector2 home: [1, 2];
-        Clip idle: Clip.Idle;
-        Mood mood: Mood.Combat.Melee;
-        bool climbs: true;
-        string label: "Hero";
-        Array(int) bag: [];
-        float worked: 2 * 3;
-        private float secret: 1;
-    }
+    group "Moving";
+    float speed: 5 (0..10, "How fast it walks");
+    int lives: 3;
+    group "Looks";
+    Colour tint: "#59A1E0";
+    Vector2 home: [1, 2];
+    Clip idle: Clip.Idle;
+    Mood mood: Mood.Combat.Melee;
+    bool climbs: true;
+    string label: "Hero";
+    Array(int) bag: [];
+    float worked: 2 * 3;
+    private float secret: 1;
 }
 
 single module Score {
-    has {
-        int points: 0;
-    }
+    int points: 0;
 }
 end
 "##;
@@ -157,7 +153,7 @@ fn mistakes_are_found_before_running_with_their_file_and_line() {
 fn code_using_entity_is_read_as_the_engine_runs_it() {
     // `entity` is the engine's own field, so a module using it has no
     // mistakes and is offered; a real mistake in one is found, with its line.
-    let good = "module Hopper {\n    has {\n        float height: 2;\n    }\n    update {\n        entity.position +: [0, height] * delta;\n    }\n}\nend\n";
+    let good = "module Hopper {\n    float height: 2;\n    update {\n        entity.position +: [0, height] * delta;\n    }\n}\nend\n";
     let others = vec![("hopper".to_string(), good.to_string())];
     let Found {
         mistakes, modules, ..
@@ -171,7 +167,7 @@ fn code_using_entity_is_read_as_the_engine_runs_it() {
     assert_eq!(mistakes.len(), 1, "{mistakes:?}");
     assert_eq!(
         (mistakes[0].file.as_str(), mistakes[0].line),
-        ("hopper.vr", 6)
+        ("hopper.vr", 4)
     );
 }
 
@@ -232,16 +228,14 @@ fn values_chosen_reach_the_module_before_its_init_runs() {
 import Clip from "game";
 state Mood = [Calm, Angry, Combat [Melee, Ranged]];
 module Walker {
-    has {
-        float speed: 5;
-        int lives: 3;
-        bool climbs: false;
-        string label: "";
-        Vector2 home: [0, 0];
-        Colour tint: [1, 1, 1];
-        Clip idle: Clip.Idle;
-        Mood mood: Mood.Calm;
-    }
+    float speed: 5;
+    int lives: 3;
+    bool climbs: false;
+    string label: "";
+    Vector2 home: [0, 0];
+    Colour tint: [1, 1, 1];
+    Clip idle: Clip.Idle;
+    Mood mood: Mood.Calm;
     init {
         print("{speed} {lives} {climbs} {label} {home} {tint} {idle} {mood}");
     }
@@ -398,15 +392,15 @@ fn a_game_uses_a_library_from_its_libraries_folder_by_name() {
     let others = vec![
         (
             "hero".to_string(),
-            "import Coins from \"kit\";\nexport module Hero {\n    has { int gold: Coins.start; }\n}\nend\n".to_string(),
+            "import Coins from \"kit\";\nexport module Hero {\n    int gold: Coins.start;\n}\nend\n".to_string(),
         ),
         (
             "libraries/kit/main".to_string(),
-            "import Start from \"bits\";\nexport single module Coins {\n    has { int start: Start.gold; }\n}\nend\n".to_string(),
+            "import Start from \"bits\";\nexport single module Coins {\n    int start: Start.gold;\n}\nend\n".to_string(),
         ),
         (
             "libraries/kit/bits".to_string(),
-            "export single module Start {\n    has { int gold: 5; }\n}\nend\n".to_string(),
+            "export single module Start {\n    int gold: 5;\n}\nend\n".to_string(),
         ),
     ];
     let Found {
