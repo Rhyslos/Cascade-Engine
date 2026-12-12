@@ -39,6 +39,7 @@ mod selection;
 mod skeleton_page;
 mod snapping;
 mod sounds;
+mod speed_window;
 mod steps;
 mod table_page;
 mod tags;
@@ -255,6 +256,7 @@ pub(crate) struct Editor {
     project: Option<crate::project::Project>,
     /// The question asked before changes would be lost.
     unsaved: unsaved::Unsaved,
+    speed: speed_window::SpeedTest,
     /// Whether to close the window this frame, closing having been agreed.
     quit_now: bool,
     /// The problems found last, when, and the files' texts read for them.
@@ -447,6 +449,7 @@ impl Editor {
             play: play::PlayState::default(),
             project: None,
             unsaved: unsaved::Unsaved::default(),
+            speed: speed_window::SpeedTest::default(),
             quit_now: false,
             problems: Vec::new(),
             problems_found: None,
@@ -1101,6 +1104,7 @@ impl Editor {
             _ => {}
         }
         self.unsaved_question(ui.ctx());
+        self.speed_window(ui.ctx());
         if std::mem::take(&mut self.quit_now) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
@@ -1123,9 +1127,19 @@ impl Editor {
         strip.spacing_mut().item_spacing.x = 0.0;
         let file = widgets::tab(&mut strip, "File", false);
         let mut settings = false;
-        file_menu(&file, &mut settings, command, self.project.is_some());
+        let mut speed = false;
+        file_menu(
+            &file,
+            &mut settings,
+            &mut speed,
+            command,
+            self.project.is_some(),
+        );
         if settings {
             self.show_project_settings();
+        }
+        if speed {
+            self.open_speed_test(ui.ctx());
         }
         let effects = self.workspace == effects_tab::Workspace::Effects;
         if widgets::tab(&mut strip, "Home", !effects).clicked() {
@@ -2186,6 +2200,7 @@ const REDO_SHIFT: egui::KeyboardShortcut = egui::KeyboardShortcut::new(
 fn file_menu(
     tab: &egui::Response,
     settings: &mut bool,
+    speed: &mut bool,
     command: &mut Option<Command>,
     project: bool,
 ) {
@@ -2208,6 +2223,11 @@ fn file_menu(
             *settings = true;
             ui.close();
         }
+        if widgets::menu_row(ui, "Speed test…", "").clicked() {
+            *speed = true;
+            ui.close();
+        }
+        widgets::menu_line(ui);
         if widgets::menu_row(ui, "Quit Veer", "").clicked() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
