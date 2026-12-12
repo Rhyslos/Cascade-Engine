@@ -113,7 +113,12 @@ pub fn library_tagged(
         paths::ENTITY_FIELDS,
         character::ENTITY_FIELDS,
     ]
-    .concat();
+    .concat()
+    // Each part's fields are written for inside a `has { }`, as Veer had
+    // them before 0.28: one step less in, they go straight in the module.
+    .lines()
+    .map(|line| format!("{}\n", line.strip_prefix("    ").unwrap_or(line)))
+    .collect::<String>();
     let events = [
         looks::ENTITY_EVENTS,
         colliders::ENTITY_EVENTS,
@@ -141,9 +146,7 @@ pub fn library_tagged(
 {}
 -- The entity a module is put on: every module's `entity`.
 export module Entity {{
-{events}    has {{
-{fields}    }}
-{methods}}}
+{events}{fields}{methods}}}
 
 {}
 {}

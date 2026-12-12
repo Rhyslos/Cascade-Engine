@@ -16,12 +16,10 @@ lock float JUMP: Walker.Player.jump;      -- units a second, leaving the ground
 lock float FALL: 30;                      -- units a second, each second
 lock float LEAN: 0.2 * 180 / Maths.pi;    -- degrees, into the walk
 module Player {
-    has {
-        group "Feel";
-        float hardLanding: 14 (0..40, "How fast a fall, in units a second, shakes the camera");
-        private float rising: 0;
-        private float lean: 0;
-    }
+    group "Feel";
+    float hardLanding: 14 (0..40, "How fast a fall, in units a second, shakes the camera");
+    private float rising: 0;
+    private float lean: 0;
 
     update {
         float upright: entity.turn - lean;
@@ -58,9 +56,7 @@ lock float PATROL_SPEED: Walker.Patroller.speed;    -- units a second
 -- past its front for ground, and one across for a wall, and turns round at the platform's
 -- edge or at anything in its way.
 module Patrol {
-    has {
-        float way: 1 ("Which way it walks first: 1 to the right, -1 to the left");
-    }
+    float way: 1 ("Which way it walks first: 1 to the right, -1 to the left");
 
     update {
         Vector2 middle: entity.position + [0, 0.5];
@@ -89,12 +85,10 @@ module Sign {
 }
 
 module Lift {
-    has {
-        group "Swing";
-        float reach: 5 (0..20, "How far it goes either side of where it starts, in units");
-        float turn: 36 (1..360, "Degrees a second round its swing: 36 is there and back in ten seconds");
-        private float angle: 0;
-    }
+    group "Swing";
+    float reach: 5 (0..20, "How far it goes either side of where it starts, in units");
+    float turn: 36 (1..360, "Degrees a second round its swing: 36 is there and back in ten seconds");
+    private float angle: 0;
 
     -- It moves by a little each tick rather than to a place, so a lift moved by hand while
     -- playing carries on from where it's put.

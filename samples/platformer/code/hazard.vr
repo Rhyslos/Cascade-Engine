@@ -4,9 +4,7 @@ import Entity from "game";
 import Health from "code/health";
 
 module Hazard {
-    has {
-        int damage: 1 (1..10, "How much it hurts each time");
-    }
+    int damage: 1 (1..10, "How much it hurts each time");
     update {
         loop (Entity who in entity.inside()) {
             Health health: who.get(Health);

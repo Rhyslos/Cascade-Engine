@@ -5,12 +5,10 @@ import Entity from "game";
 export event Died(Entity who);
 
 export module Health {
-    has {
-        int most: 3 (1..20, "How much it can take");
-        float safeFor: 1 (0..5, "Seconds it can't be hurt after a hit");
-        private int left: 0;
-        private float safe: 0;
-    }
+    int most: 3 (1..20, "How much it can take");
+    float safeFor: 1 (0..5, "Seconds it can't be hurt after a hit");
+    private int left: 0;
+    private float safe: 0;
     init {
         left: most;
     }

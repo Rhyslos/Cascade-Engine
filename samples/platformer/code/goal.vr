@@ -5,9 +5,7 @@ import Entity, Tag from "game";
 import Purse from "code/coin";
 
 module Goal {
-    has {
-        bool reached: false;
-    }
+    bool reached: false;
     link entity.Entered: arrived;
     method arrived(Entity who) {
         is who.hasTag(Tag.Player) && not reached? then {

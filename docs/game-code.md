@@ -36,7 +36,7 @@ module Soldier {
   Setting `entity.parent` moves it to another parent, or to none with `nothing`. It keeps its place, turn and size relative to its parent, so it jumps along with it: set its `position` after to place it in the new parent's hand. A parent can't be the entity itself or one of its own children; the code stops saying so. What the game changes is put back when it stops.
 - **Turns are in degrees,** as every rotation in Veer is; the engine keeps its own measure underneath.
 - **A module put on entities is a plain `module`,** a template: the engine makes one for each entity it's on. Code that lives on its own, with no entity (a score keeper, a shop), is a `single module`, made once as the game starts and used by its name. Putting a single module on an entity stops the game with a message saying so.
-- **Written for Veer 0.26.0,** whose host tools the engine uses to give Veer code its values, its entities (Veer's stand-ins, with the engine's fields and methods) and the engine's events. A game file can't be named `game.vr`, the library's own name: Veer says so, with the fix. Since 0.21, a module names itself `self` (`send Died(self);`, `destroy self;`), so `self` can't be a name; since 0.22, `check` goes by a value or questions, a module can be a key (`loot[goblin]`), and a module can be saved and read back (`Save.write("hero", hero);`); since 0.23, `new` makes a module from a blueprint kept in a variable or an array (`Card c: new pool[n];`), and a module built on another gives its fields new starting values without their types (`has { cost: 7; }`); since 0.24, a module's name as a value is a `Blueprint` (it was `Kind`); since 0.25, modules can take a type (`module Pool(T)`), text can show numbers in a pattern (`"{gold:000}"`), and a game can keep Veer libraries in a `libraries` folder in its project, each a folder with its own `main.vr`, used by name (`import Button from "veer-kit";`).
+- **Written for Veer 0.32.0,** whose host tools the engine uses to give Veer code its values, its entities (Veer's stand-ins, with the engine's fields and methods) and the engine's events. A game file can't be named `game.vr`, the library's own name: Veer says so, with the fix. Since 0.21, a module names itself `self` (`send Died(self);`, `destroy self;`), so `self` can't be a name; since 0.22, `check` goes by a value or questions, a module can be a key (`loot[goblin]`), and a module can be saved and read back (`Save.write("hero", hero);`); since 0.23, `new` makes a module from a blueprint kept in a variable or an array (`Card c: new pool[n];`), and a module built on another gives its fields new starting values without their types (`cost: 7;`); since 0.24, a module's name as a value is a `Blueprint` (it was `Kind`); since 0.25, modules can take a type (`module Pool(T)`), text can show numbers in a pattern (`"{gold:000}"`), and a game can keep Veer libraries in a `libraries` folder in its project, each a folder with its own `main.vr`, used by name (`import Button from "veer-kit";`). Since 0.27, a state's option can be written without the state's name where Veer knows the state (`mood: Busy;`); since 0.28, a module's fields are written straight in it, with no `has { }` around them (`int hp: 10;`); since 0.29, comments can run over several lines (`--[[ … ]]`) and text can be in single quotes; 0.30 to 0.32 run game code faster, doing exactly the same.
 
 ## Components: settings in Properties
 
@@ -46,15 +46,13 @@ A plain `module` in any of the game's `.vr` files is a **component**: + Componen
 import Clip from "game";
 
 module Walker {
-    has {
-        group "Moving";
-        float speed: 5 (0..10, "How fast it walks, in units a second");
-        int lives: 3;
-        group "Looks";
-        Colour tint: "#59A1E0";
-        Clip idle: Clip.Idle;
-        private float rising: 0;          -- not a setting: the walker's own
-    }
+    group "Moving";
+    float speed: 5 (0..10, "How fast it walks, in units a second");
+    int lives: 3;
+    group "Looks";
+    Colour tint: "#59A1E0";
+    Clip idle: Clip.Idle;
+    private float rising: 0;          -- not a setting: the walker's own
     init {
         print("{speed}");                 -- the value chosen for this entity
     }
@@ -119,9 +117,7 @@ A clip's events and the zones' are heard at the start of a tick, before `update`
 event Scored(int points);                 -- game-wide
 
 module Coin {
-    has {
-        int worth: 5;
-    }
+    int worth: 5;
     method take() {
         send Scored(worth);
     }
@@ -181,7 +177,7 @@ An entity's look can be coloured, flashed, cut to another piece of its picture, 
 import Piece from "game";
 
 module Soldier {
-    has { float flashing: 0; }
+    float flashing: 0;
     method hurt() {
         flashing: 0.1;
         entity.flash: [1, 1, 1, 0.8];     -- nearly white
@@ -306,9 +302,7 @@ Game code asks what blocks at a point in the world, brought in with `import Coll
 import Collider, Colliders from "game";
 
 module Patrol {
-    has {
-        float way: 1;                      -- 1 walking right, -1 left
-    }
+    float way: 1;                      -- 1 walking right, -1 left
     update {
         Vector2 ahead: entity.position + [way * 0.5, -0.25];
         is Colliders.at(ahead) == nothing? then {
@@ -349,9 +343,7 @@ lock float JUMP: 9;                       -- units a second, leaving the ground
 lock float FALL: 30;                      -- units a second, each second
 
 module Runner {
-    has {
-        float rising: 0;
-    }
+    float rising: 0;
     update {
         rising -: FALL * delta;
         is entity.isOnGround() && Input.isPressed(Action.Jump)? then {
@@ -434,9 +426,7 @@ A line trace follows a line from one point to another and gives back the first c
 import Hit from "game";
 
 module Patrol {
-    has {
-        float way: 1;
-    }
+    float way: 1;
     update {
         Vector2 middle: entity.position + [0, 0.5];
         Vector2 front: middle + [way * 0.6, 0];
@@ -552,9 +542,7 @@ A game's data (items with their prices, crops with their days to grow, enemies w
 import Item, Clip from "game";
 
 single module Shopkeeper {
-    has {
-        int gold: 200;
-    }
+    int gold: 200;
     method sell(Item which) {
         is gold >= which.price? then {
             gold -: which.price;
@@ -651,7 +639,7 @@ module Hurt {
 }
 
 module DamageNumber {
-    has { float age: 0; }
+    float age: 0;
     update {
         age +: delta;
         entity.position +: [0, 1.5] * delta;        -- floats up
@@ -787,9 +775,7 @@ Game code goes to another of the project's levels, brought in as the state `Leve
 import Entity, LevelFile, World from "game";
 
 single module Score {
-    has {
-        int coins: 0;                     -- kept from one level to the next
-    }
+    int coins: 0;                     -- kept from one level to the next
 }
 
 module Exit {
@@ -911,9 +897,7 @@ Veer's own states and timers run on the game's ticks, so they behave the same at
 state Phase = [Patrol, Chase];
 
 module Guard {
-    has {
-        state: Phase.Patrol;
-    }
+    state: Phase.Patrol;
     update Patrol {
         is stateTime > 2? then {
             state: Phase.Chase;            -- exit Patrol runs, then enter Chase
@@ -934,7 +918,7 @@ module Guard {
 
 ## Tweens and springs
 
-Veer's own tweens and springs (Veer 0.26) work on the engine's values like any other, on the game's clock, so they pause, step and stop with the game:
+Veer's own tweens and springs (since Veer 0.26) work on the engine's values like any other, on the game's clock, so they pause, step and stop with the game:
 
 ```
 tween entity.position: [4, 0] over 1 ease Ease.InOut;       -- a door sliding open

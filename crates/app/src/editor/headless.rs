@@ -275,7 +275,7 @@ mod tests {
     fn a_level_plays_for_as_long_as_asked_printing_with_ticks() {
         let root = project(
             "",
-            "export single module Crops {\n    has { int count: 0; }\n    update {\n        count +: 1;\n        is count == 3? then { print(\"three\"); }\n    }\n}\nend\n",
+            "export single module Crops {\n    int count: 0;\n    update {\n        count +: 1;\n        is count == 3? then { print(\"three\"); }\n    }\n}\nend\n",
         );
         let playing = Playing {
             ticks: Some(5),

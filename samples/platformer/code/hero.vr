@@ -6,9 +6,7 @@ import Entity, Input, Action, Clip, Hitbox from "game";
 import Health from "code/health";
 
 module Hero {
-    has {
-        bool swinging: false;
-    }
+    bool swinging: false;
     link entity.Struck: struck;
     link entity.ClipEnded: swung;
     link entity.Jumped: jumped;
