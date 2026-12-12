@@ -550,3 +550,65 @@ fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
 
 #[cfg(test)]
 mod tests;
+
+/// The speed test's drawing (the editor's File › Speed test…): `count`
+/// sprites of four small pictures, spread over a 1280 by 720 picture
+/// that's never shown, drawn `frames` times, each time waited for until
+/// the GPU has finished, so the time is the drawing's own and not just
+/// handing it over. The middle frame's time, in milliseconds; none if the
+/// GPU can't be waited for.
+pub fn time_drawing(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    count: usize,
+    frames: usize,
+) -> Option<f64> {
+    let mut renderer = Renderer::new(device);
+    let side = 16u32;
+    let pictures: Vec<PictureId> = (0..4u8)
+        .filter_map(|n| {
+            let pixel = [60 + 50 * n, 200 - 40 * n, 120, 255];
+            let pixels: Vec<u8> = (0..side * side).flat_map(|_| pixel).collect();
+            renderer.add_picture(device, queue, [side, side], &pixels)
+        })
+        .collect();
+    if pictures.is_empty() {
+        return None;
+    }
+    let target = Target::new(device, [1280, 720]);
+    let camera = Camera {
+        pixels_per_unit: 16.0,
+        ..Camera::default()
+    };
+    // Spread over the view (80 by 45 units), each a little apart, in a
+    // pattern that looks random so neighbours' pictures differ.
+    let sprites: Vec<Sprite> = (0..count)
+        .map(|n| {
+            let a = (n as u32).wrapping_mul(0x9e37_79b9);
+            let x = (a % 8_000) as f32 / 100.0 - 40.0;
+            let y = ((a >> 13) % 4_500) as f32 / 100.0 - 22.5;
+            Sprite {
+                rotation: (n % 7) as f32 * 0.3,
+                ..Sprite::new(pictures[(a >> 7) as usize % pictures.len()], [x, y])
+            }
+        })
+        .collect();
+    let mut took = Vec::with_capacity(frames);
+    for _ in 0..frames.max(1) + 2 {
+        let start = std::time::Instant::now();
+        renderer.draw(
+            device,
+            queue,
+            &target,
+            &camera,
+            &sprites,
+            [0.1, 0.1, 0.1, 1.0],
+        );
+        device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+        took.push(start.elapsed().as_secs_f64() * 1000.0);
+    }
+    // The first two make the GPU's buffers: not counted.
+    let mut took = took.split_off(2);
+    took.sort_by(f64::total_cmp);
+    took.get(took.len() / 2).copied()
+}

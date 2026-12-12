@@ -974,6 +974,7 @@ impl Editor {
 
     /// Draws the editor.
     pub(crate) fn ui(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) {
+        self.know_gpu(gpu);
         // The Game tab in front has the keys: the editor's are quiet, but
         // Shift + Esc, which lets go of them and brings the level forward.
         if self.front_game

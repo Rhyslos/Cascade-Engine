@@ -502,3 +502,13 @@ fn a_flash_lays_its_colour_over_the_picture_by_its_see_through() {
     // The see-through pixel stays see-through: the background shows.
     assert_eq!(at(4, 2), [0, 0, 0]);
 }
+
+#[test]
+fn the_speed_tests_drawing_times_frames_on_a_gpu() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the speed test's drawing isn't timed");
+        return;
+    };
+    let ms = time_drawing(&device, &queue, 2_000, 3).expect("timed");
+    assert!(ms > 0.0, "{ms}");
+}
