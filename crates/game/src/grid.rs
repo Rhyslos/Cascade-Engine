@@ -35,7 +35,158 @@ impl Hasher for Quick {
     }
 }
 
-type Cells = HashMap<(i32, i32), Vec<EntityId>, BuildHasherDefault<Quick>>;
+type Far = HashMap<(i32, i32), Vec<EntityId>, BuildHasherDefault<Quick>>;
+
+/// The most cells the plain part of the grid holds (a square of 512 on a
+/// side, 2,048 units): beyond it, cells are kept in a lookup table.
+const MOST_PLAIN: i64 = 1 << 18;
+
+/// The grid's cells: a plain block of them where things are, found
+/// straight from a cell's place like a square on squared paper, grown as
+/// things spread; and the few cells beyond it, too far out to be worth a
+/// bigger block, in a lookup table.
+#[derive(Debug, Clone, Default)]
+struct Cells {
+    /// The block's least cell, across and up, and its size in cells.
+    x0: i32,
+    y0: i32,
+    w: i32,
+    h: i32,
+    plain: Vec<Vec<EntityId>>,
+    far: Far,
+}
+
+impl Cells {
+    /// Where cell `(x, y)` is in the block, if it's in it.
+    fn at(&self, x: i32, y: i32) -> Option<usize> {
+        let (dx, dy) = (x.wrapping_sub(self.x0), y.wrapping_sub(self.y0));
+        (dx >= 0 && dy >= 0 && dx < self.w && dy < self.h)
+            .then(|| dy as usize * self.w as usize + dx as usize)
+    }
+
+    fn get(&self, x: i32, y: i32) -> Option<&Vec<EntityId>> {
+        match self.at(x, y) {
+            Some(at) => self.plain.get(at),
+            None => self.far.get(&(x, y)),
+        }
+    }
+
+    /// Adds `id` to cell `(x, y)`, growing the block to take it in when
+    /// it can.
+    fn add(&mut self, x: i32, y: i32, id: EntityId) {
+        if self.at(x, y).is_none() {
+            self.grow_for(x, y);
+        }
+        match self.at(x, y) {
+            Some(at) => self.plain[at].push(id),
+            None => self.far.entry((x, y)).or_default().push(id),
+        }
+    }
+
+    /// Takes `id` out of cell `(x, y)`.
+    fn take(&mut self, x: i32, y: i32, id: EntityId) {
+        match self.at(x, y) {
+            Some(at) => {
+                let list = &mut self.plain[at];
+                if let Some(i) = list.iter().position(|e| *e == id) {
+                    list.swap_remove(i);
+                }
+            }
+            None => {
+                if let Some(list) = self.far.get_mut(&(x, y)) {
+                    if let Some(i) = list.iter().position(|e| *e == id) {
+                        list.swap_remove(i);
+                    }
+                    if list.is_empty() {
+                        self.far.remove(&(x, y));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Grows the block to take in cell `(x, y)`, twice as big each way it
+    /// grows so growing is rare, if the result isn't too big; the cells
+    /// beyond the old block that it now covers come in from the table.
+    fn grow_for(&mut self, x: i32, y: i32) {
+        let (nx0, ny0, nx1, ny1) = if self.w == 0 {
+            (x - 8, y - 8, x + 8, y + 8)
+        } else {
+            let (x1, y1) = (self.x0 + self.w - 1, self.y0 + self.h - 1);
+            let (mut nx0, mut ny0, mut nx1, mut ny1) = (self.x0, self.y0, x1, y1);
+            if x < nx0 {
+                nx0 = x.min(nx0 - self.w);
+            } else if x > nx1 {
+                nx1 = x.max(nx1 + self.w);
+            }
+            if y < ny0 {
+                ny0 = y.min(ny0 - self.h);
+            } else if y > ny1 {
+                ny1 = y.max(ny1 + self.h);
+            }
+            (nx0, ny0, nx1, ny1)
+        };
+        let (w, h) = (
+            i64::from(nx1) - i64::from(nx0) + 1,
+            i64::from(ny1) - i64::from(ny0) + 1,
+        );
+        if w * h > MOST_PLAIN {
+            return;
+        }
+        let mut grown = Cells {
+            x0: nx0,
+            y0: ny0,
+            w: w as i32,
+            h: h as i32,
+            plain: vec![Vec::new(); (w * h) as usize],
+            far: Far::default(),
+        };
+        let old = std::mem::take(self);
+        for (at, list) in old.plain.into_iter().enumerate() {
+            if !list.is_empty() {
+                let (cx, cy) = (old.x0 + (at as i32 % old.w), old.y0 + (at as i32 / old.w));
+                // The grown block holds the old one, so each cell has a place.
+                if let Some(new) = grown.at(cx, cy) {
+                    grown.plain[new] = list;
+                }
+            }
+        }
+        for ((cx, cy), list) in old.far {
+            match grown.at(cx, cy) {
+                Some(new) => grown.plain[new] = list,
+                None => {
+                    grown.far.insert((cx, cy), list);
+                }
+            }
+        }
+        *self = grown;
+    }
+
+    /// Every cell within `reach` that holds something, for a question
+    /// bigger than the block.
+    fn each_within(&self, reach: [i32; 4], mut with: impl FnMut(&Vec<EntityId>)) {
+        let xs = reach[0].max(self.x0)..=reach[2].min(self.x0 + self.w - 1);
+        let ys = reach[1].max(self.y0)..=reach[3].min(self.y0 + self.h - 1);
+        for y in ys {
+            for x in xs.clone() {
+                if let Some(list) = self.get(x, y) {
+                    with(list);
+                }
+            }
+        }
+        for (at, list) in &self.far {
+            if (reach[0]..=reach[2]).contains(&at.0) && (reach[1]..=reach[3]).contains(&at.1) {
+                with(list);
+            }
+        }
+    }
+
+    /// How many cells a question would look at, at most, beyond the ones
+    /// it covers: the block's and the table's.
+    fn len(&self) -> usize {
+        self.plain.len() + self.far.len()
+    }
+}
 
 /// A box of the world, in units: its least corner, then its most.
 pub type Area = [[f32; 2]; 2];
@@ -166,9 +317,9 @@ impl Grid {
             self.big.push(id);
             None
         } else {
-            for x in reach[0]..=reach[2] {
-                for y in reach[1]..=reach[3] {
-                    self.cells.entry((x, y)).or_default().push(id);
+            for y in reach[1]..=reach[3] {
+                for x in reach[0]..=reach[2] {
+                    self.cells.add(x, y, id);
                 }
             }
             Some(reach)
@@ -191,16 +342,9 @@ impl Grid {
             self.big.retain(|b| *b != was);
             return;
         };
-        for x in reach[0]..=reach[2] {
-            for y in reach[1]..=reach[3] {
-                if let Some(list) = self.cells.get_mut(&(x, y)) {
-                    if let Some(at) = list.iter().position(|e| *e == was) {
-                        list.swap_remove(at);
-                    }
-                    if list.is_empty() {
-                        self.cells.remove(&(x, y));
-                    }
-                }
+        for y in reach[1]..=reach[3] {
+            for x in reach[0]..=reach[2] {
+                self.cells.take(x, y, was);
             }
         }
     }
@@ -279,15 +423,13 @@ impl Grid {
         if many as usize > self.cells.len() {
             // A question bigger than the world: the cells there are, not
             // every cell it covers.
-            for (at, list) in &self.cells {
-                if (reach[0]..=reach[2]).contains(&at.0) && (reach[1]..=reach[3]).contains(&at.1) {
-                    found.extend(list.iter().filter(|id| fits(id)));
-                }
-            }
+            self.cells.each_within(reach, |list| {
+                found.extend(list.iter().filter(|id| fits(id)))
+            });
         } else {
-            for x in reach[0]..=reach[2] {
-                for y in reach[1]..=reach[3] {
-                    if let Some(list) = self.cells.get(&(x, y)) {
+            for y in reach[1]..=reach[3] {
+                for x in reach[0]..=reach[2] {
+                    if let Some(list) = self.cells.get(x, y) {
                         found.extend(list.iter().filter(|id| fits(id)));
                     }
                 }

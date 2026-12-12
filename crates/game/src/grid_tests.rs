@@ -598,3 +598,52 @@ fn parts_are_placed_exactly_where_the_world_says_they_stand() {
         }
     }
 }
+
+#[test]
+fn far_flung_boxes_are_found_exactly_inside_and_beyond_the_plain_cells() {
+    // Boxes scattered near and very far (well beyond the plain block of
+    // cells, into the lookup table), moved across its edge and back, and
+    // asked about in small, large and enormous areas.
+    let mut grid = Grid::default();
+    let mut boxes = std::collections::HashMap::new();
+    let mut world = World::default();
+    let ids: Vec<_> = (0..400)
+        .map(|_| world.spawn("Box", Transform::default()))
+        .collect();
+    for round in 0..30u64 {
+        for (n, id) in ids.iter().enumerate() {
+            let seed = mixed(round * 1_000 + n as u64);
+            if !seed.is_multiple_of(3) {
+                continue;
+            }
+            let reach = [10.0, 1_000.0, 50_000.0, 3.0e6][(seed % 4) as usize];
+            let x = (mixed(seed) % 20_001) as f32 / 10_000.0 * reach - reach;
+            let y = (mixed(seed + 1) % 20_001) as f32 / 10_000.0 * reach - reach;
+            let size = [0.5, 3.0, 40.0][(seed % 3) as usize];
+            let area = [[x, y], [x + size, y + size]];
+            if seed.is_multiple_of(17) {
+                grid.remove(*id);
+                boxes.remove(id);
+            } else {
+                grid.set(*id, area);
+                boxes.insert(*id, area);
+            }
+        }
+        for ask in 0..20u64 {
+            let seed = mixed(round * 77 + ask);
+            let reach = [20.0, 5_000.0, 1.0e6, 1.0e7][(seed % 4) as usize];
+            let x = (mixed(seed) % 20_001) as f32 / 10_000.0 * reach - reach;
+            let y = (mixed(seed + 2) % 20_001) as f32 / 10_000.0 * reach - reach;
+            let size = reach / [1.0, 4.0, 50.0][(seed % 3) as usize];
+            let area = [[x, y], [x + size, y + size]];
+            let mut every: Vec<_> = boxes
+                .iter()
+                .filter(|(_, b)| crate::grid::meet(b, &area))
+                .map(|(id, _)| *id)
+                .collect();
+            every.sort_unstable();
+            assert_eq!(grid.find(area), every, "round {round}, ask {ask}: {area:?}");
+        }
+    }
+    assert_eq!(grid.len(), boxes.len());
+}
