@@ -398,3 +398,48 @@ const _: fn() = || {
     fn sendable<T: Send>() {}
     sendable::<SoundDevice>();
 };
+
+/// The speed test's sound (the editor's File › Speed test…): `sounds`
+/// two-second tones playing at once on a device that plays to nowhere,
+/// mixed for one second of sound in the blocks a sound card asks for, as
+/// fast as the computer can: the mixing's time for one game frame of
+/// sound (a sixtieth of a second), in milliseconds. None if the sounds
+/// couldn't start.
+pub fn time_mixing(sounds: usize) -> Option<f64> {
+    let rate = 48_000u32;
+    let tone: Vec<kira::Frame> = (0..2 * rate)
+        .map(|n| {
+            let v = 0.2 * (n as f32 * 440.0 * std::f32::consts::TAU / rate as f32).sin();
+            kira::Frame { left: v, right: v }
+        })
+        .collect();
+    let clip = crate::Clip {
+        info: crate::ClipInfo {
+            format: crate::Format::Wav,
+            sample_rate: rate,
+            channels: 1,
+            frames: tone.len() as u64,
+        },
+        overview: crate::overview::Overview::new(),
+        samples: crate::Samples::Memory(tone.into()),
+    };
+    let mut device = SoundDevice::for_tests();
+    for n in 0..sounds {
+        let pan = (n % 5) as f32 * 0.5 - 1.0;
+        device.play_sound(&clip, 0.5, pan).ok()?;
+    }
+    let Some(Manager::Test(manager)) = &mut device.manager else {
+        return None;
+    };
+    let backend = manager.backend_mut();
+    // The sounds start at the first block.
+    backend.on_start_processing();
+    backend.process();
+    // A block is 128 frames: a second of sound is 375 of them.
+    let start = std::time::Instant::now();
+    for _ in 0..375 {
+        backend.on_start_processing();
+        backend.process();
+    }
+    Some(start.elapsed().as_secs_f64() * 1000.0 / 60.0)
+}

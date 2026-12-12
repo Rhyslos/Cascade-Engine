@@ -18,5 +18,5 @@ mod tests;
 mod vorbis_check;
 mod vorbis_stream;
 
-pub use device::SoundDevice;
+pub use device::{SoundDevice, time_mixing};
 pub use read::{Clip, ClipInfo, Format, ReadError, Samples, read_bytes, read_file};
