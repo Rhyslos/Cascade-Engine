@@ -9,4 +9,4 @@ Draws Veer's 2D world into an off-screen picture, which the window then shows. D
 
 It never:
 - knows about the editor or the window: it's handed the GPU for each call;
-- waits for the GPU while drawing (only its tests do, to read pixels back).
+- waits for the GPU while drawing (only its tests do, to read pixels back, and the speed test's `time_drawing`, which times the drawing itself).
