@@ -232,9 +232,11 @@ fn apply(world: &mut World, slots: &[Changed], free: &[u32], way: Way) {
             if *index < world.slots.len() {
                 world.slots[*index] = slot.clone();
                 world.places[*index] = *place;
+                world.links[*index] = crate::world::Link::of(slot);
             } else if *index == world.slots.len() {
                 world.slots.push(slot.clone());
                 world.places.push(*place);
+                world.links.push(crate::world::Link::of(slot));
             }
         }
     }
@@ -246,6 +248,7 @@ fn apply(world: &mut World, slots: &[Changed], free: &[u32], way: Way) {
         if wanted.is_none() && *index + 1 == world.slots.len() {
             world.slots.pop();
             world.places.pop();
+            world.links.pop();
         }
     }
     world.free = free.to_vec();

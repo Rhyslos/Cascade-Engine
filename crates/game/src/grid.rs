@@ -9,7 +9,7 @@
 //! children, which move with them) are placed again when the grid is next
 //! asked. So a frame costs what changed, never the whole world.
 
-use crate::world::{Entity, EntityId, Transform, World};
+use crate::world::{Entity, EntityId, NO_SLOT, Transform, World};
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 
@@ -531,10 +531,9 @@ impl Kept {
                     continue;
                 }
             }
-            let alone = world.get(id).is_some_and(|e| e.children().is_empty());
             if self.entry_of[slot] == slot as u32
                 && self.subs[slot].is_empty()
-                && (how == MOVED || alone)
+                && (how == MOVED || world.link(slot).is_some_and(|link| !link.parent_of))
             {
                 // A root that only moved, with no entries inside it, or one
                 // with nothing under it at all (boxed exactly, so nothing to
@@ -737,17 +736,15 @@ impl Kept {
     /// already boxed this time, so a deep chain is never walked again for
     /// each of its entries.
     fn placed_of(&mut self, world: &World, id: EntityId) -> Option<Transform> {
+        if !world.lives(id) {
+            return None;
+        }
         let mut chain = std::mem::take(&mut self.chain);
         chain.clear();
         let mut top = None;
-        let mut at = id;
+        let mut slot = id.slot();
         loop {
-            let Some(entity) = world.get(at) else {
-                self.chain = chain;
-                return None;
-            };
-            let slot = at.slot();
-            if at != id
+            if slot != id.slot()
                 && self.entry_of.get(slot) == Some(&(slot as u32))
                 && self.boxed_at.get(slot) == Some(&self.done)
                 && let Some(placed) = self.placed[slot]
@@ -756,8 +753,10 @@ impl Kept {
                 break;
             }
             chain.push(world.places[slot]);
-            match entity.parent() {
-                Some(up) if world.get(up).is_some() => at = up,
+            match world.link(slot) {
+                Some(link) if link.up != NO_SLOT && world.link(link.up as usize).is_some() => {
+                    slot = link.up as usize;
+                }
                 _ => break,
             }
         }
@@ -813,14 +812,18 @@ impl Kept {
     ) {
         self.leaf[slot] = false;
         self.placed[slot] = None;
-        let Some(entity) = world.get(id) else {
-            self.boxed_at[slot] = self.done;
-            self.grid.remove(id);
-            return;
+        let link = match world.link(slot) {
+            Some(link) if world.lives(id) => link,
+            _ => {
+                self.boxed_at[slot] = self.done;
+                self.grid.remove(id);
+                return;
+            }
         };
-        let placed = match entity.parent() {
-            None => world.places.get(slot).copied(),
-            Some(_) => self.placed_of(world, id),
+        let placed = if link.up == NO_SLOT {
+            world.places.get(slot).copied()
+        } else {
+            self.placed_of(world, id)
         };
         self.boxed_at[slot] = self.done;
         let Some(placed) = placed else {
@@ -828,8 +831,11 @@ impl Kept {
             return;
         };
         self.placed[slot] = Some(placed);
-        if entity.children().is_empty() {
-            let seen = area_of(id, entity, &placed);
+        if !link.parent_of {
+            // Its record is read only here, for its box.
+            let seen = world
+                .get(id)
+                .and_then(|entity| area_of(id, entity, &placed));
             self.boxes[slot] = Some((placed, seen));
             self.leaf[slot] = true;
             match seen {
