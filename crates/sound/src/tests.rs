@@ -787,3 +787,12 @@ mod game_sounds {
         device.stop_game_sounds();
     }
 }
+
+#[test]
+fn the_speed_tests_mixing_times_many_sounds_playing() {
+    let one = crate::time_mixing(1).expect("one sound starts");
+    let fifty = crate::time_mixing(50).expect("fifty sounds start");
+    assert!(one > 0.0 && fifty > 0.0, "{one} {fifty}");
+    // Past the most sounds at once, nothing is timed.
+    assert_eq!(crate::time_mixing(crate::game::MAX_PLAYING + 1), None);
+}

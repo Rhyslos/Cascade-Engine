@@ -2,7 +2,8 @@
 //! change can be checked on the computer a game is made on. Two groups:
 //! the engine's own work, a tick at a time (`game::speed_test`), and the
 //! computer as a whole (drawing on the GPU, `render::time_drawing`; a
-//! hidden editor with a big level; the memory a big level takes). It
+//! hidden editor with a big level; the memory a big level takes; mixing
+//! many sounds at once, `sound::time_mixing`). It
 //! runs beside the editor, each time showing as it's done, and Copy
 //! results puts them all on the clipboard to paste where they're wanted.
 
@@ -24,9 +25,11 @@ const DRAWING: [(&str, usize); 2] = [
     ("Drawing 50,000 sprites, a frame", 50_000),
 ];
 
-/// The rows after the drawing: the hidden editor's, then the memory's.
+/// The rows after the drawing: the hidden editor's, the memory's, then
+/// the sound's.
 const EDITOR_ROW: &str = "The editor with 5,000 entities, a frame";
 const MEMORY_ROW: &str = "Memory for 100,000 entities";
+const SOUND_ROW: &str = "50 sounds playing at once, a frame";
 
 /// How many entities the hidden editor's level has.
 const EDITOR_ENTITIES: u32 = 5_000;
@@ -56,7 +59,7 @@ fn names() -> impl Iterator<Item = &'static str> {
         .iter()
         .copied()
         .chain(DRAWING.iter().map(|(name, _)| *name))
-        .chain([EDITOR_ROW, MEMORY_ROW])
+        .chain([EDITOR_ROW, MEMORY_ROW, SOUND_ROW])
 }
 
 /// Where the editor's row is among them.
@@ -93,6 +96,9 @@ impl SpeedTest {
                 set(CASES.len() + k, time);
             }
             set(editor_row() + 1, memory_for_entities(100_000));
+            let mixing = sound::time_mixing(50)
+                .map_or(Time::Not("not timed: the sounds didn't start"), Time::Took);
+            set(editor_row() + 2, mixing);
         });
     }
 
@@ -369,6 +375,7 @@ mod tests {
         let memory = names().position(|n| n == MEMORY_ROW).unwrap();
         times[memory] = Time::Megabytes(117.6);
         assert!(as_words(&times).contains("Memory for 100,000 entities: 118 MB"));
+        assert!(as_words(&times).contains("50 sounds playing at once, a frame: 0.025 ms"));
         assert_eq!(words.lines().count(), names().count() + 1);
     }
 
