@@ -27,6 +27,8 @@ game.workspace = true
 sound.workspace = true
 render.workspace = true
 updater.workspace = true
+# How much memory the program uses: the speed test's memory row.
+memory-stats = "1"
 
 # Gamepads, on Windows only: the system Veer is made for. On Linux gilrs
 # needs system libraries the checks don't have.
