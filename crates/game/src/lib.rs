@@ -63,6 +63,8 @@ mod skeletons_tests;
 #[path = "effects_tests.rs"]
 mod effects_tests;
 
+pub mod speed_test;
+
 #[cfg(test)]
 mod transform_study;
 

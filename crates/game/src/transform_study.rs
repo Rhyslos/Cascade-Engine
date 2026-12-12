@@ -9,102 +9,10 @@
 //! Run: `cargo test --release -p game transform_study -- --ignored --nocapture --test-threads 1`.
 
 use crate::grid::{Area, Grid, around};
+use crate::speed_test::{BOX, Level, Moves, VIEW, box_of, level, step};
 use crate::world::{EntityId, Transform, World};
 use std::hint::black_box;
 use std::time::Instant;
-
-/// Every entity's box about its place: a unit square.
-const BOX: Area = [[-0.5, -0.5], [0.5, 0.5]];
-/// The camera's view, in the middle of the level.
-const VIEW: Area = [[480.0, 480.0], [520.0, 502.5]];
-
-/// What moves in a level, and how.
-#[derive(Clone, Copy, PartialEq)]
-enum Moves {
-    /// Slides along a little.
-    Slides,
-    /// Turns a little.
-    Turns,
-}
-
-/// A level for a case: the world, and what moves each tick.
-struct Level {
-    world: World,
-    moving: Vec<(EntityId, Moves)>,
-}
-
-/// A number from `n` that looks random, 0 to 1.
-fn scatter(n: u32) -> f32 {
-    let mut x = n.wrapping_mul(0x9e37_79b9) ^ 0x85eb_ca6b;
-    x ^= x >> 15;
-    x = x.wrapping_mul(0x2c1b_3c6d);
-    x ^= x >> 12;
-    (x % 10_000) as f32 / 10_000.0
-}
-
-/// A place in the 1,000 by 1,000 level, from `n`, gathered round the
-/// middle so a view sees a few hundred things.
-fn spot(n: u32) -> [f32; 2] {
-    [
-        440.0 + scatter(n) * 120.0 + (scatter(n + 7) - 0.5) * 900.0 * scatter(n + 3),
-        440.0 + scatter(n + 1) * 120.0 + (scatter(n + 9) - 0.5) * 900.0 * scatter(n + 5),
-    ]
-}
-
-/// Builds a level: `units` units (each with a gun and a health bar that
-/// move with it), `groups` groups of 100 parts moving as one, `chains`
-/// chains 8 long (the root slides, the 4th link turns), and `props`
-/// things that never move.
-fn level(units: u32, groups: u32, chains: u32, props: u32) -> Level {
-    let mut world = World::default();
-    let mut moving = Vec::new();
-    let mut n = 0;
-    for _ in 0..props {
-        n += 1;
-        world.spawn("Prop", Transform::at(spot(n)));
-    }
-    for _ in 0..units {
-        n += 1;
-        let unit = world.spawn("Unit", Transform::at(spot(n)));
-        world.spawn_child(unit, "Gun", Transform::at([0.6, 0.2]));
-        world.spawn_child(unit, "Health", Transform::at([0.0, 1.2]));
-        moving.push((unit, Moves::Slides));
-    }
-    for _ in 0..groups {
-        n += 1;
-        let group = world.spawn("Ship", Transform::at(spot(n)));
-        for part in 0..100 {
-            let at = [
-                (part % 10) as f32 * 0.8 - 4.0,
-                (part / 10) as f32 * 0.8 - 4.0,
-            ];
-            world.spawn_child(group, "Part", Transform::at(at));
-        }
-        moving.push((group, Moves::Slides));
-    }
-    for _ in 0..chains {
-        n += 1;
-        let mut link = world.spawn("Arm", Transform::at(spot(n)));
-        moving.push((link, Moves::Slides));
-        for at in 1..8 {
-            link = world.spawn_child(link, "Link", Transform::at([1.0, 0.0]));
-            if at == 4 {
-                moving.push((link, Moves::Turns));
-            }
-        }
-    }
-    Level { world, moving }
-}
-
-/// The step a mover takes on tick `tick`: there and back again, so a long
-/// run stays in place.
-fn step(tick: u32) -> f32 {
-    if (tick / 30).is_multiple_of(2) {
-        0.02
-    } else {
-        -0.02
-    }
-}
 
 /// A way of keeping where everything is: moved each tick, then asked
 /// what's in view.
@@ -122,10 +30,6 @@ trait Method {
 /// the speed update this was 0.69, 1.16, 0.16 and 2.75 ms (docs/scale.md).
 struct Today {
     world: World,
-}
-
-fn box_of(_: EntityId, _: &crate::world::Entity, placed: &Transform) -> Option<Area> {
-    Some(around(placed, BOX))
 }
 
 impl Method for Today {
