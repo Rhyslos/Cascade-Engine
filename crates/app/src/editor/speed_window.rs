@@ -31,6 +31,15 @@ const EDITOR_ROW: &str = "The editor with 5,000 entities, a frame";
 const MEMORY_ROW: &str = "Memory for 100,000 entities";
 const SOUND_ROW: &str = "50 sounds playing at once, a frame";
 
+/// Last, why drawing takes what it takes: for the 50,000 sprites, how long
+/// getting them ready takes before the GPU, how many draw commands they
+/// make, and the same drawn with one picture (one command for them all).
+const WHY_ROWS: [&str; 3] = [
+    "50,000 sprites: getting them ready",
+    "50,000 sprites: draw commands",
+    "Drawing 50,000 sprites of one picture, a frame",
+];
+
 /// How many entities the hidden editor's level has.
 const EDITOR_ENTITIES: u32 = 5_000;
 
@@ -41,6 +50,7 @@ enum Time {
     Waiting,
     Took(f64),
     Megabytes(f64),
+    Count(usize),
     Not(&'static str),
 }
 
@@ -60,6 +70,7 @@ fn names() -> impl Iterator<Item = &'static str> {
         .copied()
         .chain(DRAWING.iter().map(|(name, _)| *name))
         .chain([EDITOR_ROW, MEMORY_ROW, SOUND_ROW])
+        .chain(WHY_ROWS)
 }
 
 /// Where the editor's row is among them.
@@ -87,18 +98,38 @@ impl SpeedTest {
             for n in 0..CASES.len() {
                 set(n, Time::Took(game::speed_test::time_case(n)));
             }
+            let draw = |count: usize, pictures: u8| match &gpu {
+                Some(gpu) => render::time_drawing(&gpu.device, &gpu.queue, count, pictures, 30)
+                    .ok_or("not timed: the GPU didn't answer"),
+                None => Err("not timed: no GPU"),
+            };
+            let mut biggest = Err("not timed: no GPU");
             for (k, (_, count)) in DRAWING.iter().enumerate() {
-                let time = match &gpu {
-                    Some(gpu) => render::time_drawing(&gpu.device, &gpu.queue, *count, 30)
-                        .map_or(Time::Not("not timed: the GPU didn't answer"), Time::Took),
-                    None => Time::Not("not timed: no GPU"),
-                };
-                set(CASES.len() + k, time);
+                let drawn = draw(*count, 4);
+                set(
+                    CASES.len() + k,
+                    drawn.map_or_else(Time::Not, |d| Time::Took(d.frame_ms)),
+                );
+                biggest = drawn;
             }
             set(editor_row() + 1, memory_for_entities(100_000));
             let mixing = sound::time_mixing(50)
                 .map_or(Time::Not("not timed: the sounds didn't start"), Time::Took);
             set(editor_row() + 2, mixing);
+            let why = editor_row() + 3;
+            set(
+                why,
+                biggest.map_or_else(Time::Not, |d| Time::Took(d.ready_ms)),
+            );
+            set(
+                why + 1,
+                biggest.map_or_else(Time::Not, |d| Time::Count(d.commands)),
+            );
+            let one = draw(DRAWING[DRAWING.len() - 1].1, 1);
+            set(
+                why + 2,
+                one.map_or_else(Time::Not, |d| Time::Took(d.frame_ms)),
+            );
         });
     }
 
@@ -144,6 +175,7 @@ fn time_words(time: Time) -> String {
         Time::Waiting => "not timed".to_string(),
         Time::Took(ms) => shown(ms),
         Time::Megabytes(mb) => format!("{mb:.0} MB"),
+        Time::Count(n) => n.to_string(),
         Time::Not(why) => why.to_string(),
     }
 }
@@ -305,7 +337,9 @@ impl Editor {
                             for (name, time) in shown_rows {
                                 widgets::label(ui, name, text::regular(13.0), colour::TEXT_BODY);
                                 let ink = match time {
-                                    Time::Took(_) | Time::Megabytes(_) => colour::TEXT_PRIMARY,
+                                    Time::Took(_) | Time::Megabytes(_) | Time::Count(_) => {
+                                        colour::TEXT_PRIMARY
+                                    }
                                     _ => colour::TEXT_FAINT,
                                 };
                                 let words = match time {
@@ -376,6 +410,9 @@ mod tests {
         times[memory] = Time::Megabytes(117.6);
         assert!(as_words(&times).contains("Memory for 100,000 entities: 118 MB"));
         assert!(as_words(&times).contains("50 sounds playing at once, a frame: 0.025 ms"));
+        let commands = names().position(|n| n == WHY_ROWS[1]).unwrap();
+        times[commands] = Time::Count(44_918);
+        assert!(as_words(&times).contains("50,000 sprites: draw commands: 44918"));
         assert_eq!(words.lines().count(), names().count() + 1);
     }
 

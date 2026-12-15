@@ -509,6 +509,26 @@ fn the_speed_tests_drawing_times_frames_on_a_gpu() {
         eprintln!("no GPU here: the speed test's drawing isn't timed");
         return;
     };
-    let ms = time_drawing(&device, &queue, 2_000, 3).expect("timed");
-    assert!(ms > 0.0, "{ms}");
+    let mixed = time_drawing(&device, &queue, 2_000, 4, 3).expect("timed");
+    assert!(mixed.frame_ms > 0.0 && mixed.ready_ms > 0.0, "{mixed:?}");
+    // Four pictures scattered: most neighbours differ, so most sprites are
+    // a command of their own. One picture: one command for them all.
+    assert!(mixed.commands > 1_000, "{mixed:?}");
+    let one = time_drawing(&device, &queue, 2_000, 1, 3).expect("timed");
+    assert_eq!(one.commands, 1, "{one:?}");
+}
+
+#[test]
+#[ignore = "the speed test's drawing compared, run by hand"]
+fn drawing_one_picture_against_four() {
+    let Some((device, queue)) = gpu() else {
+        return;
+    };
+    for (count, pictures) in [(10_000, 4), (10_000, 1), (50_000, 4), (50_000, 1)] {
+        let d = time_drawing(&device, &queue, count, pictures, 10).expect("timed");
+        println!(
+            "drawing | {count} sprites, {pictures} pictures | frame {:.2} ms | ready {:.2} ms | {} commands",
+            d.frame_ms, d.ready_ms, d.commands
+        );
+    }
 }

@@ -204,6 +204,20 @@ pub struct Renderer {
     instances: wgpu::Buffer,
     capacity: usize,
     pictures: Vec<Picture>,
+    /// The last frame drawn: how long getting its sprites ready took (in
+    /// order, worked out and handed over), and how many draw commands it
+    /// gave the GPU. For the speed test.
+    last: Last,
+}
+
+/// What the last frame drawn cost before the GPU (see [`Renderer::last`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Last {
+    /// Getting the sprites ready, in milliseconds.
+    pub ready_ms: f64,
+    /// Draw commands given to the GPU: one for each run of neighbours with
+    /// the same picture.
+    pub commands: usize,
 }
 
 impl Renderer {
@@ -324,7 +338,13 @@ impl Renderer {
             instances: instance_buffer(device, capacity),
             capacity,
             pictures: Vec::new(),
+            last: Last::default(),
         }
+    }
+
+    /// What the last frame drawn cost before the GPU.
+    pub fn last(&self) -> Last {
+        self.last
     }
 
     /// Uploads a picture `size` pixels, given as rows of red, green, blue
@@ -423,6 +443,7 @@ impl Renderer {
         sprites: &[Sprite],
         background: [f32; 4],
     ) {
+        let ready = std::time::Instant::now();
         let mut ordered: Vec<&Sprite> = sprites
             .iter()
             .filter(|s| s.picture.0 < self.pictures.len())
@@ -437,6 +458,8 @@ impl Renderer {
             self.instances = instance_buffer(device, self.capacity);
         }
         queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&instances));
+        self.last.ready_ms = ready.elapsed().as_secs_f64() * 1000.0;
+        self.last.commands = 0;
         queue.write_buffer(
             &self.camera,
             0,
@@ -482,6 +505,7 @@ impl Renderer {
                 };
                 pass.set_bind_group(1, group, &[]);
                 pass.draw(0..6, start as u32..end as u32);
+                self.last.commands += 1;
                 start = end;
             }
         }
@@ -551,21 +575,35 @@ fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
 #[cfg(test)]
 mod tests;
 
+/// What the speed test's drawing found: the middle frame's time, how
+/// long getting its sprites ready took, and how many draw commands it gave
+/// the GPU.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Drawing {
+    /// The middle frame's time, drawing finished, in milliseconds.
+    pub frame_ms: f64,
+    /// Of that, getting its sprites ready before the GPU.
+    pub ready_ms: f64,
+    /// The draw commands it gave the GPU.
+    pub commands: usize,
+}
+
 /// The speed test's drawing (the editor's File › Speed test…): `count`
-/// sprites of four small pictures, spread over a 1280 by 720 picture
-/// that's never shown, drawn `frames` times, each time waited for until
-/// the GPU has finished, so the time is the drawing's own and not just
-/// handing it over. The middle frame's time, in milliseconds; none if the
-/// GPU can't be waited for.
+/// sprites of `pictures` small pictures (one to four), spread over a 1280
+/// by 720 picture that's never shown, drawn `frames` times, each time
+/// waited for until the GPU has finished, so the time is the drawing's own
+/// and not just handing it over. The middle frame's; none if the GPU
+/// can't be waited for.
 pub fn time_drawing(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     count: usize,
+    pictures: u8,
     frames: usize,
-) -> Option<f64> {
+) -> Option<Drawing> {
     let mut renderer = Renderer::new(device);
     let side = 16u32;
-    let pictures: Vec<PictureId> = (0..4u8)
+    let pictures: Vec<PictureId> = (0..pictures.clamp(1, 4))
         .filter_map(|n| {
             let pixel = [60 + 50 * n, 200 - 40 * n, 120, 255];
             let pixels: Vec<u8> = (0..side * side).flat_map(|_| pixel).collect();
@@ -605,10 +643,15 @@ pub fn time_drawing(
             [0.1, 0.1, 0.1, 1.0],
         );
         device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
-        took.push(start.elapsed().as_secs_f64() * 1000.0);
+        took.push((start.elapsed().as_secs_f64() * 1000.0, renderer.last()));
     }
     // The first two make the GPU's buffers: not counted.
     let mut took = took.split_off(2);
-    took.sort_by(f64::total_cmp);
-    took.get(took.len() / 2).copied()
+    took.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (frame_ms, last) = took.get(took.len() / 2).copied()?;
+    Some(Drawing {
+        frame_ms,
+        ready_ms: last.ready_ms,
+        commands: last.commands,
+    })
 }
