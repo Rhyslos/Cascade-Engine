@@ -1,0 +1,242 @@
+use super::*;
+use crate::ui::test_window::{self, Window};
+use eframe::egui::Event;
+
+fn node(at: Pos2, outs: &[(&str, Option<usize>)]) -> Node {
+    Node {
+        at,
+        kind: "Line".into(),
+        name: "hello".into(),
+        tint: colour::ACCENT,
+        lines: vec!["Mira: Hello!".into()],
+        input: true,
+        outs: outs
+            .iter()
+            .map(|(label, to)| Out {
+                label: label.to_string(),
+                to: *to,
+            })
+            .collect(),
+        start: false,
+        trouble: false,
+    }
+}
+
+/// A branch at the top left with two ways out, labelled by what leads
+/// each way, and two lines to the right.
+fn nodes() -> Vec<Node> {
+    vec![
+        node(
+            pos2(0.0, 0.0),
+            &[("hearts > 5", Some(1)), ("hearts ≤ 5", None)],
+        ),
+        node(pos2(300.0, 0.0), &[("", None)]),
+        node(pos2(300.0, 200.0), &[("", None)]),
+    ]
+}
+
+#[test]
+fn each_way_out_has_its_own_dot_on_the_right_edge() {
+    let n = &nodes()[0];
+    let a = n.out_dot(0);
+    let b = n.out_dot(1);
+    assert_eq!(a.x, NODE_W);
+    assert_eq!(b.x, NODE_W);
+    assert_eq!(b.y - a.y, PORT_H);
+    // Below the head and the body, inside the box.
+    assert!(a.y > HEAD_H && b.y < n.rect().bottom());
+    assert_eq!(n.input_dot(), pos2(0.0, HEAD_H / 2.0));
+    let all = nodes();
+    assert_eq!(out_at(&all, b + vec2(2.0, 1.0), 5.0), Some((0, 1)));
+    assert_eq!(out_at(&all, pos2(-50.0, -50.0), 5.0), None);
+    assert_eq!(node_at(&all, pos2(310.0, 210.0)), Some(2));
+    assert_eq!(node_at(&all, pos2(260.0, 150.0)), None);
+}
+
+#[test]
+fn the_view_turns_points_both_ways_and_fits_every_node() {
+    let area = Rect::from_min_size(pos2(10.0, 20.0), vec2(600.0, 400.0));
+    let mut view = GraphView {
+        offset: vec2(100.0, 50.0),
+        zoom: 2.0,
+    };
+    let at = pos2(140.0, 90.0);
+    let screen = view.on_screen(area, at);
+    assert_eq!(screen, pos2(10.0 + 80.0, 20.0 + 80.0));
+    assert!((view.in_graph(area, screen) - at).length() < 1e-4);
+    let boxes: Vec<Rect> = nodes().iter().map(Node::rect).collect();
+    view.fit(area, &boxes);
+    for b in &boxes {
+        let shown = Rect::from_min_max(view.on_screen(area, b.min), view.on_screen(area, b.max));
+        assert!(area.contains_rect(shown), "{b:?} isn't in view");
+    }
+    assert!(view.zoom <= 1.0);
+    view.fit(area, &[]);
+    assert_eq!(view, GraphView::default());
+}
+
+fn draw(
+    window: &mut Window,
+    nodes: &[Node],
+    view: &mut GraphView,
+    dragging: &mut Dragging,
+    events: Vec<Event>,
+) -> Done {
+    let mut done = Done::default();
+    window.frame(events, |ui| {
+        let area = Rect::from_min_size(pos2(0.0, 0.0), vec2(600.0, 400.0));
+        done = graph(ui, area, nodes, None, view, dragging);
+    });
+    done
+}
+
+fn moved(at: Pos2) -> Vec<Event> {
+    vec![Event::PointerMoved(at)]
+}
+
+#[test]
+fn a_click_picks_a_drag_from_a_dot_joins_and_right_click_adds() {
+    let mut window = Window::new();
+    let all = nodes();
+    let mut view = GraphView {
+        offset: vec2(0.0, 0.0),
+        zoom: 1.0,
+    };
+    let mut dragging = Dragging::default();
+    draw(&mut window, &all, &mut view, &mut dragging, vec![]);
+    // A click on the third node picks it.
+    let on = pos2(320.0, 215.0);
+    draw(
+        &mut window,
+        &all,
+        &mut view,
+        &mut dragging,
+        test_window::press(on),
+    );
+    let done = draw(
+        &mut window,
+        &all,
+        &mut view,
+        &mut dragging,
+        test_window::release(on),
+    );
+    assert_eq!(done.picked, Some(Some(2)));
+    // A drag from the branch's second dot to the third node joins them.
+    let dot = all[0].out_dot(1);
+    draw(
+        &mut window,
+        &all,
+        &mut view,
+        &mut dragging,
+        test_window::press(dot),
+    );
+    for step in 1..=6 {
+        let at = dot + (on - dot) * (step as f32 / 6.0);
+        draw(&mut window, &all, &mut view, &mut dragging, moved(at));
+    }
+    let done = draw(
+        &mut window,
+        &all,
+        &mut view,
+        &mut dragging,
+        test_window::release(on),
+    );
+    assert_eq!(done.joined, Some((0, 1, 2)));
+    // A drag off the joined first dot unjoins it.
+    let dot = all[0].out_dot(0);
+    draw(
+        &mut window,
+        &all,
+        &mut view,
+        &mut dragging,
+        test_window::press(dot),
+    );
+    let mut unjoined = None;
+    for step in 1..=4 {
+        let done = draw(
+            &mut window,
+            &all,
+            &mut view,
+            &mut dragging,
+            moved(dot + vec2(0.0, 30.0 * step as f32)),
+        );
+        unjoined = unjoined.or(done.unjoined);
+    }
+    let done = draw(
+        &mut window,
+        &all,
+        &mut view,
+        &mut dragging,
+        test_window::release(dot + vec2(0.0, 120.0)),
+    );
+    assert_eq!(unjoined, Some((0, 0)));
+    assert_eq!(done.joined, None);
+    // A right-click on nothing asks for a node there.
+    let empty = pos2(100.0, 350.0);
+    let right = vec![
+        Event::PointerMoved(empty),
+        Event::PointerButton {
+            pos: empty,
+            button: egui::PointerButton::Secondary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        },
+    ];
+    draw(&mut window, &all, &mut view, &mut dragging, right);
+    let done = draw(
+        &mut window,
+        &all,
+        &mut view,
+        &mut dragging,
+        vec![Event::PointerButton {
+            pos: empty,
+            button: egui::PointerButton::Secondary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+    );
+    assert_eq!(done.add_at, Some(empty));
+}
+
+#[test]
+fn a_drag_on_a_node_moves_it_and_letting_go_is_one_step() {
+    let mut window = Window::new();
+    let all = nodes();
+    let mut view = GraphView {
+        offset: vec2(0.0, 0.0),
+        zoom: 1.0,
+    };
+    let mut dragging = Dragging::default();
+    draw(&mut window, &all, &mut view, &mut dragging, vec![]);
+    let on = pos2(320.0, 215.0);
+    draw(
+        &mut window,
+        &all,
+        &mut view,
+        &mut dragging,
+        test_window::press(on),
+    );
+    let mut total = Vec2::ZERO;
+    for step in 1..=5 {
+        let done = draw(
+            &mut window,
+            &all,
+            &mut view,
+            &mut dragging,
+            moved(on + vec2(10.0 * step as f32, 0.0)),
+        );
+        if let Some((n, by)) = done.moved {
+            assert_eq!(n, 2);
+            total += by;
+        }
+    }
+    let done = draw(
+        &mut window,
+        &all,
+        &mut view,
+        &mut dragging,
+        test_window::release(on + vec2(50.0, 0.0)),
+    );
+    assert!(done.let_go);
+    assert!((total.x - 50.0).abs() < 11.0, "{total:?}");
+}
