@@ -321,3 +321,155 @@ fn the_docs_conversation_example_reads_and_runs() {
     )
     .unwrap_or_else(|why| panic!("{}\n{source}", why.0));
 }
+
+mod the_box {
+    use super::*;
+    use crate::dialogue_box::{self as dbox, path};
+    use crate::input::{Actions, Devices, Pressed};
+
+    /// A tick with `keys` pressed (and let go before the next).
+    fn press(bridge: &mut Bridge, world: &mut World, tick: u64, keys: &[&str]) -> Vec<String> {
+        let actions = Actions::default();
+        let mut devices = Devices::default();
+        for key in keys {
+            devices.set(key, true);
+        }
+        let frame = devices.sample(&actions);
+        bridge.tick(world, &frame, tick).unwrap();
+        bridge.take_printed()
+    }
+
+    fn started() -> (Bridge, World) {
+        let (mut bridge, world) = talking(
+            r#"single module Game {
+    int ticks: 0;
+    update {
+        ticks +: 1;
+        is ticks == 1? then { Dialogue.start(Conversation.Gardener); }
+    }
+}"#,
+        );
+        bridge.set_screens(&dbox::with_box(&[]));
+        bridge.set_portraits([("Mira".to_string(), "picture-mira".to_string())].into());
+        (bridge, world)
+    }
+
+    #[test]
+    fn the_box_shows_the_line_typing_with_its_speaker_and_portrait() {
+        let (mut bridge, mut world) = started();
+        // Space starts it (Jump stands in for Accept): it doesn't also move it on.
+        press(&mut bridge, &mut world, 1, &["Space"]);
+        press(&mut bridge, &mut world, 2, &[]);
+        let state = bridge.screen_state();
+        assert!(state.shown.contains(dbox::SCREEN));
+        assert_eq!(
+            state.texts[&path(dbox::WORDS)],
+            "Oh! A new face in the village."
+        );
+        assert_eq!(state.texts[&path(dbox::NAME)], "Mira");
+        assert_eq!(state.pictures[&path(dbox::PORTRAIT)], "picture-mira");
+        assert!(!state.parts[&path(dbox::CHOICES)]);
+        let typing = &state.typing[&path(dbox::WORDS)];
+        assert!(typing.shown < typing.total, "{typing:?}");
+    }
+
+    #[test]
+    fn accept_finishes_the_words_then_moves_on_and_the_keys_choose() {
+        let (mut bridge, mut world) = started();
+        press(&mut bridge, &mut world, 1, &[]);
+        press(&mut bridge, &mut world, 2, &[]);
+        // The first press finishes the words typing out.
+        press(&mut bridge, &mut world, 3, &["Space"]);
+        let typing = bridge.screen_state().typing[&path(dbox::WORDS)].clone();
+        assert_eq!(typing.shown, typing.total);
+        assert!(bridge.dialogue().unwrap().options.is_empty());
+        // The next moves on, to the choices.
+        press(&mut bridge, &mut world, 4, &["Space"]);
+        press(&mut bridge, &mut world, 5, &[]);
+        let state = bridge.screen_state();
+        assert!(state.parts[&path(dbox::CHOICES)]);
+        assert_eq!(
+            state.items[&path(dbox::CHOICES)],
+            [
+                format!(
+                    "[colour={}]Tell me about the roses.[/colour]",
+                    dbox::FOCUS_COLOUR
+                ),
+                format!("I brought your seeds.{}", dbox::LOCKED),
+            ]
+        );
+        // The line before stays on screen.
+        assert_eq!(
+            state.texts[&path(dbox::WORDS)],
+            "Oh! A new face in the village."
+        );
+        // Down onto the locked one: Accept does nothing there.
+        press(&mut bridge, &mut world, 6, &["S"]);
+        press(&mut bridge, &mut world, 7, &["Space"]);
+        assert_eq!(bridge.dialogue().unwrap().options.len(), 2);
+        // Up and Accept takes the first.
+        press(&mut bridge, &mut world, 8, &["W"]);
+        press(&mut bridge, &mut world, 9, &["Space"]);
+        let shown = bridge.dialogue().unwrap();
+        assert_eq!(shown.words, "They came from my grandmother's garden.");
+    }
+
+    #[test]
+    fn a_click_on_a_choice_takes_it_and_game_code_never_hears_it() {
+        let (mut bridge, mut world) = started();
+        press(&mut bridge, &mut world, 1, &[]);
+        press(&mut bridge, &mut world, 2, &["Space"]);
+        press(&mut bridge, &mut world, 3, &["Space"]);
+        assert_eq!(bridge.dialogue().unwrap().options.len(), 2);
+        let mut frame = Frame::default();
+        frame.pressed.push(Pressed {
+            heard: dbox::CHOSE.to_string(),
+            item: 0,
+            words: "Tell me about the roses.".to_string(),
+        });
+        bridge.tick(&mut world, &frame, 4).unwrap();
+        let said = bridge.take_said();
+        assert!(said.iter().all(|(problem, _)| !problem), "{said:?}");
+        assert_eq!(
+            bridge.dialogue().unwrap().words,
+            "They came from my grandmother's garden."
+        );
+    }
+
+    #[test]
+    fn a_click_on_the_box_moves_it_on() {
+        let (mut bridge, mut world) = started();
+        press(&mut bridge, &mut world, 1, &[]);
+        let click = |tick: u64, bridge: &mut Bridge, world: &mut World| {
+            let mut frame = Frame::default();
+            frame.button.pressed = true;
+            frame.pointed = Some(path(dbox::BOX));
+            bridge.tick(world, &frame, tick).unwrap();
+        };
+        click(2, &mut bridge, &mut world);
+        click(3, &mut bridge, &mut world);
+        assert_eq!(bridge.dialogue().unwrap().options.len(), 2);
+    }
+
+    #[test]
+    fn game_code_can_draw_its_own_box() {
+        let (mut bridge, mut world) = talking(
+            r#"single module Game {
+    int ticks: 0;
+    update {
+        ticks +: 1;
+        is ticks == 1? then { Dialogue.useBox(false); Dialogue.start(Conversation.Gardener); }
+    }
+}"#,
+        );
+        bridge.set_screens(&dbox::with_box(&[]));
+        press(&mut bridge, &mut world, 1, &[]);
+        press(&mut bridge, &mut world, 2, &["Space"]);
+        assert!(!bridge.screen_state().shown.contains(dbox::SCREEN));
+        // Its own box moves it on: the engine's keys don't.
+        assert_eq!(
+            bridge.dialogue().unwrap().words,
+            "Oh! A new face in the village."
+        );
+    }
+}

@@ -683,13 +683,24 @@ impl Editor {
             return;
         };
         let state = bridge.screen_state();
-        let screens: Vec<(String, Screen)> = self
+        let mut screens: Vec<(String, Screen)> = self
             .play
             .screens()
-            .iter()
+            .into_iter()
             .filter(|(name, _)| state.shown.contains(name))
-            .cloned()
             .collect();
+        // Pictures game code or the engine shows in place of a part's own
+        // (the dialogue box's portrait).
+        for (name, screen) in &mut screens {
+            for element in &mut screen.elements {
+                if let Shows::Picture { picture, piece } = &mut element.shows
+                    && let Some(id) = state.pictures.get(&format!("{name}.{}", element.name))
+                {
+                    picture.clone_from(id);
+                    *piece = None;
+                }
+            }
+        }
         if screens.is_empty() {
             return;
         }

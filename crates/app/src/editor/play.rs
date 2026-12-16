@@ -28,9 +28,10 @@ pub(super) struct PlayState {
 }
 
 impl PlayState {
-    /// The project's screens, as read when Play was pressed, by name.
-    pub(super) fn screens(&self) -> &[(String, game::screens::Screen)] {
-        self.checked.as_ref().map_or(&[], |c| c.screens.as_slice())
+    /// The project's screens, as read when Play was pressed, by name, and
+    /// the dialogue box (the project's own, if it made one).
+    pub(super) fn screens(&self) -> Vec<(String, game::screens::Screen)> {
+        game::dialogue_box::with_box(self.checked.as_ref().map_or(&[], |c| c.screens.as_slice()))
     }
 }
 
@@ -166,7 +167,8 @@ impl Editor {
                 bridge.set_ticks_per_second(self.ticks_per_second);
                 bridge.set_pixels_per_unit(self.pixels.per_unit);
                 bridge.set_skeletons(checked.skeletons.clone());
-                bridge.set_screens(&checked.screens);
+                bridge.set_screens(&game::dialogue_box::with_box(&checked.screens));
+                bridge.set_portraits(self.portraits());
                 bridge.set_translations(checked.translations.clone());
                 bridge.set_conversations(checked.conversations.clone());
                 bridge.show_screens(&self.world.screens);
@@ -232,6 +234,16 @@ impl Editor {
         self.message = Some(format!(
             "Playing {name}: changes made here aren't kept; Stop comes back to the level you played from"
         ));
+    }
+
+    /// Each speaker's portrait, by name, for the dialogue box.
+    fn portraits(&self) -> std::collections::BTreeMap<String, String> {
+        self.project
+            .iter()
+            .flat_map(|p| p.file.speakers.iter())
+            .filter(|s| !s.portrait.is_empty())
+            .map(|s| (s.name.clone(), s.portrait.clone()))
+            .collect()
     }
 
     /// The file a saved game called `name` is kept in, if there's a project.

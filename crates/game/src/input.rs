@@ -196,6 +196,9 @@ pub struct Frame {
     /// Whether the mouse is on a screen's part that takes it, so the game
     /// things under it aren't pointed at.
     pub on_screen: bool,
+    /// The screen's part the mouse is on, as `Screen.Part`, if it takes
+    /// the mouse.
+    pub pointed: Option<String>,
     /// The left button: whether it's down, and whether it went down or
     /// came up since the last tick.
     pub button: ActionState,
@@ -207,6 +210,11 @@ impl Frame {
     /// An action's state; at rest if there's no such action.
     pub fn get(&self, action: &str) -> ActionState {
         self.actions.get(action).copied().unwrap_or_default()
+    }
+
+    /// Whether the game has the action `action`.
+    pub fn has(&self, action: &str) -> bool {
+        self.actions.contains_key(action)
     }
 }
 
@@ -338,6 +346,7 @@ impl Devices {
         self.went_down.clear();
         frame.pointer = self.pointer;
         frame.on_screen = self.on_screen.is_some();
+        frame.pointed = self.on_screen.as_ref().map(|o| o.part.clone());
         frame.pressed = std::mem::take(&mut self.pressed);
         frame
     }
