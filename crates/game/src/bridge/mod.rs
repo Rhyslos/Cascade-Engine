@@ -188,6 +188,7 @@ pub const CALLS: &[&str] = &[
     "dialogue_options",
     "dialogue_open",
     "dialogue_keep",
+    "dialogue_use_box",
     "is_typing",
     // Holding the game still.
     "hold",
@@ -797,6 +798,13 @@ impl Bridge {
         }
     }
 
+    /// Each speaker's portrait, by name: a picture's ID.
+    pub fn set_portraits(&mut self, portraits: BTreeMap<String, String>) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.dialogue.portraits = portraits;
+        }
+    }
+
     /// The conversation running, as the player sees it, if one is.
     pub fn dialogue(&self) -> Option<Showing> {
         let context = self.lua.app_data_ref::<Context>()?;
@@ -1187,6 +1195,7 @@ impl Bridge {
             context.tick = tick;
             context.changed.clear();
             context.hold_still();
+            context.show_box();
             context.type_out();
             context.hear();
             context.strike();
@@ -1196,6 +1205,13 @@ impl Bridge {
             context.travel();
             context.walk();
             context.rooms();
+        }
+        // The player moving a conversation on, before game code's tick.
+        self.guard.start();
+        let played = dialogue::play(&self.lua);
+        self.guard.end();
+        if let Err(why) = played {
+            return Err(ScriptError(why.to_string()));
         }
         let ran = self.run_tick();
         let changed = match self.lua.app_data_mut::<Context>() {

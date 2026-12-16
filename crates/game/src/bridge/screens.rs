@@ -33,6 +33,9 @@ pub struct ScreenState {
     pub looks: BTreeMap<String, crate::screens::PartLook>,
     /// Texts typing out, or typed out, by path.
     pub typing: BTreeMap<String, Typing>,
+    /// Pictures shown in place of a part's own, by path: a picture's ID
+    /// (the dialogue box's portrait).
+    pub pictures: BTreeMap<String, String>,
 }
 
 /// A text typing out: the words it's typing, for how long so far, and how
