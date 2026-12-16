@@ -73,6 +73,10 @@ pub(super) struct Context {
     pub(super) screen_files: Vec<(String, crate::screens::Screen)>,
     /// The texts that finished typing out this tick, by path, to tell.
     pub(super) typed_out: Vec<String>,
+    /// The game's lines in each language.
+    pub(super) translations: crate::lines::Translations,
+    /// The player's language, by its code.
+    pub(super) language: String,
 }
 
 /// The entities game code changed this tick, noted as they change: a

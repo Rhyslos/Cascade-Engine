@@ -6,8 +6,8 @@
 
 use super::looks::ClipNames;
 use super::{
-    bones, camera, character, colliders, entity, holding, input, looks, particles, paths, pointer,
-    projectiles, screens, sounds, tags, texts, things, tiles, zones,
+    bones, camera, character, colliders, entity, holding, input, language, looks, particles, paths,
+    pointer, projectiles, screens, sounds, tags, texts, things, tiles, zones,
 };
 use std::collections::BTreeSet;
 
@@ -82,6 +82,10 @@ pub struct Names {
     /// game-wide event in the library, carrying the list item's number and
     /// the button's words.
     pub screen_events: Vec<String>,
+    /// The main language's lines' keys (`Shop.Welcome`).
+    pub text_keys: Vec<String>,
+    /// The game's languages' codes, the main one first.
+    pub languages: Vec<String>,
     /// The project's skeletons: each one's name and its bones' names.
     pub bones: Vec<(String, Vec<String>)>,
     /// The project's skeletons: each one's name and its clips' names.
@@ -164,6 +168,7 @@ export module Entity {{
 {}
 {}
 {}
+{}
 {}end
 ",
         looks::library(clips),
@@ -177,6 +182,7 @@ export module Entity {{
         bones::library(&names.bones, &names.bone_clips),
         things::library(&names.things, &names.levels),
         screens::library(&names.screens, &names.screen_events),
+        language::library(&names.text_keys, &names.languages),
         sounds::library(&names.sounds),
         particles::library(&names.effects),
     )

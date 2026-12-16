@@ -42,6 +42,7 @@ mod guard;
 mod holding;
 mod host;
 mod input;
+mod language;
 mod library;
 mod looks;
 mod particles;
@@ -169,6 +170,10 @@ pub const CALLS: &[&str] = &[
     "show_part",
     "set_items",
     "finish_typing",
+    // Translations.
+    "line",
+    "use_language",
+    "language",
     "is_typing",
     // Holding the game still.
     "hold",
@@ -749,6 +754,29 @@ impl Bridge {
         }
     }
 
+    /// The game's lines in each of its languages, the main one first: the
+    /// player's language starts as the main one, unless it's one of them.
+    pub fn set_translations(&mut self, translations: crate::lines::Translations) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            let known = translations
+                .languages
+                .iter()
+                .any(|(code, _)| *code == context.language);
+            if !known {
+                context.language = translations.main().unwrap_or_default().to_string();
+            }
+            context.translations = translations;
+        }
+    }
+
+    /// The player's language, by its code.
+    pub fn language(&self) -> String {
+        self.lua
+            .app_data_ref::<Context>()
+            .map(|c| c.language.clone())
+            .unwrap_or_default()
+    }
+
     /// The game's screens, each by its name, as their files have them: what
     /// texts type out at, and with what sound.
     pub fn set_screens(&mut self, screens: &[(String, crate::screens::Screen)]) {
@@ -1024,6 +1052,8 @@ impl Bridge {
             pointing: crate::pointing::Pointing::default(),
             holds: std::collections::BTreeSet::new(),
             screen_files: Vec::new(),
+            translations: crate::lines::Translations::default(),
+            language: String::new(),
             typed_out: Vec::new(),
             skeletons: BTreeMap::new(),
             saves: None,

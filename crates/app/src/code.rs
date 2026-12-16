@@ -53,6 +53,9 @@ pub(crate) struct Input {
     /// The data tables, each by its file's name and full path, read when
     /// checked; the test scene's own comes first.
     pub(crate) tables: Vec<(String, PathBuf)>,
+    /// The game's languages, each by its code and its lines file's full
+    /// path (which may not be there yet), the main one first.
+    pub(crate) lines_files: Vec<(String, PathBuf)>,
 }
 
 /// A mistake in the game's code, found before it runs.
@@ -79,6 +82,8 @@ pub(crate) struct Checked {
     pub(crate) names: game::bridge::Names,
     /// The screens read, each with its name.
     pub(crate) screens: Vec<(String, game::screens::Screen)>,
+    /// The game's lines in each language, the main one first.
+    pub(crate) translations: game::lines::Translations,
     /// The skeletons read, by their files' IDs, each with its name.
     pub(crate) skeletons: std::collections::BTreeMap<String, (String, game::skeletons::Skeleton)>,
     /// What each module offers as a component.
@@ -132,6 +137,25 @@ pub(crate) fn check(input: &Input) -> Checked {
             )),
         }
     }
+    let mut translations = game::lines::Translations::default();
+    for (code, path) in &input.lines_files {
+        let lines = if path.exists() {
+            match crate::files::read_text(path, game::lines::MAX_BYTES)
+                .and_then(|text| game::lines::read(&text).map_err(|e| e.0))
+            {
+                Ok(lines) => lines,
+                Err(why) => {
+                    notes.push(format!(
+                        "The lines for {code} are left out of the game: they can't be read ({why})."
+                    ));
+                    game::lines::Lines::default()
+                }
+            }
+        } else {
+            game::lines::Lines::default()
+        };
+        translations.languages.push((code.clone(), lines));
+    }
     let mut skeletons = std::collections::BTreeMap::new();
     for (name, key, path) in &input.skeleton_files {
         match crate::files::read_text(path, game::skeletons::MAX_BYTES)
@@ -146,6 +170,16 @@ pub(crate) fn check(input: &Input) -> Checked {
         }
     }
     let mut names = input.names.clone();
+    names.text_keys = translations
+        .languages
+        .first()
+        .map(|(_, lines)| lines.0.keys().cloned().collect())
+        .unwrap_or_default();
+    names.languages = translations
+        .languages
+        .iter()
+        .map(|(code, _)| code.clone())
+        .collect();
     names.bones = skeletons
         .values()
         .map(|(name, skeleton)| {
@@ -267,6 +301,7 @@ pub(crate) fn check(input: &Input) -> Checked {
         tables,
         names,
         screens,
+        translations,
         skeletons,
         modules,
         entity_events,

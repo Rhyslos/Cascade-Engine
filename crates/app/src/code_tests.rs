@@ -32,6 +32,8 @@ fn project(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Input) {
             levels: Vec::new(),
             screens: Vec::new(),
             screen_events: Vec::new(),
+            text_keys: Vec::new(),
+            languages: Vec::new(),
             bones: Vec::new(),
             bone_clips: Vec::new(),
             pieces: Vec::new(),
@@ -41,6 +43,7 @@ fn project(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Input) {
             saves: None,
         },
         screen_files: Vec::new(),
+        lines_files: Vec::new(),
         skeleton_files: Vec::new(),
         tables: Vec::new(),
     };
@@ -331,6 +334,37 @@ fn a_screen_s_values_are_read_from_the_game_and_misspelt_ones_are_its_mistakes()
         checked.mistakes[0].words.starts_with("Health: "),
         "{}",
         checked.mistakes[0].words
+    );
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn the_languages_lines_files_are_read_and_their_keys_are_game_code_s() {
+    let code = "import Language, Text from \"game\";\n\nexport single module Shop {\n    update {\n        print(Language.text(Text.Shop.Welcome));\n    }\n}\nend\n";
+    let (folder, mut input) = project("lines", &[("shop.vr", code)]);
+    let text = folder.join("text");
+    std::fs::create_dir_all(&text).unwrap();
+    std::fs::write(
+        text.join("en.vtext"),
+        "format = 1\n[lines]\n\"Shop.Welcome\" = \"Welcome!\"\n",
+    )
+    .unwrap();
+    std::fs::write(text.join("de.vtext"), "not a lines file [").unwrap();
+    input.lines_files = vec![
+        ("en".to_string(), text.join("en.vtext")),
+        ("nb".to_string(), text.join("nb.vtext")),
+        ("de".to_string(), text.join("de.vtext")),
+    ];
+    let checked = check(&input);
+    assert_eq!(checked.mistakes, vec![], "{:?}", checked.notes);
+    assert_eq!(checked.names.text_keys, ["Shop.Welcome"]);
+    assert_eq!(checked.names.languages, ["en", "nb", "de"]);
+    // A language with no file yet has no lines; a damaged one is said.
+    assert_eq!(checked.translations.missing("nb"), 1);
+    assert!(
+        checked.notes.iter().any(|n| n.contains("The lines for de")),
+        "{:?}",
+        checked.notes
     );
     let _ = std::fs::remove_dir_all(folder);
 }

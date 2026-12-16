@@ -944,6 +944,35 @@ single module Messages {
 - **A part faded right out takes no clicks,** though it's still shown: hide it once it has faded, if nothing should be there.
 - **`Screens.setItems(list, items)`** gives a list its items, as words: `Screens.setItems(ScreenPart.Shop.Goods, ["Sword", "Shield"]);` shows its parts twice. A list shows at most 200.
 
+## Translations
+
+A game's words can be in several languages. Each language has a lines file, `text/<code>.vtext` (`text/en.vtext`, `text/nb.vtext`), with a line for each key:
+
+```
+format = 1
+
+[lines]
+"Shop.Welcome" = "Welcome, {name}! You have {gold} gold."
+"Shop.Bye" = "See you soon."
+```
+
+The first of the game's languages is its **main** language, the one you write in (English as a game starts): its keys are game code's `Text`, so a misspelt key is a mistake before the game runs.
+
+```
+import Language, Text, Lang from "game";
+
+single module Shop {
+    method greet(string who, int gold) {
+        print(Language.text(Text.Shop.Welcome, ["name": who, "gold": gold]));
+    }
+}
+```
+
+- **`Language.text(line, values)`** gives the line in the player's language, with each `{name}` filled from `values` (a keyed array; leave it out for a line with none). **Where the player's language has no line yet, the main language's is used**, so a game works before it's translated.
+- **`Language.use(Lang.Nb)`** changes the player's language, and **`Language.current()`** says which it is: the main one as the game starts.
+- **On a screen,** a text's words can read a line like any value: `{Language.text(Text.Shop.Welcome)}`. Subtitles are lines like any other, in the player's language.
+- A key is parts of letters, digits and `_`, each starting with a letter, joined by dots. A key that's the start of another (`Shop` beside `Shop.Welcome`) is left out of `Text`, since game code couldn't tell them apart.
+
 ## Holding the game still
 
 A conversation, a shop or a menu can hold the game still while it runs: the world's things stand where they are, while code for the whole game, the screens and what you choose go on, so the box can type out and the player can answer.
