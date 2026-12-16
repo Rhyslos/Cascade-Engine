@@ -1,6 +1,6 @@
 # branding
 
-Cascade's logo: a white core inside an open grey ring and an open blue ring. It's the earlier engine's logo, the same files, by the project lead's choice (2026-12-03): the earlier engine is to be retired once Cas catches up.
+Cascade's logo: a staircase of nine small squares falling from the top left to the bottom right, pale blue to deep blue, on a dark rounded tile. It reads as a cascade, and as the pixels of 2D games. Chosen by the project lead (2026-12-17) from the ideas on the logo canvas (C1, the tidied pixel staircase).
 
 | File | Used for |
 | --- | --- |
