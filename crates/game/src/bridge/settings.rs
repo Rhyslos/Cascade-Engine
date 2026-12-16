@@ -81,8 +81,14 @@ impl Settings {
 }
 
 impl super::context::Context {
-    /// Keeps the settings, in the saves folder when the game has one.
-    pub(super) fn keep_settings(&self) {
+    /// Notes the settings changed: they're written as the tick ends, once
+    /// however many times they changed (a volume slider dragged).
+    pub(super) fn keep_settings(&mut self) {
+        self.settings_changed = true;
+    }
+
+    /// Writes the settings to the saves folder, when the game has one.
+    pub(super) fn write_settings(&self) {
         if let Some(folder) = &self.saves {
             // A setting that can't be kept is still used for this run.
             let _ = self.settings.save(folder);

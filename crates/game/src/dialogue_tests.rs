@@ -483,9 +483,14 @@ single module Game {
             space(&mut bridge, &mut world);
         }
         assert!(bridge.dialogue().is_none(), "{:?}", bridge.dialogue());
-        // The next press starts it again.
+        // The next press starts it again, its first line typing out anew
+        // though its words are those shown last time.
         space(&mut bridge, &mut world);
         assert!(bridge.dialogue().is_some());
+        tick += 1;
+        press(&mut bridge, &mut world, tick, &[]);
+        let typing = &bridge.screen_state().typing[&path(dbox::WORDS)];
+        assert!(typing.shown < typing.total, "{typing:?}");
     }
 
     #[test]

@@ -174,6 +174,22 @@ The project lead's choice: six steps, one pull request each, timed before and af
 
 **Step 6, memory per entity (pull request 253).** An entity's record had room for every part an entity can have, 1,104 bytes, most of it for parts most entities never have. The seven largest of those (skeleton 152 bytes, tile map 112, character 104, path following 64, text 48, projectile 48, camera 40) are now kept apart, each in a box of its own only when the entity has one, eight bytes when it doesn't. Parts nearly every entity has, the look and the collider, stay in the record. The record is now 592 bytes, and a test keeps it under 640. Run beside step 5, alternately: an undo step in a big world 0.93 against 0.62 ms, making the grid of 100,000 26 to 30 against 21 to 23 ms, opening a big level 101 to 103 against 88 to 98 ms, the engine's tick in the transform study the same or a little quicker. One thing came out slower: walking every one of 100,000 records from start to end, which the engine's own tick never does (it keeps lists of entities by kind and their places packed), is 10 to 20% slower here, most likely because the two parts such a walk reads now lie in different parts of the record; code that walks every entity each tick should ask for the kind it wants instead. It takes up to about 10 seconds, shows each time as it's done, and Copy results puts them on the clipboard. This machine has no GPU, so its drawing times (with a software stand-in: 69 and 322 ms a frame) say nothing about a real one. This machine's very large cache hides some of what the packed lists do, so a home computer is the better test of them.
 
+### End of Milestone 3, dialogue (2026-12-16)
+
+Milestone 3's new work, timed beside the rest at the end of the milestone. Every earlier case is the same within the noise.
+
+| What | Time | Budget |
+| --- | --- | --- |
+| Reading a conversation of 10,000 nodes | 63 ms | 150 ms |
+| Its problems, as Problems and its page find them | 5.8 ms (322 ms before the fix below) | 20 ms |
+| Its graph's nodes, as its page makes them each frame | 15 ms | 40 ms |
+| Its game code, as the check writes it | 8.7 ms | 40 ms |
+| Laying out the dialogue box with 32 choices, a frame | under 0.01 ms | 0.5 ms |
+
+**Found and fixed:** the Conversation page's problems, its graph's nodes and Arrange looked each link's node up by reading the list from the start, so a big conversation cost the square of its size: 322 ms for 10,000 nodes. Each now builds a table of the nodes by ID once and looks them up there: 5.8 ms. Every conversation a game is likely to have (a few hundred nodes at most) is now well under a millisecond on its page.
+
+**Still to watch:** the page makes its graph's nodes again every frame, about 1.5 microseconds a node: nothing for a conversation of a few hundred nodes, 15 ms for 10,000. Keeping them between frames until something changes is the fix, when a game needs conversations that big.
+
 ### Veer 0.32 (2026-12-12)
 
 The engine moved from Veer 0.26 to 0.32, whose last three versions run game code faster while doing exactly the same. Run three times each beside the engine on 0.26, alternately:

@@ -79,6 +79,8 @@ pub(super) struct Context {
     pub(super) language: String,
     /// The player's settings, kept between runs.
     pub(super) settings: super::settings::Settings,
+    /// Whether they changed this tick, to be written as it ends.
+    pub(super) settings_changed: bool,
     /// The music's volume as game code or the level set it, before the
     /// player's volume.
     pub(super) music_volume: f32,

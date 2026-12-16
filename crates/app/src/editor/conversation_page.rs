@@ -184,6 +184,17 @@ fn cut(words: &str, most: usize) -> String {
     }
 }
 
+/// Every node's place, by its ID: built once where many links are
+/// followed, so a big conversation isn't searched for each.
+fn places_of(conversation: &Conversation) -> std::collections::HashMap<String, usize> {
+    conversation
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(n, node)| (node.id.clone(), n))
+        .collect()
+}
+
 /// The node `id` leads to, by its place, if it's there.
 fn place(conversation: &Conversation, id: &str) -> Option<usize> {
     conversation.nodes.iter().position(|n| n.id == id)
@@ -229,12 +240,13 @@ pub(super) fn lead(conversation: &mut Conversation, node: usize, out: usize, to:
 
 /// What's wrong in a conversation, each by the node it's on (none for the
 /// whole), in plain words.
-pub(super) fn problems(
+pub(crate) fn problems(
     conversation: &Conversation,
     speakers: &[String],
 ) -> Vec<(Option<usize>, String)> {
+    let places = places_of(conversation);
     let mut found = Vec::new();
-    if place(conversation, &conversation.start).is_none() {
+    if places.get(conversation.start.as_str()).copied().is_none() {
         found.push((
             None,
             format!(
@@ -251,7 +263,7 @@ pub(super) fn problems(
     for (at, node) in conversation.nodes.iter().enumerate() {
         let id = &node.id;
         for to in ways_out(node) {
-            if !to.is_empty() && place(conversation, to).is_none() {
+            if !to.is_empty() && places.get(to).copied().is_none() {
                 found.push((
                     Some(at),
                     format!("{id} leads to {to}, a node that isn't there."),
@@ -310,8 +322,11 @@ pub(super) fn problems(
 
 /// The nodes reached from the start, by place.
 fn reached(conversation: &Conversation) -> BTreeSet<usize> {
+    let places = places_of(conversation);
     let mut seen = BTreeSet::new();
-    let mut queue: VecDeque<usize> = place(conversation, &conversation.start)
+    let mut queue: VecDeque<usize> = places
+        .get(conversation.start.as_str())
+        .copied()
         .into_iter()
         .collect();
     while let Some(at) = queue.pop_front() {
@@ -319,7 +334,7 @@ fn reached(conversation: &Conversation) -> BTreeSet<usize> {
             continue;
         }
         for to in ways_out(&conversation.nodes[at]) {
-            if let Some(next) = place(conversation, to) {
+            if let Some(next) = places.get(to).copied() {
                 queue.push_back(next);
             }
         }
@@ -328,7 +343,8 @@ fn reached(conversation: &Conversation) -> BTreeSet<usize> {
 }
 
 /// The graph's nodes for `conversation`, in the same order.
-pub(super) fn graph_nodes(conversation: &Conversation, speakers: &[String]) -> Vec<graph::Node> {
+pub(crate) fn graph_nodes(conversation: &Conversation, speakers: &[String]) -> Vec<graph::Node> {
+    let places = places_of(conversation);
     let troubled: BTreeSet<usize> = problems(conversation, speakers)
         .into_iter()
         .filter_map(|(at, _)| at)
@@ -339,7 +355,7 @@ pub(super) fn graph_nodes(conversation: &Conversation, speakers: &[String]) -> V
         .enumerate()
         .map(|(at, node)| {
             let kind = NodeKind::of(&node.kind);
-            let to = |id: &str| place(conversation, id);
+            let to = |id: &str| places.get(id).copied();
             let (lines, outs) = match &node.kind {
                 Kind::Line {
                     speaker,
@@ -502,9 +518,12 @@ pub(super) fn id_trouble(conversation: &Conversation, at: usize, typed: &str) ->
 /// Lays the nodes out in columns by how far they are from the start, in
 /// the order they're reached; those never reached go in a column after.
 pub(super) fn arrange(conversation: &mut Conversation, speakers: &[String]) {
+    let places = places_of(conversation);
     let shown = graph_nodes(conversation, speakers);
     let mut column: BTreeMap<usize, usize> = BTreeMap::new();
-    let mut queue: VecDeque<(usize, usize)> = place(conversation, &conversation.start)
+    let mut queue: VecDeque<(usize, usize)> = places
+        .get(conversation.start.as_str())
+        .copied()
         .map(|s| (s, 0))
         .into_iter()
         .collect();
@@ -514,7 +533,7 @@ pub(super) fn arrange(conversation: &mut Conversation, speakers: &[String]) {
         }
         column.insert(at, depth);
         for to in ways_out(&conversation.nodes[at]) {
-            if let Some(next) = place(conversation, to)
+            if let Some(next) = places.get(to).copied()
                 && !column.contains_key(&next)
             {
                 queue.push_back((next, depth + 1));
@@ -527,7 +546,9 @@ pub(super) fn arrange(conversation: &mut Conversation, speakers: &[String]) {
     // Keep the order they were reached in within a column.
     let mut reached_order = Vec::new();
     let mut seen = BTreeSet::new();
-    let mut queue: VecDeque<usize> = place(conversation, &conversation.start)
+    let mut queue: VecDeque<usize> = places
+        .get(conversation.start.as_str())
+        .copied()
         .into_iter()
         .collect();
     while let Some(at) = queue.pop_front() {
@@ -536,7 +557,7 @@ pub(super) fn arrange(conversation: &mut Conversation, speakers: &[String]) {
         }
         reached_order.push(at);
         for to in ways_out(&conversation.nodes[at]) {
-            if let Some(next) = place(conversation, to) {
+            if let Some(next) = places.get(to).copied() {
                 queue.push_back(next);
             }
         }

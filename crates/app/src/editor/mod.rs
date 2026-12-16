@@ -24,6 +24,10 @@ mod input_page;
 mod project_settings;
 use project_settings::SettingsTab;
 mod conversation_page;
+#[cfg(test)]
+pub(crate) use conversation_page::{
+    graph_nodes as conversation_page_nodes, problems as conversation_page_problems,
+};
 mod headless;
 mod level_panel;
 mod library_panel;
