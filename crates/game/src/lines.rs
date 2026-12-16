@@ -144,6 +144,12 @@ impl Translations {
     /// The line `key` in `language`, or the main language's where it has
     /// none, or the key itself where neither has it.
     pub fn text(&self, language: &str, key: &str) -> String {
+        self.find(language, key).unwrap_or_else(|| key.to_string())
+    }
+
+    /// The line `key` in `language`, or in the main language where it has
+    /// none; `None` when neither has it.
+    pub fn find(&self, language: &str, key: &str) -> Option<String> {
         let find = |code: &str| {
             self.languages
                 .iter()
@@ -153,7 +159,6 @@ impl Translations {
         find(language)
             .or_else(|| self.main().and_then(find))
             .cloned()
-            .unwrap_or_else(|| key.to_string())
     }
 
     /// How many of the main language's lines `language` lacks.

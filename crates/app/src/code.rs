@@ -47,6 +47,9 @@ pub(crate) struct Input {
     pub(crate) names: game::bridge::Names,
     /// The screens, each by its name and full path, read when checked.
     pub(crate) screen_files: Vec<(String, PathBuf)>,
+    /// The conversations, each by its name and full path, read when
+    /// checked.
+    pub(crate) conversation_files: Vec<(String, PathBuf)>,
     /// The skeletons, each by its name, its file's ID and full path, read
     /// when checked: their bones are game code's `Bone`.
     pub(crate) skeleton_files: Vec<(String, String, PathBuf)>,
@@ -82,6 +85,8 @@ pub(crate) struct Checked {
     pub(crate) names: game::bridge::Names,
     /// The screens read, each with its name.
     pub(crate) screens: Vec<(String, game::screens::Screen)>,
+    /// The conversations read, each with its name.
+    pub(crate) conversations: Vec<(String, game::conversations::Conversation)>,
     /// The game's lines in each language, the main one first.
     pub(crate) translations: game::lines::Translations,
     /// The skeletons read, by their files' IDs, each with its name.
@@ -134,6 +139,17 @@ pub(crate) fn check(input: &Input) -> Checked {
             Ok(screen) => screens.push((name.clone(), screen)),
             Err(why) => notes.push(format!(
                 "The screen {name} is left out of the game: it can't be read ({why})."
+            )),
+        }
+    }
+    let mut conversations = Vec::new();
+    for (name, path) in &input.conversation_files {
+        match crate::files::read_text(path, game::conversations::MAX_BYTES)
+            .and_then(|text| game::conversations::read(&text).map_err(|e| e.0))
+        {
+            Ok(conversation) => conversations.push((name.clone(), conversation)),
+            Err(why) => notes.push(format!(
+                "The conversation {name} is left out of the game: it can't be read ({why})."
             )),
         }
     }
@@ -198,6 +214,7 @@ pub(crate) fn check(input: &Input) -> Checked {
             )
         })
         .collect();
+    names.conversations = conversations.iter().map(|(name, _)| name.clone()).collect();
     names.screens = screens
         .iter()
         .map(|(name, screen)| {
@@ -218,6 +235,8 @@ pub(crate) fn check(input: &Input) -> Checked {
     // The screens' values are read by code in the hidden first file,
     // which sees every file's names: which element each line is for.
     let mut screen_lines = Vec::new();
+    // And the conversations' conditions and effects: which each line is.
+    let mut talk_lines: Vec<(usize, String, String)> = Vec::new();
     let (main, others) = match &input.whose {
         Whose::Scene => ((SCENE.to_string(), SCENE_FILE.to_string()), Vec::new()),
         Whose::Project(files) => {
@@ -250,6 +269,19 @@ pub(crate) fn check(input: &Input) -> Checked {
                     .collect();
                 root = format!("{before}{code}end\n");
             }
+            if conversations
+                .iter()
+                .any(|(_, c)| !game::conversations::code(c).is_empty())
+            {
+                let before = root.trim_end().trim_end_matches("end").to_string();
+                let skip = before.lines().count();
+                let (code, lines) = game::conversations::veer_code(&conversations);
+                talk_lines = lines
+                    .into_iter()
+                    .map(|(line, conversation, key)| (line + skip, conversation, key))
+                    .collect();
+                root = format!("{before}{code}end\n");
+            }
             ((root, game::code::ROOT.to_string()), others)
         }
     };
@@ -272,7 +304,16 @@ pub(crate) fn check(input: &Input) -> Checked {
         .into_iter()
         .map(|m| {
             let element = screen_lines.iter().find(|(line, _, _)| *line == m.line);
+            let talk = talk_lines.iter().find(|(line, _, _)| *line == m.line);
             if m.file == game::code::ROOT
+                && let Some((_, conversation, key)) = talk
+            {
+                Mistake {
+                    file: format!("{conversation}.{}", game::conversations::EXTENSION),
+                    line: 0,
+                    words: format!("{key}: {}", m.words),
+                }
+            } else if m.file == game::code::ROOT
                 && let Some((_, screen, element)) = element
             {
                 Mistake {
@@ -301,6 +342,7 @@ pub(crate) fn check(input: &Input) -> Checked {
         tables,
         names,
         screens,
+        conversations,
         translations,
         skeletons,
         modules,

@@ -117,6 +117,9 @@ pub(crate) enum Kind {
     /// A language's lines (`.vtext`): no ID, since a language's lines are
     /// found by its code (`text/en.vtext`).
     Lines,
+    /// A conversation (`.vconv`): no ID, since game code names a
+    /// conversation by its name.
+    Conversation,
     /// Anything else: listed, but without an ID.
     Other,
 }
@@ -140,6 +143,7 @@ impl Kind {
             "wav" | "ogg" => Self::Sound,
             "ttf" | "otf" => Self::Font,
             e if e == game::lines::EXTENSION => Self::Lines,
+            e if e == game::conversations::EXTENSION => Self::Conversation,
             e if e == crate::project::EXTENSION => Self::Project,
             e if e == crate::level_file::EXTENSION => Self::Level,
             e if e == crate::level_file::ENTITY_EXTENSION => Self::Entity,
@@ -179,6 +183,7 @@ impl Kind {
             Self::Project => "Project",
             Self::Font => "Font",
             Self::Lines => "Lines",
+            Self::Conversation => "Conversation",
             Self::Other => "File",
         }
     }

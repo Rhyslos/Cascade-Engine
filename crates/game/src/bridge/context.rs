@@ -77,6 +77,8 @@ pub(super) struct Context {
     pub(super) translations: crate::lines::Translations,
     /// The player's language, by its code.
     pub(super) language: String,
+    /// The game's conversations, and the one running.
+    pub(super) dialogue: super::dialogue::Dialogue,
 }
 
 /// The entities game code changed this tick, noted as they change: a

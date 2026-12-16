@@ -2226,6 +2226,8 @@ end
             sounds: Vec::new(),
             effects: Vec::new(),
             saves: None,
+            conversations: Vec::new(),
+            speakers: Vec::new(),
         },
         &[],
         &[],
@@ -2275,6 +2277,8 @@ end
                 sounds: Vec::new(),
                 effects: Vec::new(),
                 saves: None,
+                conversations: Vec::new(),
+                speakers: Vec::new(),
             },
             &[],
             &[]
@@ -2346,6 +2350,8 @@ fn the_tags_example_in_the_docs_is_veer_the_engine_reads() {
             sounds: Vec::new(),
             effects: Vec::new(),
             saves: None,
+            conversations: Vec::new(),
+            speakers: Vec::new(),
         },
         &[],
         &[],
@@ -2439,6 +2445,8 @@ end
         sounds: Vec::new(),
         effects: Vec::new(),
         saves: None,
+        conversations: Vec::new(),
+        speakers: Vec::new(),
     };
     let mut bridge = Bridge::veer_with_tables(
         source,
@@ -2510,6 +2518,8 @@ end
         sounds: Vec::new(),
         effects: Vec::new(),
         saves: None,
+        conversations: Vec::new(),
+        speakers: Vec::new(),
     };
     let mut bridge = Bridge::veer_with_tables(
         source,
@@ -2625,6 +2635,8 @@ end
         sounds: Vec::new(),
         effects: Vec::new(),
         saves: None,
+        conversations: Vec::new(),
+        speakers: Vec::new(),
     };
     let mut meadow = World::default();
     let door = meadow.spawn("Door", Transform::default());

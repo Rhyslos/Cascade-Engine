@@ -41,8 +41,11 @@ fn project(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Input) {
             sounds: Vec::new(),
             effects: Vec::new(),
             saves: None,
+            conversations: Vec::new(),
+            speakers: Vec::new(),
         },
         screen_files: Vec::new(),
+        conversation_files: Vec::new(),
         lines_files: Vec::new(),
         skeleton_files: Vec::new(),
         tables: Vec::new(),
@@ -334,6 +337,48 @@ fn a_screen_s_values_are_read_from_the_game_and_misspelt_ones_are_its_mistakes()
         checked.mistakes[0].words.starts_with("Health: "),
         "{}",
         checked.mistakes[0].words
+    );
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn a_conversation_s_conditions_and_effects_are_game_code_and_their_mistakes_are_its() {
+    let code = "export single module Quest {\n    bool hasSeeds: true;\n    int met: 0;\n}\nend\n";
+    let (folder, mut input) = project("conversations", &[("quest.vr", code)]);
+    let talk = |condition: &str| {
+        format!(
+            "format = 1\nstart = \"check\"\n\n[[node]]\nid = \"check\"\nkind = \"branch\"\n\
+             otherwise = \"bye\"\n[[node.route]]\ncondition = \"{condition}\"\nto = \"thanks\"\n\n\
+             [[node]]\nid = \"thanks\"\nkind = \"line\"\ntext = \"Thank you.\"\n\
+             effects = [\"Quest.met +: 1;\"]\nnext = \"bye\"\n\n[[node]]\nid = \"bye\"\nkind = \"end\"\n"
+        )
+    };
+    let path = folder.join("talk").join("Gardener.vconv");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, talk("Quest.hasSeeds")).unwrap();
+    input.conversation_files = vec![("Gardener".to_string(), path.clone())];
+    let checked = check(&input);
+    assert_eq!(checked.mistakes, vec![], "{}", checked.main.0);
+    assert_eq!(checked.names.conversations, ["Gardener"]);
+    assert_eq!(checked.conversations.len(), 1);
+    // A misspelt name is a mistake of the conversation's, naming the place.
+    std::fs::write(&path, talk("Quest.hasSeed")).unwrap();
+    let checked = check(&input);
+    assert_eq!(checked.mistakes.len(), 1, "{:?}", checked.mistakes);
+    assert_eq!(checked.mistakes[0].file, "Gardener.vconv");
+    assert!(
+        checked.mistakes[0].words.starts_with("check.route1.if: "),
+        "{}",
+        checked.mistakes[0].words
+    );
+    // One that can't be read is left out, and said.
+    std::fs::write(&path, "format = 1\nstart = 3\n").unwrap();
+    let checked = check(&input);
+    assert!(checked.conversations.is_empty());
+    assert!(
+        checked.notes.iter().any(|n| n.contains("Gardener")),
+        "{:?}",
+        checked.notes
     );
     let _ = std::fs::remove_dir_all(folder);
 }
