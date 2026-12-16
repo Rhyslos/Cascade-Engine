@@ -1,0 +1,98 @@
+format = 1
+start = "check"
+
+[[node]]
+id = "check"
+kind = "branch"
+otherwise = "hello"
+x = 0.0
+y = 0.0
+[[node.route]]
+condition = "Village.gaveSeeds"
+to = "fond"
+[[node.route]]
+condition = "Village.metMira"
+to = "again"
+
+[[node]]
+id = "hello"
+kind = "line"
+speaker = "Mira"
+text = "Oh! A new face in the village. I'm Mira."
+next = "menu"
+effects = ["Village.metMira: true;"]
+x = 0.0
+y = 0.0
+
+[[node]]
+id = "again"
+kind = "line"
+speaker = "Mira"
+text = "Back again? The roses are thirsty today."
+next = "menu"
+x = 0.0
+y = 0.0
+
+[[node]]
+id = "menu"
+kind = "choice"
+x = 0.0
+y = 0.0
+[[node.option]]
+text = "Tell me about your roses."
+to = "roses"
+[[node.option]]
+text = "Can I help in the garden?"
+effects = ["Village.hearts +: 1;"]
+to = "help"
+[[node.option]]
+text = "I brought you seeds from Tom."
+condition = "Village.hasSeeds && not Village.gaveSeeds"
+locked = true
+effects = ["Village.gaveSeeds: true;", "Village.hearts +: 2;"]
+to = "thanks"
+[[node.option]]
+text = "Goodbye."
+to = "bye"
+
+[[node]]
+id = "roses"
+kind = "line"
+speaker = "Mira"
+text = "They came from my grandmother's garden by the sea."
+next = "menu"
+x = 0.0
+y = 0.0
+
+[[node]]
+id = "help"
+kind = "line"
+speaker = "Mira"
+text = "Bless you! Water the far bed and they'll bloom by spring."
+next = "bye"
+x = 0.0
+y = 0.0
+
+[[node]]
+id = "thanks"
+kind = "line"
+speaker = "Mira"
+text = "Seeds! You remembered. Here, take a cutting."
+next = "bye"
+x = 0.0
+y = 0.0
+
+[[node]]
+id = "fond"
+kind = "line"
+speaker = "Mira"
+text = "There's my favourite gardener!"
+next = "bye"
+x = 0.0
+y = 0.0
+
+[[node]]
+id = "bye"
+kind = "end"
+x = 0.0
+y = 0.0

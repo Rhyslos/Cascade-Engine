@@ -1,0 +1,58 @@
+# The sample town played from start to end: run with
+#   veer-game-engine --play samples/town --inputs samples/town/playthrough.txt
+# It says "talked with Mira: …", then Tom, then Mira again, her hearts 3.
+
+# Walk east into Mira's zone, and talk: the first press starts it.
+1 press D
+30 release D
+40 press Space
+41 release Space
+# Finish her words typing, then on to the choices.
+45 press Space
+46 release Space
+50 press Space
+51 release Space
+# Down to "Can I help in the garden?" and take it.
+55 press S
+57 release S
+60 press Space
+61 release Space
+# Her answer: finish it, then it ends.
+65 press Space
+66 release Space
+70 press Space
+71 release Space
+# On east to Tom, who gives the seeds.
+80 press D
+215 release D
+230 press Space
+231 release Space
+235 press Space
+236 release Space
+240 press Space
+241 release Space
+245 press Space
+246 release Space
+250 press Space
+251 release Space
+255 press Space
+256 release Space
+# Back west to Mira, and give her the seeds.
+270 press A
+405 release A
+415 press Space
+416 release Space
+420 press Space
+421 release Space
+425 press Space
+426 release Space
+430 press S
+432 release S
+435 press S
+437 release S
+440 press Space
+441 release Space
+445 press Space
+446 release Space
+450 press Space
+451 release Space

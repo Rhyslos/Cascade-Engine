@@ -1,0 +1,20 @@
+-- The story so far, for the conversations' conditions and effects: who the
+-- player has met, what they carry, and how fond Mira is of them.
+
+import Dialogue, Conversation, DialogueEnded, Settings from "game";
+
+export single module Village {
+    bool metMira: false;
+    bool hasSeeds: false;
+    bool gaveSeeds: false;
+    int hearts: 0;
+    link DialogueEnded: ended;
+    init {
+        -- Words type out a little quicker than they were made.
+        Settings.setTextSpeed(1.5);
+    }
+    method ended(Conversation conversation) {
+        print("talked with {conversation}: Mira's hearts {hearts}, seeds {hasSeeds}, given {gaveSeeds}");
+    }
+}
+end

@@ -1,0 +1,18 @@
+format = 1
+
+[lines]
+"Mira.hello" = "Å! Et nytt fjes i landsbyen. Jeg heter Mira."
+"Mira.again" = "Tilbake igjen? Rosene er tørste i dag."
+"Mira.menu.option1" = "Fortell meg om rosene dine."
+"Mira.menu.option2" = "Kan jeg hjelpe til i hagen?"
+"Mira.menu.option3" = "Jeg har med frø fra Tom."
+"Mira.menu.option4" = "Ha det."
+"Mira.roses" = "De kom fra bestemors hage ved sjøen."
+"Mira.help" = "Takk! Vann det bortre bedet, så blomstrer de til våren."
+"Mira.thanks" = "Frø! Du husket det. Her, ta en stikling."
+"Mira.fond" = "Der er favorittgartneren min!"
+"Tom.hello" = "Mira har spurt etter frø. Vil du ta med disse til henne?"
+"Tom.ask.option1" = "Selvsagt."
+"Tom.ask.option2" = "Ikke i dag."
+"Tom.yes" = "Tusen takk."
+"Tom.no" = "En annen gang, da."
