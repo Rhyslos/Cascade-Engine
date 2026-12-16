@@ -1096,6 +1096,7 @@ impl Editor {
         self.front_settings = false;
         self.front_translations = false;
         self.front_table = None;
+        self.front_code = false;
     }
 
     /// Makes a new conversation in the Library's folder, "Talk" (or

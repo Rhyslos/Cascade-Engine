@@ -43,6 +43,7 @@ impl Editor {
         self.front_skeleton = false;
         self.front_screen = false;
         self.front_table = None;
+        self.front_code = false;
     }
 
     /// Draws the Project settings tab over `area`, padded like a page.

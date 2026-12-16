@@ -206,7 +206,12 @@ impl Editor {
                 library
                     .entries()
                     .iter()
-                    .filter(|e| e.kind == crate::library::Kind::Code)
+                    .filter(|e| {
+                        matches!(
+                            e.kind,
+                            crate::library::Kind::Code | crate::library::Kind::Entity
+                        )
+                    })
                     .map(|e| (e.path.clone(), library.full_path(e)))
                     .collect(),
             ),
@@ -393,7 +398,10 @@ impl Editor {
     /// Opens the file the module `module` is written in; in the test scene,
     /// says its code is built in.
     pub(super) fn open_code_of(&mut self, file: &str) {
-        if self.library.is_none() {
+        if let Some(entity_file) = game::code::built_in_file(file) {
+            let entity_file = entity_file.to_string();
+            self.open_built_in(&entity_file);
+        } else if self.library.is_none() {
             self.message = Some(
                 "The test scene's code is built into Veer, so it can't be opened.".to_string(),
             );
@@ -528,11 +536,12 @@ impl Editor {
             widgets::label(ui, words, text::row(), colour::TEXT_META);
             if !running {
                 ui.add_space(size::ROW_GAP);
-                asked_code = super::properties::code_button(ui, &offers, "+ Code for the level");
+                asked_code =
+                    super::properties::code_button(ui, &offers, None, "+ Code for the level");
             }
         });
         match asked_code {
-            super::properties::CodeAsk::Nothing => {}
+            super::properties::CodeAsk::Nothing | super::properties::CodeAsk::BuiltIn => {}
             super::properties::CodeAsk::Put(module) => self.add_level_code(&module),
             super::properties::CodeAsk::New => self.ask_code_for(super::new_files::CodeFor::Level),
         }

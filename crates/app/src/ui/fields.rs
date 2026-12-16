@@ -201,6 +201,46 @@ pub(crate) fn text_area(
     inner.inner
 }
 
+/// A box for game code: lines of `value` in the fixed-width type, with
+/// tabs typed as spaces, filling the room left at least `height` tall.
+/// `name` is what it's for.
+pub(crate) fn code_area(ui: &mut Ui, name: &str, value: &mut String, height: f32) -> Response {
+    let mut lit = false;
+    let inner = Frame::new()
+        .fill(colour::FIELD)
+        .corner_radius(CornerRadius::same(size::radius::CONTROL))
+        .inner_margin(Margin::same(size::FIELD_PAD as i8))
+        .show(ui, |ui| {
+            plain_editing(ui);
+            let response = ui.add_sized(
+                vec2(ui.available_width(), height),
+                egui::TextEdit::multiline(value)
+                    .frame(Frame::NONE)
+                    .margin(Margin::ZERO)
+                    .code_editor()
+                    .font(text::mono())
+                    .text_color(colour::TEXT_PRIMARY)
+                    .lock_focus(true)
+                    .desired_width(f32::INFINITY),
+            );
+            lit = response.has_focus();
+            response
+        });
+    let edge = if lit {
+        colour::ACCENT
+    } else {
+        colour::FIELD_BORDER
+    };
+    ui.painter().rect_stroke(
+        inner.response.rect,
+        CornerRadius::same(size::radius::CONTROL),
+        Stroke::new(size::LINE, edge),
+        StrokeKind::Inside,
+    );
+    named(&inner.inner, WidgetType::TextEdit, name, value);
+    inner.inner
+}
+
 /// A line to type on with no box around it, filling the width left,
 /// showing `hint` quietly while empty. `name` is what it's for.
 pub(crate) fn bare_line(

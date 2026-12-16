@@ -171,6 +171,7 @@ impl Editor {
                     clip_typed: None,
                 });
                 self.front_table = None;
+                self.front_code = false;
                 self.front_clips = false;
                 self.front_game = false;
                 self.front_skeleton = false;

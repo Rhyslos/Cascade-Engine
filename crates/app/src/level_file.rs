@@ -111,7 +111,25 @@ pub(crate) fn read(path: &Path) -> Result<World, String> {
 /// Saves `world` to `path`: written beside it first, then swapped in, so a
 /// save cut short never leaves half a level.
 pub(crate) fn save(path: &Path, world: &World) -> Result<(), String> {
-    let text = game::level::write(world);
+    // A saved entity's built-in code is the code page's: kept as it is.
+    let built_in = path
+        .extension()
+        .is_some_and(|e| e == ENTITY_EXTENSION)
+        .then(|| std::fs::read_to_string(path).ok())
+        .flatten()
+        .and_then(|text| game::level::built_in(&text).ok().flatten());
+    save_with_built_in(path, world, built_in.as_deref())
+}
+
+/// Saves `world` at `path` with the built-in code `built_in` (a saved
+/// entity's), written to a file beside it first and moved into place, so a
+/// crash never leaves half a file.
+pub(crate) fn save_with_built_in(
+    path: &Path,
+    world: &World,
+    built_in: Option<&str>,
+) -> Result<(), String> {
+    let text = game::level::write_with_built_in(world, built_in);
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".saving");
     let temporary = PathBuf::from(temporary);

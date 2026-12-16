@@ -168,6 +168,7 @@ impl Editor {
         self.front_skeleton = false;
         self.front_settings = false;
         self.front_table = None;
+        self.front_code = false;
         self.message = None;
         self.sights_stamp += 1;
         // Tile map files another tab saved since this one last looked are

@@ -160,6 +160,12 @@ impl Editor {
                             can_code: ids.len() == 1
                                 && self.library.is_some()
                                 && !self.world.get(id).is_some_and(|e| e.in_copy),
+                            built_in_for: self
+                                .open_entity_file()
+                                .filter(|_| ids.len() == 1)
+                                .filter(|_| {
+                                    self.world.get(id).is_some_and(|e| e.parent().is_none())
+                                }),
                             tags: self
                                 .project
                                 .as_ref()
@@ -353,6 +359,9 @@ impl Editor {
                             }
                             if adding.new_code {
                                 self.ask_code_for(super::new_files::CodeFor::Entity(id));
+                            }
+                            if adding.built_in {
+                                self.make_built_in(id);
                             }
                             if let Some((tag, on)) = adding.tag_change.take() {
                                 self.change_tag(&ids, &tag, on);
@@ -625,10 +634,16 @@ pub(super) fn entity_cards(
             let can_room = !many && !has_room;
             // Right to left: + Code at the edge, + Component before it.
             if adding.can_code {
-                match code_button(ui, &adding.offered, "+ Code") {
+                match code_button(
+                    ui,
+                    &adding.offered,
+                    adding.built_in_for.as_deref(),
+                    "+ Code",
+                ) {
                     CodeAsk::Nothing => {}
                     CodeAsk::Put(module) => adding.code = Some(module),
                     CodeAsk::New => adding.new_code = true,
+                    CodeAsk::BuiltIn => adding.built_in = true,
                 }
             }
             let component = ui.add_enabled_ui(
@@ -995,6 +1010,9 @@ pub(super) enum CodeAsk {
     Put(String),
     /// A new code file, named first, then put on the entity.
     New,
+    /// The saved entity's built-in code, made if it has none, put on it
+    /// and opened.
+    BuiltIn,
 }
 
 /// A + Code button called `words` and its menu ([`code_menu`]): what was
@@ -1002,6 +1020,7 @@ pub(super) enum CodeAsk {
 pub(super) fn code_button(
     ui: &mut egui::Ui,
     offered: &[super::code_cards::CodeOffer],
+    built_in_for: Option<&str>,
     words: &str,
 ) -> CodeAsk {
     let button = widgets::plain(ui, words);
@@ -1011,7 +1030,7 @@ pub(super) fn code_button(
     egui::Popup::menu(&button).show(|ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         ui.set_width(size::FILE_MENU_W);
-        asked = code_menu(ui, offered);
+        asked = code_menu(ui, offered, built_in_for);
         if !matches!(asked, CodeAsk::Nothing) {
             ui.close();
         }
@@ -1023,7 +1042,11 @@ pub(super) fn code_button(
 /// there's more than a handful, every module of the project's code with
 /// its file (greyed, "already on it", when the entity has it), and New
 /// code file… under a line.
-fn code_menu(ui: &mut egui::Ui, offered: &[super::code_cards::CodeOffer]) -> CodeAsk {
+fn code_menu(
+    ui: &mut egui::Ui,
+    offered: &[super::code_cards::CodeOffer],
+    built_in_for: Option<&str>,
+) -> CodeAsk {
     let find_id = ui.id().with("find code");
     let mut typed: String = ui.data_mut(|d| d.get_temp(find_id).unwrap_or_default());
     if offered.len() > fields::HANDFUL {
@@ -1038,10 +1061,11 @@ fn code_menu(ui: &mut egui::Ui, offered: &[super::code_cards::CodeOffer]) -> Cod
         .iter()
         .filter(|o| fields::matches(&o.module, &typed))
     {
+        let built_in = game::code::built_in_file(&offer.file).map(|f| format!("built into {f}"));
         let after = if offer.on {
             "already on it"
         } else {
-            offer.file.as_str()
+            built_in.as_deref().unwrap_or(offer.file.as_str())
         };
         let row = ui
             .add_enabled_ui(!offer.on, |ui| {
@@ -1057,6 +1081,19 @@ fn code_menu(ui: &mut egui::Ui, offered: &[super::code_cards::CodeOffer]) -> Cod
     }
     if widgets::menu_row_icon(ui, Icon::Plus, colour::KIND_CODE, "New code file…", "").clicked() {
         asked = CodeAsk::New;
+    }
+    if let Some(file) = built_in_for {
+        let name = file.rsplit('/').next().unwrap_or(file);
+        let row = widgets::menu_row_icon(
+            ui,
+            Icon::EntityFile,
+            colour::KIND_ENTITY,
+            "Built-in code",
+            name,
+        );
+        if row.clicked() {
+            asked = CodeAsk::BuiltIn;
+        }
     }
     if !matches!(asked, CodeAsk::Nothing) {
         ui.data_mut(|d| d.remove::<String>(find_id));
@@ -1087,6 +1124,10 @@ pub(super) struct Adding {
     pub(super) can_code: bool,
     pub(super) code: Option<String>,
     pub(super) new_code: bool,
+    /// The saved entity file open in front, when its top entity is picked:
+    /// + Code offers its built-in code; whether that was asked for.
+    pub(super) built_in_for: Option<String>,
+    pub(super) built_in: bool,
     /// The project's tags, given when there's a project; a tag put on
     /// (true) or taken off what's picked, if one was.
     pub(super) tags: Option<Vec<String>>,

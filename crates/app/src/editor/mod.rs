@@ -23,6 +23,7 @@ mod effects_tab;
 mod input_page;
 mod project_settings;
 use project_settings::SettingsTab;
+mod code_page;
 mod conversation_page;
 mod new_files;
 #[cfg(test)]
@@ -259,6 +260,10 @@ pub(crate) struct Editor {
     /// front of the level's, if one is.
     tables: Vec<table_page::OpenTable>,
     front_table: Option<usize>,
+    /// Whether the code page (a saved entity's built-in code) is in front.
+    front_code: bool,
+    /// The built-in code open on the code page, if any.
+    code_page: Option<code_page::CodePage>,
     /// The sound card and the sound files read.
     sounds: sounds::Sounds,
     /// The painting tool in hand and the tile it paints with.
@@ -466,6 +471,8 @@ impl Editor {
             front_settings: false,
             tables: Vec::new(),
             front_table: None,
+            front_code: false,
+            code_page: None,
             sounds: sounds::Sounds::default(),
             painting: tile_paint::Painting::default(),
             zone_points: zone_points::ZonePoints::default(),
@@ -1027,7 +1034,8 @@ impl Editor {
             || self.front_conversation
             || self.front_skeleton
             || self.workspace == effects_tab::Workspace::Effects
-            || self.front_table.is_some();
+            || self.front_table.is_some()
+            || self.front_code;
         let painted = !typing
             && ui.input(|input| {
                 self.path_keys(input)
@@ -1080,6 +1088,7 @@ impl Editor {
             self.front_translations = false;
             self.front_conversation = false;
             self.front_table = None;
+            self.front_code = false;
             self.settings_page(&mut inside, view);
         } else if self.front_table.is_some_and(|at| at < self.tables.len()) {
             self.front_clips = false;
@@ -1092,12 +1101,14 @@ impl Editor {
             self.table_page(&mut inside, view);
         } else if self.front_clips && self.clips_page.is_some() {
             self.front_table = None;
+            self.front_code = false;
             self.front_screen = false;
             self.front_translations = false;
             self.front_conversation = false;
             self.clips_page(&mut inside, view);
         } else if self.front_screen && self.screen_page.is_some() {
             self.front_table = None;
+            self.front_code = false;
             self.front_clips = false;
             self.front_game = false;
             self.front_skeleton = false;
@@ -1105,6 +1116,7 @@ impl Editor {
             self.screen_page(&mut inside, view);
         } else if self.front_translations && self.translations_page.is_some() {
             self.front_table = None;
+            self.front_code = false;
             self.front_clips = false;
             self.front_game = false;
             self.front_skeleton = false;
@@ -1113,6 +1125,7 @@ impl Editor {
             self.translations_view(&mut inside, view);
         } else if self.front_conversation && self.conversation_page.is_some() {
             self.front_table = None;
+            self.front_code = false;
             self.front_clips = false;
             self.front_game = false;
             self.front_skeleton = false;
@@ -1122,13 +1135,17 @@ impl Editor {
             self.conversation_view(ui, places.left, view, places.right);
         } else if self.front_skeleton && self.skeleton_page.is_some() {
             self.front_table = None;
+            self.front_code = false;
             self.front_screen = false;
             self.front_translations = false;
             self.front_conversation = false;
             self.front_settings = false;
             self.skeleton_page(&mut inside, view);
+        } else if self.front_code && self.code_page.is_some() {
+            self.code_page_view(&mut inside, view);
         } else if self.front_game && self.game_tab && self.running() {
             self.front_table = None;
+            self.front_code = false;
             self.front_clips = false;
             self.front_screen = false;
             self.front_translations = false;
@@ -1142,6 +1159,7 @@ impl Editor {
             self.front_skeleton = false;
             self.front_settings = false;
             self.front_table = None;
+            self.front_code = false;
             self.front_screen = false;
             self.front_translations = false;
             self.front_conversation = false;
@@ -1555,6 +1573,7 @@ impl Editor {
                 && !self.front_skeleton
                 && !self.front_game
                 && !self.front_settings
+                && !self.front_code
                 && self.front_table.is_none();
             let (response, closed) = frame::closable_doc_tab(&mut tabs, icon, &name, front);
             if closed {
@@ -1569,6 +1588,7 @@ impl Editor {
                 self.front_translations = false;
                 self.front_conversation = false;
                 self.front_table = None;
+                self.front_code = false;
             }
         }
         if let Some(page) = &self.clips_page {
@@ -1591,6 +1611,7 @@ impl Editor {
                 self.front_translations = false;
                 self.front_conversation = false;
                 self.front_table = None;
+                self.front_code = false;
             }
         }
         if let Some(page) = &self.screen_page {
@@ -1609,6 +1630,7 @@ impl Editor {
                 self.front_skeleton = false;
                 self.front_settings = false;
                 self.front_table = None;
+                self.front_code = false;
             }
         }
         if let Some(page) = &self.conversation_page {
@@ -1641,6 +1663,7 @@ impl Editor {
                 self.front_skeleton = false;
                 self.front_settings = false;
                 self.front_table = None;
+                self.front_code = false;
             }
         }
         // While playing, the Game tab: the game alone, with the mouse and
@@ -1663,6 +1686,7 @@ impl Editor {
                 self.front_skeleton = false;
             } else if tab.clicked() {
                 self.front_table = None;
+                self.front_code = false;
                 self.front_clips = false;
                 self.front_game = false;
                 self.front_skeleton = false;
@@ -1671,6 +1695,17 @@ impl Editor {
                 self.front_conversation = false;
                 self.front_settings = false;
                 self.front_skeleton = true;
+            }
+        }
+        if let Some(page) = &self.code_page {
+            let name = page.name();
+            let (tab, closed) =
+                frame::closable_doc_tab(&mut tabs, Icon::CodeFile, &name, self.front_code);
+            if closed {
+                self.code_page = None;
+                self.front_code = false;
+            } else if tab.clicked() {
+                self.bring_code_forward();
             }
         }
         // Each table open, on its own tab.

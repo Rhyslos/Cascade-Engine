@@ -782,9 +782,13 @@ impl super::Editor {
                     self.front_skeleton = false;
                     self.front_settings = false;
                     self.front_table = None;
+                    self.front_code = false;
                     self.selection.only(*id);
                     self.frame_selection();
                 }
+            }
+            Cause::File(path) if game::code::built_in_file(path).is_some() => {
+                self.open_code_of(path);
             }
             Cause::File(path) => {
                 let kind = self
@@ -808,6 +812,7 @@ impl super::Editor {
                 self.front_skeleton = false;
                 self.front_settings = false;
                 self.front_table = None;
+                self.front_code = false;
                 self.selection.clear();
             }
         }
