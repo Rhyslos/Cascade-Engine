@@ -35,9 +35,155 @@ pub const MOST_FILLED: usize = 100_000;
 /// A chunk's side, in cells.
 pub const CHUNK: i32 = 16;
 
-/// One chunk's painted cells, by their place, each its tile's place in the
-/// palette.
-type Chunk = BTreeMap<(i32, i32), u32>;
+/// A cell's place in its chunk: across times the side, plus up, so cells
+/// go across then up, as they always have (saved files keep that order).
+fn in_chunk(at: (i32, i32)) -> u8 {
+    (at.0.rem_euclid(CHUNK) * CHUNK + at.1.rem_euclid(CHUNK)) as u8
+}
+
+/// The cell at place `n` of the chunk at `place`.
+fn cell_of(place: (i32, i32), n: u8) -> (i32, i32) {
+    (
+        place.0 * CHUNK + i32::from(n) / CHUNK,
+        place.1 * CHUNK + i32::from(n) % CHUNK,
+    )
+}
+
+/// The most cells a chunk keeps as a short list; past it, it's a full
+/// block of cells.
+const FEW: usize = 32;
+
+/// No tile: an empty cell in a full chunk.
+const EMPTY: u32 = u32::MAX;
+
+/// One chunk's painted cells, each its tile's place in the palette: a
+/// short list (by place in the chunk) while it has few, so a map of
+/// scattered cells stays small; a full block of cells, read straight by
+/// place, once it has more.
+#[derive(Debug, Clone)]
+enum Chunk {
+    Few(Vec<(u8, u32)>),
+    Full {
+        cells: Box<[u32; 256]>,
+        painted: u16,
+    },
+}
+
+/// Two chunks are the same when they hold the same tiles in the same
+/// cells, whichever way each keeps them.
+impl PartialEq for Chunk {
+    fn eq(&self, other: &Self) -> bool {
+        self.iter().eq(other.iter())
+    }
+}
+
+impl Default for Chunk {
+    fn default() -> Self {
+        Chunk::Few(Vec::new())
+    }
+}
+
+impl Chunk {
+    fn get(&self, n: u8) -> Option<u32> {
+        match self {
+            Chunk::Few(few) => few.binary_search_by_key(&n, |c| c.0).ok().map(|i| few[i].1),
+            Chunk::Full { cells, .. } => Some(cells[usize::from(n)]).filter(|t| *t != EMPTY),
+        }
+    }
+
+    /// Puts tile `tile` at `n`: whether the cell was empty before.
+    fn insert(&mut self, n: u8, tile: u32) -> bool {
+        match self {
+            Chunk::Few(few) => match few.binary_search_by_key(&n, |c| c.0) {
+                Ok(i) => {
+                    few[i].1 = tile;
+                    false
+                }
+                Err(i) => {
+                    few.insert(i, (n, tile));
+                    if few.len() > FEW {
+                        let mut cells = Box::new([EMPTY; 256]);
+                        for (at, t) in few.iter() {
+                            cells[usize::from(*at)] = *t;
+                        }
+                        let painted = few.len() as u16;
+                        *self = Chunk::Full { cells, painted };
+                    }
+                    true
+                }
+            },
+            Chunk::Full { cells, painted } => {
+                let was = std::mem::replace(&mut cells[usize::from(n)], tile);
+                if was == EMPTY {
+                    *painted += 1;
+                }
+                was == EMPTY
+            }
+        }
+    }
+
+    /// Empties `n`: whether it was painted.
+    fn remove(&mut self, n: u8) -> bool {
+        match self {
+            Chunk::Few(few) => match few.binary_search_by_key(&n, |c| c.0) {
+                Ok(i) => {
+                    few.remove(i);
+                    true
+                }
+                Err(_) => false,
+            },
+            Chunk::Full { cells, painted } => {
+                let was = std::mem::replace(&mut cells[usize::from(n)], EMPTY);
+                if was != EMPTY {
+                    *painted -= 1;
+                }
+                was != EMPTY
+            }
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        match self {
+            Chunk::Few(few) => few.is_empty(),
+            Chunk::Full { painted, .. } => *painted == 0,
+        }
+    }
+
+    /// Its painted cells, by place in the chunk, and their tiles.
+    fn iter(&self) -> ChunkCells<'_> {
+        ChunkCells { chunk: self, at: 0 }
+    }
+}
+
+/// A chunk's painted cells in order (see [`Chunk::iter`]).
+struct ChunkCells<'a> {
+    chunk: &'a Chunk,
+    at: usize,
+}
+
+impl Iterator for ChunkCells<'_> {
+    type Item = (u8, u32);
+
+    fn next(&mut self) -> Option<(u8, u32)> {
+        match self.chunk {
+            Chunk::Few(few) => {
+                let cell = few.get(self.at).copied();
+                self.at += 1;
+                cell
+            }
+            Chunk::Full { cells, .. } => {
+                while self.at < cells.len() {
+                    let n = self.at;
+                    self.at += 1;
+                    if cells[n] != EMPTY {
+                        return Some((n as u8, cells[n]));
+                    }
+                }
+                None
+            }
+        }
+    }
+}
 
 /// The chunk cell `at` is in.
 fn chunk_of(at: (i32, i32)) -> (i32, i32) {
@@ -127,7 +273,7 @@ impl TileMap {
 
     /// The tile at cell `at`, if it isn't empty.
     pub fn get(&self, at: (i32, i32)) -> Option<&str> {
-        let n = *self.chunks.get(&chunk_of(at))?.get(&at)?;
+        let n = self.chunks.get(&chunk_of(at))?.get(in_chunk(at))?;
         self.palette.get(n as usize).map(String::as_str)
     }
 
@@ -143,10 +289,10 @@ impl TileMap {
                 let Some(chunk) = self.chunks.get_mut(&place) else {
                     return false;
                 };
-                if !chunk.contains_key(&at) {
+                if chunk.get(in_chunk(at)).is_none() {
                     return false;
                 }
-                Arc::make_mut(chunk).remove(&at);
+                Arc::make_mut(chunk).remove(in_chunk(at));
                 if chunk.is_empty() {
                     self.chunks.remove(&place);
                 }
@@ -169,7 +315,7 @@ impl TileMap {
                     }
                 };
                 let chunk = self.chunks.entry(place).or_default();
-                if Arc::make_mut(chunk).insert(at, n as u32).is_none() {
+                if Arc::make_mut(chunk).insert(in_chunk(at), n as u32) {
                     self.count += 1;
                 }
                 true
@@ -206,14 +352,17 @@ impl TileMap {
                 let least = (place.0 * CHUNK, place.1 * CHUNK);
                 keep(least, (least.0 + CHUNK - 1, least.1 + CHUNK - 1))
             })
-            .flat_map(|(_, chunk)| chunk.iter())
-            .filter_map(|(at, n)| Some((*at, self.palette.get(*n as usize)?.as_str())))
+            .flat_map(|(place, chunk)| chunk.iter().map(move |(n, t)| (cell_of(*place, n), t)))
+            .filter_map(|(at, n)| Some((at, self.palette.get(n as usize)?.as_str())))
     }
 
     /// The least and most cells painted, each way.
     pub fn bounds(&self) -> Option<((i32, i32), (i32, i32))> {
-        let mut cells = self.chunks.values().flat_map(|chunk| chunk.keys());
-        let first = *cells.next()?;
+        let mut cells = self
+            .chunks
+            .iter()
+            .flat_map(|(place, chunk)| chunk.iter().map(move |(n, _)| cell_of(*place, n)));
+        let first = cells.next()?;
         Some(cells.fold((first, first), |(min, max), at| {
             (
                 (min.0.min(at.0), min.1.min(at.1)),
@@ -239,9 +388,11 @@ impl TileMap {
             {
                 continue;
             }
-            let mut cells: Vec<(i32, i32)> =
-                now.into_iter().flat_map(|c| c.keys()).copied().collect();
-            cells.extend(was.into_iter().flat_map(|c| c.keys()).copied());
+            let mut cells: Vec<(i32, i32)> = now
+                .into_iter()
+                .chain(was)
+                .flat_map(|c| c.iter().map(|(n, _)| cell_of(place, n)))
+                .collect();
             cells.sort_unstable();
             cells.dedup();
             for at in cells {
