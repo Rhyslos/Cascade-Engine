@@ -100,6 +100,9 @@ pub(super) struct Naming {
     pub(super) typed: String,
     /// Whether it opened this frame, its name all chosen.
     first: bool,
+    /// The entity a new code file's module is put on once it's made, when
+    /// asked for from + Code.
+    put_on: Option<game::world::EntityId>,
 }
 
 /// The longest name a new file may have.
@@ -173,7 +176,17 @@ impl Editor {
             new,
             typed,
             first: true,
+            put_on: None,
         });
+    }
+
+    /// Asks a new code file's name, for + Code: once it's made, its module
+    /// is put on the entity `id`.
+    pub(super) fn ask_code_for(&mut self, id: game::world::EntityId) {
+        self.ask_name(NewFile::Code);
+        if let Some(naming) = &mut self.library_panel.naming {
+            naming.put_on = Some(id);
+        }
     }
 
     /// Whether the Library's open folder holds a file called `file`.
@@ -216,7 +229,7 @@ impl Editor {
             NameAnswer::Cancel => {}
             NameAnswer::Make => {
                 if checked.is_ok() {
-                    self.make_new(naming.new, naming.typed.trim());
+                    self.make_new(naming.new, naming.typed.trim(), naming.put_on);
                 } else {
                     self.library_panel.naming = Some(naming);
                 }
@@ -226,7 +239,7 @@ impl Editor {
 
     /// Makes a `new` file called `stem` in the Library's open folder, and
     /// opens it.
-    fn make_new(&mut self, new: NewFile, stem: &str) {
+    fn make_new(&mut self, new: NewFile, stem: &str, put_on: Option<game::world::EntityId>) {
         match new {
             NewFile::Folder => self.new_folder_named(stem),
             NewFile::Entity => self.new_entity_file(stem),
@@ -235,7 +248,11 @@ impl Editor {
             NewFile::Conversation => self.new_conversation_file(stem),
             NewFile::Skeleton => self.new_skeleton_file(stem),
             NewFile::Effect => self.new_effect_file(stem),
-            NewFile::Code => self.new_code_file(stem),
+            NewFile::Code => {
+                if let (Some(module), Some(id)) = (self.new_code_file(stem), put_on) {
+                    self.add_component(id, &module);
+                }
+            }
         }
     }
 

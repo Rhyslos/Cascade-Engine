@@ -291,6 +291,22 @@ pub(crate) fn menu_line(ui: &mut Ui) {
     );
 }
 
+/// A quiet heading over a group of a dropdown menu's rows, lined up with
+/// their words.
+pub(crate) fn menu_heading(ui: &mut Ui, words_in: &str) {
+    let font = text::small();
+    let height = ui.fonts_mut(|f| f.row_height(&font)) + 2.0 * size::MENU_PAD;
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    words(
+        ui,
+        rect.shrink2(vec2(size::MENU_ROW_PAD, 0.0)),
+        Align2::LEFT_CENTER,
+        words_in,
+        font,
+        colour::TEXT_META,
+    );
+}
+
 /// A segmented switch: a few choices side by side in a dark well, the
 /// chosen one lifted on a lighter fill. `name` tells it from others in the
 /// same place. Whether another choice was made.

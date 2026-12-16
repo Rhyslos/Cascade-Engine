@@ -735,3 +735,37 @@ fn a_drag_on_a_card_further_down_is_one_step_too() {
         pending.step
     );
 }
+
+#[test]
+fn the_code_menu_puts_on_code_not_there_yet_and_offers_a_new_file() {
+    use super::super::code_cards::CodeOffer;
+    let offers = vec![
+        CodeOffer {
+            module: "Chase".to_string(),
+            file: "code/Chase.vr".to_string(),
+            on: false,
+        },
+        CodeOffer {
+            module: "Patrol".to_string(),
+            file: "code/Patrol.vr".to_string(),
+            on: true,
+        },
+    ];
+    let ask_after = |name: &str| {
+        let mut window = Window::new();
+        let mut asked = None;
+        let mut draw = |ui: &mut egui::Ui| match code_menu(ui, &offers) {
+            CodeAsk::Nothing => {}
+            CodeAsk::Put(module) => asked = Some(module),
+            CodeAsk::New => asked = Some("new".to_string()),
+        };
+        window.frame(vec![], &mut draw);
+        let spot = window.find(name);
+        assert!(spot.width() > 0.0, "{name} is in the menu");
+        click(&mut window, spot.center(), &mut draw);
+        asked
+    };
+    assert_eq!(ask_after("Chase"), Some("Chase".to_string()));
+    assert_eq!(ask_after("Patrol"), None, "code already on it is greyed");
+    assert_eq!(ask_after("New code file…"), Some("new".to_string()));
+}

@@ -348,9 +348,9 @@ impl Editor {
     /// Makes a `.vr` file in the Library's open folder (`Code.vr`, or
     /// `Code 2.vr` if that's taken), one module named after it, empty or
     /// with an example (the menu's With an example), and opens it.
-    pub(super) fn new_code_file(&mut self, stem: &str) {
+    pub(super) fn new_code_file(&mut self, stem: &str) -> Option<String> {
         let Some(library) = &mut self.library else {
-            return;
+            return None;
         };
         let folder = self.library_panel.folder.clone();
         let name = format!("{stem}.vr");
@@ -359,7 +359,7 @@ impl Editor {
         let text = crate::code::starter(&module, self.library_panel.code_example);
         if let Err(why) = std::fs::write(&full, text) {
             self.message = Some(format!("Couldn't make {name}: {why}"));
-            return;
+            return None;
         }
         library.rescan();
         let path = if folder.is_empty() {
@@ -370,6 +370,7 @@ impl Editor {
         self.library_panel.picked = Some(path.clone());
         self.message = Some(format!("Made {name}, with the module {module}"));
         self.open_code(&path);
+        Some(module)
     }
 
     /// Opens the `.vr` file at `path` in the Library in the computer's
@@ -850,9 +851,22 @@ fn kept_value(ui: &mut egui::Ui, name: &str, trouble: &Trouble, value: Option<&S
     forget
 }
 
-/// The modules + Component offers for the entity `id`: every module in the
-/// game's code not on it yet.
-pub(super) fn addable(checked: Option<&Checked>, world: &World, id: EntityId) -> Vec<String> {
+/// A module + Code's menu shows: its name, its file, and whether the
+/// entity has it already (shown greyed).
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct CodeOffer {
+    pub(super) module: String,
+    pub(super) file: String,
+    pub(super) on: bool,
+}
+
+/// Every module in the game's code, for + Code's menu on the entity `id`,
+/// in the order written.
+pub(super) fn code_offers(
+    checked: Option<&Checked>,
+    world: &World,
+    id: EntityId,
+) -> Vec<CodeOffer> {
     let has: Vec<&str> = world
         .get(id)
         .map(|e| e.code.iter().map(|c| c.module.as_str()).collect())
@@ -861,8 +875,11 @@ pub(super) fn addable(checked: Option<&Checked>, world: &World, id: EntityId) ->
         .map(|c| {
             c.modules
                 .iter()
-                .filter(|m| !has.contains(&m.name.as_str()))
-                .map(|m| m.name.clone())
+                .map(|m| CodeOffer {
+                    module: m.name.clone(),
+                    file: m.file.clone(),
+                    on: has.contains(&m.name.as_str()),
+                })
                 .collect()
         })
         .unwrap_or_default()

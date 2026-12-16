@@ -101,6 +101,29 @@ fn a_value_kept_from_before_is_forgotten_when_asked() {
     assert_eq!(kept, vec!["Forget Hero's old Walker jump".to_string()]);
 }
 
+/// The modules + Code can put on `id`: those not on it yet.
+fn addable(checked: Option<&Checked>, world: &World, id: EntityId) -> Vec<String> {
+    code_offers(checked, world, id)
+        .into_iter()
+        .filter(|offer| !offer.on)
+        .map(|offer| offer.module)
+        .collect()
+}
+
+#[test]
+fn code_offers_every_module_marking_those_on_the_entity() {
+    let (world, _, id) = level(false);
+    let checked = checked();
+    let offers = code_offers(Some(&checked), &world, id);
+    assert!(!offers.is_empty());
+    assert!(
+        offers.iter().all(|o| o.on),
+        "the level's entity has every module the scene's code has"
+    );
+    assert!(offers.iter().all(|o| !o.file.is_empty()));
+    assert!(code_offers(None, &world, id).is_empty());
+}
+
 #[test]
 fn add_component_offers_only_modules_not_on_the_entity_yet() {
     let (world, _, id) = level(false);
