@@ -80,6 +80,9 @@ export single module World {{
     method Array(Entity) tagged(Tag tag) {{ return []; }}
     method Array(Entity) within(Vector2 at, float distance, Tag tag) {{ return []; }}
     method Entity nearest(Vector2 at, Tag tag) {{ return nothing; }}
+    method hold(string why) {{ }}
+    method release(string why) {{ }}
+    method bool isHeld() {{ return false; }}
 }}
 ",
         options(things, NO_THINGS),
@@ -175,6 +178,15 @@ return {
 	},
 	hosted = {
 		World = {
+			hold = function(_, why)
+				engine.hold(tostring(why or ""))
+			end,
+			release = function(_, why)
+				engine.release(tostring(why or ""))
+			end,
+			isHeld = function(_)
+				return engine.is_held()
+			end,
 			make = function(_, file, at)
 				local x, y = place(at, "World.make( … )")
 				local made = engine.make(named(file, "World.make( … )", THINGS), x, y)

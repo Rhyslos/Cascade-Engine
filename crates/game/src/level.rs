@@ -167,6 +167,8 @@ struct Saved {
     flip_x: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     hidden: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    keeps_running: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     look: Option<SavedLook>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -582,6 +584,7 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
             scale: written(local.scale),
             flip_x: local.flip_x,
             hidden: entity.hidden,
+            keeps_running: entity.keeps_running,
             look: entity.look.as_ref().map(|look| SavedLook {
                 picture: look.picture.clone(),
                 tint: look.tint.map(written),
@@ -857,6 +860,7 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
         let id = world.spawn(&saved.name, local);
         if let Some(entity) = world.get_mut(id) {
             entity.hidden = saved.hidden;
+            entity.keeps_running = saved.keeps_running;
         }
         if let (Some(category), Some(entity)) = (&saved.category, world.get_mut(id)) {
             entity.category = Some(category.clone());

@@ -34,7 +34,7 @@ serde_json = "1.0"
 # no system libraries) on the engine's frame loop, and read and write a
 # module's fields by name. `run` also brings in mlua, which the engine uses
 # only as `veer::mlua`, never directly, so the two always share one Luau.
-veer = { git = "https://github.com/Rhyslos/veer", rev = "2d95c65b7f950eaf992436fa40c4715dabe6f1f5", default-features = false, features = ["run"] }
+veer = { git = "https://github.com/Rhyslos/veer", rev = "00e2f8663889255a2e3595a0bb6560fab376a596", default-features = false, features = ["run"] }
 # Level files are TOML.
 toml = "1.1"
 # Deleting files to the Recycle Bin.

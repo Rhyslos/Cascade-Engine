@@ -116,6 +116,9 @@ pub fn fly(world: &mut World, seconds: f32, per_unit: f32) -> Vec<(EntityId, Fli
     let projectiles = world.having(crate::kinds::Kind::Projectile);
     let mut flights = Vec::new();
     for id in projectiles {
+        if !world.runs(id) {
+            continue;
+        }
         let flight = fly_one(world, id, seconds, per_unit);
         if flight != Flight::default() {
             flights.push((id, flight));

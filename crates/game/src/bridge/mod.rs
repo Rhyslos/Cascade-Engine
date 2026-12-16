@@ -39,6 +39,7 @@ mod context;
 mod entity;
 mod given;
 mod guard;
+mod holding;
 mod host;
 mod input;
 mod library;
@@ -167,6 +168,12 @@ pub const CALLS: &[&str] = &[
     "set_bar",
     "show_part",
     "set_items",
+    // Holding the game still.
+    "hold",
+    "release",
+    "is_held",
+    "keeps_running",
+    "set_keeps_running",
     "part_look",
     "set_part_look",
     // Sound: sounds and music asked for, played by the editor.
@@ -300,6 +307,9 @@ struct Veer {
     /// Modules waiting to be put on entities, at the next tick, with the
     /// values chosen for their fields, as Veer's own.
     waiting: Vec<(EntityId, String, Vec<Chosen>)>,
+    /// The modules on entities held still now (`holding.rs`), by entity and
+    /// module.
+    held: std::collections::HashSet<(EntityId, String)>,
     /// Links made in the editor waiting to be made, at the next tick, once
     /// the modules waiting are on their entities.
     linking: Vec<(EntityId, crate::links::Link)>,
@@ -563,6 +573,7 @@ impl Bridge {
             owned,
             tell_wide,
             waiting: Vec::new(),
+            held: std::collections::HashSet::new(),
             linking: Vec::new(),
             on: HashMap::new(),
         });
@@ -1001,6 +1012,7 @@ impl Bridge {
             level_wanted: None,
             screens: ScreenState::default(),
             pointing: crate::pointing::Pointing::default(),
+            holds: std::collections::BTreeSet::new(),
             skeletons: BTreeMap::new(),
             saves: None,
             save_wanted: None,
@@ -1097,6 +1109,7 @@ impl Bridge {
             context.frame = frame.clone();
             context.tick = tick;
             context.changed.clear();
+            context.hold_still();
             context.hear();
             context.strike();
             context.notice();
@@ -1116,6 +1129,44 @@ impl Bridge {
         };
         ran?;
         Ok(changed)
+    }
+
+    /// Holds still the modules on entities that don't run now (the game held
+    /// and neither they nor a parent keeping running), and lets go of the
+    /// others, through Veer's `Hosted::hold`: their `update`, timers, waits
+    /// and tweens stand still while held, and carry on as if no time had
+    /// passed once let go. Code for the whole game is never held. Looks
+    /// only while something is held or was.
+    fn hold_modules(&mut self) {
+        let Some(veer) = &mut self.veer else {
+            return;
+        };
+        let Some(context) = self.lua.app_data_ref::<Context>() else {
+            return;
+        };
+        if !context.world.held && veer.held.is_empty() {
+            return;
+        }
+        for (key, module) in &veer.on {
+            let hold = !context.world.runs(key.0) && context.world.get(key.0).is_some();
+            let was = veer.held.contains(key);
+            if hold != was && veer.game.hold(module.table(), hold).is_ok() {
+                if hold {
+                    veer.held.insert(key.clone());
+                } else {
+                    veer.held.remove(key);
+                }
+            }
+        }
+        // Those gone from the list are gone with their entity.
+        veer.held.retain(|key| veer.on.contains_key(key));
+    }
+
+    /// Whether game code holds the game still (`World.hold`).
+    pub fn is_held(&self) -> bool {
+        self.lua
+            .app_data_ref::<Context>()
+            .is_some_and(|c| !c.holds.is_empty())
     }
 
     fn run_tick(&mut self) -> Result<(), ScriptError> {
@@ -1220,6 +1271,7 @@ impl Bridge {
             .lua
             .app_data_ref::<Context>()
             .map_or(1.0 / f64::from(TICKS_PER_SECOND), |c| c.delta());
+        self.hold_modules();
         if let Some(veer) = &mut self.veer {
             self.guard.start();
             let ran = veer.game.frame(delta);

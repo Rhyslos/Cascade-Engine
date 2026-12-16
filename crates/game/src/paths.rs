@@ -296,6 +296,9 @@ impl World {
         let mut moved = Vec::new();
         let mut ended = Vec::new();
         for id in self.having(crate::kinds::Kind::Follows) {
+            if !self.runs(id) {
+                continue;
+            }
             let Some(mut follows) = self.get(id).and_then(|e| e.follows.clone()) else {
                 continue;
             };
