@@ -15,6 +15,12 @@
 //! it; the middle or right button drags the view, and the wheel zooms
 //! towards the pointer; right-click on nothing asks to add a node there;
 //! F fits every node in view, and Delete takes away the picked one.
+//!
+//! A wire dragged from a dot and let go on nothing opens a search there
+//! (`drop_search`): the page offers what fits that end (a new node of a
+//! kind that can join it, or one already there), and the one picked is
+//! made and joined where the wire was dropped. A wire can be dragged
+//! backwards too, from a node's input dot, for something to lead into it.
 
 use super::theme::colour;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
@@ -83,6 +89,60 @@ pub(crate) struct Out {
     pub(crate) to: Option<usize>,
 }
 
+impl Out {
+    /// Its row's height: a line for its label, more for each line its
+    /// label wraps onto.
+    pub(crate) fn height(&self) -> f32 {
+        PORT_H + self.label.matches('\n').count() as f32 * LINE_H
+    }
+}
+
+/// How many letters fit on a line of a node's body, and of a way out's
+/// label (which leaves room for its dot).
+pub(crate) const BODY_LETTERS: usize = 32;
+pub(crate) const LABEL_LETTERS: usize = 28;
+/// The most lines one text grows a node by; the rest is cut with "…".
+pub(crate) const MOST_LINES: usize = 10;
+
+/// `words` broken onto lines of at most `letters` letters, at spaces
+/// where it can (a longer word is broken where it must), at most
+/// [`MOST_LINES`], the last ending with "…" if there was more. A node
+/// grows to hold every line, so what's in it is seen without picking it.
+pub(crate) fn wrap(words: &str, letters: usize) -> Vec<String> {
+    let letters = letters.max(4);
+    let mut lines: Vec<String> = Vec::new();
+    for part in words.split('\n') {
+        let mut line = String::new();
+        for word in part.split_whitespace() {
+            let mut word: Vec<char> = word.chars().collect();
+            while word.len() > letters {
+                if !line.is_empty() {
+                    lines.push(std::mem::take(&mut line));
+                }
+                lines.push(word.drain(..letters).collect());
+            }
+            let word: String = word.into_iter().collect();
+            let fits = line.chars().count() + usize::from(!line.is_empty()) + word.chars().count();
+            if fits > letters && !line.is_empty() {
+                lines.push(std::mem::take(&mut line));
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(&word);
+        }
+        lines.push(line);
+    }
+    if lines.len() > MOST_LINES {
+        lines.truncate(MOST_LINES);
+        if let Some(last) = lines.last_mut() {
+            let keep: String = last.chars().take(letters.saturating_sub(1)).collect();
+            *last = format!("{keep}…");
+        }
+    }
+    lines
+}
+
 /// A node as the page gives it: where it is in the graph, its head (kind
 /// and name) and its colour, a few lines of what it holds, whether it can
 /// be led to (an input dot) and its ways out.
@@ -105,7 +165,7 @@ impl Node {
     /// Its box in the graph.
     pub(crate) fn rect(&self) -> Rect {
         let body = self.lines.len().max(1) as f32 * LINE_H + 8.0;
-        let outs = self.outs.len() as f32 * PORT_H;
+        let outs: f32 = self.outs.iter().map(Out::height).sum();
         Rect::from_min_size(self.at, vec2(NODE_W, HEAD_H + body + outs + 6.0))
     }
 
@@ -117,9 +177,10 @@ impl Node {
     /// The output dot of its way out `n`, in the graph.
     pub(crate) fn out_dot(&self, n: usize) -> Pos2 {
         let body = self.lines.len().max(1) as f32 * LINE_H + 8.0;
+        let above: f32 = self.outs.iter().take(n).map(Out::height).sum();
         pos2(
             self.at.x + NODE_W,
-            self.at.y + HEAD_H + body + PORT_H * (n as f32 + 0.5),
+            self.at.y + HEAD_H + body + above + PORT_H / 2.0,
         )
     }
 }
@@ -149,8 +210,56 @@ pub(crate) struct Done {
 pub(crate) struct Dragging {
     /// From (node, way out), to where the pointer is, in the graph.
     pub(crate) wire: Option<(usize, usize, Pos2)>,
+    /// Back from a node's input dot, to where the pointer is.
+    pub(crate) into: Option<(usize, Pos2)>,
     /// The node being moved.
     pub(crate) node: Option<usize>,
+    /// A wire let go on nothing, its search open.
+    pub(crate) searching: Option<Searching>,
+}
+
+/// The end a wire was dragged from: a node's way out, or its input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Loose {
+    Out(usize, usize),
+    In(usize),
+}
+
+/// A wire let go on nothing: where, what's typed to find a node for it,
+/// and which of the offers is chosen.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Searching {
+    pub(crate) loose: Loose,
+    /// Where it was let go, in the graph.
+    pub(crate) at: Pos2,
+    pub(crate) typed: String,
+    pub(crate) chosen: usize,
+    /// The box takes the keyboard on the frame it opens.
+    focus: bool,
+}
+
+/// Something the page offers a loose wire: what it's called, and a quiet
+/// word after (its kind).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Offer {
+    pub(crate) label: String,
+    pub(crate) detail: String,
+}
+
+/// Whether every word of `typed` is in `offer`'s words.
+pub(crate) fn matches(offer: &Offer, typed: &str) -> bool {
+    let words = format!("{} {}", offer.label, offer.detail).to_lowercase();
+    typed
+        .to_lowercase()
+        .split_whitespace()
+        .all(|w| words.contains(w))
+}
+
+/// The node whose input dot is under a graph point, within `reach`.
+pub(crate) fn in_at(nodes: &[Node], at: Pos2, reach: f32) -> Option<usize> {
+    nodes
+        .iter()
+        .rposition(|n| n.input && n.input_dot().distance(at) <= reach)
 }
 
 /// The node under a graph point, the top one (last given) first.
@@ -208,12 +317,15 @@ pub(crate) fn graph(
         && let Some(at) = ui.input(|i| i.pointer.press_origin())
     {
         let at = view.in_graph(area, at);
+        dragging.searching = None;
         if let Some((n, o)) = out_at(nodes, at, reach) {
             // A drag off a joined dot unjoins it, and carries the wire on.
             if nodes[n].outs[o].to.is_some() {
                 done.unjoined = Some((n, o));
             }
             dragging.wire = Some((n, o, at));
+        } else if let Some(n) = in_at(nodes, at, reach) {
+            dragging.into = Some((n, at));
         } else if let Some(n) = node_at(nodes, at) {
             dragging.node = Some(n);
             done.picked = Some(Some(n));
@@ -225,17 +337,34 @@ pub(crate) fn graph(
             && let Some(at) = pointer
         {
             dragging.wire = Some((n, o, view.in_graph(area, at)));
+        } else if let Some((n, _)) = dragging.into
+            && let Some(at) = pointer
+        {
+            dragging.into = Some((n, view.in_graph(area, at)));
         } else if let Some(n) = dragging.node {
             done.moved = Some((n, delta));
         }
     }
     if response.drag_stopped() {
-        if let Some((n, o, at)) = dragging.wire.take()
-            && let Some(to) = node_at(nodes, at)
-            && to != n
-            && nodes[to].input
-        {
-            done.joined = Some((n, o, to));
+        if let Some((n, o, at)) = dragging.wire.take() {
+            match node_at(nodes, at) {
+                Some(to) if to != n && nodes[to].input => done.joined = Some((n, o, to)),
+                Some(_) => {}
+                // Let go on nothing: a search for what to join there.
+                None => dragging.searching = Some(Searching::new(Loose::Out(n, o), at)),
+            }
+        }
+        if let Some((to, at)) = dragging.into.take() {
+            match node_at(nodes, at) {
+                // Onto a node: its first way out that leads nowhere yet.
+                Some(n) if n != to => {
+                    if let Some(o) = nodes[n].outs.iter().position(|out| out.to.is_none()) {
+                        done.joined = Some((n, o, to));
+                    }
+                }
+                Some(_) => {}
+                None => dragging.searching = Some(Searching::new(Loose::In(to), at)),
+            }
         }
         if dragging.node.take().is_some() {
             done.let_go = true;
@@ -292,22 +421,173 @@ pub(crate) fn graph(
             );
         }
     }
-    if let Some((n, o, at)) = dragging.wire
-        && let Some(node) = nodes.get(n)
-    {
-        let from = view.on_screen(area, node.out_dot(o));
-        wire(
-            &painter,
-            from,
-            view.on_screen(area, at),
-            Stroke::new(2.0, colour::ACCENT),
-            zoom,
-        );
+    // The wire in hand, or let go and waiting for its search.
+    let loose = dragging
+        .wire
+        .map(|(n, o, at)| (Loose::Out(n, o), at))
+        .or(dragging.into.map(|(n, at)| (Loose::In(n), at)))
+        .or(dragging.searching.as_ref().map(|s| (s.loose, s.at)));
+    if let Some((loose, at)) = loose {
+        let ink = Stroke::new(2.0, colour::ACCENT);
+        match loose {
+            Loose::Out(n, o) => {
+                if let Some(node) = nodes.get(n).filter(|node| o < node.outs.len()) {
+                    let from = view.on_screen(area, node.out_dot(o));
+                    wire(&painter, from, view.on_screen(area, at), ink, zoom);
+                }
+            }
+            Loose::In(n) => {
+                if let Some(node) = nodes.get(n) {
+                    let into = view.on_screen(area, node.input_dot());
+                    wire(&painter, view.on_screen(area, at), into, ink, zoom);
+                }
+            }
+        }
     }
     for (i, node) in nodes.iter().enumerate() {
         draw_node(&painter, area, view, node, picked == Some(i));
     }
     done
+}
+
+impl Searching {
+    fn new(loose: Loose, at: Pos2) -> Self {
+        Self {
+            loose,
+            at,
+            typed: String::new(),
+            chosen: 0,
+            focus: true,
+        }
+    }
+}
+
+/// The search for a wire let go on nothing, drawn where it was let go:
+/// a box to type in over the `offers` that match, the chosen one lit.
+/// Up and Down choose, Enter or a click takes one, Escape or a click
+/// anywhere else lets the wire go. Gives the loose end, where it was let
+/// go (in the graph) and the place in `offers` of the one taken.
+pub(crate) fn drop_search(
+    ui: &mut Ui,
+    area: Rect,
+    view: &GraphView,
+    dragging: &mut Dragging,
+    offers: &[Offer],
+) -> Option<(Loose, Pos2, usize)> {
+    use super::theme::{size, text};
+    let searching = dragging.searching.as_mut()?;
+    let shown: Vec<usize> = (0..offers.len())
+        .filter(|&n| matches(&offers[n], &searching.typed))
+        .collect();
+    let count = shown.len();
+    let (up, down, enter, escape) = ui.input_mut(|i| {
+        (
+            i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
+            i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
+            i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+            i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
+        )
+    });
+    if down && count > 0 {
+        searching.chosen = (searching.chosen + 1) % count;
+    }
+    if up && count > 0 {
+        searching.chosen = (searching.chosen + count - 1) % count;
+    }
+    searching.chosen = searching.chosen.min(count.saturating_sub(1));
+    let mut taken = if enter {
+        shown.get(searching.chosen).copied()
+    } else {
+        None
+    };
+    let corner = view.on_screen(area, searching.at);
+    let width = size::SEARCH_LIST_W * 0.6;
+    // Kept inside the graph's area.
+    let corner = pos2(
+        corner.x.min(area.right() - width).max(area.left()),
+        corner
+            .y
+            .min(area.bottom() - size::SEARCH_ROW_H * 4.0)
+            .max(area.top()),
+    );
+    let popup = egui::Area::new(ui.id().with("graph search"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(corner)
+        .show(ui.ctx(), |ui| {
+            super::widgets::dialog_frame().show(ui, |ui| {
+                ui.set_width(width);
+                let field = super::fields::search_box(
+                    ui,
+                    "Find a node to join",
+                    &mut searching.typed,
+                    "Find a node to join",
+                    f32::INFINITY,
+                );
+                if std::mem::take(&mut searching.focus) {
+                    field.request_focus();
+                }
+                if field.changed() {
+                    searching.chosen = 0;
+                }
+                ui.add_space(size::GAP);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                if shown.is_empty() {
+                    super::widgets::label(ui, "Nothing fits.", text::row(), colour::TEXT_META);
+                    return;
+                }
+                egui::ScrollArea::vertical()
+                    .max_height(size::SEARCH_LIST_H * 0.75)
+                    .show(ui, |ui| {
+                        for (row_at, &n) in shown.iter().enumerate() {
+                            let response = offer_row(ui, &offers[n], row_at == searching.chosen);
+                            let moved = ui.input(|i| i.pointer.delta() != Vec2::ZERO);
+                            if response.hovered() && moved {
+                                searching.chosen = row_at;
+                            }
+                            if response.clicked() {
+                                taken = Some(n);
+                            }
+                        }
+                    });
+            });
+        });
+    let clicked_away = ui.input(|i| i.pointer.any_pressed()) && !popup.response.contains_pointer();
+    let loose = searching.loose;
+    let at = searching.at;
+    if escape || clicked_away || taken.is_some() {
+        dragging.searching = None;
+    }
+    taken.map(|n| (loose, at, n))
+}
+
+/// One offer's row: its name, and its kind quietly after it.
+fn offer_row(ui: &mut Ui, offer: &Offer, chosen: bool) -> egui::Response {
+    use super::theme::{size, text};
+    let (row, response) = ui.allocate_exact_size(
+        vec2(ui.available_width(), size::SEARCH_ROW_H),
+        Sense::click(),
+    );
+    let painter = ui.painter();
+    if chosen {
+        painter.rect_filled(row, size::radius::CONTROL, colour::SELECT_ROW);
+    }
+    let name = painter.text(
+        pos2(row.left() + size::GAP * 2.0, row.center().y),
+        egui::Align2::LEFT_CENTER,
+        &offer.label,
+        text::row(),
+        colour::TEXT_PRIMARY,
+    );
+    if !offer.detail.is_empty() {
+        painter.text(
+            pos2(name.right() + size::GAP * 2.0, row.center().y),
+            egui::Align2::LEFT_CENTER,
+            &offer.detail,
+            text::small(),
+            colour::TEXT_FAINT,
+        );
+    }
+    response
 }
 
 /// The grid behind the graph, a line every 40 units.
@@ -407,9 +687,7 @@ fn draw_node(painter: &egui::Painter, area: Rect, view: &GraphView, node: &Node,
                 screen.left() + 10.0 * z,
                 head.bottom() + (6.0 + LINE_H * (n as f32 + 0.5)) * z,
             );
-            let room = (NODE_W - 20.0) * z;
-            let galley = painter.layout_no_wrap(cut(line, 34), font(12.0), colour::TEXT_BODY);
-            let _ = room;
+            let galley = painter.layout_no_wrap(line.clone(), font(12.0), colour::TEXT_BODY);
             painter.galley(
                 at - vec2(0.0, galley.size().y / 2.0),
                 galley,
@@ -427,22 +705,25 @@ fn draw_node(painter: &egui::Painter, area: Rect, view: &GraphView, node: &Node,
                 Stroke::new(1.0, colour::LINE),
             );
             let label = if out.label.is_empty() {
-                "next".to_string()
+                "next"
             } else {
-                cut(&out.label, 30)
+                out.label.as_str()
             };
             let ink = if out.to.is_some() {
                 colour::TEXT_BODY
             } else {
                 colour::TEXT_META
             };
-            painter.text(
-                dot - vec2(12.0 * z, 0.0),
-                egui::Align2::RIGHT_CENTER,
-                label,
-                font(11.5),
-                ink,
-            );
+            // Its first line beside the dot, the rest under it.
+            for (n, line) in label.split('\n').enumerate() {
+                painter.text(
+                    dot + vec2(-12.0 * z, LINE_H * n as f32 * z),
+                    egui::Align2::RIGHT_CENTER,
+                    line,
+                    font(11.5),
+                    ink,
+                );
+            }
         }
         let joined = out.to.is_some();
         painter.circle(
@@ -460,17 +741,6 @@ fn draw_node(painter: &egui::Painter, area: Rect, view: &GraphView, node: &Node,
             colour::CARD,
             Stroke::new(1.5, colour::TEXT_LABEL),
         );
-    }
-}
-
-/// `words` cut to `most` letters, ending with "…".
-fn cut(words: &str, most: usize) -> String {
-    if words.chars().count() <= most {
-        words.to_string()
-    } else {
-        let mut cut: String = words.chars().take(most - 1).collect();
-        cut.push('…');
-        cut
     }
 }
 

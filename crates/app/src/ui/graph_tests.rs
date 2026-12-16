@@ -240,3 +240,132 @@ fn a_drag_on_a_node_moves_it_and_letting_go_is_one_step() {
     assert!(done.let_go);
     assert!((total.x - 50.0).abs() < 11.0, "{total:?}");
 }
+
+#[test]
+fn words_wrap_onto_lines_and_a_node_grows_to_hold_them() {
+    assert_eq!(
+        wrap("Oh! A new face in the village.", 12),
+        ["Oh! A new", "face in the", "village."]
+    );
+    assert_eq!(wrap("abcdefghijklmnop", 6), ["abcdef", "ghijkl", "mnop"]);
+    assert_eq!(wrap("", 10), [""]);
+    let long = wrap(&"word ".repeat(200), 10);
+    assert_eq!(long.len(), MOST_LINES);
+    assert!(long.last().unwrap().ends_with('…'));
+    // A way out whose label takes three lines pushes the next one down,
+    // and the node grows by as much.
+    let short = node(pos2(0.0, 0.0), &[("one", None), ("two", None)]);
+    let tall = node(pos2(0.0, 0.0), &[("one\nmore\nmore", None), ("two", None)]);
+    assert_eq!(tall.out_dot(1).y - short.out_dot(1).y, 2.0 * LINE_H);
+    assert_eq!(tall.rect().height() - short.rect().height(), 2.0 * LINE_H);
+    assert_eq!(tall.out_dot(0), short.out_dot(0));
+}
+
+fn draw_searching(
+    window: &mut Window,
+    nodes: &[Node],
+    view: &mut GraphView,
+    dragging: &mut Dragging,
+    offers: &[Offer],
+    events: Vec<Event>,
+) -> (Done, Option<(Loose, Pos2, usize)>) {
+    let mut done = Done::default();
+    let mut taken = None;
+    window.frame(events, |ui| {
+        let area = Rect::from_min_size(pos2(0.0, 0.0), vec2(600.0, 400.0));
+        done = graph(ui, area, nodes, None, view, dragging);
+        taken = drop_search(ui, area, view, dragging, offers);
+    });
+    (done, taken)
+}
+
+#[test]
+fn a_wire_let_go_on_nothing_searches_for_what_to_join_there() {
+    let mut window = Window::new();
+    let all = nodes();
+    let mut view = GraphView {
+        offset: vec2(0.0, 0.0),
+        zoom: 1.0,
+    };
+    let mut dragging = Dragging::default();
+    let offers = vec![
+        Offer {
+            label: "New line".into(),
+            detail: "Line".into(),
+        },
+        Offer {
+            label: "New choice".into(),
+            detail: "Choice".into(),
+        },
+        Offer {
+            label: "menu".into(),
+            detail: "Choice".into(),
+        },
+    ];
+    let mut step = |events: Vec<Event>, dragging: &mut Dragging| {
+        draw_searching(&mut window, &all, &mut view, dragging, &offers, events)
+    };
+    step(vec![], &mut dragging);
+    // From the branch's free second dot out to nothing.
+    let dot = all[0].out_dot(1);
+    let empty = pos2(150.0, 300.0);
+    step(test_window::press(dot), &mut dragging);
+    for n in 1..=5 {
+        step(moved(dot + (empty - dot) * (n as f32 / 5.0)), &mut dragging);
+    }
+    let (done, _) = step(test_window::release(empty), &mut dragging);
+    assert_eq!(done.joined, None);
+    let open = dragging.searching.clone().expect("a search opened");
+    assert_eq!((open.loose, open.at), (Loose::Out(0, 1), empty));
+    // Its box takes the keyboard; typing finds "New choice", Enter takes it.
+    step(vec![], &mut dragging);
+    step(vec![Event::Text("cho".into())], &mut dragging);
+    let (_, taken) = step(test_window::key(egui::Key::Enter), &mut dragging);
+    assert_eq!(taken, Some((Loose::Out(0, 1), empty, 1)));
+    assert!(dragging.searching.is_none());
+    // Escape lets a wire go with nothing made.
+    dragging.searching = Some(Searching::new(Loose::In(2), empty));
+    step(vec![], &mut dragging);
+    let (_, taken) = step(test_window::key(egui::Key::Escape), &mut dragging);
+    assert_eq!(taken, None);
+    assert!(dragging.searching.is_none());
+}
+
+#[test]
+fn a_wire_dragged_back_from_an_input_onto_a_node_joins_its_free_way_out() {
+    let mut window = Window::new();
+    let all = nodes();
+    let mut view = GraphView {
+        offset: vec2(0.0, 0.0),
+        zoom: 1.0,
+    };
+    let mut dragging = Dragging::default();
+    draw(&mut window, &all, &mut view, &mut dragging, vec![]);
+    let dot = all[2].input_dot();
+    let onto = pos2(60.0, 15.0);
+    draw(
+        &mut window,
+        &all,
+        &mut view,
+        &mut dragging,
+        test_window::press(dot),
+    );
+    for n in 1..=5 {
+        draw(
+            &mut window,
+            &all,
+            &mut view,
+            &mut dragging,
+            moved(dot + (onto - dot) * (n as f32 / 5.0)),
+        );
+    }
+    let done = draw(
+        &mut window,
+        &all,
+        &mut view,
+        &mut dragging,
+        test_window::release(onto),
+    );
+    // The branch's first way out is joined already: its second, free, is.
+    assert_eq!(done.joined, Some((0, 1, 2)));
+}

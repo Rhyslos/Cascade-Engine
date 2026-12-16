@@ -61,7 +61,10 @@ fn each_way_out_is_a_labelled_dot_joined_to_where_it_leads() {
     assert_eq!(check.outs[0].to, Some(2));
     assert_eq!(check.outs[1].to, Some(1));
     let menu = &nodes[3];
-    assert_eq!(menu.outs[1].label, "2. I brought your seeds. [if, locked]");
+    assert_eq!(
+        menu.outs[1].label,
+        "2. I brought your seeds.\n(locked unless\nQuest.hasSeeds)"
+    );
     // A way to a node that isn't there leads nowhere, and is trouble.
     assert_eq!(menu.outs[1].to, None);
     assert!(menu.trouble);
@@ -179,6 +182,92 @@ fn arrange_lays_columns_by_distance_from_the_start() {
         y("hello"),
         y("fond")
     );
+}
+
+#[test]
+fn a_dropped_wire_is_offered_what_fits_its_end() {
+    let c = sample();
+    let labels = |loose| {
+        offers(&c, loose)
+            .into_iter()
+            .map(|(_, o)| o.label)
+            .collect::<Vec<_>>()
+    };
+    // From a way out: every kind, then every other node.
+    assert_eq!(
+        labels(graph::Loose::Out(1, 0)),
+        [
+            "New line",
+            "New choice",
+            "New branch",
+            "New end",
+            "check",
+            "fond",
+            "menu",
+            "lost"
+        ]
+    );
+    // Back into a node: no End (it has no way out), and only nodes with a
+    // way out leading nowhere yet (fond's, and lost has none).
+    assert_eq!(
+        labels(graph::Loose::In(1)),
+        ["New line", "New choice", "New branch", "fond"]
+    );
+}
+
+#[test]
+fn a_pick_from_the_search_makes_and_joins_the_node() {
+    let mut c = sample();
+    let at = pos2(500.0, 300.0);
+    // A new choice from hello's way out, its input where the wire was let go.
+    let made = join_offered(
+        &mut c,
+        graph::Loose::Out(1, 0),
+        at,
+        Offered::New(NodeKind::Choice),
+    )
+    .unwrap();
+    assert!(matches!(&c.nodes[1].kind, Kind::Line { next, .. } if *next == c.nodes[made].id));
+    let shown = graph_nodes(&c, &speakers());
+    assert!(shown[made].input_dot().distance(at) < 1.0);
+    // A new line leading back into menu, its way out where it was let go.
+    let made = join_offered(
+        &mut c,
+        graph::Loose::In(3),
+        at,
+        Offered::New(NodeKind::Line),
+    )
+    .unwrap();
+    assert!(matches!(&c.nodes[made].kind, Kind::Line { next, .. } if next == "menu"));
+    let shown = graph_nodes(&c, &speakers());
+    assert!(
+        shown[made].out_dot(0).distance(at) < 1.0,
+        "{:?}",
+        shown[made].out_dot(0)
+    );
+    // An existing node: fond leads to lost.
+    join_offered(&mut c, graph::Loose::In(4), at, Offered::Existing(2));
+    assert!(matches!(&c.nodes[2].kind, Kind::Line { next, .. } if next == "lost"));
+}
+
+#[test]
+fn a_node_shows_all_its_words_and_effects() {
+    let mut c = sample();
+    if let Kind::Line { text, .. } = &mut c.nodes[1].kind {
+        *text = "A long line of words that will not fit on a single line of the box.".into();
+    }
+    c.nodes[1].effects = vec!["Village.metMira: true;".into()];
+    let shown = graph_nodes(&c, &speakers());
+    let all = shown[1].lines.join(" ");
+    assert!(
+        all.contains("A long line of words that will not fit on a single line of the box."),
+        "{all}"
+    );
+    assert!(all.contains("Does: Village.metMira: true;"), "{all}");
+    assert!(shown[1].lines.len() >= 4);
+    // A choice's condition is on its way out's label.
+    let label = shown[3].outs[1].label.replace('\n', " ");
+    assert!(label.contains("locked unless Quest.hasSeeds"), "{label}");
 }
 
 mod card_tests {
