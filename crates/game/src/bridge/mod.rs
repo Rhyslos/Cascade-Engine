@@ -980,7 +980,7 @@ impl Bridge {
             frame: Frame::default(),
             tick: 0,
             random: Random::new(seed),
-            changed: BTreeSet::new(),
+            changed: context::Changed::default(),
             ticks_per_second: TICKS_PER_SECOND,
             clips: BTreeMap::new(),
             clips_files: BTreeMap::new(),
@@ -1099,12 +1099,12 @@ impl Bridge {
         let changed = match self.lua.app_data_mut::<Context>() {
             Some(mut context) => {
                 *world = std::mem::take(&mut context.world);
-                std::mem::take(&mut context.changed)
+                context.changed.take()
             }
-            None => BTreeSet::new(),
+            None => Vec::new(),
         };
         ran?;
-        Ok(changed.into_iter().collect())
+        Ok(changed)
     }
 
     fn run_tick(&mut self) -> Result<(), ScriptError> {

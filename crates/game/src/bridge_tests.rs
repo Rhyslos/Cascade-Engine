@@ -4242,3 +4242,54 @@ end
     assert_eq!(bridge.take_printed(), ["cut"]);
     assert!(world.get(goblin).is_none());
 }
+
+#[test]
+fn the_entities_game_code_changed_come_back_once_each_in_order() {
+    // Moved many times over in a tick, and in any order: each comes back
+    // once, in order, as the editor and the grids expect.
+    let source = "
+        function tick()
+            local all = engine.entities()
+            for round = 1, 3 do
+                for i = #all, 1, -1 do
+                    local x, y = engine.position(all[i])
+                    engine.set_position(all[i], x + 1, y)
+                end
+            end
+        end
+    ";
+    let mut world = World::default();
+    let ids: Vec<_> = (0..50)
+        .map(|n| world.spawn(&format!("Thing {n}"), Transform::at([n as f32, 0.0])))
+        .collect();
+    let mut bridge = Bridge::new(source, "test", 1).unwrap();
+    let changed = bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert_eq!(changed, ids);
+    assert_eq!(world.local(ids[7]).unwrap().position, [10.0, 0.0]);
+}
+
+#[test]
+fn an_entity_removed_or_its_slot_reused_is_never_reached_by_an_old_number() {
+    // Game code keeps an entity's number; the entity goes and another takes
+    // its slot. The old number reaches nothing: the newcomer isn't moved.
+    let source = "
+        local kept
+        function tick()
+            if kept == nil then
+                kept = engine.find(\"First\")
+            else
+                engine.set_position(kept, 5, 5)
+            end
+        end
+    ";
+    let mut world = World::default();
+    let first = world.spawn("First", Transform::default());
+    let mut bridge = Bridge::new(source, "test", 1).unwrap();
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    world.despawn(first);
+    let reused = world.spawn("Reused", Transform::default());
+    assert_eq!(reused.slot(), first.slot());
+    let changed = bridge.tick(&mut world, &Frame::default(), 2).unwrap();
+    assert!(changed.is_empty(), "{changed:?}");
+    assert_eq!(world.local(reused).unwrap().position, [0.0, 0.0]);
+}

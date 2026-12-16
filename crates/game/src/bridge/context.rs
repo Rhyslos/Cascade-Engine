@@ -21,7 +21,7 @@ pub(super) struct Context {
     pub(super) frame: Frame,
     pub(super) tick: u64,
     pub(super) random: Random,
-    pub(super) changed: BTreeSet<EntityId>,
+    pub(super) changed: Changed,
     /// Ticks a second, from the game's settings.
     pub(super) ticks_per_second: u32,
     /// The project's clips files, by ID.
@@ -65,6 +65,36 @@ pub(super) struct Context {
     /// What each entity's hitbox has struck in its swing so far, by the
     /// swing: struck once a swing.
     pub(super) swings: std::collections::BTreeMap<super::looks::Swing, BTreeSet<EntityId>>,
+}
+
+/// The entities game code changed this tick, noted as they change: a
+/// plain list, put in order and each kept once only when the tick ends, so
+/// noting one costs next to nothing however many there are.
+#[derive(Debug, Default)]
+pub(super) struct Changed(Vec<EntityId>);
+
+impl Changed {
+    pub(super) fn insert(&mut self, id: EntityId) {
+        self.0.push(id);
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.0.clear();
+    }
+
+    /// Each one changed, once, in order.
+    pub(super) fn take(&mut self) -> Vec<EntityId> {
+        let mut all = std::mem::take(&mut self.0);
+        all.sort_unstable();
+        all.dedup();
+        all
+    }
+}
+
+impl Extend<EntityId> for Changed {
+    fn extend<I: IntoIterator<Item = EntityId>>(&mut self, ids: I) {
+        self.0.extend(ids);
+    }
 }
 
 impl Context {
@@ -124,12 +154,14 @@ pub(super) fn from_number(world: &World, number: f64) -> Option<EntityId> {
     let number = number as u64;
     let slot = number % (1 << SLOT_BITS);
     let generation = number >> SLOT_BITS;
-    let real = world.slots.get(slot as usize)?.generation;
-    if u64::from(real) % GENERATION_MODULO != generation {
+    // Read from the world's packed links, not the entity's record.
+    let link = world.link(slot as usize)?;
+    if u64::from(link.generation) % GENERATION_MODULO != generation {
         return None;
     }
-    let id = EntityId::from_bits((u64::from(real) << 32) | slot);
-    world.get(id).map(|_| id)
+    Some(EntityId::from_bits(
+        (u64::from(link.generation) << 32) | slot,
+    ))
 }
 
 /// A number the engine keeps as an `f32`, as game code reads it: its
