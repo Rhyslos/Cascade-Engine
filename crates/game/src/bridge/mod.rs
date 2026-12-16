@@ -51,6 +51,7 @@ mod paths;
 mod pointer;
 mod projectiles;
 mod screens;
+mod settings;
 mod sounds;
 mod tags;
 mod texts;
@@ -189,6 +190,11 @@ pub const CALLS: &[&str] = &[
     "dialogue_open",
     "dialogue_keep",
     "dialogue_use_box",
+    // The player's settings.
+    "volume",
+    "set_volume",
+    "text_speed",
+    "set_text_speed",
     "is_typing",
     // Holding the game still.
     "hold",
@@ -540,6 +546,12 @@ impl Bridge {
             context.clips = clips;
             context.clips_files = game_names.clips_files.iter().cloned().collect();
             context.saves.clone_from(&game_names.saves);
+            // The player's settings from the last run.
+            if let Some(folder) = &game_names.saves {
+                context.settings = settings::Settings::load(folder);
+                let language = context.settings.language.clone();
+                context.language = language;
+            }
         }
         // Veer's runtime, loaded by Veer's own host tools into the engine's
         // Luau: what's printed and the problems game code carries on past
@@ -835,11 +847,13 @@ impl Bridge {
             return;
         };
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.music_volume = music.volume;
+            let volume = music.volume * context.settings.volume;
             context.sounds.insert(
                 0,
                 SoundAsk::Music {
                     sound: music.sound.clone(),
-                    volume: music.volume,
+                    volume,
                 },
             );
         }
@@ -1097,6 +1111,8 @@ impl Bridge {
             translations: crate::lines::Translations::default(),
             language: String::new(),
             dialogue: Default::default(),
+            settings: Default::default(),
+            music_volume: 1.0,
             typed_out: Vec::new(),
             skeletons: BTreeMap::new(),
             saves: None,
@@ -1474,6 +1490,10 @@ mod tests;
 #[cfg(test)]
 #[path = "../dialogue_tests.rs"]
 mod dialogue_tests;
+
+#[cfg(test)]
+#[path = "../settings_tests.rs"]
+mod settings_tests;
 
 /// Makes one link made in the editor ([`Bridge::link_from`]) with Veer's
 /// `Hosted::link`, or says why it can't be.

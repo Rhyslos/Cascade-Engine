@@ -121,7 +121,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         context(lua, |c| {
             c.sounds.push(SoundAsk::Play {
                 sound,
-                volume: volume as f32,
+                volume: volume as f32 * c.settings.volume,
                 at,
             });
         })
@@ -133,15 +133,20 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     )| {
         let [volume] = real("Sound.playMusic", [volume])?;
         context(lua, |c| {
+            c.music_volume = volume as f32;
             c.sounds.push(SoundAsk::Music {
                 sound,
-                volume: volume as f32,
+                volume: volume as f32 * c.settings.volume,
             });
         })
     });
     call!(lua, engine, "set_music_volume", |lua, volume: f64| {
         let [volume] = real("Sound.setMusicVolume", [volume])?;
-        context(lua, |c| c.sounds.push(SoundAsk::MusicVolume(volume as f32)))
+        context(lua, |c| {
+            c.music_volume = volume as f32;
+            c.sounds
+                .push(SoundAsk::MusicVolume(volume as f32 * c.settings.volume));
+        })
     });
     call!(lua, engine, "stop_music", |lua, (): ()| {
         context(lua, |c| c.sounds.push(SoundAsk::StopMusic))

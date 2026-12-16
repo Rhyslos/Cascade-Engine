@@ -77,6 +77,11 @@ pub(super) struct Context {
     pub(super) translations: crate::lines::Translations,
     /// The player's language, by its code.
     pub(super) language: String,
+    /// The player's settings, kept between runs.
+    pub(super) settings: super::settings::Settings,
+    /// The music's volume as game code or the level set it, before the
+    /// player's volume.
+    pub(super) music_volume: f32,
     /// The game's conversations, and the one running.
     pub(super) dialogue: super::dialogue::Dialogue,
 }

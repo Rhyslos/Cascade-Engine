@@ -1050,6 +1050,31 @@ single module Shop {
 - **A hold starts on the next tick:** code that holds the game in its `update` finishes that tick as it is.
 - Veer's cooldowns count the game's own clock, which goes on, so a held module's cooldown can be ready when it's let go. A saved game doesn't keep holds: hold again after loading, as your code knows why.
 
+## The player's settings
+
+The player's language, how fast words type out and how loud the game is are **kept between runs**, in `settings.toml` in the game's saves folder (while playing in the editor, the project's `.saves` folder). A game's options menu sets them; the next time the game starts, they're as the player left them.
+
+```
+import Settings, Language, Lang from "game";
+
+single module Options {
+    method quieter() {
+        Settings.setVolume(Settings.volume() - 0.1);
+    }
+    method fasterWords() {
+        Settings.setTextSpeed(2);
+    }
+    method norsk() {
+        Language.use(Lang.Nb);
+    }
+}
+```
+
+- **`Settings.volume()`** and **`setVolume(loudness)`**: how loud everything is, from 0 (silent) to 1 (as made). Every sound and the music follow it, the music at once.
+- **`Settings.textSpeed()`** and **`setTextSpeed(speed)`**: how fast words type out, 1 as each text was made, 2 twice as fast, from 0.25 to 10.
+- **`Language.use(…)`** is kept too, so a game starts in the language the player chose last.
+- A number out of range is brought in, and a settings file that can't be read is set aside for the settings as made.
+
 ## Saving and loading
 
 ```
