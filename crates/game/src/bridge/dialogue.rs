@@ -70,6 +70,9 @@ pub(super) struct Dialogue {
     /// doesn't also start one (a villager's Accept, say), as the press
     /// that starts one doesn't also move it on.
     pub(super) ended_by_player: Option<u64>,
+    /// The line the box shows, by conversation and node: a new one types
+    /// out again even if its words are the last one's.
+    pub(super) box_line: Option<(String, String)>,
 }
 
 /// One of the dialogue's game-wide events.
@@ -581,6 +584,7 @@ impl super::context::Context {
         };
         let Some(showing) = showing else {
             self.screens.shown.remove(dbox::SCREEN);
+            self.dialogue.box_line = None;
             return;
         };
         self.screens.shown.insert(dbox::SCREEN.to_string());
@@ -593,6 +597,14 @@ impl super::context::Context {
             .unwrap_or_default();
         let speaking = !showing.speaker.is_empty();
         // Choices keep the line before them on screen.
+        let line = match self.dialogue.talk.as_ref().map(|t| &t.at) {
+            Some(Stop::Line { node, .. }) => Some((showing.conversation.clone(), node.clone())),
+            _ => None,
+        };
+        if line.is_some() && line != self.dialogue.box_line {
+            self.screens.typing.remove(&path(dbox::WORDS));
+            self.dialogue.box_line = line;
+        }
         if !choosing {
             self.screens
                 .texts

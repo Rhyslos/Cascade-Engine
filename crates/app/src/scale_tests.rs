@@ -1014,3 +1014,96 @@ fn scale_colliders_crowded_under_one_parent() {
         5.0,
     );
 }
+
+/// A conversation of `nodes` nodes: a long chain of lines, every tenth a
+/// choice of three back into it, with conditions and effects.
+fn big_conversation(nodes: usize) -> game::conversations::Conversation {
+    use game::conversations::{Choosing, Conversation, Kind, Node};
+    let id = |n: usize| format!("n{n}");
+    let nodes = (0..nodes)
+        .map(|n| Node {
+            id: id(n),
+            x: 0.0,
+            y: 0.0,
+            effects: vec!["Story.seen +: 1;".to_string()],
+            kind: if n % 10 == 9 {
+                Kind::Choice {
+                    options: (0..3)
+                        .map(|o| Choosing {
+                            text: format!("Option {o}"),
+                            condition: "Story.seen > 2".to_string(),
+                            locked: o == 2,
+                            effects: Vec::new(),
+                            to: id((n + 1 + o * 7) % nodes),
+                        })
+                        .collect(),
+                }
+            } else {
+                Kind::Line {
+                    speaker: "Mira".to_string(),
+                    text: "A line of words, as long as most are in a conversation.".to_string(),
+                    next: id(n + 1),
+                }
+            },
+        })
+        .collect();
+    Conversation {
+        start: id(0),
+        holds_game: true,
+        nodes,
+    }
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_a_conversation_of_10000_nodes() {
+    let conversation = big_conversation(10_000);
+    let text = game::conversations::write(&conversation);
+    within(
+        "reading a conversation of 10,000 nodes",
+        time(5, || game::conversations::read(&text).unwrap().nodes.len()),
+        150.0,
+    );
+    let speakers = vec!["Mira".to_string()];
+    within(
+        "its problems, as Problems and its page find them",
+        time(5, || {
+            crate::editor::conversation_page_problems(&conversation, &speakers).len()
+        }),
+        20.0,
+    );
+    within(
+        "its graph's nodes, as its page makes them each frame",
+        time(5, || {
+            crate::editor::conversation_page_nodes(&conversation, &speakers).len()
+        }),
+        40.0,
+    );
+    within(
+        "its game code, as the check writes it",
+        time(5, || {
+            game::conversations::veer_code(&[("Big".to_string(), conversation.clone())])
+                .0
+                .len()
+        }),
+        40.0,
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_the_dialogue_box_laid_out_with_32_choices() {
+    use game::screens::{Asks, PartLook};
+    let screen = game::dialogue_box::ready_made();
+    let asks = Asks {
+        text_size: &|_, _| [120.0, 10.0],
+        shown: &|_| true,
+        items: &|_| 32,
+        look: &|_| PartLook::default(),
+    };
+    within(
+        "laying out the dialogue box with 32 choices, a frame",
+        time(200, || screen.layout([320.0, 180.0], &asks).len()),
+        0.5,
+    );
+}

@@ -1112,6 +1112,7 @@ impl Bridge {
             language: String::new(),
             dialogue: Default::default(),
             settings: Default::default(),
+            settings_changed: false,
             music_volume: 1.0,
             typed_out: Vec::new(),
             skeletons: BTreeMap::new(),
@@ -1226,10 +1227,10 @@ impl Bridge {
         self.guard.start();
         let played = dialogue::play(&self.lua);
         self.guard.end();
-        if let Err(why) = played {
-            return Err(ScriptError(why.to_string()));
-        }
-        let ran = self.run_tick();
+        // A problem there still hands the world back, below.
+        let ran = played
+            .map_err(|why| ScriptError(why.to_string()))
+            .and_then(|()| self.run_tick());
         let changed = match self.lua.app_data_mut::<Context>() {
             Some(mut context) => {
                 let mut printed = self.printed.borrow_mut();
@@ -1242,6 +1243,10 @@ impl Bridge {
                     printed.push('\n');
                 }
                 drop(printed);
+                // Settings changed this tick, written once.
+                if std::mem::take(&mut context.settings_changed) {
+                    context.write_settings();
+                }
                 *world = std::mem::take(&mut context.world);
                 context.changed.take()
             }
