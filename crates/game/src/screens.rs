@@ -179,46 +179,88 @@ impl Align {
     }
 }
 
+/// The longest pause markup can ask for, in seconds.
+pub const LONGEST_PAUSE: f32 = 10.0;
+
 /// A piece of a text's words drawn one way: plain or bold, in its own
-/// colour or the text's.
+/// colour or the text's, still or waving; or a picture among the words, or
+/// a pause while they type out.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Run {
-    /// Its words.
+    /// Its words: none for a picture or a pause.
     pub words: String,
     /// Whether it's bold.
     pub bold: bool,
     /// Its colour, if markup gave it one.
     pub colour: Option<[f32; 4]>,
+    /// Whether its letters wave up and down.
+    pub wave: bool,
+    /// A picture among the words, by its name (`Coin`, or `Ui.Coin` for a
+    /// piece of the picture `Ui`), as big as a letter.
+    pub icon: Option<String>,
+    /// A pause while the words type out, in seconds.
+    pub pause: f32,
+}
+
+impl Run {
+    fn words(words: &str, bold: bool, colour: Option<[f32; 4]>, wave: bool) -> Self {
+        Self {
+            words: words.to_string(),
+            bold,
+            colour,
+            wave,
+            icon: None,
+            pause: 0.0,
+        }
+    }
+
+    /// How many letters it counts as while typing out: its words', or one
+    /// for a picture.
+    pub fn letters(&self) -> usize {
+        if self.icon.is_some() {
+            1
+        } else {
+            self.words.chars().count()
+        }
+    }
 }
 
 /// A text's words, split where its markup changes how they're drawn:
-/// `[b]bold[/b]` and `[colour=#e05050]red[/colour]` (or `color`, and a
-/// colour with see-through as `#rrggbbaa`). They can be inside each
-/// other. `[[` is a plain `[`. Anything else in brackets is drawn as
-/// written, and so is a tag never closed (it carries on to the end).
+/// `[b]bold[/b]`, `[colour=#e05050]red[/colour]` (or `color`, and a colour
+/// with see-through as `#rrggbbaa`) and `[wave]waving[/wave]`, which can be
+/// inside each other; `[icon=Coin]`, a picture among the words (by its
+/// name, or `Ui.Coin` for a piece of one); and `[pause 0.5]` (or
+/// `[pause=0.5]`), a wait while they type out, at most
+/// [`LONGEST_PAUSE`] seconds. `[[` is a plain `[`. Anything else in
+/// brackets is drawn as written, and so is a tag never closed (it carries
+/// on to the end).
 pub fn runs(words: &str) -> Vec<Run> {
     let mut found: Vec<Run> = Vec::new();
     let mut bold = 0usize;
+    let mut wave = 0usize;
     let mut colours: Vec<[f32; 4]> = Vec::new();
     let mut now = String::new();
     let mut rest = words;
-    let flush = |now: &mut String, found: &mut Vec<Run>, bold: usize, colours: &[[f32; 4]]| {
-        if now.is_empty() {
-            return;
-        }
-        let colour = colours.last().copied();
-        match found.last_mut() {
-            Some(last) if last.bold == (bold > 0) && last.colour == colour => {
-                last.words.push_str(now);
+    let flush =
+        |now: &mut String, found: &mut Vec<Run>, bold: usize, wave: usize, colours: &[[f32; 4]]| {
+            if now.is_empty() {
+                return;
             }
-            _ => found.push(Run {
-                words: now.clone(),
-                bold: bold > 0,
-                colour,
-            }),
-        }
-        now.clear();
-    };
+            let run = Run::words(now, bold > 0, colours.last().copied(), wave > 0);
+            match found.last_mut() {
+                Some(last)
+                    if last.icon.is_none()
+                        && last.pause == 0.0
+                        && last.bold == run.bold
+                        && last.colour == run.colour
+                        && last.wave == run.wave =>
+                {
+                    last.words.push_str(now);
+                }
+                _ => found.push(run),
+            }
+            now.clear();
+        };
     while let Some(open) = rest.find('[') {
         now.push_str(&rest[..open]);
         rest = &rest[open..];
@@ -230,36 +272,72 @@ pub fn runs(words: &str) -> Vec<Run> {
         let Some(close) = rest.find(']') else {
             break;
         };
-        let tag = rest[1..close].trim().to_ascii_lowercase();
+        let written = rest[1..close].trim();
+        let tag = written.to_ascii_lowercase();
         let colour = tag
             .strip_prefix("colour=")
             .or_else(|| tag.strip_prefix("color="))
             .and_then(hex_colour);
-        let known = match tag.as_str() {
+        let icon = written
+            .strip_prefix("icon=")
+            .or_else(|| written.strip_prefix("Icon="))
+            .map(str::trim)
+            .filter(|name| {
+                !name.is_empty()
+                    && name.chars().count() <= 200
+                    && name
+                        .chars()
+                        .all(|c| c.is_alphanumeric() || c == '_' || c == '.')
+            });
+        let pause = tag
+            .strip_prefix("pause")
+            .map(|n| n.trim_start_matches([' ', '=']))
+            .and_then(|n| n.trim().parse::<f32>().ok())
+            .filter(|n| n.is_finite() && *n >= 0.0);
+        let mut known = true;
+        match tag.as_str() {
             "b" => {
-                flush(&mut now, &mut found, bold, &colours);
+                flush(&mut now, &mut found, bold, wave, &colours);
                 bold += 1;
-                true
             }
             "/b" if bold > 0 => {
-                flush(&mut now, &mut found, bold, &colours);
+                flush(&mut now, &mut found, bold, wave, &colours);
                 bold -= 1;
-                true
+            }
+            "wave" => {
+                flush(&mut now, &mut found, bold, wave, &colours);
+                wave += 1;
+            }
+            "/wave" if wave > 0 => {
+                flush(&mut now, &mut found, bold, wave, &colours);
+                wave -= 1;
             }
             "/colour" | "/color" if !colours.is_empty() => {
-                flush(&mut now, &mut found, bold, &colours);
+                flush(&mut now, &mut found, bold, wave, &colours);
                 colours.pop();
-                true
             }
-            _ => match colour {
-                Some(colour) => {
-                    flush(&mut now, &mut found, bold, &colours);
+            _ => {
+                flush(&mut now, &mut found, bold, wave, &colours);
+                if let Some(colour) = colour {
                     colours.push(colour);
-                    true
+                } else if let Some(icon) = icon {
+                    found.push(Run {
+                        icon: Some(icon.to_string()),
+                        ..Run::words("", bold > 0, colours.last().copied(), wave > 0)
+                    });
+                } else if let Some(pause) = pause {
+                    // A pause of nothing waits for nothing.
+                    if pause > 0.0 {
+                        found.push(Run {
+                            pause: pause.min(LONGEST_PAUSE),
+                            ..Run::words("", false, None, false)
+                        });
+                    }
+                } else {
+                    known = false;
                 }
-                None => false,
-            },
-        };
+            }
+        }
         if known {
             rest = &rest[close + 1..];
         } else {
@@ -268,7 +346,7 @@ pub fn runs(words: &str) -> Vec<Run> {
         }
     }
     now.push_str(rest);
-    flush(&mut now, &mut found, bold, &colours);
+    flush(&mut now, &mut found, bold, wave, &colours);
     found
 }
 
