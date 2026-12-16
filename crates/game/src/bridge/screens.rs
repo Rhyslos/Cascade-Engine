@@ -1,7 +1,8 @@
 //! Screens in game code: the states `ScreenFile` (the project's screens)
 //! and `ScreenPart` (each screen's elements, `ScreenPart.Hud.Gold`), and
-//! the single module `Screens`, showing and hiding screens and setting a
-//! text's words or a bar's value. What's shown and set is kept for the
+//! the single module `Screens`, showing and hiding screens and their
+//! parts, setting a text's words or a bar's value and giving a list its
+//! items. What's shown and set is kept for the
 //! editor to draw over the game ([`ScreenState`]).
 
 use super::context::{context, real};
@@ -23,6 +24,11 @@ pub struct ScreenState {
     pub texts: BTreeMap<String, String>,
     /// Bars' values and most set by code.
     pub bars: BTreeMap<String, (f64, f64)>,
+    /// Parts shown (true) or hidden (false) by code, overriding how they
+    /// start.
+    pub parts: BTreeMap<String, bool>,
+    /// Lists' items set by code.
+    pub items: BTreeMap<String, Vec<String>>,
 }
 
 /// Its states and module in game code's library: `screens` are each
@@ -67,6 +73,9 @@ export single module Screens {{
     method bool isShown(ScreenFile screen) {{ return false; }}
     method setText(ScreenPart part, string words) {{ }}
     method setBar(ScreenPart part, float value, float most) {{ }}
+    method showPart(ScreenPart part) {{ }}
+    method hidePart(ScreenPart part) {{ }}
+    method setItems(ScreenPart list, Array(string) items) {{ }}
 }}
 "
     )
@@ -97,6 +106,21 @@ return {
 			setBar = function(_, part, value, most)
 				engine.set_bar(named(part, "Screens.setBar( … )", PARTS), value, most)
 			end,
+			showPart = function(_, part)
+				engine.show_part(named(part, "Screens.showPart( … )", PARTS), true)
+			end,
+			hidePart = function(_, part)
+				engine.show_part(named(part, "Screens.hidePart( … )", PARTS), false)
+			end,
+			setItems = function(_, list, items)
+				local words = {}
+				if items ~= nil then
+					for _, item in V.each(items) do
+						words[#words + 1] = tostring(item)
+					end
+				end
+				engine.set_items(named(list, "Screens.setItems( … )", PARTS), words)
+			end,
 		},
 	},
 }
@@ -104,6 +128,9 @@ return {
 
 /// The most words a text may be set to, in characters.
 const LONGEST: usize = 2_000;
+/// The most items a list keeps (it shows fewer: see
+/// [`crate::screens::MOST_ITEMS`]).
+const MOST_ITEMS: usize = 1_000;
 
 /// Adds this area's calls to the `engine` table.
 pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
@@ -143,6 +170,30 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         let [value, most] = real("Screens.setBar", [value, most])?;
         context(lua, |c| {
             c.screens.bars.insert(part, (value, most));
+        })
+    });
+    call!(
+        lua,
+        engine,
+        "show_part",
+        |lua, (part, on): (String, bool)| {
+            context(lua, |c| {
+                c.screens.parts.insert(part, on);
+            })
+        }
+    );
+    call!(lua, engine, "set_items", |lua,
+                                     (list, items): (
+        String,
+        Vec<String>
+    )| {
+        let items: Vec<String> = items
+            .into_iter()
+            .take(MOST_ITEMS)
+            .map(|i| i.chars().take(LONGEST).collect())
+            .collect();
+        context(lua, |c| {
+            c.screens.items.insert(list, items);
         })
     });
     Ok(())

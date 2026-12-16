@@ -164,6 +164,8 @@ pub const CALLS: &[&str] = &[
     "screen_shown",
     "set_text",
     "set_bar",
+    "show_part",
+    "set_items",
     // Sound: sounds and music asked for, played by the editor.
     "play_sound",
     "play_music",
