@@ -316,3 +316,54 @@ fn chunk_bounds_hold_every_painted_cell() {
         "an emptied chunk goes"
     );
 }
+
+#[test]
+fn painting_and_emptying_at_random_agrees_with_a_plain_list_in_order() {
+    // Chunks go from a short list to a full block and back as cells are
+    // painted and emptied; whatever they hold, every read, the count and
+    // the order of the cells (which saved files keep) are as a plain
+    // ordered list of cells says.
+    let tiles = ["grass", "dirt", "stone"];
+    for seed in 0..40u64 {
+        let mut map = TileMap::new("tiles", [16, 16]);
+        let mut model = std::collections::BTreeMap::new();
+        let mut n = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        let mut next = |below: u64| {
+            n = n
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (n >> 33) % below
+        };
+        for _ in 0..3_000 {
+            // Mostly in a few chunks, so some fill up; some scattered far.
+            let spread = if next(10) == 0 { 4_000 } else { 40 };
+            let at = (
+                next(spread) as i32 - spread as i32 / 2,
+                next(spread) as i32 - spread as i32 / 2,
+            );
+            if next(3) == 0 {
+                assert_eq!(
+                    map.set(at, None),
+                    model.remove(&at).is_some(),
+                    "seed {seed} empty {at:?}"
+                );
+            } else {
+                let tile = tiles[next(3) as usize];
+                let changed = model.get(&at) != Some(&tile);
+                assert_eq!(map.set(at, Some(tile)), changed, "seed {seed} paint {at:?}");
+                model.insert(at, tile);
+            }
+        }
+        assert_eq!(map.len(), model.len(), "seed {seed}");
+        for (at, tile) in &model {
+            assert_eq!(map.get(*at), Some(*tile), "seed {seed} at {at:?}");
+        }
+        let chunk = |at: &(i32, i32)| (at.0.div_euclid(16), at.1.div_euclid(16));
+        let mut ordered: Vec<_> = model.iter().map(|(at, t)| (*at, *t)).collect();
+        ordered.sort_by_key(|(at, _)| (chunk(at), *at));
+        let cells: Vec<_> = map.cells().collect();
+        assert_eq!(cells, ordered, "seed {seed}: order");
+        let read = read(&write(&map)).unwrap();
+        assert_eq!(read, map, "seed {seed}: saved and read again");
+    }
+}
