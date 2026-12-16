@@ -306,6 +306,7 @@ impl Editor {
         let mut new_entity = false;
         let mut new_table = false;
         let mut new_screen = false;
+        let mut new_conversation = false;
         let mut new_skeleton = false;
         let mut new_effect = false;
         let mut new_code = false;
@@ -353,6 +354,10 @@ impl Editor {
             }
             if widgets::menu_row(ui, "New screen", "").clicked() {
                 new_screen = true;
+                ui.close();
+            }
+            if widgets::menu_row(ui, "New conversation", "").clicked() {
+                new_conversation = true;
                 ui.close();
             }
             if widgets::menu_row(ui, "New skeleton", "").clicked() {
@@ -404,6 +409,9 @@ impl Editor {
         }
         if new_screen {
             self.new_screen_file();
+        }
+        if new_conversation {
+            self.new_conversation_file();
         }
         if new_effect {
             self.new_effect_file();
@@ -494,16 +502,12 @@ impl Editor {
             Kind::Clips => self.open_clips(&entry.path),
             Kind::Table => self.open_table(&entry.path),
             Kind::Screen => self.open_screen(&entry.path),
+            Kind::Conversation => self.open_conversation(&entry.path),
             Kind::Code => self.open_code(&entry.path),
             Kind::Skeleton => self.open_skeleton(&entry.path),
             Kind::Effect => self.open_effect(&entry.path),
             Kind::Sound => self.play_sound_file(&entry.path),
-            Kind::TileMap
-            | Kind::Project
-            | Kind::Font
-            | Kind::Lines
-            | Kind::Conversation
-            | Kind::Other => {
+            Kind::TileMap | Kind::Project | Kind::Font | Kind::Lines | Kind::Other => {
                 // Shown in the Library, picked.
                 self.library_panel.folder = entry
                     .path
@@ -692,7 +696,8 @@ impl Editor {
                 Kind::Skeleton => Some("Open the skeleton"),
                 Kind::Effect => Some("Open the effect on the Effects tab"),
                 Kind::Sound => Some("Play the sound"),
-                Kind::Project | Kind::Font | Kind::Lines | Kind::Conversation | Kind::Other => None,
+                Kind::Project | Kind::Font | Kind::Lines | Kind::Other => None,
+                Kind::Conversation => Some("Open the conversation"),
             };
             if let Some(open) = open
                 && widgets::menu_row(ui, open, "").clicked()

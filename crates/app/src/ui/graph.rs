@@ -16,10 +16,6 @@
 //! towards the pointer; right-click on nothing asks to add a node there;
 //! F fits every node in view, and Delete takes away the picked one.
 
-// Its first page, the conversation editor, comes in the next pull request
-// (Milestone 3.9); until then only its tests use it.
-#![cfg_attr(not(test), allow(dead_code))]
-
 use super::theme::colour;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
 

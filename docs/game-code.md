@@ -977,7 +977,7 @@ single module Shop {
 
 ## Conversations
 
-A conversation is a file, `<name>.vconv` (`talk/Gardener.vconv`), of nodes linked by their IDs: **lines** (who says them, and the words), **choices** (options for the player, each leading somewhere), **branches** (the first route whose condition is met, or `otherwise`) and **ends**. Each node can have **effects**, and each option effects of its own. Conditions and effects are lines of game code, checked with the rest of the game's code: a misspelt name is a mistake of the conversation's before the game runs, naming the place (`check.route1.if`). Its page in the editor comes next; until then the file is written by hand:
+A conversation is a file, `<name>.vconv` (`talk/Gardener.vconv`), of nodes linked by their IDs: **lines** (who says them, and the words), **choices** (options for the player, each leading somewhere), **branches** (the first route whose condition is met, or `otherwise`) and **ends**. Each node can have **effects**, and each option effects of its own. Conditions and effects are lines of game code, checked with the rest of the game's code: a misspelt name is a mistake of the conversation's before the game runs, naming the place (`check.route1.if`). **Open it from the Library** (New › New conversation makes one) to edit it on its page: nodes on a graph, each way out its own labelled dot, dragged to the node it leads to; the picked node's words, options, conditions and effects in Properties; the project's conversations and speakers down the left. The file it saves reads like this:
 
 ```
 format = 1
@@ -1001,7 +1001,7 @@ locked = true
 to = "thanks"
 ```
 
-Speakers are listed in the project file, each with a portrait: `[[speaker]]`, `name = "Mira"`, `portrait = "faces/mira.png"`. Their names are game code's `Speaker`, and the conversations' are `Conversation`.
+Speakers are made on the Conversation page (+ Speaker), each with a portrait, and kept in the project file. Their names are game code's `Speaker`, and the conversations' are `Conversation`.
 
 ```
 import Dialogue, Conversation, Speaker, LineShown from "game";

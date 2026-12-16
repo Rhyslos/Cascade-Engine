@@ -23,6 +23,7 @@ mod effects_tab;
 mod input_page;
 mod project_settings;
 use project_settings::SettingsTab;
+mod conversation_page;
 mod headless;
 mod level_panel;
 mod library_panel;
@@ -231,6 +232,10 @@ pub(crate) struct Editor {
     front_screen: bool,
     /// Whether the Translations page is in front.
     front_translations: bool,
+    /// Whether the Conversation page is in front.
+    front_conversation: bool,
+    /// The conversation open on its page, if one is.
+    conversation_page: Option<conversation_page::OpenConversation>,
     /// The Translations page, while open.
     translations_page: Option<translations_page::TranslationsPage>,
     /// Project settings › Languages' own state.
@@ -444,6 +449,8 @@ impl Editor {
             screen_fonts: screen_fonts::ScreenFonts::default(),
             front_screen: false,
             front_translations: false,
+            front_conversation: false,
+            conversation_page: None,
             translations_page: None,
             languages_tab: translations_page::LanguagesTab::default(),
             skeleton_page: None,
@@ -529,6 +536,10 @@ impl Editor {
             && let Some(page) = &self.skeleton_page
         {
             Some(both(&|back| page.can_step(back)))
+        } else if self.front_conversation
+            && let Some(page) = &self.conversation_page
+        {
+            Some(both(&|back| page.can_step(back)))
         } else if self.front_settings || self.front_translations {
             Some([false, false])
         } else {
@@ -575,6 +586,10 @@ impl Editor {
         }
         if self.front_skeleton && self.skeleton_page.is_some() {
             self.message = Some(self.step_skeleton(back));
+            return;
+        }
+        if self.front_conversation && self.conversation_page.is_some() {
+            self.message = Some(self.step_conversation(back));
             return;
         }
         if self.front_settings || self.front_translations {
@@ -1004,6 +1019,7 @@ impl Editor {
             || self.front_clips
             || self.front_screen
             || self.front_translations
+            || self.front_conversation
             || self.front_skeleton
             || self.workspace == effects_tab::Workspace::Effects
             || self.front_table.is_some();
@@ -1043,7 +1059,10 @@ impl Editor {
             self.finish_frame(ui, &places, command);
             return;
         }
-        self.level_panel(ui, places.left, &mut command);
+        // The Conversation page takes the left and right slots too.
+        if !(self.front_conversation && self.conversation_page.is_some()) {
+            self.level_panel(ui, places.left, &mut command);
+        }
         self.slots(ui, &places);
         let view = self.document_strip(ui, places.centre);
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(view));
@@ -1054,6 +1073,7 @@ impl Editor {
             self.front_skeleton = false;
             self.front_screen = false;
             self.front_translations = false;
+            self.front_conversation = false;
             self.front_table = None;
             self.settings_page(&mut inside, view);
         } else if self.front_table.is_some_and(|at| at < self.tables.len()) {
@@ -1063,11 +1083,13 @@ impl Editor {
             self.front_settings = false;
             self.front_screen = false;
             self.front_translations = false;
+            self.front_conversation = false;
             self.table_page(&mut inside, view);
         } else if self.front_clips && self.clips_page.is_some() {
             self.front_table = None;
             self.front_screen = false;
             self.front_translations = false;
+            self.front_conversation = false;
             self.clips_page(&mut inside, view);
         } else if self.front_screen && self.screen_page.is_some() {
             self.front_table = None;
@@ -1084,10 +1106,20 @@ impl Editor {
             self.front_settings = false;
             self.front_screen = false;
             self.translations_view(&mut inside, view);
+        } else if self.front_conversation && self.conversation_page.is_some() {
+            self.front_table = None;
+            self.front_clips = false;
+            self.front_game = false;
+            self.front_skeleton = false;
+            self.front_settings = false;
+            self.front_screen = false;
+            self.front_translations = false;
+            self.conversation_view(ui, places.left, view, places.right);
         } else if self.front_skeleton && self.skeleton_page.is_some() {
             self.front_table = None;
             self.front_screen = false;
             self.front_translations = false;
+            self.front_conversation = false;
             self.front_settings = false;
             self.skeleton_page(&mut inside, view);
         } else if self.front_game && self.game_tab && self.running() {
@@ -1095,6 +1127,7 @@ impl Editor {
             self.front_clips = false;
             self.front_screen = false;
             self.front_translations = false;
+            self.front_conversation = false;
             self.front_skeleton = false;
             self.front_settings = false;
             self.game_view(&mut inside, gpu);
@@ -1106,6 +1139,7 @@ impl Editor {
             self.front_table = None;
             self.front_screen = false;
             self.front_translations = false;
+            self.front_conversation = false;
             self.viewport(&mut inside, gpu);
         }
         self.finish_frame(ui, &places, command);
@@ -1397,6 +1431,8 @@ impl Editor {
     fn slots(&mut self, ui: &mut egui::Ui, places: &Places) {
         if self.workspace == effects_tab::Workspace::Effects {
             self.effects_properties(ui, places.right);
+        } else if self.front_conversation && self.conversation_page.is_some() {
+            // Drawn by the Conversation page.
         } else {
             self.properties(ui, places.right);
         }
@@ -1525,6 +1561,7 @@ impl Editor {
                 self.front_settings = false;
                 self.front_screen = false;
                 self.front_translations = false;
+                self.front_conversation = false;
                 self.front_table = None;
             }
         }
@@ -1546,6 +1583,7 @@ impl Editor {
                 self.front_settings = false;
                 self.front_screen = false;
                 self.front_translations = false;
+                self.front_conversation = false;
                 self.front_table = None;
             }
         }
@@ -1557,6 +1595,7 @@ impl Editor {
                 self.screen_page = None;
                 self.front_screen = false;
                 self.front_translations = false;
+                self.front_conversation = false;
             } else if tab.clicked() {
                 self.front_screen = true;
                 self.front_clips = false;
@@ -1564,6 +1603,17 @@ impl Editor {
                 self.front_skeleton = false;
                 self.front_settings = false;
                 self.front_table = None;
+            }
+        }
+        if let Some(page) = &self.conversation_page {
+            let name = page.name().to_string();
+            let (tab, closed) =
+                frame::closable_doc_tab(&mut tabs, Icon::TextFile, &name, self.front_conversation);
+            if closed {
+                self.conversation_page = None;
+                self.front_conversation = false;
+            } else if tab.clicked() {
+                self.bring_conversation_forward();
             }
         }
         if self.translations_page.is_some() {
@@ -1576,6 +1626,7 @@ impl Editor {
             if closed {
                 self.translations_page = None;
                 self.front_translations = false;
+                self.front_conversation = false;
             } else if tab.clicked() {
                 self.front_translations = true;
                 self.front_screen = false;
@@ -1611,6 +1662,7 @@ impl Editor {
                 self.front_skeleton = false;
                 self.front_screen = false;
                 self.front_translations = false;
+                self.front_conversation = false;
                 self.front_settings = false;
                 self.front_skeleton = true;
             }
@@ -1630,6 +1682,7 @@ impl Editor {
                 self.front_settings = false;
                 self.front_screen = false;
                 self.front_translations = false;
+                self.front_conversation = false;
             }
         }
         if let Some(at) = close_table {

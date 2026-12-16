@@ -1,0 +1,1391 @@
+//! The Conversation page (Milestone 3.9b): a conversation file open on a
+//! tab of its own, drawn on the shared graph editor (`ui/graph.rs`), as
+//! Solis's design lays it out. Down the left, the project's conversations
+//! (a click opens one) and its speakers (a click shows one in the right
+//! column, where its name and portrait change). In the middle, a row of
+//! tools (add a Line, Choice, Branch or End; Start here; Arrange; Fit) over
+//! the graph, each node a box with a labelled dot for each way out. On the
+//! right, the picked node's settings: its ID, its words and speaker, its
+//! options or routes with their conditions, its effects and where each
+//! leads. Every change is saved at once and is one undo step.
+
+use super::Editor;
+use super::steps::Steps;
+use crate::ui::graph::{self, Dragging, GraphView, Out};
+use crate::ui::theme::{colour, size};
+use crate::ui::{fields, frame, widgets};
+use eframe::egui::{self, Color32, Pos2, Rect, Sense, Ui, pos2, vec2};
+use game::conversations::{
+    self as talk, Choosing, Conversation, Kind, Node, Route, Speaker, usable_id,
+};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+/// The space between nodes Arrange leaves, across and down.
+const ARRANGE_GAP: (f32, f32) = (90.0, 36.0);
+/// How many characters of a line a node shows.
+const SHOWN_CHARS: usize = 34;
+
+/// A conversation open on its page.
+#[derive(Debug)]
+pub(super) struct OpenConversation {
+    /// Its path in the project.
+    pub(super) path: String,
+    /// Its name: game code's `Conversation.<name>`.
+    pub(super) name: String,
+    pub(super) conversation: Conversation,
+    /// The node picked, by its place in the list.
+    pub(super) picked: Option<usize>,
+    /// The speaker picked on the left, shown in place of a node.
+    pub(super) speaker: Option<usize>,
+    pub(super) view: GraphView,
+    pub(super) dragging: Dragging,
+    pub(super) steps: Steps<Conversation>,
+    /// A speaker's name being typed.
+    speaker_typed: Option<String>,
+    /// A node's ID being typed, and why it can't be that.
+    typed: Option<(String, Option<String>)>,
+    /// Whether the view has been fitted to the nodes yet.
+    fitted: bool,
+}
+
+impl OpenConversation {
+    pub(super) fn new(path: &str, name: &str, conversation: Conversation) -> Self {
+        Self {
+            path: path.to_string(),
+            name: name.to_string(),
+            conversation,
+            picked: None,
+            speaker: None,
+            view: GraphView::default(),
+            dragging: Dragging::default(),
+            steps: Steps::default(),
+            typed: None,
+            speaker_typed: None,
+            fitted: false,
+        }
+    }
+
+    pub(super) fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub(super) fn can_step(&self, back: bool) -> bool {
+        self.steps.can(back)
+    }
+
+    /// Undoes (`back`) or redoes the last change; whether there was one.
+    pub(super) fn step(&mut self, back: bool) -> bool {
+        let done = self.steps.step(back, &mut self.conversation);
+        if self
+            .picked
+            .is_some_and(|p| p >= self.conversation.nodes.len())
+        {
+            self.picked = None;
+        }
+        self.typed = None;
+        done
+    }
+}
+
+/// The four kinds of node, as the tools add them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum NodeKind {
+    Line,
+    Choice,
+    Branch,
+    End,
+}
+
+impl NodeKind {
+    pub(super) const ALL: [Self; 4] = [Self::Line, Self::Choice, Self::Branch, Self::End];
+
+    pub(super) fn word(self) -> &'static str {
+        match self {
+            Self::Line => "Line",
+            Self::Choice => "Choice",
+            Self::Branch => "Branch",
+            Self::End => "End",
+        }
+    }
+
+    fn of(kind: &Kind) -> Self {
+        match kind {
+            Kind::Line { .. } => Self::Line,
+            Kind::Choice { .. } => Self::Choice,
+            Kind::Branch { .. } => Self::Branch,
+            Kind::End => Self::End,
+        }
+    }
+
+    /// Its colour in the graph: told apart by lightness as well as hue.
+    fn tint(self) -> Color32 {
+        match self {
+            Self::Line => colour::ACCENT,
+            Self::Choice => colour::SUCCESS,
+            Self::Branch => colour::WARNING,
+            Self::End => colour::TEXT_META,
+        }
+    }
+
+    fn empty(self) -> Kind {
+        match self {
+            Self::Line => Kind::Line {
+                speaker: String::new(),
+                text: String::new(),
+                next: String::new(),
+            },
+            Self::Choice => Kind::Choice {
+                options: vec![Choosing {
+                    text: String::new(),
+                    condition: String::new(),
+                    locked: false,
+                    effects: Vec::new(),
+                    to: String::new(),
+                }],
+            },
+            Self::Branch => Kind::Branch {
+                routes: vec![Route {
+                    condition: String::new(),
+                    to: String::new(),
+                }],
+                otherwise: String::new(),
+            },
+            Self::End => Kind::End,
+        }
+    }
+}
+
+/// A new conversation's text: one line, with nobody saying it yet.
+pub(super) fn starter() -> Conversation {
+    Conversation {
+        start: "hello".to_string(),
+        holds_game: true,
+        nodes: vec![Node {
+            id: "hello".to_string(),
+            x: 0.0,
+            y: 0.0,
+            effects: Vec::new(),
+            kind: Kind::Line {
+                speaker: String::new(),
+                text: "Hello!".to_string(),
+                next: String::new(),
+            },
+        }],
+    }
+}
+
+/// `words` cut to `most` characters, with "…" where cut.
+fn cut(words: &str, most: usize) -> String {
+    let words = words.trim();
+    if words.chars().count() > most {
+        format!("{}…", words.chars().take(most).collect::<String>())
+    } else {
+        words.to_string()
+    }
+}
+
+/// The node `id` leads to, by its place, if it's there.
+fn place(conversation: &Conversation, id: &str) -> Option<usize> {
+    conversation.nodes.iter().position(|n| n.id == id)
+}
+
+/// Each node's ways out, as the IDs they lead to (empty for none), in
+/// the order the graph shows their dots.
+pub(super) fn ways_out(node: &Node) -> Vec<&str> {
+    match &node.kind {
+        Kind::Line { next, .. } => vec![next.as_str()],
+        Kind::Choice { options } => options.iter().map(|o| o.to.as_str()).collect(),
+        Kind::Branch { routes, otherwise } => routes
+            .iter()
+            .map(|r| r.to.as_str())
+            .chain(std::iter::once(otherwise.as_str()))
+            .collect(),
+        Kind::End => Vec::new(),
+    }
+}
+
+/// Sets node `node`'s way out `out` to lead to `to` (empty: nowhere).
+pub(super) fn lead(conversation: &mut Conversation, node: usize, out: usize, to: &str) {
+    let Some(node) = conversation.nodes.get_mut(node) else {
+        return;
+    };
+    match &mut node.kind {
+        Kind::Line { next, .. } if out == 0 => *next = to.to_string(),
+        Kind::Choice { options } => {
+            if let Some(o) = options.get_mut(out) {
+                o.to = to.to_string();
+            }
+        }
+        Kind::Branch { routes, otherwise } => {
+            if let Some(r) = routes.get_mut(out) {
+                r.to = to.to_string();
+            } else if out == routes.len() {
+                *otherwise = to.to_string();
+            }
+        }
+        _ => {}
+    }
+}
+
+/// What's wrong in a conversation, each by the node it's on (none for the
+/// whole), in plain words.
+pub(super) fn problems(
+    conversation: &Conversation,
+    speakers: &[String],
+) -> Vec<(Option<usize>, String)> {
+    let mut found = Vec::new();
+    if place(conversation, &conversation.start).is_none() {
+        found.push((
+            None,
+            format!(
+                "It starts at {}, a node it doesn't have. Pick a node and choose Start here.",
+                if conversation.start.is_empty() {
+                    "nothing"
+                } else {
+                    &conversation.start
+                }
+            ),
+        ));
+    }
+    let reached = reached(conversation);
+    for (at, node) in conversation.nodes.iter().enumerate() {
+        let id = &node.id;
+        for to in ways_out(node) {
+            if !to.is_empty() && place(conversation, to).is_none() {
+                found.push((
+                    Some(at),
+                    format!("{id} leads to {to}, a node that isn't there."),
+                ));
+            }
+        }
+        match &node.kind {
+            Kind::Line { speaker, text, .. } => {
+                if text.trim().is_empty() {
+                    found.push((Some(at), format!("{id} has no words yet.")));
+                }
+                if !speaker.is_empty() && !speakers.iter().any(|s| s == speaker) {
+                    found.push((
+                        Some(at),
+                        format!("{id} is said by {speaker}, who isn't one of the speakers. Add them on the left, or pick another."),
+                    ));
+                }
+            }
+            Kind::Choice { options } => {
+                if options.is_empty() {
+                    found.push((Some(at), format!("{id} has no options to choose.")));
+                }
+                for (o, option) in options.iter().enumerate() {
+                    if option.text.trim().is_empty() {
+                        found.push((
+                            Some(at),
+                            format!("{id}'s option {} has no words yet.", o + 1),
+                        ));
+                    }
+                }
+            }
+            Kind::Branch { routes, .. } => {
+                for (r, route) in routes.iter().enumerate() {
+                    if route.condition.trim().is_empty() {
+                        found.push((
+                            Some(at),
+                            format!(
+                                "{id}'s route {} has no condition, so it's never taken.",
+                                r + 1
+                            ),
+                        ));
+                    }
+                }
+            }
+            Kind::End => {}
+        }
+        if !reached.contains(&at) {
+            found.push((
+                Some(at),
+                format!("Nothing leads to {id}, so it's never reached."),
+            ));
+        }
+    }
+    found
+}
+
+/// The nodes reached from the start, by place.
+fn reached(conversation: &Conversation) -> BTreeSet<usize> {
+    let mut seen = BTreeSet::new();
+    let mut queue: VecDeque<usize> = place(conversation, &conversation.start)
+        .into_iter()
+        .collect();
+    while let Some(at) = queue.pop_front() {
+        if !seen.insert(at) {
+            continue;
+        }
+        for to in ways_out(&conversation.nodes[at]) {
+            if let Some(next) = place(conversation, to) {
+                queue.push_back(next);
+            }
+        }
+    }
+    seen
+}
+
+/// The graph's nodes for `conversation`, in the same order.
+pub(super) fn graph_nodes(conversation: &Conversation, speakers: &[String]) -> Vec<graph::Node> {
+    let troubled: BTreeSet<usize> = problems(conversation, speakers)
+        .into_iter()
+        .filter_map(|(at, _)| at)
+        .collect();
+    conversation
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(at, node)| {
+            let kind = NodeKind::of(&node.kind);
+            let to = |id: &str| place(conversation, id);
+            let (lines, outs) = match &node.kind {
+                Kind::Line {
+                    speaker,
+                    text,
+                    next,
+                } => {
+                    let said = if text.trim().is_empty() {
+                        "(no words yet)".to_string()
+                    } else {
+                        cut(text, SHOWN_CHARS)
+                    };
+                    let lines = if speaker.is_empty() {
+                        vec![said]
+                    } else {
+                        vec![format!("{speaker}:"), said]
+                    };
+                    (
+                        lines,
+                        vec![Out {
+                            label: String::new(),
+                            to: to(next),
+                        }],
+                    )
+                }
+                Kind::Choice { options } => (
+                    vec!["The player chooses:".to_string()],
+                    options
+                        .iter()
+                        .enumerate()
+                        .map(|(o, option)| {
+                            let mut label = format!("{}. {}", o + 1, cut(&option.text, 22));
+                            if !option.condition.trim().is_empty() {
+                                label.push_str(if option.locked {
+                                    " [if, locked]"
+                                } else {
+                                    " [if]"
+                                });
+                            }
+                            Out {
+                                label,
+                                to: to(&option.to),
+                            }
+                        })
+                        .collect(),
+                ),
+                Kind::Branch { routes, otherwise } => (
+                    vec!["Goes the first way met:".to_string()],
+                    routes
+                        .iter()
+                        .map(|r| Out {
+                            label: if r.condition.trim().is_empty() {
+                                "(no condition)".to_string()
+                            } else {
+                                cut(&r.condition, 26)
+                            },
+                            to: to(&r.to),
+                        })
+                        .chain(std::iter::once(Out {
+                            label: "Otherwise".to_string(),
+                            to: to(otherwise),
+                        }))
+                        .collect(),
+                ),
+                Kind::End => (vec!["The conversation ends.".to_string()], Vec::new()),
+            };
+            let mut lines = lines;
+            if !node.effects.is_empty() {
+                lines.push(format!("Effects: {}", node.effects.len()));
+            }
+            graph::Node {
+                at: pos2(node.x, node.y),
+                kind: kind.word().to_string(),
+                name: node.id.clone(),
+                tint: kind.tint(),
+                lines,
+                input: true,
+                outs,
+                start: node.id == conversation.start,
+                trouble: troubled.contains(&at),
+            }
+        })
+        .collect()
+}
+
+/// Adds a node of `kind` at graph point `at`, named after its kind; its
+/// place. The first node is where the conversation starts.
+pub(super) fn add_node(conversation: &mut Conversation, kind: NodeKind, at: Pos2) -> usize {
+    let id = conversation.free_id(&kind.word().to_lowercase());
+    conversation.nodes.push(Node {
+        id: id.clone(),
+        x: at.x.round(),
+        y: at.y.round(),
+        effects: Vec::new(),
+        kind: kind.empty(),
+    });
+    if conversation.nodes.len() == 1 || place(conversation, &conversation.start).is_none() {
+        conversation.start = id;
+    }
+    conversation.nodes.len() - 1
+}
+
+/// Takes node `at` away, and every way that led to it.
+pub(super) fn remove_node(conversation: &mut Conversation, at: usize) {
+    if at >= conversation.nodes.len() {
+        return;
+    }
+    let id = conversation.nodes.remove(at).id;
+    for n in 0..conversation.nodes.len() {
+        let outs = ways_out(&conversation.nodes[n]).len();
+        for o in 0..outs {
+            if ways_out(&conversation.nodes[n])[o] == id {
+                lead(conversation, n, o, "");
+            }
+        }
+    }
+    if conversation.start == id {
+        conversation.start = conversation
+            .nodes
+            .first()
+            .map(|n| n.id.clone())
+            .unwrap_or_default();
+    }
+}
+
+/// Renames node `at` to `id`, and every way that led to it, and the start.
+pub(super) fn rename_node(conversation: &mut Conversation, at: usize, id: &str) {
+    let Some(was) = conversation.nodes.get(at).map(|n| n.id.clone()) else {
+        return;
+    };
+    for n in 0..conversation.nodes.len() {
+        let outs = ways_out(&conversation.nodes[n]).len();
+        for o in 0..outs {
+            if ways_out(&conversation.nodes[n])[o] == was {
+                lead(conversation, n, o, id);
+            }
+        }
+    }
+    if conversation.start == was {
+        conversation.start = id.to_string();
+    }
+    conversation.nodes[at].id = id.to_string();
+}
+
+/// Why `typed` can't be node `at`'s ID, if it can't.
+pub(super) fn id_trouble(conversation: &Conversation, at: usize, typed: &str) -> Option<String> {
+    if !usable_id(typed) {
+        Some("Use letters, digits and _, starting with a letter.".to_string())
+    } else if conversation
+        .nodes
+        .iter()
+        .enumerate()
+        .any(|(n, node)| n != at && node.id == typed)
+    {
+        Some(format!("There's a node called {typed} already."))
+    } else {
+        None
+    }
+}
+
+/// Lays the nodes out in columns by how far they are from the start, in
+/// the order they're reached; those never reached go in a column after.
+pub(super) fn arrange(conversation: &mut Conversation, speakers: &[String]) {
+    let shown = graph_nodes(conversation, speakers);
+    let mut column: BTreeMap<usize, usize> = BTreeMap::new();
+    let mut queue: VecDeque<(usize, usize)> = place(conversation, &conversation.start)
+        .map(|s| (s, 0))
+        .into_iter()
+        .collect();
+    while let Some((at, depth)) = queue.pop_front() {
+        if column.contains_key(&at) {
+            continue;
+        }
+        column.insert(at, depth);
+        for to in ways_out(&conversation.nodes[at]) {
+            if let Some(next) = place(conversation, to)
+                && !column.contains_key(&next)
+            {
+                queue.push_back((next, depth + 1));
+            }
+        }
+    }
+    let last = column.values().max().map_or(0, |d| d + 1);
+    let mut order: Vec<usize> = column.keys().copied().collect();
+    order.sort_by_key(|at| column[at]);
+    // Keep the order they were reached in within a column.
+    let mut reached_order = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut queue: VecDeque<usize> = place(conversation, &conversation.start)
+        .into_iter()
+        .collect();
+    while let Some(at) = queue.pop_front() {
+        if !seen.insert(at) {
+            continue;
+        }
+        reached_order.push(at);
+        for to in ways_out(&conversation.nodes[at]) {
+            if let Some(next) = place(conversation, to) {
+                queue.push_back(next);
+            }
+        }
+    }
+    let mut heights: BTreeMap<usize, f32> = BTreeMap::new();
+    let mut lay = |at: usize, depth: usize, conversation: &mut Conversation| {
+        let y = heights.entry(depth).or_insert(0.0);
+        conversation.nodes[at].x = depth as f32 * (graph::NODE_W + ARRANGE_GAP.0);
+        conversation.nodes[at].y = *y;
+        *y += shown[at].rect().height() + ARRANGE_GAP.1;
+    };
+    for at in reached_order {
+        lay(at, column[&at], conversation);
+    }
+    for at in 0..conversation.nodes.len() {
+        if !column.contains_key(&at) {
+            lay(at, last, conversation);
+        }
+    }
+}
+
+/// Makes what was done in the graph so; whether anything changed.
+pub(super) fn apply(conversation: &mut Conversation, done: &graph::Done) -> bool {
+    let before = conversation.clone();
+    if let Some((at, by)) = done.moved
+        && let Some(node) = conversation.nodes.get_mut(at)
+    {
+        node.x += by.x;
+        node.y += by.y;
+    }
+    if let Some((node, out, to)) = done.joined
+        && let Some(id) = conversation.nodes.get(to).map(|n| n.id.clone())
+    {
+        lead(conversation, node, out, &id);
+    }
+    if let Some((node, out)) = done.unjoined {
+        lead(conversation, node, out, "");
+    }
+    if let Some(at) = done.delete {
+        remove_node(conversation, at);
+    }
+    *conversation != before
+}
+
+/// A list of lines of game code (effects), each in a box with a ×, and a
+/// button to add one; whether it changed.
+fn effects_rows(ui: &mut Ui, label: &str, effects: &mut Vec<String>, hint: &str) {
+    let mut gone = None;
+    for (e, effect) in effects.iter_mut().enumerate() {
+        fields::row(ui, if e == 0 { label } else { "" }, |ui| {
+            let width = ui.available_width() - size::FIELD_H - size::GAP;
+            fields::text_box(ui, label, effect, hint, width);
+            if fields::icon_button(ui, crate::ui::icons::Icon::Close, "Take this effect away")
+                .clicked()
+            {
+                gone = Some(e);
+            }
+        });
+    }
+    if let Some(e) = gone {
+        effects.remove(e);
+    }
+    if effects.len() < talk::MOST_EFFECTS && widgets::dashed_button(ui, "+ Effect").clicked() {
+        effects.push(String::new());
+    }
+}
+
+/// A group's heading with a small × at its right; whether it was clicked.
+fn heading_with_remove(ui: &mut Ui, title: &str, name: &str) -> bool {
+    ui.add_space(size::ROW_GAP);
+    let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), size::LINE), Sense::hover());
+    ui.painter().rect_filled(line, 0.0, colour::LINE);
+    ui.horizontal(|ui| {
+        widgets::label(
+            ui,
+            &title.to_uppercase(),
+            crate::ui::theme::text::small(),
+            colour::TEXT_META,
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            fields::icon_button(ui, crate::ui::icons::Icon::Close, name).clicked()
+        })
+        .inner
+    })
+    .inner
+}
+
+/// A dropdown of where a way out leads: nowhere (the end) or a node.
+fn goes_to(ui: &mut Ui, name: &str, to: &mut String, ids: &[String]) {
+    fields::row(ui, "Goes to", |ui| {
+        let mut words = vec!["Nowhere (it ends)"];
+        words.extend(ids.iter().map(String::as_str));
+        let mut chosen = ids.iter().position(|i| i == to).map_or(0, |n| n + 1);
+        if fields::dropdown(ui, name, &mut chosen, &words, f32::INFINITY) {
+            *to = chosen
+                .checked_sub(1)
+                .map(|n| ids[n].clone())
+                .unwrap_or_default();
+        }
+    });
+}
+
+/// A box for a condition: one line of game code that says yes or no.
+fn condition_row(ui: &mut Ui, label: &str, condition: &mut String) {
+    fields::row(ui, label, |ui| {
+        fields::text_box(ui, label, condition, "always", f32::INFINITY);
+    });
+}
+
+/// The picked node's card; whether it asked to be taken away.
+fn node_card(ui: &mut Ui, page: &mut OpenConversation, at: usize, speakers: &[String]) -> bool {
+    let ids: Vec<String> = page
+        .conversation
+        .nodes
+        .iter()
+        .map(|n| n.id.clone())
+        .collect();
+    let name = page.name.clone();
+    let title = ids[at].clone();
+    let kind = NodeKind::of(&page.conversation.nodes[at].kind);
+    let mut remove = false;
+    let mut renamed = None;
+    let mut start_here = false;
+    let is_start = page.conversation.start == title;
+    let typed_now = page.typed.take();
+    fields::card_with_menu(
+        ui,
+        &format!("{} · {title}", kind.word()),
+        |ui| {
+            if widgets::menu_row(ui, "Start here", "").clicked() {
+                start_here = true;
+                ui.close();
+            }
+            if widgets::menu_row(ui, "Take the node away", "Delete").clicked() {
+                remove = true;
+                ui.close();
+            }
+        },
+        |ui| {
+            let (mut typed, mut why) = typed_now.unwrap_or_else(|| (title.clone(), None));
+            let done = fields::row(ui, "ID", |ui| {
+                let field = fields::text_box(ui, "Node's ID", &mut typed, "hello", f32::INFINITY);
+                if field.changed() {
+                    let wanted = typed.trim();
+                    why = if wanted == title {
+                        None
+                    } else {
+                        id_trouble(&page.conversation, at, wanted)
+                    };
+                }
+                field.lost_focus()
+            });
+            if let Some(why) = &why {
+                ui.colored_label(colour::ERROR_TEXT, why);
+            }
+            if done {
+                if why.is_none() && typed.trim() != title {
+                    renamed = Some(typed.trim().to_string());
+                }
+            } else {
+                page.typed = Some((typed, why));
+            }
+            if is_start {
+                fields::tip_line(ui, "The conversation starts here.");
+            }
+            let node = &mut page.conversation.nodes[at];
+            match &mut node.kind {
+                Kind::Line {
+                    speaker,
+                    text,
+                    next,
+                } => {
+                    fields::row(ui, "Speaker", |ui| {
+                        let mut words = vec!["Nobody (narration)"];
+                        words.extend(speakers.iter().map(String::as_str));
+                        let mut chosen = speakers
+                            .iter()
+                            .position(|s| s == speaker)
+                            .map_or(0, |n| n + 1);
+                        if fields::dropdown(ui, "Speaker", &mut chosen, &words, f32::INFINITY) {
+                            *speaker = chosen
+                                .checked_sub(1)
+                                .map(|n| speakers[n].clone())
+                                .unwrap_or_default();
+                        }
+                    });
+                    fields::group_heading(ui, "Words");
+                    ui.add(
+                        egui::TextEdit::multiline(text)
+                            .desired_rows(3)
+                            .desired_width(f32::INFINITY)
+                            .hint_text("What they say. [wave], [b] and [pause 0.5] work here."),
+                    );
+                    fields::tip_line(
+                        ui,
+                        &format!("Translated as {}", talk::text_key(&name, &title, None)),
+                    );
+                    goes_to(ui, "Goes to", next, &ids);
+                }
+                Kind::Choice { options } => {
+                    fields::tip_line(ui, "The line before stays on screen while these show.");
+                    let mut gone = None;
+                    for (o, option) in options.iter_mut().enumerate() {
+                        if heading_with_remove(
+                            ui,
+                            &format!("Option {}", o + 1),
+                            "Take this option away",
+                        ) {
+                            gone = Some(o);
+                        }
+                        fields::row(ui, "Words", |ui| {
+                            fields::text_box(
+                                ui,
+                                "Option's words",
+                                &mut option.text,
+                                "Tell me about the roses.",
+                                f32::INFINITY,
+                            );
+                        });
+                        condition_row(ui, "Only if", &mut option.condition);
+                        if !option.condition.trim().is_empty() {
+                            fields::row(ui, "When not met", |ui| {
+                                let mut locked = option.locked;
+                                widgets::segmented(
+                                    ui,
+                                    &format!("When not met {o}"),
+                                    &mut locked,
+                                    &[(false, "Hidden"), (true, "Locked")],
+                                );
+                                option.locked = locked;
+                            });
+                        }
+                        effects_rows(ui, "Effects", &mut option.effects, "Quest.gaveSeeds();");
+                        goes_to(ui, "Option goes to", &mut option.to, &ids);
+                    }
+                    if let Some(o) = gone {
+                        options.remove(o);
+                    }
+                    if options.len() < talk::MOST_WAYS
+                        && widgets::dashed_button(ui, "+ Option").clicked()
+                    {
+                        options.push(Choosing {
+                            text: String::new(),
+                            condition: String::new(),
+                            locked: false,
+                            effects: Vec::new(),
+                            to: String::new(),
+                        });
+                    }
+                    fields::tip_line(ui, "Locked: shown, but can't be chosen. Hidden: left out.");
+                }
+                Kind::Branch { routes, otherwise } => {
+                    fields::tip_line(ui, "Goes the first way whose condition is met.");
+                    let mut gone = None;
+                    for (r, route) in routes.iter_mut().enumerate() {
+                        if heading_with_remove(
+                            ui,
+                            &format!("Route {}", r + 1),
+                            "Take this route away",
+                        ) {
+                            gone = Some(r);
+                        }
+                        condition_row(ui, "If", &mut route.condition);
+                        goes_to(ui, "Route goes to", &mut route.to, &ids);
+                    }
+                    if let Some(r) = gone {
+                        routes.remove(r);
+                    }
+                    if routes.len() < talk::MOST_WAYS
+                        && widgets::dashed_button(ui, "+ Route").clicked()
+                    {
+                        routes.push(Route {
+                            condition: String::new(),
+                            to: String::new(),
+                        });
+                    }
+                    fields::group_heading(ui, "Otherwise");
+                    goes_to(ui, "Otherwise goes to", otherwise, &ids);
+                }
+                Kind::End => {
+                    widgets::sentence(ui, "The conversation ends here, letting go of the game.");
+                }
+            }
+            fields::group_heading(ui, "Effects on reaching it");
+            effects_rows(ui, "Effects", &mut node.effects, "Farm.met: true;");
+        },
+    );
+    if start_here {
+        page.conversation.start = title.clone();
+    }
+    if let Some(id) = renamed {
+        rename_node(&mut page.conversation, at, &id);
+    }
+    remove
+}
+
+/// The conversation's own card, while no node is picked.
+fn conversation_card(ui: &mut Ui, page: &mut OpenConversation, speakers: &[String]) {
+    fields::card(ui, &page.name.clone(), |ui| {
+        fields::row(ui, "Starts at", |ui| {
+            ui.label(if page.conversation.start.is_empty() {
+                "nothing"
+            } else {
+                &page.conversation.start
+            });
+        });
+        fields::checkbox_row(
+            ui,
+            "Holds the game while it runs",
+            &mut page.conversation.holds_game,
+        );
+        fields::tip_line(
+            ui,
+            &format!(
+                "Game code starts it with Dialogue.start(Conversation.{}).",
+                page.name
+            ),
+        );
+    });
+    let found = problems(&page.conversation, speakers);
+    if found.is_empty() {
+        widgets::sentence(
+            ui,
+            "Pick a node to change it, or add one with the tools over the graph or by right-clicking it. Drag from a dot to a node to join them.",
+        );
+        return;
+    }
+    fields::card(ui, &format!("Problems · {}", found.len()), |ui| {
+        for (at, words) in found {
+            let response = ui.add(
+                egui::Label::new(egui::RichText::new(&words).color(colour::WARNING))
+                    .sense(Sense::click()),
+            );
+            if response.clicked()
+                && let Some(at) = at
+            {
+                page.picked = Some(at);
+            }
+        }
+    });
+}
+
+/// A speaker's card: their name and portrait; whether they're to be
+/// taken away.
+fn speaker_card(
+    ui: &mut Ui,
+    speaker: &mut Speaker,
+    others: &[String],
+    pictures: &[(String, String)],
+    typing: &mut Option<String>,
+) -> bool {
+    let mut remove = false;
+    let title = speaker.name.clone();
+    fields::card_with_menu(
+        ui,
+        &format!("Speaker · {title}"),
+        |ui| {
+            if widgets::menu_row(ui, "Take the speaker away", "").clicked() {
+                remove = true;
+                ui.close();
+            }
+        },
+        |ui| {
+            // The name is kept as it's typed, and taken once the field
+            // lets go, if it can be a name.
+            let mut typed = typing.take().unwrap_or_else(|| speaker.name.clone());
+            let done = fields::row(ui, "Name", |ui| {
+                fields::text_box(ui, "Speaker's name", &mut typed, "Mira", f32::INFINITY)
+                    .lost_focus()
+            });
+            let wanted = typed.trim().to_string();
+            let why = if wanted == speaker.name {
+                None
+            } else if !game::bridge::usable_action(&wanted) {
+                Some("Use letters, digits and _, starting with a letter.".to_string())
+            } else if others.contains(&wanted) {
+                Some(format!("There's a speaker called {wanted} already."))
+            } else {
+                None
+            };
+            if let Some(why) = &why {
+                ui.colored_label(colour::ERROR_TEXT, why);
+            }
+            if done {
+                if why.is_none() {
+                    speaker.name = wanted;
+                }
+            } else if wanted != speaker.name || why.is_some() {
+                *typing = Some(typed);
+            }
+            fields::row(ui, "Portrait", |ui| {
+                let words: Vec<&str> = pictures.iter().map(|(_, n)| n.as_str()).collect();
+                let mut chosen = pictures
+                    .iter()
+                    .position(|(id, _)| *id == speaker.portrait)
+                    .unwrap_or(0);
+                if fields::dropdown(ui, "Portrait", &mut chosen, &words, f32::INFINITY) {
+                    speaker.portrait = pictures
+                        .get(chosen)
+                        .filter(|(id, _)| id != super::NO_PICTURE)
+                        .map(|(id, _)| id.clone())
+                        .unwrap_or_default();
+                }
+            });
+            fields::tip_line(
+                ui,
+                &format!("Game code's Speaker.{title}; shown beside their lines."),
+            );
+        },
+    );
+    remove
+}
+
+impl Editor {
+    /// Opens the conversation at `path` (in the project) on its page.
+    pub(super) fn open_conversation(&mut self, path: &str) {
+        let Some(library) = &self.library else {
+            return;
+        };
+        let Some(entry) = library.at(path) else {
+            return;
+        };
+        let full = library.full_path(entry);
+        let name = entry.stem().to_string();
+        match crate::files::read_text(&full, talk::MAX_BYTES)
+            .and_then(|text| talk::read(&text).map_err(|e| e.0))
+        {
+            Ok(mut conversation) => {
+                // A file written by hand, every node in one place, is laid
+                // out as it opens (saved once something changes).
+                let first = conversation.nodes.first().map(|n| (n.x, n.y));
+                if conversation.nodes.len() > 1
+                    && conversation.nodes.iter().all(|n| Some((n.x, n.y)) == first)
+                {
+                    let speakers: Vec<String> =
+                        self.speakers().into_iter().map(|s| s.name).collect();
+                    arrange(&mut conversation, &speakers);
+                }
+                self.conversation_page = Some(OpenConversation::new(path, &name, conversation));
+                self.bring_conversation_forward();
+            }
+            Err(why) => self.message = Some(format!("Couldn't open {name}: {why}")),
+        }
+    }
+
+    /// Puts the conversation's tab in front.
+    pub(super) fn bring_conversation_forward(&mut self) {
+        self.front_conversation = true;
+        self.front_screen = false;
+        self.front_clips = false;
+        self.front_game = false;
+        self.front_skeleton = false;
+        self.front_settings = false;
+        self.front_translations = false;
+        self.front_table = None;
+    }
+
+    /// Makes a new conversation in the Library's folder, "Talk" (or
+    /// "Talk2" and so on), and opens it.
+    pub(super) fn new_conversation_file(&mut self) {
+        let Some(library) = &mut self.library else {
+            return;
+        };
+        let folder = self.library_panel.folder.clone();
+        let extension = talk::EXTENSION;
+        let mut name = format!("Talk.{extension}");
+        let mut n = 2;
+        while library.root().join(&folder).join(&name).exists() {
+            name = format!("Talk{n}.{extension}");
+            n += 1;
+        }
+        let full = library.root().join(&folder).join(&name);
+        if let Err(why) = std::fs::write(&full, talk::write(&starter())) {
+            self.message = Some(format!("Couldn't make {name}: {why}"));
+            return;
+        }
+        library.rescan();
+        let path = if folder.is_empty() {
+            name.clone()
+        } else {
+            format!("{folder}/{name}")
+        };
+        self.message = Some(format!("Made {name}"));
+        self.open_conversation(&path);
+    }
+
+    /// Undoes (`back`) or redoes a change to the open conversation,
+    /// saving it; what the status bar says.
+    pub(super) fn step_conversation(&mut self, back: bool) -> String {
+        let Some(page) = &mut self.conversation_page else {
+            return String::new();
+        };
+        let done = page.step(back);
+        let name = page.name.clone();
+        if done {
+            self.save_conversation();
+        }
+        super::steps::said(done, back, &name)
+    }
+
+    fn save_conversation(&mut self) {
+        let (Some(page), Some(library)) = (&self.conversation_page, &self.library) else {
+            return;
+        };
+        let full = library.root().join(&page.path);
+        if let Err(why) = std::fs::write(&full, talk::write(&page.conversation)) {
+            self.message = Some(format!("Couldn't save {}: {why}", page.name));
+        }
+    }
+
+    /// Every conversation's lines said by `was` said by `now`, saved;
+    /// the open one is changed already.
+    fn rename_speaker_in_files(&mut self, was: &str, now: &str) {
+        let Some(library) = &self.library else {
+            return;
+        };
+        let open = self.conversation_page.as_ref().map(|p| p.path.clone());
+        let mut trouble = Vec::new();
+        for (name, path) in super::code_cards::conversation_files(library) {
+            if Some(&path) == open.as_ref() {
+                continue;
+            }
+            let full = library.root().join(&path);
+            let Ok(mut conversation) = crate::files::read_text(&full, talk::MAX_BYTES)
+                .and_then(|text| talk::read(&text).map_err(|e| e.0))
+            else {
+                continue;
+            };
+            let mut changed = false;
+            for node in &mut conversation.nodes {
+                if let Kind::Line { speaker, .. } = &mut node.kind
+                    && speaker == was
+                {
+                    *speaker = now.to_string();
+                    changed = true;
+                }
+            }
+            if changed && std::fs::write(&full, talk::write(&conversation)).is_err() {
+                trouble.push(name);
+            }
+        }
+        if !trouble.is_empty() {
+            self.message = Some(format!(
+                "Couldn't give {} the new name: {}",
+                now,
+                trouble.join(", ")
+            ));
+        }
+    }
+
+    /// The project's speakers.
+    fn speakers(&self) -> Vec<Speaker> {
+        self.project
+            .as_ref()
+            .map(|p| p.file.speakers.clone())
+            .unwrap_or_default()
+    }
+
+    /// Keeps the project's speakers, saving the project file.
+    fn set_speakers(&mut self, speakers: Vec<Speaker>) {
+        let Some(project) = &mut self.project else {
+            return;
+        };
+        if project.file.speakers == speakers {
+            return;
+        }
+        project.file.speakers = speakers;
+        if let Err(why) = project.save() {
+            self.message = Some(format!("Couldn't save the speakers: {why}"));
+        }
+    }
+
+    /// Draws the Conversation page: its lists in the `left` slot, the
+    /// graph in the `middle`, and what's picked in the `right` slot.
+    pub(super) fn conversation_view(
+        &mut self,
+        ui: &mut Ui,
+        list: Rect,
+        middle: Rect,
+        settings: Rect,
+    ) {
+        ui.painter().rect_filled(list, 0.0, colour::PANEL);
+        ui.painter().rect_filled(settings, 0.0, colour::PANEL);
+        let files: Vec<(String, String)> = self
+            .library
+            .as_ref()
+            .map(super::code_cards::conversation_files)
+            .unwrap_or_default();
+        let pictures = self.picture_choices();
+        let mut speakers = self.speakers();
+        let speaker_names: Vec<String> = speakers.iter().map(|s| s.name.clone()).collect();
+        let line = egui::Stroke::new(size::LINE, colour::LINE);
+        let Some(page) = &mut self.conversation_page else {
+            return;
+        };
+        let before = page.conversation.clone();
+        // Down the left: the conversations, then the speakers.
+        let mut open = None;
+        let mut new_conversation = false;
+        let mut new_speaker = false;
+        let head = frame::column_head(ui, list, "Conversations", "", &files.len().to_string());
+        let mut side =
+            ui.new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(size::GAP, size::GAP))));
+        side.spacing_mut().item_spacing.y = 0.0;
+        for (name, path) in &files {
+            if list_row(
+                &mut side,
+                name,
+                *path == page.path && page.speaker.is_none(),
+            )
+            .clicked()
+            {
+                if *path == page.path {
+                    page.speaker = None;
+                } else {
+                    open = Some(path.clone());
+                }
+            }
+        }
+        side.add_space(size::GAP);
+        if widgets::dashed_button(&mut side, "+ Conversation").clicked() {
+            new_conversation = true;
+        }
+        side.add_space(size::GAP * 2.0);
+        widgets::label(
+            &mut side,
+            &format!("Speakers  {}", speakers.len()),
+            crate::ui::theme::text::column_title(),
+            colour::TEXT_PRIMARY,
+        );
+        side.add_space(size::GAP);
+        for (s, speaker) in speakers.iter().enumerate() {
+            if list_row(&mut side, &speaker.name, page.speaker == Some(s)).clicked() {
+                page.speaker = Some(s);
+                page.speaker_typed = None;
+                page.picked = None;
+            }
+        }
+        side.add_space(size::GAP);
+        if widgets::dashed_button(&mut side, "+ Speaker").clicked() {
+            new_speaker = true;
+        }
+        // The tools over the graph.
+        let tools = Rect::from_min_size(
+            middle.min,
+            vec2(middle.width(), size::FIELD_H + size::GAP * 2.0),
+        );
+        let graph_area = Rect::from_min_max(pos2(middle.left(), tools.bottom()), middle.max);
+        ui.painter().rect_filled(tools, 0.0, colour::RIBBON);
+        ui.painter().hline(middle.x_range(), tools.bottom(), line);
+        let mut bar = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(tools.shrink2(vec2(size::GAP, size::GAP)))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        let middle_point = page.view.in_graph(graph_area, graph_area.center());
+        let mut add = None;
+        for kind in NodeKind::ALL {
+            if widgets::plain(&mut bar, &format!("+ {}", kind.word())).clicked() {
+                add = Some((kind, middle_point));
+            }
+        }
+        bar.separator();
+        let mut arrange_now = false;
+        let mut fit_now = !page.fitted;
+        bar.add_enabled_ui(page.picked.is_some(), |ui| {
+            if widgets::plain(ui, "Start here").clicked()
+                && let Some(at) = page.picked
+            {
+                page.conversation.start = page.conversation.nodes[at].id.clone();
+            }
+        });
+        if widgets::plain(&mut bar, "Arrange").clicked() {
+            arrange_now = true;
+        }
+        if widgets::plain(&mut bar, "Fit").clicked() {
+            fit_now = true;
+        }
+        // The graph.
+        let nodes = graph_nodes(&page.conversation, &speaker_names);
+        if fit_now {
+            let boxes: Vec<Rect> = nodes.iter().map(graph::Node::rect).collect();
+            page.view.fit(graph_area, &boxes);
+            page.fitted = true;
+        }
+        let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(graph_area));
+        inside.set_clip_rect(graph_area);
+        let done = graph::graph(
+            &mut inside,
+            graph_area,
+            &nodes,
+            page.picked,
+            &mut page.view,
+            &mut page.dragging,
+        );
+        if let Some(picked) = done.picked {
+            page.picked = picked;
+            page.typed = None;
+            if picked.is_some() {
+                page.speaker = None;
+            }
+        }
+        if let Some(at) = done.add_at {
+            add = Some((NodeKind::Line, at));
+        }
+        let deleted = done.delete;
+        apply(&mut page.conversation, &done);
+        if deleted.is_some() {
+            page.picked = None;
+        }
+        if let Some((kind, at)) = add {
+            let at = add_node(&mut page.conversation, kind, at);
+            page.picked = Some(at);
+            page.speaker = None;
+        }
+        if arrange_now {
+            arrange(&mut page.conversation, &speaker_names);
+        }
+        // On the right: what's picked.
+        let picked_word = match (page.speaker, page.picked) {
+            (Some(_), _) => "Speaker".to_string(),
+            (_, Some(at)) if at < page.conversation.nodes.len() => {
+                NodeKind::of(&page.conversation.nodes[at].kind)
+                    .word()
+                    .to_string()
+            }
+            _ => "Conversation".to_string(),
+        };
+        let under = frame::column_head(ui, settings, "Properties", &picked_word, "");
+        let mut card_side =
+            ui.new_child(egui::UiBuilder::new().max_rect(under.shrink(size::CARD_GAP)));
+        let mut speakers_changed = false;
+        let mut renamed: Option<(String, String)> = None;
+        egui::ScrollArea::vertical()
+            .id_salt("conversation settings")
+            .auto_shrink([false, false])
+            .show(&mut card_side, |ui| {
+                if let Some(s) = page.speaker.filter(|s| *s < speakers.len()) {
+                    let others: Vec<String> = speakers
+                        .iter()
+                        .enumerate()
+                        .filter(|(o, _)| *o != s)
+                        .map(|(_, o)| o.name.clone())
+                        .collect();
+                    let was = speakers[s].clone();
+                    if speaker_card(
+                        ui,
+                        &mut speakers[s],
+                        &others,
+                        &pictures,
+                        &mut page.speaker_typed,
+                    ) {
+                        speakers.remove(s);
+                        page.speaker = None;
+                        speakers_changed = true;
+                    } else if speakers[s] != was {
+                        speakers_changed = true;
+                        // Their lines follow a new name, in every conversation.
+                        if speakers[s].name != was.name {
+                            renamed = Some((was.name.clone(), speakers[s].name.clone()));
+                            for node in &mut page.conversation.nodes {
+                                if let Kind::Line { speaker, .. } = &mut node.kind
+                                    && *speaker == was.name
+                                {
+                                    *speaker = speakers[s].name.clone();
+                                }
+                            }
+                        }
+                    }
+                } else if let Some(at) =
+                    page.picked.filter(|at| *at < page.conversation.nodes.len())
+                {
+                    if node_card(ui, page, at, &speaker_names) {
+                        remove_node(&mut page.conversation, at);
+                        page.picked = None;
+                    }
+                } else {
+                    conversation_card(ui, page, &speaker_names);
+                }
+            });
+        // A drag or a field being typed in is one step, noted as it ends.
+        let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
+        let changed = page.conversation != before;
+        page.steps.watch(before, &page.conversation, settled);
+        if new_speaker {
+            let mut n = 1;
+            let name = loop {
+                let name = if n == 1 {
+                    "Speaker".to_string()
+                } else {
+                    format!("Speaker{n}")
+                };
+                if !speakers.iter().any(|s| s.name == name) {
+                    break name;
+                }
+                n += 1;
+            };
+            speakers.push(Speaker {
+                name,
+                portrait: String::new(),
+            });
+            page.speaker = Some(speakers.len() - 1);
+            page.picked = None;
+            speakers_changed = true;
+        }
+        if changed {
+            self.save_conversation();
+        }
+        if speakers_changed {
+            self.set_speakers(speakers);
+        }
+        if let Some((was, now)) = renamed {
+            self.rename_speaker_in_files(&was, &now);
+        }
+        if let Some(path) = open {
+            self.open_conversation(&path);
+        }
+        if new_conversation {
+            self.new_conversation_file();
+        }
+    }
+}
+
+/// A row of the left column, `picked` lit.
+fn list_row(ui: &mut Ui, name: &str, picked: bool) -> egui::Response {
+    let (row, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), size::TREE_ROW_H), Sense::click());
+    if picked {
+        ui.painter()
+            .rect_filled(row, size::radius::SMALL, colour::SELECT_ROW);
+    } else if response.hovered() {
+        ui.painter()
+            .rect_filled(row, size::radius::SMALL, colour::ROW_HOVER);
+    }
+    widgets::words(
+        ui,
+        row.shrink2(vec2(size::ROW_PAD, 0.0)),
+        egui::Align2::LEFT_CENTER,
+        name,
+        crate::ui::theme::text::row(),
+        if picked {
+            colour::TEXT_PRIMARY
+        } else {
+            colour::TEXT_BODY
+        },
+    );
+    response
+}
+
+#[cfg(test)]
+#[path = "conversation_page_tests.rs"]
+mod tests;
