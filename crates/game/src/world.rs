@@ -644,20 +644,34 @@ impl World {
         area: crate::grid::Area,
         per_unit: f32,
     ) -> Vec<crate::colliders::Block> {
+        let mut found = Vec::new();
+        self.blocks_into(area, per_unit, &mut found);
+        found
+    }
+
+    /// As [`World::blocks_in`], into `found` (emptied first), so code that
+    /// asks every tick can keep one list and never make a new one.
+    pub fn blocks_into(
+        &mut self,
+        area: crate::grid::Area,
+        per_unit: f32,
+        found: &mut Vec<crate::colliders::Block>,
+    ) {
+        found.clear();
         let mut colliders = self.colliders.take().unwrap_or_default();
         let area_of = |_: EntityId, entity: &Entity, placed: &Transform| {
             crate::colliders::area_of(entity, placed, per_unit)
         };
         colliders.update(self, u64::from(per_unit.to_bits()), area_of);
-        let mut found = Vec::new();
         // Each part near is checked exactly by `blocks`, once.
-        for (id, placed) in colliders.parts_near(self, area) {
-            if let Some(entity) = self.get(id) {
-                crate::colliders::blocks(id, entity, &placed, area, per_unit, &mut found);
+        let parts = colliders.parts_near(self, area);
+        for (id, placed) in &parts {
+            if let Some(entity) = self.get(*id) {
+                crate::colliders::blocks(*id, entity, placed, area, per_unit, found);
             }
         }
+        colliders.give_back(parts);
         self.colliders = Some(colliders);
-        found
     }
 
     /// The box round every collider in the world, at `per_unit` pixels a

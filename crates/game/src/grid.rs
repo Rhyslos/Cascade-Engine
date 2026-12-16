@@ -514,6 +514,9 @@ pub(crate) struct Kept {
     /// Lists kept between calls, so a branch moved doesn't make new ones.
     slots_going: Vec<usize>,
     roots_found: Vec<EntityId>,
+    /// The list [`Kept::parts_near`] fills, handed back after (see
+    /// [`Kept::give_back`]) so asking never makes a new one.
+    parts_found: Vec<(EntityId, Transform)>,
     parts: Vec<Part>,
     chain: Vec<Transform>,
     /// Each root's place in the world as last boxed: where a question
@@ -1005,7 +1008,8 @@ impl Kept {
         roots.clear();
         self.grid.candidates(area, &mut roots);
         self.done += 1;
-        let mut found = Vec::new();
+        let mut found = std::mem::take(&mut self.parts_found);
+        found.clear();
         for &root in &roots {
             let slot = root.slot();
             self.room(slot);
@@ -1045,6 +1049,11 @@ impl Kept {
         self.roots_found = roots;
         found.sort_unstable_by_key(|(id, _)| id.slot());
         found
+    }
+
+    /// Takes back the list [`Kept::parts_near`] gave, to fill next time.
+    pub(crate) fn give_back(&mut self, parts: Vec<(EntityId, Transform)>) {
+        self.parts_found = parts;
     }
 
     /// The entities whose box, from `area_of` as each stands in the world,

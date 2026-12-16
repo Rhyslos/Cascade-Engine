@@ -234,3 +234,21 @@ mod random {
         }
     }
 }
+
+#[test]
+fn asking_into_a_kept_list_gives_exactly_what_a_new_list_gets() {
+    // A list kept from one question to the next starts empty each time,
+    // and holds what a fresh question finds.
+    let mut world = World::default();
+    for n in 0..20 {
+        let id = world.spawn("Crate", Transform::at([n as f32, 0.0]));
+        world.get_mut(id).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    }
+    let mut kept = Vec::new();
+    for x in [0.0f32, 5.5, 12.0, 40.0, 3.0] {
+        let area = [[x, -0.5], [x + 2.0, 0.5]];
+        world.blocks_into(area, 16.0, &mut kept);
+        let fresh = world.blocks_in(area, 16.0);
+        assert_eq!(kept, fresh, "at {x}");
+    }
+}
