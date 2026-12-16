@@ -466,7 +466,7 @@ pub(crate) fn skeleton_sprites(
     size_of: impl Fn(PictureId) -> Option<[u32; 2]>,
 ) -> Vec<Sprite> {
     let per_unit = per_unit.max(f32::EPSILON);
-    let posed = skeleton.pose(&on.turns_at(skeleton, time));
+    let posed = skeleton.pose_by_bone(on.turns_by_bone(skeleton, time));
     let rest = skeleton.rest();
     let mut sprites = Vec::new();
     for ((bone, at), still) in skeleton.bones.iter().zip(&posed).zip(&rest) {

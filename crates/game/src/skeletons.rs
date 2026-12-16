@@ -244,6 +244,43 @@ impl BoneClip {
         turns
     }
 
+    /// As [`BoneClip::turns_at`], written into `out`, one turn a bone of
+    /// `skeleton` in its list's order: bones the clip doesn't turn are left
+    /// as they are. No names are copied or hashed, so posing many entities
+    /// a frame costs only the arithmetic.
+    pub fn turns_into(&self, moment: f32, skeleton: &Skeleton, out: &mut [f32]) {
+        let poses = &self.poses;
+        let (Some(first), Some(last)) = (poses.first(), poses.last()) else {
+            return;
+        };
+        let next_at = poses.iter().position(|p| p.at > moment);
+        let (from, to, from_at, to_at) = match next_at {
+            Some(0) if self.looping => (last, first, last.at - self.length, first.at),
+            Some(0) => (first, first, first.at, first.at),
+            Some(n) => (&poses[n - 1], &poses[n], poses[n - 1].at, poses[n].at),
+            None if self.looping => (last, first, last.at, first.at + self.length),
+            None => (last, last, last.at, last.at),
+        };
+        let share = if to_at - from_at > f32::EPSILON {
+            ((moment - from_at) / (to_at - from_at)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        for (name, a) in &from.turns {
+            if let Some(bone) = skeleton.find(name) {
+                let b = to.turns.get(name).copied().unwrap_or(*a);
+                out[bone] = a + turn_between(*a, b) * share;
+            }
+        }
+        for (name, b) in &to.turns {
+            if !from.turns.contains_key(name)
+                && let Some(bone) = skeleton.find(name)
+            {
+                out[bone] = *b;
+            }
+        }
+    }
+
     /// Puts `pose` in its place in time, in place of one at the same
     /// moment (within a thousandth of a second).
     pub fn key(&mut self, pose: Pose) {
@@ -286,17 +323,43 @@ impl Skeleton {
     /// parent is missing hangs on the entity. Then each bone that reaches
     /// turns, with its parent, to hold its grip, in the list's order.
     pub fn pose(&self, turns: &HashMap<String, f32>) -> Vec<Placed> {
-        let mut placed = self.placed(turns);
+        self.pose_by_bone(self.turns_by_bone(turns))
+    }
+
+    /// Each bone's parent, by its place in the list: none for a bone
+    /// hanging on the entity, or whose parent is missing.
+    pub fn parents(&self) -> Vec<Option<usize>> {
+        self.bones
+            .iter()
+            .map(|b| b.parent.as_deref().and_then(|name| self.find(name)))
+            .collect()
+    }
+
+    /// Each bone's turn in the list's order: `turns`' (by name) where it
+    /// has one, the file's otherwise.
+    pub fn turns_by_bone(&self, turns: &HashMap<String, f32>) -> Vec<f32> {
+        self.bones
+            .iter()
+            .map(|b| turns.get(&b.name).copied().unwrap_or(b.turn))
+            .collect()
+    }
+
+    /// As [`Skeleton::pose`], with each bone's turn given in the list's
+    /// order: bones found by their place, never by name, so posing costs
+    /// only the arithmetic.
+    pub fn pose_by_bone(&self, mut turns: Vec<f32>) -> Vec<Placed> {
+        turns.resize(self.bones.len(), 0.0);
+        let parents = self.parents();
+        let mut placed = self.placed_with(&parents, &turns);
         if self.bones.iter().all(|b| b.reach.is_none()) {
             return placed;
         }
-        let mut turns = turns.clone();
         for at in 0..self.bones.len() {
-            if let Some(reached) = self.reaching(at, &placed) {
-                for (name, turn) in reached {
-                    turns.insert(name, turn);
+            if let Some(reached) = self.reaching(at, &placed, &parents) {
+                for (bone, turn) in reached {
+                    turns[bone] = turn;
                 }
-                placed = self.placed(&turns);
+                placed = self.placed_with(&parents, &turns);
             }
         }
         placed
@@ -314,11 +377,16 @@ impl Skeleton {
     /// The turns that make the bone at `at` hold its grip: its own and
     /// its parent's, from their parents' ways. None if it reaches for
     /// nothing there, or for a bone that hangs below the ones that turn.
-    fn reaching(&self, at: usize, placed: &[Placed]) -> Option<Vec<(String, f32)>> {
+    fn reaching(
+        &self,
+        at: usize,
+        placed: &[Placed],
+        parents: &[Option<usize>],
+    ) -> Option<Vec<(usize, f32)>> {
         let bone = &self.bones[at];
         let reach = bone.reach.as_ref()?;
         let held = self.find(&reach.bone)?;
-        let parent = bone.parent.as_deref().and_then(|p| self.find(p));
+        let parent = parents[at];
         if self.is_below(held, parent.unwrap_or(at)) {
             return None;
         }
@@ -327,12 +395,11 @@ impl Skeleton {
         let Some(upper) = parent else {
             // No parent: the bone only points at the grip.
             let way = angle_to(hand.start, grip)?;
-            let from = hand.angle - turn_of(bone, &hand, placed, self);
-            return Some(vec![(bone.name.clone(), way - from)]);
+            let from = hand.angle - turn_of(at, &hand, placed, parents);
+            return Some(vec![(at, way - from)]);
         };
         let shoulder = placed[upper];
-        let up_bone = &self.bones[upper];
-        let parent_way = shoulder.angle - turn_of(up_bone, &shoulder, placed, self);
+        let parent_way = shoulder.angle - turn_of(upper, &shoulder, placed, parents);
         // The elbow sits at the hand's joint: its distance from the
         // shoulder and its angle off the upper bone's way stay as they are.
         let a = (bone.joint[0].powi(2) + bone.joint[1].powi(2)).sqrt();
@@ -361,8 +428,8 @@ impl Skeleton {
         ];
         let hand_angle = angle_to(elbow, grip).unwrap_or(upper_angle);
         Some(vec![
-            (up_bone.name.clone(), upper_angle - parent_way),
-            (bone.name.clone(), hand_angle - upper_angle),
+            (upper, upper_angle - parent_way),
+            (at, hand_angle - upper_angle),
         ])
     }
 
@@ -398,10 +465,12 @@ impl Skeleton {
         reach
     }
 
-    fn placed(&self, turns: &HashMap<String, f32>) -> Vec<Placed> {
+    /// Every bone placed with `turns` (one a bone, in the list's order),
+    /// hanging on `parents`.
+    fn placed_with(&self, parents: &[Option<usize>], turns: &[f32]) -> Vec<Placed> {
         let mut placed: Vec<Option<Placed>> = vec![None; self.bones.len()];
         for at in 0..self.bones.len() {
-            self.place(at, turns, &mut placed, 0);
+            self.place(at, parents, turns, &mut placed, 0);
         }
         placed
             .into_iter()
@@ -418,7 +487,8 @@ impl Skeleton {
     fn place(
         &self,
         at: usize,
-        turns: &HashMap<String, f32>,
+        parents: &[Option<usize>],
+        turns: &[f32],
         placed: &mut [Option<Placed>],
         depth: usize,
     ) -> Placed {
@@ -426,21 +496,17 @@ impl Skeleton {
             return done;
         }
         let bone = &self.bones[at];
-        let parent = bone
-            .parent
-            .as_deref()
-            .and_then(|name| self.find(name))
-            .filter(|_| depth < self.bones.len());
+        let parent = parents[at].filter(|_| depth < self.bones.len());
         let (origin, way) = match parent {
             Some(p) => {
-                let up = self.place(p, turns, placed, depth + 1);
+                let up = self.place(p, parents, turns, placed, depth + 1);
                 (up.start, up.angle)
             }
             None => ([0.0, 0.0], 0.0),
         };
         let offset = turned(bone.joint, way);
         let start = [origin[0] + offset[0], origin[1] + offset[1]];
-        let angle = way + turns.get(&bone.name).copied().unwrap_or(bone.turn);
+        let angle = way + turns[at];
         let reach = turned([bone.length, 0.0], angle);
         let done = Placed {
             start,
@@ -455,7 +521,8 @@ impl Skeleton {
     /// and no reaching: the skeleton's own pose, in which every picture
     /// stands as drawn.
     pub fn rest(&self) -> Vec<Placed> {
-        self.placed(&HashMap::new())
+        let turns: Vec<f32> = self.bones.iter().map(|b| b.turn).collect();
+        self.placed_with(&self.parents(), &turns)
     }
 
     /// Whether `bone` is `under` or hangs below it, however far down.
@@ -528,12 +595,10 @@ fn angle_to(from: [f32; 2], to: [f32; 2]) -> Option<f32> {
     (x.abs() > f32::EPSILON || y.abs() > f32::EPSILON).then(|| y.atan2(x).to_degrees())
 }
 
-/// The turn `bone` was placed with: its angle less its parent's way.
-fn turn_of(bone: &Bone, at: &Placed, placed: &[Placed], skeleton: &Skeleton) -> f32 {
-    let way = bone
-        .parent
-        .as_deref()
-        .and_then(|p| skeleton.find(p))
+/// The turn the bone at `bone` was placed with (placed as `at`): its
+/// angle less its parent's way.
+fn turn_of(bone: usize, at: &Placed, placed: &[Placed], parents: &[Option<usize>]) -> f32 {
+    let way = parents[bone]
         .and_then(|p| placed.get(p))
         .map_or(0.0, |p| p.angle);
     at.angle - way
@@ -725,6 +790,22 @@ impl OnEntity {
             .map(|clip| clip.turns_at(clip.moment(time - self.started)))
             .unwrap_or_default();
         turns.extend(self.turns.iter().map(|(n, t)| (n.clone(), *t)));
+        turns
+    }
+
+    /// As [`OnEntity::turns_at`], one turn a bone of `skeleton` in its
+    /// list's order (the file's where neither the clip nor code turns it),
+    /// for [`Skeleton::pose_by_bone`].
+    pub fn turns_by_bone(&self, skeleton: &Skeleton, time: f64) -> Vec<f32> {
+        let mut turns: Vec<f32> = skeleton.bones.iter().map(|b| b.turn).collect();
+        if let Some(clip) = self.playing(skeleton) {
+            clip.turns_into(clip.moment(time - self.started), skeleton, &mut turns);
+        }
+        for (name, turn) in &self.turns {
+            if let Some(bone) = skeleton.find(name) {
+                turns[bone] = *turn;
+            }
+        }
         turns
     }
 
