@@ -331,6 +331,7 @@ pub(crate) fn file_problems(
             | Kind::TileMap
             | Kind::Sound
             | Kind::Project
+            | Kind::Font
             | Kind::Other => {}
         }
     }

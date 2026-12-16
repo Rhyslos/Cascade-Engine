@@ -33,6 +33,7 @@ mod play;
 mod problems;
 mod properties;
 mod review;
+mod screen_fonts;
 mod screen_page;
 mod search;
 mod selection;
@@ -223,6 +224,8 @@ pub(crate) struct Editor {
     front_clips: bool,
     /// The screen open on its tab, and whether its tab is in front.
     screen_page: Option<screen_page::OpenScreen>,
+    /// The project's fonts the window has, for screens' words.
+    screen_fonts: screen_fonts::ScreenFonts,
     front_screen: bool,
     /// The skeleton open on its tab, and whether it's in front.
     skeleton_page: Option<skeleton_page::OpenSkeleton>,
@@ -430,6 +433,7 @@ impl Editor {
             clips_page: None,
             front_clips: false,
             screen_page: None,
+            screen_fonts: screen_fonts::ScreenFonts::default(),
             front_screen: false,
             skeleton_page: None,
             front_skeleton: false,
@@ -975,6 +979,7 @@ impl Editor {
     /// Draws the editor.
     pub(crate) fn ui(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) {
         self.know_gpu(gpu);
+        self.keep_screen_fonts(ui.ctx());
         // The Game tab in front has the keys: the editor's are quiet, but
         // Shift + Esc, which lets go of them and brings the level forward.
         if self.front_game

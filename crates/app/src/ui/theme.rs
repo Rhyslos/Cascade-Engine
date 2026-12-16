@@ -393,7 +393,7 @@ pub(crate) mod text {
 
     pub(super) const MEDIUM: &str = "Inter Medium";
     pub(super) const SEMIBOLD: &str = "Inter SemiBold";
-    pub(super) const BOLD: &str = "Inter Bold";
+    pub(crate) const BOLD: &str = "Inter Bold";
 
     /// The interface's usual size.
     pub(crate) const UI_SIZE: f32 = 12.0;
@@ -550,6 +550,40 @@ fn fonts() -> FontDefinitions {
             .insert(FontFamily::Name(weight.into()), family);
     }
     fonts
+}
+
+/// The family a project's font, by its name, is drawn in on screens.
+pub(crate) fn project_family(name: &str) -> FontFamily {
+    FontFamily::Name(format!("project font: {name}").into())
+}
+
+/// Whether `data` is a font the window can read.
+pub(crate) fn readable_font(data: &[u8]) -> bool {
+    skrifa::FontRef::from_index(data, 0).is_ok()
+}
+
+/// Gives the window the editor's fonts and the project's `fonts` (each its
+/// name and its file's bytes, read already: see [`readable_font`]), each a
+/// family of its own ([`project_family`]), falling back on the editor's
+/// for any letter it lacks.
+pub(crate) fn apply_fonts(ctx: &egui::Context, fonts: &[(String, Arc<Vec<u8>>)]) {
+    let mut all = self::fonts();
+    let fallbacks: Vec<String> = all
+        .families
+        .get(&FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+    for (name, data) in fonts {
+        let key = format!("project font: {name}");
+        all.font_data.insert(
+            key.clone(),
+            Arc::new(FontData::from_owned(data.as_ref().clone())),
+        );
+        let mut family = vec![key];
+        family.extend(fallbacks.iter().cloned());
+        all.families.insert(project_family(name), family);
+    }
+    ctx.set_fonts(all);
 }
 
 /// Gives the window the look: fonts and colours.

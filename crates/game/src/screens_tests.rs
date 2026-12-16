@@ -369,3 +369,105 @@ fn a_part_moved_faded_and_scaled_carries_what_it_holds() {
             .all(|l| l.rect.iter().all(|v| v.is_finite()) && l.fade == 1.0)
     );
 }
+
+fn run(words: &str, bold: bool, colour: Option<[f32; 4]>) -> Run {
+    Run {
+        words: words.to_string(),
+        bold,
+        colour,
+    }
+}
+
+#[test]
+fn markup_makes_words_bold_and_coloured() {
+    let red = Some([1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(runs("plain"), [run("plain", false, None)]);
+    assert_eq!(
+        runs("a [b]bold[/b] word"),
+        [
+            run("a ", false, None),
+            run("bold", true, None),
+            run(" word", false, None)
+        ]
+    );
+    // Inside each other, and `color` as well as `colour`.
+    assert_eq!(
+        runs("[color=#ff0000]red [b]and bold[/b][/color]!"),
+        [
+            run("red ", false, red),
+            run("and bold", true, red),
+            run("!", false, None)
+        ]
+    );
+    // See-through as a fourth pair.
+    assert_eq!(
+        runs("[colour=#00000080]x[/colour]")[0].colour,
+        Some([0.0, 0.0, 0.0, 128.0 / 255.0])
+    );
+    // `[[` is a plain bracket; unknown tags, stray closings and a bad
+    // colour are drawn as written; a tag never closed carries on.
+    assert_eq!(runs("[[b]"), [run("[b]", false, None)]);
+    assert_eq!(runs("[wave]hi[/b]"), [run("[wave]hi[/b]", false, None)]);
+    assert_eq!(
+        runs("[colour=#zz0000]x"),
+        [run("[colour=#zz0000]x", false, None)]
+    );
+    assert_eq!(runs("[b]to the end"), [run("to the end", true, None)]);
+    assert_eq!(runs("an [open"), [run("an [open", false, None)]);
+    assert_eq!(
+        plain("[b]Mira[/b] says [colour=#ffffff]hi[/colour]"),
+        "Mira says hi"
+    );
+    assert!(runs("").is_empty());
+}
+
+#[test]
+fn a_text_s_font_fit_and_line_up_read_back_as_written() {
+    let mut screen = shop();
+    let mut words = Element::text("Words");
+    if let Shows::Text {
+        font, fit, align, ..
+    } = &mut words.shows
+    {
+        *font = "Story".to_string();
+        *fit = Fit::End;
+        *align = Align::Middle;
+    }
+    screen.elements.push(words);
+    let text = write(&screen);
+    assert!(text.contains("fit = \"end\""), "{text}");
+    assert!(text.contains("align = \"middle\""), "{text}");
+    assert_eq!(read(&text).unwrap(), screen);
+    // As made, none of the three is written.
+    let plain = write(&hud());
+    assert!(
+        !plain.contains("fit =") && !plain.contains("font ="),
+        "{plain}"
+    );
+    // A fitted text's box is its size, not its words'.
+    let mut boxed = Element::text("Box");
+    boxed.size = [100.0, 30.0];
+    if let Shows::Text { fit, .. } = &mut boxed.shows {
+        *fit = Fit::Wrap;
+    }
+    assert_eq!(
+        boxed.place_in([0.0, 0.0, 320.0, 180.0], [5.0, 5.0])[2..],
+        [100.0, 30.0]
+    );
+}
+
+proptest::proptest! {
+    #[test]
+    fn any_words_split_into_runs_without_losing_plain_letters(words in "[a-z \\[\\]/=#0-9bcolr]{0,60}") {
+        let found = runs(&words);
+        // Never two runs in a row drawn the same way, and no empty ones.
+        for pair in found.windows(2) {
+            proptest::prop_assert!(pair[0].bold != pair[1].bold || pair[0].colour != pair[1].colour);
+        }
+        proptest::prop_assert!(found.iter().all(|r| !r.words.is_empty()));
+        // Words without brackets come through whole.
+        if !words.contains('[') {
+            proptest::prop_assert_eq!(plain(&words), words);
+        }
+    }
+}

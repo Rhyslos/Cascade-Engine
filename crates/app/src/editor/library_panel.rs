@@ -498,7 +498,7 @@ impl Editor {
             Kind::Skeleton => self.open_skeleton(&entry.path),
             Kind::Effect => self.open_effect(&entry.path),
             Kind::Sound => self.play_sound_file(&entry.path),
-            Kind::TileMap | Kind::Project | Kind::Other => {
+            Kind::TileMap | Kind::Project | Kind::Font | Kind::Other => {
                 // Shown in the Library, picked.
                 self.library_panel.folder = entry
                     .path
@@ -565,7 +565,7 @@ impl Editor {
                     Kind::Sound => Icon::Sound,
                     Kind::Code => Icon::CodeFile,
                     Kind::Project => Icon::Properties,
-                    Kind::Picture | Kind::Other => Icon::TextFile,
+                    Kind::Picture | Kind::Font | Kind::Other => Icon::TextFile,
                 };
                 let spot = Rect::from_center_size(
                     square.center(),
@@ -686,7 +686,7 @@ impl Editor {
                 Kind::Skeleton => Some("Open the skeleton"),
                 Kind::Effect => Some("Open the effect on the Effects tab"),
                 Kind::Sound => Some("Play the sound"),
-                Kind::Project | Kind::Other => None,
+                Kind::Project | Kind::Font | Kind::Other => None,
             };
             if let Some(open) = open
                 && widgets::menu_row(ui, open, "").clicked()
@@ -883,7 +883,7 @@ fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::Sound => colour::KIND_SOUND,
         Kind::Code => colour::KIND_CODE,
         Kind::Project => colour::ACCENT,
-        Kind::Other => colour::TEXT_META,
+        Kind::Font | Kind::Other => colour::TEXT_META,
     }
 }
 

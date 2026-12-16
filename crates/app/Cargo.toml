@@ -29,6 +29,9 @@ render.workspace = true
 updater.workspace = true
 # How much memory the program uses: the speed test's memory row.
 memory-stats = "1"
+# Reads a project's font files before they're given to the window, which
+# can't read a damaged one; the same reader the window uses.
+skrifa = "0.44"
 
 # Gamepads, on Windows only: the system Veer is made for. On Linux gilrs
 # needs system libraries the checks don't have.
