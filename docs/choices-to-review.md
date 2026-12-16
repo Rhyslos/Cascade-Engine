@@ -499,7 +499,7 @@ The project lead chose (2026-12-04): the component card is Solis's (its file and
 13. **A dropped `.vr` file** puts the first of its modules not on the entity yet; a file with none says so.
 14. **New code makes `Code.vr`** (then `Code 2.vr`…), one module named after the file (`Code`). With an example, ticked under New code in the right-click menu, starts it with a `speed` field and an `update` moving the entity with Move. It's off until ticked, and is kept until changed while the editor runs.
 15. **Open code opens the file in the computer's program for `.vr` files.** Veer has no code page yet. In the test scene, its code is built in and can't be opened.
-16. **Game code's colour in the Library is a soft pink,** with Solis's page-with-brackets icon. Solis's own code colour sat too near saved entities' orange.
+16. **Game code's colour in the Library is a clear red** (the project lead, 2026-12-16; it was a soft pink), with Solis's page-with-brackets icon. Solis's own code colour sat too near saved entities' orange.
 17. **The test scene's modules are components** on its Player, Lift and Patroller, with hints: the player's Feel (how hard a landing shakes the camera), the lift's Swing (reach and turn, with ranges), and the patroller's first way. Their numbers are as before, so it plays the same. `rising`, `lean` and the lift's `angle` are private now.
 
 **For the language (to review, not changed):**

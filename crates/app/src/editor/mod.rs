@@ -24,6 +24,7 @@ mod input_page;
 mod project_settings;
 use project_settings::SettingsTab;
 mod conversation_page;
+mod new_files;
 #[cfg(test)]
 pub(crate) use conversation_page::{
     graph_nodes as conversation_page_nodes, problems as conversation_page_problems,
@@ -1174,6 +1175,7 @@ impl Editor {
             _ => {}
         }
         self.unsaved_question(ui.ctx());
+        self.naming_dialog(ui.ctx());
         self.speed_window(ui.ctx());
         if std::mem::take(&mut self.quit_now) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
@@ -1612,7 +1614,7 @@ impl Editor {
         if let Some(page) = &self.conversation_page {
             let name = page.name().to_string();
             let (tab, closed) =
-                frame::closable_doc_tab(&mut tabs, Icon::TextFile, &name, self.front_conversation);
+                frame::closable_doc_tab(&mut tabs, Icon::Talk, &name, self.front_conversation);
             if closed {
                 self.conversation_page = None;
                 self.front_conversation = false;

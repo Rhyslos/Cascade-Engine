@@ -855,18 +855,13 @@ impl Editor {
 
     /// Makes a new screen in the Library's folder, "Screen" (or
     /// "Screen2"…), with a text on it, and opens it.
-    pub(super) fn new_screen_file(&mut self) {
+    pub(super) fn new_screen_file(&mut self, stem: &str) {
         let Some(library) = &mut self.library else {
             return;
         };
         let folder = self.library_panel.folder.clone();
         let extension = screens::EXTENSION;
-        let mut name = format!("Screen.{extension}");
-        let mut n = 2;
-        while library.root().join(&folder).join(&name).exists() {
-            name = format!("Screen{n}.{extension}");
-            n += 1;
-        }
+        let name = format!("{stem}.{extension}");
         let full = library.root().join(&folder).join(&name);
         let screen = Screen {
             design: None,

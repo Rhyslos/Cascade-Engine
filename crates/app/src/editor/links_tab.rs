@@ -382,7 +382,7 @@ fn event_words(link: &Link) -> String {
 }
 
 /// The chip's colour for a link's event: the entity's own in the zone's
-/// green, a component's in code's pink.
+/// green, a component's in code's red.
 fn event_ink(link: &Link) -> Color32 {
     if link.from == ENTITY {
         colour::ZONE

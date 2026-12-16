@@ -755,25 +755,17 @@ impl Library {
         Ok(to)
     }
 
-    /// Makes a new folder inside `into` (empty for the top), named "New
-    /// folder", or "New folder 2" and on if that's taken. Its place.
-    pub(crate) fn new_folder(&mut self, into: &str) -> Result<String, String> {
-        let place = |n: usize| {
-            let name = if n == 1 {
-                "New folder".to_string()
-            } else {
-                format!("New folder {n}")
-            };
-            if into.is_empty() {
-                name
-            } else {
-                format!("{into}/{name}")
-            }
+    /// Makes a folder called `name` inside `into` (empty for the top),
+    /// refused if something of that name is there already. Its place.
+    pub(crate) fn new_folder(&mut self, into: &str, name: &str) -> Result<String, String> {
+        let path = if into.is_empty() {
+            name.to_string()
+        } else {
+            format!("{into}/{name}")
         };
-        let path = (1..10_000)
-            .map(place)
-            .find(|p| !self.root.join(p).exists())
-            .ok_or("too many new folders")?;
+        if self.root.join(&path).exists() {
+            return Err(format!("there's already {name} here"));
+        }
         std::fs::create_dir(self.root.join(&path)).map_err(|e| e.to_string())?;
         self.rescan();
         Ok(path)

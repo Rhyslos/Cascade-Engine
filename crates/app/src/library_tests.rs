@@ -412,18 +412,15 @@ fn moving_is_refused_into_itself_onto_a_name_taken_or_into_a_file() {
 }
 
 #[test]
-fn new_folders_take_the_next_free_name() {
+fn a_new_folder_takes_the_name_given_and_never_one_taken() {
     let folder = Folder::new("new-folder");
     let mut library = Library::open(&folder.0);
-    assert_eq!(library.new_folder("").unwrap(), "New folder");
-    assert_eq!(library.new_folder("").unwrap(), "New folder 2");
-    assert_eq!(
-        library.new_folder("New folder").unwrap(),
-        "New folder/New folder"
-    );
+    assert_eq!(library.new_folder("", "Crops").unwrap(), "Crops");
+    assert!(library.new_folder("", "Crops").is_err());
+    assert_eq!(library.new_folder("Crops", "Seeds").unwrap(), "Crops/Seeds");
     assert!(
         library
-            .at("New folder 2")
+            .at("Crops/Seeds")
             .is_some_and(|e| e.kind == Kind::Folder)
     );
 }

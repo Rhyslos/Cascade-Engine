@@ -275,6 +275,9 @@ icons! {
             "M3.6 11.1l3.5-5.8",
             "M8.9 5.3l3.5 3.8",
         ];
+    /// A speech bubble: a conversation.
+    Talk = "speech", Line,
+        lines: ["M3.5 3h9a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1 -1.5 1.5h-5l-3 2.5v-2.5h-1a1.5 1.5 0 0 1 -1.5 -1.5v-5a1.5 1.5 0 0 1 1.5 -1.5z"];
     /// A four-pointed spark: an effect.
     Sparkle = "sparkle", Line,
         lines: ["M8 1.8L9.3 6.7L14.2 8L9.3 9.3L8 14.2L6.7 9.3L1.8 8L6.7 6.7Z"];

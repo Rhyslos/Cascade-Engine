@@ -1100,18 +1100,13 @@ impl Editor {
 
     /// Makes a new conversation in the Library's folder, "Talk" (or
     /// "Talk2" and so on), and opens it.
-    pub(super) fn new_conversation_file(&mut self) {
+    pub(super) fn new_conversation_file(&mut self, stem: &str) {
         let Some(library) = &mut self.library else {
             return;
         };
         let folder = self.library_panel.folder.clone();
         let extension = talk::EXTENSION;
-        let mut name = format!("Talk.{extension}");
-        let mut n = 2;
-        while library.root().join(&folder).join(&name).exists() {
-            name = format!("Talk{n}.{extension}");
-            n += 1;
-        }
+        let name = format!("{stem}.{extension}");
         let full = library.root().join(&folder).join(&name);
         if let Err(why) = std::fs::write(&full, talk::write(&starter())) {
             self.message = Some(format!("Couldn't make {name}: {why}"));
@@ -1484,7 +1479,7 @@ impl Editor {
             self.open_conversation(&path);
         }
         if new_conversation {
-            self.new_conversation_file();
+            self.ask_name(super::new_files::NewFile::Conversation);
         }
     }
 }

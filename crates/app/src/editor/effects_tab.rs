@@ -207,19 +207,14 @@ impl Editor {
 
     /// Makes a new effect in the Library's folder, "Effect" (or "Effect2"…),
     /// a burst of sparks, and opens it.
-    pub(super) fn new_effect_file(&mut self) {
+    pub(super) fn new_effect_file(&mut self, stem: &str) {
         let Some(library) = &mut self.library else {
             self.message = Some("Open a project first: effects are kept in it".to_string());
             return;
         };
         let folder = self.library_panel.folder.clone();
         let extension = effects::EXTENSION;
-        let mut name = format!("Effect.{extension}");
-        let mut n = 2;
-        while library.root().join(&folder).join(&name).exists() {
-            name = format!("Effect{n}.{extension}");
-            n += 1;
-        }
+        let name = format!("{stem}.{extension}");
         let full = library.root().join(&folder).join(&name);
         if let Err(why) = std::fs::write(&full, effects::write(&Effect::default())) {
             self.message = Some(format!("Couldn't make {name}: {why}"));
@@ -282,7 +277,7 @@ impl Editor {
     pub(super) fn effects_ribbon(&mut self, row: &mut Ui) {
         let new = ribbon::row(row, Icon::Sparkle, "New effect");
         if new.clicked() {
-            self.new_effect_file();
+            self.ask_name(super::new_files::NewFile::Effect);
         }
         new.on_hover_text("Make a new effect in the Library's open folder: a burst of sparks");
         ribbon::divider(row);
