@@ -2650,6 +2650,9 @@ single module Hud {
             Screens.show(ScreenFile.Pause);
             Screens.setText(ScreenPart.Pause.Title, "Paused");
             Screens.setBar(ScreenPart.Hud.Health, 3, 4);
+            Screens.showPart(ScreenPart.Pause.Sure);
+            Screens.hidePart(ScreenPart.Pause.Title);
+            Screens.setItems(ScreenPart.Pause.Goods, ["Sword", "Shield"]);
         }
     }
 }
@@ -2658,7 +2661,10 @@ end
     let names = Names {
         screens: vec![
             ("Hud".into(), vec!["Health".into()]),
-            ("Pause".into(), vec!["Title".into()]),
+            (
+                "Pause".into(),
+                vec!["Title".into(), "Sure".into(), "Goods".into()],
+            ),
         ],
         ..Names::default()
     };
@@ -2682,6 +2688,9 @@ end
     assert_eq!(state.shown.iter().collect::<Vec<_>>(), ["Pause"]);
     assert_eq!(state.texts["Pause.Title"], "Paused");
     assert_eq!(state.bars["Hud.Health"], (3.0, 4.0));
+    assert!(state.parts["Pause.Sure"]);
+    assert!(!state.parts["Pause.Title"]);
+    assert_eq!(state.items["Pause.Goods"], ["Sword", "Shield"]);
 }
 
 #[test]

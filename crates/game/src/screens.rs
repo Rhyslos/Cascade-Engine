@@ -1,8 +1,13 @@
-//! Screens (roadmap step 47): text, pictures and bars drawn over the game,
-//! a HUD, each screen a file of its own (`hud.vscreen`, TOML) made in the
-//! editor's Screen page. A screen's elements are each pinned to a corner,
-//! an edge or the middle of the game's picture, an offset from there in
-//! the game's pixels, so they keep their place at any resolution.
+//! Screens (roadmap step 47, grown in Milestone 3): text, pictures, bars,
+//! panels, buttons, lists and pop-ups drawn over the game, each screen a
+//! file of its own (`hud.vscreen`, TOML) made in the editor's Screen page.
+//! A screen is laid out on its design size (the game's picture if it has
+//! none), scaled to fit the window. Each element sits in another (its
+//! parent) or on the screen, pinned to a corner, an edge or the middle of
+//! it, an offset from there in pixels and as a share of the parent, its
+//! size likewise; so a part can fill the rest of the one it's in. A list
+//! repeats the parts in it once for each item game code gives it, and a
+//! pop-up starts hidden and is drawn over everything else.
 //!
 //! An element's values come from the game: a text's words are Veer text,
 //! so `Gold {Score.coins}` reads a single module's field each tick, and a
@@ -26,6 +31,13 @@ pub const LONGEST_WORDS: usize = 2_000;
 pub const FURTHEST: f32 = 10_000.0;
 /// The least and most a text's size may be, in the game's pixels.
 pub const TEXT_SIZE: (f32, f32) = (4.0, 400.0);
+/// The least and most a screen's design size may be, each way, in pixels.
+pub const DESIGN: (u32, u32) = (16, 8192);
+/// The furthest a share of the parent may be, each way (10 is ten times
+/// the parent).
+pub const FURTHEST_SHARE: f32 = 10.0;
+/// The most items a list shows.
+pub const MOST_ITEMS: usize = 200;
 
 /// Why a screen file can't be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,6 +135,58 @@ pub enum Shows {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         piece: Option<String>,
     },
+    /// A panel: a box to put other parts in, filled and edged.
+    Panel {
+        /// Its fill.
+        fill: [f32; 4],
+        /// Its edge's colour.
+        edge: [f32; 4],
+        /// Its edge's width, in pixels: 0 for none.
+        edge_width: f32,
+        /// How round its corners are, in pixels.
+        corners: f32,
+    },
+    /// A button: words on a panel, lighter when pointed at. Pressed, game
+    /// code hears `heard` on the screen (with the item, in a list).
+    Button {
+        /// Its words, as Veer text, as a text's.
+        words: String,
+        /// How tall its letters are, in pixels.
+        text_size: f32,
+        /// Its words' colour.
+        colour: [f32; 4],
+        /// Its fill.
+        fill: [f32; 4],
+        /// Its fill when pointed at.
+        pointed: [f32; 4],
+        /// How round its corners are, in pixels.
+        corners: f32,
+        /// What game code hears when it's pressed: a name, like
+        /// `ChoicePicked`; empty for nothing.
+        heard: String,
+    },
+    /// A list: the parts in it, repeated once for each item game code
+    /// gives it (`Screens.setItems`), one under the other (or across),
+    /// `gap` pixels apart. A text or button in it shows `{item}` as each
+    /// item's words.
+    List {
+        /// The gap between items, in pixels.
+        gap: f32,
+        /// Whether items go across rather than down.
+        across: bool,
+    },
+    /// A pop-up: a panel that starts hidden, shown by game code
+    /// (`Screens.showPart`), drawn over everything else.
+    Popup {
+        /// Its fill.
+        fill: [f32; 4],
+        /// Its edge's colour.
+        edge: [f32; 4],
+        /// Its edge's width, in pixels.
+        edge_width: f32,
+        /// How round its corners are, in pixels.
+        corners: f32,
+    },
     /// A bar filled as far as its value is of its most.
     Bar {
         /// Its value, as Veer: `Player.hp`. Empty for one set by code.
@@ -150,9 +214,23 @@ pub struct Element {
     #[serde(default)]
     pub offset: [f32; 2],
     /// Its size, across and down, in the game's pixels: a picture's or a
-    /// bar's (a text sizes itself).
+    /// bar's (a text sizes itself, unless it has a share of its parent).
     #[serde(default = "small")]
     pub size: [f32; 2],
+    /// The element it sits in, by name: none (or one that isn't there)
+    /// for the screen itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    /// More offset, as a share of its parent's size (0.25 a quarter).
+    #[serde(default, skip_serializing_if = "is_none_share")]
+    pub offset_share: [f32; 2],
+    /// More size, as a share of its parent's (1 all of it): a share with
+    /// a negative offset in pixels fills the rest of the parent.
+    #[serde(default, skip_serializing_if = "is_none_share")]
+    pub size_share: [f32; 2],
+    /// Whether it starts hidden, until game code shows it (a pop-up does).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
     /// What it shows.
     #[serde(flatten)]
     pub shows: Shows,
@@ -162,50 +240,172 @@ fn small() -> [f32; 2] {
     [48.0, 8.0]
 }
 
+fn is_none_share(share: &[f32; 2]) -> bool {
+    *share == [0.0, 0.0]
+}
+
+/// Where an element was laid out (see [`Screen::layout`]): which, its box
+/// (left, top, width, height, in design pixels), and which of its list's
+/// items it's drawn for, if it's in a list.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Laid {
+    /// The element, by its place in the screen's list.
+    pub element: usize,
+    /// Its box: left, top, width, height.
+    pub rect: [f32; 4],
+    /// Which item of the list it's in, if it's in one.
+    pub item: Option<usize>,
+}
+
 impl Element {
-    /// A new text, `name`, at the top left.
-    pub fn text(name: &str) -> Self {
+    /// A new element, `name`, showing `shows`, at the top left of the
+    /// screen, `size` pixels.
+    fn new(name: &str, size: [f32; 2], shows: Shows) -> Self {
         Self {
             name: name.to_string(),
             pin: Pin::TopLeft,
             offset: [8.0, 8.0],
-            size: [64.0, 10.0],
-            shows: Shows::Text {
+            size,
+            parent: None,
+            offset_share: [0.0, 0.0],
+            size_share: [0.0, 0.0],
+            hidden: false,
+            shows,
+        }
+    }
+
+    /// A new text, `name`, at the top left.
+    pub fn text(name: &str) -> Self {
+        Self::new(
+            name,
+            [64.0, 10.0],
+            Shows::Text {
                 words: "Words".to_string(),
                 text_size: 10.0,
                 colour: [1.0, 1.0, 1.0, 1.0],
             },
-        }
+        )
     }
 
     /// A new picture, `name`, at the top left.
     pub fn picture(name: &str) -> Self {
-        Self {
-            name: name.to_string(),
-            pin: Pin::TopLeft,
-            offset: [8.0, 8.0],
-            size: [16.0, 16.0],
-            shows: Shows::Picture {
+        Self::new(
+            name,
+            [16.0, 16.0],
+            Shows::Picture {
                 picture: String::new(),
                 piece: None,
             },
-        }
+        )
     }
 
     /// A new bar, `name`, at the top left.
     pub fn bar(name: &str) -> Self {
-        Self {
-            name: name.to_string(),
-            pin: Pin::TopLeft,
-            offset: [8.0, 8.0],
-            size: [60.0, 6.0],
-            shows: Shows::Bar {
+        Self::new(
+            name,
+            [60.0, 6.0],
+            Shows::Bar {
                 value: String::new(),
                 most: "100".to_string(),
                 fill: [0.9, 0.33, 0.3, 1.0],
                 back: [0.23, 0.08, 0.08, 1.0],
             },
+        )
+    }
+
+    /// A new panel, `name`, at the top left.
+    pub fn panel(name: &str) -> Self {
+        Self::new(
+            name,
+            [160.0, 80.0],
+            Shows::Panel {
+                fill: [0.13, 0.15, 0.18, 0.95],
+                edge: [0.85, 0.79, 0.63, 1.0],
+                edge_width: 2.0,
+                corners: 6.0,
+            },
+        )
+    }
+
+    /// A new button, `name`, at the top left.
+    pub fn button(name: &str) -> Self {
+        Self::new(
+            name,
+            [96.0, 20.0],
+            Shows::Button {
+                words: "Press".to_string(),
+                text_size: 10.0,
+                colour: [1.0, 1.0, 1.0, 1.0],
+                fill: [0.2, 0.24, 0.3, 1.0],
+                pointed: [0.3, 0.36, 0.45, 1.0],
+                corners: 4.0,
+                heard: String::new(),
+            },
+        )
+    }
+
+    /// A new list, `name`, at the top left.
+    pub fn list(name: &str) -> Self {
+        Self::new(
+            name,
+            [120.0, 60.0],
+            Shows::List {
+                gap: 2.0,
+                across: false,
+            },
+        )
+    }
+
+    /// A new pop-up, `name`, in the middle, hidden until game code shows
+    /// it.
+    pub fn popup(name: &str) -> Self {
+        Self {
+            pin: Pin::Middle,
+            offset: [0.0, 0.0],
+            hidden: true,
+            ..Self::new(
+                name,
+                [200.0, 120.0],
+                Shows::Popup {
+                    fill: [0.1, 0.11, 0.13, 0.97],
+                    edge: [0.85, 0.79, 0.63, 1.0],
+                    edge_width: 2.0,
+                    corners: 8.0,
+                },
+            )
         }
+    }
+
+    /// Its box in a parent box `within` (left, top, width, height): a
+    /// text's size is `text_size` (as laid out) unless it has a share of
+    /// its parent, the others' their own. Its corner lines up with its
+    /// pin: a top-right one's top-right corner is its offset in from the
+    /// parent's top-right.
+    pub fn place_in(&self, within: [f32; 4], text_size: [f32; 2]) -> [f32; 4] {
+        let [px, py, pw, ph] = within;
+        let size = match self.shows {
+            Shows::Text { .. } if self.size_share == [0.0, 0.0] => text_size,
+            _ => [
+                (self.size[0] + self.size_share[0] * pw).max(0.0),
+                (self.size[1] + self.size_share[1] * ph).max(0.0),
+            ],
+        };
+        let off = [
+            self.offset[0] + self.offset_share[0] * pw,
+            self.offset[1] + self.offset_share[1] * ph,
+        ];
+        let [across, down] = self.pin.share();
+        let x = match across {
+            0 => px + off[0],
+            2 => px + pw - off[0] - size[0],
+            _ => px + pw / 2.0 + off[0] - size[0] / 2.0,
+        };
+        let y = match down {
+            0 => py + off[1],
+            2 => py + ph - off[1] - size[1],
+            _ => py + ph / 2.0 + off[1] - size[1] / 2.0,
+        };
+        [x, y, size[0], size[1]]
     }
 
     /// Its box on a picture `resolution` game pixels: its top-left corner
@@ -214,36 +414,140 @@ impl Element {
     /// element's corner lines up with its pin: a top-right one's top-right
     /// corner is its offset in from the picture's top-right.
     pub fn placed(&self, resolution: [u32; 2], text_size: [f32; 2]) -> ([f32; 2], [f32; 2]) {
-        let size = match self.shows {
-            Shows::Text { .. } => text_size,
-            _ => self.size,
-        };
-        let [across, down] = self.pin.share();
-        let [w, h] = [resolution[0] as f32, resolution[1] as f32];
-        // Offsets point inward from an edge, and are as written from the
-        // middle.
-        let x = match across {
-            0 => self.offset[0],
-            2 => w - self.offset[0] - size[0],
-            _ => w / 2.0 + self.offset[0] - size[0] / 2.0,
-        };
-        let y = match down {
-            0 => self.offset[1],
-            2 => h - self.offset[1] - size[1],
-            _ => h / 2.0 + self.offset[1] - size[1] / 2.0,
-        };
-        ([x, y], size)
+        let whole = [0.0, 0.0, resolution[0] as f32, resolution[1] as f32];
+        let [x, y, w, h] = self.place_in(whole, text_size);
+        ([x, y], [w, h])
     }
 }
 
-/// A screen: its elements, drawn in order, the last on top.
+/// A screen: its elements, each drawn after the one it sits in, in the
+/// list's order, pop-ups last, over everything else.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Screen {
+    /// The size it's laid out on, in pixels, scaled to fit the window:
+    /// none for the game's picture's.
+    pub design: Option<[u32; 2]>,
     /// Its elements.
     pub elements: Vec<Element>,
 }
 
 impl Screen {
+    /// Every element shown laid out on a screen `design` pixels, in the
+    /// order they're drawn: each after the one it sits in, the screen's
+    /// own in the list's order, pop-ups last. `text_size` gives a text's
+    /// laid-out size for its words (for an item of a list, if it's in
+    /// one), `shown` whether an element
+    /// is shown (one hidden hides all it holds), `items` how many items a
+    /// list has (its parts are laid out once for each, one after the
+    /// other). An element sitting in itself, or in a loop of parents, is
+    /// put on the screen.
+    pub fn layout(
+        &self,
+        design: [f32; 2],
+        text_size: &dyn Fn(&Element, Option<usize>) -> [f32; 2],
+        shown: &dyn Fn(&Element) -> bool,
+        items: &dyn Fn(&Element) -> usize,
+    ) -> Vec<Laid> {
+        let index = |name: &str| self.elements.iter().position(|e| e.name == name);
+        // Each element's parent, or none: a loop of parents is broken by
+        // putting its members on the screen.
+        let parents: Vec<Option<usize>> = (0..self.elements.len())
+            .map(|at| {
+                let up = self.elements[at].parent.as_deref().and_then(index)?;
+                let mut seen = vec![at];
+                let mut now = up;
+                loop {
+                    if seen.contains(&now) {
+                        return None;
+                    }
+                    seen.push(now);
+                    match self.elements[now].parent.as_deref().and_then(index) {
+                        Some(next) => now = next,
+                        None => return Some(up),
+                    }
+                }
+            })
+            .collect();
+        let popup = |at: usize| matches!(self.elements[at].shows, Shows::Popup { .. });
+        let mut roots: Vec<usize> = (0..self.elements.len())
+            .filter(|at| parents[*at].is_none())
+            .collect();
+        roots.sort_by_key(|at| popup(*at));
+        let mut laid = Vec::new();
+        let whole = [0.0, 0.0, design[0], design[1]];
+        for root in roots {
+            self.lay(
+                root, whole, None, &parents, text_size, shown, items, &mut laid,
+            );
+        }
+        laid
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn lay(
+        &self,
+        at: usize,
+        within: [f32; 4],
+        item: Option<usize>,
+        parents: &[Option<usize>],
+        text_size: &dyn Fn(&Element, Option<usize>) -> [f32; 2],
+        shown: &dyn Fn(&Element) -> bool,
+        items: &dyn Fn(&Element) -> usize,
+        laid: &mut Vec<Laid>,
+    ) {
+        let element = &self.elements[at];
+        if !shown(element) {
+            return;
+        }
+        let rect = element.place_in(within, text_size(element, item));
+        laid.push(Laid {
+            element: at,
+            rect,
+            item,
+        });
+        let children: Vec<usize> = (0..self.elements.len())
+            .filter(|c| parents[*c] == Some(at))
+            .collect();
+        if let Shows::List { gap, across } = element.shows {
+            // One cell each item, as big as the first part laid in the
+            // list, one after the other.
+            let Some(&first) = children.first() else {
+                return;
+            };
+            let cell =
+                self.elements[first].place_in(rect, text_size(&self.elements[first], Some(0)));
+            let step = if across {
+                cell[0] - rect[0] + cell[2] + gap
+            } else {
+                cell[1] - rect[1] + cell[3] + gap
+            };
+            for n in 0..items(element).min(MOST_ITEMS) {
+                let moved = n as f32 * step;
+                let cell_rect = if across {
+                    [rect[0] + moved, rect[1], rect[2], rect[3]]
+                } else {
+                    [rect[0], rect[1] + moved, rect[2], rect[3]]
+                };
+                for &child in &children {
+                    self.lay(
+                        child,
+                        cell_rect,
+                        Some(n),
+                        parents,
+                        text_size,
+                        shown,
+                        items,
+                        laid,
+                    );
+                }
+            }
+        } else {
+            for child in children {
+                self.lay(child, rect, item, parents, text_size, shown, items, laid);
+            }
+        }
+    }
+
     /// `base`, or `base2`, `base3`… whichever none of its elements is
     /// called.
     pub fn free_name(&self, base: &str) -> String {
@@ -264,6 +568,8 @@ impl Screen {
 #[serde(deny_unknown_fields)]
 struct File {
     format: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    design: Option<[u32; 2]>,
     #[serde(default, rename = "element")]
     elements: Vec<Element>,
 }
@@ -272,6 +578,7 @@ struct File {
 pub fn write(screen: &Screen) -> String {
     toml::to_string(&File {
         format: FORMAT,
+        design: screen.design,
         elements: screen.elements.clone(),
     })
     .unwrap_or_default()
@@ -289,6 +596,14 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
         toml::from_str(text).map_err(|e| ScreenError(format!("it's damaged: {}", e.message())))?;
     if file.format > FORMAT {
         return fail("it was made by a newer Veer".to_string());
+    }
+    if let Some(design) = file.design
+        && design.iter().any(|v| !(DESIGN.0..=DESIGN.1).contains(v))
+    {
+        return fail(format!(
+            "its design size isn't from {} to {} pixels each way",
+            DESIGN.0, DESIGN.1
+        ));
     }
     if file.elements.len() > MOST_ELEMENTS {
         return fail(format!("it has more than {MOST_ELEMENTS} elements"));
@@ -309,8 +624,20 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
         if numbers
             .clone()
             .any(|v| !v.is_finite() || v.abs() > FURTHEST)
+            || element
+                .offset_share
+                .iter()
+                .chain(&element.size_share)
+                .any(|v| !v.is_finite() || v.abs() > FURTHEST_SHARE)
         {
             return fail(format!("{name}'s place or size is out of range"));
+        }
+        if element
+            .parent
+            .as_ref()
+            .is_some_and(|p| p.chars().count() > LONGEST_WORDS)
+        {
+            return fail(format!("{name}'s parent's name is too long"));
         }
         let long = match &element.shows {
             Shows::Text {
@@ -337,14 +664,92 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
                 }
                 value.chars().count().max(most.chars().count())
             }
+            Shows::Panel {
+                fill,
+                edge,
+                edge_width,
+                corners,
+            }
+            | Shows::Popup {
+                fill,
+                edge,
+                edge_width,
+                corners,
+            } => {
+                if !colour_ok(fill)
+                    || !colour_ok(edge)
+                    || !pixels_ok(*edge_width)
+                    || !pixels_ok(*corners)
+                {
+                    return fail(format!("{name}'s colours or edges are out of range"));
+                }
+                0
+            }
+            Shows::Button {
+                words,
+                text_size,
+                colour,
+                fill,
+                pointed,
+                corners,
+                heard,
+            } => {
+                if !(TEXT_SIZE.0..=TEXT_SIZE.1).contains(text_size)
+                    || !colour_ok(colour)
+                    || !colour_ok(fill)
+                    || !colour_ok(pointed)
+                    || !pixels_ok(*corners)
+                {
+                    return fail(format!(
+                        "{name}'s size, colours or corners are out of range"
+                    ));
+                }
+                if !heard.is_empty() && !crate::bridge::usable_action(heard) {
+                    return fail(format!(
+                        "{name} is heard as \"{heard}\", which game code can't use as a name"
+                    ));
+                }
+                words.chars().count()
+            }
+            Shows::List { gap, .. } => {
+                if !gap.is_finite() || gap.abs() > FURTHEST {
+                    return fail(format!("{name}'s gap is out of range"));
+                }
+                0
+            }
         };
         if long > LONGEST_WORDS {
             return fail(format!("{name}'s words are too long"));
         }
     }
     Ok(Screen {
+        design: file.design,
         elements: file.elements,
     })
+}
+
+fn pixels_ok(v: f32) -> bool {
+    v.is_finite() && (0.0..=FURTHEST).contains(&v)
+}
+
+/// `words` as shown for a list's `item`: `{item}` is its words.
+pub fn with_item(words: &str, item: Option<&str>) -> String {
+    match item {
+        Some(item) => words.replace("{item}", item),
+        None => words.to_string(),
+    }
+}
+
+/// The size a screen `design` pixels (none for the game's picture's,
+/// `resolution`) is drawn at to fit a box `room` across and down, and
+/// the gap left of and above it to centre it: (scale, [left, top]).
+pub fn fit(design: Option<[u32; 2]>, resolution: [u32; 2], room: [f32; 2]) -> (f32, [f32; 2]) {
+    let [w, h] = design.unwrap_or(resolution).map(|v| v.max(1) as f32);
+    let scale = (room[0] / w).min(room[1] / h).max(0.0);
+    (
+        scale,
+        [(room[0] - w * scale) / 2.0, (room[1] - h * scale) / 2.0],
+    )
 }
 
 fn colour_ok(colour: &[f32; 4]) -> bool {
@@ -370,10 +775,16 @@ pub fn code(screens: &[(String, Screen)]) -> (String, Vec<(usize, String, String
         for element in &shown.elements {
             let part = format!("ScreenPart.{screen}.{}", element.name);
             let set = match &element.shows {
-                Shows::Text { words, .. } if words.contains('{') => Some(format!(
-                    "Screens.setText({part}, \"{}\");",
-                    veer_text(words)
-                )),
+                // A list's `{item}` is filled in as it's drawn, not by game
+                // code.
+                Shows::Text { words, .. } | Shows::Button { words, .. }
+                    if words.contains('{') && !words.contains("{item}") =>
+                {
+                    Some(format!(
+                        "Screens.setText({part}, \"{}\");",
+                        veer_text(words)
+                    ))
+                }
                 Shows::Bar { value, most, .. } if !value.trim().is_empty() => {
                     let most = if most.trim().is_empty() {
                         "1"

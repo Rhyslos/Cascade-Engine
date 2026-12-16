@@ -836,13 +836,24 @@ module Soldier {
 
 ## Screens
 
-A screen is text, pictures and bars drawn over the game: a HUD, a pause screen. Make one with the Library's New screen, and lay it out on its page: each element is pinned to a corner, an edge or the middle of the game's picture, so it keeps its place at any resolution. A level shows the screens listed on its Level card (Properties, with nothing picked) as it starts.
+A screen is what's drawn over the game: a HUD, a pause screen, a shop. Make one with the Library's New screen, and lay it out on its page from its parts:
+
+- **Text, pictures and bars**, which show the game.
+- **Panels**, boxes to put other parts in.
+- **Buttons**, words on a panel, lighter when the pointer is over them. Each can name what game code hears when it's pressed.
+- **Lists**, whose parts repeat once for each item game code gives them. A text or button in a list shows `{item}` as each item's words.
+- **Pop-ups**, panels that start hidden until game code shows them, drawn over everything else.
+
+A part sits in the screen, or in a panel, list or pop-up picked when it's added (or chosen in its card's Sits in). Each part is pinned to a corner, an edge or the middle of what it sits in, so it keeps its place at any size.
+
+**Design size:** a screen can have its own design size (the Screen card, with nothing picked), such as 640 by 360. It's laid out on that size and scaled to fit the game's picture, so it looks the same however big the window is. Without one, it's laid out on the game's picture, pixel for pixel. A level shows the screens listed on its Level card (Properties, with nothing picked) as it starts.
 
 **Where an element goes:** its pin picks one of nine places on the game's picture (a corner, the middle of an edge, or the middle), and its offset moves it from there, in the game's pixels:
 
 - **From an edge, an offset counts inward.** An element pinned bottom-right with an offset of 16, 8 sits 16 pixels in from the right edge and 8 up from the bottom. A negative offset pushes it out past the edge, off the picture.
 - **The element's own corner lines up with its pin.** Pinned bottom-right, its bottom-right corner is what's placed, so the element grows up and to the left from there and never hangs off the edge. Pinned to the top-left, its top-left corner is placed.
 - **From the middle, an offset is as written:** across to the right, and down (the picture counts down from its top). A middle element is centred on its place.
+- **Shares of what it sits in:** an offset and a size can each add a share of the parent, as a percentage. A size of 100 % and −16 px fills the parent but for 8 pixels each side, however big the parent is.
 
 A text's words are Veer text, and a bar's value and most are Veer numbers, read from the game every tick, with their names checked like the rest of the game's code: `Gold {Score.coins}`, a bar of `Player.hp` out of `Player.maxHp`, where `Score` and `Player` are single modules. A misspelt name is a mistake in Problems, naming the screen and the element.
 
@@ -864,6 +875,8 @@ single module Pause {
 
 - **`Screens.show(screen)`**, **`hide(screen)`** and **`isShown(screen)`**.
 - **`Screens.setText(part, words)`** sets a text's words; **`setBar(part, value, most)`** a bar's. A text or bar that reads the game sets itself every tick, so set the others.
+- **`Screens.showPart(part)`** and **`hidePart(part)`** show and hide one part, and everything in it: a pop-up, say.
+- **`Screens.setItems(list, items)`** gives a list its items, as words: `Screens.setItems(ScreenPart.Shop.Goods, ["Sword", "Shield"]);` shows its parts twice. A list shows at most 200.
 
 ## Saving and loading
 

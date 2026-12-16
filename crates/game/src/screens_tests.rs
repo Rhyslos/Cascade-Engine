@@ -13,6 +13,7 @@ fn hud() -> Screen {
     }
     let title = Element::text("Title");
     Screen {
+        design: None,
         elements: vec![gold, health, title, Element::picture("Coin")],
     }
 }
@@ -99,6 +100,178 @@ fn the_code_reads_only_values_from_the_game() {
     );
     let line_5 = text.lines().nth(4).unwrap();
     assert!(line_5.contains("Gold"), "{line_5}");
+}
+
+/// A shop: a panel filling the screen but for 10 px each side, with a
+/// title, a list of buttons and a pop-up over it all.
+fn shop() -> Screen {
+    let mut panel = Element::panel("Shop");
+    panel.offset = [10.0, 10.0];
+    panel.size = [-20.0, -20.0];
+    panel.size_share = [1.0, 1.0];
+    let mut title = Element::text("Title");
+    title.parent = Some("Shop".to_string());
+    title.pin = Pin::Top;
+    title.offset = [0.0, 4.0];
+    let mut list = Element::list("Goods");
+    list.parent = Some("Shop".to_string());
+    list.offset = [8.0, 20.0];
+    list.size = [-16.0, -28.0];
+    list.size_share = [1.0, 1.0];
+    let mut good = Element::button("Good");
+    good.parent = Some("Goods".to_string());
+    good.offset = [0.0, 0.0];
+    good.size = [0.0, 12.0];
+    good.size_share = [1.0, 0.0];
+    if let Shows::Button { words, heard, .. } = &mut good.shows {
+        *words = "Buy {item}".to_string();
+        *heard = "Bought".to_string();
+    }
+    let sure = Element::popup("Sure");
+    Screen {
+        design: Some([200, 100]),
+        elements: vec![sure, panel, title, list, good],
+    }
+}
+
+fn no_text(_: &Element, _: Option<usize>) -> [f32; 2] {
+    [20.0, 8.0]
+}
+
+fn all_shown(e: &Element) -> bool {
+    !e.hidden
+}
+
+#[test]
+fn panels_buttons_lists_and_popups_read_back_as_written() {
+    let screen = shop();
+    let text = write(&screen);
+    assert!(text.contains("design = [200, 100]"), "{text}");
+    assert!(text.contains("parent = \"Goods\""), "{text}");
+    assert!(text.contains("kind = \"popup\""), "{text}");
+    assert_eq!(read(&text).unwrap(), screen);
+}
+
+#[test]
+fn parts_sit_in_their_parent_and_shares_fill_the_rest() {
+    let screen = shop();
+    let laid = screen.layout([200.0, 100.0], &no_text, &all_shown, &|_| 3);
+    let at = |name: &str| {
+        let n = screen.elements.iter().position(|e| e.name == name).unwrap();
+        laid.iter().filter(move |l| l.element == n).map(|l| l.rect)
+    };
+    assert_eq!(at("Shop").next(), Some([10.0, 10.0, 180.0, 80.0]));
+    // The title's middle is the panel's middle, 4 px from its top.
+    assert_eq!(at("Title").next(), Some([90.0, 14.0, 20.0, 8.0]));
+    assert_eq!(at("Goods").next(), Some([18.0, 30.0, 164.0, 52.0]));
+    // A button for each item, 12 px tall and 2 px apart, as wide as the list.
+    let goods: Vec<[f32; 4]> = at("Good").collect();
+    assert_eq!(
+        goods,
+        vec![
+            [18.0, 30.0, 164.0, 12.0],
+            [18.0, 44.0, 164.0, 12.0],
+            [18.0, 58.0, 164.0, 12.0]
+        ]
+    );
+    let items: Vec<Option<usize>> = laid
+        .iter()
+        .filter(|l| screen.elements[l.element].name == "Good")
+        .map(|l| l.item)
+        .collect();
+    assert_eq!(items, vec![Some(0), Some(1), Some(2)]);
+}
+
+#[test]
+fn a_hidden_part_hides_what_it_holds_and_popups_go_on_top() {
+    let screen = shop();
+    let names = |laid: Vec<Laid>| -> Vec<String> {
+        laid.iter()
+            .map(|l| screen.elements[l.element].name.clone())
+            .collect()
+    };
+    // The pop-up starts hidden.
+    let laid = screen.layout([200.0, 100.0], &no_text, &all_shown, &|_| 1);
+    assert_eq!(names(laid), ["Shop", "Title", "Goods", "Good"]);
+    // Shown, it's drawn last, though it's first in the file.
+    let laid = screen.layout([200.0, 100.0], &no_text, &|_| true, &|_| 1);
+    assert_eq!(names(laid).last().unwrap(), "Sure");
+    // The shop hidden hides all in it.
+    let laid = screen.layout([200.0, 100.0], &no_text, &|e| e.name != "Shop", &|_| 1);
+    assert_eq!(names(laid), ["Sure"]);
+    // A list with no items shows none of its parts.
+    let laid = screen.layout([200.0, 100.0], &no_text, &all_shown, &|_| 0);
+    assert_eq!(names(laid), ["Shop", "Title", "Goods"]);
+    // However many items, a list shows no more than it may.
+    let laid = screen.layout([200.0, 100.0], &no_text, &all_shown, &|_| usize::MAX);
+    assert_eq!(names(laid).len(), 3 + MOST_ITEMS);
+}
+
+#[test]
+fn a_loop_of_parents_or_a_missing_one_puts_parts_on_the_screen() {
+    let mut a = Element::panel("A");
+    a.parent = Some("B".to_string());
+    let mut b = Element::panel("B");
+    b.parent = Some("A".to_string());
+    let mut c = Element::panel("C");
+    c.parent = Some("Gone".to_string());
+    let mut d = Element::panel("D");
+    d.parent = Some("D".to_string());
+    let screen = Screen {
+        design: None,
+        elements: vec![a, b, c, d],
+    };
+    let laid = screen.layout([100.0, 100.0], &no_text, &all_shown, &|_| 1);
+    assert_eq!(laid.len(), 4);
+    assert!(laid.iter().all(|l| l.rect[0] == 8.0 && l.rect[1] == 8.0));
+}
+
+#[test]
+fn a_design_is_scaled_to_fit_and_centred() {
+    // 640 × 360 in a window twice as big and 100 px wider: scaled by two,
+    // centred across.
+    assert_eq!(
+        fit(Some([640, 360]), [320, 180], [1380.0, 720.0]),
+        (2.0, [50.0, 0.0])
+    );
+    // No design size: the game's picture's.
+    assert_eq!(fit(None, [320, 180], [320.0, 200.0]), (1.0, [0.0, 10.0]));
+    assert_eq!(fit(None, [0, 0], [0.0, 0.0]).0, 0.0);
+}
+
+#[test]
+fn a_list_item_fills_in_its_words_and_isnt_set_by_game_code() {
+    assert_eq!(with_item("Buy {item}", Some("Sword")), "Buy Sword");
+    assert_eq!(with_item("Buy {item}", None), "Buy {item}");
+    let (code, _) = code(&[("Shop".to_string(), shop())]);
+    assert!(!code.contains("Good"), "{code}");
+}
+
+#[test]
+fn bad_parts_are_refused_in_plain_words() {
+    let good = write(&shop());
+    for (bad, said) in [
+        (
+            good.replace("design = [200, 100]", "design = [2, 100]"),
+            "design size",
+        ),
+        (
+            good.replace("heard = \"Bought\"", "heard = \"1 Bought\""),
+            "heard as",
+        ),
+        (
+            good.replacen("size_share = [1.0, 1.0]", "size_share = [1.0, 99.0]", 1),
+            "out of range",
+        ),
+        (
+            good.replacen("corners = 6.0", "corners = -1.0", 1),
+            "out of range",
+        ),
+    ] {
+        assert_ne!(bad, good, "{said}");
+        let why = read(&bad).unwrap_err().0;
+        assert!(why.contains(said), "{said}: {why}");
+    }
 }
 
 proptest::proptest! {
