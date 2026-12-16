@@ -4431,7 +4431,7 @@ module Card {
 }
 end
 "#;
-    let docs = include_str!("../../../docs/game-code.md");
+    let docs = include_str!("../../../docs/game-code.md").replace("\r\n", "\n");
     assert!(
         docs.contains(source.trim_start().trim_end_matches("end\n")),
         "the docs show this example"
