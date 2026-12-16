@@ -230,6 +230,7 @@ dependencies = [
  "rfd",
  "serde",
  "sha2",
+ "skrifa",
  "sound",
  "toml",
  "trash",

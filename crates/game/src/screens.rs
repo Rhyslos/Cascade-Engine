@@ -114,18 +114,201 @@ impl Pin {
     }
 }
 
+/// How a text fits its box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Fit {
+    /// On one line, its box as big as its words.
+    #[default]
+    OneLine,
+    /// Its lines broken to fit its box's width.
+    Wrap,
+    /// Broken to fit its width, and smaller until it fits its height too.
+    Shrink,
+    /// Broken to fit its width, ending with "…" where its height runs out.
+    End,
+}
+
+impl Fit {
+    /// Every way, in the order the Screen page offers them.
+    pub const ALL: [Fit; 4] = [Fit::OneLine, Fit::Wrap, Fit::Shrink, Fit::End];
+
+    /// Its name, as the Screen page shows it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Fit::OneLine => "One line",
+            Fit::Wrap => "Wrap",
+            Fit::Shrink => "Shrink",
+            Fit::End => "End with …",
+        }
+    }
+
+    fn is_one_line(&self) -> bool {
+        *self == Fit::OneLine
+    }
+}
+
+/// Which way a text's lines line up in its box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Align {
+    /// Against its left edge.
+    #[default]
+    Left,
+    /// In its middle.
+    Middle,
+    /// Against its right edge.
+    Right,
+}
+
+impl Align {
+    /// Every way, in the order the Screen page offers them.
+    pub const ALL: [Align; 3] = [Align::Left, Align::Middle, Align::Right];
+
+    /// Its name, as the Screen page shows it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Align::Left => "Left",
+            Align::Middle => "Middle",
+            Align::Right => "Right",
+        }
+    }
+
+    fn is_left(&self) -> bool {
+        *self == Align::Left
+    }
+}
+
+/// A piece of a text's words drawn one way: plain or bold, in its own
+/// colour or the text's.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Run {
+    /// Its words.
+    pub words: String,
+    /// Whether it's bold.
+    pub bold: bool,
+    /// Its colour, if markup gave it one.
+    pub colour: Option<[f32; 4]>,
+}
+
+/// A text's words, split where its markup changes how they're drawn:
+/// `[b]bold[/b]` and `[colour=#e05050]red[/colour]` (or `color`, and a
+/// colour with see-through as `#rrggbbaa`). They can be inside each
+/// other. `[[` is a plain `[`. Anything else in brackets is drawn as
+/// written, and so is a tag never closed (it carries on to the end).
+pub fn runs(words: &str) -> Vec<Run> {
+    let mut found: Vec<Run> = Vec::new();
+    let mut bold = 0usize;
+    let mut colours: Vec<[f32; 4]> = Vec::new();
+    let mut now = String::new();
+    let mut rest = words;
+    let flush = |now: &mut String, found: &mut Vec<Run>, bold: usize, colours: &[[f32; 4]]| {
+        if now.is_empty() {
+            return;
+        }
+        let colour = colours.last().copied();
+        match found.last_mut() {
+            Some(last) if last.bold == (bold > 0) && last.colour == colour => {
+                last.words.push_str(now);
+            }
+            _ => found.push(Run {
+                words: now.clone(),
+                bold: bold > 0,
+                colour,
+            }),
+        }
+        now.clear();
+    };
+    while let Some(open) = rest.find('[') {
+        now.push_str(&rest[..open]);
+        rest = &rest[open..];
+        if let Some(after) = rest.strip_prefix("[[") {
+            now.push('[');
+            rest = after;
+            continue;
+        }
+        let Some(close) = rest.find(']') else {
+            break;
+        };
+        let tag = rest[1..close].trim().to_ascii_lowercase();
+        let colour = tag
+            .strip_prefix("colour=")
+            .or_else(|| tag.strip_prefix("color="))
+            .and_then(hex_colour);
+        let known = match tag.as_str() {
+            "b" => {
+                flush(&mut now, &mut found, bold, &colours);
+                bold += 1;
+                true
+            }
+            "/b" if bold > 0 => {
+                flush(&mut now, &mut found, bold, &colours);
+                bold -= 1;
+                true
+            }
+            "/colour" | "/color" if !colours.is_empty() => {
+                flush(&mut now, &mut found, bold, &colours);
+                colours.pop();
+                true
+            }
+            _ => match colour {
+                Some(colour) => {
+                    flush(&mut now, &mut found, bold, &colours);
+                    colours.push(colour);
+                    true
+                }
+                None => false,
+            },
+        };
+        if known {
+            rest = &rest[close + 1..];
+        } else {
+            now.push('[');
+            rest = &rest[1..];
+        }
+    }
+    now.push_str(rest);
+    flush(&mut now, &mut found, bold, &colours);
+    found
+}
+
+/// The words of `runs`, without their markup.
+pub fn plain(words: &str) -> String {
+    runs(words).into_iter().map(|r| r.words).collect()
+}
+
+/// A colour written `#rrggbb` or `#rrggbbaa`.
+pub fn hex_colour(text: &str) -> Option<[f32; 4]> {
+    let hex = text.trim().strip_prefix('#')?;
+    if !(hex.len() == 6 || hex.len() == 8) || !hex.is_ascii() {
+        return None;
+    }
+    let byte = |at: usize| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok();
+    let alpha = if hex.len() == 8 { byte(6)? } else { 255 };
+    Some([byte(0)?, byte(2)?, byte(4)?, alpha].map(|b| f32::from(b) / 255.0))
+}
+
 /// What an element shows.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Shows {
     /// Words, as Veer text: `{…}` reads a single module's field.
     Text {
-        /// The words.
+        /// The words, with markup (see [`runs`]).
         words: String,
         /// How tall its letters are, in the game's pixels.
         text_size: f32,
         /// Its colour: red, green, blue, see-through, 0 to 1.
         colour: [f32; 4],
+        /// The project's font it's in, by name: empty for the editor's own.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        font: String,
+        /// How it fits its box.
+        #[serde(default, skip_serializing_if = "Fit::is_one_line")]
+        fit: Fit,
+        /// Which way its lines line up.
+        #[serde(default, skip_serializing_if = "Align::is_left")]
+        align: Align,
     },
     /// A picture, by its look key (as a sprite's), or a piece of one.
     Picture {
@@ -155,6 +338,10 @@ pub enum Shows {
         text_size: f32,
         /// Its words' colour.
         colour: [f32; 4],
+        /// The project's font its words are in, by name: empty for the
+        /// editor's own.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        font: String,
         /// Its fill.
         fill: [f32; 4],
         /// Its fill when pointed at.
@@ -345,6 +532,9 @@ impl Element {
                 words: "Words".to_string(),
                 text_size: 10.0,
                 colour: [1.0, 1.0, 1.0, 1.0],
+                font: String::new(),
+                fit: Fit::OneLine,
+                align: Align::Left,
             },
         )
     }
@@ -398,6 +588,7 @@ impl Element {
                 words: "Press".to_string(),
                 text_size: 10.0,
                 colour: [1.0, 1.0, 1.0, 1.0],
+                font: String::new(),
                 fill: [0.2, 0.24, 0.3, 1.0],
                 pointed: [0.3, 0.36, 0.45, 1.0],
                 corners: 4.0,
@@ -446,7 +637,9 @@ impl Element {
     pub fn place_in(&self, within: [f32; 4], text_size: [f32; 2]) -> [f32; 4] {
         let [px, py, pw, ph] = within;
         let size = match self.shows {
-            Shows::Text { .. } if self.size_share == [0.0, 0.0] => text_size,
+            Shows::Text {
+                fit: Fit::OneLine, ..
+            } if self.size_share == [0.0, 0.0] => text_size,
             _ => [
                 (self.size[0] + self.size_share[0] * pw).max(0.0),
                 (self.size[1] + self.size_share[1] * ph).max(0.0),
@@ -716,11 +909,13 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
                 words,
                 text_size,
                 colour,
+                font,
+                ..
             } => {
                 if !(TEXT_SIZE.0..=TEXT_SIZE.1).contains(text_size) || !colour_ok(colour) {
                     return fail(format!("{name}'s size or colour is out of range"));
                 }
-                words.chars().count()
+                words.chars().count().max(font.chars().count())
             }
             Shows::Picture { picture, piece } => {
                 picture.chars().count() + piece.as_ref().map_or(0, |p| p.chars().count())
@@ -761,6 +956,7 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
                 words,
                 text_size,
                 colour,
+                font,
                 fill,
                 pointed,
                 corners,
@@ -781,7 +977,7 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
                         "{name} is heard as \"{heard}\", which game code can't use as a name"
                     ));
                 }
-                words.chars().count()
+                words.chars().count().max(font.chars().count())
             }
             Shows::List { gap, .. } => {
                 if !gap.is_finite() || gap.abs() > FURTHEST {

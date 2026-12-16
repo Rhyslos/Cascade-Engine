@@ -111,6 +111,9 @@ pub(crate) enum Kind {
     Sound,
     /// The project's own file (`.vge`).
     Project,
+    /// A font (`.ttf` or `.otf`) for screens' words: no ID, since a
+    /// screen names a font by its name.
+    Font,
     /// Anything else: listed, but without an ID.
     Other,
 }
@@ -132,6 +135,7 @@ impl Kind {
             e if e == game::effects::EXTENSION => Self::Effect,
             "vr" => Self::Code,
             "wav" | "ogg" => Self::Sound,
+            "ttf" | "otf" => Self::Font,
             e if e == crate::project::EXTENSION => Self::Project,
             e if e == crate::level_file::EXTENSION => Self::Level,
             e if e == crate::level_file::ENTITY_EXTENSION => Self::Entity,
@@ -169,6 +173,7 @@ impl Kind {
             Self::Effect => "Effect",
             Self::Sound => "Sound",
             Self::Project => "Project",
+            Self::Font => "Font",
             Self::Other => "File",
         }
     }

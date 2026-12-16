@@ -67,6 +67,8 @@ pub(super) struct Values<'a> {
     pub(super) parts: Option<&'a std::collections::BTreeMap<String, bool>>,
     pub(super) items: Option<&'a std::collections::BTreeMap<String, Vec<String>>>,
     pub(super) looks: Option<&'a std::collections::BTreeMap<String, screens::PartLook>>,
+    /// The project's fonts the window has.
+    pub(super) fonts: Option<&'a super::screen_fonts::ScreenFonts>,
     /// In the Screen page, the part picked: a hidden part is drawn while
     /// it, or a part in it, is picked.
     pub(super) picked: Option<usize>,
@@ -138,17 +140,29 @@ pub(super) fn draw(
             None => words.to_string(),
         }
     };
-    let font = |text_size: f32| egui::FontId::proportional((text_size * scale).max(1.0));
+    let families = |font: &str| match values.fonts {
+        Some(fonts) => fonts.families(font),
+        None => super::screen_fonts::ScreenFonts::default().families(""),
+    };
     let text_size = |element: &Element, item: Option<usize>| -> [f32; 2] {
         match &element.shows {
             Shows::Text {
-                words, text_size, ..
+                words,
+                text_size,
+                font,
+                ..
             } => {
-                let galley = painter.layout_no_wrap(
-                    words_of(element, words, item),
-                    font(*text_size),
-                    Color32::WHITE,
-                );
+                let galley = painter.layout_job(words_job(
+                    &words_of(element, words, item),
+                    &Lettering {
+                        size: (text_size * scale).max(1.0),
+                        colour: Color32::WHITE,
+                        fade: 1.0,
+                        families: families(font),
+                        align: screens::Align::Left,
+                    },
+                    None,
+                ));
                 [galley.size().x / scale, galley.size().y / scale]
             }
             _ => [0.0, 0.0],
@@ -194,20 +208,32 @@ pub(super) fn draw(
         let rect = Rect::from_min_size(origin + vec2(x, y) * scale, vec2(w, h) * scale);
         // Faded and scaled with what it sits in, as game code set them.
         let ink = |c: [f32; 4]| ink([c[0], c[1], c[2], c[3] * at.fade]);
-        let font = |text_size: f32| font(text_size * at.scale);
         let scale = scale * at.scale;
         match &element.shows {
             Shows::Text {
                 words,
                 text_size,
                 colour,
+                font,
+                fit,
+                align,
             } => {
-                let galley = painter.layout_no_wrap(
-                    words_of(element, words, at.item),
-                    font(*text_size),
-                    ink(*colour),
-                );
-                painter.galley(rect.min, galley, ink(*colour));
+                let lettering = Lettering {
+                    size: (text_size * scale).max(1.0),
+                    colour: ink(*colour),
+                    fade: at.fade,
+                    families: families(font),
+                    align: *align,
+                };
+                let words = words_of(element, words, at.item);
+                let shade = lettering.colour;
+                let galley = fitted(&painter, &words, lettering, *fit, rect);
+                let x = match align {
+                    screens::Align::Left => rect.left(),
+                    screens::Align::Middle => rect.center().x,
+                    screens::Align::Right => rect.right(),
+                };
+                painter.galley(pos2(x, rect.top()), galley, shade);
             }
             Shows::Picture { picture, piece } => {
                 match pictures.get(&(picture.clone(), piece.clone())) {
@@ -267,6 +293,7 @@ pub(super) fn draw(
                 words,
                 text_size,
                 colour,
+                font,
                 fill,
                 pointed,
                 corners,
@@ -275,13 +302,20 @@ pub(super) fn draw(
                 let over = pointer.is_some_and(|p| rect.contains(p));
                 let back = if over { pointed } else { fill };
                 painter.rect_filled(rect, corners * scale, ink(*back));
-                painter.text(
-                    rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    words_of(element, words, at.item),
-                    font(*text_size),
-                    ink(*colour),
-                );
+                let lettering = Lettering {
+                    size: (text_size * scale).max(1.0),
+                    colour: ink(*colour),
+                    fade: at.fade,
+                    families: families(font),
+                    align: screens::Align::Middle,
+                };
+                let galley = painter.layout_job(words_job(
+                    &words_of(element, words, at.item),
+                    &lettering,
+                    None,
+                ));
+                let top = rect.center().y - galley.size().y / 2.0;
+                painter.galley(pos2(rect.center().x, top), galley, lettering.colour);
             }
             Shows::List { .. } => {}
         }
@@ -298,6 +332,121 @@ pub(super) fn draw(
         });
     }
     boxes
+}
+
+/// How a text's words are lettered: their size on the screen, colour
+/// (where markup gives none) and fade, the font's families (plain and
+/// bold), and which way its lines line up.
+#[derive(Clone)]
+struct Lettering {
+    size: f32,
+    colour: Color32,
+    fade: f32,
+    families: (egui::FontFamily, egui::FontFamily),
+    align: screens::Align,
+}
+
+/// `words`, with their markup, laid out as `lettering` says: on one line,
+/// or broken to `wrap`'s width, at most its rows, ending with "…" where
+/// they run out.
+fn words_job(
+    words: &str,
+    lettering: &Lettering,
+    wrap: Option<(f32, usize)>,
+) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    for run in screens::runs(words) {
+        let family = if run.bold {
+            lettering.families.1.clone()
+        } else {
+            lettering.families.0.clone()
+        };
+        let color = match run.colour {
+            Some([r, g, b, a]) => ink([r, g, b, a * lettering.fade]),
+            None => lettering.colour,
+        };
+        job.append(
+            &run.words,
+            0.0,
+            egui::TextFormat {
+                font_id: egui::FontId::new(lettering.size, family),
+                color,
+                ..Default::default()
+            },
+        );
+    }
+    job.halign = match lettering.align {
+        screens::Align::Left => egui::Align::LEFT,
+        screens::Align::Middle => egui::Align::Center,
+        screens::Align::Right => egui::Align::RIGHT,
+    };
+    if let Some((width, rows)) = wrap {
+        job.wrap.max_width = width.max(1.0);
+        job.wrap.max_rows = rows.max(1);
+        job.wrap.overflow_character = Some('…');
+    }
+    job
+}
+
+/// A text's words laid out to fit `rect` as `fit` says: on one line,
+/// broken to its width, made smaller until they fit its height too, or
+/// ending with "…" where its height runs out.
+fn fitted(
+    painter: &egui::Painter,
+    words: &str,
+    lettering: Lettering,
+    fit: screens::Fit,
+    rect: Rect,
+) -> std::sync::Arc<egui::Galley> {
+    use screens::Fit;
+    let width = rect.width();
+    let rows_in = |lettering: &Lettering| {
+        let line = painter
+            .layout_job(words_job("Ag", lettering, None))
+            .size()
+            .y;
+        ((rect.height() + 0.5) / line.max(1.0)).floor().max(1.0) as usize
+    };
+    match fit {
+        Fit::OneLine => painter.layout_job(words_job(words, &lettering, None)),
+        Fit::Wrap => painter.layout_job(words_job(words, &lettering, Some((width, usize::MAX)))),
+        Fit::End => {
+            let rows = rows_in(&lettering);
+            painter.layout_job(words_job(words, &lettering, Some((width, rows))))
+        }
+        Fit::Shrink => {
+            // The biggest size, no bigger than its own, whose lines all
+            // fit: halved and halved again between the least and its own.
+            let fits = |size: f32| {
+                let tried = Lettering {
+                    size,
+                    ..lettering.clone()
+                };
+                let galley =
+                    painter.layout_job(words_job(words, &tried, Some((width, usize::MAX))));
+                (galley.size().y <= rect.height() + 0.5, galley)
+            };
+            let (fit, galley) = fits(lettering.size);
+            if fit {
+                return galley;
+            }
+            let (mut low, mut high) = (1.0_f32, lettering.size);
+            for _ in 0..10 {
+                let middle = (low + high) / 2.0;
+                if fits(middle).0 {
+                    low = middle;
+                } else {
+                    high = middle;
+                }
+            }
+            let small = Lettering {
+                size: low,
+                ..lettering
+            };
+            let rows = rows_in(&small);
+            painter.layout_job(words_job(words, &small, Some((width, rows))))
+        }
+    }
 }
 
 /// One part drawn by [`draw`]: which, its box on the screen, the list
@@ -376,6 +525,7 @@ impl Editor {
             parts: Some(&state.parts),
             items: Some(&state.items),
             looks: Some(&state.looks),
+            fonts: Some(&self.screen_fonts),
             picked: None,
         };
         let pointer = ui
@@ -566,14 +716,15 @@ impl Editor {
         ui.painter().vline(list.right(), area.y_range(), line);
         ui.painter().vline(settings.left(), area.y_range(), line);
         element_list(ui, list, page);
-        canvas(ui, middle, resolution, page, &pictures);
+        let fonts = &self.screen_fonts;
+        canvas(ui, middle, resolution, page, &pictures, fonts);
         let mut side =
             ui.new_child(egui::UiBuilder::new().max_rect(settings.shrink(size::CARD_GAP)));
         egui::ScrollArea::vertical()
             .id_salt("screen settings")
             .auto_shrink([false, false])
             .show(&mut side, |ui| {
-                settings_card(ui, page, &picture_choices, &pieces);
+                settings_card(ui, page, &picture_choices, &pieces, fonts.names());
             });
         // A drag or a field being typed in is one step, noted as it ends.
         let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
@@ -695,6 +846,40 @@ fn element_list(ui: &mut Ui, area: Rect, page: &mut OpenScreen) {
             page.typed = None;
         }
     });
+}
+
+/// The font row: the editor's own, or one of the project's `fonts` (a font
+/// that's gone still shown, by name, until another is picked).
+fn font_row(ui: &mut Ui, font: &mut String, fonts: &[String]) {
+    fields::row(ui, "Font", |ui| {
+        let mut names: Vec<String> = vec!["The editor's own".to_string()];
+        names.extend(fonts.iter().cloned());
+        if !font.is_empty() && !fonts.contains(font) {
+            names.push(format!("{font} (missing)"));
+        }
+        let mut chosen = if font.is_empty() {
+            0
+        } else {
+            fonts
+                .iter()
+                .position(|f| f == font)
+                .map_or(names.len() - 1, |n| n + 1)
+        };
+        let words: Vec<&str> = names.iter().map(String::as_str).collect();
+        if fields::dropdown(ui, "Font", &mut chosen, &words, f32::INFINITY) {
+            match chosen {
+                0 => font.clear(),
+                n if n <= fonts.len() => *font = fonts[n - 1].clone(),
+                _ => {}
+            }
+        }
+    });
+    if fonts.is_empty() {
+        fields::tip_line(
+            ui,
+            "Put a .ttf or .otf file in the project to use its font.",
+        );
+    }
 }
 
 /// A share of the parent across and down, shown and typed as percentages.
@@ -825,6 +1010,7 @@ fn canvas(
     resolution: [u32; 2],
     page: &mut OpenScreen,
     pictures: &Pictures,
+    fonts: &super::screen_fonts::ScreenFonts,
 ) {
     let room = area.shrink(size::CARD_GAP * 2.0);
     let [w, h] = page
@@ -851,6 +1037,7 @@ fn canvas(
         pictures,
         &Values {
             picked: page.picked,
+            fonts: Some(fonts),
             ..Values::default()
         },
     );
@@ -906,6 +1093,7 @@ fn settings_card(
     page: &mut OpenScreen,
     pictures: &[(String, String)],
     pieces: &[String],
+    fonts: &[String],
 ) {
     let Some(at) = page.picked.filter(|at| *at < page.screen.elements.len()) else {
         design_card(ui, page);
@@ -1016,7 +1204,14 @@ fn settings_card(
                 );
             });
             share_row(ui, "Offset share", &mut element.offset_share);
-            if !matches!(element.shows, Shows::Text { .. }) {
+            // A text on one line sizes itself; fitted, its box is its size.
+            if !matches!(
+                element.shows,
+                Shows::Text {
+                    fit: screens::Fit::OneLine,
+                    ..
+                }
+            ) {
                 // A size less than nothing only means something with a
                 // share: all the parent less some pixels fills the rest.
                 let least = if element.size_share == [0.0, 0.0] {
@@ -1056,14 +1251,39 @@ fn settings_card(
                     words,
                     text_size,
                     colour: tint,
+                    font,
+                    fit,
+                    align,
                 } => {
                     fields::row(ui, "Words", |ui| {
                         fields::text_box(ui, "Words", words, "Gold {Score.coins}", f32::INFINITY);
                     });
                     fields::tip_line(
                         ui,
-                        "{Score.coins} shows a single module's field, as Veer text does.",
+                        "{Score.coins} shows a single module's field, as Veer text does. [b]bold[/b] and [colour=#e05050]red[/colour] change how words look.",
                     );
+                    font_row(ui, font, fonts);
+                    fields::row(ui, "To fit", |ui| {
+                        let mut chosen =
+                            screens::Fit::ALL.iter().position(|f| f == fit).unwrap_or(0);
+                        let words = screens::Fit::ALL.map(screens::Fit::name);
+                        if fields::dropdown(ui, "To fit", &mut chosen, &words, f32::INFINITY) {
+                            *fit = screens::Fit::ALL[chosen];
+                        }
+                    });
+                    if *fit != screens::Fit::OneLine {
+                        fields::tip_line(ui, "Fits the box its Size sets.");
+                    }
+                    fields::row(ui, "Line up", |ui| {
+                        let mut chosen = screens::Align::ALL
+                            .iter()
+                            .position(|a| a == align)
+                            .unwrap_or(0);
+                        let words = screens::Align::ALL.map(screens::Align::name);
+                        if fields::dropdown(ui, "Line up", &mut chosen, &words, f32::INFINITY) {
+                            *align = screens::Align::ALL[chosen];
+                        }
+                    });
                     fields::row(ui, "Text size", |ui| {
                         let number = Number::whole(
                             f64::from(screens::TEXT_SIZE.0),
@@ -1159,6 +1379,7 @@ fn settings_card(
                     words,
                     text_size,
                     colour: tint,
+                    font,
                     fill,
                     pointed,
                     corners,
@@ -1167,6 +1388,7 @@ fn settings_card(
                     fields::row(ui, "Words", |ui| {
                         fields::text_box(ui, "Words", words, "Buy", f32::INFINITY);
                     });
+                    font_row(ui, font, fonts);
                     fields::row(ui, "Text size", |ui| {
                         let number = Number::whole(
                             f64::from(screens::TEXT_SIZE.0),
