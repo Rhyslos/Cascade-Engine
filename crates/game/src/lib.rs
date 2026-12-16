@@ -28,6 +28,7 @@ pub mod links;
 pub mod moving;
 pub mod parallax;
 pub mod paths;
+pub mod pointing;
 pub mod projectiles;
 pub mod random;
 pub mod rays;

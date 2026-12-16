@@ -65,6 +65,8 @@ pub(super) struct Context {
     /// What each entity's hitbox has struck in its swing so far, by the
     /// swing: struck once a swing.
     pub(super) swings: std::collections::BTreeMap<super::looks::Swing, BTreeSet<EntityId>>,
+    /// What the mouse is doing to game things, from tick to tick.
+    pub(super) pointing: crate::pointing::Pointing,
 }
 
 /// The entities game code changed this tick, noted as they change: a

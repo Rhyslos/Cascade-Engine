@@ -6,8 +6,8 @@
 
 use super::looks::ClipNames;
 use super::{
-    bones, camera, character, colliders, entity, input, looks, particles, paths, projectiles,
-    screens, sounds, tags, texts, things, tiles, zones,
+    bones, camera, character, colliders, entity, input, looks, particles, paths, pointer,
+    projectiles, screens, sounds, tags, texts, things, tiles, zones,
 };
 use std::collections::BTreeSet;
 
@@ -78,6 +78,10 @@ pub struct Names {
     pub levels: Vec<String>,
     /// The project's screens: each one's name and its elements' names.
     pub screens: Vec<(String, Vec<String>)>,
+    /// What the screens' buttons are heard as (`BuyPressed`): each a
+    /// game-wide event in the library, carrying the list item's number and
+    /// the button's words.
+    pub screen_events: Vec<String>,
     /// The project's skeletons: each one's name and its bones' names.
     pub bones: Vec<(String, Vec<String>)>,
     /// The project's skeletons: each one's name and its clips' names.
@@ -123,6 +127,7 @@ pub fn library_tagged(
         looks::ENTITY_EVENTS,
         colliders::ENTITY_EVENTS,
         zones::ENTITY_EVENTS,
+        pointer::ENTITY_EVENTS,
         projectiles::ENTITY_EVENTS,
         paths::ENTITY_EVENTS,
         camera::ENTITY_EVENTS,
@@ -170,7 +175,7 @@ export module Entity {{
         tags::library(&names.tags),
         bones::library(&names.bones, &names.bone_clips),
         things::library(&names.things, &names.levels),
-        screens::library(&names.screens),
+        screens::library(&names.screens, &names.screen_events),
         sounds::library(&names.sounds),
         particles::library(&names.effects),
     )

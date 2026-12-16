@@ -217,6 +217,7 @@ impl Editor {
                     .map(|(name, _)| name)
                     .collect(),
                 screens: Vec::new(),
+                screen_events: Vec::new(),
                 bones: Vec::new(),
                 bone_clips: Vec::new(),
                 pieces: picture_pieces(library),

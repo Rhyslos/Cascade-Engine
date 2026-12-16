@@ -33,7 +33,7 @@ pub struct ScreenState {
 
 /// Its states and module in game code's library: `screens` are each
 /// screen's name and its elements' names.
-pub(super) fn library(screens: &[(String, Vec<String>)]) -> String {
+pub(super) fn library(screens: &[(String, Vec<String>)], heard: &[String]) -> String {
     let usable = |n: &String| super::usable_action(n);
     let files: Vec<String> = screens
         .iter()
@@ -61,6 +61,12 @@ pub(super) fn library(screens: &[(String, Vec<String>)]) -> String {
     } else {
         groups.join(", ")
     };
+    // Each button's event once, those Veer can't use left out.
+    let heard: BTreeSet<&String> = heard.iter().filter(|n| usable(n)).collect();
+    let events: String = heard
+        .iter()
+        .map(|n| format!("export event {n}(int item, string words);\n"))
+        .collect();
     format!(
         "-- The game's screens and their elements, as made in the Screen page.
 export state ScreenFile = [{files}];
@@ -77,7 +83,10 @@ export single module Screens {{
     method hidePart(ScreenPart part) {{ }}
     method setItems(ScreenPart list, Array(string) items) {{ }}
 }}
-"
+
+-- What the screens' buttons are heard as: the item of the button's list
+-- (0 for one not in a list) and its words.
+{events}"
     )
 }
 

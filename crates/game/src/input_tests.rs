@@ -167,3 +167,73 @@ fn a_key_in_two_actions_sets_off_both() {
     assert!(frame.get("Jump").held);
     assert_eq!(frame.get("Move").axis, [0.0, 0.0]);
 }
+
+fn buy(item: Option<usize>) -> OnScreen {
+    OnScreen {
+        part: "Shop.Buy".to_string(),
+        item,
+        button: Some(("BuyPressed".to_string(), "Buy".to_string())),
+    }
+}
+
+#[test]
+fn a_screen_button_is_pressed_only_let_go_on_itself() {
+    let actions = Actions::default();
+    let mut devices = Devices::default();
+    devices.set_on_screen(Some(buy(Some(2))));
+    devices.set(POINTER_BUTTON, true);
+    devices.set(POINTER_BUTTON, false);
+    let frame = devices.sample(&actions);
+    assert!(frame.on_screen);
+    assert_eq!(
+        frame.pressed,
+        [Pressed {
+            heard: "BuyPressed".to_string(),
+            item: 2,
+            words: "Buy".to_string()
+        }]
+    );
+    // Down on it, moved to another item, up there: nothing.
+    devices.set(POINTER_BUTTON, true);
+    devices.set_on_screen(Some(buy(Some(3))));
+    devices.set(POINTER_BUTTON, false);
+    assert!(devices.sample(&actions).pressed.is_empty());
+    // Down off any button, up on one: nothing.
+    devices.set_on_screen(None);
+    devices.set(POINTER_BUTTON, true);
+    devices.set_on_screen(Some(buy(None)));
+    devices.set(POINTER_BUTTON, false);
+    let frame = devices.sample(&actions);
+    assert!(frame.pressed.is_empty());
+    // A button that game code doesn't hear is pressed for nothing.
+    let mut quiet = buy(None);
+    quiet.button = Some((String::new(), "Buy".to_string()));
+    devices.set_on_screen(Some(quiet));
+    devices.set(POINTER_BUTTON, true);
+    devices.set(POINTER_BUTTON, false);
+    assert!(devices.sample(&actions).pressed.is_empty());
+}
+
+#[test]
+fn the_left_button_is_pressed_held_and_released_on_the_ticks() {
+    let actions = Actions::default();
+    let mut devices = Devices::default();
+    devices.set(POINTER_BUTTON, true);
+    let b = devices.sample(&actions).button;
+    assert!(b.pressed && b.held && !b.released);
+    let b = devices.sample(&actions).button;
+    assert!(!b.pressed && b.held && !b.released);
+    devices.set(POINTER_BUTTON, false);
+    let b = devices.sample(&actions).button;
+    assert!(!b.pressed && !b.held && b.released);
+    // A tap between two ticks is both.
+    devices.set(POINTER_BUTTON, true);
+    devices.set(POINTER_BUTTON, false);
+    let b = devices.sample(&actions).button;
+    assert!(b.pressed && !b.held && b.released);
+    // Losing focus lets it go.
+    devices.set(POINTER_BUTTON, true);
+    devices.sample(&actions);
+    devices.release_all();
+    assert!(devices.sample(&actions).button.released);
+}

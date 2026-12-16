@@ -173,6 +173,14 @@ pub(crate) fn check(input: &Input) -> Checked {
             )
         })
         .collect();
+    names.screen_events = screens
+        .iter()
+        .flat_map(|(_, screen)| &screen.elements)
+        .filter_map(|e| match &e.shows {
+            game::screens::Shows::Button { heard, .. } if !heard.is_empty() => Some(heard.clone()),
+            _ => None,
+        })
+        .collect();
     // The screens' values are read by code in the hidden first file,
     // which sees every file's names: which element each line is for.
     let mut screen_lines = Vec::new();

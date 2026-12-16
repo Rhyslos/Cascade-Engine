@@ -105,8 +105,11 @@ end
 | `entity.Exited(Entity who)` | something goes out of its zone | Trigger zones |
 | `entity.EnteredZone(Entity zone)` | it comes into a zone | Trigger zones |
 | `entity.LeftZone(Entity zone)` | it goes out of a zone | Trigger zones |
+| `entity.PointerEntered()`, `PointerLeft()` | the mouse comes onto it, or goes off it | The mouse on game things |
+| `entity.Clicked()` | the left button goes down and comes up on it | The mouse on game things |
+| `entity.DragStarted()`, `DragEnded()` | the left button goes down on it and the mouse moves, and then it's let go | The mouse on game things |
 
-A clip's events and the zones' are heard at the start of a tick, before `update` (the clips' first, entity by entity, then the zones'); a move's are heard when the code that moved ends.
+A clip's events, the zones' and the mouse's are heard at the start of a tick, before `update` (the clips' first, entity by entity, then the zones', then the mouse's); a move's are heard when the code that moved ends.
 
 **The game's own events** are Veer's, as its rulebook has them:
 - **A game-wide event** (`event Scored(int points);` at the top of a file, `export`ed to share it) is sent by anyone (`send Scored(5);`) and heard by every link to it, whichever entity the module is on: a coin sends it, the score and the crowd hear it.
@@ -165,9 +168,37 @@ module Gun {
 - **`Input.isReleased(action)`**: `true` on the one tick it's let go (letting a charged jump go).
 - **`Input.axis(action)`**: a `Vector2`, each part from -1 to 1 (a stick, or keys for moving).
 - **`Input.pointer()`**: where the mouse points in the world, a `Vector2`, through the game's camera: for aiming (`entity.aimBone(Bone.Soldier.Gun, Input.pointer())`). It keeps the last place the mouse was over the game, and is `[0, 0]` until then. Playing from the command line, a script's `point` lines move it (docs/command-line.md).
+- **`Input.pointer()` and the left button make clicking and dragging:** see "The mouse on game things" below, and a screen's buttons under Screens.
 - **One key can be in two actions,** such as W in both Move and Jump: pressing it sets off both, the same tick. The Input page notes it under the table, in case it's a slip, but it's never a mistake.
 - A misspelt action is a mistake before the game runs, since `Action` holds only the game's own actions.
 - **An action's name must be one Veer can use:** letters, digits and `_`, starting with a letter, and not one of Veer's own words (`end`, `is`, `wait` and the rest). One that isn't is left out of `Action`, with a note saying so; the others still work.
+
+### The mouse on game things
+
+An entity can be clicked and dragged through its trigger zone, or else its box collider: a coin to pick up, a villager to talk to, a card to drag. It hears:
+
+- **`PointerEntered`** and **`PointerLeft`** as the mouse comes onto it and goes off it: to light it up, say.
+- **`Clicked`** when the left button goes down and comes up on it.
+- **`DragStarted`** when the button goes down on it and the mouse moves 3 game pixels or more, and **`DragEnded`** when it's let go, wherever that is. Between the two, follow `Input.pointer()`.
+
+```
+import Input from "game";
+
+module Card {
+    bool held: false;
+    link entity.DragStarted: pickUp;
+    link entity.DragEnded: drop;
+    method pickUp() { held: true; }
+    method drop() { held: false; }
+    update {
+        is held? then { entity.position: Input.pointer(); }
+    }
+}
+end
+```
+
+- **Of several things under the mouse, the smallest is pointed at,** since a small thing on a big one (a coin in a room's zone) is the one meant. Hidden things, tiles and lines are never pointed at.
+- **A screen's panel, button or pop-up takes the mouse:** while it's on one, nothing in the world is pointed at.
 
 ## Looks: tint, flash, piece and hiding
 
@@ -876,6 +907,19 @@ single module Pause {
 - **`Screens.show(screen)`**, **`hide(screen)`** and **`isShown(screen)`**.
 - **`Screens.setText(part, words)`** sets a text's words; **`setBar(part, value, most)`** a bar's. A text or bar that reads the game sets itself every tick, so set the others.
 - **`Screens.showPart(part)`** and **`hidePart(part)`** show and hide one part, and everything in it: a pop-up, say.
+- **A button is heard as the event its Pressed names** (`BuyPressed`), game-wide, when the left button goes down and comes up on it. The event carries the item of the button's list (from 0; 0 for a button not in a list) and its words as shown, so one link hears every item:
+
+```
+import BuyPressed from "game";
+
+single module Shop {
+    link BuyPressed: buy;
+    method buy(int item, string words) {
+        print("bought item {item}: {words}");
+    }
+}
+```
+
 - **`Screens.setItems(list, items)`** gives a list its items, as words: `Screens.setItems(ScreenPart.Shop.Goods, ["Sword", "Shield"]);` shows its parts twice. A list shows at most 200.
 
 ## Saving and loading
