@@ -324,35 +324,13 @@ impl Editor {
             .map(|o| o.path.clone());
         let mut opened = None;
         for (path, name) in &files {
-            let (row, response) = inside.allocate_exact_size(
-                vec2(inside.available_width(), size::TREE_ROW_H),
-                Sense::click(),
-            );
-            if front.as_ref() == Some(path) {
-                inside
-                    .painter()
-                    .rect_filled(row, size::radius::SMALL, colour::SELECT_ROW);
-            } else if response.hovered() {
-                inside
-                    .painter()
-                    .rect_filled(row, size::radius::SMALL, colour::ROW_HOVER);
-            }
-            let icon = Rect::from_center_size(
-                pos2(
-                    row.left() + size::GAP + size::ICON_SMALL / 2.0,
-                    row.center().y,
-                ),
-                vec2(size::ICON_SMALL, size::ICON_SMALL),
-            );
-            crate::ui::icons::icon(inside.painter(), icon, Icon::Sparkle, colour::KIND_EFFECT);
-            let words = Rect::from_min_max(pos2(icon.right() + size::GAP, row.top()), row.max);
-            widgets::words(
-                &inside,
-                words,
-                Align2::LEFT_CENTER,
+            let (_, response) = crate::ui::frame::list_row(
+                &mut inside,
+                Some((Icon::Sparkle, colour::KIND_EFFECT)),
                 name,
-                text::row(),
-                colour::TEXT_PRIMARY,
+                "",
+                0,
+                front.as_ref() == Some(path),
             );
             if response.clicked() {
                 opened = Some(path.clone());

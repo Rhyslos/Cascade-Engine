@@ -358,53 +358,33 @@ fn clip_list(ui: &mut egui::Ui, rect: Rect, page: &mut OpenClips) {
     let mut remove = None;
     let mut copy = None;
     for n in 0..page.clips.clips.len() {
-        let (row, response) =
-            inside.allocate_exact_size(vec2(under.width(), size::TREE_ROW_H), Sense::click());
         let picked = n == page.picked;
-        if picked {
-            inside.painter().rect_filled(row, 0.0, colour::SELECT_ROW);
-        } else if response.hovered() {
-            inside.painter().rect_filled(row, 0.0, colour::ROW_HOVER);
-        }
         let name = page.clips.clips[n].name.clone();
-        let words_at = row.shrink2(vec2(size::ROW_PAD, 0.0));
         let renaming = matches!(&page.renaming, Some((at, ..)) if *at == n);
-        if renaming {
-            if let Some((_, typed, first)) = &mut page.renaming {
-                let answer = fields::rename_in(
-                    &mut inside,
-                    words_at.expand2(vec2(4.0, -1.0)),
-                    Id::new(("rename clip", n)),
-                    &name,
-                    typed,
-                    *first,
-                );
-                *first = false;
-                match answer {
-                    Renamed::Typing => {}
-                    Renamed::Leave => page.renaming = None,
-                    Renamed::Keep(new) => {
-                        page.renaming = None;
-                        if page.clips.clip(&new).is_none() {
-                            page.clips.clips[n].name = new;
-                        }
+        // While it's renamed, the field is drawn over the row.
+        let shown = if renaming { "" } else { name.as_str() };
+        let (row, response) = crate::ui::frame::list_row(&mut inside, None, shown, "", 0, picked);
+        let words_at = row.shrink2(vec2(size::ROW_PAD, 0.0));
+        if renaming && let Some((_, typed, first)) = &mut page.renaming {
+            let answer = fields::rename_in(
+                &mut inside,
+                words_at.expand2(vec2(4.0, -1.0)),
+                Id::new(("rename clip", n)),
+                &name,
+                typed,
+                *first,
+            );
+            *first = false;
+            match answer {
+                Renamed::Typing => {}
+                Renamed::Leave => page.renaming = None,
+                Renamed::Keep(new) => {
+                    page.renaming = None;
+                    if page.clips.clip(&new).is_none() {
+                        page.clips.clips[n].name = new;
                     }
                 }
             }
-        } else {
-            let ink = if picked {
-                colour::TEXT_EMPHASIS
-            } else {
-                colour::TEXT_BODY
-            };
-            widgets::words(
-                &inside,
-                words_at,
-                Align2::LEFT_CENTER,
-                &name,
-                text::row(),
-                ink,
-            );
         }
         if response.clicked() {
             page.picked = n;

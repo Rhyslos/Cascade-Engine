@@ -182,11 +182,11 @@ impl Editor {
                         self.import_spreadsheet();
                     }
                 });
-                ui.label(
-                    egui::RichText::new(format!(
+                widgets::sentence(
+                    ui,
+                    &format!(
                         "Export writes {SPREADSHEET} in the project's folder: a key, the main language and a column for each other. Import reads it back."
-                    ))
-                    .color(colour::TEXT_META),
+                    ),
                 );
                 ui.add_space(size::CARD_GAP * 2.0);
                 fields::card(ui, "In game code", |ui| {
@@ -199,18 +199,11 @@ impl Editor {
                         ("Language.use(Lang.Nb)", "the player's language"),
                     ] {
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(
-                                egui::RichText::new(code_line)
-                                    .font(text::mono())
-                                    .color(colour::TEXT_PRIMARY),
-                            );
-                            ui.label(egui::RichText::new(said).color(colour::TEXT_META));
+                            widgets::label(ui, code_line, text::mono(), colour::TEXT_PRIMARY);
+                            widgets::label(ui, said, text::row(), colour::TEXT_META);
                         });
                     }
-                    ui.label(
-                        egui::RichText::new("A misspelt key is a mistake before the game runs.")
-                            .color(colour::TEXT_META),
-                    );
+                    widgets::sentence(ui, "A misspelt key is a mistake before the game runs.");
                 });
             });
         }
@@ -256,23 +249,13 @@ impl Editor {
         );
         let said_room = inside.with_min_x(bar.right() + size::GAP);
         if at == 0 {
-            let chip = Rect::from_min_size(
-                egui::pos2(
-                    code_room.left() + widgets::width_of(ui, code, text::small()) + size::GAP,
-                    row.center().y - 9.0,
-                ),
-                vec2(widgets::width_of(ui, "main", text::small()) + 12.0, 18.0),
-            );
-            ui.painter().rect_filled(chip, 9.0, colour::SELECT_ROW);
-            widgets::words(
+            widgets::badge(
                 ui,
-                chip,
-                Align2::CENTER_CENTER,
+                code_room.left() + widgets::width_of(ui, code, text::small()) + size::GAP,
+                row.center().y,
                 "main",
-                text::small(),
-                colour::TEXT_BODY,
             );
-            ui.painter().rect_filled(bar, 2.0, colour::ACCENT);
+            widgets::progress_bar(ui, bar, 1.0, colour::ACCENT);
             let lines = if total == 1 {
                 "1 line".to_string()
             } else {
@@ -300,9 +283,7 @@ impl Editor {
             } else {
                 colour::ERROR_TEXT
             };
-            ui.painter().rect_filled(bar, 2.0, colour::FIELD);
-            ui.painter()
-                .rect_filled(bar.with_max_x(bar.left() + bar.width() * done), 2.0, ink);
+            widgets::progress_bar(ui, bar, done, ink);
             let said = if missing == 0 {
                 "all translated".to_string()
             } else {
@@ -465,9 +446,11 @@ pub(super) fn grid(
             .unwrap_or_default();
         let mut changed: Vec<usize> = Vec::new();
         inside.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(format!("Beside {}:", language_name(&main)))
-                    .color(colour::TEXT_META),
+            widgets::label(
+                ui,
+                &format!("Beside {}:", language_name(&main)),
+                text::row(),
+                colour::TEXT_META,
             );
             let others: Vec<String> = page
                 .working
@@ -478,7 +461,7 @@ pub(super) fn grid(
                 .map(|(c, _)| language_name(c))
                 .collect();
             if others.is_empty() {
-                ui.label(egui::RichText::new("no other language yet").color(colour::TEXT_META));
+                widgets::label(ui, "no other language yet", text::row(), colour::TEXT_META);
             } else {
                 let mut chosen = page.beside.saturating_sub(1);
                 let words: Vec<&str> = others.iter().map(String::as_str).collect();
@@ -494,8 +477,11 @@ pub(super) fn grid(
                     .unwrap_or_default();
                 let missing = page.working.all.missing(&code);
                 if missing > 0 {
-                    ui.label(
-                        egui::RichText::new(format!("{missing} missing")).color(colour::ERROR_TEXT),
+                    widgets::label(
+                        ui,
+                        &format!("{missing} missing"),
+                        text::row(),
+                        colour::ERROR_TEXT,
                     );
                 }
             }
@@ -507,7 +493,7 @@ pub(super) fn grid(
                 200.0,
             );
             fields::checkbox(ui, "Missing only", &mut page.missing_only);
-            ui.label("Missing only");
+            widgets::label(ui, "Missing only", text::row(), colour::TEXT_LABEL);
             if widgets::plain(ui, "+ Key").clicked()
                 && let Some(key) = page.working.add_key()
             {
@@ -576,11 +562,9 @@ pub(super) fn grid(
                     translation_row(ui, page, row, column_w, columns, &mut changed, &mut said);
                 }
             });
-        inside.label(
-            egui::RichText::new(
-                "Click a cell to type in it: Enter keeps it, Esc leaves it. Typing in a language's cell writes its lines file; clearing a translated line's words takes it out.",
-            )
-            .color(colour::TEXT_META),
+        widgets::sentence(
+            &mut inside,
+            "Click a cell to type in it: Enter keeps it, Esc leaves it. Typing in a language's cell writes its lines file; clearing a translated line's words takes it out.",
         );
         changed.sort_unstable();
         changed.dedup();

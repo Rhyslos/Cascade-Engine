@@ -539,7 +539,15 @@ pub(crate) fn drop_search(
                     .max_height(size::SEARCH_LIST_H * 0.75)
                     .show(ui, |ui| {
                         for (row_at, &n) in shown.iter().enumerate() {
-                            let response = offer_row(ui, &offers[n], row_at == searching.chosen);
+                            let offer = &offers[n];
+                            let response = super::widgets::result_row(
+                                ui,
+                                None,
+                                &offer.label,
+                                &offer.detail,
+                                "",
+                                row_at == searching.chosen,
+                            );
                             let moved = ui.input(|i| i.pointer.delta() != Vec2::ZERO);
                             if response.hovered() && moved {
                                 searching.chosen = row_at;
@@ -558,36 +566,6 @@ pub(crate) fn drop_search(
         dragging.searching = None;
     }
     taken.map(|n| (loose, at, n))
-}
-
-/// One offer's row: its name, and its kind quietly after it.
-fn offer_row(ui: &mut Ui, offer: &Offer, chosen: bool) -> egui::Response {
-    use super::theme::{size, text};
-    let (row, response) = ui.allocate_exact_size(
-        vec2(ui.available_width(), size::SEARCH_ROW_H),
-        Sense::click(),
-    );
-    let painter = ui.painter();
-    if chosen {
-        painter.rect_filled(row, size::radius::CONTROL, colour::SELECT_ROW);
-    }
-    let name = painter.text(
-        pos2(row.left() + size::GAP * 2.0, row.center().y),
-        egui::Align2::LEFT_CENTER,
-        &offer.label,
-        text::row(),
-        colour::TEXT_PRIMARY,
-    );
-    if !offer.detail.is_empty() {
-        painter.text(
-            pos2(name.right() + size::GAP * 2.0, row.center().y),
-            egui::Align2::LEFT_CENTER,
-            &offer.detail,
-            text::small(),
-            colour::TEXT_FAINT,
-        );
-    }
-    response
 }
 
 /// The grid behind the graph, a line every 40 units.

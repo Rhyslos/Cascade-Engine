@@ -411,64 +411,20 @@ impl Editor {
     }
 }
 
-/// One result's row: its kind's icon, its name, its folder greyed, and at
-/// the right its keys or its kind.
+/// One result's row, as the shared search row draws it: its kind's icon,
+/// its name, its folder greyed, and at the right its keys or its kind.
 fn result_row(ui: &mut egui::Ui, item: &Item, chosen: bool) -> egui::Response {
-    let (row, response) = ui.allocate_exact_size(
-        vec2(ui.available_width(), size::SEARCH_ROW_H),
-        Sense::click(),
-    );
-    let painter = ui.painter();
-    if chosen {
-        painter.rect_filled(
-            row,
-            CornerRadius::same(size::radius::CONTROL),
-            colour::SELECT_ROW,
-        );
-    }
     let icon = match item.kind {
         Kind::Action => Icon::ChevronRight,
         Kind::Entity => Icon::Sprite,
         Kind::File => Icon::Library,
     };
-    let spot = Rect::from_min_size(
-        pos2(
-            row.left() + size::GAP,
-            row.center().y - size::ICON_SMALL / 2.0,
-        ),
-        vec2(size::ICON_SMALL, size::ICON_SMALL),
-    );
-    icons::icon(painter, spot, icon, colour::TEXT_LABEL);
-    let x = spot.right() + size::GAP * 2.0;
-    let name = painter.text(
-        pos2(x, row.center().y),
-        Align2::LEFT_CENTER,
-        &item.name,
-        text::row(),
-        colour::TEXT_PRIMARY,
-    );
-    if !item.detail.is_empty() {
-        painter.text(
-            pos2(name.right() + size::GAP * 2.0, row.center().y),
-            Align2::LEFT_CENTER,
-            &item.detail,
-            text::small(),
-            colour::TEXT_FAINT,
-        );
-    }
     let right = if item.keys.is_empty() {
         item.kind.label()
     } else {
         item.keys
     };
-    painter.text(
-        pos2(row.right() - size::GAP, row.center().y),
-        Align2::RIGHT_CENTER,
-        right,
-        text::small(),
-        colour::TEXT_META,
-    );
-    response
+    widgets::result_row(ui, Some(icon), &item.name, &item.detail, right, chosen)
 }
 
 #[cfg(test)]
