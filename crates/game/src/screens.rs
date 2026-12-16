@@ -387,6 +387,13 @@ pub enum Shows {
         /// Which way its lines line up.
         #[serde(default, skip_serializing_if = "Align::is_left")]
         align: Align,
+        /// How many letters a second it types out at while the game runs,
+        /// as its words change: 0 for all at once.
+        #[serde(default, skip_serializing_if = "is_nothing")]
+        typing: f32,
+        /// The sound each tick of typing plays, by its name: empty for none.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        typing_sound: String,
     },
     /// A picture, by its look key (as a sprite's), or a piece of one.
     Picture {
@@ -505,6 +512,43 @@ fn small() -> [f32; 2] {
     [48.0, 8.0]
 }
 
+fn is_nothing(n: &f32) -> bool {
+    *n == 0.0
+}
+
+/// The fastest a text can type out, in letters a second.
+pub const FASTEST_TYPING: f32 = 1000.0;
+
+/// How many of `words`' letters (a picture counts as one) are out after
+/// `seconds` of typing at `speed` letters a second, and how many there are
+/// in all. The first letter is out at once, and each after `1 / speed`
+/// seconds more, plus any `[pause]` before it. A speed of 0 has them all
+/// out at once.
+pub fn typed(words: &str, speed: f32, seconds: f64) -> (usize, usize) {
+    let found = runs(words);
+    let total: usize = found.iter().map(Run::letters).sum();
+    if speed <= 0.0 || !speed.is_finite() {
+        return (total, total);
+    }
+    let each = 1.0 / f64::from(speed.min(FASTEST_TYPING));
+    let mut at = 0.0;
+    let mut out = 0;
+    for run in &found {
+        if run.pause > 0.0 {
+            at += f64::from(run.pause);
+            continue;
+        }
+        for _ in 0..run.letters() {
+            if at > seconds + 1e-9 {
+                return (out, total);
+            }
+            out += 1;
+            at += each;
+        }
+    }
+    (out, total)
+}
+
 fn is_none_share(share: &[f32; 2]) -> bool {
     *share == [0.0, 0.0]
 }
@@ -613,6 +657,8 @@ impl Element {
                 font: String::new(),
                 fit: Fit::OneLine,
                 align: Align::Left,
+                typing: 0.0,
+                typing_sound: String::new(),
             },
         )
     }
@@ -988,12 +1034,23 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
                 text_size,
                 colour,
                 font,
+                typing,
+                typing_sound,
                 ..
             } => {
                 if !(TEXT_SIZE.0..=TEXT_SIZE.1).contains(text_size) || !colour_ok(colour) {
                     return fail(format!("{name}'s size or colour is out of range"));
                 }
-                words.chars().count().max(font.chars().count())
+                if !(0.0..=FASTEST_TYPING).contains(typing) {
+                    return fail(format!(
+                        "{name}'s typing speed isn't from 0 to {FASTEST_TYPING} letters a second"
+                    ));
+                }
+                words
+                    .chars()
+                    .count()
+                    .max(font.chars().count())
+                    .max(typing_sound.chars().count())
             }
             Shows::Picture { picture, piece } => {
                 picture.chars().count() + piece.as_ref().map_or(0, |p| p.chars().count())

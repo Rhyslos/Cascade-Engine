@@ -292,11 +292,19 @@ local function owned_of(id: number)
 	return owned[id] or {}
 end
 
--- A game-wide event from the engine (a screen's button pressed: its item and words), heard by
--- every link to it at once, as one sent at the top of a file is.
-local function tell_wide(event: string, item: number, words: string)
+-- A game-wide event from the engine, heard by every link to it at once, as one sent at the top
+-- of a file is: a screen's button pressed (its item and words), or with `part`, a screen's part
+-- (`TypingFinished`, carrying the part as a `ScreenPart`).
+local function tell_wide(event: string, item: number, words: string, part)
 	V.begin(function()
-		V.send(nil, event, item, words)
+		if part ~= nil then
+			local option = E.option("ScreenPart", part)
+			if option ~= nil then
+				V.send(nil, event, option)
+			end
+		else
+			V.send(nil, event, item, words)
+		end
 	end)
 end
 

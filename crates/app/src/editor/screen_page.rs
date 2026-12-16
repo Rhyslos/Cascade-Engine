@@ -67,6 +67,8 @@ pub(super) struct Values<'a> {
     pub(super) parts: Option<&'a std::collections::BTreeMap<String, bool>>,
     pub(super) items: Option<&'a std::collections::BTreeMap<String, Vec<String>>>,
     pub(super) looks: Option<&'a std::collections::BTreeMap<String, screens::PartLook>>,
+    /// Texts typing out, by path.
+    pub(super) typing: Option<&'a std::collections::BTreeMap<String, game::bridge::Typing>>,
     /// The project's fonts the window has.
     pub(super) fonts: Option<&'a super::screen_fonts::ScreenFonts>,
     /// In the Screen page, the part picked: a hidden part is drawn while
@@ -160,6 +162,7 @@ pub(super) fn draw(
                         fade: 1.0,
                         families: families(font),
                         align: screens::Align::Left,
+                        typed: None,
                     },
                     None,
                 ));
@@ -218,13 +221,21 @@ pub(super) fn draw(
                 font,
                 fit,
                 align,
+                typing,
+                ..
             } => {
+                // While the game types it out, only the letters out yet.
+                let typed = (*typing > 0.0)
+                    .then(|| values.typing.and_then(|t| t.get(&path(element))))
+                    .flatten()
+                    .map(|t| t.shown);
                 let lettering = Lettering {
                     size: (text_size * scale).max(1.0),
                     colour: ink(*colour),
                     fade: at.fade,
                     families: families(font),
                     align: *align,
+                    typed,
                 };
                 let words = words_of(element, words, at.item);
                 let shade = lettering.colour;
@@ -312,6 +323,7 @@ pub(super) fn draw(
                     fade: at.fade,
                     families: families(font),
                     align: screens::Align::Middle,
+                    typed: None,
                 };
                 let words = words_of(element, words, at.item);
                 let galley = painter.layout_job(words_job(&words, &lettering, None));
@@ -350,6 +362,9 @@ struct Lettering {
     fade: f32,
     families: (egui::FontFamily, egui::FontFamily),
     align: screens::Align,
+    /// How many letters are out, while typing out: the rest keep their
+    /// place unseen.
+    typed: Option<usize>,
 }
 
 /// `words`, with their markup, laid out as `lettering` says: on one line,
@@ -401,26 +416,52 @@ fn words_job(
 /// letter is tall.
 const ICON_SPACE: char = '\u{2003}';
 
-/// `words`' runs, each with the family and colour it's drawn in.
+/// `words`' runs, each with the family and colour it's drawn in: a run
+/// split where typing out has got to, and those not out yet unseen.
 fn styled_runs(
     words: &str,
     lettering: &Lettering,
 ) -> Vec<(screens::Run, egui::FontFamily, Color32)> {
-    screens::runs(words)
-        .into_iter()
-        .map(|run| {
-            let family = if run.bold {
-                lettering.families.1.clone()
-            } else {
-                lettering.families.0.clone()
+    let mut left = lettering.typed.unwrap_or(usize::MAX);
+    let mut found = Vec::new();
+    for run in screens::runs(words) {
+        let family = if run.bold {
+            lettering.families.1.clone()
+        } else {
+            lettering.families.0.clone()
+        };
+        let color = match run.colour {
+            Some([r, g, b, a]) => ink([r, g, b, a * lettering.fade]),
+            None => lettering.colour,
+        };
+        let letters = run.letters();
+        if letters <= left {
+            left -= letters;
+            found.push((run, family, color));
+        } else if left == 0 || run.icon.is_some() {
+            found.push((run, family, Color32::TRANSPARENT));
+        } else {
+            // Split where typing has got to.
+            let at = run
+                .words
+                .char_indices()
+                .nth(left)
+                .map_or(run.words.len(), |(i, _)| i);
+            let (out, not) = run.words.split_at(at);
+            let shown = screens::Run {
+                words: out.to_string(),
+                ..run.clone()
             };
-            let color = match run.colour {
-                Some([r, g, b, a]) => ink([r, g, b, a * lettering.fade]),
-                None => lettering.colour,
+            let unseen = screens::Run {
+                words: not.to_string(),
+                ..run
             };
-            (run, family, color)
-        })
-        .collect()
+            found.push((shown, family.clone(), color));
+            found.push((unseen, family, Color32::TRANSPARENT));
+            left = 0;
+        }
+    }
+    found
 }
 
 /// A letter drawn on its own over laid-out words: one that waves (its
@@ -448,8 +489,12 @@ fn draw_extras(
     // Every letter of the words, with what's drawn on its own.
     let mut letters: Vec<(char, Option<Extra>)> = Vec::new();
     for (run, family, color) in styled_runs(words, lettering) {
+        // Not out yet: kept in place, unseen.
+        let unseen = color == Color32::TRANSPARENT;
         if let Some(icon) = run.icon {
-            letters.push((ICON_SPACE, Some(Extra::Icon(icon))));
+            letters.push((ICON_SPACE, (!unseen).then_some(Extra::Icon(icon))));
+        } else if unseen {
+            letters.extend(run.words.chars().map(|c| (c, None)));
         } else {
             for c in run.words.chars() {
                 let extra = run.wave.then(|| Extra::Wave(family.clone(), color));
@@ -666,6 +711,7 @@ impl Editor {
             parts: Some(&state.parts),
             items: Some(&state.items),
             looks: Some(&state.looks),
+            typing: Some(&state.typing),
             fonts: Some(&self.screen_fonts),
             picked: None,
         };
@@ -860,6 +906,16 @@ impl Editor {
         let shown: Vec<Screen> = self.screen_page.iter().map(|p| p.screen.clone()).collect();
         let pictures = self.screen_pictures(ui.ctx(), shown.iter());
         let picture_choices = self.picture_choices();
+        let sounds: Vec<String> = self
+            .library
+            .as_ref()
+            .map(|l| {
+                super::code_cards::sound_files(l)
+                    .into_iter()
+                    .map(|(name, _)| name)
+                    .collect()
+            })
+            .unwrap_or_default();
         let resolution = self.pixels.resolution;
         // The pieces of the picked element's picture, for its Piece row.
         let picked_picture = self.screen_page.as_ref().and_then(|page| {
@@ -900,7 +956,7 @@ impl Editor {
             .id_salt("screen settings")
             .auto_shrink([false, false])
             .show(&mut side, |ui| {
-                settings_card(ui, page, &picture_choices, &pieces, fonts.names());
+                settings_card(ui, page, &picture_choices, &pieces, fonts.names(), &sounds);
             });
         // A drag or a field being typed in is one step, noted as it ends.
         let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
@@ -1270,6 +1326,7 @@ fn settings_card(
     pictures: &[(String, String)],
     pieces: &[String],
     fonts: &[String],
+    sounds: &[String],
 ) {
     let Some(at) = page.picked.filter(|at| *at < page.screen.elements.len()) else {
         design_card(ui, page);
@@ -1430,6 +1487,8 @@ fn settings_card(
                     font,
                     fit,
                     align,
+                    typing,
+                    typing_sound,
                 } => {
                     fields::row(ui, "Words", |ui| {
                         fields::text_box(ui, "Words", words, "Gold {Score.coins}", f32::INFINITY);
@@ -1460,6 +1519,46 @@ fn settings_card(
                             *align = screens::Align::ALL[chosen];
                         }
                     });
+                    fields::row(ui, "Typing", |ui| {
+                        let speed = Number::whole(0.0, f64::from(screens::FASTEST_TYPING))
+                            .unit(" letters/s");
+                        fields::number_box(ui, "Typing speed", typing, &speed, f32::INFINITY);
+                    });
+                    if *typing > 0.0 {
+                        fields::row(ui, "Typing sound", |ui| {
+                            let mut names = vec!["None".to_string()];
+                            names.extend(sounds.iter().cloned());
+                            if !typing_sound.is_empty() && !sounds.contains(typing_sound) {
+                                names.push(format!("{typing_sound} (missing)"));
+                            }
+                            let mut chosen = if typing_sound.is_empty() {
+                                0
+                            } else {
+                                sounds
+                                    .iter()
+                                    .position(|n| n == typing_sound)
+                                    .map_or(names.len() - 1, |n| n + 1)
+                            };
+                            let words: Vec<&str> = names.iter().map(String::as_str).collect();
+                            if fields::dropdown(
+                                ui,
+                                "Typing sound",
+                                &mut chosen,
+                                &words,
+                                f32::INFINITY,
+                            ) {
+                                match chosen {
+                                    0 => typing_sound.clear(),
+                                    n if n <= sounds.len() => *typing_sound = sounds[n - 1].clone(),
+                                    _ => {}
+                                }
+                            }
+                        });
+                    }
+                    fields::tip_line(
+                        ui,
+                        "Types out while the game runs, again whenever its words change: 0 shows them at once. Game code hears TypingFinished.",
+                    );
                     fields::row(ui, "Text size", |ui| {
                         let number = Number::whole(
                             f64::from(screens::TEXT_SIZE.0),

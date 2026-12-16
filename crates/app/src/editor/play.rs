@@ -166,6 +166,7 @@ impl Editor {
                 bridge.set_ticks_per_second(self.ticks_per_second);
                 bridge.set_pixels_per_unit(self.pixels.per_unit);
                 bridge.set_skeletons(checked.skeletons.clone());
+                bridge.set_screens(&checked.screens);
                 bridge.show_screens(&self.world.screens);
                 bridge.start_music(self.world.music.as_ref());
                 self.game = Some(bridge);

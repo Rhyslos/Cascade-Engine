@@ -69,6 +69,10 @@ pub(super) struct Context {
     pub(super) pointing: crate::pointing::Pointing,
     /// Why the game is held still, if it is (`World.hold`).
     pub(super) holds: BTreeSet<String>,
+    /// The game's screens, by name, as their files have them.
+    pub(super) screen_files: Vec<(String, crate::screens::Screen)>,
+    /// The texts that finished typing out this tick, by path, to tell.
+    pub(super) typed_out: Vec<String>,
 }
 
 /// The entities game code changed this tick, noted as they change: a

@@ -31,6 +31,24 @@ pub struct ScreenState {
     pub items: BTreeMap<String, Vec<String>>,
     /// Parts moved, faded and scaled by code (through a `ScreenLook`).
     pub looks: BTreeMap<String, crate::screens::PartLook>,
+    /// Texts typing out, or typed out, by path.
+    pub typing: BTreeMap<String, Typing>,
+}
+
+/// A text typing out: the words it's typing, for how long so far, and how
+/// many of their letters are out of how many.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Typing {
+    /// The words it's typing: new words start it again.
+    pub words: String,
+    /// How long it's been typing, in seconds.
+    pub seconds: f64,
+    /// How many letters are out (a picture counts as one).
+    pub shown: usize,
+    /// How many letters there are.
+    pub total: usize,
+    /// Whether it's finished, and game code told.
+    pub done: bool,
 }
 
 /// Its states and module in game code's library: `screens` are each
@@ -85,7 +103,13 @@ export single module Screens {{
     method hidePart(ScreenPart part) {{ }}
     method setItems(ScreenPart list, Array(string) items) {{ }}
     method ScreenLook look(ScreenPart part) {{ return nothing; }}
+    method finishTyping(ScreenPart part) {{ }}
+    method bool isTyping(ScreenPart part) {{ return false; }}
 }}
+
+-- A text with a typing speed has typed all its words out (or game code
+-- finished it with `Screens.finishTyping`).
+export event TypingFinished(ScreenPart part);
 
 -- A part's look while the game runs: set, or slid with `tween`, it moves,
 -- fades and scales the part and all it holds.
@@ -147,6 +171,12 @@ return {
 			end,
 			hidePart = function(_, part)
 				engine.show_part(named(part, "Screens.hidePart( … )", PARTS), false)
+			end,
+			finishTyping = function(_, part)
+				engine.finish_typing(named(part, "Screens.finishTyping( … )", PARTS))
+			end,
+			isTyping = function(_, part)
+				return engine.is_typing(named(part, "Screens.isTyping( … )", PARTS))
 			end,
 			look = function(_, part)
 				local path = named(part, "Screens.look( … )", PARTS)
@@ -255,6 +285,22 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             })
         }
     );
+    call!(lua, engine, "finish_typing", |lua, part: String| {
+        context(lua, |c| {
+            if let Some(typing) = c.screens.typing.get_mut(&part) {
+                typing.seconds = f64::INFINITY;
+                typing.shown = typing.total;
+            }
+        })
+    });
+    call!(lua, engine, "is_typing", |lua, part: String| {
+        context(lua, |c| {
+            c.screens
+                .typing
+                .get(&part)
+                .is_some_and(|t| !t.done && t.shown < t.total)
+        })
+    });
     call!(lua, engine, "part_look", |lua, part: String| {
         context(lua, |c| {
             let look = c.screens.looks.get(&part).copied().unwrap_or_default();
@@ -299,4 +345,93 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         })
     });
     Ok(())
+}
+
+impl super::context::Context {
+    /// Types out the texts on screens shown that have a typing speed, a
+    /// tick's worth: each starts again when its words change, plays its
+    /// sound on a tick a new letter comes out (but a space), and once all
+    /// are out is noted to tell game code (`TypingFinished`). A text in a
+    /// list, or in a part that's hidden, isn't typed.
+    pub(super) fn type_out(&mut self) {
+        use crate::screens::{Shows, typed};
+        let delta = self.delta();
+        for (name, screen) in &self.screen_files {
+            if !self.screens.shown.contains(name) {
+                continue;
+            }
+            for element in &screen.elements {
+                let Shows::Text {
+                    words,
+                    typing,
+                    typing_sound,
+                    ..
+                } = &element.shows
+                else {
+                    continue;
+                };
+                if *typing <= 0.0 || in_list(screen, element) {
+                    continue;
+                }
+                let path = format!("{name}.{}", element.name);
+                let shown = self
+                    .screens
+                    .parts
+                    .get(&path)
+                    .copied()
+                    .unwrap_or(!element.hidden);
+                if !shown {
+                    continue;
+                }
+                let words = self.screens.texts.get(&path).unwrap_or(words);
+                let entry = self.screens.typing.entry(path.clone()).or_default();
+                if entry.words != *words {
+                    *entry = Typing {
+                        words: words.clone(),
+                        ..Typing::default()
+                    };
+                } else if !entry.done {
+                    entry.seconds += delta;
+                }
+                if entry.done {
+                    continue;
+                }
+                let (out, total) = typed(&entry.words, *typing, entry.seconds);
+                let before = entry.shown;
+                entry.shown = out.max(entry.shown);
+                entry.total = total;
+                let fresh = crate::screens::plain(&entry.words)
+                    .chars()
+                    .skip(before)
+                    .take(entry.shown.saturating_sub(before))
+                    .any(|c| !c.is_whitespace());
+                if fresh && !typing_sound.is_empty() && entry.shown > before {
+                    self.sounds.push(super::sounds::SoundAsk::Play {
+                        sound: typing_sound.clone(),
+                        volume: 1.0,
+                        at: None,
+                    });
+                }
+                if entry.shown >= entry.total {
+                    entry.done = true;
+                    self.typed_out.push(path);
+                }
+            }
+        }
+    }
+}
+
+/// Whether `element` is in a list, which repeats it, in `screen`.
+fn in_list(screen: &crate::screens::Screen, element: &crate::screens::Element) -> bool {
+    let mut up = element.parent.as_deref();
+    for _ in 0..screen.elements.len() {
+        let Some(parent) = screen.elements.iter().find(|e| Some(e.name.as_str()) == up) else {
+            return false;
+        };
+        if matches!(parent.shows, crate::screens::Shows::List { .. }) {
+            return true;
+        }
+        up = parent.parent.as_deref();
+    }
+    false
 }
