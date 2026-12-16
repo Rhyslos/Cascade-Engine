@@ -132,7 +132,7 @@ pub(super) fn by_file(world: &World) -> std::collections::HashMap<String, TileMa
         .collect()
 }
 
-/// What to do about a tile map file changed outside Veer.
+/// What to do about a tile map file changed outside Cascade.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Outside {
     /// The level shows it as the file now says: nothing to do.
@@ -160,7 +160,7 @@ pub(super) fn outside(ours: &TileMap, known: Option<&TileMap>, theirs: TileMap) 
 }
 
 impl Editor {
-    /// Takes in tile map files changed outside Veer, the files `changed`
+    /// Takes in tile map files changed outside Cascade, the files `changed`
     /// among them, while their level is open: as one undo step each,
     /// unless the level has painted the map since it was last saved, when
     /// its painting is kept and saving writes it over the file. While the
@@ -190,7 +190,7 @@ impl Editor {
                 Outside::TakeIn(map) => taken.push((file.clone(), map, name)),
                 Outside::Both => {
                     self.message = Some(format!(
-                        "{name} changed outside Veer as well: your painting is kept, and saving writes it over the file"
+                        "{name} changed outside Cascade as well: your painting is kept, and saving writes it over the file"
                     ));
                 }
             }

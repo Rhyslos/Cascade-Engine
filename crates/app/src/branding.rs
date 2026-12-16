@@ -2,24 +2,29 @@
 //! renaming the program means changing only this file.
 
 /// The program's name, as people read it.
-pub(crate) const NAME: &str = "Veer Game Engine";
+pub(crate) const NAME: &str = "Cascade Engine";
 
 /// The name in lower case, words joined by dashes: the program's file,
 /// its settings folder and the start of its installer's name.
-pub(crate) const APP_ID: &str = "veer-game-engine";
+pub(crate) const APP_ID: &str = "cascade-engine";
 
 /// The editor's settings folder, apart from the launcher's so each window
 /// keeps its own size and place.
-pub(crate) const EDITOR_APP_ID: &str = "veer-game-engine-editor";
+pub(crate) const EDITOR_APP_ID: &str = "cascade-engine-editor";
+
+/// The names the program had before, newest first: their settings folders
+/// are brought across once (`carry_settings_over`), so a rename keeps the
+/// recent projects and window sizes.
+pub(crate) const OLD_APP_IDS: &[&str] = &["veer-game-engine"];
 
 /// The logo, for the window's corner and the taskbar.
 pub(crate) const LOGO_PNG: &[u8] = include_bytes!("../../../branding/logo-256.png");
 
 /// Where new builds are published.
-pub(crate) const UPDATE_REPO: &str = "Rhyslos/Veer-Game-Engine";
+pub(crate) const UPDATE_REPO: &str = "Rhyslos/Cascade-Engine";
 
 /// The installer each release carries.
-pub(crate) const INSTALLER_NAME: &str = "veer-game-engine-setup.exe";
+pub(crate) const INSTALLER_NAME: &str = "cascade-engine-setup.exe";
 
 #[cfg(test)]
 mod tests {

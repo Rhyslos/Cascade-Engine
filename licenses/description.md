@@ -1,6 +1,6 @@
 # licenses
 
-The licences of what Veer ships besides its own code, copied beside the program by the build.
+The licences of what Cascade ships besides its own code, copied beside the program by the build.
 
 | File | What it's for |
 | --- | --- |

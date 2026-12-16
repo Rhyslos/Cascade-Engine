@@ -19,7 +19,7 @@ use game::world::{EntityId, World};
 
 /// A file's name as game code has it: its name with a capital first
 /// letter, so `arena.vlevel` is `LevelFile.Arena` as `Bullet.entity` is
-/// `EntityFile.Bullet`; none for a name Veer can't use.
+/// `EntityFile.Bullet`; none for a name Cas can't use.
 pub(crate) fn game_name(stem: &str) -> Option<String> {
     let mut letters = stem.chars();
     let first = letters.next()?;
@@ -114,7 +114,7 @@ pub(super) fn level_files(library: &crate::library::Library) -> Vec<(String, Str
 pub(super) const SAVES: &str = ".saves";
 
 /// The project's screens, each by its name (as `ScreenFile` names it, so
-/// one Veer can use, each once) and its path in the project.
+/// one Cas can use, each once) and its path in the project.
 pub(super) fn screen_files(library: &crate::library::Library) -> Vec<(String, String)> {
     let mut found: Vec<(String, String)> = Vec::new();
     for entry in library.entries() {
@@ -130,7 +130,7 @@ pub(super) fn screen_files(library: &crate::library::Library) -> Vec<(String, St
 }
 
 /// The project's conversations, each by its name (as `Conversation` names
-/// it, so one Veer can use, each once) and its path in the project.
+/// it, so one Cas can use, each once) and its path in the project.
 pub(super) fn conversation_files(library: &crate::library::Library) -> Vec<(String, String)> {
     let mut found: Vec<(String, String)> = Vec::new();
     for entry in library.entries() {
@@ -154,7 +154,7 @@ pub(super) fn effect_files(library: &crate::library::Library) -> Vec<(String, St
 }
 
 /// The project's skeletons, each by its name (as `Bone` groups them, so
-/// one Veer can use, each once), its file's ID and its path in the
+/// one Cas can use, each once), its file's ID and its path in the
 /// project.
 pub(super) fn skeleton_files(library: &crate::library::Library) -> Vec<(String, String, String)> {
     let mut found: Vec<(String, String, String)> = Vec::new();
@@ -192,7 +192,7 @@ pub(super) fn clips_files(library: &crate::library::Library) -> Vec<(String, Str
 
 impl Editor {
     /// What checking the game's code needs now: the test scene's own code
-    /// while it's open (no Library), otherwise the `.vr` files in the
+    /// while it's open (no Library), otherwise the `.cas` files in the
     /// Library's folder; and the game's names game code's library holds.
     pub(super) fn code_input(&mut self) -> crate::code::Input {
         let actions: Vec<String> = self.actions.0.keys().cloned().collect();
@@ -303,7 +303,7 @@ impl Editor {
     }
 
     /// While the game runs, puts the code last checked into it when its
-    /// files changed since it started (a `.vr` file saved), keeping every
+    /// files changed since it started (a `.cas` file saved), keeping every
     /// value: the Console says what changed, or the new code's mistakes,
     /// the game going on with the code it had.
     pub(super) fn reload_while_playing(&mut self) {
@@ -350,15 +350,15 @@ impl Editor {
         self.code.last.as_ref()
     }
 
-    /// Makes a `.vr` file in the Library's open folder (`Code.vr`, or
-    /// `Code 2.vr` if that's taken), one module named after it, empty or
+    /// Makes a `.cas` file in the Library's open folder (`Code.cas`, or
+    /// `Code 2.cas` if that's taken), one module named after it, empty or
     /// with an example (the menu's With an example), and opens it.
     pub(super) fn new_code_file(&mut self, stem: &str, single: bool) -> Option<String> {
         let Some(library) = &mut self.library else {
             return None;
         };
         let folder = self.library_panel.folder.clone();
-        let name = format!("{stem}.vr");
+        let name = format!("{stem}.cas");
         let full = library.root().join(&folder).join(&name);
         let module = crate::code::module_name(stem);
         let text = if single {
@@ -382,7 +382,7 @@ impl Editor {
         Some(module)
     }
 
-    /// Opens the `.vr` file at `path` in the Library in the computer's
+    /// Opens the `.cas` file at `path` in the Library in the computer's
     /// program for it.
     pub(super) fn open_code(&mut self, path: &str) {
         let Some(library) = &self.library else {
@@ -403,7 +403,7 @@ impl Editor {
             self.open_built_in(&entity_file);
         } else if self.library.is_none() {
             self.message = Some(
-                "The test scene's code is built into Veer, so it can't be opened.".to_string(),
+                "The test scene's code is built into Cascade, so it can't be opened.".to_string(),
             );
         } else {
             self.open_code(file);
@@ -447,7 +447,7 @@ impl Editor {
         self.message = Some(step);
     }
 
-    /// A `.vr` file dropped from the Library onto `id`: its module put on
+    /// A `.cas` file dropped from the Library onto `id`: its module put on
     /// it, or the first one not on it yet when the file has several.
     pub(super) fn drop_code(&mut self, id: EntityId, path: &str) {
         let shown = path.to_string();

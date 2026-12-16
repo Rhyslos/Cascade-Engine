@@ -12,7 +12,7 @@ fn talking(game: &str) -> (Bridge, World) {
 /// As [`talking`], the game having the actions `actions`.
 fn talking_with(game: &str, actions: &[String]) -> (Bridge, World) {
     let gardener = crate::conversations::tests::gardener();
-    let (code, _) = conversations::veer_code(&[("Gardener".to_string(), gardener.clone())]);
+    let (code, _) = conversations::cas_code(&[("Gardener".to_string(), gardener.clone())]);
     let source = format!(
         r#"import Dialogue, Conversation, Speaker, DialogueStarted, LineShown, ChoicesShown, DialogueEnded from "game";
 
@@ -46,9 +46,9 @@ end
         speakers: vec!["Mira".into()],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         &source,
-        "talk.vr",
+        "talk.cas",
         1,
         actions,
         BTreeMap::new(),
@@ -153,7 +153,7 @@ fn a_condition_that_goes_wrong_counts_as_no_and_is_said() {
     if let crate::conversations::Kind::Branch { routes, .. } = &mut gardener.nodes[0].kind {
         routes[0].condition = "Quest.none[5] > 1".into();
     }
-    let (code, _) = conversations::veer_code(&[("Gardener".to_string(), gardener.clone())]);
+    let (code, _) = conversations::cas_code(&[("Gardener".to_string(), gardener.clone())]);
     let source = format!(
         r#"import Dialogue, Conversation from "game";
 single module Quest {{
@@ -180,9 +180,9 @@ end
         conversations: vec!["Gardener".into()],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         &source,
-        "talk.vr",
+        "talk.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -197,7 +197,7 @@ end
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
     let said = bridge.take_said();
     assert!(
-        said.iter().any(|(problem, line)| *problem
+        said.iter().any(|(said, line)| *said == crate::bridge::Said::Problem
             && line.contains("Gardener")
             && line.contains("check.route1.if")
             && line.ends_with("so it counted as no: `Quest.none` has no key `5`. Use `Quest.none.get(5)` when it might be missing, or `Quest.none.get(5, 0)` for a fallback.")),
@@ -205,7 +205,10 @@ end
     );
     // The walk went on as if the answer were no.
     assert!(
-        said.contains(&(false, "Oh! A new face in the village.".to_string())),
+        said.contains(&(
+            crate::bridge::Said::Printed,
+            "Oh! A new face in the village.".to_string()
+        )),
         "{said:?}"
     );
 }
@@ -288,7 +291,8 @@ fn starting_a_conversation_the_game_doesn_t_have_is_said() {
     let said = bridge.take_said();
     assert!(
         said.iter()
-            .any(|(problem, line)| *problem && line.contains("no conversation called Gardener")),
+            .any(|(said, line)| *said == crate::bridge::Said::Problem
+                && line.contains("no conversation called Gardener")),
         "{said:?}"
     );
 }
@@ -306,16 +310,16 @@ fn the_docs_conversation_example_reads_and_runs() {
     assert_eq!(conversation.start, "hello");
     let source = format!(
         "{code}\nsingle module Quest {{ bool hasSeeds: false; }}\nsingle module Farm {{ bool met: false; }}\n{}\nend\n",
-        conversations::veer_code(&[("Gardener".to_string(), conversation.clone())]).0
+        conversations::cas_code(&[("Gardener".to_string(), conversation.clone())]).0
     );
     let names = Names {
         conversations: vec!["Gardener".into()],
         speakers: vec!["Mira".into()],
         ..Names::default()
     };
-    Bridge::veer_with_tables(
+    Bridge::cas_with_tables(
         &source,
-        "talk.vr",
+        "talk.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -434,7 +438,11 @@ mod the_box {
         });
         bridge.tick(&mut world, &frame, 4).unwrap();
         let said = bridge.take_said();
-        assert!(said.iter().all(|(problem, _)| !problem), "{said:?}");
+        assert!(
+            said.iter()
+                .all(|(said, _)| *said == crate::bridge::Said::Printed),
+            "{said:?}"
+        );
         assert_eq!(
             bridge.dialogue().unwrap().words,
             "They came from my grandmother's garden."

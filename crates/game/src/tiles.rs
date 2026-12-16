@@ -551,7 +551,7 @@ pub fn read(text: &str) -> Result<TileMap, String> {
     }
     let saved: Saved = toml::from_str(text).map_err(|e| e.message().to_string())?;
     if saved.format > FORMAT {
-        return Err("it was made by a newer Veer".to_string());
+        return Err("it was made by a newer Cascade Engine".to_string());
     }
     TileMap::unpacked(&saved.picture, saved.cell, saved.names, &saved.cells)
 }

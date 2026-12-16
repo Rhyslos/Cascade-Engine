@@ -11,7 +11,7 @@ use render::{PixelSettings, Scaling};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-/// The project file's extension: for Veer Game Engine.
+/// The project file's extension: for Cascade Engine.
 pub(crate) const EXTENSION: &str = "vge";
 /// The format it's written in: a newer one is refused.
 pub(crate) const FORMAT: u32 = 1;
@@ -123,7 +123,7 @@ pub(crate) fn saved_actions(actions: &Actions) -> Vec<SavedAction> {
 }
 
 /// The game's actions from the project file's, or the ready-made ones
-/// when it keeps none. What game code can't use is left out: a name Veer
+/// when it keeps none. What game code can't use is left out: a name Cas
 /// can't use or used twice, an input that can't be one or is there twice,
 /// a stick that isn't one, and anything past the most allowed.
 pub(crate) fn actions_from(saved: Option<&[SavedAction]>) -> Actions {
@@ -394,7 +394,7 @@ pub(crate) fn read(text: &str) -> Result<ProjectFile, String> {
     let file: ProjectFile = toml::from_str(text)
         .map_err(|e| format!("its project file is damaged: {}", e.message()))?;
     if file.format > FORMAT {
-        return Err("it was made by a newer Veer".to_string());
+        return Err("it was made by a newer Cascade Engine".to_string());
     }
     if file.name.trim().is_empty() || file.name.chars().count() > 100 {
         return Err("its name must be 1 to 100 letters long".to_string());
@@ -571,7 +571,7 @@ impl Recent {
 }
 
 /// The folder new projects are made in until another is chosen: a
-/// "Veer projects" folder in the person's home.
+/// "Cascade projects" folder in the person's home.
 pub(crate) fn first_folder() -> PathBuf {
     let home = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))

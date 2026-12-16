@@ -6,8 +6,8 @@ use crate::clips::Clips;
 use crate::input::Frame;
 use crate::random::Random;
 use crate::world::{EntityId, World};
+use cas::mlua::{self, Lua};
 use std::collections::{BTreeMap, BTreeSet};
-use veer::mlua::{self, Lua};
 
 /// Entity numbers as game code sees them: slot + generation × 2²⁴, exact
 /// in Luau's numbers. Slots past 2²⁴ (16 million entities) aren't seen.

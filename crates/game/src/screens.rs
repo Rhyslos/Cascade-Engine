@@ -9,10 +9,10 @@
 //! repeats the parts in it once for each item game code gives it, and a
 //! pop-up starts hidden and is drawn over everything else.
 //!
-//! An element's values come from the game: a text's words are Veer text,
+//! An element's values come from the game: a text's words are Cas text,
 //! so `Gold {Score.coins}` reads a single module's field each tick, and a
-//! bar's value and most are Veer numbers (`Player.hp`, `Player.maxHp`).
-//! The engine puts these into the game's code ([`code`]), so Veer checks
+//! bar's value and most are Cas numbers (`Player.hp`, `Player.maxHp`).
+//! The engine puts these into the game's code ([`code`]), so Cas checks
 //! every name; game code can also set any element itself.
 
 use serde::{Deserialize, Serialize};
@@ -370,7 +370,7 @@ pub fn hex_colour(text: &str) -> Option<[f32; 4]> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Shows {
-    /// Words, as Veer text: `{…}` reads a single module's field.
+    /// Words, as Cas text: `{…}` reads a single module's field.
     Text {
         /// The words, with markup (see [`runs`]).
         words: String,
@@ -417,7 +417,7 @@ pub enum Shows {
     /// A button: words on a panel, lighter when pointed at. Pressed, game
     /// code hears `heard` on the screen (with the item, in a list).
     Button {
-        /// Its words, as Veer text, as a text's.
+        /// Its words, as Cas text, as a text's.
         words: String,
         /// How tall its letters are, in pixels.
         text_size: f32,
@@ -461,9 +461,9 @@ pub enum Shows {
     },
     /// A bar filled as far as its value is of its most.
     Bar {
-        /// Its value, as Veer: `Player.hp`. Empty for one set by code.
+        /// Its value, as Cas: `Player.hp`. Empty for one set by code.
         value: String,
-        /// Its most, as Veer: `Player.maxHp`, or a number.
+        /// Its most, as Cas: `Player.maxHp`, or a number.
         most: String,
         /// The filled part's colour.
         fill: [f32; 4],
@@ -984,7 +984,7 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
     let file: File =
         toml::from_str(text).map_err(|e| ScreenError(format!("it's damaged: {}", e.message())))?;
     if file.format > FORMAT {
-        return fail("it was made by a newer Veer".to_string());
+        return fail("it was made by a newer Cascade Engine".to_string());
     }
     if let Some(design) = file.design
         && design.iter().any(|v| !(DESIGN.0..=DESIGN.1).contains(v))
@@ -1161,12 +1161,12 @@ fn colour_ok(colour: &[f32; 4]) -> bool {
         .all(|c| c.is_finite() && (0.0..=1.0).contains(c))
 }
 
-/// Veer code reading every screen's values each tick, for the hidden file
+/// Cas code reading every screen's values each tick, for the hidden file
 /// a project's code is loaded through: a single module whose `update`
 /// sets each text with words reading the game (`{…}`) and each bar with a
 /// value, through game code's `Screens`. `screens` are each screen's name
 /// (as `ScreenFile` names it) and the screen. Each line written is noted
-/// with the screen and element it's for, so a mistake Veer finds there can
+/// with the screen and element it's for, so a mistake Cas finds there can
 /// be said as the element's: the lines, counted from 1 within the text.
 pub fn code(screens: &[(String, Screen)]) -> (String, Vec<(usize, String, String)>) {
     let mut text = String::from(
@@ -1183,10 +1183,7 @@ pub fn code(screens: &[(String, Screen)]) -> (String, Vec<(usize, String, String
                 Shows::Text { words, .. } | Shows::Button { words, .. }
                     if words.contains('{') && !words.contains("{item}") =>
                 {
-                    Some(format!(
-                        "Screens.setText({part}, \"{}\");",
-                        veer_text(words)
-                    ))
+                    Some(format!("Screens.setText({part}, \"{}\");", cas_text(words)))
                 }
                 Shows::Bar { value, most, .. } if !value.trim().is_empty() => {
                     let most = if most.trim().is_empty() {
@@ -1215,8 +1212,8 @@ pub fn code(screens: &[(String, Screen)]) -> (String, Vec<(usize, String, String
     (text, lines)
 }
 
-/// Words as they go between Veer's quotes, on one line.
-fn veer_text(words: &str) -> String {
+/// Words as they go between Cas's quotes, on one line.
+fn cas_text(words: &str) -> String {
     one_line(words).replace('\\', "\\\\").replace('"', "\\\"")
 }
 

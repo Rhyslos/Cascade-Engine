@@ -1,6 +1,6 @@
 # Game code's library
 
-What Veer code can use in Veer Game Engine. The Veer language itself stays apart from the engine (its rulebook's section 18, "Running inside a host"): everything here is the engine's own library, added like an API, never new words in the language.
+What Cas code can use in Cascade Engine. The Cas language itself stays apart from the engine (its rulebook's section 18, "Running inside a host"): everything here is the engine's own library, added like an API, never new words in the language.
 
 Ready-made game code for what every platformer writes (health, hazards, checkpoints, things to collect, doors and keys) is in [recipes.md](recipes.md).
 
@@ -34,13 +34,13 @@ module Soldier {
 ```
 
   Setting `entity.parent` moves it to another parent, or to none with `nothing`. It keeps its place, turn and size relative to its parent, so it jumps along with it: set its `position` after to place it in the new parent's hand. A parent can't be the entity itself or one of its own children; the code stops saying so. What the game changes is put back when it stops.
-- **Turns are in degrees,** as every rotation in Veer is; the engine keeps its own measure underneath.
+- **Turns are in degrees,** as every rotation in Cas is; the engine keeps its own measure underneath.
 - **A module put on entities is a plain `module`,** a template: the engine makes one for each entity it's on. Code that lives on its own, with no entity (a score keeper, a shop), is a `single module`, made once as the game starts and used by its name. Putting a single module on an entity stops the game with a message saying so.
-- **Written for Veer 0.34.0,** whose host tools the engine uses to give Veer code its values, its entities (Veer's stand-ins, with the engine's fields and methods) and the engine's events. A game file can't be named `game.vr`, the library's own name: Veer says so, with the fix. Since 0.21, a module names itself `self` (`send Died(self);`, `destroy self;`), so `self` can't be a name; since 0.22, `check` goes by a value or questions, a module can be a key (`loot[goblin]`), and a module can be saved and read back (`Save.write("hero", hero);`); since 0.23, `new` makes a module from a blueprint kept in a variable or an array (`Card c: new pool[n];`), and a module built on another gives its fields new starting values without their types (`cost: 7;`); since 0.24, a module's name as a value is a `Blueprint` (it was `Kind`); since 0.25, modules can take a type (`module Pool(T)`), text can show numbers in a pattern (`"{gold:000}"`), and a game can keep Veer libraries in a `libraries` folder in its project, each a folder with its own `main.vr`, used by name (`import Button from "veer-kit";`). Since 0.27, a state's option can be written without the state's name where Veer knows the state (`mood: Busy;`); since 0.28, a module's fields are written straight in it, with no `has { }` around them (`int hp: 10;`); since 0.29, comments can run over several lines (`--[[ … ]]`) and text can be in single quotes; 0.30 to 0.32 run game code faster, and 0.33 starts and reloads big programs quicker, each doing exactly the same; 0.34 lets the engine hold some modules still (see "Holding the game still").
+- **Written for Cas 0.36.0** (the language was called Veer until 0.35; game code is in `.cas` files), whose host tools the engine uses to give Cas code its values, its entities (Cas's stand-ins, with the engine's fields and methods) and the engine's events. A game file can't be named `game.cas`, the library's own name: Cas says so, with the fix. Since 0.21, a module names itself `self` (`send Died(self);`, `destroy self;`), so `self` can't be a name; since 0.22, `check` goes by a value or questions, a module can be a key (`loot[goblin]`), and a module can be saved and read back (`Save.write("hero", hero);`); since 0.23, `new` makes a module from a blueprint kept in a variable or an array (`Card c: new pool[n];`), and a module built on another gives its fields new starting values without their types (`cost: 7;`); since 0.24, a module's name as a value is a `Blueprint` (it was `Kind`); since 0.25, modules can take a type (`module Pool(T)`), text can show numbers in a pattern (`"{gold:000}"`), and a game can keep Cas libraries in a `libraries` folder in its project, each a folder with its own `main.cas`, used by name (`import Button from "cas-kit";`). Since 0.27, a state's option can be written without the state's name where Cascade knows the state (`mood: Busy;`); since 0.28, a module's fields are written straight in it, with no `has { }` around them (`int hp: 10;`); since 0.29, comments can run over several lines (`--[[ … ]]`) and text can be in single quotes; 0.30 to 0.32 run game code faster, and 0.33 starts and reloads big programs quicker, each doing exactly the same; 0.34 lets the engine hold some modules still (see "Holding the game still"). Since 0.36, `Json.write(value)` and `Json.read(text)` turn values into JSON text and back; `Json.read` given text that doesn't fit gives `nothing` and a **warning**: it shows in the Console as a warning, naming the file and line, and stops no code.
 
 ## Components: settings in Properties
 
-A plain `module` in any of the game's `.vr` files is a **component**: + Code in Properties puts it on the entity picked, as does dragging its file from the Library onto an entity or onto Properties. + Code's New code file… asks a name, makes the file with a module of that name and puts it on the entity at once. Its fields are its settings there, chosen for each entity and saved with it, in the level or the `.entity` file:
+A plain `module` in any of the game's `.cas` files is a **component**: + Code in Properties puts it on the entity picked, as does dragging its file from the Library onto an entity or onto Properties. + Code's New code file… asks a name, makes the file with a module of that name and puts it on the entity at once. Its fields are its settings there, chosen for each entity and saved with it, in the level or the `.entity` file:
 
 ```
 import Clip from "game";
@@ -60,20 +60,20 @@ module Walker {
 end
 ```
 
-- **Every `.vr` file in the project's folder is the game's code,** loaded together, so a component needn't be exported. Two files exporting the same name can't be loaded together: Problems says so, and taking `export` off one is the fix.
+- **Every `.cas` file in the project's folder is the game's code,** loaded together, so a component needn't be exported. Two files exporting the same name can't be loaded together: Problems says so, and taking `export` off one is the fix.
 - **The values chosen are given before `init` runs,** so `init` sees them. A field no value was chosen for starts as its code says.
 - **What Properties shows:** a whole number or a number as a box (with a slider for a range), `bool` as a check box, `string` as words, `Vector2` as X and Y, `Colour` as a colour, and one of a state's options (the game's own, or `Clip`, `Look`, `Action` and the rest) as a dropdown. Other types (arrays, modules, entities…) are set in code, and Properties says so.
-- **Hints** (Veer's own, its rulebook's section 13): a range keeps the slider (and what's typed) inside it, though code may set any value; a tip is written under the field, with the range; `group "…";` puts the fields after it under a heading. Private fields aren't settings.
+- **Hints** (Cas's own, its rulebook's section 13): a range keeps the slider (and what's typed) inside it, though code may set any value; a tip is written under the field, with the range; `group "…";` puts the fields after it under a heading. Private fields aren't settings.
 - **A field renamed, removed or changed in code keeps the value saved for it,** unused, until it comes back or is forgotten on the card (Forget it); Problems says which. A component whose module is gone from the code is kept too, and isn't put on its entity while playing.
 - **An entity has one of each module.** The game's mistakes show in Problems before Play, and Play doesn't start while there are any.
 - **A `single module`** isn't a component: it's made once as the game starts.
 - **A mistake found while the game runs** (asking a bone of an entity with no skeleton, a cell of one with no tile map) stops that module's code there, and the game goes on: the Console says it in red, with the file and line, and so does the status bar. A player that stops moving has its reason there.
 - **While the game plays,** picking an entity shows each component on it as a live card (marked ● Live): every field, private ones too, with its value now, changing as the game runs. A number, a tickbox, words or a `Vector2` can be typed in to try it, as game code would set it; a value that doesn't fit changes nothing and the status bar says why. Like everything the game does, it's put back on Stop. Other values (lists, modules, timers…) are shown as words.
-- **A `.vr` file saved while playing goes into the running game** within a second or so, between two ticks: every module keeps its values, new fields get their starting values, and the top of the file doesn't run again. The Console says what changed. New code with mistakes changes nothing, and the game goes on with the code it had.
+- **A `.cas` file saved while playing goes into the running game** within a second or so, between two ticks: every module keeps its values, new fields get their starting values, and the top of the file doesn't run again. The Console says what changed. New code with mistakes changes nothing, and the game goes on with the code it had.
 
 ## Events
 
-Game code hears what happened through Veer's own events (its rulebook's section 14, "Events"), never by asking every tick. A module links an event to one of its methods with `link`, and the method runs when the event is sent:
+Game code hears what happened through Cas's own events (its rulebook's section 14, "Events"), never by asking every tick. A module links an event to one of its methods with `link`, and the method runs when the event is sent:
 
 ```
 import Camera, Clip, FrameEvent from "game";
@@ -111,7 +111,7 @@ end
 
 A clip's events, the zones' and the mouse's are heard at the start of a tick, before `update` (the clips' first, entity by entity, then the zones', then the mouse's); a move's are heard when the code that moved ends.
 
-**The game's own events** are Veer's, as its rulebook has them:
+**The game's own events** are Cas's, as its rulebook has them:
 - **A game-wide event** (`event Scored(int points);` at the top of a file, `export`ed to share it) is sent by anyone (`send Scored(5);`) and heard by every link to it, whichever entity the module is on: a coin sends it, the score and the crowd hear it.
 - **A module's own event** (`event Opened();` inside it) is sent only by that module, and heard by links to that very module.
 - **Another entity's events** are linked through an `Entity` that names it, such as a line trace's `hit.entity`: `link watched.Landed: sawLanding;`, and `unlink` to stop.
@@ -171,7 +171,7 @@ module Gun {
 - **`Input.pointer()` and the left button make clicking and dragging:** see "The mouse on game things" below, and a screen's buttons under Screens.
 - **One key can be in two actions,** such as W in both Move and Jump: pressing it sets off both, the same tick. The Input page notes it under the table, in case it's a slip, but it's never a mistake.
 - A misspelt action is a mistake before the game runs, since `Action` holds only the game's own actions.
-- **An action's name must be one Veer can use:** letters, digits and `_`, starting with a letter, and not one of Veer's own words (`end`, `is`, `wait` and the rest). One that isn't is left out of `Action`, with a note saying so; the others still work.
+- **An action's name must be one Cas can use:** letters, digits and `_`, starting with a letter, and not one of Cas's own words (`end`, `is`, `wait` and the rest). One that isn't is left out of `Action`, with a note saying so; the others still work.
 
 ### The mouse on game things
 
@@ -264,7 +264,7 @@ module Walker {
 - **`entity.look`**: the clips' look it's shown in (`Look.Red`); `nothing` for the clips' own picture.
 - **`entity.clips`**: the clips file its look plays, from the state `ClipsFile` (the project's clips files, by name). Setting another swaps every clip at once, such as a soldier changing class as they respawn: `entity.clips: ClipsFile.Medic;`. The clip, look and way it faces carry on by their names, so give each class's file the same clip names (`Run`, `Idle`). On an entity whose look plays no clips, it stops the code saying to choose its clips in Properties first.
 - **`entity.facing`**: the way it faces (`Facing.Right`, `Facing.Down`, `Facing.UpLeft` and the rest), for clips made to face four or eight ways; the nearest way the clip has is shown.
-- **`entity.Frame`**: an event the entity sends as a frame with a frame event comes to show (a foot landing, a sword's swing hitting), once each time, carrying which (`FrameEvent which`). Hear it with Veer's own `link`, written in the module (`link entity.Frame: onFrame;`), to a method taking a `FrameEvent`. It's heard at the start of the tick the frame comes in, before `update`, so `update` sees what it changed. A frame event whose name Veer can't use isn't sent.
+- **`entity.Frame`**: an event the entity sends as a frame with a frame event comes to show (a foot landing, a sword's swing hitting), once each time, carrying which (`FrameEvent which`). Hear it with Cas's own `link`, written in the module (`link entity.Frame: onFrame;`), to a method taking a `FrameEvent`. It's heard at the start of the tick the frame comes in, before `update`, so `update` sees what it changed. A frame event whose name Cas can't use isn't sent.
 - **`entity.ClipEnded`**: an event the entity sends as a clip played once (not looping) comes to its end, its last frame's time up, carrying which clip (`Clip clip`): a swing done, back to standing. Heard like `Frame`, at the start of that tick, after the clip's last frame events. A clip that loops never ends; setting a clip again starts it over, so it ends again.
 
 ```
@@ -273,7 +273,7 @@ method swung(Clip clip) {
     entity.clip: Clip.Idle;               -- the swing is done
 }
 ```
-- `Clip`, `Look` and `FrameEvent` hold the names in the game's own clips files, so a misspelt one is a mistake before the game runs, as with `Action`. A name Veer can't use is left out, with a note saying so.
+- `Clip`, `Look` and `FrameEvent` hold the names in the game's own clips files, so a misspelt one is a mistake before the game runs, as with `Action`. A name Cas can't use is left out, with a note saying so.
 - An entity whose look plays no clips has no clip: reading gives `nothing`, and setting changes nothing. A clip that isn't in the entity's own clips file shows the placeholder slime.
 
 
@@ -319,10 +319,10 @@ module Hoe {
 ```
 
 - **A cell is a `Vector2` of whole numbers,** across and up from the map's place: `[0, 0]` is the cell at its place, `[-1, 0]` the one to its left. A cell given in fractions is the one they fall in.
-- **`entity.tileAt(cell)`**: the tile the cell shows, or `nothing` for an empty cell, and for a tile `Tile` doesn't hold (a name Veer can't use, or one no longer a piece of the level's tile maps' pictures).
+- **`entity.tileAt(cell)`**: the tile the cell shows, or `nothing` for an empty cell, and for a tile `Tile` doesn't hold (a name Cas can't use, or one no longer a piece of the level's tile maps' pictures).
 - **`entity.setTile(cell, tile)`**: paints the cell with a tile, or empties it with `nothing`.
 - **`entity.cellAt(point)`**: the cell a point in the world is in, however the map is moved, turned or sized: the cell under a player's feet, or where the mouse points. Asked of an entity with no tile map, it's a mistake that says so.
-- `Tile` holds the names of the pieces of the pictures the level's tile maps use (their tilesets), so a game can paint a tile no cell shows yet. A misspelt one is a mistake before the game runs, and a name Veer can't use is left out, with a note saying so, as with `Clip`.
+- `Tile` holds the names of the pieces of the pictures the level's tile maps use (their tilesets), so a game can paint a tile no cell shows yet. A misspelt one is a mistake before the game runs, and a name Cas can't use is left out, with a note saying so, as with `Clip`.
 - An entity with no tile map has no tiles: `tileAt` gives `nothing`, and `setTile` changes nothing. What the game paints is put back when it stops, as everything it does is.
 
 ## Colliders
@@ -395,7 +395,7 @@ end
 - **`entity.hitWall()`**: `true` if something stopped its last move going across.
 - **`entity.hitCeiling()`**: `true` if something stopped its last move going up.
 - The three say what the entity's last `move` found, and stay so until its next one; before its first, all three are `false`. So move every tick, even with nothing to add but falling: that's how it knows it's still on the ground.
-- **`entity.Landed`** and **`entity.HitWall`**: events the entity sends as a `move` comes down onto the ground after a move in the air, and as a move starts touching a wall going across (not again while it keeps pushing into it). Hear them with `link`, for a landing's dust or a bump's sound: `link entity.Landed: landed;` to `method landed() { … }`. They're heard when the code that moved it ends, as Veer's own `send` is. Its first move only finds where it stands, so standing on the ground from the start isn't landing.
+- **`entity.Landed`** and **`entity.HitWall`**: events the entity sends as a `move` comes down onto the ground after a move in the air, and as a move starts touching a wall going across (not again while it keeps pushing into it). Hear them with `link`, for a landing's dust or a bump's sound: `link entity.Landed: landed;` to `method landed() { … }`. They're heard when the code that moved it ends, as Cas's own `send` is. Its first move only finds where it stands, so standing on the ground from the start isn't landing.
 - **What moves is its collider's box,** upright on its place however the entity is turned, so leaning into a walk doesn't sink it into the ground. An entity with no box moves as a point at its place. It's blocked only by colliders sharing one of its layers (a point is on layer 1), and never by its family: its own, its parents', grandparents' and so on up, or its children's, grandchildren's and so on down. So a sword's box under a character doesn't hold it up, and a sailor walks on a ship's deck without the ship's own box holding it. Brothers and sisters (children of the same parent) still block each other.
 - **One-way colliders block only from above:** it lands on one coming down onto it, and jumps up through it from below. Walking into its side doesn't stop it.
 - **`entity.dropDown()`**: the one-way platforms it stands on stop holding it until it has fallen clear of them, so it drops through. Solid ground under it still holds it. Which key does it is the game's choice; Down and Jump together, say:
@@ -594,7 +594,7 @@ end
 
 - **`Item.IronSword.price`**: the value in the row `IronSword`, column `price`. A variable holding a row reads it the same way: `which.price`.
 - **The rows' IDs are a state** named after what each row is (the table's "Each row is a", `Item`), so a row can be kept in a variable or a field (`Item stock: Item.Apple;`), compared, gone through with `check`, and every row is gone through in the table's order with `loop (Item item in Item)`.
-- **The columns are a data block attached to that state** (`ItemRow`), Veer's own `attach` (its rulebook's section 13), so a misspelt row (`Item.IronSwrod`) or column (`.prise`) is a mistake before the game runs.
+- **The columns are a data block attached to that state** (`ItemRow`), Cas's own `attach` (its rulebook's section 13), so a misspelt row (`Item.IronSwrod`) or column (`.prise`) is a mistake before the game runs.
 - **Tables are fixed while the game plays:** `Item.IronSword.price: 3;` is a mistake. They're the game's design, not what happens in it: what changes (the player's gold, what's in their bag) lives in modules. A value copied out (`int price: Item.Apple.price;`) can be changed like any copy.
 - **What each column gives:** a whole number an `int`, a number a `float`, words a `string`, and a clip a `Clip` (`Item.Apple.icon == Clip.Walk`), or `nothing` for a clip cell left empty or naming a clip no clips file has (the Console says which).
 - **A table with no rows** still has its state, with one option standing in (`Item.NoItemsYet`), so code naming it still reads.
@@ -651,7 +651,7 @@ module Gun {
 ```
 
 - **`World.make(file, at)`** makes a copy of the saved entity with its top at `at`, its children too, every component on them put on at once with the values chosen in the editor, their `init` run. It gives the new entity, or `nothing` for a file the game can't read.
-- **`entity.remove()`** takes it away with its children: the modules on them are destroyed as Veer's `destroy` does (`exit` runs, timers stop), and everything holding it now holds `nothing`, so `is projectile != nothing?` asks whether it's still there.
+- **`entity.remove()`** takes it away with its children: the modules on them are destroyed as Cas's `destroy` does (`exit` runs, timers stop), and everything holding it now holds `nothing`, so `is projectile != nothing?` asks whether it's still there.
 - **`entity.get(Health)`** gives its Health (or one built on Health with `like`), or `nothing`; **`has(Health)`** says whether it has one; **`all(Health)`** gives every one.
 - **`World.having(Health)`**: every entity with a Health, in the level's order.
 
@@ -817,10 +817,10 @@ module Exit {
 }
 ```
 
-- **File names start with a capital in game code,** whatever the file is called: `cave.vlevel` is `LevelFile.Cave`, as `bullet.entity` is `EntityFile.Bullet` and `medic.vclips` is `ClipsFile.Medic`. Two files of a kind that come out the same (`arena.vlevel` and `Arena.vlevel` in another folder) are a warning in Problems: code reaches only the first, so rename one. A file whose name Veer can't use (`2nd level.vlevel`) is left out.
-- **The level changes once this tick's code has run.** Every module on the level left ends as Veer's `destroy` ends it (`exit` runs); the new level's entities get their components, `init` and links, as at Play.
+- **File names start with a capital in game code,** whatever the file is called: `cave.vlevel` is `LevelFile.Cave`, as `bullet.entity` is `EntityFile.Bullet` and `medic.vclips` is `ClipsFile.Medic`. Two files of a kind that come out the same (`arena.vlevel` and `Arena.vlevel` in another folder) are a warning in Problems: code reaches only the first, so rename one. A file whose name Cas can't use (`2nd level.vlevel`) is left out.
+- **The level changes once this tick's code has run.** Every module on the level left ends as Cas's `destroy` ends it (`exit` runs); the new level's entities get their components, `init` and links, as at Play.
 - **A `single module` is code for the whole game:** it isn't on an entity, so it's kept, with its values, from one level to the next. Keep the score, the player's health between levels and the like there. With nothing picked, Properties lists them under **Code for the whole game**, a click opening one; **+ Code for the whole game** asks a name and makes a file with a new `single module`.
-- **Built-in code** is code kept inside a saved entity's own file (`Slime.entity`) instead of a `.vr` file of its own, so it goes wherever the entity goes and every copy of it runs it. With the entity open on its tab and its top entity picked, + Code › Built-in code writes a module named after the file into it, puts it on the entity and opens it on its own code page, where every change is saved into the file at once and its mistakes are listed under it (a click goes to the line). It's one of the game's files like any other, named after its entity file (`Slime.entity.vr` in Problems), and a component card's Open code opens it on the code page. It can't be opened in an outside editor.
+- **Built-in code** is code kept inside a saved entity's own file (`Slime.entity`) instead of a `.cas` file of its own, so it goes wherever the entity goes and every copy of it runs it. With the entity open on its tab and its top entity picked, + Code › Built-in code writes a module named after the file into it, puts it on the entity and opens it on its own code page, where every change is saved into the file at once and its mistakes are listed under it (a click goes to the line). It's one of the game's files like any other, named after its entity file (`Slime.entity.cas` in Problems), and a component card's Open code opens it on the code page. It can't be opened in an outside editor.
 - **Code in this level** is a plain `module` put on the level itself rather than an entity: a day and night, the level's own rules. With nothing picked, Properties shows it under Code in this level, with **+ Code for the level** and a card for each, its fields set there as an entity's are; it's saved in the level file. As the level starts playing it's put on an entity of its own called *Level code*, so it runs, is saved in saved games and ends with the level like any other component; pick that entity while playing to see its values.
 - **In the editor,** the game goes on in the other level, and nothing done there is kept, by the game or by hand; the Changes tab and the status bar say so. Stop comes back to the level you pressed Play in, as it was. To change the other level, open it.
 
@@ -845,7 +845,7 @@ module Soldier {
 - **`entity.aimBone(bone, point)`** turns a bone to point at a place in the world, however the entity stands, turned or mirrored.
 - **`entity.boneAt(bone)`** and **`entity.boneEnd(bone)`**: where a bone starts (its joint) and ends, in the world: where a bullet leaves a gun.
 - **`entity.setBonePiece(bone, piece)`** changes the piece of its picture a bone shows, from the state `Piece` (every piece the project's pictures are cut into): cut the guns into one picture, hang it on the gun bone, and swap guns with `entity.setBonePiece(Bone.Soldier.Gun, Piece.Rifle);`. `nothing` shows the whole picture. **`entity.bonePiece(bone)`** reads it (the Skeleton page's piece until code sets one). A piece the bone's picture doesn't have isn't drawn, as on the Skeleton page.
-- **A bone of another skeleton is a mistake** that names the skeleton the entity wears, with one of its bones; so is a bone on an entity with no skeleton. A skeleton whose name Veer can't use is left out of `Bone`, as is a bone's.
+- **A bone of another skeleton is a mistake** that names the skeleton the entity wears, with one of its bones; so is a bone on an entity with no skeleton. A skeleton whose name Cas can't use is left out of `Bone`, as is a bone's.
 - **Arms that reach follow on their own.** A bone set on the Skeleton page to reach for another (a hand for the gun's grip) turns with its parent to hold the grip after code's turns: aim the gun, and the arms follow. Turning a reaching bone or its parent from code changes nothing; turn what it holds.
 - **`entity.boneClip`**: the skeleton's clip it plays, from the state `BoneClip` (each skeleton's clips, by the skeleton's file's name, `BoneClip.Soldier.Walk`). Setting another starts it from its start; setting the one playing carries on, so it can be set every tick; `nothing` stops it, the bones standing as the file has them. The Skeleton card in Properties chooses the clip it starts with.
 - A bone clip played once stays on its last pose. There's no event yet as it ends (as `ClipEnded` is for a look's clips): it comes when a game needs one.
@@ -891,7 +891,7 @@ A part sits in the screen, or in a panel, list or pop-up picked when it's added 
 - **To fit:** a text is on one line as made, its box as big as its words. Set To fit, and its box is its Size: **Wrap** breaks its lines at its width, **Shrink** breaks them and makes the letters smaller until they all fit, and **End with …** breaks them and ends with "…" where the box runs out. Line up puts the lines against its left, in its middle or against its right.
 - **Shares of what it sits in:** an offset and a size can each add a share of the parent, as a percentage. A size of 100 % and −16 px fills the parent but for 8 pixels each side, however big the parent is.
 
-A text's words are Veer text, and a bar's value and most are Veer numbers, read from the game every tick, with their names checked like the rest of the game's code: `Gold {Score.coins}`, a bar of `Player.hp` out of `Player.maxHp`, where `Score` and `Player` are single modules. A misspelt name is a mistake in Problems, naming the screen and the element.
+A text's words are Cas text, and a bar's value and most are Cas numbers, read from the game every tick, with their names checked like the rest of the game's code: `Gold {Score.coins}`, a bar of `Player.hp` out of `Player.maxHp`, where `Score` and `Player` are single modules. A misspelt name is a mistake in Problems, naming the screen and the element.
 
 Game code shows, hides and sets them, by the states `ScreenFile` and `ScreenPart`:
 
@@ -925,7 +925,7 @@ single module Shop {
 }
 ```
 
-- **`Screens.look(part)`** gives the part's `ScreenLook`: its `offset` (pixels it's moved by, across and down), `fade` (how solid, 1 down to 0) and `scale` (how big, about its middle, 1 as made). Set them, or slide them with Veer's `tween`, and the part moves, fades or grows with everything in it, on the game's clock:
+- **`Screens.look(part)`** gives the part's `ScreenLook`: its `offset` (pixels it's moved by, across and down), `fade` (how solid, 1 down to 0) and `scale` (how big, about its middle, 1 as made). Set them, or slide them with Cas's `tween`, and the part moves, fades or grows with everything in it, on the game's clock:
 
 ```
 import Screens, ScreenPart, ScreenLook from "game";
@@ -1050,7 +1050,7 @@ single module Shop {
 - **What stands still:** every entity that doesn't keep running. Its modules' `update` doesn't run, and their timers (`after`, `every`), `wait`s and tweens stand still; its clips stay on their frame; it doesn't move by its ready-made character, its path or as a projectile. Let go, each carries on from exactly where it stopped, as if no time had passed for it.
 - **What goes on:** code for the whole game (`single module`s), the screens and their tweens, sound and effects, and every entity whose **`entity.keepsRunning`** is `true` (and its children): the person talking, say, so their clip and code carry on. Held modules still hear events and their methods still run when called.
 - **A hold starts on the next tick:** code that holds the game in its `update` finishes that tick as it is.
-- Veer's cooldowns count the game's own clock, which goes on, so a held module's cooldown can be ready when it's let go. A saved game doesn't keep holds: hold again after loading, as your code knows why.
+- Cas's cooldowns count the game's own clock, which goes on, so a held module's cooldown can be ready when it's let go. A saved game doesn't keep holds: hold again after loading, as your code knows why.
 
 ## The player's settings
 
@@ -1098,12 +1098,12 @@ single module Menu {
 - **`World.saveGame(name)`** keeps the level as it is: its entities, where they are, their parts, and every module on them with its fields and state. It's written once the tick's code has run.
 - **`World.loadGame(name)`** puts it all back once the tick's code has run, as going to another level does: the modules now on entities end, and the saved ones are put on again, `init` run, then their saved values put back.
 - **`World.hasSave(name)`** says whether there's one. A name is letters, digits, spaces, `_` and `-`.
-- **Single modules aren't on entities,** so they save themselves with Veer's own `Save.write` and `Save.read`, kept in the same folder. A field holding another module is saved as `nothing`, as Veer's `Save` does.
+- **Single modules aren't on entities,** so they save themselves with Cas's own `Save.write` and `Save.read`, kept in the same folder. A field holding another module is saved as `nothing`, as Cas's `Save` does.
 - **While playing in the editor,** saves go in the project's `.saves` folder, hidden from the Library; loading one keeps nothing done in it, as with going to another level.
 
 ## States and timers
 
-Veer's own states and timers run on the game's ticks, so they behave the same at any frame rate and at any ticks a second:
+Cas's own states and timers run on the game's ticks, so they behave the same at any frame rate and at any ticks a second:
 
 ```
 state Phase = [Patrol, Chase];
@@ -1130,7 +1130,7 @@ module Guard {
 
 ## Tweens and springs
 
-Veer's own tweens and springs (since Veer 0.26) work on the engine's values like any other, on the game's clock, so they pause, step and stop with the game:
+Cas's own tweens and springs (since Cas 0.26) work on the engine's values like any other, on the game's clock, so they pause, step and stop with the game:
 
 ```
 tween entity.position: [4, 0] over 1 ease Ease.InOut;       -- a door sliding open

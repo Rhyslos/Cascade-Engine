@@ -4,7 +4,7 @@ use game::world::{Transform, World};
 /// A throwaway project folder with `Slime.entity` (one entity) saved in
 /// it, open in an editor as the document in front.
 fn slime_open(name: &str) -> (Editor, std::path::PathBuf, EntityId) {
-    let folder = std::env::temp_dir().join(format!("veer-code-page-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("cas-code-page-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     let mut world = World::default();
@@ -62,7 +62,7 @@ fn typing_on_the_code_page_writes_the_file_and_saving_the_entity_keeps_it() {
     // And the game's code has it, named after the file.
     let checked = crate::code::check(&editor.code_input());
     let module = checked.module("Slime").unwrap();
-    assert_eq!(module.file, "Slime.entity.vr");
+    assert_eq!(module.file, "Slime.entity.cas");
     assert_eq!(module.fields[0].name, "hp");
     let _ = std::fs::remove_dir_all(&folder);
 }

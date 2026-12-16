@@ -6,7 +6,7 @@
 
 use super::context::{Carried, Context, Told, context, from_number};
 use crate::world::EntityId;
-use veer::mlua::{self, Lua};
+use cas::mlua::{self, Lua};
 
 /// Its fields in game code's `Entity`.
 pub(super) const ENTITY_FIELDS: &str = "        bool pathPaused: false;

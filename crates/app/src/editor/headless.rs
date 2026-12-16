@@ -220,7 +220,7 @@ mod tests {
         // Each test its own folder, as they run side by side.
         static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let made = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let folder = std::env::temp_dir().join(format!("veer-check-{}-{made}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("cas-check-{}-{made}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).expect("a folder");
         let root = crate::project::create(&folder, "Farm")
@@ -230,7 +230,7 @@ mod tests {
             std::fs::write(root.join("main.vlevel"), level).expect("a level");
         }
         if !code.is_empty() {
-            std::fs::write(root.join("crops.vr"), code).expect("code");
+            std::fs::write(root.join("crops.cas"), code).expect("code");
         }
         root
     }
@@ -250,16 +250,16 @@ mod tests {
 
     #[test]
     fn a_mistake_in_code_fails_the_check() {
-        let root = project("", "module Crops\n    nothing here is Veer\n");
+        let root = project("", "module Crops\n    nothing here is Cas\n");
         let report = Editor::check_project(&root).expect("it opens");
         assert!(report.errors() > 0, "{}", report.text());
-        assert!(report.text().contains("crops.vr"), "{}", report.text());
+        assert!(report.text().contains("crops.cas"), "{}", report.text());
         assert!(report.text().contains("doesn't check out"));
     }
 
     #[test]
     fn a_folder_with_no_project_says_why() {
-        let empty = std::env::temp_dir().join(format!("veer-check-none-{}", std::process::id()));
+        let empty = std::env::temp_dir().join(format!("cas-check-none-{}", std::process::id()));
         std::fs::create_dir_all(&empty).expect("a folder");
         assert!(Editor::check_project(&empty).is_err());
     }
@@ -293,7 +293,7 @@ mod tests {
 
     #[test]
     fn a_mistake_in_code_stops_it_at_once() {
-        let root = project("", "module Crops\n    nothing here is Veer\n");
+        let root = project("", "module Crops\n    nothing here is Cas\n");
         let (played, said) = play(&root, &Playing::default());
         assert!(played.stopped && played.errors > 0, "{said:?}");
         assert_eq!(played.ticks, 0);
@@ -313,7 +313,7 @@ mod tests {
         assert!(played.errors > 0, "{said:?}");
         assert!(
             said.iter()
-                .any(|l| l.contains("ERROR") && l.contains("crops.vr")),
+                .any(|l| l.contains("ERROR") && l.contains("crops.cas")),
             "{said:?}"
         );
     }
@@ -399,7 +399,7 @@ mod tests {
         }
         static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let made = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let to = std::env::temp_dir().join(format!("veer-sample-{}-{made}", std::process::id()));
+        let to = std::env::temp_dir().join(format!("cas-sample-{}-{made}", std::process::id()));
         let _ = std::fs::remove_dir_all(&to);
         let from = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../samples")

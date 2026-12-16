@@ -12,8 +12,8 @@ use super::context::{
 };
 use super::library::options;
 use crate::clips::{Clips, Facing, Ways};
+use cas::mlua::{self, Lua};
 use std::collections::BTreeSet;
-use veer::mlua::{self, Lua};
 
 /// The game's own names from its clips files, each sorted and named once:
 /// its clips', looks' and frame events'.
@@ -77,7 +77,7 @@ fn playing_mut(e: &mut crate::world::Entity) -> Option<&mut crate::clips::Playin
 }
 
 /// Options standing in for the game's clips, looks and frame events when
-/// it has none Veer can use.
+/// it has none Cas can use.
 const NO_CLIPS: &str = "NoClipsYet";
 const NO_LOOKS: &str = "NoLooksYet";
 const NO_EVENTS: &str = "NoFrameEventsYet";

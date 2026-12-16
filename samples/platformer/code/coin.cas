@@ -1,5 +1,5 @@
 -- From docs/recipes.md, unchanged but for where it imports from.
--- coin.vr
+-- coin.cas
 import Entity, Tag from "game";
 
 export event Collected(int worth);

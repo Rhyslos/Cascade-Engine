@@ -1,7 +1,7 @@
 use super::*;
 
 fn folder(name: &str) -> std::path::PathBuf {
-    let path = std::env::temp_dir().join(format!("veer-files-{name}-{}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("cas-files-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&path);
     std::fs::create_dir_all(&path).unwrap();
     path
@@ -41,4 +41,24 @@ fn bytes_that_arent_text_and_missing_files_are_refused() {
     assert_eq!(read_bytes(&path, 10).unwrap(), [0xff, 0xfe]);
     assert!(read_text(&dir.join("missing"), 10).is_err());
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_folder_is_copied_with_what_s_in_it() {
+    let root = std::env::temp_dir().join(format!("cascade-copy-folder-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let from = root.join("old");
+    std::fs::create_dir_all(from.join("inner")).unwrap();
+    std::fs::write(from.join("app.ron"), "kept").unwrap();
+    std::fs::write(from.join("inner").join("more.ron"), "also").unwrap();
+    copy_folder(&from, &root.join("new")).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(root.join("new").join("app.ron")).unwrap(),
+        "kept"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("new").join("inner").join("more.ron")).unwrap(),
+        "also"
+    );
+    let _ = std::fs::remove_dir_all(&root);
 }

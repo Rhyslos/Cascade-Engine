@@ -1,11 +1,11 @@
 //! Putting a module on an entity with the values chosen in the editor for
-//! its fields, as Veer's own values (`veer::host::Value`), given through
-//! Veer's host tools (`Hosted::attach_with`) before its `init` runs.
+//! its fields, as Cas's own values (`cas::host::Value`), given through
+//! Cas's host tools (`Hosted::attach_with`) before its `init` runs.
 
 use crate::code::{Saved, Type};
-use veer::host::Value;
+use cas::host::Value;
 
-/// A value chosen in the editor for a field of type `ty`, as Veer holds
+/// A value chosen in the editor for a field of type `ty`, as Cas holds
 /// it, or `None` for a type the editor doesn't set or a value that doesn't
 /// fit it ([`Type::fits`] is asked first).
 pub(super) fn value(ty: &Type, saved: Saved) -> Option<Value> {

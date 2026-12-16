@@ -1,5 +1,5 @@
 //! The bridge between game code and the engine. Game code runs on Luau,
-//! the language Veer's compiler turns `.vr` files into, and reaches the
+//! the language Cas's compiler turns `.cas` files into, and reaches the
 //! engine only through one fixed list of calls ([`CALLS`]), all in the
 //! `engine` table: its entities, their transforms and looks, the clips
 //! their looks play and the frame events heard, the tiles of their tile
@@ -12,15 +12,15 @@
 //!
 //! Game code written in Luau defines `start()`, run before the first tick,
 //! and `tick()`, run every tick; either can be left out. Game code written
-//! in Veer ([`Bridge::veer`]) is turned into Luau by Veer's translator and
-//! run on Veer's runtime: its top of the file runs first, then one of
-//! Veer's frames each tick, `delta` always one tick long. Its random
+//! in Cas ([`Bridge::cas`]) is turned into Luau by Cas's translator and
+//! run on Cas's runtime: its top of the file runs first, then one of
+//! Cas's frames each tick, `delta` always one tick long. Its random
 //! numbers are the engine's, and what it prints is kept
 //! ([`Bridge::take_printed`]).
 
 //! Each area of the engine is a file of its own here, holding its three
-//! sides together: its part of game code's library (`game.vr`), its Luau
-//! (what Veer code calls, turned into the engine's calls) and its Rust
+//! sides together: its part of game code's library (`game.cas`), its Luau
+//! (what Cas code calls, turned into the engine's calls) and its Rust
 //! calls in the `engine` table.
 
 /// Adds the call `$name` to the `engine` table, made by `$f`.
@@ -59,6 +59,9 @@ mod things;
 mod tiles;
 mod zones;
 
+/// A field of a module written in game code, and a value in game code, as
+/// Cas gives them, for showing them live ([`Bridge::live_modules`]).
+pub use cas::host::{Field as CodeField, Value as CodeValue};
 pub use colliders::TraceSeen;
 pub use dialogue::Showing;
 pub use library::{
@@ -70,22 +73,19 @@ pub use screens::{ScreenState, Typing};
 pub use sounds::SoundAsk;
 pub use tags::{nearest, within};
 pub use things::{MOST_MADE, Part, Thing, Things, Values};
-/// A field of a module written in game code, and a value in game code, as
-/// Veer gives them, for showing them live ([`Bridge::live_modules`]).
-pub use veer::host::{Field as CodeField, Value as CodeValue};
 
 use crate::TICKS_PER_SECOND;
 use crate::clips::Clips;
 use crate::input::Frame;
 use crate::random::Random;
 use crate::world::{EntityId, World};
+use cas::mlua::{self, Function, Lua, LuaOptions, StdLib, Table, Value};
 use clock::Chance;
 use context::{Context, to_number};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 use std::time::Duration;
-use veer::mlua::{self, Function, Lua, LuaOptions, StdLib, Table, Value};
 
 /// Every call game code can make, by name, in the `engine` table: this
 /// list, and nothing else. A call is added here with the feature that
@@ -259,7 +259,7 @@ pub const CALLS: &[&str] = &[
 const PIXELS_PER_UNIT: f32 = 16.0;
 
 /// The longest one tick's game code may take before it's stopped, so a
-/// loop that never ends can't freeze Veer.
+/// loop that never ends can't freeze Cas.
 const TIME_LIMIT: Duration = Duration::from_secs(1);
 
 /// The most memory game code may hold, in bytes.
@@ -306,21 +306,21 @@ pub struct LiveModule {
     /// The module's name, as written.
     pub name: String,
     /// Its fields, in the order written, with their values now.
-    pub fields: Vec<veer::host::Field>,
+    pub fields: Vec<cas::host::Field>,
 }
 
-/// Veer's side of the bridge, for game code written in Veer.
-struct Veer {
-    /// The program, run by Veer's host tools on the engine's Luau.
-    game: veer::host::Hosted,
+/// Cas's side of the bridge, for game code written in Cas.
+struct Cas {
+    /// The program, run by Cas's host tools on the engine's Luau.
+    game: cas::host::Hosted,
     /// Its files' names as shown, by number.
     names: Vec<String>,
     /// Game code's library it was translated with, for new code.
     library: String,
     /// The code running: the first file's text and the others, each named
-    /// as Veer imports it, with its text.
+    /// as Cas imports it, with its text.
     running: (String, Vec<(String, String)>),
-    /// The entity Veer code sees for an entity's number (`host.rs`).
+    /// The entity Cas code sees for an entity's number (`host.rs`).
     entity: Function,
     /// Sends the engine's events on an entity (`host.rs`).
     tell: Function,
@@ -335,7 +335,7 @@ struct Veer {
     /// Sends a conversation's game-wide event (`host.rs`).
     tell_game: Function,
     /// Modules waiting to be put on entities, at the next tick, with the
-    /// values chosen for their fields, as Veer's own.
+    /// values chosen for their fields, as Cas's own.
     waiting: Vec<(EntityId, String, Vec<Chosen>)>,
     /// The modules on entities held still now (`holding.rs`), by entity and
     /// module.
@@ -345,27 +345,27 @@ struct Veer {
     linking: Vec<(EntityId, crate::links::Link)>,
     /// Each component put on an entity, by the entity and its module's
     /// name, for links to find.
-    on: HashMap<(EntityId, String), veer::host::Module>,
+    on: HashMap<(EntityId, String), cas::host::Module>,
 }
 
 /// A value chosen in the editor for a module's field: the field's name and
-/// the value, as Veer holds it.
-type Chosen = (String, veer::host::Value);
+/// the value, as Cas holds it.
+type Chosen = (String, cas::host::Value);
 
 /// What came of putting new code into a running game ([`Bridge::reload`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reloaded {
-    /// The new code is in from the next tick: Veer's one line for it, then
+    /// The new code is in from the next tick: Cas's one line for it, then
     /// a line for each thing changed, started again or taken out.
     In {
         /// The reload in one line.
         summary: String,
-        /// What happened to each thing, in Veer's words.
+        /// What happened to each thing, in Cas's words.
         lines: Vec<String>,
     },
     /// The new code has mistakes, so the game goes on with the code it had.
     Mistakes {
-        /// Veer's message saying so.
+        /// Cas's message saying so.
         message: String,
         /// Each mistake, with its file and line.
         mistakes: Vec<String>,
@@ -377,8 +377,8 @@ pub struct Bridge {
     lua: Lua,
     started: bool,
     guard: guard::Guard,
-    /// Veer's side, for game code written in Veer.
-    veer: Option<Veer>,
+    /// Cas's side, for game code written in Cas.
+    cas: Option<Cas>,
     /// What game code printed, and the problems it carried on past, not
     /// yet taken.
     printed: Rc<RefCell<String>>,
@@ -402,41 +402,41 @@ impl Bridge {
         Ok(bridge)
     }
 
-    /// Reads game code written in Veer, from `source`, named `name` in its
-    /// errors (`player.vr`), its random numbers starting from `seed`, with
+    /// Reads game code written in Cas, from `source`, named `name` in its
+    /// errors (`player.cas`), its random numbers starting from `seed`, with
     /// the game's `actions` (by name) in its library. Its mistakes are found
     /// before anything runs, all of them; then its top of the file runs.
     ///
-    /// The Veer language stays apart from the engine: the engine gives it a
-    /// library, `game.vr` ([`library`]), and every module `entity`, filled
+    /// The Cas language stays apart from the engine: the engine gives it a
+    /// library, `game.cas` ([`library`]), and every module `entity`, filled
     /// in when a module is put on an entity ([`Bridge::put_on`]); see
     /// docs/game-code.md.
-    pub fn veer(
+    pub fn cas(
         source: &str,
         name: &str,
         seed: u64,
         actions: &[String],
     ) -> Result<Self, ScriptError> {
-        Self::veer_with_clips(source, name, seed, actions, BTreeMap::new())
+        Self::cas_with_clips(source, name, seed, actions, BTreeMap::new())
     }
 
-    /// As [`Bridge::veer`], for a game with these clips files (by ID): their
+    /// As [`Bridge::cas`], for a game with these clips files (by ID): their
     /// clips', looks' and frame events' names are in game code's library,
     /// and looks playing their clips are heard to show frames.
-    pub fn veer_with_clips(
+    pub fn cas_with_clips(
         source: &str,
         name: &str,
         seed: u64,
         actions: &[String],
         clips: BTreeMap<String, Clips>,
     ) -> Result<Self, ScriptError> {
-        Self::veer_with_tiles(source, name, seed, actions, clips, &[])
+        Self::cas_with_tiles(source, name, seed, actions, clips, &[])
     }
 
-    /// As [`Bridge::veer_with_clips`], for a game with these `tiles`: the
+    /// As [`Bridge::cas_with_clips`], for a game with these `tiles`: the
     /// names of its tile maps' pictures' pieces, each once, which are in
     /// game code's library as `Tile`.
-    pub fn veer_with_tiles(
+    pub fn cas_with_tiles(
         source: &str,
         name: &str,
         seed: u64,
@@ -444,7 +444,7 @@ impl Bridge {
         clips: BTreeMap<String, Clips>,
         tiles: &[String],
     ) -> Result<Self, ScriptError> {
-        Self::veer_with_tables(
+        Self::cas_with_tables(
             source,
             name,
             seed,
@@ -457,17 +457,17 @@ impl Bridge {
         )
     }
 
-    /// As [`Bridge::veer_with_tiles`], for a game with these tags and
+    /// As [`Bridge::cas_with_tiles`], for a game with these tags and
     /// saved entities (`game_names`: `Tag` and `EntityFile` in game code) and
     /// these data `tables`
     /// (each with its file's name), read in game code through the states
     /// and data blocks they give the library ([`library_with_tables`]);
     /// what's left out of them is said before the program runs. `others`
-    /// are the game's other `.vr` files, each named as Veer imports it
+    /// are the game's other `.cas` files, each named as Cas imports it
     /// (`enemies/goblin`) with its text: a project's code is a hidden first
     /// file importing each ([`crate::code::root`]).
     #[allow(clippy::too_many_arguments)]
-    pub fn veer_with_tables(
+    pub fn cas_with_tables(
         source: &str,
         name: &str,
         seed: u64,
@@ -479,7 +479,7 @@ impl Bridge {
         others: &[(String, String)],
     ) -> Result<Self, ScriptError> {
         let names = ClipNames::of(clips.values());
-        let mut files = veer::project::InMemory::default();
+        let mut files = cas::project::InMemory::default();
         let (library, table_notes) =
             library_with_tables(actions, &names, tiles, game_names, tables);
         let library_text = library.clone();
@@ -489,14 +489,14 @@ impl Bridge {
         }
         let left_out: Vec<&String> = actions.iter().filter(|a| !usable_action(a)).collect();
         let host = host();
-        let module_name = crate::code::veer_main_name(name);
+        let module_name = crate::code::cas_main_name(name);
         // Translated for an editor's session, so new code can be put in
         // while the game runs ([`Bridge::reload`]).
-        let editing = veer::luau::Editing {
+        let editing = cas::luau::Editing {
             debug: None,
             reload: false,
         };
-        let built = veer::project::translate_hosted_for_editor(
+        let built = cas::project::translate_hosted_for_editor(
             name,
             module_name,
             source,
@@ -519,8 +519,8 @@ impl Bridge {
         let mut bridge = Self::ready(seed)?;
         for action in left_out {
             bridge.printed.borrow_mut().push_str(&format!(
-                "The action `{action}` is left out of game code: Veer can't use it as a name \
-                 (it has a space or sign in it, or is one of Veer's own words). Rename it to \
+                "The action `{action}` is left out of game code: Cas can't use it as a name \
+                 (it has a space or sign in it, or is one of Cas's own words). Rename it to \
                  use it.\n"
             ));
         }
@@ -533,8 +533,8 @@ impl Bridge {
         for (what, all) in unusable {
             for one in all.iter().filter(|n| !usable_action(n)) {
                 bridge.printed.borrow_mut().push_str(&format!(
-                    "The {what} `{one}` is left out of game code: Veer can't use it as a name \
-                     (it has a space or sign in it, or is one of Veer's own words). Rename it \
+                    "The {what} `{one}` is left out of game code: Cas can't use it as a name \
+                     (it has a space or sign in it, or is one of Cas's own words). Rename it \
                      to use it.\n"
                 ));
             }
@@ -553,36 +553,44 @@ impl Bridge {
                 context.language = language;
             }
         }
-        // Veer's runtime, loaded by Veer's own host tools into the engine's
+        // Cas's runtime, loaded by Cas's own host tools into the engine's
         // Luau: what's printed and the problems game code carries on past
         // are kept to be taken, and its random numbers are the engine's.
         let printed = Rc::clone(&bridge.printed);
         let shown = Rc::clone(&bridge.printed);
         let files = built.names.clone();
         let main = name.to_string();
-        let options = veer::host::Options {
+        let options = cas::host::Options {
             print: Box::new(move |text| printed.borrow_mut().push_str(text)),
             problem: Some(Box::new(move |stop| {
                 let mut printed = shown.borrow_mut();
                 if !printed.is_empty() && !printed.ends_with('\n') {
                     printed.push('\n');
                 }
-                printed.push(PROBLEM);
-                printed.push_str(&stopped(&stop, &files, &main));
+                // A warning (Cas 0.36: something went wrong, but no code
+                // stopped) is told apart, its "Warning: " left off.
+                let words = stopped(&stop, &files, &main);
+                if stop.is_warning() {
+                    printed.push(WARNING);
+                    printed.push_str(&words.replacen(cas::run::WARNING, "", 1));
+                } else {
+                    printed.push(PROBLEM);
+                    printed.push_str(&words);
+                }
                 printed.push('\n');
             })),
             chance: Some(Box::new(Chance(bridge.lua.weak()))),
-            // Veer's own `Save` keeps its saves in the game's saves folder,
+            // Cas's own `Save` keeps its saves in the game's saves folder,
             // when it has one, beside the engine's saved games.
             saves: match &game_names.saves {
-                Some(folder) => veer::run::Saves::Folder(folder.clone()),
-                None => veer::run::Saves::Memory,
+                Some(folder) => cas::run::Saves::Folder(folder.clone()),
+                None => cas::run::Saves::Memory,
             },
-            ..veer::host::Options::default()
+            ..cas::host::Options::default()
         };
         let shown = built.names.clone();
-        let shown_name = |stop: veer::run::Stop| ScriptError(stopped(&stop, &shown, name));
-        let mut game = veer::host::Hosted::new(bridge.lua.clone(), &translated, &shown, options)
+        let shown_name = |stop: cas::run::Stop| ScriptError(stopped(&stop, &shown, name));
+        let mut game = cas::host::Hosted::new(bridge.lua.clone(), &translated, &shown, options)
             .map_err(shown_name)?;
         let host::Calls {
             entity,
@@ -598,7 +606,7 @@ impl Bridge {
         let started = game.start();
         bridge.guard.end();
         started.map_err(shown_name)?;
-        bridge.veer = Some(Veer {
+        bridge.cas = Some(Cas {
             game,
             names: built.names.clone(),
             library: library_text,
@@ -638,16 +646,16 @@ impl Bridge {
     /// were put on, each with its fields' values now: for Properties to
     /// show them live. None when nothing runs.
     pub fn live_modules(&self, id: EntityId) -> Vec<LiveModule> {
-        let Some(veer) = &self.veer else {
+        let Some(cas) = &self.cas else {
             return Vec::new();
         };
-        let fields = veer.game.fields();
-        let Ok(on) = veer.owned.call::<Vec<mlua::Table>>(to_number(id)) else {
+        let fields = cas.game.fields();
+        let Ok(on) = cas.owned.call::<Vec<mlua::Table>>(to_number(id)) else {
             return Vec::new();
         };
         on.into_iter()
             .filter_map(|table| {
-                let module = veer::host::Module(table);
+                let module = cas::host::Module(table);
                 let name = module.name()?;
                 // A module destroyed by its own code has nothing to show.
                 let fields = fields.list(&module).ok()?;
@@ -665,18 +673,18 @@ impl Bridge {
         id: EntityId,
         at: usize,
         field: &str,
-        value: &veer::host::Value,
+        value: &cas::host::Value,
     ) -> Result<(), String> {
-        let Some(veer) = &self.veer else {
-            return Err("the game has no Veer code running".into());
+        let Some(cas) = &self.cas else {
+            return Err("the game has no Cas code running".into());
         };
-        let on: Vec<mlua::Table> = veer.owned.call(to_number(id)).map_err(|e| e.to_string())?;
+        let on: Vec<mlua::Table> = cas.owned.call(to_number(id)).map_err(|e| e.to_string())?;
         let Some(table) = on.into_iter().nth(at) else {
             return Err("that component is gone".into());
         };
-        veer.game
+        cas.game
             .fields()
-            .set(&veer::host::Module(table), field, value)
+            .set(&cas::host::Module(table), field, value)
             .map_err(|refused| refused.0)
     }
 
@@ -700,23 +708,23 @@ impl Bridge {
         self.lua.app_data_ref::<Context>().map_or(0, |c| c.tick)
     }
 
-    /// Every module on each of `world`'s entities, as Veer keeps one, in
+    /// Every module on each of `world`'s entities, as Cas keeps one, in
     /// the order they were put on: what a saved game holds. Entities with
     /// none are left out.
     pub fn modules_on(
         &self,
         world: &World,
-    ) -> Result<Vec<(EntityId, Vec<veer::host::Snapshot>)>, ScriptError> {
-        let Some(veer) = &self.veer else {
+    ) -> Result<Vec<(EntityId, Vec<cas::host::Snapshot>)>, ScriptError> {
+        let Some(cas) = &self.cas else {
             return Ok(Vec::new());
         };
-        let fields = veer.game.fields();
+        let fields = cas.game.fields();
         let mut kept = Vec::new();
         for (id, _) in world.iter() {
-            let on: Vec<mlua::Table> = veer.owned.call(to_number(id))?;
+            let on: Vec<mlua::Table> = cas.owned.call(to_number(id))?;
             let mut snapshots = Vec::new();
             for table in on {
-                let module = veer::host::Module(table);
+                let module = cas::host::Module(table);
                 match fields.snapshot(&module) {
                     Ok(snapshot) => snapshots.push(snapshot),
                     // A module destroyed by its own code is gone: nothing
@@ -734,23 +742,23 @@ impl Bridge {
     /// Loads a saved game: the level `world` was in is left (its modules
     /// destroyed, code for the whole game kept), and each of `modules` is
     /// put on its entity of the loaded level at once, its `init` run, then
-    /// its saved fields and state put back as Veer keeps them. What doesn't
+    /// its saved fields and state put back as Cas keeps them. What doesn't
     /// fit the game's code now is said, and passed over.
     pub fn load_game(
         &mut self,
         world: &World,
-        modules: &[(EntityId, Vec<veer::host::Snapshot>)],
+        modules: &[(EntityId, Vec<cas::host::Snapshot>)],
     ) -> Result<(), ScriptError> {
         self.leave_level(world)?;
-        let Some(veer) = &mut self.veer else {
+        let Some(cas) = &mut self.cas else {
             return Ok(());
         };
         for (entity, snapshots) in modules {
             for snapshot in snapshots {
                 let fields = self.lua.create_table()?;
-                fields.set("entity", veer.entity.call::<Value>(to_number(*entity))?)?;
+                fields.set("entity", cas.entity.call::<Value>(to_number(*entity))?)?;
                 self.guard.start();
-                let put = veer.game.attach_with(&snapshot.module, fields, &[]);
+                let put = cas.game.attach_with(&snapshot.module, fields, &[]);
                 self.guard.end();
                 let module = match put {
                     Ok(module) => module,
@@ -758,20 +766,19 @@ impl Bridge {
                         self.printed.borrow_mut().push_str(&format!(
                             "A saved {} wasn't put back: {}\n",
                             snapshot.module,
-                            stopped(&stop, &veer.names, "")
+                            stopped(&stop, &cas.names, "")
                         ));
                         continue;
                     }
                 };
-                if let Err(why) = veer.game.fields().restore(&module, snapshot) {
+                if let Err(why) = cas.game.fields().restore(&module, snapshot) {
                     self.printed.borrow_mut().push_str(&format!(
                         "A saved {}'s values weren't all put back: {why:?}\n",
                         snapshot.module
                     ));
                 }
-                veer.own
-                    .call::<()>((to_number(*entity), module.0.clone()))?;
-                veer.on.insert((*entity, snapshot.module.clone()), module);
+                cas.own.call::<()>((to_number(*entity), module.0.clone()))?;
+                cas.on.insert((*entity, snapshot.module.clone()), module);
             }
         }
         Ok(())
@@ -917,21 +924,21 @@ impl Bridge {
     }
 
     /// Leaves the level `world` was: every module on its entities is
-    /// destroyed (their `exit` runs), as Veer's `destroy` does. Single
+    /// destroyed (their `exit` runs), as Cas's `destroy` does. Single
     /// modules, code for the whole game, are kept. The caller then gives
     /// the next level's entities their components ([`Bridge::put_on_with`])
     /// and links, made at the next tick.
     pub fn leave_level(&mut self, world: &World) -> Result<(), ScriptError> {
-        let Some(veer) = &mut self.veer else {
+        let Some(cas) = &mut self.cas else {
             return Ok(());
         };
-        veer.waiting.clear();
-        veer.linking.clear();
-        veer.on.clear();
+        cas.waiting.clear();
+        cas.linking.clear();
+        cas.on.clear();
         self.guard.start();
         let forgot = world
             .iter()
-            .try_for_each(|(id, _)| veer.forget.call::<()>(to_number(id)));
+            .try_for_each(|(id, _)| cas.forget.call::<()>(to_number(id)));
         self.guard.end();
         forgot?;
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
@@ -951,7 +958,7 @@ impl Bridge {
     }
 
     /// Puts a new module of the template `module` on `entity`, with
-    /// `entity` filled in: game code written in Veer only. It's made at the
+    /// `entity` filled in: game code written in Cas only. It's made at the
     /// start of the next tick, before game code runs.
     pub fn put_on(&mut self, entity: EntityId, module: &str) {
         self.put_on_with(entity, module, Vec::new());
@@ -967,30 +974,30 @@ impl Bridge {
         module: &str,
         values: Vec<(String, crate::code::Type, crate::code::Saved)>,
     ) {
-        if let Some(veer) = &mut self.veer {
+        if let Some(cas) = &mut self.cas {
             let given = values
                 .into_iter()
                 .filter_map(|(name, ty, saved)| Some((name, given::value(&ty, saved)?)))
                 .collect();
-            veer.waiting.push((entity, module.to_string(), given));
+            cas.waiting.push((entity, module.to_string(), given));
         }
     }
 
-    /// Makes `link`, sent by `entity`, as Veer's `link` written in code
+    /// Makes `link`, sent by `entity`, as Cas's `link` written in code
     /// makes one: at the start of the next tick, once the modules waiting
     /// are on their entities. One that can't be made (an entity, component,
     /// event or method that isn't there, or a method that doesn't take what
     /// the event carries) is said in the Console with why, and the game goes
     /// on without it.
     pub fn link_from(&mut self, entity: EntityId, link: crate::links::Link) {
-        if let Some(veer) = &mut self.veer {
-            veer.linking.push((entity, link));
+        if let Some(cas) = &mut self.cas {
+            cas.linking.push((entity, link));
         }
     }
 
     /// Puts new code into the game while it runs, between two ticks, as
-    /// Veer's host tools do: `source` (named `name`) and `others` as
-    /// [`Bridge::veer_with_tables`] takes them, with the library the game
+    /// Cas's host tools do: `source` (named `name`) and `others` as
+    /// [`Bridge::cas_with_tables`] takes them, with the library the game
     /// started with. Every module keeps its fields' values; new fields get
     /// their starting values; the top of the file doesn't run again. With
     /// mistakes, nothing changes and the game goes on with the code it had.
@@ -1000,34 +1007,32 @@ impl Bridge {
         name: &str,
         others: &[(String, String)],
     ) -> Result<Reloaded, ScriptError> {
-        let Some(veer) = &mut self.veer else {
+        let Some(cas) = &mut self.cas else {
             return Err(ScriptError(
-                "only game code written in Veer can take new code".to_string(),
+                "only game code written in Cas can take new code".to_string(),
             ));
         };
-        let mut files = veer::project::InMemory::default();
-        files
-            .files
-            .insert(LIBRARY.to_string(), veer.library.clone());
+        let mut files = cas::project::InMemory::default();
+        files.files.insert(LIBRARY.to_string(), cas.library.clone());
         for (file, text) in others {
             files.files.insert(file.clone(), text.clone());
         }
-        let built = veer::project::translate_hosted_for_editor(
+        let built = cas::project::translate_hosted_for_editor(
             name,
-            crate::code::veer_main_name(name),
+            crate::code::cas_main_name(name),
             source,
             &mut files,
             &host(),
-            &veer.game.reload_editing(),
+            &cas.game.reload_editing(),
         );
         self.guard.start();
-        let done = veer.game.reload(&built);
+        let done = cas.game.reload(&built);
         self.guard.end();
         let names = built.names.clone();
         match done.map_err(|stop| ScriptError(stopped(&stop, &names, name)))? {
-            veer::host::Reload::In { report, .. } => {
-                veer.names = names;
-                veer.running = (source.to_string(), others.to_vec());
+            cas::host::Reload::In { report, .. } => {
+                cas.names = names;
+                cas.running = (source.to_string(), others.to_vec());
                 let lines = report
                     .changed
                     .iter()
@@ -1040,7 +1045,7 @@ impl Bridge {
                     lines,
                 })
             }
-            veer::host::Reload::Mistakes {
+            cas::host::Reload::Mistakes {
                 mistakes, message, ..
             } => Ok(Reloaded::Mistakes {
                 message,
@@ -1058,7 +1063,7 @@ impl Bridge {
     /// Whether the code running is `source` with `others`, as given when
     /// the game started or new code last went in.
     pub fn runs(&self, source: &str, others: &[(String, String)]) -> bool {
-        self.veer
+        self.cas
             .as_ref()
             .is_some_and(|v| v.running.0 == source && v.running.1 == others)
     }
@@ -1066,7 +1071,7 @@ impl Bridge {
     /// Luau with only what game code may use, its time limit, and the
     /// engine table, locked.
     fn ready(seed: u64) -> Result<Self, ScriptError> {
-        // Veer's runtime needs coroutines (for waiting code) and `debug`
+        // Cas's runtime needs coroutines (for waiting code) and `debug`
         // (for the line a problem is on); neither reaches the computer.
         let lua = Lua::new_with(
             StdLib::TABLE
@@ -1132,7 +1137,7 @@ impl Bridge {
             lua,
             started: false,
             guard,
-            veer: None,
+            cas: None,
             printed: Rc::default(),
         })
     }
@@ -1181,7 +1186,7 @@ impl Bridge {
     /// each with whether it's a problem game code carried on past (a
     /// module's code stopped by a mistake while running) rather than
     /// printed.
-    pub fn take_said(&mut self) -> Vec<(bool, String)> {
+    pub fn take_said(&mut self) -> Vec<(Said, String)> {
         let mut printed = self.printed.borrow_mut();
         let Some(end) = printed.rfind('\n') else {
             return Vec::new();
@@ -1189,9 +1194,14 @@ impl Bridge {
         let finished: String = printed.drain(..=end).collect();
         finished
             .lines()
-            .map(|line| match line.strip_prefix(PROBLEM) {
-                Some(problem) => (true, problem.to_string()),
-                None => (false, line.to_string()),
+            .map(|line| {
+                if let Some(problem) = line.strip_prefix(PROBLEM) {
+                    (Said::Problem, problem.to_string())
+                } else if let Some(warning) = line.strip_prefix(WARNING) {
+                    (Said::Warning, warning.to_string())
+                } else {
+                    (Said::Printed, line.to_string())
+                }
             })
             .collect()
     }
@@ -1258,33 +1268,33 @@ impl Bridge {
 
     /// Holds still the modules on entities that don't run now (the game held
     /// and neither they nor a parent keeping running), and lets go of the
-    /// others, through Veer's `Hosted::hold`: their `update`, timers, waits
+    /// others, through Cas's `Hosted::hold`: their `update`, timers, waits
     /// and tweens stand still while held, and carry on as if no time had
     /// passed once let go. Code for the whole game is never held. Looks
     /// only while something is held or was.
     fn hold_modules(&mut self) {
-        let Some(veer) = &mut self.veer else {
+        let Some(cas) = &mut self.cas else {
             return;
         };
         let Some(context) = self.lua.app_data_ref::<Context>() else {
             return;
         };
-        if !context.world.held && veer.held.is_empty() {
+        if !context.world.held && cas.held.is_empty() {
             return;
         }
-        for (key, module) in &veer.on {
+        for (key, module) in &cas.on {
             let hold = !context.world.runs(key.0) && context.world.get(key.0).is_some();
-            let was = veer.held.contains(key);
-            if hold != was && veer.game.hold(module.table(), hold).is_ok() {
+            let was = cas.held.contains(key);
+            if hold != was && cas.game.hold(module.table(), hold).is_ok() {
                 if hold {
-                    veer.held.insert(key.clone());
+                    cas.held.insert(key.clone());
                 } else {
-                    veer.held.remove(key);
+                    cas.held.remove(key);
                 }
             }
         }
         // Those gone from the list are gone with their entity.
-        veer.held.retain(|key| veer.on.contains_key(key));
+        cas.held.retain(|key| cas.on.contains_key(key));
     }
 
     /// Whether game code holds the game still (`World.hold`).
@@ -1295,29 +1305,29 @@ impl Bridge {
     }
 
     fn run_tick(&mut self) -> Result<(), ScriptError> {
-        if let Some(veer) = &mut self.veer {
-            let waiting = std::mem::take(&mut veer.waiting);
+        if let Some(cas) = &mut self.cas {
+            let waiting = std::mem::take(&mut cas.waiting);
             for (entity, module, given) in waiting {
                 let fields = self.lua.create_table()?;
-                fields.set("entity", veer.entity.call::<Value>(to_number(entity))?)?;
-                let values: Vec<(&str, veer::host::Value)> = given
+                fields.set("entity", cas.entity.call::<Value>(to_number(entity))?)?;
+                let values: Vec<(&str, cas::host::Value)> = given
                     .iter()
                     .map(|(name, value)| (name.as_str(), value.clone()))
                     .collect();
                 self.guard.start();
-                let put = veer.game.attach_with(&module, fields, &values);
+                let put = cas.game.attach_with(&module, fields, &values);
                 self.guard.end();
                 let put = put.map_err(|stop| {
                     ScriptError(format!(
                         "putting {module} on an entity: {}",
-                        stopped(&stop, &veer.names, "")
+                        stopped(&stop, &cas.names, "")
                     ))
                 })?;
-                veer.own.call::<()>((to_number(entity), put.0.clone()))?;
-                veer.on.insert((entity, module), put);
+                cas.own.call::<()>((to_number(entity), put.0.clone()))?;
+                cas.on.insert((entity, module), put);
             }
-            for (sender, link) in std::mem::take(&mut veer.linking) {
-                if let Err(why) = make_link(veer, sender, &link) {
+            for (sender, link) in std::mem::take(&mut cas.linking) {
+                if let Err(why) = make_link(cas, sender, &link) {
                     self.printed.borrow_mut().push_str(&format!(
                         "The link {} → {}.{} wasn't made: {why}\n",
                         if link.from == crate::links::ENTITY {
@@ -1353,7 +1363,7 @@ impl Bridge {
                         name,
                     } => (Some(*state), Some(name.as_str()), Some(to_number(*entity))),
                 };
-                veer.tell
+                cas.tell
                     .call::<()>((to_number(*id), t.event, state, name, other))
             });
             self.guard.end();
@@ -1366,7 +1376,7 @@ impl Bridge {
                 .unwrap_or_default();
             self.guard.start();
             let pressed = pressed.iter().try_for_each(|p| {
-                veer.tell_wide
+                cas.tell_wide
                     .call::<()>((p.heard.as_str(), p.item as f64, p.words.as_str()))
             });
             self.guard.end();
@@ -1379,7 +1389,7 @@ impl Bridge {
                 .unwrap_or_default();
             self.guard.start();
             let typed = typed.iter().try_for_each(|path| {
-                veer.tell_wide
+                cas.tell_wide
                     .call::<()>(("TypingFinished", 0.0, "", path.as_str()))
             });
             self.guard.end();
@@ -1392,7 +1402,7 @@ impl Bridge {
                 .unwrap_or_default();
             self.guard.start();
             let heard = heard.iter().try_for_each(|h| {
-                veer.tell_game
+                cas.tell_game
                     .call::<()>((h.event, h.state, h.name.as_deref(), h.words.as_deref()))
             });
             self.guard.end();
@@ -1414,7 +1424,7 @@ impl Bridge {
                     })
                     .unwrap_or_default();
                 for id in gone {
-                    veer.forget.call::<()>(to_number(id))?;
+                    cas.forget.call::<()>(to_number(id))?;
                 }
             }
         }
@@ -1423,14 +1433,14 @@ impl Bridge {
             .app_data_ref::<Context>()
             .map_or(1.0 / f64::from(TICKS_PER_SECOND), |c| c.delta());
         self.hold_modules();
-        if let Some(veer) = &mut self.veer {
+        if let Some(cas) = &mut self.cas {
             self.guard.start();
-            let ran = veer.game.frame(delta);
+            let ran = cas.game.frame(delta);
             self.guard.end();
-            let shown = |stop| ScriptError(stopped(&stop, &veer.names, ""));
+            let shown = |stop| ScriptError(stopped(&stop, &cas.names, ""));
             ran.map_err(shown)?;
-            return match veer.game.status().map_err(shown)? {
-                veer::host::Status::Quit => Err(ScriptError("the game ended (quit)".to_string())),
+            return match cas.game.status().map_err(shown)? {
+                cas::host::Status::Quit => Err(ScriptError("the game ended (quit)".to_string())),
                 _ => Ok(()),
             };
         }
@@ -1460,13 +1470,28 @@ impl Bridge {
 
 /// Marks a problem's line among what's printed, so it's told apart.
 const PROBLEM: char = '\u{1}';
+/// Marks a warning's line among what's printed: something went wrong in
+/// game code, but none of it stopped.
+const WARNING: char = '\u{2}';
 
-/// A problem in game code as the engine shows it: `player.vr:12: what
+/// A line of what game code said ([`Bridge::take_said`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Said {
+    /// What it printed.
+    Printed,
+    /// A problem it carried on past: a module's code stopped by a mistake.
+    Problem,
+    /// A warning: something went wrong, but no code stopped (`Json.read`
+    /// given text that doesn't fit).
+    Warning,
+}
+
+/// A problem in game code as the engine shows it: `player.cas:12: what
 /// happened`, its file named as shown (`main` when it has no name of its
 /// own), or a program's mistakes a line each.
-fn stopped(stop: &veer::run::Stop, names: &[String], main: &str) -> String {
+fn stopped(stop: &cas::run::Stop, names: &[String], main: &str) -> String {
     match stop {
-        veer::run::Stop::Problem {
+        cas::run::Stop::Problem {
             file,
             line,
             message,
@@ -1477,7 +1502,7 @@ fn stopped(stop: &veer::run::Stop, names: &[String], main: &str) -> String {
                 _ => message.clone(),
             }
         }
-        veer::run::Stop::Mistakes(mistakes) => mistakes
+        cas::run::Stop::Mistakes(mistakes) => mistakes
             .iter()
             .map(|m| {
                 let file = names.get(m.pos.file).map_or(main, String::as_str);
@@ -1500,31 +1525,28 @@ mod dialogue_tests;
 #[path = "../settings_tests.rs"]
 mod settings_tests;
 
-/// Makes one link made in the editor ([`Bridge::link_from`]) with Veer's
+/// Makes one link made in the editor ([`Bridge::link_from`]) with Cas's
 /// `Hosted::link`, or says why it can't be.
-fn make_link(veer: &Veer, sender: EntityId, link: &crate::links::Link) -> Result<(), String> {
+fn make_link(cas: &Cas, sender: EntityId, link: &crate::links::Link) -> Result<(), String> {
     let from: Table = if link.from == crate::links::ENTITY {
-        veer.entity
+        cas.entity
             .call::<Table>(to_number(sender))
             .map_err(|e| e.to_string())?
     } else {
-        veer.on
+        cas.on
             .get(&(sender, link.from.clone()))
             .ok_or_else(|| format!("the entity sending it has no {} component", link.from))?
             .table()
             .clone()
     };
-    let to = veer
-        .on
-        .get(&(link.to, link.module.clone()))
-        .ok_or_else(|| {
-            format!(
-                "the entity it goes to has no {} component, or isn't in the level",
-                link.module
-            )
-        })?;
-    veer.game
+    let to = cas.on.get(&(link.to, link.module.clone())).ok_or_else(|| {
+        format!(
+            "the entity it goes to has no {} component, or isn't in the level",
+            link.module
+        )
+    })?;
+    cas.game
         .link(&from, &link.event, to.table(), &link.method)
         .map(|_| ())
-        .map_err(|stop| stopped(&stop, &veer.names, ""))
+        .map_err(|stop| stopped(&stop, &cas.names, ""))
 }

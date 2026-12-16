@@ -1753,7 +1753,7 @@ impl Editor {
     }
 
     /// The status bar: Ready with its dot and what the last step said; the
-    /// game's resolution and Veer's version at the right.
+    /// game's resolution and Cascade's version at the right.
     fn status_bar(&mut self, ui: &egui::Ui, bar: Rect) {
         let painter = ui.painter();
         painter.rect_filled(bar, 0.0, colour::STATUS);
@@ -1766,7 +1766,7 @@ impl Editor {
         let after_dot = frame::status_dot(ui, inner.left(), bar.center().y, colour::SUCCESS);
         let font = text::small();
         // At the right, as Solis's: snapping, the level and its kind, and
-        // Veer's version.
+        // Cascade's version.
         let version = format!("v{}", env!("CARGO_PKG_VERSION"));
         widgets::words_cut(
             ui,
@@ -2380,7 +2380,7 @@ fn file_menu(
             ui.close();
         }
         widgets::menu_line(ui);
-        if widgets::menu_row(ui, "Quit Veer", "").clicked() {
+        if widgets::menu_row(ui, "Quit Cascade", "").clicked() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
     });

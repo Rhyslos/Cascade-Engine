@@ -9,13 +9,13 @@
 //! a tick runs past its time does it put the hook in (mlua's one-shot
 //! interrupt), so code that finishes in time pays nothing. Once a tick is
 //! late, the hook puts itself back in after each stop until the tick ends,
-//! so game code that catches the problem, as Veer does, can't carry on.
+//! so game code that catches the problem, as Cas does, can't carry on.
 
+use cas::mlua::{self, InterruptHandle, Lua};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Instant;
-use veer::mlua::{self, InterruptHandle, Lua};
 
 /// What the watchdog waits on: the tick's deadline, if one runs, numbered
 /// so a deadline from a tick that ended is never taken for a later one's.

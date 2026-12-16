@@ -1474,7 +1474,7 @@ fn settings_card(
                     });
                     fields::tip_line(
                         ui,
-                        "{Score.coins} shows a single module's field, as Veer text does. [b]bold[/b] and [colour=#e05050]red[/colour] change how words look.",
+                        "{Score.coins} shows a single module's field, as Cas text does. [b]bold[/b] and [colour=#e05050]red[/colour] change how words look.",
                     );
                     font_row(ui, font, fonts);
                     fields::row(ui, "To fit", |ui| {
@@ -1594,7 +1594,7 @@ fn settings_card(
                     });
                     fields::tip_line(
                         ui,
-                        "Veer numbers, read every tick: a single module's field, or a number. Empty for a bar code sets.",
+                        "Cas numbers, read every tick: a single module's field, or a number. Empty for a bar code sets.",
                     );
                     fields::row(ui, "Filled", |ui| {
                         fields::colour_box(ui, "Bar's filled colour", fill, false);

@@ -8,7 +8,7 @@ fn checked() -> Checked {
     Checked {
         modules: vec![Module {
             name: "Walker".to_string(),
-            file: "walker.vr".to_string(),
+            file: "walker.cas".to_string(),
             line: 1,
             fields: vec![Field {
                 name: "speed".to_string(),
@@ -131,7 +131,7 @@ fn add_component_offers_only_modules_not_on_the_entity_yet() {
     assert_eq!(addable(Some(&checked), &world, id), Vec::<String>::new());
     checked.modules.push(Module {
         name: "Health".to_string(),
-        file: "health.vr".to_string(),
+        file: "health.cas".to_string(),
         line: 1,
         fields: Vec::new(),
         ..Default::default()

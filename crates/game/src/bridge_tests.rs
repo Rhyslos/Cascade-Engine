@@ -199,10 +199,10 @@ fn the_clock_follows_the_game_s_ticks_a_second() {
     bridge
         .tick(&mut World::default(), &Frame::default(), 30)
         .unwrap();
-    // Veer's `delta` is one tick too.
-    let mut bridge = Bridge::veer(
+    // Cas's `delta` is one tick too.
+    let mut bridge = Bridge::cas(
         "module C { update { print(delta); } }\nC c: new C;\nend\n",
-        "test.vr",
+        "test.cas",
         1,
         &[],
     )
@@ -330,9 +330,9 @@ fn numbers_that_aren_t_real_are_refused_by_the_call_s_name() {
     }
 }
 
-/// Runs Veer `source` for `ticks` ticks, giving what it printed.
-fn run_veer(source: &str, seed: u64, ticks: u64) -> Result<Vec<String>, ScriptError> {
-    let mut bridge = Bridge::veer(source, "test.vr", seed, &[])?;
+/// Runs Cas `source` for `ticks` ticks, giving what it printed.
+fn run_cas(source: &str, seed: u64, ticks: u64) -> Result<Vec<String>, ScriptError> {
+    let mut bridge = Bridge::cas(source, "test.cas", seed, &[])?;
     let mut world = World::default();
     for tick in 1..=ticks {
         bridge.tick(&mut world, &Frame::default(), tick)?;
@@ -341,7 +341,7 @@ fn run_veer(source: &str, seed: u64, ticks: u64) -> Result<Vec<String>, ScriptEr
 }
 
 #[test]
-fn veer_runs_its_top_first_then_a_frame_each_tick() {
+fn cas_runs_its_top_first_then_a_frame_each_tick() {
     let source = r#"
 print("ready");
 single module Counter {
@@ -357,54 +357,54 @@ single module Counter {
 }
 end
 "#;
-    let printed = run_veer(source, 1, 60).unwrap();
+    let printed = run_cas(source, 1, 60).unwrap();
     assert_eq!(printed.first().map(String::as_str), Some("ready"));
     let last = printed.last().unwrap();
     assert!(last.starts_with("a second: 60 1.0"), "{printed:?}");
 }
 
 #[test]
-fn veer_timers_run_on_the_game_s_ticks() {
+fn cas_timers_run_on_the_game_s_ticks() {
     let source = r#"
 after 0.5 {
     print("half a second");
 }
 end
 "#;
-    assert!(run_veer(source, 1, 29).unwrap().is_empty());
-    assert_eq!(run_veer(source, 1, 30).unwrap(), ["half a second"]);
+    assert!(run_cas(source, 1, 29).unwrap().is_empty());
+    assert_eq!(run_cas(source, 1, 30).unwrap(), ["half a second"]);
 }
 
 #[test]
-fn veer_s_random_numbers_are_the_engine_s_seeded_ones() {
+fn cas_s_random_numbers_are_the_engine_s_seeded_ones() {
     let source = r#"
 print(Random.int(1, 1000000), Random.int(1, 1000000));
 end
 "#;
-    let first = run_veer(source, 7, 0).unwrap();
+    let first = run_cas(source, 7, 0).unwrap();
     assert_eq!(
         first,
-        run_veer(source, 7, 0).unwrap(),
+        run_cas(source, 7, 0).unwrap(),
         "the same seed, the same game"
     );
-    assert_ne!(first, run_veer(source, 8, 0).unwrap(), "the seed is used");
+    assert_ne!(first, run_cas(source, 8, 0).unwrap(), "the seed is used");
 }
 
 #[test]
-fn veer_mistakes_are_all_found_before_anything_runs() {
+fn cas_mistakes_are_all_found_before_anything_runs() {
     let source = "print(\"never\");\nint x: \"words\";\nprint(y);\nend\n";
-    let error = Bridge::veer(source, "test.vr", 1, &[]).unwrap_err();
-    assert!(error.0.contains("test.vr, line 2"), "{error}");
-    assert!(error.0.contains("test.vr, line 3"), "{error}");
+    let error = Bridge::cas(source, "test.cas", 1, &[]).unwrap_err();
+    assert!(error.0.contains("test.cas, line 2"), "{error}");
+    assert!(error.0.contains("test.cas, line 3"), "{error}");
 }
 
 #[test]
-fn veer_that_quits_or_never_ends_is_stopped() {
+fn cas_that_quits_or_never_ends_is_stopped() {
     let quits = "after 0.1 {\n    quit;\n}\nend\n";
-    let error = run_veer(quits, 1, 10).unwrap_err();
+    let error = run_cas(quits, 1, 10).unwrap_err();
     assert!(error.0.contains("quit"), "{error}");
     let forever = "single module Spin {\n    update {\n        loop {\n        }\n    }\n}\nend\n";
-    let error = run_veer(forever, 1, 1).unwrap_err();
+    let error = run_cas(forever, 1, 1).unwrap_err();
     assert!(error.0.contains("longer than a second"), "{error}");
 }
 
@@ -414,7 +414,7 @@ fn action_names() -> Vec<String> {
 }
 
 #[test]
-fn veer_code_moves_the_entity_it_is_put_on_with_the_game_s_input() {
+fn cas_code_moves_the_entity_it_is_put_on_with_the_game_s_input() {
     let source = r#"
 import Input, Action from "game";
 
@@ -435,7 +435,7 @@ end
 "#;
     let mut world = world_with(&["Hero", "Other"]);
     let hero = world.iter().next().unwrap().0;
-    let mut bridge = Bridge::veer(source, "walker.vr", 1, &action_names()).unwrap();
+    let mut bridge = Bridge::cas(source, "walker.cas", 1, &action_names()).unwrap();
     bridge.put_on(hero, "Walker");
     let mut devices = Devices::default();
     devices.set("D", true);
@@ -455,7 +455,7 @@ end
 }
 
 #[test]
-fn veer_s_library_holds_the_game_s_actions_and_misspelt_ones_are_mistakes() {
+fn cas_s_library_holds_the_game_s_actions_and_misspelt_ones_are_mistakes() {
     let text = library(&action_names(), &ClipNames::default(), &[]);
     assert!(
         text.contains("export state Action = [Jump, Move];"),
@@ -473,22 +473,22 @@ fn veer_s_library_holds_the_game_s_actions_and_misspelt_ones_are_mistakes() {
             .contains("export state Action = [NoActionsYet];")
     );
     let source = "import Input, Action from \"game\";\nbool b: Input.isHeld(Action.Jumpp);\nend\n";
-    let error = Bridge::veer(source, "test.vr", 1, &action_names()).unwrap_err();
+    let error = Bridge::cas(source, "test.cas", 1, &action_names()).unwrap_err();
     assert!(
         error
             .0
-            .contains("test.vr, line 2: `Action` has no option called `Jumpp`"),
+            .contains("test.cas, line 2: `Action` has no option called `Jumpp`"),
         "{error}"
     );
 }
 
 #[test]
-fn veer_s_one_of_a_kind_module_is_not_put_on_an_entity() {
+fn cas_s_one_of_a_kind_module_is_not_put_on_an_entity() {
     let mut world = world_with(&["Hero"]);
     let hero = world.iter().next().unwrap().0;
-    let mut bridge = Bridge::veer(
+    let mut bridge = Bridge::cas(
         "single module Score { int n: 0; }\nend\n",
-        "test.vr",
+        "test.cas",
         1,
         &[],
     )
@@ -499,7 +499,7 @@ fn veer_s_one_of_a_kind_module_is_not_put_on_an_entity() {
 }
 
 #[test]
-fn actions_veer_can_t_use_are_left_out_and_said_so_and_input_is_always_there() {
+fn actions_cas_can_t_use_are_left_out_and_said_so_and_input_is_always_there() {
     for words in [
         &["end", "Jump"][..],
         &["is"],
@@ -509,7 +509,7 @@ fn actions_veer_can_t_use_are_left_out_and_said_so_and_input_is_always_there() {
     ] {
         let actions: Vec<String> = words.iter().map(|w| w.to_string()).collect();
         let source = "import Input, Action from \"game\";\nprint(\"ready\");\nend\n";
-        let mut bridge = Bridge::veer(source, "test.vr", 1, &actions)
+        let mut bridge = Bridge::cas(source, "test.cas", 1, &actions)
             .unwrap_or_else(|e| panic!("{actions:?}: {e}"));
         let printed = bridge.take_printed();
         assert_eq!(
@@ -567,7 +567,7 @@ fn walking(clip: &str) -> (World, EntityId) {
 }
 
 #[test]
-fn veer_s_library_holds_the_game_s_clips_looks_and_frame_events() {
+fn cas_s_library_holds_the_game_s_clips_looks_and_frame_events() {
     let names = ClipNames::of(walker_clips().values());
     assert_eq!(names.clips, vec!["Idle", "Two words", "Walk"]);
     let text = library(&action_names(), &names, &[]);
@@ -582,15 +582,15 @@ fn veer_s_library_holds_the_game_s_clips_looks_and_frame_events() {
     let none = library(&[], &ClipNames::default(), &[]);
     assert!(none.contains("export state Clip = [NoClipsYet];"), "{none}");
     let source = "import Clip from \"game\";\nClip c: Clip.Walkk;\nend\n";
-    let error = Bridge::veer_with_clips(source, "test.vr", 1, &[], walker_clips()).unwrap_err();
+    let error = Bridge::cas_with_clips(source, "test.cas", 1, &[], walker_clips()).unwrap_err();
     assert!(
         error
             .0
-            .contains("test.vr, line 2: `Clip` has no option called `Walkk`"),
+            .contains("test.cas, line 2: `Clip` has no option called `Walkk`"),
         "{error}"
     );
     let bridge =
-        Bridge::veer_with_clips("print(1);\nend\n", "test.vr", 1, &[], walker_clips()).unwrap();
+        Bridge::cas_with_clips("print(1);\nend\n", "test.cas", 1, &[], walker_clips()).unwrap();
     let mut bridge = bridge;
     let mut world = World::default();
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
@@ -633,7 +633,7 @@ module Walker {
 end
 "#;
     let (mut world, hero) = walking("Idle");
-    let mut bridge = Bridge::veer_with_clips(source, "walker.vr", 1, &[], walker_clips()).unwrap();
+    let mut bridge = Bridge::cas_with_clips(source, "walker.cas", 1, &[], walker_clips()).unwrap();
     bridge.put_on(hero, "Walker");
     for tick in 1..=60 {
         bridge.tick(&mut world, &Frame::default(), tick).unwrap();
@@ -687,7 +687,7 @@ module Listener {
 end
 "#;
     let (mut world, hero) = walking("Walk");
-    let mut bridge = Bridge::veer_with_clips(source, "test.vr", 1, &[], walker_clips()).unwrap();
+    let mut bridge = Bridge::cas_with_clips(source, "test.cas", 1, &[], walker_clips()).unwrap();
     bridge.put_on(hero, "Listener");
     for tick in 1..=30 {
         bridge.tick(&mut world, &Frame::default(), tick).unwrap();
@@ -717,7 +717,7 @@ end
 "#;
     let (mut world, hero) = walking("Walk");
     let still = world.spawn("Still", Transform::at([5.0, 0.0]));
-    let mut bridge = Bridge::veer_with_clips(source, "test.vr", 1, &[], walker_clips()).unwrap();
+    let mut bridge = Bridge::cas_with_clips(source, "test.cas", 1, &[], walker_clips()).unwrap();
     bridge.put_on(hero, "Listener");
     bridge.put_on(still, "Listener");
     for tick in 1..=6 {
@@ -731,11 +731,11 @@ end
     );
     // `entity.heard` is gone: frame events are events now.
     let old = "import FrameEvent from \"game\";\nmodule W {\n    update {\n        is entity.heard(FrameEvent.Step)? then { }\n    }\n}\nend\n";
-    assert!(Bridge::veer_with_clips(old, "old.vr", 1, &[], walker_clips()).is_err());
+    assert!(Bridge::cas_with_clips(old, "old.cas", 1, &[], walker_clips()).is_err());
 }
 
 #[test]
-fn the_clips_example_in_the_docs_is_veer_the_engine_reads() {
+fn the_clips_example_in_the_docs_is_cas_the_engine_reads() {
     let source = r#"import Input, Action, Clip, FrameEvent from "game";
 
 module Walker {
@@ -758,7 +758,7 @@ end
 "#;
     let (mut world, hero) = walking("Idle");
     let mut bridge =
-        Bridge::veer_with_clips(source, "walker.vr", 1, &action_names(), walker_clips()).unwrap();
+        Bridge::cas_with_clips(source, "walker.cas", 1, &action_names(), walker_clips()).unwrap();
     bridge.put_on(hero, "Walker");
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
 }
@@ -849,7 +849,7 @@ end
 "#;
 
 #[test]
-fn a_veer_module_digs_its_tile_map_with_the_game_s_tiles() {
+fn a_cas_module_digs_its_tile_map_with_the_game_s_tiles() {
     let tiles = vec![
         "Grass".to_string(),
         "Soil".to_string(),
@@ -864,14 +864,14 @@ fn a_veer_module_digs_its_tile_map_with_the_game_s_tiles() {
     assert!(none.contains("export state Tile = [NoTilesYet];"), "{none}");
     let (mut world, ground) = garden();
     let mut bridge =
-        Bridge::veer_with_tiles(HOE, "hoe.vr", 1, &action_names(), BTreeMap::new(), &tiles)
+        Bridge::cas_with_tiles(HOE, "hoe.cas", 1, &action_names(), BTreeMap::new(), &tiles)
             .unwrap();
     assert!(
         bridge
             .take_printed()
             .iter()
             .any(|l| l.contains("The tile `Two words` is left out")),
-        "a tile Veer can't use is said so"
+        "a tile Cas can't use is said so"
     );
     bridge.put_on(ground, "Hoe");
     let mut devices = Devices::default();
@@ -900,9 +900,9 @@ fn a_veer_module_digs_its_tile_map_with_the_game_s_tiles() {
     press(&mut world, 3);
     assert_eq!(tile(&world), None, "soil cleared");
     let misspelt = HOE.replace("Tile.Soil", "Tile.Sooil");
-    let error = Bridge::veer_with_tiles(
+    let error = Bridge::cas_with_tiles(
         &misspelt,
-        "hoe.vr",
+        "hoe.cas",
         1,
         &action_names(),
         BTreeMap::new(),
@@ -922,7 +922,7 @@ fn a_cell_asked_of_an_entity_with_no_tile_map_says_so() {
                   print(entity.cellAt([0, 0]));\n    }\n}\nend\n";
     let mut world = world_with(&["Slime"]);
     let slime = world.iter().next().unwrap().0;
-    let mut bridge = Bridge::veer(source, "asker.vr", 1, &action_names()).unwrap();
+    let mut bridge = Bridge::cas(source, "asker.cas", 1, &action_names()).unwrap();
     bridge.put_on(slime, "Asker");
     let _ = bridge.tick(&mut world, &Frame::default(), 1);
     let printed = bridge.take_printed().join("\n");
@@ -1031,7 +1031,7 @@ end
 "#;
 
 #[test]
-fn a_veer_module_turns_round_at_the_edge_of_the_ground() {
+fn a_cas_module_turns_round_at_the_edge_of_the_ground() {
     let text = library(&action_names(), &ClipNames::default(), &[]);
     assert!(
         text.contains("export state Collider = [Solid, OneWay];"),
@@ -1039,7 +1039,7 @@ fn a_veer_module_turns_round_at_the_edge_of_the_ground() {
     );
     let mut world = ledge();
     let walker = world.spawn("Walker", Transform::at([2.0, 0.0]));
-    let mut bridge = Bridge::veer(PATROL, "patrol.vr", 1, &action_names()).unwrap();
+    let mut bridge = Bridge::cas(PATROL, "patrol.cas", 1, &action_names()).unwrap();
     bridge.put_on(walker, "Patrol");
     let mut least = f32::MAX;
     let mut most = f32::MIN;
@@ -1054,7 +1054,7 @@ fn a_veer_module_turns_round_at_the_edge_of_the_ground() {
         "walks to each edge and back, never off: {least} to {most}"
     );
     let misspelt = PATROL.replace("== nothing", "== Collider.Soild");
-    let error = Bridge::veer(&misspelt, "patrol.vr", 1, &action_names()).unwrap_err();
+    let error = Bridge::cas(&misspelt, "patrol.cas", 1, &action_names()).unwrap_err();
     assert!(
         error.0.contains("`Collider` has no option called `Soild`"),
         "{error}"
@@ -1086,12 +1086,12 @@ end
 "#;
 
 #[test]
-fn a_veer_module_falls_lands_jumps_and_walks_off_the_ledge() {
+fn a_cas_module_falls_lands_jumps_and_walks_off_the_ledge() {
     use crate::colliders::{Collider, NEW_BOX};
     let mut world = ledge();
     let runner = world.spawn("Runner", Transform::at([2.0, 2.0]));
     world.get_mut(runner).unwrap().collider = Some(Collider::solid(NEW_BOX));
-    let mut bridge = Bridge::veer(RUNNER, "runner.vr", 1, &action_names()).unwrap();
+    let mut bridge = Bridge::cas(RUNNER, "runner.cas", 1, &action_names()).unwrap();
     bridge.put_on(runner, "Runner");
     let actions = Actions::default();
     let mut devices = Devices::default();
@@ -1147,7 +1147,7 @@ fn moving_nonsense_is_refused_and_a_removed_entity_touches_nothing() {
 }
 
 #[test]
-fn a_veer_module_reads_and_sets_its_collider_s_layers() {
+fn a_cas_module_reads_and_sets_its_collider_s_layers() {
     use crate::colliders::{Collider, NEW_BOX};
     let source = "module Layered {\n    update {\n        \
                   print(entity.layers.has(value: 1), entity.layers.has(value: 2));\n        \
@@ -1157,16 +1157,16 @@ fn a_veer_module_reads_and_sets_its_collider_s_layers() {
     let mut world = world_with(&["Slime"]);
     let slime = world.iter().next().unwrap().0;
     world.get_mut(slime).unwrap().collider = Some(Collider::solid(NEW_BOX));
-    let mut bridge = Bridge::veer(source, "layered.vr", 1, &action_names()).unwrap();
+    let mut bridge = Bridge::cas(source, "layered.cas", 1, &action_names()).unwrap();
     bridge.put_on(slime, "Layered");
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
     let printed = bridge.take_printed().join("\n");
     assert!(printed.contains("true false\nfalse true 16"), "{printed}");
     let layers = world.get(slime).unwrap().collider.clone().unwrap().layers;
     assert_eq!(layers, 0b1000_0000_0000_0010);
-    // Asking without saying key or value is Veer's own mistake, found first.
+    // Asking without saying key or value is Cas's own mistake, found first.
     let unnamed = source.replace("has(value: 1)", "has(1)");
-    let error = Bridge::veer(&unnamed, "layered.vr", 1, &action_names()).unwrap_err();
+    let error = Bridge::cas(&unnamed, "layered.cas", 1, &action_names()).unwrap_err();
     assert!(error.0.contains("has(value: 1)"), "{error}");
 }
 
@@ -1180,7 +1180,7 @@ fn layers_out_of_range_or_without_a_collider_say_how_to_fix_it() {
         if collider {
             world.get_mut(slime).unwrap().collider = Some(Collider::solid(NEW_BOX));
         }
-        let mut bridge = Bridge::veer(&source, "layered.vr", 1, &action_names()).unwrap();
+        let mut bridge = Bridge::cas(&source, "layered.cas", 1, &action_names()).unwrap();
         bridge.put_on(slime, "Layered");
         let ran = bridge.tick(&mut world, &Frame::default(), 1);
         let printed = bridge.take_printed().join("\n");
@@ -1220,7 +1220,7 @@ end
     let mut world = ledge();
     let looker = world.spawn("Looker", Transform::at([2.5, 5.0]));
     world.get_mut(looker).unwrap().collider = Some(Collider::solid(NEW_BOX));
-    let mut bridge = Bridge::veer(source, "looker.vr", 1, &action_names()).unwrap();
+    let mut bridge = Bridge::cas(source, "looker.cas", 1, &action_names()).unwrap();
     bridge.put_on(looker, "Looker");
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
     let printed = bridge.take_printed().join("\n");
@@ -1249,7 +1249,7 @@ end
     let mut world = ledge();
     let looker = world.spawn("Looker", Transform::at([2.5, 5.0]));
     world.get_mut(looker).unwrap().collider = Some(Collider::solid(NEW_BOX));
-    let mut bridge = Bridge::veer(source, "looker.vr", 1, &action_names()).unwrap();
+    let mut bridge = Bridge::cas(source, "looker.cas", 1, &action_names()).unwrap();
     bridge.put_on(looker, "Looker");
     // Not asked: nothing kept.
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
@@ -1284,7 +1284,7 @@ end
 "#;
     let mut world = world_with(&["Slime"]);
     let slime = world.iter().next().unwrap().0;
-    let mut bridge = Bridge::veer(source, "shaker.vr", 1, &action_names()).unwrap();
+    let mut bridge = Bridge::cas(source, "shaker.cas", 1, &action_names()).unwrap();
     bridge.put_on(slime, "Shaker");
     // The problem is shown, as game code's problems are, and the game
     // carries on.
@@ -1293,7 +1293,7 @@ end
     assert!(said.contains("Create › Camera"), "{said}");
     let cam = world.spawn("Camera", Transform::default());
     world.get_mut(cam).unwrap().camera = Some(Box::new(crate::cameras::Camera::default()));
-    let mut bridge = Bridge::veer(source, "shaker.vr", 1, &action_names()).unwrap();
+    let mut bridge = Bridge::cas(source, "shaker.cas", 1, &action_names()).unwrap();
     bridge.put_on(slime, "Shaker");
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
     let seen = world.looking_at(2).unwrap();
@@ -1303,10 +1303,10 @@ end
 
 #[test]
 fn a_problem_game_code_carries_on_past_names_its_file_and_line() {
-    // Veer's host tools run the program; the Console still reads as before.
+    // Cas's host tools run the program; the Console still reads as before.
     let source = "module C {\n    update {\n        Array(int) a: [];\n        print(a[3]);\n    }\n}\nC c: new C;\nprint(\"after\");\nend\n";
-    let printed = run_veer(source, 1, 1).unwrap().join("\n");
-    assert!(printed.starts_with("after\ntest.vr:4: "), "{printed}");
+    let printed = run_cas(source, 1, 1).unwrap().join("\n");
+    assert!(printed.starts_with("after\ntest.cas:4: "), "{printed}");
     assert!(printed.contains("`a` has no key `3`"), "{printed}");
 }
 
@@ -1315,7 +1315,7 @@ fn new_code_goes_in_while_the_game_runs_keeping_its_values() {
     let before = "module Counter {\n    int n: 0;\n    update {\n        n +: 1;\n        print(\"tick {n}\");\n    }\n}\nend\n";
     let mut world = world_with(&["Hero"]);
     let hero = world.iter().next().unwrap().0;
-    let mut bridge = Bridge::veer(before, "counter.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(before, "counter.cas", 1, &[]).unwrap();
     bridge.put_on(hero, "Counter");
     for tick in 1..=3 {
         bridge.tick(&mut world, &Frame::default(), tick).unwrap();
@@ -1325,7 +1325,7 @@ fn new_code_goes_in_while_the_game_runs_keeping_its_values() {
     let after = before
         .replace("    int n: 0;\n", "    int n: 0;\n    int step: 10;\n")
         .replace("n +: 1;", "n +: step;");
-    let Reloaded::In { summary, lines } = bridge.reload(&after, "counter.vr", &[]).unwrap() else {
+    let Reloaded::In { summary, lines } = bridge.reload(&after, "counter.cas", &[]).unwrap() else {
         panic!("the new code has no mistakes");
     };
     assert!(!summary.is_empty());
@@ -1334,12 +1334,12 @@ fn new_code_goes_in_while_the_game_runs_keeping_its_values() {
     assert_eq!(bridge.take_printed(), vec!["tick 13"]);
     // New code with a mistake changes nothing.
     let broken = after.replace("n +: step;", "n +: nope;");
-    let Reloaded::Mistakes { mistakes, .. } = bridge.reload(&broken, "counter.vr", &[]).unwrap()
+    let Reloaded::Mistakes { mistakes, .. } = bridge.reload(&broken, "counter.cas", &[]).unwrap()
     else {
         panic!("the new code has a mistake");
     };
     assert!(
-        mistakes[0].starts_with("counter.vr, line 5: "),
+        mistakes[0].starts_with("counter.cas, line 5: "),
         "{mistakes:?}"
     );
     bridge.tick(&mut world, &Frame::default(), 5).unwrap();
@@ -1347,10 +1347,10 @@ fn new_code_goes_in_while_the_game_runs_keeping_its_values() {
 }
 
 #[test]
-fn values_the_engine_gives_back_are_veer_s_own_through_its_stable_helpers() {
-    // A clip whose name Veer can't use is left out of `Clip`, so reading it
+fn values_the_engine_gives_back_are_cas_s_own_through_its_stable_helpers() {
+    // A clip whose name Cas can't use is left out of `Clip`, so reading it
     // gives nothing rather than stopping; the others are the very options
-    // Veer code names, and a position is a `Vector2` to work with.
+    // Cas code names, and a position is a `Vector2` to work with.
     let source = r#"
 import Clip from "game";
 
@@ -1367,7 +1367,7 @@ module Walker {
 end
 "#;
     let (mut world, hero) = walking("Two words");
-    let mut bridge = Bridge::veer_with_clips(source, "test.vr", 1, &[], walker_clips()).unwrap();
+    let mut bridge = Bridge::cas_with_clips(source, "test.cas", 1, &[], walker_clips()).unwrap();
     bridge.put_on(hero, "Walker");
     for tick in 1..=2 {
         bridge.tick(&mut world, &Frame::default(), tick).unwrap();
@@ -1393,7 +1393,7 @@ end
 "#;
     let mut world = World::default();
     let hero = world.spawn("Hero", Transform::default());
-    let mut bridge = Bridge::veer(source, "test.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "test.cas", 1, &[]).unwrap();
     bridge.put_on_with(
         hero,
         "Walker",
@@ -1429,14 +1429,14 @@ module Listener {
 end
 "#;
     let (mut world, hero) = walking("Walk");
-    let mut bridge = Bridge::veer_with_clips(source, "test.vr", 1, &[], walker_clips()).unwrap();
+    let mut bridge = Bridge::cas_with_clips(source, "test.cas", 1, &[], walker_clips()).unwrap();
     bridge.put_on(hero, "Listener");
     for tick in 1..=6 {
         bridge.tick(&mut world, &Frame::default(), tick).unwrap();
     }
     let printed = bridge.take_printed();
     assert!(
-        printed.iter().any(|l| l.starts_with("test.vr:9:")),
+        printed.iter().any(|l| l.starts_with("test.cas:9:")),
         "{printed:?}"
     );
     assert_eq!(printed.last().map(String::as_str), Some("still going"));
@@ -1483,7 +1483,7 @@ end
     world.get_mut(faller).unwrap().collider = Some(Collider::solid(NEW_BOX));
     let stander = world.spawn("Stander", Transform::at([3.0, 0.0]));
     world.get_mut(stander).unwrap().collider = Some(Collider::solid(NEW_BOX));
-    let mut bridge = Bridge::veer(source, "test.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "test.cas", 1, &[]).unwrap();
     bridge.put_on(faller, "Faller");
     bridge.put_on(stander, "Stander");
     for tick in 1..=90 {
@@ -1537,7 +1537,7 @@ end
     swing.looping = false;
     file.clips.push(swing);
     let (mut world, hero) = walking("Swing");
-    let mut bridge = Bridge::veer_with_clips(source, "test.vr", 1, &[], clips).unwrap();
+    let mut bridge = Bridge::cas_with_clips(source, "test.cas", 1, &[], clips).unwrap();
     bridge.put_on(hero, "Swinger");
     for tick in 1..=60 {
         bridge.tick(&mut world, &Frame::default(), tick).unwrap();
@@ -1602,9 +1602,9 @@ end
     ];
     let crowd = world.spawn("Crowd", Transform::default());
     let others = [("score".to_string(), score.to_string())];
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "coins.vr",
+        "coins.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -1659,7 +1659,7 @@ end
     let faller = world.spawn("Faller", Transform::at([0.5, 2.0]));
     world.get_mut(faller).unwrap().collider = Some(Collider::solid(NEW_BOX));
     let watcher = world.spawn("Watcher", Transform::at([5.0, 5.0]));
-    let mut bridge = Bridge::veer(source, "test.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "test.cas", 1, &[]).unwrap();
     bridge.put_on(faller, "Faller");
     bridge.put_on(watcher, "Watcher");
     for tick in 1..=90 {
@@ -1669,7 +1669,7 @@ end
 }
 
 #[test]
-fn the_events_example_in_the_docs_is_veer_the_engine_reads() {
+fn the_events_example_in_the_docs_is_cas_the_engine_reads() {
     let source = r#"
 event Scored(int points);                 -- game-wide
 
@@ -1690,7 +1690,7 @@ end
 "#;
     let mut world = World::default();
     let crowd = world.spawn("Crowd", Transform::default());
-    let mut bridge = Bridge::veer(source, "coins.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "coins.cas", 1, &[]).unwrap();
     bridge.put_on(crowd, "Crowd");
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
     // Line ends as written on any computer (Windows checks out `\r\n`).
@@ -1767,7 +1767,7 @@ module Walk {
 end
 "#;
     let (mut world, zone, walker) = zoned();
-    let mut bridge = Bridge::veer(source, "test.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "test.cas", 1, &[]).unwrap();
     bridge.put_on(zone, "Watch");
     bridge.put_on(walker, "Walk");
     for tick in 1..=120 {
@@ -1809,7 +1809,7 @@ module Ask {
 end
 "#;
     let (mut world, zone, walker) = zoned();
-    let mut bridge = Bridge::veer(source, "test.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "test.cas", 1, &[]).unwrap();
     bridge.put_on(zone, "Ask");
     bridge.put_on(walker, "Ask");
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
@@ -1852,7 +1852,7 @@ module Player {
 end
 "#;
     let (mut world, zone, walker) = zoned();
-    let mut bridge = Bridge::veer(source, "door.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "door.cas", 1, &[]).unwrap();
     bridge.put_on(zone, "Door");
     bridge.put_on(walker, "Player");
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
@@ -1891,13 +1891,13 @@ end
 #[test]
 fn a_game_file_named_like_the_library_is_a_plain_mistake() {
     let source = "module Coin { int worth: 5; }\nend\n";
-    let Err(error) = Bridge::veer(source, "game.vr", 1, &[]) else {
+    let Err(error) = Bridge::cas(source, "game.cas", 1, &[]) else {
         panic!("a file named like the library can't run");
     };
     assert!(
         error
             .0
-            .contains("`game.vr` has the same name as the library it's run with, `game`"),
+            .contains("`game.cas` has the same name as the library it's run with, `game`"),
         "{}",
         error.0
     );
@@ -1933,7 +1933,7 @@ end
 "#;
     let (mut world, zone, walker) = zoned();
     let door = world.spawn("Door", Transform::at([20.0, 0.0]));
-    let mut bridge = Bridge::veer(source, "test.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "test.cas", 1, &[]).unwrap();
     bridge.put_on(door, "Door");
     bridge.put_on(door, "Alarm");
     bridge.put_on(walker, "Walk");
@@ -1983,7 +1983,7 @@ module Door {
 end
 "#;
     let (mut world, zone, walker) = zoned();
-    let mut bridge = Bridge::veer(source, "test.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "test.cas", 1, &[]).unwrap();
     bridge.put_on(walker, "Door");
     let link = |event: &str, to, module: &str, method: &str| Link {
         from: ENTITY.to_string(),
@@ -2025,10 +2025,10 @@ end
     );
 }
 
-/// Runs Veer `source` at `per_second` ticks a second for `ticks` ticks,
+/// Runs Cas `source` at `per_second` ticks a second for `ticks` ticks,
 /// giving what it printed.
-fn run_veer_at(source: &str, per_second: u32, ticks: u64) -> Vec<String> {
-    let mut bridge = Bridge::veer(source, "test.vr", 1, &[]).unwrap();
+fn run_cas_at(source: &str, per_second: u32, ticks: u64) -> Vec<String> {
+    let mut bridge = Bridge::cas(source, "test.cas", 1, &[]).unwrap();
     bridge.set_ticks_per_second(per_second);
     let mut world = World::default();
     for tick in 1..=ticks {
@@ -2073,12 +2073,12 @@ end
     // At 30 ticks a second, half a second is 15 ticks. `stateTime` in a
     // tick's `update` is the time before that tick (0 in the first), so
     // it reaches 0.5 in the 16th.
-    let printed = run_veer_at(source, 30, 40);
+    let printed = run_cas_at(source, 30, 40);
     assert_eq!(printed[0], "exit Calm at 16", "{printed:?}");
     assert_eq!(printed[1], "enter Fighting at 16", "{printed:?}");
     assert_eq!(printed[2], "a quarter of a second in at 24", "{printed:?}");
     // The same game at 60 ticks a second waits twice as many ticks.
-    let printed = run_veer_at(source, 60, 40);
+    let printed = run_cas_at(source, 60, 40);
     assert_eq!(printed[0], "exit Calm at 31", "{printed:?}");
 }
 
@@ -2095,7 +2095,7 @@ end
 "#;
     for per_second in [20, 60, 120] {
         let a_second = u64::from(per_second);
-        let printed = run_veer_at(source, per_second, a_second);
+        let printed = run_cas_at(source, per_second, a_second);
         let everies = printed.iter().filter(|p| *p == "every").count();
         assert_eq!(everies, 4, "{per_second} a second: {printed:?}");
         assert_eq!(
@@ -2103,7 +2103,7 @@ end
             Some("after"),
             "{per_second}"
         );
-        assert!(!run_veer_at(source, per_second, a_second - 1).contains(&"after".to_string()));
+        assert!(!run_cas_at(source, per_second, a_second - 1).contains(&"after".to_string()));
     }
 }
 
@@ -2116,7 +2116,7 @@ after 0.5 {
 }
 end
 "#;
-    let mut bridge = Bridge::veer(source, "test.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "test.cas", 1, &[]).unwrap();
     let mut world = World::default();
     for tick in 1..=20 {
         bridge.tick(&mut world, &Frame::default(), tick).unwrap();
@@ -2155,7 +2155,7 @@ end
 "#;
     let mut world = world_with(&["Guard"]);
     let guard = world.iter().next().unwrap().0;
-    let mut bridge = Bridge::veer(before, "guard.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(before, "guard.cas", 1, &[]).unwrap();
     bridge.put_on(guard, "Guard");
     for tick in 1..=30 {
         bridge.tick(&mut world, &Frame::default(), tick).unwrap();
@@ -2163,7 +2163,7 @@ end
     assert_eq!(bridge.take_printed(), ["fighting"]);
     let after = before.replace("print(\"fighting\");", "print(\"fighting!\");");
     assert!(matches!(
-        bridge.reload(&after, "guard.vr", &[]).unwrap(),
+        bridge.reload(&after, "guard.cas", &[]).unwrap(),
         Reloaded::In { .. }
     ));
     for tick in 31..=60 {
@@ -2203,9 +2203,9 @@ end
         world.get_mut(id).unwrap().tags.push("Enemy".into());
     }
     let tags = ["Enemy".to_string(), "Flying".to_string()];
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "seeker.vr",
+        "seeker.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -2254,9 +2254,9 @@ end
         "Tag.Enemmy);\n        print(\"nearest",
     );
     assert!(
-        Bridge::veer_with_tables(
+        Bridge::cas_with_tables(
             &misspelt,
-            "seeker.vr",
+            "seeker.cas",
             1,
             &[],
             BTreeMap::new(),
@@ -2313,7 +2313,7 @@ fn within_and_nearest_go_by_places_in_the_world_nearest_first() {
 }
 
 #[test]
-fn the_tags_example_in_the_docs_is_veer_the_engine_reads() {
+fn the_tags_example_in_the_docs_is_cas_the_engine_reads() {
     let docs = include_str!("../../../docs/game-code.md");
     let start = docs
         .find("import Entity, Tag, World from \"game\";")
@@ -2327,9 +2327,9 @@ fn the_tags_example_in_the_docs_is_veer_the_engine_reads() {
     world.get_mut(goblin).unwrap().tags.push("Enemy".into());
     world.get_mut(coin).unwrap().tags.push("Pickup".into());
     let tags = ["Enemy".to_string(), "Pickup".to_string()];
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         &source,
-        "turret.vr",
+        "turret.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -2448,9 +2448,9 @@ end
         conversations: Vec::new(),
         speakers: Vec::new(),
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "gun.vr",
+        "gun.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -2521,9 +2521,9 @@ end
         conversations: Vec::new(),
         speakers: Vec::new(),
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "gun.vr",
+        "gun.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -2576,7 +2576,7 @@ end
         size: [1.0, 1.0],
         offset: [0.0, 0.5],
     }));
-    let mut bridge = Bridge::veer(source, "projectiles.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "projectiles.cas", 1, &[]).unwrap();
     bridge.put_on(bullet, "Bullet");
     bridge.put_on(target, "Target");
     for tick in 1..=3 {
@@ -2640,9 +2640,9 @@ end
     };
     let mut meadow = World::default();
     let door = meadow.spawn("Door", Transform::default());
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "main.vr",
+        "main.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -2698,9 +2698,9 @@ end
         ],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "hud.vr",
+        "hud.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -2757,7 +2757,7 @@ single module Saver {
 }
 end
 "#;
-    let folder = std::env::temp_dir().join(format!("veer-saves-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("cas-saves-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     let names = Names {
         saves: Some(folder.clone()),
@@ -2765,9 +2765,9 @@ end
     };
     let mut world = World::default();
     let goblin = world.spawn("Goblin", Transform::at([3.0, 1.0]));
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "main.vr",
+        "main.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -2868,9 +2868,9 @@ end
         ],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "soldier.vr",
+        "soldier.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -2931,9 +2931,9 @@ end
         bones: vec![("Soldier".into(), vec!["Arm".into()])],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "s.vr",
+        "s.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -2957,13 +2957,13 @@ fn a_problem_game_code_carries_on_past_is_told_from_what_it_prints() {
                   print(\"before\");\n        print(entity.cellAt([0, 0]));\n    }\n}\nend\n";
     let mut world = world_with(&["Slime"]);
     let slime = world.iter().next().unwrap().0;
-    let mut bridge = Bridge::veer(source, "asker.vr", 1, &action_names()).unwrap();
+    let mut bridge = Bridge::cas(source, "asker.cas", 1, &action_names()).unwrap();
     bridge.put_on(slime, "Asker");
     let _ = bridge.tick(&mut world, &Frame::default(), 1);
     let said = bridge.take_said();
-    assert_eq!(said[0], (false, "before".to_string()));
-    assert!(said[1].0, "{said:?}");
-    assert!(said[1].1.starts_with("asker.vr:"), "{said:?}");
+    assert_eq!(said[0], (Said::Printed, "before".to_string()));
+    assert_eq!(said[1].0, Said::Problem, "{said:?}");
+    assert!(said[1].1.starts_with("asker.cas:"), "{said:?}");
 }
 
 #[test]
@@ -3005,7 +3005,7 @@ end
         ..Names::default()
     };
     let mut bridge =
-        Bridge::veer_with_tables(source, "puff.vr", 1, &[], clips, &[], &names, &[], &[]).unwrap();
+        Bridge::cas_with_tables(source, "puff.cas", 1, &[], clips, &[], &names, &[], &[]).unwrap();
     let mut things = crate::bridge::Things::new();
     things.insert(
         "Puff".into(),
@@ -3053,7 +3053,7 @@ end
     let shot = world.spawn("Shot", Transform::default());
     world.get_mut(shot).unwrap().projectile = Some(Default::default());
     let rock = world.spawn("Rock", Transform::at([0.0, 5.0]));
-    let mut bridge = Bridge::veer(source, "shot.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "shot.cas", 1, &[]).unwrap();
     bridge.put_on(shot, "Shot");
     bridge.put_on(rock, "Rock");
     let _ = bridge.tick(&mut world, &Frame::default(), 1);
@@ -3099,7 +3099,7 @@ end
     let bar = world.spawn("Bar", Transform::at([0.0, 2.0]));
     world.set_parent(gun, Some(soldier)).unwrap();
     world.set_parent(bar, Some(soldier)).unwrap();
-    let mut bridge = Bridge::veer(source, "family.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "family.cas", 1, &[]).unwrap();
     bridge.put_on(soldier, "Soldier");
     let _ = bridge.tick(&mut world, &Frame::default(), 1);
     let printed = bridge.take_printed();
@@ -3137,9 +3137,9 @@ end
         pieces: vec!["Pistol".into(), "Rifle".into()],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "soldier.vr",
+        "soldier.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -3180,9 +3180,9 @@ fn the_looks_example_in_docs_game_code_md_runs() {
         pieces: vec!["Rifle".into()],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         &source,
-        "soldier.vr",
+        "soldier.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -3227,9 +3227,9 @@ end
         pieces: vec!["Pistol".into(), "Rifle".into(), "Torso".into()],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "soldier.vr",
+        "soldier.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -3295,7 +3295,7 @@ end
         ..Names::default()
     };
     let mut bridge =
-        Bridge::veer_with_tables(source, "hero.vr", 1, &[], clips, &[], &names, &[], &[]).unwrap();
+        Bridge::cas_with_tables(source, "hero.cas", 1, &[], clips, &[], &names, &[], &[]).unwrap();
     let (mut world, hero) = walking("Walk");
     let rock = world.spawn("Rock", Transform::at([0.0, 5.0]));
     world.get_mut(rock).unwrap().look = Some(Look::new("rock"));
@@ -3365,7 +3365,7 @@ end
         crate::colliders::new_line(),
     ));
     let ghost = world.spawn("Ghost", Transform::at([0.0, 9.0]));
-    let mut bridge = Bridge::veer(source, "soldier.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "soldier.cas", 1, &[]).unwrap();
     bridge.put_on(soldier, "Soldier");
     bridge.put_on(ground, "Ground");
     bridge.put_on(ghost, "Ghost");
@@ -3410,7 +3410,7 @@ end
     let damage = world.spawn("Damage", Transform::default());
     world.get_mut(damage).unwrap().text = Some(Box::new(crate::texts::Text::default()));
     let rock = world.spawn("Rock", Transform::at([0.0, 5.0]));
-    let mut bridge = Bridge::veer(source, "damage.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "damage.cas", 1, &[]).unwrap();
     bridge.put_on(damage, "Damage");
     bridge.put_on(rock, "Rock");
     let _ = bridge.tick(&mut world, &Frame::default(), 1);
@@ -3439,9 +3439,9 @@ fn the_text_in_the_world_example_in_docs_game_code_md_runs() {
         things: vec!["DamageNumber".into()],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         &source,
-        "hurt.vr",
+        "hurt.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -3480,9 +3480,9 @@ end
         sounds: vec!["Shot".into(), "Theme".into()],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "gun.vr",
+        "gun.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -3538,9 +3538,9 @@ fn the_sound_example_in_docs_game_code_md_runs() {
         sounds: vec!["Battle".into(), "Shot".into()],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         &source,
-        "gun.vr",
+        "gun.cas",
         1,
         &["Fire".to_string()],
         BTreeMap::new(),
@@ -3580,9 +3580,9 @@ end
         sounds: vec!["Battle".into(), "Theme".into()],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "radio.vr",
+        "radio.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -3630,7 +3630,7 @@ module Soldier {
 }
 end
 "#;
-    let mut bridge = Bridge::veer(source, "soldier.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "soldier.cas", 1, &[]).unwrap();
     let mut world = World::default();
     let soldier = world.spawn("Soldier", Transform::default());
     bridge.put_on(soldier, "Soldier");
@@ -3672,7 +3672,7 @@ end
 #[test]
 fn the_editor_reads_what_is_inside_a_zone_and_the_last_tick() {
     let (mut world, zone, walker) = zoned();
-    let mut bridge = Bridge::veer("module Idle { }\nend\n", "idle.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas("module Idle { }\nend\n", "idle.cas", 1, &[]).unwrap();
     assert_eq!(bridge.last_tick(), 0);
     assert!(
         bridge.inside(zone).is_empty(),
@@ -3720,9 +3720,9 @@ end
         ],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "mover.vr",
+        "mover.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -3756,7 +3756,7 @@ end
 fn a_game_with_no_layer_names_still_has_layer_and_says_a_missing_one() {
     let source =
         "import Layer from \"game\";\n\nmodule M {\n    init { int n: Layer.Water; }\n}\nend\n";
-    let Err(why) = Bridge::veer(source, "m.vr", 1, &[]) else {
+    let Err(why) = Bridge::cas(source, "m.cas", 1, &[]) else {
         panic!("Layer.Water was accepted");
     };
     assert!(
@@ -3766,7 +3766,7 @@ fn a_game_with_no_layer_names_still_has_layer_and_says_a_missing_one() {
 }
 
 #[test]
-fn veer_s_tweens_move_an_entity_s_place_on_the_game_s_clock() {
+fn cas_s_tweens_move_an_entity_s_place_on_the_game_s_clock() {
     let source = r#"
 module Door {
     Spring follow: 0.2;
@@ -3776,7 +3776,7 @@ module Door {
 }
 end
 "#;
-    let mut bridge = Bridge::veer(source, "door.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "door.cas", 1, &[]).unwrap();
     let mut world = World::default();
     let door = world.spawn("Door", Transform::default());
     bridge.put_on(door, "Door");
@@ -3831,9 +3831,9 @@ end
         ],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "soldier.vr",
+        "soldier.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -3901,9 +3901,9 @@ end
         effects: vec!["Sparks".into()],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "gun.vr",
+        "gun.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -3972,7 +3972,7 @@ end
         goes: Goes::Once,
         ..Follows::default()
     }));
-    let mut bridge = Bridge::veer(source, "lift.vr", 1, &action_names()).unwrap();
+    let mut bridge = Bridge::cas(source, "lift.cas", 1, &action_names()).unwrap();
     bridge.put_on(lift, "Lift");
     let frame = Frame::default();
     for tick in 1..=12 {
@@ -4020,7 +4020,7 @@ end
         areas: true,
         ..Camera::default()
     }));
-    let mut bridge = Bridge::veer(source, "watch.vr", 1, &action_names()).unwrap();
+    let mut bridge = Bridge::cas(source, "watch.cas", 1, &action_names()).unwrap();
     bridge.put_on(camera, "Watcher");
     let frame = Frame::default();
     bridge.tick(&mut world, &frame, 1).unwrap();
@@ -4052,9 +4052,9 @@ module Goblin {
 end
 "#;
     let (mut world, hero, goblin) = crate::hitboxes_tests::duel([1.5, 0.0]);
-    let mut bridge = Bridge::veer_with_clips(
+    let mut bridge = Bridge::cas_with_clips(
         source,
-        "duel.vr",
+        "duel.cas",
         1,
         &[],
         crate::hitboxes_tests::slash_clips(),
@@ -4128,7 +4128,7 @@ end
     let entity = world.get_mut(hero).unwrap();
     entity.collider = Some(Collider::solid(NEW_BOX));
     entity.character = Some(Box::new(Character::default()));
-    let mut bridge = Bridge::veer(source, "hero.vr", 1, &action_names()).unwrap();
+    let mut bridge = Bridge::cas(source, "hero.cas", 1, &action_names()).unwrap();
     bridge.put_on(hero, "Hero");
     let actions = Actions::default();
     let mut devices = Devices::default();
@@ -4180,7 +4180,7 @@ end
     let file = clips.get_mut("hero").unwrap();
     file.clips[0].hitboxes[0].frames = vec![1, 2, 3, 4];
     let (mut world, hero, _) = crate::hitboxes_tests::duel([1.5, 0.0]);
-    let mut bridge = Bridge::veer_with_clips(source, "duel.vr", 1, &[], clips).unwrap();
+    let mut bridge = Bridge::cas_with_clips(source, "duel.cas", 1, &[], clips).unwrap();
     bridge.put_on(hero, "Hero");
     // 0.75 s: two rounds started.
     for tick in 1..=45 {
@@ -4238,7 +4238,7 @@ end
     let entity = world.get_mut(hero).unwrap();
     entity.collider = Some(Collider::solid(NEW_BOX));
     entity.character = Some(Box::new(Character::default()));
-    let mut bridge = Bridge::veer(source, "hero.vr", 1, &action_names()).unwrap();
+    let mut bridge = Bridge::cas(source, "hero.cas", 1, &action_names()).unwrap();
     bridge.put_on(hero, "Hero");
     let actions = Actions::default();
     let mut devices = Devices::default();
@@ -4275,9 +4275,9 @@ module Goblin {
 end
 "#;
     let (mut world, hero, goblin) = crate::hitboxes_tests::duel([1.5, 0.0]);
-    let mut bridge = Bridge::veer_with_clips(
+    let mut bridge = Bridge::cas_with_clips(
         source,
-        "duel.vr",
+        "duel.cas",
         1,
         &[],
         crate::hitboxes_tests::slash_clips(),
@@ -4376,9 +4376,9 @@ end
         screen_events: vec!["BuyPressed".into(), "BuyPressed".into()],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "mouse.vr",
+        "mouse.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -4464,7 +4464,7 @@ end
     let mut world = World::default();
     let card = world.spawn("Card", Transform::at([5.0, 2.0]));
     world.get_mut(card).unwrap().collider = Some(Collider::solid(NEW_BOX));
-    let mut bridge = Bridge::veer(source, "card.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "card.cas", 1, &[]).unwrap();
     bridge.put_on(card, "Card");
     let at = |p: [f32; 2], held: bool, pressed: bool, released: bool| {
         let mut frame = Frame::default();
@@ -4518,9 +4518,9 @@ end
         screens: vec![("Shop".into(), vec!["Box".into()])],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "shop.vr",
+        "shop.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -4567,9 +4567,9 @@ single module Messages {
         screens: vec![("Talk".into(), vec!["Box".into()])],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         &source,
-        "talk.vr",
+        "talk.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -4640,7 +4640,7 @@ end
     }
     // A child of what keeps running keeps running too.
     let hand = world.spawn_child(speaker, "Hand", Transform::at([0.0, 0.0]));
-    let mut bridge = Bridge::veer(source, "talk.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::cas(source, "talk.cas", 1, &[]).unwrap();
     bridge.put_on(walker, "Walker");
     bridge.put_on(speaker, "Walker");
     bridge.put_on(hand, "Walker");
@@ -4728,9 +4728,9 @@ end
         screens: vec![("Talk".into(), vec!["Line".into()])],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "talk.vr",
+        "talk.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -4843,9 +4843,9 @@ end
         languages: vec!["en".into(), "nb".into()],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "shop.vr",
+        "shop.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -4889,9 +4889,9 @@ end
         languages: vec!["en".into()],
         ..Names::default()
     };
-    let made = Bridge::veer_with_tables(
+    let made = Bridge::cas_with_tables(
         source,
-        "shop.vr",
+        "shop.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -4904,4 +4904,25 @@ end
         panic!("a misspelt line ran");
     };
     assert!(why.0.contains("Welcom"), "{}", why.0);
+}
+
+#[test]
+fn a_warning_from_game_code_is_told_from_a_problem_and_stops_nothing() {
+    let source = "data Item {\n    string name;\n    int price;\n}\n\nmodule Shop {\n    update {\n        Item broken: Json.read('\\{\"name\": \"lamp\", \"price\": \"ten\"\\}');\n        print(\"still going\");\n    }\n}\nend\n";
+    let mut world = world_with(&["Slime"]);
+    let slime = world.iter().next().unwrap().0;
+    let mut bridge = Bridge::cas(source, "shop.cas", 1, &action_names()).unwrap();
+    bridge.put_on(slime, "Shop");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    let said = bridge.take_said();
+    let warning = said
+        .iter()
+        .find(|(s, _)| *s == Said::Warning)
+        .unwrap_or_else(|| panic!("{said:?}"));
+    assert!(
+        warning.1.starts_with("shop.cas:8: Json.read gave nothing"),
+        "{said:?}"
+    );
+    assert!(said.contains(&(Said::Printed, "still going".to_string())));
+    assert!(said.iter().all(|(s, _)| *s != Said::Problem), "{said:?}");
 }

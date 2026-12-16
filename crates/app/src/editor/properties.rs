@@ -97,7 +97,7 @@ impl Editor {
                 ui.close();
             }
         });
-        // A `.vr` file dropped from the Library onto Properties goes on what's
+        // A `.cas` file dropped from the Library onto Properties goes on what's
         // picked as a component.
         if let Some(id) = picked
             && ui.rect_contains_pointer(under)

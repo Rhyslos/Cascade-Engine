@@ -13,7 +13,7 @@
 use super::context::{Context, context, from_number, real};
 use crate::skeletons::{Placed, Skeleton};
 use crate::world::{EntityId, Transform};
-use veer::mlua::{self, Lua};
+use cas::mlua::{self, Lua};
 
 /// An option standing in when the game has no skeletons with bones, so
 /// `Bone` is always there to import.
@@ -56,7 +56,7 @@ export state BoneClip = [{}];
 }
 
 /// Names grouped by skeleton, `Soldier [Gun, Arm]`, leaving out names
-/// Veer can't use and skeletons left with none: `none` if none is left.
+/// Cas can't use and skeletons left with none: `none` if none is left.
 fn groups(skeletons: &[(String, Vec<String>)], none: &str) -> String {
     let usable = |n: &String| super::usable_action(n);
     let groups: Vec<String> = skeletons

@@ -6,7 +6,7 @@
 //! sets the layers it hits, so a side's bullets pass through their own side.
 
 use super::context::{Carried, Context, Told, change_entity, on_entity};
-use veer::mlua::{self, Lua};
+use cas::mlua::{self, Lua};
 
 /// Its fields in game code's `Entity`.
 pub(super) const ENTITY_FIELDS: &str = "        Array(int) hitsLayers: [1];

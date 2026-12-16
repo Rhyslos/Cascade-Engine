@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn values_are_shown_short_and_as_veer_writes_them() {
+fn values_are_shown_short_and_as_cas_writes_them() {
     assert_eq!(shown(&Value::Nothing), "nothing");
     assert_eq!(shown(&Value::Float(2.5)), "2.5");
     assert_eq!(shown(&Value::Float(3.0)), "3");

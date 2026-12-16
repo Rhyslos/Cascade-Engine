@@ -8,9 +8,9 @@
 use super::context::{change_entity, context, on_entity, real, to_number};
 use super::library::options;
 use crate::world::{EntityId, World};
-use veer::mlua::{self, Lua};
+use cas::mlua::{self, Lua};
 
-/// An option standing in for the game's tags when it has none Veer can
+/// An option standing in for the game's tags when it has none Cas can
 /// use, so `Tag` is always there to import.
 const NO_TAGS: &str = "NoTagsYet";
 

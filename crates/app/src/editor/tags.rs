@@ -295,7 +295,7 @@ pub(super) fn retag(world: &mut World, was: &str, now: Option<&str>) -> bool {
 }
 
 /// Why `was` can't be renamed `name` among `tags`, if it can't: game code
-/// names a tag `Tag.Enemy`, so it's a name Veer can use, and each is once.
+/// names a tag `Tag.Enemy`, so it's a name Cas can use, and each is once.
 pub(super) fn tag_name_trouble(tags: &[String], was: &str, name: &str) -> Option<String> {
     if name == was {
         None
@@ -303,7 +303,7 @@ pub(super) fn tag_name_trouble(tags: &[String], was: &str, name: &str) -> Option
         Some(format!("There's a tag called {name} already"))
     } else if !game::bridge::usable_action(name) {
         Some(format!(
-            "A tag can't be called {name}: use letters, digits and _, starting with a letter, and not one of Veer's own words"
+            "A tag can't be called {name}: use letters, digits and _, starting with a letter, and not one of Cas's own words"
         ))
     } else {
         None

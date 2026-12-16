@@ -6,8 +6,8 @@
 //! lime slime, the player, carrying a little one on its head, followed by
 //! the game's camera, which shakes when it lands hard, and a sign, a
 //! trigger zone that greets what walks into it. It's a level
-//! like any other: saved, opened and added to. Its game code (`scene.vr`,
-//! written in Veer, through the bridge) makes the player walk, lean, jump
+//! like any other: saved, opened and added to. Its game code (`scene.cas`,
+//! written in Cas, through the bridge) makes the player walk, lean, jump
 //! and land on the ground and platforms with the game's Move and Jump
 //! actions, and moves the lift; the crowd hops on the game's clock as it's
 //! drawn.
@@ -230,11 +230,11 @@ pub(crate) fn slime_look(n: u32) -> Look {
     }
 }
 
-/// The test scene's component on the player, in `scene.vr`: it walks,
+/// The test scene's component on the player, in `scene.cas`: it walks,
 /// leans and jumps.
 pub(crate) const PLAYER_MODULE: &str = "Player";
 
-/// The test scene's component on the lift, in `scene.vr`.
+/// The test scene's component on the lift, in `scene.cas`.
 pub(crate) const LIFT_MODULE: &str = "Lift";
 
 /// The patroller: an orange slime walking back and forth along the highest
@@ -242,7 +242,7 @@ pub(crate) const LIFT_MODULE: &str = "Lift";
 /// it finds by tracing lines.
 pub(crate) const PATROLLER: &str = "Patroller";
 
-/// The test scene's component on the patroller, in `scene.vr`.
+/// The test scene's component on the patroller, in `scene.cas`.
 pub(crate) const PATROL_MODULE: &str = "Patrol";
 
 /// The sign: a trigger zone two units square on the ground left of where
@@ -252,14 +252,14 @@ pub(crate) const SIGN: &str = "Sign";
 /// Where the sign stands: on the ground, three units left of the start.
 pub(crate) const SIGN_AT: [f32; 2] = [-3.0, -4.0];
 
-/// The test scene's component on the sign, in `scene.vr`.
+/// The test scene's component on the sign, in `scene.cas`.
 pub(crate) const SIGN_MODULE: &str = "Sign";
 
 /// The patroller's colour: orange.
 const ORANGE: [f32; 4] = [1.0, 0.6, 0.25, 1.0];
 
 /// The test scene's data table, `walkers.vtable`: how fast the player and
-/// the patroller walk and how hard the player jumps, read by `scene.vr` as
+/// the patroller walk and how hard the player jumps, read by `scene.cas` as
 /// `Walker.Player.speed`.
 pub(crate) const WALKERS: &str = include_str!("walkers.vtable");
 

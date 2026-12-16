@@ -7,7 +7,7 @@
 
 use super::context::{context, real};
 use super::library::options;
-use veer::mlua::{self, Lua};
+use cas::mlua::{self, Lua};
 
 /// An effect game code asked for: by its name in `EffectFile`, at a place
 /// in the world.

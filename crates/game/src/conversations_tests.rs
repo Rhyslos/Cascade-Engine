@@ -209,7 +209,7 @@ proptest::proptest! {
 
 #[test]
 fn the_game_code_hands_each_condition_and_effect_to_dialogue() {
-    let (text, lines) = veer_code(&[("Gardener".to_string(), gardener())]);
+    let (text, lines) = cas_code(&[("Gardener".to_string(), gardener())]);
     assert!(
         text.contains(
             "Dialogue.when(\"Gardener/check.route1.if\", () { return Quest.hasSeeds; });"

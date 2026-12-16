@@ -1,5 +1,5 @@
 //! The Library's knowledge of a folder of files: every file and folder in
-//! it, and, for the kinds Veer uses (pictures and levels so far), an ID
+//! it, and, for the kinds Cascade uses (pictures and levels so far), an ID
 //! (and clips files) that stays the same however the file is renamed or moved, so a level
 //! can point at a picture and still find it after.
 //!
@@ -95,7 +95,7 @@ pub(crate) enum Kind {
     /// A data table (`.vtable`): no ID, since nothing points at it by its
     /// file.
     Table,
-    /// Game code (`.vr`): no ID, since game code names a module by its
+    /// Game code (`.cas`): no ID, since game code names a module by its
     /// name, never its file.
     Code,
     /// A screen (`.vscreen`): no ID, since game code and levels name a
@@ -139,7 +139,7 @@ impl Kind {
             e if e == game::screens::EXTENSION => Self::Screen,
             e if e == game::skeletons::EXTENSION => Self::Skeleton,
             e if e == game::effects::EXTENSION => Self::Effect,
-            "vr" => Self::Code,
+            "cas" => Self::Code,
             "wav" | "ogg" => Self::Sound,
             "ttf" | "otf" => Self::Font,
             e if e == game::lines::EXTENSION => Self::Lines,
@@ -667,7 +667,7 @@ impl Library {
             }
         }
         let entry = self.at(path).ok_or("it's not there any more")?.clone();
-        let id = entry.id.clone().ok_or("it isn't a picture Veer knows")?;
+        let id = entry.id.clone().ok_or("it isn't a picture Cascade knows")?;
         let sidecar_path = self.root.join(format!("{path}.{SIDECAR}"));
         let hash = read_sidecar(&sidecar_path)
             .map(|s| s.hash)

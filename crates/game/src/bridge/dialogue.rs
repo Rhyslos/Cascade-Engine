@@ -7,7 +7,7 @@
 //!
 //! A conversation's conditions and effects are game code the editor turns
 //! into blocks, handed over as the game starts with `Dialogue.when` and
-//! `Dialogue.does` ([`crate::conversations::veer_code`]); the walk calls
+//! `Dialogue.does` ([`crate::conversations::cas_code`]); the walk calls
 //! them as it reaches them. A block that goes wrong counts as no, and is
 //! said as a problem naming the conversation and the place.
 //!
@@ -16,8 +16,8 @@
 
 use super::context::context;
 use crate::conversations::{self, Conversation, Stop};
+use cas::mlua::{self, Function, Lua};
 use std::collections::BTreeMap;
-use veer::mlua::{self, Function, Lua};
 
 /// Options standing in when the game has no conversations, or speakers.
 const NO_CONVERSATIONS: &str = "NoConversationsYet";
@@ -193,7 +193,7 @@ impl Asking<'_> {
     fn went_wrong(&mut self, what: &str, key: &str, why: &mlua::Error) {
         let why = why.to_string();
         let why = why.lines().next().unwrap_or("").trim();
-        // Veer's own words, without where in the editor's code it was.
+        // Cas's own words, without where in the editor's code it was.
         let why = why.strip_prefix("runtime error: ").unwrap_or(why);
         let why = match why.split_once(": ") {
             Some((place, rest))

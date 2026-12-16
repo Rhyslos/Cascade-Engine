@@ -9,9 +9,9 @@
 
 use super::context::context;
 use super::sounds::SoundAsk;
+use cas::mlua::{self, Lua};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-use veer::mlua::{self, Lua};
 
 /// The file the settings are kept in, in the saves folder.
 pub(super) const FILE: &str = "settings.toml";

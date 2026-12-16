@@ -1,5 +1,5 @@
 # The sample town played from start to end: run with
-#   veer-game-engine --play samples/town --inputs samples/town/playthrough.txt
+#   cascade-engine --play samples/town --inputs samples/town/playthrough.txt
 # It says "talked with Mira: …", then Tom, then Mira again, her hearts 3.
 
 # Walk east into Mira's zone, and talk: the first press starts it.

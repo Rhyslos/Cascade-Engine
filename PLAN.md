@@ -1,24 +1,24 @@
 # The plan
 
-## What Veer is
+## What Cascade is
 
-Veer Game Engine (Veer for short) is a game engine for making 2D games, written in Rust. Games are written in **Veer**, its own scripting language, made only for making games.
+Cascade Engine (Cascade for short) is a game engine for making 2D games, written in Rust. Games are written in **Cas**, its own scripting language, made only for making games.
 
-Veer is a fresh start after an earlier engine grew too big to follow. It's built so the project lead understands every part: one small feature at a time, each tried as soon as it's built.
+Cascade is a fresh start after an earlier engine grew too big to follow. It's built so the project lead understands every part: one small feature at a time, each tried as soon as it's built.
 
 ## The games it's for
 
-Veer is judged by the games it makes well:
+Cascade is judged by the games it makes well:
 - a farming and life game (single player): crops through the seasons, a town of villagers to get to know, mines below;
 - a platformer;
 - a 2D combat game: a platformer with sword fighting, or a side-view shooter.
 - a card battler: two players, lanes, decks of cards, and an AI to play against (the project lead's own Felor is the one to rebuild).
 
-Once those can be made, Veer has most of what any 2D game needs.
+Once those can be made, Cascade has most of what any 2D game needs.
 
 ## Where it's headed
 
-Veer starts small, but it's built towards bigger games. **Making games comes first; these are a direction, not a gate.** It's fine for Veer to fall short of them for a long while. What isn't fine is code that's careless or that walls them off, so that reaching them later means starting over:
+Cascade starts small, but it's built towards bigger games. **Making games comes first; these are a direction, not a gate.** It's fine for Cascade to fall short of them for a long while. What isn't fine is code that's careless or that walls them off, so that reaching them later means starting over:
 - **big open worlds,** in 2D now and in 3D later: larger than fits on screen or in one file, loaded in pieces around the player;
 - **strategy games with up to 1,000 units** moving and fighting at once, in 2D and later 3D, at a steady 60 frames a second;
 - **co-op games for two to four players,** in 2D and 3D, with networking built into the engine.
@@ -37,7 +37,7 @@ Decided by the project lead (2026-12-02). Everything in a game is an **entity**:
 - **Any entity can be saved to its own file,** children and all: a slime, or a house of walls, a door and a lamp.
 - **Placing a saved entity makes a copy linked to its file.** Change the file, and every copy changes, except for what a copy changed itself (one slime tinted red stays red).
 - **It's shown, never guessed:** a copy has a link icon in the Level list, and its children (from the file) are greyed there, edited in the file instead. A saved entity file has its own icon in the Library and opens to be edited like a level. In Properties, a copy's Copy card lists what it changed, each with a reset back to the file's value.
-- **"Module" is left to Veer code,** where it means a piece of code, so the two never get mixed up.
+- **"Module" is left to Cas code,** where it means a piece of code, so the two never get mixed up.
 
 ## How work is done
 
@@ -53,7 +53,7 @@ Decided by the project lead (2026-12-02). Everything in a game is an **entity**:
 ## Order
 
 **Alpha 1** ([docs/alpha-1.md](docs/alpha-1.md)) is the roadmap from 2026-12-10, each feature with why a game needs it. Games are made possible cheapest first:
-1. **The base, and game code in Veer** (done: [docs/rebuild.md](docs/rebuild.md), "Roadmap alpha").
+1. **The base, and game code in Cas** (done: [docs/rebuild.md](docs/rebuild.md), "Roadmap alpha").
 2. **Firefight finished,** the side-view shooter.
 3. **The platformer, with sword fighting:** the done list's combat game joins the platformer, standing on the same ground (the project lead, 2026-12-10).
 4. **Dialogue, built in full:** the one system worth going all out on. It builds first the interface pieces it stands on (screens as a system, pointer input, tweens, text that fits).
@@ -65,14 +65,14 @@ Sound is played from recordings: synthesizing sound in the engine isn't planned.
 
 **Networking, and everything else that isn't purely 2D, is planned as its own thing once the 2D games' pieces are in place,** and built once for 2D and 3D alike rather than twice (the project lead, 2026-12-08). The card battler's online play waits for it.
 
-## The Veer language
+## The Cas language
 
 - **Built for game code only,** not as a general-purpose language.
-- **Runs on Luau.** Veer's own compiler reads and checks the code, and turns it into Luau. While working, a change reloads at once. In a finished game, the code is compiled ahead and packed inside the executable.
-- **The language stays apart from the engine:** the engine adds what game code can use as its own library ([docs/game-code.md](docs/game-code.md)), never as new words in Veer.
+- **Runs on Luau.** Cas's own compiler reads and checks the code, and turns it into Luau. While working, a change reloads at once. In a finished game, the code is compiled ahead and packed inside the executable.
+- **The language stays apart from the engine:** the engine adds what game code can use as its own library ([docs/game-code.md](docs/game-code.md)), never as new words in Cas.
 - **Ready to be compiled to Rust later,** if it's ever needed. To keep that door open:
   - it stays statically typed;
-  - its numbers follow Veer's own rules, not Luau's;
+  - its numbers follow Cas's own rules, not Luau's;
   - nothing in it leans on Luau tricks;
   - the engine's calls are one fixed list;
   - small test programs with expected output prove each version behaves the same.
@@ -81,6 +81,6 @@ Sound is played from recordings: synthesizing sound in the engine isn't planned.
 
 - **3D** and **networking** are built later (see "Where it's headed"); only their ground is laid now.
 - **Game code on several cores:** game code runs on one core, which also keeps it the same on every machine. The engine's own heavy work (drawing, loading, finding paths) may use more cores later.
-- **Game code in Rust or Lua:** Veer is the only game language.
+- **Game code in Rust or Lua:** Cas is the only game language.
 
 Each can come back when a game needs it.

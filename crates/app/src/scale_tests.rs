@@ -1,4 +1,4 @@
-//! The scale check: how long the per-frame work takes at the sizes Veer is
+//! The scale check: how long the per-frame work takes at the sizes Cascade is
 //! built towards (PLAN.md, "Where it's headed"). Run at each stage's end,
 //! in release, and kept in docs/scale.md:
 //! `cargo test --release -p app scale -- --ignored --nocapture --test-threads 1`.
@@ -277,8 +277,8 @@ fn scale_game_code_moving_1000_units() {
 
 #[test]
 #[ignore = "the scale check, run at a stage's end"]
-fn scale_veer_modules_moving_1000_units() {
-    // The way games are written: a Veer module on each of 1,000 units,
+fn scale_cas_modules_moving_1000_units() {
+    // The way games are written: a Cas module on each of 1,000 units,
     // reading the input and moving and turning its entity every tick.
     let source = "
 import Input, Action from \"game\";
@@ -295,13 +295,13 @@ end
     let mut world = world(1_000, 0);
     let ids: Vec<_> = world.iter().map(|(id, _)| id).collect();
     let actions = vec!["Move".to_string()];
-    let mut bridge = game::bridge::Bridge::veer(source, "units.vr", 1, &actions).unwrap();
+    let mut bridge = game::bridge::Bridge::cas(source, "units.cas", 1, &actions).unwrap();
     for id in ids {
         bridge.put_on(id, "Unit");
     }
     let mut tick = 0;
     report(
-        "Veer modules moving 1,000 units, a tick",
+        "Cas modules moving 1,000 units, a tick",
         time(60, || {
             tick += 1;
             bridge
@@ -483,9 +483,9 @@ fn bridge_on(
         tags: vec!["Unit".into()],
         ..Default::default()
     };
-    let mut bridge = game::bridge::Bridge::veer_with_tables(
+    let mut bridge = game::bridge::Bridge::cas_with_tables(
         source,
-        "units.vr",
+        "units.cas",
         1,
         &[],
         Default::default(),
@@ -597,7 +597,7 @@ fn scale_study_where_game_code_time_goes() {
     }
     let cases = [
         (
-            "Veer arithmetic alone, 1,000 times round a loop, a tick",
+            "Cas arithmetic alone, 1,000 times round a loop, a tick",
             "export single module Sums {\n    update {\n        float total: 0;\n        loop (int i in 1..1000) { total +: i * delta; }\n    }\n}\nend\n",
             0.3,
         ),
@@ -1082,7 +1082,7 @@ fn scale_a_conversation_of_10000_nodes() {
     within(
         "its game code, as the check writes it",
         time(5, || {
-            game::conversations::veer_code(&[("Big".to_string(), conversation.clone())])
+            game::conversations::cas_code(&[("Big".to_string(), conversation.clone())])
                 .0
                 .len()
         }),

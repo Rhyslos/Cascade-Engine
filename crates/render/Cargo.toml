@@ -1,6 +1,6 @@
 [package]
 name = "render"
-description = "Draws Veer's 2D world: sprites, seen through a camera, into an off-screen picture"
+description = "Draws Cascade's 2D world: sprites, seen through a camera, into an off-screen picture"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

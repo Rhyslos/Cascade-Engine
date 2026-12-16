@@ -1,5 +1,5 @@
 //! Gamepads: the first connected one, read each frame on Windows, the
-//! system Veer is made for. Elsewhere (the Linux machines the checks run
+//! system Cascade is made for. Elsewhere (the Linux machines the checks run
 //! on) there's no gamepad.
 
 use game::input::Sticks;

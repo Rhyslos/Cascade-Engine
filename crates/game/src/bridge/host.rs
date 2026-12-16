@@ -1,15 +1,15 @@
 //! The engine's side of game code's library put together: the `engine`
-//! table of calls, made by each area, and the Luau that gives Veer code its
+//! table of calls, made by each area, and the Luau that gives Cas code its
 //! `entity` and the library's modules (`V.hosted`), made from each area's
-//! Luau part. Veer's language stays apart from the engine (its rulebook's
-//! section 18): the engine gives it a library, `game.vr` (`library.rs`),
+//! Luau part. Cas's language stays apart from the engine (its rulebook's
+//! section 18): the engine gives it a library, `game.cas` (`library.rs`),
 //! whose stand-in methods are replaced here by the engine's own.
 
 use super::{
     bones, camera, character, clock, colliders, dialogue, entity, holding, input, language, looks,
     particles, paths, projectiles, screens, settings, sounds, tags, texts, things, tiles, zones,
 };
-use veer::mlua::{self, Function, Lua};
+use cas::mlua::{self, Function, Lua};
 
 /// Each area's Luau part, in the order they're put together.
 const PARTS: &[&str] = &[
@@ -75,9 +75,9 @@ pub(super) struct Calls {
     pub(super) tell_game: Function,
 }
 
-/// Loads the engine's side of game code's library into `lua`, given Veer's
-/// helpers (`V`), once Veer's runtime is loaded and before the program
-/// runs. Gives back `entity(id)`, the entity Veer code sees for an
+/// Loads the engine's side of game code's library into `lua`, given Cas's
+/// helpers (`V`), once Cas's runtime is loaded and before the program
+/// runs. Gives back `entity(id)`, the entity Cas code sees for an
 /// entity's number, which a module put on it is given as `entity`, and
 /// `tell(id, event, state, name, other)`, which sends the engine's events
 /// on an entity (`Frame`, with a `FrameEvent`; `Entered`, with an entity),
@@ -114,27 +114,27 @@ pub(super) fn load(lua: &Lua, helpers: mlua::Table) -> mlua::Result<Calls> {
         )
 }
 
-/// The core, in Luau. Run given Veer's helpers (`V`) and each area's part,
+/// The core, in Luau. Run given Cas's helpers (`V`) and each area's part,
 /// a function given `V` and `E` (the shared helpers below) that gives back
 /// what it adds: `get` and `set` (an entity's fields, by name, each given
 /// the entity's number), `entity` (its methods, each given the entity), and
 /// `hosted` (the library's other modules, each a table of methods).
 ///
-/// Only Veer's documented host tools are used (its docs/host-api.md): an
-/// entity is Veer's stand-in (`V.stand_in`), its fields given to Veer as
+/// Only Cas's documented host tools are used (its docs/host-api.md): an
+/// entity is Cas's stand-in (`V.stand_in`), its fields given to Cas as
 /// `Entity`'s under `fields`; values are made with `V.vector2` and
 /// `V.option`, an option given is read with `V.option_path`, and events
 /// are sent with `V.send_from`.
 const HOST: &str = r#"
 local V, parts = ...
 
--- Veer's own values, made with Veer's stable helpers for hosts (its docs/host-api.md).
+-- Cas's own values, made with Cas's stable helpers for hosts (its docs/host-api.md).
 
 -- A `Vector2`.
 local v2 = V.vector2
 
 -- The option of the library's state `state` (`Clip`, `Look`, `Facing`) named `name`, or
--- nothing when there's no name, or it's one Veer can't use (left out of the state).
+-- nothing when there's no name, or it's one Cas can't use (left out of the state).
 local function option(state: string, name)
 	if name == nil then
 		return nil
@@ -151,7 +151,7 @@ local function named(value, tool: string, like: string)
 	return V.option_path(value)
 end
 
--- An entity, as Veer code sees it: Veer's stand-in for one of the host's things
+-- An entity, as Cas code sees it: Cas's stand-in for one of the host's things
 -- (`V.stand_in`), its fields and methods the engine's, given in `V.hosted` below. The same
 -- entity is always the same stand-in, so `==` works; a removed one counts as `nothing`.
 local ids = setmetatable({}, { __mode = "k" })
@@ -169,9 +169,9 @@ local function entity(id: number)
 	return e
 end
 
--- The engine's events, sent on an entity as if the entity had sent them itself, with Veer's
--- own `V.send_from`: from inside running Veer code (`entity.move`), heard when that code ends,
--- as Veer's own `send` is; between ticks, heard at once.
+-- The engine's events, sent on an entity as if the entity had sent them itself, with Cas's
+-- own `V.send_from`: from inside running Cas code (`entity.move`), heard when that code ends,
+-- as Cas's own `send` is; between ticks, heard at once.
 local function send(e, event: string, ...)
 	V.send_from(e, event, ...)
 end
@@ -187,7 +187,7 @@ local function own(id: number, m)
 	table.insert(on, m)
 end
 
--- Destroys the modules on an entity taken away, as Veer's `destroy` does.
+-- Destroys the modules on an entity taken away, as Cas's `destroy` does.
 local function forget(id: number)
 	local on = owned[id]
 	owned[id] = nil
@@ -275,7 +275,7 @@ V.hosted = hosted
 -- From the engine, between ticks (a clip's events, a zone's): `event` is the event's name
 -- (`Frame`), with what it carries: one of a library state's options (`FrameEvent`, `Step`), or
 -- an entity (`other`, its number). Each is heard by what's linked to it at once, as an event
--- sent at the top of a file is. Nothing is sent for an entity no Veer code has, nor for a name
+-- sent at the top of a file is. Nothing is sent for an entity no Cas code has, nor for a name
 -- the state leaves out.
 local function tell(id: number, event: string, state, name, other)
 	local e = made[id]
@@ -302,7 +302,7 @@ local function tell(id: number, event: string, state, name, other)
 	end
 end
 
--- The entity Veer code sees for the engine's entity numbered `id`, for the engine to put
+-- The entity Cas code sees for the engine's entity numbered `id`, for the engine to put
 -- modules on it with `entity` filled in; `tell`, sending the engine's events; and `own`,
 -- noting a module the engine put on an entity.
 -- The modules on an entity, in the order they were put on, for saving.

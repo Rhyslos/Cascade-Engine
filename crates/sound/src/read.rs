@@ -51,7 +51,7 @@ impl Format {
         }
     }
 
-    /// The format of a file starting with `head`, if Veer reads it.
+    /// The format of a file starting with `head`, if Cascade reads it.
     pub fn sniff(head: &[u8]) -> Option<Self> {
         if head.len() >= 12 && &head[0..4] == b"RIFF" && &head[8..12] == b"WAVE" {
             Some(Self::Wav)
@@ -62,7 +62,7 @@ impl Format {
         }
     }
 
-    /// Whether a file's extension is one Veer reads as sound (`.wav`,
+    /// Whether a file's extension is one Cascade reads as sound (`.wav`,
     /// `.ogg`). The contents decide in the end ([`Format::sniff`]).
     pub fn is_sound_file(path: &Path) -> bool {
         path.extension()

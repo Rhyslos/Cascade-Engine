@@ -4,7 +4,7 @@
 //! `EnteredZone` and `LeftZone`, and `entity.inside()`.
 
 use super::context::{Carried, Context, Told, context, from_number, to_number};
-use veer::mlua::{self, Lua};
+use cas::mlua::{self, Lua};
 
 /// Its events in game code's `Entity`: a zone's `Entered` and `Exited`,
 /// carrying what came in or went out, and `EnteredZone` and `LeftZone`,

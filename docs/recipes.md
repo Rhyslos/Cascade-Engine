@@ -1,6 +1,6 @@
 # Recipes
 
-What every platformer writes for itself, written once in Veer for a game to copy: health and hazards, checkpoints, things to collect, and doors with keys. They're game code, not engine features: copy a recipe's file into the project's folder and change it to suit the game.
+What every platformer writes for itself, written once in Cas for a game to copy: health and hazards, checkpoints, things to collect, and doors with keys. They're game code, not engine features: copy a recipe's file into the project's folder and change it to suit the game.
 
 The recipes use the engine's trigger zones (+ Component › Zone), tags (Project settings › Tags) and events; [game-code.md](game-code.md) says how each works. Each block is a whole file, named on its first line, and they go together: hazards hurt a `Health`, and a checkpoint is where a `Player` with a `Health` comes back. A file using another's module or event brings it in by the other file's name (`import Health, Died from "health";`), and the other file `export`s it.
 
@@ -13,7 +13,7 @@ To try them, give the player the tag **Player** (Project settings › Tags) and 
 Health a thing can lose and get back, safe for a moment after each hit so one touch isn't many. Anything can have it: the player, an enemy, a crate. At none left it sends the game-wide `Died`, and whoever cares hears it.
 
 ```
--- health.vr
+-- health.cas
 import Entity from "game";
 
 export event Died(Entity who);
@@ -57,7 +57,7 @@ end
 Spikes, lava, a saw: a zone that hurts whatever is in it with a `Health`, every tick it's there. The `Health`'s safe moment keeps standing in it from hurting every tick.
 
 ```
--- hazard.vr
+-- hazard.cas
 import Entity from "game";
 import Health from "health";
 
@@ -82,7 +82,7 @@ Give the hazard a Zone the size of the spikes, on the player's layer. Enemies wi
 Where the player comes back after dying: the last checkpoint it walked through, or where it started.
 
 ```
--- checkpoint.vr
+-- checkpoint.cas
 import Entity, Tag from "game";
 import Health, Died from "health";
 
@@ -121,7 +121,7 @@ A checkpoint is a Zone with nothing else: a flag's picture can be its child. To 
 Coins, gems, hearts: gone when the player touches them, telling the game what they were worth. Anything can listen for `Collected`: a purse counting, a sound, a screen showing the count.
 
 ```
--- coin.vr
+-- coin.cas
 import Entity, Tag from "game";
 
 export event Collected(int worth);
@@ -154,7 +154,7 @@ Show the count on a screen by reading `Purse.coins`. For a sparkle as it's taken
 Keys of colours the player picks up, and doors that open (go) when the player comes to them holding a key of their colour.
 
 ```
--- door.vr
+-- door.cas
 import Entity, Tag from "game";
 
 export state KeyColour = [Red, Blue, Gold];

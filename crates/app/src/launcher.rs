@@ -1,8 +1,8 @@
-//! The launcher: the small window Veer opens on, laid out as the earlier
+//! The launcher: the small window Cascade opens on, laid out as the earlier
 //! engine's launcher (the design's File page). A column down the left with
 //! the logo and the pages, and the page in front beside it. Opening,
 //! making or picking a project starts the editor as a copy of this program
-//! of its own, and the launcher closes: it shows again only when Veer is
+//! of its own, and the launcher closes: it shows again only when Cascade is
 //! started again.
 
 use crate::branding;
@@ -290,7 +290,7 @@ impl Launcher {
         let (title, sentence) = match &self.updates.state {
             State::Available(r) if may_update => (
                 format!("Build {} is out", r.build),
-                "Download it now. It installs when you close Veer, or straight away with Restart to update.",
+                "Download it now. It installs when you close Cascade, or straight away with Restart to update.",
             ),
             State::Available(r) => (
                 format!("Build {} is out", r.build),
@@ -299,7 +299,7 @@ impl Launcher {
             State::Downloading(b) => (format!("Build {b}"), "Downloading…"),
             State::Ready { build, .. } => (
                 format!("Build {build} is ready"),
-                "Downloaded and checked. It installs when you close Veer, or now with Restart to update.",
+                "Downloaded and checked. It installs when you close Cascade, or now with Restart to update.",
             ),
             _ => return,
         };

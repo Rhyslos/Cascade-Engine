@@ -1,8 +1,8 @@
-//! Sound for Veer: Kira does the playing and mixing, and this crate wraps
+//! Sound for Cascade: Kira does the playing and mixing, and this crate wraps
 //! it, so nothing else sees Kira's types. It reads WAV and Ogg Vorbis files
 //! itself, through `hound` and `lewton`, within limits ([`read`]), so every
 //! file is read as if it were damaged or hostile and never crashes the
-//! editor. Remade from the earlier engine's sound, keeping only what Veer
+//! editor. Remade from the earlier engine's sound, keeping only what Cascade
 //! needs: reading, the device and the Library's preview ([`SoundDevice`]),
 //! and the game's sounds and music ([`game`]).
 //!

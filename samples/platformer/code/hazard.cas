@@ -1,5 +1,5 @@
 -- From docs/recipes.md, unchanged but for where it imports from.
--- hazard.vr
+-- hazard.cas
 import Entity from "game";
 import Health from "code/health";
 

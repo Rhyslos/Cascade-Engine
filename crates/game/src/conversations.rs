@@ -181,7 +181,7 @@ pub fn read(text: &str) -> Result<Conversation, ConversationError> {
         Err(why) => return fail(format!("it's damaged: {}", why.message())),
     };
     if file.format > FORMAT {
-        return fail("it was made by a newer Veer Game Engine".to_string());
+        return fail("it was made by a newer Cascade Engine".to_string());
     }
     let c = file.conversation;
     if c.nodes.len() > MOST_NODES {
@@ -565,9 +565,9 @@ pub fn text_key(conversation: &str, node: &str, option: Option<usize>) -> String
 /// `Dialogue.when` (a condition) or `Dialogue.does` (an effect), keyed
 /// `Gardener/check.route1.if`. It goes in the hidden first file, which sees
 /// every file's names. Each line written is noted with the conversation
-/// and the key it's for, so a mistake Veer finds there is said as theirs:
+/// and the key it's for, so a mistake Cas finds there is said as theirs:
 /// the lines, counted from 1 within the text.
-pub fn veer_code(
+pub fn cas_code(
     conversations: &[(String, Conversation)],
 ) -> (String, Vec<(usize, String, String)>) {
     let mut text = String::from(

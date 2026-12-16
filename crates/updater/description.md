@@ -1,6 +1,6 @@
 # updater
 
-Keeps installed copies of Veer up to date from GitHub's releases. Copied from the earlier engine, Solis, almost unchanged.
+Keeps installed copies of Cascade up to date from GitHub's releases. Copied from the earlier engine, Solis, almost unchanged.
 
 | File | What it's for |
 | --- | --- |

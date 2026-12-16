@@ -1,7 +1,7 @@
 //! Data tables' tests: files written and read back, damaged ones refused,
 //! names refused in plain words, cells typed, CSV and spreadsheet text
 //! with quotes, commas and line breaks, copy and paste, and game code
-//! reading a table by name through Veer's `attach`.
+//! reading a table by name through Cas's `attach`.
 
 use crate::bridge::{Bridge, ClipNames, Names, library_with_tables};
 use crate::clips::{Clip, Clips};
@@ -58,9 +58,9 @@ fn clips() -> BTreeMap<String, Clips> {
 /// Runs `source` one tick with `tables` in its library, and what it
 /// printed.
 fn run(source: &str, tables: &[(String, Table)]) -> Vec<String> {
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "shop.vr",
+        "shop.cas",
         1,
         &[],
         clips(),
@@ -113,11 +113,11 @@ fn a_new_table_is_named_from_its_file_with_one_column_and_one_row() {
 fn damaged_files_are_refused_saying_why() {
     for (text, why) in [
         ("rows = [", "it's damaged"),
-        ("format = 9", "newer Veer"),
+        ("format = 9", "newer Cascade Engine"),
         ("row = \"item\"", "starts with a capital"),
         (
             "row = \"Item\"\ncolumns = [{ name = \"price\" }]",
-            "no kind Veer knows",
+            "no kind Cascade knows",
         ),
         (
             "row = \"Item\"\ncolumns = [{ name = \"Price\", kind = \"whole\" }]",
@@ -125,7 +125,7 @@ fn damaged_files_are_refused_saying_why() {
         ),
         (
             "row = \"Item\"\ncolumns = [{ name = \"data\", kind = \"whole\" }]",
-            "Veer's own words",
+            "Cas's own words",
         ),
         (
             "row = \"Item\"\ncolumns = [{ name = \"aB\", kind = \"whole\" }, { name = \"ab\", kind = \"words\" }]",
@@ -145,7 +145,7 @@ fn damaged_files_are_refused_saying_why() {
         ),
         (
             "row = \"Item\"\ncolumns = [{ name = \"price\", kind = \"whole\" }]\nrows = [[\"Apple\", 9007199254740992]]",
-            "a whole number Veer can hold",
+            "a whole number Cas can hold",
         ),
         (
             "row = \"Item\"\ncolumns = [{ name = \"icon\", kind = \"clip\" }]\nrows = [[\"Apple\", \"two words\"]]",
@@ -186,7 +186,7 @@ fn names_game_code_cannot_use_are_refused_with_a_suggestion() {
         table
             .id_problem("Maths", None)
             .unwrap()
-            .contains("Veer's own")
+            .contains("Cas's own")
     );
     assert!(
         table
@@ -204,7 +204,7 @@ fn names_game_code_cannot_use_are_refused_with_a_suggestion() {
         table
             .column_problem("update", None)
             .unwrap()
-            .contains("Veer's own")
+            .contains("Cas's own")
     );
     assert_eq!(table.free_id("Apple"), "Apple2");
     assert_eq!(table.free_column("price"), "price2");
@@ -362,9 +362,9 @@ fn a_misspelt_row_or_column_is_a_mistake_before_the_game_runs() {
         ("Item.Apple.price: 3;", "attached"),
     ] {
         let source = format!("import Item from \"game\";\n{line}\nend\n");
-        let error = Bridge::veer_with_tables(
+        let error = Bridge::cas_with_tables(
             &source,
-            "shop.vr",
+            "shop.cas",
             1,
             &[],
             clips(),

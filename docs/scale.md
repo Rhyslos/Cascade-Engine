@@ -1,6 +1,6 @@
 # Scale
 
-The sizes Veer is built towards are in [PLAN.md](../PLAN.md), "Where it's headed": big open worlds, 1,000 units at once, and co-op over a network. This page measures what's built against them. It's updated at each stage's end.
+The sizes Cascade is built towards are in [PLAN.md](../PLAN.md), "Where it's headed": big open worlds, 1,000 units at once, and co-op over a network. This page measures what's built against them. It's updated at each stage's end.
 
 ## How it's measured
 
@@ -30,11 +30,11 @@ Each number is the middle of several runs, on the build machine (2 cores, no gra
 | --- | --- |
 | Game code reading and moving 1,000 units through the bridge, a tick | 0.68 ms |
 
-### Step 24, Veer game code (2026-12-02)
+### Step 24, Cas game code (2026-12-02)
 
 | What | Time |
 | --- | --- |
-| Veer modules moving 1,000 units (input, position and turn), a tick | 3.75 to 4.2 ms |
+| Cas modules moving 1,000 units (input, position and turn), a tick | 3.75 to 4.2 ms |
 
 Before a fix in the bridge's loop guard (it read the computer's clock at every call game code made), the same took 6 to 10 ms.
 
@@ -110,7 +110,7 @@ A camera looks through every area only when what it follows leaves the one it's 
 
 ### End of Alpha 1's Milestone 2 (2026-12-11)
 
-Run again after the editor parts (pull requests 228 to 233) and the sample platformer. Every budget holds: 1,000 path followers 0.40 ms, 1,000 characters 0.85 ms, 500 swordsmen 0.15 ms, posing 1,000 skeletons 2.63 ms, Veer modules moving 1,000 units 3.85 ms. A first run went over two game-code budgets (3.95 ms against 3 ms) while a review was building the code beside it; run alone, they're inside (2.28 ms).
+Run again after the editor parts (pull requests 228 to 233) and the sample platformer. Every budget holds: 1,000 path followers 0.40 ms, 1,000 characters 0.85 ms, 500 swordsmen 0.15 ms, posing 1,000 skeletons 2.63 ms, Cas modules moving 1,000 units 3.85 ms. A first run went over two game-code budgets (3.95 ms against 3 ms) while a review was building the code beside it; run alone, they're inside (2.28 ms).
 
 **The editor's review** (one reviewer over pull requests 228 to 233, each finding checked), fixed in pull request 234:
 
@@ -154,7 +154,7 @@ The study's own method 5, run beside it, is 2 to 4 times quicker still (0.0074, 
 
 **Step 6, a plain block of cells.** The grid's cells were all in a lookup table; now those where things are sit in a plain block, found straight from a cell's place like a square on squared paper, grown twice as big each way it needs to (up to 512 cells on a side, 2,048 units), and only cells far beyond it stay in a table. Run six times each beside step 5, alternately, the quickest runs: units 0.0243 against 0.0250 ms, groups 0.0036 against 0.0039, chains 0.0056 against 0.0060, the mixed level 0.0446 against 0.0453, and finding what's in view about 10% quicker (0.0044 against 0.0049). In the scale check, making the grid of 100,000 is quicker (21 to 32 ms against 33 to 35) and the rest is the same within the noise. So the table wasn't the big cost either: what's left of a moved thing's tick is spread over many small steps (marking it, boxing it, checking it stayed in its cells), each a few millionths of a millisecond. A random test checks boxes placed near and millions of units away, moved across the block's edge and back, are found exactly as checking every box finds them.
 
-**Timing on your own computer.** File › Speed test… in the editor times the engine's own work on the computer it runs on: the four cases above, a Veer module on 1,000 units, and a view of 100,000 things with 1,000 moving. A second group times the computer as a whole: drawing 10,000 and 50,000 sprites on the GPU into a picture that's never shown, each frame waited for until the GPU has finished. Then a hidden editor on a level of 5,000 seen entities, one picked, drawn frame after frame (laid out, cut into triangles, its view drawn): 2.7 ms a frame here. And the memory a level of 100,000 entities takes: 140 MB here, about 1.4 KB each. Last, 50 sounds playing at once, mixed as fast as the computer can on a device that plays to nowhere: the mixing's time for a frame's worth of sound. Then three rows on why drawing takes what it takes, for the 50,000 sprites: getting them ready before the GPU (in order, worked out, handed over), the draw commands they make, and the same drawn with one picture.
+**Timing on your own computer.** File › Speed test… in the editor times the engine's own work on the computer it runs on: the four cases above, a Cas module on 1,000 units, and a view of 100,000 things with 1,000 moving. A second group times the computer as a whole: drawing 10,000 and 50,000 sprites on the GPU into a picture that's never shown, each frame waited for until the GPU has finished. Then a hidden editor on a level of 5,000 seen entities, one picked, drawn frame after frame (laid out, cut into triangles, its view drawn): 2.7 ms a frame here. And the memory a level of 100,000 entities takes: 140 MB here, about 1.4 KB each. Last, 50 sounds playing at once, mixed as fast as the computer can on a device that plays to nowhere: the mixing's time for a frame's worth of sound. Then three rows on why drawing takes what it takes, for the 50,000 sprites: getting them ready before the GPU (in order, worked out, handed over), the draw commands they make, and the same drawn with one picture.
 
 **Why drawing is slow (2026-12-16).** On the project lead's PC, 50,000 sprites of four pictures took 17.96 ms a frame, more than a frame has. Measured here (the software stand-in, so only the proportions count): the four pictures, scattered in drawing order, make 44,918 draw commands a frame, nearly one a sprite, since each run of neighbours with the same picture is one command; with one picture they make 1, and the frame takes half as long even here, where filling pixels is slow. Getting them ready costs 7.2 ms of the 224 here, about 3%. So the many draw commands are the big cost, as expected; packing pictures into shared sheets, so a frame is a handful of commands, is the fix.
 
@@ -164,7 +164,7 @@ The project lead's choice: six steps, one pull request each, timed before and af
 
 **Step 1, pictures in shared sheets (pull request 248).** Every picture now goes into a shared sheet on the GPU, in rows, with two pixels of its own edge copied round it; a sheet starts at 512 pixels a side and doubles as it fills (its pictures copied over), up to 4,096, then a new one starts. Sprites whose pictures share a sheet are drawn with one draw command, whatever order they're in. 50,000 sprites of four scattered pictures: 44,918 draw commands a frame before, 1 now; on the software stand-in here, 224 ms against 128 ms, the same as one picture. On a real GPU, where a draw command costs far more than the pixels of a small sprite, the gain should be bigger; the speed test on the project lead's PC will say. Tests: 700 pictures over growing sheets each draw their own colour; a picture too wide for any sheet is refused, one bigger than a first sheet fits; a picture drawn smooth, turned and sixteen times bigger takes no colour from its neighbour in the sheet; every earlier drawing test reads the same pixels.
 
-**Step 2, game code asking the engine for things (pull request 249).** Two costs on the engine's side of every call game code makes: each moved entity was noted in an ordered tree (a walk and often a new node a call), now a plain list put in order once when the tick ends; and checking that an entity a number names still exists read its whole record, now its packed links. Run three times each beside step 1, alternately: game code moving 1,000 units 0.26 against 0.20 ms (23% quicker), reading and setting 1,000 places through Veer 0.91 against 0.83, Veer modules moving 1,000 units 1.91 against 1.76. A profile of reading 1,000 places through Veer shows where the rest goes: the engine's side of each call is now about 1.5% of the work; nearly all the rest is Veer's own runtime (its objects, tables and lookups in Luau), which belongs to the language, not the engine. Making that quicker is work for Veer itself, with the project lead.
+**Step 2, game code asking the engine for things (pull request 249).** Two costs on the engine's side of every call game code makes: each moved entity was noted in an ordered tree (a walk and often a new node a call), now a plain list put in order once when the tick ends; and checking that an entity a number names still exists read its whole record, now its packed links. Run three times each beside step 1, alternately: game code moving 1,000 units 0.26 against 0.20 ms (23% quicker), reading and setting 1,000 places through Cas 0.91 against 0.83, Cas modules moving 1,000 units 1.91 against 1.76. A profile of reading 1,000 places through Cas shows where the rest goes: the engine's side of each call is now about 1.5% of the work; nearly all the rest is Cas's own runtime (its objects, tables and lookups in Luau), which belongs to the language, not the engine. Making that quicker is work for Cas itself, with the project lead.
 
 **Step 3, collisions and the ready-made character (pull request 250).** A profile of 1,000 characters running and jumping showed a fifth of the time making and throwing away lists: every question of what blocks made its own lists of parts and blocks, and each move asked three such questions. Now a question can fill a list that's kept (`World::blocks_into`), the collider grid keeps its list of parts near, moves keep spare lists between them and filter them where they are, and whether one entity is another's family is walked up the packed links rather than the records. Making lists fell from about a fifth of the character work to about a fourteenth. Run three times each beside step 2, alternately: 1,000 characters 0.38 against 0.32 ms (16% quicker), 1,000 questions among 2,000 colliders crowded under one parent 3.05 against 2.79 ms, the rest the same within the noise. What's left is mostly the grid finding what's near (`Grid::candidates`).
 
@@ -190,18 +190,18 @@ Milestone 3's new work, timed beside the rest at the end of the milestone. Every
 
 **Still to watch:** the page makes its graph's nodes again every frame, about 1.5 microseconds a node: nothing for a conversation of a few hundred nodes, 15 ms for 10,000. Keeping them between frames until something changes is the fix, when a game needs conversations that big.
 
-### Veer 0.32 (2026-12-12)
+### Cas 0.32 (2026-12-12)
 
-The engine moved from Veer 0.26 to 0.32, whose last three versions run game code faster while doing exactly the same. Run three times each beside the engine on 0.26, alternately:
+The engine moved from Cas 0.26 to 0.32, whose last three versions run game code faster while doing exactly the same. Run three times each beside the engine on 0.26, alternately:
 
-| Case | Veer 0.26 | Veer 0.32 |
+| Case | Cas 0.26 | Cas 0.32 |
 | --- | --- | --- |
 | A module on each of 1,000 units moving it, a tick | 1.93 to 2.13 ms | 1.27 to 1.30 ms |
 | One module moving all 1,000 units, a tick | 1.36 to 1.39 ms | 1.10 to 1.12 ms |
-| Veer modules moving 1,000 units, a tick | 3.29 to 3.76 ms | 2.40 to 2.50 ms |
-| Veer arithmetic alone, 1,000 times round a loop | 0.04 ms | 0.03 ms |
+| Cas modules moving 1,000 units, a tick | 3.29 to 3.76 ms | 2.40 to 2.50 ms |
+| Cas arithmetic alone, 1,000 times round a loop | 0.04 ms | 0.03 ms |
 
-What game code asks of the engine (what blocks under 1,000 units, 0.45 ms; moving 1,000 units, 0.31 ms) is the same: there the time is the engine's own, not Veer's.
+What game code asks of the engine (what blocks under 1,000 units, 0.45 ms; moving 1,000 units, 0.31 ms) is the same: there the time is the engine's own, not Cas's.
 
 ### The transform study (2026-12-11)
 
@@ -262,14 +262,14 @@ None of these hold up making a game today. Each says when it's likely to matter;
 8. **Same inputs, same game:**
    - the level file numbers entities through an unordered map; the written file comes out the same, but game code mustn't come to depend on such orders;
    - game code gets its random numbers from the engine, seeded, and has no way to read the computer's clock (done with the bridge, step 23);
-   - Luau's tables of mixed keys can be walked in any order. *With the Veer language (step 24):* game code mustn't come to depend on it.
+   - Luau's tables of mixed keys can be walked in any order. *With the Cas language (step 24):* game code mustn't come to depend on it.
 9. **1,000 units moving and fighting** can't be measured whole yet: there's no moving against colliders or path-finding. Game code reading and moving 1,000 units through the bridge is in the scale check (step 23), and 1,000 units asking what blocks under them (step 27); the rest is *added* as each arrives (steps 28, 42). A tile map whose collider is its cells is placed again in the colliders' grid each time it's painted, looking at each of its chunks (about 4,000 for a million cells): fine for painting now and then; *if a game paints a huge map every tick*, the map keeps its bounds as it's painted.
-10. **Veer game code costs about 4 µs a module a tick:** 1,000 units moving take about 4 ms of a tick's 16.7 ms, where plain Luau takes 0.3 ms. Most of it is Veer's own care for each module's `update` (catching a problem so the rest carry on, code that waits), the rest reaching the entity through the engine's calls. Fine for the games on the "done" list; *when a game has hundreds of units* (the strategy target), Veer's runtime gets a faster path for an `update` that can't wait or fail partway, and entities' parts are read once a tick instead of at every use.
+10. **Cas game code costs about 4 µs a module a tick:** 1,000 units moving take about 4 ms of a tick's 16.7 ms, where plain Luau takes 0.3 ms. Most of it is Cas's own care for each module's `update` (catching a problem so the rest carry on, code that waits), the rest reaching the entity through the engine's calls. Fine for the games on the "done" list; *when a game has hundreds of units* (the strategy target), Cas's runtime gets a faster path for an `update` that can't wait or fail partway, and entities' parts are read once a tick instead of at every use.
 11. **The editor still walks the whole level each frame to find which pictures and clips files its looks need** (`load_pictures`, `load_clips`), though it draws only what's in view. Fine at today's thousands. *Since 2026-12-10* the walk only copies out the names of pictures and files not loaded yet, instead of every entity's: a frame with 100,000 entities and nothing new spends about 1.8 ms looking at their looks, where it spent 9.8 ms. *Before levels hold tens of thousands of entities:* the pictures a level needs are kept as entities change, from the same marks the grid uses.
 
 ### The scale study (2026-12-10)
 
-Where the time goes at big sizes, measured to choose how Veer grows (the cases named `scale_study_*`). Each case now has a budget, a margin over what it measured: it fails if it goes over, so a slower change is caught, and the budget comes down as fixes land.
+Where the time goes at big sizes, measured to choose how Cascade grows (the cases named `scale_study_*`). Each case now has a budget, a margin over what it measured: it fails if it goes over, so a slower change is caught, and the budget comes down as fixes land.
 
 | What | Time | Budget |
 | --- | --- | --- |
@@ -285,23 +285,23 @@ Where the time goes at big sizes, measured to choose how Veer grows (the cases n
 | 1,000 modules that only listen, a tick | under 0.01 ms | 0.1 ms |
 | A tick with no game code, in a level of 100,000 | 2.3 to 3.8 ms; under 0.01 ms with lists per kind | 0.3 ms |
 | The same, in a level of 1,000 | under 0.01 ms | 0.1 ms |
-| Veer arithmetic, 1,000 times round a loop | 0.05 ms | 0.3 ms |
+| Cas arithmetic, 1,000 times round a loop | 0.05 ms | 0.3 ms |
 | Finding 1,000 tagged units | 0.35 ms | 1 ms |
 | Finding 1,000 tagged units in a level of 100,000 | 0.98 ms; 0.3 ms with lists per tag | 1 ms |
 | 100 units each asking for the nearest of 1,000 tagged, in a level of 100,000 | 77 ms; 1.7 ms with lists per tag | 5 ms |
-| Reading 1,000 units' places | 1.2 ms; 1.03 ms with Veer 0.25.2; 0.64 ms after the fixes below | 1.5 ms |
-| Reading and setting 1,000 units' places | 2.0 ms; 1.85 ms with Veer 0.25.2; 1.3 ms after the fixes below | 2.5 ms |
+| Reading 1,000 units' places | 1.2 ms; 1.03 ms with Cas 0.25.2; 0.64 ms after the fixes below | 1.5 ms |
+| Reading and setting 1,000 units' places | 2.0 ms; 1.85 ms with Cas 0.25.2; 1.3 ms after the fixes below | 2.5 ms |
 
 What it found: game code's arithmetic is cheap, but each read or set of an entity's part costs about 1 µs crossing into the engine; and the engine's own steps (clips' events, projectiles, zones) look at every entity every tick, which shows only in big levels. Luau's native code compiler, tried on the same cases, made no measurable difference. Next: a cheaper crossing, then a list per kind of part for the engine's steps.
 
 **Lists per kind of part (2026-12-10):** the engine's own steps (clips' events, zones, projectiles, cameras) now look only at the entities with their part, through lists kept current as entities change (`crates/game/src/kinds.rs`). A tick with nothing to do costs the same in a level of 100,000 entities as in one of 1,000, and 500 bullets fly in 0.07 ms among 100,000 others.
 
-**A cheaper crossing (2026-12-10):** each read of an entity's place made a vector through Veer's checked helper, which built two small lists just to check two numbers. Veer 0.25.2 lets ordinary numbers straight through, which made reading 1,000 places about 15% faster (1.2 to 1.03 ms). What's left of a read is inside Veer's stand-ins: asking whether the entity is still there and finding the field cost about 0.35 µs each time, more than the engine's own call (0.05 µs). Making those cheaper is a change to Veer's runtime, the next step for game code at large sizes.
+**A cheaper crossing (2026-12-10):** each read of an entity's place made a vector through Cas's checked helper, which built two small lists just to check two numbers. Cas 0.25.2 lets ordinary numbers straight through, which made reading 1,000 places about 15% faster (1.2 to 1.03 ms). What's left of a read is inside Cas's stand-ins: asking whether the entity is still there and finding the field cost about 0.35 µs each time, more than the engine's own call (0.05 µs). Making those cheaper is a change to Cas's runtime, the next step for game code at large sizes.
 
-**The guard against endless code, on demand (2026-12-10):** Luau's hook that stops a tick running past its second was asked at every call and loop round, a quarter of game code's whole cost, found by a profile of 1,000 Veer modules. A watchdog thread now puts the hook in only when a tick runs late. Veer modules moving 1,000 units went from 4.0 to 3.1 ms a tick; one module moving 1,000 units from 1.8 to 1.4 ms; reading 1,000 places from 1.0 to 0.72 ms.
+**The guard against endless code, on demand (2026-12-10):** Luau's hook that stops a tick running past its second was asked at every call and loop round, a quarter of game code's whole cost, found by a profile of 1,000 Cas modules. A watchdog thread now puts the hook in only when a tick runs late. Cas modules moving 1,000 units went from 4.0 to 3.1 ms a tick; one module moving 1,000 units from 1.8 to 1.4 ms; reading 1,000 places from 1.0 to 0.72 ms.
 
 **Reads that only read, and lists per tag (2026-12-10):** reading an entity from game code used the same path as changing it, so it marked the entity changed and the engine rebuilt its grids for it as if it had moved; reads now only read. Game code's `World.tagged` walked the whole level to find the tagged entities: it now asks a list per tag, kept current like the lists per kind (a move leaves the tag lists alone). Finding 1,000 tagged units in a level of 100,000 went from 0.98 to 0.3 ms a tick, the same as in a level of 1,000.
 
-**Veer 0.25.3 (2026-12-10):** vector sums (`+`, `-`, `*`) make their answer in one step instead of through three helpers, Veer's vector maker for hosts checks its numbers in one line, and a stand-in looks for a field before anything else. Reading and setting 1,000 places went from about 1.43 to 1.3 ms a tick. After all the fixes of the study, a module on each of 1,000 units moving it costs 1.6 ms a tick (from 2.6), and one module moving them all 1.2 ms (from 2.0). What's left of a read is mostly making the vector itself (about 0.16 µs) and Veer's checks that a value isn't nothing: cutting those further means changing how Veer keeps vectors, a bigger change to its runtime.
+**Cas 0.25.3 (2026-12-10):** vector sums (`+`, `-`, `*`) make their answer in one step instead of through three helpers, Cas's vector maker for hosts checks its numbers in one line, and a stand-in looks for a field before anything else. Reading and setting 1,000 places went from about 1.43 to 1.3 ms a tick. After all the fixes of the study, a module on each of 1,000 units moving it costs 1.6 ms a tick (from 2.6), and one module moving them all 1.2 ms (from 2.0). What's left of a read is mostly making the vector itself (about 0.16 µs) and Cas's checks that a value isn't nothing: cutting those further means changing how Cas keeps vectors, a bigger change to its runtime.
 
 **Near things by their tag's list (2026-12-10):** game code's `World.within` and `World.nearest` walked the whole level on every call. They now look only at the entities with the tag asked for, through the same lists per tag. 100 units each asking for the nearest of 1,000 tagged units, in a level of 100,000, went from 77 ms to 1.7 ms a tick. Each call still looks at every entity with the tag: *when a game has thousands of units each asking*, the tag's entities get a grid of their own, so a call looks only near the place asked about.

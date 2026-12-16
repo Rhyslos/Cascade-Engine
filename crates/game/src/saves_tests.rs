@@ -46,7 +46,7 @@ fn a_saved_game_reads_back_as_it_was_written() {
 }
 
 #[test]
-fn values_go_to_veer_s_and_back_and_modules_held_are_nothing() {
+fn values_go_to_cas_s_and_back_and_modules_held_are_nothing() {
     let module = &sample().modules[0].modules[0];
     let snapshot = module.snapshot();
     assert_eq!(snapshot.fields[0].1, Value::Int(7));

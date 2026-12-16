@@ -688,7 +688,7 @@ pub(super) fn name_trouble(actions: &Actions, was: &str, wanted: &str) -> Option
         Some(format!("There's an action called {wanted} already."))
     } else if !game::bridge::usable_action(wanted) {
         Some(
-            "Use letters, digits and _, starting with a letter, and not one of Veer's own words."
+            "Use letters, digits and _, starting with a letter, and not one of Cas's own words."
                 .to_string(),
         )
     } else {

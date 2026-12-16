@@ -3,9 +3,9 @@
 
 use super::context::context;
 use super::library::options;
-use veer::mlua::{self, Lua};
+use cas::mlua::{self, Lua};
 
-/// An option standing in for the game's actions when it has none Veer can
+/// An option standing in for the game's actions when it has none Cas can
 /// use, so `Action` and `Input` are always there to import.
 const NO_ACTIONS: &str = "NoActionsYet";
 

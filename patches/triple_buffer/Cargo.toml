@@ -1,6 +1,6 @@
 [package]
 # Stands in for the `triple_buffer` crate (MPL-2.0), which Kira needs, so
-# every library Veer uses stays permissive. The root Cargo.toml's
+# every library Cascade uses stays permissive. The root Cargo.toml's
 # [patch.crates-io] points Kira here. Written from the interface Kira uses,
 # for the earlier engine; no code is taken from the original.
 name = "triple_buffer"

@@ -1,15 +1,15 @@
 //! The game's clock (its time, a tick's length, the tick's number) and
-//! seeded random numbers, for the engine's calls and for Veer's `Random`
+//! seeded random numbers, for the engine's calls and for Cas's `Random`
 //! (`Chance`).
 
 use super::context::context;
 use crate::random::Random;
-use veer::mlua::{self, Lua};
+use cas::mlua::{self, Lua};
 
-/// The engine's seeded random numbers, for Veer's `Random`.
+/// The engine's seeded random numbers, for Cas's `Random`.
 pub(super) struct Chance(pub(super) mlua::WeakLua);
 
-impl veer::host::Chance for Chance {
+impl cas::host::Chance for Chance {
     fn float(&mut self) -> f64 {
         self.0
             .try_upgrade()

@@ -13,14 +13,14 @@ fn modules() -> Vec<Module> {
     vec![
         Module {
             name: "Door".to_string(),
-            file: "door.vr".to_string(),
+            file: "door.cas".to_string(),
             methods: vec![sig("open", &["Entity"]), sig("shut", &[])],
             events: vec![sig("Opened", &["int"])],
             ..Default::default()
         },
         Module {
             name: "Alarm".to_string(),
-            file: "alarm.vr".to_string(),
+            file: "alarm.cas".to_string(),
             methods: vec![sig("ring", &["int"])],
             ..Default::default()
         },
@@ -84,12 +84,12 @@ fn each_broken_link_says_what_broke_and_how_to_fix_it() {
             link(ENTITY, "Entered", door, "Door", "close"),
             "Zone's link Entered → Door.close on Gate: Door has no method called close (its \
              methods are `open` and `shut`). Choose another, or write `method close(Entity who)` \
-             in door.vr.",
+             in door.cas.",
         ),
         (
             link(ENTITY, "Entered", door, "Door", "shut"),
             "Zone's link Entered → Door.shut on Gate: Entered carries an `Entity`, but Door.shut \
-             takes nothing. Write `method shut(Entity who)` in door.vr.",
+             takes nothing. Write `method shut(Entity who)` in door.cas.",
         ),
         (
             link(ENTITY, "Entered", door, "Lamp", "on"),

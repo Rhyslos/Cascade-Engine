@@ -1,5 +1,5 @@
 //! The code page: a saved entity's built-in code, game code kept inside its
-//! `.entity` file rather than a `.vr` file of its own, shared by every copy
+//! `.entity` file rather than a `.cas` file of its own, shared by every copy
 //! of it. It opens on a tab of its own (from + Code's New built-in code, a
 //! card's Open code, or a problem in it), and every change is written into
 //! the file at once, the rest of the file kept as it is; the game's code is
@@ -157,7 +157,7 @@ impl Editor {
             .code_page
             .as_ref()
             .and_then(|p| game::code::built_in_name(&p.file))
-            .map(|n| format!("{n}.vr"));
+            .map(|n| format!("{n}.cas"));
         let mistakes: Vec<(usize, String)> = self
             .code
             .last
