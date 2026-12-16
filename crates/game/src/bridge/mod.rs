@@ -36,6 +36,7 @@ mod character;
 mod clock;
 mod colliders;
 mod context;
+mod dialogue;
 mod entity;
 mod given;
 mod guard;
@@ -58,6 +59,7 @@ mod tiles;
 mod zones;
 
 pub use colliders::TraceSeen;
+pub use dialogue::Showing;
 pub use library::{
     LIBRARY, Names, host, library, library_tagged, library_with_tables, usable_action,
 };
@@ -174,6 +176,18 @@ pub const CALLS: &[&str] = &[
     "line",
     "use_language",
     "language",
+    // Conversations.
+    "dialogue_start",
+    "dialogue_next",
+    "dialogue_choose",
+    "dialogue_close",
+    "dialogue_running",
+    "dialogue_current",
+    "dialogue_speaker",
+    "dialogue_words",
+    "dialogue_options",
+    "dialogue_open",
+    "dialogue_keep",
     "is_typing",
     // Holding the game still.
     "hold",
@@ -311,6 +325,8 @@ struct Veer {
     owned: Function,
     /// Sends a game-wide event from the engine (`host.rs`).
     tell_wide: Function,
+    /// Sends a conversation's game-wide event (`host.rs`).
+    tell_game: Function,
     /// Modules waiting to be put on entities, at the next tick, with the
     /// values chosen for their fields, as Veer's own.
     waiting: Vec<(EntityId, String, Vec<Chosen>)>,
@@ -562,6 +578,7 @@ impl Bridge {
             forget,
             owned,
             tell_wide,
+            tell_game,
         } = bridge.timed(|lua| host::load(lua, game.helpers().clone()))?;
         // The top of the file, within the time limit.
         bridge.guard.start();
@@ -579,6 +596,7 @@ impl Bridge {
             forget,
             owned,
             tell_wide,
+            tell_game,
             waiting: Vec::new(),
             held: std::collections::HashSet::new(),
             linking: Vec::new(),
@@ -767,6 +785,22 @@ impl Bridge {
             }
             context.translations = translations;
         }
+    }
+
+    /// The game's conversations, each with its name.
+    pub fn set_conversations(
+        &mut self,
+        conversations: Vec<(String, crate::conversations::Conversation)>,
+    ) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.dialogue.conversations = conversations.into_iter().collect();
+        }
+    }
+
+    /// The conversation running, as the player sees it, if one is.
+    pub fn dialogue(&self) -> Option<Showing> {
+        let context = self.lua.app_data_ref::<Context>()?;
+        dialogue::showing(&context)
     }
 
     /// The player's language, by its code.
@@ -1054,6 +1088,7 @@ impl Bridge {
             screen_files: Vec::new(),
             translations: crate::lines::Translations::default(),
             language: String::new(),
+            dialogue: Default::default(),
             typed_out: Vec::new(),
             skeletons: BTreeMap::new(),
             saves: None,
@@ -1165,6 +1200,16 @@ impl Bridge {
         let ran = self.run_tick();
         let changed = match self.lua.app_data_mut::<Context>() {
             Some(mut context) => {
+                let mut printed = self.printed.borrow_mut();
+                for problem in std::mem::take(&mut context.dialogue.problems) {
+                    if !printed.is_empty() && !printed.ends_with('\n') {
+                        printed.push('\n');
+                    }
+                    printed.push(PROBLEM);
+                    printed.push_str(&problem);
+                    printed.push('\n');
+                }
+                drop(printed);
                 *world = std::mem::take(&mut context.world);
                 context.changed.take()
             }
@@ -1302,6 +1347,19 @@ impl Bridge {
             });
             self.guard.end();
             typed?;
+            // Then what the conversation did since the last tick.
+            let heard: Vec<dialogue::Heard> = self
+                .lua
+                .app_data_mut::<Context>()
+                .map(|mut c| std::mem::take(&mut c.dialogue.told))
+                .unwrap_or_default();
+            self.guard.start();
+            let heard = heard.iter().try_for_each(|h| {
+                veer.tell_game
+                    .call::<()>((h.event, h.state, h.name.as_deref(), h.words.as_deref()))
+            });
+            self.guard.end();
+            heard?;
             // Projectiles done are taken away once what they hit is heard.
             let spent: Vec<EntityId> = self
                 .lua
@@ -1396,6 +1454,10 @@ fn stopped(stop: &veer::run::Stop, names: &[String], main: &str) -> String {
 #[cfg(test)]
 #[path = "../bridge_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../dialogue_tests.rs"]
+mod dialogue_tests;
 
 /// Makes one link made in the editor ([`Bridge::link_from`]) with Veer's
 /// `Hosted::link`, or says why it can't be.

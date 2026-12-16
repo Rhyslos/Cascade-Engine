@@ -8,6 +8,10 @@ Checked against the code on 2026-12-10, after pull request 195.
 
 ## 1. Set nowhere at all
 
+| Tool | Where it lives | UI it gets |
+|---|---|---|
+| Conversations: lines, choices, branches and ends, with conditions and effects | `.vconv` files (`game::conversations`), checked and run with game code (`app/src/code.rs`, `game/src/bridge/dialogue.rs`) | The Conversations page on the graph (`app/src/ui/graph.rs`), next (Milestone 3.9b). |
+| Speakers and their portraits | The project file's `[[speaker]]` (`game::conversations::Speaker`, `ProjectFile::speakers`) | The Conversations page's speakers list (3.9b). |
 
 ## 2. Only game code can do it
 

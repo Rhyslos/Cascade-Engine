@@ -6,8 +6,8 @@
 
 use super::looks::ClipNames;
 use super::{
-    bones, camera, character, colliders, entity, holding, input, language, looks, particles, paths,
-    pointer, projectiles, screens, sounds, tags, texts, things, tiles, zones,
+    bones, camera, character, colliders, dialogue, entity, holding, input, language, looks,
+    particles, paths, pointer, projectiles, screens, sounds, tags, texts, things, tiles, zones,
 };
 use std::collections::BTreeSet;
 
@@ -101,6 +101,10 @@ pub struct Names {
     /// Where the game keeps its saves: saved games, and Veer's own `Save`.
     /// In memory, gone when the game stops, when none.
     pub saves: Option<std::path::PathBuf>,
+    /// The project's conversations' names.
+    pub conversations: Vec<String>,
+    /// The project's speakers' names.
+    pub speakers: Vec<String>,
 }
 
 /// As [`library`], with the game's tags and things (`names`), and
@@ -169,6 +173,7 @@ export module Entity {{
 {}
 {}
 {}
+{}
 {}end
 ",
         looks::library(clips),
@@ -183,6 +188,7 @@ export module Entity {{
         things::library(&names.things, &names.levels),
         screens::library(&names.screens, &names.screen_events),
         language::library(&names.text_keys, &names.languages),
+        dialogue::library(&names.conversations, &names.speakers),
         sounds::library(&names.sounds),
         particles::library(&names.effects),
     )
@@ -221,6 +227,9 @@ const LIBRARY_NAMES: &[&str] = &[
     "ScreenPart",
     "Screens",
     "World",
+    "Conversation",
+    "Speaker",
+    "Dialogue",
 ];
 
 /// Game code's library ([`library`]) with the game's data `tables` (each

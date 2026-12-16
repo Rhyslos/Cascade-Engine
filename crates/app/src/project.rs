@@ -49,6 +49,9 @@ pub(crate) struct ProjectFile {
     /// alone when none are listed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) languages: Vec<String>,
+    /// Who can say a conversation's lines, each with a portrait.
+    #[serde(default, rename = "speaker", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) speakers: Vec<game::conversations::Speaker>,
 }
 
 /// An input action as kept in the project file: a button's inputs, or an
@@ -496,6 +499,7 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
             layers: Vec::new(),
             actions: None,
             languages: Vec::new(),
+            speakers: Vec::new(),
         },
     };
     project.save()?;

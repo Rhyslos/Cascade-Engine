@@ -168,6 +168,7 @@ impl Editor {
                 bridge.set_skeletons(checked.skeletons.clone());
                 bridge.set_screens(&checked.screens);
                 bridge.set_translations(checked.translations.clone());
+                bridge.set_conversations(checked.conversations.clone());
                 bridge.show_screens(&self.world.screens);
                 bridge.start_music(self.world.music.as_ref());
                 self.game = Some(bridge);

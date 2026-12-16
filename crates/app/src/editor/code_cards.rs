@@ -129,6 +129,22 @@ pub(super) fn screen_files(library: &crate::library::Library) -> Vec<(String, St
     found
 }
 
+/// The project's conversations, each by its name (as `Conversation` names
+/// it, so one Veer can use, each once) and its path in the project.
+pub(super) fn conversation_files(library: &crate::library::Library) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = Vec::new();
+    for entry in library.entries() {
+        if entry.kind != crate::library::Kind::Conversation {
+            continue;
+        }
+        let name = entry.stem().to_string();
+        if game::bridge::usable_action(&name) && !found.iter().any(|(n, _)| *n == name) {
+            found.push((name, entry.path.clone()));
+        }
+    }
+    found
+}
+
 /// The project's effects game code can play, each by its name (as
 /// `EffectFile` names it) and its file's ID.
 pub(super) fn effect_files(library: &crate::library::Library) -> Vec<(String, String)> {
@@ -233,12 +249,22 @@ impl Editor {
                     .map(|(name, _)| name)
                     .collect(),
                 saves: Some(library.root().join(SAVES)),
+                conversations: Vec::new(),
+                speakers: self
+                    .project
+                    .as_ref()
+                    .map(|p| p.file.speakers.iter().map(|s| s.name.clone()).collect())
+                    .unwrap_or_default(),
             },
             skeleton_files: skeleton_files(library)
                 .into_iter()
                 .map(|(name, key, path)| (name, key, library.root().join(path)))
                 .collect(),
             screen_files: screen_files(library)
+                .into_iter()
+                .map(|(name, path)| (name, library.root().join(path)))
+                .collect(),
+            conversation_files: conversation_files(library)
                 .into_iter()
                 .map(|(name, path)| (name, library.root().join(path)))
                 .collect(),

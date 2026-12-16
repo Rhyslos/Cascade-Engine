@@ -6,8 +6,8 @@
 //! whose stand-in methods are replaced here by the engine's own.
 
 use super::{
-    bones, camera, character, clock, colliders, entity, holding, input, language, looks, particles,
-    paths, projectiles, screens, sounds, tags, texts, things, tiles, zones,
+    bones, camera, character, clock, colliders, dialogue, entity, holding, input, language, looks,
+    particles, paths, projectiles, screens, sounds, tags, texts, things, tiles, zones,
 };
 use veer::mlua::{self, Function, Lua};
 
@@ -30,6 +30,7 @@ const PARTS: &[&str] = &[
     screens::LUAU,
     holding::LUAU,
     language::LUAU,
+    dialogue::LUAU,
     camera::LUAU,
     input::LUAU,
 ];
@@ -57,6 +58,7 @@ pub(super) fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
     clock::calls(lua, &engine)?;
     holding::calls(lua, &engine)?;
     language::calls(lua, &engine)?;
+    dialogue::calls(lua, &engine)?;
     Ok(engine)
 }
 
@@ -68,6 +70,7 @@ pub(super) struct Calls {
     pub(super) forget: Function,
     pub(super) owned: Function,
     pub(super) tell_wide: Function,
+    pub(super) tell_game: Function,
 }
 
 /// Loads the engine's side of game code's library into `lua`, given Veer's
@@ -87,15 +90,26 @@ pub(super) fn load(lua: &Lua, helpers: mlua::Table) -> mlua::Result<Calls> {
     }
     lua.load(HOST)
         .set_name("=engine")
-        .call::<(Function, Function, Function, Function, Function, Function)>((helpers, parts))
-        .map(|(entity, tell, own, forget, owned, tell_wide)| Calls {
-            entity,
-            tell,
-            own,
-            forget,
-            owned,
-            tell_wide,
-        })
+        .call::<(
+            Function,
+            Function,
+            Function,
+            Function,
+            Function,
+            Function,
+            Function,
+        )>((helpers, parts))
+        .map(
+            |(entity, tell, own, forget, owned, tell_wide, tell_game)| Calls {
+                entity,
+                tell,
+                own,
+                forget,
+                owned,
+                tell_wide,
+                tell_game,
+            },
+        )
 }
 
 /// The core, in Luau. Run given Veer's helpers (`V`) and each area's part,
@@ -310,5 +324,20 @@ local function tell_wide(event: string, item: number, words: string, part)
 	end)
 end
 
-return entity, tell, own, forget, owned_of, tell_wide
+-- A game-wide event from the engine carrying, in order, one of a state's options (when `state`
+-- is given; one the game doesn't have is left out) and words (when given): a conversation's.
+local function tell_game(event: string, state, name, words)
+	V.begin(function()
+		local carried = {}
+		if state ~= nil then
+			carried[#carried + 1] = E.option(state, name)
+		end
+		if words ~= nil then
+			carried[#carried + 1] = words
+		end
+		V.send(nil, event, table.unpack(carried, 1, if state ~= nil and words ~= nil then 2 elseif state ~= nil or words ~= nil then 1 else 0))
+	end)
+end
+
+return entity, tell, own, forget, owned_of, tell_wide, tell_game
 "#;

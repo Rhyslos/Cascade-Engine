@@ -13,6 +13,7 @@ pub mod clips;
 mod clock;
 pub mod code;
 pub mod colliders;
+pub mod conversations;
 pub mod copies;
 pub mod effects;
 pub mod grid;

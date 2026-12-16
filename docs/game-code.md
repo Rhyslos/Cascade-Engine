@@ -975,6 +975,56 @@ single module Shop {
 - **On a screen,** a text's words can read a line like any value: `{Language.text(Text.Shop.Welcome)}`. Subtitles are lines like any other, in the player's language.
 - A key is parts of letters, digits and `_`, each starting with a letter, joined by dots. A key that's the start of another (`Shop` beside `Shop.Welcome`) is left out of `Text`, since game code couldn't tell them apart.
 
+## Conversations
+
+A conversation is a file, `<name>.vconv` (`talk/Gardener.vconv`), of nodes linked by their IDs: **lines** (who says them, and the words), **choices** (options for the player, each leading somewhere), **branches** (the first route whose condition is met, or `otherwise`) and **ends**. Each node can have **effects**, and each option effects of its own. Conditions and effects are lines of game code, checked with the rest of the game's code: a misspelt name is a mistake of the conversation's before the game runs, naming the place (`check.route1.if`). Its page in the editor comes next; until then the file is written by hand:
+
+```
+format = 1
+start = "hello"
+
+[[node]]
+id = "hello"
+kind = "line"
+speaker = "Mira"
+text = "Oh! A new face in the village."
+effects = ["Farm.met: true;"]
+next = "menu"
+
+[[node]]
+id = "menu"
+kind = "choice"
+[[node.option]]
+text = "I brought your seeds."
+condition = "Quest.hasSeeds"
+locked = true
+to = "thanks"
+```
+
+Speakers are listed in the project file, each with a portrait: `[[speaker]]`, `name = "Mira"`, `portrait = "faces/mira.png"`. Their names are game code's `Speaker`, and the conversations' are `Conversation`.
+
+```
+import Dialogue, Conversation, Speaker, LineShown from "game";
+
+single module Gardener {
+    link LineShown: said;
+    method talk() {
+        Dialogue.start(Conversation.Gardener);
+    }
+    method said(Speaker who, string words) {
+        print("{who}: {words}");
+    }
+}
+```
+
+- **One conversation runs at a time:** `Dialogue.start` ends the one running. **While it runs, the game is held** (`World.hold("Dialogue")`), unless its file says `holds_game = false`.
+- **`Dialogue.next()`** moves on from a line, **`Dialogue.choose(n)`** takes the nth option shown (counting from 1) and **`Dialogue.close()`** ends it. `isRunning()`, `current()`, `speaker()`, `words()`, `options()` and `isOpen(n)` say where it is. The dialogue box does all this for the player; game code needs these only for its own.
+- **What happens is heard as game-wide events** at the start of the next tick: `DialogueStarted(Conversation)`, `LineShown(Speaker, string)`, `ChoicesShown()` and `DialogueEnded(Conversation)`.
+- **A locked option** is shown, but can't be chosen while its condition says no; any other option whose condition says no isn't shown.
+- **A line's words are in the player's language:** the lines files' `Gardener.hello` (an option's `Gardener.menu.option1`), or the conversation's own words where there's none yet.
+- **A condition or effect that goes wrong counts as no,** and is said in the Console naming the conversation and the place. A walk that goes round more than 1,000 nodes without the player, or leads to a node that isn't there, ends the conversation and says why.
+- Inventories, quests and shops are the game's own code: a conversation's conditions and effects call it.
+
 ## Holding the game still
 
 A conversation, a shop or a menu can hold the game still while it runs: the world's things stand where they are, while code for the whole game, the screens and what you choose go on, so the box can type out and the player can answer.

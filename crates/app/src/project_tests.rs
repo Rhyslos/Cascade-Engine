@@ -164,7 +164,7 @@ proptest! {
     #[test]
     fn a_damaged_real_project_file_never_crashes(cut in 0usize..400, junk in ".{0,10}") {
         let actions = Some(saved_actions(&game::input::Actions::default()));
-        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), main: "main.vlevel".into(), game: Game::default(), tags: vec!["Enemy".into()], layers: vec!["Ground".into()], actions, languages: vec!["en".into(), "nb".into()] });
+        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), main: "main.vlevel".into(), game: Game::default(), tags: vec!["Enemy".into()], layers: vec!["Ground".into()], actions, languages: vec!["en".into(), "nb".into()], speakers: Vec::new() });
         let cut = cut.min(text.len());
         let cut = (0..=cut).rev().find(|n| text.is_char_boundary(*n)).unwrap_or(0);
         let _ = read(&format!("{}{junk}{}", &text[..cut], &text[cut..]));
@@ -256,6 +256,7 @@ fn actions_are_kept_in_the_project_file_and_read_back() {
         layers: Vec::new(),
         actions: Some(saved_actions(&actions)),
         languages: Vec::new(),
+        speakers: Vec::new(),
     };
     let text = write(&file);
     assert!(text.contains("[[actions]]"), "{text}");
@@ -356,4 +357,22 @@ fn layer_names_are_kept_trimmed_and_unnamed_ones_at_the_end_left_out() {
     made.save().unwrap();
     let back = open(&made.root).unwrap().file.layers;
     assert_eq!(back, ["Ground", "", "Enemies"]);
+}
+
+#[test]
+fn speakers_are_kept_in_the_project_file() {
+    let mut file = read("format = 1\nname = \"Meadow\"\n").unwrap();
+    file.speakers = vec![
+        game::conversations::Speaker {
+            name: "Mira".into(),
+            portrait: "faces/mira.png".into(),
+        },
+        game::conversations::Speaker {
+            name: "Tom".into(),
+            portrait: String::new(),
+        },
+    ];
+    let text = write(&file);
+    assert!(text.contains("[[speaker]]"), "{text}");
+    assert_eq!(read(&text).unwrap().speakers, file.speakers);
 }
