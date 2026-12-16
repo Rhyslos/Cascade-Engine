@@ -1,0 +1,30 @@
+id = "166493b2d1f83e2c"
+hash = "c06c1cc97719e695fa5c5b2ca35e4f962380e0217fd10e4950166241a6a1604f"
+
+[[piece]]
+name = "Grass"
+x = 0
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Path"
+x = 17
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Fence"
+x = 34
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Roses"
+x = 51
+y = 0
+w = 16
+h = 16

@@ -1,0 +1,48 @@
+format = 1
+start = "hello"
+
+[[node]]
+id = "hello"
+kind = "line"
+speaker = "Tom"
+text = "Mira's been asking for seeds. Would you take her these?"
+next = "ask"
+x = 0.0
+y = 0.0
+
+[[node]]
+id = "ask"
+kind = "choice"
+x = 0.0
+y = 0.0
+[[node.option]]
+text = "Of course."
+effects = ["Village.hasSeeds: true;"]
+to = "yes"
+[[node.option]]
+text = "Not today."
+to = "no"
+
+[[node]]
+id = "yes"
+kind = "line"
+speaker = "Tom"
+text = "Thank you kindly."
+next = "done"
+x = 0.0
+y = 0.0
+
+[[node]]
+id = "no"
+kind = "line"
+speaker = "Tom"
+text = "Another time, then."
+next = "done"
+x = 0.0
+y = 0.0
+
+[[node]]
+id = "done"
+kind = "end"
+x = 0.0
+y = 0.0

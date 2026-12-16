@@ -1,0 +1,13 @@
+-- The one who walks the town: Move walks them any way, stopping at walls.
+-- The game holds still while someone talks, and so does this.
+
+import Entity, Input, Action from "game";
+
+module Walker {
+    float speed: 4 (1..10, "How fast, in units a second");
+    update {
+        Vector2 way: Input.axis(Action.Move);
+        entity.move(way * speed * delta);
+    }
+}
+end

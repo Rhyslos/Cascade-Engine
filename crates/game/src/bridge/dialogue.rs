@@ -66,6 +66,10 @@ pub(super) struct Dialogue {
     pub(super) own_box: bool,
     /// Each speaker's portrait, by name: a picture's ID.
     pub(super) portraits: BTreeMap<String, String>,
+    /// The tick the player's press ended a conversation on: that press
+    /// doesn't also start one (a villager's Accept, say), as the press
+    /// that starts one doesn't also move it on.
+    pub(super) ended_by_player: Option<u64>,
 }
 
 /// One of the dialogue's game-wide events.
@@ -430,6 +434,9 @@ fn from_one(option: f64) -> Option<usize> {
 pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "dialogue_start", |lua, name: String| {
         let known = context(lua, |c| {
+            if c.dialogue.ended_by_player == Some(c.tick) {
+                return false;
+            }
             let known = c.dialogue.conversations.contains_key(&name);
             if !known {
                 c.dialogue.problems.push(format!(
@@ -730,8 +737,13 @@ pub(super) fn play(lua: &Lua) -> mlua::Result<()> {
             _ => None,
         }
     })?;
-    match then {
-        Some(how) => step(lua, how),
-        None => Ok(()),
-    }
+    let Some(how) = then else {
+        return Ok(());
+    };
+    step(lua, how)?;
+    context(lua, |c| {
+        if c.dialogue.talk.is_none() {
+            c.dialogue.ended_by_player = Some(c.tick);
+        }
+    })
 }

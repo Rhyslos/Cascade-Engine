@@ -1,0 +1,32 @@
+format = 1
+name = "Town"
+main = "level.vlevel"
+tags = ["Player"]
+languages = ["en", "nb"]
+
+[game]
+resolution = [320, 180]
+per_unit = 16.0
+scaling = "pixel-perfect"
+ticks_per_second = 60
+
+[[actions]]
+name = "Move"
+kind = "axis"
+left = ["A", "Left"]
+right = ["D", "Right"]
+down = ["S", "Down"]
+up = ["W", "Up"]
+
+[[actions]]
+name = "Accept"
+kind = "button"
+inputs = ["Space", "E", "Enter"]
+
+[[speaker]]
+name = "Mira"
+portrait = "79873da72ddb2c3b"
+
+[[speaker]]
+name = "Tom"
+portrait = "855c12d9a879b5f9"

@@ -375,6 +375,12 @@ mod tests {
     /// A copy of the sample platformer (samples/platformer), to play
     /// without writing into the repository.
     fn sample_platformer() -> std::path::PathBuf {
+        sample("platformer")
+    }
+
+    /// A copy of the sample `name` (samples/<name>), to play without
+    /// writing into the repository.
+    fn sample(name: &str) -> std::path::PathBuf {
         fn copy(from: &Path, to: &Path) {
             std::fs::create_dir_all(to).expect("a folder");
             for entry in std::fs::read_dir(from).expect("the sample's folder") {
@@ -395,7 +401,9 @@ mod tests {
         let made = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let to = std::env::temp_dir().join(format!("veer-sample-{}-{made}", std::process::id()));
         let _ = std::fs::remove_dir_all(&to);
-        let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/platformer");
+        let from = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../samples")
+            .join(name);
         copy(&from, &to);
         to
     }
@@ -440,6 +448,47 @@ mod tests {
         assert_eq!(played.errors, 0, "{said:?}");
         assert!(
             !said.iter().any(|l| l.contains("level complete")),
+            "{said:?}"
+        );
+    }
+
+    #[test]
+    fn the_sample_town_checks_out() {
+        let root = sample("town");
+        let report = Editor::check_project(&root).expect("it opens");
+        assert_eq!(
+            (report.errors(), report.problems.len()),
+            (0, 0),
+            "{}",
+            report.text()
+        );
+    }
+
+    #[test]
+    fn the_sample_town_plays_from_start_to_end() {
+        let root = sample("town");
+        let text = std::fs::read_to_string(root.join("playthrough.txt")).expect("its script");
+        let playing = Playing {
+            script: Script::read(&text).expect("a script"),
+            ..Playing::default()
+        };
+        let (played, said) = play(&root, &playing);
+        assert_eq!(
+            (played.errors, played.warnings, played.stopped),
+            (0, 0, false),
+            "{said:?}"
+        );
+        let has = |words: &str| said.iter().any(|l| l.ends_with(words));
+        assert!(
+            has("talked with Mira: Mira's hearts 1, seeds false, given false"),
+            "{said:?}"
+        );
+        assert!(
+            has("talked with Tom: Mira's hearts 1, seeds true, given false"),
+            "{said:?}"
+        );
+        assert!(
+            has("talked with Mira: Mira's hearts 3, seeds true, given true"),
             "{said:?}"
         );
     }

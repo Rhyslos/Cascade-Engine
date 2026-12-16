@@ -1,0 +1,27 @@
+-- Someone to talk to: while the player stands in their zone, Accept
+-- starts their conversation.
+
+import Entity, Input, Action, Tag, Dialogue, Conversation from "game";
+
+module Villager {
+    Conversation talk: Conversation.Mira;
+    bool near: false;
+    link entity.Entered: came;
+    link entity.Exited: went;
+    method came(Entity who) {
+        is who.hasTag(Tag.Player)? then {
+            near: true;
+        }
+    }
+    method went(Entity who) {
+        is who.hasTag(Tag.Player)? then {
+            near: false;
+        }
+    }
+    update {
+        is near && Input.isPressed(Action.Accept) && not Dialogue.isRunning()? then {
+            Dialogue.start(talk);
+        }
+    }
+}
+end

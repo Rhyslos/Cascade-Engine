@@ -6,6 +6,11 @@ use crate::conversations;
 /// The sample conversation, with game code for its conditions and effects
 /// and a module that starts it and says what it hears.
 fn talking(game: &str) -> (Bridge, World) {
+    talking_with(game, &[])
+}
+
+/// As [`talking`], the game having the actions `actions`.
+fn talking_with(game: &str, actions: &[String]) -> (Bridge, World) {
     let gardener = crate::conversations::tests::gardener();
     let (code, _) = conversations::veer_code(&[("Gardener".to_string(), gardener.clone())]);
     let source = format!(
@@ -45,7 +50,7 @@ end
         &source,
         "talk.vr",
         1,
-        &[],
+        actions,
         BTreeMap::new(),
         &[],
         &names,
@@ -449,6 +454,38 @@ mod the_box {
         click(2, &mut bridge, &mut world);
         click(3, &mut bridge, &mut world);
         assert_eq!(bridge.dialogue().unwrap().options.len(), 2);
+    }
+
+    #[test]
+    fn the_press_that_ends_a_conversation_doesn_t_start_it_again() {
+        // Game code starting it whenever Accept (Jump here) is pressed and
+        // nothing is running, as a villager does.
+        let (mut bridge, mut world) = talking_with(
+            r#"import Input, Action from "game";
+single module Game {
+    update {
+        is Input.isPressed(Action.Jump) && not Dialogue.isRunning()? then {
+            Dialogue.start(Conversation.Gardener);
+        }
+    }
+}"#,
+            &["Move".to_string(), "Jump".to_string()],
+        );
+        bridge.set_screens(&dbox::with_box(&[]));
+        let mut tick = 0;
+        let mut space = |bridge: &mut Bridge, world: &mut World| {
+            tick += 1;
+            press(bridge, world, tick, &["Space"]);
+        };
+        // Start; finish typing; on to choices; take the first; finish
+        // typing; on: its line leads nowhere, so it ends.
+        for _ in 0..6 {
+            space(&mut bridge, &mut world);
+        }
+        assert!(bridge.dialogue().is_none(), "{:?}", bridge.dialogue());
+        // The next press starts it again.
+        space(&mut bridge, &mut world);
+        assert!(bridge.dialogue().is_some());
     }
 
     #[test]
