@@ -5,6 +5,7 @@
 pub(crate) mod colour_picker;
 pub(crate) mod fields;
 pub(crate) mod frame;
+pub(crate) mod graph;
 pub(crate) mod icons;
 pub(crate) mod ribbon;
 pub(crate) mod theme;
