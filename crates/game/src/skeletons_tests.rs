@@ -415,3 +415,75 @@ fn a_damaged_file_is_read_or_refused_and_what_reads_poses_and_plays() {
         }
     }
 }
+
+#[test]
+fn posing_by_bone_gives_exactly_the_pose_by_name() {
+    // Random skeletons (bones in any order, a missing parent, arms that
+    // reach for a gun), random clips and turns from code: the pose found
+    // by each bone's place in the list is the very pose found by names.
+    for seed in 0..60u64 {
+        let mut n = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15).wrapping_add(7);
+        let mut next = |below: u64| {
+            n = n
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (n >> 33) % below.max(1)
+        };
+        let count = 2 + next(8) as usize;
+        let mut bones: Vec<Bone> = Vec::new();
+        for at in 0..count {
+            let parent = match next(4) {
+                0 => None,
+                1 => Some("Nobody".to_string()),
+                _ => Some(format!("B{}", next(count as u64))),
+            };
+            bones.push(Bone {
+                name: format!("B{at}"),
+                parent: parent.filter(|p| *p != format!("B{at}")),
+                joint: [next(9) as f32 - 4.0, next(9) as f32 - 4.0],
+                length: 2.0 + next(10) as f32,
+                turn: next(360) as f32 - 180.0,
+                reach: (next(4) == 0).then(|| Reach {
+                    bone: format!("B{}", next(count as u64)),
+                    grip: [next(5) as f32, 1.0],
+                    bend: if next(2) == 0 { Bend::Up } else { Bend::Down },
+                }),
+                ..Bone::new(&format!("B{at}"), None)
+            });
+        }
+        let mut clip = BoneClip::new("Walk");
+        clip.looping = next(2) == 0;
+        for p in 0..1 + next(4) {
+            let mut turns = std::collections::BTreeMap::new();
+            for b in 0..count {
+                if next(3) != 0 {
+                    turns.insert(format!("B{b}"), next(360) as f32 - 180.0);
+                }
+            }
+            turns.insert("Ghost".to_string(), 12.0);
+            clip.key(Pose {
+                at: p as f32 * 0.3,
+                turns,
+            });
+        }
+        let skeleton = Skeleton {
+            bones,
+            clips: vec![clip],
+        };
+        let mut code = HashMap::new();
+        if next(2) == 0 {
+            code.insert(format!("B{}", next(count as u64)), 33.0);
+        }
+        let on = OnEntity {
+            file: "s".to_string(),
+            clip: Some("Walk".to_string()),
+            turns: code,
+            ..Default::default()
+        };
+        for time in [0.0, 0.17, 0.55, 1.3, 4.9] {
+            let by_name = skeleton.pose(&on.turns_at(&skeleton, time));
+            let by_bone = skeleton.pose_by_bone(on.turns_by_bone(&skeleton, time));
+            assert_eq!(by_name, by_bone, "seed {seed}, time {time}");
+        }
+    }
+}
