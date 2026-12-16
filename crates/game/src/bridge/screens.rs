@@ -394,7 +394,7 @@ impl super::context::Context {
                         ..Typing::default()
                     };
                 } else if !entry.done {
-                    entry.seconds += delta;
+                    entry.seconds += delta * f64::from(self.settings.text_speed);
                 }
                 if entry.done {
                     continue;

@@ -146,6 +146,9 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 .find(|(code, _)| option_name(code) == option)
             {
                 c.language = code.clone();
+                // Kept for the next run.
+                c.settings.language = code.clone();
+                c.keep_settings();
             }
         })
     });
