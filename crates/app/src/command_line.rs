@@ -112,7 +112,7 @@ pub(crate) fn read(args: impl IntoIterator<Item = OsString>) -> Asked {
             Err(why) => Asked::Wrong(why),
         },
         Some(other) if other.starts_with("--") && !editor_window::is_flag(other) => {
-            Asked::Wrong(format!("{other} isn't something Veer knows."))
+            Asked::Wrong(format!("{other} isn't something Cascade knows."))
         }
         _ => Asked::Window(editor_window::started(args)),
     }
@@ -340,7 +340,7 @@ mod tests {
 
     #[test]
     fn a_check_keeps_its_report_in_the_project() {
-        let folder = std::env::temp_dir().join(format!("veer-cli-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("cas-cli-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).expect("a folder");
         let root = crate::project::create(&folder, "Farm")

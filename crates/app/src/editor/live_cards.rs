@@ -141,7 +141,7 @@ fn value_field(ui: &mut egui::Ui, field: &Field) -> Option<Value> {
     }
 }
 
-/// A value as words, the way Veer writes it, short enough for a row.
+/// A value as words, the way Cas writes it, short enough for a row.
 pub(super) fn shown(value: &Value) -> String {
     let number = |n: f64| {
         let text = format!("{n:.2}");

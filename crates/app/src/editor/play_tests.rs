@@ -36,11 +36,11 @@ fn a_stopped_clock_is_held_at_its_start() {
 
 #[test]
 fn the_level_s_own_code_runs_on_an_entity_of_its_own_and_stop_gives_it_back() {
-    let folder = std::env::temp_dir().join(format!("veer-level-code-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("cas-level-code-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(
-        folder.join("DayNight.vr"),
+        folder.join("DayNight.cas"),
         "module DayNight {\n    int ticks: 0;\n    update {\n        ticks +: 1;\n        is ticks == 2? then {\n            print(\"a day goes by\");\n        }\n    }\n}\nend\n",
     )
     .unwrap();

@@ -11,7 +11,7 @@ fn scene() -> Checked {
 
 /// A project folder holding `files` (path, text), made fresh for `name`.
 fn project(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Input) {
-    let folder = std::env::temp_dir().join(format!("veer-code-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("cas-code-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     let mut listed = Vec::new();
     for (path, text) in files {
@@ -94,14 +94,14 @@ fn a_project_s_files_are_read_together_and_their_modules_offered() {
         "read",
         &[
             (
-                "player.vr",
+                "player.cas",
                 "module Walker {\n    float speed: 2;\n}\nend\n",
             ),
             (
-                "enemies/goblin.vr",
+                "enemies/goblin.cas",
                 "export module Goblin {\n    int hp: 3;\n}\nend\n",
             ),
-            ("bad#name.vr", "end\n"),
+            ("bad#name.cas", "end\n"),
         ],
     );
     let checked = check(&input);
@@ -113,10 +113,10 @@ fn a_project_s_files_are_read_together_and_their_modules_offered() {
         .collect();
     assert_eq!(
         names,
-        [("Goblin", "enemies/goblin.vr"), ("Walker", "player.vr")]
+        [("Goblin", "enemies/goblin.cas"), ("Walker", "player.cas")]
     );
     assert!(
-        checked.notes.iter().any(|n| n.contains("bad#name.vr")),
+        checked.notes.iter().any(|n| n.contains("bad#name.cas")),
         "{:?}",
         checked.notes
     );
@@ -128,7 +128,7 @@ fn a_project_s_files_are_read_together_and_their_modules_offered() {
     world.get_mut(id).unwrap().code = vec![walker];
     let text =
         "module Walker {\n    float speed: 2;\n    init {\n        print(speed);\n    }\n}\nend\n";
-    std::fs::write(folder.join("player.vr"), text).unwrap();
+    std::fs::write(folder.join("player.cas"), text).unwrap();
     let checked = check(&input);
     let mut bridge = ready(
         &checked,
@@ -152,8 +152,8 @@ fn two_files_exporting_one_name_are_told_plainly() {
     let (folder, input) = project(
         "clash",
         &[
-            ("a.vr", "export module Same { }\nend\n"),
-            ("b.vr", "export module Same { }\nend\n"),
+            ("a.cas", "export module Same { }\nend\n"),
+            ("b.cas", "export module Same { }\nend\n"),
         ],
     );
     let checked = check(&input);
@@ -174,7 +174,7 @@ fn new_code_starts_with_a_module_named_after_its_file_with_or_without_an_example
     for example in [false, true] {
         let (folder, input) = project(
             &format!("starter-{example}"),
-            &[("Hero.vr", &starter("Hero", example))],
+            &[("Hero.cas", &starter("Hero", example))],
         );
         let checked = check(&input);
         assert_eq!(checked.mistakes, vec![], "with an example: {example}");
@@ -189,7 +189,7 @@ fn problems_name_mistakes_and_components_that_lost_their_module_or_field() {
     let (folder, input) = project(
         "problems",
         &[(
-            "walker.vr",
+            "walker.cas",
             "module Walker {\n    float speed: 2;\n}\nend\n",
         )],
     );
@@ -209,7 +209,7 @@ fn problems_name_mistakes_and_components_that_lost_their_module_or_field() {
     assert!(found.iter().any(|p| p.words.contains("module called Gone")));
     // A mistake points at its file and line.
     std::fs::write(
-        folder.join("walker.vr"),
+        folder.join("walker.cas"),
         "module Walker {\n    nope;\n}\nend\n",
     )
     .unwrap();
@@ -218,7 +218,7 @@ fn problems_name_mistakes_and_components_that_lost_their_module_or_field() {
     assert!(
         found
             .iter()
-            .any(|p| p.words.starts_with("walker.vr, line 2: ")),
+            .any(|p| p.words.starts_with("walker.cas, line 2: ")),
         "{found:?}"
     );
     let _ = std::fs::remove_dir_all(folder);
@@ -227,7 +227,7 @@ fn problems_name_mistakes_and_components_that_lost_their_module_or_field() {
 #[test]
 fn a_file_saved_while_playing_goes_into_the_running_game_keeping_values() {
     let before = "module Counter {\n    int n: 0;\n    update {\n        n +: 1;\n        print(n);\n    }\n}\nend\n";
-    let (folder, input) = project("reload", &[("counter.vr", before)]);
+    let (folder, input) = project("reload", &[("counter.cas", before)]);
     let mut world = game::world::World::default();
     let id = world.spawn("Hero", game::world::Transform::default());
     world.get_mut(id).unwrap().code = vec![game::code::Component::new("Counter")];
@@ -249,7 +249,7 @@ fn a_file_saved_while_playing_goes_into_the_running_game_keeping_values() {
     assert!(bridge.runs(&checked.main.0, &checked.others));
     // Saved: counting by a hundred now.
     std::fs::write(
-        folder.join("counter.vr"),
+        folder.join("counter.cas"),
         before.replace("n +: 1;", "n +: 100;"),
     )
     .unwrap();
@@ -274,7 +274,7 @@ fn a_file_saved_while_playing_goes_into_the_running_game_keeping_values() {
 #[test]
 fn a_screen_s_values_are_read_from_the_game_and_misspelt_ones_are_its_mistakes() {
     let code = "export single module Score {\n    int coins: 3;\n    float hp: 5;\n}\nend\n";
-    let (folder, mut input) = project("screens", &[("score.vr", code)]);
+    let (folder, mut input) = project("screens", &[("score.cas", code)]);
     let mut hud = game::screens::Screen::default();
     let mut gold = game::screens::Element::text("Gold");
     if let game::screens::Shows::Text { words, .. } = &mut gold.shows {
@@ -344,7 +344,7 @@ fn a_screen_s_values_are_read_from_the_game_and_misspelt_ones_are_its_mistakes()
 #[test]
 fn a_conversation_s_conditions_and_effects_are_game_code_and_their_mistakes_are_its() {
     let code = "export single module Quest {\n    bool hasSeeds: true;\n    int met: 0;\n}\nend\n";
-    let (folder, mut input) = project("conversations", &[("quest.vr", code)]);
+    let (folder, mut input) = project("conversations", &[("quest.cas", code)]);
     let talk = |condition: &str| {
         format!(
             "format = 1\nstart = \"check\"\n\n[[node]]\nid = \"check\"\nkind = \"branch\"\n\
@@ -386,7 +386,7 @@ fn a_conversation_s_conditions_and_effects_are_game_code_and_their_mistakes_are_
 #[test]
 fn the_languages_lines_files_are_read_and_their_keys_are_game_code_s() {
     let code = "import Language, Text from \"game\";\n\nexport single module Shop {\n    update {\n        print(Language.text(Text.Shop.Welcome));\n    }\n}\nend\n";
-    let (folder, mut input) = project("lines", &[("shop.vr", code)]);
+    let (folder, mut input) = project("lines", &[("shop.cas", code)]);
     let text = folder.join("text");
     std::fs::create_dir_all(&text).unwrap();
     std::fs::write(

@@ -1,5 +1,5 @@
 -- From docs/recipes.md, unchanged but for where it imports from.
--- door.vr
+-- door.cas
 import Entity, Tag from "game";
 
 export state KeyColour = [Red, Blue, Gold];

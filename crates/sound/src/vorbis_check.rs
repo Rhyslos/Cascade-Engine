@@ -4,7 +4,7 @@
 //! (comments, codebook entries, lookup values) before reading any of
 //! them. A damaged or hostile file can claim billions and ask for far more
 //! memory than there is, which ends the program rather than returning an
-//! error. Fuzzing found both cases. So Veer
+//! error. Fuzzing found both cases. So Cascade
 //! reads the two headers that hold such counts itself first and refuses
 //! a file whose counts don't fit in the bytes it has, or are beyond what
 //! the Vorbis reference decoder accepts.
@@ -139,7 +139,7 @@ fn one_stream<R: Read + Seek>(
         });
         at += header.len() as u64 + segments as u64 + u64::from(body);
     }
-    Err(damaged("it has more pages than any sound Veer reads"))
+    Err(damaged("it has more pages than any sound Cascade reads"))
 }
 
 /// The comment header: a vendor string, then a count of comments, each a

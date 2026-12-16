@@ -1,11 +1,11 @@
 //! Game code in the editor (roadmap step 36): reading the game's code,
 //! checking it, and what it offers as components.
 //!
-//! The game's code is the test scene's built-in `scene.vr` while the test
-//! scene is open, or every `.vr` file in a project's folder, loaded through
+//! The game's code is the test scene's built-in `scene.cas` while the test
+//! scene is open, or every `.cas` file in a project's folder, loaded through
 //! a hidden first file that imports each ([`game::code::root`]). [`check`]
 //! reads the files, translates them as the game will run them (so their
-//! mistakes are known before Play) and asks Veer what each module offers
+//! mistakes are known before Play) and asks Cas what each module offers
 //! ([`game::code::modules`]). It's slow enough to run on a thread of its own
 //! ([`Checker`]), started again whenever the files or the game's names
 //! change.
@@ -14,15 +14,15 @@ use game::bridge::ClipNames;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 
-/// The test scene's game code, built in, written in Veer: its modules are
+/// The test scene's game code, built in, written in Cas: its modules are
 /// the test scene's entities' components ([`crate::scene::test_level`]).
 /// It's never offered to game makers.
-pub(crate) const SCENE: &str = include_str!("scene.vr");
+pub(crate) const SCENE: &str = include_str!("scene.cas");
 
 /// The test scene's code file, as shown.
-pub(crate) const SCENE_FILE: &str = "scene.vr";
+pub(crate) const SCENE_FILE: &str = "scene.cas";
 
-/// The most bytes a `.vr` file may have.
+/// The most bytes a `.cas` file may have.
 pub(crate) const MAX_BYTES: usize = 1024 * 1024;
 
 /// Whose code it is.
@@ -30,7 +30,7 @@ pub(crate) const MAX_BYTES: usize = 1024 * 1024;
 pub(crate) enum Whose {
     /// The test scene's own, built in.
     Scene,
-    /// A project's: its `.vr` files, each by its path in the project and its
+    /// A project's: its `.cas` files, each by its path in the project and its
     /// full path on the disk.
     Project(Vec<(String, PathBuf)>),
 }
@@ -64,7 +64,7 @@ pub(crate) struct Input {
 /// A mistake in the game's code, found before it runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Mistake {
-    /// Its file's path in the project (`player.vr`), or empty for the
+    /// Its file's path in the project (`player.cas`), or empty for the
     /// hidden first file.
     pub(crate) file: String,
     pub(crate) line: usize,
@@ -74,10 +74,10 @@ pub(crate) struct Mistake {
 /// The game's code, read and checked.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Checked {
-    /// The first file's text and name as shown: `scene.vr`, or the hidden
+    /// The first file's text and name as shown: `scene.cas`, or the hidden
     /// file importing a project's files.
     pub(crate) main: (String, String),
-    /// A project's files, each named as Veer imports it, with its text.
+    /// A project's files, each named as Cas imports it, with its text.
     pub(crate) others: Vec<(String, String)>,
     /// The data tables, read, each with its file's name.
     pub(crate) tables: Vec<(String, game::tables::Table)>,
@@ -252,7 +252,7 @@ pub(crate) fn check(input: &Input) -> Checked {
                         (Ok(None), _) => {}
                         (Ok(Some(text)), Some(name)) => others.push((name, text)),
                         (Ok(Some(_)), None) => notes.push(format!(
-                            "{path}'s built-in code is left out of game code: Veer can't import \
+                            "{path}'s built-in code is left out of game code: Cas can't import \
                              a file with that name. Use letters, digits, `_`, `-`, spaces and \
                              `.` in its name and its folders' names."
                         )),
@@ -262,9 +262,9 @@ pub(crate) fn check(input: &Input) -> Checked {
                     }
                     continue;
                 }
-                let Some(name) = game::code::veer_name(path) else {
+                let Some(name) = game::code::cas_name(path) else {
                     notes.push(format!(
-                        "{path} is left out of game code: Veer can't import a file with that \
+                        "{path} is left out of game code: Cas can't import a file with that \
                          name. Use letters, digits, `_`, `-`, spaces and `.` in its name and \
                          its folders' names."
                     ));
@@ -295,7 +295,7 @@ pub(crate) fn check(input: &Input) -> Checked {
             {
                 let before = root.trim_end().trim_end_matches("end").to_string();
                 let skip = before.lines().count();
-                let (code, lines) = game::conversations::veer_code(&conversations);
+                let (code, lines) = game::conversations::cas_code(&conversations);
                 talk_lines = lines
                     .into_iter()
                     .map(|(line, conversation, key)| (line + skip, conversation, key))
@@ -481,7 +481,7 @@ pub(crate) fn ready(
     things: game::bridge::Things,
 ) -> Result<game::bridge::Bridge, game::bridge::ScriptError> {
     let (text, shown) = &checked.main;
-    let mut bridge = game::bridge::Bridge::veer_with_tables(
+    let mut bridge = game::bridge::Bridge::cas_with_tables(
         text,
         shown,
         seed,
@@ -497,7 +497,7 @@ pub(crate) fn ready(
     Ok(bridge)
 }
 
-/// A new `.vr` file's text: one module named `module`, empty, or with an
+/// A new `.cas` file's text: one module named `module`, empty, or with an
 /// example field and `update` to start from (`example`).
 pub(crate) fn starter(module: &str, example: bool) -> String {
     if example {
@@ -532,7 +532,7 @@ pub(crate) fn starter(module: &str, example: bool) -> String {
     }
 }
 
-/// A new `.vr` file's text for code for the whole game: one `single
+/// A new `.cas` file's text for code for the whole game: one `single
 /// module` named `module`, made once as the game starts.
 pub(crate) fn single_starter(module: &str) -> String {
     format!(
@@ -566,7 +566,7 @@ pub(crate) fn module_name(stem: &str) -> String {
 }
 
 /// Opens `path` in the program the computer uses for its kind of file (a
-/// `.vr` file's code editor); says why not, if it can't.
+/// `.cas` file's code editor); says why not, if it can't.
 pub(crate) fn open_outside(path: &std::path::Path) -> Result<(), String> {
     // Tests never start the computer's programs.
     if cfg!(test) {

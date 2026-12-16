@@ -1,6 +1,6 @@
-# Settings Cargo reads when building Veer Game Engine. Cargo reads only the
+# Settings Cargo reads when building Cascade Engine. Cargo reads only the
 # config of the program being built, never its libraries', so the engine
-# needs its own copy of anything Veer's own repo sets here.
+# needs its own copy of anything Cascade's own repo sets here.
 
 [env]
 # mlua builds Luau, which runs game code, with its internal self-checks left

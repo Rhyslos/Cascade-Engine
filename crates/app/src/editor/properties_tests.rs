@@ -742,12 +742,12 @@ fn the_code_menu_puts_on_code_not_there_yet_and_offers_a_new_file() {
     let offers = vec![
         CodeOffer {
             module: "Chase".to_string(),
-            file: "code/Chase.vr".to_string(),
+            file: "code/Chase.cas".to_string(),
             on: false,
         },
         CodeOffer {
             module: "Patrol".to_string(),
-            file: "code/Patrol.vr".to_string(),
+            file: "code/Patrol.cas".to_string(),
             on: true,
         },
     ];

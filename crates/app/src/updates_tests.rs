@@ -13,7 +13,7 @@ fn release(build: u64) -> Release {
     Release {
         build,
         installer: asset(branding::INSTALLER_NAME),
-        checksum: asset("veer-game-engine-setup.exe.sha256"),
+        checksum: asset("cascade-engine-setup.exe.sha256"),
         notes: String::new(),
         published: None,
     }
@@ -81,7 +81,7 @@ fn a_ready_build_installs_when_the_window_closes() {
 }
 
 #[test]
-fn the_source_is_veer_s_repository() {
+fn the_source_is_cas_s_repository() {
     let source = source();
     assert_eq!(source.repo, branding::UPDATE_REPO);
     assert_eq!(source.installer_name, branding::INSTALLER_NAME);

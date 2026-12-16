@@ -40,17 +40,17 @@ end
 "##;
 
 #[test]
-fn files_are_named_as_veer_imports_them() {
-    assert_eq!(veer_name("player.vr").as_deref(), Some("player"));
+fn files_are_named_as_cas_imports_them() {
+    assert_eq!(cas_name("player.cas").as_deref(), Some("player"));
     assert_eq!(
-        veer_name("enemies/goblin.vr").as_deref(),
+        cas_name("enemies/goblin.cas").as_deref(),
         Some("enemies/goblin")
     );
-    assert_eq!(veer_name("my walker-2.vr").as_deref(), Some("my walker-2"));
-    assert_eq!(veer_name("bad#name.vr"), None);
-    assert_eq!(veer_name("a//b.vr"), None);
-    assert_eq!(veer_name("../up.vr"), None);
-    assert_eq!(veer_name("player.vtable"), None);
+    assert_eq!(cas_name("my walker-2.cas").as_deref(), Some("my walker-2"));
+    assert_eq!(cas_name("bad#name.cas"), None);
+    assert_eq!(cas_name("a//b.cas"), None);
+    assert_eq!(cas_name("../up.cas"), None);
+    assert_eq!(cas_name("player.vtable"), None);
     assert_eq!(
         root(&["a".to_string(), "b/c".to_string()]),
         "import all from \"a\";\nimport all from \"b/c\";\nend\n"
@@ -58,7 +58,7 @@ fn files_are_named_as_veer_imports_them() {
 }
 
 #[test]
-fn a_project_s_modules_and_their_fields_come_from_veer_info() {
+fn a_project_s_modules_and_their_fields_come_from_cas_info() {
     let others = vec![("walker".to_string(), WALKER.to_string())];
     let Found {
         mistakes, modules, ..
@@ -69,7 +69,7 @@ fn a_project_s_modules_and_their_fields_come_from_veer_info() {
     let walker = &modules[0];
     assert_eq!(
         (walker.name.as_str(), walker.file.as_str()),
-        ("Walker", "walker.vr")
+        ("Walker", "walker.cas")
     );
     let names: Vec<&str> = walker.fields.iter().map(|f| f.name.as_str()).collect();
     assert_eq!(
@@ -133,7 +133,7 @@ fn mistakes_are_found_before_running_with_their_file_and_line() {
     assert_eq!(mistakes.len(), 1, "{mistakes:?}");
     assert_eq!(
         (mistakes[0].file.as_str(), mistakes[0].line),
-        ("broken.vr", 3)
+        ("broken.cas", 3)
     );
     // Two files exporting one name clash in the hidden first file.
     let others = vec![
@@ -167,7 +167,7 @@ fn code_using_entity_is_read_as_the_engine_runs_it() {
     assert_eq!(mistakes.len(), 1, "{mistakes:?}");
     assert_eq!(
         (mistakes[0].file.as_str(), mistakes[0].line),
-        ("hopper.vr", 4)
+        ("hopper.cas", 4)
     );
 }
 
@@ -250,7 +250,7 @@ end
         file.clips.push(crate::clips::Clip::new(name, Vec::new()));
     }
     clip_files.insert("clips".to_string(), file);
-    let mut bridge = Bridge::veer_with_clips(main, "main.vr", 1, &[], clip_files).unwrap();
+    let mut bridge = Bridge::cas_with_clips(main, "main.cas", 1, &[], clip_files).unwrap();
     let option = |state: &str, options: &[&str]| Type::Option {
         state: state.to_string(),
         options: options.iter().map(|o| o.to_string()).collect(),
@@ -351,7 +351,7 @@ fn a_copy_takes_its_file_s_components_unless_they_re_its_own() {
 }
 
 #[test]
-fn a_module_s_methods_and_events_and_an_entity_s_own_events_come_from_veer_info() {
+fn a_module_s_methods_and_events_and_an_entity_s_own_events_come_from_cas_info() {
     let door = "import Entity from \"game\";\n\
                 module Door {\n\
                     event Opened(int times);\n\
@@ -419,8 +419,8 @@ fn built_in_code_is_named_after_its_saved_entity_file_and_back() {
     assert_eq!(built_in_name("slime.vlevel"), None);
     assert_eq!(built_in_name("bad/../slime.entity"), None);
     assert_eq!(
-        built_in_file("enemies/slime.entity.vr"),
+        built_in_file("enemies/slime.entity.cas"),
         Some("enemies/slime.entity")
     );
-    assert_eq!(built_in_file("enemies/slime.vr"), None);
+    assert_eq!(built_in_file("enemies/slime.cas"), None);
 }

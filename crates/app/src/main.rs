@@ -1,4 +1,4 @@
-//! Veer: opens the launcher, a small window of its own; or, started with
+//! Cascade Engine: opens the launcher, a small window of its own; or, started with
 //! a level's file, a project or `--test-scene` (as the launcher starts a
 //! copy of it), the editor on it. A downloaded update installs once the
 //! window has closed.
@@ -41,6 +41,7 @@ fn main() -> eframe::Result {
             std::process::exit(2)
         }
     };
+    carry_settings_over();
     let pending = match started.update {
         Some(installer) => updates::handed_on(installer),
         None => updates::PendingSlot::default(),
@@ -91,6 +92,28 @@ fn editor(opening: editor_window::Opening) -> eframe::Result {
         options,
         Box::new(move |cc| Ok(Box::new(editor_window::EditorWindow::new(cc, opening)))),
     )
+}
+
+/// Brings the settings kept under the program's old names across to its
+/// own name, once: only while it has none of its own yet.
+fn carry_settings_over() {
+    for (old, new) in [
+        (branding::APP_ID, branding::APP_ID),
+        (branding::EDITOR_APP_ID, branding::EDITOR_APP_ID),
+    ]
+    .into_iter()
+    .flat_map(|(own, new)| {
+        branding::OLD_APP_IDS
+            .iter()
+            .map(move |old| (own.replacen(branding::APP_ID, old, 1), new))
+    }) {
+        let (Some(from), Some(to)) = (eframe::storage_dir(&old), eframe::storage_dir(new)) else {
+            continue;
+        };
+        if from.is_dir() && !to.exists() {
+            let _ = files::copy_folder(&from, &to);
+        }
+    }
 }
 
 /// The logo, for the window's corner and the taskbar (the system's own

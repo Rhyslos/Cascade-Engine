@@ -319,7 +319,7 @@ impl Editor {
     /// Game code asked to load the saved game `name`: its level, as it was
     /// saved, takes the place of the one playing, every module on it put
     /// back with its values; code for the whole game stays as it is (it
-    /// loads its own with Veer's `Save`). Nothing done there is kept, as
+    /// loads its own with Cas's `Save`). Nothing done there is kept, as
     /// with going to another level.
     fn load_game(&mut self, name: &str) {
         let Some(file) = self.save_file(name) else {
@@ -627,14 +627,21 @@ impl Editor {
         let Some(bridge) = &mut self.game else {
             return;
         };
-        for (problem, line) in bridge.take_said() {
-            if problem {
-                let words = format!("Game code stopped: {line}");
-                self.console.add(super::console::Level::Error, &words);
-                self.console.last_said = Some(words.clone());
-                self.message = Some(words);
-            } else {
-                self.console.add(super::console::Level::Info, &line);
+        for (said, line) in bridge.take_said() {
+            match said {
+                game::bridge::Said::Problem => {
+                    let words = format!("Game code stopped: {line}");
+                    self.console.add(super::console::Level::Error, &words);
+                    self.console.last_said = Some(words.clone());
+                    self.message = Some(words);
+                }
+                game::bridge::Said::Warning => {
+                    let words = format!("Game code warning: {line}");
+                    self.console.add(super::console::Level::Warning, &words);
+                }
+                game::bridge::Said::Printed => {
+                    self.console.add(super::console::Level::Info, &line);
+                }
             }
         }
     }

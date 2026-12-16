@@ -490,7 +490,7 @@ pub fn read(text: &str) -> Result<Effect, EffectError> {
     let file: File =
         toml::from_str(text).map_err(|e| EffectError(format!("it's damaged: {}", e.message())))?;
     if file.format > FORMAT {
-        return fail("it was made by a newer Veer".to_string());
+        return fail("it was made by a newer Cascade Engine".to_string());
     }
     if file.emitters.len() != 1 {
         return fail(format!(

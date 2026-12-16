@@ -831,7 +831,7 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
     let file: File = toml::from_str(text).map_err(|e| LevelError(e.message().to_string()))?;
     if file.format > FORMAT {
         return Err(LevelError(format!(
-            "it was saved by a newer Veer (format {}; this one reads up to {FORMAT})",
+            "it was saved by a newer Cascade Engine (format {}; this one reads up to {FORMAT})",
             file.format
         )));
     }

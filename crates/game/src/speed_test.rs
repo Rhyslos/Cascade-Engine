@@ -17,7 +17,7 @@ pub const CASES: [&str; 6] = [
     "50 groups of 100",
     "100 chains",
     "A mixed level",
-    "A Veer module on 1,000 units",
+    "A Cas module on 1,000 units",
     "A view of 100,000 things, 1,000 moving",
 ];
 
@@ -76,7 +76,7 @@ fn engine(level: Level) -> f64 {
     )
 }
 
-/// 60 ticks of a Veer module on each of 1,000 units, moving it.
+/// 60 ticks of a Cas module on each of 1,000 units, moving it.
 fn module_on_units() -> f64 {
     let mut world = World::default();
     let ids: Vec<EntityId> = (0..1_000)
@@ -94,9 +94,9 @@ fn module_on_units() -> f64 {
         tags: vec!["Unit".into()],
         ..Default::default()
     };
-    let Ok(mut bridge) = Bridge::veer_with_tables(
+    let Ok(mut bridge) = Bridge::cas_with_tables(
         source,
-        "units.vr",
+        "units.cas",
         1,
         &[],
         Default::default(),
@@ -225,7 +225,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_veer_module_case_runs_its_code() {
+    fn the_cas_module_case_runs_its_code() {
         // A mistake in the case's code would time nothing and give 0.
         assert!(module_on_units() > 0.0);
     }

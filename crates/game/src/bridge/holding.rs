@@ -1,7 +1,7 @@
 //! Holding the game still (Milestone 3.5): game code's `World.hold(why)`,
 //! `World.release(why)` and `World.isHeld()`, and an entity's
 //! `keepsRunning`. While anything holds the game, what doesn't keep running
-//! stands where it is: its modules (held through Veer's `Hosted::hold`, so
+//! stands where it is: its modules (held through Cas's `Hosted::hold`, so
 //! their `update`, timers, waits and tweens stand still), its clips and
 //! skeleton's clip (their frames stay), and its moves, paths and flights.
 //! Code for the whole game, screens and what keeps running go on. Each hold
@@ -9,7 +9,7 @@
 //! undoing the other's.
 
 use super::context::{Context, context};
-use veer::mlua::{self, Lua};
+use cas::mlua::{self, Lua};
 
 /// Its field in game code's `Entity`.
 pub(super) const ENTITY_FIELDS: &str = "        bool keepsRunning: false;

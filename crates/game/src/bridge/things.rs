@@ -10,20 +10,20 @@
 //! given, its components put on at once with the values chosen in the
 //! editor, their `init` run, so code can read and set them straight away.
 //! A removed entity goes with its children, and the modules on them are
-//! destroyed as Veer's `destroy` does (Veer's `V.destroy`).
+//! destroyed as Cas's `destroy` does (Cas's `V.destroy`).
 
 use super::context::{context, from_number, real, to_number};
 use super::library::options;
 use crate::code::{Saved, Type};
 use crate::world::{EntityId, World};
+use cas::mlua::{self, Lua};
 use std::collections::BTreeMap;
-use veer::mlua::{self, Lua};
 
 /// An option standing in for the game's entity files when it has none
-/// Veer can use, so `EntityFile` is always there to import.
+/// Cas can use, so `EntityFile` is always there to import.
 const NO_THINGS: &str = "NoEntityFilesYet";
 
-/// An option standing in for the game's levels when it has none Veer can
+/// An option standing in for the game's levels when it has none Cas can
 /// use, so `LevelFile` is always there to import.
 const NO_LEVELS: &str = "NoLevelFilesYet";
 
@@ -120,7 +120,7 @@ local function kind(blueprint, tool: string)
 	return blueprint
 end
 
--- A value chosen in the editor, as the engine gives it, as Veer's own.
+-- A value chosen in the editor, as the engine gives it, as Cas's own.
 local function value(v)
 	local k = v[2]
 	if k == "o" then

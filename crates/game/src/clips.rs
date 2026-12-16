@@ -475,7 +475,9 @@ pub fn read(text: &str) -> Result<Clips, ClipsError> {
     let clips: Clips =
         toml::from_str(text).map_err(|e| ClipsError(format!("it's damaged: {}", e.message())))?;
     if clips.format > FORMAT {
-        return Err(ClipsError("it was made by a newer Veer".to_string()));
+        return Err(ClipsError(
+            "it was made by a newer Cascade Engine".to_string(),
+        ));
     }
     if clips.clips.len() > MOST_CLIPS || clips.looks.len() > MOST_LOOKS {
         return Err(ClipsError("it has too many clips or looks".to_string()));

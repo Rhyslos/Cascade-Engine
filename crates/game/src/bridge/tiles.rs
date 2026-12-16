@@ -5,7 +5,7 @@
 
 use super::context::{context, from_number, on_entity, real};
 use super::library::options;
-use veer::mlua::{self, Lua};
+use cas::mlua::{self, Lua};
 
 /// The cell `[x, y]` names, for the call `call`: the one the numbers fall
 /// in, or a plain problem for numbers that aren't real.
@@ -15,7 +15,7 @@ fn cell(call: &str, [x, y]: [f64; 2]) -> mlua::Result<(i32, i32)> {
     Ok((whole(x), whole(y)))
 }
 
-/// The option standing in for the game's tiles when it has none Veer can
+/// The option standing in for the game's tiles when it has none Cas can
 /// use.
 const NO_TILES: &str = "NoTilesYet";
 

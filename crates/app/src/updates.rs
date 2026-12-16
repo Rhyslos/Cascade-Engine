@@ -1,4 +1,4 @@
-//! Keeping Veer up to date. The launcher asks GitHub as it opens, without
+//! Keeping Cascade Engine up to date. The launcher asks GitHub as it opens, without
 //! waiting for the answer. When a newer build is out it offers it: Update
 //! now downloads it, checked against its published checksum, and it
 //! installs when the window closes, or at once with Restart to update.
@@ -18,7 +18,7 @@ use updater::{Release, Status};
 pub(crate) struct Pending {
     /// The downloaded, checked installer.
     pub(crate) installer: PathBuf,
-    /// Whether to open Veer again afterwards.
+    /// Whether to open Cascade again afterwards.
     pub(crate) relaunch: bool,
 }
 
@@ -161,7 +161,7 @@ impl Updates {
         };
     }
 
-    /// Installs the ready build now: Veer closes, updates and opens again.
+    /// Installs the ready build now: Cascade closes, updates and opens again.
     pub(crate) fn restart_to_update(&mut self, ctx: &egui::Context) {
         if let State::Ready { installer, .. } = &self.state {
             let installer = installer.clone();
@@ -170,7 +170,7 @@ impl Updates {
         }
     }
 
-    /// Takes the downloaded build waiting to install when Veer closes, to
+    /// Takes the downloaded build waiting to install when Cascade closes, to
     /// hand on to the editor's copy as the launcher closes.
     pub(crate) fn hand_on(&self) -> Option<PathBuf> {
         let mut pending = self.pending.lock().ok()?;

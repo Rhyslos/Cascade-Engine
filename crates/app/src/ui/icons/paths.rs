@@ -2,7 +2,7 @@
 //! 16 × 16 grid ([`super::reader`] says how the text is read).
 //!
 //! The drawings are the project lead's own, from the design's screens and
-//! the earlier engine's table. Only the icons Veer uses are here: each
+//! the earlier engine's table. Only the icons Cascade uses are here: each
 //! comes over when a feature needs it. Nothing is taken from an icon
 //! library or another program.
 //!
@@ -220,7 +220,7 @@ icons! {
     /// Angle brackets round a slash: game code, a component written in code.
     Code = "code", Line,
         lines: ["M5.5 4.5L2 8l3.5 3.5", "M10.5 4.5L14 8l-3.5 3.5", "M9 3L7 13"];
-    /// A page with angle brackets: a `.vr` file of game code.
+    /// A page with angle brackets: a `.cas` file of game code.
     CodeFile = "code-file", Line,
         lines: [
             "M3.5 2.5H9l3.5 3.5v7.5h-9z",
@@ -231,7 +231,7 @@ icons! {
     /// An arrow leaving a box: opens outside the editor (Open code).
     External = "external", Line,
         lines: ["M7 3.5H3.5v9h9V9", "M9.5 2.5h4v4", "M13.5 2.5L8 8"];
-    /// A page of lines: a file of a kind Veer doesn't use.
+    /// A page of lines: a file of a kind Cascade doesn't use.
     TextFile = "text-file", Line,
         lines: ["M3.5 2.5H9l3.5 3.5v7.5h-9z", "M9 2.5V6h3.5", "M5.5 8.5h5M5.5 11h3.5"];
     /// A strip of film: clips.
@@ -266,7 +266,7 @@ icons! {
             "M3.6 11.3l2.8-5.4",
             "M8.2 5.7l3.6 4",
         ];
-    /// Three points joined by a line that bends: a path. Drawn for Veer.
+    /// Three points joined by a line that bends: a path. Drawn for Cascade.
     Route = "route", Line,
         lines: [
             "M1.6 12.4a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0z",

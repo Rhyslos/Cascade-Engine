@@ -1,6 +1,6 @@
 # render
 
-Draws Veer's 2D world into an off-screen picture, which the window then shows. Drawing into a picture first (not straight into the window) is what lets the game's picture be scaled pixel-perfect later, or shown anywhere.
+Draws Cascade's 2D world into an off-screen picture, which the window then shows. Drawing into a picture first (not straight into the window) is what lets the game's picture be scaled pixel-perfect later, or shown anywhere.
 
 | File or folder | What it's for |
 | --- | --- |

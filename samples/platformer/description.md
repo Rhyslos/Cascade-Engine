@@ -1,10 +1,10 @@
 # The sample platformer
 
-Alpha 1's Milestone 2 played through: a hero with a sword runs and jumps through two rooms, from the start to the goal. Open it in the editor with File › Open (or `veer-game-engine samples/platformer`), and press Play: A and D run, Space jumps, J (or the mouse's left button) swings the sword.
+Alpha 1's Milestone 2 played through: a hero with a sword runs and jumps through two rooms, from the start to the goal. Open it in the editor with File › Open (or `cascade-engine samples/platformer`), and press Play: A and D run, Space jumps, J (or the mouse's left button) swings the sword.
 
 **The way through:** run over the first coin and through the checkpoint flag, jump the pit of spikes (a platform moves across it too), cut down the slime on patrol, ride the lift up to the ledge for the third coin and the red key, drop down, and the door opens for the key; the blue flag is the goal.
 
-**Played by a test:** `playthrough.txt` is that way through as input, a line a step; `crates/app/src/editor/headless.rs` plays it (and checks the door holds without the key), so the sample keeps working as the engine changes. By hand: `veer-game-engine --play samples/platformer --inputs samples/platformer/playthrough.txt`.
+**Played by a test:** `playthrough.txt` is that way through as input, a line a step; `crates/app/src/editor/headless.rs` plays it (and checks the door holds without the key), so the sample keeps working as the engine changes. By hand: `cascade-engine --play samples/platformer --inputs samples/platformer/playthrough.txt`.
 
 | File or folder | What it's for |
 | --- | --- |

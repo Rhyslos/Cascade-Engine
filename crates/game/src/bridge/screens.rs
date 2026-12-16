@@ -6,8 +6,8 @@
 //! editor to draw over the game ([`ScreenState`]).
 
 use super::context::{context, real};
+use cas::mlua::{self, Lua};
 use std::collections::{BTreeMap, BTreeSet};
-use veer::mlua::{self, Lua};
 
 /// Options standing in when the game has no screens, or none with
 /// elements, so `ScreenFile` and `ScreenPart` are always there to import.
@@ -84,7 +84,7 @@ pub(super) fn library(screens: &[(String, Vec<String>)], heard: &[String]) -> St
     } else {
         groups.join(", ")
     };
-    // Each button's event once, those Veer can't use left out.
+    // Each button's event once, those Cas can't use left out.
     let heard: BTreeSet<&String> = heard.iter().filter(|n| usable(n)).collect();
     let events: String = heard
         .iter()

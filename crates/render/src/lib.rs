@@ -1,4 +1,4 @@
-//! Draws Veer's 2D world into an off-screen picture: sprites, seen through
+//! Draws Cascade's 2D world into an off-screen picture: sprites, seen through
 //! a [`Camera`]. The window then shows that picture, so later it can be
 //! scaled pixel-perfect or used anywhere.
 //!

@@ -3,7 +3,7 @@
 //! `CameraAreaChanged(Entity area)`.
 
 use super::context::{Carried, Context, Told, context, from_number, real};
-use veer::mlua::{self, Lua};
+use cas::mlua::{self, Lua};
 
 /// Its module in game code's library.
 pub(super) const LIBRARY: &str = "-- The game's camera: what it looks through.

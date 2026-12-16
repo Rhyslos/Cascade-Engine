@@ -1,7 +1,7 @@
 //! Links made in the editor (roadmap step 39): one entity's event linked
 //! to a method of a component on another entity (or the same one), saved
 //! with the level and made as the game starts, exactly as `link` written
-//! in code makes one (Veer's `Hosted::link`).
+//! in code makes one (Cas's `Hosted::link`).
 //!
 //! A link is kept on the entity that sends the event. Its event is the
 //! entity's own (`Entered`, `Landed`; [`ENTITY`]) or one of its

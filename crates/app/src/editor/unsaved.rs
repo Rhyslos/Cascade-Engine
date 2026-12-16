@@ -24,7 +24,7 @@ pub(crate) enum Leaving {
     CloseTab,
     /// Start a new entity file, on its own tab.
     NewEntity,
-    /// Close Veer.
+    /// Close Cascade.
     Quit,
 }
 
@@ -54,7 +54,7 @@ impl Editor {
         !self.history.is_saved() || !self.review.changes.is_empty()
     }
 
-    /// Whether closing Veer has been agreed to.
+    /// Whether closing Cascade has been agreed to.
     pub(crate) fn quit_agreed(&self) -> bool {
         self.unsaved.quit_agreed
     }

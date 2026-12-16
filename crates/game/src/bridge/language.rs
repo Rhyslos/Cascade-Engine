@@ -7,7 +7,7 @@
 
 use super::context::context;
 use crate::lines::{clashing, option_name, usable_code, usable_key};
-use veer::mlua::{self, Lua};
+use cas::mlua::{self, Lua};
 
 /// Options standing in when the game has no lines yet, or no languages.
 const NO_LINES: &str = "NoLinesYet";

@@ -6,8 +6,8 @@ use crate::*;
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
-const REPO: &str = "Rhyslos/Veer-Game-Engine";
-const SETUP: &str = "veer-game-engine-setup.exe";
+const REPO: &str = "Rhyslos/Cascade-Engine";
+const SETUP: &str = "cascade-engine-setup.exe";
 
 fn url(tag: &str, name: &str) -> String {
     format!("https://github.com/{REPO}/releases/download/{tag}/{name}")
@@ -16,11 +16,11 @@ fn url(tag: &str, name: &str) -> String {
 fn release_text(tag: &str) -> String {
     format!(
         r#"{{"tag_name":"{tag}","draft":false,"prerelease":false,"assets":[
-            {{"name":"veer-game-engine.exe","browser_download_url":"{}","size":10}},
+            {{"name":"cascade-engine.exe","browser_download_url":"{}","size":10}},
             {{"name":"{SETUP}","browser_download_url":"{}","size":1234}},
             {{"name":"{SETUP}.sha256","browser_download_url":"{}","size":82}}
         ]}}"#,
-        url(tag, "veer-game-engine.exe"),
+        url(tag, "cascade-engine.exe"),
         url(tag, SETUP),
         url(tag, &format!("{SETUP}.sha256")),
     )
@@ -101,7 +101,7 @@ fn missing_files_are_named() {
     let text = release_text("build-9").replace(&format!("\"{SETUP}.sha256\""), "\"other\"");
     let err = read_release(&text, REPO, SETUP).unwrap_err();
     assert!(
-        err.contains("build 9 has no veer-game-engine-setup.exe.sha256"),
+        err.contains("build 9 has no cascade-engine-setup.exe.sha256"),
         "{err}"
     );
     let err = read_release(&release_text("build-9"), REPO, "other.exe").unwrap_err();
@@ -112,15 +112,15 @@ fn missing_files_are_named() {
 fn downloads_from_anywhere_else_are_refused() {
     let elsewhere = release_text("build-4").replace(
         &url("build-4", SETUP),
-        "https://example.com/veer-game-engine-setup.exe",
+        "https://example.com/cascade-engine-setup.exe",
     );
     let err = read_release(&elsewhere, REPO, SETUP).unwrap_err();
     assert!(
-        err.contains("isn't on Rhyslos/Veer-Game-Engine's releases"),
+        err.contains("isn't on Rhyslos/Cascade-Engine's releases"),
         "{err}"
     );
     // Another repository's releases aren't ours.
-    let other = release_text("build-4").replace("Rhyslos/Veer-Game-Engine", "Someone/veer");
+    let other = release_text("build-4").replace("Rhyslos/Cascade-Engine", "Someone/cas");
     assert!(read_release(&other, REPO, SETUP).is_err());
 }
 
@@ -235,23 +235,22 @@ fn a_copy_built_here_has_no_build_number() {
 #[test]
 fn installed_copies_have_the_marker_beside_them() {
     let folder = temp_folder("installed");
-    let exe = folder.join("veer-game-engine.exe");
+    let exe = folder.join("cascade-engine.exe");
     assert!(!is_installed(&exe));
     std::fs::write(folder.join(INSTALLED_MARKER), "").unwrap();
     assert!(is_installed(&exe));
     // A folder of that name doesn't count.
     let other = temp_folder("installed-dir");
     std::fs::create_dir(other.join(INSTALLED_MARKER)).unwrap();
-    assert!(!is_installed(&other.join("veer-game-engine.exe")));
-    assert!(!is_installed(Path::new("veer-game-engine.exe")));
+    assert!(!is_installed(&other.join("cascade-engine.exe")));
+    assert!(!is_installed(Path::new("cascade-engine.exe")));
 }
 
 #[test]
 fn updates_go_in_a_folder_of_their_own() {
-    let folder = updates_folder("veer-game-engine");
+    let folder = updates_folder("cascade-engine");
     assert!(
-        folder.ends_with("veer-game-engine/updates")
-            || folder.ends_with("veer-game-engine\\updates")
+        folder.ends_with("cascade-engine/updates") || folder.ends_with("cascade-engine\\updates")
     );
     assert!(folder.is_absolute());
 }
@@ -530,7 +529,7 @@ fn github_answers() {
     let source = Source {
         repo: REPO.into(),
         installer_name: SETUP.into(),
-        user_agent: "veer-updater-test".into(),
+        user_agent: "cas-updater-test".into(),
     };
     match source.latest() {
         Ok(release) => assert!(release.build > 0),
@@ -592,7 +591,7 @@ fn ureq_reads_a_body_of_exactly_its_size_through_the_limit_we_give() {
         exact.read_to_end(&mut out).is_err(),
         "ureq changed: revisit read_limit"
     );
-    // The limit Veer gives reads it whole, and copy_checked keeps it.
+    // The limit Cascade gives reads it whole, and copy_checked keeps it.
     let mut body = ureq::Body::builder().data(data.clone());
     let mut reader = body
         .with_config()
@@ -624,7 +623,7 @@ fn the_newest_installer_downloads_whole_and_matches() {
     let source = Source {
         repo: REPO.into(),
         installer_name: SETUP.into(),
-        user_agent: "veer-updater-test".into(),
+        user_agent: "cas-updater-test".into(),
     };
     let release = source.latest().unwrap();
     let folder = temp_folder("live-download");
@@ -644,7 +643,7 @@ impl TempFolder {
         use std::sync::atomic::{AtomicU32, Ordering};
         static MADE: AtomicU32 = AtomicU32::new(0);
         let n = MADE.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("veer-{name}-{}-{n}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("cas-{name}-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         Self { path }

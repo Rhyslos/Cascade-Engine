@@ -5,7 +5,7 @@
 //!
 //! A table's rows each have an ID (`IronSword`), and its columns hold
 //! whole numbers, numbers, words or clips. Game code reads a table
-//! through Veer's own `attach` (its rulebook's section 13): the rows'
+//! through Cas's own `attach` (its rulebook's section 13): the rows'
 //! IDs are a state named after what each row is (`Item`), and the
 //! columns a data block attached to it (`ItemRow`), so
 //! `Item.IronSword.price` is checked before the game runs, and a table is
@@ -33,7 +33,7 @@ pub const MAX_WORDS_CHARS: usize = 10_000;
 /// The longest an ID, a column's name or what a row is may be.
 pub const MAX_NAME_CHARS: usize = 60;
 /// The biggest whole number a cell may hold either way: the biggest
-/// Veer's `int` holds.
+/// Cas's `int` holds.
 pub const MOST_WHOLE: i64 = 9_007_199_254_740_991;
 
 /// Why a table file can't be read.
@@ -51,13 +51,13 @@ impl std::error::Error for TableError {}
 /// What a column holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
-    /// Whole numbers (Veer's `int`).
+    /// Whole numbers (Cas's `int`).
     Whole,
-    /// Numbers with a point (Veer's `float`).
+    /// Numbers with a point (Cas's `float`).
     Number,
-    /// Words (Veer's `string`).
+    /// Words (Cas's `string`).
     Words,
-    /// One of the game's clips, by name (Veer's `Clip`), or none.
+    /// One of the game's clips, by name (Cas's `Clip`), or none.
     Clip,
 }
 
@@ -91,7 +91,7 @@ impl Kind {
     }
 
     /// Its type in game code.
-    pub fn veer_type(self) -> &'static str {
+    pub fn cas_type(self) -> &'static str {
         match self {
             Self::Whole => "int",
             Self::Number => "float",
@@ -416,10 +416,8 @@ pub fn option_problem(name: &str, what: &str) -> Option<String> {
             suggestion(name)
         ));
     }
-    if veer::words::VEER_WORDS.contains(&name) {
-        return Some(format!(
-            "{name} is one of Veer's own words: choose another."
-        ));
+    if cas::words::CAS_WORDS.contains(&name) {
+        return Some(format!("{name} is one of Cas's own words: choose another."));
     }
     None
 }
@@ -442,9 +440,9 @@ pub fn field_problem(name: &str) -> Option<String> {
             field_suggestion(name)
         ));
     }
-    if veer::words::VEER_WORDS.contains(&name) {
+    if cas::words::CAS_WORDS.contains(&name) {
         return Some(format!(
-            "{name} is one of Veer's own words: choose another name."
+            "{name} is one of Cas's own words: choose another name."
         ));
     }
     None
@@ -454,7 +452,7 @@ pub fn field_problem(name: &str) -> Option<String> {
 /// with a capital (`iron sword` is `IronSword`).
 pub fn suggestion(name: &str) -> String {
     let out = joined(name);
-    if veer::words::VEER_WORDS.contains(&out.as_str()) {
+    if cas::words::CAS_WORDS.contains(&out.as_str()) {
         format!("{out}Row")
     } else {
         out
@@ -586,7 +584,7 @@ pub fn read(text: &str) -> Result<Table, TableError> {
         .and_then(toml::Value::as_integer)
         .unwrap_or(1);
     if format > i64::from(FORMAT) {
-        return fail("it was made by a newer Veer".into());
+        return fail("it was made by a newer Cascade Engine".into());
     }
     let row_name = value
         .get("row")
@@ -614,7 +612,7 @@ pub fn read(text: &str) -> Result<Table, TableError> {
             .and_then(Kind::of_word);
         let (Some(name), Some(kind)) = (name, kind) else {
             return fail(format!(
-                "its column {} has no name, or no kind Veer knows (whole, number, words or \
+                "its column {} has no name, or no kind Cascade knows (whole, number, words or \
                  clip)",
                 at + 1
             ));
@@ -674,7 +672,7 @@ pub fn read(text: &str) -> Result<Table, TableError> {
                     "its row {id}'s {} isn't {}",
                     column.name,
                     match column.kind {
-                        Kind::Whole => "a whole number Veer can hold",
+                        Kind::Whole => "a whole number Cas can hold",
                         Kind::Number => "a number",
                         Kind::Words => "words, within the most letters a cell may have",
                         Kind::Clip => "a clip's name",
@@ -726,7 +724,7 @@ pub fn code(file: &str, table: &Table, clips: &[String]) -> (String, Vec<String>
     for column in &table.columns {
         out.push_str(&format!(
             "    {} {};\n",
-            column.kind.veer_type(),
+            column.kind.cas_type(),
             column.name
         ));
     }
@@ -746,7 +744,7 @@ pub fn code(file: &str, table: &Table, clips: &[String]) -> (String, Vec<String>
                 let value = match cell {
                     Cell::Whole(n) => n.to_string(),
                     Cell::Number(x) => float_text(*x),
-                    Cell::Words(t) => veer_text(t),
+                    Cell::Words(t) => cas_text(t),
                     Cell::Clip(c) if c.is_empty() => "nothing".to_string(),
                     Cell::Clip(c) if clips.iter().any(|known| known == c) => format!("Clip.{c}"),
                     Cell::Clip(c) => {
@@ -787,7 +785,7 @@ fn missing_clip_words(row: &str, column: &str, clip: &str) -> String {
     format!("row {row}'s {column} names the clip {clip}, which no clips file has")
 }
 
-/// A number as Veer writes it: always with a point, never with `e`.
+/// A number as Cas writes it: always with a point, never with `e`.
 fn float_text(x: f64) -> String {
     let mut text = format!("{x}");
     if !text.contains('.') {
@@ -796,9 +794,9 @@ fn float_text(x: f64) -> String {
     text
 }
 
-/// Words as a Veer text: in double quotes, with `"`, `\`, `{` and `}`
+/// Words as a Cas text: in double quotes, with `"`, `\`, `{` and `}`
 /// taken as they are, and line breaks as `\n`.
-fn veer_text(words: &str) -> String {
+fn cas_text(words: &str) -> String {
     let mut out = String::with_capacity(words.len() + 2);
     out.push('"');
     for c in words.chars() {

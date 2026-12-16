@@ -1,6 +1,6 @@
 [package]
 name = "updater"
-description = "Finds, downloads and checks new builds of Veer from GitHub, and starts their installer"
+description = "Finds, downloads and checks new builds of Cascade Engine from GitHub, and starts their installer"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

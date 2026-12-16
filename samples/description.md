@@ -1,6 +1,6 @@
 # samples
 
-Small games made with Veer's own tools, as anyone would make them: each is a project the editor opens (File › Open, or `veer-game-engine samples/<name>`), and each is played from start to end by a test, so a change to the engine that breaks one fails the checks. They're examples, never part of the engine.
+Small games made with Cascade's own tools, as anyone would make them: each is a project the editor opens (File › Open, or `cascade-engine samples/<name>`), and each is played from start to end by a test, so a change to the engine that breaks one fails the checks. They're examples, never part of the engine.
 
 | Folder | What it is |
 | --- | --- |

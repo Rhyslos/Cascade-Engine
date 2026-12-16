@@ -1,5 +1,5 @@
 //! Components written in code (roadmap step 36): a plain `module` in a
-//! project's `.vr` files, put on an entity with its fields' values chosen in
+//! project's `.cas` files, put on an entity with its fields' values chosen in
 //! the editor and saved with the entity.
 //!
 //! - A [`Component`] is a module's name and the values saved for its fields,
@@ -7,15 +7,15 @@
 //!   field's type when the game starts, so a value saved for a field since
 //!   renamed, removed or changed to another type is kept, not lost
 //!   ([`problems`] says which).
-//! - A project's code is every `.vr` file in its folder, loaded together
+//! - A project's code is every `.cas` file in its folder, loaded together
 //!   through a hidden first file that imports each ([`root`]), so every
 //!   module in them, exported or not, can be put on an entity.
 //! - What each module offers ([`Module`], [`Field`], [`Type`]) comes from
-//!   Veer's own `veer info`, without running anything ([`modules`]).
+//!   Cas's own `cas info`, without running anything ([`modules`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-/// A value saved for a field, as a level file writes it. Which of Veer's
+/// A value saved for a field, as a level file writes it. Which of Cas's
 /// types it is comes from the field it's for: a [`Saved::Text`] is words
 /// for a `string` and an option's path for a state (`Idle`,
 /// `Combat.Melee`); [`Saved::Numbers`] is a `Vector2`'s two or a
@@ -58,16 +58,16 @@ impl Component {
 /// everything each of the project's files exports, which loads them all.
 pub const ROOT: &str = "(the project's code)";
 
-/// The most `.vr` files a project's code is loaded from.
+/// The most `.cas` files a project's code is loaded from.
 pub const MAX_FILES: usize = 1_000;
 
-/// The folder a game keeps Veer libraries in, each a folder of its own.
+/// The folder a game keeps Cas libraries in, each a folder of its own.
 pub const LIBRARIES: &str = "libraries/";
 
-/// The text of the hidden first file for a project's `.vr` files, each
-/// named as Veer names it (`player`, `enemies/goblin`). Files in the
+/// The text of the hidden first file for a project's `.cas` files, each
+/// named as Cas names it (`player`, `enemies/goblin`). Files in the
 /// `libraries` folder are left out: a game's files use a library by its
-/// name (`import Button from "veer-kit";`), never by its files' paths.
+/// name (`import Button from "cas-kit";`), never by its files' paths.
 pub fn root(files: &[String]) -> String {
     let mut text = String::new();
     for file in files.iter().filter(|f| !f.starts_with(LIBRARIES)) {
@@ -77,12 +77,12 @@ pub fn root(files: &[String]) -> String {
     text
 }
 
-/// A `.vr` file's path in the project (`enemies/goblin.vr`) as Veer names
-/// it (`enemies/goblin`), or `None` for a path Veer can't import: Veer's
+/// A `.cas` file's path in the project (`enemies/goblin.cas`) as Cas names
+/// it (`enemies/goblin`), or `None` for a path Cas can't import: Cas's
 /// own rule, letters, digits, `_`, `-`, spaces and `.` in each name, and no
 /// `..` or empty folder.
-pub fn veer_name(path: &str) -> Option<String> {
-    let name = path.strip_suffix(".vr")?;
+pub fn cas_name(path: &str) -> Option<String> {
+    let name = path.strip_suffix(".cas")?;
     let good = |part: &str| {
         !part.is_empty()
             && part != ".."
@@ -93,21 +93,21 @@ pub fn veer_name(path: &str) -> Option<String> {
     name.split('/').all(good).then(|| name.to_string())
 }
 
-/// A saved entity file's path (`enemies/slime.entity`) as Veer names its
-/// built-in code (`enemies/slime.entity`), or `None` for a path Veer can't
+/// A saved entity file's path (`enemies/slime.entity`) as Cas names its
+/// built-in code (`enemies/slime.entity`), or `None` for a path Cas can't
 /// import.
 pub fn built_in_name(path: &str) -> Option<String> {
     path.ends_with(".entity")
-        .then(|| veer_name(&format!("{path}.vr")))
+        .then(|| cas_name(&format!("{path}.cas")))
         .flatten()
 }
 
-/// The saved entity file whose built-in code Veer shows as `shown`
-/// (`enemies/slime.entity.vr` is `enemies/slime.entity`), if it's built-in
+/// The saved entity file whose built-in code Cas shows as `shown`
+/// (`enemies/slime.entity.cas` is `enemies/slime.entity`), if it's built-in
 /// code.
 pub fn built_in_file(shown: &str) -> Option<&str> {
     shown
-        .strip_suffix(".vr")
+        .strip_suffix(".cas")
         .filter(|path| path.ends_with(".entity"))
 }
 
@@ -134,7 +134,7 @@ pub enum Type {
         options: Vec<String>,
     },
     /// Anything else (an array, a module, an entity…), set in code only:
-    /// its type as Veer writes it.
+    /// its type as Cas writes it.
     Other(String),
 }
 
@@ -201,7 +201,7 @@ pub struct Field {
 pub struct Module {
     /// Its name, as written.
     pub name: String,
-    /// Its file, as shown (`player.vr`).
+    /// Its file, as shown (`player.cas`).
     pub file: String,
     /// Its line in that file.
     pub line: usize,
@@ -216,7 +216,7 @@ pub struct Module {
 }
 
 /// A method's or an event's name and the types of what it takes, in
-/// order, as Veer writes them (`Entity`, `int`).
+/// order, as Cas writes them (`Entity`, `int`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Signature {
     /// Its name, as written.
@@ -232,7 +232,7 @@ impl Signature {
     }
 }
 
-/// What a method or event, of the type `ty` as `veer info` writes it
+/// What a method or event, of the type `ty` as `cas info` writes it
 /// (`method int(int a, Entity who)`, `event(int times)`), takes: each
 /// value's type, in order.
 pub fn takes(ty: &str) -> Vec<String> {
@@ -293,9 +293,9 @@ impl Module {
 /// their plain (not `single`) modules, each with its fields, sorted by
 /// name. The library's modules and the hidden first file's aren't among
 /// them.
-pub fn modules(info: &veer::info::Info, ours: &BTreeSet<usize>) -> Vec<Module> {
+pub fn modules(info: &cas::info::Info, ours: &BTreeSet<usize>) -> Vec<Module> {
     let defs = &info.definitions;
-    let by_id: BTreeMap<usize, &veer::info::Definition> = defs.iter().map(|d| (d.id, d)).collect();
+    let by_id: BTreeMap<usize, &cas::info::Definition> = defs.iter().map(|d| (d.id, d)).collect();
     let mut found: Vec<Module> = defs
         .iter()
         .filter(|d| d.kind == "module" && !d.single && ours.contains(&d.at.file))
@@ -324,7 +324,7 @@ pub fn modules(info: &veer::info::Info, ours: &BTreeSet<usize>) -> Vec<Module> {
 pub struct Single {
     /// Its name, as written.
     pub name: String,
-    /// Its file, as shown (`score.vr`).
+    /// Its file, as shown (`score.cas`).
     pub file: String,
     /// Its line in that file.
     pub line: usize,
@@ -332,7 +332,7 @@ pub struct Single {
 
 /// Every `single module` in the files numbered `ours` in `info`, sorted
 /// by name.
-pub fn singles(info: &veer::info::Info, ours: &BTreeSet<usize>) -> Vec<Single> {
+pub fn singles(info: &cas::info::Info, ours: &BTreeSet<usize>) -> Vec<Single> {
     let mut found: Vec<Single> = info
         .definitions
         .iter()
@@ -350,9 +350,9 @@ pub fn singles(info: &veer::info::Info, ours: &BTreeSet<usize>) -> Vec<Single> {
 /// The module `module`'s members of the kind `kind` (`method`, `event`)
 /// as signatures, in the order written: not private or static ones.
 fn signatures(
-    module: &veer::info::Definition,
+    module: &cas::info::Definition,
     kind: &str,
-    by_id: &BTreeMap<usize, &veer::info::Definition>,
+    by_id: &BTreeMap<usize, &cas::info::Definition>,
 ) -> Vec<Signature> {
     module
         .members
@@ -368,13 +368,13 @@ fn signatures(
 
 /// The events of the library's `Entity` in `info`, which every entity
 /// sends (`Entered`, `Landed`, `Frame`).
-pub fn entity_events(info: &veer::info::Info) -> Vec<Signature> {
+pub fn entity_events(info: &cas::info::Info) -> Vec<Signature> {
     let defs = &info.definitions;
-    let by_id: BTreeMap<usize, &veer::info::Definition> = defs.iter().map(|d| (d.id, d)).collect();
+    let by_id: BTreeMap<usize, &cas::info::Definition> = defs.iter().map(|d| (d.id, d)).collect();
     let library = info
         .files
         .iter()
-        .position(|f| *f == format!("{}.vr", crate::bridge::LIBRARY));
+        .position(|f| *f == format!("{}.cas", crate::bridge::LIBRARY));
     defs.iter()
         .find(|d| d.kind == "module" && d.name == "Entity" && Some(d.at.file) == library)
         .map(|entity| signatures(entity, "event", &by_id))
@@ -382,7 +382,7 @@ pub fn entity_events(info: &veer::info::Info) -> Vec<Signature> {
 }
 
 /// A field's definition as Properties shows it.
-fn field_of(def: &veer::info::Definition, defs: &[veer::info::Definition]) -> Field {
+fn field_of(def: &cas::info::Definition, defs: &[cas::info::Definition]) -> Field {
     let ty = type_of(&def.ty, defs);
     let start = match &def.start {
         Some(Some(start)) => saved_start(start, &ty),
@@ -403,8 +403,8 @@ fn field_of(def: &veer::info::Definition, defs: &[veer::info::Definition]) -> Fi
     }
 }
 
-/// The type Veer writes as `ty`, for the editor.
-fn type_of(ty: &str, defs: &[veer::info::Definition]) -> Type {
+/// The type Cas writes as `ty`, for the editor.
+fn type_of(ty: &str, defs: &[cas::info::Definition]) -> Type {
     match ty {
         "int" => return Type::Int,
         "float" => return Type::Float,
@@ -429,8 +429,8 @@ fn type_of(ty: &str, defs: &[veer::info::Definition]) -> Type {
 }
 
 /// A plain starting value as the editor saves it, if it fits the type.
-fn saved_start(start: &veer::info::start::Start, ty: &Type) -> Option<Saved> {
-    use veer::info::start::Start;
+fn saved_start(start: &cas::info::start::Start, ty: &Type) -> Option<Saved> {
+    use cas::info::start::Start;
     let saved = match start {
         Start::Int(digits) => match ty {
             Type::Float => Saved::Float(digits.parse().ok()?),
@@ -450,25 +450,25 @@ fn saved_start(start: &veer::info::start::Start, ty: &Type) -> Option<Saved> {
 }
 
 /// A mistake in the game's code, found before it runs: its file as shown
-/// (`player.vr`, or [`ROOT`]), its line and what's wrong.
+/// (`player.cas`, or [`ROOT`]), its line and what's wrong.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CodeMistake {
     /// Its file, as shown.
     pub file: String,
     /// Its line in that file.
     pub line: usize,
-    /// What's wrong, in Veer's words.
+    /// What's wrong, in Cas's words.
     pub words: String,
 }
 
-/// Checks a program whose first file is `text` (shown as `shown`: `scene.vr`,
+/// Checks a program whose first file is `text` (shown as `shown`: `scene.cas`,
 /// or [`ROOT`] for a project's), with game code's `library` and the game's
-/// `others` files (each named as Veer imports it, with its text), as the
+/// `others` files (each named as Cas imports it, with its text), as the
 /// game will run it: its mistakes, and the modules its files other than
 /// the library and the hidden first file offer as components.
 pub fn check(text: &str, shown: &str, others: &[(String, String)], library: &str) -> Found {
     let files = || {
-        let mut files = veer::project::InMemory::default();
+        let mut files = cas::project::InMemory::default();
         files
             .files
             .insert(crate::bridge::LIBRARY.to_string(), library.to_string());
@@ -477,10 +477,10 @@ pub fn check(text: &str, shown: &str, others: &[(String, String)], library: &str
         }
         files
     };
-    let name = veer_main_name(shown);
-    // Read as the engine runs it, as Veer's host, so `entity` is known and
+    let name = cas_main_name(shown);
+    // Read as the engine runs it, as Cas's host, so `entity` is known and
     // every mistake found is a real one.
-    let info = veer::info::gather_hosted(shown, name, text, &mut files(), &crate::bridge::host());
+    let info = cas::info::gather_hosted(shown, name, text, &mut files(), &crate::bridge::host());
     let mistakes = info
         .mistakes
         .iter()
@@ -490,7 +490,7 @@ pub fn check(text: &str, shown: &str, others: &[(String, String)], library: &str
             words: m.message.clone(),
         })
         .collect();
-    let library_shown = format!("{}.vr", crate::bridge::LIBRARY);
+    let library_shown = format!("{}.cas", crate::bridge::LIBRARY);
     let ours = info
         .files
         .iter()
@@ -522,7 +522,7 @@ pub struct Found {
     pub links: Vec<CodeLink>,
 }
 
-/// A `link` (or `unlink`) written in one of the game's files, as Veer's
+/// A `link` (or `unlink`) written in one of the game's files, as Cas's
 /// checker placed it: for the Links tab.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CodeLink {
@@ -530,7 +530,7 @@ pub struct CodeLink {
     pub unlink: bool,
     /// The event's name, as written.
     pub event: String,
-    /// Where the event is from, as `veer info` says: `host` for the
+    /// Where the event is from, as `cas info` says: `host` for the
     /// entity's own (`entity.Frame`), `self`, `field`, `game` (game-wide)
     /// and the rest, or `unknown`.
     pub from: String,
@@ -540,7 +540,7 @@ pub struct CodeLink {
     pub method: String,
     /// The module it's written in, if any (none at the top of a file).
     pub module: Option<String>,
-    /// Its file, as shown (`zone.vr`).
+    /// Its file, as shown (`zone.cas`).
     pub file: String,
     /// Its line in that file.
     pub line: usize,
@@ -557,7 +557,7 @@ impl CodeLink {
 }
 
 /// The links written in the files numbered `ours` in `info`.
-fn code_links(info: &veer::info::Info, ours: &BTreeSet<usize>) -> Vec<CodeLink> {
+fn code_links(info: &cas::info::Info, ours: &BTreeSet<usize>) -> Vec<CodeLink> {
     info.links
         .iter()
         .filter(|l| ours.contains(&l.at.file))
@@ -574,12 +574,12 @@ fn code_links(info: &veer::info::Info, ours: &BTreeSet<usize>) -> Vec<CodeLink> 
         .collect()
 }
 
-/// The name Veer is given for a program's first file, shown as `shown`.
-pub fn veer_main_name(shown: &str) -> &str {
+/// The name Cas is given for a program's first file, shown as `shown`.
+pub fn cas_main_name(shown: &str) -> &str {
     if shown == ROOT {
         "(root)"
     } else {
-        shown.strip_suffix(".vr").unwrap_or(shown)
+        shown.strip_suffix(".cas").unwrap_or(shown)
     }
 }
 

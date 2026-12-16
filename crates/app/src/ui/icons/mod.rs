@@ -1,11 +1,11 @@
 //! The editor's icons: small line drawings kept as data and drawn by
-//! Veer's own reader, so they stay sharp at any size and interface
+//! Cascade's own reader, so they stay sharp at any size and interface
 //! scale and take whatever colour they are given. There are no image
 //! files and no drawing library.
 //!
 //! - [`Icon`] and the table of drawings are in `paths.rs`: the project
 //!   lead's own icons, as the design's screens draw them. Only the icons
-//!   Veer uses are in it; each comes over from the earlier engine's table
+//!   Cascade uses are in it; each comes over from the earlier engine's table
 //!   when a feature needs it.
 //! - `reader.rs` turns a drawing's path text into lines.
 //! - [`icon`] paints one, in the design's line style: square line ends,

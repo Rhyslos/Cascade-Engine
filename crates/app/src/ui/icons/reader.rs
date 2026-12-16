@@ -8,7 +8,7 @@
 //! Curves and arcs become short straight pieces, fine enough for an icon
 //! drawn at up to 48 px.
 //!
-//! The table is Veer's own, so nothing a user owns is read here; all the
+//! The table is Cascade's own, so nothing a user owns is read here; all the
 //! same, text that isn't a path is an error with its place, never a
 //! crash, and a test feeds it damaged paths to keep it so.
 

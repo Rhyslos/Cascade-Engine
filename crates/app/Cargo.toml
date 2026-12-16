@@ -1,6 +1,6 @@
 [package]
 name = "app"
-description = "The Veer Game Engine program: the launcher, which keeps it up to date, and the editor"
+description = "The Cascade Engine program: the launcher, which keeps it up to date, and the editor"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,7 +10,7 @@ authors.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "veer-game-engine"
+name = "cascade-engine"
 path = "src/main.rs"
 
 [dependencies]
@@ -33,7 +33,7 @@ memory-stats = "1"
 # can't read a damaged one; the same reader the window uses.
 skrifa = "0.44"
 
-# Gamepads, on Windows only: the system Veer is made for. On Linux gilrs
+# Gamepads, on Windows only: the system Cascade is made for. On Linux gilrs
 # needs system libraries the checks don't have.
 [target.'cfg(windows)'.dependencies]
 gilrs.workspace = true

@@ -577,7 +577,7 @@ pub(crate) fn code_problems(checked: &crate::code::Checked, world: &World) -> Ve
             cause: Cause::File(String::new()),
         });
     }
-    // With mistakes, the modules Veer could read may be fewer than there
+    // With mistakes, the modules Cas could read may be fewer than there
     // are: a missing module isn't called out until the code reads.
     let whole = checked.mistakes.is_empty();
     for component in &world.level_code {

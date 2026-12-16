@@ -391,7 +391,7 @@ mod tests {
         assert!(words.starts_with("Speed test, "), "{words}");
         assert!(words.contains("1,000 units moving: 0.025 ms"), "{words}");
         assert!(
-            words.contains("A Veer module on 1,000 units: 1.40 ms"),
+            words.contains("A Cas module on 1,000 units: 1.40 ms"),
             "{words}"
         );
         assert!(

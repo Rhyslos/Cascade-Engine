@@ -3,7 +3,7 @@
 //! crate's interface that Kira uses to pass commands to its audio thread.
 //!
 //! It stands in for `triple_buffer` (MPL-2.0), so that every dependency of
-//! Veer stays permissive. It was written for the earlier engine from
+//! Cascade stays permissive. It was written for the earlier engine from
 //! the interface alone.
 //!
 //! How it works: three slots, each owned by one side at a time: the

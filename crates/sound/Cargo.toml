@@ -1,6 +1,6 @@
 [package]
 name = "sound"
-description = "Sound for Veer: WAV and Ogg read with limits, the sound device, the editor's preview, and the game's sounds and music"
+description = "Sound for Cascade: WAV and Ogg read with limits, the sound device, the editor's preview, and the game's sounds and music"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,5 +1,5 @@
 //! Reading files from disk with a limit, so a huge or wrong file never
-//! fills the memory before it's refused. Every file Veer reads goes
+//! fills the memory before it's refused. Every file Cascade reads goes
 //! through here.
 
 use std::io::Read;
@@ -31,6 +31,27 @@ fn too_big(most: usize) -> String {
     } else {
         format!("it's bigger than {} KB", (most >> 10).max(1))
     }
+}
+
+/// Copies the folder `from`, with what's in it, to `to` (made new), at
+/// most 4 folders deep: for small folders such as a program's settings.
+pub(crate) fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
+    copy_inside(from, to, 4)
+}
+
+fn copy_inside(from: &Path, to: &Path, depth: usize) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let target = to.join(entry.file_name());
+        if kind.is_dir() && depth > 0 {
+            copy_inside(&entry.path(), &target, depth - 1)?;
+        } else if kind.is_file() {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

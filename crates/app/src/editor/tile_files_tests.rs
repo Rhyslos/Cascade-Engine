@@ -7,7 +7,7 @@ struct Folder(PathBuf);
 impl Folder {
     fn new(name: &str) -> Self {
         let path =
-            std::env::temp_dir().join(format!("veer-tile-files-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("cas-tile-files-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         Self(path)
@@ -219,7 +219,7 @@ fn a_file_changed_outside_is_taken_in_when_the_level_hadn_t_changed_it() {
         }
         other => panic!("{other:?}"),
     }
-    // As saved by Veer itself: the same, nothing to do.
+    // As saved by Cas itself: the same, nothing to do.
     theirs = map_with("", &[(0, 0)]);
     assert_eq!(outside(&ours, Some(&known), theirs), Outside::Same);
 }

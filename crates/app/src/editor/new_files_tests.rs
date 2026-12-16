@@ -8,7 +8,7 @@ fn none(_: &str) -> bool {
 fn a_name_says_what_it_makes_or_why_it_cant() {
     assert_eq!(
         check_name(NewFile::Code, "crop field", &none),
-        Ok("Makes crop field.vr, with the module CropField.".to_string())
+        Ok("Makes crop field.cas, with the module CropField.".to_string())
     );
     assert_eq!(
         check_name(NewFile::Table, "Seeds", &none),
@@ -39,10 +39,10 @@ fn a_name_says_what_it_makes_or_why_it_cant() {
     );
     assert!(check_name(NewFile::Conversation, "OldTom", &none).is_ok());
     // One already there.
-    let taken = |file: &str| file == "Crops.vr";
+    let taken = |file: &str| file == "Crops.cas";
     assert_eq!(
         check_name(NewFile::Code, "Crops", &taken),
-        Err("There's already Crops.vr here.".to_string())
+        Err("There's already Crops.cas here.".to_string())
     );
     assert!(check_name(NewFile::Table, "Crops", &taken).is_ok());
 }
@@ -68,7 +68,7 @@ fn every_kind_has_its_ending_and_its_own_icon() {
         );
     }
     assert_eq!(NewFile::Folder.ending(), "");
-    assert_eq!(NewFile::Code.ending(), ".vr");
+    assert_eq!(NewFile::Code.ending(), ".cas");
 }
 
 #[test]
@@ -146,7 +146,7 @@ fn the_name_window_takes_what_s_typed_and_enter_makes_it() {
 
 #[test]
 fn a_new_code_file_asked_for_by_an_entity_is_named_then_put_on_it() {
-    let folder = std::env::temp_dir().join(format!("veer-new-code-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("cas-new-code-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     let mut editor = Editor::headless();
@@ -160,7 +160,7 @@ fn a_new_code_file_asked_for_by_an_entity_is_named_then_put_on_it() {
     let stem = "Slime walk";
     let code_for = editor.library_panel.naming.as_ref().unwrap().code_for;
     editor.make_new(NewFile::Code, stem, code_for);
-    assert!(folder.join("Slime walk.vr").exists());
+    assert!(folder.join("Slime walk.cas").exists());
     let module = crate::code::module_name(stem);
     let code = &editor.world.get(id).unwrap().code;
     assert_eq!(code.len(), 1);
@@ -170,7 +170,7 @@ fn a_new_code_file_asked_for_by_an_entity_is_named_then_put_on_it() {
 
 #[test]
 fn new_code_for_the_level_goes_on_it_and_for_the_game_is_a_single_module() {
-    let folder = std::env::temp_dir().join(format!("veer-new-level-code-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("cas-new-level-code-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     let mut editor = Editor::headless();
@@ -184,7 +184,7 @@ fn new_code_for_the_level_goes_on_it_and_for_the_game_is_a_single_module() {
     editor.history.undo(&mut editor.world);
     assert!(editor.world.level_code.is_empty());
     editor.make_new(NewFile::Code, "Score", CodeFor::Game);
-    let text = std::fs::read_to_string(folder.join("Score.vr")).unwrap();
+    let text = std::fs::read_to_string(folder.join("Score.cas")).unwrap();
     assert!(text.contains("single module Score"));
     assert!(
         editor.world.level_code.is_empty(),

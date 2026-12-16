@@ -1,6 +1,6 @@
 //! The look: the project lead's dark design's colours, sizes and type, as
 //! the earlier engine's design tokens have them. Every part of the
-//! interface takes its colours and sizes from here. Only what Veer draws
+//! interface takes its colours and sizes from here. Only what Cascade draws
 //! so far is here; more comes over as features need it.
 
 use eframe::egui::{self, Color32, FontData, FontDefinitions, FontFamily, FontId, Visuals};
@@ -116,7 +116,7 @@ pub(crate) mod colour {
     pub(crate) const KIND_ENTITY: Color32 = Color32::from_rgb(0xe0, 0x9a, 0x5c);
     /// Data tables: a warm sand.
     pub(crate) const KIND_TABLE: Color32 = Color32::from_rgb(0xd9, 0xb8, 0x6c);
-    /// Game code (`.vr` files): a clear red, apart from saved entities'
+    /// Game code (`.cas` files): a clear red, apart from saved entities'
     /// orange, which Solis's code colour sat too near.
     /// A screen's colour in the Library.
     pub(crate) const KIND_SCREEN: Color32 = Color32::from_rgb(0x8c, 0xb4, 0xf0);

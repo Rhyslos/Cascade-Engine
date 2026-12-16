@@ -10,8 +10,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("veer-problems-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("cas-problems-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         Self(path)
@@ -218,7 +217,7 @@ fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
     let expected = [
         (
             "broken.vclips",
-            "broken.vclips can't be read: it was made by a newer Veer",
+            "broken.vclips can't be read: it was made by a newer Cascade Engine",
         ),
         ("broken.vlevel", "broken.vlevel can't be opened:"),
         ("knight.vclips", "The clip Empty has no frames"),

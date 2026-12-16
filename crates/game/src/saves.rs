@@ -1,15 +1,15 @@
 //! Saved games (roadmap step 48): the level the game is in and everything
 //! in it, as a file (`<name>.vsave`, TOML) in the game's saves folder. It
 //! holds the level's entities as a level file holds them (their places
-//! and parts, as they are now), and every module on each entity as Veer
-//! keeps one ([`veer::host::Snapshot`]): its state's option and every
-//! field. A field holding another module is saved as `nothing`, as Veer's
+//! and parts, as they are now), and every module on each entity as Cas
+//! keeps one ([`cas::host::Snapshot`]): its state's option and every
+//! field. A field holding another module is saved as `nothing`, as Cas's
 //! own `Save` does. Code for the whole game (single modules) saves itself
-//! with Veer's `Save`, kept in the same folder.
+//! with Cas's `Save`, kept in the same folder.
 
+pub use cas::host::Snapshot;
+use cas::host::Value;
 use serde::{Deserialize, Serialize};
-pub use veer::host::Snapshot;
-use veer::host::Value;
 
 /// A saved game's extension.
 pub const EXTENSION: &str = "vsave";
@@ -58,7 +58,7 @@ pub struct SavedEntity {
     pub modules: Vec<SavedModule>,
 }
 
-/// One module as saved: Veer's [`Snapshot`], as plain data.
+/// One module as saved: Cas's [`Snapshot`], as plain data.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SavedModule {
@@ -75,11 +75,11 @@ pub struct SavedModule {
     pub parts: Vec<(String, SavedModule)>,
 }
 
-/// A value as saved: Veer's own, a module held by reference saved as
+/// A value as saved: Cas's own, a module held by reference saved as
 /// nothing.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "is", content = "of", rename_all = "kebab-case")]
-#[allow(missing_docs)] // Each is Veer's own value of that name.
+#[allow(missing_docs)] // Each is Cas's own value of that name.
 pub enum Saved {
     Nothing,
     Int(i64),
@@ -152,7 +152,7 @@ impl Saved {
         }
     }
 
-    /// The value as Veer's own.
+    /// The value as Cas's own.
     pub fn value(&self) -> Value {
         match self {
             Saved::Nothing => Value::Nothing,
@@ -191,7 +191,7 @@ impl Saved {
 }
 
 impl SavedModule {
-    /// A module as Veer keeps it, saved.
+    /// A module as Cas keeps it, saved.
     pub fn of(snapshot: &Snapshot) -> Self {
         Self {
             module: snapshot.module.clone(),
@@ -209,7 +209,7 @@ impl SavedModule {
         }
     }
 
-    /// The module as Veer keeps it, to put back.
+    /// The module as Cas keeps it, to put back.
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
             module: self.module.clone(),
@@ -250,7 +250,9 @@ pub fn read(text: &str) -> Result<GameSave, SaveError> {
     let save: GameSave =
         toml::from_str(text).map_err(|e| SaveError(format!("it's damaged: {}", e.message())))?;
     if save.format > FORMAT {
-        return Err(SaveError("it was made by a newer Veer".to_string()));
+        return Err(SaveError(
+            "it was made by a newer Cascade Engine".to_string(),
+        ));
     }
     Ok(save)
 }

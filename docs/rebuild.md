@@ -1,5 +1,7 @@
 # Rebuilding the engine (Roadmap alpha)
 
+*Written before the rename (2026-12-16): "Veer" here is both the engine, now **Cascade Engine**, and its language, now **Cas** (game code files were `.vr`, now `.cas`). Kept as it was written.*
+
 **Ended on 2026-12-10 with pull request 205.** The roadmap from here on is [alpha-1.md](alpha-1.md), which took over this page's open items: the slim ribbon, bones steps 2 to 4, and "After Firefight". Step 52 (a game playable outside the editor) and the card battler come after Alpha 1.
 
 Veer Game Engine (Veer for short) is built up from nothing, one feature at a time, copying working parts from the earlier engine, Solis, and cutting them down ([parts-bin.md](parts-bin.md) says what comes from where). Each step is one small feature in one pull request (or a few, for a big one), which the project lead tries when they choose, from its "How to try it" steps.

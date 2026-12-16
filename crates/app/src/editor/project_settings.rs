@@ -290,7 +290,7 @@ pub(super) fn layer_name_trouble(names: &[String], n: usize) -> Option<String> {
     } else if !game::bridge::usable_action(name) {
         Some(
             "Game code can't use this name: use letters, digits and _, starting with a letter, \
-             and not one of Veer's own words."
+             and not one of Cas's own words."
                 .to_string(),
         )
     } else {

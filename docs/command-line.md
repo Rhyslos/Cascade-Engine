@@ -1,11 +1,11 @@
 # The command line
 
-Veer can do a few things from a command prompt, with no window: useful before updating Veer on a project that matters, or to let a script check a game.
+Cascade can do a few things from a command prompt, with no window: useful before updating Cascade on a project that matters, or to let a script check a game.
 
 ## Checking a project
 
 ```text
-veer-game-engine --check-project "C:\Games\Meadow"
+cascade-engine --check-project "C:\Games\Meadow"
 ```
 
 This opens the project as the editor would and looks for every problem the editor's **Problems** tab would show, then says whether the project checks out:
@@ -19,7 +19,7 @@ The report is printed, and kept in the project as `.reports/check-project.txt` (
 ### Playing it for a moment too
 
 ```text
-veer-game-engine --check-project "C:\Games\Meadow" --smoke 120
+cascade-engine --check-project "C:\Games\Meadow" --smoke 120
 ```
 
 `--smoke` and a number of ticks also plays the project's first level for that long with nothing pressed, just as **Play** would. Any error or warning the Console says fails the check, each with the tick it was said on (`FAIL  tick 4  WARN  …`), and so does game code stopping. It's the quickest way to know the game *starts*: code can be free of mistakes and still stop on its first tick.
@@ -31,7 +31,7 @@ Opening a project this way does what opening it in the editor does, such as givi
 ## Playing a game with no window
 
 ```text
-veer-game-engine --play "C:\Games\Meadow" --inputs walk.txt
+cascade-engine --play "C:\Games\Meadow" --inputs walk.txt
 ```
 
 This plays the project's first level just as **Play** would, with no window, and prints each line the Console says with the tick it was said on (`tick 30  INFO  jumped`), then how it went. Game code's `print` shows up here, which makes it a quick way to see what a game does.
@@ -56,4 +56,4 @@ This plays the project's first level just as **Play** would, with no window, and
 
 It ends with 1 if the Console said an error (game code stopping is one), 0 if not, and 2 if it couldn't start. Nothing it plays is saved into the project; a game that saves writes into the project's `.saves` folder, as in the editor.
 
-`veer-game-engine --help` lists everything the command line can do.
+`cascade-engine --help` lists everything the command line can do.

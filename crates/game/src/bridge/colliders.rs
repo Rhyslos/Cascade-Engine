@@ -8,7 +8,7 @@
 //! `TraceOneWay` and `Hit`.
 
 use super::context::{change_entity, context, from_number, on_entity, real, to_number, wide};
-use veer::mlua::{self, Lua};
+use cas::mlua::{self, Lua};
 
 /// Its states and modules in game code's library.
 pub(super) const LIBRARY: &str = "-- What blocks at a point: solid from every side, or one-way (solid
@@ -34,7 +34,7 @@ export single module Colliders {
 
 /// The collision layers by name, as named in Project settings › Layers:
 /// `Layer.Enemies` is that layer's number, so a name and a number can be
-/// used alike (`entity.layers: [Layer.Ground, 2]`). A name Veer can't use,
+/// used alike (`entity.layers: [Layer.Ground, 2]`). A name Cas can't use,
 /// or one a layer before it has, is left out.
 pub(super) fn layers_library(names: &[String]) -> String {
     let mut seen: Vec<&str> = Vec::new();

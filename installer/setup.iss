@@ -97,10 +97,14 @@ Filename: "{app}\{#AppExe}"; Description: "Open {#AppName}"; Flags: nowait posti
 Filename: "{app}\{#AppExe}"; Flags: nowait; Check: Relaunch
 
 [InstallDelete]
-; Left by copies installed before the program was renamed from Veer.
+; Left by copies installed before the program was renamed from Veer, then
+; from Veer Game Engine.
 Type: files; Name: "{app}\veer.exe"
 Type: files; Name: "{autoprograms}\Veer.lnk"
 Type: files; Name: "{autodesktop}\Veer.lnk"
+Type: files; Name: "{app}\veer-game-engine.exe"
+Type: files; Name: "{autoprograms}\Veer Game Engine.lnk"
+Type: files; Name: "{autodesktop}\Veer Game Engine.lnk"
 
 [UninstallDelete]
 Type: files; Name: "{app}\installed.txt"

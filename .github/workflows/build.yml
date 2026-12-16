@@ -1,7 +1,7 @@
-# Checks and builds Veer Game Engine for Windows.
+# Checks and builds Cascade Engine for Windows.
 #
 # On every pull request: formatting, lints and tests, then the program,
-# kept as a download (the "veer-game-engine-windows" artifact) to try before merging.
+# kept as a download (the "cascade-engine-windows" artifact) to try before merging.
 # On every merge into main, also: the installer, published as release
 # build-<number>, which installed copies find and update to by themselves.
 # Only the ten newest releases are kept.
@@ -124,12 +124,14 @@ jobs:
         working-directory: setup
         run: |
           sha256sum "${{ steps.brand.outputs.installer }}" > "${{ steps.brand.outputs.installer }}.sha256"
-          # Copies installed before the program was renamed (from Veer to
-          # Veer Game Engine) look for the installer by its old name: it's
-          # published under that name too, so they update across. Drop
-          # this once no such copies are left.
-          cp "${{ steps.brand.outputs.installer }}" veer-setup.exe
-          sha256sum veer-setup.exe > veer-setup.exe.sha256
+          # Copies installed before the program was renamed (from Veer, then
+          # from Veer Game Engine, to Cascade Engine) look for the installer
+          # by an old name: it's published under those names too, so they
+          # update across. Drop these once no such copies are left.
+          for old in veer-setup.exe veer-game-engine-setup.exe; do
+            cp "${{ steps.brand.outputs.installer }}" "$old"
+            sha256sum "$old" > "$old.sha256"
+          done
 
       - name: Publish the release
         if: github.ref == 'refs/heads/main'

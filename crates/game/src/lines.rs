@@ -42,7 +42,7 @@ const FORMAT: u32 = 1;
 pub struct LinesError(pub String);
 
 /// Whether `key` can name a line: parts of letters, digits and `_`, each
-/// starting with a letter, joined by `.`, and none of them one of Veer's
+/// starting with a letter, joined by `.`, and none of them one of Cas's
 /// own words, so game code can write `Text.Shop.Welcome`.
 pub fn usable_key(key: &str) -> bool {
     let parts: Vec<&str> = key.split('.').collect();
@@ -62,7 +62,7 @@ pub fn read(text: &str) -> Result<Lines, LinesError> {
         Err(why) => return fail(format!("it's damaged: {}", why.message())),
     };
     if file.format > FORMAT {
-        return fail("it was made by a newer Veer Game Engine".to_string());
+        return fail("it was made by a newer Cascade Engine".to_string());
     }
     if file.lines.len() > MOST_LINES {
         return fail(format!("it has more than {MOST_LINES} lines"));

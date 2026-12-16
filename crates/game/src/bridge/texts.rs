@@ -3,7 +3,7 @@
 //! plain mistake naming the entity for one without.
 
 use super::context::{change_entity, on_entity, real, wide};
-use veer::mlua::{self, Lua};
+use cas::mlua::{self, Lua};
 
 /// Its fields in game code's `Entity`.
 pub(super) const ENTITY_FIELDS: &str = "        string text: \"\";

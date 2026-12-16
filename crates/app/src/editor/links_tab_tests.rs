@@ -33,14 +33,14 @@ fn checked() -> crate::code::Checked {
         modules: vec![
             Module {
                 name: "Door".to_string(),
-                file: "door.vr".to_string(),
+                file: "door.cas".to_string(),
                 methods: vec![sig("open", &["Entity"])],
                 events: vec![sig("Opened", &["int"])],
                 ..Default::default()
             },
             Module {
                 name: "Alarm".to_string(),
-                file: "door.vr".to_string(),
+                file: "door.cas".to_string(),
                 methods: vec![sig("ring", &["int"])],
                 ..Default::default()
             },
@@ -53,7 +53,7 @@ fn checked() -> crate::code::Checked {
                 from_name: Some("entity".to_string()),
                 method: "landed".to_string(),
                 module: Some("Alarm".to_string()),
-                file: "door.vr".to_string(),
+                file: "door.cas".to_string(),
                 line: 9,
                 ..Default::default()
             },
@@ -62,7 +62,7 @@ fn checked() -> crate::code::Checked {
                 from: "game".to_string(),
                 method: "cheer".to_string(),
                 module: Some("Crowd".to_string()),
-                file: "crowd.vr".to_string(),
+                file: "crowd.cas".to_string(),
                 line: 3,
                 ..Default::default()
             },
@@ -96,7 +96,7 @@ fn an_entity_s_links_are_what_it_sends_and_what_its_components_hear() {
         .iter()
         .map(|l| l.file.as_str())
         .collect();
-    assert_eq!(written, ["door.vr"]);
+    assert_eq!(written, ["door.cas"]);
     assert!(written_for(&checked.links, &world, zone).is_empty());
     assert_eq!(checked.links[0].event_written(), "entity.Landed");
     assert_eq!(checked.links[1].event_written(), "Scored");
@@ -131,7 +131,7 @@ fn broken_links_are_counted_only_once_the_code_reads() {
     // With mistakes in the code, or none checked yet, nothing is called
     // broken: what the code has isn't known.
     code.mistakes.push(crate::code::Mistake {
-        file: "door.vr".to_string(),
+        file: "door.cas".to_string(),
         line: 1,
         words: "a mistake".to_string(),
     });

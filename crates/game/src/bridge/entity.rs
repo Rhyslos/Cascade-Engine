@@ -6,7 +6,7 @@
 //! and `entity.children()`.
 
 use super::context::{context, from_number, move_entity, on_entity, on_place, real, to_number};
-use veer::mlua::{self, Lua};
+use cas::mlua::{self, Lua};
 
 /// Its fields in game code's `Entity` (see `library.rs`).
 pub(super) const ENTITY_FIELDS: &str = "        Vector2 position: [0, 0];
@@ -22,7 +22,7 @@ pub(super) const ENTITY_METHODS: &str = "    method Array(Entity) children() { r
 
 /// Its side of game code's library in Luau (see `host.rs`): an entity's
 /// parts read from and written to the engine as they're used. Turns are
-/// degrees in Veer and radians in the engine.
+/// degrees in Cas and radians in the engine.
 pub(super) const LUAU: &str = r#"
 local V, E = ...
 

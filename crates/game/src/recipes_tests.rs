@@ -41,11 +41,11 @@ fn the_recipes_load_together_and_play() {
     assert_eq!(
         names,
         [
-            "health.vr",
-            "hazard.vr",
-            "checkpoint.vr",
-            "coin.vr",
-            "door.vr"
+            "health.cas",
+            "hazard.cas",
+            "checkpoint.cas",
+            "coin.cas",
+            "door.cas"
         ]
     );
     let names = Names {
@@ -56,10 +56,10 @@ fn the_recipes_load_together_and_play() {
     // in every file.
     let others: Vec<(String, String)> = files
         .iter()
-        .map(|(path, text)| (crate::code::veer_name(path).unwrap(), text.clone()))
+        .map(|(path, text)| (crate::code::cas_name(path).unwrap(), text.clone()))
         .collect();
     let imported: Vec<String> = others.iter().map(|(n, _)| n.clone()).collect();
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         &crate::code::root(&imported),
         crate::code::ROOT,
         1,

@@ -5,7 +5,7 @@ use super::*;
 use crate::lines::{Lines, Translations};
 
 fn folder(name: &str) -> std::path::PathBuf {
-    let folder = std::env::temp_dir().join(format!("veer-settings-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("cas-settings-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     folder
 }
@@ -16,9 +16,9 @@ fn bridge_in(folder: &std::path::Path, source: &str) -> Bridge {
         languages: vec!["en".into(), "nb".into()],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "menu.vr",
+        "menu.cas",
         1,
         &[],
         BTreeMap::new(),
@@ -109,9 +109,9 @@ end
         sounds: vec!["Song".into()],
         ..Names::default()
     };
-    let mut bridge = Bridge::veer_with_tables(
+    let mut bridge = Bridge::cas_with_tables(
         source,
-        "menu.vr",
+        "menu.cas",
         1,
         &[],
         BTreeMap::new(),

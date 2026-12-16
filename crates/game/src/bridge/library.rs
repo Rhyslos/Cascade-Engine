@@ -1,8 +1,8 @@
-//! Game code's library, `game.vr`, made from each area's part: its
+//! Game code's library, `game.cas`, made from each area's part: its
 //! states and modules, and the fields and methods of `Entity`, the entity
 //! a module is put on. Its methods are stand-ins for running outside the
 //! engine; the engine's own take their place (`host.rs`). Also the
-//! game's data tables, and the names Veer can use.
+//! game's data tables, and the names Cas can use.
 
 use super::looks::ClipNames;
 use super::{
@@ -12,31 +12,31 @@ use super::{
 };
 use std::collections::BTreeSet;
 
-/// The name of game code's library from the engine, as Veer code imports it:
+/// The name of game code's library from the engine, as Cas code imports it:
 /// `import Input, Action from "game";`.
 pub const LIBRARY: &str = "game";
 
-/// What the engine gives game code as Veer's host: its library, `game`, and
+/// What the engine gives game code as Cas's host: its library, `game`, and
 /// `entity` in every module it puts on an entity.
-pub fn host() -> veer::project::Host {
-    veer::project::Host {
+pub fn host() -> cas::project::Host {
+    cas::project::Host {
         library: LIBRARY.to_string(),
         fields: vec![("entity".to_string(), "Entity".to_string())],
     }
 }
 
-/// Whether `name` can be one of `Action`'s options in Veer: a name, and
-/// not one of Veer's own words. Veer's translator decides, so the engine
+/// Whether `name` can be one of `Action`'s options in Cas: a name, and
+/// not one of Cas's own words. Cas's translator decides, so the engine
 /// never keeps a list of its own that could fall behind. The same goes
 /// for the game's clips', looks' and frame events' names.
 pub fn usable_action(name: &str) -> bool {
     let mut letters = name.chars();
     letters.next().is_some_and(|c| c.is_ascii_alphabetic())
         && letters.all(|c| c.is_ascii_alphanumeric() || c == '_')
-        && veer::translate(&format!("state Action = [{name}];\nend\n")).is_ok()
+        && cas::translate(&format!("state Action = [{name}];\nend\n")).is_ok()
 }
 
-/// The options of a state of the game's `names`: those Veer can use
+/// The options of a state of the game's `names`: those Cas can use
 /// ([`usable_action`]), or `none` standing in when there are none, so the
 /// state is always there.
 pub(super) fn options<'a>(names: &'a [String], none: &'a str) -> String {
@@ -51,14 +51,14 @@ pub(super) fn options<'a>(names: &'a [String], none: &'a str) -> String {
     usable.join(", ")
 }
 
-/// Game code's library, `game.vr`, for a game with these `actions`, these
+/// Game code's library, `game.cas`, for a game with these `actions`, these
 /// names from its clips files and these `tiles` (the pieces of its tile
 /// maps' pictures, by name): an entity's parts (its place, and the clip
 /// its look plays, the look it's shown in and the way it faces, the frame
 /// events it heard, its tile map's tiles and cells, and moving it against
 /// colliders), the game's actions, clips, looks, frame events and tiles as
 /// states, the ways to face, what blocks at a point (`Collider`,
-/// `Colliders`), line traces (`Hit`), the camera, and `Input`. Names Veer
+/// `Colliders`), line traces (`Hit`), the camera, and `Input`. Names Cas
 /// can't use ([`usable_action`]) are left out; every state and `Input` are
 /// there even when none is left.
 pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> String {
@@ -99,7 +99,7 @@ pub struct Names {
     pub sounds: Vec<String>,
     /// The project's effects' names.
     pub effects: Vec<String>,
-    /// Where the game keeps its saves: saved games, and Veer's own `Save`.
+    /// Where the game keeps its saves: saved games, and Cas's own `Save`.
     /// In memory, gone when the game stops, when none.
     pub saves: Option<std::path::PathBuf>,
     /// The project's conversations' names.
@@ -128,7 +128,7 @@ pub fn library_tagged(
         holding::ENTITY_FIELDS,
     ]
     .concat()
-    // Each part's fields are written for inside a `has { }`, as Veer had
+    // Each part's fields are written for inside a `has { }`, as Cas had
     // them before 0.28: one step less in, they go straight in the module.
     .lines()
     .map(|line| format!("{}\n", line.strip_prefix("    ").unwrap_or(line)))
@@ -240,7 +240,7 @@ const LIBRARY_NAMES: &[&str] = &[
 /// with its file's name) in it too, each as a state of its rows' IDs with
 /// its columns attached ([`crate::tables::code`]), and the notes saying
 /// what was left out: a table named as another, or as one of the
-/// library's own names, or whose code Veer can't read (each said, with
+/// library's own names, or whose code Cas can't read (each said, with
 /// why), and clip cells naming clips the game doesn't have.
 pub fn library_with_tables(
     actions: &[String],
@@ -273,12 +273,12 @@ pub fn library_with_tables(
             continue;
         }
         let (piece, said) = crate::tables::code(file, table, &known);
-        if let Err(mistakes) = veer::translate(&format!("{clip_state}{piece}end\n")) {
+        if let Err(mistakes) = cas::translate(&format!("{clip_state}{piece}end\n")) {
             notes.push(format!(
                 "The table {file} is left out of game code: {}",
                 mistakes
                     .first()
-                    .map_or("Veer can't read it.".to_string(), |m| m.message.clone())
+                    .map_or("Cas can't read it.".to_string(), |m| m.message.clone())
             ));
             continue;
         }

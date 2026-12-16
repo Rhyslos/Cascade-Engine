@@ -1,5 +1,5 @@
 -- From docs/recipes.md, unchanged but for where it imports from.
--- health.vr
+-- health.cas
 import Entity from "game";
 
 export event Died(Entity who);

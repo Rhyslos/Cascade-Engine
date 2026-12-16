@@ -1,6 +1,6 @@
 # branding
 
-Veer's logo: a white core inside an open grey ring and an open blue ring. It's the earlier engine's logo, the same files, by the project lead's choice (2026-12-03): the earlier engine is to be retired once Veer catches up.
+Cascade's logo: a white core inside an open grey ring and an open blue ring. It's the earlier engine's logo, the same files, by the project lead's choice (2026-12-03): the earlier engine is to be retired once Cas catches up.
 
 | File | Used for |
 | --- | --- |

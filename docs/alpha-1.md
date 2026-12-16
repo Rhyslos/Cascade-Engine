@@ -6,7 +6,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 ## How Alpha 1 works
 
-- **Four milestones** (Firefight, the platformer with a sword, dialogue, and the farming game), in that order. Each ends with its game made with Veer and played from start to end, so every feature is tried in a real game as soon as it's done.
+- **Four milestones** (Firefight, the platformer with a sword, dialogue, and the farming game), in that order. Each ends with its game made with Cascade and played from start to end, so every feature is tried in a real game as soon as it's done.
 - **Every feature says why it's there:** the moment in a game that needs it. A feature no game on the way needs isn't on the list; it waits until one does.
 - **Cheapest game first,** so a finished game comes as early as possible.
 - **Each feature is built in its smallest useful version,** and grows when a later game needs more. A later milestone says when it grows something an earlier one built.
@@ -24,14 +24,14 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 ## Milestone 1: Firefight finished (about 6 features) ✅
 
-**The game:** the side-view shooter, two teams with guns on platforms, rebuilt in Veer. **Why first:** nearly everything it uses is built, and its review (pull requests 174 to 185) is done. What's left is what its soldiers still can't do.
+**The game:** the side-view shooter, two teams with guns on platforms, rebuilt in Cascade. **Why first:** nearly everything it uses is built, and its review (pull requests 174 to 185) is done. What's left is what its soldiers still can't do.
 
 1. ✅ **The slim ribbon** (pull request 209): the top bar cut to one row with Create and Play, the rest moved as in the mock-up, drawn for sign-off first. *Why:* the top bar is crowded, and every milestone after this adds tools to it.
 2. ✅ **Reaching (two-bone IK)** (pull request 210): an arm's two bones reaching for a grip on another bone, the elbow bending as set. *Why:* a soldier's arms follow the gun when it aims.
 3. ✅ **Bone clips** (made on the Skeleton page in pull request 211, played in pull request 213): poses keyed on a timeline on the Skeleton page (a walk, a reload), played like clips. *Why:* soldiers walk and reload without drawing every frame; later characters use them too.
 4. ✅ **Code and clips together** (pull requests 213 and 214): game code turning one bone while a clip plays the rest. *Why:* shooting while walking.
 5. ✅ **The Effects tab and the first emitter** (pull requests 215 to 217; [mock-up](design/effects-tab/description.md), signed off 2026-12-10): Effects as a tab of its own beside Home, where every particle tool lives from now on, in its smallest version. An effect file (`.veffect`) with one emitter of five cards (Burst, Particle, Gravity, Colour over life, Look: square pixels, soft dots or a project picture), a looping preview, placed with + Component › Effect or played by game code (`Effects.play(EffectFile.Sparks, at)`). *Why:* hits and shots read at a glance. More emitters, modules, curves and trails slot into the same tab later; rain and snow use it in the farming game.
-6. ✅ **Firefight played through:** its game code in Veer, played from start to end, what's found fixed. *Why:* the milestone's proof. *Done (2026-12-10, the project lead's choice):* Firefight's repository was cleared for a clean start the same morning, so the last full version was played: a whole match on the engine after pull request 217, with no window (`--play`, 36,000 ticks), Hawk winning 25–22 after 116 seconds with no errors or warnings, and `--check-project --smoke 600` finding no problems. Nothing needed fixing. The new Firefight gets its own play-through once it's built.
+6. ✅ **Firefight played through:** its game code in Cas, played from start to end, what's found fixed. *Why:* the milestone's proof. *Done (2026-12-10, the project lead's choice):* Firefight's repository was cleared for a clean start the same morning, so the last full version was played: a whole match on the engine after pull request 217, with no window (`--play`, 36,000 ticks), Hawk winning 25–22 after 116 seconds with no errors or warnings, and `--check-project --smoke 600` finding no problems. Nothing needed fixing. The new Firefight gets its own play-through once it's built.
 
 **Ends with:** Firefight played through in the editor, a scale check, and a review.
 
@@ -45,7 +45,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 4. ✅ **Hitboxes on frames** (pull requests 225 and 232): a zone on a clip switched on for chosen frames only, telling code what it hit. *Why:* a sword's hit lands on the right frame. The mines reuse it.
 5. ✅ **Line traces shown while playing** (Show › Line traces; pull request 221). *Why:* checking ground checks, aim and sight lines without guessing.
 6. ✅ **Recipes in the manual** (`docs/recipes.md`, pull request 222): checkpoints, hazards and health, collectables, doors and keys. *Why:* a game's own, quick to write from a recipe.
-7. ✅ **The sample platformer played through** (`samples/platformer`, pull request 233). *Why:* the milestone's proof. *Done:* two rooms made with Veer's own tools and played from start to end by a script and a test: the pit jumped, the slime cut down with the sword's hitbox, the lift ridden up for the key, the door opened, the goal reached with all 3 coins. Playing it found one engine bug, fixed: an event for something game code had just removed stopped the game.
+7. ✅ **The sample platformer played through** (`samples/platformer`, pull request 233). *Why:* the milestone's proof. *Done:* two rooms made with Cascade's own tools and played from start to end by a script and a test: the pit jumped, the slime cut down with the sword's hitbox, the lift ridden up for the key, the door opened, the goal reached with all 3 coins. Playing it found one engine bug, fixed: an event for something game code had just removed stopped the game.
 
 **Ends with:** the sample platformer played through, a scale check, and a review.
 
@@ -55,7 +55,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 1. ⬜ **Screens as a whole system:** step 47's screens grown into panels, buttons, lists and pop-ups on a fixed design size scaled to fit. *Why:* the dialogue box and its choices; later the inventory, shops and calendar.
 2. ⬜ **Pointer input on screens and game things:** hover, click, and dragging onto a target. *Why:* picking a choice; later the inventory, and clicking a villager.
-3. ⬜ **Tweens on screens:** Veer's own tweens (0.26) already move an entity's values on the game's clock; this lets them reach a screen's parts too (a panel's place, a picture's see-through). *Why:* the box sliding in; later menus and fades.
+3. ⬜ **Tweens on screens:** Cas's own tweens (0.26) already move an entity's values on the game's clock; this lets them reach a screen's parts too (a panel's place, a picture's see-through). *Why:* the box sliding in; later menus and fades.
 4. ⬜ **Text that fits:** the project's fonts, bold or colour inline, wrapping, shrinking or ending with … to fit its box. *Why:* every line is shown in a box of a fixed size.
 5. ⬜ **Holding the game still,** choosing what keeps running. *Why:* nothing walks off while a villager talks; menus use it too.
 6. ⬜ **Text effects and typing out:** a wave, a colour, an icon, a pause; lines typed out with a sound, finished early with a press. *Why:* lines that feel spoken.
@@ -109,7 +109,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 - The no-UI list kept current ([no-ui-yet.md](no-ui-yet.md)).
 - A scale check and a review at each milestone's end.
 - The manual grows with each game.
-- The Veer language changes only when the project lead says so.
+- The Cas language changes only when the project lead says so.
 
 ## After Alpha 1, not planned yet
 

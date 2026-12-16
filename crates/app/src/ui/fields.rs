@@ -202,7 +202,7 @@ pub(crate) fn text_area(
 }
 
 /// A box for game code: lines of `value` in the fixed-width type, coloured
-/// as Veer's editor colours them (`code_colours.rs`), with tabs typed as
+/// as Ledger colours them (`code_colours.rs`), with tabs typed as
 /// spaces, filling the room left at least `height` tall. `name` is what
 /// it's for.
 pub(crate) fn code_area(ui: &mut Ui, name: &str, value: &mut String, height: f32) -> Response {

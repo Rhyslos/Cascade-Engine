@@ -1,6 +1,6 @@
 //! An Ogg Vorbis file as it's decoded.
 //!
-//! Veer reads the file's pages and packets itself (the `ogg` crate) and
+//! Cascade reads the file's pages and packets itself (the `ogg` crate) and
 //! hands `lewton` one packet at a time: the three headers once, after
 //! [`crate::vorbis_check`] has passed them, and then sound. `lewton`'s own
 //! file reader isn't used, for two reasons found in a full code review.
@@ -43,7 +43,7 @@ impl<R: Read + Seek> VorbisStream<R> {
     /// Opens the file at frame `index` (the end, if that's sooner),
     /// returning where it actually is. Its headers are checked first,
     /// every time: this is the only way in, so `lewton` never reads
-    /// headers Veer hasn't checked.
+    /// headers Cascade hasn't checked.
     pub(crate) fn open(mut reader: R, index: u64) -> Result<(Self, u64), ReadError> {
         reader.rewind()?;
         // The last page that ends at or before the frame, and hands on a

@@ -6,7 +6,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("veer-library-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("cas-library-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         Self(path)
@@ -445,14 +445,14 @@ fn a_deleted_file_leaves_the_folder_with_its_sidecar() {
 #[test]
 fn a_code_or_table_file_changed_outside_is_noticed_though_it_has_no_id() {
     let folder = Folder::new("edited");
-    folder.write("door.vr", b"module Door { }\nend\n");
+    folder.write("door.cas", b"module Door { }\nend\n");
     folder.write("items.vtable", b"row = 1\n");
     let mut library = Library::open(&folder.0);
     let revision = library.revision();
     // Longer, so its size changes whatever the clock's grain.
-    folder.write("door.vr", b"module Door { method open() { } }\nend\n");
+    folder.write("door.cas", b"module Door { method open() { } }\nend\n");
     let changes = library.rescan();
-    assert_eq!(changes.edited, vec!["door.vr".to_string()]);
+    assert_eq!(changes.edited, vec!["door.cas".to_string()]);
     assert!(
         library.revision() > revision,
         "the game's code is checked again"

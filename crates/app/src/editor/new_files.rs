@@ -73,7 +73,7 @@ impl NewFile {
             Self::Conversation => game::conversations::EXTENSION,
             Self::Skeleton => game::skeletons::EXTENSION,
             Self::Effect => game::effects::EXTENSION,
-            Self::Code => "vr",
+            Self::Code => "cas",
         };
         format!(".{ending}")
     }

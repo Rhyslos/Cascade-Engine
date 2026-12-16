@@ -1,5 +1,5 @@
 # The sample platformer played from start to end: run with
-#   veer-game-engine --play samples/platformer --inputs samples/platformer/playthrough.txt
+#   cascade-engine --play samples/platformer --inputs samples/platformer/playthrough.txt
 # It says "the slime is cut down" and "level complete with 3 coins".
 
 # Run right, over the first coin and through the checkpoint.

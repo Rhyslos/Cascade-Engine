@@ -1,5 +1,7 @@
 # Choices to review
 
+*Written before the rename (2026-12-16): "Veer" here is both the engine, now **Cascade Engine**, and its language, now **Cas** (game code files were `.vr`, now `.cas`). Kept as it was written.*
+
 ## Decided by the project lead (2 December 2026)
 
 - **Step 16, IDs in sidecars:** kept.
