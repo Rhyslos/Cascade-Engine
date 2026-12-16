@@ -956,6 +956,8 @@ format = 1
 "Shop.Bye" = "See you soon."
 ```
 
+Add languages in **File › Project settings › Languages** (+ Language): each shows how much of it is translated, and its ⋯ menu makes it the main one, shows it in Translations or removes it (its file stays). **Open the Translations tab** shows every key with the main language's line and another language's beside it, a missing line marked: click a cell to type in it, Enter to keep it. **+ Key** adds a line, clicking a key renames it in every language, and a row's bin deletes it. **Export spreadsheet** writes every line to `translations.csv` in the project's folder, a column a language, for someone to translate elsewhere; **Import** reads it back.
+
 The first of the game's languages is its **main** language, the one you write in (English as a game starts): its keys are game code's `Text`, so a misspelt key is a mistake before the game runs.
 
 ```
