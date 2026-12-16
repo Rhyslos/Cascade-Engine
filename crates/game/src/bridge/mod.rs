@@ -62,7 +62,7 @@ pub use library::{
 };
 pub use looks::ClipNames;
 pub use particles::EffectAsk;
-pub use screens::ScreenState;
+pub use screens::{ScreenState, Typing};
 pub use sounds::SoundAsk;
 pub use tags::{nearest, within};
 pub use things::{MOST_MADE, Part, Thing, Things, Values};
@@ -168,6 +168,8 @@ pub const CALLS: &[&str] = &[
     "set_bar",
     "show_part",
     "set_items",
+    "finish_typing",
+    "is_typing",
     // Holding the game still.
     "hold",
     "release",
@@ -747,6 +749,14 @@ impl Bridge {
         }
     }
 
+    /// The game's screens, each by its name, as their files have them: what
+    /// texts type out at, and with what sound.
+    pub fn set_screens(&mut self, screens: &[(String, crate::screens::Screen)]) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.screen_files = screens.to_vec();
+        }
+    }
+
     /// Starts a level's `music`, as `Sound.playMusic` would, ahead of
     /// anything game code has asked of sound since: music its code starts
     /// as the level does plays instead. No music leaves what plays alone.
@@ -1013,6 +1023,8 @@ impl Bridge {
             screens: ScreenState::default(),
             pointing: crate::pointing::Pointing::default(),
             holds: std::collections::BTreeSet::new(),
+            screen_files: Vec::new(),
+            typed_out: Vec::new(),
             skeletons: BTreeMap::new(),
             saves: None,
             save_wanted: None,
@@ -1110,6 +1122,7 @@ impl Bridge {
             context.tick = tick;
             context.changed.clear();
             context.hold_still();
+            context.type_out();
             context.hear();
             context.strike();
             context.notice();
@@ -1246,6 +1259,19 @@ impl Bridge {
             });
             self.guard.end();
             pressed?;
+            // Then the screens' texts that finished typing out.
+            let typed: Vec<String> = self
+                .lua
+                .app_data_mut::<Context>()
+                .map(|mut c| std::mem::take(&mut c.typed_out))
+                .unwrap_or_default();
+            self.guard.start();
+            let typed = typed.iter().try_for_each(|path| {
+                veer.tell_wide
+                    .call::<()>(("TypingFinished", 0.0, "", path.as_str()))
+            });
+            self.guard.end();
+            typed?;
             // Projectiles done are taken away once what they hit is heard.
             let spent: Vec<EntityId> = self
                 .lua

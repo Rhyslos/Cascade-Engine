@@ -4658,3 +4658,113 @@ end
     // The hand's own walk, beside the speaker's.
     assert!((x(hand).unwrap() - x(speaker).unwrap() - 2.0).abs() < 1e-4);
 }
+
+#[test]
+fn a_screen_text_types_out_on_the_ticks_and_says_when_it_s_done() {
+    use crate::screens::{Element, Screen, Shows};
+    let source = r#"
+import Screens, ScreenPart, TypingFinished from "game";
+
+single module Talk {
+    int ticks: 0;
+    link TypingFinished: finished;
+    method finished(ScreenPart part) {
+        print("finished {part} at {ticks}");
+    }
+    update {
+        ticks +: 1;
+        is ticks == 30? then {
+            Screens.setText(ScreenPart.Talk.Line, "Bye[pause 0.5]!");
+        }
+        is ticks == 40? then {
+            print("typing {Screens.isTyping(ScreenPart.Talk.Line)}");
+            Screens.finishTyping(ScreenPart.Talk.Line);
+        }
+    }
+}
+end
+"#;
+    let mut line = Element::text("Line");
+    if let Shows::Text {
+        words,
+        typing,
+        typing_sound,
+        ..
+    } = &mut line.shows
+    {
+        *words = "Hi you".to_string();
+        *typing = 20.0;
+        *typing_sound = "Tick".to_string();
+    }
+    let screen = Screen {
+        design: None,
+        elements: vec![line],
+    };
+    let names = Names {
+        screens: vec![("Talk".into(), vec!["Line".into()])],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "talk.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.set_screens(&[("Talk".to_string(), screen)]);
+    bridge.show_screens(&["Talk".to_string()]);
+    let mut world = World::default();
+    let shown = |bridge: &Bridge| bridge.screen_state().typing["Talk.Line"].shown;
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    // The first letter at once, then one every three ticks (20 a second).
+    assert_eq!(shown(&bridge), 1);
+    for tick in 2..=7 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    assert_eq!(shown(&bridge), 3);
+    // Its sound on each tick a letter came out, but for the space.
+    let ticks = bridge
+        .take_sounds()
+        .iter()
+        .filter(|s| matches!(s, SoundAsk::Play { sound, .. } if sound == "Tick"))
+        .count();
+    assert_eq!(ticks, 2);
+    for tick in 8..=60 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    // Six letters take 15 ticks after the first; new words start again,
+    // and finishing early finishes at once, heard the next tick.
+    assert_eq!(
+        bridge.take_printed(),
+        [
+            "finished Talk.Line at 15",
+            "typing true",
+            "finished Talk.Line at 40"
+        ]
+    );
+    let typing = &bridge.screen_state().typing["Talk.Line"];
+    assert_eq!((typing.shown, typing.total, typing.done), (4, 4, true));
+}
+
+#[test]
+fn typing_counts_letters_pauses_and_pictures() {
+    use crate::screens::typed;
+    // At 10 a second: a letter at once, another each tenth.
+    assert_eq!(typed("abc", 10.0, 0.0), (1, 3));
+    assert_eq!(typed("abc", 10.0, 0.1), (2, 3));
+    assert_eq!(typed("abc", 10.0, 5.0), (3, 3));
+    // A pause before the second letter puts it, and all after, later.
+    assert_eq!(typed("a[pause 1]bc", 10.0, 0.5), (1, 3));
+    assert_eq!(typed("a[pause 1]bc", 10.0, 1.1), (2, 3));
+    // A picture is one letter; markup none.
+    assert_eq!(typed("[b]a[/b][icon=Coin]", 10.0, 0.1), (2, 2));
+    // No speed, or one that isn't a number: all at once.
+    assert_eq!(typed("abc", 0.0, 0.0), (3, 3));
+    assert_eq!(typed("abc", f32::NAN, 0.0), (3, 3));
+    assert_eq!(typed("", 10.0, 0.0), (0, 0));
+}
