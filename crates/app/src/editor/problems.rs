@@ -313,16 +313,31 @@ pub(crate) fn file_problems(
                     }
                 }
             },
-            Kind::Conversation => {
-                if let Err(why) = read(entry)
-                    .and_then(|text| game::conversations::read(&text).map_err(|e| e.to_string()))
-                {
-                    problem(
-                        Weight::Error,
-                        format!("{} can't be read: {why}", entry.name()),
-                    );
+            Kind::Conversation => match read(entry)
+                .and_then(|text| game::conversations::read(&text).map_err(|e| e.to_string()))
+            {
+                Err(why) => problem(
+                    Weight::Error,
+                    format!("{} can't be read: {why}", entry.name()),
+                ),
+                // Its page's problems, as warnings; the speakers are
+                // checked on the page, which knows the project's.
+                Ok(conversation) => {
+                    let said: Vec<String> = conversation
+                        .nodes
+                        .iter()
+                        .filter_map(|n| match &n.kind {
+                            game::conversations::Kind::Line { speaker, .. } => {
+                                Some(speaker.clone())
+                            }
+                            _ => None,
+                        })
+                        .collect();
+                    for (_, words) in super::conversation_page::problems(&conversation, &said) {
+                        problem(Weight::Warning, format!("In {}, {words}", entry.name()));
+                    }
                 }
-            }
+            },
             Kind::Effect => {
                 if let Err(why) = read(entry)
                     .and_then(|text| game::effects::read(&text).map_err(|e| e.to_string()))

@@ -155,7 +155,7 @@ const FORMAT: u32 = 1;
 pub struct Speaker {
     /// Their name, as game code's `Speaker` has it.
     pub name: String,
-    /// The portrait's picture, by its path in the project; empty for none.
+    /// The portrait's picture, by its ID; empty for none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub portrait: String,
 }
