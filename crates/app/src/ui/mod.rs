@@ -2,6 +2,7 @@
 //! widgets every window is built from. Remade from the earlier engine's,
 //! a piece at a time as features need them.
 
+pub(crate) mod code_colours;
 pub(crate) mod colour_picker;
 pub(crate) mod fields;
 pub(crate) mod frame;

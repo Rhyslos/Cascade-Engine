@@ -201,11 +201,16 @@ pub(crate) fn text_area(
     inner.inner
 }
 
-/// A box for game code: lines of `value` in the fixed-width type, with
-/// tabs typed as spaces, filling the room left at least `height` tall.
-/// `name` is what it's for.
+/// A box for game code: lines of `value` in the fixed-width type, coloured
+/// as Veer's editor colours them (`code_colours.rs`), with tabs typed as
+/// spaces, filling the room left at least `height` tall. `name` is what
+/// it's for.
 pub(crate) fn code_area(ui: &mut Ui, name: &str, value: &mut String, height: f32) -> Response {
     let mut lit = false;
+    let mut layouter = |ui: &Ui, code: &dyn egui::TextBuffer, width: f32| {
+        let job = super::code_colours::job(code.as_str(), colour::TEXT_PRIMARY, width);
+        ui.fonts_mut(|f| f.layout_job(job))
+    };
     let inner = Frame::new()
         .fill(colour::FIELD)
         .corner_radius(CornerRadius::same(size::radius::CONTROL))
@@ -219,7 +224,7 @@ pub(crate) fn code_area(ui: &mut Ui, name: &str, value: &mut String, height: f32
                     .margin(Margin::ZERO)
                     .code_editor()
                     .font(text::mono())
-                    .text_color(colour::TEXT_PRIMARY)
+                    .layouter(&mut layouter)
                     .lock_focus(true)
                     .desired_width(f32::INFINITY),
             );
