@@ -143,3 +143,30 @@ fn the_name_window_takes_what_s_typed_and_enter_makes_it() {
     );
     assert_eq!(said, NameAnswer::Cancel);
 }
+
+#[test]
+fn a_new_code_file_asked_for_by_an_entity_is_named_then_put_on_it() {
+    let folder = std::env::temp_dir().join(format!("veer-new-code-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(crate::library::Library::open(&folder));
+    let id = editor
+        .world
+        .spawn("Slime", game::world::Transform::default());
+    editor.ask_code_for(id);
+    let naming = editor.library_panel.naming.as_ref().unwrap();
+    assert_eq!(naming.typed, "Code");
+    let stem = "Slime walk";
+    editor.make_new(
+        NewFile::Code,
+        stem,
+        editor.library_panel.naming.as_ref().unwrap().put_on,
+    );
+    assert!(folder.join("Slime walk.vr").exists());
+    let module = crate::code::module_name(stem);
+    let code = &editor.world.get(id).unwrap().code;
+    assert_eq!(code.len(), 1);
+    assert_eq!(code[0].module, module);
+    let _ = std::fs::remove_dir_all(&folder);
+}

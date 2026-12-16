@@ -531,6 +531,10 @@ pub(crate) fn module_name(stem: &str) -> String {
 /// Opens `path` in the program the computer uses for its kind of file (a
 /// `.vr` file's code editor); says why not, if it can't.
 pub(crate) fn open_outside(path: &std::path::Path) -> Result<(), String> {
+    // Tests never start the computer's programs.
+    if cfg!(test) {
+        return Ok(());
+    }
     let mut command = if cfg!(windows) {
         let mut c = std::process::Command::new("cmd");
         c.args(["/C", "start", ""]).arg(path);

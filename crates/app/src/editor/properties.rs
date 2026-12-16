@@ -149,10 +149,17 @@ impl Editor {
                         }
                         let mut adding = Adding {
                             offered: if ids.len() == 1 {
-                                super::code_cards::addable(self.code.last.as_ref(), &self.world, id)
+                                super::code_cards::code_offers(
+                                    self.code.last.as_ref(),
+                                    &self.world,
+                                    id,
+                                )
                             } else {
                                 Vec::new()
                             },
+                            can_code: ids.len() == 1
+                                && self.library.is_some()
+                                && !self.world.get(id).is_some_and(|e| e.in_copy),
                             tags: self
                                 .project
                                 .as_ref()
@@ -343,6 +350,9 @@ impl Editor {
                             }
                             if let Some(module) = adding.code.take() {
                                 self.add_component(id, &module);
+                            }
+                            if adding.new_code {
+                                self.ask_code_for(id);
                             }
                             if let Some((tag, on)) = adding.tag_change.take() {
                                 self.change_tag(&ids, &tag, on);
@@ -611,7 +621,27 @@ pub(super) fn entity_cards(
             let can_follow = !many && !has_follows;
             let can_run = !many && !has_character;
             let can_room = !many && !has_room;
-            let can_code = !many && !adding.offered.is_empty();
+            // Right to left: + Code at the edge, + Component before it.
+            if adding.can_code {
+                let code = widgets::plain(ui, "+ Code");
+                #[cfg(test)]
+                crate::ui::test_window::note(&code, "+ Code");
+                egui::Popup::menu(&code).show(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.set_width(size::FILE_MENU_W);
+                    match code_menu(ui, &adding.offered) {
+                        CodeAsk::Nothing => {}
+                        CodeAsk::Put(module) => {
+                            adding.code = Some(module);
+                            ui.close();
+                        }
+                        CodeAsk::New => {
+                            adding.new_code = true;
+                            ui.close();
+                        }
+                    }
+                });
+            }
             let component = ui.add_enabled_ui(
                 lacks_look
                     || can_collide
@@ -625,8 +655,7 @@ pub(super) fn entity_cards(
                     || can_run
                     || can_room
                     || can_film
-                    || can_layer
-                    || can_code,
+                    || can_layer,
                 |ui| widgets::plain(ui, "+ Component"),
             );
             #[cfg(test)]
@@ -688,12 +717,6 @@ pub(super) fn entity_cards(
                 if can_layer && widgets::menu_row(ui, "Parallax", "").clicked() {
                     adding.parallax = true;
                     ui.close();
-                }
-                if can_code {
-                    adding.code = game_code_rows(ui, &adding.offered);
-                    if adding.code.is_some() {
-                        ui.close();
-                    }
                 }
             });
             widgets::shortened(ui, &quiet, text::row(), colour::TEXT_META);
@@ -976,35 +999,58 @@ pub(super) fn entity_cards(
     pending.take()
 }
 
-/// The Game code rows of the + Component menu, as Solis's: a line, a quiet
-/// heading, and a row for each module written in code not on the entity
-/// yet, with a box to find one in when there are more than a handful. The
-/// one picked.
-fn game_code_rows(ui: &mut egui::Ui, offered: &[String]) -> Option<String> {
-    widgets::menu_line(ui);
-    widgets::label(ui, "GAME CODE", text::small(), colour::TEXT_META);
-    let find_id = ui.id().with("find a component");
+/// What + Code's menu asked for.
+enum CodeAsk {
+    Nothing,
+    /// A module of the project's code, to put on the entity.
+    Put(String),
+    /// A new code file, named first, then put on the entity.
+    New,
+}
+
+/// The menu of + Code, as the design draws it: a box to find code in when
+/// there's more than a handful, every module of the project's code with
+/// its file (greyed, "already on it", when the entity has it), and New
+/// code file… under a line.
+fn code_menu(ui: &mut egui::Ui, offered: &[super::code_cards::CodeOffer]) -> CodeAsk {
+    let find_id = ui.id().with("find code");
     let mut typed: String = ui.data_mut(|d| d.get_temp(find_id).unwrap_or_default());
     if offered.len() > fields::HANDFUL {
-        fields::search_box(
-            ui,
-            "Find a component",
-            &mut typed,
-            "Find a component",
-            f32::INFINITY,
-        );
+        fields::search_box(ui, "Find code", &mut typed, "Find code", f32::INFINITY);
         ui.data_mut(|d| d.insert_temp(find_id, typed.clone()));
     }
-    let mut picked = None;
-    for module in offered.iter().filter(|m| fields::matches(m, &typed)) {
-        if widgets::menu_row(ui, module, "").clicked() {
-            picked = Some(module.clone());
+    let mut asked = CodeAsk::Nothing;
+    if !offered.is_empty() {
+        widgets::menu_heading(ui, "IN THE PROJECT");
+    }
+    for offer in offered
+        .iter()
+        .filter(|o| fields::matches(&o.module, &typed))
+    {
+        let after = if offer.on {
+            "already on it"
+        } else {
+            offer.file.as_str()
+        };
+        let row = ui
+            .add_enabled_ui(!offer.on, |ui| {
+                widgets::menu_row_icon(ui, Icon::CodeFile, colour::KIND_CODE, &offer.module, after)
+            })
+            .inner;
+        if row.clicked() {
+            asked = CodeAsk::Put(offer.module.clone());
         }
     }
-    if picked.is_some() {
+    if !offered.is_empty() {
+        widgets::menu_line(ui);
+    }
+    if widgets::menu_row_icon(ui, Icon::Plus, colour::KIND_CODE, "New code file…", "").clicked() {
+        asked = CodeAsk::New;
+    }
+    if !matches!(asked, CodeAsk::Nothing) {
         ui.data_mut(|d| d.remove::<String>(find_id));
     }
-    picked
+    asked
 }
 
 /// What + Component asked to add to the entity picked alone, for its
@@ -1023,10 +1069,13 @@ pub(super) struct Adding {
     pub(super) follows: bool,
     pub(super) character: bool,
     pub(super) camera_area: bool,
-    /// The modules written in code + Component offers (those not on the
-    /// entity yet), given; the one picked, if one was.
-    pub(super) offered: Vec<String>,
+    /// The project's code + Code offers, given, with whether + Code shows
+    /// (one entity picked, not a saved entity's part, with a project); the
+    /// module picked, if one was, or New code file…
+    pub(super) offered: Vec<super::code_cards::CodeOffer>,
+    pub(super) can_code: bool,
     pub(super) code: Option<String>,
+    pub(super) new_code: bool,
     /// The project's tags, given when there's a project; a tag put on
     /// (true) or taken off what's picked, if one was.
     pub(super) tags: Option<Vec<String>>,
