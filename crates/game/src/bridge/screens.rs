@@ -29,6 +29,8 @@ pub struct ScreenState {
     pub parts: BTreeMap<String, bool>,
     /// Lists' items set by code.
     pub items: BTreeMap<String, Vec<String>>,
+    /// Parts moved, faded and scaled by code (through a `ScreenLook`).
+    pub looks: BTreeMap<String, crate::screens::PartLook>,
 }
 
 /// Its states and module in game code's library: `screens` are each
@@ -82,6 +84,15 @@ export single module Screens {{
     method showPart(ScreenPart part) {{ }}
     method hidePart(ScreenPart part) {{ }}
     method setItems(ScreenPart list, Array(string) items) {{ }}
+    method ScreenLook look(ScreenPart part) {{ return nothing; }}
+}}
+
+-- A part's look while the game runs: set, or slid with `tween`, it moves,
+-- fades and scales the part and all it holds.
+export module ScreenLook {{
+    Vector2 offset: [0, 0];
+    float fade: 1;
+    float scale: 1;
 }}
 
 -- What the screens' buttons are heard as: the item of the button's list
@@ -96,6 +107,22 @@ local V, E = ...
 local named = E.named
 local SCREENS = "screens, like `ScreenFile.Hud`"
 local PARTS = "a screen's elements, like `ScreenPart.Hud.Gold`"
+
+-- Each part's `ScreenLook`, by its path, always the same one; and each one's path.
+local looks = {}
+local paths = setmetatable({}, { __mode = "k" })
+local function look_field(n: number)
+	return function(l)
+		return (select(n, engine.part_look(paths[l])))
+	end
+end
+local function set_look(l, offset, fade, scale)
+	local x, y, f, s = engine.part_look(paths[l])
+	if offset ~= nil then
+		x, y = offset.x, offset.y
+	end
+	engine.set_part_look(paths[l], x, y, fade or f, scale or s)
+end
 
 return {
 	hosted = {
@@ -121,6 +148,18 @@ return {
 			hidePart = function(_, part)
 				engine.show_part(named(part, "Screens.hidePart( … )", PARTS), false)
 			end,
+			look = function(_, part)
+				local path = named(part, "Screens.look( … )", PARTS)
+				local found = looks[path]
+				if found == nil then
+					found = V.stand_in("ScreenLook", function()
+						return false
+					end)
+					paths[found] = path
+					looks[path] = found
+				end
+				return found
+			end,
 			setItems = function(_, list, items)
 				local words = {}
 				if items ~= nil then
@@ -130,6 +169,31 @@ return {
 				end
 				engine.set_items(named(list, "Screens.setItems( … )", PARTS), words)
 			end,
+		},
+		ScreenLook = {
+			fields = {
+				offset = {
+					get = function(l)
+						local x, y = engine.part_look(paths[l])
+						return E.v2(x, y)
+					end,
+					set = function(l, value)
+						set_look(l, value, nil, nil)
+					end,
+				},
+				fade = {
+					get = look_field(3),
+					set = function(l, value)
+						set_look(l, nil, value, nil)
+					end,
+				},
+				scale = {
+					get = look_field(4),
+					set = function(l, value)
+						set_look(l, nil, nil, value)
+					end,
+				},
+			},
 		},
 	},
 }
@@ -188,6 +252,35 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         |lua, (part, on): (String, bool)| {
             context(lua, |c| {
                 c.screens.parts.insert(part, on);
+            })
+        }
+    );
+    call!(lua, engine, "part_look", |lua, part: String| {
+        context(lua, |c| {
+            let look = c.screens.looks.get(&part).copied().unwrap_or_default();
+            (
+                f64::from(look.offset[0]),
+                f64::from(look.offset[1]),
+                f64::from(look.fade),
+                f64::from(look.scale),
+            )
+        })
+    });
+    call!(
+        lua,
+        engine,
+        "set_part_look",
+        |lua, (part, x, y, fade, scale): (String, f64, f64, f64, f64)| {
+            let [x, y, fade, scale] = real("A ScreenLook", [x, y, fade, scale])?;
+            context(lua, |c| {
+                c.screens.looks.insert(
+                    part,
+                    crate::screens::PartLook {
+                        offset: [x as f32, y as f32],
+                        fade: fade.clamp(0.0, 1.0) as f32,
+                        scale: scale.clamp(0.0, 100.0) as f32,
+                    },
+                );
             })
         }
     );

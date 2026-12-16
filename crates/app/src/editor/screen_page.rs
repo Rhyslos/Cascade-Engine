@@ -66,6 +66,7 @@ pub(super) struct Values<'a> {
     pub(super) bars: Option<&'a std::collections::BTreeMap<String, (f64, f64)>>,
     pub(super) parts: Option<&'a std::collections::BTreeMap<String, bool>>,
     pub(super) items: Option<&'a std::collections::BTreeMap<String, Vec<String>>>,
+    pub(super) looks: Option<&'a std::collections::BTreeMap<String, screens::PartLook>>,
     /// In the Screen page, the part picked: a hidden part is drawn while
     /// it, or a part in it, is picked.
     pub(super) picked: Option<usize>,
@@ -170,13 +171,31 @@ pub(super) fn draw(
         }
     };
     let items = |element: &Element| items_of(element).len();
-    let laid = screen.layout(design, &text_size, &shown, &items);
+    let look = |element: &Element| {
+        values
+            .looks
+            .and_then(|l| l.get(&path(element)).copied())
+            .unwrap_or_default()
+    };
+    let laid = screen.layout(
+        design,
+        &screens::Asks {
+            text_size: &text_size,
+            shown: &shown,
+            items: &items,
+            look: &look,
+        },
+    );
     let pointer = ui.ctx().pointer_hover_pos();
     let mut boxes = Vec::with_capacity(laid.len());
     for at in laid {
         let element = &screen.elements[at.element];
         let [x, y, w, h] = at.rect;
         let rect = Rect::from_min_size(origin + vec2(x, y) * scale, vec2(w, h) * scale);
+        // Faded and scaled with what it sits in, as game code set them.
+        let ink = |c: [f32; 4]| ink([c[0], c[1], c[2], c[3] * at.fade]);
+        let font = |text_size: f32| font(text_size * at.scale);
+        let scale = scale * at.scale;
         match &element.shows {
             Shows::Text {
                 words,
@@ -195,6 +214,7 @@ pub(super) fn draw(
                     Some((texture, part)) => {
                         egui::Image::new((*texture, rect.size()))
                             .uv(*part)
+                            .tint(Color32::WHITE.gamma_multiply(at.fade))
                             .texture_options(egui::TextureOptions::NEAREST)
                             .paint_at(ui, rect);
                     }
@@ -274,6 +294,7 @@ pub(super) fn draw(
             rect,
             item: at.item,
             words,
+            fade: at.fade,
         });
     }
     boxes
@@ -286,6 +307,8 @@ pub(super) struct Drawn {
     pub(super) rect: Rect,
     pub(super) item: Option<usize>,
     pub(super) words: String,
+    /// How solid it was drawn: one faded right out takes no clicks.
+    pub(super) fade: f32,
 }
 
 /// What the mouse at `at` is on, among `drawn` parts of `screen` (called
@@ -303,7 +326,7 @@ pub(super) fn on_screen(
             element.shows,
             Shows::Panel { .. } | Shows::Button { .. } | Shows::Popup { .. }
         );
-        (takes && d.rect.contains(at)).then(|| game::input::OnScreen {
+        (takes && d.fade > 0.01 && d.rect.contains(at)).then(|| game::input::OnScreen {
             part: format!("{name}.{}", element.name),
             item: d.item,
             button: match &element.shows {
@@ -352,6 +375,7 @@ impl Editor {
             bars: Some(&state.bars),
             parts: Some(&state.parts),
             items: Some(&state.items),
+            looks: Some(&state.looks),
             picked: None,
         };
         let pointer = ui

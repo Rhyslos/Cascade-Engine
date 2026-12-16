@@ -245,8 +245,9 @@ fn is_none_share(share: &[f32; 2]) -> bool {
 }
 
 /// Where an element was laid out (see [`Screen::layout`]): which, its box
-/// (left, top, width, height, in design pixels), and which of its list's
-/// items it's drawn for, if it's in a list.
+/// (left, top, width, height, in design pixels), which of its list's items
+/// it's drawn for, if it's in a list, and how much it's scaled and faded,
+/// with what it sits in.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Laid {
     /// The element, by its place in the screen's list.
@@ -255,6 +256,67 @@ pub struct Laid {
     pub rect: [f32; 4],
     /// Which item of the list it's in, if it's in one.
     pub item: Option<usize>,
+    /// How much it's scaled: its text and edges grow by this too.
+    pub scale: f32,
+    /// How solid it is, from 0 (gone) to 1.
+    pub fade: f32,
+}
+
+/// How game code has moved, faded and scaled a part while the game runs
+/// (as a tween slides it): carried by everything in it too.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PartLook {
+    /// Pixels it's moved by, across and down, from where it's laid.
+    pub offset: [f32; 2],
+    /// How solid it is, from 0 (gone) to 1.
+    pub fade: f32,
+    /// How big it is, about its middle: 1 as made.
+    pub scale: f32,
+}
+
+impl Default for PartLook {
+    fn default() -> Self {
+        Self {
+            offset: [0.0, 0.0],
+            fade: 1.0,
+            scale: 1.0,
+        }
+    }
+}
+
+/// What [`Screen::layout`] asks of the game about each element: a text's
+/// laid-out size for its words (for an item of a list, if it's in one),
+/// whether it's shown (one hidden hides all it holds), how many items a
+/// list has, and how it's moved, faded and scaled.
+pub struct Asks<'a> {
+    /// A text's size for its words, at scale 1.
+    pub text_size: &'a dyn Fn(&Element, Option<usize>) -> [f32; 2],
+    /// Whether it's shown.
+    pub shown: &'a dyn Fn(&Element) -> bool,
+    /// How many items a list has.
+    pub items: &'a dyn Fn(&Element) -> usize,
+    /// How it's moved, faded and scaled.
+    pub look: &'a dyn Fn(&Element) -> PartLook,
+}
+
+/// Where a part's box is drawn: its local box scaled by `scale` and moved
+/// by `shift`.
+#[derive(Debug, Clone, Copy)]
+struct Placing {
+    scale: f32,
+    shift: [f32; 2],
+    fade: f32,
+}
+
+impl Placing {
+    fn rect(&self, r: [f32; 4]) -> [f32; 4] {
+        [
+            r[0] * self.scale + self.shift[0],
+            r[1] * self.scale + self.shift[1],
+            r[2] * self.scale,
+            r[3] * self.scale,
+        ]
+    }
 }
 
 impl Element {
@@ -434,20 +496,12 @@ pub struct Screen {
 impl Screen {
     /// Every element shown laid out on a screen `design` pixels, in the
     /// order they're drawn: each after the one it sits in, the screen's
-    /// own in the list's order, pop-ups last. `text_size` gives a text's
-    /// laid-out size for its words (for an item of a list, if it's in
-    /// one), `shown` whether an element
-    /// is shown (one hidden hides all it holds), `items` how many items a
-    /// list has (its parts are laid out once for each, one after the
-    /// other). An element sitting in itself, or in a loop of parents, is
-    /// put on the screen.
-    pub fn layout(
-        &self,
-        design: [f32; 2],
-        text_size: &dyn Fn(&Element, Option<usize>) -> [f32; 2],
-        shown: &dyn Fn(&Element) -> bool,
-        items: &dyn Fn(&Element) -> usize,
-    ) -> Vec<Laid> {
+    /// own in the list's order, pop-ups last. A list's parts are laid out
+    /// once for each item, one after the other. A part moved, faded or
+    /// scaled (by `asks.look`) carries all it holds with it, scaled about
+    /// its own middle. An element sitting in itself, or in a loop of
+    /// parents, is put on the screen.
+    pub fn layout(&self, design: [f32; 2], asks: &Asks<'_>) -> Vec<Laid> {
         let index = |name: &str| self.elements.iter().position(|e| e.name == name);
         // Each element's parent, or none: a loop of parents is broken by
         // putting its members on the screen.
@@ -475,10 +529,13 @@ impl Screen {
         roots.sort_by_key(|at| popup(*at));
         let mut laid = Vec::new();
         let whole = [0.0, 0.0, design[0], design[1]];
+        let plain = Placing {
+            scale: 1.0,
+            shift: [0.0, 0.0],
+            fade: 1.0,
+        };
         for root in roots {
-            self.lay(
-                root, whole, None, &parents, text_size, shown, items, &mut laid,
-            );
+            self.lay(root, whole, None, plain, &parents, asks, &mut laid);
         }
         laid
     }
@@ -489,21 +546,45 @@ impl Screen {
         at: usize,
         within: [f32; 4],
         item: Option<usize>,
+        placing: Placing,
         parents: &[Option<usize>],
-        text_size: &dyn Fn(&Element, Option<usize>) -> [f32; 2],
-        shown: &dyn Fn(&Element) -> bool,
-        items: &dyn Fn(&Element) -> usize,
+        asks: &Asks<'_>,
         laid: &mut Vec<Laid>,
     ) {
         let element = &self.elements[at];
-        if !shown(element) {
+        if !(asks.shown)(element) {
             return;
         }
-        let rect = element.place_in(within, text_size(element, item));
+        let look = (asks.look)(element);
+        let mut rect = element.place_in(within, (asks.text_size)(element, item));
+        rect[0] += look.offset[0];
+        rect[1] += look.offset[1];
+        // Scaled about its middle: everything in it goes with it.
+        let k = if look.scale.is_finite() {
+            look.scale.max(0.0)
+        } else {
+            1.0
+        };
+        let middle = [rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0];
+        let fade = if look.fade.is_finite() {
+            look.fade.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let placing = Placing {
+            scale: placing.scale * k,
+            shift: [
+                placing.shift[0] + middle[0] * (1.0 - k) * placing.scale,
+                placing.shift[1] + middle[1] * (1.0 - k) * placing.scale,
+            ],
+            fade: placing.fade * fade,
+        };
         laid.push(Laid {
             element: at,
-            rect,
+            rect: placing.rect(rect),
             item,
+            scale: placing.scale,
+            fade: placing.fade,
         });
         let children: Vec<usize> = (0..self.elements.len())
             .filter(|c| parents[*c] == Some(at))
@@ -514,14 +595,14 @@ impl Screen {
             let Some(&first) = children.first() else {
                 return;
             };
-            let cell =
-                self.elements[first].place_in(rect, text_size(&self.elements[first], Some(0)));
+            let first = &self.elements[first];
+            let cell = first.place_in(rect, (asks.text_size)(first, Some(0)));
             let step = if across {
                 cell[0] - rect[0] + cell[2] + gap
             } else {
                 cell[1] - rect[1] + cell[3] + gap
             };
-            for n in 0..items(element).min(MOST_ITEMS) {
+            for n in 0..(asks.items)(element).min(MOST_ITEMS) {
                 let moved = n as f32 * step;
                 let cell_rect = if across {
                     [rect[0] + moved, rect[1], rect[2], rect[3]]
@@ -529,21 +610,12 @@ impl Screen {
                     [rect[0], rect[1] + moved, rect[2], rect[3]]
                 };
                 for &child in &children {
-                    self.lay(
-                        child,
-                        cell_rect,
-                        Some(n),
-                        parents,
-                        text_size,
-                        shown,
-                        items,
-                        laid,
-                    );
+                    self.lay(child, cell_rect, Some(n), placing, parents, asks, laid);
                 }
             }
         } else {
             for child in children {
-                self.lay(child, rect, item, parents, text_size, shown, items, laid);
+                self.lay(child, rect, item, placing, parents, asks, laid);
             }
         }
     }
