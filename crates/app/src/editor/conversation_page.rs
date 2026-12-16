@@ -22,8 +22,6 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// The space between nodes Arrange leaves, across and down.
 const ARRANGE_GAP: (f32, f32) = (90.0, 36.0);
-/// How many characters of a line a node shows.
-const SHOWN_CHARS: usize = 34;
 
 /// A conversation open on its page.
 #[derive(Debug)]
@@ -171,16 +169,6 @@ pub(super) fn starter() -> Conversation {
                 next: String::new(),
             },
         }],
-    }
-}
-
-/// `words` cut to `most` characters, with "…" where cut.
-fn cut(words: &str, most: usize) -> String {
-    let words = words.trim();
-    if words.chars().count() > most {
-        format!("{}…", words.chars().take(most).collect::<String>())
-    } else {
-        words.to_string()
     }
 }
 
@@ -363,15 +351,15 @@ pub(crate) fn graph_nodes(conversation: &Conversation, speakers: &[String]) -> V
                     next,
                 } => {
                     let said = if text.trim().is_empty() {
-                        "(no words yet)".to_string()
+                        "(no words yet)"
                     } else {
-                        cut(text, SHOWN_CHARS)
+                        text.as_str()
                     };
-                    let lines = if speaker.is_empty() {
-                        vec![said]
-                    } else {
-                        vec![format!("{speaker}:"), said]
-                    };
+                    let mut lines = Vec::new();
+                    if !speaker.is_empty() {
+                        lines.push(format!("{speaker}:"));
+                    }
+                    lines.extend(graph::wrap(said, graph::BODY_LETTERS));
                     (
                         lines,
                         vec![Out {
@@ -386,14 +374,22 @@ pub(crate) fn graph_nodes(conversation: &Conversation, speakers: &[String]) -> V
                         .iter()
                         .enumerate()
                         .map(|(o, option)| {
-                            let mut label = format!("{}. {}", o + 1, cut(&option.text, 22));
+                            let mut label = graph::wrap(
+                                &format!("{}. {}", o + 1, option.text.trim()),
+                                graph::LABEL_LETTERS,
+                            );
                             if !option.condition.trim().is_empty() {
-                                label.push_str(if option.locked {
-                                    " [if, locked]"
+                                let when = if option.locked {
+                                    "locked unless"
                                 } else {
-                                    " [if]"
-                                });
+                                    "only if"
+                                };
+                                label.extend(graph::wrap(
+                                    &format!("({when} {})", option.condition.trim()),
+                                    graph::LABEL_LETTERS,
+                                ));
                             }
+                            let label = label.join("\n");
                             Out {
                                 label,
                                 to: to(&option.to),
@@ -409,7 +405,7 @@ pub(crate) fn graph_nodes(conversation: &Conversation, speakers: &[String]) -> V
                             label: if r.condition.trim().is_empty() {
                                 "(no condition)".to_string()
                             } else {
-                                cut(&r.condition, 26)
+                                graph::wrap(r.condition.trim(), graph::LABEL_LETTERS).join("\n")
                             },
                             to: to(&r.to),
                         })
@@ -422,8 +418,12 @@ pub(crate) fn graph_nodes(conversation: &Conversation, speakers: &[String]) -> V
                 Kind::End => (vec!["The conversation ends.".to_string()], Vec::new()),
             };
             let mut lines = lines;
-            if !node.effects.is_empty() {
-                lines.push(format!("Effects: {}", node.effects.len()));
+            // Its effects, each line of code as written.
+            for effect in node.effects.iter().filter(|e| !e.trim().is_empty()) {
+                lines.extend(graph::wrap(
+                    &format!("Does: {}", effect.trim()),
+                    graph::BODY_LETTERS,
+                ));
             }
             graph::Node {
                 at: pos2(node.x, node.y),
@@ -575,6 +575,105 @@ pub(super) fn arrange(conversation: &mut Conversation, speakers: &[String]) {
     for at in 0..conversation.nodes.len() {
         if !column.contains_key(&at) {
             lay(at, last, conversation);
+        }
+    }
+}
+
+/// What a wire let go on nothing can be joined to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Offered {
+    /// A new node of this kind, made where the wire was let go.
+    New(NodeKind),
+    /// A node already there, by its place.
+    Existing(usize),
+}
+
+/// What fits a wire's loose end, as the search offers it: from a way out,
+/// a new node of any kind, then every other node to lead to; back from a
+/// node's input, a new node that has a way out (not an End), then every
+/// other node with a way out that leads nowhere yet.
+pub(super) fn offers(
+    conversation: &Conversation,
+    loose: graph::Loose,
+) -> Vec<(Offered, graph::Offer)> {
+    let mut found = Vec::new();
+    let (from, backwards) = match loose {
+        graph::Loose::Out(n, _) => (n, false),
+        graph::Loose::In(n) => (n, true),
+    };
+    for kind in NodeKind::ALL {
+        if backwards && kind == NodeKind::End {
+            continue;
+        }
+        found.push((
+            Offered::New(kind),
+            graph::Offer {
+                label: format!("New {}", kind.word().to_lowercase()),
+                detail: kind.word().to_string(),
+            },
+        ));
+    }
+    for (n, node) in conversation.nodes.iter().enumerate() {
+        if n == from {
+            continue;
+        }
+        if backwards && !ways_out(node).contains(&"") {
+            continue;
+        }
+        found.push((
+            Offered::Existing(n),
+            graph::Offer {
+                label: node.id.clone(),
+                detail: NodeKind::of(&node.kind).word().to_string(),
+            },
+        ));
+    }
+    found
+}
+
+/// Joins what was picked from the search to the wire's loose end, making
+/// a new node at `at` (the graph point it was let go at) if that's what
+/// was picked; the node to pick.
+pub(super) fn join_offered(
+    conversation: &mut Conversation,
+    loose: graph::Loose,
+    at: Pos2,
+    offered: Offered,
+) -> Option<usize> {
+    match (loose, offered) {
+        (graph::Loose::Out(n, o), Offered::New(kind)) => {
+            // Its input dot where the wire was let go.
+            let made = add_node(conversation, kind, at - vec2(0.0, graph::HEAD_H / 2.0));
+            let id = conversation.nodes[made].id.clone();
+            lead(conversation, n, o, &id);
+            Some(made)
+        }
+        (graph::Loose::Out(n, o), Offered::Existing(to)) => {
+            let id = conversation.nodes.get(to)?.id.clone();
+            lead(conversation, n, o, &id);
+            Some(to)
+        }
+        (graph::Loose::In(to), Offered::New(kind)) => {
+            // Its way out where the wire was let go.
+            let id = conversation.nodes.get(to)?.id.clone();
+            let made = add_node(
+                conversation,
+                kind,
+                at - vec2(
+                    graph::NODE_W,
+                    graph::HEAD_H + graph::LINE_H + 8.0 + graph::PORT_H / 2.0,
+                ),
+            );
+            lead(conversation, made, 0, &id);
+            Some(made)
+        }
+        (graph::Loose::In(to), Offered::Existing(from)) => {
+            let id = conversation.nodes.get(to)?.id.clone();
+            let free = ways_out(conversation.nodes.get(from)?)
+                .iter()
+                .position(|w| w.is_empty())?;
+            lead(conversation, from, free, &id);
+            Some(from)
         }
     }
 }
@@ -1262,6 +1361,23 @@ impl Editor {
         }
         if let Some(at) = done.add_at {
             add = Some((NodeKind::Line, at));
+        }
+        // A wire let go on nothing: what fits its end, to search.
+        let offered = page
+            .dragging
+            .searching
+            .as_ref()
+            .map(|s| offers(&page.conversation, s.loose))
+            .unwrap_or_default();
+        let shown: Vec<graph::Offer> = offered.iter().map(|(_, o)| o.clone()).collect();
+        if let Some((loose, at, n)) =
+            graph::drop_search(ui, graph_area, &page.view, &mut page.dragging, &shown)
+            && let Some((what, _)) = offered.get(n)
+            && let Some(made) = join_offered(&mut page.conversation, loose, at, *what)
+        {
+            page.picked = Some(made);
+            page.speaker = None;
+            page.typed = None;
         }
         let deleted = done.delete;
         apply(&mut page.conversation, &done);
