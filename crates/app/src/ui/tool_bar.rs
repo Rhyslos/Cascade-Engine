@@ -46,6 +46,10 @@ pub(crate) fn tool_bar(
         Stroke::new(size::LINE, colour::STRONG_LINE),
         egui::StrokeKind::Inside,
     );
+    // Clicks on the bar between its buttons are its own, not the view's.
+    // Taken first: of two places under the pointer, the one taken last
+    // gets the click, and that must be the button.
+    ui.interact(bar, ui.id().with((id, "bar")), Sense::click_and_drag());
     let mut clicked = None;
     for (n, button) in buttons.iter().enumerate() {
         let left = bar.left() + size::TOOL_PAD + n as f32 * (size::TOOL_BUTTON + size::TOOL_GAP);
@@ -99,7 +103,9 @@ pub(crate) fn tool_bar(
             );
         }
     }
-    // Clicks on the bar between its buttons are its own, not the view's.
-    ui.interact(bar, ui.id().with((id, "bar")), Sense::click_and_drag());
     (bar, clicked)
 }
+
+#[cfg(test)]
+#[path = "tool_bar_tests.rs"]
+mod tests;
