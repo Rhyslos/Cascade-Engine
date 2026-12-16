@@ -110,9 +110,9 @@ pub(crate) struct Cell<'a> {
     pub(crate) hint: &'a str,
 }
 
-/// A bar at the bottom of the ribbon's band over a column (Properties'),
-/// as wide as the column and sitting on it: `cells` side by side in equal
-/// parts, a thin line between each, the line on its left as a group's.
+/// A bar filling the ribbon's band over a column (Properties'), top to
+/// bottom, as wide as the column: `cells` side by side in equal parts, a
+/// thin line between each and one on its left.
 /// The cell pressed, if any.
 pub(crate) fn cell_bar(
     ui: &mut Ui,
@@ -120,20 +120,15 @@ pub(crate) fn cell_bar(
     over: eframe::egui::Rangef,
     cells: &[Cell<'_>],
 ) -> Option<usize> {
-    let bar = Rect::from_x_y_ranges(over, (band.bottom() - size::ICON_BUTTON)..=band.bottom());
+    let bar = Rect::from_x_y_ranges(over, band.y_range());
     let painter = ui.painter_at(bar.expand(1.0));
     painter.rect_filled(bar, 0.0, colour::PANEL);
-    painter.hline(
-        bar.x_range(),
-        bar.top() + 0.5,
-        Stroke::new(size::LINE, colour::LINE),
-    );
     let mut pressed = None;
     let width = bar.width() / cells.len().max(1) as f32;
     for (n, cell) in cells.iter().enumerate() {
         let rect = Rect::from_min_size(
-            pos2(bar.left() + n as f32 * width, bar.top() + 1.0),
-            vec2(width, bar.height() - 1.0),
+            pos2(bar.left() + n as f32 * width, bar.top()),
+            vec2(width, bar.height()),
         );
         let sense = if cell.enabled {
             Sense::click()
@@ -185,10 +180,9 @@ pub(crate) fn cell_bar(
         }
         response.on_hover_text(cell.hint);
     }
-    let line = band.shrink2(vec2(0.0, 8.0)).y_range();
     ui.painter().vline(
         over.min - 0.5,
-        line.min..=band.bottom(),
+        band.y_range(),
         Stroke::new(size::LINE, colour::LINE),
     );
     pressed

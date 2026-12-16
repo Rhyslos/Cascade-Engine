@@ -1413,7 +1413,7 @@ impl Editor {
                 icon: Icon::Pause,
                 word: None,
                 enabled: running,
-                hint: if paused { "Go on" } else { "Pause" },
+                hint: if running && paused { "Go on" } else { "Pause" },
             },
             ribbon::Cell {
                 icon: Icon::Step,
