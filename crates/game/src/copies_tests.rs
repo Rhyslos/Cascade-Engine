@@ -10,10 +10,10 @@ fn house() -> (World, EntityId) {
     let door = file.spawn_child(house, "Door", Transform::at([1.0, 0.0]));
     let house_entity = file.get_mut(house).unwrap();
     house_entity.look = Some(Look::new("walls"));
-    house_entity.camera = Some(Camera {
+    house_entity.camera = Some(Box::new(Camera {
         follows: Some(door),
         ..Camera::default()
-    });
+    }));
     let door_entity = file.get_mut(door).unwrap();
     door_entity.look = Some(Look::new("door"));
     door_entity.zone = Some(crate::zones::Zone::default());
@@ -44,7 +44,10 @@ fn a_copy_takes_its_file_s_parts_and_children_pointing_inside_itself() {
     assert!(door_entity.zone.is_some(), "its children's zones come too");
     // At the copy's place, and its camera follows its own door.
     assert_eq!(level.world_transform(door).unwrap().position, [11.0, 0.0]);
-    assert_eq!(level.get(copy).unwrap().camera.unwrap().follows, Some(door));
+    assert_eq!(
+        level.get(copy).unwrap().camera.as_deref().unwrap().follows,
+        Some(door)
+    );
     assert_eq!(level.copies(), vec![copy]);
 }
 
@@ -110,10 +113,10 @@ fn a_copy_s_follower_follows_the_copy_s_own_path() {
         points: vec![[0.0, 0.0], [0.0, 5.0]],
         closed: false,
     });
-    file.get_mut(platform).unwrap().follows = Some(Follows {
+    file.get_mut(platform).unwrap().follows = Some(Box::new(Follows {
         path: Some(track),
         ..Follows::default()
-    });
+    }));
     let mut level = World::default();
     // Something in the level where the file's track is, by number.
     let _ = level.spawn("Bystander", Transform::default());

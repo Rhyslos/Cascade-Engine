@@ -133,7 +133,7 @@ fn a_tile_map_s_missing_uncut_picture_or_lost_tiles_are_problems() {
         for (n, tile) in tiles.iter().enumerate() {
             map.set((n as i32, 0), Some(tile));
         }
-        world.get_mut(id).unwrap().tiles = Some(map);
+        world.get_mut(id).unwrap().tiles = Some(Box::new(map));
     }
     let found = words(&in_level(&world, Some(&library), &HashSet::new(), &|_| {
         None
@@ -156,7 +156,7 @@ fn a_tile_map_whose_file_is_missing_is_a_problem_but_one_whose_file_is_there_isn
     let lost = world.spawn("Lost file", Transform::default());
     let mut map = TileMap::new(&knight, [16, 16]);
     map.file = "0123456789abcdef".into();
-    world.get_mut(lost).unwrap().tiles = Some(map);
+    world.get_mut(lost).unwrap().tiles = Some(Box::new(map));
     let found = in_level(&world, Some(&library), &HashSet::new(), &|_| None);
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].cause, Cause::Entity(lost));
@@ -167,7 +167,7 @@ fn a_tile_map_whose_file_is_missing_is_a_problem_but_one_whose_file_is_there_isn
     );
     let mut kept = TileMap::new(&knight, [16, 16]);
     kept.file = knight.clone();
-    world.get_mut(lost).unwrap().tiles = Some(kept);
+    world.get_mut(lost).unwrap().tiles = Some(Box::new(kept));
     assert!(
         in_level(&world, Some(&library), &HashSet::new(), &|_| None).is_empty(),
         "an ID the Library knows"
@@ -383,7 +383,7 @@ fn a_collider_of_tiles_without_a_tile_map_is_a_warning() {
         found[0].words,
         "Ground's collider is its tiles, but it has no tile map"
     );
-    world.get_mut(ground).unwrap().tiles = Some(game::tiles::TileMap::new("", [16, 16]));
+    world.get_mut(ground).unwrap().tiles = Some(Box::new(game::tiles::TileMap::new("", [16, 16])));
     let found = in_level(&world, None, &HashSet::new(), &|_| None);
     assert!(
         !found.iter().any(|p| p.words.contains("collider")),

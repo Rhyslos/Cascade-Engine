@@ -57,7 +57,7 @@ return {
 pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "projectile_layers", |lua, id: f64| {
         Ok(on_entity(lua, id, |e| {
-            e.projectile.as_ref().map(|p| f64::from(p.layers))
+            e.projectile.as_deref().map(|p| f64::from(p.layers))
         })?
         .flatten())
     });

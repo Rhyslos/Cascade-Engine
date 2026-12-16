@@ -41,7 +41,7 @@ fn world(units: usize, side: i32) -> World {
                 map.set((x, y), Some("grass"));
             }
         }
-        world.get_mut(ground).unwrap().tiles = Some(map);
+        world.get_mut(ground).unwrap().tiles = Some(Box::new(map));
     }
     world
 }
@@ -191,7 +191,7 @@ fn scale_colliders_under_1000_moving_units() {
         }
     }
     let entity = world.get_mut(ground).unwrap();
-    entity.tiles = Some(map);
+    entity.tiles = Some(Box::new(map));
     entity.collider = Some(Collider::solid(Shape::Tiles));
     let mut tick = 0;
     report(
@@ -416,11 +416,11 @@ fn scale_study_storage() {
 fn add_bullets(world: &mut World, n: usize) {
     for k in 0..n {
         let id = world.spawn("Bullet", Transform::at([-50.0, k as f32 * 0.1 - 2_000.0]));
-        world.get_mut(id).unwrap().projectile = Some(game::projectiles::Projectile {
+        world.get_mut(id).unwrap().projectile = Some(Box::new(game::projectiles::Projectile {
             speed: 30.0,
             range: 0.0,
             ..Default::default()
-        });
+        }));
     }
 }
 
@@ -801,7 +801,7 @@ fn milestone_2_ground(world: &mut World) {
         map.set((x, -1), Some("grass"));
     }
     let entity = world.get_mut(ground).unwrap();
-    entity.tiles = Some(map);
+    entity.tiles = Some(Box::new(map));
     entity.collider = Some(Collider::solid(Shape::Tiles));
 }
 
@@ -823,7 +823,7 @@ fn scale_1000_path_followers() {
             closed: true,
         });
         let lift = world.spawn(&format!("Lift {n}"), Transform::default());
-        world.get_mut(lift).unwrap().follows = Some(Follows {
+        world.get_mut(lift).unwrap().follows = Some(Box::new(Follows {
             path: Some(route),
             speed: 3.0,
             goes: if n % 2 == 0 {
@@ -833,7 +833,7 @@ fn scale_1000_path_followers() {
             },
             wait: 0.2,
             ..Follows::default()
-        });
+        }));
     }
     world.travel(1.0 / 60.0);
     within(
@@ -858,7 +858,7 @@ fn scale_1000_ready_made_characters() {
         );
         let entity = world.get_mut(id).unwrap();
         entity.collider = Some(Collider::solid(NEW_BOX));
-        entity.character = Some(Character::default());
+        entity.character = Some(Box::new(Character::default()));
     }
     let actions = Actions::default();
     let mut devices = Devices::default();
@@ -895,11 +895,11 @@ fn scale_a_camera_among_1000_areas() {
     }
     let hero = world.spawn("Hero", Transform::at([0.0, 0.0]));
     let camera = world.spawn("Camera", Transform::default());
-    world.get_mut(camera).unwrap().camera = Some(Camera {
+    world.get_mut(camera).unwrap().camera = Some(Box::new(Camera {
         follows: Some(hero),
         areas: true,
         ..Camera::default()
-    });
+    }));
     // The hero runs across a room every 20 ticks, so the camera keeps
     // finding the next.
     let mut x = 0.0;

@@ -41,11 +41,11 @@ fn only_the_edit_is_recorded_never_what_the_game_moved() {
 #[test]
 fn tiles_the_game_paints_are_never_an_edit() {
     let (mut world, ids) = level();
-    world.get_mut(ids[0]).unwrap().tiles = Some(TileMap::new("tiles", [16, 16]));
+    world.get_mut(ids[0]).unwrap().tiles = Some(Box::new(TileMap::new("tiles", [16, 16])));
     let mut review = Review::default();
     review.start(&world);
     let paint = |world: &mut World, at, tile| {
-        let map = world.get_mut(ids[0]).unwrap().tiles.as_mut().unwrap();
+        let map = world.get_mut(ids[0]).unwrap().tiles.as_deref_mut().unwrap();
         map.set(at, Some(tile));
     };
     paint(&mut world, (0, 0), "Soil");
@@ -64,12 +64,12 @@ fn tiles_the_game_paints_are_never_an_edit() {
 fn a_cell_painted_by_hand_keeps_only_that_cell_never_the_game_s() {
     let (level, ids) = level();
     let mut level = level;
-    level.get_mut(ids[0]).unwrap().tiles = Some(TileMap::new("tiles", [16, 16]));
+    level.get_mut(ids[0]).unwrap().tiles = Some(Box::new(TileMap::new("tiles", [16, 16])));
     let mut world = level.clone();
     let mut review = Review::default();
     review.start(&world);
     let paint = |world: &mut World, at, tile| {
-        let map = world.get_mut(ids[0]).unwrap().tiles.as_mut().unwrap();
+        let map = world.get_mut(ids[0]).unwrap().tiles.as_deref_mut().unwrap();
         map.set(at, Some(tile));
     };
     // The game digs one cell, then a cell is painted by hand.
@@ -80,7 +80,7 @@ fn a_cell_painted_by_hand_keeps_only_that_cell_never_the_game_s() {
     review.stop();
     let change = review.take(0).unwrap();
     review.apply(&change, &mut level);
-    let map = level.get(ids[0]).unwrap().tiles.as_ref().unwrap();
+    let map = level.get(ids[0]).unwrap().tiles.as_deref().unwrap();
     assert_eq!(map.get((5, 0)), Some("Grass"), "the hand's cell is kept");
     assert_eq!(map.get((0, 0)), None, "the game's digging isn't");
 }

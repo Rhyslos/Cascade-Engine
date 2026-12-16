@@ -111,7 +111,7 @@ impl World {
             .into_iter()
             .filter(|id| {
                 self.get(*id)
-                    .and_then(|e| e.camera)
+                    .and_then(|e| e.camera.as_deref().copied())
                     .is_some_and(|c| c.active)
             })
             .min()
@@ -124,7 +124,7 @@ impl World {
         let cameras: Vec<(EntityId, Camera)> = self
             .having(crate::kinds::Kind::Camera)
             .into_iter()
-            .filter_map(|id| Some((id, self.get(id)?.camera?)))
+            .filter_map(|id| Some((id, *self.get(id)?.camera.as_deref()?)))
             .collect();
         // Rooms of cameras removed are forgotten.
         if self.rooms.len() > cameras.len() {
@@ -163,7 +163,7 @@ impl World {
                 .and_then(|m| self.get(m))
                 .and_then(|map| {
                     let placed = self.world_transform(camera.stay_inside?)?;
-                    crate::tiles::painted_area(map.tiles.as_ref()?, &placed, per_unit)
+                    crate::tiles::painted_area(map.tiles.as_deref()?, &placed, per_unit)
                 })
             {
                 for axis in 0..2 {

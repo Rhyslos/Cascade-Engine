@@ -66,7 +66,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             Ok(id) => (
                 c.world
                     .get(id)
-                    .and_then(|e| e.character.as_ref())
+                    .and_then(|e| e.character.as_deref())
                     .map(|ch| ch.on),
                 None,
             ),
@@ -85,7 +85,9 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                     Ok(id) => id,
                     Err(problem) => return Some(problem),
                 };
-                if let Some(character) = c.world.get_mut(id).and_then(|e| e.character.as_mut()) {
+                if let Some(character) =
+                    c.world.get_mut(id).and_then(|e| e.character.as_deref_mut())
+                {
                     character.on = on;
                     if !on {
                         character.moving = [0.0, 0.0];
@@ -105,7 +107,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "character_touched", |lua, id: f64| {
         context(lua, |c| {
             let id = from_number(&c.world, id)?;
-            let character = c.world.get(id)?.character.as_ref().filter(|ch| ch.on)?;
+            let character = c.world.get(id)?.character.as_deref().filter(|ch| ch.on)?;
             let t = character.touched?;
             Some((t.ground, t.wall, t.ceiling))
         })

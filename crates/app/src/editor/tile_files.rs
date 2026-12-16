@@ -65,7 +65,7 @@ fn read_file(library: &Library, file: &str) -> Option<TileMap> {
 pub(super) fn fill(world: &mut World, library: &Library) {
     let ids: Vec<EntityId> = world.iter().map(|(id, _)| id).collect();
     for id in ids {
-        if let Some(map) = world.get_mut(id).and_then(|e| e.tiles.as_mut())
+        if let Some(map) = world.get_mut(id).and_then(|e| e.tiles.as_deref_mut())
             && !map.file.is_empty()
             && let Some(found) = read_file(library, &map.file)
         {
@@ -82,7 +82,7 @@ pub(super) fn write_all(world: &World, library: Option<&Library>) -> Result<Worl
     let mut written: Vec<String> = Vec::new();
     let ids: Vec<EntityId> = world.iter().map(|(id, _)| id).collect();
     for id in ids {
-        let Some(map) = world.get_mut(id).and_then(|e| e.tiles.as_mut()) else {
+        let Some(map) = world.get_mut(id).and_then(|e| e.tiles.as_deref_mut()) else {
             continue;
         };
         if map.file.is_empty() || written.contains(&map.file) {
@@ -112,7 +112,7 @@ pub(super) fn share(world: &mut World, id: EntityId) {
     }
     let others: Vec<EntityId> = world
         .iter()
-        .filter(|(other, e)| *other != id && e.tiles.as_ref().is_some_and(|m| m.file == map.file))
+        .filter(|(other, e)| *other != id && e.tiles.as_deref().is_some_and(|m| m.file == map.file))
         .map(|(other, _)| other)
         .collect();
     for other in others {
@@ -126,7 +126,7 @@ pub(super) fn share(world: &mut World, id: EntityId) {
 pub(super) fn by_file(world: &World) -> std::collections::HashMap<String, TileMap> {
     world
         .iter()
-        .filter_map(|(_, e)| e.tiles.as_ref())
+        .filter_map(|(_, e)| e.tiles.as_deref())
         .filter(|map| !map.file.is_empty())
         .map(|map| (map.file.clone(), map.clone()))
         .collect()
@@ -200,12 +200,12 @@ impl Editor {
             let ids: Vec<EntityId> = self
                 .world
                 .iter()
-                .filter(|(_, e)| e.tiles.as_ref().is_some_and(|m| m.file == file))
+                .filter(|(_, e)| e.tiles.as_deref().is_some_and(|m| m.file == file))
                 .map(|(id, _)| id)
                 .collect();
             for id in ids {
                 if let Some(entity) = self.world.get_mut(id) {
-                    entity.tiles = Some(map.clone());
+                    entity.tiles = Some(Box::new(map.clone()));
                 }
             }
             let step = format!("Take in {name}, changed outside");
@@ -264,7 +264,7 @@ impl Editor {
         let shown = self
             .world
             .iter()
-            .find_map(|(_, e)| e.tiles.as_ref().filter(|m| m.file == file).cloned());
+            .find_map(|(_, e)| e.tiles.as_deref().filter(|m| m.file == file).cloned());
         let map = shown.or_else(|| read_file(self.library.as_ref()?, file));
         let Some(map) = map else {
             self.message = Some(format!("{} can't be read", dragged.name));
@@ -277,7 +277,7 @@ impl Editor {
         };
         let id = self.world.spawn(&name, Transform::at(place));
         if let Some(entity) = self.world.get_mut(id) {
-            entity.tiles = Some(map);
+            entity.tiles = Some(Box::new(map));
         }
         let step = format!("Add {name}");
         self.commit(&step);

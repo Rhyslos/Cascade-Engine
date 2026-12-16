@@ -73,7 +73,7 @@ fn not_following(c: &Context, id: Option<EntityId>, tool: &str) -> Result<Entity
 
 /// The length of the path `id` follows, as it goes.
 fn length(c: &Context, id: EntityId) -> Option<f32> {
-    let follows = c.world.get(id)?.follows.as_ref()?;
+    let follows = c.world.get(id)?.follows.as_deref()?;
     let path_id = follows.path?;
     let path = c.world.get(path_id)?.path.as_ref()?;
     let placed = c.world.world_transform(path_id)?;
@@ -95,7 +95,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 Ok(id) => (
                     c.world
                         .get(id)
-                        .and_then(|e| e.follows.as_ref())
+                        .and_then(|e| e.follows.as_deref())
                         .is_some_and(|f| f.paused),
                     None,
                 ),
@@ -114,7 +114,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 Ok(id) => id,
                 Err(why) => return Some(why),
             };
-            if let Some(f) = c.world.get_mut(id).and_then(|e| e.follows.as_mut()) {
+            if let Some(f) = c.world.get_mut(id).and_then(|e| e.follows.as_deref_mut()) {
                 f.paused = paused;
             }
             None
@@ -126,7 +126,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             match not_following(c, id, "entity.pathAt") {
                 Ok(id) => {
                     let total = length(c, id).unwrap_or(0.0);
-                    let follows = c.world.get(id).and_then(|e| e.follows.as_ref());
+                    let follows = c.world.get(id).and_then(|e| e.follows.as_deref());
                     let along = follows
                         .map(|f| f.along.unwrap_or(f64::from(f.start * total)) as f32)
                         .unwrap_or(0.0);
@@ -154,7 +154,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 ));
             }
             let total = length(c, id).unwrap_or(0.0);
-            if let Some(f) = c.world.get_mut(id).and_then(|e| e.follows.as_mut()) {
+            if let Some(f) = c.world.get_mut(id).and_then(|e| e.follows.as_deref_mut()) {
                 f.along = Some(at * f64::from(total));
                 f.waiting = 0.0;
                 // Jumped back from the end, it can go again.

@@ -692,7 +692,7 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
                         .then(|| saved_layers(projectile.layers).unwrap_or_else(|| vec![1])),
                     one_way: saved_one_way(projectile.one_way),
                 }),
-            skeleton: entity.skeleton.as_ref().map(|skeleton| SavedSkeleton {
+            skeleton: entity.skeleton.as_deref().map(|skeleton| SavedSkeleton {
                 file: skeleton.file.clone(),
                 clip: skeleton.clip.clone(),
             }),
@@ -704,7 +704,7 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
                 points: path.points.iter().map(|p| p.map(written)).collect(),
                 closed: path.closed,
             }),
-            follows: entity.follows.as_ref().map(|f| SavedFollows {
+            follows: entity.follows.as_deref().map(|f| SavedFollows {
                 path: f.path.and_then(|p| number.get(&p).copied()),
                 speed: written(f.speed),
                 goes: f.goes.word().to_string(),
@@ -717,12 +717,12 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
                 ended: f.ended,
                 last_point: f.last_point,
             }),
-            text: entity.text.as_ref().map(|text| SavedText {
+            text: entity.text.as_deref().map(|text| SavedText {
                 words: text.words.clone(),
                 size: written(text.size),
                 colour: text.colour.map(written),
             }),
-            camera: entity.camera.map(|camera| SavedCamera {
+            camera: entity.camera.as_deref().map(|camera| SavedCamera {
                 active: camera.active,
                 follows: camera.follows.and_then(|f| number.get(&f).copied()),
                 dead_zone: camera.dead_zone.map(written),
@@ -730,7 +730,7 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
                 stay_inside: camera.stay_inside.and_then(|m| number.get(&m).copied()),
                 areas: camera.areas,
             }),
-            character: entity.character.as_ref().map(|c| SavedCharacter {
+            character: entity.character.as_deref().map(|c| SavedCharacter {
                 run_speed: written(c.run_speed),
                 speed_up: written(c.speed_up),
                 slow_down: written(c.slow_down),
@@ -749,7 +749,7 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
                 offset: area.offset.map(written),
                 slide: written(area.slide),
             }),
-            tiles: entity.tiles.as_ref().map(|map| {
+            tiles: entity.tiles.as_deref().map(|map| {
                 if !map.file.is_empty() {
                     return SavedTiles {
                         file: map.file.clone(),
@@ -920,7 +920,7 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
                 map.file = tiles.file.clone();
                 map
             };
-            entity.tiles = Some(map);
+            entity.tiles = Some(Box::new(map));
         }
         if let (Some(saved), Some(entity)) = (&saved.collider, world.get_mut(id)) {
             let shape = if saved.tiles {
@@ -1075,7 +1075,7 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             }
         };
         if let Some(entity) = world.get_mut(ids[n]) {
-            entity.projectile = Some(crate::projectiles::Projectile {
+            entity.projectile = Some(Box::new(crate::projectiles::Projectile {
                 speed,
                 range,
                 stops_on_walls: projectile.stops_on_walls,
@@ -1083,7 +1083,7 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
                 layers,
                 one_way,
                 ..crate::projectiles::Projectile::default()
-            });
+            }));
         }
     }
     // Texts.
@@ -1109,7 +1109,7 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
                 ..crate::texts::Text::default()
             };
             kept.set_words(&text.words);
-            entity.text = Some(kept);
+            entity.text = Some(Box::new(kept));
         }
     }
     // Skeletons.
@@ -1117,11 +1117,11 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
         if let Some(skeleton) = &saved.skeleton
             && let Some(entity) = world.get_mut(ids[n])
         {
-            entity.skeleton = Some(crate::skeletons::OnEntity {
+            entity.skeleton = Some(Box::new(crate::skeletons::OnEntity {
                 file: skeleton.file.clone(),
                 clip: skeleton.clip.clone(),
                 ..crate::skeletons::OnEntity::default()
-            });
+            }));
         }
     }
     // Effects.
@@ -1156,7 +1156,7 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             return Err(LevelError(format!("entity {n}'s character: {why}")));
         }
         if let Some(entity) = world.get_mut(ids[n]) {
-            entity.character = Some(read);
+            entity.character = Some(Box::new(read));
         }
     }
     // Camera areas.
@@ -1251,7 +1251,7 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
                 up = file.entities.get(m).and_then(|e| e.parent);
             }
             if let Some(entity) = world.get_mut(ids[n]) {
-                entity.follows = Some(read);
+                entity.follows = Some(Box::new(read));
             }
         }
     }
@@ -1381,7 +1381,7 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             areas: camera.areas,
         };
         if let Some(entity) = world.get_mut(ids[n]) {
-            entity.camera = Some(read);
+            entity.camera = Some(Box::new(read));
         }
     }
     for (n, saved) in file.entities.iter().enumerate() {

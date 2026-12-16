@@ -59,7 +59,7 @@ pub(crate) fn test_level() -> World {
     ] {
         let id = world.spawn(name, Transform::default());
         if let Some(entity) = world.get_mut(id) {
-            entity.tiles = Some(map);
+            entity.tiles = Some(Box::new(map));
             entity.collider = Some(Collider {
                 one_way,
                 ..Collider::solid(Shape::Tiles)
@@ -97,7 +97,7 @@ pub(crate) fn test_level() -> World {
         for x in 0..3 {
             map.set((x, 0), Some("Lift"));
         }
-        entity.tiles = Some(map);
+        entity.tiles = Some(Box::new(map));
         entity.collider = Some(Collider {
             one_way: true,
             carries: true,
@@ -137,12 +137,12 @@ pub(crate) fn test_level() -> World {
     // The game's camera, following the player with room to move.
     let camera = world.spawn("Camera", Transform::default());
     if let Some(entity) = world.get_mut(camera) {
-        entity.camera = Some(game::cameras::Camera {
+        entity.camera = Some(Box::new(game::cameras::Camera {
             follows: Some(player),
             dead_zone: [3.0, 4.5],
             smoothing: 0.3,
             ..game::cameras::Camera::default()
-        });
+        }));
     }
     for id in [player, rider] {
         if let Some(entity) = world.get_mut(id) {
@@ -374,7 +374,7 @@ pub(crate) fn area_of<'a>(
         let [w, h] = [w as f32 / per_unit, h as f32 / per_unit];
         game::grid::around(placed, [[-w / 2.0, 0.0], [w / 2.0, h]])
     });
-    let tiles = entity.tiles.as_ref().and_then(|map| {
+    let tiles = entity.tiles.as_deref().and_then(|map| {
         let (least, most) = map.chunk_bounds()?;
         let [w, h] = [map.cell[0] as f32 / per_unit, map.cell[1] as f32 / per_unit];
         Some(game::grid::around(
@@ -391,7 +391,7 @@ pub(crate) fn area_of<'a>(
             ],
         ))
     });
-    let bones = entity.skeleton.as_ref().and_then(|on| {
+    let bones = entity.skeleton.as_deref().and_then(|on| {
         let skeleton = skeleton_of(&on.file)?;
         skeleton_area(skeleton, on, placed, per_unit, |bone| {
             if bone.picture.is_empty() {

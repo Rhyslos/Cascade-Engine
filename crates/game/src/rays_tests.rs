@@ -17,7 +17,7 @@ fn world() -> World {
         map.set((x, -1), Some("Grass"));
     }
     let entity = world.get_mut(ground).unwrap();
-    entity.tiles = Some(map);
+    entity.tiles = Some(Box::new(map));
     entity.collider = Some(Collider::solid(Shape::Tiles));
     let shelf = world.spawn("Shelf", Transform::at([3.0, 2.5]));
     world.get_mut(shelf).unwrap().collider = Some(Collider {

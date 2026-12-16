@@ -273,7 +273,7 @@ impl Editor {
                             let bone_clips: Vec<String> = self
                                 .world
                                 .get(id)
-                                .and_then(|e| e.skeleton.as_ref())
+                                .and_then(|e| e.skeleton.as_deref())
                                 .and_then(|on| self.skeleton_of(&on.file))
                                 .map(|s| s.clips.iter().map(|c| c.name.clone()).collect())
                                 .unwrap_or_default();
@@ -1052,7 +1052,7 @@ pub(super) fn camera_card(
     use game::cameras::{Camera, MOST_DEAD_ZONE, MOST_SMOOTHING};
     let entity = world.get(id)?;
     let name = entity.name.clone();
-    let before = entity.camera;
+    let before = entity.camera.as_deref().copied();
     let mut camera = before;
     // What it can follow (anything else) and stay inside (a tile map).
     let mut holding = false;
@@ -1169,16 +1169,16 @@ pub(super) fn camera_card(
         if camera.is_some_and(|c| c.active) && !before.is_some_and(|c| c.active) {
             let others: Vec<EntityId> = world
                 .iter()
-                .filter(|(other, e)| *other != id && e.camera.is_some_and(|c| c.active))
+                .filter(|(other, e)| *other != id && e.camera.as_deref().is_some_and(|c| c.active))
                 .map(|(other, _)| other)
                 .collect();
             for other in others {
-                if let Some(c) = world.get_mut(other).and_then(|e| e.camera.as_mut()) {
+                if let Some(c) = world.get_mut(other).and_then(|e| e.camera.as_deref_mut()) {
                     c.active = false;
                 }
             }
         }
-        world.get_mut(id)?.camera = camera;
+        world.get_mut(id)?.camera = camera.map(Box::new);
     }
     if holding {
         return None;
@@ -2123,13 +2123,13 @@ pub(super) fn skeleton_card(
         }
         None => {
             if add {
-                skeleton = Some(game::skeletons::OnEntity {
+                skeleton = Some(Box::new(game::skeletons::OnEntity {
                     file: files
                         .first()
                         .map(|(key, _)| key.clone())
                         .unwrap_or_default(),
                     ..game::skeletons::OnEntity::default()
-                });
+                }));
                 pending.step = Some(format!("Give {name} a skeleton"));
             }
         }
@@ -2292,7 +2292,7 @@ pub(super) fn text_card(
         }
         None => {
             if add {
-                text = Some(Text::default());
+                text = Some(Box::new(Text::default()));
                 pending.step = Some(format!("Give {name} text"));
             }
         }
@@ -2426,7 +2426,7 @@ pub(super) fn projectile_card(
         }
         None => {
             if add {
-                projectile = Some(Projectile::default());
+                projectile = Some(Box::new(Projectile::default()));
                 pending.step = Some(format!("Make {name} a projectile"));
             }
         }

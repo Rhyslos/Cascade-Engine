@@ -11,13 +11,13 @@ fn lift(goes: Goes, wait: f32) -> (World, EntityId, EntityId) {
         closed: false,
     });
     let lift = world.spawn("Lift", Transform::default());
-    world.get_mut(lift).unwrap().follows = Some(Follows {
+    world.get_mut(lift).unwrap().follows = Some(Box::new(Follows {
         path: Some(route),
         speed: 5.0,
         goes,
         wait,
         ..Follows::default()
-    });
+    }));
     (world, route, lift)
 }
 
@@ -100,7 +100,7 @@ fn once_stops_at_the_end_and_tells_it_once() {
     let ended = play(&mut world, 10.0);
     assert_eq!(ended, 1);
     assert!(near(at(&world, lift), [110.0, 10.0]));
-    assert!(world.get(lift).unwrap().follows.as_ref().unwrap().ended);
+    assert!(world.get(lift).unwrap().follows.as_deref().unwrap().ended);
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn a_follower_waits_at_each_point() {
 fn a_paused_follower_stays_and_starting_part_way_starts_there() {
     let (mut world, _, lift) = lift(Goes::BackAndForth, 0.0);
     {
-        let f = world.get_mut(lift).unwrap().follows.as_mut().unwrap();
+        let f = world.get_mut(lift).unwrap().follows.as_deref_mut().unwrap();
         f.start = 0.75;
         f.paused = true;
     }
@@ -178,7 +178,7 @@ fn paths_and_followers_are_saved_in_a_level_and_read_back() {
     let back = crate::level::read(&text).unwrap();
     let (route, _) = back.iter().find(|(_, e)| e.name == "Route").unwrap();
     let (_, read) = back.iter().find(|(_, e)| e.name == "Lift").unwrap();
-    let follows = read.follows.as_ref().unwrap();
+    let follows = read.follows.as_deref().unwrap();
     assert_eq!(follows.path, Some(route));
     assert_eq!(follows.goes, Goes::Round);
     assert_eq!(follows.wait, 0.5);
@@ -244,7 +244,7 @@ fn a_saved_game_keeps_where_a_follower_is() {
     let text = crate::level::write(&world);
     let back = crate::level::read(&text).unwrap();
     let (_, read) = back.iter().find(|(_, e)| e.name == "Lift").unwrap();
-    let read = read.follows.as_ref().unwrap();
+    let read = read.follows.as_deref().unwrap();
     assert_eq!(read.along, was.along);
     assert!(read.paused);
     assert_eq!(read.last_point, was.last_point);
@@ -266,23 +266,35 @@ fn following_its_own_path_or_a_child_s_is_refused() {
         points: vec![[0.0, 0.0], [5.0, 0.0]],
         closed: false,
     });
-    world.get_mut(lift).unwrap().follows = Some(Follows {
+    world.get_mut(lift).unwrap().follows = Some(Box::new(Follows {
         path: Some(track),
         ..Follows::default()
-    });
+    }));
     let text = crate::level::write(&world);
     let why = crate::level::read(&text).unwrap_err().0;
     assert!(why.contains("its own path"), "{why}");
     // Its own.
     world.get_mut(lift).unwrap().path = world.get(track).unwrap().path.clone();
-    world.get_mut(lift).unwrap().follows.as_mut().unwrap().path = Some(lift);
+    world
+        .get_mut(lift)
+        .unwrap()
+        .follows
+        .as_deref_mut()
+        .unwrap()
+        .path = Some(lift);
     assert!(crate::level::read(&crate::level::write(&world)).is_err());
 }
 
 #[test]
 fn a_saved_game_s_follower_out_of_range_is_refused() {
     let (mut world, _, lift) = lift(Goes::Once, 0.0);
-    world.get_mut(lift).unwrap().follows.as_mut().unwrap().along = Some(3.0);
+    world
+        .get_mut(lift)
+        .unwrap()
+        .follows
+        .as_deref_mut()
+        .unwrap()
+        .along = Some(3.0);
     let text = crate::level::write(&world);
     for bad in ["along = -3.0", "along = 1e30", "along = nan"] {
         let changed = text.replace("along = 3.0", bad);
@@ -297,7 +309,13 @@ fn a_saved_game_s_follower_out_of_range_is_refused() {
 fn a_follower_s_start_and_how_far_along_it_is() {
     // The lift's path: (100, 0) to (110, 0) to (110, 10), 20 units long.
     let (mut world, _, lift) = lift(Goes::Once, 0.0);
-    world.get_mut(lift).unwrap().follows.as_mut().unwrap().start = 0.75;
+    world
+        .get_mut(lift)
+        .unwrap()
+        .follows
+        .as_deref_mut()
+        .unwrap()
+        .start = 0.75;
     assert_eq!(world.follower_start(lift), Some([110.0, 5.0]));
     assert_eq!(world.follower_share(lift), None, "not moved yet");
     play(&mut world, 0.2);
@@ -305,7 +323,13 @@ fn a_follower_s_start_and_how_far_along_it_is() {
     let share = world.follower_share(lift).unwrap();
     assert!((share - 0.8).abs() < 1e-3, "{share}");
     // Following nothing, it has neither.
-    world.get_mut(lift).unwrap().follows.as_mut().unwrap().path = None;
+    world
+        .get_mut(lift)
+        .unwrap()
+        .follows
+        .as_deref_mut()
+        .unwrap()
+        .path = None;
     assert_eq!(world.follower_start(lift), None);
     assert_eq!(world.follower_share(lift), None);
 }
@@ -320,12 +344,12 @@ fn long_path(points: usize, step: f32, speed: f32) -> (World, EntityId) {
         closed: false,
     });
     let follower = world.spawn("Snail", Transform::default());
-    world.get_mut(follower).unwrap().follows = Some(Follows {
+    world.get_mut(follower).unwrap().follows = Some(Box::new(Follows {
         path: Some(route),
         speed,
         goes: Goes::Once,
         ..Follows::default()
-    });
+    }));
     (world, follower)
 }
 

@@ -345,7 +345,7 @@ impl World {
         let path = self.get(path_id)?.path.as_ref()?;
         let placed = self.world_transform(path_id)?;
         let points = world_points(path, &placed, follows.goes == Goes::Round);
-        (!points.is_empty()).then_some((follows, points))
+        (!points.is_empty()).then_some((*follows, points))
     }
 
     /// Where the follower `id` starts in the world, as Play puts it: its

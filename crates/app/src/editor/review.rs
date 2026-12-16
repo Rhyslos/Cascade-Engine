@@ -94,9 +94,9 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
                     name: now.name.clone(),
                     local: now_local,
                     look: now.look.clone().map(Box::new),
-                    tiles: now.tiles.clone().map(Box::new),
+                    tiles: now.tiles.clone(),
                     collider: now.collider.clone().map(Box::new),
-                    camera: now.camera.map(Box::new),
+                    camera: now.camera.clone(),
                     parallax: now.parallax,
                     zone: now.zone.clone(),
                     parent: now.parent(),
@@ -136,14 +136,14 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
                 {
                     Field::Cells(now.cells_changed_since(was))
                 }
-                _ => Field::Tiles(now.tiles.clone()),
+                _ => Field::Tiles(now.tiles.as_deref().cloned()),
             });
         }
         if was.collider != now.collider {
             fields.push(Field::Collider(now.collider.clone()));
         }
         if was.camera != now.camera {
-            fields.push(Field::Camera(now.camera));
+            fields.push(Field::Camera(now.camera.as_deref().copied()));
         }
         if was.parallax != now.parallax {
             fields.push(Field::Parallax(now.parallax));
@@ -328,9 +328,9 @@ impl Review {
                     let made = level.spawn(name, *local);
                     if let Some(entity) = level.get_mut(made) {
                         entity.look = look.as_deref().cloned();
-                        entity.tiles = tiles.as_deref().cloned();
+                        entity.tiles.clone_from(tiles);
                         entity.collider = collider.as_deref().cloned();
-                        entity.camera = camera.as_deref().copied();
+                        entity.camera.clone_from(camera);
                         entity.parallax = *parallax;
                         entity.zone.clone_from(zone);
                     }
@@ -410,7 +410,7 @@ impl Review {
                                     playing.facing = *facing;
                                 }
                             }
-                            Field::Tiles(tiles) => entity.tiles = tiles.clone(),
+                            Field::Tiles(tiles) => entity.tiles = tiles.clone().map(Box::new),
                             Field::Cells(cells) => {
                                 if let Some(map) = &mut entity.tiles {
                                     for (at, tile) in cells {
@@ -419,7 +419,7 @@ impl Review {
                                 }
                             }
                             Field::Collider(collider) => entity.collider = collider.clone(),
-                            Field::Camera(camera) => entity.camera = *camera,
+                            Field::Camera(camera) => entity.camera = camera.map(Box::new),
                             Field::Parallax(layer) => entity.parallax = *layer,
                             Field::Zone(zone) => entity.zone.clone_from(zone),
                             Field::Parent(_) => {}

@@ -257,7 +257,7 @@ fn every_entity_with_a_look_gets_a_sprite_children_in_front() {
     );
     let cells: usize = world
         .iter()
-        .filter_map(|(_, e)| e.tiles.as_ref())
+        .filter_map(|(_, e)| e.tiles.as_deref())
         .map(|map| map.cells_in_chunks(|_, _| true).count())
         .sum();
     let looks = world.iter().filter(|(_, e)| e.look.is_some()).count();
@@ -314,7 +314,7 @@ fn a_tile_map_s_cells_are_sprites_on_the_ground_layer_where_their_cells_are() {
     map.set((0, 0), Some("grass"));
     map.set((-2, 1), Some("stone"));
     map.set((3, 3), Some("lost"));
-    world.get_mut(id).unwrap().tiles = Some(map);
+    world.get_mut(id).unwrap().tiles = Some(Box::new(map));
     let shown = sprites(
         &world,
         false,
@@ -362,7 +362,7 @@ fn only_a_tile_map_s_chunks_in_view_are_drawn() {
     for x in -1_000..1_000 {
         map.set((x, 0), Some("grass"));
     }
-    world.get_mut(id).unwrap().tiles = Some(map);
+    world.get_mut(id).unwrap().tiles = Some(Box::new(map));
     let drawn = |world: &mut World, seen: Option<Seen>| {
         let found = seen.map(|view| (view, in_view(world, view)));
         sprites(
@@ -981,10 +981,10 @@ fn a_mirrored_skeleton_points_the_other_way() {
 fn an_entity_with_a_skeleton_is_seen_round_its_bones() {
     let mut world = World::default();
     let id = world.spawn("Soldier", Transform::default());
-    world.get_mut(id).unwrap().skeleton = Some(game::skeletons::OnEntity {
+    world.get_mut(id).unwrap().skeleton = Some(Box::new(game::skeletons::OnEntity {
         file: "soldier".into(),
         ..Default::default()
-    });
+    }));
     let entity = world.get(id).unwrap();
     let skeleton = soldier();
     let seen = area_of(

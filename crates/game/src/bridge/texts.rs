@@ -75,13 +75,13 @@ return {
 /// Adds this area's calls to the `engine` table.
 pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "text_words", |lua, id: f64| {
-        Ok(on_entity(lua, id, |e| e.text.as_ref().map(|t| t.words.clone()))?.flatten())
+        Ok(on_entity(lua, id, |e| e.text.as_deref().map(|t| t.words.clone()))?.flatten())
     });
     call!(lua, engine, "text_size", |lua, id: f64| {
-        Ok(on_entity(lua, id, |e| e.text.as_ref().map(|t| wide(t.size)))?.flatten())
+        Ok(on_entity(lua, id, |e| e.text.as_deref().map(|t| wide(t.size)))?.flatten())
     });
     call!(lua, engine, "text_colour", |lua, id: f64| {
-        let colour = on_entity(lua, id, |e| e.text.as_ref().map(|t| t.colour))?.flatten();
+        let colour = on_entity(lua, id, |e| e.text.as_deref().map(|t| t.colour))?.flatten();
         Ok(match colour {
             Some(c) => {
                 let [r, g, b, a] = c.map(|n| Some(wide(n)));

@@ -867,10 +867,10 @@ impl Editor {
         let active = self.world.active_camera().is_none();
         let camera = self.world.spawn(&name, Transform::at(place));
         if let Some(entity) = self.world.get_mut(camera) {
-            entity.camera = Some(game::cameras::Camera {
+            entity.camera = Some(Box::new(game::cameras::Camera {
                 active,
                 ..game::cameras::Camera::default()
-            });
+            }));
         }
         self.put_under_the_top(camera);
         self.commit("Add a camera");
@@ -1863,7 +1863,7 @@ impl Editor {
         let wanted: std::collections::BTreeSet<String> = self
             .world
             .iter()
-            .filter_map(|(_, e)| Some(e.skeleton.as_ref()?.file.as_str()))
+            .filter_map(|(_, e)| Some(e.skeleton.as_deref()?.file.as_str()))
             .filter(|key| !self.skeleton_files.contains_key(*key))
             .map(str::to_string)
             .collect();
@@ -1942,7 +1942,7 @@ impl Editor {
         let pictures: std::collections::BTreeSet<&str> = self
             .world
             .iter()
-            .filter_map(|(_, e)| Some(e.tiles.as_ref()?.picture.as_str()))
+            .filter_map(|(_, e)| Some(e.tiles.as_deref()?.picture.as_str()))
             .collect();
         let names: std::collections::BTreeSet<String> = pictures
             .into_iter()

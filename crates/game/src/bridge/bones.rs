@@ -183,7 +183,7 @@ fn found<'a>(c: &'a Context, id: EntityId, path: &str) -> Result<(&'a Skeleton, 
 /// Every bone of the skeleton `id` wears placed with its turns from game
 /// code, and where the entity stands.
 fn posed(c: &Context, id: EntityId, skeleton: &Skeleton) -> Option<(Vec<Placed>, Transform)> {
-    let on = c.world.get(id)?.skeleton.as_ref()?;
+    let on = c.world.get(id)?.skeleton.as_deref()?;
     Some((
         skeleton.pose(&on.turns_at(skeleton, c.time())),
         c.world.world_transform(id)?,
@@ -246,7 +246,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "bone_clip", |lua, id: f64| {
         context(lua, |c| {
             let id = from_number(&c.world, id)?;
-            let on = c.world.get(id)?.skeleton.as_ref()?;
+            let on = c.world.get(id)?.skeleton.as_deref()?;
             let (worn, _) = c.skeletons.get(&on.file)?;
             Some(format!("{worn}.{}", on.clip.as_ref()?))
         })
@@ -269,7 +269,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 },
             };
             // The clip playing carries on; another starts from its start.
-            if let Some(on) = c.world.get_mut(id).and_then(|e| e.skeleton.as_mut())
+            if let Some(on) = c.world.get_mut(id).and_then(|e| e.skeleton.as_deref_mut())
                 && on.clip != clip
             {
                 on.clip = clip;
@@ -294,7 +294,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 Ok((skeleton, at)) => skeleton.bones[at].name.clone(),
                 Err(why) => return Some(why),
             };
-            if let Some(on) = c.world.get_mut(id).and_then(|e| e.skeleton.as_mut()) {
+            if let Some(on) = c.world.get_mut(id).and_then(|e| e.skeleton.as_deref_mut()) {
                 on.turns.insert(name, degrees as f32);
             }
             c.changed.insert(id);
@@ -314,7 +314,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                     Ok((skeleton, at)) => skeleton.bones[at].name.clone(),
                     Err(why) => return Some(why),
                 };
-                if let Some(on) = c.world.get_mut(id).and_then(|e| e.skeleton.as_mut()) {
+                if let Some(on) = c.world.get_mut(id).and_then(|e| e.skeleton.as_deref_mut()) {
                     on.turns.remove(&name);
                 }
                 c.changed.insert(id);
@@ -336,7 +336,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 Ok((skeleton, at)) => skeleton.bones[at].name.clone(),
                 Err(why) => return Some(why),
             };
-            if let Some(on) = c.world.get_mut(id).and_then(|e| e.skeleton.as_mut()) {
+            if let Some(on) = c.world.get_mut(id).and_then(|e| e.skeleton.as_deref_mut()) {
                 on.pieces.insert(name, piece);
             }
             c.changed.insert(id);
@@ -358,7 +358,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                         let piece = c
                             .world
                             .get(id)
-                            .and_then(|e| e.skeleton.as_ref()?.piece(bone).map(str::to_string));
+                            .and_then(|e| e.skeleton.as_deref()?.piece(bone).map(str::to_string));
                         (piece, None)
                     }
                     Err(why) => (None, Some(why)),
@@ -382,7 +382,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                             .world
                             .get(id)
                             .and_then(|e| {
-                                let on = e.skeleton.as_ref()?;
+                                let on = e.skeleton.as_deref()?;
                                 on.turns_at(skeleton, c.time()).get(&bone.name).copied()
                             })
                             .unwrap_or(bone.turn);
@@ -424,7 +424,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 .to_degrees();
             let turn = (way - parent_way + 180.0).rem_euclid(360.0) - 180.0;
             let name = bone.name.clone();
-            if let Some(on) = c.world.get_mut(id).and_then(|e| e.skeleton.as_mut()) {
+            if let Some(on) = c.world.get_mut(id).and_then(|e| e.skeleton.as_deref_mut()) {
                 on.turns.insert(name, turn);
             }
             c.changed.insert(id);
