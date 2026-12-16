@@ -30,6 +30,7 @@ pub(super) enum SettingsTab {
     Input,
     Tags,
     Layers,
+    Languages,
 }
 
 impl Editor {
@@ -76,6 +77,7 @@ impl Editor {
                 (SettingsTab::Input, "Input"),
                 (SettingsTab::Tags, "Tags"),
                 (SettingsTab::Layers, "Layers"),
+                (SettingsTab::Languages, "Languages"),
             ] {
                 if widgets::tab(ui, name, self.settings_tab == tab).clicked() {
                     self.settings_tab = tab;
@@ -88,6 +90,7 @@ impl Editor {
             SettingsTab::Input => self.input_tab(ui),
             SettingsTab::Tags => self.tags_tab(ui),
             SettingsTab::Layers => self.layers_tab(ui),
+            SettingsTab::Languages => self.languages_tab(ui),
         }
     }
 

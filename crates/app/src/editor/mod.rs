@@ -47,6 +47,8 @@ mod tags;
 mod tile_files;
 mod tile_paint;
 mod transform_tools;
+mod translations;
+mod translations_page;
 mod unsaved;
 mod view_pills;
 
@@ -227,6 +229,12 @@ pub(crate) struct Editor {
     /// The project's fonts the window has, for screens' words.
     screen_fonts: screen_fonts::ScreenFonts,
     front_screen: bool,
+    /// Whether the Translations page is in front.
+    front_translations: bool,
+    /// The Translations page, while open.
+    translations_page: Option<translations_page::TranslationsPage>,
+    /// Project settings › Languages' own state.
+    languages_tab: translations_page::LanguagesTab,
     /// The skeleton open on its tab, and whether it's in front.
     skeleton_page: Option<skeleton_page::OpenSkeleton>,
     front_skeleton: bool,
@@ -435,6 +443,9 @@ impl Editor {
             screen_page: None,
             screen_fonts: screen_fonts::ScreenFonts::default(),
             front_screen: false,
+            front_translations: false,
+            translations_page: None,
+            languages_tab: translations_page::LanguagesTab::default(),
             skeleton_page: None,
             front_skeleton: false,
             workspace: effects_tab::Workspace::Home,
@@ -518,7 +529,7 @@ impl Editor {
             && let Some(page) = &self.skeleton_page
         {
             Some(both(&|back| page.can_step(back)))
-        } else if self.front_settings {
+        } else if self.front_settings || self.front_translations {
             Some([false, false])
         } else {
             None
@@ -566,7 +577,7 @@ impl Editor {
             self.message = Some(self.step_skeleton(back));
             return;
         }
-        if self.front_settings {
+        if self.front_settings || self.front_translations {
             return;
         }
         if back && let Some(name) = self.review.bring_back(self.history.steps_made()) {
@@ -992,6 +1003,7 @@ impl Editor {
             || self.front_settings
             || self.front_clips
             || self.front_screen
+            || self.front_translations
             || self.front_skeleton
             || self.workspace == effects_tab::Workspace::Effects
             || self.front_table.is_some();
@@ -1041,6 +1053,7 @@ impl Editor {
             self.front_game = false;
             self.front_skeleton = false;
             self.front_screen = false;
+            self.front_translations = false;
             self.front_table = None;
             self.settings_page(&mut inside, view);
         } else if self.front_table.is_some_and(|at| at < self.tables.len()) {
@@ -1049,10 +1062,12 @@ impl Editor {
             self.front_skeleton = false;
             self.front_settings = false;
             self.front_screen = false;
+            self.front_translations = false;
             self.table_page(&mut inside, view);
         } else if self.front_clips && self.clips_page.is_some() {
             self.front_table = None;
             self.front_screen = false;
+            self.front_translations = false;
             self.clips_page(&mut inside, view);
         } else if self.front_screen && self.screen_page.is_some() {
             self.front_table = None;
@@ -1061,15 +1076,25 @@ impl Editor {
             self.front_skeleton = false;
             self.front_settings = false;
             self.screen_page(&mut inside, view);
+        } else if self.front_translations && self.translations_page.is_some() {
+            self.front_table = None;
+            self.front_clips = false;
+            self.front_game = false;
+            self.front_skeleton = false;
+            self.front_settings = false;
+            self.front_screen = false;
+            self.translations_view(&mut inside, view);
         } else if self.front_skeleton && self.skeleton_page.is_some() {
             self.front_table = None;
             self.front_screen = false;
+            self.front_translations = false;
             self.front_settings = false;
             self.skeleton_page(&mut inside, view);
         } else if self.front_game && self.game_tab && self.running() {
             self.front_table = None;
             self.front_clips = false;
             self.front_screen = false;
+            self.front_translations = false;
             self.front_skeleton = false;
             self.front_settings = false;
             self.game_view(&mut inside, gpu);
@@ -1080,6 +1105,7 @@ impl Editor {
             self.front_settings = false;
             self.front_table = None;
             self.front_screen = false;
+            self.front_translations = false;
             self.viewport(&mut inside, gpu);
         }
         self.finish_frame(ui, &places, command);
@@ -1483,6 +1509,7 @@ impl Editor {
             let front = tab.front
                 && !self.front_clips
                 && !self.front_screen
+                && !self.front_translations
                 && !self.front_skeleton
                 && !self.front_game
                 && !self.front_settings
@@ -1497,6 +1524,7 @@ impl Editor {
                 self.front_skeleton = false;
                 self.front_settings = false;
                 self.front_screen = false;
+                self.front_translations = false;
                 self.front_table = None;
             }
         }
@@ -1517,6 +1545,7 @@ impl Editor {
                 self.front_skeleton = false;
                 self.front_settings = false;
                 self.front_screen = false;
+                self.front_translations = false;
                 self.front_table = None;
             }
         }
@@ -1527,8 +1556,29 @@ impl Editor {
             if closed {
                 self.screen_page = None;
                 self.front_screen = false;
+                self.front_translations = false;
             } else if tab.clicked() {
                 self.front_screen = true;
+                self.front_clips = false;
+                self.front_game = false;
+                self.front_skeleton = false;
+                self.front_settings = false;
+                self.front_table = None;
+            }
+        }
+        if self.translations_page.is_some() {
+            let (tab, closed) = frame::closable_doc_tab(
+                &mut tabs,
+                Icon::Table,
+                "Translations",
+                self.front_translations,
+            );
+            if closed {
+                self.translations_page = None;
+                self.front_translations = false;
+            } else if tab.clicked() {
+                self.front_translations = true;
+                self.front_screen = false;
                 self.front_clips = false;
                 self.front_game = false;
                 self.front_skeleton = false;
@@ -1560,6 +1610,7 @@ impl Editor {
                 self.front_game = false;
                 self.front_skeleton = false;
                 self.front_screen = false;
+                self.front_translations = false;
                 self.front_settings = false;
                 self.front_skeleton = true;
             }
@@ -1578,6 +1629,7 @@ impl Editor {
                 self.front_skeleton = false;
                 self.front_settings = false;
                 self.front_screen = false;
+                self.front_translations = false;
             }
         }
         if let Some(at) = close_table {
