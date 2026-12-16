@@ -156,6 +156,51 @@ pub(crate) fn text_box(
     response
 }
 
+/// A box for several lines of words, the width left, `rows` lines high at
+/// least and growing with what's typed, showing `hint` quietly while
+/// empty: a line's words in a conversation. `name` is what it holds.
+pub(crate) fn text_area(
+    ui: &mut Ui,
+    name: &str,
+    value: &mut String,
+    hint: &str,
+    rows: usize,
+) -> Response {
+    let mut lit = false;
+    let inner = Frame::new()
+        .fill(colour::FIELD)
+        .corner_radius(CornerRadius::same(size::radius::CONTROL))
+        .inner_margin(Margin::symmetric(size::FIELD_PAD as i8, 4))
+        .show(ui, |ui| {
+            plain_editing(ui);
+            let response = ui.add(
+                egui::TextEdit::multiline(value)
+                    .frame(Frame::NONE)
+                    .margin(Margin::ZERO)
+                    .font(text::row())
+                    .text_color(colour::TEXT_PRIMARY)
+                    .hint_text(RichText::new(hint).color(colour::TEXT_META))
+                    .desired_rows(rows)
+                    .desired_width(f32::INFINITY),
+            );
+            lit = response.has_focus();
+            response
+        });
+    let edge = if lit {
+        colour::ACCENT
+    } else {
+        colour::FIELD_BORDER
+    };
+    ui.painter().rect_stroke(
+        inner.response.rect,
+        CornerRadius::same(size::radius::CONTROL),
+        Stroke::new(size::LINE, edge),
+        StrokeKind::Inside,
+    );
+    named(&inner.inner, WidgetType::TextEdit, name, value);
+    inner.inner
+}
+
 /// A line to type on with no box around it, filling the width left,
 /// showing `hint` quietly while empty. `name` is what it's for.
 pub(crate) fn bare_line(
@@ -1265,3 +1310,18 @@ pub(crate) fn share_of(ui: &Ui, n: usize) -> f32 {
 #[cfg(test)]
 #[path = "fields_tests.rs"]
 mod tests;
+
+/// A group's heading with a small × at its right; whether it was clicked.
+pub(crate) fn heading_with_remove(ui: &mut Ui, title: &str, name: &str) -> bool {
+    ui.add_space(size::ROW_GAP);
+    let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), size::LINE), Sense::hover());
+    ui.painter().rect_filled(line, 0.0, colour::LINE);
+    ui.horizontal(|ui| {
+        super::widgets::label(ui, &title.to_uppercase(), text::small(), colour::TEXT_META);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            icon_button(ui, Icon::Close, name).clicked()
+        })
+        .inner
+    })
+    .inner
+}

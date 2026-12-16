@@ -698,3 +698,116 @@ pub(crate) fn tag_chip(ui: &mut Ui, name: &str, removable: bool) -> (Response, b
     }
     (response, removed)
 }
+
+/// A search's result row (the command search's, a graph's search for what
+/// to join): lit while `chosen`, an `icon` if it has one, its `name`, a
+/// `detail` greyed after it, and `right` quietly at the right.
+pub(crate) fn result_row(
+    ui: &mut Ui,
+    icon: Option<Icon>,
+    name: &str,
+    detail: &str,
+    right: &str,
+    chosen: bool,
+) -> Response {
+    let (row, response) = ui.allocate_exact_size(
+        vec2(ui.available_width(), size::SEARCH_ROW_H),
+        Sense::click(),
+    );
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, chosen, name));
+    let painter = ui.painter();
+    if chosen {
+        painter.rect_filled(
+            row,
+            CornerRadius::same(size::radius::CONTROL),
+            colour::SELECT_ROW,
+        );
+    }
+    let mut x = row.left() + size::GAP * 2.0;
+    if let Some(icon) = icon {
+        let spot = Rect::from_min_size(
+            pos2(
+                row.left() + size::GAP,
+                row.center().y - size::ICON_SMALL / 2.0,
+            ),
+            vec2(size::ICON_SMALL, size::ICON_SMALL),
+        );
+        icons::icon(painter, spot, icon, colour::TEXT_LABEL);
+        x = spot.right() + size::GAP * 2.0;
+    }
+    let named = painter.text(
+        pos2(x, row.center().y),
+        Align2::LEFT_CENTER,
+        name,
+        text::row(),
+        colour::TEXT_PRIMARY,
+    );
+    if !detail.is_empty() {
+        painter.text(
+            pos2(named.right() + size::GAP * 2.0, row.center().y),
+            Align2::LEFT_CENTER,
+            detail,
+            text::small(),
+            colour::TEXT_FAINT,
+        );
+    }
+    if !right.is_empty() {
+        painter.text(
+            pos2(row.right() - size::GAP, row.center().y),
+            Align2::RIGHT_CENTER,
+            right,
+            text::small(),
+            colour::TEXT_META,
+        );
+    }
+    response
+}
+
+/// A small rounded badge reading `words`, its left edge at `left`, centred
+/// on `middle` down: a quiet mark beside a name ("main"). Its box.
+pub(crate) fn badge(ui: &Ui, left: f32, middle: f32, words_in: &str) -> Rect {
+    let font = text::small();
+    let width = width_of(ui, words_in, font.clone()) + 12.0;
+    let rect = Rect::from_min_size(pos2(left, middle - 9.0), vec2(width, 18.0));
+    ui.painter().rect_filled(rect, 9.0, colour::SELECT_ROW);
+    words(
+        ui,
+        rect,
+        Align2::CENTER_CENTER,
+        words_in,
+        font,
+        colour::TEXT_BODY,
+    );
+    rect
+}
+
+/// A thin bar in `rect` filled `share` of the way (0 to 1) in `ink`, the
+/// rest a dark well: how far something has got (a language translated).
+pub(crate) fn progress_bar(ui: &Ui, rect: Rect, share: f32, ink: egui::Color32) {
+    let share = if share.is_finite() {
+        share.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    ui.painter().rect_filled(rect, 2.0, colour::FIELD);
+    ui.painter().rect_filled(
+        rect.with_max_x(rect.left() + rect.width() * share),
+        2.0,
+        ink,
+    );
+}
+
+/// Words that wrap and can be clicked, in `ink`: a problem that picks
+/// what it's about.
+pub(crate) fn clickable_words(ui: &mut Ui, words_in: &str, ink: Color32) -> Response {
+    let response = ui.add(
+        egui::Label::new(RichText::new(words_in).font(text::row()).color(ink))
+            .selectable(false)
+            .wrap()
+            .sense(Sense::click()),
+    );
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response
+}

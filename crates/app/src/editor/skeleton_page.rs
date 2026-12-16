@@ -383,33 +383,18 @@ fn bone_list(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton) {
     inside.spacing_mut().item_spacing.y = 0.0;
     for (at, depth) in tree(&page.skeleton) {
         let bone = &page.skeleton.bones[at];
-        let (row, response) = inside.allocate_exact_size(
-            vec2(inside.available_width(), size::TREE_ROW_H),
-            Sense::click(),
-        );
-        if page.picked == Some(at) {
-            inside
-                .painter()
-                .rect_filled(row, size::radius::SMALL, colour::SELECT_ROW);
-        } else if response.hovered() {
-            inside
-                .painter()
-                .rect_filled(row, size::radius::SMALL, colour::ROW_HOVER);
-        }
-        let indent = size::GAP + depth as f32 * size::TREE_LEVEL;
-        let words = Rect::from_min_max(pos2(row.left() + indent, row.top()), row.max);
         let name = if bone.reach.is_some() {
             format!("{} →", bone.name)
         } else {
             bone.name.clone()
         };
-        widgets::words(
-            &inside,
-            words,
-            Align2::LEFT_CENTER,
+        let (_, response) = crate::ui::frame::list_row(
+            &mut inside,
+            None,
             &name,
-            text::row(),
-            colour::TEXT_PRIMARY,
+            "",
+            depth,
+            page.picked == Some(at),
         );
         if response.clicked() {
             page.picked = Some(at);

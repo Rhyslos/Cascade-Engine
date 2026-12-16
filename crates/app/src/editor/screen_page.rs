@@ -13,9 +13,9 @@ use super::properties::{chosen_piece, piece_names};
 use super::steps::Steps;
 use crate::library::AssetId;
 use crate::ui::fields::{self, Axis, Number};
-use crate::ui::theme::{colour, size, text};
+use crate::ui::theme::{colour, size};
 use crate::ui::widgets;
-use eframe::egui::{self, Align2, Color32, Rect, Sense, Ui, pos2, vec2};
+use eframe::egui::{self, Color32, Rect, Sense, Ui, pos2, vec2};
 use game::screens::{self, Element, Pin, Screen, Shows};
 use std::collections::HashMap;
 
@@ -994,20 +994,7 @@ fn element_list(ui: &mut Ui, area: Rect, page: &mut OpenScreen) {
     inside.spacing_mut().item_spacing.y = 0.0;
     for at in tree_order(&page.screen) {
         let element = &page.screen.elements[at];
-        let (row, response) = inside.allocate_exact_size(
-            vec2(inside.available_width(), size::TREE_ROW_H),
-            Sense::click(),
-        );
         let picked = page.picked == Some(at);
-        if picked {
-            inside
-                .painter()
-                .rect_filled(row, size::radius::SMALL, colour::SELECT_ROW);
-        } else if response.hovered() {
-            inside
-                .painter()
-                .rect_filled(row, size::radius::SMALL, colour::ROW_HOVER);
-        }
         let kind = match element.shows {
             Shows::Text { .. } => "Text",
             Shows::Picture { .. } => "Picture",
@@ -1017,24 +1004,9 @@ fn element_list(ui: &mut Ui, area: Rect, page: &mut OpenScreen) {
             Shows::List { .. } => "List",
             Shows::Popup { .. } => "Pop-up",
         };
-        let words = row.shrink2(vec2(size::GAP, 0.0));
-        let indent = depth(&page.screen, at).min(8) as f32 * size::TREE_LEVEL;
-        widgets::words(
-            &inside,
-            words.with_min_x(words.min.x + indent),
-            Align2::LEFT_CENTER,
-            &element.name,
-            text::row(),
-            colour::TEXT_PRIMARY,
-        );
-        widgets::words(
-            &inside,
-            words,
-            Align2::RIGHT_CENTER,
-            kind,
-            text::small(),
-            colour::TEXT_META,
-        );
+        let depth = depth(&page.screen, at).min(8);
+        let (_, response) =
+            crate::ui::frame::list_row(&mut inside, None, &element.name, kind, depth, picked);
         if response.clicked() {
             page.picked = Some(at);
             page.typed = None;
@@ -1397,7 +1369,7 @@ fn settings_card(
                 field.lost_focus()
             });
             if let Some(why) = &why {
-                ui.colored_label(colour::ERROR_TEXT, why);
+                fields::tip_line_in(ui, why, colour::ERROR_TEXT);
             }
             if done {
                 if why.is_none() && typed.trim() != title {

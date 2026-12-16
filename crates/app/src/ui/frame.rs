@@ -470,6 +470,71 @@ pub(crate) fn new_tab_button(ui: &mut Ui, hint: &str) -> Response {
     response.on_hover_text(hint)
 }
 
+/// A row of a list down a column (a page's clips, bones, screen parts,
+/// conversations, speakers, effects): lit while `picked`, lighter under
+/// the pointer, with its `icon` in its colour if it has one, its `name`
+/// `depth` steps in, and a `quiet` word at the right. An empty `name`
+/// leaves room for a field drawn over it (renaming). The row and its
+/// response.
+pub(crate) fn list_row(
+    ui: &mut Ui,
+    icon: Option<(Icon, egui::Color32)>,
+    name: &str,
+    quiet: &str,
+    depth: usize,
+    picked: bool,
+) -> (Rect, Response) {
+    let (row, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), size::TREE_ROW_H), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, picked, name));
+    #[cfg(test)]
+    super::test_window::note(&response, name);
+    if !ui.is_rect_visible(row) {
+        return (row, response);
+    }
+    let painter = ui.painter();
+    let round = CornerRadius::same(size::radius::SMALL);
+    if picked {
+        painter.rect_filled(row, round, colour::SELECT_ROW);
+    } else if response.hovered() {
+        painter.rect_filled(row, round, colour::ROW_HOVER);
+    }
+    let mut left = row.left() + size::ROW_PAD + depth as f32 * size::TREE_LEVEL;
+    if let Some((icon, ink)) = icon {
+        let spot = Rect::from_center_size(
+            pos2(left + size::ICON_SMALL / 2.0, row.center().y),
+            vec2(size::ICON_SMALL, size::ICON_SMALL),
+        );
+        icons::icon(painter, spot, icon, ink);
+        left = spot.right() + size::GAP;
+    }
+    let room = Rect::from_min_max(
+        pos2(left, row.top()),
+        pos2(row.right() - size::ROW_PAD, row.bottom()),
+    );
+    if !quiet.is_empty() {
+        words(
+            ui,
+            room,
+            Align2::RIGHT_CENTER,
+            quiet,
+            text::small(),
+            colour::TEXT_META,
+        );
+    }
+    if !name.is_empty() {
+        words(
+            ui,
+            room,
+            Align2::LEFT_CENTER,
+            name,
+            text::row(),
+            colour::TEXT_PRIMARY,
+        );
+    }
+    (row, response)
+}
+
 /// A folder's row in a tree, as the Library's folders and the Level list's
 /// categories are: a fold arrow while `folded` is given (down when open),
 /// a folder icon `depth` steps in, its name, and `count` at the right; lit

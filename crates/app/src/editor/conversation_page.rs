@@ -14,7 +14,7 @@ use super::steps::Steps;
 use crate::ui::graph::{self, Dragging, GraphView, Out};
 use crate::ui::theme::{colour, size};
 use crate::ui::{fields, frame, widgets};
-use eframe::egui::{self, Color32, Pos2, Rect, Sense, Ui, pos2, vec2};
+use eframe::egui::{self, Color32, Pos2, Rect, Ui, pos2, vec2};
 use game::conversations::{
     self as talk, Choosing, Conversation, Kind, Node, Route, Speaker, usable_id,
 };
@@ -724,26 +724,6 @@ fn effects_rows(ui: &mut Ui, label: &str, effects: &mut Vec<String>, hint: &str)
     }
 }
 
-/// A group's heading with a small × at its right; whether it was clicked.
-fn heading_with_remove(ui: &mut Ui, title: &str, name: &str) -> bool {
-    ui.add_space(size::ROW_GAP);
-    let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), size::LINE), Sense::hover());
-    ui.painter().rect_filled(line, 0.0, colour::LINE);
-    ui.horizontal(|ui| {
-        widgets::label(
-            ui,
-            &title.to_uppercase(),
-            crate::ui::theme::text::small(),
-            colour::TEXT_META,
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            fields::icon_button(ui, crate::ui::icons::Icon::Close, name).clicked()
-        })
-        .inner
-    })
-    .inner
-}
-
 /// A dropdown of where a way out leads: nowhere (the end) or a node.
 fn goes_to(ui: &mut Ui, name: &str, to: &mut String, ids: &[String]) {
     fields::row(ui, "Goes to", |ui| {
@@ -810,7 +790,7 @@ fn node_card(ui: &mut Ui, page: &mut OpenConversation, at: usize, speakers: &[St
                 field.lost_focus()
             });
             if let Some(why) = &why {
-                ui.colored_label(colour::ERROR_TEXT, why);
+                fields::tip_line_in(ui, why, colour::ERROR_TEXT);
             }
             if done {
                 if why.is_none() && typed.trim() != title {
@@ -844,11 +824,12 @@ fn node_card(ui: &mut Ui, page: &mut OpenConversation, at: usize, speakers: &[St
                         }
                     });
                     fields::group_heading(ui, "Words");
-                    ui.add(
-                        egui::TextEdit::multiline(text)
-                            .desired_rows(3)
-                            .desired_width(f32::INFINITY)
-                            .hint_text("What they say. [wave], [b] and [pause 0.5] work here."),
+                    fields::text_area(
+                        ui,
+                        "Line's words",
+                        text,
+                        "What they say. [wave], [b] and [pause 0.5] work here.",
+                        3,
                     );
                     fields::tip_line(
                         ui,
@@ -860,7 +841,7 @@ fn node_card(ui: &mut Ui, page: &mut OpenConversation, at: usize, speakers: &[St
                     fields::tip_line(ui, "The line before stays on screen while these show.");
                     let mut gone = None;
                     for (o, option) in options.iter_mut().enumerate() {
-                        if heading_with_remove(
+                        if fields::heading_with_remove(
                             ui,
                             &format!("Option {}", o + 1),
                             "Take this option away",
@@ -912,7 +893,7 @@ fn node_card(ui: &mut Ui, page: &mut OpenConversation, at: usize, speakers: &[St
                     fields::tip_line(ui, "Goes the first way whose condition is met.");
                     let mut gone = None;
                     for (r, route) in routes.iter_mut().enumerate() {
-                        if heading_with_remove(
+                        if fields::heading_with_remove(
                             ui,
                             &format!("Route {}", r + 1),
                             "Take this route away",
@@ -957,11 +938,17 @@ fn node_card(ui: &mut Ui, page: &mut OpenConversation, at: usize, speakers: &[St
 fn conversation_card(ui: &mut Ui, page: &mut OpenConversation, speakers: &[String]) {
     fields::card(ui, &page.name.clone(), |ui| {
         fields::row(ui, "Starts at", |ui| {
-            ui.label(if page.conversation.start.is_empty() {
+            let start = if page.conversation.start.is_empty() {
                 "nothing"
             } else {
-                &page.conversation.start
-            });
+                page.conversation.start.as_str()
+            };
+            widgets::label(
+                ui,
+                start,
+                crate::ui::theme::text::row(),
+                colour::TEXT_PRIMARY,
+            );
         });
         fields::checkbox_row(
             ui,
@@ -986,10 +973,7 @@ fn conversation_card(ui: &mut Ui, page: &mut OpenConversation, speakers: &[Strin
     }
     fields::card(ui, &format!("Problems · {}", found.len()), |ui| {
         for (at, words) in found {
-            let response = ui.add(
-                egui::Label::new(egui::RichText::new(&words).color(colour::WARNING))
-                    .sense(Sense::click()),
-            );
+            let response = widgets::clickable_words(ui, &words, colour::WARNING);
             if response.clicked()
                 && let Some(at) = at
             {
@@ -1038,7 +1022,7 @@ fn speaker_card(
                 None
             };
             if let Some(why) = &why {
-                ui.colored_label(colour::ERROR_TEXT, why);
+                fields::tip_line_in(ui, why, colour::ERROR_TEXT);
             }
             if done {
                 if why.is_none() {
@@ -1262,12 +1246,10 @@ impl Editor {
             ui.new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(size::GAP, size::GAP))));
         side.spacing_mut().item_spacing.y = 0.0;
         for (name, path) in &files {
-            if list_row(
-                &mut side,
-                name,
-                *path == page.path && page.speaker.is_none(),
-            )
-            .clicked()
+            let picked = *path == page.path && page.speaker.is_none();
+            if frame::list_row(&mut side, None, name, "", 0, picked)
+                .1
+                .clicked()
             {
                 if *path == page.path {
                     page.speaker = None;
@@ -1289,7 +1271,17 @@ impl Editor {
         );
         side.add_space(size::GAP);
         for (s, speaker) in speakers.iter().enumerate() {
-            if list_row(&mut side, &speaker.name, page.speaker == Some(s)).clicked() {
+            if frame::list_row(
+                &mut side,
+                None,
+                &speaker.name,
+                "",
+                0,
+                page.speaker == Some(s),
+            )
+            .1
+            .clicked()
+            {
                 page.speaker = Some(s);
                 page.speaker_typed = None;
                 page.picked = None;
@@ -1319,7 +1311,7 @@ impl Editor {
                 add = Some((kind, middle_point));
             }
         }
-        bar.separator();
+        crate::ui::ribbon::divider(&mut bar);
         let mut arrange_now = false;
         let mut fit_now = !page.fitted;
         bar.add_enabled_ui(page.picked.is_some(), |ui| {
@@ -1495,32 +1487,6 @@ impl Editor {
             self.new_conversation_file();
         }
     }
-}
-
-/// A row of the left column, `picked` lit.
-fn list_row(ui: &mut Ui, name: &str, picked: bool) -> egui::Response {
-    let (row, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), size::TREE_ROW_H), Sense::click());
-    if picked {
-        ui.painter()
-            .rect_filled(row, size::radius::SMALL, colour::SELECT_ROW);
-    } else if response.hovered() {
-        ui.painter()
-            .rect_filled(row, size::radius::SMALL, colour::ROW_HOVER);
-    }
-    widgets::words(
-        ui,
-        row.shrink2(vec2(size::ROW_PAD, 0.0)),
-        egui::Align2::LEFT_CENTER,
-        name,
-        crate::ui::theme::text::row(),
-        if picked {
-            colour::TEXT_PRIMARY
-        } else {
-            colour::TEXT_BODY
-        },
-    );
-    response
 }
 
 #[cfg(test)]
