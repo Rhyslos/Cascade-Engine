@@ -184,18 +184,13 @@ impl Editor {
 
     /// Makes a new skeleton in the Library's folder, "Skeleton" (or
     /// "Skeleton2"…), with one bone standing up, and opens it.
-    pub(super) fn new_skeleton_file(&mut self) {
+    pub(super) fn new_skeleton_file(&mut self, stem: &str) {
         let Some(library) = &mut self.library else {
             return;
         };
         let folder = self.library_panel.folder.clone();
         let extension = skeletons::EXTENSION;
-        let mut name = format!("Skeleton.{extension}");
-        let mut n = 2;
-        while library.root().join(&folder).join(&name).exists() {
-            name = format!("Skeleton{n}.{extension}");
-            n += 1;
-        }
+        let name = format!("{stem}.{extension}");
         let full = library.root().join(&folder).join(&name);
         let skeleton = Skeleton {
             clips: Vec::new(),

@@ -49,6 +49,8 @@ pub(super) struct LibraryPanel {
     /// Whether New code starts the file with an example to work from
     /// (the right-click menu's With an example), rather than empty.
     pub(super) code_example: bool,
+    /// A new file's name being asked for, before it's made.
+    pub(super) naming: Option<super::new_files::Naming>,
     /// The tile being renamed, what's typed, and whether it started this
     /// frame.
     renaming: Option<(String, String, bool)>,
@@ -251,7 +253,15 @@ impl Editor {
                     }
                     row.context_menu(|ui| {
                         ui.set_width(size::FILE_MENU_W);
-                        if widgets::menu_row(ui, "New folder", "").clicked() {
+                        if widgets::menu_row_icon(
+                            ui,
+                            Icon::Library,
+                            colour::KIND_FOLDER,
+                            "New folder",
+                            "",
+                        )
+                        .clicked()
+                        {
                             open_folder = Some(path.clone());
                             folder_new = true;
                             ui.close();
@@ -302,14 +312,7 @@ impl Editor {
         let mut renamed: Option<(String, String)> = None;
         let mut deleted: Option<String> = None;
         let mut moved: Option<(String, String)> = None;
-        let mut new_folder = false;
-        let mut new_entity = false;
-        let mut new_table = false;
-        let mut new_screen = false;
-        let mut new_conversation = false;
-        let mut new_skeleton = false;
-        let mut new_effect = false;
-        let mut new_code = false;
+        let mut asked_new: Option<super::new_files::NewFile> = None;
         let room = ui.interact(grid, ui.id().with("library room"), Sense::click());
         egui::ScrollArea::vertical()
             .id_salt("library tiles")
@@ -340,37 +343,15 @@ impl Editor {
         // under the tiles, so a tile's own menu wins over it.
         room.context_menu(|ui| {
             ui.set_width(size::FILE_MENU_W);
-            if widgets::menu_row(ui, "New folder", "").clicked() {
-                new_folder = true;
-                ui.close();
-            }
-            if widgets::menu_row(ui, "New entity", "").clicked() {
-                new_entity = true;
-                ui.close();
-            }
-            if widgets::menu_row(ui, "New table", "").clicked() {
-                new_table = true;
-                ui.close();
-            }
-            if widgets::menu_row(ui, "New screen", "").clicked() {
-                new_screen = true;
-                ui.close();
-            }
-            if widgets::menu_row(ui, "New conversation", "").clicked() {
-                new_conversation = true;
-                ui.close();
-            }
-            if widgets::menu_row(ui, "New skeleton", "").clicked() {
-                new_skeleton = true;
-                ui.close();
-            }
-            if widgets::menu_row(ui, "New effect", "").clicked() {
-                new_effect = true;
-                ui.close();
-            }
-            if widgets::menu_row(ui, "New code", "").clicked() {
-                new_code = true;
-                ui.close();
+            for new in super::new_files::NewFile::ALL {
+                let kind = new.kind();
+                let label = format!("New {}", new.word());
+                if widgets::menu_row_icon(ui, kind_icon(kind), kind_colour(kind), &label, "")
+                    .clicked()
+                {
+                    asked_new = Some(new);
+                    ui.close();
+                }
             }
             // Whether New code starts with an example: kept until changed.
             crate::ui::fields::checkbox_row(
@@ -383,47 +364,11 @@ impl Editor {
             self.library_panel.folder = path;
         }
         let moved = moved.or(folder_drop);
-        let new_folder = new_folder || folder_new;
-        // Delete takes the picked file away while the Library is under the
-        // pointer and nothing is typed into.
-        if deleted.is_none()
-            && ui.rect_contains_pointer(area)
-            && !ui.ctx().text_edit_focused()
-            && ui.input(|i| i.key_pressed(egui::Key::Delete) && i.modifiers.is_none())
-        {
-            deleted = self.library_panel.picked.clone();
+        if folder_new {
+            asked_new = Some(super::new_files::NewFile::Folder);
         }
-        if new_folder && let Some(library) = &mut self.library {
-            self.message = Some(match library.new_folder(&self.library_panel.folder) {
-                Ok(path) => {
-                    let name = path.rsplit('/').next().unwrap_or(&path).to_string();
-                    self.library_panel.renaming = Some((path.clone(), name.clone(), true));
-                    self.library_panel.picked = Some(path);
-                    format!("Made {name}")
-                }
-                Err(why) => format!("Couldn't make a folder: {why}"),
-            });
-        }
-        if new_entity {
-            self.new_entity_file();
-        }
-        if new_screen {
-            self.new_screen_file();
-        }
-        if new_conversation {
-            self.new_conversation_file();
-        }
-        if new_effect {
-            self.new_effect_file();
-        }
-        if new_skeleton {
-            self.new_skeleton_file();
-        }
-        if new_table {
-            self.new_table_file();
-        }
-        if new_code {
-            self.new_code_file();
+        if let Some(new) = asked_new {
+            self.ask_name(new);
         }
         if let Some(path) = deleted {
             self.delete_file(&path);
@@ -462,21 +407,16 @@ impl Editor {
     /// entity named Entity (Entity 2.entity if Entity.entity is taken), and
     /// opens it to be built, unless the level has unsaved changes to ask
     /// about first.
-    pub(super) fn new_entity_file(&mut self) {
+    pub(super) fn new_entity_file(&mut self, stem: &str) {
         let Some(library) = &mut self.library else {
             return;
         };
         let folder = self.library_panel.folder.clone();
         let extension = crate::level_file::ENTITY_EXTENSION;
-        let mut name = format!("Entity.{extension}");
-        let mut n = 2;
-        while library.root().join(&folder).join(&name).exists() {
-            name = format!("Entity {n}.{extension}");
-            n += 1;
-        }
+        let name = format!("{stem}.{extension}");
         let full = library.root().join(&folder).join(&name);
         let mut world = game::World::default();
-        world.spawn("Entity", game::world::Transform::default());
+        world.spawn(stem, game::world::Transform::default());
         if let Err(why) = crate::level_file::save(&full, &world) {
             self.message = Some(format!("Couldn't make {name}: {why}"));
             return;
@@ -545,22 +485,7 @@ impl Editor {
                     .paint_at(ui, shown);
             }
             None => {
-                let icon = match entry.kind {
-                    Kind::Folder => Icon::Library,
-                    Kind::Level => Icon::LevelFile,
-                    Kind::Entity => Icon::EntityFile,
-                    Kind::Clips => Icon::Clips,
-                    Kind::TileMap => Icon::TileMap,
-                    Kind::Table => Icon::Table,
-                    Kind::Screen => Icon::Rectangle,
-                    Kind::Skeleton => Icon::Bones,
-                    Kind::Effect => Icon::Sparkle,
-                    Kind::Sound => Icon::Sound,
-                    Kind::Code => Icon::CodeFile,
-                    Kind::Project => Icon::Properties,
-                    Kind::Picture | Kind::Font | Kind::Lines | Kind::Other => Icon::TextFile,
-                    Kind::Conversation => Icon::TextFile,
-                };
+                let icon = kind_icon(entry.kind);
                 let spot = Rect::from_center_size(
                     square.center(),
                     vec2(size::LIBRARY_ICON, size::LIBRARY_ICON),
@@ -863,7 +788,7 @@ impl Editor {
 }
 
 /// A kind's colour: its dot under a tile, and its icon.
-fn kind_colour(kind: Kind) -> egui::Color32 {
+pub(super) fn kind_colour(kind: Kind) -> egui::Color32 {
     match kind {
         Kind::Folder => colour::KIND_FOLDER,
         Kind::Picture => colour::KIND_PICTURE,
@@ -878,7 +803,28 @@ fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::Sound => colour::KIND_SOUND,
         Kind::Code => colour::KIND_CODE,
         Kind::Project => colour::ACCENT,
-        Kind::Font | Kind::Lines | Kind::Conversation | Kind::Other => colour::TEXT_META,
+        Kind::Conversation => colour::KIND_CONVERSATION,
+        Kind::Font | Kind::Lines | Kind::Other => colour::TEXT_META,
+    }
+}
+
+/// A kind of file's icon, on its tile and in the New menu.
+pub(super) fn kind_icon(kind: Kind) -> Icon {
+    match kind {
+        Kind::Folder => Icon::Library,
+        Kind::Level => Icon::LevelFile,
+        Kind::Entity => Icon::EntityFile,
+        Kind::Clips => Icon::Clips,
+        Kind::TileMap => Icon::TileMap,
+        Kind::Table => Icon::Table,
+        Kind::Screen => Icon::Rectangle,
+        Kind::Skeleton => Icon::Bones,
+        Kind::Effect => Icon::Sparkle,
+        Kind::Sound => Icon::Sound,
+        Kind::Code => Icon::CodeFile,
+        Kind::Project => Icon::Properties,
+        Kind::Conversation => Icon::Talk,
+        Kind::Picture | Kind::Font | Kind::Lines | Kind::Other => Icon::TextFile,
     }
 }
 

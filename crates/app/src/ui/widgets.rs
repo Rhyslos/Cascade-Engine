@@ -192,7 +192,30 @@ pub(crate) fn menu_item(ui: &mut Ui, icon: Icon, label: &str, front: bool) -> Re
 /// A dropdown menu's row: `label`, and quiet `after` words at its right
 /// (its key) if any. Greyed out while the menu's `ui` is disabled.
 pub(crate) fn menu_row(ui: &mut Ui, label: &str, after: &str) -> Response {
+    menu_row_of(ui, None, label, after)
+}
+
+/// A dropdown menu's row with an icon before its `label`, in its own
+/// colour (a kind of file's, in the Library's New menu), so rows are told
+/// apart at a glance.
+pub(crate) fn menu_row_icon(
+    ui: &mut Ui,
+    icon: Icon,
+    ink: Color32,
+    label: &str,
+    after: &str,
+) -> Response {
+    menu_row_of(ui, Some((icon, ink)), label, after)
+}
+
+fn menu_row_of(ui: &mut Ui, icon: Option<(Icon, Color32)>, label: &str, after: &str) -> Response {
+    let icon_w = if icon.is_some() {
+        size::ICON_SMALL + size::GAP
+    } else {
+        0.0
+    };
     let widest = width_of(ui, label, text::menu_item())
+        + icon_w
         + 2.0 * size::MENU_ROW_PAD
         + size::MENU_AFTER_W
         + width_of(ui, after, text::mono());
@@ -213,7 +236,28 @@ pub(crate) fn menu_row(ui: &mut Ui, label: &str, after: &str) -> Response {
             colour::TEXT_PRIMARY
         };
         let room = rect.shrink2(vec2(size::MENU_ROW_PAD, 0.0));
-        words(ui, room, Align2::LEFT_CENTER, label, text::menu_item(), ink);
+        let mut words_room = room;
+        if let Some((icon, tint)) = icon {
+            let spot = Rect::from_min_size(
+                pos2(room.left(), room.center().y - size::ICON_SMALL / 2.0),
+                vec2(size::ICON_SMALL, size::ICON_SMALL),
+            );
+            let tint = if ui.is_enabled() {
+                tint
+            } else {
+                colour::TEXT_FAINT
+            };
+            icons::icon(ui.painter(), spot, icon, tint);
+            words_room = room.with_min_x(spot.right() + size::GAP);
+        }
+        words(
+            ui,
+            words_room,
+            Align2::LEFT_CENTER,
+            label,
+            text::menu_item(),
+            ink,
+        );
         if !after.is_empty() {
             let quiet = if ui.is_enabled() {
                 colour::TEXT_META
@@ -1118,4 +1162,78 @@ pub(crate) fn result_list(
             }
         });
     clicked
+}
+
+/// What the person did in a [`name_dialog`] this frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NameAnswer {
+    /// Still typing, or nothing yet.
+    Typing,
+    /// Make it with the name typed.
+    Make,
+    /// Leave it: nothing is made.
+    Cancel,
+}
+
+/// A small window asking for a new thing's name before it's made: its
+/// `icon` in its colour and `title` ("New code file"), a box holding
+/// `typed` (all of it chosen on the `first` frame, so typing replaces it),
+/// `note` quietly under it (what will be made) or `why` in red when the
+/// name can't be used, and Cancel and Make (Make greyed while there's a
+/// `why`). Enter makes it, Escape or a click outside leaves it.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn name_dialog(
+    ctx: &egui::Context,
+    id: &str,
+    icon: Icon,
+    ink: Color32,
+    title: &str,
+    typed: &mut String,
+    first: bool,
+    note: &str,
+    why: Option<&str>,
+) -> NameAnswer {
+    let mut answer = NameAnswer::Typing;
+    let modal = egui::Modal::new(egui::Id::new(id))
+        .frame(dialog_frame())
+        .show(ctx, |ui| {
+            ui.set_width(size::NEW_PROJECT_W);
+            ui.spacing_mut().item_spacing.y = size::GAP;
+            ui.horizontal(|ui| {
+                let (spot, _) = ui
+                    .allocate_exact_size(vec2(size::ICON_SMALL, size::ICON_SMALL), Sense::hover());
+                icons::icon(ui.painter(), spot, icon, ink);
+                label(ui, title, text::card_name(), colour::TEXT_EMPHASIS);
+            });
+            let field = super::fields::text_box(ui, "Name", typed, "Name", f32::INFINITY);
+            if first {
+                super::fields::choose_all(ui, &field, typed);
+            }
+            match why {
+                Some(why) => super::fields::tip_line_in(ui, why, colour::ERROR_TEXT),
+                None => super::fields::tip_line_in(ui, note, colour::TEXT_META),
+            }
+            let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if enter && why.is_none() {
+                answer = NameAnswer::Make;
+            }
+            ui.add_space(size::GAP);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 2.0 * size::GAP;
+                if ui
+                    .add_enabled_ui(why.is_none(), |ui| primary(ui, "Make"))
+                    .inner
+                    .clicked()
+                {
+                    answer = NameAnswer::Make;
+                }
+                if plain(ui, "Cancel").clicked() {
+                    answer = NameAnswer::Cancel;
+                }
+            });
+        });
+    if modal.should_close() && answer == NameAnswer::Typing {
+        answer = NameAnswer::Cancel;
+    }
+    answer
 }

@@ -348,25 +348,14 @@ impl Editor {
     /// Makes a `.vr` file in the Library's open folder (`Code.vr`, or
     /// `Code 2.vr` if that's taken), one module named after it, empty or
     /// with an example (the menu's With an example), and opens it.
-    pub(super) fn new_code_file(&mut self) {
+    pub(super) fn new_code_file(&mut self, stem: &str) {
         let Some(library) = &mut self.library else {
             return;
         };
         let folder = self.library_panel.folder.clone();
-        let mut stem = "Code".to_string();
-        let mut n = 2;
-        while library
-            .root()
-            .join(&folder)
-            .join(format!("{stem}.vr"))
-            .exists()
-        {
-            stem = format!("Code {n}");
-            n += 1;
-        }
         let name = format!("{stem}.vr");
         let full = library.root().join(&folder).join(&name);
-        let module = crate::code::module_name(&stem);
+        let module = crate::code::module_name(stem);
         let text = crate::code::starter(&module, self.library_panel.code_example);
         if let Err(why) = std::fs::write(&full, text) {
             self.message = Some(format!("Couldn't make {name}: {why}"));

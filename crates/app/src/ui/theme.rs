@@ -116,7 +116,7 @@ pub(crate) mod colour {
     pub(crate) const KIND_ENTITY: Color32 = Color32::from_rgb(0xe0, 0x9a, 0x5c);
     /// Data tables: a warm sand.
     pub(crate) const KIND_TABLE: Color32 = Color32::from_rgb(0xd9, 0xb8, 0x6c);
-    /// Game code (`.vr` files): a soft pink, apart from saved entities'
+    /// Game code (`.vr` files): a clear red, apart from saved entities'
     /// orange, which Solis's code colour sat too near.
     /// A screen's colour in the Library.
     pub(crate) const KIND_SCREEN: Color32 = Color32::from_rgb(0x8c, 0xb4, 0xf0);
@@ -125,7 +125,10 @@ pub(crate) mod colour {
     pub(crate) const KIND_EFFECT: Color32 = Color32::from_rgb(0xf2, 0xa1, 0x4d);
     /// A sound file's dot and icon, as the earlier engine's.
     pub(crate) const KIND_SOUND: Color32 = Color32::from_rgb(0xe8, 0xb0, 0x4a);
-    pub(crate) const KIND_CODE: Color32 = Color32::from_rgb(0xe0, 0x7f, 0xb4);
+    pub(crate) const KIND_CODE: Color32 = Color32::from_rgb(0xeb, 0x55, 0x5d);
+    /// A conversation's colour in the Library: a light lime, apart from
+    /// the level's green by its lightness.
+    pub(crate) const KIND_CONVERSATION: Color32 = Color32::from_rgb(0xc4, 0xdc, 0x6a);
     /// A warning, as a dot or an icon; an error.
     pub(crate) const WARNING: Color32 = Color32::from_rgb(0xe8, 0xb0, 0x4a);
     /// A keycap's fill when its key sets off two actions.

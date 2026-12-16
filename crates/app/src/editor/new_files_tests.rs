@@ -1,0 +1,145 @@
+use super::*;
+
+fn none(_: &str) -> bool {
+    false
+}
+
+#[test]
+fn a_name_says_what_it_makes_or_why_it_cant() {
+    assert_eq!(
+        check_name(NewFile::Code, "crop field", &none),
+        Ok("Makes crop field.vr, with the module CropField.".to_string())
+    );
+    assert_eq!(
+        check_name(NewFile::Table, "Seeds", &none),
+        Ok("Makes Seeds.vtable.".to_string())
+    );
+    assert_eq!(
+        check_name(NewFile::Folder, "art", &none),
+        Ok("Makes the folder art.".to_string())
+    );
+    assert_eq!(
+        check_name(NewFile::Code, "  ", &none),
+        Err("Give it a name.".to_string())
+    );
+    assert!(check_name(NewFile::Code, "a/b", &none).is_err());
+    assert!(check_name(NewFile::Code, ".hidden", &none).is_err());
+    assert!(check_name(NewFile::Code, &"a".repeat(65), &none).is_err());
+    // A code file's module is named after it, so it starts with a letter.
+    assert!(
+        check_name(NewFile::Code, "2nd", &none)
+            .unwrap_err()
+            .contains("letter")
+    );
+    // Screens and conversations are named in game code.
+    assert!(
+        check_name(NewFile::Conversation, "Old Tom", &none)
+            .unwrap_err()
+            .contains("Conversation.")
+    );
+    assert!(check_name(NewFile::Conversation, "OldTom", &none).is_ok());
+    // One already there.
+    let taken = |file: &str| file == "Crops.vr";
+    assert_eq!(
+        check_name(NewFile::Code, "Crops", &taken),
+        Err("There's already Crops.vr here.".to_string())
+    );
+    assert!(check_name(NewFile::Table, "Crops", &taken).is_ok());
+}
+
+#[test]
+fn every_kind_has_its_ending_and_its_own_icon() {
+    use crate::ui::icons::Icon;
+    let icons: Vec<Icon> = NewFile::ALL
+        .iter()
+        .map(|n| super::super::library_panel::kind_icon(n.kind()))
+        .collect();
+    for (n, icon) in icons.iter().enumerate() {
+        assert!(
+            !icons[..n].contains(icon),
+            "{:?} shares its icon",
+            NewFile::ALL[n]
+        );
+        assert_ne!(
+            *icon,
+            Icon::TextFile,
+            "{:?} has the plain file icon",
+            NewFile::ALL[n]
+        );
+    }
+    assert_eq!(NewFile::Folder.ending(), "");
+    assert_eq!(NewFile::Code.ending(), ".vr");
+}
+
+#[test]
+fn the_name_window_takes_what_s_typed_and_enter_makes_it() {
+    use crate::ui::icons::Icon;
+    use crate::ui::test_window::{self, Window};
+    use eframe::egui::{Color32, Event};
+    let mut window = Window::new();
+    let mut typed = "Code".to_string();
+    let mut answer = NameAnswer::Typing;
+    let ask = |window: &mut Window,
+               typed: &mut String,
+               first: bool,
+               why: Option<&str>,
+               events: Vec<Event>| {
+        let mut said = NameAnswer::Typing;
+        window.frame(events, |ui| {
+            said = widgets::name_dialog(
+                ui.ctx(),
+                "test name",
+                Icon::CodeFile,
+                Color32::WHITE,
+                "New code file",
+                typed,
+                first,
+                "Makes it.",
+                why,
+            );
+        });
+        said
+    };
+    ask(&mut window, &mut typed, true, None, vec![]);
+    // Its name is all chosen at first: typing replaces it.
+    ask(
+        &mut window,
+        &mut typed,
+        false,
+        None,
+        vec![Event::Text("Crops".into())],
+    );
+    assert_eq!(typed, "Crops");
+    // Enter, with nothing wrong, makes it.
+    for _ in 0..2 {
+        let said = ask(
+            &mut window,
+            &mut typed,
+            false,
+            None,
+            test_window::key(eframe::egui::Key::Enter),
+        );
+        if said != NameAnswer::Typing {
+            answer = said;
+            break;
+        }
+    }
+    assert_eq!(answer, NameAnswer::Make);
+    // Escape leaves it.
+    let mut window = Window::new();
+    ask(
+        &mut window,
+        &mut typed,
+        true,
+        Some("Give it a name."),
+        vec![],
+    );
+    let said = ask(
+        &mut window,
+        &mut typed,
+        false,
+        Some("Give it a name."),
+        test_window::key(eframe::egui::Key::Escape),
+    );
+    assert_eq!(said, NameAnswer::Cancel);
+}
