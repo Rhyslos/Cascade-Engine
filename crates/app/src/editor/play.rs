@@ -96,6 +96,9 @@ impl Editor {
         self.front_skeleton = false;
         self.front_settings = false;
         self.play.start(&self.world);
+        // The level's own code runs on an entity of its own while playing;
+        // Stop brings the level back as it was, with its code its own.
+        self.world.hold_level_code();
         self.review.start(&self.world);
         // The game is seen on its own tab, through its own camera.
         self.game_camera = Camera {
@@ -221,6 +224,7 @@ impl Editor {
             self.game_code_failed(&error);
             return;
         }
+        world.hold_level_code();
         crate::code::put_components(bridge, checked, &world);
         bridge.show_screens(&world.screens);
         bridge.start_music(world.music.as_ref());

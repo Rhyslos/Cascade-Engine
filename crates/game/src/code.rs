@@ -300,6 +300,35 @@ pub fn modules(info: &veer::info::Info, ours: &BTreeSet<usize>) -> Vec<Module> {
     found
 }
 
+/// A `single module` in one of the project's files: code for the whole
+/// game, made once as the game starts, on no entity.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Single {
+    /// Its name, as written.
+    pub name: String,
+    /// Its file, as shown (`score.vr`).
+    pub file: String,
+    /// Its line in that file.
+    pub line: usize,
+}
+
+/// Every `single module` in the files numbered `ours` in `info`, sorted
+/// by name.
+pub fn singles(info: &veer::info::Info, ours: &BTreeSet<usize>) -> Vec<Single> {
+    let mut found: Vec<Single> = info
+        .definitions
+        .iter()
+        .filter(|d| d.kind == "module" && d.single && ours.contains(&d.at.file))
+        .map(|d| Single {
+            name: d.name.clone(),
+            file: info.files.get(d.at.file).cloned().unwrap_or_default(),
+            line: d.at.line,
+        })
+        .collect();
+    found.sort_by(|a, b| a.name.cmp(&b.name).then(a.file.cmp(&b.file)));
+    found
+}
+
 /// The module `module`'s members of the kind `kind` (`method`, `event`)
 /// as signatures, in the order written: not private or static ones.
 fn signatures(
@@ -454,6 +483,7 @@ pub fn check(text: &str, shown: &str, others: &[(String, String)], library: &str
     Found {
         mistakes,
         modules: modules(&info, &ours),
+        singles: singles(&info, &ours),
         entity_events: entity_events(&info),
         links: code_links(&info, &ours),
     }
@@ -466,6 +496,8 @@ pub struct Found {
     pub mistakes: Vec<CodeMistake>,
     /// What each module offers as a component.
     pub modules: Vec<Module>,
+    /// The code for the whole game: every `single module`, made once.
+    pub singles: Vec<Single>,
     /// The events every entity sends itself (`Entered`, `Landed`).
     pub entity_events: Vec<Signature>,
     /// The links written in the game's files.

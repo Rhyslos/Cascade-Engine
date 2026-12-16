@@ -100,9 +100,21 @@ pub(super) struct Naming {
     pub(super) typed: String,
     /// Whether it opened this frame, its name all chosen.
     first: bool,
-    /// The entity a new code file's module is put on once it's made, when
-    /// asked for from + Code.
-    put_on: Option<game::world::EntityId>,
+    /// What a new code file is for: where its module goes once it's made.
+    pub(super) code_for: CodeFor,
+}
+
+/// What a new code file is for, by where it was asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CodeFor {
+    /// The Library: a component, put on nothing yet.
+    Library,
+    /// + Code on an entity: its module put on that entity.
+    Entity(game::world::EntityId),
+    /// + Code in the level's own code: its module put on the level.
+    Level,
+    /// + Code in the code for the whole game: a single module.
+    Game,
 }
 
 /// The longest name a new file may have.
@@ -176,16 +188,16 @@ impl Editor {
             new,
             typed,
             first: true,
-            put_on: None,
+            code_for: CodeFor::Library,
         });
     }
 
     /// Asks a new code file's name, for + Code: once it's made, its module
-    /// is put on the entity `id`.
-    pub(super) fn ask_code_for(&mut self, id: game::world::EntityId) {
+    /// goes where `code_for` says.
+    pub(super) fn ask_code_for(&mut self, code_for: CodeFor) {
         self.ask_name(NewFile::Code);
         if let Some(naming) = &mut self.library_panel.naming {
-            naming.put_on = Some(id);
+            naming.code_for = code_for;
         }
     }
 
@@ -229,7 +241,7 @@ impl Editor {
             NameAnswer::Cancel => {}
             NameAnswer::Make => {
                 if checked.is_ok() {
-                    self.make_new(naming.new, naming.typed.trim(), naming.put_on);
+                    self.make_new(naming.new, naming.typed.trim(), naming.code_for);
                 } else {
                     self.library_panel.naming = Some(naming);
                 }
@@ -239,7 +251,7 @@ impl Editor {
 
     /// Makes a `new` file called `stem` in the Library's open folder, and
     /// opens it.
-    fn make_new(&mut self, new: NewFile, stem: &str, put_on: Option<game::world::EntityId>) {
+    fn make_new(&mut self, new: NewFile, stem: &str, code_for: CodeFor) {
         match new {
             NewFile::Folder => self.new_folder_named(stem),
             NewFile::Entity => self.new_entity_file(stem),
@@ -249,8 +261,11 @@ impl Editor {
             NewFile::Skeleton => self.new_skeleton_file(stem),
             NewFile::Effect => self.new_effect_file(stem),
             NewFile::Code => {
-                if let (Some(module), Some(id)) = (self.new_code_file(stem), put_on) {
-                    self.add_component(id, &module);
+                let made = self.new_code_file(stem, code_for == CodeFor::Game);
+                match (made, code_for) {
+                    (Some(module), CodeFor::Entity(id)) => self.add_component(id, &module),
+                    (Some(module), CodeFor::Level) => self.add_level_code(&module),
+                    _ => {}
                 }
             }
         }

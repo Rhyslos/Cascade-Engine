@@ -93,6 +93,8 @@ pub(crate) struct Checked {
     pub(crate) skeletons: std::collections::BTreeMap<String, (String, game::skeletons::Skeleton)>,
     /// What each module offers as a component.
     pub(crate) modules: Vec<game::code::Module>,
+    /// The code for the whole game: its single modules.
+    pub(crate) singles: Vec<game::code::Single>,
     /// The events every entity sends itself (`Entered`, `Landed`).
     pub(crate) entity_events: Vec<game::code::Signature>,
     /// The links written in the game's files.
@@ -297,6 +299,7 @@ pub(crate) fn check(input: &Input) -> Checked {
     let game::code::Found {
         mistakes: found,
         modules,
+        singles,
         entity_events,
         links,
     } = game::code::check(text, shown, &others, &library);
@@ -346,6 +349,7 @@ pub(crate) fn check(input: &Input) -> Checked {
         translations,
         skeletons,
         modules,
+        singles,
         entity_events,
         links,
         mistakes,
@@ -480,7 +484,7 @@ pub(crate) fn ready(
 pub(crate) fn starter(module: &str, example: bool) -> String {
     if example {
         format!(
-            "-- {module}: a component written in code. Put it on an entity with + Component in\n\
+            "-- {module}: a component written in code. Put it on an entity with + Code in\n\
              -- Properties; its fields are its settings there.\n\
              import Input, Action from \"game\";\n\
              \n\
@@ -498,7 +502,7 @@ pub(crate) fn starter(module: &str, example: bool) -> String {
         )
     } else {
         format!(
-            "-- {module}: a component written in code. Put it on an entity with + Component in\n\
+            "-- {module}: a component written in code. Put it on an entity with + Code in\n\
              -- Properties; its fields are its settings there.\n\
              \n\
              module {module} {{\n    \
@@ -508,6 +512,21 @@ pub(crate) fn starter(module: &str, example: bool) -> String {
              end\n"
         )
     }
+}
+
+/// A new `.vr` file's text for code for the whole game: one `single
+/// module` named `module`, made once as the game starts.
+pub(crate) fn single_starter(module: &str) -> String {
+    format!(
+        "-- {module}: code for the whole game. It's on no entity: it's made once as the game\n\
+         -- starts and kept from level to level, used by its name ({module}.something).\n\
+         \n\
+         single module {module} {{\n    \
+             init {{\n    \
+             }}\n\
+         }}\n\
+         end\n"
+    )
 }
 
 /// The module name a new file called `stem` gets: its letters and digits,

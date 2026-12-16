@@ -3,6 +3,7 @@
 //! with their places, before and after. Any change to the world can be undone, however it
 //! was made, and a step costs only what it changed.
 
+use crate::code::Component;
 use crate::world::{LevelMusic, Slot, Transform, World};
 
 /// The most steps kept: older ones are forgotten.
@@ -51,6 +52,8 @@ struct Step {
     screens: (Vec<String>, Vec<String>),
     /// Its music, before and after.
     music: (Option<LevelMusic>, Option<LevelMusic>),
+    /// The level's own code, before and after.
+    level_code: (Vec<Component>, Vec<Component>),
 }
 
 impl History {
@@ -116,11 +119,13 @@ impl History {
         let categories_changed = self.baseline.categories != world.categories;
         let screens_changed = self.baseline.screens != world.screens;
         let music_changed = self.baseline.music != world.music;
+        let code_changed = self.baseline.level_code != world.level_code;
         if changed.is_empty()
             && !free_changed
             && !categories_changed
             && !screens_changed
             && !music_changed
+            && !code_changed
         {
             return;
         }
@@ -128,10 +133,12 @@ impl History {
         let categories = (self.baseline.categories.clone(), world.categories.clone());
         let screens = (self.baseline.screens.clone(), world.screens.clone());
         let music = (self.baseline.music.clone(), world.music.clone());
+        let level_code = (self.baseline.level_code.clone(), world.level_code.clone());
         apply(&mut self.baseline, &changed, &free.1, Way::Forward);
         self.baseline.categories = categories.1.clone();
         self.baseline.screens = screens.1.clone();
         self.baseline.music = music.1.clone();
+        self.baseline.level_code = level_code.1.clone();
         self.redo.clear();
         self.count += 1;
         if fold
@@ -148,6 +155,7 @@ impl History {
             last.categories.1 = categories.1;
             last.screens.1 = screens.1;
             last.music.1 = music.1;
+            last.level_code.1 = level_code.1;
             last.id = self.count;
             return;
         }
@@ -159,6 +167,7 @@ impl History {
             categories,
             screens,
             music,
+            level_code,
         });
         if self.undo.len() > MOST_STEPS {
             self.undo.remove(0);
@@ -178,6 +187,8 @@ impl History {
         self.baseline.screens = step.screens.0.clone();
         world.music = step.music.0.clone();
         self.baseline.music = step.music.0.clone();
+        world.level_code = step.level_code.0.clone();
+        self.baseline.level_code = step.level_code.0.clone();
         let name = step.name.clone();
         self.redo.push(step);
         Some(name)
@@ -194,6 +205,8 @@ impl History {
         self.baseline.screens = step.screens.1.clone();
         world.music = step.music.1.clone();
         self.baseline.music = step.music.1.clone();
+        world.level_code = step.level_code.1.clone();
+        self.baseline.level_code = step.level_code.1.clone();
         let name = step.name.clone();
         self.undo.push(step);
         Some(name)

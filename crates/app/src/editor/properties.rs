@@ -352,7 +352,7 @@ impl Editor {
                                 self.add_component(id, &module);
                             }
                             if adding.new_code {
-                                self.ask_code_for(id);
+                                self.ask_code_for(super::new_files::CodeFor::Entity(id));
                             }
                             if let Some((tag, on)) = adding.tag_change.take() {
                                 self.change_tag(&ids, &tag, on);
@@ -418,6 +418,8 @@ impl Editor {
                         self.commit(&step);
                         self.message = Some(step);
                     }
+                    self.level_code_cards(&mut inside);
+                    self.game_code_card(&mut inside);
                 }
                 self.hints_card(
                     &mut inside,
@@ -623,24 +625,11 @@ pub(super) fn entity_cards(
             let can_room = !many && !has_room;
             // Right to left: + Code at the edge, + Component before it.
             if adding.can_code {
-                let code = widgets::plain(ui, "+ Code");
-                #[cfg(test)]
-                crate::ui::test_window::note(&code, "+ Code");
-                egui::Popup::menu(&code).show(|ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    ui.set_width(size::FILE_MENU_W);
-                    match code_menu(ui, &adding.offered) {
-                        CodeAsk::Nothing => {}
-                        CodeAsk::Put(module) => {
-                            adding.code = Some(module);
-                            ui.close();
-                        }
-                        CodeAsk::New => {
-                            adding.new_code = true;
-                            ui.close();
-                        }
-                    }
-                });
+                match code_button(ui, &adding.offered, "+ Code") {
+                    CodeAsk::Nothing => {}
+                    CodeAsk::Put(module) => adding.code = Some(module),
+                    CodeAsk::New => adding.new_code = true,
+                }
             }
             let component = ui.add_enabled_ui(
                 lacks_look
@@ -1000,12 +989,34 @@ pub(super) fn entity_cards(
 }
 
 /// What + Code's menu asked for.
-enum CodeAsk {
+pub(super) enum CodeAsk {
     Nothing,
     /// A module of the project's code, to put on the entity.
     Put(String),
     /// A new code file, named first, then put on the entity.
     New,
+}
+
+/// A + Code button called `words` and its menu ([`code_menu`]): what was
+/// asked for.
+pub(super) fn code_button(
+    ui: &mut egui::Ui,
+    offered: &[super::code_cards::CodeOffer],
+    words: &str,
+) -> CodeAsk {
+    let button = widgets::plain(ui, words);
+    #[cfg(test)]
+    crate::ui::test_window::note(&button, words);
+    let mut asked = CodeAsk::Nothing;
+    egui::Popup::menu(&button).show(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        ui.set_width(size::FILE_MENU_W);
+        asked = code_menu(ui, offered);
+        if !matches!(asked, CodeAsk::Nothing) {
+            ui.close();
+        }
+    });
+    asked
 }
 
 /// The menu of + Code, as the design draws it: a box to find code in when

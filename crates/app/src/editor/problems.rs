@@ -26,6 +26,8 @@ pub(crate) enum Cause {
     Entity(EntityId),
     /// A file, by its place in the Library.
     File(String),
+    /// The level itself: its own code, shown with nothing picked.
+    Level,
 }
 
 /// One mistake.
@@ -578,6 +580,23 @@ pub(crate) fn code_problems(checked: &crate::code::Checked, world: &World) -> Ve
     // With mistakes, the modules Veer could read may be fewer than there
     // are: a missing module isn't called out until the code reads.
     let whole = checked.mistakes.is_empty();
+    for component in &world.level_code {
+        for trouble in game::code::troubles(component, &checked.modules) {
+            if trouble == game::code::Trouble::NoModule && !whole {
+                continue;
+            }
+            found.push(Problem {
+                weight: if trouble == game::code::Trouble::NoModule {
+                    Weight::Error
+                } else {
+                    Weight::Warning
+                },
+                words: trouble.words("The level", &component.module),
+                place: "The level".to_string(),
+                cause: Cause::Level,
+            });
+        }
+    }
     for (id, entity) in world.iter() {
         if entity.in_copy {
             continue;
@@ -731,6 +750,7 @@ impl super::Editor {
                         let place = match problem.cause {
                             Cause::Entity(_) => format!("in the level · {}", problem.place),
                             Cause::File(_) => problem.place.clone(),
+                            Cause::Level => "in the level · its own code".to_string(),
                         };
                         let (_, response) = crate::ui::frame::message_row(
                             ui,
@@ -781,6 +801,14 @@ impl super::Editor {
                 } else {
                     self.show_in_library(path);
                 }
+            }
+            Cause::Level => {
+                self.front_clips = false;
+                self.front_game = false;
+                self.front_skeleton = false;
+                self.front_settings = false;
+                self.front_table = None;
+                self.selection.clear();
             }
         }
     }
