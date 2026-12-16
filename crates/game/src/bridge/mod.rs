@@ -45,6 +45,7 @@ mod library;
 mod looks;
 mod particles;
 mod paths;
+mod pointer;
 mod projectiles;
 mod screens;
 mod sounds;
@@ -292,6 +293,8 @@ struct Veer {
     forget: Function,
     /// The modules on an entity, in order (`host.rs`).
     owned: Function,
+    /// Sends a game-wide event from the engine (`host.rs`).
+    tell_wide: Function,
     /// Modules waiting to be put on entities, at the next tick, with the
     /// values chosen for their fields, as Veer's own.
     waiting: Vec<(EntityId, String, Vec<Chosen>)>,
@@ -539,6 +542,7 @@ impl Bridge {
             own,
             forget,
             owned,
+            tell_wide,
         } = bridge.timed(|lua| host::load(lua, game.helpers().clone()))?;
         // The top of the file, within the time limit.
         bridge.guard.start();
@@ -555,6 +559,7 @@ impl Bridge {
             own,
             forget,
             owned,
+            tell_wide,
             waiting: Vec::new(),
             linking: Vec::new(),
             on: HashMap::new(),
@@ -993,6 +998,7 @@ impl Bridge {
             spent: Vec::new(),
             level_wanted: None,
             screens: ScreenState::default(),
+            pointing: crate::pointing::Pointing::default(),
             skeletons: BTreeMap::new(),
             saves: None,
             save_wanted: None,
@@ -1092,6 +1098,7 @@ impl Bridge {
             context.hear();
             context.strike();
             context.notice();
+            context.point();
             context.fly();
             context.travel();
             context.walk();
@@ -1173,6 +1180,19 @@ impl Bridge {
             });
             self.guard.end();
             told?;
+            // Then the screens' buttons pressed, as game-wide events.
+            let pressed = self
+                .lua
+                .app_data_ref::<Context>()
+                .map(|c| c.frame.pressed.clone())
+                .unwrap_or_default();
+            self.guard.start();
+            let pressed = pressed.iter().try_for_each(|p| {
+                veer.tell_wide
+                    .call::<()>((p.heard.as_str(), p.item as f64, p.words.as_str()))
+            });
+            self.guard.end();
+            pressed?;
             // Projectiles done are taken away once what they hit is heard.
             let spent: Vec<EntityId> = self
                 .lua

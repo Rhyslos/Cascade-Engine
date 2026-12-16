@@ -63,6 +63,7 @@ pub(super) struct Calls {
     pub(super) own: Function,
     pub(super) forget: Function,
     pub(super) owned: Function,
+    pub(super) tell_wide: Function,
 }
 
 /// Loads the engine's side of game code's library into `lua`, given Veer's
@@ -82,13 +83,14 @@ pub(super) fn load(lua: &Lua, helpers: mlua::Table) -> mlua::Result<Calls> {
     }
     lua.load(HOST)
         .set_name("=engine")
-        .call::<(Function, Function, Function, Function, Function)>((helpers, parts))
-        .map(|(entity, tell, own, forget, owned)| Calls {
+        .call::<(Function, Function, Function, Function, Function, Function)>((helpers, parts))
+        .map(|(entity, tell, own, forget, owned, tell_wide)| Calls {
             entity,
             tell,
             own,
             forget,
             owned,
+            tell_wide,
         })
 }
 
@@ -288,5 +290,13 @@ local function owned_of(id: number)
 	return owned[id] or {}
 end
 
-return entity, tell, own, forget, owned_of
+-- A game-wide event from the engine (a screen's button pressed: its item and words), heard by
+-- every link to it at once, as one sent at the top of a file is.
+local function tell_wide(event: string, item: number, words: string)
+	V.begin(function()
+		V.send(nil, event, item, words)
+	end)
+end
+
+return entity, tell, own, forget, owned_of, tell_wide
 "#;

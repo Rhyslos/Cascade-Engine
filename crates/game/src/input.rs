@@ -155,6 +155,37 @@ pub struct ActionState {
     pub axis: [f32; 2],
 }
 
+/// The mouse's left button: what clicks and drags on screens and game
+/// things.
+pub const POINTER_BUTTON: &str = "Mouse Left";
+
+/// What the mouse is over on the screens drawn over the game, if anything
+/// takes it there (a panel, a button or a pop-up): set by what draws the
+/// screens, every frame.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct OnScreen {
+    /// The part, as `Screen.Part`.
+    pub part: String,
+    /// Which of its list's items it's drawn for, if it's in a list.
+    pub item: Option<usize>,
+    /// If it's a button that game code hears: the event's name, and the
+    /// words it shows.
+    pub button: Option<(String, String)>,
+}
+
+/// A screen's button pressed and let go on itself: the event game code
+/// hears, the list item it's for (0 when it isn't in a list) and the
+/// words it shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pressed {
+    /// The event game code hears.
+    pub heard: String,
+    /// Which item of its list, from 0; 0 when it isn't in one.
+    pub item: usize,
+    /// Its words, as shown.
+    pub words: String,
+}
+
 /// What game code sees of the input in one tick: every action's state.
 /// The same all tick long, however the screen draws.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -162,6 +193,14 @@ pub struct Frame {
     actions: BTreeMap<String, ActionState>,
     /// Where the mouse points in the world, if it's over the game.
     pub pointer: Option<[f32; 2]>,
+    /// Whether the mouse is on a screen's part that takes it, so the game
+    /// things under it aren't pointed at.
+    pub on_screen: bool,
+    /// The left button: whether it's down, and whether it went down or
+    /// came up since the last tick.
+    pub button: ActionState,
+    /// Screens' buttons pressed since the last tick, in order.
+    pub pressed: Vec<Pressed>,
 }
 
 impl Frame {
@@ -195,18 +234,54 @@ pub struct Devices {
     /// Where the mouse points in the world, if it's over the game: the
     /// last place it was, after it leaves.
     pointer: Option<[f32; 2]>,
+    /// What it's over on the screens.
+    on_screen: Option<OnScreen>,
+    /// The screen's button the left button went down on, until it comes up.
+    pressing: Option<OnScreen>,
+    /// Buttons pressed since the last tick.
+    pressed: Vec<Pressed>,
+    /// Whether the left button was down at the last tick.
+    button_was: bool,
+    /// Whether it came up since the last tick.
+    button_went_up: bool,
 }
 
 impl Devices {
     /// An input (by its name) went down or up.
     pub fn set(&mut self, input: &str, down: bool) {
+        if input == POINTER_BUTTON {
+            self.pointer_button(down);
+        }
         if down {
             if self.down.insert(input.to_string()) {
                 self.went_down.insert(input.to_string());
             }
-        } else {
-            self.down.remove(input);
+        } else if self.down.remove(input) && input == POINTER_BUTTON {
+            self.button_went_up = true;
         }
+    }
+
+    /// The left button went down or up: a screen's button it went down on
+    /// and comes up on is pressed.
+    fn pointer_button(&mut self, down: bool) {
+        if down {
+            self.pressing = self.on_screen.clone().filter(|o| o.button.is_some());
+        } else if let Some(went) = self.pressing.take()
+            && self.on_screen.as_ref() == Some(&went)
+            && let Some((heard, words)) = went.button
+            && !heard.is_empty()
+        {
+            self.pressed.push(Pressed {
+                heard,
+                item: went.item.unwrap_or(0),
+                words,
+            });
+        }
+    }
+
+    /// What the mouse is over on the screens now, or nothing.
+    pub fn set_on_screen(&mut self, on: Option<OnScreen>) {
+        self.on_screen = on;
     }
 
     /// The gamepad's sticks are now `sticks` (at rest when none is
@@ -225,8 +300,13 @@ impl Devices {
     /// Lets everything go, as when the window loses focus: no key stays
     /// stuck down.
     pub fn release_all(&mut self) {
+        if self.down.contains(POINTER_BUTTON) {
+            self.button_went_up = true;
+        }
         self.down.clear();
         self.sticks = Sticks::default();
+        self.pressing = None;
+        self.on_screen = None;
     }
 
     /// Every action's state for one tick, then forgets what changed, ready
@@ -242,8 +322,23 @@ impl Devices {
             frame.actions.insert(name.clone(), state);
         }
         self.was_held = held_now;
+        let held = self.down.contains(POINTER_BUTTON);
+        frame.button = ActionState {
+            held,
+            pressed: self.went_down.contains(POINTER_BUTTON) && !self.button_was,
+            released: self.button_went_up && self.button_was,
+            axis: [0.0, 0.0],
+        };
+        // A press and let go between two ticks is a press then a release.
+        if frame.button.pressed && !held {
+            frame.button.released = true;
+        }
+        self.button_was = held;
+        self.button_went_up = false;
         self.went_down.clear();
         frame.pointer = self.pointer;
+        frame.on_screen = self.on_screen.is_some();
+        frame.pressed = std::mem::take(&mut self.pressed);
         frame
     }
 

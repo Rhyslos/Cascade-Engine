@@ -86,8 +86,8 @@ fn ink(rgba: [f32; 4]) -> Color32 {
 /// (the game's if it has none), scaled to fit and centred. Pictures come
 /// from `pictures` (by picture and piece); texts, bars, parts and lists
 /// show what `values` says, or as written; a list shows three items as
-/// made, while nothing has set them. Each element drawn and its box, in
-/// the order drawn (a list's parts once for each item).
+/// made, while nothing has set them. What was drawn, in order (a list's
+/// parts once for each item).
 pub(super) fn draw(
     ui: &Ui,
     game: Rect,
@@ -96,7 +96,7 @@ pub(super) fn draw(
     screen: &Screen,
     pictures: &Pictures,
     values: &Values<'_>,
-) -> Vec<(usize, Rect)> {
+) -> Vec<Drawn> {
     let design = screen.design.unwrap_or(resolution).map(|v| v.max(1) as f32);
     let (scale, gap) = screens::fit(screen.design, resolution, [game.width(), game.height()]);
     let scale = scale.max(0.001);
@@ -265,9 +265,53 @@ pub(super) fn draw(
             }
             Shows::List { .. } => {}
         }
-        boxes.push((at.element, rect));
+        let words = match &element.shows {
+            Shows::Button { words, .. } => words_of(element, words, at.item),
+            _ => String::new(),
+        };
+        boxes.push(Drawn {
+            element: at.element,
+            rect,
+            item: at.item,
+            words,
+        });
     }
     boxes
+}
+
+/// One part drawn by [`draw`]: which, its box on the screen, the list
+/// item it's drawn for, and a button's words as shown.
+pub(super) struct Drawn {
+    pub(super) element: usize,
+    pub(super) rect: Rect,
+    pub(super) item: Option<usize>,
+    pub(super) words: String,
+}
+
+/// What the mouse at `at` is on, among `drawn` parts of `screen` (called
+/// `name`): the last drawn of those that take it (a panel, a button or a
+/// pop-up), if any.
+pub(super) fn on_screen(
+    name: &str,
+    screen: &Screen,
+    drawn: &[Drawn],
+    at: egui::Pos2,
+) -> Option<game::input::OnScreen> {
+    drawn.iter().rev().find_map(|d| {
+        let element = &screen.elements[d.element];
+        let takes = matches!(
+            element.shows,
+            Shows::Panel { .. } | Shows::Button { .. } | Shows::Popup { .. }
+        );
+        (takes && d.rect.contains(at)).then(|| game::input::OnScreen {
+            part: format!("{name}.{}", element.name),
+            item: d.item,
+            button: match &element.shows {
+                Shows::Button { heard, .. } => Some((heard.clone(), d.words.clone())),
+                _ => None,
+            },
+        })
+    })
 }
 
 impl Editor {
@@ -310,9 +354,21 @@ impl Editor {
             items: Some(&state.items),
             picked: None,
         };
+        let pointer = ui
+            .ctx()
+            .pointer_latest_pos()
+            .filter(|p| game.contains(*p) && self.front_game);
+        let mut on = None;
         for (name, screen) in &screens {
-            draw(ui, game, resolution, name, screen, &pictures, &values);
+            let drawn = draw(ui, game, resolution, name, screen, &pictures, &values);
+            if let Some(at) = pointer
+                && let Some(found) = on_screen(name, screen, &drawn, at)
+            {
+                // A later screen is drawn over an earlier one.
+                on = Some(found);
+            }
         }
+        self.devices.set_on_screen(on);
     }
 
     /// The pictures `screens` show, ready to draw: each the whole picture
@@ -774,9 +830,9 @@ fn canvas(
             ..Values::default()
         },
     );
-    for (_, rect) in boxes.iter().filter(|(at, _)| Some(*at) == page.picked) {
+    for drawn in boxes.iter().filter(|d| Some(d.element) == page.picked) {
         ui.painter().rect_stroke(
-            rect.expand(1.0),
+            drawn.rect.expand(1.0),
             0.0,
             egui::Stroke::new(size::LINE, colour::ACCENT),
             egui::StrokeKind::Outside,
@@ -790,8 +846,8 @@ fn canvas(
         page.picked = boxes
             .iter()
             .rev()
-            .find(|(_, b)| b.contains(at))
-            .map(|(i, _)| *i);
+            .find(|d| d.rect.contains(at))
+            .map(|d| d.element);
         page.typed = None;
     }
     if response.dragged()

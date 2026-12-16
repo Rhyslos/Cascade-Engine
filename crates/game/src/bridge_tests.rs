@@ -2216,6 +2216,7 @@ end
             things: Vec::new(),
             levels: Vec::new(),
             screens: Vec::new(),
+            screen_events: Vec::new(),
             bones: Vec::new(),
             bone_clips: Vec::new(),
             pieces: Vec::new(),
@@ -2262,6 +2263,7 @@ end
                 things: Vec::new(),
                 levels: Vec::new(),
                 screens: Vec::new(),
+                screen_events: Vec::new(),
                 bones: Vec::new(),
                 bone_clips: Vec::new(),
                 pieces: Vec::new(),
@@ -2330,6 +2332,7 @@ fn the_tags_example_in_the_docs_is_veer_the_engine_reads() {
             things: Vec::new(),
             levels: Vec::new(),
             screens: Vec::new(),
+            screen_events: Vec::new(),
             bones: Vec::new(),
             bone_clips: Vec::new(),
             pieces: Vec::new(),
@@ -2420,6 +2423,7 @@ end
         things: vec!["Bullet".into()],
         levels: Vec::new(),
         screens: Vec::new(),
+        screen_events: Vec::new(),
         bones: Vec::new(),
         bone_clips: Vec::new(),
         pieces: Vec::new(),
@@ -2488,6 +2492,7 @@ end
         things: vec!["Bullet".into()],
         levels: Vec::new(),
         screens: Vec::new(),
+        screen_events: Vec::new(),
         bones: Vec::new(),
         bone_clips: Vec::new(),
         pieces: Vec::new(),
@@ -2600,6 +2605,7 @@ end
         things: Vec::new(),
         levels: vec!["Meadow".into(), "Cave".into()],
         screens: Vec::new(),
+        screen_events: Vec::new(),
         bones: Vec::new(),
         bone_clips: Vec::new(),
         pieces: Vec::new(),
@@ -4313,4 +4319,150 @@ fn an_entity_removed_or_its_slot_reused_is_never_reached_by_an_old_number() {
     let changed = bridge.tick(&mut world, &Frame::default(), 2).unwrap();
     assert!(changed.is_empty(), "{changed:?}");
     assert_eq!(world.local(reused).unwrap().position, [0.0, 0.0]);
+}
+
+#[test]
+fn game_code_hears_the_mouse_on_game_things_and_screen_buttons() {
+    let source = r#"
+import Entity, BuyPressed from "game";
+
+module Coin {
+    link entity.PointerEntered: over;
+    link entity.PointerLeft: off;
+    link entity.Clicked: clicked;
+    link entity.DragStarted: dragging;
+    link entity.DragEnded: dropped;
+    method over() { print("over"); }
+    method off() { print("off"); }
+    method clicked() { print("clicked"); }
+    method dragging() { print("dragging"); }
+    method dropped() { print("dropped"); }
+}
+
+module Shop {
+    link BuyPressed: buy;
+    method buy(int item, string words) {
+        print("bought {item} {words}");
+    }
+}
+end
+"#;
+    let names = Names {
+        screens: vec![("Shop".into(), vec!["Buy".into()])],
+        screen_events: vec!["BuyPressed".into(), "BuyPressed".into()],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "mouse.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    let (mut world, _, coin) = {
+        use crate::colliders::{Collider, NEW_BOX};
+        let mut world = World::default();
+        let coin = world.spawn("Coin", Transform::at([5.0, 2.0]));
+        world.get_mut(coin).unwrap().collider = Some(Collider::solid(NEW_BOX));
+        (world, (), coin)
+    };
+    bridge.put_on(coin, "Coin");
+    let shop = world.spawn("Shop", Transform::at([0.0, 0.0]));
+    bridge.put_on(shop, "Shop");
+    let at = |p: [f32; 2], held: bool, pressed: bool, released: bool| {
+        let mut frame = Frame::default();
+        frame.pointer = Some(p);
+        frame.button = crate::input::ActionState {
+            held,
+            pressed,
+            released,
+            axis: [0.0, 0.0],
+        };
+        frame
+    };
+    let frames = [
+        at([9.0, 2.5], false, false, false),
+        at([5.0, 2.5], false, false, false),
+        at([5.0, 2.5], false, true, true),
+        at([5.0, 2.5], true, true, false),
+        at([6.0, 2.5], true, false, false),
+        at([9.0, 2.5], false, false, true),
+    ];
+    for (tick, frame) in frames.iter().enumerate() {
+        bridge.tick(&mut world, frame, tick as u64 + 1).unwrap();
+    }
+    assert_eq!(
+        bridge.take_printed(),
+        // Dragged off it in one tick: off it, then the drag starting.
+        ["over", "clicked", "off", "dragging", "dropped"]
+    );
+    // On a screen's part, the coin under it isn't pointed at; a button
+    // pressed is heard by every link to its event.
+    let mut frame = at([5.0, 2.5], false, false, false);
+    frame.on_screen = true;
+    frame.pressed = vec![crate::input::Pressed {
+        heard: "BuyPressed".into(),
+        item: 1,
+        words: "Buy Shield".into(),
+    }];
+    bridge.tick(&mut world, &frame, 7).unwrap();
+    assert_eq!(bridge.take_printed(), ["bought 1 Buy Shield"]);
+}
+
+#[test]
+fn the_mouse_example_in_the_docs_drags_a_card() {
+    let source = r#"
+import Input from "game";
+
+module Card {
+    bool held: false;
+    link entity.DragStarted: pickUp;
+    link entity.DragEnded: drop;
+    method pickUp() { held: true; }
+    method drop() { held: false; }
+    update {
+        is held? then { entity.position: Input.pointer(); }
+    }
+}
+end
+"#;
+    let docs = include_str!("../../../docs/game-code.md").replace("\r\n", "\n");
+    assert!(
+        docs.contains(source.trim_start().trim_end_matches("end\n")),
+        "the docs show this example"
+    );
+    use crate::colliders::{Collider, NEW_BOX};
+    let mut world = World::default();
+    let card = world.spawn("Card", Transform::at([5.0, 2.0]));
+    world.get_mut(card).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    let mut bridge = Bridge::veer(source, "card.vr", 1, &[]).unwrap();
+    bridge.put_on(card, "Card");
+    let at = |p: [f32; 2], held: bool, pressed: bool, released: bool| {
+        let mut frame = Frame::default();
+        frame.pointer = Some(p);
+        frame.button = crate::input::ActionState {
+            held,
+            pressed,
+            released,
+            axis: [0.0, 0.0],
+        };
+        frame
+    };
+    bridge
+        .tick(&mut world, &at([5.0, 2.5], true, true, false), 1)
+        .unwrap();
+    bridge
+        .tick(&mut world, &at([7.0, 3.0], true, false, false), 2)
+        .unwrap();
+    bridge
+        .tick(&mut world, &at([8.0, 4.0], false, false, true), 3)
+        .unwrap();
+    // Carried to where the mouse was while held, and left there once let go.
+    let placed = world.world_transform(card).unwrap().position;
+    assert_eq!(placed, [7.0, 3.0]);
 }
