@@ -511,9 +511,9 @@ fn the_speed_tests_drawing_times_frames_on_a_gpu() {
     };
     let mixed = time_drawing(&device, &queue, 2_000, 4, 3).expect("timed");
     assert!(mixed.frame_ms > 0.0 && mixed.ready_ms > 0.0, "{mixed:?}");
-    // Four pictures scattered: most neighbours differ, so most sprites are
-    // a command of their own. One picture: one command for them all.
-    assert!(mixed.commands > 1_000, "{mixed:?}");
+    // Four pictures scattered in drawing order, all in one shared sheet:
+    // one command for them all, as for one picture.
+    assert_eq!(mixed.commands, 1, "{mixed:?}");
     let one = time_drawing(&device, &queue, 2_000, 1, 3).expect("timed");
     assert_eq!(one.commands, 1, "{one:?}");
 }
@@ -531,4 +531,127 @@ fn drawing_one_picture_against_four() {
             d.frame_ms, d.ready_ms, d.commands
         );
     }
+}
+
+#[test]
+fn a_picture_gets_its_own_edge_copied_around_it() {
+    // A 2 by 1 picture, red then green: two pixels of border all round.
+    let red = [255, 0, 0, 255];
+    let green = [0, 255, 0, 255];
+    let out = with_border([2, 1], &[red, green].concat());
+    let wide = 2 + 2 * BORDER as usize;
+    assert_eq!(out.len(), wide * (1 + 2 * BORDER as usize) * 4);
+    let at = |x: usize, y: usize| &out[(y * wide + x) * 4..(y * wide + x) * 4 + 4];
+    for y in 0..5 {
+        assert_eq!(at(0, y), red, "left border, row {y}");
+        assert_eq!(at(2, y), red, "the red pixel's column, row {y}");
+        assert_eq!(at(3, y), green, "the green pixel's column, row {y}");
+        assert_eq!(at(5, y), green, "right border, row {y}");
+    }
+}
+
+#[test]
+fn many_pictures_fill_sheets_that_grow_and_each_draws_its_own_colour() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    // 700 pictures of 30 by 30, each its own colour: more than a first
+    // sheet holds, so it doubles; and one picture too wide for any sheet.
+    let colour = |n: u32| [(n % 256) as u8, (n / 256 * 80) as u8, 200, 255];
+    let pictures: Vec<PictureId> = (0..700)
+        .map(|n| {
+            let pixels: Vec<u8> = (0..30 * 30).flat_map(|_| colour(n)).collect();
+            renderer
+                .add_picture(&device, &queue, [30, 30], &pixels)
+                .unwrap()
+        })
+        .collect();
+    let wide = vec![255u8; 9_000 * 4];
+    assert_eq!(
+        renderer.add_picture(&device, &queue, [9_000, 1], &wide),
+        None
+    );
+    let big = vec![90u8; 1_000 * 600 * 4];
+    let big_picture = renderer.add_picture(&device, &queue, [1_000, 600], &big);
+    assert!(
+        big_picture.is_some(),
+        "a picture bigger than a first sheet fits"
+    );
+    assert_eq!(renderer.picture_size(pictures[699]), Some([30, 30]));
+    // Each picture drawn at a pixel of its own, one a pixel: each shows its
+    // own colour, wherever in which sheet it went.
+    let target = Target::new(&device, [100, 8]);
+    let camera = Camera {
+        pixels_per_unit: 30.0,
+        ..Camera::default()
+    };
+    for chunk in pictures.chunks(100) {
+        let sprites: Vec<Sprite> = chunk
+            .iter()
+            .enumerate()
+            .map(|(x, id)| Sprite {
+                scale: 1.0 / 30.0,
+                ..Sprite::new(*id, [(x as f32 - 50.0 + 0.5) / 30.0, 0.0])
+            })
+            .collect();
+        renderer.draw(
+            &device,
+            &queue,
+            &target,
+            &camera,
+            &sprites,
+            [0.0, 0.0, 0.0, 1.0],
+        );
+        let all = read(&device, &queue, &target);
+        let row = 3;
+        for (x, id) in chunk.iter().enumerate() {
+            let n = pictures.iter().position(|p| p == id).unwrap() as u32;
+            let got = &all[(row * 100 + x) * 4..(row * 100 + x) * 4 + 3];
+            assert_eq!(got, &colour(n)[..3], "picture {n} at column {x}");
+        }
+    }
+    assert!(renderer.sheets() >= 1);
+    assert_eq!(renderer.last().commands, 1);
+}
+
+#[test]
+fn smooth_pictures_never_take_colour_from_their_neighbours_in_the_sheet() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    // Red then green, side by side in the sheet; red drawn 16 times bigger,
+    // smooth, turned a little so its edges are sampled at odd places.
+    let red: Vec<u8> = (0..4 * 4).flat_map(|_| [255, 0, 0, 255]).collect();
+    let green: Vec<u8> = (0..4 * 4).flat_map(|_| [0, 255, 0, 255]).collect();
+    let picture = renderer.add_picture(&device, &queue, [4, 4], &red).unwrap();
+    renderer
+        .add_picture(&device, &queue, [4, 4], &green)
+        .unwrap();
+    renderer.set_smooth_pictures(true);
+    let target = Target::new(&device, [96, 96]);
+    let camera = Camera {
+        pixels_per_unit: 1.0,
+        ..Camera::default()
+    };
+    let sprite = Sprite {
+        scale: 16.0,
+        rotation: 0.3,
+        ..Sprite::new(picture, [0.0, -32.0])
+    };
+    renderer.draw(
+        &device,
+        &queue,
+        &target,
+        &camera,
+        &[sprite],
+        [0.0, 0.0, 0.0, 1.0],
+    );
+    let all = read(&device, &queue, &target);
+    let greenest = all.chunks(4).map(|p| p[1]).max().unwrap();
+    assert!(greenest < 8, "green bled into red: {greenest}");
+    assert!(all.chunks(4).any(|p| p[0] > 200), "red was drawn");
 }

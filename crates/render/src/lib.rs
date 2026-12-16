@@ -127,13 +127,64 @@ impl Instance {
     };
 }
 
-/// A picture on the GPU.
-#[derive(Debug)]
+/// A picture on the GPU: where it sits in which sheet.
+#[derive(Debug, Clone, Copy)]
 struct Picture {
     size: [u32; 2],
+    sheet: usize,
+    /// Its top-left pixel in the sheet.
+    at: [u32; 2],
+}
+
+/// Pixels of a picture's own edge copied around it in its sheet, so a
+/// sampler blending between pixels never reaches the picture next to it.
+const BORDER: u32 = 2;
+
+/// A sheet's size when it's made: it doubles as pictures fill it, up to
+/// the GPU's largest.
+const FIRST_SHEET: u32 = 512;
+
+/// The largest sheet: 4,096 pixels a side, or less if the GPU can't.
+const MOST_SHEET: u32 = 4096;
+
+/// A shared sheet of pictures on the GPU: every picture is packed into
+/// one, so sprites of different pictures in the same sheet are drawn with
+/// one draw command. Packed in rows (shelves), left to right, each row as
+/// tall as its tallest picture.
+#[derive(Debug)]
+struct Sheet {
+    side: u32,
+    texture: wgpu::Texture,
     /// Bound with the sharp sampler, and with the smooth one.
     sharp: wgpu::BindGroup,
     smooth: wgpu::BindGroup,
+    /// The row being filled: its top, how far along it's filled, and its
+    /// height so far.
+    row_top: u32,
+    row_along: u32,
+    row_height: u32,
+}
+
+impl Sheet {
+    /// Where a box `need` pixels fits in this sheet as it is, if it does,
+    /// and the row it starts if it starts one.
+    fn place(&self, need: [u32; 2]) -> Option<[u32; 2]> {
+        if self.row_along + need[0] <= self.side && self.row_top + need[1] <= self.side {
+            return Some([self.row_along, self.row_top]);
+        }
+        let top = self.row_top + self.row_height;
+        (need[0] <= self.side && top + need[1] <= self.side).then_some([0, top])
+    }
+
+    /// Notes a box `need` pixels put at `at` (from [`Sheet::place`]).
+    fn take(&mut self, at: [u32; 2], need: [u32; 2]) {
+        if at[1] != self.row_top {
+            self.row_top = at[1];
+            self.row_height = 0;
+        }
+        self.row_along = at[0] + need[0];
+        self.row_height = self.row_height.max(need[1]);
+    }
 }
 
 /// A picture to draw into, the size of a viewport.
@@ -204,6 +255,9 @@ pub struct Renderer {
     instances: wgpu::Buffer,
     capacity: usize,
     pictures: Vec<Picture>,
+    sheets: Vec<Sheet>,
+    /// The largest sheet this GPU allows, up to [`MOST_SHEET`].
+    most_sheet: u32,
     /// The last frame drawn: how long getting its sprites ready took (in
     /// order, worked out and handed over), and how many draw commands it
     /// gave the GPU. For the speed test.
@@ -338,6 +392,8 @@ impl Renderer {
             instances: instance_buffer(device, capacity),
             capacity,
             pictures: Vec::new(),
+            sheets: Vec::new(),
+            most_sheet: MOST_SHEET.min(device.limits().max_texture_dimension_2d),
             last: Last::default(),
         }
     }
@@ -363,40 +419,95 @@ impl Renderer {
         if size[0] == 0 || size[1] == 0 || pixels.len() != expected {
             return None;
         }
-        let extent = wgpu::Extent3d {
-            width: size[0],
-            height: size[1],
-            depth_or_array_layers: 1,
-        };
+        let need = [size[0] + 2 * BORDER, size[1] + 2 * BORDER];
+        let (sheet, corner) = self.room_for(device, queue, need)?;
+        let padded = with_border(size, pixels);
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.sheets[sheet].texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d {
+                    x: corner[0],
+                    y: corner[1],
+                    z: 0,
+                },
+                aspect: wgpu::TextureAspect::All,
+            },
+            &padded,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(need[0] * 4),
+                rows_per_image: Some(need[1]),
+            },
+            wgpu::Extent3d {
+                width: need[0],
+                height: need[1],
+                depth_or_array_layers: 1,
+            },
+        );
+        self.pictures.push(Picture {
+            size,
+            sheet,
+            at: [corner[0] + BORDER, corner[1] + BORDER],
+        });
+        Some(PictureId(self.pictures.len() - 1))
+    }
+
+    /// A place for a box `need` pixels: in the last sheet, doubling it if
+    /// it's full and can grow, or in a new sheet (one of its own for a
+    /// picture too big for a shared one). Its sheet and top-left corner;
+    /// none if it's bigger than the GPU allows.
+    fn room_for(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        need: [u32; 2],
+    ) -> Option<(usize, [u32; 2])> {
+        if need[0] > self.most_sheet || need[1] > self.most_sheet {
+            return None;
+        }
+        loop {
+            if let Some(last) = self.sheets.len().checked_sub(1) {
+                if let Some(at) = self.sheets[last].place(need) {
+                    self.sheets[last].take(at, need);
+                    return Some((last, at));
+                }
+                if self.sheets[last].side < self.most_sheet {
+                    self.grow(device, queue, last);
+                    continue;
+                }
+            }
+            let mut side = FIRST_SHEET.min(self.most_sheet);
+            while side < need[0].max(need[1]) {
+                side = (side * 2).min(self.most_sheet);
+            }
+            let sheet = self.new_sheet(device, side);
+            self.sheets.push(sheet);
+        }
+    }
+
+    /// An empty sheet `side` pixels a side, bound with both samplers.
+    fn new_sheet(&self, device: &wgpu::Device, side: u32) -> Sheet {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("picture"),
-            size: extent,
+            label: Some("sheet of pictures"),
+            size: wgpu::Extent3d {
+                width: side,
+                height: side,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: FORMAT,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            pixels,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(size[0] * 4),
-                rows_per_image: Some(size[1]),
-            },
-            extent,
-        );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let bind = |sampler: &wgpu::Sampler| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("picture"),
+                label: Some("sheet of pictures"),
                 layout: &self.picture_layout,
                 entries: &[
                     wgpu::BindGroupEntry {
@@ -410,14 +521,46 @@ impl Renderer {
                 ],
             })
         };
-        let sharp = bind(&self.sampler);
-        let smooth = bind(&self.smooth_sampler);
-        self.pictures.push(Picture {
-            size,
-            sharp,
-            smooth,
+        Sheet {
+            side,
+            sharp: bind(&self.sampler),
+            smooth: bind(&self.smooth_sampler),
+            texture,
+            row_top: 0,
+            row_along: 0,
+            row_height: 0,
+        }
+    }
+
+    /// Doubles sheet `n`, its pictures copied over where they were, so
+    /// they keep their places (in pixels; where they are from 0 to 1 is
+    /// worked out from the sheet's size as each frame is drawn).
+    fn grow(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, n: usize) {
+        let old = &self.sheets[n];
+        let mut grown = self.new_sheet(device, (old.side * 2).min(self.most_sheet));
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("sheet grown"),
         });
-        Some(PictureId(self.pictures.len() - 1))
+        encoder.copy_texture_to_texture(
+            old.texture.as_image_copy(),
+            grown.texture.as_image_copy(),
+            wgpu::Extent3d {
+                width: old.side,
+                height: old.side,
+                depth_or_array_layers: 1,
+            },
+        );
+        queue.submit([encoder.finish()]);
+        grown.row_top = old.row_top;
+        grown.row_along = old.row_along;
+        grown.row_height = old.row_height;
+        self.sheets[n] = grown;
+    }
+
+    /// How many shared sheets the pictures are in (for tests and the
+    /// speed test).
+    pub fn sheets(&self) -> usize {
+        self.sheets.len()
     }
 
     /// Draws pictures smooth (blended between their pixels when drawn
@@ -489,15 +632,16 @@ impl Renderer {
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.camera_group, &[]);
             pass.set_vertex_buffer(0, self.instances.slice(..));
-            // Neighbours with the same picture are drawn in one go.
+            // Neighbours with pictures in the same sheet are drawn in one go.
+            let sheet_of = |s: &Sprite| self.pictures[s.picture.0].sheet;
             let mut start = 0;
             while start < ordered.len() {
-                let picture = ordered[start].picture;
+                let sheet = sheet_of(ordered[start]);
                 let end = ordered[start..]
                     .iter()
-                    .position(|s| s.picture != picture)
+                    .position(|s| sheet_of(s) != sheet)
                     .map_or(ordered.len(), |n| start + n);
-                let shown = &self.pictures[picture.0];
+                let shown = &self.sheets[sheet];
                 let group = if self.smooth {
                     &shown.smooth
                 } else {
@@ -515,15 +659,17 @@ impl Renderer {
     /// `sprite` as the shader reads it, its picture shown `pixels_per_unit`
     /// pixels to a world unit.
     fn instance(&self, sprite: &Sprite, pixels_per_unit: f32) -> Instance {
-        let size = self.pictures[sprite.picture.0].size;
+        let picture = self.pictures[sprite.picture.0];
+        let size = picture.size;
         let [left, top, wide, high] = shown_part(sprite.part, size);
         let units = sprite.scale / pixels_per_unit.max(f32::EPSILON);
         let width = wide as f32 * units;
         let height = high as f32 * units;
-        let across = size[0].max(1) as f32;
-        let down = size[1].max(1) as f32;
-        let (u0, u1) = (left as f32 / across, (left + wide) as f32 / across);
-        let (v0, v1) = (top as f32 / down, (top + high) as f32 / down);
+        // Where the part is in its sheet, from 0 to 1.
+        let side = self.sheets[picture.sheet].side as f32;
+        let (left, top) = (picture.at[0] + left, picture.at[1] + top);
+        let (u0, u1) = (left as f32 / side, (left + wide) as f32 / side);
+        let (v0, v1) = (top as f32 / side, (top + high) as f32 / side);
         let part = if sprite.flip_x {
             [u1, v0, u0, v1]
         } else {
@@ -542,6 +688,25 @@ impl Renderer {
             flash: sprite.flash,
         }
     }
+}
+
+/// `pixels` (a picture `size` pixels, four bytes each) with [`BORDER`]
+/// pixels of its own edge copied all around it.
+fn with_border(size: [u32; 2], pixels: &[u8]) -> Vec<u8> {
+    let [w, h] = [size[0] as usize, size[1] as usize];
+    let b = BORDER as usize;
+    let wide = w + 2 * b;
+    let mut out = vec![0u8; wide * (h + 2 * b) * 4];
+    for y in 0..h + 2 * b {
+        let from_y = y.saturating_sub(b).min(h - 1);
+        for x in 0..wide {
+            let from_x = x.saturating_sub(b).min(w - 1);
+            let from = (from_y * w + from_x) * 4;
+            let to = (y * wide + x) * 4;
+            out[to..to + 4].copy_from_slice(&pixels[from..from + 4]);
+        }
+    }
+    out
 }
 
 /// The part of a picture `size` pixels that `part` asks for, kept inside
