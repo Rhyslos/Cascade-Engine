@@ -35,7 +35,31 @@
 use crate::colliders::{Block, FIRST_LAYER, Shape, box_area};
 use crate::grid::Area;
 use crate::world::{EntityId, Transform, World};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+
+thread_local! {
+    /// Lists of blocks to fill and filter while moving, kept between
+    /// moves so a move never makes new ones; taken out while in use, so a
+    /// move asking again inside another gets one of its own.
+    static SPARE: RefCell<Vec<Vec<Block>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A list of blocks from the spares, empty.
+fn spare() -> Vec<Block> {
+    SPARE.with(|s| s.borrow_mut().pop()).unwrap_or_default()
+}
+
+/// Gives `list` back to the spares.
+fn keep(mut list: Vec<Block>) {
+    list.clear();
+    SPARE.with(|s| {
+        let mut spares = s.borrow_mut();
+        if spares.len() < 8 {
+            spares.push(list);
+        }
+    });
+}
 
 /// What moving remembers about each entity between its moves.
 pub(crate) type Moves = BTreeMap<EntityId, Memory>;
@@ -205,38 +229,47 @@ impl World {
             ],
             [area[1][0] + by[0].max(0.0), area[1][1] + by[1].max(0.0)],
         ];
+        let mut blocks = spare();
+        self.blocks_into(swept, per_unit, &mut blocks);
+        // Lines near the middle of its feet, the whole way, and as far up
+        // and down as it could walk a slope.
+        let feet = [(area[0][0] + area[1][0]) / 2.0, area[0][1]];
+        let reach = by[0].abs() * self.steepest_rise() + TOUCHING;
+        let tall = (area[1][1] - area[0][1]).max(reach);
+        let mut lines = spare();
+        self.blocks_into(
+            [
+                [feet[0] + by[0].min(0.0), feet[1] + by[1].min(0.0) - reach],
+                [feet[0] + by[0].max(0.0), feet[1] + by[1].max(0.0) + tall],
+            ],
+            per_unit,
+            &mut lines,
+        );
+        // What it's dropping through (copied: almost always none, which
+        // copies nothing).
         let dropping = self
             .moves
             .get(&id)
             .map(|m| m.dropping.clone())
             .unwrap_or_default();
         let holds = |b: &Block| !(b.one_way && dropping.contains(&piece(b)));
-        let blocks: Vec<Block> = self
-            .blocks_in(swept, per_unit)
-            .into_iter()
-            .filter(|b| b.line.is_none())
-            .filter(|b| b.layers & layers != 0 && !self.is_family(id, b.entity))
-            .filter(|b| !overlap(&b.area, &start) && holds(b))
-            .filter(|b| Some(b.entity) != passing)
-            .collect();
-        // Lines near the middle of its feet, the whole way, and as far up
-        // and down as it could walk a slope.
-        let feet = [(area[0][0] + area[1][0]) / 2.0, area[0][1]];
-        let reach = by[0].abs() * self.steepest_rise() + TOUCHING;
-        let tall = (area[1][1] - area[0][1]).max(reach);
-        let lines: Vec<Block> = self
-            .blocks_in(
-                [
-                    [feet[0] + by[0].min(0.0), feet[1] + by[1].min(0.0) - reach],
-                    [feet[0] + by[0].max(0.0), feet[1] + by[1].max(0.0) + tall],
-                ],
-                per_unit,
-            )
-            .into_iter()
-            .filter(|b| b.line.is_some())
-            .filter(|b| b.layers & layers != 0 && !self.is_family(id, b.entity))
-            .filter(|b| holds(b) && Some(b.entity) != passing)
-            .collect();
+        {
+            blocks.retain(|b| {
+                b.line.is_none()
+                    && b.layers & layers != 0
+                    && !self.is_family(id, b.entity)
+                    && !overlap(&b.area, &start)
+                    && holds(b)
+                    && Some(b.entity) != passing
+            });
+            lines.retain(|b| {
+                b.line.is_some()
+                    && b.layers & layers != 0
+                    && !self.is_family(id, b.entity)
+                    && holds(b)
+                    && Some(b.entity) != passing
+            });
+        }
         // Walking: standing on something (a line, or the top of a box or
         // a tile, so it can step from flat ground onto a slope), and not
         // going up.
@@ -365,6 +398,8 @@ impl World {
             };
             self.place_mut(id)?.position = local;
         }
+        keep(blocks);
+        keep(lines);
         Some((touched, under))
     }
 
@@ -426,9 +461,10 @@ impl World {
             [area[1][0], area[0][1] + TOUCHING],
         ];
         let middle = (area[0][0] + area[1][0]) / 2.0;
-        let found = self.blocks_in(feet, per_unit);
-        found
-            .into_iter()
+        let mut found = spare();
+        self.blocks_into(feet, per_unit, &mut found);
+        let under = found
+            .drain(..)
             .filter(|b| b.layers & layers != 0 && !self.is_family(id, b.entity))
             .filter(|b| match b.line {
                 // A line, right at the middle of its feet.
@@ -441,7 +477,9 @@ impl World {
                         && b.area[0][1] < area[0][1]
                 }
             })
-            .collect()
+            .collect();
+        keep(found);
+        under
     }
 
     /// Whether `other` is `id`, one of its children, grandchildren and so
@@ -453,12 +491,23 @@ impl World {
 
     /// Whether `low` is `high` or below it: its child, grandchild and so on.
     fn is_below(&self, low: EntityId, high: EntityId) -> bool {
-        let mut at = Some(low);
-        while let Some(now) = at {
-            if now == high {
+        if low == high {
+            return true;
+        }
+        if !self.lives(low) || !self.lives(high) {
+            return false;
+        }
+        // Up the packed links, not the records: a living entity's parents
+        // are all living, so its slots name them.
+        let mut at = low.slot();
+        while let Some(link) = self.link(at) {
+            if link.up == crate::world::NO_SLOT {
+                return false;
+            }
+            at = link.up as usize;
+            if at == high.slot() {
                 return true;
             }
-            at = self.get(now).and_then(|e| e.parent());
         }
         false
     }
