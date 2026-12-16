@@ -9,7 +9,7 @@ use crate::ui::fields::{self, Number};
 use crate::ui::ribbon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
-use eframe::egui::{self, Align2, CornerRadius, Rect, Sense, Stroke, pos2};
+use eframe::egui::{self, Rect, Stroke, pos2};
 use render::Scaling;
 
 /// Where a moved thing lands.
@@ -191,48 +191,7 @@ impl Editor {
         // Lock X Y: each letter locks its axis.
         if shown == 0 {
             let spot = Rect::from_min_max(pos2(x - widths[0], room.top()), pos2(x, room.bottom()));
-            widgets::pill(ui, spot, "", false, false, "lock pill");
-            let painter = ui.painter();
-            let mut at = spot.left() + size::PILL_PAD;
-            painter.text(
-                pos2(at, spot.center().y),
-                Align2::LEFT_CENTER,
-                "Lock",
-                text::small(),
-                colour::TEXT_META,
-            );
-            at += widgets::width_of(ui, "Lock ", text::small());
-            for (axis, letter, ink) in
-                [(0, "X", colour::AXIS_X_TEXT), (1, "Y", colour::AXIS_Y_TEXT)]
-            {
-                let w = widgets::width_of(ui, letter, text::small()) + size::GAP;
-                let hit = Rect::from_min_max(
-                    pos2(at - size::GAP / 2.0, spot.top()),
-                    pos2(at + w - size::GAP / 2.0, spot.bottom()),
-                );
-                let locked = self.snapping.lock[axis];
-                let response = ui
-                    .interact(hit, egui::Id::new(("lock axis", axis)), Sense::click())
-                    .on_hover_text(if locked {
-                        format!("{letter} is locked: moving keeps it")
-                    } else {
-                        format!("Lock {letter}: moving keeps it")
-                    });
-                if locked {
-                    painter.rect_filled(hit.shrink(3.0), CornerRadius::same(3), colour::PRESSED);
-                }
-                painter.text(
-                    pos2(at, spot.center().y),
-                    Align2::LEFT_CENTER,
-                    letter,
-                    text::small(),
-                    if locked { ink } else { colour::TEXT_FAINT },
-                );
-                if response.clicked() {
-                    self.snapping.lock[axis] = !locked;
-                }
-                at += w;
-            }
+            widgets::axis_locks(ui, spot, &mut self.snapping.lock);
         }
     }
 

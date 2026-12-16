@@ -83,18 +83,7 @@ impl Editor {
     /// One tag's row: its name (a click renames it), how many in the open
     /// level have it, and Delete.
     fn tag_row(&mut self, ui: &mut Ui, tag: &str) {
-        let width = ui.available_width();
-        let (row, response) =
-            ui.allocate_exact_size(vec2(width, size::INPUT_ROW_H), Sense::click());
-        let painter = ui.painter();
-        painter.hline(
-            row.x_range(),
-            row.top(),
-            egui::Stroke::new(size::LINE, colour::LINE),
-        );
-        if response.hovered() {
-            painter.rect_filled(row, 0.0, colour::ROW_HOVER);
-        }
+        let (row, response) = crate::ui::frame::table_row(ui, size::INPUT_ROW_H, tag, false);
         let inside = row.shrink2(vec2(size::ROW_PAD, 0.0));
         let name_room = inside.with_max_x(inside.left() + inside.width() * 0.5);
         let renaming = self

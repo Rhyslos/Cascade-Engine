@@ -7,7 +7,7 @@
 use super::Editor;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
-use eframe::egui::{self, Align2, Rect, Sense, pos2, vec2};
+use eframe::egui::{self, Rect, pos2, vec2};
 
 /// What a click in the Changes tab asked for.
 enum Asked {
@@ -139,37 +139,13 @@ impl Editor {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for n in range {
                     let (name, names) = &rows[n];
-                    let (row, response) = ui.allocate_exact_size(
-                        vec2(ui.available_width(), size::CHANGE_ROW_H),
-                        Sense::click(),
-                    );
-                    if self.review.picked == Some(n) {
-                        ui.painter().rect_filled(row, 0.0, colour::SELECT_ROW);
-                    } else if response.hovered() {
-                        ui.painter().rect_filled(row, 0.0, colour::ROW_HOVER);
-                    }
-                    let words_at = Rect::from_min_max(
-                        pos2(row.left() + size::PROBLEM_ROW_PAD, row.top()),
-                        row.max,
-                    );
-                    widgets::words(
+                    let (row, response) = crate::ui::frame::message_row(
                         ui,
-                        words_at,
-                        Align2::LEFT_CENTER,
+                        size::CHANGE_ROW_H,
+                        None,
                         name,
-                        text::row(),
-                        colour::TEXT_BODY,
-                    );
-                    let after = widgets::width_of(ui, name, text::row()) + size::GAP * 2.0;
-                    let names_at =
-                        Rect::from_min_max(pos2(words_at.left() + after, row.top()), row.max);
-                    widgets::words(
-                        ui,
-                        names_at,
-                        Align2::LEFT_CENTER,
                         names,
-                        text::row(),
-                        colour::TEXT_META,
+                        self.review.picked == Some(n),
                     );
                     let buttons = Rect::from_min_max(
                         pos2(row.right() - 260.0, row.top()),

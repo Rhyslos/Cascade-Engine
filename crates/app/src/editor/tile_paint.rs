@@ -17,7 +17,7 @@ use crate::ui::fields;
 use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
-use eframe::egui::{self, Rect, Sense, vec2};
+use eframe::egui::{self, Sense, vec2};
 use game::tiles::TileMap;
 use game::world::{EntityId, Transform};
 
@@ -541,25 +541,16 @@ impl Editor {
                         Sense::click(),
                     );
                     let chosen = self.painting.with.as_deref() == Some(piece.name.as_str());
-                    ui.painter().rect_filled(
-                        tile,
-                        egui::CornerRadius::same(size::radius::SMALL),
-                        colour::VIEWPORT,
-                    );
+                    widgets::tile_back(ui, tile, chosen, response.hovered());
                     if let Some((texture, size)) = texture {
-                        paint_piece(ui, tile.shrink(2.0), texture, size, piece.rect());
-                    }
-                    if chosen || response.hovered() {
-                        let ink = if chosen {
-                            colour::ACCENT
-                        } else {
-                            colour::TEXT_META
-                        };
-                        ui.painter().rect_stroke(
-                            tile,
-                            egui::CornerRadius::same(size::radius::SMALL),
-                            egui::Stroke::new(if chosen { 2.0 } else { 1.0 }, ink),
-                            egui::StrokeKind::Inside,
+                        widgets::paint_piece(
+                            ui,
+                            tile.shrink(2.0),
+                            texture,
+                            size,
+                            piece.rect(),
+                            true,
+                            false,
                         );
                     }
                     if response.on_hover_text(&piece.name).clicked() {
@@ -584,25 +575,6 @@ impl Editor {
             self.message = Some(step);
         }
     }
-}
-
-/// Paints `part` of a picture (`size` pixels, as `texture`) to fill `room`.
-fn paint_piece(
-    ui: &egui::Ui,
-    room: Rect,
-    texture: egui::TextureId,
-    size: [u32; 2],
-    part: [u32; 4],
-) {
-    let [x, y, w, h] = render::shown_part(Some(part), size);
-    let (across, down) = (size[0].max(1) as f32, size[1].max(1) as f32);
-    let uv = Rect::from_min_max(
-        egui::pos2(x as f32 / across, y as f32 / down),
-        egui::pos2((x + w) as f32 / across, (y + h) as f32 / down),
-    );
-    egui::Image::new((texture, room.size()))
-        .uv(uv)
-        .paint_at(ui, room);
 }
 
 #[cfg(test)]

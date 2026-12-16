@@ -535,6 +535,162 @@ pub(crate) fn list_row(
     (row, response)
 }
 
+/// A row of a tree, as the Level list's entities and categories and the
+/// Library's folders are: what it shows.
+pub(crate) struct TreeRow<'a> {
+    /// Its name; empty while a rename field is drawn over it.
+    pub(crate) name: &'a str,
+    pub(crate) icon: Icon,
+    /// How many steps in.
+    pub(crate) depth: usize,
+    /// Room for a fold arrow before its icon (every row in a tree that has
+    /// arrows, so their icons line up), and the arrow itself while it has
+    /// something to fold: down when open.
+    pub(crate) fold_room: bool,
+    pub(crate) folded: Option<bool>,
+    /// What tells its fold arrow from others'.
+    pub(crate) fold_id: Id,
+    pub(crate) picked: bool,
+    /// Greyed: there but not its own (a copy's children from its file).
+    pub(crate) quiet: bool,
+    /// A family's band under it, if it's in one.
+    pub(crate) band: Option<egui::Color32>,
+    /// A strong line over it, starting a new group.
+    pub(crate) line_above: bool,
+    /// Outlined: something being dragged is over it, to drop into it.
+    pub(crate) drop_here: bool,
+    /// Marks at its end, right to left (a copy's link, a warning).
+    pub(crate) marks: &'a [(Icon, egui::Color32)],
+    /// A count at its right.
+    pub(crate) count: &'a str,
+    /// Whether it can be dragged as well as clicked.
+    pub(crate) draggable: bool,
+}
+
+/// What a [`tree_row`] gives back: its response, whether its fold arrow
+/// was clicked, and the box its name sits in (for a rename field).
+pub(crate) struct TreeAnswer {
+    pub(crate) response: Response,
+    pub(crate) fold_clicked: bool,
+    pub(crate) words: Rect,
+}
+
+/// A row of a tree, one look for every tree in the editor: lit while
+/// picked, lighter under the pointer (or outlined while something is
+/// dragged over it), its fold arrow, its icon `depth` steps in, its name
+/// cut to fit, and its marks and count at the right.
+pub(crate) fn tree_row(ui: &mut Ui, row: &TreeRow<'_>) -> TreeAnswer {
+    let sense = if row.draggable {
+        Sense::click_and_drag()
+    } else {
+        Sense::click()
+    };
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), size::TREE_ROW_H), sense);
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, row.picked, row.name));
+    #[cfg(test)]
+    super::test_window::note(&response, row.name);
+    let painter = ui.painter();
+    if let Some(band) = row.band {
+        painter.rect_filled(rect, 0.0, band);
+    }
+    if row.line_above {
+        painter.hline(
+            rect.x_range(),
+            rect.top() + 0.5,
+            Stroke::new(size::LINE, colour::STRONG_LINE),
+        );
+    }
+    if row.picked {
+        painter.rect_filled(rect, 0.0, colour::SELECT_ROW);
+    } else if row.drop_here {
+        painter.rect_stroke(
+            rect.shrink(1.0),
+            3.0,
+            Stroke::new(1.0, colour::ACCENT),
+            egui::StrokeKind::Inside,
+        );
+    } else if response.hovered() {
+        painter.rect_filled(rect, 0.0, colour::ROW_HOVER);
+    }
+    let fold_w = if row.fold_room {
+        size::TREE_FOLD_W
+    } else {
+        0.0
+    };
+    let left = rect.left() + size::ROW_PAD + fold_w + row.depth as f32 * size::TREE_LEVEL;
+    let mut fold_clicked = false;
+    if let Some(folded) = row.folded {
+        let fold = Rect::from_min_size(
+            pos2(left - size::TREE_FOLD_W - 2.0, rect.top()),
+            vec2(size::TREE_FOLD_W, rect.height()),
+        );
+        let arrow = if folded {
+            Icon::ChevronRight
+        } else {
+            Icon::ChevronDown
+        };
+        let spot = Rect::from_center_size(fold.center(), vec2(size::FOLD_ICON, size::FOLD_ICON));
+        icons::icon(painter, spot, arrow, colour::TEXT_META);
+        fold_clicked = ui.interact(fold, row.fold_id, Sense::click()).clicked();
+    }
+    let ink = if row.picked {
+        colour::TEXT_EMPHASIS
+    } else if row.quiet {
+        colour::TEXT_META
+    } else {
+        colour::TEXT_BODY
+    };
+    let spot = Rect::from_center_size(
+        pos2(left + size::ROW_ICON / 2.0, rect.center().y),
+        vec2(size::ROW_ICON, size::ROW_ICON),
+    );
+    icons::icon(
+        ui.painter(),
+        spot,
+        row.icon,
+        if row.picked {
+            colour::TEXT_EMPHASIS
+        } else {
+            colour::TEXT_META
+        },
+    );
+    // Marks at the end, right to left.
+    let mut right = rect.right() - size::ROW_PAD;
+    for (icon, mark_ink) in row.marks {
+        let mark = Rect::from_center_size(
+            pos2(right - size::ROW_ICON / 2.0, rect.center().y),
+            vec2(size::ROW_ICON, size::ROW_ICON),
+        );
+        icons::icon(ui.painter(), mark, *icon, *mark_ink);
+        right = mark.left() - size::GAP;
+    }
+    if !row.count.is_empty() {
+        let count_room = Rect::from_min_max(pos2(left, rect.top()), pos2(right, rect.bottom()));
+        words(
+            ui,
+            count_room,
+            Align2::RIGHT_CENTER,
+            row.count,
+            text::row(),
+            colour::TEXT_META,
+        );
+        right -= width_of(ui, row.count, text::row()) + size::GAP;
+    }
+    let room = Rect::from_min_max(
+        pos2(spot.right() + size::GAP, rect.top()),
+        pos2(right.max(spot.right() + size::GAP), rect.bottom()),
+    );
+    if !row.name.is_empty() {
+        super::widgets::words_cut(ui, room, Align2::LEFT_CENTER, row.name, text::row(), ink);
+    }
+    TreeAnswer {
+        response,
+        fold_clicked,
+        words: room,
+    }
+}
+
 /// A folder's row in a tree, as the Library's folders and the Level list's
 /// categories are: a fold arrow while `folded` is given (down when open),
 /// a folder icon `depth` steps in, its name, and `count` at the right; lit
@@ -547,76 +703,27 @@ pub(crate) fn folder_row(
     folded: Option<bool>,
     count: &str,
 ) -> (Response, bool) {
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), size::TREE_ROW_H), Sense::click());
-    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, front, name));
-    #[cfg(test)]
-    super::test_window::note(&response, name);
-    let painter = ui.painter();
-    if front {
-        painter.rect_filled(rect, 0.0, colour::SELECT_ROW);
-    } else if response.hovered() {
-        painter.rect_filled(rect, 0.0, colour::ROW_HOVER);
-    }
-    let fold_w = if folded.is_some() {
-        size::TREE_FOLD_W
-    } else {
-        0.0
-    };
-    let left = rect.left() + size::ROW_PAD + fold_w + depth as f32 * size::TREE_LEVEL;
-    let mut fold_clicked = false;
-    if let Some(folded) = folded {
-        let fold = Rect::from_min_size(
-            pos2(left - size::TREE_FOLD_W - 2.0, rect.top()),
-            vec2(size::TREE_FOLD_W, rect.height()),
-        );
-        let arrow = if folded {
-            Icon::ChevronRight
-        } else {
-            Icon::ChevronDown
-        };
-        let spot = Rect::from_center_size(fold.center(), vec2(size::FOLD_ICON, size::FOLD_ICON));
-        icons::icon(painter, spot, arrow, colour::TEXT_META);
-        fold_clicked = ui
-            .interact(fold, ui.id().with(("fold", name)), Sense::click())
-            .clicked();
-    }
-    let spot = Rect::from_center_size(
-        pos2(left + size::ROW_ICON / 2.0, rect.center().y),
-        vec2(size::ROW_ICON, size::ROW_ICON),
-    );
-    let ink = if front {
-        colour::TEXT_EMPHASIS
-    } else {
-        colour::TEXT_BODY
-    };
-    icons::icon(
-        ui.painter(),
-        spot,
-        Icon::Library,
-        if front { ink } else { colour::TEXT_META },
-    );
-    let count_w = if count.is_empty() {
-        0.0
-    } else {
-        width_of(ui, count, text::row()) + size::GAP
-    };
-    let room = Rect::from_min_max(
-        pos2(spot.right() + size::GAP, rect.top()),
-        pos2(rect.right() - size::ROW_PAD - count_w, rect.bottom()),
-    );
-    super::widgets::words_cut(ui, room, Align2::LEFT_CENTER, name, text::row(), ink);
-    if !count.is_empty() {
-        words(
-            ui,
-            rect.shrink2(vec2(size::ROW_PAD, 0.0)),
-            Align2::RIGHT_CENTER,
+    let fold_id = ui.id().with(("fold", name));
+    let answer = tree_row(
+        ui,
+        &TreeRow {
+            name,
+            icon: Icon::Library,
+            depth,
+            fold_room: folded.is_some(),
+            folded,
+            fold_id,
+            picked: front,
+            quiet: false,
+            band: None,
+            line_above: false,
+            drop_here: false,
+            marks: &[],
             count,
-            text::row(),
-            colour::TEXT_META,
-        );
-    }
-    (response, fold_clicked)
+            draggable: false,
+        },
+    );
+    (answer.response, answer.fold_clicked)
 }
 
 /// A tab on the bottom panel's bar: its icon, its name and a count after
@@ -706,3 +813,84 @@ pub(crate) fn status_dot(ui: &Ui, left: f32, middle_y: f32, ink: egui::Color32) 
 #[cfg(test)]
 #[path = "frame_tests.rs"]
 mod tests;
+
+/// A row of the bottom panel's lists (Problems, Changes), `height` high:
+/// lit while `picked`, lighter under the pointer, its `icon` in its colour
+/// if it has one, its `words`, and `after` greyed behind them. The row and
+/// its response; what else it holds (buttons) goes at its right.
+pub(crate) fn message_row(
+    ui: &mut Ui,
+    height: f32,
+    icon: Option<(Icon, egui::Color32)>,
+    said: &str,
+    after: &str,
+    picked: bool,
+) -> (Rect, Response) {
+    let (row, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, picked, said));
+    if !ui.is_rect_visible(row) {
+        return (row, response);
+    }
+    let painter = ui.painter();
+    if picked {
+        painter.rect_filled(row, 0.0, colour::SELECT_ROW);
+    } else if response.hovered() {
+        painter.rect_filled(row, 0.0, colour::ROW_HOVER);
+    }
+    let mut left = row.left() + size::PROBLEM_ROW_PAD;
+    if let Some((icon, ink)) = icon {
+        let spot = Rect::from_center_size(
+            pos2(left + size::PROBLEM_ICON / 2.0, row.center().y),
+            vec2(size::PROBLEM_ICON, size::PROBLEM_ICON),
+        );
+        icons::icon(painter, spot, icon, ink);
+        left = spot.right() + size::GAP + 2.0;
+    }
+    let words_at = Rect::from_min_max(pos2(left, row.top()), row.max);
+    words(
+        ui,
+        words_at,
+        Align2::LEFT_CENTER,
+        said,
+        text::row(),
+        colour::TEXT_BODY,
+    );
+    if !after.is_empty() {
+        let shift = width_of(ui, said, text::row()) + size::GAP * 2.0;
+        let after_at = Rect::from_min_max(pos2(left + shift, row.top()), row.max);
+        words(
+            ui,
+            after_at,
+            Align2::LEFT_CENTER,
+            after,
+            text::row(),
+            colour::TEXT_META,
+        );
+    }
+    (row, response)
+}
+
+/// A row of a settings table (the Input page's actions, the tags), `height`
+/// high, its columns drawn by the page over it: a line over it, lit with
+/// the accent's bar at its left while `picked`, lighter under the pointer.
+/// `name` is what it's for. The row and its response.
+pub(crate) fn table_row(ui: &mut Ui, height: f32, name: &str, picked: bool) -> (Rect, Response) {
+    let (row, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, picked, name));
+    let painter = ui.painter();
+    painter.hline(
+        row.x_range(),
+        row.top(),
+        Stroke::new(size::LINE, colour::LINE),
+    );
+    if picked {
+        painter.rect_filled(row, 0.0, colour::SELECT_ROW);
+        let bar = Rect::from_min_size(row.min, vec2(size::TAB_UNDERLINE, row.height()));
+        painter.rect_filled(bar, 0.0, colour::ACCENT);
+    } else if response.hovered() {
+        painter.rect_filled(row, 0.0, colour::ROW_HOVER);
+    }
+    (row, response)
+}

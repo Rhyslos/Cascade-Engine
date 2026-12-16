@@ -16,7 +16,7 @@ use super::selection;
 use super::{Command, Editor};
 use crate::ui::fields::{self, Renamed};
 use crate::ui::frame;
-use crate::ui::icons::{self, Icon};
+use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Align2, Id, Rect, Sense, pos2, vec2};
@@ -454,148 +454,80 @@ impl Editor {
         row: &Row,
         command: &mut Option<Command>,
     ) -> Option<EntityId> {
-        let (rect, response) = ui.allocate_exact_size(
-            vec2(ui.available_width(), size::TREE_ROW_H),
-            Sense::click_and_drag(),
-        );
         let entity = self.world.get(row.id)?;
         let name = entity.name.clone();
         let has_look = entity.look.is_some();
         let is_copy = entity.link.is_some() && !entity.in_copy;
         let from_file = entity.in_copy;
         let picked = self.selection.has(row.id);
-        let painter = ui.painter();
         let dragging_other = self.level.dragged.is_some_and(|d| d != row.id);
+        let renaming = matches!(&self.level.renaming, Some((id, ..)) if *id == row.id);
+        // Something broken on it (a link, or what it points at) is marked
+        // at the row's end, before a copy's link.
+        let mut marks = Vec::new();
+        if is_copy {
+            marks.push((Icon::Link, colour::KIND_ENTITY));
+        }
+        if self.watch.marks(row.id) {
+            marks.push((Icon::Warning, colour::ERROR));
+        }
+        let folded = self.level.folded.contains(&row.id);
+        let answer = frame::tree_row(
+            ui,
+            &frame::TreeRow {
+                name: if renaming { "" } else { &name },
+                icon: if has_look { Icon::Sprite } else { Icon::Empty },
+                depth: row.depth,
+                fold_room: true,
+                folded: row.has_children.then_some(folded),
+                fold_id: Id::new(("fold", row.id)),
+                picked,
+                // A copy's children from its file are greyed: its file has them.
+                quiet: from_file,
+                band: (row.family > 0).then(|| family_grey(row.family)),
+                line_above: row.line_above,
+                drop_here: false,
+                marks: &marks,
+                count: "",
+                draggable: true,
+            },
+        );
+        let response = answer.response;
+        let rect = response.rect;
         let hovered_drop = dragging_other && response.contains_pointer();
-        if row.family > 0 {
-            painter.rect_filled(rect, 0.0, family_grey(row.family));
-        }
-        if row.line_above {
-            painter.hline(
-                rect.x_range(),
-                rect.top() + 0.5,
-                egui::Stroke::new(size::LINE, colour::STRONG_LINE),
-            );
-        }
-        if picked {
-            painter.rect_filled(rect, 0.0, colour::SELECT_ROW);
-        } else if hovered_drop {
-            painter.rect_stroke(
+        if hovered_drop && !picked {
+            ui.painter().rect_stroke(
                 rect.shrink(1.0),
                 3.0,
                 egui::Stroke::new(1.0, colour::ACCENT),
                 egui::StrokeKind::Inside,
             );
-        } else if response.hovered() {
-            painter.rect_filled(rect, 0.0, colour::ROW_HOVER);
         }
-        let left =
-            rect.left() + size::ROW_PAD + size::TREE_FOLD_W + row.depth as f32 * size::TREE_LEVEL;
-        let fold = Rect::from_min_size(
-            pos2(left - size::TREE_FOLD_W - 2.0, rect.top()),
-            vec2(size::TREE_FOLD_W, rect.height()),
-        );
-        if row.has_children {
-            let folded = self.level.folded.contains(&row.id);
-            let arrow = if folded {
-                Icon::ChevronRight
+        if answer.fold_clicked {
+            if folded {
+                self.level.folded.remove(&row.id);
             } else {
-                Icon::ChevronDown
-            };
-            let spot =
-                Rect::from_center_size(fold.center(), vec2(size::FOLD_ICON, size::FOLD_ICON));
-            icons::icon(painter, spot, arrow, colour::TEXT_META);
-            let fold_click = ui.interact(fold, Id::new(("fold", row.id)), Sense::click());
-            if fold_click.clicked() {
-                if folded {
-                    self.level.folded.remove(&row.id);
-                } else {
-                    self.level.folded.insert(row.id);
-                }
-                return None;
+                self.level.folded.insert(row.id);
             }
+            return None;
         }
-        // A copy's children from its file are greyed: its file has them.
-        let ink = if picked {
-            colour::TEXT_EMPHASIS
-        } else if from_file {
-            colour::TEXT_META
-        } else {
-            colour::TEXT_BODY
-        };
-        // A copy has a link at the row's end.
-        if is_copy {
-            let link = Rect::from_center_size(
-                pos2(
-                    rect.right() - size::ROW_PAD - size::ROW_ICON / 2.0,
-                    rect.center().y,
-                ),
-                vec2(size::ROW_ICON, size::ROW_ICON),
+        if renaming && let Some((id, typed, first)) = &mut self.level.renaming {
+            let field = Rect::from_min_max(
+                pos2(answer.words.left() - 3.0, rect.top() + 1.0),
+                pos2(rect.right() - size::GAP, rect.bottom() - 1.0),
             );
-            icons::icon(ui.painter(), link, Icon::Link, colour::KIND_ENTITY);
-        }
-        // Something broken on it (a link, or what it points at) is marked
-        // at the row's end, before a copy's link.
-        let marked = self.watch.marks(row.id);
-        if marked {
-            let right = if is_copy {
-                rect.right() - size::ROW_PAD - size::ROW_ICON - size::GAP
-            } else {
-                rect.right() - size::ROW_PAD
-            };
-            let mark = Rect::from_center_size(
-                pos2(right - size::ROW_ICON / 2.0, rect.center().y),
-                vec2(size::ROW_ICON, size::ROW_ICON),
-            );
-            icons::icon(ui.painter(), mark, Icon::Warning, colour::ERROR);
-        }
-        let icon = if has_look { Icon::Sprite } else { Icon::Empty };
-        let spot = Rect::from_center_size(
-            pos2(left + size::ROW_ICON / 2.0, rect.center().y),
-            vec2(size::ROW_ICON, size::ROW_ICON),
-        );
-        icons::icon(
-            ui.painter(),
-            spot,
-            icon,
-            if picked {
-                colour::TEXT_EMPHASIS
-            } else {
-                colour::TEXT_META
-            },
-        );
-        let marks = usize::from(is_copy) + usize::from(marked);
-        let words_end = if marks == 0 {
-            rect.right()
-        } else {
-            rect.right() - size::ROW_PAD - marks as f32 * (size::ROW_ICON + size::GAP)
-        };
-        let words_at = Rect::from_min_max(
-            pos2(spot.right() + size::GAP, rect.top()),
-            pos2(words_end, rect.bottom()),
-        );
-        let renaming = matches!(&self.level.renaming, Some((id, ..)) if *id == row.id);
-        if renaming {
-            if let Some((id, typed, first)) = &mut self.level.renaming {
-                let field = Rect::from_min_max(
-                    pos2(words_at.left() - 3.0, rect.top() + 1.0),
-                    pos2(rect.right() - size::GAP, rect.bottom() - 1.0),
-                );
-                let answer =
-                    fields::rename_in(ui, field, Id::new(("rename", *id)), &name, typed, *first);
-                *first = false;
-                match answer {
-                    Renamed::Typing => {}
-                    Renamed::Leave => self.level.renaming = None,
-                    Renamed::Keep(new) => {
-                        let id = *id;
-                        self.level.renaming = None;
-                        self.rename_entity(id, &new);
-                    }
+            let answer =
+                fields::rename_in(ui, field, Id::new(("rename", *id)), &name, typed, *first);
+            *first = false;
+            match answer {
+                Renamed::Typing => {}
+                Renamed::Leave => self.level.renaming = None,
+                Renamed::Keep(new) => {
+                    let id = *id;
+                    self.level.renaming = None;
+                    self.rename_entity(id, &new);
                 }
             }
-        } else {
-            widgets::words_cut(ui, words_at, Align2::LEFT_CENTER, &name, text::row(), ink);
         }
         let ctrl = ui.input(|i| i.modifiers.command);
         if response.clicked() {

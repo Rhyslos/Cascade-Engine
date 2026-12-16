@@ -811,3 +811,311 @@ pub(crate) fn clickable_words(ui: &mut Ui, words_in: &str, ink: Color32) -> Resp
     }
     response
 }
+
+/// How a [`filter_chip`] is coloured while it's on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum ChipInk {
+    /// Plain words.
+    Plain,
+    /// Quieter words: on, but with nothing to show.
+    Quiet,
+    /// In a colour of its own (errors' red, warnings' amber).
+    Tint(Color32),
+}
+
+/// How wide a [`filter_chip`] reading `label` is.
+pub(crate) fn filter_chip_width(ui: &Ui, label: &str) -> f32 {
+    size::GAP * 3.0 + size::ICON_SMALL + width_of(ui, label, text::small())
+}
+
+/// A chip that shows or hides something, as the Console's levels do: its
+/// icon and `label`, lit while `on`, in `ink` while on; outlined under the
+/// pointer. `name` is what it does ("Show errors").
+pub(crate) fn filter_chip(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    name: &str,
+    on: bool,
+    ink: ChipInk,
+) -> Response {
+    let font = text::small();
+    let width = filter_chip_width(ui, label);
+    let (rect, response) = ui.allocate_exact_size(vec2(width, size::CHIP_H), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, name));
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        let radius = CornerRadius::same(size::radius::CONTROL);
+        let (fill, words_ink) = match (on, ink) {
+            (false, _) => (colour::FIELD, colour::TEXT_FAINT),
+            (true, ChipInk::Plain) => (colour::PRESSED, colour::TEXT_PRIMARY),
+            (true, ChipInk::Quiet) => (colour::PRESSED, colour::TEXT_LABEL),
+            (true, ChipInk::Tint(tint)) => (tint.gamma_multiply(0.22), tint),
+        };
+        painter.rect_filled(rect, radius, fill);
+        if response.hovered() {
+            painter.rect_stroke(
+                rect,
+                radius,
+                Stroke::new(size::LINE, colour::TEXT_META),
+                egui::StrokeKind::Inside,
+            );
+        }
+        focus_ring(ui, rect, &response, radius);
+        let spot = Rect::from_min_size(
+            pos2(
+                rect.left() + size::GAP,
+                rect.center().y - size::ICON_SMALL / 2.0,
+            ),
+            vec2(size::ICON_SMALL, size::ICON_SMALL),
+        );
+        icons::icon(painter, spot, icon, words_ink);
+        painter.text(
+            pos2(spot.right() + size::GAP, rect.center().y),
+            Align2::LEFT_CENTER,
+            label,
+            font,
+            words_ink,
+        );
+    }
+    response
+}
+
+/// Paints `part` of a picture (`size` pixels, as `texture`) inside `room`:
+/// stretched to fill it when `fill`, otherwise as large as fits, in whole
+/// steps when `whole_steps` and it fits at all (pixel art stays sharp).
+/// Where it was painted, and how much it was scaled.
+pub(crate) fn paint_piece(
+    ui: &Ui,
+    room: Rect,
+    texture: egui::TextureId,
+    size: [u32; 2],
+    part: [u32; 4],
+    fill: bool,
+    whole_steps: bool,
+) -> (Rect, f32) {
+    let [x, y, w, h] = render::shown_part(Some(part), size);
+    let (w, h) = (w.max(1) as f32, h.max(1) as f32);
+    let (shown, fit) = if fill {
+        (room, room.width() / w)
+    } else {
+        let fit = (room.width() / w).min(room.height() / h);
+        let fit = if whole_steps && fit >= 1.0 {
+            fit.floor()
+        } else {
+            fit
+        };
+        (Rect::from_center_size(room.center(), vec2(w, h) * fit), fit)
+    };
+    let (across, down) = (size[0].max(1) as f32, size[1].max(1) as f32);
+    let uv = Rect::from_min_max(
+        pos2(x as f32 / across, y as f32 / down),
+        pos2((x as f32 + w) / across, (y as f32 + h) / down),
+    );
+    egui::Image::new((texture, shown.size()))
+        .uv(uv)
+        .paint_at(ui, shown);
+    (shown, fit)
+}
+
+/// The back of a picture's or a file's square tile (the Library's files,
+/// a clip's frames, a tile map's pieces to paint with): a raised square,
+/// lighter under the pointer, lit with the accent's edge while `chosen`.
+pub(crate) fn tile_back(ui: &Ui, rect: Rect, chosen: bool, pointed: bool) {
+    let round = CornerRadius::same(size::radius::TAB);
+    let fill = if chosen {
+        colour::SELECT_ROW
+    } else if pointed {
+        colour::PRESSED
+    } else {
+        colour::HOVER
+    };
+    ui.painter().rect_filled(rect, round, fill);
+    if chosen {
+        ui.painter().rect_stroke(
+            rect,
+            round,
+            Stroke::new(2.0, colour::ACCENT),
+            egui::StrokeKind::Inside,
+        );
+    }
+}
+
+/// A card that sums something up and picks it when clicked (an effect's
+/// parts, down its column): its `title`, then a row for each of `rows`
+/// (a quiet label, then its value), outlined in the accent while
+/// `picked`. Its response, and the room inside it (for a picture the page
+/// draws on it, such as a colour ramp under the title).
+pub(crate) fn summary_card(
+    ui: &mut Ui,
+    title: &str,
+    rows: &[(&str, &str)],
+    picked: bool,
+) -> (Response, Rect) {
+    let height = size::FIELD_H + rows.len() as f32 * 18.0 + size::GAP;
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, picked, title));
+    let edge = if picked {
+        Stroke::new(size::LINE * 2.0, colour::ACCENT)
+    } else if response.hovered() {
+        Stroke::new(size::LINE, colour::STRONG_LINE)
+    } else {
+        Stroke::new(size::LINE, colour::CARD_BORDER)
+    };
+    ui.painter().rect(
+        rect,
+        size::radius::CONTROL,
+        colour::CARD,
+        edge,
+        egui::StrokeKind::Inside,
+    );
+    let room = rect.shrink2(vec2(size::GAP * 1.5, size::GAP / 2.0));
+    words(
+        ui,
+        Rect::from_min_size(room.min, vec2(room.width(), size::FIELD_H - 4.0)),
+        Align2::LEFT_CENTER,
+        title,
+        text::card_title(),
+        colour::TEXT_PRIMARY,
+    );
+    for (n, (label, value)) in rows.iter().enumerate() {
+        let y = room.top() + size::FIELD_H - 4.0 + n as f32 * 18.0;
+        let line = Rect::from_min_size(pos2(room.left(), y), vec2(room.width(), 18.0));
+        words(
+            ui,
+            line,
+            Align2::LEFT_CENTER,
+            label,
+            text::small(),
+            colour::TEXT_LABEL,
+        );
+        let value_room = Rect::from_min_max(pos2(room.left() + 80.0, y), line.max);
+        words(
+            ui,
+            value_room,
+            Align2::LEFT_CENTER,
+            value,
+            text::mono(),
+            colour::TEXT_BODY,
+        );
+    }
+    (response, room)
+}
+
+/// A pill reading "Lock X Y" in `spot`: each letter, clicked, locks its
+/// axis (`lock[0]` across, `lock[1]` up), lit in its axis's colour while
+/// locked.
+pub(crate) fn axis_locks(ui: &mut Ui, spot: Rect, lock: &mut [bool; 2]) {
+    pill(ui, spot, "", false, false, "lock pill");
+    let painter = ui.painter().clone();
+    let mut at = spot.left() + size::PILL_PAD;
+    painter.text(
+        pos2(at, spot.center().y),
+        Align2::LEFT_CENTER,
+        "Lock",
+        text::small(),
+        colour::TEXT_META,
+    );
+    at += width_of(ui, "Lock ", text::small());
+    for (axis, letter, ink) in [(0, "X", colour::AXIS_X_TEXT), (1, "Y", colour::AXIS_Y_TEXT)] {
+        let w = width_of(ui, letter, text::small()) + size::GAP;
+        let hit = Rect::from_min_max(
+            pos2(at - size::GAP / 2.0, spot.top()),
+            pos2(at + w - size::GAP / 2.0, spot.bottom()),
+        );
+        let locked = lock[axis];
+        let response = ui
+            .interact(hit, egui::Id::new(("lock axis", axis)), Sense::click())
+            .on_hover_text(if locked {
+                format!("{letter} is locked: moving keeps it")
+            } else {
+                format!("Lock {letter}: moving keeps it")
+            });
+        if locked {
+            painter.rect_filled(hit.shrink(3.0), CornerRadius::same(3), colour::PRESSED);
+        }
+        painter.text(
+            pos2(at, spot.center().y),
+            Align2::LEFT_CENTER,
+            letter,
+            text::small(),
+            if locked { ink } else { colour::TEXT_FAINT },
+        );
+        if response.clicked() {
+            lock[axis] = !locked;
+        }
+        at += w;
+    }
+}
+
+/// An empty square tile `side` across with a + in it, dashed as the
+/// dashed button is: adds one more to a row of tiles (a clip's frames).
+/// `name` is what it adds ("Add a frame"), said under the pointer.
+pub(crate) fn add_tile(ui: &mut Ui, side: f32, name: &str) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(side, side), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), name));
+    let (edge, ink) = if response.hovered() {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(size::radius::TAB), colour::HOVER);
+        (colour::TEXT_META, colour::TEXT_PRIMARY)
+    } else {
+        (colour::STRONG_LINE, colour::TEXT_META)
+    };
+    dashed_outline(ui, rect, edge);
+    let spot = Rect::from_center_size(rect.center(), vec2(size::ICON_SMALL, size::ICON_SMALL));
+    icons::icon(ui.painter(), spot, Icon::Plus, ink);
+    focus_ring(ui, rect, &response, CornerRadius::same(size::radius::TAB));
+    response.on_hover_text(name)
+}
+
+/// One row of a [`result_list`]: an icon if it has one, its name, a detail
+/// greyed after it, and words at its right.
+pub(crate) struct Result<'a> {
+    pub(crate) icon: Option<Icon>,
+    pub(crate) name: &'a str,
+    pub(crate) detail: &'a str,
+    pub(crate) right: &'a str,
+}
+
+/// A search's results under its box, `most_high` at most before it
+/// scrolls: a [`result_row`] each, the `chosen` one lit; the pointer
+/// chooses only as it moves, so one resting over the list leaves the
+/// first chosen. With none, `nothing` quietly. The place of the one
+/// clicked.
+pub(crate) fn result_list(
+    ui: &mut Ui,
+    results: &[Result<'_>],
+    chosen: &mut usize,
+    most_high: f32,
+    nothing: &str,
+) -> Option<usize> {
+    ui.spacing_mut().item_spacing.y = 0.0;
+    if results.is_empty() {
+        label(ui, nothing, text::row(), colour::TEXT_META);
+        return None;
+    }
+    let mut clicked = None;
+    egui::ScrollArea::vertical()
+        .max_height(most_high)
+        .show(ui, |ui| {
+            for (n, found) in results.iter().enumerate() {
+                let response = result_row(
+                    ui,
+                    found.icon,
+                    found.name,
+                    found.detail,
+                    found.right,
+                    n == *chosen,
+                );
+                let moved = ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO);
+                if response.hovered() && moved {
+                    *chosen = n;
+                }
+                if response.clicked() {
+                    clicked = Some(n);
+                }
+            }
+        });
+    clicked
+}
