@@ -693,62 +693,15 @@ fn emitter_column(ui: &mut Ui, area: Rect, open: &mut OpenEffect, picked: &mut C
             widgets::label(&mut inside, under, text::small(), colour::TEXT_FAINT);
         }
         let rows = summary(card, emitter);
-        let height = size::FIELD_H + rows.len() as f32 * 18.0 + size::GAP;
-        let (rect, response) =
-            inside.allocate_exact_size(vec2(inside.available_width(), height), Sense::click());
-        let on = *picked == card;
-        inside.painter().rect(
-            rect,
-            size::radius::CONTROL,
-            colour::CARD,
-            egui::Stroke::new(
-                if on { size::LINE * 2.0 } else { size::LINE },
-                if on {
-                    colour::ACCENT
-                } else if response.hovered() {
-                    colour::STRONG_LINE
-                } else {
-                    colour::CARD_BORDER
-                },
-            ),
-            egui::StrokeKind::Inside,
-        );
-        let room = rect.shrink2(vec2(size::GAP * 1.5, size::GAP / 2.0));
-        widgets::words(
-            &inside,
-            Rect::from_min_size(room.min, vec2(room.width(), size::FIELD_H - 4.0)),
-            Align2::LEFT_CENTER,
-            card.name(),
-            text::card_title(),
-            colour::TEXT_PRIMARY,
-        );
+        let shown: Vec<(&str, &str)> = rows.iter().map(|(l, v)| (*l, v.as_str())).collect();
+        let (response, room) =
+            widgets::summary_card(&mut inside, card.name(), &shown, *picked == card);
         if card == Card::Colour {
             let strip = Rect::from_min_size(
                 pos2(room.left(), room.top() + size::FIELD_H - 2.0),
                 vec2(room.width(), 10.0),
             );
             gradient(inside.painter(), strip, &emitter.colour.stops);
-        }
-        for (n, (label, value)) in rows.iter().enumerate() {
-            let y = room.top() + size::FIELD_H - 4.0 + n as f32 * 18.0;
-            let line = Rect::from_min_size(pos2(room.left(), y), vec2(room.width(), 18.0));
-            widgets::words(
-                &inside,
-                line,
-                Align2::LEFT_CENTER,
-                label,
-                text::small(),
-                colour::TEXT_LABEL,
-            );
-            let value_room = Rect::from_min_max(pos2(room.left() + 80.0, y), line.max);
-            widgets::words(
-                &inside,
-                value_room,
-                Align2::LEFT_CENTER,
-                value,
-                text::mono(),
-                colour::TEXT_BODY,
-            );
         }
         if response.clicked() {
             *picked = card;

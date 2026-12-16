@@ -474,7 +474,7 @@ pub(crate) fn drop_search(
     dragging: &mut Dragging,
     offers: &[Offer],
 ) -> Option<(Loose, Pos2, usize)> {
-    use super::theme::{size, text};
+    use super::theme::size;
     let searching = dragging.searching.as_mut()?;
     let shown: Vec<usize> = (0..offers.len())
         .filter(|&n| matches(&offers[n], &searching.typed))
@@ -530,33 +530,25 @@ pub(crate) fn drop_search(
                     searching.chosen = 0;
                 }
                 ui.add_space(size::GAP);
-                ui.spacing_mut().item_spacing.y = 0.0;
-                if shown.is_empty() {
-                    super::widgets::label(ui, "Nothing fits.", text::row(), colour::TEXT_META);
-                    return;
+                let rows: Vec<super::widgets::Result<'_>> = shown
+                    .iter()
+                    .map(|&n| super::widgets::Result {
+                        icon: None,
+                        name: &offers[n].label,
+                        detail: &offers[n].detail,
+                        right: "",
+                    })
+                    .collect();
+                let clicked = super::widgets::result_list(
+                    ui,
+                    &rows,
+                    &mut searching.chosen,
+                    size::SEARCH_LIST_H * 0.75,
+                    "Nothing fits.",
+                );
+                if let Some(row_at) = clicked {
+                    taken = Some(shown[row_at]);
                 }
-                egui::ScrollArea::vertical()
-                    .max_height(size::SEARCH_LIST_H * 0.75)
-                    .show(ui, |ui| {
-                        for (row_at, &n) in shown.iter().enumerate() {
-                            let offer = &offers[n];
-                            let response = super::widgets::result_row(
-                                ui,
-                                None,
-                                &offer.label,
-                                &offer.detail,
-                                "",
-                                row_at == searching.chosen,
-                            );
-                            let moved = ui.input(|i| i.pointer.delta() != Vec2::ZERO);
-                            if response.hovered() && moved {
-                                searching.chosen = row_at;
-                            }
-                            if response.clicked() {
-                                taken = Some(n);
-                            }
-                        }
-                    });
             });
         });
     let clicked_away = ui.input(|i| i.pointer.any_pressed()) && !popup.response.contains_pointer();

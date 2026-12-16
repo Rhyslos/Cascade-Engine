@@ -690,10 +690,10 @@ impl super::Editor {
     /// The Problems tab over `area`: a row a problem, worst first; a click
     /// goes to its cause.
     pub(super) fn problems_panel(&mut self, ui: &mut eframe::egui::Ui, area: eframe::egui::Rect) {
-        use crate::ui::icons::{self, Icon};
+        use crate::ui::icons::Icon;
         use crate::ui::theme::{colour, size, text};
         use crate::ui::widgets;
-        use eframe::egui::{self, Align2, Rect, Sense, pos2, vec2};
+        use eframe::egui::{self, Sense, vec2};
         if self.problems.is_empty() {
             let mut room =
                 ui.new_child(egui::UiBuilder::new().max_rect(area.shrink(size::ROW_PAD)));
@@ -724,52 +724,21 @@ impl super::Editor {
                 |ui, range| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     for problem in &self.problems[range] {
-                        let (row, response) = ui.allocate_exact_size(
-                            vec2(ui.available_width(), size::PROBLEM_ROW_H),
-                            Sense::click(),
-                        );
-                        if response.hovered() {
-                            ui.painter().rect_filled(row, 0.0, colour::ROW_HOVER);
-                        }
                         let (icon, ink) = match problem.weight {
                             Weight::Error => (Icon::Error, colour::ERROR),
                             Weight::Warning => (Icon::Warning, colour::WARNING),
                         };
-                        let spot = Rect::from_center_size(
-                            pos2(
-                                row.left() + size::PROBLEM_ROW_PAD + size::PROBLEM_ICON / 2.0,
-                                row.center().y,
-                            ),
-                            vec2(size::PROBLEM_ICON, size::PROBLEM_ICON),
-                        );
-                        icons::icon(ui.painter(), spot, icon, ink);
-                        let words_at = Rect::from_min_max(
-                            pos2(spot.right() + size::GAP + 2.0, row.top()),
-                            row.max,
-                        );
-                        widgets::words(
-                            ui,
-                            words_at,
-                            Align2::LEFT_CENTER,
-                            &problem.words,
-                            text::row(),
-                            colour::TEXT_BODY,
-                        );
-                        let after =
-                            widgets::width_of(ui, &problem.words, text::row()) + size::GAP * 2.0;
-                        let place_at =
-                            Rect::from_min_max(pos2(words_at.left() + after, row.top()), row.max);
                         let place = match problem.cause {
                             Cause::Entity(_) => format!("in the level · {}", problem.place),
                             Cause::File(_) => problem.place.clone(),
                         };
-                        widgets::words(
+                        let (_, response) = crate::ui::frame::message_row(
                             ui,
-                            place_at,
-                            Align2::LEFT_CENTER,
+                            size::PROBLEM_ROW_H,
+                            Some((icon, ink)),
+                            &problem.words,
                             &place,
-                            text::row(),
-                            colour::TEXT_META,
+                            false,
                         );
                         if response.on_hover_text("Go to its cause").clicked() {
                             chosen = Some(problem.cause.clone());

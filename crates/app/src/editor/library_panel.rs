@@ -531,23 +531,7 @@ impl Editor {
         let (rect, response) = ui.allocate_exact_size(tile, Sense::click_and_drag());
         let picked = self.library_panel.picked.as_deref() == Some(entry.path.as_str());
         let square = Rect::from_min_size(rect.min, vec2(size::LIBRARY_TILE, size::LIBRARY_TILE));
-        let radius = egui::CornerRadius::same(size::radius::TAB);
-        let fill = if picked {
-            colour::SELECT_ROW
-        } else if response.hovered() {
-            colour::PRESSED
-        } else {
-            colour::HOVER
-        };
-        ui.painter().rect_filled(square, radius, fill);
-        if picked {
-            ui.painter().rect_stroke(
-                square,
-                radius,
-                egui::Stroke::new(2.0, colour::ACCENT),
-                egui::StrokeKind::Inside,
-            );
-        }
+        widgets::tile_back(ui, square, picked, response.hovered());
         let thumbnail = (entry.kind == Kind::Picture)
             .then(|| self.thumbnail(ui.ctx(), entry))
             .flatten();

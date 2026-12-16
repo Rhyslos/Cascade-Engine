@@ -62,6 +62,15 @@ impl Kind {
             Self::File => "file",
         }
     }
+
+    /// Its icon in a result's row.
+    fn icon(self) -> Icon {
+        match self {
+            Self::Action => Icon::ChevronRight,
+            Self::Entity => Icon::Sprite,
+            Self::File => Icon::Library,
+        }
+    }
 }
 
 /// What choosing a result does.
@@ -355,28 +364,29 @@ impl Editor {
             .show(ui.ctx(), |ui| {
                 widgets::dialog_frame().show(ui, |ui| {
                     ui.set_width(list_w - 2.0 * size::GAP);
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    if shown.is_empty() {
-                        widgets::label(ui, "Nothing found.", text::row(), colour::TEXT_META);
-                        return;
+                    let rows: Vec<widgets::Result<'_>> = shown
+                        .iter()
+                        .map(|item| widgets::Result {
+                            icon: Some(item.kind.icon()),
+                            name: &item.name,
+                            detail: &item.detail,
+                            right: if item.keys.is_empty() {
+                                item.kind.label()
+                            } else {
+                                item.keys
+                            },
+                        })
+                        .collect();
+                    let clicked = widgets::result_list(
+                        ui,
+                        &rows,
+                        &mut self.search.chosen,
+                        size::SEARCH_LIST_H,
+                        "Nothing found.",
+                    );
+                    if let Some(n) = clicked {
+                        done = Some(shown[n].target.clone());
                     }
-                    egui::ScrollArea::vertical()
-                        .max_height(size::SEARCH_LIST_H)
-                        .show(ui, |ui| {
-                            for (n, item) in shown.iter().enumerate() {
-                                let response = result_row(ui, item, n == self.search.chosen);
-                                // The pointer chooses only as it moves, so
-                                // one resting over the list leaves the
-                                // first result chosen.
-                                let moved = ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO);
-                                if response.hovered() && moved {
-                                    self.search.chosen = n;
-                                }
-                                if response.clicked() {
-                                    done = Some(item.target.clone());
-                                }
-                            }
-                        });
                 });
             });
         let clicked_away = ui.input(|i| i.pointer.any_pressed())
@@ -409,22 +419,6 @@ impl Editor {
             }
         }
     }
-}
-
-/// One result's row, as the shared search row draws it: its kind's icon,
-/// its name, its folder greyed, and at the right its keys or its kind.
-fn result_row(ui: &mut egui::Ui, item: &Item, chosen: bool) -> egui::Response {
-    let icon = match item.kind {
-        Kind::Action => Icon::ChevronRight,
-        Kind::Entity => Icon::Sprite,
-        Kind::File => Icon::Library,
-    };
-    let right = if item.keys.is_empty() {
-        item.kind.label()
-    } else {
-        item.keys
-    };
-    widgets::result_row(ui, Some(icon), &item.name, &item.detail, right, chosen)
 }
 
 #[cfg(test)]

@@ -277,25 +277,8 @@ impl InputPage {
 
     /// One action's row. Its response, for the pick.
     fn row(&self, ui: &mut Ui, name: &str, action: &Action, clashing: &[&str]) -> egui::Response {
-        let width = ui.available_width();
-        let (rect, row) = ui.allocate_exact_size(vec2(width, size::INPUT_ROW_H), Sense::click());
         let picked = self.picked.as_deref() == Some(name);
-        row.widget_info(|| {
-            egui::WidgetInfo::selected(egui::WidgetType::Button, true, picked, name)
-        });
-        let painter = ui.painter();
-        painter.hline(
-            rect.x_range(),
-            rect.top(),
-            egui::Stroke::new(size::LINE, colour::LINE),
-        );
-        if picked {
-            painter.rect_filled(rect, 0.0, colour::SELECT_ROW);
-            let bar = Rect::from_min_size(rect.min, vec2(size::TAB_UNDERLINE, rect.height()));
-            painter.rect_filled(bar, 0.0, colour::ACCENT);
-        } else if row.hovered() {
-            painter.rect_filled(rect, 0.0, colour::ROW_HOVER);
-        }
+        let (rect, row) = crate::ui::frame::table_row(ui, size::INPUT_ROW_H, name, picked);
         let name_w = widgets::width_of(ui, name, text::row());
         widgets::words(
             ui,

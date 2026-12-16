@@ -533,12 +533,13 @@ fn playing(
     if let (Some(name), Some((texture, size))) = (frames.get(shown), picture) {
         match pieces.iter().find(|p| p.name == *name) {
             Some(piece) => {
-                let (shown_at, fit) = paint_piece(
+                let (shown_at, fit) = widgets::paint_piece(
                     ui,
                     stage.shrink(size::ROW_PAD * 2.0),
                     texture,
                     size,
                     piece.rect(),
+                    false,
                     true,
                 );
                 // Its entity stands at the middle of the picture's bottom.
@@ -598,33 +599,17 @@ fn playing(
                     }
                     let square =
                         Rect::from_min_size(tile.min, vec2(size::CLIP_FRAME, size::CLIP_FRAME));
-                    let lit = n == shown;
-                    ui.painter().rect_filled(
-                        square,
-                        egui::CornerRadius::same(size::radius::TAB),
-                        if lit {
-                            colour::SELECT_ROW
-                        } else {
-                            colour::HOVER
-                        },
-                    );
-                    if lit {
-                        ui.painter().rect_stroke(
-                            square,
-                            egui::CornerRadius::same(size::radius::TAB),
-                            egui::Stroke::new(2.0, colour::ACCENT),
-                            egui::StrokeKind::Inside,
-                        );
-                    }
+                    widgets::tile_back(ui, square, n == shown, response.hovered());
                     if let (Some(piece), Some((texture, size))) =
                         (pieces.iter().find(|p| p.name == *name), picture)
                     {
-                        paint_piece(
+                        widgets::paint_piece(
                             ui,
                             square.shrink(size::GAP),
                             texture,
                             size,
                             piece.rect(),
+                            false,
                             false,
                         );
                     }
@@ -647,27 +632,8 @@ fn playing(
                         }
                     });
                 }
-                let (tile, response) = ui
-                    .allocate_exact_size(vec2(size::CLIP_FRAME, size::CLIP_FRAME), Sense::click());
-                ui.painter().rect_stroke(
-                    tile,
-                    egui::CornerRadius::same(size::radius::TAB),
-                    egui::Stroke::new(size::LINE, colour::STRONG_LINE),
-                    egui::StrokeKind::Inside,
-                );
-                let spot =
-                    Rect::from_center_size(tile.center(), vec2(size::ICON_SMALL, size::ICON_SMALL));
-                crate::ui::icons::icon(
-                    ui.painter(),
-                    spot,
-                    Icon::Plus,
-                    if response.hovered() {
-                        colour::TEXT_PRIMARY
-                    } else {
-                        colour::TEXT_META
-                    },
-                );
-                let response = response.on_hover_text("Add a frame");
+                let response = widgets::add_tile(ui, size::CLIP_FRAME, "Add a frame");
+                let tile = response.rect;
                 if let Some(editing) = page.clips.clips.get(page.picked) {
                     let at = pos2(
                         tile.right() + size::GAP,
@@ -896,36 +862,6 @@ fn clip_settings(
                 }
             });
         });
-}
-
-/// Paints `part` of a picture (`size` pixels, as `texture`) inside `room`,
-/// as large as fits: in whole steps when `whole_steps` and it fits at all.
-fn paint_piece(
-    ui: &egui::Ui,
-    room: Rect,
-    texture: egui::TextureId,
-    size: [u32; 2],
-    part: [u32; 4],
-    whole_steps: bool,
-) -> (Rect, f32) {
-    let [x, y, w, h] = render::shown_part(Some(part), size);
-    let (w, h) = (w.max(1) as f32, h.max(1) as f32);
-    let fit = (room.width() / w).min(room.height() / h);
-    let fit = if whole_steps && fit >= 1.0 {
-        fit.floor()
-    } else {
-        fit
-    };
-    let shown = Rect::from_center_size(room.center(), vec2(w, h) * fit);
-    let (across, down) = (size[0].max(1) as f32, size[1].max(1) as f32);
-    let uv = Rect::from_min_max(
-        pos2(x as f32 / across, y as f32 / down),
-        pos2((x as f32 + w) / across, (y as f32 + h) / down),
-    );
-    egui::Image::new((texture, shown.size()))
-        .uv(uv)
-        .paint_at(ui, shown);
-    (shown, fit)
 }
 
 /// The widths of the clip list and the settings on a page `width` wide.

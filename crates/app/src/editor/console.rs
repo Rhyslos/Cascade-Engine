@@ -7,10 +7,10 @@
 
 use super::Editor;
 use crate::ui::fields;
-use crate::ui::icons::{self, Icon};
+use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
-use eframe::egui::{self, Align2, Color32, CornerRadius, Rect, Sense, pos2, vec2};
+use eframe::egui::{self, Align2, Color32, Rect, Sense, pos2, vec2};
 use std::collections::VecDeque;
 
 /// The most lines kept: the oldest go first.
@@ -217,7 +217,7 @@ impl Editor {
         );
         for level in Level::ALL.into_iter().rev() {
             let label = format!("{} {}", level.name(), console.count(level));
-            if !room(ui, chip_width(ui, &label)) {
+            if !room(ui, widgets::filter_chip_width(ui, &label)) {
                 return;
             }
             let quiet = console.count(level) == 0;
@@ -380,58 +380,17 @@ impl Editor {
     }
 }
 
-/// How wide a chip with `label` is.
-fn chip_width(ui: &egui::Ui, label: &str) -> f32 {
-    size::GAP * 3.0 + size::ICON_SMALL + widgets::width_of(ui, label, text::small())
-}
-
 /// A level's chip: its icon, name and count, lit while its lines show;
 /// in its level's colour only while it has lines (`quiet` when none), so
 /// "Errors 0" doesn't look like trouble.
 fn chip(ui: &mut egui::Ui, level: Level, label: &str, on: bool, quiet: bool) -> egui::Response {
-    let font = text::small();
-    let width = chip_width(ui, label);
-    let (rect, response) = ui.allocate_exact_size(vec2(width, size::CHIP_H), Sense::click());
+    let ink = match level {
+        Level::Info => widgets::ChipInk::Plain,
+        _ if quiet => widgets::ChipInk::Quiet,
+        _ => widgets::ChipInk::Tint(level.ink()),
+    };
     let name = format!("Show {}", level.name());
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, name.clone())
-    });
-    if ui.is_rect_visible(rect) {
-        let painter = ui.painter();
-        let radius = CornerRadius::same(size::radius::CONTROL);
-        let (fill, ink) = match (on, level) {
-            (false, _) => (colour::FIELD, colour::TEXT_FAINT),
-            (true, Level::Info) => (colour::PRESSED, colour::TEXT_PRIMARY),
-            (true, _) if quiet => (colour::PRESSED, colour::TEXT_LABEL),
-            (true, _) => (level.ink().gamma_multiply(0.22), level.ink()),
-        };
-        painter.rect_filled(rect, radius, fill);
-        if response.hovered() {
-            painter.rect_stroke(
-                rect,
-                radius,
-                egui::Stroke::new(size::LINE, colour::TEXT_META),
-                egui::StrokeKind::Inside,
-            );
-        }
-        widgets::focus_ring(ui, rect, &response, radius);
-        let spot = Rect::from_min_size(
-            pos2(
-                rect.left() + size::GAP,
-                rect.center().y - size::ICON_SMALL / 2.0,
-            ),
-            vec2(size::ICON_SMALL, size::ICON_SMALL),
-        );
-        icons::icon(painter, spot, level.icon(), ink);
-        painter.text(
-            pos2(spot.right() + size::GAP, rect.center().y),
-            Align2::LEFT_CENTER,
-            label,
-            font,
-            ink,
-        );
-    }
-    response
+    widgets::filter_chip(ui, level.icon(), label, &name, on, ink)
 }
 
 #[cfg(test)]
