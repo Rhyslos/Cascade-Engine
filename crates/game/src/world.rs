@@ -287,6 +287,11 @@ pub struct World {
     pub screens: Vec<String>,
     /// The music that starts with the level, if any.
     pub music: Option<LevelMusic>,
+    /// Code in this level: components written in code that are on no
+    /// entity, running while the level is open. As the level starts
+    /// playing they're put on an entity of their own
+    /// ([`World::hold_level_code`]).
+    pub level_code: Vec<crate::code::Component>,
     /// Whether the game is held still while it runs (game code's
     /// `World.hold`): what doesn't keep running ([`World::runs`]) stands
     /// where it is. Never saved here: the bridge keeps why it's held.
@@ -346,7 +351,26 @@ pub(crate) struct Slot {
     pub(crate) entity: Option<Entity>,
 }
 
+/// The name of the entity the level's own code is put on as it plays.
+pub const LEVEL_CODE: &str = "Level code";
+
 impl World {
+    /// Puts the level's own code ([`World::level_code`]) on a new entity of
+    /// its own, named [`LEVEL_CODE`], as the level starts playing, so it
+    /// runs, is saved and ends with the level as any entity's code does;
+    /// that entity, if there was code to put on it.
+    pub fn hold_level_code(&mut self) -> Option<EntityId> {
+        if self.level_code.is_empty() {
+            return None;
+        }
+        let code = std::mem::take(&mut self.level_code);
+        let id = self.spawn(LEVEL_CODE, Transform::default());
+        if let Some(entity) = self.get_mut(id) {
+            entity.code = code;
+        }
+        Some(id)
+    }
+
     /// Adds an entity named `name` at `local` with no parent.
     pub fn spawn(&mut self, name: &str, local: Transform) -> EntityId {
         let entity = Entity {

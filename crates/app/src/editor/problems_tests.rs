@@ -211,7 +211,7 @@ fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
         .iter()
         .map(|p| match &p.cause {
             Cause::File(path) => (path.clone(), p.words.clone()),
-            Cause::Entity(_) => panic!("a file's problem points at a file"),
+            Cause::Entity(_) | Cause::Level => panic!("a file's problem points at a file"),
         })
         .collect();
     said.sort();
@@ -454,4 +454,15 @@ fn file_names_start_with_a_capital_in_game_code_and_clashes_are_warned() {
         "{}",
         clashes[0].words
     );
+}
+
+#[test]
+fn the_level_s_own_code_with_no_module_is_an_error_pointing_at_the_level() {
+    let mut world = World::default();
+    world.level_code.push(game::code::Component::new("Gone"));
+    let found = code_problems(&crate::code::Checked::default(), &world);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].weight, Weight::Error);
+    assert_eq!(found[0].cause, Cause::Level);
+    assert!(found[0].words.contains("Gone"));
 }

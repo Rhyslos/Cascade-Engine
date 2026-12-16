@@ -350,3 +350,17 @@ fn a_level_s_music_is_undone_and_redone() {
     history.redo(&mut world);
     assert_eq!(world.music.as_ref().unwrap().sound, "Battle");
 }
+
+#[test]
+fn the_level_s_own_code_is_undone_and_redone() {
+    let mut world = World::default();
+    let mut history = History::new(&world);
+    world
+        .level_code
+        .push(crate::code::Component::new("DayNight"));
+    history.commit(&world, "Give the level DayNight");
+    history.undo(&mut world);
+    assert!(world.level_code.is_empty());
+    history.redo(&mut world);
+    assert_eq!(world.level_code.len(), 1);
+}

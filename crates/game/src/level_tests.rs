@@ -812,3 +812,27 @@ fn an_effect_is_kept_by_its_files_key() {
     let (_, entity) = back.iter().next().unwrap();
     assert_eq!(entity.effect.as_deref(), Some("e1f2"));
 }
+
+#[test]
+fn the_level_s_own_code_is_kept_with_its_values_and_a_module_twice_is_refused() {
+    let mut world = World::default();
+    let mut day = crate::code::Component::new("DayNight");
+    day.values
+        .insert("length".to_string(), crate::code::Saved::Float(90.0));
+    world.level_code.push(day);
+    world.level_code.push(crate::code::Component::new("Prices"));
+    let text = write(&world);
+    assert!(text.contains("[[level_code]]"));
+    let back = read(&text).unwrap();
+    assert_eq!(back.level_code, world.level_code);
+    let twice =
+        "format = 1\n[[level_code]]\nmodule = \"Prices\"\n[[level_code]]\nmodule = \"Prices\"\n";
+    assert!(read(twice).unwrap_err().0.contains("Prices twice"));
+    let unnamed = "format = 1\n[[level_code]]\nmodule = \"\"\n";
+    assert!(
+        read(unnamed)
+            .unwrap_err()
+            .0
+            .contains("the level has a component")
+    );
+}

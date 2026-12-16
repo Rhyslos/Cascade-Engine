@@ -154,19 +154,41 @@ fn a_new_code_file_asked_for_by_an_entity_is_named_then_put_on_it() {
     let id = editor
         .world
         .spawn("Slime", game::world::Transform::default());
-    editor.ask_code_for(id);
+    editor.ask_code_for(CodeFor::Entity(id));
     let naming = editor.library_panel.naming.as_ref().unwrap();
     assert_eq!(naming.typed, "Code");
     let stem = "Slime walk";
-    editor.make_new(
-        NewFile::Code,
-        stem,
-        editor.library_panel.naming.as_ref().unwrap().put_on,
-    );
+    let code_for = editor.library_panel.naming.as_ref().unwrap().code_for;
+    editor.make_new(NewFile::Code, stem, code_for);
     assert!(folder.join("Slime walk.vr").exists());
     let module = crate::code::module_name(stem);
     let code = &editor.world.get(id).unwrap().code;
     assert_eq!(code.len(), 1);
     assert_eq!(code[0].module, module);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn new_code_for_the_level_goes_on_it_and_for_the_game_is_a_single_module() {
+    let folder = std::env::temp_dir().join(format!("veer-new-level-code-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(crate::library::Library::open(&folder));
+    editor.world = game::world::World::default();
+    editor.history = game::history::History::new(&editor.world);
+    editor.make_new(NewFile::Code, "Day night", CodeFor::Level);
+    assert_eq!(editor.world.level_code[0].module, "DayNight");
+    editor.add_level_code("DayNight");
+    assert_eq!(editor.world.level_code.len(), 1, "one of each");
+    editor.history.undo(&mut editor.world);
+    assert!(editor.world.level_code.is_empty());
+    editor.make_new(NewFile::Code, "Score", CodeFor::Game);
+    let text = std::fs::read_to_string(folder.join("Score.vr")).unwrap();
+    assert!(text.contains("single module Score"));
+    assert!(
+        editor.world.level_code.is_empty(),
+        "game code goes on nothing"
+    );
     let _ = std::fs::remove_dir_all(&folder);
 }

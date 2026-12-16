@@ -231,3 +231,19 @@ fn while_held_only_what_keeps_running_runs() {
     world.despawn(gone);
     assert!(!world.runs(gone));
 }
+
+#[test]
+fn the_level_s_own_code_is_put_on_an_entity_of_its_own_as_it_plays() {
+    let mut world = World::default();
+    assert_eq!(world.hold_level_code(), None, "no code, no entity");
+    assert_eq!(world.len(), 0);
+    world
+        .level_code
+        .push(crate::code::Component::new("DayNight"));
+    let id = world.hold_level_code().unwrap();
+    let holder = world.get(id).unwrap();
+    assert_eq!(holder.name, LEVEL_CODE);
+    assert_eq!(holder.code[0].module, "DayNight");
+    assert!(world.level_code.is_empty());
+    assert_eq!(world.hold_level_code(), None, "put on once");
+}

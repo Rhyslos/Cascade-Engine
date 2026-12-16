@@ -33,3 +33,51 @@ fn a_stopped_clock_is_held_at_its_start() {
     assert_eq!(clock.ticks(), 0);
     assert_eq!(clock.advance(1.0), 0, "nothing runs while stopped");
 }
+
+#[test]
+fn the_level_s_own_code_runs_on_an_entity_of_its_own_and_stop_gives_it_back() {
+    let folder = std::env::temp_dir().join(format!("veer-level-code-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("DayNight.vr"),
+        "module DayNight {\n    int ticks: 0;\n    update {\n        ticks +: 1;\n        is ticks == 2? then {\n            print(\"a day goes by\");\n        }\n    }\n}\nend\n",
+    )
+    .unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(crate::library::Library::open(&folder));
+    editor.world = World::default();
+    editor
+        .world
+        .level_code
+        .push(game::code::Component::new("DayNight"));
+    editor.console.echo();
+    editor.play();
+    assert!(editor.game.is_some(), "{:?}", editor.console.take_heard());
+    let holders: Vec<_> = editor
+        .world
+        .iter()
+        .filter(|(_, e)| e.name == game::world::LEVEL_CODE)
+        .collect();
+    assert_eq!(holders.len(), 1);
+    assert_eq!(holders[0].1.code[0].module, "DayNight");
+    for tick in 1..=4 {
+        assert!(editor.run_tick(tick));
+        editor.take_printed();
+    }
+    let heard = editor.console.take_heard();
+    assert!(
+        heard
+            .iter()
+            .any(|(_, words)| words.contains("a day goes by")),
+        "{heard:?}"
+    );
+    assert!(
+        editor.review.changes.is_empty(),
+        "putting it on isn't a change"
+    );
+    editor.stop();
+    assert_eq!(editor.world.level_code.len(), 1);
+    assert_eq!(editor.world.len(), 0);
+    let _ = std::fs::remove_dir_all(&folder);
+}

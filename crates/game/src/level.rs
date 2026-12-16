@@ -144,6 +144,8 @@ struct File {
     screens: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     music: Option<SavedMusic>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    level_code: Vec<SavedComponent>,
     #[serde(default, rename = "entity")]
     entities: Vec<Saved>,
 }
@@ -629,18 +631,7 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
                         carries: collider.carries,
                     },
                 }),
-            code: entity
-                .code
-                .iter()
-                .map(|c| SavedComponent {
-                    module: c.module.clone(),
-                    values: c
-                        .values
-                        .iter()
-                        .map(|(name, value)| (name.clone(), saved_value(value)))
-                        .collect(),
-                })
-                .collect(),
+            code: entity.code.iter().map(saved_component).collect(),
             sends: entity
                 .links
                 .iter()
@@ -781,6 +772,7 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
             sound: m.sound.clone(),
             volume: m.volume,
         }),
+        level_code: world.level_code.iter().map(saved_component).collect(),
         entities,
     })
     .unwrap_or_default();
@@ -845,6 +837,25 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             sound: music.sound.clone(),
             volume: music.volume.clamp(0.0, crate::world::LevelMusic::LOUDEST),
         });
+    }
+    if file.level_code.len() > MOST_COMPONENTS {
+        return Err(LevelError(format!(
+            "the level has more than {MOST_COMPONENTS} components of its own written in code"
+        )));
+    }
+    for component in &file.level_code {
+        let component = read_component(component, "the level")?;
+        if world
+            .level_code
+            .iter()
+            .any(|c| c.module == component.module)
+        {
+            return Err(LevelError(format!(
+                "the level has {} twice in its own code",
+                component.module
+            )));
+        }
+        world.level_code.push(component);
     }
     let mut ids = Vec::with_capacity(file.entities.len());
     for (n, saved) in file.entities.iter().enumerate() {
@@ -1271,26 +1282,7 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
         }
         let mut code = Vec::with_capacity(saved.code.len());
         for component in &saved.code {
-            if component.module.is_empty() {
-                return Err(LevelError(format!(
-                    "entity {n} has a component written in code with no module named"
-                )));
-            }
-            let mut values = BTreeMap::new();
-            for (name, value) in &component.values {
-                let value = read_value(value).ok_or_else(|| {
-                    LevelError(format!(
-                        "entity {n}'s {} has a value for {name} that isn't a number, true or \
-                         false, words or a list of numbers",
-                        component.module
-                    ))
-                })?;
-                values.insert(name.clone(), value);
-            }
-            code.push(crate::code::Component {
-                module: component.module.clone(),
-                values,
-            });
+            code.push(read_component(component, &format!("entity {n}"))?);
         }
         if let Some(entity) = world.get_mut(ids[n]) {
             entity.code = code;
@@ -1465,6 +1457,46 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
 
 /// The most components written in code one entity has.
 const MOST_COMPONENTS: usize = 64;
+
+/// A component written in code as a level file writes it.
+fn saved_component(component: &crate::code::Component) -> SavedComponent {
+    SavedComponent {
+        module: component.module.clone(),
+        values: component
+            .values
+            .iter()
+            .map(|(name, value)| (name.clone(), saved_value(value)))
+            .collect(),
+    }
+}
+
+/// A component written in code read back from a level file, or why it
+/// can't be: `whose` names what it's on ("entity 3", "the level").
+fn read_component(
+    component: &SavedComponent,
+    whose: &str,
+) -> Result<crate::code::Component, LevelError> {
+    if component.module.is_empty() {
+        return Err(LevelError(format!(
+            "{whose} has a component written in code with no module named"
+        )));
+    }
+    let mut values = BTreeMap::new();
+    for (name, value) in &component.values {
+        let value = read_value(value).ok_or_else(|| {
+            LevelError(format!(
+                "{whose}'s {} has a value for {name} that isn't a number, true or false, words \
+                 or a list of numbers",
+                component.module
+            ))
+        })?;
+        values.insert(name.clone(), value);
+    }
+    Ok(crate::code::Component {
+        module: component.module.clone(),
+        values,
+    })
+}
 
 /// A value saved for a component's field, as written.
 fn saved_value(value: &crate::code::Saved) -> toml::Value {

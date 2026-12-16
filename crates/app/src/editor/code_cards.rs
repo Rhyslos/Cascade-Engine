@@ -348,7 +348,7 @@ impl Editor {
     /// Makes a `.vr` file in the Library's open folder (`Code.vr`, or
     /// `Code 2.vr` if that's taken), one module named after it, empty or
     /// with an example (the menu's With an example), and opens it.
-    pub(super) fn new_code_file(&mut self, stem: &str) -> Option<String> {
+    pub(super) fn new_code_file(&mut self, stem: &str, single: bool) -> Option<String> {
         let Some(library) = &mut self.library else {
             return None;
         };
@@ -356,7 +356,11 @@ impl Editor {
         let name = format!("{stem}.vr");
         let full = library.root().join(&folder).join(&name);
         let module = crate::code::module_name(stem);
-        let text = crate::code::starter(&module, self.library_panel.code_example);
+        let text = if single {
+            crate::code::single_starter(&module)
+        } else {
+            crate::code::starter(&module, self.library_panel.code_example)
+        };
         if let Err(why) = std::fs::write(&full, text) {
             self.message = Some(format!("Couldn't make {name}: {why}"));
             return None;
@@ -418,6 +422,19 @@ impl Editor {
         }
         entity.code.push(Component::new(module));
         let step = format!("Give {} {module}", entity.name);
+        self.commit(&step);
+        self.message = Some(step);
+    }
+
+    /// Puts the module `module` on the level as its own code, its fields as
+    /// their code starts them: one undo step. A level has one of each.
+    pub(super) fn add_level_code(&mut self, module: &str) {
+        if self.world.level_code.iter().any(|c| c.module == module) {
+            self.message = Some(format!("The level already has {module}"));
+            return;
+        }
+        self.world.level_code.push(Component::new(module));
+        let step = format!("Give the level {module}");
         self.commit(&step);
         self.message = Some(step);
     }
@@ -492,6 +509,127 @@ impl Editor {
     }
 }
 
+impl Editor {
+    /// The level's own code, with nothing picked: a card saying what it is,
+    /// with + Code (the project's code, or a new file put on the level),
+    /// then a card for each module, as an entity's are. While playing it's
+    /// on the "Level code" entity instead, so this says so.
+    pub(super) fn level_code_cards(&mut self, ui: &mut egui::Ui) {
+        let checked = self.code.last.clone();
+        let running = self.running();
+        let offers = level_offers(checked.as_ref(), &self.world.level_code);
+        let mut asked_code = super::properties::CodeAsk::Nothing;
+        fields::card(ui, "Code in this level", |ui| {
+            let words = if running {
+                "While playing, it runs on the Level code entity: pick it in the Level list to see its values."
+            } else {
+                "Runs while this level is open, on no entity: a day and night, the level's rules."
+            };
+            widgets::label(ui, words, text::row(), colour::TEXT_META);
+            if !running {
+                ui.add_space(size::ROW_GAP);
+                asked_code = super::properties::code_button(ui, &offers, "+ Code for the level");
+            }
+        });
+        match asked_code {
+            super::properties::CodeAsk::Nothing => {}
+            super::properties::CodeAsk::Put(module) => self.add_level_code(&module),
+            super::properties::CodeAsk::New => self.ask_code_for(super::new_files::CodeFor::Level),
+        }
+        if running || self.world.level_code.is_empty() {
+            return;
+        }
+        let mut code = self.world.level_code.clone();
+        let mut asked = None;
+        let kept = cards_of(
+            ui,
+            &mut code,
+            "The level",
+            &mut self.pending,
+            checked.as_ref(),
+            &mut asked,
+        );
+        if code != self.world.level_code {
+            self.world.level_code = code;
+        }
+        if let Some(step) = kept {
+            self.commit(&step);
+            self.message = Some(step);
+        }
+        match asked {
+            Some(Asked::Open(file)) => self.open_code_of(&file),
+            Some(Asked::Show(file)) => self.show_in_library(&file),
+            None => {}
+        }
+    }
+
+    /// The code for the whole game, with nothing picked: every single
+    /// module, a click opening its file, and + Code making a new one.
+    pub(super) fn game_code_card(&mut self, ui: &mut egui::Ui) {
+        let singles = self
+            .code
+            .last
+            .as_ref()
+            .map(|c| c.singles.clone())
+            .unwrap_or_default();
+        let mut open = None;
+        let mut new = false;
+        fields::card(ui, "Code for the whole game", |ui| {
+            widgets::label(
+                ui,
+                "Made once as the game starts and kept from level to level: the score, the player's health between levels.",
+                text::row(),
+                colour::TEXT_META,
+            );
+            ui.add_space(size::ROW_GAP);
+            for single in &singles {
+                let (_, row) = crate::ui::frame::list_row(
+                    ui,
+                    Some((Icon::CodeFile, colour::KIND_CODE)),
+                    &single.name,
+                    &single.file,
+                    0,
+                    false,
+                );
+                #[cfg(test)]
+                crate::ui::test_window::note(&row, &single.name);
+                if row.clicked() {
+                    open = Some(single.file.clone());
+                }
+                row.on_hover_text("Open its code");
+            }
+            ui.add_space(size::ROW_GAP);
+            let button = widgets::plain(ui, "+ Code for the whole game");
+            #[cfg(test)]
+            crate::ui::test_window::note(&button, "+ Code for the whole game");
+            new = button.clicked();
+        });
+        if let Some(file) = open {
+            self.open_code_of(&file);
+        }
+        if new {
+            self.ask_code_for(super::new_files::CodeFor::Game);
+        }
+    }
+}
+
+/// Every module of the project's code, for + Code on the level, marking
+/// those the level has already.
+pub(super) fn level_offers(checked: Option<&Checked>, level: &[Component]) -> Vec<CodeOffer> {
+    checked
+        .map(|c| {
+            c.modules
+                .iter()
+                .map(|m| CodeOffer {
+                    module: m.name.clone(),
+                    file: m.file.clone(),
+                    on: level.iter().any(|l| l.module == m.name),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// What a card's menu asked for that the cards can't do themselves.
 enum Asked {
     /// Open code: the file, in the computer's program for it.
@@ -512,15 +650,32 @@ fn component_cards(
 ) -> Option<String> {
     let entity = world.get(id)?;
     let name = entity.name.clone();
-    let before = entity.code.clone();
-    let mut code = before.clone();
+    let mut code = entity.code.clone();
+    let kept = cards_of(ui, &mut code, &name, pending, checked, asked);
+    if world.get(id)?.code != code {
+        world.get_mut(id)?.code = code;
+    }
+    kept
+}
+
+/// The cards of the components `code` (an entity's, called `name`, or the
+/// level's own), each changed in place; once a field lets go, the name of
+/// the step its change makes, for the caller to keep.
+fn cards_of(
+    ui: &mut egui::Ui,
+    code: &mut Vec<Component>,
+    name: &str,
+    pending: &mut Pending,
+    checked: Option<&Checked>,
+    asked: &mut Option<Asked>,
+) -> Option<String> {
     let mut holding = false;
     let mut removed = None;
     for (at, component) in code.iter_mut().enumerate() {
         let module = checked.and_then(|c| c.module(&component.module));
         let outcome = ui
             .push_id(("component", at), |ui| {
-                card(ui, &name, component, module, checked.is_none(), pending)
+                card(ui, name, component, module, checked.is_none(), pending)
             })
             .inner;
         holding |= outcome.holding;
@@ -534,9 +689,6 @@ fn component_cards(
     if let Some(at) = removed {
         let gone = code.remove(at);
         pending.step = Some(format!("Remove {} from {name}", gone.module));
-    }
-    if code != before {
-        world.get_mut(id)?.code = code;
     }
     if holding {
         return None;
