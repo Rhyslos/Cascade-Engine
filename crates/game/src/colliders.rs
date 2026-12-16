@@ -199,7 +199,7 @@ pub(crate) fn area_of(entity: &Entity, placed: &Transform, per_unit: f32) -> Opt
                 ]
             }),
         Shape::Tiles => {
-            let map = entity.tiles.as_ref()?;
+            let map = entity.tiles.as_deref()?;
             let (least, most) = map.chunk_bounds()?;
             let [w, h] = cell_size(map, per_unit);
             Some(around(

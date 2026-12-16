@@ -539,11 +539,11 @@ fn a_collider_is_changed_in_its_card_one_step_at_a_time() {
 fn ticking_a_camera_active_unticks_the_others_in_one_step() {
     let (mut world, mut history, mut pending, id) = level();
     let other = world.spawn("Other camera", game::world::Transform::default());
-    world.get_mut(other).unwrap().camera = Some(game::cameras::Camera::default());
-    world.get_mut(id).unwrap().camera = Some(game::cameras::Camera {
+    world.get_mut(other).unwrap().camera = Some(Box::new(game::cameras::Camera::default()));
+    world.get_mut(id).unwrap().camera = Some(Box::new(game::cameras::Camera {
         active: false,
         ..game::cameras::Camera::default()
-    });
+    }));
     history.commit(&world, "Cameras");
     let mut window = Window::new();
     let mut kept = Vec::new();
@@ -559,8 +559,8 @@ fn ticking_a_camera_active_unticks_the_others_in_one_step() {
     click(&mut window, active, &mut draw);
     window.frame(vec![], &mut draw);
     assert_eq!(kept, vec!["Make Slime the active camera".to_string()]);
-    assert!(world.get(id).unwrap().camera.unwrap().active);
-    assert!(!world.get(other).unwrap().camera.unwrap().active);
+    assert!(world.get(id).unwrap().camera.as_deref().unwrap().active);
+    assert!(!world.get(other).unwrap().camera.as_deref().unwrap().active);
     assert_eq!(world.active_camera(), Some(id));
 }
 
@@ -688,7 +688,8 @@ fn a_drag_is_one_step_with_the_cards_after_it_drawn_too() {
 #[test]
 fn a_drag_on_a_card_further_down_is_one_step_too() {
     let (mut world, mut history, mut pending, id) = level();
-    world.get_mut(id).unwrap().projectile = Some(game::projectiles::Projectile::default());
+    world.get_mut(id).unwrap().projectile =
+        Some(Box::new(game::projectiles::Projectile::default()));
     let mut window = Window::high(1400.0);
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
@@ -726,7 +727,7 @@ fn a_drag_on_a_card_further_down_is_one_step_too() {
     window.frame(release(speed + vec2(40.0, 0.0)), &mut draw);
     window.frame(vec![], &mut draw);
     window.frame(vec![], &mut draw);
-    let speed_now = world.get(id).unwrap().projectile.as_ref().unwrap().speed;
+    let speed_now = world.get(id).unwrap().projectile.as_deref().unwrap().speed;
     assert_eq!(
         kept,
         vec!["Change Slime's projectile's speed".to_string()],

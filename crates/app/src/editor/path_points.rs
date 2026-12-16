@@ -460,7 +460,7 @@ impl Editor {
                 || self.selection.ids().iter().any(|f| {
                     self.world
                         .get(*f)
-                        .and_then(|e| e.follows.as_ref())
+                        .and_then(|e| e.follows.as_deref())
                         .is_some_and(|f| f.path == Some(id))
                 });
             if picked {

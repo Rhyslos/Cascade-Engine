@@ -7,11 +7,11 @@ use crate::world::{Transform, World};
 fn range() -> (World, EntityId, EntityId, EntityId) {
     let mut world = World::default();
     let projectile = world.spawn("Projectile", Transform::at([0.0, 0.0]));
-    world.get_mut(projectile).unwrap().projectile = Some(Projectile {
+    world.get_mut(projectile).unwrap().projectile = Some(Box::new(Projectile {
         speed: 60.0,
         range: 0.0,
         ..Projectile::default()
-    });
+    }));
     let thing = world.spawn("Crate", Transform::at([3.0, -0.5]));
     world.get_mut(thing).unwrap().collider = Some(Collider::solid(Shape::Box {
         size: [1.0, 1.0],
@@ -140,7 +140,7 @@ fn nonsense_speeds_move_nothing() {
     for speed in [f32::NAN, f32::INFINITY, -5.0] {
         let (entity, place) = world.parts_mut(projectile).unwrap();
         place.position = [0.0, 10.0];
-        entity.projectile.as_mut().unwrap().speed = speed;
+        entity.projectile.as_deref_mut().unwrap().speed = speed;
         fly(&mut world, TICK, 16.0);
         let at = world.local(projectile).unwrap().position;
         assert!(at[0].is_finite() && at[0] <= 0.0 + 1e-6, "{speed}: {at:?}");
@@ -186,12 +186,12 @@ fn a_projectile_can_pass_up_through_one_way_platforms() {
     let mut world = World::default();
     let shot = world.spawn("Shot", Transform::at([0.0, 0.0]));
     world.parts_mut(shot).unwrap().1.rotation = std::f32::consts::FRAC_PI_2;
-    world.get_mut(shot).unwrap().projectile = Some(Projectile {
+    world.get_mut(shot).unwrap().projectile = Some(Box::new(Projectile {
         speed: 60.0,
         range: 0.0,
         one_way: OneWay::FromAbove,
         ..Projectile::default()
-    });
+    }));
     let girder = world.spawn("Girder", Transform::at([0.0, 3.0]));
     let mut collider = Collider::solid(Shape::Box {
         size: [4.0, 0.5],
@@ -210,11 +210,11 @@ fn a_projectile_can_pass_up_through_one_way_platforms() {
     // Met as solid, as made, the same girder stops it.
     let (entity, place) = world.parts_mut(shot).unwrap();
     place.position = [0.0, 0.0];
-    entity.projectile = Some(Projectile {
+    entity.projectile = Some(Box::new(Projectile {
         speed: 60.0,
         range: 0.0,
         ..Projectile::default()
-    });
+    }));
     let mut hits = Vec::new();
     for _ in 0..10 {
         for (_, flight) in fly(&mut world, TICK, 16.0) {

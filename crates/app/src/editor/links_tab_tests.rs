@@ -151,12 +151,12 @@ fn what_an_entity_points_at_is_marked_when_it_s_gone() {
     let hero = world.spawn("Hero", Transform::default());
     let ground = world.spawn("Ground", Transform::default());
     let cam = world.spawn("Camera", Transform::default());
-    world.get_mut(cam).unwrap().camera = Some(game::cameras::Camera {
+    world.get_mut(cam).unwrap().camera = Some(Box::new(game::cameras::Camera {
         follows: Some(hero),
         stay_inside: Some(ground),
         areas: false,
         ..game::cameras::Camera::default()
-    });
+    }));
     world.get_mut(hero).unwrap().look = Some(game::world::Look::new("a1"));
     let files = |key: &str| (key == "a1").then(|| "hero.png".to_string());
     let shown = |world: &World, id| {

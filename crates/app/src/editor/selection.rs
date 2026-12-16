@@ -266,7 +266,7 @@ fn copy_family(
     if let Some(made) = world.get_mut(copy) {
         made.look = entity.look.clone();
         made.collider = entity.collider.clone();
-        made.camera = entity.camera;
+        made.camera = entity.camera.clone();
         made.parallax = entity.parallax;
         made.zone.clone_from(&entity.zone);
         made.tiles.clone_from(&entity.tiles);

@@ -771,7 +771,7 @@ fn garden() -> (World, EntityId) {
     let mut map = crate::tiles::TileMap::new("tiles", [16, 16]);
     map.set((0, 0), Some("Grass"));
     map.set((1, 0), Some("Grass"));
-    world.get_mut(ground).unwrap().tiles = Some(map);
+    world.get_mut(ground).unwrap().tiles = Some(Box::new(map));
     (world, ground)
 }
 
@@ -803,7 +803,7 @@ fn game_code_reads_and_paints_a_tile_map_s_cells() {
         cells, "1,0 -1,-1 nil",
         "a world point's cell, from the map's place"
     );
-    let map = world.get(ground).unwrap().tiles.as_ref().unwrap();
+    let map = world.get(ground).unwrap().tiles.as_deref().unwrap();
     assert_eq!(
         map.get((1, 0)),
         Some("Soil"),
@@ -944,7 +944,7 @@ fn ledge() -> World {
         map.set((x, -1), Some("Grass"));
     }
     let entity = world.get_mut(ground).unwrap();
-    entity.tiles = Some(map);
+    entity.tiles = Some(Box::new(map));
     entity.collider = Some(Collider::solid(Shape::Tiles));
     let shelf = world.spawn("Shelf", Transform::at([2.0, 3.0]));
     world.get_mut(shelf).unwrap().collider = Some(Collider {
@@ -1292,7 +1292,7 @@ end
     let said = format!("{} {ran:?}", bridge.take_printed().join("\n"));
     assert!(said.contains("Create › Camera"), "{said}");
     let cam = world.spawn("Camera", Transform::default());
-    world.get_mut(cam).unwrap().camera = Some(crate::cameras::Camera::default());
+    world.get_mut(cam).unwrap().camera = Some(Box::new(crate::cameras::Camera::default()));
     let mut bridge = Bridge::veer(source, "shaker.vr", 1, &action_names()).unwrap();
     bridge.put_on(slime, "Shaker");
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
@@ -2542,10 +2542,10 @@ end
 "#;
     let mut world = World::default();
     let bullet = world.spawn("Bullet", Transform::at([0.0, 0.0]));
-    world.get_mut(bullet).unwrap().projectile = Some(crate::projectiles::Projectile {
+    world.get_mut(bullet).unwrap().projectile = Some(Box::new(crate::projectiles::Projectile {
         speed: 120.0,
         ..crate::projectiles::Projectile::default()
-    });
+    }));
     let target = world.spawn("Target", Transform::at([3.0, -0.5]));
     world.get_mut(target).unwrap().collider = Some(Collider::solid(Shape::Box {
         size: [1.0, 1.0],
@@ -2847,10 +2847,10 @@ end
     )]));
     let mut world = World::default();
     let soldier = world.spawn("Soldier", Transform::default());
-    world.get_mut(soldier).unwrap().skeleton = Some(crate::skeletons::OnEntity {
+    world.get_mut(soldier).unwrap().skeleton = Some(Box::new(crate::skeletons::OnEntity {
         file: "s1".to_string(),
         ..Default::default()
-    });
+    }));
     bridge.put_on(soldier, "Soldier");
     // The mouse two units right of the entity, one up: level with the
     // arm's joint, on top of the body.
@@ -2861,7 +2861,13 @@ end
         bridge.take_printed(),
         ["arm -90.0", "tip 1.5, joint 1.0", "aimed -90.0"]
     );
-    let turns = &world.get(soldier).unwrap().skeleton.as_ref().unwrap().turns;
+    let turns = &world
+        .get(soldier)
+        .unwrap()
+        .skeleton
+        .as_deref()
+        .unwrap()
+        .turns;
     assert_eq!(turns["Arm"], -90.0);
     // A bone of another skeleton is a mistake that says whose it is.
     let _ = bridge.tick(&mut world, &frame, 2);
@@ -3016,7 +3022,13 @@ end
     assert_eq!(printed[0], "16");
     assert_eq!(printed[1], "[3, 4]");
     assert!(printed[2].contains("Rock isn't one"), "{printed:?}");
-    let layers = world.get(shot).unwrap().projectile.as_ref().unwrap().layers;
+    let layers = world
+        .get(shot)
+        .unwrap()
+        .projectile
+        .as_deref()
+        .unwrap()
+        .layers;
     assert_eq!(layers, 0b1100);
 }
 
@@ -3197,14 +3209,14 @@ end
     )]));
     let mut world = World::default();
     let soldier = world.spawn("Soldier", Transform::default());
-    world.get_mut(soldier).unwrap().skeleton = Some(crate::skeletons::OnEntity {
+    world.get_mut(soldier).unwrap().skeleton = Some(Box::new(crate::skeletons::OnEntity {
         file: "s1".to_string(),
         ..Default::default()
-    });
+    }));
     bridge.put_on(soldier, "Soldier");
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
     assert_eq!(bridge.take_printed(), ["true", "true", "true"]);
-    let on = world.get(soldier).unwrap().skeleton.as_ref().unwrap();
+    let on = world.get(soldier).unwrap().skeleton.as_deref().unwrap();
     assert_eq!(on.piece(&skeleton.bones[1]), Some("Rifle"));
     assert_eq!(on.piece(&skeleton.bones[0]), None);
 }
@@ -3357,7 +3369,7 @@ end
 "#;
     let mut world = World::default();
     let damage = world.spawn("Damage", Transform::default());
-    world.get_mut(damage).unwrap().text = Some(crate::texts::Text::default());
+    world.get_mut(damage).unwrap().text = Some(Box::new(crate::texts::Text::default()));
     let rock = world.spawn("Rock", Transform::at([0.0, 5.0]));
     let mut bridge = Bridge::veer(source, "damage.vr", 1, &[]).unwrap();
     bridge.put_on(damage, "Damage");
@@ -3383,7 +3395,7 @@ fn the_text_in_the_world_example_in_docs_game_code_md_runs() {
     let source = format!("{code}\nend\n");
     let mut world = World::default();
     let number = world.spawn("DamageNumber", Transform::default());
-    world.get_mut(number).unwrap().text = Some(crate::texts::Text::default());
+    world.get_mut(number).unwrap().text = Some(Box::new(crate::texts::Text::default()));
     let names = Names {
         things: vec!["DamageNumber".into()],
         ..Names::default()
@@ -3806,10 +3818,10 @@ end
     )]));
     let mut world = World::default();
     let soldier = world.spawn("Soldier", Transform::default());
-    world.get_mut(soldier).unwrap().skeleton = Some(crate::skeletons::OnEntity {
+    world.get_mut(soldier).unwrap().skeleton = Some(Box::new(crate::skeletons::OnEntity {
         file: "s1".to_string(),
         ..Default::default()
-    });
+    }));
     bridge.put_on(soldier, "Soldier");
     let frame = Frame::default();
     bridge.tick(&mut world, &frame, 1).unwrap();
@@ -3915,12 +3927,12 @@ end
         closed: false,
     });
     let lift = world.spawn("Lift", Transform::default());
-    world.get_mut(lift).unwrap().follows = Some(Follows {
+    world.get_mut(lift).unwrap().follows = Some(Box::new(Follows {
         path: Some(route),
         speed: 6.0,
         goes: Goes::Once,
         ..Follows::default()
-    });
+    }));
     let mut bridge = Bridge::veer(source, "lift.vr", 1, &action_names()).unwrap();
     bridge.put_on(lift, "Lift");
     let frame = Frame::default();
@@ -3964,11 +3976,11 @@ end
     world.get_mut(room).unwrap().camera_area = Some(CameraArea::default());
     let player = world.spawn("Player", Transform::at([9.0, 6.0]));
     let camera = world.spawn("Camera", Transform::default());
-    world.get_mut(camera).unwrap().camera = Some(Camera {
+    world.get_mut(camera).unwrap().camera = Some(Box::new(Camera {
         follows: Some(player),
         areas: true,
         ..Camera::default()
-    });
+    }));
     let mut bridge = Bridge::veer(source, "watch.vr", 1, &action_names()).unwrap();
     bridge.put_on(camera, "Watcher");
     let frame = Frame::default();
@@ -4076,7 +4088,7 @@ end
     let hero = world.spawn("Hero", Transform::at([0.0, 0.0]));
     let entity = world.get_mut(hero).unwrap();
     entity.collider = Some(Collider::solid(NEW_BOX));
-    entity.character = Some(Character::default());
+    entity.character = Some(Box::new(Character::default()));
     let mut bridge = Bridge::veer(source, "hero.vr", 1, &action_names()).unwrap();
     bridge.put_on(hero, "Hero");
     let actions = Actions::default();
@@ -4186,7 +4198,7 @@ end
     let hero = world.spawn("Hero", Transform::default());
     let entity = world.get_mut(hero).unwrap();
     entity.collider = Some(Collider::solid(NEW_BOX));
-    entity.character = Some(Character::default());
+    entity.character = Some(Box::new(Character::default()));
     let mut bridge = Bridge::veer(source, "hero.vr", 1, &action_names()).unwrap();
     bridge.put_on(hero, "Hero");
     let actions = Actions::default();

@@ -12,10 +12,10 @@ fn world(hero: [f32; 2], camera: Camera) -> (World, EntityId, EntityId) {
     let mut world = World::default();
     let hero = world.spawn("Hero", Transform::at(hero));
     let cam = world.spawn("Camera", Transform::default());
-    world.get_mut(cam).unwrap().camera = Some(Camera {
+    world.get_mut(cam).unwrap().camera = Some(Box::new(Camera {
         follows: Some(hero),
         ..camera
-    });
+    }));
     (world, hero, cam)
 }
 
@@ -77,7 +77,7 @@ fn staying_inside_a_map_it_never_shows_past_its_edges() {
     };
     let (mut world, hero, cam) = world([-5.0, 3.0], camera);
     let ground = world.spawn("Ground", Transform::default());
-    world.get_mut(ground).unwrap().tiles = Some(map);
+    world.get_mut(ground).unwrap().tiles = Some(Box::new(map));
     world
         .get_mut(cam)
         .unwrap()
@@ -93,7 +93,7 @@ fn staying_inside_a_map_it_never_shows_past_its_edges() {
     world.follow_cameras(TICK, VIEW, PER_UNIT);
     assert_eq!(at(&world, cam), [30.0, 24.375]);
     // A map narrower than the view: its middle, across.
-    let narrow = world.get_mut(ground).unwrap().tiles.as_mut().unwrap();
+    let narrow = world.get_mut(ground).unwrap().tiles.as_deref_mut().unwrap();
     for x in 10..40 {
         narrow.set((x, 0), None);
     }
@@ -106,15 +106,15 @@ fn the_game_looks_through_the_first_active_camera() {
     let mut world = World::default();
     assert_eq!(world.active_camera(), None);
     let off = world.spawn("Off", Transform::at([1.0, 0.0]));
-    world.get_mut(off).unwrap().camera = Some(Camera {
+    world.get_mut(off).unwrap().camera = Some(Box::new(Camera {
         active: false,
         ..Camera::default()
-    });
+    }));
     assert_eq!(world.looking_at(0), None);
     let first = world.spawn("First", Transform::at([2.0, 0.0]));
-    world.get_mut(first).unwrap().camera = Some(Camera::default());
+    world.get_mut(first).unwrap().camera = Some(Box::new(Camera::default()));
     let second = world.spawn("Second", Transform::at([3.0, 0.0]));
-    world.get_mut(second).unwrap().camera = Some(Camera::default());
+    world.get_mut(second).unwrap().camera = Some(Box::new(Camera::default()));
     assert_eq!(world.active_camera(), Some(first));
     assert_eq!(world.looking_at(0), Some([2.0, 0.0]));
 }
@@ -123,7 +123,7 @@ fn the_game_looks_through_the_first_active_camera() {
 fn a_shake_moves_only_what_s_seen_dies_away_and_is_the_same_every_time() {
     let mut world = World::default();
     let cam = world.spawn("Camera", Transform::default());
-    world.get_mut(cam).unwrap().camera = Some(Camera::default());
+    world.get_mut(cam).unwrap().camera = Some(Box::new(Camera::default()));
     assert!(world.shake(None, 0.5, 30, 10));
     let mut seen = Vec::new();
     for tick in 10..40 {
@@ -142,7 +142,7 @@ fn a_shake_moves_only_what_s_seen_dies_away_and_is_the_same_every_time() {
     // The same again on another world.
     let mut again = World::default();
     let other = again.spawn("Camera", Transform::default());
-    again.get_mut(other).unwrap().camera = Some(Camera::default());
+    again.get_mut(other).unwrap().camera = Some(Box::new(Camera::default()));
     again.shake(Some(other), 0.5, 30, 10);
     assert_eq!(again.looking_at(12), world.looking_at(12));
     // Nothing to shake: no camera.
@@ -164,13 +164,13 @@ fn rooms(player: [f32; 2], slide: f32) -> (World, EntityId, EntityId) {
     }
     let player = world.spawn("Player", Transform::at(player));
     let camera = world.spawn("Camera", Transform::at([0.0, 0.0]));
-    world.get_mut(camera).unwrap().camera = Some(Camera {
+    world.get_mut(camera).unwrap().camera = Some(Box::new(Camera {
         follows: Some(player),
         dead_zone: [0.0, 0.0],
         smoothing: 0.0,
         areas: true,
         ..Camera::default()
-    });
+    }));
     (world, player, camera)
 }
 
@@ -254,7 +254,7 @@ fn camera_areas_are_saved_and_read_back() {
     let (_, room) = back.iter().find(|(_, e)| e.name == "Room 2").unwrap();
     assert_eq!(room.camera_area.unwrap().slide, 0.25);
     let (_, cam) = back.iter().find(|(_, e)| e.name == "Camera").unwrap();
-    assert!(cam.camera.unwrap().areas);
+    assert!(cam.camera.as_deref().unwrap().areas);
     let bad = text.replacen("slide = 0.25", "slide = 99.0", 1);
     assert!(
         crate::level::read(&bad)

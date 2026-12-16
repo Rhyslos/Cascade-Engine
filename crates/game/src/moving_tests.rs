@@ -18,7 +18,7 @@ fn ground() -> World {
     map.set((5, 0), Some("Grass"));
     map.set((5, 1), Some("Grass"));
     let entity = world.get_mut(id).unwrap();
-    entity.tiles = Some(map);
+    entity.tiles = Some(Box::new(map));
     entity.collider = Some(Collider::solid(Shape::Tiles));
     world
 }
@@ -399,7 +399,7 @@ fn a_turned_character_doesn_t_sink_into_the_ground() {
 /// The ground's wall is taken away, as it stands where the hill does.
 fn hill(world: &mut World) -> EntityId {
     let ground = world.iter().find(|(_, e)| e.name == "Ground").unwrap().0;
-    let map = world.get_mut(ground).unwrap().tiles.as_mut().unwrap();
+    let map = world.get_mut(ground).unwrap().tiles.as_deref_mut().unwrap();
     map.set((5, 0), None);
     map.set((5, 1), None);
     let rise = 4.0 * 30f32.to_radians().tan();

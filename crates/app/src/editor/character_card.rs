@@ -220,7 +220,7 @@ pub(super) fn character_card(
         }
         None => {
             if add {
-                character = Some(Character::default());
+                character = Some(Box::new(Character::default()));
                 pending.step = Some(format!("Make {name} a character"));
             }
         }
@@ -261,7 +261,7 @@ impl Editor {
             return;
         };
         let (Some(character), Some(placed)) = (
-            self.world.get(*id).and_then(|e| e.character.as_ref()),
+            self.world.get(*id).and_then(|e| e.character.as_deref()),
             self.world.world_transform(*id),
         ) else {
             return;

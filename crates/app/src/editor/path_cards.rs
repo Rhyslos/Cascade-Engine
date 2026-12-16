@@ -281,10 +281,10 @@ pub(super) fn follows_card(
         }
         None => {
             if add {
-                follows = Some(Follows {
+                follows = Some(Box::new(Follows {
                     path: first_path,
                     ..Follows::default()
-                });
+                }));
                 pending.step = Some(format!("Make {name} follow a path"));
             }
         }

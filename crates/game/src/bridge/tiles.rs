@@ -81,7 +81,10 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "tile", |lua, (id, x, y): (f64, f64, f64)| {
         let at = cell("tile", [x, y])?;
         Ok(on_entity(lua, id, |e| {
-            e.tiles.as_ref().and_then(|m| m.get(at)).map(str::to_string)
+            e.tiles
+                .as_deref()
+                .and_then(|m| m.get(at))
+                .map(str::to_string)
         })?
         .flatten())
     });
@@ -99,9 +102,9 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             if let Some(id) = from_number(&c.world, id)
                 && c.world
                     .get(id)
-                    .and_then(|e| e.tiles.as_ref())
+                    .and_then(|e| e.tiles.as_deref())
                     .is_some_and(|m| m.get(at) != tile.as_deref())
-                && let Some(map) = c.world.get_mut(id).and_then(|e| e.tiles.as_mut())
+                && let Some(map) = c.world.get_mut(id).and_then(|e| e.tiles.as_deref_mut())
                 && map.set(at, tile.as_deref())
             {
                 c.changed.insert(id);
@@ -116,7 +119,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             let [x, y] = real("cell_at", [x, y])?;
             context(lua, |c| {
                 let id = from_number(&c.world, id)?;
-                let map = c.world.get(id)?.tiles.as_ref()?;
+                let map = c.world.get(id)?.tiles.as_deref()?;
                 let seen = c.world.world_transform(id)?;
                 let size = map.cell.map(|n| n as f32 / c.per_unit);
                 let (cx, cy) = crate::tiles::cell_at(&seen, size, [x as f32, y as f32]);

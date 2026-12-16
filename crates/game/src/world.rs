@@ -157,11 +157,11 @@ pub struct Entity {
     /// What it looks like, if it's seen.
     pub look: Option<Look>,
     /// Its tile map, if it has one: a grid of tiles from its place.
-    pub tiles: Option<crate::tiles::TileMap>,
+    pub tiles: Option<Box<crate::tiles::TileMap>>,
     /// What stops things moving through it, if anything.
     pub collider: Option<crate::colliders::Collider>,
     /// A camera the game can look through, if it is one.
-    pub camera: Option<crate::cameras::Camera>,
+    pub camera: Option<Box<crate::cameras::Camera>>,
     /// Its look as a parallax layer, moving with the camera at its own
     /// speed, if it is one.
     pub parallax: Option<crate::parallax::Parallax>,
@@ -170,23 +170,23 @@ pub struct Entity {
     pub zone: Option<crate::zones::Zone>,
     /// A projectile, if it is one: it flies the way it faces and says what it
     /// hits.
-    pub projectile: Option<crate::projectiles::Projectile>,
+    pub projectile: Option<Box<crate::projectiles::Projectile>>,
     /// Its skeleton, if it has one: bones with pictures hung on them,
     /// from a skeleton file.
-    pub skeleton: Option<crate::skeletons::OnEntity>,
+    pub skeleton: Option<Box<crate::skeletons::OnEntity>>,
     /// The effect it plays, by its file's key: particles where it stands,
     /// started as the game starts and played again as each round ends.
     pub effect: Option<String>,
     /// Its ready-made character: walking, jumping and falling by itself.
-    pub character: Option<crate::character::Character>,
+    pub character: Option<Box<crate::character::Character>>,
     /// Its camera area: a room the camera stays inside.
     pub camera_area: Option<crate::cameras::CameraArea>,
     /// Its path: points another entity can follow.
     pub path: Option<crate::paths::Path>,
     /// The path it follows, and how.
-    pub follows: Option<crate::paths::Follows>,
+    pub follows: Option<Box<crate::paths::Follows>>,
     /// Words drawn on it in the world, if any.
-    pub text: Option<crate::texts::Text>,
+    pub text: Option<Box<crate::texts::Text>>,
     /// Its components written in code, in the order they were added: a
     /// module and the values chosen for its fields each.
     pub code: Vec<crate::code::Component>,
@@ -817,5 +817,18 @@ impl World {
             transform = transform.then(&local(at));
         }
         Some(transform)
+    }
+}
+
+#[cfg(test)]
+mod record_size {
+    /// An entity's record stays small: the parts most entities never have
+    /// (skeleton, tile map, character, path following, text, projectile,
+    /// camera) are kept apart, so a level of many plain things doesn't
+    /// pay for them.
+    #[test]
+    fn an_entitys_record_stays_small() {
+        let size = std::mem::size_of::<super::Entity>();
+        assert!(size <= 640, "an entity's record is {size} bytes");
     }
 }

@@ -138,7 +138,7 @@ impl World {
                 copy.collider.clone_from(&top.collider);
             }
             if !own.contains(&Part::Camera) {
-                copy.camera = top.camera;
+                copy.camera = top.camera.clone();
             }
             if !own.contains(&Part::Parallax) {
                 copy.parallax = top.parallax;
@@ -188,7 +188,7 @@ impl World {
                 copy.look.clone_from(&entity.look);
                 copy.tiles.clone_from(&entity.tiles);
                 copy.collider.clone_from(&entity.collider);
-                copy.camera = entity.camera;
+                copy.camera = entity.camera.clone();
                 copy.parallax = entity.parallax;
                 copy.zone.clone_from(&entity.zone);
                 copy.projectile.clone_from(&entity.projectile);
@@ -207,11 +207,11 @@ impl World {
         }
         // What pointed inside the file points inside the copy.
         for id in made.values() {
-            if let Some(camera) = self.get_mut(*id).and_then(|e| e.camera.as_mut()) {
+            if let Some(camera) = self.get_mut(*id).and_then(|e| e.camera.as_deref_mut()) {
                 camera.follows = camera.follows.and_then(|f| made.get(&f).copied());
                 camera.stay_inside = camera.stay_inside.and_then(|m| made.get(&m).copied());
             }
-            if let Some(follows) = self.get_mut(*id).and_then(|e| e.follows.as_mut()) {
+            if let Some(follows) = self.get_mut(*id).and_then(|e| e.follows.as_deref_mut()) {
                 follows.path = follows.path.and_then(|p| made.get(&p).copied());
             }
         }

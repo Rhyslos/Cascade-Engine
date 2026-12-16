@@ -282,11 +282,11 @@ fn undoing_strokes_on_a_big_tile_map_keeps_only_what_they_touched() {
             map.set((x, y), Some("grass"));
         }
     }
-    world.get_mut(ground).unwrap().tiles = Some(map);
+    world.get_mut(ground).unwrap().tiles = Some(Box::new(map));
     let mut history = History::new(&world);
     let started = std::time::Instant::now();
     for stroke in 0..200 {
-        let tiles = world.get_mut(ground).unwrap().tiles.as_mut().unwrap();
+        let tiles = world.get_mut(ground).unwrap().tiles.as_deref_mut().unwrap();
         for x in 0..8 {
             tiles.set((x + stroke, stroke), Some("path"));
         }
@@ -294,7 +294,7 @@ fn undoing_strokes_on_a_big_tile_map_keeps_only_what_they_touched() {
     }
     let took = started.elapsed();
     while history.undo(&mut world).is_some() {}
-    let tiles = world.get(ground).unwrap().tiles.as_ref().unwrap();
+    let tiles = world.get(ground).unwrap().tiles.as_deref().unwrap();
     assert_eq!(tiles.cells().filter(|(_, t)| *t == "path").count(), 0);
     assert_eq!(tiles.len(), 90_000);
     // 200 strokes over a 90,000-cell map: quick, since only the touched

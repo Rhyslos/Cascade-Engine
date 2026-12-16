@@ -126,8 +126,13 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
             Part::Tiles => mine.tiles != theirs.tiles,
             Part::Collider => mine.collider != theirs.collider,
             Part::Camera => {
-                mine.camera.map(|c| (c.active, c.dead_zone, c.smoothing))
-                    != theirs.camera.map(|c| (c.active, c.dead_zone, c.smoothing))
+                mine.camera
+                    .as_deref()
+                    .map(|c| (c.active, c.dead_zone, c.smoothing))
+                    != theirs
+                        .camera
+                        .as_deref()
+                        .map(|c| (c.active, c.dead_zone, c.smoothing))
             }
             Part::Parallax => mine.parallax != theirs.parallax,
             Part::Zone => mine.zone != theirs.zone,
@@ -142,26 +147,31 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
                         p.one_way,
                     )
                 };
-                mine.projectile.as_ref().map(settings) != theirs.projectile.as_ref().map(settings)
+                mine.projectile.as_deref().map(settings)
+                    != theirs.projectile.as_deref().map(settings)
             }
             Part::Skeleton => {
-                mine.skeleton.as_ref().map(|s| &s.file) != theirs.skeleton.as_ref().map(|s| &s.file)
+                mine.skeleton.as_deref().map(|s| &s.file)
+                    != theirs.skeleton.as_deref().map(|s| &s.file)
             }
             Part::Effect => mine.effect != theirs.effect,
             Part::Path => mine.path != theirs.path,
             Part::CameraArea => mine.camera_area != theirs.camera_area,
             Part::Character => {
                 mine.character
-                    .as_ref()
+                    .as_deref()
                     .map(game::character::Character::settings)
                     != theirs
                         .character
-                        .as_ref()
+                        .as_deref()
                         .map(game::character::Character::settings)
             }
             Part::Follows => {
-                mine.follows.as_ref().map(game::paths::Follows::settings)
-                    != theirs.follows.as_ref().map(game::paths::Follows::settings)
+                mine.follows.as_deref().map(game::paths::Follows::settings)
+                    != theirs
+                        .follows
+                        .as_deref()
+                        .map(game::paths::Follows::settings)
             }
             Part::Text => mine.text != theirs.text,
             Part::Code => mine.code != theirs.code,
@@ -294,13 +304,14 @@ impl Editor {
                     Part::Collider => mine.collider.clone_from(&theirs.collider),
                     // What it follows stays its own entities.
                     Part::Camera => {
-                        let kept = mine.camera.map(|c| (c.follows, c.stay_inside));
-                        mine.camera = theirs.camera.map(|mut c| {
+                        let kept = mine.camera.as_deref().map(|c| (c.follows, c.stay_inside));
+                        mine.camera = theirs.camera.as_deref().map(|&c| {
+                            let mut c = c;
                             if let Some((follows, stay_inside)) = kept {
                                 c.follows = follows;
                                 c.stay_inside = stay_inside;
                             }
-                            c
+                            Box::new(c)
                         });
                     }
                     Part::Parallax => mine.parallax = theirs.parallax,
@@ -311,7 +322,7 @@ impl Editor {
                     Part::Path => mine.path.clone_from(&theirs.path),
                     // The path it follows stays one of its own entities.
                     Part::Follows => {
-                        let kept = mine.follows.as_ref().map(|f| f.path);
+                        let kept = mine.follows.as_deref().map(|f| f.path);
                         mine.follows = theirs.follows.clone().map(|mut f| {
                             f.path = kept.flatten();
                             f
@@ -535,7 +546,7 @@ impl Editor {
             made.look.clone_from(&entity.look);
             made.tiles.clone_from(&entity.tiles);
             made.collider.clone_from(&entity.collider);
-            made.camera = entity.camera;
+            made.camera = entity.camera.clone();
             made.parallax = entity.parallax;
             made.zone.clone_from(&entity.zone);
             made.link.clone_from(&entity.link);
@@ -562,7 +573,7 @@ impl Editor {
                 copy.look.clone_from(&entity.look);
                 copy.tiles.clone_from(&entity.tiles);
                 copy.collider.clone_from(&entity.collider);
-                copy.camera = entity.camera;
+                copy.camera = entity.camera.clone();
                 copy.parallax = entity.parallax;
                 copy.zone.clone_from(&entity.zone);
                 copy.link.clone_from(&entity.link);
@@ -571,7 +582,7 @@ impl Editor {
             waiting.extend(entity.children().iter().rev().map(|c| (*c, made)));
         }
         for made in mapped.values() {
-            if let Some(camera) = alone.get_mut(*made).and_then(|e| e.camera.as_mut()) {
+            if let Some(camera) = alone.get_mut(*made).and_then(|e| e.camera.as_deref_mut()) {
                 camera.follows = camera.follows.and_then(|f| mapped.get(&f).copied());
                 camera.stay_inside = camera.stay_inside.and_then(|m| mapped.get(&m).copied());
             }

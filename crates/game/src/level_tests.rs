@@ -177,12 +177,12 @@ fn a_tile_map_is_saved_and_read_back() {
     let mut map = crate::tiles::TileMap::new("0123456789abcdef", [16, 16]);
     map.set((0, 0), Some("grass 1"));
     map.set((-1, 2), Some("stone 2"));
-    world.get_mut(id).unwrap().tiles = Some(map.clone());
+    world.get_mut(id).unwrap().tiles = Some(Box::new(map.clone()));
     let text = write(&world);
     assert!(text.contains("cells"), "{text}");
     let back = read(&text).unwrap();
     let (_, entity) = back.iter().next().unwrap();
-    assert_eq!(entity.tiles.as_ref(), Some(&map));
+    assert_eq!(entity.tiles.as_deref(), Some(&map));
     let damaged = text.replace("cells = [[", "cells = [[9, 9, 7], [");
     assert!(read(&damaged).unwrap_err().to_string().contains("tile map"));
 }
@@ -194,13 +194,13 @@ fn a_tile_map_with_a_file_is_saved_as_its_file_alone() {
     let mut map = crate::tiles::TileMap::new("0123456789abcdef", [16, 16]);
     map.set((0, 0), Some("grass 1"));
     map.file = "fedcba9876543210".into();
-    world.get_mut(id).unwrap().tiles = Some(map);
+    world.get_mut(id).unwrap().tiles = Some(Box::new(map));
     let text = write(&world);
     assert!(text.contains("fedcba9876543210"), "{text}");
     assert!(!text.contains("cells") && !text.contains("grass"), "{text}");
     let back = read(&text).unwrap();
     let (_, entity) = back.iter().next().unwrap();
-    let map = entity.tiles.as_ref().unwrap();
+    let map = entity.tiles.as_deref().unwrap();
     assert_eq!(map.file, "fedcba9876543210");
     assert!(map.is_empty(), "the cells come from its file");
     let neither = text.replace("file = \"fedcba9876543210\"", "");
@@ -444,14 +444,14 @@ fn cameras_are_saved_with_what_they_follow_and_stay_inside_by_number() {
     let ground = world.spawn("Ground", Transform::default());
     let hero = world.spawn("Hero", Transform::at([1.0, 2.0]));
     let cam = world.spawn("Camera", Transform::at([1.0, 2.0]));
-    world.get_mut(cam).unwrap().camera = Some(Camera {
+    world.get_mut(cam).unwrap().camera = Some(Box::new(Camera {
         active: true,
         follows: Some(hero),
         dead_zone: [1.5, 0.5],
         smoothing: 0.25,
         stay_inside: Some(ground),
         areas: false,
-    });
+    }));
     let text = write(&world);
     assert!(
         text.contains(
@@ -461,7 +461,7 @@ fn cameras_are_saved_with_what_they_follow_and_stay_inside_by_number() {
     );
     let read_back = read(&text).unwrap();
     let (cam2, entity) = read_back.iter().find(|(_, e)| e.camera.is_some()).unwrap();
-    let camera = entity.camera.unwrap();
+    let camera = entity.camera.as_deref().unwrap();
     assert_eq!(read_back.get(camera.follows.unwrap()).unwrap().name, "Hero");
     assert_eq!(
         read_back.get(camera.stay_inside.unwrap()).unwrap().name,
@@ -612,12 +612,12 @@ fn tags_are_kept_each_once_and_blank_ones_left_out() {
 fn a_projectile_is_kept_and_nonsense_is_refused() {
     let mut world = sample();
     let knight = world.iter().next().unwrap().0;
-    world.get_mut(knight).unwrap().projectile = Some(crate::projectiles::Projectile {
+    world.get_mut(knight).unwrap().projectile = Some(Box::new(crate::projectiles::Projectile {
         speed: 30.0,
         range: 0.0,
         stops_on_walls: false,
         ..crate::projectiles::Projectile::default()
-    });
+    }));
     let text = write(&world);
     assert!(text.contains("[entity.projectile]"), "{text}");
     let back = read(&text).unwrap();
@@ -639,7 +639,8 @@ fn a_projectile_is_kept_and_nonsense_is_refused() {
 fn a_level_from_before_the_rename_still_reads_its_shots_as_projectiles() {
     let mut world = sample();
     let knight = world.iter().next().unwrap().0;
-    world.get_mut(knight).unwrap().projectile = Some(crate::projectiles::Projectile::default());
+    world.get_mut(knight).unwrap().projectile =
+        Some(Box::new(crate::projectiles::Projectile::default()));
     let old = write(&world).replace("[entity.projectile]", "[entity.shot]");
     let back = read(&old).unwrap();
     assert!(back.iter().next().unwrap().1.projectile.is_some());
@@ -653,35 +654,41 @@ fn a_level_from_before_the_rename_still_reads_its_shots_as_projectiles() {
 fn a_skeleton_is_kept_by_its_files_key() {
     let mut world = World::default();
     let id = world.spawn("Soldier", Transform::default());
-    world.get_mut(id).unwrap().skeleton = Some(crate::skeletons::OnEntity {
+    world.get_mut(id).unwrap().skeleton = Some(Box::new(crate::skeletons::OnEntity {
         file: "a1b2c3".to_string(),
         ..Default::default()
-    });
+    }));
     let text = write(&world);
     assert!(text.contains("[entity.skeleton]"), "{text}");
     let back = read(&text).unwrap();
     let (_, entity) = back.iter().next().unwrap();
-    assert_eq!(entity.skeleton.as_ref().unwrap().file, "a1b2c3");
+    assert_eq!(entity.skeleton.as_deref().unwrap().file, "a1b2c3");
 }
 
 #[test]
 fn a_skeletons_clip_is_kept_and_left_out_when_none() {
     let mut world = World::default();
     let id = world.spawn("Soldier", Transform::default());
-    world.get_mut(id).unwrap().skeleton = Some(crate::skeletons::OnEntity {
+    world.get_mut(id).unwrap().skeleton = Some(Box::new(crate::skeletons::OnEntity {
         file: "a1b2c3".to_string(),
         clip: Some("Walk".to_string()),
         ..Default::default()
-    });
+    }));
     let text = write(&world);
     assert!(text.contains("clip = \"Walk\""), "{text}");
     let back = read(&text).unwrap();
     let (_, entity) = back.iter().next().unwrap();
     assert_eq!(
-        entity.skeleton.as_ref().unwrap().clip.as_deref(),
+        entity.skeleton.as_deref().unwrap().clip.as_deref(),
         Some("Walk")
     );
-    world.get_mut(id).unwrap().skeleton.as_mut().unwrap().clip = None;
+    world
+        .get_mut(id)
+        .unwrap()
+        .skeleton
+        .as_deref_mut()
+        .unwrap()
+        .clip = None;
     assert!(!write(&world).contains("clip ="));
 }
 
@@ -689,11 +696,11 @@ fn a_skeletons_clip_is_kept_and_left_out_when_none() {
 fn a_projectiles_layers_and_one_way_are_kept() {
     let mut world = World::default();
     let id = world.spawn("Bullet", Transform::default());
-    world.get_mut(id).unwrap().projectile = Some(crate::projectiles::Projectile {
+    world.get_mut(id).unwrap().projectile = Some(Box::new(crate::projectiles::Projectile {
         layers: 0b110,
         one_way: crate::rays::OneWay::Never,
         ..Default::default()
-    });
+    }));
     let text = write(&world);
     assert!(text.contains("hits_layers = [2, 3]"), "{text}");
     assert!(text.contains("one_way = \"never\""), "{text}");
@@ -740,23 +747,23 @@ fn hidden_and_a_flash_are_kept_and_left_out_when_as_made() {
 fn text_in_the_world_is_kept_and_nonsense_refused() {
     let mut world = World::default();
     let id = world.spawn("Damage", Transform::default());
-    world.get_mut(id).unwrap().text = Some(crate::texts::Text::default());
+    world.get_mut(id).unwrap().text = Some(Box::new(crate::texts::Text::default()));
     let text = write(&world);
     assert!(
         text.contains("[entity.text]") && text.contains("words = \"Words\""),
         "{text}"
     );
     assert!(!text.contains("size") && !text.contains("colour"), "{text}");
-    world.get_mut(id).unwrap().text = Some(crate::texts::Text {
+    world.get_mut(id).unwrap().text = Some(Box::new(crate::texts::Text {
         words: "12".into(),
         size: 16.0,
         colour: [1.0, 0.85, 0.3, 1.0],
-    });
+    }));
     let back = read(&write(&world)).unwrap();
     let (_, entity) = back.iter().next().unwrap();
     assert_eq!(
-        entity.text,
-        Some(crate::texts::Text {
+        entity.text.as_deref(),
+        Some(&crate::texts::Text {
             words: "12".into(),
             size: 16.0,
             colour: [1.0, 0.85, 0.3, 1.0]

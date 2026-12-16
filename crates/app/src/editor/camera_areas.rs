@@ -194,7 +194,7 @@ fn camera_under(
 ) -> Option<String> {
     let entity = world.get(id)?;
     let name = entity.name.clone();
-    let before = entity.camera?;
+    let before = *entity.camera.as_deref()?;
     let mut camera = before;
     fields::card_with_note(ui, "Camera", &format!("on “{name}”"), |ui| {
         if super::properties::pick_from_world(ui, "Follows", &mut camera.follows, world, |o, _| {
@@ -206,7 +206,7 @@ fn camera_under(
         pending.note(&r, || format!("Change {name}'s camera areas"));
     });
     if camera != before {
-        world.get_mut(id)?.camera = Some(camera);
+        world.get_mut(id)?.camera = Some(Box::new(camera));
     }
     pending.take()
 }
@@ -398,10 +398,10 @@ mod tests {
         let mut world = World::default();
         let room = world.spawn("Room", Transform::default());
         let camera = world.spawn("Camera", Transform::default());
-        world.get_mut(camera).unwrap().camera = Some(Camera {
+        world.get_mut(camera).unwrap().camera = Some(Box::new(Camera {
             active: true,
             ..Camera::default()
-        });
+        }));
         let mut history = History::new(&world);
         let mut pending = Pending::default();
         let mut window = Window::new();
@@ -441,6 +441,6 @@ mod tests {
             ]
         );
         assert!(world.get(room).unwrap().camera_area.unwrap().size[0] > 20.0);
-        assert!(world.get(camera).unwrap().camera.unwrap().areas);
+        assert!(world.get(camera).unwrap().camera.as_deref().unwrap().areas);
     }
 }

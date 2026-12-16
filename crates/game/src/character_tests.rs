@@ -19,12 +19,12 @@ fn level(at: [f32; 2], settings: Character) -> (World, EntityId) {
     map.set((5, 0), Some("Grass"));
     map.set((5, 1), Some("Grass"));
     let entity = world.get_mut(ground).unwrap();
-    entity.tiles = Some(map);
+    entity.tiles = Some(Box::new(map));
     entity.collider = Some(Collider::solid(Shape::Tiles));
     let hero = world.spawn("Hero", Transform::at(at));
     let entity = world.get_mut(hero).unwrap();
     entity.collider = Some(Collider::solid(NEW_BOX));
-    entity.character = Some(settings);
+    entity.character = Some(Box::new(settings));
     (world, hero)
 }
 
@@ -55,7 +55,7 @@ fn at(world: &World, id: EntityId) -> [f32; 2] {
 }
 
 fn state(world: &World, id: EntityId) -> &Character {
-    world.get(id).unwrap().character.as_ref().unwrap()
+    world.get(id).unwrap().character.as_deref().unwrap()
 }
 
 /// Plays `ticks` ticks with `down` held, giving what it did, by tick.
@@ -373,7 +373,7 @@ fn characters_are_saved_in_a_level_and_read_back() {
     let back = crate::level::read(&text).unwrap();
     let (_, hero) = back.iter().find(|(_, e)| e.name == "Hero").unwrap();
     assert_eq!(
-        hero.character.as_ref().unwrap().settings(),
+        hero.character.as_deref().unwrap().settings(),
         settings.settings()
     );
     // Settings out of range are refused, not read.
@@ -393,7 +393,7 @@ fn a_thousand_characters_run_quickly() {
         let id = world.spawn("Hero", Transform::at([i as f32 * 2.0 - 1000.0, 1.0]));
         let entity = world.get_mut(id).unwrap();
         entity.collider = Some(Collider::solid(NEW_BOX));
-        entity.character = Some(Character::default());
+        entity.character = Some(Box::new(Character::default()));
     }
     let mut keys = Keys::new();
     play(&mut world, &mut keys, &["D"], 30);

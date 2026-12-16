@@ -147,7 +147,7 @@ impl Editor {
     /// The picked entity with a tile map, if the first picked has one.
     pub(super) fn picked_map(&self) -> Option<EntityId> {
         let id = *self.selection.ids().first()?;
-        self.world.get(id)?.tiles.as_ref().map(|_| id)
+        self.world.get(id)?.tiles.as_deref().map(|_| id)
     }
 
     /// The painting keys: `B`, `G` and `I` take up a tool while a map is
@@ -220,7 +220,7 @@ impl Editor {
         let Some(seen) = self.world.world_transform(id) else {
             return false;
         };
-        let Some(map) = self.world.get(id).and_then(|e| e.tiles.as_ref()) else {
+        let Some(map) = self.world.get(id).and_then(|e| e.tiles.as_deref()) else {
             return false;
         };
         let cell = cell_units(map, self.pixels.per_unit);
@@ -248,7 +248,7 @@ impl Editor {
                     let filled = self
                         .world
                         .get_mut(id)
-                        .and_then(|e| e.tiles.as_mut())
+                        .and_then(|e| e.tiles.as_deref_mut())
                         .map_or(0, |m| m.fill(at, tile.as_deref()));
                     filled > 0
                 }
@@ -264,7 +264,7 @@ impl Editor {
                     let picked = self
                         .world
                         .get(id)
-                        .and_then(|e| e.tiles.as_ref())
+                        .and_then(|e| e.tiles.as_deref())
                         .and_then(|m| m.get(at))
                         .map(str::to_string);
                     if picked.is_some() {
@@ -318,7 +318,7 @@ impl Editor {
     fn paint_cell(&mut self, id: EntityId, at: (i32, i32), tile: Option<&str>) -> bool {
         self.world
             .get_mut(id)
-            .and_then(|e| e.tiles.as_mut())
+            .and_then(|e| e.tiles.as_deref_mut())
             .is_some_and(|map| map.set(at, tile))
     }
 
@@ -326,7 +326,7 @@ impl Editor {
     pub(super) fn map_outline(&self, ui: &egui::Ui, view: &View, id: EntityId) {
         let (Some(seen), Some(map)) = (
             self.world.world_transform(id),
-            self.world.get(id).and_then(|e| e.tiles.as_ref()),
+            self.world.get(id).and_then(|e| e.tiles.as_deref()),
         ) else {
             return;
         };
@@ -359,7 +359,7 @@ impl Editor {
         }
         let (Some(seen), Some(map)) = (
             self.world.world_transform(id),
-            self.world.get(id).and_then(|e| e.tiles.as_ref()),
+            self.world.get(id).and_then(|e| e.tiles.as_deref()),
         ) else {
             return;
         };
@@ -442,7 +442,7 @@ impl Editor {
         }
         let entity = self.world.spawn(&name, Transform::at(place));
         if let Some(made) = self.world.get_mut(entity) {
-            made.tiles = Some(map);
+            made.tiles = Some(Box::new(map));
         }
         self.put_under_the_top(entity);
         let step = format!("Add {name}");
@@ -574,7 +574,7 @@ impl Editor {
             });
         });
         if let Some((picture, cell)) = new_picture
-            && let Some(map) = self.world.get_mut(id).and_then(|e| e.tiles.as_mut())
+            && let Some(map) = self.world.get_mut(id).and_then(|e| e.tiles.as_deref_mut())
         {
             map.picture = picture;
             map.cell = cell;

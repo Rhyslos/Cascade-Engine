@@ -148,7 +148,7 @@ pub(crate) fn in_level<'c>(
                 }
             }
         }
-        let lost_file = entity.tiles.as_ref().is_some_and(|map| {
+        let lost_file = entity.tiles.as_deref().is_some_and(|map| {
             !map.file.is_empty()
                 && library.is_some_and(|l| {
                     AssetId::parse(&map.file)

@@ -113,7 +113,7 @@ fn ground(world: &mut World, at: Transform, cells: &[(i32, i32)]) -> EntityId {
     for cell in cells {
         map.set(*cell, Some("dirt"));
     }
-    world.get_mut(id).unwrap().tiles = Some(map);
+    world.get_mut(id).unwrap().tiles = Some(Box::new(map));
     id
 }
 
@@ -150,7 +150,7 @@ fn painting_and_moving_a_map_keep_its_cells_found() {
     let id = ground(&mut world, Transform::default(), &[(0, 0)]);
     let far = [[40.5, 0.5], [40.6, 0.6]];
     assert!(world.blocks_in(far, 16.0).is_empty());
-    let map = world.get_mut(id).unwrap().tiles.as_mut().unwrap();
+    let map = world.get_mut(id).unwrap().tiles.as_deref_mut().unwrap();
     map.set((40, 0), Some("dirt"));
     assert_eq!(world.blocks_in(far, 16.0)[0].cell, Some((40, 0)));
     world.parts_mut(id).unwrap().1.position = [100.0, 0.0];
