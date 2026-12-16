@@ -280,6 +280,7 @@ pub(crate) fn code_input(
         tiles: tiles.to_vec(),
         names: game::bridge::Names::default(),
         screen_files: Vec::new(),
+        lines_files: Vec::new(),
         skeleton_files: Vec::new(),
         tables: vec![(WALKERS_FILE.to_string(), std::path::PathBuf::new())],
     }

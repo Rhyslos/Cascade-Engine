@@ -2217,6 +2217,8 @@ end
             levels: Vec::new(),
             screens: Vec::new(),
             screen_events: Vec::new(),
+            text_keys: Vec::new(),
+            languages: Vec::new(),
             bones: Vec::new(),
             bone_clips: Vec::new(),
             pieces: Vec::new(),
@@ -2264,6 +2266,8 @@ end
                 levels: Vec::new(),
                 screens: Vec::new(),
                 screen_events: Vec::new(),
+                text_keys: Vec::new(),
+                languages: Vec::new(),
                 bones: Vec::new(),
                 bone_clips: Vec::new(),
                 pieces: Vec::new(),
@@ -2333,6 +2337,8 @@ fn the_tags_example_in_the_docs_is_veer_the_engine_reads() {
             levels: Vec::new(),
             screens: Vec::new(),
             screen_events: Vec::new(),
+            text_keys: Vec::new(),
+            languages: Vec::new(),
             bones: Vec::new(),
             bone_clips: Vec::new(),
             pieces: Vec::new(),
@@ -2424,6 +2430,8 @@ end
         levels: Vec::new(),
         screens: Vec::new(),
         screen_events: Vec::new(),
+        text_keys: Vec::new(),
+        languages: Vec::new(),
         bones: Vec::new(),
         bone_clips: Vec::new(),
         pieces: Vec::new(),
@@ -2493,6 +2501,8 @@ end
         levels: Vec::new(),
         screens: Vec::new(),
         screen_events: Vec::new(),
+        text_keys: Vec::new(),
+        languages: Vec::new(),
         bones: Vec::new(),
         bone_clips: Vec::new(),
         pieces: Vec::new(),
@@ -2606,6 +2616,8 @@ end
         levels: vec!["Meadow".into(), "Cave".into()],
         screens: Vec::new(),
         screen_events: Vec::new(),
+        text_keys: Vec::new(),
+        languages: Vec::new(),
         bones: Vec::new(),
         bone_clips: Vec::new(),
         pieces: Vec::new(),
@@ -4767,4 +4779,117 @@ fn typing_counts_letters_pauses_and_pictures() {
     assert_eq!(typed("abc", 0.0, 0.0), (3, 3));
     assert_eq!(typed("abc", f32::NAN, 0.0), (3, 3));
     assert_eq!(typed("", 10.0, 0.0), (0, 0));
+}
+
+#[test]
+fn game_code_reads_lines_in_the_player_s_language() {
+    use crate::lines::{Lines, Translations};
+    let source = r#"
+import Language, Text, Lang from "game";
+
+single module Shop {
+    int ticks: 0;
+    update {
+        ticks +: 1;
+        is ticks == 1? then {
+            print(Language.text(Text.Shop.Welcome, ["name": "Mira", "gold": 5]));
+            print("{Language.current()}");
+            Language.use(Lang.Nb);
+            print(Language.text(Text.Shop.Welcome, ["name": "Mira", "gold": 5]));
+            print(Language.text(Text.Shop.Bye));
+            print("{Language.current()}");
+        }
+    }
+}
+end
+"#;
+    let lines = |pairs: &[(&str, &str)]| {
+        Lines(
+            pairs
+                .iter()
+                .map(|(k, w)| (k.to_string(), w.to_string()))
+                .collect(),
+        )
+    };
+    let translations = Translations {
+        languages: vec![
+            (
+                "en".into(),
+                lines(&[
+                    ("Shop.Welcome", "Welcome, {name}! {gold} gold."),
+                    ("Shop.Bye", "Bye!"),
+                ]),
+            ),
+            (
+                "nb".into(),
+                lines(&[("Shop.Welcome", "Velkommen, {name}!")]),
+            ),
+        ],
+    };
+    let names = Names {
+        text_keys: vec!["Shop.Welcome".into(), "Shop.Bye".into()],
+        languages: vec!["en".into(), "nb".into()],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "shop.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.set_translations(translations);
+    let mut world = World::default();
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert_eq!(
+        bridge.take_printed(),
+        [
+            "Welcome, Mira! 5 gold.",
+            "En",
+            "Velkommen, Mira!",
+            // Not in Norsk yet: the main language's.
+            "Bye!",
+            "Nb"
+        ]
+    );
+    assert_eq!(bridge.language(), "nb");
+}
+
+#[test]
+fn a_misspelt_line_is_a_mistake_before_the_game_runs() {
+    let source = r#"
+import Language, Text from "game";
+
+single module Shop {
+    update {
+        print(Language.text(Text.Shop.Welcom));
+    }
+}
+end
+"#;
+    let names = Names {
+        text_keys: vec!["Shop.Welcome".into()],
+        languages: vec!["en".into()],
+        ..Names::default()
+    };
+    let made = Bridge::veer_with_tables(
+        source,
+        "shop.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    );
+    let Err(why) = made else {
+        panic!("a misspelt line ran");
+    };
+    assert!(why.0.contains("Welcom"), "{}", why.0);
 }

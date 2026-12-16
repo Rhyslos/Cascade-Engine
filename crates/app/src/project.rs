@@ -45,6 +45,10 @@ pub(crate) struct ProjectFile {
     /// and Jump.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) actions: Option<Vec<SavedAction>>,
+    /// The game's languages, by their codes, the main one first: English
+    /// alone when none are listed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) languages: Vec<String>,
 }
 
 /// An input action as kept in the project file: a button's inputs, or an
@@ -358,6 +362,18 @@ impl Project {
 }
 
 /// A project file's text. Layers with no name at the end are left out.
+impl ProjectFile {
+    /// The game's languages' codes, the main one first: English alone when
+    /// none are listed.
+    pub(crate) fn languages(&self) -> Vec<String> {
+        if self.languages.is_empty() {
+            vec![game::lines::FIRST_LANGUAGE.to_string()]
+        } else {
+            self.languages.clone()
+        }
+    }
+}
+
 pub(crate) fn write(file: &ProjectFile) -> String {
     let mut file = file.clone();
     for name in &mut file.layers {
@@ -479,6 +495,7 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
             tags: Vec::new(),
             layers: Vec::new(),
             actions: None,
+            languages: Vec::new(),
         },
     };
     project.save()?;

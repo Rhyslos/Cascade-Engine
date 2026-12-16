@@ -218,6 +218,8 @@ impl Editor {
                     .collect(),
                 screens: Vec::new(),
                 screen_events: Vec::new(),
+                text_keys: Vec::new(),
+                languages: Vec::new(),
                 bones: Vec::new(),
                 bone_clips: Vec::new(),
                 pieces: picture_pieces(library),
@@ -243,6 +245,20 @@ impl Editor {
             tables: library
                 .table_files()
                 .map(|e| (e.name().to_string(), library.full_path(e)))
+                .collect(),
+            lines_files: self
+                .project
+                .as_ref()
+                .map(|p| p.file.languages())
+                .unwrap_or_else(|| vec![game::lines::FIRST_LANGUAGE.to_string()])
+                .into_iter()
+                .map(|code| {
+                    let path = library
+                        .root()
+                        .join(game::lines::FOLDER)
+                        .join(format!("{code}.{}", game::lines::EXTENSION));
+                    (code, path)
+                })
                 .collect(),
         }
     }

@@ -114,6 +114,9 @@ pub(crate) enum Kind {
     /// A font (`.ttf` or `.otf`) for screens' words: no ID, since a
     /// screen names a font by its name.
     Font,
+    /// A language's lines (`.vtext`): no ID, since a language's lines are
+    /// found by its code (`text/en.vtext`).
+    Lines,
     /// Anything else: listed, but without an ID.
     Other,
 }
@@ -136,6 +139,7 @@ impl Kind {
             "vr" => Self::Code,
             "wav" | "ogg" => Self::Sound,
             "ttf" | "otf" => Self::Font,
+            e if e == game::lines::EXTENSION => Self::Lines,
             e if e == crate::project::EXTENSION => Self::Project,
             e if e == crate::level_file::EXTENSION => Self::Level,
             e if e == crate::level_file::ENTITY_EXTENSION => Self::Entity,
@@ -174,6 +178,7 @@ impl Kind {
             Self::Sound => "Sound",
             Self::Project => "Project",
             Self::Font => "Font",
+            Self::Lines => "Lines",
             Self::Other => "File",
         }
     }
