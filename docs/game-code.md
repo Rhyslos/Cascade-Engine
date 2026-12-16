@@ -920,6 +920,25 @@ single module Shop {
 }
 ```
 
+- **`Screens.look(part)`** gives the part's `ScreenLook`: its `offset` (pixels it's moved by, across and down), `fade` (how solid, 1 down to 0) and `scale` (how big, about its middle, 1 as made). Set them, or slide them with Veer's `tween`, and the part moves, fades or grows with everything in it, on the game's clock:
+
+```
+import Screens, ScreenPart, ScreenLook from "game";
+
+single module Messages {
+    ScreenLook box: nothing;
+    method open() {
+        box: Screens.look(ScreenPart.Talk.Box);
+        Screens.showPart(ScreenPart.Talk.Box);
+        box.fade: 0;
+        box.offset: [0, 20];
+        tween box.fade: 1 over 0.25;               -- fades in
+        tween box.offset: [0, 0] over 0.25 ease Ease.Out;  -- rising into place
+    }
+}
+```
+
+- **A part faded right out takes no clicks,** though it's still shown: hide it once it has faded, if nothing should be there.
 - **`Screens.setItems(list, items)`** gives a list its items, as words: `Screens.setItems(ScreenPart.Shop.Goods, ["Sword", "Shield"]);` shows its parts twice. A list shows at most 200.
 
 ## Saving and loading

@@ -134,6 +134,24 @@ fn shop() -> Screen {
     }
 }
 
+fn lay(
+    screen: &Screen,
+    design: [f32; 2],
+    text_size: &dyn Fn(&Element, Option<usize>) -> [f32; 2],
+    shown: &dyn Fn(&Element) -> bool,
+    items: &dyn Fn(&Element) -> usize,
+) -> Vec<Laid> {
+    screen.layout(
+        design,
+        &Asks {
+            text_size,
+            shown,
+            items,
+            look: &|_| PartLook::default(),
+        },
+    )
+}
+
 fn no_text(_: &Element, _: Option<usize>) -> [f32; 2] {
     [20.0, 8.0]
 }
@@ -155,7 +173,7 @@ fn panels_buttons_lists_and_popups_read_back_as_written() {
 #[test]
 fn parts_sit_in_their_parent_and_shares_fill_the_rest() {
     let screen = shop();
-    let laid = screen.layout([200.0, 100.0], &no_text, &all_shown, &|_| 3);
+    let laid = lay(&screen, [200.0, 100.0], &no_text, &all_shown, &|_| 3);
     let at = |name: &str| {
         let n = screen.elements.iter().position(|e| e.name == name).unwrap();
         laid.iter().filter(move |l| l.element == n).map(|l| l.rect)
@@ -191,19 +209,27 @@ fn a_hidden_part_hides_what_it_holds_and_popups_go_on_top() {
             .collect()
     };
     // The pop-up starts hidden.
-    let laid = screen.layout([200.0, 100.0], &no_text, &all_shown, &|_| 1);
+    let laid = lay(&screen, [200.0, 100.0], &no_text, &all_shown, &|_| 1);
     assert_eq!(names(laid), ["Shop", "Title", "Goods", "Good"]);
     // Shown, it's drawn last, though it's first in the file.
-    let laid = screen.layout([200.0, 100.0], &no_text, &|_| true, &|_| 1);
+    let laid = lay(&screen, [200.0, 100.0], &no_text, &|_| true, &|_| 1);
     assert_eq!(names(laid).last().unwrap(), "Sure");
     // The shop hidden hides all in it.
-    let laid = screen.layout([200.0, 100.0], &no_text, &|e| e.name != "Shop", &|_| 1);
+    let laid = lay(
+        &screen,
+        [200.0, 100.0],
+        &no_text,
+        &|e| e.name != "Shop",
+        &|_| 1,
+    );
     assert_eq!(names(laid), ["Sure"]);
     // A list with no items shows none of its parts.
-    let laid = screen.layout([200.0, 100.0], &no_text, &all_shown, &|_| 0);
+    let laid = lay(&screen, [200.0, 100.0], &no_text, &all_shown, &|_| 0);
     assert_eq!(names(laid), ["Shop", "Title", "Goods"]);
     // However many items, a list shows no more than it may.
-    let laid = screen.layout([200.0, 100.0], &no_text, &all_shown, &|_| usize::MAX);
+    let laid = lay(&screen, [200.0, 100.0], &no_text, &all_shown, &|_| {
+        usize::MAX
+    });
     assert_eq!(names(laid).len(), 3 + MOST_ITEMS);
 }
 
@@ -221,7 +247,7 @@ fn a_loop_of_parents_or_a_missing_one_puts_parts_on_the_screen() {
         design: None,
         elements: vec![a, b, c, d],
     };
-    let laid = screen.layout([100.0, 100.0], &no_text, &all_shown, &|_| 1);
+    let laid = lay(&screen, [100.0, 100.0], &no_text, &all_shown, &|_| 1);
     assert_eq!(laid.len(), 4);
     assert!(laid.iter().all(|l| l.rect[0] == 8.0 && l.rect[1] == 8.0));
 }
@@ -279,4 +305,67 @@ proptest::proptest! {
     fn any_text_reads_as_a_screen_or_says_why(text in ".{0,400}") {
         let _ = read(&text);
     }
+}
+
+#[test]
+fn a_part_moved_faded_and_scaled_carries_what_it_holds() {
+    let screen = shop();
+    let look = |e: &Element| match e.name.as_str() {
+        // The shop moved 5 right, at half size about its middle, half
+        // faded; its title faded by half again.
+        "Shop" => PartLook {
+            offset: [5.0, 0.0],
+            fade: 0.5,
+            scale: 0.5,
+        },
+        "Title" => PartLook {
+            fade: 0.5,
+            ..PartLook::default()
+        },
+        _ => PartLook::default(),
+    };
+    let laid = screen.layout(
+        [200.0, 100.0],
+        &Asks {
+            text_size: &no_text,
+            shown: &all_shown,
+            items: &|_| 1,
+            look: &look,
+        },
+    );
+    let at = |name: &str| {
+        let n = screen.elements.iter().position(|e| e.name == name).unwrap();
+        *laid.iter().find(|l| l.element == n).unwrap()
+    };
+    // The shop was 10, 10, 180 × 80; moved to 15, its middle is 105, 50.
+    let shop = at("Shop");
+    assert_eq!(shop.rect, [60.0, 30.0, 90.0, 40.0]);
+    assert_eq!((shop.scale, shop.fade), (0.5, 0.5));
+    // The title, at 95, 14 and 20 × 8 in the moved shop, is half as far
+    // from its middle and half the size.
+    let title = at("Title");
+    assert_eq!(title.rect, [100.0, 32.0, 10.0, 4.0]);
+    assert_eq!((title.scale, title.fade), (0.5, 0.25));
+    // A list's button goes with it too.
+    let good = at("Good");
+    assert_eq!(good.rect, [64.0, 40.0, 82.0, 6.0]);
+    // Nothing that isn't a number upsets it.
+    let wild = |_: &Element| PartLook {
+        offset: [0.0, 0.0],
+        fade: f32::NAN,
+        scale: f32::INFINITY,
+    };
+    let laid = screen.layout(
+        [200.0, 100.0],
+        &Asks {
+            text_size: &no_text,
+            shown: &all_shown,
+            items: &|_| 1,
+            look: &wild,
+        },
+    );
+    assert!(
+        laid.iter()
+            .all(|l| l.rect.iter().all(|v| v.is_finite()) && l.fade == 1.0)
+    );
 }

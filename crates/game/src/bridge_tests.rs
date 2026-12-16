@@ -4466,3 +4466,101 @@ end
     let placed = world.world_transform(card).unwrap().position;
     assert_eq!(placed, [7.0, 3.0]);
 }
+
+#[test]
+fn game_code_tweens_a_screen_part_s_look() {
+    let source = r#"
+import Screens, ScreenPart, ScreenLook from "game";
+
+single module Shop {
+    ScreenLook box: nothing;
+    int ticks: 0;
+    update {
+        ticks +: 1;
+        is ticks == 1? then {
+            box: Screens.look(ScreenPart.Shop.Box);
+            tween box.fade: 0 over 0.5;
+            tween box.offset: [0, -20] over 0.5;
+            box.scale: 2;
+        }
+        is ticks == 16? then {
+            print("{box.fade} {box.offset.y} {box.scale}");
+        }
+    }
+}
+end
+"#;
+    let names = Names {
+        screens: vec![("Shop".into(), vec!["Box".into()])],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "shop.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    let mut world = World::default();
+    for tick in 1..=40 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    // Halfway after a quarter second.
+    assert_eq!(bridge.take_printed(), ["0.5 -10.0 2.0"]);
+    let look = bridge.screen_state().looks["Shop.Box"];
+    assert_eq!(look.fade, 0.0);
+    assert_eq!(look.offset, [0.0, -20.0]);
+    assert_eq!(look.scale, 2.0);
+}
+
+#[test]
+fn the_screen_look_example_in_the_docs_slides_a_box_in() {
+    let example = r#"import Screens, ScreenPart, ScreenLook from "game";
+
+single module Messages {
+    ScreenLook box: nothing;
+    method open() {
+        box: Screens.look(ScreenPart.Talk.Box);
+        Screens.showPart(ScreenPart.Talk.Box);
+        box.fade: 0;
+        box.offset: [0, 20];
+        tween box.fade: 1 over 0.25;               -- fades in
+        tween box.offset: [0, 0] over 0.25 ease Ease.Out;  -- rising into place
+    }
+}
+"#;
+    let docs = include_str!("../../../docs/game-code.md").replace("\r\n", "\n");
+    assert!(docs.contains(example), "the docs show this example");
+    let source = format!(
+        "{example}\nsingle module Start {{\n    int ticks: 0;\n    update {{\n        ticks +: 1;\n        is ticks == 1? then {{ Messages.open(); }}\n    }}\n}}\nend\n"
+    );
+    let names = Names {
+        screens: vec![("Talk".into(), vec!["Box".into()])],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        &source,
+        "talk.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    let mut world = World::default();
+    for tick in 1..=30 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    let state = bridge.screen_state();
+    assert!(state.parts["Talk.Box"]);
+    assert_eq!(state.looks["Talk.Box"].fade, 1.0);
+    assert_eq!(state.looks["Talk.Box"].offset, [0.0, 0.0]);
+}
