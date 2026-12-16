@@ -201,6 +201,7 @@ pub(super) fn draw(
         },
     );
     let pointer = ui.ctx().pointer_hover_pos();
+    let mut waving = false;
     let mut boxes = Vec::with_capacity(laid.len());
     for at in laid {
         let element = &screen.elements[at.element];
@@ -227,13 +228,16 @@ pub(super) fn draw(
                 };
                 let words = words_of(element, words, at.item);
                 let shade = lettering.colour;
-                let galley = fitted(&painter, &words, lettering, *fit, rect);
+                let (galley, size) = fitted(&painter, &words, lettering.clone(), *fit, rect);
                 let x = match align {
                     screens::Align::Left => rect.left(),
                     screens::Align::Middle => rect.center().x,
                     screens::Align::Right => rect.right(),
                 };
-                painter.galley(pos2(x, rect.top()), galley, shade);
+                let origin = pos2(x, rect.top());
+                painter.galley(origin, galley.clone(), shade);
+                let lettering = Lettering { size, ..lettering };
+                waving |= draw_extras(&painter, ui, origin, &galley, &words, &lettering, pictures);
             }
             Shows::Picture { picture, piece } => {
                 match pictures.get(&(picture.clone(), piece.clone())) {
@@ -309,13 +313,12 @@ pub(super) fn draw(
                     families: families(font),
                     align: screens::Align::Middle,
                 };
-                let galley = painter.layout_job(words_job(
-                    &words_of(element, words, at.item),
-                    &lettering,
-                    None,
-                ));
+                let words = words_of(element, words, at.item);
+                let galley = painter.layout_job(words_job(&words, &lettering, None));
                 let top = rect.center().y - galley.size().y / 2.0;
-                painter.galley(pos2(rect.center().x, top), galley, lettering.colour);
+                let origin = pos2(rect.center().x, top);
+                painter.galley(origin, galley.clone(), lettering.colour);
+                waving |= draw_extras(&painter, ui, origin, &galley, &words, &lettering, pictures);
             }
             Shows::List { .. } => {}
         }
@@ -330,6 +333,9 @@ pub(super) fn draw(
             words,
             fade: at.fade,
         });
+    }
+    if waving {
+        ui.ctx().request_repaint();
     }
     boxes
 }
@@ -355,18 +361,21 @@ fn words_job(
     wrap: Option<(f32, usize)>,
 ) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
-    for run in screens::runs(words) {
-        let family = if run.bold {
-            lettering.families.1.clone()
+    for (run, family, color) in styled_runs(words, lettering) {
+        // Waving letters and pictures are drawn on their own over the
+        // words (`draw_extras`): here they only keep their place.
+        let color = if run.wave || run.icon.is_some() {
+            Color32::TRANSPARENT
         } else {
-            lettering.families.0.clone()
+            color
         };
-        let color = match run.colour {
-            Some([r, g, b, a]) => ink([r, g, b, a * lettering.fade]),
-            None => lettering.colour,
+        let words = if run.icon.is_some() {
+            ICON_SPACE.to_string()
+        } else {
+            run.words
         };
         job.append(
-            &run.words,
+            &words,
             0.0,
             egui::TextFormat {
                 font_id: egui::FontId::new(lettering.size, family),
@@ -388,6 +397,126 @@ fn words_job(
     job
 }
 
+/// What stands in a picture's place among the words: a space as wide as a
+/// letter is tall.
+const ICON_SPACE: char = '\u{2003}';
+
+/// `words`' runs, each with the family and colour it's drawn in.
+fn styled_runs(
+    words: &str,
+    lettering: &Lettering,
+) -> Vec<(screens::Run, egui::FontFamily, Color32)> {
+    screens::runs(words)
+        .into_iter()
+        .map(|run| {
+            let family = if run.bold {
+                lettering.families.1.clone()
+            } else {
+                lettering.families.0.clone()
+            };
+            let color = match run.colour {
+                Some([r, g, b, a]) => ink([r, g, b, a * lettering.fade]),
+                None => lettering.colour,
+            };
+            (run, family, color)
+        })
+        .collect()
+}
+
+/// A letter drawn on its own over laid-out words: one that waves (its
+/// family and colour), or a picture (by its name).
+enum Extra {
+    Wave(egui::FontFamily, Color32),
+    Icon(String),
+}
+
+/// Draws the waving letters and the pictures among `words`, laid out as
+/// `galley` at `at` as `lettering` says, waving as the window's clock
+/// goes. Each of the galley's letters is matched to the words' in
+/// order, so letters a line break left out are passed over. Whether any
+/// waved, so the caller can draw again soon.
+fn draw_extras(
+    painter: &egui::Painter,
+    ui: &Ui,
+    at: egui::Pos2,
+    galley: &egui::Galley,
+    words: &str,
+    lettering: &Lettering,
+    pictures: &Pictures,
+) -> bool {
+    let time = ui.input(|i| i.time);
+    // Every letter of the words, with what's drawn on its own.
+    let mut letters: Vec<(char, Option<Extra>)> = Vec::new();
+    for (run, family, color) in styled_runs(words, lettering) {
+        if let Some(icon) = run.icon {
+            letters.push((ICON_SPACE, Some(Extra::Icon(icon))));
+        } else {
+            for c in run.words.chars() {
+                let extra = run.wave.then(|| Extra::Wave(family.clone(), color));
+                letters.push((c, extra));
+            }
+        }
+    }
+    if letters.iter().all(|(_, e)| e.is_none()) {
+        return false;
+    }
+    let mut next = 0;
+    let mut waved = false;
+    let mut count = 0usize;
+    for row in &galley.rows {
+        for glyph in &row.row.glyphs {
+            while next < letters.len() && letters[next].0 != glyph.chr {
+                next += 1;
+            }
+            let Some((c, extra)) = letters.get(next) else {
+                return waved;
+            };
+            next += 1;
+            count += 1;
+            let top = at + row.pos.to_vec2() + vec2(glyph.pos.x, glyph.pos.y - glyph.font_ascent);
+            match extra {
+                Some(Extra::Wave(family, color)) => {
+                    let lift =
+                        (time as f32 * 6.0 - count as f32 * 0.6).sin() * lettering.size * 0.15;
+                    let letter = painter.layout_no_wrap(
+                        c.to_string(),
+                        egui::FontId::new(lettering.size, family.clone()),
+                        *color,
+                    );
+                    painter.galley(top + vec2(0.0, lift), letter, *color);
+                    waved = true;
+                }
+                Some(Extra::Icon(name)) => {
+                    let side = glyph.font_height.min(glyph.advance_width.max(1.0));
+                    let middle = top + vec2(glyph.advance_width / 2.0, glyph.font_height / 2.0);
+                    let rect = Rect::from_center_size(middle, vec2(side, side));
+                    if let Some((texture, part)) = pictures.get(&(icon_key(name), None)) {
+                        egui::Image::new((*texture, rect.size()))
+                            .uv(*part)
+                            .tint(Color32::WHITE.gamma_multiply(lettering.fade))
+                            .texture_options(egui::TextureOptions::NEAREST)
+                            .paint_at(ui, rect);
+                    } else {
+                        painter.rect_stroke(
+                            rect,
+                            0.0,
+                            egui::Stroke::new(size::LINE, colour::TEXT_FAINT),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                }
+                None => {}
+            }
+        }
+    }
+    waved
+}
+
+/// The key a picture among words is kept under in [`Pictures`].
+fn icon_key(name: &str) -> String {
+    format!("icon: {name}")
+}
+
 /// A text's words laid out to fit `rect` as `fit` says: on one line,
 /// broken to its width, made smaller until they fit its height too, or
 /// ending with "…" where its height runs out.
@@ -397,7 +526,7 @@ fn fitted(
     lettering: Lettering,
     fit: screens::Fit,
     rect: Rect,
-) -> std::sync::Arc<egui::Galley> {
+) -> (std::sync::Arc<egui::Galley>, f32) {
     use screens::Fit;
     let width = rect.width();
     let rows_in = |lettering: &Lettering| {
@@ -408,11 +537,20 @@ fn fitted(
         ((rect.height() + 0.5) / line.max(1.0)).floor().max(1.0) as usize
     };
     match fit {
-        Fit::OneLine => painter.layout_job(words_job(words, &lettering, None)),
-        Fit::Wrap => painter.layout_job(words_job(words, &lettering, Some((width, usize::MAX)))),
+        Fit::OneLine => (
+            painter.layout_job(words_job(words, &lettering, None)),
+            lettering.size,
+        ),
+        Fit::Wrap => (
+            painter.layout_job(words_job(words, &lettering, Some((width, usize::MAX)))),
+            lettering.size,
+        ),
         Fit::End => {
             let rows = rows_in(&lettering);
-            painter.layout_job(words_job(words, &lettering, Some((width, rows))))
+            (
+                painter.layout_job(words_job(words, &lettering, Some((width, rows)))),
+                lettering.size,
+            )
         }
         Fit::Shrink => {
             // The biggest size, no bigger than its own, whose lines all
@@ -428,7 +566,7 @@ fn fitted(
             };
             let (fit, galley) = fits(lettering.size);
             if fit {
-                return galley;
+                return (galley, lettering.size);
             }
             let (mut low, mut high) = (1.0_f32, lettering.size);
             for _ in 0..10 {
@@ -444,7 +582,10 @@ fn fitted(
                 ..lettering
             };
             let rows = rows_in(&small);
-            painter.layout_job(words_job(words, &small, Some((width, rows))))
+            (
+                painter.layout_job(words_job(words, &small, Some((width, rows)))),
+                low,
+            )
         }
     }
 }
@@ -553,7 +694,9 @@ impl Editor {
         ctx: &egui::Context,
         screens: impl Iterator<Item = &'a Screen>,
     ) -> Pictures {
-        let wanted: Vec<(String, Option<String>)> = screens
+        let screens: Vec<&Screen> = screens.collect();
+        let mut wanted: Vec<(String, Option<String>)> = screens
+            .iter()
             .flat_map(|s| s.elements.iter())
             .filter_map(|e| match &e.shows {
                 Shows::Picture { picture, piece } if !picture.is_empty() => {
@@ -562,6 +705,34 @@ impl Editor {
                 _ => None,
             })
             .collect();
+        // Pictures among words (`[icon=Coin]`, `[icon=Ui.Coin]`), by the
+        // picture's name: kept under their own key, `icon_key`.
+        let named: Vec<(String, String)> = self.picture_choices();
+        let mut icons: Vec<(String, String, Option<String>)> = Vec::new();
+        for element in screens.iter().flat_map(|s| s.elements.iter()) {
+            let (Shows::Text { words, .. } | Shows::Button { words, .. }) = &element.shows else {
+                continue;
+            };
+            for run in screens::runs(words) {
+                let Some(icon) = run.icon else {
+                    continue;
+                };
+                let (picture, piece) = match icon.split_once('.') {
+                    Some((picture, piece)) => (picture, Some(piece.to_string())),
+                    None => (icon.as_str(), None),
+                };
+                if let Some((key, _)) = named.iter().skip(1).find(|(_, name)| name == picture)
+                    && !icons.iter().any(|(n, _, _)| *n == icon)
+                {
+                    icons.push((icon.clone(), key.clone(), piece));
+                }
+            }
+        }
+        wanted.extend(
+            icons
+                .iter()
+                .map(|(_, key, piece)| (key.clone(), piece.clone())),
+        );
         let mut found = Pictures::new();
         for (picture, piece) in wanted {
             let Some(id) = AssetId::parse(&picture) else {
@@ -583,6 +754,11 @@ impl Editor {
                 }
             };
             found.insert((picture, piece), (texture, part));
+        }
+        for (icon, key, piece) in icons {
+            if let Some(seen) = found.get(&(key, piece)).copied() {
+                found.insert((icon_key(&icon), None), seen);
+            }
         }
         found
     }

@@ -375,6 +375,9 @@ fn run(words: &str, bold: bool, colour: Option<[f32; 4]>) -> Run {
         words: words.to_string(),
         bold,
         colour,
+        wave: false,
+        icon: None,
+        pause: 0.0,
     }
 }
 
@@ -407,7 +410,7 @@ fn markup_makes_words_bold_and_coloured() {
     // `[[` is a plain bracket; unknown tags, stray closings and a bad
     // colour are drawn as written; a tag never closed carries on.
     assert_eq!(runs("[[b]"), [run("[b]", false, None)]);
-    assert_eq!(runs("[wave]hi[/b]"), [run("[wave]hi[/b]", false, None)]);
+    assert_eq!(runs("[shake]hi[/b]"), [run("[shake]hi[/b]", false, None)]);
     assert_eq!(
         runs("[colour=#zz0000]x"),
         [run("[colour=#zz0000]x", false, None)]
@@ -464,10 +467,45 @@ proptest::proptest! {
         for pair in found.windows(2) {
             proptest::prop_assert!(pair[0].bold != pair[1].bold || pair[0].colour != pair[1].colour);
         }
-        proptest::prop_assert!(found.iter().all(|r| !r.words.is_empty()));
+        // Only a picture or a pause has no words.
+        proptest::prop_assert!(found.iter().all(|r| !r.words.is_empty() || r.icon.is_some() || r.pause > 0.0));
         // Words without brackets come through whole.
         if !words.contains('[') {
             proptest::prop_assert_eq!(plain(&words), words);
         }
     }
+}
+
+#[test]
+fn markup_waves_shows_pictures_and_pauses() {
+    let found = runs("Hi [wave]there [b]you[/b][/wave][pause 0.5] [icon=Ui.Coin]5[pause=99]");
+    let shown: Vec<(&str, bool, bool, Option<&str>, f32)> = found
+        .iter()
+        .map(|r| (r.words.as_str(), r.bold, r.wave, r.icon.as_deref(), r.pause))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("Hi ", false, false, None, 0.0),
+            ("there ", false, true, None, 0.0),
+            ("you", true, true, None, 0.0),
+            ("", false, false, None, 0.5),
+            (" ", false, false, None, 0.0),
+            ("", false, false, Some("Ui.Coin"), 0.0),
+            ("5", false, false, None, 0.0),
+            // A pause no longer than the longest.
+            ("", false, false, None, LONGEST_PAUSE),
+        ]
+    );
+    // A picture counts as one letter while typing out; a pause as none.
+    let letters: usize = found.iter().map(Run::letters).sum();
+    assert_eq!(letters, "Hi there you 5".chars().count() + 1);
+    // A picture with no name, or a name with odd letters, and a pause with
+    // no number, are drawn as written.
+    assert_eq!(runs("[icon=]").len(), 1);
+    assert_eq!(runs("[icon=a b]")[0].words, "[icon=a b]");
+    assert_eq!(runs("[pause x]")[0].words, "[pause x]");
+    assert_eq!(runs("[pause -1]")[0].words, "[pause -1]");
+    assert_eq!(plain("a[icon=Coin]b[pause 1]c"), "abc");
+    assert!(runs("[pause 0]").is_empty());
 }
