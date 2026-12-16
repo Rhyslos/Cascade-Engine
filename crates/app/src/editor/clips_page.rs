@@ -126,6 +126,7 @@ impl Editor {
                 self.front_skeleton = false;
                 self.front_settings = false;
                 self.front_table = None;
+                self.front_code = false;
             }
             Err(why) => self.message = Some(format!("Couldn't open {}: {why}", entry.name())),
         }

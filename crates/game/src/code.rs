@@ -93,6 +93,24 @@ pub fn veer_name(path: &str) -> Option<String> {
     name.split('/').all(good).then(|| name.to_string())
 }
 
+/// A saved entity file's path (`enemies/slime.entity`) as Veer names its
+/// built-in code (`enemies/slime.entity`), or `None` for a path Veer can't
+/// import.
+pub fn built_in_name(path: &str) -> Option<String> {
+    path.ends_with(".entity")
+        .then(|| veer_name(&format!("{path}.vr")))
+        .flatten()
+}
+
+/// The saved entity file whose built-in code Veer shows as `shown`
+/// (`enemies/slime.entity.vr` is `enemies/slime.entity`), if it's built-in
+/// code.
+pub fn built_in_file(shown: &str) -> Option<&str> {
+    shown
+        .strip_suffix(".vr")
+        .filter(|path| path.ends_with(".entity"))
+}
+
 /// What a field holds, as the editor shows and saves it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Type {

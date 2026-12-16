@@ -836,3 +836,17 @@ fn the_level_s_own_code_is_kept_with_its_values_and_a_module_twice_is_refused() 
             .contains("the level has a component")
     );
 }
+
+#[test]
+fn a_saved_entity_keeps_its_built_in_code_beside_its_entities() {
+    let mut world = World::default();
+    world.spawn("Slime", Transform::default());
+    let code = "module Slime {\n    int hp: 3;\n}\nend\n";
+    let text = write_with_built_in(&world, Some(code));
+    assert_eq!(built_in(&text).unwrap().as_deref(), Some(code));
+    assert_eq!(read(&text).unwrap().len(), 1, "its entities read as ever");
+    assert_eq!(built_in(&write(&world)).unwrap(), None);
+    let huge = write_with_built_in(&world, Some(&"x".repeat(MOST_BUILT_IN + 1)));
+    assert!(built_in(&huge).is_err());
+    assert!(built_in("not = [ toml").is_err());
+}

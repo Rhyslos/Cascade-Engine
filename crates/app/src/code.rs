@@ -244,6 +244,24 @@ pub(crate) fn check(input: &Input) -> Checked {
         Whose::Project(files) => {
             let mut others = Vec::new();
             for (path, full) in files.iter().take(game::code::MAX_FILES) {
+                // A saved entity's built-in code is one of the game's files.
+                if path.ends_with(&format!(".{}", crate::level_file::ENTITY_EXTENSION)) {
+                    let read = crate::files::read_text(full, game::level::MAX_BYTES)
+                        .and_then(|text| game::level::built_in(&text).map_err(|e| e.0));
+                    match (read, game::code::built_in_name(path)) {
+                        (Ok(None), _) => {}
+                        (Ok(Some(text)), Some(name)) => others.push((name, text)),
+                        (Ok(Some(_)), None) => notes.push(format!(
+                            "{path}'s built-in code is left out of game code: Veer can't import \
+                             a file with that name. Use letters, digits, `_`, `-`, spaces and \
+                             `.` in its name and its folders' names."
+                        )),
+                        (Err(why), _) => notes.push(format!(
+                            "{path}'s built-in code is left out of game code: {why}."
+                        )),
+                    }
+                    continue;
+                }
                 let Some(name) = game::code::veer_name(path) else {
                     notes.push(format!(
                         "{path} is left out of game code: Veer can't import a file with that \

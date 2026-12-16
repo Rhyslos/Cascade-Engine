@@ -409,3 +409,18 @@ fn a_game_uses_a_library_from_its_libraries_folder_by_name() {
     assert_eq!(mistakes, vec![]);
     assert!(modules.iter().any(|m| m.name == "Hero"), "{modules:?}");
 }
+
+#[test]
+fn built_in_code_is_named_after_its_saved_entity_file_and_back() {
+    assert_eq!(
+        built_in_name("enemies/slime.entity").as_deref(),
+        Some("enemies/slime.entity")
+    );
+    assert_eq!(built_in_name("slime.vlevel"), None);
+    assert_eq!(built_in_name("bad/../slime.entity"), None);
+    assert_eq!(
+        built_in_file("enemies/slime.entity.vr"),
+        Some("enemies/slime.entity")
+    );
+    assert_eq!(built_in_file("enemies/slime.vr"), None);
+}

@@ -169,6 +169,7 @@ impl Editor {
         self.front_settings = false;
         self.tables.clear();
         self.front_table = None;
+        self.front_code = false;
     }
 
     /// Draws the Library over `area`, under the bottom panel's bar.

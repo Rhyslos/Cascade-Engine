@@ -146,6 +146,8 @@ struct File {
     music: Option<SavedMusic>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     level_code: Vec<SavedComponent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    built_in: Option<String>,
     #[serde(default, rename = "entity")]
     entities: Vec<Saved>,
 }
@@ -541,9 +543,42 @@ pub fn write(world: &World) -> String {
     write_numbered(world).0
 }
 
+/// The most bytes a saved entity's built-in code may have.
+pub const MOST_BUILT_IN: usize = 1 << 20;
+
+/// As [`write`], for a saved entity file with built-in code: game code kept
+/// inside the file (`built_in = "…"`), run as one of the game's files and
+/// shared by every copy.
+pub fn write_with_built_in(world: &World, built_in: Option<&str>) -> String {
+    write_file(world, built_in.map(str::to_string)).0
+}
+
+/// The built-in code a saved entity file's text keeps, if any, or why the
+/// file can't be read.
+pub fn built_in(text: &str) -> Result<Option<String>, LevelError> {
+    if text.len() > MAX_BYTES {
+        return Err(LevelError(format!(
+            "it's bigger than {} MB",
+            MAX_BYTES >> 20
+        )));
+    }
+    let file: File = toml::from_str(text).map_err(|e| LevelError(e.message().to_string()))?;
+    match file.built_in {
+        Some(code) if code.len() > MOST_BUILT_IN => Err(LevelError(format!(
+            "its built-in code is bigger than {} MB",
+            MOST_BUILT_IN >> 20
+        ))),
+        code => Ok(code),
+    }
+}
+
 /// As [`write`], with the entities in the order written: the `n`th is the
 /// one [`read_numbered`] gives back `n`th.
 pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
+    write_file(world, None)
+}
+
+fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>) {
     let mut order: Vec<EntityId> = Vec::with_capacity(world.len());
     let mut stack: Vec<EntityId> = world
         .iter()
@@ -773,6 +808,7 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
             volume: m.volume,
         }),
         level_code: world.level_code.iter().map(saved_component).collect(),
+        built_in,
         entities,
     })
     .unwrap_or_default();
