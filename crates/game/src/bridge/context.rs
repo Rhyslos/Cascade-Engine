@@ -67,6 +67,8 @@ pub(super) struct Context {
     pub(super) swings: std::collections::BTreeMap<super::looks::Swing, BTreeSet<EntityId>>,
     /// What the mouse is doing to game things, from tick to tick.
     pub(super) pointing: crate::pointing::Pointing,
+    /// Why the game is held still, if it is (`World.hold`).
+    pub(super) holds: BTreeSet<String>,
 }
 
 /// The entities game code changed this tick, noted as they change: a

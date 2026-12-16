@@ -36,7 +36,7 @@ module Soldier {
   Setting `entity.parent` moves it to another parent, or to none with `nothing`. It keeps its place, turn and size relative to its parent, so it jumps along with it: set its `position` after to place it in the new parent's hand. A parent can't be the entity itself or one of its own children; the code stops saying so. What the game changes is put back when it stops.
 - **Turns are in degrees,** as every rotation in Veer is; the engine keeps its own measure underneath.
 - **A module put on entities is a plain `module`,** a template: the engine makes one for each entity it's on. Code that lives on its own, with no entity (a score keeper, a shop), is a `single module`, made once as the game starts and used by its name. Putting a single module on an entity stops the game with a message saying so.
-- **Written for Veer 0.33.0,** whose host tools the engine uses to give Veer code its values, its entities (Veer's stand-ins, with the engine's fields and methods) and the engine's events. A game file can't be named `game.vr`, the library's own name: Veer says so, with the fix. Since 0.21, a module names itself `self` (`send Died(self);`, `destroy self;`), so `self` can't be a name; since 0.22, `check` goes by a value or questions, a module can be a key (`loot[goblin]`), and a module can be saved and read back (`Save.write("hero", hero);`); since 0.23, `new` makes a module from a blueprint kept in a variable or an array (`Card c: new pool[n];`), and a module built on another gives its fields new starting values without their types (`cost: 7;`); since 0.24, a module's name as a value is a `Blueprint` (it was `Kind`); since 0.25, modules can take a type (`module Pool(T)`), text can show numbers in a pattern (`"{gold:000}"`), and a game can keep Veer libraries in a `libraries` folder in its project, each a folder with its own `main.vr`, used by name (`import Button from "veer-kit";`). Since 0.27, a state's option can be written without the state's name where Veer knows the state (`mood: Busy;`); since 0.28, a module's fields are written straight in it, with no `has { }` around them (`int hp: 10;`); since 0.29, comments can run over several lines (`--[[ … ]]`) and text can be in single quotes; 0.30 to 0.32 run game code faster, and 0.33 starts and reloads big programs quicker, each doing exactly the same.
+- **Written for Veer 0.34.0,** whose host tools the engine uses to give Veer code its values, its entities (Veer's stand-ins, with the engine's fields and methods) and the engine's events. A game file can't be named `game.vr`, the library's own name: Veer says so, with the fix. Since 0.21, a module names itself `self` (`send Died(self);`, `destroy self;`), so `self` can't be a name; since 0.22, `check` goes by a value or questions, a module can be a key (`loot[goblin]`), and a module can be saved and read back (`Save.write("hero", hero);`); since 0.23, `new` makes a module from a blueprint kept in a variable or an array (`Card c: new pool[n];`), and a module built on another gives its fields new starting values without their types (`cost: 7;`); since 0.24, a module's name as a value is a `Blueprint` (it was `Kind`); since 0.25, modules can take a type (`module Pool(T)`), text can show numbers in a pattern (`"{gold:000}"`), and a game can keep Veer libraries in a `libraries` folder in its project, each a folder with its own `main.vr`, used by name (`import Button from "veer-kit";`). Since 0.27, a state's option can be written without the state's name where Veer knows the state (`mood: Busy;`); since 0.28, a module's fields are written straight in it, with no `has { }` around them (`int hp: 10;`); since 0.29, comments can run over several lines (`--[[ … ]]`) and text can be in single quotes; 0.30 to 0.32 run game code faster, and 0.33 starts and reloads big programs quicker, each doing exactly the same; 0.34 lets the engine hold some modules still (see "Holding the game still").
 
 ## Components: settings in Properties
 
@@ -942,6 +942,29 @@ single module Messages {
 
 - **A part faded right out takes no clicks,** though it's still shown: hide it once it has faded, if nothing should be there.
 - **`Screens.setItems(list, items)`** gives a list its items, as words: `Screens.setItems(ScreenPart.Shop.Goods, ["Sword", "Shield"]);` shows its parts twice. A list shows at most 200.
+
+## Holding the game still
+
+A conversation, a shop or a menu can hold the game still while it runs: the world's things stand where they are, while code for the whole game, the screens and what you choose go on, so the box can type out and the player can answer.
+
+```
+import World from "game";
+
+single module Shop {
+    method open() {
+        World.hold("Shop");
+    }
+    method close() {
+        World.release("Shop");
+    }
+}
+```
+
+- **`World.hold(why)`** holds the game still; **`World.release(why)`** lets go of that hold; **`World.isHeld()`** says whether anything holds it. Each hold has its reason, so a conversation and a pause menu each hold and let go without undoing the other's: the game runs again once every reason has let go.
+- **What stands still:** every entity that doesn't keep running. Its modules' `update` doesn't run, and their timers (`after`, `every`), `wait`s and tweens stand still; its clips stay on their frame; it doesn't move by its ready-made character, its path or as a projectile. Let go, each carries on from exactly where it stopped, as if no time had passed for it.
+- **What goes on:** code for the whole game (`single module`s), the screens and their tweens, sound and effects, and every entity whose **`entity.keepsRunning`** is `true` (and its children): the person talking, say, so their clip and code carry on. Held modules still hear events and their methods still run when called.
+- **A hold starts on the next tick:** code that holds the game in its `update` finishes that tick as it is.
+- Veer's cooldowns count the game's own clock, which goes on, so a held module's cooldown can be ready when it's let go. A saved game doesn't keep holds: hold again after loading, as your code knows why.
 
 ## Saving and loading
 

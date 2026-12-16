@@ -6,7 +6,7 @@
 //! whose stand-in methods are replaced here by the engine's own.
 
 use super::{
-    bones, camera, character, clock, colliders, entity, input, looks, particles, paths,
+    bones, camera, character, clock, colliders, entity, holding, input, looks, particles, paths,
     projectiles, screens, sounds, tags, texts, things, tiles, zones,
 };
 use veer::mlua::{self, Function, Lua};
@@ -28,6 +28,7 @@ const PARTS: &[&str] = &[
     character::LUAU,
     things::LUAU,
     screens::LUAU,
+    holding::LUAU,
     camera::LUAU,
     input::LUAU,
 ];
@@ -53,6 +54,7 @@ pub(super) fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
     camera::calls(lua, &engine)?;
     input::calls(lua, &engine)?;
     clock::calls(lua, &engine)?;
+    holding::calls(lua, &engine)?;
     Ok(engine)
 }
 

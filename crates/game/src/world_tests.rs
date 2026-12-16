@@ -215,3 +215,19 @@ fn changing_parts_and_place_together_changes_both() {
     assert_eq!(world.get(a).unwrap().name, "Renamed");
     assert_eq!(world.local(a).unwrap().position, [2.0, 3.0]);
 }
+
+#[test]
+fn while_held_only_what_keeps_running_runs() {
+    let mut world = World::default();
+    let a = world.spawn("A", Transform::at([0.0, 0.0]));
+    let b = world.spawn("B", Transform::at([0.0, 0.0]));
+    let child = world.spawn_child(b, "Child", Transform::at([0.0, 0.0]));
+    world.get_mut(b).unwrap().keeps_running = true;
+    assert!(world.runs(a) && world.runs(b) && world.runs(child));
+    world.held = true;
+    assert!(!world.runs(a));
+    assert!(world.runs(b) && world.runs(child));
+    let gone = world.spawn("Gone", Transform::at([0.0, 0.0]));
+    world.despawn(gone);
+    assert!(!world.runs(gone));
+}

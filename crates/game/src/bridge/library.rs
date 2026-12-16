@@ -6,7 +6,7 @@
 
 use super::looks::ClipNames;
 use super::{
-    bones, camera, character, colliders, entity, input, looks, particles, paths, pointer,
+    bones, camera, character, colliders, entity, holding, input, looks, particles, paths, pointer,
     projectiles, screens, sounds, tags, texts, things, tiles, zones,
 };
 use std::collections::BTreeSet;
@@ -116,6 +116,7 @@ pub fn library_tagged(
         bones::ENTITY_FIELDS,
         paths::ENTITY_FIELDS,
         character::ENTITY_FIELDS,
+        holding::ENTITY_FIELDS,
     ]
     .concat()
     // Each part's fields are written for inside a `has { }`, as Veer had

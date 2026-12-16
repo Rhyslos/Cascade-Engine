@@ -193,6 +193,9 @@ pub struct Entity {
     /// Whether game code hid it: it isn't drawn, nor are its children,
     /// though it's still there (it moves, blocks and hears). Shown as made.
     pub hidden: bool,
+    /// Whether it, and its children, keep running while the game is held
+    /// still (a conversation's speaker, say): set by game code.
+    pub keeps_running: bool,
     /// The category it's grouped under in the Level list, by name, if any:
     /// for an entity with no parent (a child goes with its parent). No part
     /// in the game.
@@ -284,6 +287,10 @@ pub struct World {
     pub screens: Vec<String>,
     /// The music that starts with the level, if any.
     pub music: Option<LevelMusic>,
+    /// Whether the game is held still while it runs (game code's
+    /// `World.hold`): what doesn't keep running ([`World::runs`]) stands
+    /// where it is. Never saved here: the bridge keeps why it's held.
+    pub held: bool,
 }
 
 /// A level's music: a sound file, by its name in `SoundFile`, looped as the
@@ -352,6 +359,7 @@ impl World {
             zone: None,
             code: Vec::new(),
             hidden: false,
+            keeps_running: false,
             category: None,
             tags: Vec::new(),
             projectile: None,
@@ -750,6 +758,30 @@ impl World {
                 self.free.push(at.index);
             }
         }
+    }
+
+    /// Whether `id` runs now: always, unless the game is held still and
+    /// neither it nor a parent keeps running.
+    pub fn runs(&self, id: EntityId) -> bool {
+        if !self.held {
+            return true;
+        }
+        let mut at = Some(id);
+        let mut steps = 0;
+        while let Some(here) = at {
+            let Some(entity) = self.get(here) else {
+                return false;
+            };
+            if entity.keeps_running {
+                return true;
+            }
+            steps += 1;
+            if steps > self.slots.len() {
+                return false;
+            }
+            at = entity.parent;
+        }
+        false
     }
 
     /// Whether `id` is hidden, or one of its parents is: hidden things

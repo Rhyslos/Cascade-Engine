@@ -4564,3 +4564,97 @@ single module Messages {
     assert_eq!(state.looks["Talk.Box"].fade, 1.0);
     assert_eq!(state.looks["Talk.Box"].offset, [0.0, 0.0]);
 }
+
+#[test]
+fn holding_the_game_stills_what_doesn_t_keep_running() {
+    let source = r#"
+import World, Entity from "game";
+
+module Walker {
+    int steps: 0;
+    init {
+        every 0.5 {
+            steps +: 1;
+        }
+    }
+    update {
+        entity.position +: [1, 0] * delta;
+    }
+}
+
+single module Talk {
+    int ticks: 0;
+    update {
+        ticks +: 1;
+        is ticks == 1? then {
+            World.hold("Talk");
+            World.hold("Menu");
+            print("held {World.isHeld()}");
+        }
+        is ticks == 31? then {
+            World.release("Menu");
+            print("still held {World.isHeld()}");
+        }
+        is ticks == 61? then {
+            World.release("Talk");
+            print("held {World.isHeld()}");
+        }
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let walker = world.spawn("Walker", Transform::at([0.0, 0.0]));
+    let speaker = world.spawn("Speaker", Transform::at([0.0, 5.0]));
+    world.get_mut(speaker).unwrap().keeps_running = true;
+    // Both play a clip: the walker's stands on its frame while held.
+    for id in [walker, speaker] {
+        world.get_mut(id).unwrap().look = Some(Look {
+            clips: Some(crate::clips::Playing::new("walker", "Walk")),
+            ..Look::new("")
+        });
+    }
+    // A child of what keeps running keeps running too.
+    let hand = world.spawn_child(speaker, "Hand", Transform::at([0.0, 0.0]));
+    let mut bridge = Bridge::veer(source, "talk.vr", 1, &[]).unwrap();
+    bridge.put_on(walker, "Walker");
+    bridge.put_on(speaker, "Walker");
+    bridge.put_on(hand, "Walker");
+    for tick in 1..=120 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    assert_eq!(
+        bridge.take_printed(),
+        ["held true", "still held true", "held false"]
+    );
+    assert!(!bridge.is_held());
+    let x = |id| {
+        world
+            .get(id)
+            .map(|_| world.world_transform(id).unwrap().position[0])
+    };
+    // Held from the tick after the hold to the tick the last let go, the
+    // walker walked the first tick and the last 59: a second of the two.
+    // The speaker and its hand walked all two seconds.
+    let walked = x(walker).unwrap();
+    assert!((walked - 1.0).abs() < 1e-4, "{walked}");
+    assert!((x(speaker).unwrap() - 2.0).abs() < 1e-4);
+    // The walker's clip started a second later, as it stood a second;
+    // the speaker's never moved.
+    let started = |id| {
+        world
+            .get(id)
+            .unwrap()
+            .look
+            .as_ref()
+            .unwrap()
+            .clips
+            .as_ref()
+            .unwrap()
+            .started
+    };
+    assert!((started(walker) - 1.0).abs() < 1e-9, "{}", started(walker));
+    assert_eq!(started(speaker), 0.0);
+    // The hand's own walk, beside the speaker's.
+    assert!((x(hand).unwrap() - x(speaker).unwrap() - 2.0).abs() < 1e-4);
+}
