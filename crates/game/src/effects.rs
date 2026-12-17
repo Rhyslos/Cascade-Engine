@@ -55,13 +55,24 @@ impl std::error::Error for EffectError {}
 pub struct Effect {
     /// Its emitters, drawn in order, the last in front.
     pub emitters: Vec<Emitter>,
+    /// Baked: the seed it always plays from, so it plays the same way
+    /// every time. Not baked, each play takes new random numbers.
+    pub baked: Option<u64>,
 }
 
 impl Default for Effect {
     fn default() -> Self {
         Self {
             emitters: vec![Emitter::default()],
+            baked: None,
         }
+    }
+}
+
+impl Effect {
+    /// The seed a play of it starts from: its baked one, or `fresh`.
+    pub fn seed_or(&self, fresh: u64) -> u64 {
+        self.baked.unwrap_or(fresh)
     }
 }
 
@@ -368,6 +379,16 @@ impl Playing {
         *self = Self::new(self.seed);
     }
 
+    /// Starts it again from nothing, its random numbers from `seed`.
+    pub fn again(&mut self, seed: u64) {
+        *self = Self::new(seed);
+    }
+
+    /// The seed its random numbers come from.
+    pub fn seed(&self) -> u64 {
+        self.seed
+    }
+
     /// How many particles are alive.
     pub fn alive(&self) -> usize {
         self.particles.iter().map(Vec::len).sum()
@@ -466,6 +487,8 @@ fn between(random: &mut Random, ends: [f32; 2]) -> f32 {
 #[derive(Serialize, Deserialize)]
 struct File {
     format: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    baked: Option<u64>,
     #[serde(default, rename = "emitter")]
     emitters: Vec<Emitter>,
 }
@@ -474,6 +497,7 @@ struct File {
 pub fn write(effect: &Effect) -> String {
     toml::to_string(&File {
         format: FORMAT,
+        baked: effect.baked,
         emitters: effect.emitters.clone(),
     })
     .unwrap_or_default()
@@ -551,5 +575,6 @@ pub fn read(text: &str) -> Result<Effect, EffectError> {
     }
     Ok(Effect {
         emitters: file.emitters,
+        baked: file.baked,
     })
 }

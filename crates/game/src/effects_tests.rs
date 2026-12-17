@@ -165,3 +165,25 @@ fn any_text_is_read_or_refused_without_crashing() {
         }
     }
 }
+
+#[test]
+fn a_baked_effect_keeps_its_seed_in_its_file_and_plays_from_it() {
+    let mut effect = Effect::default();
+    assert!(
+        !write(&effect).contains("baked"),
+        "left out while not baked"
+    );
+    assert_eq!(effect.seed_or(9), 9);
+    effect.baked = Some(1234);
+    let again = read(&write(&effect)).unwrap();
+    assert_eq!(again.baked, Some(1234));
+    assert_eq!(again.seed_or(9), 1234);
+    // The same seed plays the same way; another plays another way.
+    let play = |seed: u64| {
+        let mut playing = Playing::new(seed);
+        playing.step(&again, 0.05);
+        playing.particles
+    };
+    assert_eq!(play(1234), play(1234));
+    assert_ne!(play(1234), play(99));
+}

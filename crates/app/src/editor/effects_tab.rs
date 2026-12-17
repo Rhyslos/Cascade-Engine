@@ -26,8 +26,18 @@ const COLUMN_W: f32 = 270.0;
 const BAR_H: f32 = 30.0;
 /// The grid's cell, in game pixels.
 const GRID: f32 = 16.0;
-/// The seed every preview plays from, so it looks the same each time.
-const SEED: u64 = 7;
+/// A seed no play had before, for an effect that isn't baked: from the
+/// clock, mixed so seeds taken close together differ in every bit.
+pub(crate) fn fresh_seed() -> u64 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos() as u64);
+    // splitmix64's mixing.
+    let mut z = now.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ (z >> 31)
+}
 /// The preview's speeds, and their words.
 const SPEEDS: [(f32, &str); 4] = [
     (0.25, "Speed: ¼×"),
@@ -181,12 +191,13 @@ impl Editor {
             .and_then(|text| effects::read(&text).map_err(|e| e.0))
         {
             Ok(effect) => {
+                let seed = effect.seed_or(fresh_seed());
                 self.effects.open.push(OpenEffect {
                     path: path.to_string(),
                     name,
                     effect,
                     steps: Steps::default(),
-                    playing: Playing::new(SEED),
+                    playing: Playing::new(seed),
                     paused: false,
                 });
                 self.bring_effect_forward(self.effects.open.len() - 1);
@@ -461,6 +472,17 @@ impl Editor {
             .id_salt("effect settings")
             .auto_shrink([false, false])
             .show(&mut side, |ui| {
+                let mut baked = open.effect.baked.is_some();
+                fields::card(ui, "Effect", |ui| {
+                    if fields::checkbox_row(ui, "Baked", &mut baked).changed() {
+                        // What the preview shows now is what it keeps.
+                        open.effect.baked = baked.then(|| open.playing.seed());
+                    }
+                    fields::tip_line(
+                        ui,
+                        "Plays the same way every time, as the preview shows it now. Not baked, each play is new.",
+                    );
+                });
                 let emitter = &mut open.effect.emitters[0];
                 fields::card(ui, "Emitter", |ui| {
                     fields::row(ui, "Name", |ui| {
@@ -531,7 +553,8 @@ fn preview(
         let step = ui.input(|i| i.stable_dt).min(0.1) * speed;
         open.playing.step(&open.effect, step);
         if open.playing.finished(&open.effect) && looping {
-            open.playing.restart();
+            // Each round takes new random numbers, unless it's baked.
+            open.playing.again(open.effect.seed_or(fresh_seed()));
         }
         ui.ctx().request_repaint();
     }
@@ -618,7 +641,7 @@ fn preview(
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
     if fields::icon_button(&mut row, Icon::Reset, "Restart the preview").clicked() {
-        open.playing.restart();
+        open.playing.again(open.effect.seed_or(fresh_seed()));
         open.paused = false;
     }
     let (icon, says) = if open.paused {
