@@ -73,7 +73,7 @@ pub(crate) fn row(ui: &mut Ui, icon: Icon, label: &str) -> Response {
     let width = 2.0 * size::RIBBON_ROW_PAD
         + size::RIBBON_ROW_ICON
         + size::GAP
-        + width_of(ui, label, text::tab());
+        + width_of(ui, label, text::ribbon_button());
     let (rect, response) = ui.allocate_exact_size(vec2(width, size::RIBBON_ROW_H), Sense::click());
     let enabled = ui.is_enabled();
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, label));
@@ -96,7 +96,51 @@ pub(crate) fn row(ui: &mut Ui, icon: Icon, label: &str) -> Response {
         );
         icons::icon(ui.painter(), spot, icon, ink);
         let room = Rect::from_min_max(pos2(spot.right() + size::GAP, rect.top()), rect.max);
-        words(ui, room, Align2::LEFT_CENTER, label, text::tab(), ink);
+        words(
+            ui,
+            room,
+            Align2::LEFT_CENTER,
+            label,
+            text::ribbon_button(),
+            ink,
+        );
+    }
+    response
+}
+
+/// A ribbon button that opens a menu: `label` and a small down arrow after
+/// it (File, at the ribbon's left end). Lit while its menu is open.
+pub(crate) fn menu_row(ui: &mut Ui, label: &str, open: bool) -> Response {
+    let arrow = size::FOLD_ICON;
+    let width =
+        2.0 * size::RIBBON_ROW_PAD + width_of(ui, label, text::ribbon_button()) + size::GAP + arrow;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, size::RIBBON_ROW_H), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), label));
+    if ui.is_rect_visible(rect) {
+        let lit = open || response.hovered();
+        if lit {
+            ui.painter()
+                .rect_filled(rect, CornerRadius::same(size::radius::SMALL), colour::HOVER);
+        }
+        let ink = if lit {
+            colour::TEXT_EMPHASIS
+        } else {
+            colour::TEXT_BODY
+        };
+        let room = rect.shrink2(vec2(size::RIBBON_ROW_PAD, 0.0));
+        words(
+            ui,
+            room,
+            Align2::LEFT_CENTER,
+            label,
+            text::ribbon_button(),
+            ink,
+        );
+        let spot = Rect::from_center_size(
+            pos2(room.right() - arrow / 2.0, rect.center().y),
+            vec2(arrow, arrow),
+        );
+        icons::icon(ui.painter(), spot, Icon::ChevronDown, ink);
     }
     response
 }

@@ -188,7 +188,7 @@ pub(crate) mod size {
     /// The editor's frame, as the design lays it out: the ribbon's
     /// height, the status bar's, a document tab strip's, a side slot's
     /// or the bottom panel's header, and the bottom panel's bar.
-    pub(crate) const RIBBON_H: f32 = 34.0;
+    pub(crate) const RIBBON_H: f32 = 44.0;
     pub(crate) const STATUS_BAR_H: f32 = 24.0;
     pub(crate) const DOC_TAB_H: f32 = 30.0;
     pub(crate) const DOC_TAB_PAD: f32 = 12.0;
@@ -256,11 +256,11 @@ pub(crate) mod size {
     /// The room inside a column, at its sides.
     pub(crate) const ROW_PAD: f32 = 12.0;
     pub(crate) const RIBBON_GROUP_PAD: f32 = 10.0;
-    pub(crate) const RIBBON_GAP: f32 = 2.0;
+    pub(crate) const RIBBON_GAP: f32 = 4.0;
     /// A small ribbon row: its height, its icon and its room.
-    pub(crate) const RIBBON_ROW_H: f32 = 20.0;
-    pub(crate) const RIBBON_ROW_ICON: f32 = 13.0;
-    pub(crate) const RIBBON_ROW_PAD: f32 = 6.0;
+    pub(crate) const RIBBON_ROW_H: f32 = 30.0;
+    pub(crate) const RIBBON_ROW_ICON: f32 = 16.0;
+    pub(crate) const RIBBON_ROW_PAD: f32 = 9.0;
     /// A small icon: on a tab, a row, the status bar.
     pub(crate) const ICON_SMALL: f32 = 13.0;
     /// The status bar's dot, and the gap between its parts.
@@ -360,10 +360,9 @@ pub(crate) mod size {
     /// The editor's tab bar: its height, and its room at each end.
     pub(crate) const TAB_BAR_H: f32 = 34.0;
     pub(crate) const TAB_BAR_PAD: f32 = 10.0;
-    /// A tab in the tab bar: its height, its room each side, and the
-    /// accent line under the one in front.
+    /// The room the tab bar's middle keeps, and the accent line under a
+    /// tab in front.
     pub(crate) const TAB_H: f32 = 30.0;
-    pub(crate) const TAB_PAD: f32 = 12.0;
     pub(crate) const TAB_UNDERLINE: f32 = 2.0;
     /// How far the logo sits inside its light tile.
     pub(crate) const LOGO_INSET: f32 = 2.0;
@@ -471,6 +470,12 @@ pub(crate) mod text {
     /// Quiet words under a name; a row's value: 11.5, regular.
     pub(crate) fn setting_hint() -> FontId {
         regular(11.5)
+    }
+
+    /// A ribbon button's word: 13, regular, bigger than a tab's so the
+    /// ribbon reads easily.
+    pub(crate) fn ribbon_button() -> FontId {
+        regular(13.0)
     }
 
     /// A ribbon button's word, and a ribbon group's label: 10, regular.
