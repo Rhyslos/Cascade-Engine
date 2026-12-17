@@ -28,13 +28,48 @@ const REACH: f32 = 6.0;
 /// The longest hitbox name.
 const LONGEST_NAME: usize = 100;
 
-/// One of a box's edges.
+/// Where a box is held: one of its edges, a corner, or its middle (which
+/// moves it whole).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Side {
     Left,
     Right,
     Bottom,
     Top,
+    BottomLeft,
+    BottomRight,
+    TopLeft,
+    TopRight,
+    Middle,
+}
+
+impl Side {
+    /// Which edges it moves: across (-1 left, 1 right) and up (-1
+    /// bottom, 1 top); 0 neither.
+    fn edges(self) -> [i8; 2] {
+        match self {
+            Side::Left => [-1, 0],
+            Side::Right => [1, 0],
+            Side::Bottom => [0, -1],
+            Side::Top => [0, 1],
+            Side::BottomLeft => [-1, -1],
+            Side::BottomRight => [1, -1],
+            Side::TopLeft => [-1, 1],
+            Side::TopRight => [1, 1],
+            Side::Middle => [0, 0],
+        }
+    }
+
+    /// The pointer's look over it.
+    fn cursor(self) -> egui::CursorIcon {
+        match self {
+            Side::Left | Side::Right => egui::CursorIcon::ResizeHorizontal,
+            Side::Top | Side::Bottom => egui::CursorIcon::ResizeVertical,
+            Side::TopLeft | Side::BottomRight => egui::CursorIcon::ResizeNwSe,
+            Side::TopRight | Side::BottomLeft => egui::CursorIcon::ResizeNeSw,
+            Side::Middle => egui::CursorIcon::Move,
+        }
+    }
 }
 
 /// A box's size and offset.
@@ -49,7 +84,9 @@ pub(super) struct HitboxPicking {
     clip: usize,
     pub(super) picked: Option<usize>,
     typed: Option<(usize, String)>,
-    drag: Option<(usize, Side, SizeAndOffset)>,
+    /// The hitbox, where it's held, the box as the drag began, and where
+    /// the drag began (in units).
+    drag: Option<(usize, Side, SizeAndOffset, [f32; 2])>,
 }
 
 impl HitboxPicking {
@@ -95,27 +132,40 @@ impl OnFrame {
     }
 }
 
-/// A hitbox's size and offset with its `side` moved to `to` (in units from
-/// the entity's place), the opposite side staying; it can't cross it.
+/// A box (`before`, its size and offset in units, the offset its middle)
+/// held by `side` and dragged from `from` to `to`: an edge or corner moves
+/// with the opposite ones staying, never past them; the middle moves it
+/// whole.
 pub(super) fn side_moved(
     before: ([f32; 2], [f32; 2]),
     side: Side,
+    from: [f32; 2],
     to: [f32; 2],
 ) -> ([f32; 2], [f32; 2]) {
     let (size, offset) = before;
-    let (mut x0, mut x1) = (offset[0] - size[0] / 2.0, offset[0] + size[0] / 2.0);
-    let (mut y0, mut y1) = (offset[1] - size[1] / 2.0, offset[1] + size[1] / 2.0);
-    match side {
-        Side::Left => x0 = to[0].min(x1),
-        Side::Right => x1 = to[0].max(x0),
-        Side::Bottom => y0 = to[1].min(y1),
-        Side::Top => y1 = to[1].max(y0),
-    }
     let clamp = |v: f32| v.clamp(-BIGGEST, BIGGEST);
-    (
-        [(x1 - x0).clamp(0.0, BIGGEST), (y1 - y0).clamp(0.0, BIGGEST)],
-        [clamp((x0 + x1) / 2.0), clamp((y0 + y1) / 2.0)],
-    )
+    if side == Side::Middle {
+        return (
+            size,
+            [
+                clamp(offset[0] + to[0] - from[0]),
+                clamp(offset[1] + to[1] - from[1]),
+            ],
+        );
+    }
+    let mut new_size = size;
+    let mut new_offset = offset;
+    for way in 0..2 {
+        let (mut low, mut high) = (offset[way] - size[way] / 2.0, offset[way] + size[way] / 2.0);
+        match side.edges()[way] {
+            -1 => low = to[way].min(high),
+            1 => high = to[way].max(low),
+            _ => continue,
+        }
+        new_size[way] = (high - low).clamp(0.0, BIGGEST);
+        new_offset[way] = clamp((low + high) / 2.0);
+    }
+    (new_size, new_offset)
 }
 
 /// A name for a new hitbox in `clip`: Hitbox, or Hitbox 2, 3 and on.
@@ -184,13 +234,27 @@ pub(super) fn frames_words(frames: &[u32]) -> String {
 }
 
 /// The four handles of a box on the screen: the middle of each edge.
-fn handles(rect: Rect) -> [(Side, egui::Pos2); 4] {
+fn handles(rect: Rect) -> [(Side, egui::Pos2); 8] {
     [
         (Side::Left, rect.left_center()),
         (Side::Right, rect.right_center()),
         (Side::Bottom, rect.center_bottom()),
         (Side::Top, rect.center_top()),
+        (Side::BottomLeft, rect.left_bottom()),
+        (Side::BottomRight, rect.right_bottom()),
+        (Side::TopLeft, rect.left_top()),
+        (Side::TopRight, rect.right_top()),
     ]
+}
+
+/// Where the picked box (`rect`) is held at `at`: a handle within reach,
+/// else its middle when inside it.
+fn held_at(rect: Rect, at: egui::Pos2) -> Option<Side> {
+    handles(rect)
+        .into_iter()
+        .find(|(_, spot)| spot.distance(at) <= REACH)
+        .map(|(side, _)| side)
+        .or_else(|| rect.contains(at).then_some(Side::Middle))
 }
 
 /// Draws the picked clip's hitboxes over the frame `shown` (counted from
@@ -215,12 +279,13 @@ pub(super) fn on_the_frame(
         return;
     };
     // A drag going on.
-    if let Some((index, side, before)) = page.hitboxes.drag {
+    if let Some((index, side, before, from)) = page.hitboxes.drag {
+        ui.ctx().set_cursor_icon(side.cursor());
         if let (Some(hitbox), Some(at)) = (
             clip.hitboxes.get_mut(index),
             ui.input(|i| i.pointer.latest_pos()),
         ) {
-            let (size, offset) = side_moved(before, side, on.units(at));
+            let (size, offset) = side_moved(before, side, from, on.units(at));
             hitbox.size = size;
             hitbox.offset = offset;
         }
@@ -231,11 +296,9 @@ pub(super) fn on_the_frame(
         && let Some(index) = picked
         && let Some(hitbox) = clip.hitboxes.get(index)
         && let Some(at) = ui.input(|i| i.pointer.press_origin())
-        && let Some((side, _)) = handles(on.rect(hitbox.size, hitbox.offset))
-            .into_iter()
-            .find(|(_, spot)| spot.distance(at) <= REACH)
+        && let Some(side) = held_at(on.rect(hitbox.size, hitbox.offset), at)
     {
-        page.hitboxes.drag = Some((index, side, (hitbox.size, hitbox.offset)));
+        page.hitboxes.drag = Some((index, side, (hitbox.size, hitbox.offset), on.units(at)));
     } else if response.clicked()
         && let Some(at) = response.interact_pointer_pos()
     {
@@ -243,6 +306,14 @@ pub(super) fn on_the_frame(
             .hitboxes
             .iter()
             .rposition(|h| on.rect(h.size, h.offset).contains(at));
+    }
+    if page.hitboxes.drag.is_none()
+        && let Some(hitbox) = picked.and_then(|n| clip.hitboxes.get(n))
+        && let Some(side) = response
+            .hover_pos()
+            .and_then(|at| held_at(on.rect(hitbox.size, hitbox.offset), at))
+    {
+        ui.ctx().set_cursor_icon(side.cursor());
     }
     let painter = ui.painter().with_clip_rect(stage);
     let frame = shown as u32 + 1;
@@ -486,18 +557,38 @@ mod tests {
     fn an_edge_moves_with_the_opposite_one_staying_never_past_it() {
         let before = ([2.0, 1.0], [1.0, 0.5]);
         assert_eq!(
-            side_moved(before, Side::Right, [3.0, 0.0]),
+            side_moved(before, Side::Right, [0.0, 0.0], [3.0, 0.0]),
             ([3.0, 1.0], [1.5, 0.5])
         );
         assert_eq!(
-            side_moved(before, Side::Top, [0.0, 2.0]),
+            side_moved(before, Side::Top, [0.0, 0.0], [0.0, 2.0]),
             ([2.0, 2.0], [1.0, 1.0])
         );
         // Past the left edge: no width, at the left edge.
         assert_eq!(
-            side_moved(before, Side::Right, [-5.0, 0.0]),
+            side_moved(before, Side::Right, [0.0, 0.0], [-5.0, 0.0]),
             ([0.0, 1.0], [0.0, 0.5])
         );
+    }
+
+    #[test]
+    fn a_corner_moves_two_edges_and_the_middle_moves_it_whole() {
+        let before = ([2.0, 1.0], [1.0, 0.5]);
+        // The top-right corner to (3, 2): the left and bottom stay.
+        assert_eq!(
+            side_moved(before, Side::TopRight, [0.0, 0.0], [3.0, 2.0]),
+            ([3.0, 2.0], [1.5, 1.0])
+        );
+        // Held in the middle and moved by (1, -1).
+        assert_eq!(
+            side_moved(before, Side::Middle, [1.0, 0.5], [2.0, -0.5]),
+            ([2.0, 1.0], [2.0, -0.5])
+        );
+        // The middle is held inside the box, a corner at its handle.
+        let rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(40.0, 20.0));
+        assert_eq!(held_at(rect, pos2(20.0, 10.0)), Some(Side::Middle));
+        assert_eq!(held_at(rect, pos2(41.0, 21.0)), Some(Side::BottomRight));
+        assert_eq!(held_at(rect, pos2(60.0, 10.0)), None);
     }
 
     #[test]

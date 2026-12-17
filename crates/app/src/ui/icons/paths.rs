@@ -332,6 +332,9 @@ icons! {
     /// A triangle against a bar: Step.
     Step = "step", Line,
         lines: ["M3.5 3.5L10 8l-6.5 4.5z", "M12.5 3.5v9"];
+    /// Step turned round: a step back.
+    StepBack = "step-back", Line,
+        lines: ["M12.5 3.5L6 8l6.5 4.5z", "M3.5 3.5v9"];
     /// Move's four arrows round Turn's ring: the Transform tool (T), from
     /// Solis's table.
     Transform = "transform", Line,

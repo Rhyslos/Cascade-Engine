@@ -81,3 +81,46 @@ fn the_columns_give_way_so_the_frames_always_show() {
         last = now;
     }
 }
+
+#[test]
+fn a_frame_dragged_along_the_strip_lands_where_it_was_dropped() {
+    let mut page = page();
+    add_frame(&mut page, "k 2");
+    add_frame(&mut page, "k 3");
+    // The first to the end, after the third.
+    assert!(move_frame(&mut page, 0, 3));
+    assert_eq!(
+        page.clips.clips[0].frames(Facing::Right),
+        ["k 2", "k 3", "k 1"]
+    );
+    assert_eq!(page.paused_at, Some(2), "the moved frame is shown");
+    // The last to the front.
+    assert!(move_frame(&mut page, 2, 0));
+    assert_eq!(
+        page.clips.clips[0].frames(Facing::Right),
+        ["k 1", "k 2", "k 3"]
+    );
+    // Dropped where it was: nothing moves.
+    assert!(!move_frame(&mut page, 1, 1));
+    assert!(!move_frame(&mut page, 1, 2));
+    assert!(!move_frame(&mut page, 7, 0));
+}
+
+#[test]
+fn a_drop_goes_before_the_first_tile_whose_middle_is_past_it() {
+    let tiles: Vec<Rect> = (0..3)
+        .map(|n| Rect::from_min_size(pos2(n as f32 * 50.0, 0.0), vec2(40.0, 40.0)))
+        .collect();
+    assert_eq!(drop_place(&tiles, -10.0), 0);
+    assert_eq!(drop_place(&tiles, 30.0), 1);
+    assert_eq!(drop_place(&tiles, 75.0), 2);
+    assert_eq!(drop_place(&tiles, 500.0), 3);
+}
+
+#[test]
+fn stepping_goes_round_the_frames() {
+    assert_eq!(stepped(0, 1, 3), 1);
+    assert_eq!(stepped(2, 1, 3), 0);
+    assert_eq!(stepped(0, -1, 3), 2);
+    assert_eq!(stepped(0, 1, 0), 0);
+}
