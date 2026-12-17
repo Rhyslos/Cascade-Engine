@@ -332,4 +332,37 @@ icons! {
     /// A triangle against a bar: Step.
     Step = "step", Line,
         lines: ["M3.5 3.5L10 8l-6.5 4.5z", "M12.5 3.5v9"];
+    /// A ball over the ground at the top of a dashed jump: the platformer
+    /// player's template, drawn for Cascade.
+    Jump = "jump", Line,
+        lines: ["M1.5 14.5h13"],
+        fills: ["M6.4 5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0z"],
+        dashed(1.2, 1.2): ["M2.5 12.5C4 6.5 12 6.5 13.5 12.5"];
+    /// A blob with two eyes: the walking enemy's template, drawn for
+    /// Cascade.
+    Enemy = "enemy", Line,
+        lines: ["M2 13.5c0-5.5 2.7-9 6-9s6 3.5 6 9z"],
+        fills: [
+            "M5.4 9a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z",
+            "M8.6 9a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z",
+        ];
+    /// A round coin with a line across its face: the coin's template,
+    /// drawn for Cascade.
+    Coin = "coin", Line,
+        lines: ["M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0z", "M8 5v6"];
+    /// A dashed square with an arrow going into it: a trigger zone's
+    /// template, drawn for Cascade.
+    Trigger = "trigger", Line,
+        lines: ["M1 8h7.5M6.5 6l2 2-2 2"],
+        dashed(1.3, 1.2): ["M5 2.5h8.5v11H5"];
+    /// A bar with arrows each way over it: the moving platform's
+    /// template, drawn for Cascade.
+    Platform = "platform", Line,
+        lines: [
+            "M3 10h10v2.5H3z",
+            "M2 6h12M2 6l2-2M2 6l2 2M14 6l-2-2M14 6l-2 2",
+        ];
+    /// A flag on a pole: the checkpoint's template, drawn for Cascade.
+    Flag = "flag", Line,
+        lines: ["M4 14.5V1.5", "M4 2.5h8.5l-2 2.5 2 2.5H4"];
 }

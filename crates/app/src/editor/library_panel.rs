@@ -408,7 +408,10 @@ impl Editor {
     /// entity named Entity (Entity 2.entity if Entity.entity is taken), and
     /// opens it to be built, unless the level has unsaved changes to ask
     /// about first.
-    pub(super) fn new_entity_file(&mut self, stem: &str) {
+    pub(super) fn new_entity_file(&mut self, stem: &str, template: super::templates::Template) {
+        if template.needs_player_tag() {
+            self.keep_tag(super::templates::PLAYER_TAG);
+        }
         let Some(library) = &mut self.library else {
             return;
         };
@@ -416,9 +419,10 @@ impl Editor {
         let extension = crate::level_file::ENTITY_EXTENSION;
         let name = format!("{stem}.{extension}");
         let full = library.root().join(&folder).join(&name);
-        let mut world = game::World::default();
-        world.spawn(stem, game::world::Transform::default());
-        if let Err(why) = crate::level_file::save(&full, &world) {
+        let module = crate::code::module_name(stem);
+        let world = template.world(stem, &module);
+        let code = template.code(&module);
+        if let Err(why) = crate::level_file::save_with_built_in(&full, &world, code.as_deref()) {
             self.message = Some(format!("Couldn't make {name}: {why}"));
             return;
         }

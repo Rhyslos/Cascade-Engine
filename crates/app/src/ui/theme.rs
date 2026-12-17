@@ -307,6 +307,11 @@ pub(crate) mod size {
     pub(crate) const DIALOG_PAD: f32 = 20.0;
     /// The New project pop-up's width.
     pub(crate) const NEW_PROJECT_W: f32 = 480.0;
+    /// A template's tile in a pop-up (New entity's): the picture's
+    /// height over its name, the name's room, and the gap between tiles.
+    pub(crate) const TEMPLATE_TILE_H: f32 = 64.0;
+    pub(crate) const TEMPLATE_WORDS_H: f32 = 22.0;
+    pub(crate) const TEMPLATE_GAP: f32 = 10.0;
     pub(crate) const CUT_BOARD_H: f32 = 300.0;
     /// The Clips page: its list's and settings' widths, the strip of
     /// frames' height, and a frame's tile.

@@ -6,8 +6,11 @@
 
 use super::Editor;
 use super::library_panel::{kind_colour, kind_icon};
+use super::templates::Template;
 use crate::library::Kind;
-use crate::ui::widgets::{self, NameAnswer};
+use crate::ui::theme::{colour, size, text};
+use crate::ui::widgets::{self, DialogHead, NameAnswer};
+use eframe::egui::Ui;
 
 /// A kind of file the Library's New menu makes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,6 +105,8 @@ pub(super) struct Naming {
     first: bool,
     /// What a new code file is for: where its module goes once it's made.
     pub(super) code_for: CodeFor,
+    /// The template a new entity starts from.
+    pub(super) template: Template,
 }
 
 /// What a new code file is for, by where it was asked for.
@@ -178,17 +183,88 @@ impl Editor {
     /// Asks for a new file's name, starting with its kind's first free
     /// name (Code, Code 2…), before making it.
     pub(super) fn ask_name(&mut self, new: NewFile) {
-        let mut typed = new.first_name().to_string();
-        let mut n = 2;
-        while self.name_taken(&format!("{typed}{}", new.ending())) {
-            typed = format!("{} {n}", new.first_name());
-            n += 1;
-        }
+        let typed = self.free_name(new, new.first_name());
         self.library_panel.naming = Some(Naming {
             new,
             typed,
             first: true,
             code_for: CodeFor::Library,
+            template: Template::Empty,
+        });
+    }
+
+    /// `first`, or the first of "`first` 2", "`first` 3"… not taken in
+    /// the Library's open folder by a `new` file.
+    fn free_name(&self, new: NewFile, first: &str) -> String {
+        let mut typed = first.to_string();
+        let mut n = 2;
+        while self.name_taken(&format!("{typed}{}", new.ending())) {
+            typed = format!("{first} {n}");
+            n += 1;
+        }
+        typed
+    }
+
+    /// Why a new entity called `stem` can't start from `template`, if it
+    /// can't: its built-in code's modules, named after it, would clash with
+    /// the game's code.
+    pub(super) fn template_clash(&self, template: Template, stem: &str) -> Option<String> {
+        let module = crate::code::module_name(stem);
+        let checked = self.code.last.as_ref()?;
+        template.modules(&module).into_iter().find_map(|name| {
+            let taken = checked.modules.iter().any(|m| m.name == name)
+                || checked.singles.iter().any(|m| m.name == name);
+            taken.then(|| {
+                format!("The game's code has a {name} already: its code is named after the entity, so pick another name.")
+            })
+        })
+    }
+
+    /// New entity's templates over its name: a tile each, a click picking
+    /// one and offering its name, and what the one picked does and is made
+    /// of under them.
+    fn template_picker(&self, ui: &mut Ui, naming: &mut Naming) {
+        widgets::label(ui, "Start from", text::small(), colour::TEXT_META);
+        let across = 4;
+        let gap = size::TEMPLATE_GAP;
+        let width = (ui.available_width() - gap * (across - 1) as f32) / across as f32;
+        for row in Template::ALL.chunks(across) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                for &template in row {
+                    let tile = widgets::template_tile(
+                        ui,
+                        width,
+                        template.icon(),
+                        template.label(),
+                        naming.template == template,
+                        template == Template::Empty,
+                    );
+                    if tile.clicked() && naming.template != template {
+                        naming.template = template;
+                        naming.typed = self.free_name(NewFile::Entity, template.first_name());
+                        naming.first = true;
+                    }
+                }
+            });
+        }
+        ui.add_space(size::GAP);
+        let picked = naming.template;
+        widgets::card(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = size::ROW_GAP;
+            widgets::label(ui, picked.label(), text::card_name(), colour::TEXT_EMPHASIS);
+            widgets::sentence(ui, picked.about());
+            let mut chips: Vec<String> = picked.parts().iter().map(|p| p.to_string()).collect();
+            if let Some(tag) = picked.tag() {
+                chips.push(format!("Tag: {tag}"));
+            }
+            if !chips.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    for chip in &chips {
+                        widgets::tag_chip(ui, chip, false);
+                    }
+                });
+            }
         });
     }
 
@@ -218,30 +294,72 @@ impl Editor {
         let Some(mut naming) = self.library_panel.naming.take() else {
             return;
         };
-        let checked = check_name(naming.new, &naming.typed, &|file| self.name_taken(file));
+        let mut checked = check_name(naming.new, &naming.typed, &|file| self.name_taken(file));
+        if naming.new == NewFile::Entity
+            && checked.is_ok()
+            && let Some(why) = self.template_clash(naming.template, naming.typed.trim())
+        {
+            checked = Err(why);
+        }
         let (note, why) = match &checked {
             Ok(note) => (note.clone(), None),
             Err(why) => (String::new(), Some(why.as_str())),
         };
         let kind = naming.new.kind();
-        let answer = widgets::name_dialog(
-            ctx,
-            "new file name",
-            kind_icon(kind),
-            kind_colour(kind),
-            &format!("New {}", naming.new.word()),
-            &mut naming.typed,
-            naming.first,
-            &note,
-            why,
-        );
+        let title = format!("New {}", naming.new.word());
+        let answer = if naming.new == NewFile::Entity {
+            let head = DialogHead {
+                id: "new file name",
+                icon: kind_icon(kind),
+                ink: kind_colour(kind),
+                title: &title,
+                width: size::DIALOG_W,
+            };
+            let mut typed = naming.typed.clone();
+            let mut picking = naming.clone();
+            let answer = widgets::name_dialog_with(
+                ctx,
+                &head,
+                |ui| self.template_picker(ui, &mut picking),
+                &mut typed,
+                naming.first,
+                &note,
+                why,
+            );
+            if picking.template != naming.template {
+                naming.template = picking.template;
+                naming.typed = picking.typed;
+                naming.first = true;
+                self.library_panel.naming = Some(naming);
+                return;
+            }
+            naming.typed = typed;
+            answer
+        } else {
+            widgets::name_dialog(
+                ctx,
+                "new file name",
+                kind_icon(kind),
+                kind_colour(kind),
+                &title,
+                &mut naming.typed,
+                naming.first,
+                &note,
+                why,
+            )
+        };
         naming.first = false;
         match answer {
             NameAnswer::Typing => self.library_panel.naming = Some(naming),
             NameAnswer::Cancel => {}
             NameAnswer::Make => {
                 if checked.is_ok() {
-                    self.make_new(naming.new, naming.typed.trim(), naming.code_for);
+                    self.make_new(
+                        naming.new,
+                        naming.typed.trim(),
+                        naming.code_for,
+                        naming.template,
+                    );
                 } else {
                     self.library_panel.naming = Some(naming);
                 }
@@ -251,10 +369,10 @@ impl Editor {
 
     /// Makes a `new` file called `stem` in the Library's open folder, and
     /// opens it.
-    fn make_new(&mut self, new: NewFile, stem: &str, code_for: CodeFor) {
+    fn make_new(&mut self, new: NewFile, stem: &str, code_for: CodeFor, template: Template) {
         match new {
             NewFile::Folder => self.new_folder_named(stem),
-            NewFile::Entity => self.new_entity_file(stem),
+            NewFile::Entity => self.new_entity_file(stem, template),
             NewFile::Table => self.new_table_file(stem),
             NewFile::Screen => self.new_screen_file(stem),
             NewFile::Conversation => self.new_conversation_file(stem),
