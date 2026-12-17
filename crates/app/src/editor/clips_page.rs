@@ -473,6 +473,32 @@ fn playing(
         };
         page.started = now;
     }
+    // A frame back or on, pausing it: the buttons, or the arrow keys
+    // while nothing's being typed in.
+    let count = clip.frames(page.facing).len();
+    let showing = page
+        .paused_at
+        .unwrap_or_else(|| clip.frame_at(now - page.started, count));
+    let mut step = None;
+    if fields::icon_button(&mut top, Icon::StepBack, "A frame back (pausing it)").clicked() {
+        step = Some(-1);
+    }
+    if fields::icon_button(&mut top, Icon::Step, "A frame on (pausing it)").clicked() {
+        step = Some(1);
+    }
+    if !top.ctx().text_edit_focused() && !top.ctx().any_popup_open() {
+        top.input_mut(|i| {
+            if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft) {
+                step = Some(-1);
+            }
+            if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight) {
+                step = Some(1);
+            }
+        });
+    }
+    if let Some(by) = step.filter(|_| count > 0) {
+        page.paused_at = Some(stepped(showing, by, count));
+    }
     if facings.len() > 1 {
         let words: Vec<&str> = facings.iter().map(|f| f.word()).collect();
         let mut chosen = facings.iter().position(|f| *f == page.facing).unwrap_or(0);
@@ -596,6 +622,9 @@ fn playing(
     row.set_clip_rect(strip);
     row.spacing_mut().item_spacing.x = size::GAP;
     let mut take_out = None;
+    let mut tiles = Vec::with_capacity(frames.len());
+    let mut dragged = None;
+    let mut dropped = None;
     egui::ScrollArea::horizontal()
         .id_salt("clip frames")
         .show(&mut row, |ui| {
@@ -609,8 +638,15 @@ fn playing(
                         whole.min,
                         vec2(size::CLIP_FRAME, size::CLIP_STRIP_H - 16.0),
                     );
-                    let response =
-                        ui.interact(tile, ui.id().with(("clip frame", n)), Sense::click());
+                    let response = ui.interact(
+                        tile,
+                        ui.id().with(("clip frame", n)),
+                        Sense::click_and_drag(),
+                    );
+                    tiles.push(tile);
+                    if response.dragged_by(egui::PointerButton::Primary) {
+                        dragged = Some(n);
+                    }
                     if let Some(editing) = page.clips.clips.get_mut(page.picked) {
                         hitboxes::bars_under(ui, tile, n, editing, &mut page.hitboxes.picked);
                     }
@@ -642,12 +678,34 @@ fn playing(
                     if response.clicked() {
                         page.paused_at = Some(n);
                     }
+                    if response.drag_stopped_by(egui::PointerButton::Primary)
+                        && let Some(x) = response.interact_pointer_pos().map(|p| p.x)
+                    {
+                        dropped = Some((n, x));
+                    }
                     response.on_hover_text(name).context_menu(|ui| {
                         if widgets::menu_row(ui, "Take the frame out", "").clicked() {
                             take_out = Some(n);
                             ui.close();
                         }
                     });
+                }
+                // Where a frame being dragged would go: a line between
+                // the tiles.
+                if dragged.is_some()
+                    && let Some(x) = ui.input(|i| i.pointer.latest_pos()).map(|p| p.x)
+                {
+                    let place = drop_place(&tiles, x);
+                    let line_x = tiles.get(place).map_or_else(
+                        || tiles.last().map_or(x, |t| t.right() + size::GAP / 2.0),
+                        |t| t.left() - size::GAP / 2.0,
+                    );
+                    let top = tiles.first().map_or(strip.top(), |t| t.top());
+                    ui.painter().vline(
+                        line_x,
+                        top..=top + size::CLIP_FRAME,
+                        egui::Stroke::new(2.0, colour::ACCENT),
+                    );
                 }
                 let response = widgets::add_tile(ui, size::CLIP_FRAME, "Add a frame");
                 let tile = response.rect;
@@ -681,6 +739,9 @@ fn playing(
                 });
             });
         });
+    if let Some((from, x)) = dropped {
+        move_frame(page, from, drop_place(&tiles, x));
+    }
     if let Some(n) = take_out
         && let Some(clip) = page.clips.clips.get_mut(page.picked)
         && let Some(direction) = clip.directions.iter_mut().find(|d| d.facing == page.facing)
@@ -688,6 +749,46 @@ fn playing(
     {
         direction.frames.remove(n);
     }
+}
+
+/// The frame `by` frames from `at`, among `count`, going round.
+fn stepped(at: usize, by: i32, count: usize) -> usize {
+    let count = count.max(1) as i64;
+    (at as i64 + i64::from(by)).rem_euclid(count) as usize
+}
+
+/// Where a frame dragged in the strip goes, given the tiles' rects and
+/// the pointer's place across: before the first tile whose middle is past
+/// it, else at the end.
+fn drop_place(tiles: &[Rect], x: f32) -> usize {
+    tiles
+        .iter()
+        .position(|t| x < t.center().x)
+        .unwrap_or(tiles.len())
+}
+
+/// Moves frame `from` to before `to` (counted as the strip was) in the
+/// picked clip facing the way shown; whether it moved.
+fn move_frame(page: &mut OpenClips, from: usize, to: usize) -> bool {
+    let facing = page.facing;
+    let Some(direction) = page
+        .clips
+        .clips
+        .get_mut(page.picked)
+        .and_then(|c| c.directions.iter_mut().find(|d| d.facing == facing))
+    else {
+        return false;
+    };
+    let to = if to > from { to - 1 } else { to };
+    if from >= direction.frames.len() || to == from {
+        return false;
+    }
+    let frame = direction.frames.remove(from);
+    direction
+        .frames
+        .insert(to.min(direction.frames.len()), frame);
+    page.paused_at = Some(to);
+    true
 }
 
 /// Adds the piece `name` as the picked clip's last frame facing the way
