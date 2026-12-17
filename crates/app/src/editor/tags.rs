@@ -32,6 +32,15 @@ impl Editor {
             .unwrap_or_default()
     }
 
+    /// Adds `tag` to the project's list, if it hasn't it yet.
+    pub(super) fn keep_tag(&mut self, tag: &str) {
+        let mut tags = self.project_tags();
+        if self.project.is_some() && !tags.iter().any(|t| t == tag) {
+            tags.push(tag.to_string());
+            self.set_tags(tags);
+        }
+    }
+
     /// Keeps `tags` as the project's, in its file.
     fn set_tags(&mut self, tags: Vec<String>) {
         let Some(project) = &mut self.project else {

@@ -51,6 +51,7 @@ mod speed_window;
 mod steps;
 mod table_page;
 mod tags;
+mod templates;
 mod tile_files;
 mod tile_paint;
 mod transform_tools;
@@ -668,7 +669,7 @@ impl Editor {
             (Command::Open, _) => self
                 .file_window
                 .ask(Purpose::Open, "", level_file::EXTENSION),
-            (Command::NewEntity, _) => self.leave(Leaving::NewEntity),
+            (Command::NewEntity, _) => self.ask_new_entity(),
             (Command::OpenCopyFile, _) => {
                 if let Some(id) = self.selection.ids().first().copied() {
                     self.open_copy_file(id);
@@ -712,6 +713,17 @@ impl Editor {
     fn put_under_the_top(&mut self, id: game::world::EntityId) {
         if self.entity_file {
             under_the_top(&mut self.world, id);
+        }
+    }
+
+    /// Asks for a new entity: with a project open, the New entity window
+    /// (its templates and its name, made in the Library's open folder);
+    /// without one, an empty entity on a new tab, not saved yet.
+    pub(super) fn ask_new_entity(&mut self) {
+        if self.library.is_some() {
+            self.ask_name(new_files::NewFile::Entity);
+        } else {
+            self.leave(Leaving::NewEntity);
         }
     }
 
@@ -1744,7 +1756,7 @@ impl Editor {
             }
         }
         if frame::new_tab_button(&mut tabs, "New entity").clicked() {
-            self.leave(Leaving::NewEntity);
+            self.ask_new_entity();
         }
         if let Some(index) = close {
             self.close_tab(index);

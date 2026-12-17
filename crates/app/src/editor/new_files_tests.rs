@@ -159,7 +159,7 @@ fn a_new_code_file_asked_for_by_an_entity_is_named_then_put_on_it() {
     assert_eq!(naming.typed, "Code");
     let stem = "Slime walk";
     let code_for = editor.library_panel.naming.as_ref().unwrap().code_for;
-    editor.make_new(NewFile::Code, stem, code_for);
+    editor.make_new(NewFile::Code, stem, code_for, Template::Empty);
     assert!(folder.join("Slime walk.cas").exists());
     let module = crate::code::module_name(stem);
     let code = &editor.world.get(id).unwrap().code;
@@ -177,13 +177,13 @@ fn new_code_for_the_level_goes_on_it_and_for_the_game_is_a_single_module() {
     editor.library = Some(crate::library::Library::open(&folder));
     editor.world = game::world::World::default();
     editor.history = game::history::History::new(&editor.world);
-    editor.make_new(NewFile::Code, "Day night", CodeFor::Level);
+    editor.make_new(NewFile::Code, "Day night", CodeFor::Level, Template::Empty);
     assert_eq!(editor.world.level_code[0].module, "DayNight");
     editor.add_level_code("DayNight");
     assert_eq!(editor.world.level_code.len(), 1, "one of each");
     editor.history.undo(&mut editor.world);
     assert!(editor.world.level_code.is_empty());
-    editor.make_new(NewFile::Code, "Score", CodeFor::Game);
+    editor.make_new(NewFile::Code, "Score", CodeFor::Game, Template::Empty);
     let text = std::fs::read_to_string(folder.join("Score.cas")).unwrap();
     assert!(text.contains("single module Score"));
     assert!(

@@ -636,7 +636,7 @@ module Turret {
 
 ## Other entities
 
-Game code makes entities from the project's saved entity files (`.entity`, made with the Level list's Save as entity file), brought in as the state `EntityFile`, and reads the components on any entity by their module's name:
+Game code makes entities from the project's saved entity files (`.entity`, made with the Level list's Save as entity file, or with New entity, which can start from a template: a platformer or top-down player, a walking enemy, a coin, a trigger, a moving platform or a checkpoint, each with its code built in), brought in as the state `EntityFile`, and reads the components on any entity by their module's name:
 
 ```
 import Entity, EntityFile, World from "game";

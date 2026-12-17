@@ -1129,6 +1129,63 @@ pub(crate) fn add_tile(ui: &mut Ui, side: f32, name: &str) -> Response {
     response.on_hover_text(name)
 }
 
+/// A template to start from, in a row of them (New entity's): a square
+/// `width` across with its `icon` in the middle, lit with the accent's edge
+/// while `chosen`, and its `name` under it. `dashed` edges one that starts
+/// empty, as the design draws a blank template.
+pub(crate) fn template_tile(
+    ui: &mut Ui,
+    width: f32,
+    icon: Icon,
+    name: &str,
+    chosen: bool,
+    dashed: bool,
+) -> Response {
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(width, size::TEMPLATE_TILE_H + size::TEMPLATE_WORDS_H),
+        Sense::click(),
+    );
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, chosen, name));
+    if !ui.is_rect_visible(rect) {
+        return response;
+    }
+    let picture = Rect::from_min_size(rect.min, vec2(width, size::TEMPLATE_TILE_H));
+    tile_back(ui, picture, chosen, response.hovered());
+    if dashed && !chosen {
+        dashed_outline(ui, picture, colour::STRONG_LINE);
+    }
+    let ink = if chosen || response.hovered() {
+        colour::TEXT_EMPHASIS
+    } else {
+        colour::TEXT_META
+    };
+    let spot = Rect::from_center_size(
+        picture.center(),
+        vec2(size::LIBRARY_ICON, size::LIBRARY_ICON),
+    );
+    icons::icon(ui.painter(), spot, icon, ink);
+    let under = Rect::from_min_max(pos2(rect.left(), picture.bottom()), rect.max);
+    words_cut(
+        ui,
+        under,
+        Align2::CENTER_CENTER,
+        name,
+        text::small(),
+        if chosen {
+            colour::TEXT_EMPHASIS
+        } else {
+            colour::TEXT_PRIMARY
+        },
+    );
+    focus_ring(
+        ui,
+        picture,
+        &response,
+        CornerRadius::same(size::radius::TAB),
+    );
+    response
+}
+
 /// One row of a [`result_list`]: an icon if it has one, its name, a detail
 /// greyed after it, and words at its right.
 pub(crate) struct Result<'a> {
@@ -1209,18 +1266,56 @@ pub(crate) fn name_dialog(
     note: &str,
     why: Option<&str>,
 ) -> NameAnswer {
+    let head = DialogHead {
+        id,
+        icon,
+        ink,
+        title,
+        width: size::NEW_PROJECT_W,
+    };
+    name_dialog_with(ctx, &head, |_| {}, typed, first, note, why)
+}
+
+/// A [`name_dialog_with`]'s window: its id, its title with its icon in its
+/// colour, and its width.
+pub(crate) struct DialogHead<'a> {
+    pub(crate) id: &'a str,
+    pub(crate) icon: Icon,
+    pub(crate) ink: Color32,
+    pub(crate) title: &'a str,
+    pub(crate) width: f32,
+}
+
+/// A [`name_dialog`] with more over the name: `above` draws it under the
+/// title (New entity's templates to start from), and the name's box gets
+/// its own heading.
+pub(crate) fn name_dialog_with(
+    ctx: &egui::Context,
+    head: &DialogHead<'_>,
+    mut above: impl FnMut(&mut Ui),
+    typed: &mut String,
+    first: bool,
+    note: &str,
+    why: Option<&str>,
+) -> NameAnswer {
     let mut answer = NameAnswer::Typing;
-    let modal = egui::Modal::new(egui::Id::new(id))
+    let modal = egui::Modal::new(egui::Id::new(head.id))
         .frame(dialog_frame())
         .show(ctx, |ui| {
-            ui.set_width(size::NEW_PROJECT_W);
+            ui.set_width(head.width);
             ui.spacing_mut().item_spacing.y = size::GAP;
             ui.horizontal(|ui| {
                 let (spot, _) = ui
                     .allocate_exact_size(vec2(size::ICON_SMALL, size::ICON_SMALL), Sense::hover());
-                icons::icon(ui.painter(), spot, icon, ink);
-                label(ui, title, text::card_name(), colour::TEXT_EMPHASIS);
+                icons::icon(ui.painter(), spot, head.icon, head.ink);
+                label(ui, head.title, text::card_name(), colour::TEXT_EMPHASIS);
             });
+            let before = ui.min_rect().bottom();
+            above(ui);
+            if ui.min_rect().bottom() > before + 1.0 {
+                ui.add_space(size::GAP);
+                label(ui, "Name", text::small(), colour::TEXT_META);
+            }
             let field = super::fields::text_box(ui, "Name", typed, "Name", f32::INFINITY);
             if first {
                 super::fields::choose_all(ui, &field, typed);
