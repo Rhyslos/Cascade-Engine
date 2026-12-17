@@ -371,6 +371,18 @@ pub(crate) fn column_head_add(
     count: &str,
     add: &str,
 ) -> (Rect, bool) {
+    let (under, plus) = column_head_plus(ui, rect, title, count, add);
+    (under, plus.clicked())
+}
+
+/// [`column_head_add`] giving the +'s response, for a menu to hang on it.
+pub(crate) fn column_head_plus(
+    ui: &mut Ui,
+    rect: Rect,
+    title: &str,
+    count: &str,
+    add: &str,
+) -> (Rect, Response) {
     let under = column_head(ui, rect, title, "", count);
     let room = Rect::from_min_max(rect.min, pos2(rect.right(), under.top()))
         .shrink2(vec2(size::ROW_PAD, 0.0));
@@ -387,10 +399,8 @@ pub(crate) fn column_head_add(
         vec2(size::ICON_BUTTON, size::ICON_BUTTON),
     );
     let mut button = ui.new_child(egui::UiBuilder::new().max_rect(spot));
-    let clicked = super::fields::icon_button(&mut button, Icon::Plus, add)
-        .on_hover_text(add)
-        .clicked();
-    (under, clicked)
+    let plus = super::fields::icon_button(&mut button, Icon::Plus, add).on_hover_text(add);
+    (under, plus)
 }
 
 /// Quiet words that wrap, set in from `rect`'s corner: what an empty

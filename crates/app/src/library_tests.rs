@@ -162,6 +162,29 @@ fn renaming_in_the_library_takes_the_sidecar_and_keeps_the_id() {
 }
 
 #[test]
+fn a_duplicate_sits_beside_its_file_with_an_id_of_its_own() {
+    let folder = Folder::new("duplicate");
+    folder.write("art/hero.png", b"hero");
+    let mut library = Library::open(&folder.0);
+    let id = id_at(&library, "art/hero.png");
+    assert_eq!(
+        library.duplicate("art/hero.png"),
+        Ok("art/hero 2.png".to_string())
+    );
+    assert_eq!(
+        library.duplicate("art/hero.png"),
+        Ok("art/hero 3.png".to_string())
+    );
+    assert_ne!(id_at(&library, "art/hero 2.png"), id);
+    assert_eq!(
+        std::fs::read(folder.0.join("art/hero 2.png")).unwrap(),
+        b"hero"
+    );
+    assert!(library.duplicate("art").is_err());
+    assert!(library.duplicate("gone.png").is_err());
+}
+
+#[test]
 fn a_damaged_sidecar_is_replaced_with_a_new_id() {
     let folder = Folder::new("damaged");
     folder.write("hero.png", b"hero");
