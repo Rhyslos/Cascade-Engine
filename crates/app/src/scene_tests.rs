@@ -1084,3 +1084,36 @@ fn a_bone_shows_the_piece_game_code_gave_it() {
         ]
     );
 }
+
+#[test]
+fn a_game_s_own_pictures_stand_still_while_the_clock_runs() {
+    let mut world = World::default();
+    let crate_id = world.spawn("Crate", game::world::Transform::at([2.0, 3.0]));
+    world.get_mut(crate_id).unwrap().look = Some(Look::new("crate-picture"));
+    let slime = world.spawn("Slime", game::world::Transform::at([0.0, 0.0]));
+    world.get_mut(slime).unwrap().look = Some(slime_look(0));
+    let at = |time: f64| {
+        sprites(
+            &world,
+            false,
+            time,
+            16.0,
+            None,
+            [0.0, 0.0],
+            render_picture(),
+            |_, _| None,
+            |_| None,
+            |_| None,
+            |_| None,
+        )
+    };
+    let place =
+        |shown: &[(EntityId, Sprite)], id| shown.iter().find(|(i, _)| *i == id).unwrap().1.position;
+    let mut slime_moved = false;
+    for tick in 0..120 {
+        let shown = at(f64::from(tick) / 60.0);
+        assert_eq!(place(&shown, crate_id), [2.0, 3.0], "tick {tick}");
+        slime_moved |= place(&shown, slime)[1] != 0.0;
+    }
+    assert!(slime_moved, "the placeholder slime still hops");
+}
