@@ -300,7 +300,9 @@ impl Editor {
     fn run(&mut self, ui: &egui::Ui) {
         let real = ui.input(|i| i.unstable_dt);
         self.feed(ui);
-        let ticks = if self.running() {
+        // Away from the editor, a game that pauses when away doesn't move.
+        let away = self.pauses_when_away() && !ui.input(|i| i.focused);
+        let ticks = if self.running() && !away {
             self.clock.advance(f64::from(real))
         } else {
             0

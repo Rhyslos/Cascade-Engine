@@ -252,9 +252,26 @@ pub struct Devices {
     button_was: bool,
     /// Whether it came up since the last tick.
     button_went_up: bool,
+    /// How far a stick must lean before it counts, if not [`DEAD_ZONE`]:
+    /// the game's own, from its settings.
+    dead_zone: Option<f32>,
 }
 
+/// The least and most a game's stick dead zone may be.
+pub const DEAD_ZONE_RANGE: (f32, f32) = (0.0, 0.9);
+
 impl Devices {
+    /// Sticks count once they lean past `dead_zone` (0 to 0.9 of the way;
+    /// a value outside that is kept inside it).
+    pub fn set_dead_zone(&mut self, dead_zone: f32) {
+        let (least, most) = DEAD_ZONE_RANGE;
+        self.dead_zone = Some(if dead_zone.is_finite() {
+            dead_zone.clamp(least, most)
+        } else {
+            DEAD_ZONE
+        });
+    }
+
     /// An input (by its name) went down or up.
     pub fn set(&mut self, input: &str, down: bool) {
         if input == POINTER_BUTTON {
@@ -374,10 +391,11 @@ impl Devices {
                         - f32::from(u8::from(self.any_down(minus)))
                 };
                 let mut axis = [way(left, right), way(down, up)];
+                let dead = self.dead_zone.unwrap_or(DEAD_ZONE);
                 for stick in sticks {
                     let lean = match stick.as_str() {
-                        "Pad LeftStick" => stick_lean(self.sticks.left),
-                        "Pad RightStick" => stick_lean(self.sticks.right),
+                        "Pad LeftStick" => stick_lean(self.sticks.left, dead),
+                        "Pad RightStick" => stick_lean(self.sticks.right, dead),
                         _ => [0.0; 2],
                     };
                     axis = [axis[0] + lean[0], axis[1] + lean[1]];
@@ -401,13 +419,14 @@ impl Devices {
     }
 }
 
-/// A stick's lean past the dead zone, rescaled so it starts at 0 there.
-fn stick_lean(v: [f32; 2]) -> [f32; 2] {
+/// A stick's lean past the dead zone `dead`, rescaled so it starts at 0
+/// there.
+fn stick_lean(v: [f32; 2], dead: f32) -> [f32; 2] {
     let length = v[0].hypot(v[1]);
-    if !length.is_finite() || length < DEAD_ZONE {
+    if !length.is_finite() || length <= 0.0 || length < dead {
         return [0.0; 2];
     }
-    let scale = (length.min(1.0) - DEAD_ZONE) / (1.0 - DEAD_ZONE) / length;
+    let scale = (length.min(1.0) - dead) / (1.0 - dead) / length;
     [v[0] * scale, v[1] * scale]
 }
 
