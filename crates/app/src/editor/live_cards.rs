@@ -3,7 +3,8 @@
 //! value (a number, a tickbox, words, a `Vector2`) can be typed in to try
 //! it: it's given to the game at once, as game code would, and like
 //! everything the game does it's put back on Stop. Other values are shown
-//! as words.
+//! as words; a list, a grid or a data block opens with a click to show
+//! what's in it.
 
 use super::Editor;
 use crate::ui::fields::{self, Number};
@@ -34,11 +35,22 @@ impl Editor {
                 fields::card(ui, &module.name, |ui| {
                     widgets::label(ui, "● Live", text::row(), colour::SUCCESS_TEXT);
                     for field in module.fields.iter().filter(|f| !f.is_static) {
+                        let open_id = ui.id().with(("open", &field.name));
+                        let open = ui.data(|d| d.get_temp::<bool>(open_id)) == Some(true);
                         fields::row(ui, &field.name, |ui| {
-                            if let Some(value) = value_field(ui, field) {
+                            if openable(&field.value) {
+                                if opener(ui, &field.value, open).clicked() {
+                                    ui.data_mut(|d| d.insert_temp(open_id, !open));
+                                }
+                            } else if let Some(value) = value_field(ui, field) {
                                 tried = Some((at, field.name.clone(), value));
                             }
                         });
+                        if open && openable(&field.value) {
+                            ui.indent(("inside", &field.name), |ui| {
+                                inside(ui, &field.value, 0);
+                            });
+                        }
                     }
                 });
             });
@@ -138,6 +150,118 @@ fn value_field(ui: &mut egui::Ui, field: &Field) -> Option<Value> {
             );
             None
         }
+    }
+}
+
+/// Whether a value holds others to open and look through: a list, a grid
+/// or a data block with something in it.
+pub(super) fn openable(value: &Value) -> bool {
+    match value {
+        Value::Array(items) => !items.is_empty(),
+        Value::Grid { squares, .. } => !squares.is_empty(),
+        Value::Data { values, .. } => !values.is_empty(),
+        _ => false,
+    }
+}
+
+/// An openable value's row: a fold arrow and what it is in short, a click
+/// opening or folding it.
+fn opener(ui: &mut egui::Ui, value: &Value, open: bool) -> egui::Response {
+    let room = egui::vec2(ui.available_width(), size::FIELD_H);
+    let (rect, response) = ui.allocate_exact_size(room, egui::Sense::click());
+    if response.hovered() {
+        ui.painter().rect_filled(rect, 3.0, colour::ROW_HOVER);
+    }
+    let arrow = if open {
+        crate::ui::icons::Icon::ChevronDown
+    } else {
+        crate::ui::icons::Icon::ChevronRight
+    };
+    let spot = egui::Rect::from_center_size(
+        egui::pos2(rect.left() + size::ICON_SMALL / 2.0, rect.center().y),
+        egui::vec2(size::ICON_SMALL, size::ICON_SMALL),
+    );
+    crate::ui::icons::icon(ui.painter(), spot, arrow, colour::TEXT_META);
+    widgets::words_cut(
+        ui,
+        rect.with_min_x(spot.right() + size::GAP),
+        egui::Align2::LEFT_CENTER,
+        &shown(value),
+        text::row(),
+        colour::TEXT_BODY,
+    );
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(if open {
+            "Fold it"
+        } else {
+            "Open it to see what's in it"
+        })
+}
+
+/// The most of a list's items, or a grid's rows, shown open.
+const MOST_SHOWN: usize = 50;
+
+/// What an open value holds, a row each: a list's items by key, a data
+/// block's values by name, a grid's rows of squares. What's inside those
+/// opens too, a few steps down.
+fn inside(ui: &mut egui::Ui, value: &Value, depth: usize) {
+    let rows: Vec<(String, &Value)> = match value {
+        Value::Array(items) => items.iter().map(|(k, v)| (key_words(k), v)).collect(),
+        Value::Data { values, .. } => values.iter().map(|(k, v)| (k.clone(), v)).collect(),
+        Value::Grid { width, squares, .. } => {
+            for (y, row) in squares.chunks((*width).max(1)).take(MOST_SHOWN).enumerate() {
+                let words: Vec<String> = row.iter().map(shown).collect();
+                fields::row(ui, &format!("Row {y}"), |ui| {
+                    widgets::label(ui, &words.join("  "), text::mono(), colour::TEXT_BODY);
+                });
+            }
+            let rows = squares.len() / (*width).max(1);
+            if rows > MOST_SHOWN {
+                widgets::label(
+                    ui,
+                    &format!("… {} more rows", rows - MOST_SHOWN),
+                    text::row(),
+                    colour::TEXT_META,
+                );
+            }
+            return;
+        }
+        _ => return,
+    };
+    let count = rows.len();
+    for (key, item) in rows.into_iter().take(MOST_SHOWN) {
+        let open_id = ui.id().with(("open item", &key));
+        let open = ui.data(|d| d.get_temp::<bool>(open_id)) == Some(true);
+        let can_open = openable(item) && depth < 3;
+        fields::row(ui, &key, |ui| {
+            if can_open {
+                if opener(ui, item, open).clicked() {
+                    ui.data_mut(|d| d.insert_temp(open_id, !open));
+                }
+            } else {
+                widgets::label(ui, &shown(item), text::row(), colour::TEXT_BODY);
+            }
+        });
+        if open && can_open {
+            ui.indent(("inside item", &key), |ui| inside(ui, item, depth + 1));
+        }
+    }
+    if count > MOST_SHOWN {
+        widgets::label(
+            ui,
+            &format!("… {} more", count - MOST_SHOWN),
+            text::row(),
+            colour::TEXT_META,
+        );
+    }
+}
+
+/// A list item's key as its row names it: `0`, `"gold"`, `Mood.Calm`.
+fn key_words(key: &Value) -> String {
+    match key {
+        Value::Int(n) => n.to_string(),
+        other => shown(other),
     }
 }
 
