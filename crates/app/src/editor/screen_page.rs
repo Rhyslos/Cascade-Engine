@@ -1058,7 +1058,7 @@ impl Editor {
     }
 
     /// Saves the open screen at once.
-    fn save_screen(&mut self) {
+    pub(super) fn save_screen(&mut self) {
         let (Some(page), Some(library)) = (&self.screen_page, &self.library) else {
             return;
         };

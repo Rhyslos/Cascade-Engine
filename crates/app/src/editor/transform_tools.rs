@@ -181,7 +181,7 @@ impl Editor {
             return false;
         }
         for (tool, _, _, key) in Tool::ALL {
-            if input.key_pressed(key) {
+            if crate::ui::widgets::pressed_alone(input, key) {
                 self.tool = tool;
                 return true;
             }

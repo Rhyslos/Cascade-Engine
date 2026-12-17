@@ -651,6 +651,10 @@ impl Editor {
             self.message = Some(play::STOP_FIRST.to_string());
             return;
         }
+        // Ctrl + S on a page's tab saves that page, not the level behind it.
+        if command == Command::Save && self.save_page_in_front() {
+            return;
+        }
         match (command, &self.path) {
             (Command::FoldDrawer, _) => self.drawer_open = !self.drawer_open,
             (Command::Undo, _) => self.step(true),
@@ -1035,6 +1039,42 @@ impl Editor {
         self.commit(&name);
         self.selection.set(copies);
         self.message = Some(name);
+    }
+
+    /// Saves the page in front, if a page's tab is, saying so; whether one
+    /// was. Pages keep their changes as they're made, so this writes what
+    /// might be waiting and says where it is.
+    fn save_page_in_front(&mut self) -> bool {
+        let name = if self.front_screen {
+            self.save_screen();
+            self.screen_page.as_ref().map(|p| p.name().to_string())
+        } else if self.front_clips {
+            self.save_clips_now();
+            self.clips_page.as_ref().map(|p| p.name().to_string())
+        } else if self.front_table.is_some() {
+            self.save_front_table();
+            self.front_table
+                .and_then(|at| self.tables.get(at))
+                .map(|t| t.name().to_string())
+        } else if self.front_skeleton {
+            self.skeleton_page.as_ref().map(|p| p.name().to_string())
+        } else if self.front_conversation {
+            self.conversation_page
+                .as_ref()
+                .map(|p| p.name().to_string())
+        } else if self.effect_in_front() {
+            self.effect_front().and_then(|at| self.effect_name(at))
+        } else if self.front_code {
+            self.code_page.as_ref().map(|p| p.name())
+        } else {
+            return false;
+        };
+        if let Some(name) = name {
+            self.message = Some(format!(
+                "{name} is saved (it saves itself as you change it)"
+            ));
+        }
+        true
     }
 
     /// Centres the camera on what's picked.
@@ -2311,7 +2351,9 @@ enum Command {
 /// first, as Ctrl + Z would also take Ctrl + Shift + Z. While a field is
 /// being typed in, the level's own keys (Delete, F, Esc) are the field's.
 fn keys(input: &mut egui::InputState, typing: bool) -> Option<Command> {
-    let plain = |input: &egui::InputState, key| input.key_pressed(key) && input.modifiers.is_none();
+    let plain = |input: &egui::InputState, key| {
+        crate::ui::widgets::pressed_alone(input, key) && input.modifiers.is_none()
+    };
     if !typing {
         if plain(input, egui::Key::Delete) {
             return Some(Command::Delete);
