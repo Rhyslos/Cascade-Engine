@@ -76,6 +76,11 @@ pub(crate) struct OpenSkeleton {
     posing: HashMap<String, f32>,
     /// The clip's name as it's being typed in its ⋯ menu.
     clip_typed: Option<String>,
+    /// A bone renamed in its list row: which, what's typed so far, and
+    /// whether it started this frame.
+    renaming: Option<(usize, String, bool)>,
+    /// A bone's row being dragged, to hang it on another.
+    dragged: Option<usize>,
 }
 
 impl OpenSkeleton {
@@ -174,6 +179,8 @@ impl Editor {
                     playing: false,
                     posing: HashMap::new(),
                     clip_typed: None,
+                    renaming: None,
+                    dragged: None,
                 });
                 self.front_table = None;
                 self.front_code = false;
@@ -370,42 +377,140 @@ fn tree(skeleton: &Skeleton) -> Vec<(usize, usize)> {
     order
 }
 
-/// The bones down the left as a tree (a click picks one), then + Bone,
-/// hanging a new bone on the picked one.
+/// The bones down the left as a tree, as every list: a click picks one,
+/// a double-click renames it in place, a right-click opens its menu
+/// (Rename, Duplicate, Delete), and dragging it onto another bone hangs it
+/// there (onto the space under the rows, on the entity). The + in the
+/// head and + Bone under the rows hang a new bone on the picked one.
 fn bone_list(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton) {
-    let head = crate::ui::frame::column_head(
+    let (head, add) = crate::ui::frame::column_head_add(
         ui,
         area,
         "Bones",
-        "",
         &page.skeleton.bones.len().to_string(),
+        "Add a bone",
     );
     let mut inside =
         ui.new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(size::GAP, size::GAP))));
     inside.spacing_mut().item_spacing.y = 0.0;
+    let mut act = None;
+    let mut dropped_on: Option<Option<usize>> = None;
+    let released = inside.input(|i| i.pointer.any_released());
     for (at, depth) in tree(&page.skeleton) {
         let bone = &page.skeleton.bones[at];
-        let name = if bone.reach.is_some() {
+        let renaming = matches!(&page.renaming, Some((r, ..)) if *r == at);
+        let name = if renaming {
+            String::new()
+        } else if bone.reach.is_some() {
             format!("{} →", bone.name)
         } else {
             bone.name.clone()
         };
-        let (_, response) = crate::ui::frame::list_row(
+        let was = bone.name.clone();
+        let (row, response) = crate::ui::frame::list_row_sensing(
             &mut inside,
             None,
             &name,
             "",
             depth,
             page.picked == Some(at),
+            Sense::click_and_drag(),
         );
-        if response.clicked() {
+        if renaming && let Some((_, typed, first)) = &mut page.renaming {
+            let field = Rect::from_min_max(
+                pos2(
+                    row.left() + size::ROW_PAD + depth as f32 * size::TREE_LEVEL - 3.0,
+                    row.top() + 1.0,
+                ),
+                pos2(row.right() - size::GAP, row.bottom() - 1.0),
+            );
+            let answer = fields::rename_in(
+                &mut inside,
+                field,
+                egui::Id::new(("rename bone", at)),
+                &was,
+                typed,
+                *first,
+            );
+            *first = false;
+            match answer {
+                fields::Renamed::Typing => {}
+                fields::Renamed::Leave => page.renaming = None,
+                fields::Renamed::Keep(new) => {
+                    page.renaming = None;
+                    if bone_name_trouble(&page.skeleton, at, &new).is_none() {
+                        rename_bone(page, at, &new);
+                    }
+                }
+            }
+            continue;
+        }
+        if response.clicked() || response.secondary_clicked() {
             page.picked = Some(at);
             page.typed = None;
         }
+        if response.double_clicked() {
+            act = Some((at, BoneAct::Rename));
+        }
+        if response.drag_started_by(egui::PointerButton::Primary) {
+            page.dragged = Some(at);
+            page.picked = Some(at);
+        }
+        // Where a dragged bone would hang: this row, lit along its edge.
+        if let Some(moving) = page.dragged
+            && moving != at
+            && response.contains_pointer()
+        {
+            let can = !page.skeleton.is_below(at, moving);
+            if can {
+                inside.painter().rect_stroke(
+                    row,
+                    egui::CornerRadius::same(size::radius::SMALL),
+                    egui::Stroke::new(size::LINE, colour::ACCENT),
+                    egui::StrokeKind::Inside,
+                );
+            }
+            if released && can {
+                dropped_on = Some(Some(at));
+            }
+        }
+        response.context_menu(|ui| {
+            ui.set_width(size::FILE_MENU_W);
+            if widgets::menu_row(ui, "Rename", "").clicked() {
+                act = Some((at, BoneAct::Rename));
+                ui.close();
+            }
+            if widgets::menu_row(ui, "Duplicate", "").clicked() {
+                act = Some((at, BoneAct::Duplicate));
+                ui.close();
+            }
+            widgets::menu_line(ui);
+            if widgets::menu_row(ui, "Delete", "Delete").clicked() {
+                act = Some((at, BoneAct::Delete));
+                ui.close();
+            }
+        });
+    }
+    // Let go under the rows: it hangs on the entity itself.
+    let rest = Rect::from_min_max(pos2(head.left(), inside.cursor().top()), head.max);
+    if page.dragged.is_some()
+        && released
+        && dropped_on.is_none()
+        && inside
+            .input(|i| i.pointer.latest_pos())
+            .is_some_and(|p| rest.contains(p))
+    {
+        dropped_on = Some(None);
+    }
+    if let (Some(moving), Some(onto)) = (page.dragged, dropped_on) {
+        hang_bone(page, moving, onto);
+    }
+    if released {
+        page.dragged = None;
     }
     inside.add_space(size::CARD_GAP);
     let full = page.skeleton.bones.len() >= skeletons::MOST_BONES;
-    if widgets::dashed_button(&mut inside, "+ Bone").clicked() && !full {
+    if (widgets::dashed_button(&mut inside, "+ Bone").clicked() || add) && !full {
         let parent = page
             .picked
             .and_then(|at| page.skeleton.bones.get(at))
@@ -414,6 +519,110 @@ fn bone_list(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton) {
         page.skeleton.bones.push(Bone::new(&name, parent.as_ref()));
         page.picked = Some(page.skeleton.bones.len() - 1);
         page.typed = None;
+    }
+    match act {
+        Some((at, BoneAct::Rename)) => {
+            page.picked = Some(at);
+            page.renaming = Some((at, page.skeleton.bones[at].name.clone(), true));
+        }
+        Some((at, BoneAct::Duplicate)) => duplicate_bone(page, at),
+        Some((at, BoneAct::Delete)) => remove_bone(page, at),
+        None => {}
+    }
+}
+
+/// What a bone's menu does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BoneAct {
+    Rename,
+    Duplicate,
+    Delete,
+}
+
+/// Why the bone at `at` can't be called `wanted`, if it can't.
+fn bone_name_trouble(skeleton: &Skeleton, at: usize, wanted: &str) -> Option<String> {
+    let wanted = wanted.trim();
+    if skeleton
+        .bones
+        .iter()
+        .enumerate()
+        .any(|(n, b)| n != at && b.name == wanted)
+    {
+        Some(format!("There's a bone called {wanted} already."))
+    } else if !game::bridge::usable_action(wanted) {
+        Some("Use letters, digits and _, starting with a letter.".to_string())
+    } else {
+        None
+    }
+}
+
+/// Renames the bone at `at`: what hangs from it, reaches for it and its
+/// clips' poses follow.
+fn rename_bone(page: &mut OpenSkeleton, at: usize, name: &str) {
+    let title = page.skeleton.bones[at].name.clone();
+    for other in &mut page.skeleton.bones {
+        if other.parent.as_deref() == Some(title.as_str()) {
+            other.parent = Some(name.to_string());
+        }
+        if let Some(reach) = &mut other.reach
+            && reach.bone == title
+        {
+            reach.bone = name.to_string();
+        }
+    }
+    for pose in page.skeleton.clips.iter_mut().flat_map(|c| &mut c.poses) {
+        if let Some(turn) = pose.turns.remove(&title) {
+            pose.turns.insert(name.to_string(), turn);
+        }
+    }
+    page.skeleton.bones[at].name = name.to_string();
+}
+
+/// Takes the bone at `at` away: what hung from it hangs on its parent,
+/// anything reaching for it stops, and the clips forget it.
+fn remove_bone(page: &mut OpenSkeleton, at: usize) {
+    if at >= page.skeleton.bones.len() {
+        return;
+    }
+    let bone = page.skeleton.bones.remove(at);
+    for other in &mut page.skeleton.bones {
+        if other.parent.as_deref() == Some(bone.name.as_str()) {
+            other.parent.clone_from(&bone.parent);
+        }
+        if other.reach.as_ref().is_some_and(|r| r.bone == bone.name) {
+            other.reach = None;
+        }
+    }
+    for pose in page.skeleton.clips.iter_mut().flat_map(|c| &mut c.poses) {
+        pose.turns.remove(&bone.name);
+    }
+    page.picked = None;
+    page.typed = None;
+    page.renaming = None;
+}
+
+/// A copy of the bone at `at` under a free name, hanging where it hangs,
+/// picked; what hangs from it isn't copied.
+fn duplicate_bone(page: &mut OpenSkeleton, at: usize) {
+    if page.skeleton.bones.len() >= skeletons::MOST_BONES {
+        return;
+    }
+    let mut copy = page.skeleton.bones[at].clone();
+    copy.name = page.skeleton.free_name(&copy.name);
+    page.skeleton.bones.insert(at + 1, copy);
+    page.picked = Some(at + 1);
+    page.typed = None;
+}
+
+/// Hangs the bone at `at` on the bone `onto` (none: on the entity),
+/// unless that's itself or a bone below it.
+fn hang_bone(page: &mut OpenSkeleton, at: usize, onto: Option<usize>) {
+    if onto.is_some_and(|o| o == at || page.skeleton.is_below(o, at)) {
+        return;
+    }
+    let parent = onto.map(|o| page.skeleton.bones[o].name.clone());
+    if let Some(bone) = page.skeleton.bones.get_mut(at) {
+        bone.parent = parent;
     }
 }
 
@@ -1071,15 +1280,10 @@ fn bone_card(
             let done = fields::row(ui, "Name", |ui| {
                 let field = fields::text_box(ui, "Bone's name", &mut typed, "Gun", f32::INFINITY);
                 if field.changed() {
-                    let wanted = typed.trim();
-                    why = if wanted == title {
+                    why = if typed.trim() == title {
                         None
-                    } else if names.iter().any(|n| n == wanted) {
-                        Some(format!("There's a bone called {wanted} already."))
-                    } else if !game::bridge::usable_action(wanted) {
-                        Some("Use letters, digits and _, starting with a letter.".to_string())
                     } else {
-                        None
+                        bone_name_trouble(&page.skeleton, at, &typed)
                     };
                 }
                 field.lost_focus()
@@ -1206,24 +1410,7 @@ fn bone_card(
         },
     );
     if let Some(name) = renamed {
-        // What hung from it hangs from it by its new name.
-        for other in &mut page.skeleton.bones {
-            if other.parent.as_deref() == Some(title.as_str()) {
-                other.parent = Some(name.clone());
-            }
-            if let Some(reach) = &mut other.reach
-                && reach.bone == title
-            {
-                reach.bone.clone_from(&name);
-            }
-        }
-        // Clips' poses turn it by its new name.
-        for pose in page.skeleton.clips.iter_mut().flat_map(|c| &mut c.poses) {
-            if let Some(turn) = pose.turns.remove(&title) {
-                pose.turns.insert(name.clone(), turn);
-            }
-        }
-        page.skeleton.bones[at].name = name;
+        rename_bone(page, at, &name);
     }
     if let Some(after) = drawn_after {
         let bone = page.skeleton.bones.remove(at);
@@ -1232,20 +1419,7 @@ fn bone_card(
         page.picked = Some(place);
     }
     if remove || widgets::delete_pressed(ui) {
-        let bone = page.skeleton.bones.remove(at);
-        for other in &mut page.skeleton.bones {
-            if other.parent.as_deref() == Some(bone.name.as_str()) {
-                other.parent.clone_from(&bone.parent);
-            }
-            if other.reach.as_ref().is_some_and(|r| r.bone == bone.name) {
-                other.reach = None;
-            }
-        }
-        for pose in page.skeleton.clips.iter_mut().flat_map(|c| &mut c.poses) {
-            pose.turns.remove(&bone.name);
-        }
-        page.picked = None;
-        page.typed = None;
+        remove_bone(page, at);
     }
 }
 
@@ -1425,6 +1599,8 @@ mod tests {
             playing: false,
             posing: HashMap::new(),
             clip_typed: None,
+            renaming: None,
+            dragged: None,
         }
     }
 
@@ -1515,6 +1691,75 @@ mod tests {
         let grip = page.skeleton.bones[1].reach.as_ref().unwrap().grip;
         assert!(grip[0] > 10.0, "moved along the body: {grip:?}");
         assert_eq!(page.picked, Some(1), "the hand is picked");
+    }
+
+    fn three_bones() -> OpenSkeleton {
+        let body = Bone::new("Body", None);
+        let arm = Bone::new("Arm", Some(&body));
+        let hand = Bone::new("Hand", Some(&arm));
+        page(Skeleton {
+            bones: vec![body, arm, hand],
+            clips: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn the_bone_list_renames_duplicates_deletes_and_hangs_bones() {
+        let mut page = three_bones();
+        // Renamed: what hangs from it follows.
+        assert!(bone_name_trouble(&page.skeleton, 1, "Body").is_some());
+        assert!(bone_name_trouble(&page.skeleton, 1, "2arm").is_some());
+        assert_eq!(bone_name_trouble(&page.skeleton, 1, "Arm"), None);
+        rename_bone(&mut page, 1, "Sleeve");
+        assert_eq!(page.skeleton.bones[2].parent.as_deref(), Some("Sleeve"));
+        // Duplicated beside it, hanging where it hangs.
+        duplicate_bone(&mut page, 1);
+        assert_eq!(page.skeleton.bones.len(), 4);
+        assert_eq!(page.picked, Some(2));
+        assert_ne!(page.skeleton.bones[2].name, "Sleeve");
+        assert_eq!(page.skeleton.bones[2].parent.as_deref(), Some("Body"));
+        // Never hung on itself or below itself.
+        hang_bone(&mut page, 0, Some(3));
+        assert_eq!(page.skeleton.bones[0].parent, None);
+        // The hand onto the copy, then onto the entity.
+        hang_bone(&mut page, 3, Some(2));
+        assert_eq!(
+            page.skeleton.bones[3].parent.as_deref(),
+            Some(page.skeleton.bones[2].name.as_str())
+        );
+        hang_bone(&mut page, 3, None);
+        assert_eq!(page.skeleton.bones[3].parent, None);
+        // Deleted: what hung from it hangs on its parent.
+        hang_bone(&mut page, 3, Some(1));
+        remove_bone(&mut page, 1);
+        assert_eq!(page.skeleton.bones.len(), 3);
+        assert_eq!(page.skeleton.bones[2].parent.as_deref(), Some("Body"));
+    }
+
+    #[test]
+    fn a_bone_s_row_dragged_onto_another_hangs_it_there() {
+        use crate::ui::test_window::{Window, press, release};
+        let page = std::cell::RefCell::new(three_bones());
+        let mut window = Window::high(400.0);
+        let mut draw = |ui: &mut Ui| {
+            let room = ui.max_rect();
+            bone_list(ui, room, &mut page.borrow_mut());
+        };
+        window.frame(vec![], &mut draw);
+        let hand = window.find("Hand").center();
+        let body = window.find("Body").center();
+        window.frame(press(hand), &mut draw);
+        window.frame(
+            vec![egui::Event::PointerMoved(hand - vec2(0.0, 10.0))],
+            &mut draw,
+        );
+        window.frame(vec![egui::Event::PointerMoved(body)], &mut draw);
+        window.frame(release(body), &mut draw);
+        assert_eq!(
+            page.borrow().skeleton.bones[2].parent.as_deref(),
+            Some("Body")
+        );
+        assert_eq!(page.borrow().dragged, None);
     }
 
     #[test]

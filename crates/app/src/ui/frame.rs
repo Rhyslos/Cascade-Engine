@@ -362,6 +362,37 @@ pub(crate) fn column_head(ui: &Ui, rect: Rect, title: &str, quiet: &str, count: 
     Rect::from_min_max(pos2(rect.left(), head.bottom()), rect.max)
 }
 
+/// A list's [`column_head`] with a + before its count, to add one: the
+/// room under it, and whether the + was clicked. `add` names the button.
+pub(crate) fn column_head_add(
+    ui: &mut Ui,
+    rect: Rect,
+    title: &str,
+    count: &str,
+    add: &str,
+) -> (Rect, bool) {
+    let under = column_head(ui, rect, title, "", count);
+    let room = Rect::from_min_max(rect.min, pos2(rect.right(), under.top()))
+        .shrink2(vec2(size::ROW_PAD, 0.0));
+    let count_w = if count.is_empty() {
+        0.0
+    } else {
+        width_of(ui, count, text::row()) + size::GAP
+    };
+    let spot = Rect::from_center_size(
+        pos2(
+            room.right() - count_w - size::ICON_BUTTON / 2.0,
+            room.center().y,
+        ),
+        vec2(size::ICON_BUTTON, size::ICON_BUTTON),
+    );
+    let mut button = ui.new_child(egui::UiBuilder::new().max_rect(spot));
+    let clicked = super::fields::icon_button(&mut button, Icon::Plus, add)
+        .on_hover_text(add)
+        .clicked();
+    (under, clicked)
+}
+
 /// Quiet words that wrap, set in from `rect`'s corner: what an empty
 /// panel says.
 pub(crate) fn empty_note(ui: &mut Ui, rect: Rect, note: &str) {
@@ -487,8 +518,21 @@ pub(crate) fn list_row(
     depth: usize,
     picked: bool,
 ) -> (Rect, Response) {
+    list_row_sensing(ui, icon, name, quiet, depth, picked, Sense::click())
+}
+
+/// A [`list_row`] that also senses what `sense` asks, such as a drag.
+pub(crate) fn list_row_sensing(
+    ui: &mut Ui,
+    icon: Option<(Icon, egui::Color32)>,
+    name: &str,
+    quiet: &str,
+    depth: usize,
+    picked: bool,
+    sense: Sense,
+) -> (Rect, Response) {
     let (row, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), size::TREE_ROW_H), Sense::click());
+        ui.allocate_exact_size(vec2(ui.available_width(), size::TREE_ROW_H), sense);
     response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, picked, name));
     #[cfg(test)]
     super::test_window::note(&response, name);
