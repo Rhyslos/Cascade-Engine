@@ -631,6 +631,8 @@ pub(crate) struct TreeAnswer {
     pub(crate) response: Response,
     pub(crate) fold_clicked: bool,
     pub(crate) words: Rect,
+    /// Where each of its marks is drawn, in the order given.
+    pub(crate) marks_at: Vec<Rect>,
 }
 
 /// A row of a tree, one look for every tree in the editor: lit while
@@ -715,12 +717,14 @@ pub(crate) fn tree_row(ui: &mut Ui, row: &TreeRow<'_>) -> TreeAnswer {
     );
     // Marks at the end, right to left.
     let mut right = rect.right() - size::ROW_PAD;
+    let mut marks_at = Vec::with_capacity(row.marks.len());
     for (icon, mark_ink) in row.marks {
         let mark = Rect::from_center_size(
             pos2(right - size::ROW_ICON / 2.0, rect.center().y),
             vec2(size::ROW_ICON, size::ROW_ICON),
         );
         icons::icon(ui.painter(), mark, *icon, *mark_ink);
+        marks_at.push(mark);
         right = mark.left() - size::GAP;
     }
     if !row.count.is_empty() {
@@ -746,6 +750,7 @@ pub(crate) fn tree_row(ui: &mut Ui, row: &TreeRow<'_>) -> TreeAnswer {
         response,
         fold_clicked,
         words: room,
+        marks_at,
     }
 }
 

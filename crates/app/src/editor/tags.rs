@@ -140,14 +140,34 @@ impl Editor {
             n => format!("{n} in this level"),
         };
         let count_room = inside.with_min_x(name_room.right());
-        widgets::words(
-            ui,
-            count_room,
+        let said_rect = ui.painter().text(
+            Align2::LEFT_CENTER.pos_in_rect(&count_room),
             Align2::LEFT_CENTER,
             &said,
             text::row(),
             colour::TEXT_META,
         );
+        // A click on the count picks them all in the level.
+        if count > 0 {
+            let picks = ui
+                .interact(
+                    said_rect,
+                    ui.id().with(("tag count", tag)),
+                    egui::Sense::click(),
+                )
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text(format!("Pick every entity tagged {tag}"));
+            if picks.hovered() {
+                ui.painter().hline(
+                    said_rect.x_range(),
+                    said_rect.bottom(),
+                    egui::Stroke::new(1.0, colour::TEXT_META),
+                );
+            }
+            if picks.clicked() {
+                self.pick_tagged(tag);
+            }
+        }
         let bin = egui::Rect::from_center_size(
             egui::pos2(inside.right() - size::ICON_BUTTON / 2.0, row.center().y),
             vec2(size::ICON_BUTTON, size::ICON_BUTTON),
@@ -156,6 +176,22 @@ impl Editor {
         if fields::icon_button(&mut at, Icon::Trash, &format!("Delete the tag {tag}")).clicked() {
             self.delete_tag(tag);
         }
+    }
+
+    /// Picks every entity in the level with the tag `tag`, and shows the
+    /// level with them.
+    fn pick_tagged(&mut self, tag: &str) {
+        let tagged: Vec<EntityId> = self
+            .world
+            .iter()
+            .filter(|(_, e)| e.tags.iter().any(|t| t == tag))
+            .map(|(id, _)| id)
+            .collect();
+        let count = tagged.len();
+        self.selection.set(tagged);
+        self.front_settings = false;
+        self.asked_command = Some(super::Command::Frame);
+        self.message = Some(format!("Picked {count} tagged {tag}"));
     }
 
     /// Adds a new tag, "Tag" (or "Tag2" and on), first in the list, and

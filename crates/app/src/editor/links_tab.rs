@@ -317,6 +317,16 @@ pub(super) struct Pointer {
     pub(super) name: String,
     pub(super) entity: bool,
     pub(super) gone: bool,
+    /// Where a click on it goes, while it's there.
+    pub(super) goes: Option<Goes>,
+}
+
+/// What a "Points at" row leads to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Goes {
+    Entity(EntityId),
+    /// A file, by its Library ID.
+    File(String),
 }
 
 /// Everything `id` points at, given how to name a file from its Library
@@ -336,6 +346,7 @@ pub(super) fn points_at(
             found.push(Pointer {
                 what,
                 gone: name.is_none(),
+                goes: name.is_some().then_some(Goes::Entity(other)),
                 name: name.unwrap_or_else(|| "a deleted entity".to_string()),
                 entity: true,
             });
@@ -353,6 +364,7 @@ pub(super) fn points_at(
         found.push(Pointer {
             what,
             gone: name.is_none(),
+            goes: name.is_some().then(|| Goes::File(key.to_string())),
             name: name.unwrap_or_else(|| "a missing file".to_string()),
             entity: false,
         });
@@ -505,9 +517,17 @@ impl Editor {
                 let mut removing: Option<(EntityId, usize)> = None;
                 let mut opening: Option<String> = None;
                 let mut going: Option<EntityId> = None;
+                let mut pointed: Option<Goes> = None;
                 match picked {
                     Some(id) if !all && self.world.get(id).is_some() => {
-                        self.entity_links(ui, id, &mut removing, &mut opening, &mut going);
+                        self.entity_links(
+                            ui,
+                            id,
+                            &mut removing,
+                            &mut opening,
+                            &mut going,
+                            &mut pointed,
+                        );
                     }
                     _ => self.level_links(ui, &mut removing, &mut opening, &mut going),
                 }
@@ -517,6 +537,24 @@ impl Editor {
                 {
                     self.selection.only(id);
                     self.asked_command = Some(super::Command::Frame);
+                }
+                // A "Points at" row clicked: its entity framed, or its file
+                // shown in the Library.
+                match pointed {
+                    Some(Goes::Entity(id)) if self.world.get(id).is_some() => {
+                        self.selection.only(id);
+                        self.asked_command = Some(super::Command::Frame);
+                    }
+                    Some(Goes::File(key)) => {
+                        let path = self.library.as_ref().and_then(|l| {
+                            let id = crate::library::AssetId::parse(&key)?;
+                            l.get(&id).map(|e| e.path.clone())
+                        });
+                        if let Some(path) = path {
+                            self.show_in_library(&path);
+                        }
+                    }
+                    _ => {}
                 }
                 if let Some((sender, index)) = removing {
                     self.remove_link(sender, index);
@@ -535,6 +573,7 @@ impl Editor {
         removing: &mut Option<(EntityId, usize)>,
         opening: &mut Option<String>,
         going: &mut Option<EntityId>,
+        pointed: &mut Option<Goes>,
     ) {
         let checked = self.code.last.as_ref();
         let sent = sends(&self.world, id);
@@ -572,7 +611,9 @@ impl Editor {
         if !pointers.is_empty() {
             fields::card(ui, "Points at", |ui| {
                 for pointer in &pointers {
-                    pointer_row(ui, pointer);
+                    if pointer_row(ui, pointer) {
+                        *pointed = pointer.goes.clone();
+                    }
                 }
             });
         }
@@ -935,7 +976,8 @@ fn code_row(ui: &mut egui::Ui, link: &game::code::CodeLink) -> bool {
 
 /// One thing an entity points at as a row: what it is to the entity, then
 /// its name, in red when it's gone.
-fn pointer_row(ui: &mut egui::Ui, pointer: &Pointer) {
+fn pointer_row(ui: &mut egui::Ui, pointer: &Pointer) -> bool {
+    let top = ui.cursor().top();
     fields::row(ui, pointer.what, |ui| {
         let ink = if pointer.gone {
             colour::ERROR_TEXT
@@ -952,6 +994,27 @@ fn pointer_row(ui: &mut egui::Ui, pointer: &Pointer) {
         };
         fields::tip_line_in(ui, fix, colour::ERROR_TEXT);
     }
+    // A row that leads somewhere is clicked to go there.
+    if pointer.goes.is_none() {
+        return false;
+    }
+    let row = Rect::from_min_max(
+        egui::pos2(ui.max_rect().left(), top),
+        egui::pos2(ui.max_rect().right(), ui.cursor().top()),
+    );
+    let response = ui
+        .interact(
+            row,
+            ui.id().with(("points at", pointer.what)),
+            egui::Sense::click(),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text("Go to it");
+    if response.hovered() {
+        ui.painter()
+            .rect_filled(row, 2.0, colour::ROW_HOVER.gamma_multiply(0.5));
+    }
+    response.clicked()
 }
 
 #[cfg(test)]
