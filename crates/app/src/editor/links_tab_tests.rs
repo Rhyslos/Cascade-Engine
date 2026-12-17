@@ -177,6 +177,16 @@ fn what_an_entity_points_at_is_marked_when_it_s_gone() {
         [("Picture", "hero.png".to_string(), false)]
     );
     assert_eq!(broken_now(&world, None, &files).len(), 0);
+    // Each leads where it points, while it's there.
+    let goes: Vec<Option<Goes>> = points_at(&world, cam, &files)
+        .into_iter()
+        .map(|p| p.goes)
+        .collect();
+    assert_eq!(goes, [Some(Goes::Entity(hero)), Some(Goes::Entity(ground))]);
+    assert_eq!(
+        points_at(&world, hero, &files)[0].goes,
+        Some(Goes::File("a1".to_string()))
+    );
     world.despawn(ground);
     world.get_mut(hero).unwrap().look = Some(game::world::Look::new("b2"));
     assert_eq!(
@@ -188,6 +198,10 @@ fn what_an_entity_points_at_is_marked_when_it_s_gone() {
         [("Picture", "a missing file".to_string(), true)]
     );
     assert_eq!(broken_now(&world, None, &files).len(), 2);
+    assert!(
+        points_at(&world, hero, &files)[0].goes.is_none(),
+        "a missing file leads nowhere"
+    );
     // No picture yet points at nothing.
     world.get_mut(hero).unwrap().look = Some(game::world::Look::new(game::world::NO_PICTURE));
     assert!(shown(&world, hero).is_empty());

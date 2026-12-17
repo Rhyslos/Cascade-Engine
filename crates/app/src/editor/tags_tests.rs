@@ -42,3 +42,20 @@ fn a_tag_the_project_lacks_is_a_warning_on_its_entity() {
     assert_eq!(found[0].cause, Cause::Entity(b));
     assert!(found[0].words.contains("Flying"), "{}", found[0].words);
 }
+
+#[test]
+fn a_tag_s_count_picks_every_entity_with_it() {
+    let (world, a, b) = tagged();
+    let mut editor = Editor::headless();
+    editor.world = world;
+    editor.front_settings = true;
+    editor.pick_tagged("Enemy");
+    let mut picked = editor.selection.ids().to_vec();
+    picked.sort();
+    let mut both = vec![a, b];
+    both.sort();
+    assert_eq!(picked, both);
+    assert!(!editor.front_settings, "the level comes forward");
+    editor.pick_tagged("Flying");
+    assert_eq!(editor.selection.ids(), [b]);
+}

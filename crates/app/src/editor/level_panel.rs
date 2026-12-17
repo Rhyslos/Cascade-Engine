@@ -502,6 +502,31 @@ impl Editor {
         );
         let response = answer.response;
         let rect = response.rect;
+        // A click on a mark: a copy's link shows its file; a broken thing
+        // shows the entity's links, to fix it.
+        let on_mark = |n: usize| {
+            response.clicked()
+                && answer
+                    .marks_at
+                    .get(n)
+                    .zip(response.interact_pointer_pos())
+                    .is_some_and(|(mark, at)| mark.expand(2.0).contains(at))
+        };
+        let link_mark = is_copy.then_some(0);
+        let broken_mark = self.watch.marks(row.id).then_some(usize::from(is_copy));
+        if link_mark.is_some_and(on_mark) {
+            self.selection.only(row.id);
+            self.level.picked_here = true;
+            *command = Some(Command::OpenCopyFile);
+            return None;
+        }
+        if broken_mark.is_some_and(on_mark) {
+            self.selection.only(row.id);
+            self.level.picked_here = true;
+            self.right_tab = super::links_tab::RightTab::Links;
+            self.links_tab.all = false;
+            return None;
+        }
         let hovered_drop = dragging_other && response.contains_pointer();
         if hovered_drop && !picked {
             ui.painter().rect_stroke(
