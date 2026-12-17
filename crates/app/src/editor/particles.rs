@@ -35,6 +35,8 @@ impl Particles {
     /// names in game code.
     pub(crate) fn start(&mut self, files: Vec<(String, String, Effect)>) {
         *self = Self::default();
+        // Each Play's effects look their own.
+        self.next_seed = super::effects_tab::fresh_seed();
         for (name, key, effect) in files {
             self.named.insert(name, key.clone());
             self.files.insert(key, effect);
@@ -74,7 +76,8 @@ impl Particles {
         for ask in asked {
             match self.named.get(&ask.effect).cloned() {
                 Some(key) => {
-                    let seed = self.seed();
+                    let fresh = self.seed();
+                    let seed = self.files.get(&key).map_or(fresh, |e| e.seed_or(fresh));
                     self.loose.push((ask.at, key, Playing::new(seed)));
                 }
                 None => unknown.push(ask.effect),
@@ -90,19 +93,18 @@ impl Particles {
             if !self.files.contains_key(&key) {
                 continue;
             }
-            if !self.on_entities.contains_key(&id) {
-                let seed = self.seed();
-                self.on_entities
-                    .insert(id, (key.clone(), Playing::new(seed)));
-            }
+            let fresh = self.seed();
             let Some(effect) = self.files.get(&key) else {
                 continue;
             };
-            if let Some((_, playing)) = self.on_entities.get_mut(&id) {
-                playing.step(effect, seconds);
-                if playing.finished(effect) {
-                    playing.restart();
-                }
+            let (_, playing) = self
+                .on_entities
+                .entry(id)
+                .or_insert_with(|| (key.clone(), Playing::new(effect.seed_or(fresh))));
+            playing.step(effect, seconds);
+            // Each round takes new random numbers, unless it's baked.
+            if playing.finished(effect) {
+                playing.again(effect.seed_or(fresh));
             }
         }
         let files = &self.files;
@@ -230,6 +232,41 @@ mod tests {
 
     fn sparks() -> Effect {
         Effect::default()
+    }
+
+    /// Where an entity's sparks are after each of a few rounds.
+    fn rounds(effect: Effect) -> Vec<Vec<[f32; 2]>> {
+        let mut particles = Particles::default();
+        particles.start(vec![("Sparks".into(), "k1".into(), effect)]);
+        let mut world = World::default();
+        let torch = world.spawn("Torch", Transform::default());
+        world.get_mut(torch).unwrap().effect = Some("k1".to_string());
+        let mut seen = Vec::new();
+        for _ in 0..3 {
+            particles.step(&world, Vec::new(), 0.01);
+            let (_, playing) = &particles.on_entities[&torch];
+            seen.push(playing.particles[0].iter().map(|p| p.at).collect());
+            // On past the round's end, so the next starts.
+            for _ in 0..40 {
+                particles.step(&world, Vec::new(), 0.05);
+                if particles.on_entities[&torch].1.time < 0.05 {
+                    break;
+                }
+            }
+        }
+        seen
+    }
+
+    #[test]
+    fn each_round_is_new_unless_the_effect_is_baked() {
+        let loose = rounds(sparks());
+        assert_ne!(loose[0], loose[1], "a new round, new sparks");
+        let baked = rounds(Effect {
+            baked: Some(42),
+            ..sparks()
+        });
+        assert_eq!(baked[0], baked[1], "baked: the same each round");
+        assert_eq!(baked[1], baked[2]);
     }
 
     #[test]
