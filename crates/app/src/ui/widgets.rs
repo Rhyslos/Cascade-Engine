@@ -447,45 +447,6 @@ pub(crate) fn logo_tile(ui: &Ui, corner: egui::Pos2, side: f32, logo: Option<egu
     }
 }
 
-/// A tab in the editor's tab bar: lit, with the accent under it, while
-/// `front`.
-pub(crate) fn tab(ui: &mut Ui, name: &str, front: bool) -> Response {
-    let font = if front {
-        text::tab_active()
-    } else {
-        text::tab()
-    };
-    let width = width_of(ui, name, text::tab()) + 2.0 * size::TAB_PAD;
-    let (rect, response) = ui.allocate_exact_size(vec2(width, size::TAB_H), Sense::click());
-    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, front, name));
-    if ui.is_rect_visible(rect) {
-        let ink = if front {
-            let round = CornerRadius {
-                nw: size::radius::TAB,
-                ne: size::radius::TAB,
-                sw: 0,
-                se: 0,
-            };
-            let foot = Rect::from_min_max(
-                pos2(rect.left(), rect.bottom() - size::TAB_UNDERLINE),
-                rect.right_bottom(),
-            );
-            ui.painter().add(Shape::Vec(vec![
-                Shape::rect_filled(rect, round, colour::RIBBON),
-                Shape::rect_filled(foot, CornerRadius::ZERO, colour::ACCENT),
-            ]));
-            colour::TEXT_EMPHASIS
-        } else if response.hovered() {
-            colour::TEXT_PRIMARY
-        } else {
-            colour::TEXT_LABEL
-        };
-        let room = rect.with_max_y(rect.bottom() - size::TAB_UNDERLINE);
-        words(ui, room, Align2::CENTER_CENTER, name, font, ink);
-    }
-    response
-}
-
 /// How wide `words` is in `font`.
 pub(crate) fn width_of(ui: &Ui, words: &str, font: FontId) -> f32 {
     ui.painter()

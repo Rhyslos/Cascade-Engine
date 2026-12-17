@@ -1114,7 +1114,7 @@ impl Editor {
             DRAWER_SECONDS,
         );
         let places = frame::place_folding(room, &self.sizes, open);
-        self.tab_bar(ui, places.tab_bar, &mut command);
+        self.tab_bar(ui, places.tab_bar);
         self.ribbon(ui, places.ribbon, places.right.x_range(), &mut command);
         if self.effect_in_front() {
             self.effects_list(ui, places.left);
@@ -1259,7 +1259,7 @@ impl Editor {
     /// The tab bar: the tabs, and the level's name at the right. No logo:
     /// the window's own title bar shows it just above (the project lead,
     /// 2 December 2026).
-    fn tab_bar(&mut self, ui: &mut egui::Ui, bar: Rect, command: &mut Option<Command>) {
+    fn tab_bar(&mut self, ui: &mut egui::Ui, bar: Rect) {
         let inner = bar.shrink2(vec2(size::TAB_BAR_PAD, 0.0));
         let tabs = Rect::from_min_max(
             pos2(inner.left(), bar.bottom() - size::TAB_H),
@@ -1271,22 +1271,6 @@ impl Editor {
                 .layout(egui::Layout::left_to_right(egui::Align::Max)),
         );
         strip.spacing_mut().item_spacing.x = 0.0;
-        let file = widgets::tab(&mut strip, "File", false);
-        let mut settings = false;
-        let mut speed = false;
-        file_menu(
-            &file,
-            &mut settings,
-            &mut speed,
-            command,
-            self.project.is_some(),
-        );
-        if settings {
-            self.show_project_settings();
-        }
-        if speed {
-            self.open_speed_test(ui.ctx());
-        }
         let tabs_end = strip.min_rect().right();
 
         // At the right end, as Solis's: the button that folds the ribbon,
@@ -1361,6 +1345,26 @@ impl Editor {
         );
         row.set_clip_rect(groups);
         row.spacing_mut().item_spacing.x = size::RIBBON_GAP;
+        // File first, opening its menu, as the one row of tools starts.
+        let menu_open =
+            egui::Popup::is_id_open(row.ctx(), egui::Popup::default_response_id(&row.response()));
+        let file = ribbon::menu_row(&mut row, "File", menu_open);
+        let mut settings = false;
+        let mut speed = false;
+        file_menu(
+            &file,
+            &mut settings,
+            &mut speed,
+            command,
+            self.project.is_some(),
+        );
+        if settings {
+            self.show_project_settings();
+        }
+        if speed {
+            self.open_speed_test(row.ctx());
+        }
+        ribbon::divider(&mut row);
         let bring_back = self.review.can_bring_back(self.history.steps_made());
         // A file's own page in front undoes on that file.
         let page = self.page_steps();
