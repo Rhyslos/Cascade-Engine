@@ -124,14 +124,6 @@ jobs:
         working-directory: setup
         run: |
           sha256sum "${{ steps.brand.outputs.installer }}" > "${{ steps.brand.outputs.installer }}.sha256"
-          # Copies installed before the program was renamed (from Veer, then
-          # from Veer Game Engine, to Cascade Engine) look for the installer
-          # by an old name: it's published under those names too, so they
-          # update across. Drop these once no such copies are left.
-          for old in veer-setup.exe veer-game-engine-setup.exe; do
-            cp "${{ steps.brand.outputs.installer }}" "$old"
-            sha256sum "$old" > "$old.sha256"
-          done
 
       - name: Publish the release
         if: github.ref == 'refs/heads/main'

@@ -199,3 +199,27 @@ fn a_folded_ribbon_gives_its_room_to_everything_under_it() {
         size::RIBBON_H
     );
 }
+
+#[test]
+fn a_middle_click_closes_a_document_tab() {
+    use crate::ui::test_window::Window;
+    let mut window = Window::new();
+    let mut closed = false;
+    let tab_at = std::cell::Cell::new(Rect::NOTHING);
+    let mut draw = |ui: &mut egui::Ui| {
+        let (response, close) = closable_doc_tab(ui, Icon::LevelFile, "level", true);
+        tab_at.set(response.rect);
+        closed |= close;
+    };
+    window.frame(vec![], &mut draw);
+    let at = tab_at.get().center();
+    let middle = |pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Middle,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    window.frame(vec![egui::Event::PointerMoved(at), middle(true)], &mut draw);
+    window.frame(vec![middle(false)], &mut draw);
+    assert!(closed);
+}

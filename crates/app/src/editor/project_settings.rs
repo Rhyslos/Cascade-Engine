@@ -11,7 +11,7 @@ use super::Editor;
 use crate::ui::fields::{self, Axis, Number};
 use crate::ui::frame;
 use crate::ui::icons::Icon;
-use crate::ui::theme::{colour, size, text};
+use crate::ui::theme::{colour, size};
 use crate::ui::widgets;
 use eframe::egui::{self, Ui};
 use render::{PixelSettings, Scaling};
@@ -503,10 +503,16 @@ impl Editor {
                             fields::number_box(ui, "Random seed", &mut rules.seed, &number, SEED_W);
                         });
                         let mut same = !rules.new_seed_each_play;
-                        if fields::checkbox(ui, "The same each Play", &mut same).changed() {
+                        if fields::checkbox_words(
+                            ui,
+                            "The same each Play",
+                            "The same each Play",
+                            &mut same,
+                        )
+                        .changed()
+                        {
                             rules.new_seed_each_play = !same;
                         }
-                        widgets::label(ui, "The same each Play", text::row(), colour::TEXT_META);
                     },
                 ) {
                     rules.seed = new_rules.seed;

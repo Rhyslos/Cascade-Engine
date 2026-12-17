@@ -269,7 +269,13 @@ impl Editor {
         slot: Rect,
         command: &mut Option<Command>,
     ) {
-        let under = frame::column_head(ui, slot, "Level", "", "");
+        // A saved entity holds an entity's parts, not a level's things.
+        let title = if self.entity_file {
+            "Hierarchy"
+        } else {
+            "Level"
+        };
+        let under = frame::column_head(ui, slot, title, "", "");
         let under = self.level_head_tools(ui, slot, under);
         // Something picked elsewhere: unfold its family and bring its row
         // into view.

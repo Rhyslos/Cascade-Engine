@@ -152,8 +152,12 @@ impl Editor {
                     fields::number_box(ui, "Gap down", &mut cutting.grid.gap[1], &number.on(Axis::Y), width);
                 });
                 fields::row(ui, "Empty cells", |ui| {
-                    fields::checkbox(ui, "Leave out empty cells", &mut cutting.skip_empty);
-                    widgets::label(ui, "Leave them out", text::row(), colour::TEXT_LABEL);
+                    fields::checkbox_words(
+                        ui,
+                        "Leave out empty cells",
+                        "Leave them out",
+                        &mut cutting.skip_empty,
+                    );
                 });
                 } else {
                     ui.horizontal(|ui| {

@@ -585,6 +585,26 @@ pub(crate) fn checkbox(ui: &mut Ui, name: &str, on: &mut bool) -> Response {
     checkbox_of(ui, name, on, false)
 }
 
+/// A checkbox with its `words` after it, either of them ticking it: the
+/// words are as much the box as the box is.
+pub(crate) fn checkbox_words(ui: &mut Ui, name: &str, words: &str, on: &mut bool) -> Response {
+    let mut response = checkbox(ui, name, on);
+    let label = ui.add(
+        egui::Label::new(
+            RichText::new(words)
+                .font(text::row())
+                .color(colour::TEXT_LABEL),
+        )
+        .selectable(false)
+        .sense(Sense::click()),
+    );
+    if label.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    response | label
+}
+
 /// A checkbox standing for several things, some ticked and some not if
 /// `mixed`: it shows a dash, and a click ticks them all.
 pub(crate) fn checkbox_of(ui: &mut Ui, name: &str, on: &mut bool, mixed: bool) -> Response {

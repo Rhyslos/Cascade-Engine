@@ -372,7 +372,8 @@ pub(crate) fn empty_note(ui: &mut Ui, rect: Rect, note: &str) {
 
 /// A document tab in a centre's strip, as Solis's: its icon and name, lit
 /// with the accent along its top while `front`, and a × at its right end
-/// that closes it. The tab's response, and whether the × was clicked.
+/// that closes it, as a middle click on it does. The tab's response, and
+/// whether it was closed.
 pub(crate) fn closable_doc_tab(
     ui: &mut Ui,
     icon: Icon,
@@ -445,7 +446,9 @@ pub(crate) fn closable_doc_tab(
         };
         icons::icon(ui.painter(), close_spot, Icon::Close, ink);
     }
-    let closed = close.on_hover_text(format!("Close {name}")).clicked();
+    // The ×, or a middle click anywhere on the tab, closes it.
+    let closed =
+        close.on_hover_text(format!("Close {name}")).clicked() || response.middle_clicked();
     (response, closed)
 }
 
