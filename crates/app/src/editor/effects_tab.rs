@@ -826,7 +826,23 @@ fn preview(
     if fields::icon_button(&mut row, icon, says).clicked() {
         open.paused = !open.paused;
     }
-    if fields::icon_button(&mut row, Icon::Step, "Step on one frame (pausing it)").clicked() {
+    // A frame back or on, pausing it: the buttons, or the left and right
+    // arrow keys while nothing's being typed in.
+    let (mut back, mut on) = (false, false);
+    if !ui.ctx().text_edit_focused() && !ui.ctx().any_popup_open() {
+        ui.input_mut(|i| {
+            back = i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft);
+            on = i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight);
+        });
+    }
+    back |=
+        fields::icon_button(&mut row, Icon::StepBack, "Step back one frame (pausing it)").clicked();
+    on |= fields::icon_button(&mut row, Icon::Step, "Step on one frame (pausing it)").clicked();
+    if back {
+        open.paused = true;
+        let to = (open.playing.time - STEP_SECONDS).max(0.0);
+        scrub_to(&mut open.playing, &open.effect, to);
+    } else if on {
         open.paused = true;
         open.playing.step(&open.effect, STEP_SECONDS);
     }
@@ -1503,6 +1519,13 @@ mod tests {
         assert_eq!(playing.particles, there, "the same seed, the same moment");
         scrub_to(&mut playing, &effect, 0.0);
         assert_eq!(playing.alive(), 0, "back at the very start");
+        // A step back lands one frame earlier, the same as going there.
+        scrub_to(&mut playing, &effect, 0.3);
+        let back = (playing.time - STEP_SECONDS).max(0.0);
+        scrub_to(&mut playing, &effect, back);
+        let stepped = playing.particles.clone();
+        scrub_to(&mut playing, &effect, 0.3 - STEP_SECONDS);
+        assert_eq!(playing.particles, stepped);
     }
 
     #[test]
