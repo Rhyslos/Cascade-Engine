@@ -130,3 +130,31 @@ fn a_copy_s_follower_follows_the_copy_s_own_path() {
         .unwrap();
     assert_eq!(follows.path, Some(made[&track]));
 }
+
+#[test]
+fn a_copy_and_its_file_s_children_take_tags_and_code_too() {
+    let (mut file, house) = house();
+    file.get_mut(house).unwrap().tags = vec!["Building".into()];
+    file.get_mut(house).unwrap().code = vec![crate::code::Component::new("Shop")];
+    let door = file.get(house).unwrap().children()[0];
+    file.get_mut(door).unwrap().tags = vec!["Door".into()];
+    file.get_mut(door).unwrap().code = vec![crate::code::Component::new("Opens")];
+    let mut level = World::default();
+    let copy = linked(&mut level, vec![]);
+    level.graft(&file, house, copy);
+    let entity = level.get(copy).unwrap();
+    assert_eq!(entity.tags, ["Building"]);
+    assert_eq!(entity.code[0].module, "Shop");
+    let child = level.get(entity.children()[0]).unwrap();
+    assert_eq!(child.tags, ["Door"]);
+    assert_eq!(child.code[0].module, "Opens");
+    // A copy that came with tags of its own (a level from before tags
+    // were a part) keeps them, as its own.
+    let mut old = World::default();
+    let copy = linked(&mut old, vec![]);
+    old.get_mut(copy).unwrap().tags = vec!["Player".into()];
+    old.graft(&file, house, copy);
+    let entity = old.get(copy).unwrap();
+    assert_eq!(entity.tags, ["Player"]);
+    assert!(entity.link.as_ref().unwrap().own.contains(&Part::Tags));
+}

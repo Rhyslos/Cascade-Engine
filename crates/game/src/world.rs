@@ -225,6 +225,19 @@ impl Entity {
     pub fn children(&self) -> &[EntityId] {
         &self.children
     }
+
+    /// Takes everything `other` has but its name and its family (parent
+    /// and children): its look, components, code, tags, links and the
+    /// rest, so a copy misses nothing, now or as entities gain more.
+    pub fn take_insides_of(&mut self, other: &Entity) {
+        let name = std::mem::take(&mut self.name);
+        let parent = self.parent;
+        let children = std::mem::take(&mut self.children);
+        *self = other.clone();
+        self.name = name;
+        self.parent = parent;
+        self.children = children;
+    }
 }
 
 /// The most tags an entity has.

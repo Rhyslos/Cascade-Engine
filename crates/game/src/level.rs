@@ -1488,6 +1488,9 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     if !own(Part::Code) {
         kept.code.clear();
     }
+    if !own(Part::Tags) {
+        kept.tags.clear();
+    }
     std::borrow::Cow::Owned(kept)
 }
 
