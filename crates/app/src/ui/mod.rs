@@ -8,6 +8,7 @@ pub(crate) mod fields;
 pub(crate) mod frame;
 pub(crate) mod graph;
 pub(crate) mod icons;
+pub(crate) mod look_around;
 pub(crate) mod ribbon;
 pub(crate) mod theme;
 pub(crate) mod tool_bar;

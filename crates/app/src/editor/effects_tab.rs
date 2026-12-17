@@ -128,6 +128,8 @@ pub(crate) struct OpenEffect {
     /// Where the preview plays it from, moved from the middle by dragging
     /// its start point, in game pixels. Only the preview's: never saved.
     start: [f32; 2],
+    /// How the preview is looked at over its fit: moved and zoomed.
+    look: crate::ui::look_around::Look,
 }
 
 /// The Effects tab: the effects open and how the preview plays.
@@ -220,6 +222,7 @@ impl Editor {
                     playing: Playing::new(seed),
                     paused: false,
                     start: [0.0, 0.0],
+                    look: crate::ui::look_around::Look::default(),
                 });
                 self.bring_effect_forward(self.effects.open.len() - 1);
             }
@@ -550,8 +553,14 @@ fn preview(
         area.min,
         pos2(area.right(), area.bottom() - BAR_H - size::GAP),
     );
-    let zoom = (stage.height() / 140.0).floor().clamp(1.0, 8.0);
-    let middle = pos2(stage.center().x, stage.top() + stage.height() * 0.62);
+    // Looked around as every view is: middle or right drag, the wheel, F.
+    let stage_click = ui.interact(stage, ui.id().with("effect stage"), Sense::click_and_drag());
+    open.look.steer(ui, &stage_click, stage, true);
+    let zoom = (stage.height() / 140.0).floor().clamp(1.0, 8.0) * open.look.zoom;
+    let middle = open.look.place(
+        stage,
+        pos2(stage.center().x, stage.top() + stage.height() * 0.62),
+    );
     let origin = middle + vec2(open.start[0], -open.start[1]) * zoom;
     if let Some(ink) = lines {
         let step = GRID * zoom;
@@ -573,7 +582,6 @@ fn preview(
     // The stage: a click plays it again from the start; its start point,
     // a ring, drags to play it from somewhere else.
     let handle = Rect::from_center_size(origin, vec2(START_HANDLE, START_HANDLE));
-    let stage_click = ui.interact(stage, ui.id().with("effect stage"), Sense::click_and_drag());
     let pressed_on_handle = stage_click
         .interact_pointer_pos()
         .is_some_and(|at| handle.expand(2.0).contains(at));
@@ -1368,6 +1376,7 @@ mod tests {
             playing: Playing::new(1),
             paused: false,
             start: [0.0, 0.0],
+            look: crate::ui::look_around::Look::default(),
         };
         let mut tab = EffectsTab {
             open: vec![

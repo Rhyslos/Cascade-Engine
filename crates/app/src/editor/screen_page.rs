@@ -33,6 +33,8 @@ pub(crate) struct OpenScreen {
     typed: Option<(String, Option<String>)>,
     /// Earlier and undone versions, for undo and redo.
     steps: Steps<Screen>,
+    /// How the canvas is looked at over its fit: moved and zoomed.
+    look: crate::ui::look_around::Look,
 }
 
 impl OpenScreen {
@@ -841,6 +843,7 @@ impl Editor {
                     picked: None,
                     typed: None,
                     steps: Steps::default(),
+                    look: crate::ui::look_around::Look::default(),
                 });
                 self.front_screen = true;
                 self.front_clips = false;
@@ -1230,9 +1233,16 @@ fn canvas(
         .design
         .unwrap_or(resolution)
         .map(|v| v.max(1) as f32);
-    let scale = (room.width() / w).min(room.height() / h).max(0.01);
-    let game = Rect::from_center_size(room.center(), vec2(w, h) * scale);
-    let response = ui.interact(game, ui.id().with("screen canvas"), Sense::click_and_drag());
+    let fit = (room.width() / w).min(room.height() / h).max(0.01);
+    let fitted = Rect::from_center_size(room.center(), vec2(w, h) * fit);
+    // Looked around as every view is: middle or right drag, the wheel, F.
+    let response = ui.interact(room, ui.id().with("screen canvas"), Sense::click_and_drag());
+    page.look.steer(ui, &response, room, true);
+    let game = page.look.rect(room, fitted);
+    let scale = fit * page.look.zoom;
+    let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(room));
+    inside.set_clip_rect(room.intersect(ui.clip_rect()));
+    let ui = &mut inside;
     ui.painter().rect_filled(game, 0.0, colour::VIEWPORT);
     ui.painter().rect_stroke(
         game,

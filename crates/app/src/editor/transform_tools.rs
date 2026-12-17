@@ -2,7 +2,8 @@
 //! foot of the view as in the earlier engine: Select (`Q`) only picks;
 //! Move (`W`) drags, freely or along an arrow; Turn (`R`) turns with a
 //! ring round what's picked; Size (`S`) grows or shrinks it from a handle
-//! at its corner. Each drag is one undo step.
+//! at its corner; Transform (`T`) has all three handles at once, as Solis's
+//! does. Each drag is one undo step.
 
 use super::selection::Quad;
 use super::{Drag, Editor, viewport::View};
@@ -24,15 +25,19 @@ pub(super) enum Tool {
     Turn,
     /// Grows or shrinks what's picked from its corner.
     Size,
+    /// Moves, turns and sizes: Move's arrows, Turn's ring and Size's
+    /// corner at once.
+    Transform,
 }
 
 impl Tool {
     /// Every tool, its icon, its name and its key, in the bar's order.
-    pub(super) const ALL: [(Tool, Icon, &'static str, egui::Key); 4] = [
+    pub(super) const ALL: [(Tool, Icon, &'static str, egui::Key); 5] = [
         (Tool::Select, Icon::Select, "Select", egui::Key::Q),
         (Tool::Move, Icon::Move, "Move", egui::Key::W),
         (Tool::Turn, Icon::Rotate, "Turn", egui::Key::R),
         (Tool::Size, Icon::Scale, "Size", egui::Key::S),
+        (Tool::Transform, Icon::Transform, "Transform", egui::Key::T),
     ];
 }
 
@@ -132,6 +137,11 @@ pub(super) fn handle_at(tool: Tool, gizmo: &Gizmo, at: Pos2) -> Option<Handle> {
             .expand(NEAR / 2.0)
             .contains(at)
             .then_some(Handle::Corner),
+        // All three: the corner first (it can sit on the ring), then
+        // Move's arrows and middle, then the ring.
+        Tool::Transform => handle_at(Tool::Size, gizmo, at)
+            .or_else(|| handle_at(Tool::Move, gizmo, at))
+            .or_else(|| handle_at(Tool::Turn, gizmo, at)),
     }
 }
 
@@ -333,26 +343,12 @@ impl Editor {
             }
         };
         let c = gizmo.centre;
-        match self.tool {
-            Tool::Select => {}
-            Tool::Move => {
-                for (axis, tip, ink) in [
-                    (0, c + vec2(ARROW, 0.0), colour::AXIS_X),
-                    (1, c - vec2(0.0, ARROW), colour::AXIS_Y),
-                ] {
-                    let ink = lit(Handle::Arrow(axis), ink);
-                    painter.arrow(c, tip - c, Stroke::new(2.5, ink));
-                }
-                painter.rect_filled(
-                    Rect::from_center_size(c, vec2(MIDDLE, MIDDLE)),
-                    2.0,
-                    lit(Handle::Middle, colour::ACCENT),
-                );
-            }
-            Tool::Turn => {
+        let shows = |tool: Tool| self.tool == tool || self.tool == Tool::Transform;
+        {
+            if shows(Tool::Turn) {
                 painter.circle_stroke(c, RING, Stroke::new(2.0, lit(Handle::Ring, colour::ACCENT)));
             }
-            Tool::Size => {
+            if shows(Tool::Size) {
                 painter.line_segment(
                     [c, gizmo.corner],
                     Stroke::new(
@@ -364,6 +360,20 @@ impl Editor {
                     Rect::from_center_size(gizmo.corner, vec2(CORNER, CORNER)),
                     2.0,
                     lit(Handle::Corner, colour::ACCENT),
+                );
+            }
+            if shows(Tool::Move) {
+                for (axis, tip, ink) in [
+                    (0, c + vec2(ARROW, 0.0), colour::AXIS_X),
+                    (1, c - vec2(0.0, ARROW), colour::AXIS_Y),
+                ] {
+                    let ink = lit(Handle::Arrow(axis), ink);
+                    painter.arrow(c, tip - c, Stroke::new(2.5, ink));
+                }
+                painter.rect_filled(
+                    Rect::from_center_size(c, vec2(MIDDLE, MIDDLE)),
+                    2.0,
+                    lit(Handle::Middle, colour::ACCENT),
                 );
             }
         }
