@@ -168,7 +168,7 @@ proptest! {
     #[test]
     fn a_damaged_real_project_file_never_crashes(cut in 0usize..400, junk in ".{0,10}") {
         let actions = Some(saved_actions(&game::input::Actions::default()));
-        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), version: "0.1.0".into(), main: "main.vlevel".into(), game: Game::default(), tags: vec!["Enemy".into()], layers: vec!["Ground".into()], actions, languages: vec!["en".into(), "nb".into()], speakers: Vec::new() });
+        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), version: "0.1.0".into(), main: "main.vlevel".into(), game: Game::default(), tags: vec!["Enemy".into()], layers: vec!["Ground".into()], actions, languages: vec!["en".into(), "nb".into()], speakers: Vec::new(), debug: Debugging::default() });
         let cut = cut.min(text.len());
         let cut = (0..=cut).rev().find(|n| text.is_char_boundary(*n)).unwrap_or(0);
         let _ = read(&format!("{}{junk}{}", &text[..cut], &text[cut..]));
@@ -262,6 +262,7 @@ fn actions_are_kept_in_the_project_file_and_read_back() {
         actions: Some(saved_actions(&actions)),
         languages: Vec::new(),
         speakers: Vec::new(),
+        debug: Debugging::default(),
     };
     let text = write(&file);
     assert!(text.contains("[[actions]]"), "{text}");
@@ -395,6 +396,7 @@ fn the_new_game_settings_are_kept_and_left_out_while_as_a_new_project_has_them()
         actions: None,
         languages: Vec::new(),
         speakers: Vec::new(),
+        debug: Debugging::default(),
     });
     for word in [
         "version",
@@ -415,6 +417,8 @@ fn the_new_game_settings_are_kept_and_left_out_while_as_a_new_project_has_them()
     file.game.pause_when_away = true;
     file.game.vsync = false;
     file.game.dead_zone = 0.3;
+    file.debug.colliders = true;
+    file.debug.pause_on_mistake = true;
     let again = read(&write(&file)).unwrap();
     assert_eq!(again, file);
 }

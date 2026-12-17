@@ -439,7 +439,7 @@ impl Editor {
     /// between each two; and the one being drawn, its points placed and a
     /// line on to the pointer.
     pub(super) fn path_lines(&self, ui: &egui::Ui, view: &View) {
-        if self.running() {
+        if self.running() && !self.debugging().paths_and_areas {
             return;
         }
         let painter = ui.painter().with_clip_rect(view.picture);

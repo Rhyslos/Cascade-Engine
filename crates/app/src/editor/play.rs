@@ -470,7 +470,7 @@ impl Editor {
         }
         self.take_printed();
         self.play_game_sounds();
-        let noting = self.show_traces;
+        let noting = self.traces_shown();
         if let Some(bridge) = self.game.as_mut() {
             bridge.note_traces(noting);
             if ticks > 0 {
@@ -625,16 +625,23 @@ impl Editor {
     /// the game going on) are errors, said in the status bar too, so a
     /// player that stops moving says why.
     pub(super) fn take_printed(&mut self) {
+        let pause_on_mistake = self.debugging().pause_on_mistake;
         let Some(bridge) = &mut self.game else {
             return;
         };
+        let mut mistake = false;
         for (said, line) in bridge.take_said() {
             match said {
                 game::bridge::Said::Problem => {
-                    let words = format!("Game code stopped: {line}");
+                    let words = if pause_on_mistake {
+                        format!("Paused on a mistake: {line}")
+                    } else {
+                        format!("Game code stopped: {line}")
+                    };
                     self.console.add(super::console::Level::Error, &words);
                     self.console.last_said = Some(words.clone());
                     self.message = Some(words);
+                    mistake = true;
                 }
                 game::bridge::Said::Warning => {
                     let words = format!("Game code warning: {line}");
@@ -644,6 +651,9 @@ impl Editor {
                     self.console.add(super::console::Level::Info, &line);
                 }
             }
+        }
+        if mistake && pause_on_mistake && self.running() && !self.clock.paused {
+            self.pause();
         }
     }
 
