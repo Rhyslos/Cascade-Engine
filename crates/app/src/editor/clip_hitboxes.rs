@@ -461,7 +461,7 @@ pub(super) fn hitbox_card(
         ui,
         "Hitbox",
         |ui| {
-            if widgets::menu_row(ui, "Remove the hitbox", "").clicked() {
+            if widgets::menu_row(ui, "Remove the hitbox", "Delete").clicked() {
                 remove.set(true);
                 ui.close();
             }
@@ -527,7 +527,7 @@ pub(super) fn hitbox_card(
             );
         },
     );
-    if remove.get() {
+    if remove.get() || widgets::delete_pressed(ui) {
         clip.hitboxes.remove(index);
         page.hitboxes.picked = None;
         page.hitboxes.typed = None;

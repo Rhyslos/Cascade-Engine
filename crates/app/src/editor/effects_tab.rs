@@ -961,19 +961,24 @@ fn stops_bar(ui: &mut Ui, stops: &mut Vec<ColourStop>) -> bool {
     let x_of = |at: f32| strip.left() + at.clamp(0.0, 1.0) * strip.width();
     let share_of = |x: f32| ((x - strip.left()) / strip.width()).clamp(0.0, 1.0);
     let held_id = response.id.with("stop held");
+    // The stop picked, by where it is: Delete takes it away.
+    let picked_id = response.id.with("stop picked");
+    let mark_at = |stops: &[ColourStop], x: f32| {
+        stops
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| (x_of(s.at) - x).abs() <= STOP_MARK)
+            .min_by(|a, b| {
+                (x_of(a.1.at) - x)
+                    .abs()
+                    .total_cmp(&(x_of(b.1.at) - x).abs())
+            })
+            .map(|(n, _)| n)
+    };
     // The mark under where the drag began, not where the pointer has got to.
     if response.drag_started()
         && let Some(at) = ui.input(|i| i.pointer.press_origin())
-        && let Some(n) = stops
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| (x_of(s.at) - at.x).abs() <= STOP_MARK)
-            .min_by(|a, b| {
-                (x_of(a.1.at) - at.x)
-                    .abs()
-                    .total_cmp(&(x_of(b.1.at) - at.x).abs())
-            })
-            .map(|(n, _)| n)
+        && let Some(n) = mark_at(stops, at.x)
     {
         ui.memory_mut(|m| m.data.insert_temp(held_id, n));
     }
@@ -982,27 +987,44 @@ fn stops_bar(ui: &mut Ui, stops: &mut Vec<ColourStop>) -> bool {
         && let Some(stop) = stops.get_mut(n)
     {
         stop.at = (share_of(at.x) * 100.0).round() / 100.0;
+        ui.memory_mut(|m| m.data.insert_temp(picked_id, stop.at));
     }
     if response.drag_stopped() {
         ui.memory_mut(|m| m.data.remove::<usize>(held_id));
     }
+    // A click on a mark picks it; anywhere else on the bar adds a stop.
     if response.clicked()
         && held.is_none()
-        && stops.len() < effects::MOST_STOPS
         && let Some(at) = response.interact_pointer_pos()
     {
-        let share = (share_of(at.x) * 100.0).round() / 100.0;
-        let colour = game::effects::ColourOverLife {
-            stops: stops.clone(),
+        if let Some(n) = mark_at(stops, at.x).filter(|_| at.y > strip.bottom()) {
+            let at = stops[n].at;
+            ui.memory_mut(|m| m.data.insert_temp(picked_id, at));
+        } else if stops.len() < effects::MOST_STOPS {
+            let share = (share_of(at.x) * 100.0).round() / 100.0;
+            let colour = game::effects::ColourOverLife {
+                stops: stops.clone(),
+            }
+            .at(share);
+            stops.push(ColourStop { at: share, colour });
+            stops.sort_by(|a, b| a.at.total_cmp(&b.at));
+            ui.memory_mut(|m| m.data.insert_temp(picked_id, share));
         }
-        .at(share);
-        stops.push(ColourStop { at: share, colour });
-        stops.sort_by(|a, b| a.at.total_cmp(&b.at));
     }
+    let picked = ui
+        .memory(|m| m.data.get_temp::<f32>(picked_id))
+        .and_then(|at| stops.iter().position(|s| s.at == at));
+    if let Some(n) = picked
+        && widgets::delete_pressed(ui)
+    {
+        stops.remove(n);
+        ui.memory_mut(|m| m.data.remove::<f32>(picked_id));
+    }
+    let picked = picked.filter(|n| *n < stops.len());
     let painter = ui.painter();
     for (n, stop) in stops.iter().enumerate() {
         let x = x_of(stop.at);
-        let lit = held == Some(n);
+        let lit = held.or(picked) == Some(n);
         let tip = pos2(x, strip.bottom() + 1.0);
         let points = vec![
             tip,
@@ -1024,7 +1046,9 @@ fn stops_bar(ui: &mut Ui, stops: &mut Vec<ColourStop>) -> bool {
             ),
         ));
     }
-    response.on_hover_text("Drag a stop's mark along; click the bar to add a stop there");
+    response.on_hover_text(
+        "Drag a stop's mark along, or click it to pick it (Delete takes it away); click the bar to add a stop there",
+    );
     held.is_some()
 }
 
@@ -1322,9 +1346,16 @@ mod tests {
         window.frame(vec![egui::Event::PointerMoved(mark(0.5))], &mut draw);
         window.frame(release(mark(0.5)), &mut draw);
         window.frame(vec![], &mut draw);
+        assert_eq!(stops.borrow().len(), 3, "a drag adds nothing");
+        assert!((stops.borrow()[1].at - 0.5).abs() < 0.02);
+        // A click on the last mark picks it, adding nothing; Delete takes
+        // it away.
+        click(&mut window, mark(1.0), &mut draw);
+        assert_eq!(stops.borrow().len(), 3, "a click on a mark adds nothing");
+        window.frame(crate::ui::test_window::key(egui::Key::Delete), &mut draw);
         let stops = stops.borrow();
-        assert_eq!(stops.len(), 3, "a drag adds nothing");
-        assert!((stops[1].at - 0.5).abs() < 0.02, "{}", stops[1].at);
+        assert_eq!(stops.len(), 2);
+        assert!(stops.iter().all(|s| s.at < 1.0), "the last went");
     }
 
     #[test]
