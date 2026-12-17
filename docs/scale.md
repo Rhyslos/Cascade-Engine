@@ -236,6 +236,28 @@ cargo test --release -p game transform_study -- --ignored --nocapture --test-thr
 
 **What it would take in the engine (not done; a choice for the project lead):** the world kept in branch order; the grids of what's seen and of colliders holding branches; game code reading a part's place worked out on asking. Two things to design carefully: a branch's reach must be measured again when a part's offset or size changes (cheap, its branch only), and a branch spread far and wide (a parent holding a whole level's things) must break into smaller entries, or every look at it works out everything under it. It's a change to the core the whole engine stands on: worth it for the strategy games' 1,000 units and for big worlds, and best made before more is built on today's way.
 
+## The fix list's speed check (2026-12-17)
+
+After the fix list (pull requests 283 to 313: templates, settings, the top of the editor, effects, the views' clicks and drags, lists alike, and Cas 0.38.1), the whole check was run on three builds in turn, three rounds each: before the fix list (after pull request 282), after it on Cas 0.36, and after it on Cas 0.38.1. Every case is inside its budget in all three except one, which was over in the oldest build as well (below).
+
+This machine's timings swing by up to half from one run to the next, the same code included, so the cases that looked slower were run six more times each, the builds taking turns. Their fastest runs match:
+
+| Case | Before the fix list | After, Cas 0.36 | After, Cas 0.38.1 |
+| --- | --- | --- | --- |
+| A module on each of 1,000 units moving it, a tick (fastest of six) | 1.37 ms | 1.42 ms | 1.44 ms |
+| One module moving all 1,000 units, a tick (fastest of six) | 1.17 ms | 1.21 ms | 1.16 ms |
+| 500 bullets flying in an empty level, a tick (fastest of six) | 0.05 ms | 0.05 ms | 0.05 ms |
+| 500 bullets among 100,000 other entities, a tick (fastest of six) | 0.05 ms | 0.05 ms | 0.05 ms |
+| Drawing a view of 100,000 units through the grid, a frame (middle of three) | 0.49 ms | 0.51 ms | 0.50 ms |
+| Posing 1,000 walking soldiers, a frame (middle of three) | 2.97 ms | 2.50 ms | 2.25 ms |
+| Saving a level of 10,000 entities and 90,000 tiles (middle of three) | 41 ms | 41 ms | 40 ms |
+
+The fix list changed the game crate only for effects' seeds and the gamepad's dead zone, so the engine's own speed is where it was; Cas 0.38.1 runs the game code as fast as 0.36.
+
+Two of the editor's own costs a frame were cut on the way: a collider's layer label copied the project's layer names for every label drawn (now read in place), and the document tabs worked out the level tabs' looks once for each tab (now once a frame).
+
+**Over budget, as before:** a conversation of 10,000 nodes' graph nodes, as its page makes them each frame, took 33 to 54 ms against a budget of 40 ms in every build, the oldest included (15 ms when it was first measured, on a quieter machine). A conversation that size is far beyond any game's; it's noted here to look at if big conversations ever feel slow.
+
 ## What already fits
 
 - **The game moves in fixed ticks** (60 a second), apart from how fast frames are drawn. Needed for co-op: every machine steps the same.

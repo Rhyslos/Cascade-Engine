@@ -77,7 +77,7 @@ impl Editor {
                 .position(|k| *k == key)
                 .unwrap_or(usize::MAX)
         };
-        tabs.sort_by_key(place);
+        tabs.sort_by_cached_key(place);
         tabs
     }
 
@@ -115,8 +115,13 @@ impl Editor {
         }
     }
 
-    /// A tab's icon, name and whether it's in front.
-    fn doc_tab_look(&self, tab: DocTab) -> (Icon, String, bool) {
+    /// A tab's icon, name and whether it's in front; `looks` are the level
+    /// tabs' (worked out once a frame, not once a tab).
+    fn doc_tab_look(
+        &self,
+        tab: DocTab,
+        looks: &[super::documents::TabLook],
+    ) -> (Icon, String, bool) {
         let level_front = !self.front_clips
             && !self.front_screen
             && !self.front_translations
@@ -129,7 +134,9 @@ impl Editor {
             && self.front_table.is_none();
         match tab {
             DocTab::Level(at) => {
-                let look = &self.tab_looks()[at];
+                let Some(look) = looks.get(at) else {
+                    return (Icon::LevelFile, String::new(), false);
+                };
                 let mut name = look.name.clone();
                 if look.unsaved {
                     name.push_str(" •");
@@ -355,8 +362,9 @@ impl Editor {
         let mut dropped = None;
         let held_id = egui::Id::new("dragged doc tab");
         let held: Option<String> = tabs.data(|d| d.get_temp(held_id));
+        let looks = self.tab_looks();
         for tab in &shown {
-            let (icon, name, front) = self.doc_tab_look(*tab);
+            let (icon, name, front) = self.doc_tab_look(*tab, &looks);
             let (response, close): (Response, bool) =
                 frame::closable_doc_tab(tabs, icon, &name, front);
             rects.push(response.rect);
