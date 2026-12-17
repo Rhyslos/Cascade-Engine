@@ -179,6 +179,15 @@ fn remove_element(page: &mut OpenScreen, at: usize) {
 }
 
 impl OpenScreen {
+    /// Follows its file moved or renamed from `from` to `to` (or its
+    /// folder's): it saves there, under its new name.
+    pub(super) fn moved(&mut self, from: &str, to: &str) {
+        if super::table_page::follow_path(&mut self.path, from, to) {
+            let file = self.path.rsplit('/').next().unwrap_or(&self.path);
+            self.name = file.split('.').next().unwrap_or(file).to_string();
+        }
+    }
+
     /// Its name, for its tab.
     pub(super) fn name(&self) -> &str {
         &self.name

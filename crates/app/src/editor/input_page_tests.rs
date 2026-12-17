@@ -107,3 +107,27 @@ fn switching_kind_keeps_the_keys() {
     assert_eq!(shown_input("Pad A"), "Pad A");
     assert_eq!(input_in_table("Pad A"), "A");
 }
+
+#[test]
+fn a_row_s_menu_renames_duplicates_and_deletes_its_action() {
+    let mut actions = Actions::default();
+    actions.0.insert(
+        "Jump".to_string(),
+        Action::Button(vec!["Space".to_string()]),
+    );
+    let mut page = InputPage {
+        asked: Some(("Jump".to_string(), RowAct::Duplicate)),
+        ..InputPage::default()
+    };
+    assert!(page.do_asked(&mut actions));
+    assert_eq!(actions.0.get("Jump2"), actions.0.get("Jump"));
+    assert_eq!(page.picked.as_deref(), Some("Jump2"));
+    page.asked = Some(("Jump".to_string(), RowAct::Rename));
+    assert!(!page.do_asked(&mut actions), "renaming waits for the name");
+    assert!(page.name_first && page.typed.is_some());
+    page.asked = Some(("Jump2".to_string(), RowAct::Delete));
+    assert!(page.do_asked(&mut actions));
+    assert!(!actions.0.contains_key("Jump2"));
+    page.asked = Some(("Gone".to_string(), RowAct::Delete));
+    assert!(!page.do_asked(&mut actions));
+}

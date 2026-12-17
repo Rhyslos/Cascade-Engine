@@ -64,6 +64,17 @@ pub(crate) struct InputPage {
     pad_was: Vec<String>,
     last: Option<String>,
     frame: Frame,
+    /// What a row's right-click menu asked, done once the actions can be
+    /// changed.
+    asked: Option<(String, RowAct)>,
+}
+
+/// What an action's row menu does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RowAct {
+    Rename,
+    Duplicate,
+    Delete,
 }
 
 impl Editor {
@@ -82,6 +93,7 @@ impl Editor {
         );
         let mut changed = page.heard(ui, &mut actions, &pad_down);
         changed |= page.tools(ui, &mut actions);
+        changed |= page.do_asked(&mut actions);
         ui.add_space(size::CARD_GAP);
         let whole = ui.available_rect_before_wrap();
         let side_w = size::INPUT_SIDE_W.min(whole.width() / 2.0);
@@ -258,10 +270,31 @@ impl InputPage {
                     .filter(|(_, a, b)| a == name || b == name)
                     .map(|(input, _, _)| input.as_str())
                     .collect();
-                if self.row(ui, name, action, &clashing).clicked() {
+                let row = self.row(ui, name, action, &clashing);
+                if row.clicked() || row.secondary_clicked() {
                     self.picked = Some(name.clone());
                     self.typed = None;
                 }
+                // A double-click renames it, in its card's name field.
+                if row.double_clicked() {
+                    self.asked = Some((name.clone(), RowAct::Rename));
+                }
+                row.context_menu(|ui| {
+                    ui.set_width(size::FILE_MENU_W);
+                    for (word, act) in
+                        [("Rename", RowAct::Rename), ("Duplicate", RowAct::Duplicate)]
+                    {
+                        if widgets::menu_row(ui, word, "").clicked() {
+                            self.asked = Some((name.clone(), act));
+                            ui.close();
+                        }
+                    }
+                    widgets::menu_line(ui);
+                    if widgets::menu_row(ui, "Delete", "").clicked() {
+                        self.asked = Some((name.clone(), RowAct::Delete));
+                        ui.close();
+                    }
+                });
             }
             if actions.0.is_empty() {
                 let (room, _) =
@@ -333,6 +366,44 @@ impl InputPage {
             }
         }
         row
+    }
+
+    /// Does what a row's menu asked last frame. Whether the actions
+    /// changed.
+    fn do_asked(&mut self, actions: &mut Actions) -> bool {
+        let Some((name, act)) = self.asked.take() else {
+            return false;
+        };
+        let Some(action) = actions.0.get(&name).cloned() else {
+            return false;
+        };
+        match act {
+            RowAct::Rename => {
+                self.picked = Some(name.clone());
+                self.typed = Some((name, None));
+                self.name_first = true;
+                false
+            }
+            RowAct::Duplicate => {
+                if actions.0.len() >= game::input::MOST_ACTIONS {
+                    return false;
+                }
+                let copy = free_name(actions, &name);
+                actions.0.insert(copy.clone(), action);
+                self.picked = Some(copy);
+                self.typed = None;
+                true
+            }
+            RowAct::Delete => {
+                actions.0.remove(&name);
+                if self.picked.as_deref() == Some(name.as_str()) {
+                    self.picked = None;
+                    self.typed = None;
+                }
+                self.listening = None;
+                true
+            }
+        }
     }
 
     /// The picked action's card: its name, Button or Axis, its bindings

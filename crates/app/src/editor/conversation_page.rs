@@ -44,6 +44,18 @@ pub(super) struct OpenConversation {
     typed: Option<(String, Option<String>)>,
     /// Whether the view has been fitted to the nodes yet.
     fitted: bool,
+    /// A conversation or speaker renamed in the list: which, what's typed
+    /// so far, and whether it started this frame.
+    renaming: Option<(Renaming, String, bool)>,
+}
+
+/// What's renamed in place in the conversation page's list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Renaming {
+    /// A conversation's file, by its place.
+    File(String),
+    /// A speaker, by its place in the project's list.
+    Speaker(usize),
 }
 
 impl OpenConversation {
@@ -60,6 +72,7 @@ impl OpenConversation {
             typed: None,
             speaker_typed: None,
             fitted: false,
+            renaming: None,
         }
     }
 
@@ -1238,51 +1251,113 @@ impl Editor {
         let mut open = None;
         let mut new_conversation = false;
         let mut new_speaker = false;
-        let head = frame::column_head(ui, list, "Conversations", "", &files.len().to_string());
+        let (head, add_conversation) = frame::column_head_add(
+            ui,
+            list,
+            "Conversations",
+            &files.len().to_string(),
+            "New conversation",
+        );
+        new_conversation |= add_conversation;
         let mut side =
             ui.new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(size::GAP, size::GAP))));
         side.spacing_mut().item_spacing.y = 0.0;
+        let mut file_act: Option<(String, super::effects_tab::FileAct)> = None;
+        let mut file_renamed: Option<(String, String)> = None;
         for (name, path) in &files {
             let picked = *path == page.path && page.speaker.is_none();
-            if frame::list_row(&mut side, None, name, "", 0, picked)
-                .1
-                .clicked()
-            {
+            let renaming = matches!(&page.renaming, Some((Renaming::File(p), ..)) if p == path);
+            let (row, response) = frame::list_row(
+                &mut side,
+                None,
+                if renaming { "" } else { name },
+                "",
+                0,
+                picked,
+            );
+            if renaming {
+                if let Some(kept) = rename_row(&mut side, row, name, &mut page.renaming) {
+                    file_renamed = Some((path.clone(), kept));
+                }
+                continue;
+            }
+            if response.clicked() {
                 if *path == page.path {
                     page.speaker = None;
                 } else {
                     open = Some(path.clone());
                 }
             }
+            if response.double_clicked() {
+                file_act = Some((path.clone(), super::effects_tab::FileAct::Rename));
+            }
+            response.context_menu(|ui| {
+                if let Some(act) = super::effects_tab::file_menu(ui) {
+                    file_act = Some((path.clone(), act));
+                }
+            });
         }
         side.add_space(size::GAP);
         if widgets::dashed_button(&mut side, "+ Conversation").clicked() {
             new_conversation = true;
         }
         side.add_space(size::GAP * 2.0);
-        widgets::label(
-            &mut side,
-            &format!("Speakers  {}", speakers.len()),
-            crate::ui::theme::text::column_title(),
-            colour::TEXT_PRIMARY,
+        // The speakers' own head, with its + as every list's.
+        let room = Rect::from_min_size(
+            side.cursor().min,
+            vec2(side.available_width(), size::COLUMN_HEADER_H),
         );
+        side.allocate_rect(room, egui::Sense::hover());
+        let (_, add_speaker) = frame::column_head_add(
+            &mut side,
+            room,
+            "Speakers",
+            &speakers.len().to_string(),
+            "Add a speaker",
+        );
+        new_speaker |= add_speaker;
         side.add_space(size::GAP);
+        let mut speaker_act: Option<(usize, SpeakerAct)> = None;
         for (s, speaker) in speakers.iter().enumerate() {
-            if frame::list_row(
+            let renaming = matches!(&page.renaming, Some((Renaming::Speaker(r), ..)) if *r == s);
+            let (row, response) = frame::list_row(
                 &mut side,
                 None,
-                &speaker.name,
+                if renaming { "" } else { &speaker.name },
                 "",
                 0,
                 page.speaker == Some(s),
-            )
-            .1
-            .clicked()
-            {
+            );
+            if renaming {
+                if let Some(kept) = rename_row(&mut side, row, &speaker.name, &mut page.renaming) {
+                    speaker_act = Some((s, SpeakerAct::Renamed(kept)));
+                }
+                continue;
+            }
+            if response.clicked() || response.secondary_clicked() {
                 page.speaker = Some(s);
                 page.speaker_typed = None;
                 page.picked = None;
             }
+            if response.double_clicked() {
+                page.renaming = Some((Renaming::Speaker(s), speaker.name.clone(), true));
+            }
+            response.context_menu(|ui| {
+                ui.set_width(size::FILE_MENU_W);
+                if widgets::menu_row(ui, "Rename", "").clicked() {
+                    speaker_act = Some((s, SpeakerAct::Rename));
+                    ui.close();
+                }
+                if widgets::menu_row(ui, "Duplicate", "").clicked() {
+                    speaker_act = Some((s, SpeakerAct::Duplicate));
+                    ui.close();
+                }
+                widgets::menu_line(ui);
+                if widgets::menu_row(ui, "Delete", "").clicked() {
+                    speaker_act = Some((s, SpeakerAct::Delete));
+                    ui.close();
+                }
+            });
         }
         side.add_space(size::GAP);
         if widgets::dashed_button(&mut side, "+ Speaker").clicked() {
@@ -1447,6 +1522,47 @@ impl Editor {
         let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
         let changed = page.conversation != before;
         page.steps.watch(before, &page.conversation, settled);
+        if let Some((s, act)) = speaker_act {
+            match act {
+                SpeakerAct::Rename => {
+                    let name = speakers[s].name.clone();
+                    page.renaming = Some((Renaming::Speaker(s), name, true));
+                }
+                SpeakerAct::Renamed(wanted) => {
+                    let others: Vec<String> = speakers
+                        .iter()
+                        .enumerate()
+                        .filter(|(o, _)| *o != s)
+                        .map(|(_, o)| o.name.clone())
+                        .collect();
+                    if game::bridge::usable_action(&wanted) && !others.contains(&wanted) {
+                        let was = std::mem::replace(&mut speakers[s].name, wanted.clone());
+                        for node in &mut page.conversation.nodes {
+                            if let Kind::Line { speaker, .. } = &mut node.kind
+                                && *speaker == was
+                            {
+                                speaker.clone_from(&wanted);
+                            }
+                        }
+                        renamed = Some((was, wanted));
+                        speakers_changed = true;
+                    }
+                }
+                SpeakerAct::Duplicate => {
+                    let mut copy = speakers[s].clone();
+                    copy.name = free_speaker_name(&speakers, &copy.name);
+                    speakers.insert(s + 1, copy);
+                    page.speaker = Some(s + 1);
+                    page.picked = None;
+                    speakers_changed = true;
+                }
+                SpeakerAct::Delete => {
+                    speakers.remove(s);
+                    page.speaker = None;
+                    speakers_changed = true;
+                }
+            }
+        }
         if new_speaker {
             let mut n = 1;
             let name = loop {
@@ -1482,6 +1598,80 @@ impl Editor {
         }
         if new_conversation {
             self.ask_name(super::new_files::NewFile::Conversation);
+        }
+        if let Some((path, name)) = file_renamed {
+            let file = format!("{name}.{}", game::conversations::EXTENSION);
+            self.rename_file(&path, &file);
+        }
+        match file_act {
+            Some((path, super::effects_tab::FileAct::Rename)) => {
+                let name = files
+                    .iter()
+                    .find(|(_, p)| *p == path)
+                    .map(|(n, _)| n.clone())
+                    .unwrap_or_default();
+                if let Some(page) = &mut self.conversation_page {
+                    page.renaming = Some((Renaming::File(path), name, true));
+                }
+            }
+            Some((path, super::effects_tab::FileAct::Duplicate)) => {
+                if let Some(copy) = self.duplicate_file(&path) {
+                    self.open_conversation(&copy);
+                }
+            }
+            Some((path, super::effects_tab::FileAct::ShowInLibrary)) => {
+                self.show_in_library(&path);
+            }
+            Some((path, super::effects_tab::FileAct::Delete)) => self.delete_file(&path),
+            None => {}
+        }
+    }
+}
+
+/// What a speaker's menu in the list does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum SpeakerAct {
+    Rename,
+    /// Renamed in place to this.
+    Renamed(String),
+    Duplicate,
+    Delete,
+}
+
+/// A speaker name not taken among `speakers`, from `wanted`: `wanted2`,
+/// `wanted3` and on.
+fn free_speaker_name(speakers: &[Speaker], wanted: &str) -> String {
+    (2..)
+        .map(|n| format!("{wanted}{n}"))
+        .find(|name| !speakers.iter().any(|s| s.name == *name))
+        .unwrap_or_default()
+}
+
+/// The field renaming a list row in place over `row`: the name kept, once
+/// it's kept; `renaming` forgotten when it ends.
+fn rename_row(
+    ui: &mut Ui,
+    row: Rect,
+    was: &str,
+    renaming: &mut Option<(Renaming, String, bool)>,
+) -> Option<String> {
+    let (which, typed, first) = renaming.as_mut()?;
+    let field = Rect::from_min_max(
+        pos2(row.left() + size::ROW_PAD - 3.0, row.top() + 1.0),
+        pos2(row.right() - size::GAP, row.bottom() - 1.0),
+    );
+    let id = egui::Id::new(("rename in conversations", format!("{which:?}")));
+    let answer = fields::rename_in(ui, field, id, was, typed, *first);
+    *first = false;
+    match answer {
+        fields::Renamed::Typing => None,
+        fields::Renamed::Leave => {
+            *renaming = None;
+            None
+        }
+        fields::Renamed::Keep(name) => {
+            *renaming = None;
+            Some(name)
         }
     }
 }

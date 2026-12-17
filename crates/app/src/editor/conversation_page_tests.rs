@@ -317,3 +317,39 @@ mod card_tests {
         assert!(found, "no click reached + Option");
     }
 }
+
+#[test]
+fn a_speaker_s_copy_takes_the_next_free_name() {
+    let speakers = vec![
+        Speaker {
+            name: "Mira".to_string(),
+            portrait: String::new(),
+        },
+        Speaker {
+            name: "Mira2".to_string(),
+            portrait: String::new(),
+        },
+    ];
+    assert_eq!(free_speaker_name(&speakers, "Mira"), "Mira3");
+    assert_eq!(free_speaker_name(&speakers, "Tom"), "Tom2");
+}
+
+#[test]
+fn a_list_row_renamed_in_place_gives_its_new_name_once_kept() {
+    use crate::ui::test_window::{Window, key};
+    let renaming = std::cell::RefCell::new(Some((Renaming::Speaker(0), "Mira".to_string(), true)));
+    let kept = std::cell::RefCell::new(None);
+    let mut window = Window::high(200.0);
+    let mut draw = |ui: &mut Ui| {
+        let row = Rect::from_min_size(ui.max_rect().min, vec2(200.0, 24.0));
+        if let Some(name) = rename_row(ui, row, "Mira", &mut renaming.borrow_mut()) {
+            *kept.borrow_mut() = Some(name);
+        }
+    };
+    window.frame(vec![], &mut draw);
+    window.frame(vec![egui::Event::Text("Tess".to_string())], &mut draw);
+    window.frame(key(egui::Key::Enter), &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(kept.borrow().as_deref(), Some("Tess"));
+    assert!(renaming.borrow().is_none());
+}

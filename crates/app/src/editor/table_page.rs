@@ -730,6 +730,15 @@ impl Editor {
             page.moved(from, to);
         }
         self.effects.moved(from, to);
+        if let Some(page) = &mut self.conversation_page
+            && follow_path(&mut page.path, from, to)
+        {
+            let file = page.path.rsplit('/').next().unwrap_or(&page.path);
+            page.name = file.split('.').next().unwrap_or(file).to_string();
+        }
+        if let Some(page) = &mut self.screen_page {
+            page.moved(from, to);
+        }
     }
 
     /// Closes the table on tab `at` (it's saved already).
