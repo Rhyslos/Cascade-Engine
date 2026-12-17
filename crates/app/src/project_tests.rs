@@ -439,3 +439,17 @@ fn the_picture_s_settings_change_without_losing_the_rest() {
     assert!(game.full_screen);
     assert_eq!(game.stick_dead_zone(), 0.4);
 }
+
+#[test]
+fn recent_projects_are_read_from_the_launcher_s_kept_settings() {
+    let recent = Recent {
+        projects: vec![PathBuf::from("/games/Farm"), PathBuf::from("/games/Arena")],
+    };
+    let mut kept = std::collections::HashMap::new();
+    kept.insert(RECENT_KEY.to_string(), ron::to_string(&recent).unwrap());
+    kept.insert("other".to_string(), "true".to_string());
+    let text = ron::to_string(&kept).unwrap();
+    assert_eq!(recent_in(&text), recent.projects);
+    assert!(recent_in("not ron at all").is_empty());
+    assert!(recent_in("{}").is_empty());
+}

@@ -91,11 +91,29 @@ impl Editor {
             vec2(width, size::PILL_H),
         );
         if spot.left() > left_end + size::GAP {
+            // A click plays, pauses or carries on, as the play strip does.
+            let (what, asked) = if !self.running() {
+                ("Play", super::Command::Play)
+            } else if self.clock.paused {
+                ("Carry on", super::Command::Pause)
+            } else {
+                ("Pause", super::Command::Pause)
+            };
+            let click = ui
+                .interact(spot, egui::Id::new("game state pill"), egui::Sense::click())
+                .on_hover_text(what);
+            if click.clicked() {
+                self.asked_command = Some(asked);
+            }
             let painter = ui.painter();
             painter.rect_filled(
                 spot,
                 CornerRadius::same(size::radius::CONTROL),
-                colour::PILL,
+                if click.hovered() {
+                    colour::HOVER
+                } else {
+                    colour::PILL
+                },
             );
             let mut x = spot.left() + size::PILL_PAD;
             if let Some(dot) = dot {
@@ -128,20 +146,25 @@ impl Editor {
 
     /// The level's view while the game runs: that it's for editing, and
     /// how to play again; under the game's state.
-    fn editing_pill(&self, ui: &egui::Ui, area: Rect) {
+    fn editing_pill(&mut self, ui: &egui::Ui, area: Rect) {
         if self.running() && self.game_tab {
-            hint_pill(
-                ui,
-                area,
-                1,
-                "Editing while it runs · click the Game tab to play",
-            );
+            let words = "Editing while it runs · click here or the Game tab to play";
+            if let Some(spot) = hint_pill(ui, area, 1, words) {
+                // A click brings the Game tab forward, as its tab does.
+                if ui
+                    .interact(spot, egui::Id::new("editing pill"), egui::Sense::click())
+                    .on_hover_text("Play in the Game tab")
+                    .clicked()
+                {
+                    self.show_game();
+                }
+            }
         }
     }
 }
 
 /// A pill of quiet `words` at `area`'s top right, on `row` (0 the top).
-fn hint_pill(ui: &egui::Ui, area: Rect, row: usize, words: &str) {
+fn hint_pill(ui: &egui::Ui, area: Rect, row: usize, words: &str) -> Option<Rect> {
     let inset = size::OVERLAY_INSET;
     let width = widgets::width_of(ui, words, text::row()) + 2.0 * size::PILL_PAD;
     let top = area.top() + inset + row as f32 * (size::PILL_H + size::GAP);
@@ -150,7 +173,7 @@ fn hint_pill(ui: &egui::Ui, area: Rect, row: usize, words: &str) {
         vec2(width, size::PILL_H),
     );
     if spot.left() < area.left() + inset {
-        return;
+        return None;
     }
     let painter = ui.painter();
     painter.rect_filled(
@@ -165,6 +188,7 @@ fn hint_pill(ui: &egui::Ui, area: Rect, row: usize, words: &str) {
         text::row(),
         colour::TEXT_BODY,
     );
+    Some(spot)
 }
 
 /// Where a pill with `words` and a menu's arrow goes, its left edge at `x`.

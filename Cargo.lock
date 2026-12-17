@@ -228,6 +228,7 @@ dependencies = [
  "proptest",
  "render",
  "rfd",
+ "ron",
  "serde",
  "sha2",
  "skrifa",

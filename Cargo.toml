@@ -29,6 +29,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 pollster = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+ron = "0.12"
 # Cas's translator, which turns `.cas` files into Luau, with its host tools
 # (`run`), which run game code on Luau (Cas's language underneath, built in,
 # no system libraries) on the engine's frame loop, and read and write a

@@ -26,6 +26,8 @@ pub(crate) enum Leaving {
     NewEntity,
     /// Close Cascade.
     Quit,
+    /// Open another project, leaving every tab.
+    Project(PathBuf),
 }
 
 /// What the question remembers.
@@ -67,7 +69,7 @@ impl Editor {
             Leaving::Level(_) | Leaving::NewEntity => self.go(then),
             Leaving::CloseTab if self.has_unsaved() => self.unsaved.asking = Some(then),
             Leaving::CloseTab => self.go(then),
-            Leaving::Quit => match self.first_unsaved() {
+            Leaving::Quit | Leaving::Project(_) => match self.first_unsaved() {
                 Some(tab) => {
                     self.switch_to(tab);
                     self.unsaved.asking = Some(then);
@@ -93,6 +95,12 @@ impl Editor {
             Leaving::Quit => {
                 self.unsaved.quit_agreed = true;
                 self.quit_now = true;
+            }
+            Leaving::Project(path) => {
+                self.message = Some(match self.open_project(&path) {
+                    Ok(name) => format!("Opened {name}"),
+                    Err(why) => format!("That project can't be opened: {why}"),
+                });
             }
         }
     }
@@ -158,7 +166,7 @@ impl Editor {
             Answer::DontSave => match then {
                 // Leaving every tab: this one closes, and the next with
                 // changes is asked about.
-                Leaving::Quit => {
+                Leaving::Quit | Leaving::Project(_) => {
                     self.close_front_tab();
                     self.leave(then);
                 }

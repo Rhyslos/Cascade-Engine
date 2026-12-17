@@ -689,6 +689,31 @@ impl Recent {
     }
 }
 
+/// Where the launcher keeps its recent projects among its settings.
+pub(crate) const RECENT_KEY: &str = "recent_projects";
+
+/// The projects the launcher opened lately, newest first, read from where
+/// it keeps its settings (the editor's window keeps its own apart); none
+/// if they can't be read.
+pub(crate) fn recent_from_launcher() -> Vec<PathBuf> {
+    let Some(folder) = eframe::storage_dir(crate::branding::APP_ID) else {
+        return Vec::new();
+    };
+    std::fs::read_to_string(folder.join("app.ron"))
+        .ok()
+        .map_or_else(Vec::new, |text| recent_in(&text))
+}
+
+/// The recent projects in the launcher's kept settings `text`, each still
+/// there; none if they can't be read.
+pub(crate) fn recent_in(text: &str) -> Vec<PathBuf> {
+    let kept: std::collections::HashMap<String, String> = ron::from_str(text).unwrap_or_default();
+    kept.get(RECENT_KEY)
+        .and_then(|value| ron::from_str::<Recent>(value).ok())
+        .map(|recent| recent.projects)
+        .unwrap_or_default()
+}
+
 /// The folder new projects are made in until another is chosen: a
 /// "Cascade projects" folder in the person's home.
 pub(crate) fn first_folder() -> PathBuf {
