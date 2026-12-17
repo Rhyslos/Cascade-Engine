@@ -171,7 +171,7 @@ fn draw(window: &mut Window, open: &mut OpenTable, events: Vec<Event>) -> Out {
 /// The middle of the cell at `row`, `place` (the grid drawn from the
 /// window's corner).
 fn cell(window: &mut Window, open: &mut OpenTable, row: usize, place: usize) -> Pos2 {
-    let places = places_of(&open.table);
+    let places = places_of(&open.table, &open.widths);
     let mut at = Pos2::ZERO;
     // Drawn once first, so the window knows where the grid is.
     window.frame(vec![], |ui| {
@@ -292,4 +292,56 @@ fn every_table_sorts_the_same_way_on_a_heading_s_clicks() {
     assert_eq!(rows, ["Ant", "bat", "cat"], "any case");
     Sort::order(second, &mut rows, |r, _| r.to_string());
     assert_eq!(rows, ["cat", "bat", "Ant"]);
+}
+
+/// Drags in the grid from `from` to `to`, a few steps on the way.
+fn drag(window: &mut Window, open: &mut OpenTable, from: Pos2, to: Pos2) -> bool {
+    let mut changed = draw(window, open, test_window::press(from)).changed;
+    for step in 1..=4 {
+        let at = from + (to - from) * (step as f32 / 4.0);
+        changed |= draw(window, open, vec![Event::PointerMoved(at)]).changed;
+    }
+    changed |= draw(window, open, test_window::release(to)).changed;
+    changed
+}
+
+#[test]
+fn a_heading_dragged_moves_its_column_and_its_edge_resizes_it() {
+    let mut window = Window::new();
+    let mut open = items();
+    let names = |open: &OpenTable| -> Vec<String> {
+        open.table.columns.iter().map(|c| c.name.clone()).collect()
+    };
+    let before = names(&open);
+    // The first column's heading dragged past the second.
+    let first = cell(&mut window, &mut open, 0, 1) - vec2(0.0, ROW_H);
+    let past = cell(&mut window, &mut open, 0, 2) + vec2(40.0, -ROW_H);
+    assert!(drag(&mut window, &mut open, first, past));
+    let after = names(&open);
+    assert_eq!(after[0], before[1]);
+    assert_eq!(after[1], before[0]);
+    // The IDs' right edge dragged 30 to the right: wider, for looking.
+    let places = places_of(&open.table, &open.widths);
+    let edge = cell(&mut window, &mut open, 0, 0) + vec2(places[0].1 / 2.0, -ROW_H);
+    assert!(!drag(&mut window, &mut open, edge, edge + vec2(30.0, 0.0)));
+    assert_eq!(open.widths.get(&0), Some(&(places[0].1 + 30.0)));
+}
+
+#[test]
+fn a_picked_row_dragged_by_its_id_moves() {
+    let mut window = Window::new();
+    let mut open = items();
+    let ids = |open: &OpenTable| -> Vec<String> {
+        open.table.rows.iter().map(|r| r.id.clone()).collect()
+    };
+    let before = ids(&open);
+    let first = cell(&mut window, &mut open, 0, 0);
+    draw(&mut window, &mut open, test_window::press(first));
+    draw(&mut window, &mut open, test_window::release(first));
+    assert_eq!(open.cursor, Some((0, 0)));
+    let below = cell(&mut window, &mut open, 1, 0) + vec2(0.0, ROW_H / 2.0 + 2.0);
+    assert!(drag(&mut window, &mut open, first, below));
+    let after = ids(&open);
+    assert_eq!(after[0], before[1]);
+    assert_eq!(after[1], before[0]);
 }
