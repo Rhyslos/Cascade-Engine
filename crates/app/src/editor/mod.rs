@@ -204,6 +204,9 @@ pub(crate) struct Editor {
     shown_last: String,
     /// The field that had the keyboard as last frame began.
     focus_last: Option<egui::Id>,
+    /// Whether a field was being typed in as last frame ended: Esc takes
+    /// the keyboard away before a frame begins, and is still the field's.
+    typing_last: bool,
     /// Changes made while playing, to keep or throw away.
     review: review::Review,
     /// What's picked in the level.
@@ -454,6 +457,7 @@ impl Editor {
             tab_order: Vec::new(),
             shown_last: String::new(),
             focus_last: None,
+            typing_last: false,
             review: review::Review::default(),
             selection: selection::Selection::default(),
             hovered: None,
@@ -1180,7 +1184,10 @@ impl Editor {
         {
             self.let_go_of_game();
         }
+        // A field being typed in, or a menu open, has Esc to itself.
         let typing = ui.ctx().text_edit_focused()
+            || self.typing_last
+            || egui::Popup::is_any_open(ui.ctx())
             || self.front_game
             || self.front_settings
             || self.front_clips
@@ -1329,6 +1336,7 @@ impl Editor {
     /// The end of each frame, whichever top tab is in front: the status
     /// bar, the slots' lines and edges, and what was asked for.
     fn finish_frame(&mut self, ui: &mut egui::Ui, places: &Places, command: Option<Command>) {
+        self.typing_last = ui.ctx().text_edit_focused();
         self.note_said();
         self.status_bar(ui, places.status);
         frame::lines(ui, places);
@@ -1588,8 +1596,8 @@ impl Editor {
         row.set_clip_rect(groups);
         row.spacing_mut().item_spacing.x = size::RIBBON_GAP;
         // File first, opening its menu, as the one row of tools starts.
-        let menu_open =
-            egui::Popup::is_id_open(row.ctx(), egui::Popup::default_response_id(&row.response()));
+        // Lit while its menu is open, which egui names after the File row.
+        let menu_open = egui::Popup::is_id_open(row.ctx(), row.next_auto_id().with("popup"));
         let file = ribbon::menu_row(&mut row, "File", menu_open);
         let mut settings = false;
         let mut speed = false;

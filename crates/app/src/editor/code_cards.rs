@@ -311,7 +311,10 @@ impl Editor {
             return;
         };
         let (text, shown) = &checked.main;
-        if bridge.runs(text, &checked.others) {
+        // Files added since Play (a sound, a saved entity) are names the
+        // new code may use.
+        let names_changed = bridge.take_new_names(&checked.names, &checked.tables);
+        if !names_changed && bridge.runs(text, &checked.others) {
             return;
         }
         let said = match bridge.reload(text, shown, &checked.others) {
@@ -324,11 +327,13 @@ impl Editor {
                 said
             }
             Ok(game::bridge::Reloaded::Mistakes { message, mistakes }) => {
-                let mut said = vec![(super::console::Level::Warning, message)];
+                // Code that couldn't go in is an error: the Console's count
+                // shows it while the game goes on with the old code.
+                let mut said = vec![(super::console::Level::Error, message)];
                 said.extend(
                     mistakes
                         .into_iter()
-                        .map(|m| (super::console::Level::Warning, m)),
+                        .map(|m| (super::console::Level::Error, m)),
                 );
                 said
             }

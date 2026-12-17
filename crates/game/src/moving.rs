@@ -283,7 +283,7 @@ impl World {
         let mut dx = by[0];
         for b in blocks
             .iter()
-            .filter(|b| !b.one_way && level(&b.area, &area, 1))
+            .filter(|b| !b.one_way && meets(&b.area, &area, 1))
         {
             if dx > 0.0 && b.area[0][0] >= area[1][0] - TOUCHING {
                 let room = (b.area[0][0] - area[1][0]).max(0.0);
@@ -336,7 +336,7 @@ impl World {
 
         // Up or down: blocks over or under it once it's moved across; a
         // one-way one only coming down onto it from above.
-        for b in blocks.iter().filter(|b| level(&b.area, &area, 0)) {
+        for b in blocks.iter().filter(|b| meets(&b.area, &area, 0)) {
             if dy > 0.0 && !b.one_way && b.area[0][1] >= area[1][1] - TOUCHING {
                 let room = (b.area[0][1] - area[1][1]).max(0.0);
                 if room < dy {
@@ -516,6 +516,19 @@ impl World {
 /// Whether two boxes overlap by more than touching, both ways.
 fn overlap(a: &Area, b: &Area) -> bool {
     level(a, b, 0) && level(a, b, 1)
+}
+
+/// Whether the block `b` stands in the mover's (`area`) way along `axis`,
+/// as [`level`] says, but for a mover with no collider: a point exactly on
+/// the line between two blocks meets the one after the line (above it, or
+/// right of it), so it never slips between them; one resting on a block's
+/// top or beside its right edge doesn't meet it.
+fn meets(b: &Area, area: &Area, axis: usize) -> bool {
+    if area[1][axis] - area[0][axis] > 0.0 {
+        return level(b, area, axis);
+    }
+    let at = area[0][axis];
+    b[0][axis] <= at && at < b[1][axis]
 }
 
 /// Whether two boxes overlap by more than touching along `axis` (0 across,
