@@ -675,7 +675,10 @@ pub(crate) fn sprites<'a>(
             (root_id, root) = (parent_id, parent);
             depth += 1;
         }
-        if root.name != PLAYER {
+        // Only the placeholder slime hops (the test scene's slimes, and a
+        // look with no picture yet): a game's own pictures stand still
+        // unless its code moves them.
+        if root.name != PLAYER && look.picture == NO_PICTURE && look.clips.is_none() {
             seen.position[1] += hop(time, root_id.slot() as u32);
         }
         let ground = if root_id == id {
