@@ -35,6 +35,91 @@ pub(crate) struct OpenScreen {
     steps: Steps<Screen>,
     /// How the canvas is looked at over its fit: moved and zoomed.
     look: crate::ui::look_around::Look,
+    /// A field of the picked element's card to type in next frame.
+    focus: Option<Focus>,
+}
+
+/// A field of the picked element's card brought into focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Focus {
+    Name,
+    Words,
+}
+
+/// What an element's menu does (its right-click menu, its list row's and
+/// its card's ⋯).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Act {
+    Rename,
+    Duplicate,
+    Delete,
+}
+
+/// An element's menu rows; the one clicked.
+fn element_menu(ui: &mut Ui) -> Option<Act> {
+    ui.set_width(size::FILE_MENU_W);
+    let mut act = None;
+    if widgets::menu_row(ui, "Rename", "").clicked() {
+        act = Some(Act::Rename);
+    }
+    if widgets::menu_row(ui, "Duplicate", "").clicked() {
+        act = Some(Act::Duplicate);
+    }
+    widgets::menu_line(ui);
+    if widgets::menu_row(ui, "Delete", "").clicked() {
+        act = Some(Act::Delete);
+    }
+    if act.is_some() {
+        ui.close();
+    }
+    act
+}
+
+/// Does `act` to the element at `at`.
+fn act_on(page: &mut OpenScreen, at: usize, act: Act) {
+    if at >= page.screen.elements.len() {
+        return;
+    }
+    match act {
+        Act::Rename => {
+            page.picked = Some(at);
+            page.typed = None;
+            page.focus = Some(Focus::Name);
+        }
+        Act::Duplicate => duplicate_element(page, at),
+        Act::Delete => remove_element(page, at),
+    }
+}
+
+/// A copy of the element at `at`, under a free name, a little down and
+/// to the right so it doesn't hide the first, sitting where it sits; the
+/// copy is picked. The parts in it aren't copied.
+fn duplicate_element(page: &mut OpenScreen, at: usize) {
+    if page.screen.elements.len() >= screens::MOST_ELEMENTS {
+        return;
+    }
+    let mut copy = page.screen.elements[at].clone();
+    copy.name = page.screen.free_name(&copy.name);
+    let [across, down] = pin_ways(copy.pin);
+    copy.offset[0] += 8.0 * across;
+    copy.offset[1] += 8.0 * down;
+    page.screen.elements.insert(at + 1, copy);
+    page.picked = Some(at + 1);
+    page.typed = None;
+}
+
+/// Takes away the element at `at`; the parts in it move to where it sat.
+fn remove_element(page: &mut OpenScreen, at: usize) {
+    let title = page.screen.elements[at].name.clone();
+    let up = page.screen.elements[at].parent.clone();
+    for inner in &mut page.screen.elements {
+        if inner.parent.as_deref() == Some(title.as_str()) {
+            inner.parent.clone_from(&up);
+        }
+    }
+    page.screen.elements.remove(at);
+    page.picked = None;
+    page.typed = None;
 }
 
 impl OpenScreen {
@@ -844,6 +929,7 @@ impl Editor {
                     typed: None,
                     steps: Steps::default(),
                     look: crate::ui::look_around::Look::default(),
+                    focus: None,
                 });
                 self.front_screen = true;
                 self.front_clips = false;
@@ -992,6 +1078,7 @@ fn element_list(ui: &mut Ui, area: Rect, page: &mut OpenScreen) {
     let mut inside =
         ui.new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(size::GAP, size::GAP))));
     inside.spacing_mut().item_spacing.y = 0.0;
+    let mut acted = None;
     for at in tree_order(&page.screen) {
         let element = &page.screen.elements[at];
         let picked = page.picked == Some(at);
@@ -1007,10 +1094,21 @@ fn element_list(ui: &mut Ui, area: Rect, page: &mut OpenScreen) {
         let depth = depth(&page.screen, at).min(8);
         let (_, response) =
             crate::ui::frame::list_row(&mut inside, None, &element.name, kind, depth, picked);
-        if response.clicked() {
+        if response.clicked() || response.secondary_clicked() {
             page.picked = Some(at);
             page.typed = None;
         }
+        if response.double_clicked() {
+            act_on(page, at, Act::Rename);
+        }
+        response.context_menu(|ui| {
+            if let Some(act) = element_menu(ui) {
+                acted = Some((at, act));
+            }
+        });
+    }
+    if let Some((at, act)) = acted {
+        act_on(page, at, act);
     }
     inside.add_space(size::CARD_GAP);
     let full = page.screen.elements.len() >= screens::MOST_ELEMENTS;
@@ -1263,6 +1361,61 @@ fn canvas(
             ..Values::default()
         },
     );
+    // The element under the pointer: the last drawn there.
+    let under = |at: egui::Pos2| {
+        boxes
+            .iter()
+            .rev()
+            .find(|d| d.item.is_none() && d.rect.contains(at))
+            .or_else(|| boxes.iter().rev().find(|d| d.rect.contains(at)))
+            .map(|d| d.element)
+    };
+    let picked_rect = boxes
+        .iter()
+        .find(|d| Some(d.element) == page.picked && d.item.is_none())
+        .map(|d| d.rect);
+    // The picked element's handles, where it can be resized from.
+    let handles: Vec<(Grab, Rect)> = picked_rect
+        .filter(|_| {
+            page.picked
+                .is_some_and(|at| resizable(&page.screen.elements[at]))
+        })
+        .map(|rect| {
+            Grab::ALL
+                .iter()
+                .map(|g| {
+                    (
+                        *g,
+                        Rect::from_center_size(g.spot(rect), vec2(HANDLE, HANDLE)),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let pointer = response.hover_pos();
+    let on_handle = |at: egui::Pos2| {
+        handles
+            .iter()
+            .find(|(_, r)| r.expand(2.0).contains(at))
+            .map(|(g, _)| *g)
+    };
+    let held_id = ui.id().with("screen resize");
+    let held: Option<(Grab, [f32; 2], [f32; 2])> = ui.data(|d| d.get_temp(held_id));
+    // The hover light: a softer line round what a click would pick.
+    if held.is_none()
+        && !response.dragged()
+        && let Some(at) = pointer.filter(|p| on_handle(*p).is_none()).and_then(under)
+        && Some(at) != page.picked
+    {
+        for drawn in boxes.iter().filter(|d| d.element == at && d.item.is_none()) {
+            ui.painter().rect_stroke(
+                drawn.rect.expand(1.0),
+                0.0,
+                egui::Stroke::new(size::LINE, colour::ACCENT.gamma_multiply(0.5)),
+                egui::StrokeKind::Outside,
+            );
+        }
+    }
     for drawn in boxes.iter().filter(|d| Some(d.element) == page.picked) {
         ui.painter().rect_stroke(
             drawn.rect.expand(1.0),
@@ -1271,20 +1424,73 @@ fn canvas(
             egui::StrokeKind::Outside,
         );
     }
+    for (_, rect) in &handles {
+        ui.painter().rect_filled(*rect, 0.0, colour::PANEL);
+        ui.painter().rect_stroke(
+            *rect,
+            0.0,
+            egui::Stroke::new(size::LINE, colour::ACCENT),
+            egui::StrokeKind::Inside,
+        );
+    }
+    if let Some(grab) = held
+        .map(|(g, _, _)| g)
+        .or_else(|| pointer.and_then(on_handle))
+    {
+        ui.ctx().set_cursor_icon(grab.cursor());
+    }
     // Picked where the press began: a drag has moved on by the time it
-    // counts as one.
-    // Only the left button picks and moves, as in every view.
-    if (response.clicked() || response.drag_started_by(egui::PointerButton::Primary))
+    // counts as one. Only the left button picks and moves, as in every
+    // view; a press on a handle resizes instead.
+    if response.drag_started_by(egui::PointerButton::Primary)
+        && let Some(at) = ui.input(|i| i.pointer.press_origin())
+        && let Some(grab) = on_handle(at)
+        && let Some(picked) = page.picked
+    {
+        let element = &page.screen.elements[picked];
+        ui.data_mut(|d| d.insert_temp(held_id, (grab, element.offset, element.size)));
+    } else if response.drag_started_by(egui::PointerButton::Primary)
         && let Some(at) = ui.input(|i| i.pointer.press_origin())
     {
-        page.picked = boxes
-            .iter()
-            .rev()
-            .find(|d| d.rect.contains(at))
-            .map(|d| d.element);
+        page.picked = under(at);
         page.typed = None;
     }
-    if response.dragged_by(egui::PointerButton::Primary)
+    if (response.clicked() || response.secondary_clicked())
+        && let Some(at) = response.interact_pointer_pos()
+    {
+        page.picked = under(at);
+        page.typed = None;
+    }
+    if response.double_clicked()
+        && let Some(at) = page.picked
+    {
+        let words = matches!(
+            page.screen.elements[at].shows,
+            Shows::Text { .. } | Shows::Button { .. }
+        );
+        page.focus = Some(if words { Focus::Words } else { Focus::Name });
+    }
+    if page.picked.is_some() {
+        let mut acted = None;
+        response.context_menu(|ui| acted = element_menu(ui));
+        if let (Some(act), Some(at)) = (acted, page.picked) {
+            act_on(page, at, act);
+        }
+    }
+    let held = ui.data(|d| d.get_temp::<(Grab, [f32; 2], [f32; 2])>(held_id));
+    if let Some((grab, offset, size)) = held {
+        // Measured from the press, while it's held: whole pixels, none lost.
+        let moved = ui.input(|i| Some(i.pointer.latest_pos()? - i.pointer.press_origin()?));
+        if let Some(moved) = moved
+            && let Some(element) = page.picked.and_then(|at| page.screen.elements.get_mut(at))
+        {
+            (element.offset, element.size) =
+                resized(element.pin, offset, size, grab, moved / scale);
+        }
+        if !response.dragged() {
+            ui.data_mut(|d| d.remove::<(Grab, [f32; 2], [f32; 2])>(held_id));
+        }
+    } else if response.dragged_by(egui::PointerButton::Primary)
         && let Some(at) = page.picked
         && let Some(element) = page.screen.elements.get_mut(at)
     {
@@ -1293,6 +1499,122 @@ fn canvas(
         element.offset[0] = (element.offset[0] + moved.x * across).round();
         element.offset[1] = (element.offset[1] + moved.y * down).round();
     }
+}
+
+/// How big a resize handle is drawn, in points.
+const HANDLE: f32 = 7.0;
+
+/// A handle of the picked element: a corner or the middle of a side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Grab {
+    TopLeft,
+    Top,
+    TopRight,
+    Right,
+    BottomRight,
+    Bottom,
+    BottomLeft,
+    Left,
+}
+
+impl Grab {
+    const ALL: [Grab; 8] = [
+        Grab::TopLeft,
+        Grab::Top,
+        Grab::TopRight,
+        Grab::Right,
+        Grab::BottomRight,
+        Grab::Bottom,
+        Grab::BottomLeft,
+        Grab::Left,
+    ];
+
+    /// Which sides it moves: across (-1 left, 1 right, 0 neither) and
+    /// down (-1 top, 1 bottom).
+    fn sides(self) -> [i8; 2] {
+        match self {
+            Grab::TopLeft => [-1, -1],
+            Grab::Top => [0, -1],
+            Grab::TopRight => [1, -1],
+            Grab::Right => [1, 0],
+            Grab::BottomRight => [1, 1],
+            Grab::Bottom => [0, 1],
+            Grab::BottomLeft => [-1, 1],
+            Grab::Left => [-1, 0],
+        }
+    }
+
+    /// Where it's drawn on a box.
+    fn spot(self, rect: Rect) -> egui::Pos2 {
+        let [x, y] = self.sides().map(|s| (f32::from(s) + 1.0) / 2.0);
+        rect.min + rect.size() * vec2(x, y)
+    }
+
+    /// The pointer's look over it.
+    fn cursor(self) -> egui::CursorIcon {
+        match self {
+            Grab::TopLeft | Grab::BottomRight => egui::CursorIcon::ResizeNwSe,
+            Grab::TopRight | Grab::BottomLeft => egui::CursorIcon::ResizeNeSw,
+            Grab::Top | Grab::Bottom => egui::CursorIcon::ResizeVertical,
+            Grab::Left | Grab::Right => egui::CursorIcon::ResizeHorizontal,
+        }
+    }
+}
+
+/// Whether an element's size is its own to change: a one-line text sizes
+/// itself to its words.
+fn resizable(element: &Element) -> bool {
+    !matches!(
+        element.shows,
+        Shows::Text {
+            fit: screens::Fit::OneLine,
+            ..
+        }
+    ) || element.size_share != [0.0, 0.0]
+}
+
+/// An element's offset and size after its `grab` handle has been dragged
+/// `moved` game pixels from where it was (`offset`, `size`): the sides
+/// not dragged stay put, whatever it's pinned to. Whole pixels, at least
+/// one each way.
+fn resized(
+    pin: Pin,
+    offset: [f32; 2],
+    size: [f32; 2],
+    grab: Grab,
+    moved: egui::Vec2,
+) -> ([f32; 2], [f32; 2]) {
+    let mut offset = offset;
+    let mut size = size;
+    let pin_at = match pin {
+        Pin::TopLeft => [0, 0],
+        Pin::Top => [1, 0],
+        Pin::TopRight => [2, 0],
+        Pin::Left => [0, 1],
+        Pin::Middle => [1, 1],
+        Pin::Right => [2, 1],
+        Pin::BottomLeft => [0, 2],
+        Pin::Bottom => [1, 2],
+        Pin::BottomRight => [2, 2],
+    };
+    for way in 0..2 {
+        let by = moved[way].round();
+        let side = grab.sides()[way];
+        // How far the start (left, top) and end (right, bottom) move,
+        // kept from turning the box inside out.
+        let (start, end) = match side {
+            -1 => (by.min(size[way] - 1.0), 0.0),
+            1 => (0.0, by.max(1.0 - size[way])),
+            _ => continue,
+        };
+        size[way] += end - start;
+        offset[way] += match pin_at[way] {
+            0 => start,
+            2 => -end,
+            _ => (start + end) / 2.0,
+        };
+    }
+    (offset, size)
 }
 
 /// Which way an offset goes for a move right and down, at `pin`: from a
@@ -1344,24 +1666,23 @@ fn settings_card(
         .iter()
         .map(|e| e.name.clone())
         .collect();
+    let focus = page.focus.take();
     let element = &mut page.screen.elements[at];
-    let mut remove = false;
+    let mut acted = None;
     let title = element.name.clone();
     let mut renamed = None;
     fields::card_with_menu(
         ui,
         &title,
-        |ui| {
-            if widgets::menu_row(ui, "Remove the element", "").clicked() {
-                remove = true;
-                ui.close();
-            }
-        },
+        |ui| acted = element_menu(ui),
         |ui| {
             let (mut typed, mut why) = page.typed.take().unwrap_or_else(|| (title.clone(), None));
             let done = fields::row(ui, "Name", |ui| {
                 let field =
                     fields::text_box(ui, "Element's name", &mut typed, "Gold", f32::INFINITY);
+                if focus == Some(Focus::Name) {
+                    field.request_focus();
+                }
                 if field.changed() {
                     let wanted = typed.trim();
                     why = if wanted == title {
@@ -1482,7 +1803,16 @@ fn settings_card(
                     typing_sound,
                 } => {
                     fields::row(ui, "Words", |ui| {
-                        fields::text_box(ui, "Words", words, "Gold {Score.coins}", f32::INFINITY);
+                        let field = fields::text_box(
+                            ui,
+                            "Words",
+                            words,
+                            "Gold {Score.coins}",
+                            f32::INFINITY,
+                        );
+                        if focus == Some(Focus::Words) {
+                            field.request_focus();
+                        }
                     });
                     fields::tip_line(
                         ui,
@@ -1652,7 +1982,10 @@ fn settings_card(
                     heard,
                 } => {
                     fields::row(ui, "Words", |ui| {
-                        fields::text_box(ui, "Words", words, "Buy", f32::INFINITY);
+                        let field = fields::text_box(ui, "Words", words, "Buy", f32::INFINITY);
+                        if focus == Some(Focus::Words) {
+                            field.request_focus();
+                        }
                     });
                     font_row(ui, font, fonts);
                     fields::row(ui, "Text size", |ui| {
@@ -1706,16 +2039,156 @@ fn settings_card(
         }
         page.screen.elements[at].name = name;
     }
-    if remove {
-        // The parts in it move to where it sat.
-        let up = page.screen.elements[at].parent.clone();
-        for inner in &mut page.screen.elements {
-            if inner.parent.as_deref() == Some(title.as_str()) {
-                inner.parent.clone_from(&up);
-            }
+    if let Some(act) = acted {
+        act_on(page, at, act);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::test_window::{Window, click, press, release};
+
+    fn page(elements: Vec<Element>) -> OpenScreen {
+        OpenScreen {
+            path: "hud.vscreen".to_string(),
+            name: "Hud".to_string(),
+            screen: Screen {
+                design: Some([320, 180]),
+                elements,
+            },
+            picked: None,
+            typed: None,
+            steps: Steps::default(),
+            look: crate::ui::look_around::Look::default(),
+            focus: None,
         }
-        page.screen.elements.remove(at);
-        page.picked = None;
-        page.typed = None;
+    }
+
+    #[test]
+    fn a_corner_dragged_moves_only_its_own_sides_whatever_the_pin() {
+        let moved = vec2(10.0, 4.0);
+        // Pinned top left: the right and bottom grow, the offset stays.
+        let (off, size) = resized(
+            Pin::TopLeft,
+            [5.0, 5.0],
+            [20.0, 10.0],
+            Grab::BottomRight,
+            moved,
+        );
+        assert_eq!((off, size), ([5.0, 5.0], [30.0, 14.0]));
+        // Pinned bottom right: its offset is from there, so it shrinks.
+        let (off, size) = resized(
+            Pin::BottomRight,
+            [5.0, 5.0],
+            [20.0, 10.0],
+            Grab::BottomRight,
+            moved,
+        );
+        assert_eq!((off, size), ([-5.0, 1.0], [30.0, 14.0]));
+        // Pinned top left, dragging the top-left corner moves the offset.
+        let (off, size) = resized(Pin::TopLeft, [5.0, 5.0], [20.0, 10.0], Grab::TopLeft, moved);
+        assert_eq!((off, size), ([15.0, 9.0], [10.0, 6.0]));
+        // In the middle, half of it.
+        let (off, size) = resized(Pin::Middle, [0.0, 0.0], [20.0, 10.0], Grab::Right, moved);
+        assert_eq!((off, size), ([5.0, 0.0], [30.0, 10.0]));
+    }
+
+    #[test]
+    fn a_box_never_turns_inside_out() {
+        let (off, size) = resized(
+            Pin::TopLeft,
+            [5.0, 5.0],
+            [20.0, 10.0],
+            Grab::Left,
+            vec2(100.0, 0.0),
+        );
+        assert_eq!(size, [1.0, 10.0]);
+        assert_eq!(off, [24.0, 5.0]);
+        let (_, size) = resized(
+            Pin::TopLeft,
+            [5.0, 5.0],
+            [20.0, 10.0],
+            Grab::Bottom,
+            vec2(0.0, -50.0),
+        );
+        assert_eq!(size, [20.0, 1.0]);
+    }
+
+    #[test]
+    fn a_one_line_text_sizes_itself_unless_it_shares_its_parent() {
+        let mut gold = Element::text("Gold");
+        if let Shows::Text { fit, .. } = &mut gold.shows {
+            *fit = screens::Fit::OneLine;
+        }
+        assert!(!resizable(&gold));
+        gold.size_share = [1.0, 0.0];
+        assert!(resizable(&gold), "a share of its parent sizes it");
+        assert!(resizable(&Element::picture("Coin")));
+    }
+
+    #[test]
+    fn duplicating_and_deleting_from_the_menu() {
+        let mut panel = Element::panel("Box");
+        panel.offset = [10.0, 10.0];
+        let mut inside = Element::picture("Coin");
+        inside.parent = Some("Box".to_string());
+        let mut page = page(vec![panel, inside]);
+        act_on(&mut page, 0, Act::Duplicate);
+        assert_eq!(page.screen.elements.len(), 3);
+        assert_eq!(page.picked, Some(1));
+        let copy = &page.screen.elements[1];
+        assert_ne!(copy.name, "Box");
+        assert_eq!(copy.offset, [18.0, 18.0]);
+        // Deleting the first: what sat in it sits on the screen.
+        act_on(&mut page, 0, Act::Delete);
+        assert_eq!(page.screen.elements.len(), 2);
+        assert_eq!(page.screen.elements[1].parent, None);
+        assert_eq!(page.picked, None);
+        act_on(&mut page, 0, Act::Rename);
+        assert_eq!((page.picked, page.focus), (Some(0), Some(Focus::Name)));
+    }
+
+    #[test]
+    fn the_picked_element_s_corner_resizes_it() {
+        let mut coin = Element::panel("Coin");
+        coin.offset = [40.0, 40.0];
+        coin.size = [40.0, 40.0];
+        let page = std::cell::RefCell::new(page(vec![coin]));
+        let mut window = Window::high(500.0);
+        let area = std::cell::Cell::new(Rect::NOTHING);
+        let mut draw = |ui: &mut Ui| {
+            let room = ui.max_rect();
+            area.set(room);
+            canvas(
+                ui,
+                room,
+                [320, 180],
+                &mut page.borrow_mut(),
+                &Pictures::new(),
+                &super::super::screen_fonts::ScreenFonts::default(),
+            );
+        };
+        window.frame(vec![], &mut draw);
+        // Where the game's picture is, and the coin on it.
+        let room = area.get().shrink(size::CARD_GAP * 2.0);
+        let fit = (room.width() / 320.0).min(room.height() / 180.0);
+        let game = Rect::from_center_size(room.center(), vec2(320.0, 180.0) * fit);
+        let middle = game.min + vec2(60.0, 60.0) * fit;
+        click(&mut window, middle, &mut draw);
+        assert_eq!(page.borrow().picked, Some(0));
+        let corner = game.min + vec2(80.0, 80.0) * fit;
+        let to = corner + vec2(20.0, 10.0) * fit;
+        window.frame(press(corner), &mut draw);
+        window.frame(
+            vec![egui::Event::PointerMoved(corner + vec2(5.0, 5.0))],
+            &mut draw,
+        );
+        window.frame(vec![egui::Event::PointerMoved(to)], &mut draw);
+        window.frame(release(to), &mut draw);
+        let page = page.borrow();
+        let coin = &page.screen.elements[0];
+        assert_eq!(coin.offset, [40.0, 40.0], "the top left stays");
+        assert_eq!(coin.size, [60.0, 50.0]);
     }
 }
