@@ -330,7 +330,7 @@ impl Editor {
     /// name inside its top left corner; the picked one solid over a faint
     /// fill, with its edges' handles.
     pub(super) fn camera_area_boxes(&self, ui: &egui::Ui, view: &View) {
-        if self.running() {
+        if self.running() && !self.debugging().paths_and_areas {
             return;
         }
         let painter = ui.painter().with_clip_rect(view.picture);

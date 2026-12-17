@@ -11,7 +11,7 @@ use super::transform_tools::Tool;
 use super::{BACKGROUND, Drag, Editor, Shown};
 use crate::scene;
 use crate::ui::icons::{self, Icon};
-use crate::ui::theme::{colour, size};
+use crate::ui::theme::{colour, size, text};
 use eframe::{egui, egui_wgpu, wgpu};
 use game::input::PAD_BUTTONS;
 use game::world::EntityId;
@@ -190,6 +190,7 @@ impl Editor {
         self.world_texts(ui, &view);
         if game {
             self.hud(ui, &view);
+            self.debug_overlays(ui, &view, &found, &shapes);
             self.game_pill(ui, area);
             return;
         }
@@ -208,6 +209,7 @@ impl Editor {
         self.outlines(ui, &view, &shapes);
         self.draw_gizmo(ui, &view, &shapes);
         self.paint_outline(ui, &view);
+        self.frame_rate(ui, &view);
         self.view_pills(ui, area);
         let tool_bar = self.tool_bar(ui, area);
         let paint_bar = self.paint_bar(ui, area, tool_bar.top());
@@ -641,6 +643,10 @@ impl Editor {
             if ring.len() < 2 {
                 continue;
             }
+            let corner = ring
+                .iter()
+                .fold(ring[0], |c, p| egui::pos2(c.x.min(p.x), c.y.min(p.y)));
+            self.layer_label(&painter, corner, zone.layers, colour::ZONE);
             if !picked {
                 painter.extend(egui::Shape::dashed_line(
                     &ring,
@@ -693,9 +699,82 @@ impl Editor {
             painter.add(egui::Shape::closed_line(points, stroke));
         }
         self.collider_outlines(&painter, view, shapes);
-        if self.show_traces && self.running() {
+        if self.traces_shown() && self.running() {
             trace_lines(&painter, view, &self.traces, self.clock.ticks());
         }
+    }
+
+    /// In the Game tab while playing, what Project settings › Debugging
+    /// asks for: colliders and zones with their layers, line traces,
+    /// paths and camera areas, and the frame rate.
+    fn debug_overlays(
+        &self,
+        ui: &egui::Ui,
+        view: &View,
+        found: &[EntityId],
+        shapes: &[(EntityId, Quad)],
+    ) {
+        if !self.running() {
+            return;
+        }
+        let debug = self.debugging();
+        let painter = ui.painter().with_clip_rect(view.picture);
+        if debug.colliders {
+            self.zone_outlines(ui, view, found);
+            self.collider_outlines(&painter, view, shapes);
+        }
+        if self.traces_shown() {
+            trace_lines(&painter, view, &self.traces, self.clock.ticks());
+        }
+        if debug.paths_and_areas {
+            self.camera_area_boxes(ui, view);
+            self.path_lines(ui, view);
+        }
+        self.frame_rate(ui, view);
+    }
+
+    /// The frames a second the editor draws, at the view's top left, while
+    /// playing with Project settings › Debugging › Show the frame rate.
+    fn frame_rate(&self, ui: &egui::Ui, view: &View) {
+        if !self.running() || !self.debugging().frame_rate {
+            return;
+        }
+        let seconds = ui.input(|i| i.stable_dt);
+        let shown = if seconds > 0.0 {
+            format!("{:.0} fps", 1.0 / seconds)
+        } else {
+            "– fps".to_string()
+        };
+        let at = view.picture.left_top() + egui::vec2(size::GAP, size::GAP);
+        ui.painter().text(
+            at,
+            egui::Align2::LEFT_TOP,
+            shown,
+            text::mono(),
+            colour::TEXT_EMPHASIS,
+        );
+    }
+
+    /// While playing with Project settings › Debugging › Show colliders
+    /// and zones, the layers a collider or zone is on, over its top left
+    /// corner `at`.
+    fn layer_label(
+        &self,
+        painter: &egui::Painter,
+        at: egui::Pos2,
+        layers: u16,
+        ink: egui::Color32,
+    ) {
+        if !(self.running() && self.debugging().colliders) {
+            return;
+        }
+        painter.text(
+            at - egui::vec2(0.0, 1.0),
+            egui::Align2::LEFT_BOTTOM,
+            layer_words(layers, &self.layer_names()),
+            text::small(),
+            ink,
+        );
     }
 
     /// Each entity's text in the world, over the game's picture: centred
@@ -780,7 +859,7 @@ impl Editor {
     /// blocks from. A tile map's collider is its cells, outlined already.
     fn collider_outlines(&self, painter: &egui::Painter, view: &View, shapes: &[(EntityId, Quad)]) {
         let mut ids: Vec<EntityId> = self.selection.ids().to_vec();
-        if self.show_colliders {
+        if self.show_colliders || (self.running() && self.debugging().colliders) {
             ids.extend(
                 shapes
                     .iter()
@@ -809,6 +888,9 @@ impl Editor {
                     on_screen.clone(),
                     egui::Stroke::new(2.5, colour::COLLIDER),
                 ));
+                if let Some(first) = on_screen.first() {
+                    self.layer_label(painter, *first, collider.layers, colour::COLLIDER);
+                }
                 for at in on_screen {
                     painter.circle_filled(at, 2.5, colour::COLLIDER);
                 }
@@ -834,6 +916,7 @@ impl Editor {
                 [rect.left_top(), rect.right_top()],
                 egui::Stroke::new(top, colour::COLLIDER),
             );
+            self.layer_label(painter, rect.left_top(), collider.layers, colour::COLLIDER);
         }
     }
 
@@ -973,5 +1056,23 @@ fn trace_lines(
                 );
             }
         }
+    }
+}
+
+/// A collider's or zone's `layers` (one bit each, layer 1 the lowest) in
+/// words: each by its name where the project gives it one (`names`, layer 1
+/// first), or its number.
+pub(super) fn layer_words(layers: u16, names: &[String]) -> String {
+    let words: Vec<String> = (0..game::colliders::LAYERS as usize)
+        .filter(|n| layers & (1 << n) != 0)
+        .map(|n| match names.get(n).map(|name| name.trim()) {
+            Some(name) if !name.is_empty() => name.to_string(),
+            _ => (n + 1).to_string(),
+        })
+        .collect();
+    if words.is_empty() {
+        "No layers".to_string()
+    } else {
+        format!("Layers: {}", words.join(", "))
     }
 }

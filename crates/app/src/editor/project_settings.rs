@@ -43,12 +43,13 @@ pub(super) enum SettingsPage {
     Gamepad,
     Tags,
     Languages,
+    WhilePlaying,
 }
 
 /// The categories down the left panel, each with its pages. A category
 /// whose one page has its own name is a page itself, with nothing to
 /// fold.
-pub(super) const CATEGORIES: [(&str, &[SettingsPage]); 6] = [
+pub(super) const CATEGORIES: [(&str, &[SettingsPage]); 7] = [
     (
         "Game",
         &[
@@ -69,6 +70,7 @@ pub(super) const CATEGORIES: [(&str, &[SettingsPage]); 6] = [
     ("Input", &[SettingsPage::Actions, SettingsPage::Gamepad]),
     ("Tags", &[SettingsPage::Tags]),
     ("Languages", &[SettingsPage::Languages]),
+    ("Debugging", &[SettingsPage::WhilePlaying]),
 ];
 
 impl SettingsPage {
@@ -87,6 +89,7 @@ impl SettingsPage {
             Self::Actions => "Actions",
             Self::Tags => "Tags",
             Self::Languages => "Languages",
+            Self::WhilePlaying => "While playing",
         }
     }
 
@@ -114,6 +117,9 @@ impl SettingsPage {
             Self::Gamepad => "gamepad stick dead zone controller",
             Self::Tags => "tags labels",
             Self::Languages => "languages translations",
+            Self::WhilePlaying => {
+                "debugging colliders zones layers frame rate fps line traces paths camera areas pause mistake error"
+            }
         }
     }
 
@@ -300,7 +306,8 @@ impl Editor {
             | SettingsPage::Identity
             | SettingsPage::Window
             | SettingsPage::Display
-            | SettingsPage::Gamepad => {
+            | SettingsPage::Gamepad
+            | SettingsPage::WhilePlaying => {
                 let room = egui::vec2(
                     size::SETTINGS_PAGE_W.min(ui.available_width()),
                     ui.available_height(),
@@ -554,6 +561,7 @@ impl Editor {
         };
         let new = crate::project::Game::default();
         let mut game = project.file.game;
+        let mut debug = project.file.debug;
         let mut version = project.file.version.clone();
         match page {
             SettingsPage::Identity => {
@@ -681,6 +689,42 @@ impl Editor {
                     game.dead_zone = new.dead_zone;
                 }
             }
+            SettingsPage::WhilePlaying => {
+                fields::section_caps(ui, "While playing");
+                for (name, about, on) in [
+                    (
+                        "Show colliders and zones",
+                        "Every collider and zone outlined, each with the layers it's on, by name where a layer has one: a crate on layer 3 that a layer 2 zone never notices shows at once.",
+                        &mut debug.colliders,
+                    ),
+                    (
+                        "Show the frame rate",
+                        "How many frames a second the editor draws, in the view's corner.",
+                        &mut debug.frame_rate,
+                    ),
+                    (
+                        "Show line traces",
+                        "Game code's line traces, as Show › Line traces draws them.",
+                        &mut debug.traces,
+                    ),
+                    (
+                        "Show paths and camera areas",
+                        "Drawn while playing too, where the game is going.",
+                        &mut debug.paths_and_areas,
+                    ),
+                    (
+                        "Pause on a code mistake",
+                        "A mistake pauses the whole game, instead of stopping only the module it's in while the rest goes on.",
+                        &mut debug.pause_on_mistake,
+                    ),
+                ] {
+                    if fields::setting_row(ui, name, about, *on, |ui| {
+                        fields::checkbox(ui, name, on);
+                    }) {
+                        *on = false;
+                    }
+                }
+            }
             _ => {}
         }
         let Some(project) = &mut self.project else {
@@ -688,10 +732,11 @@ impl Editor {
         };
         let version = version.trim().to_string();
         let version_kept = version_trouble(&version).is_none() && version != project.file.version;
-        if game == project.file.game && !version_kept {
+        if game == project.file.game && debug == project.file.debug && !version_kept {
             return;
         }
         project.file.game = game;
+        project.file.debug = debug;
         if version_kept {
             project.file.version = version;
         }

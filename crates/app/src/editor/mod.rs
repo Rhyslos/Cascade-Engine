@@ -900,6 +900,20 @@ impl Editor {
             .map_or(game::input::DEAD_ZONE, |p| p.file.game.stick_dead_zone())
     }
 
+    /// Project settings › Debugging: what's shown while playing.
+    pub(super) fn debugging(&self) -> crate::project::Debugging {
+        self.project
+            .as_ref()
+            .map(|p| p.file.debug)
+            .unwrap_or_default()
+    }
+
+    /// Whether game code's line traces are drawn while playing: Show ›
+    /// Line traces, or Project settings › Debugging.
+    pub(super) fn traces_shown(&self) -> bool {
+        self.show_traces || self.debugging().traces
+    }
+
     /// Whether the game stops while the editor's window isn't in front.
     pub(super) fn pauses_when_away(&self) -> bool {
         self.project

@@ -55,6 +55,39 @@ pub(crate) struct ProjectFile {
     /// Who can say a conversation's lines, each with a portrait.
     #[serde(default, rename = "speaker", skip_serializing_if = "Vec::is_empty")]
     pub(crate) speakers: Vec<game::conversations::Speaker>,
+    /// What the editor shows and does while the game plays, for finding
+    /// what's wrong.
+    #[serde(default, skip_serializing_if = "Debugging::is_off")]
+    pub(crate) debug: Debugging,
+}
+
+/// Project settings › Debugging: what the editor shows while the game
+/// plays, and whether a mistake in game code pauses it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Debugging {
+    /// Every collider and zone outlined, each with its layers.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) colliders: bool,
+    /// The frames a second, in the view's corner.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) frame_rate: bool,
+    /// Game code's line traces.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) traces: bool,
+    /// Paths and camera areas, hidden while playing otherwise.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) paths_and_areas: bool,
+    /// A mistake in game code pauses the whole game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) pause_on_mistake: bool,
+}
+
+impl Debugging {
+    /// Whether everything is as a new project has it: off.
+    fn is_off(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// An input action as kept in the project file: a button's inputs, or an
@@ -585,6 +618,7 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
             actions: None,
             languages: Vec::new(),
             speakers: Vec::new(),
+            debug: Debugging::default(),
         },
     };
     project.save()?;
