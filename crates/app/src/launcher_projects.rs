@@ -31,6 +31,9 @@ pub(super) struct ProjectsPage {
     /// projects go; and which it was opened for.
     window: FileWindow,
     choosing_folder: bool,
+    /// When the computer showed no folder window for Open…: a place to
+    /// type the project's folder instead.
+    typing_place: Option<String>,
     /// Whether what's remembered changed and should be saved.
     pub(super) changed: bool,
     /// A project being renamed or deleted from its card, while its pop-up
@@ -66,6 +69,7 @@ impl ProjectsPage {
             making: None,
             window: FileWindow::default(),
             choosing_folder: false,
+            typing_place: None,
             changed: false,
             card: None,
         }
@@ -98,6 +102,34 @@ impl Launcher {
                 }
             },
         );
+        // No folder window on this computer: the project's place, typed.
+        if let Some(mut place) = self.projects.typing_place.take() {
+            let mut keep = true;
+            widgets::sentence(
+                ui,
+                "This computer showed no folder window. Type the project's folder instead:",
+            );
+            ui.horizontal(|ui| {
+                let field = fields::text_box(
+                    ui,
+                    "Project folder",
+                    &mut place,
+                    "/home/me/Games/My game",
+                    size::NEW_PROJECT_W,
+                );
+                let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if (widgets::primary(ui, "Open").clicked() || enter) && !place.trim().is_empty() {
+                    opening = Some(Opening::Project(std::path::PathBuf::from(place.trim())));
+                    keep = false;
+                }
+                if widgets::plain(ui, "Cancel").clicked() {
+                    keep = false;
+                }
+            });
+            if keep {
+                self.projects.typing_place = Some(place);
+            }
+        }
         if let Some(problem) = &self.problem {
             ui.add_space(size::PAGE_BLOCK_GAP);
             widgets::label(ui, problem, text::setting_hint(), colour::ERROR_TEXT);
@@ -160,6 +192,19 @@ impl Launcher {
                 self.projects.changed = true;
             }
             Some((Purpose::Folder, Some(path))) => opening = Some(Opening::Project(path)),
+            // No window came up: the folder is typed instead.
+            Some((Purpose::Folder, None)) if self.projects.window.never_shown() => {
+                if self.projects.choosing_folder {
+                    if let Some((name, _)) = self.projects.making.take() {
+                        self.projects.making = Some((
+                            name,
+                            Some("This computer showed no folder window: type the folder in the box above.".to_string()),
+                        ));
+                    }
+                } else {
+                    self.projects.typing_place = Some(String::new());
+                }
+            }
             _ => {}
         }
         if let Some(made) = self.new_project(ui.ctx()) {
@@ -196,15 +241,26 @@ impl Launcher {
                         asked = Some(true);
                     }
                 });
+                // The folder it goes in, typed or chosen: typing works
+                // whatever windows the computer offers.
                 fields::row(ui, "Make it in", |ui| {
-                    let shown = std::path::Path::new(&folder).join(name.trim());
-                    widgets::label(
-                        ui,
-                        &shown.display().to_string(),
-                        text::row(),
-                        colour::TEXT_META,
-                    );
+                    let mut typed = folder.clone();
+                    if fields::text_box(ui, "Folder", &mut typed, "A folder", f32::INFINITY)
+                        .changed()
+                    {
+                        self.projects.folder = std::path::PathBuf::from(typed.trim());
+                        self.projects.changed = true;
+                    }
                 });
+                widgets::label(
+                    ui,
+                    &format!(
+                        "Makes {}",
+                        std::path::Path::new(&folder).join(name.trim()).display()
+                    ),
+                    text::small(),
+                    colour::TEXT_META,
+                );
                 ui.horizontal(|ui| {
                     ui.add_space(size::FIELD_LABEL_W + size::GAP);
                     if widgets::plain(ui, "Choose the folder…").clicked() {

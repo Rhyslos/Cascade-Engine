@@ -192,3 +192,54 @@ fn new_code_for_the_level_goes_on_it_and_for_the_game_is_a_single_module() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_new_level_opens_on_its_tab_and_save_as_makes_a_level_of_its_own() {
+    let inside = std::env::temp_dir().join(format!("cas-new-level-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&inside);
+    std::fs::create_dir_all(&inside).unwrap();
+    let project = crate::project::create(&inside, "Game").unwrap();
+    let root = project.root.clone();
+    let main = project.main_level();
+    let mut editor = Editor::headless();
+    editor.library = Some(crate::library::Library::open(&root));
+    editor.project = Some(project);
+    editor.open_in_tab(main.clone());
+    // A tile map in the first level, kept in a file of its own.
+    let map_owner = editor
+        .world
+        .spawn("Floor", game::world::Transform::default());
+    let mut map = game::tiles::TileMap::default();
+    map.file = "some-map-file".to_string();
+    editor.world.get_mut(map_owner).unwrap().tiles = Some(Box::new(map));
+    // Save as: a new file in the Library's folder, the editor on it, and
+    // its tile maps its own.
+    let stem = main.file_stem().unwrap().to_string_lossy().into_owned();
+    editor.ask_save_as(&stem);
+    let naming = editor.library_panel.naming.clone().unwrap();
+    assert_eq!(naming.new, NewFile::LevelAs);
+    assert_eq!(naming.typed, format!("{stem} 2"), "a free name");
+    editor.save_as_named(NewFile::LevelAs, "Cave");
+    assert!(root.join("Cave.vlevel").exists());
+    assert_eq!(
+        editor.path.as_deref(),
+        Some(root.join("Cave.vlevel").as_path())
+    );
+    let kept = editor
+        .world
+        .get(map_owner)
+        .unwrap()
+        .tiles
+        .as_deref()
+        .unwrap();
+    assert!(kept.file.is_empty(), "the copy's tile map is its own");
+    // New level: an empty level file, open on a tab.
+    editor.new_level_file("Room 2");
+    assert!(root.join("Room 2.vlevel").exists());
+    assert_eq!(
+        editor.path.as_deref(),
+        Some(root.join("Room 2.vlevel").as_path())
+    );
+    assert_eq!(editor.world.len(), 0);
+    let _ = std::fs::remove_dir_all(&inside);
+}

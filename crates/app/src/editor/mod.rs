@@ -717,7 +717,13 @@ impl Editor {
                 } else {
                     level_file::EXTENSION
                 };
-                self.file_window.ask(Purpose::Save, &name, extension);
+                // In a project, the editor's own window, into the Library's
+                // open folder; without one, the computer's.
+                if self.library.is_some() {
+                    self.ask_save_as(&name);
+                } else {
+                    self.file_window.ask(Purpose::Save, &name, extension);
+                }
             }
         }
     }
@@ -1290,6 +1296,13 @@ impl Editor {
             }
             Some((Purpose::Save, None)) => self.saved_as(false),
             Some((Purpose::Folder, Some(path))) => self.show_folder(&path),
+            // The computer showed no window at all: say what works instead.
+            Some((_, None)) if self.file_window.never_shown() => {
+                self.message = Some(
+                    "This computer showed no file window: open levels from the Library or the level's name at the top, and Save as names the file in the editor."
+                        .to_string(),
+                );
+            }
             _ => {}
         }
         self.unsaved_question(ui.ctx());
