@@ -41,6 +41,8 @@ enum Dragging {
     Turn(usize),
     /// Moves its joint.
     Move(usize),
+    /// Moves the grip the bone here reaches for, along the bone it holds.
+    Grip(usize),
 }
 
 /// A skeleton open on its tab.
@@ -499,6 +501,16 @@ fn drawing(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton, pictures: &BonePict
     painter.vline(origin.x, room.y_range(), faint);
     let posed = page.skeleton.pose(&page.shown_turns());
     let rest = page.skeleton.rest();
+    // Each bone's picture as drawn: which bone, its box before turning,
+    // the joint it turns round and how far, to pick a bone by its picture.
+    let mut shown_pictures: Vec<(usize, Rect, Pos2, f32)> = Vec::new();
+    let bones_now = &page.skeleton.bones;
+    let index_of = |bone: &game::skeletons::Bone| {
+        bones_now
+            .iter()
+            .position(|b| std::ptr::eq(b, bone))
+            .unwrap_or(0)
+    };
     for ((bone, placed), still) in page.skeleton.bones.iter().zip(&posed).zip(&rest) {
         let Some((texture, part, [w, h])) =
             pictures.get(&(bone.picture.clone(), bone.piece.clone()))
@@ -512,18 +524,48 @@ fn drawing(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton, pictures: &BonePict
         let rect = Rect::from_min_size(corner, vec2(*w, *h) * zoom);
         let turned = (placed.angle - still.angle).to_radians();
         let pin = vec2(bone.pin[0] / w.max(1.0), bone.pin[1] / h.max(1.0));
+        shown_pictures.push((index_of(bone), rect, joint, turned));
         egui::Image::new((*texture, rect.size()))
             .uv(*part)
             .rotate(-turned, pin)
             .texture_options(egui::TextureOptions::NEAREST)
             .paint_at(&clipped, rect);
     }
+    // The bone under the pointer: near its line, or on its picture (the
+    // last drawn, on top, first).
+    let bone_at = |point: Pos2| -> Option<usize> {
+        let near_line = posed
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (i, distance_to_line(point, at(p.start), at(p.end))))
+            .filter(|(_, far)| *far <= HANDLE_REACH)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i);
+        near_line.or_else(|| {
+            shown_pictures
+                .iter()
+                .rev()
+                .find_map(|(index, rect, joint, turned)| {
+                    // Turned back round its joint, the point on its upright picture.
+                    let (sin, cos) = (-turned).sin_cos();
+                    let d = point - *joint;
+                    let back = *joint + vec2(d.x * cos + d.y * sin, -d.x * sin + d.y * cos);
+                    rect.contains(back).then_some(*index)
+                })
+        })
+    };
+    let hovered = if page.dragging.is_none() {
+        response.hover_pos().and_then(bone_at)
+    } else {
+        None
+    };
     for (index, placed) in posed.iter().enumerate() {
         draw_bone(
             &painter,
             at(placed.start),
             at(placed.end),
             page.picked == Some(index),
+            hovered == Some(index),
         );
     }
     for index in 0..page.skeleton.bones.len() {
@@ -561,14 +603,21 @@ fn drawing(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton, pictures: &BonePict
                     page.dragging = Some(Dragging::Move(index));
                 }
             }
+            // A grip's cross drags the grip along the bone it's on.
+            if page.dragging.is_none() && response.drag_started_by(egui::PointerButton::Primary) {
+                page.dragging = (0..page.skeleton.bones.len())
+                    .find(|i| {
+                        page.skeleton
+                            .grip(*i, &posed)
+                            .is_some_and(|g| at(g).distance(pressed) <= HANDLE_REACH)
+                    })
+                    .map(Dragging::Grip);
+                if let Some(Dragging::Grip(index)) = page.dragging {
+                    page.picked = Some(index);
+                }
+            }
             if page.dragging.is_none() {
-                page.picked = posed
-                    .iter()
-                    .enumerate()
-                    .map(|(i, p)| (i, distance_to_line(pressed, at(p.start), at(p.end))))
-                    .filter(|(_, far)| *far <= HANDLE_REACH)
-                    .min_by(|a, b| a.1.total_cmp(&b.1))
-                    .map(|(i, _)| i);
+                page.picked = bone_at(pressed);
                 page.typed = None;
             }
         }
@@ -593,6 +642,20 @@ fn drawing(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton, pictures: &BonePict
                 }
             }
             Some(Dragging::Move(index)) => move_joint(&mut page.skeleton, &posed, index, point),
+            Some(Dragging::Grip(index)) => {
+                let held = page.skeleton.bones[index]
+                    .reach
+                    .as_ref()
+                    .and_then(|r| page.skeleton.find(&r.bone))
+                    .and_then(|h| posed.get(h).copied());
+                if let (Some(held), Some(reach)) = (held, page.skeleton.bones[index].reach.as_mut())
+                {
+                    // The point from the held bone's joint, along its way and across.
+                    let off = [point[0] - held.start[0], point[1] - held.start[1]];
+                    let along = game::skeletons::turned(off, -held.angle);
+                    reach.grip = along.map(|v| v.round());
+                }
+            }
             None => {}
         }
     }
@@ -777,14 +840,45 @@ fn clip_strip(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton) {
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(t, _)| t)
     };
-    if (response.clicked() || response.dragged_by(egui::PointerButton::Primary))
+    let time_at = |pointer: Pos2| {
+        let share = ((pointer.x - line.left()) / line.width().max(1.0)).clamp(0.0, 1.0);
+        (share * length * 100.0).round() / 100.0
+    };
+    // A drag that starts on a pose's diamond moves the pose in time.
+    let held_id = response.id.with("pose held");
+    if response.drag_started_by(egui::PointerButton::Primary)
+        && let Some(pressed) = ui.input(|i| i.pointer.press_origin())
+        && let Some(t) = near_pose(pressed)
+    {
+        ui.memory_mut(|m| m.data.insert_temp(held_id, t));
+    }
+    let held = ui.memory(|m| m.data.get_temp::<f32>(held_id));
+    if let Some(was) = held {
+        if let Some(pointer) = response.interact_pointer_pos() {
+            let now = time_at(pointer);
+            let poses_now = &mut page.skeleton.clips[at].poses;
+            let taken = poses_now
+                .iter()
+                .any(|p| (p.at - now).abs() < 0.001 && (p.at - was).abs() > 0.001);
+            if !taken && let Some(pose) = poses_now.iter_mut().find(|p| (p.at - was).abs() < 0.001)
+            {
+                pose.at = now;
+                ui.memory_mut(|m| m.data.insert_temp(held_id, now));
+                page.playing = false;
+                page.go_to(now);
+            }
+        }
+        if response.drag_stopped() {
+            ui.memory_mut(|m| m.data.remove::<f32>(held_id));
+            page.skeleton.clips[at]
+                .poses
+                .sort_by(|a, b| a.at.total_cmp(&b.at));
+        }
+    } else if (response.clicked() || response.dragged_by(egui::PointerButton::Primary))
         && let Some(pointer) = response.interact_pointer_pos()
     {
         page.playing = false;
-        let t = near_pose(pointer).unwrap_or_else(|| {
-            let share = ((pointer.x - line.left()) / line.width().max(1.0)).clamp(0.0, 1.0);
-            (share * length * 100.0).round() / 100.0
-        });
+        let t = near_pose(pointer).unwrap_or_else(|| time_at(pointer));
         page.go_to(t);
     }
     if response.secondary_clicked()
@@ -800,7 +894,7 @@ fn clip_strip(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton) {
         room.max,
     )));
     let tip = if page.posing.is_empty() {
-        "Turn bones in the drawing at a moment, and press Key: a pose. Between poses, bones turn smoothly. Right-click a pose to remove it."
+        "Turn bones in the drawing at a moment, and press Key: a pose. Between poses, bones turn smoothly. Drag a pose to move it in time; right-click it to remove it."
     } else {
         "Turned and not keyed yet: press Key to keep this pose, or pick another moment to let it go."
     };
@@ -875,9 +969,12 @@ fn grip_cross(ui: &Ui, painter: &egui::Painter, spot: Pos2, held: &str, picked: 
 
 /// A bone drawn from `start` to `end`: a narrow wedge with a ring at its
 /// joint, in the skeleton's colour, or the accent when picked.
-fn draw_bone(painter: &egui::Painter, start: Pos2, end: Pos2, picked: bool) {
+fn draw_bone(painter: &egui::Painter, start: Pos2, end: Pos2, picked: bool, hovered: bool) {
     let ink = if picked {
         colour::ACCENT
+    } else if hovered {
+        // Under the pointer: lit, so it's clear what a click picks.
+        crate::ui::theme::mix(colour::KIND_SKELETON, colour::TEXT_EMPHASIS, 0.5)
     } else {
         colour::KIND_SKELETON
     };
@@ -1367,6 +1464,54 @@ mod tests {
         assert_eq!(page.posing.len(), 1);
         page.go_to(0.2);
         assert!(page.posing.is_empty());
+    }
+
+    #[test]
+    fn a_grip_s_cross_drags_the_grip_along_the_bone_it_holds() {
+        use crate::ui::test_window::{Window, press, release};
+        let body = Bone {
+            length: 40.0,
+            ..Bone::new("Body", None)
+        };
+        let mut hand = Bone::new("Hand", Some(&body));
+        hand.reach = Some(game::skeletons::Reach {
+            bone: "Body".to_string(),
+            grip: [10.0, 0.0],
+            bend: game::skeletons::Bend::default(),
+        });
+        let mut window = Window::high(500.0);
+        let page = std::cell::RefCell::new(page(Skeleton {
+            bones: vec![body, hand],
+            clips: Vec::new(),
+        }));
+        let area = std::cell::Cell::new(Rect::NOTHING);
+        let mut draw = |ui: &mut Ui| {
+            let room = ui.max_rect();
+            area.set(room);
+            drawing(ui, room, &mut page.borrow_mut(), &BonePictures::new());
+        };
+        window.frame(vec![], &mut draw);
+        // Where the grip is drawn, as the drawing places it.
+        let spot = {
+            let page = page.borrow();
+            let room = area.get().shrink(size::CARD_GAP * 2.0);
+            let (centre, zoom) = page.looking.unwrap();
+            let posed = page.skeleton.pose(&page.shown_turns());
+            on_screen(room, centre, zoom, page.skeleton.grip(1, &posed).unwrap())
+        };
+        // The body points up, so up the screen is along it.
+        let to = spot - vec2(0.0, 40.0);
+        window.frame(press(spot), &mut draw);
+        window.frame(
+            vec![egui::Event::PointerMoved(spot - vec2(0.0, 20.0))],
+            &mut draw,
+        );
+        window.frame(vec![egui::Event::PointerMoved(to)], &mut draw);
+        window.frame(release(to), &mut draw);
+        let page = page.borrow();
+        let grip = page.skeleton.bones[1].reach.as_ref().unwrap().grip;
+        assert!(grip[0] > 10.0, "moved along the body: {grip:?}");
+        assert_eq!(page.picked, Some(1), "the hand is picked");
     }
 
     #[test]
