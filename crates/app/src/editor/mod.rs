@@ -210,6 +210,9 @@ pub(crate) struct Editor {
     /// Whether a field was being typed in as last frame ended: Esc takes
     /// the keyboard away before a frame begins, and is still the field's.
     typing_last: bool,
+    /// Where the Game tab showed the game last frame, and how its points
+    /// go to the world's: the game's mouse is placed by it as events come.
+    game_seen: Option<(egui::Rect, viewport::View)>,
     /// Changes made while playing, to keep or throw away.
     review: review::Review,
     /// What's picked in the level.
@@ -462,6 +465,7 @@ impl Editor {
             shown_last: String::new(),
             focus_last: None,
             typing_last: false,
+            game_seen: None,
             review: review::Review::default(),
             selection: selection::Selection::default(),
             hovered: None,
