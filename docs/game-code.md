@@ -40,7 +40,7 @@ module Soldier {
 
 ## Components: settings in Properties
 
-A plain `module` in any of the game's `.cas` files is a **component**: + Code in Properties puts it on the entity picked, as does dragging its file from the Library onto an entity or onto Properties. + Code's New code file… asks a name, makes the file with a module of that name and puts it on the entity at once. Its fields are its settings there, chosen for each entity and saved with it, in the level or the `.entity` file: Code opens on the editor's own code page, on a tab of its own: every change is kept as you type, the code is checked as it changes, and its mistakes are listed under it (a click goes to the line). Open elsewhere, at its top, opens the file in the computer's own program for `.cas` files instead.
+A plain `module` in any of the game's `.cas` files is a **component**: + Code in Properties puts it on the entity picked, as does dragging its file from the Library onto an entity or onto Properties. + Code's New code file… asks a name, makes the file with a module of that name and puts it on the entity at once. Its fields are its settings there, chosen for each entity and saved with it, in the level or the `.entity` file: The file is named after the entity (`Knight.cas`, or `Game.cas` for the whole game's code) and goes in the project's `code` folder if it has one, otherwise its top folder; the window says where. Code opens on the editor's own code page, on a tab of its own: every change is kept as you type, the code is checked as it changes, and its mistakes are listed under it (a click goes to the line). Open elsewhere, at its top, opens the file in the computer's own program for `.cas` files instead.
 
 ```
 import Clip from "game";

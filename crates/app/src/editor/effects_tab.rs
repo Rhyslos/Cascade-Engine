@@ -237,14 +237,14 @@ impl Editor {
         }
     }
 
-    /// Makes a new effect in the Library's folder, "Effect" (or "Effect2"…),
+    /// Makes a new effect in the folder asked for, "Effect" (or "Effect2"…),
     /// a burst of sparks, and opens it.
     pub(super) fn new_effect_file(&mut self, stem: &str) {
+        let folder = self.new_file_folder();
         let Some(library) = &mut self.library else {
             self.message = Some("Open a project first: effects are kept in it".to_string());
             return;
         };
-        let folder = self.library_panel.folder.clone();
         let extension = effects::EXTENSION;
         let name = format!("{stem}.{extension}");
         let full = library.root().join(&folder).join(&name);
@@ -311,7 +311,7 @@ impl Editor {
         if new.clicked() {
             self.ask_name(super::new_files::NewFile::Effect);
         }
-        new.on_hover_text("Make a new effect in the Library's open folder: a burst of sparks");
+        new.on_hover_text("Make a new effect in the folder asked for: a burst of sparks");
         ribbon::divider(row);
         ribbon::part_name(row, "Preview");
         ribbon::check_row(row, "Loop", &mut self.effects.looping)
@@ -403,7 +403,7 @@ impl Editor {
         if files.is_empty() {
             widgets::sentence(
                 &mut inside,
-                "No effects yet: New effect, in the ribbon or the + above, makes one in the Library's open folder.",
+                "No effects yet: New effect, in the ribbon or the + above, makes one in the folder asked for.",
             );
         }
         if add {
@@ -460,7 +460,7 @@ impl Editor {
         self.effects.front
     }
 
-    /// A name for a new effect not taken in the Library's open folder.
+    /// A name for a new effect not taken in the folder asked for.
     fn free_effect_stem(&self) -> String {
         let folder = self.library_folder();
         let taken = |stem: &str| {

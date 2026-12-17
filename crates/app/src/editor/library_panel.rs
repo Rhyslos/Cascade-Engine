@@ -371,8 +371,10 @@ impl Editor {
         if folder_new {
             asked_new = Some(super::new_files::NewFile::Folder);
         }
+        // Asked for in the Library: made in the folder it shows.
         if let Some(new) = asked_new {
-            self.ask_name(new);
+            let folder = self.library_panel.folder.clone();
+            self.ask_name_in(new, folder, new.first_name());
         }
         if let Some(path) = deleted {
             self.delete_file(&path);
@@ -397,7 +399,7 @@ impl Editor {
     /// Opens a file of the Library as its kind is opened: a folder shown,
     /// a level opened, a picture cut, clips opened on their page. From a
     /// double-click here, or the search.
-    /// Makes an entity file in the Library's open folder, one empty
+    /// Makes an entity file in the folder asked for, one empty
     /// entity named Entity (Entity 2.entity if Entity.entity is taken), and
     /// opens it to be built, unless the level has unsaved changes to ask
     /// about first.
@@ -405,10 +407,10 @@ impl Editor {
         if template.needs_player_tag() {
             self.keep_tag(super::templates::PLAYER_TAG);
         }
+        let folder = self.new_file_folder();
         let Some(library) = &mut self.library else {
             return;
         };
-        let folder = self.library_panel.folder.clone();
         let extension = crate::level_file::ENTITY_EXTENSION;
         let name = format!("{stem}.{extension}");
         let full = library.root().join(&folder).join(&name);
