@@ -207,3 +207,55 @@ fn update_from_its_file_takes_the_file_now_keeping_what_the_copy_changed() {
         Some("Update Slime from its file")
     );
 }
+
+#[test]
+fn saving_as_an_entity_file_keeps_every_part() {
+    let inside = std::env::temp_dir().join(format!("cas-save-entity-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&inside);
+    std::fs::create_dir_all(&inside).unwrap();
+    let project = crate::project::create(&inside, "Game").unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(crate::library::Library::open(&project.root));
+    let root = project.root.clone();
+    editor.project = Some(project);
+    let bullet = editor
+        .world
+        .spawn("Bullet", game::world::Transform::default());
+    let other = editor
+        .world
+        .spawn("Target", game::world::Transform::default());
+    {
+        let entity = editor.world.get_mut(bullet).unwrap();
+        entity.projectile = Some(Box::default());
+        entity.text = Some(Box::default());
+        entity.tags = vec!["Shot".into()];
+        entity.code = vec![game::code::Component::new("Bullet")];
+        entity.category = Some("Things".into());
+        entity.links = vec![game::links::Link {
+            from: "Entity".into(),
+            event: "Entered".into(),
+            to: other,
+            module: "Health".into(),
+            method: "hurt".into(),
+        }];
+    }
+    editor.save_as_entity_file(bullet);
+    let text = std::fs::read_to_string(root.join("Bullet.entity")).unwrap();
+    let saved = game::level::read(&text).unwrap();
+    let (_, entity) = saved.iter().next().unwrap();
+    assert!(entity.projectile.is_some() && entity.text.is_some());
+    assert_eq!(entity.tags, ["Shot"]);
+    assert_eq!(entity.code[0].module, "Bullet");
+    assert_eq!(
+        entity.category, None,
+        "the level's own grouping stays there"
+    );
+    assert!(
+        entity.links.is_empty(),
+        "a link out of the file can't be kept"
+    );
+    // Where it stands it's a copy, and nothing of it is its own.
+    let copy = editor.world.get(bullet).unwrap();
+    assert!(copy.link.as_ref().is_some_and(|l| l.own.is_empty()));
+    let _ = std::fs::remove_dir_all(&inside);
+}

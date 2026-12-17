@@ -175,6 +175,7 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
             }
             Part::Text => mine.text != theirs.text,
             Part::Code => mine.code != theirs.code,
+            Part::Tags => mine.tags != theirs.tags,
         })
         .collect()
 }
@@ -197,6 +198,7 @@ fn part_name(part: Part) -> &'static str {
         Part::Character => "Character",
         Part::Text => "Text",
         Part::Code => "Code",
+        Part::Tags => "Tags",
     }
 }
 
@@ -332,6 +334,7 @@ impl Editor {
                     Part::Character => mine.character.clone_from(&theirs.character),
                     Part::Text => mine.text.clone_from(&theirs.text),
                     Part::Code => mine.code.clone_from(&theirs.code),
+                    Part::Tags => mine.tags.clone_from(&theirs.tags),
                 }
                 if let Some(link) = mine.link.as_mut() {
                     link.own.retain(|p| *p != part);
@@ -543,13 +546,10 @@ impl Editor {
         if let Some(made) = alone.get_mut(top)
             && let Some(entity) = self.world.get(id)
         {
-            made.look.clone_from(&entity.look);
-            made.tiles.clone_from(&entity.tiles);
-            made.collider.clone_from(&entity.collider);
-            made.camera = entity.camera.clone();
-            made.parallax = entity.parallax;
-            made.zone.clone_from(&entity.zone);
-            made.link.clone_from(&entity.link);
+            // All of it: components, code and tags too. The level's own
+            // grouping stays in the level.
+            made.take_insides_of(entity);
+            made.category = None;
         }
         let mut mapped = std::collections::BTreeMap::new();
         mapped.insert(id, top);
@@ -570,22 +570,32 @@ impl Editor {
             };
             let made = alone.spawn_child(parent, &entity.name, local);
             if let Some(copy) = alone.get_mut(made) {
-                copy.look.clone_from(&entity.look);
-                copy.tiles.clone_from(&entity.tiles);
-                copy.collider.clone_from(&entity.collider);
-                copy.camera = entity.camera.clone();
-                copy.parallax = entity.parallax;
-                copy.zone.clone_from(&entity.zone);
-                copy.link.clone_from(&entity.link);
+                copy.take_insides_of(entity);
+                copy.category = None;
             }
             mapped.insert(child, made);
             waiting.extend(entity.children().iter().rev().map(|c| (*c, made)));
         }
         for made in mapped.values() {
-            if let Some(camera) = alone.get_mut(*made).and_then(|e| e.camera.as_deref_mut()) {
+            let Some(entity) = alone.get_mut(*made) else {
+                continue;
+            };
+            if let Some(camera) = entity.camera.as_deref_mut() {
                 camera.follows = camera.follows.and_then(|f| mapped.get(&f).copied());
                 camera.stay_inside = camera.stay_inside.and_then(|m| mapped.get(&m).copied());
             }
+            if let Some(follows) = entity.follows.as_deref_mut() {
+                follows.path = follows.path.and_then(|p| mapped.get(&p).copied());
+            }
+            // Links within the family point at its own copies; links out of
+            // it can't be kept in a file of its own.
+            entity.links.retain_mut(|link| match mapped.get(&link.to) {
+                Some(to) => {
+                    link.to = *to;
+                    true
+                }
+                None => false,
+            });
         }
         let extension = crate::level_file::ENTITY_EXTENSION;
         let mut file_name = format!("{name}.{extension}");

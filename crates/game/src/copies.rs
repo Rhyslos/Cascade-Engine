@@ -45,11 +45,13 @@ pub enum Part {
     Text,
     /// Its components written in code, with their values, as one part.
     Code,
+    /// Its tags.
+    Tags,
 }
 
 impl Part {
     /// Every part, in order.
-    pub const ALL: [Part; 15] = [
+    pub const ALL: [Part; 16] = [
         Part::Look,
         Part::Tiles,
         Part::Collider,
@@ -65,6 +67,7 @@ impl Part {
         Part::Character,
         Part::Text,
         Part::Code,
+        Part::Tags,
     ];
 
     /// Its name, in a level file.
@@ -85,6 +88,7 @@ impl Part {
             Part::Character => "character",
             Part::Text => "text",
             Part::Code => "code",
+            Part::Tags => "tags",
         }
     }
 
@@ -173,6 +177,15 @@ impl World {
             if !own.contains(&Part::Code) {
                 copy.code.clone_from(&top.code);
             }
+            // Tags a copy came with that its file hasn't are its own: a level
+            // saved before tags were a part kept a copy's tags itself.
+            if !own.contains(&Part::Tags) && (copy.tags.is_empty() || copy.tags == top.tags) {
+                copy.tags.clone_from(&top.tags);
+            } else if !own.contains(&Part::Tags)
+                && let Some(link) = copy.link.as_mut()
+            {
+                link.own.push(Part::Tags);
+            }
         }
         let mut waiting: Vec<(EntityId, EntityId)> =
             top.children().iter().rev().map(|c| (*c, onto)).collect();
@@ -185,21 +198,8 @@ impl World {
             };
             let id = self.spawn_child(parent, &entity.name, local);
             if let Some(copy) = self.get_mut(id) {
-                copy.look.clone_from(&entity.look);
-                copy.tiles.clone_from(&entity.tiles);
-                copy.collider.clone_from(&entity.collider);
-                copy.camera = entity.camera.clone();
-                copy.parallax = entity.parallax;
-                copy.zone.clone_from(&entity.zone);
-                copy.projectile.clone_from(&entity.projectile);
-                copy.skeleton.clone_from(&entity.skeleton);
-                copy.effect.clone_from(&entity.effect);
-                copy.path.clone_from(&entity.path);
-                copy.follows.clone_from(&entity.follows);
-                copy.camera_area = entity.camera_area;
-                copy.character.clone_from(&entity.character);
-                copy.text.clone_from(&entity.text);
-                copy.link.clone_from(&entity.link);
+                // All of it, code and tags too: a file's child is the file's.
+                copy.take_insides_of(entity);
                 copy.in_copy = true;
             }
             made.insert(child, id);

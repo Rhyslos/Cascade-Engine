@@ -264,14 +264,8 @@ fn copy_family(
         None => world.spawn(&name, local),
     };
     if let Some(made) = world.get_mut(copy) {
-        made.look = entity.look.clone();
-        made.collider = entity.collider.clone();
-        made.camera = entity.camera.clone();
-        made.parallax = entity.parallax;
-        made.zone.clone_from(&entity.zone);
-        made.tiles.clone_from(&entity.tiles);
-        made.link.clone_from(&entity.link);
-        made.in_copy = entity.in_copy;
+        // All of it: components, code, tags and links too.
+        made.take_insides_of(&entity);
     }
     for child in entity.children() {
         copy_family(world, *child, Some(copy), false);

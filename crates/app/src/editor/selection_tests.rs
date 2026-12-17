@@ -251,3 +251,30 @@ proptest! {
         prop_assert!((after[0] - before[0] - dx).abs() < 1e-2 && (after[1] - before[1] - dy).abs() < 1e-2);
     }
 }
+
+#[test]
+fn a_duplicate_misses_nothing_but_its_name_and_family() {
+    let mut world = World::default();
+    let coin = world.spawn("Coin", Transform::default());
+    let hat = world.spawn_child(coin, "Hat", Transform::default());
+    {
+        let entity = world.get_mut(coin).unwrap();
+        entity.tags = vec!["Pickup".into()];
+        entity.code = vec![game::code::Component::new("Coin")];
+        entity.text = Some(Box::default());
+        entity.projectile = Some(Box::default());
+        entity.hidden = true;
+        entity.category = Some("Things".into());
+    }
+    world.get_mut(hat).unwrap().code = vec![game::code::Component::new("Spin")];
+    let copy = duplicate(&mut world, &[coin])[0];
+    let (mine, theirs) = (world.get(copy).unwrap(), world.get(coin).unwrap());
+    assert_eq!(mine.tags, theirs.tags);
+    assert_eq!(mine.code, theirs.code);
+    assert_eq!(mine.text, theirs.text);
+    assert_eq!(mine.projectile, theirs.projectile);
+    assert_eq!((mine.hidden, &mine.category), (true, &theirs.category));
+    assert_ne!(mine.name, theirs.name);
+    let child = world.get(mine.children()[0]).unwrap();
+    assert_eq!(child.code[0].module, "Spin");
+}
