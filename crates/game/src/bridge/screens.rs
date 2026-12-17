@@ -38,6 +38,23 @@ pub struct ScreenState {
     pub pictures: BTreeMap<String, String>,
 }
 
+impl ScreenState {
+    /// Forgets what game code set on the screen `name` and its parts, so
+    /// it shows as it starts: its parts hidden or shown as made, its words
+    /// and bars as made.
+    pub fn start_afresh(&mut self, name: &str) {
+        let inside = format!("{name}.");
+        let its = |path: &String| path == name || path.starts_with(&inside);
+        self.texts.retain(|path, _| !its(path));
+        self.bars.retain(|path, _| !its(path));
+        self.parts.retain(|path, _| !its(path));
+        self.items.retain(|path, _| !its(path));
+        self.looks.retain(|path, _| !its(path));
+        self.typing.retain(|path, _| !its(path));
+        self.pictures.retain(|path, _| !its(path));
+    }
+}
+
 /// A text typing out: the words it's typing, for how long so far, and how
 /// many of their letters are out of how many.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -437,4 +454,23 @@ fn in_list(screen: &crate::screens::Screen, element: &crate::screens::Element) -
         up = parent.parent.as_deref();
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_screen_starts_afresh_others_keep_what_code_set() {
+        let mut state = ScreenState::default();
+        state.parts.insert("Hud.GameOver".into(), true);
+        state.texts.insert("Hud.Score".into(), "90".into());
+        state.parts.insert("Hudson.Box".into(), true);
+        state.parts.insert("Shop.Box".into(), false);
+        state.start_afresh("Hud");
+        assert!(!state.parts.contains_key("Hud.GameOver"), "as it starts");
+        assert!(state.texts.is_empty());
+        assert_eq!(state.parts.get("Hudson.Box"), Some(&true), "not Hud's");
+        assert_eq!(state.parts.get("Shop.Box"), Some(&false));
+    }
 }

@@ -788,6 +788,11 @@ impl Bridge {
     /// `Screens.show` does.
     pub fn show_screens(&mut self, names: &[String]) {
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            // A level's screens start as they're made, each time it starts
+            // (the same level again too); others keep what code set.
+            for name in names {
+                context.screens.start_afresh(name);
+            }
             context.screens.shown.extend(names.iter().cloned());
         }
     }

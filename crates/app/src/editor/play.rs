@@ -529,6 +529,7 @@ impl Editor {
                         for id in changed {
                             self.review.game_changed(id, &self.world);
                         }
+                        self.review.game_removed(&self.world);
                     }
                     if let Some(level) = self.game.as_mut().and_then(|b| b.take_level_wanted()) {
                         self.go_to_level(&level);

@@ -292,3 +292,21 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn what_the_game_took_away_is_never_part_of_an_edit() {
+    let (mut world, ids) = level();
+    let mut review = Review::default();
+    review.start(&world);
+    // The player picks up a coin: the game takes it away.
+    world.despawn(ids[2]);
+    review.game_removed(&world);
+    // Then the player's place is typed in.
+    world.parts_mut(ids[0]).unwrap().1.position = [3.0, 0.0];
+    review.record(&world, "Change player's position");
+    assert_eq!(
+        review.changes[0].edits,
+        vec![(ids[0], Edit::Changed(vec![Field::Across(3.0)]))],
+        "the coin's going isn't the edit's"
+    );
+}
