@@ -427,7 +427,8 @@ pub(crate) fn closable_doc_tab(
         + size::GAP
         + width_of(ui, name, text::tab())
         + close_room;
-    let (rect, response) = ui.allocate_exact_size(vec2(width, size::DOC_TAB_H), Sense::click());
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(width, size::DOC_TAB_H), Sense::click_and_drag());
     let close_spot = Rect::from_center_size(
         pos2(
             rect.right() - size::DOC_TAB_PAD - size::ICON_SMALL / 2.0,

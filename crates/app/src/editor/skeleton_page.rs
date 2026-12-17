@@ -84,6 +84,11 @@ pub(crate) struct OpenSkeleton {
 }
 
 impl OpenSkeleton {
+    /// Its file's place in the project.
+    pub(super) fn file(&self) -> &str {
+        &self.path
+    }
+
     /// Follows its file's move from `from` to `to` (or its folder's).
     pub(super) fn moved(&mut self, from: &str, to: &str) {
         super::table_page::follow_path(&mut self.path, from, to);

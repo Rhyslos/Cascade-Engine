@@ -20,6 +20,7 @@ mod console;
 mod conversation_page;
 mod copies;
 mod cut_picture;
+mod doc_tabs;
 mod documents;
 mod effects_tab;
 mod input_page;
@@ -196,6 +197,8 @@ pub(crate) struct Editor {
     traces: Vec<(u64, game::bridge::TraceSeen)>,
     /// A command asked for by the search or the Console, done this frame.
     asked_command: Option<Command>,
+    /// The document tabs' order, as dragged: each known by its file.
+    tab_order: Vec<String>,
     /// Changes made while playing, to keep or throw away.
     review: review::Review,
     /// What's picked in the level.
@@ -443,6 +446,7 @@ impl Editor {
             show_traces: false,
             traces: Vec::new(),
             asked_command: None,
+            tab_order: Vec::new(),
             review: review::Review::default(),
             selection: selection::Selection::default(),
             hovered: None,
@@ -1739,209 +1743,10 @@ impl Editor {
                 .layout(egui::Layout::left_to_right(egui::Align::Min)),
         );
         tabs.set_clip_rect(strip);
-        // Each level or entity open on its tab, with its ×; then the
-        // clips file's, if one is open; then the + for a new entity.
-        let mut close = None;
-        for (index, tab) in self.tab_looks().into_iter().enumerate() {
-            let mut name = tab.name;
-            if tab.unsaved {
-                name.push_str(" •");
-            }
-            let icon = if tab.entity_file {
-                Icon::EntityFile
-            } else {
-                Icon::LevelFile
-            };
-            let front = tab.front
-                && !self.front_clips
-                && !self.front_screen
-                && !self.front_translations
-                && !self.front_skeleton
-                && !self.front_game
-                && !self.front_settings
-                && !self.front_code
-                && !self.front_effect
-                && self.front_table.is_none();
-            let (response, closed) = frame::closable_doc_tab(&mut tabs, icon, &name, front);
-            if closed {
-                close = Some(index);
-            } else if response.clicked() {
-                self.switch_to(index);
-                self.front_clips = false;
-                self.front_game = false;
-                self.front_skeleton = false;
-                self.front_settings = false;
-                self.front_screen = false;
-                self.front_translations = false;
-                self.front_conversation = false;
-                self.front_table = None;
-                self.front_code = false;
-                self.front_effect = false;
-            }
-        }
-        if let Some(page) = &self.clips_page {
-            let name = page.name().to_string();
-            let (tab, closed) =
-                frame::closable_doc_tab(&mut tabs, Icon::Clips, &name, self.front_clips);
-            if closed {
-                self.save_clips_waiting();
-                self.clips_page = None;
-                self.front_clips = false;
-                self.front_game = false;
-                self.front_skeleton = false;
-                self.front_settings = false;
-            } else if tab.clicked() {
-                self.front_clips = true;
-                self.front_game = false;
-                self.front_skeleton = false;
-                self.front_settings = false;
-                self.front_screen = false;
-                self.front_translations = false;
-                self.front_conversation = false;
-                self.front_table = None;
-                self.front_code = false;
-                self.front_effect = false;
-            }
-        }
-        if let Some(page) = &self.screen_page {
-            let name = page.name().to_string();
-            let (tab, closed) =
-                frame::closable_doc_tab(&mut tabs, Icon::Rectangle, &name, self.front_screen);
-            if closed {
-                self.screen_page = None;
-                self.front_screen = false;
-                self.front_translations = false;
-                self.front_conversation = false;
-            } else if tab.clicked() {
-                self.front_screen = true;
-                self.front_clips = false;
-                self.front_game = false;
-                self.front_skeleton = false;
-                self.front_settings = false;
-                self.front_table = None;
-                self.front_code = false;
-                self.front_effect = false;
-            }
-        }
-        if let Some(page) = &self.conversation_page {
-            let name = page.name().to_string();
-            let (tab, closed) =
-                frame::closable_doc_tab(&mut tabs, Icon::Talk, &name, self.front_conversation);
-            if closed {
-                self.conversation_page = None;
-                self.front_conversation = false;
-            } else if tab.clicked() {
-                self.bring_conversation_forward();
-            }
-        }
-        if self.translations_page.is_some() {
-            let (tab, closed) = frame::closable_doc_tab(
-                &mut tabs,
-                Icon::Table,
-                "Translations",
-                self.front_translations,
-            );
-            if closed {
-                self.translations_page = None;
-                self.front_translations = false;
-                self.front_conversation = false;
-            } else if tab.clicked() {
-                self.front_translations = true;
-                self.front_screen = false;
-                self.front_clips = false;
-                self.front_game = false;
-                self.front_skeleton = false;
-                self.front_settings = false;
-                self.front_table = None;
-                self.front_code = false;
-                self.front_effect = false;
-            }
-        }
-        // While playing, the Game tab: the game alone, with the mouse and
-        // keys when in front; its × stops the game.
-        if self.game_tab && self.running() {
-            let (tab, closed) =
-                frame::closable_doc_tab(&mut tabs, Icon::Play, "Game", self.front_game);
-            if closed {
-                self.stop();
-            } else if tab.clicked() {
-                self.show_game();
-            }
-        }
-        if let Some(page) = &self.skeleton_page {
-            let name = page.name().to_string();
-            let (tab, closed) =
-                frame::closable_doc_tab(&mut tabs, Icon::Bones, &name, self.front_skeleton);
-            if closed {
-                self.skeleton_page = None;
-                self.front_skeleton = false;
-            } else if tab.clicked() {
-                self.front_table = None;
-                self.front_code = false;
-                self.front_effect = false;
-                self.front_clips = false;
-                self.front_game = false;
-                self.front_skeleton = false;
-                self.front_screen = false;
-                self.front_translations = false;
-                self.front_conversation = false;
-                self.front_settings = false;
-                self.front_skeleton = true;
-            }
-        }
-        if let Some(page) = &self.code_page {
-            let name = page.name();
-            let (tab, closed) =
-                frame::closable_doc_tab(&mut tabs, Icon::CodeFile, &name, self.front_code);
-            if closed {
-                self.code_page = None;
-                self.front_code = false;
-                self.front_effect = false;
-            } else if tab.clicked() {
-                self.bring_code_forward();
-            }
-        }
-        // Each table open, on its own tab.
-        let mut close_table = None;
-        for (at, open) in self.tables.iter().enumerate() {
-            let front = self.front_table == Some(at);
-            let (tab, closed) = frame::closable_doc_tab(&mut tabs, Icon::Table, open.name(), front);
-            if closed {
-                close_table = Some(at);
-            } else if tab.clicked() {
-                self.front_table = Some(at);
-                self.front_clips = false;
-                self.front_game = false;
-                self.front_skeleton = false;
-                self.front_settings = false;
-                self.front_screen = false;
-                self.front_translations = false;
-                self.front_conversation = false;
-            }
-        }
-        if let Some(at) = close_table {
-            self.close_table(at);
-        }
-        if self.settings_open && self.project.is_some() {
-            let (tab, closed) = frame::closable_doc_tab(
-                &mut tabs,
-                Icon::Gear,
-                "Project settings",
-                self.front_settings,
-            );
-            if closed {
-                self.settings_open = false;
-                self.front_settings = false;
-            } else if tab.clicked() {
-                self.show_project_settings();
-            }
-        }
-        self.effect_tabs(&mut tabs);
+        // Every document open on its tab, then the + for a new entity.
+        self.doc_tabs(&mut tabs);
         if frame::new_tab_button(&mut tabs, "New entity").clicked() {
             self.ask_new_entity();
-        }
-        if let Some(index) = close {
-            self.close_tab(index);
         }
         Rect::from_min_max(pos2(centre.left(), strip.bottom()), centre.max)
     }

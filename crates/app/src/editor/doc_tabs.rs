@@ -1,0 +1,451 @@
+//! The centre's document tabs, all alike: each level, entity, page and
+//! table open on its tab, in the order they were dragged into; a click
+//! brings one forward, its × closes it, and a right-click offers Close,
+//! Close others, Show in Library and, for a level or entity, Save.
+
+use super::{Command, Editor};
+use crate::ui::frame;
+use crate::ui::icons::Icon;
+use crate::ui::theme::{colour, size};
+use crate::ui::widgets;
+use eframe::egui::{self, Rect, Response, Ui};
+
+/// One document tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum DocTab {
+    /// A level or saved entity, by its place among the tabs.
+    Level(usize),
+    Clips,
+    Screen,
+    Conversation,
+    Translations,
+    Game,
+    Skeleton,
+    Code,
+    /// A table, by its place among those open.
+    Table(usize),
+    Settings,
+    /// An effect, by its place among those open.
+    Effect(usize),
+}
+
+/// What a tab's menu asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TabAct {
+    Close,
+    CloseOthers,
+    ShowInLibrary,
+    Save,
+}
+
+impl Editor {
+    /// The tabs open, in the order they're shown: as they're first put
+    /// down (levels, then the pages, tables and effects), then as dragged.
+    pub(super) fn open_doc_tabs(&self) -> Vec<DocTab> {
+        let mut tabs: Vec<DocTab> = (0..self.tab_looks().len()).map(DocTab::Level).collect();
+        if self.clips_page.is_some() {
+            tabs.push(DocTab::Clips);
+        }
+        if self.screen_page.is_some() {
+            tabs.push(DocTab::Screen);
+        }
+        if self.conversation_page.is_some() {
+            tabs.push(DocTab::Conversation);
+        }
+        if self.translations_page.is_some() {
+            tabs.push(DocTab::Translations);
+        }
+        if self.game_tab && self.running() {
+            tabs.push(DocTab::Game);
+        }
+        if self.skeleton_page.is_some() {
+            tabs.push(DocTab::Skeleton);
+        }
+        if self.code_page.is_some() {
+            tabs.push(DocTab::Code);
+        }
+        tabs.extend((0..self.tables.len()).map(DocTab::Table));
+        if self.settings_open && self.project.is_some() {
+            tabs.push(DocTab::Settings);
+        }
+        tabs.extend((0..self.effects_open()).map(DocTab::Effect));
+        // Those dragged into place keep it; new ones go at the end.
+        let place = |tab: &DocTab| {
+            let key = self.doc_tab_key(*tab);
+            self.tab_order
+                .iter()
+                .position(|k| *k == key)
+                .unwrap_or(usize::MAX)
+        };
+        tabs.sort_by_key(place);
+        tabs
+    }
+
+    /// What a tab is known by while it moves among the others: its file's
+    /// place where it has one.
+    fn doc_tab_key(&self, tab: DocTab) -> String {
+        match tab {
+            DocTab::Level(at) => self.tab_path(at).map_or_else(
+                || format!("level #{at}"),
+                |p| format!("level {}", p.display()),
+            ),
+            DocTab::Table(at) => format!("table {}", self.tables[at].path),
+            DocTab::Effect(at) => format!("effect {}", self.effect_path(at).unwrap_or_default()),
+            other => format!("{other:?}"),
+        }
+    }
+
+    /// A tab's file, as its place in the Library, if it has one there.
+    fn doc_tab_file(&self, tab: DocTab) -> Option<String> {
+        match tab {
+            DocTab::Level(at) => {
+                let full = self.tab_path(at)?;
+                let root = self.library.as_ref()?.root();
+                let inside = full.strip_prefix(root).ok()?;
+                Some(inside.to_string_lossy().replace('\\', "/"))
+            }
+            DocTab::Clips => self.clips_page.as_ref().map(|p| p.path.clone()),
+            DocTab::Screen => self.screen_page.as_ref().map(|p| p.file().to_string()),
+            DocTab::Conversation => self.conversation_page.as_ref().map(|p| p.path.clone()),
+            DocTab::Skeleton => self.skeleton_page.as_ref().map(|p| p.file().to_string()),
+            DocTab::Code => self.code_page.as_ref().map(|p| p.file.clone()),
+            DocTab::Table(at) => self.tables.get(at).map(|t| t.path.clone()),
+            DocTab::Effect(at) => self.effect_path(at),
+            DocTab::Translations | DocTab::Game | DocTab::Settings => None,
+        }
+    }
+
+    /// A tab's icon, name and whether it's in front.
+    fn doc_tab_look(&self, tab: DocTab) -> (Icon, String, bool) {
+        let level_front = !self.front_clips
+            && !self.front_screen
+            && !self.front_translations
+            && !self.front_conversation
+            && !self.front_skeleton
+            && !self.front_game
+            && !self.front_settings
+            && !self.front_code
+            && !self.front_effect
+            && self.front_table.is_none();
+        match tab {
+            DocTab::Level(at) => {
+                let look = &self.tab_looks()[at];
+                let mut name = look.name.clone();
+                if look.unsaved {
+                    name.push_str(" •");
+                }
+                let icon = if look.entity_file {
+                    Icon::EntityFile
+                } else {
+                    Icon::LevelFile
+                };
+                (icon, name, look.front && level_front)
+            }
+            DocTab::Clips => (
+                Icon::Clips,
+                self.clips_page
+                    .as_ref()
+                    .map(|p| p.name().to_string())
+                    .unwrap_or_default(),
+                self.front_clips,
+            ),
+            DocTab::Screen => (
+                Icon::Rectangle,
+                self.screen_page
+                    .as_ref()
+                    .map(|p| p.name().to_string())
+                    .unwrap_or_default(),
+                self.front_screen,
+            ),
+            DocTab::Conversation => (
+                Icon::Talk,
+                self.conversation_page
+                    .as_ref()
+                    .map(|p| p.name().to_string())
+                    .unwrap_or_default(),
+                self.front_conversation,
+            ),
+            DocTab::Translations => (
+                Icon::Table,
+                "Translations".to_string(),
+                self.front_translations,
+            ),
+            DocTab::Game => (Icon::Play, "Game".to_string(), self.front_game),
+            DocTab::Skeleton => (
+                Icon::Bones,
+                self.skeleton_page
+                    .as_ref()
+                    .map(|p| p.name().to_string())
+                    .unwrap_or_default(),
+                self.front_skeleton,
+            ),
+            DocTab::Code => (
+                Icon::CodeFile,
+                self.code_page
+                    .as_ref()
+                    .map(|p| p.name())
+                    .unwrap_or_default(),
+                self.front_code,
+            ),
+            DocTab::Table(at) => (
+                Icon::Table,
+                self.tables[at].name().to_string(),
+                self.front_table == Some(at),
+            ),
+            DocTab::Settings => (
+                Icon::Gear,
+                "Project settings".to_string(),
+                self.front_settings,
+            ),
+            DocTab::Effect(at) => (
+                Icon::Sparkle,
+                self.effect_name(at).unwrap_or_default(),
+                self.front_effect && self.effect_front() == Some(at),
+            ),
+        }
+    }
+
+    /// Puts every page behind, so the one brought forward is alone in
+    /// front.
+    fn all_pages_behind(&mut self) {
+        self.front_clips = false;
+        self.front_game = false;
+        self.front_skeleton = false;
+        self.front_settings = false;
+        self.front_screen = false;
+        self.front_translations = false;
+        self.front_conversation = false;
+        self.front_table = None;
+        self.front_code = false;
+        self.front_effect = false;
+    }
+
+    /// Brings a tab forward, as a click on it does.
+    fn doc_tab_forward(&mut self, tab: DocTab) {
+        match tab {
+            DocTab::Level(at) => {
+                self.switch_to(at);
+                self.all_pages_behind();
+            }
+            DocTab::Clips => {
+                self.all_pages_behind();
+                self.front_clips = true;
+            }
+            DocTab::Screen => {
+                self.all_pages_behind();
+                self.front_screen = true;
+            }
+            DocTab::Conversation => self.bring_conversation_forward(),
+            DocTab::Translations => {
+                self.all_pages_behind();
+                self.front_translations = true;
+            }
+            DocTab::Game => self.show_game(),
+            DocTab::Skeleton => {
+                self.all_pages_behind();
+                self.front_skeleton = true;
+            }
+            DocTab::Code => self.bring_code_forward(),
+            DocTab::Table(at) => {
+                self.all_pages_behind();
+                self.front_table = Some(at);
+            }
+            DocTab::Settings => self.show_project_settings(),
+            DocTab::Effect(at) => self.bring_effect_forward(at),
+        }
+    }
+
+    /// Closes a tab, as its × does.
+    fn doc_tab_close(&mut self, tab: DocTab) {
+        match tab {
+            DocTab::Level(at) => self.close_tab(at),
+            DocTab::Clips => {
+                self.save_clips_waiting();
+                self.clips_page = None;
+                self.front_clips = false;
+            }
+            DocTab::Screen => {
+                self.screen_page = None;
+                self.front_screen = false;
+            }
+            DocTab::Conversation => {
+                self.conversation_page = None;
+                self.front_conversation = false;
+            }
+            DocTab::Translations => {
+                self.translations_page = None;
+                self.front_translations = false;
+            }
+            DocTab::Game => self.stop(),
+            DocTab::Skeleton => {
+                self.skeleton_page = None;
+                self.front_skeleton = false;
+            }
+            DocTab::Code => {
+                self.code_page = None;
+                self.front_code = false;
+            }
+            DocTab::Table(at) => self.close_table(at),
+            DocTab::Settings => {
+                self.settings_open = false;
+                self.front_settings = false;
+            }
+            DocTab::Effect(at) => {
+                if let Some(path) = self.effect_path(at) {
+                    self.close_effect_at(&path);
+                }
+            }
+        }
+    }
+
+    /// Closes every tab but `keep`: the game keeps playing, and a level or
+    /// entity with changes not saved stays open (said so).
+    fn close_other_tabs(&mut self, keep: DocTab) {
+        let keep_key = self.doc_tab_key(keep);
+        let looks = self.tab_looks();
+        let mut kept_unsaved = 0;
+        // From the end, so the places of those still to close hold.
+        for tab in self.open_doc_tabs().into_iter().rev() {
+            if self.doc_tab_key(tab) == keep_key || tab == DocTab::Game {
+                continue;
+            }
+            if let DocTab::Level(at) = tab
+                && looks.get(at).is_some_and(|l| l.unsaved)
+            {
+                kept_unsaved += 1;
+                continue;
+            }
+            self.doc_tab_close(tab);
+        }
+        // The kept tab, wherever it is now, in front.
+        if let Some(tab) = self
+            .open_doc_tabs()
+            .into_iter()
+            .find(|t| self.doc_tab_key(*t) == keep_key)
+        {
+            self.doc_tab_forward(tab);
+        }
+        if kept_unsaved > 0 {
+            self.message = Some(format!(
+                "Kept {kept_unsaved} open with changes not saved: save or close them"
+            ));
+        }
+    }
+
+    /// Moves the tab known by `key` to before the tab at `place` among
+    /// `shown` (or to the end).
+    fn move_doc_tab(&mut self, shown: &[DocTab], key: &str, place: usize) {
+        let mut order: Vec<String> = shown.iter().map(|t| self.doc_tab_key(*t)).collect();
+        let Some(from) = order.iter().position(|k| k == key) else {
+            return;
+        };
+        let moved = order.remove(from);
+        let to = if place > from { place - 1 } else { place };
+        order.insert(to.min(order.len()), moved);
+        self.tab_order = order;
+    }
+
+    /// Draws the document tabs along the strip.
+    pub(super) fn doc_tabs(&mut self, tabs: &mut Ui) {
+        let shown = self.open_doc_tabs();
+        let mut rects: Vec<Rect> = Vec::with_capacity(shown.len());
+        let mut clicked = None;
+        let mut closed = None;
+        let mut asked: Option<(DocTab, TabAct)> = None;
+        let mut dropped = None;
+        let held_id = egui::Id::new("dragged doc tab");
+        let held: Option<String> = tabs.data(|d| d.get_temp(held_id));
+        for tab in &shown {
+            let (icon, name, front) = self.doc_tab_look(*tab);
+            let (response, close): (Response, bool) =
+                frame::closable_doc_tab(tabs, icon, &name, front);
+            rects.push(response.rect);
+            if close {
+                closed = Some(*tab);
+            } else if response.clicked() {
+                clicked = Some(*tab);
+            }
+            if response.drag_started_by(egui::PointerButton::Primary) {
+                let key = self.doc_tab_key(*tab);
+                tabs.data_mut(|d| d.insert_temp(held_id, key));
+            }
+            if response.drag_stopped() {
+                dropped = response.interact_pointer_pos().map(|p| p.x);
+            }
+            let file = self.doc_tab_file(*tab);
+            let level = matches!(tab, DocTab::Level(_));
+            response.context_menu(|ui| {
+                ui.set_width(size::FILE_MENU_W);
+                if widgets::menu_row(ui, "Close", "").clicked() {
+                    asked = Some((*tab, TabAct::Close));
+                }
+                if widgets::menu_row(ui, "Close others", "").clicked() {
+                    asked = Some((*tab, TabAct::CloseOthers));
+                }
+                if file.is_some() && widgets::menu_row(ui, "Show in Library", "").clicked() {
+                    asked = Some((*tab, TabAct::ShowInLibrary));
+                }
+                if level {
+                    widgets::menu_line(ui);
+                    if widgets::menu_row(ui, "Save", "Ctrl + S").clicked() {
+                        asked = Some((*tab, TabAct::Save));
+                    }
+                }
+                if asked.is_some() {
+                    ui.close();
+                }
+            });
+        }
+        let place_at = |x: f32| {
+            rects
+                .iter()
+                .position(|r| x < r.center().x)
+                .unwrap_or(rects.len())
+        };
+        // While one is dragged, a line where it would land.
+        if let Some(x) = held
+            .as_ref()
+            .and(tabs.input(|i| i.pointer.latest_pos()))
+            .map(|p| p.x)
+        {
+            let place = place_at(x);
+            let line_x = rects
+                .get(place)
+                .map_or_else(|| rects.last().map_or(x, |r| r.right()), |r| r.left());
+            let strip = tabs.max_rect();
+            tabs.painter().vline(
+                line_x,
+                strip.y_range(),
+                egui::Stroke::new(2.0, colour::ACCENT),
+            );
+        }
+        if let (Some(key), Some(x)) = (held, dropped) {
+            tabs.data_mut(|d| d.remove::<String>(held_id));
+            self.move_doc_tab(&shown, &key, place_at(x));
+        }
+        if let Some(tab) = clicked {
+            self.doc_tab_forward(tab);
+        }
+        match asked {
+            Some((tab, TabAct::Close)) => closed = Some(tab),
+            Some((tab, TabAct::CloseOthers)) => self.close_other_tabs(tab),
+            Some((tab, TabAct::ShowInLibrary)) => {
+                if let Some(file) = self.doc_tab_file(tab) {
+                    self.show_in_library(&file);
+                }
+            }
+            Some((tab, TabAct::Save)) => {
+                self.doc_tab_forward(tab);
+                self.asked_command = Some(Command::Save);
+            }
+            None => {}
+        }
+        if let Some(tab) = closed {
+            self.doc_tab_close(tab);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "doc_tabs_tests.rs"]
+mod tests;
