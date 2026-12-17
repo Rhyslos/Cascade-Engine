@@ -78,6 +78,31 @@ fn a_stick_resting_near_the_middle_counts_as_still() {
 }
 
 #[test]
+fn the_game_s_own_dead_zone_decides_when_a_stick_counts() {
+    let mut devices = Devices::default();
+    let lean = Sticks {
+        left: [0.3, 0.0],
+        ..Sticks::default()
+    };
+    devices.set_sticks(lean);
+    assert!(tick(&mut devices).get("Move").held, "past the usual 0.15");
+    devices.set_dead_zone(0.5);
+    devices.set_sticks(lean);
+    assert!(!tick(&mut devices).get("Move").held, "inside a wider one");
+    devices.set_dead_zone(0.0);
+    devices.set_sticks(lean);
+    let axis = tick(&mut devices).get("Move").axis;
+    assert!((axis[0] - 0.3).abs() < 1e-6, "none: the lean as it is");
+    // Kept inside what it may be: never a stick that can't count.
+    devices.set_dead_zone(5.0);
+    devices.set_sticks(Sticks {
+        left: [1.0, 0.0],
+        ..Sticks::default()
+    });
+    assert_eq!(tick(&mut devices).get("Move").axis, [1.0, 0.0]);
+}
+
+#[test]
 fn letting_everything_go_releases_held_actions() {
     let mut devices = Devices::default();
     devices.set("Space", true);

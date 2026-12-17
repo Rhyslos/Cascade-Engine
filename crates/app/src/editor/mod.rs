@@ -892,11 +892,30 @@ impl Editor {
 
     /// Keeps the game's settings (its pixels and ticks a second) in the
     /// project's file when they change.
+    /// How far a gamepad's stick must lean before the game counts it: the
+    /// project's own, or as a new project has it.
+    pub(super) fn stick_dead_zone(&self) -> f32 {
+        self.project
+            .as_ref()
+            .map_or(game::input::DEAD_ZONE, |p| p.file.game.stick_dead_zone())
+    }
+
+    /// Whether the game stops while the editor's window isn't in front.
+    pub(super) fn pauses_when_away(&self) -> bool {
+        self.project
+            .as_ref()
+            .is_some_and(|p| p.file.game.pause_when_away)
+    }
+
     pub(super) fn keep_project_settings(&mut self) {
         let Some(project) = &mut self.project else {
             return;
         };
-        let mut now = crate::project::Game::from(&self.pixels).with_rules(self.rules);
+        let mut now = project
+            .file
+            .game
+            .with_pixels(&self.pixels)
+            .with_rules(self.rules);
         now.ticks_per_second = self.ticks_per_second;
         if now == project.file.game {
             return;

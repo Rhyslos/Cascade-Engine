@@ -508,6 +508,7 @@ impl Editor {
     /// Runs tick number `tick` of the game on the input as it is now;
     /// whether the game goes on (game code made no mistake).
     pub(super) fn run_tick(&mut self, tick: u64) -> bool {
+        self.devices.set_dead_zone(self.stick_dead_zone());
         let frame = self.devices.sample(&self.actions);
         {
             let Some(bridge) = &mut self.game else {

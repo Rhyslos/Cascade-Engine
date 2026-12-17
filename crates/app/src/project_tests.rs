@@ -94,8 +94,12 @@ fn the_game_s_pixels_are_kept_and_read_back_within_limits() {
         seed: 7,
         new_seed_each_play: false,
         steepest_slope: f32::INFINITY,
+        window_times: 99,
+        dead_zone: f32::NAN,
+        ..Game::default()
     };
     let kept = wild.pixels();
+    assert_eq!(wild.stick_dead_zone(), game::input::DEAD_ZONE);
     assert_eq!(kept.resolution, [16, 3840]);
     assert_eq!(kept.per_unit, 16.0);
     assert_eq!(wild.ticks(), game::TICKS_A_SECOND_RANGE.1);
@@ -164,7 +168,7 @@ proptest! {
     #[test]
     fn a_damaged_real_project_file_never_crashes(cut in 0usize..400, junk in ".{0,10}") {
         let actions = Some(saved_actions(&game::input::Actions::default()));
-        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), main: "main.vlevel".into(), game: Game::default(), tags: vec!["Enemy".into()], layers: vec!["Ground".into()], actions, languages: vec!["en".into(), "nb".into()], speakers: Vec::new() });
+        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), version: "0.1.0".into(), main: "main.vlevel".into(), game: Game::default(), tags: vec!["Enemy".into()], layers: vec!["Ground".into()], actions, languages: vec!["en".into(), "nb".into()], speakers: Vec::new() });
         let cut = cut.min(text.len());
         let cut = (0..=cut).rev().find(|n| text.is_char_boundary(*n)).unwrap_or(0);
         let _ = read(&format!("{}{junk}{}", &text[..cut], &text[cut..]));
@@ -250,6 +254,7 @@ fn actions_are_kept_in_the_project_file_and_read_back() {
     let file = ProjectFile {
         format: FORMAT,
         name: "Meadow".into(),
+        version: "0.1.0".into(),
         main: "main.vlevel".into(),
         game: Game::default(),
         tags: Vec::new(),
@@ -375,4 +380,58 @@ fn speakers_are_kept_in_the_project_file() {
     let text = write(&file);
     assert!(text.contains("[[speaker]]"), "{text}");
     assert_eq!(read(&text).unwrap().speakers, file.speakers);
+}
+
+#[test]
+fn the_new_game_settings_are_kept_and_left_out_while_as_a_new_project_has_them() {
+    let plain = write(&ProjectFile {
+        format: FORMAT,
+        name: "Meadow".into(),
+        version: "0.1.0".into(),
+        main: "main.vlevel".into(),
+        game: Game::default(),
+        tags: Vec::new(),
+        layers: Vec::new(),
+        actions: None,
+        languages: Vec::new(),
+        speakers: Vec::new(),
+    });
+    for word in [
+        "version",
+        "full_screen",
+        "window_times",
+        "resizable",
+        "vsync",
+        "dead_zone",
+        "pause_when_away",
+    ] {
+        assert!(!plain.contains(word), "{word} left out: {plain}");
+    }
+    let mut file = read(&plain).unwrap();
+    file.version = "1.2.0".into();
+    file.game.full_screen = true;
+    file.game.window_times = 2;
+    file.game.resizable = false;
+    file.game.pause_when_away = true;
+    file.game.vsync = false;
+    file.game.dead_zone = 0.3;
+    let again = read(&write(&file)).unwrap();
+    assert_eq!(again, file);
+}
+
+#[test]
+fn the_picture_s_settings_change_without_losing_the_rest() {
+    let mut game = Game {
+        full_screen: true,
+        dead_zone: 0.4,
+        ..Game::default()
+    };
+    let pixels = render::PixelSettings {
+        resolution: [640, 360],
+        ..render::PixelSettings::default()
+    };
+    game = game.with_pixels(&pixels);
+    assert_eq!(game.resolution, [640, 360]);
+    assert!(game.full_screen);
+    assert_eq!(game.stick_dead_zone(), 0.4);
 }

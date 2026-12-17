@@ -30,13 +30,17 @@ const SCALINGS: [(Scaling, &str); 2] = [
 /// categories while Project settings is in front.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum SettingsPage {
+    Identity,
     #[default]
     Picture,
+    Window,
     Time,
     Pictures,
+    Display,
     Slopes,
     Layers,
     Actions,
+    Gamepad,
     Tags,
     Languages,
 }
@@ -45,13 +49,24 @@ pub(super) enum SettingsPage {
 /// whose one page has its own name is a page itself, with nothing to
 /// fold.
 pub(super) const CATEGORIES: [(&str, &[SettingsPage]); 6] = [
-    ("Game", &[SettingsPage::Picture, SettingsPage::Time]),
-    ("Rendering", &[SettingsPage::Pictures]),
+    (
+        "Game",
+        &[
+            SettingsPage::Identity,
+            SettingsPage::Picture,
+            SettingsPage::Window,
+            SettingsPage::Time,
+        ],
+    ),
+    (
+        "Rendering",
+        &[SettingsPage::Pictures, SettingsPage::Display],
+    ),
     (
         "Moving and colliding",
         &[SettingsPage::Slopes, SettingsPage::Layers],
     ),
-    ("Input", &[SettingsPage::Actions]),
+    ("Input", &[SettingsPage::Actions, SettingsPage::Gamepad]),
     ("Tags", &[SettingsPage::Tags]),
     ("Languages", &[SettingsPage::Languages]),
 ];
@@ -60,9 +75,13 @@ impl SettingsPage {
     /// Its name, in the list and over the page.
     pub(super) fn name(self) -> &'static str {
         match self {
+            Self::Identity => "Identity",
             Self::Picture => "Picture",
+            Self::Window => "Window",
             Self::Time => "Time",
             Self::Pictures => "Pictures",
+            Self::Display => "Display",
+            Self::Gamepad => "Gamepad",
             Self::Slopes => "Slopes",
             Self::Layers => "Layers",
             Self::Actions => "Actions",
@@ -83,14 +102,16 @@ impl SettingsPage {
     /// about.
     fn words(self) -> &'static str {
         match self {
-            Self::Picture => {
-                "resolution width height pixels a unit scaling pixel-perfect window size"
-            }
-            Self::Time => "ticks a second clock speed random seed same each play",
+            Self::Identity => "version name",
+            Self::Picture => "resolution width height pixels a unit scaling pixel-perfect",
+            Self::Window => "window full screen size resizable",
+            Self::Time => "ticks a second clock speed random seed same each play pause away focus",
             Self::Pictures => "pictures sharp pixels smooth blend filter",
+            Self::Display => "vertical sync vsync tearing",
             Self::Slopes => "steepest slope walk wall",
             Self::Layers => "collision layers names",
             Self::Actions => "input actions keys gamepad mouse buttons axis",
+            Self::Gamepad => "gamepad stick dead zone controller",
             Self::Tags => "tags labels",
             Self::Languages => "languages translations",
         }
@@ -275,7 +296,11 @@ impl Editor {
             SettingsPage::Picture
             | SettingsPage::Time
             | SettingsPage::Pictures
-            | SettingsPage::Slopes => {
+            | SettingsPage::Slopes
+            | SettingsPage::Identity
+            | SettingsPage::Window
+            | SettingsPage::Display
+            | SettingsPage::Gamepad => {
                 let room = egui::vec2(
                     size::SETTINGS_PAGE_W.min(ui.available_width()),
                     ui.available_height(),
@@ -283,7 +308,15 @@ impl Editor {
                 ui.allocate_ui_with_layout(room, egui::Layout::top_down(egui::Align::Min), |ui| {
                     egui::ScrollArea::vertical()
                         .auto_shrink([false, true])
-                        .show(ui, |ui| self.settings_rows(ui, page));
+                        .show(ui, |ui| {
+                            self.settings_rows(ui, page);
+                            self.more_rows(ui, page);
+                            fields::tip_line_in(
+                                ui,
+                                "A dot before a setting marks one changed from how a new project has it.",
+                                colour::TEXT_META,
+                            );
+                        });
                 });
                 self.keep_project_settings();
             }
@@ -509,16 +542,185 @@ impl Editor {
                     rules.steepest_slope = new_rules.steepest_slope;
                 }
             }
-            SettingsPage::Layers
-            | SettingsPage::Actions
-            | SettingsPage::Tags
-            | SettingsPage::Languages => {}
+            _ => {}
         }
-        fields::tip_line_in(
-            ui,
-            "A dot before a setting marks one changed from how a new project has it.",
-            colour::TEXT_META,
-        );
+    }
+
+    /// The rows of the settings kept straight in the project file (its
+    /// version, window, display, pausing and gamepad), kept as they change.
+    fn more_rows(&mut self, ui: &mut Ui, page: SettingsPage) {
+        let Some(project) = &self.project else {
+            return;
+        };
+        let new = crate::project::Game::default();
+        let mut game = project.file.game;
+        let mut version = project.file.version.clone();
+        match page {
+            SettingsPage::Identity => {
+                fields::section_caps(ui, "Identity");
+                if fields::setting_row(
+                    ui,
+                    "Version",
+                    "The game's own version, not the engine's: shared games are stamped with it.",
+                    version != FIRST_VERSION,
+                    |ui| {
+                        fields::text_box(ui, "Version", &mut version, FIRST_VERSION, f32::INFINITY);
+                    },
+                ) {
+                    version = FIRST_VERSION.to_string();
+                }
+                if let Some(why) = version_trouble(&version) {
+                    fields::tip_line_in(ui, &why, colour::WARNING);
+                }
+            }
+            SettingsPage::Window => {
+                fields::section_caps(ui, "Window");
+                fields::tip_line_in(
+                    ui,
+                    "Used once games are played outside the editor; in the editor a game plays in its Game tab.",
+                    colour::TEXT_META,
+                );
+                if fields::setting_row(
+                    ui,
+                    "Starts as",
+                    "How the game's window opens.",
+                    game.full_screen != new.full_screen,
+                    |ui| {
+                        let choices = [(false, "Window"), (true, "Full screen")];
+                        widgets::segmented(ui, "Starts as", &mut game.full_screen, &choices);
+                    },
+                ) {
+                    game.full_screen = new.full_screen;
+                }
+                if fields::setting_row(
+                    ui,
+                    "Window size",
+                    "The window's size at first, as times the game's resolution.",
+                    game.window_times != new.window_times,
+                    |ui| {
+                        let (least, most) = crate::project::WINDOW_TIMES;
+                        let resolution = game.pixels().resolution;
+                        let names: Vec<String> = (least..=most)
+                            .map(|n| {
+                                format!("× {n} ({} × {})", resolution[0] * n, resolution[1] * n)
+                            })
+                            .collect();
+                        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                        let mut at = (game.window_times.clamp(least, most) - least) as usize;
+                        if fields::dropdown(ui, "Window size", &mut at, &names, f32::INFINITY) {
+                            game.window_times = least + u32::try_from(at).unwrap_or(0);
+                        }
+                    },
+                ) {
+                    game.window_times = new.window_times;
+                }
+                if fields::setting_row(
+                    ui,
+                    "Player can resize",
+                    "Whether the player can make the window bigger or smaller.",
+                    game.resizable != new.resizable,
+                    |ui| {
+                        fields::checkbox(ui, "Player can resize", &mut game.resizable);
+                    },
+                ) {
+                    game.resizable = new.resizable;
+                }
+            }
+            SettingsPage::Time => {
+                fields::section_caps(ui, "Away");
+                if fields::setting_row(
+                    ui,
+                    "Pause when away",
+                    "Stops the game while its window isn't in front: in the editor, while the editor isn't.",
+                    game.pause_when_away != new.pause_when_away,
+                    |ui| {
+                        fields::checkbox(ui, "Pause when away", &mut game.pause_when_away);
+                    },
+                ) {
+                    game.pause_when_away = new.pause_when_away;
+                }
+            }
+            SettingsPage::Display => {
+                fields::section_caps(ui, "Display");
+                if fields::setting_row(
+                    ui,
+                    "Vertical sync",
+                    "Frames wait for the screen, so moving pictures never tear. Used once games are played outside the editor.",
+                    game.vsync != new.vsync,
+                    |ui| {
+                        fields::checkbox(ui, "Vertical sync", &mut game.vsync);
+                    },
+                ) {
+                    game.vsync = new.vsync;
+                }
+            }
+            SettingsPage::Gamepad => {
+                fields::section_caps(ui, "Sticks");
+                if fields::setting_row(
+                    ui,
+                    "Stick dead zone",
+                    "How far a stick must lean before it counts, 0 to 0.9 of the way: sticks rarely rest at exactly the middle.",
+                    game.dead_zone != new.dead_zone,
+                    |ui| {
+                        let (least, most) = game::input::DEAD_ZONE_RANGE;
+                        let number = Number {
+                            range: f64::from(least)..=f64::from(most),
+                            decimals: 2,
+                            speed: 0.01,
+                            ..Number::default()
+                        };
+                        fields::number_box(
+                            ui,
+                            "Stick dead zone",
+                            &mut game.dead_zone,
+                            &number,
+                            f32::INFINITY,
+                        );
+                    },
+                ) {
+                    game.dead_zone = new.dead_zone;
+                }
+            }
+            _ => {}
+        }
+        let Some(project) = &mut self.project else {
+            return;
+        };
+        let version = version.trim().to_string();
+        let version_kept = version_trouble(&version).is_none() && version != project.file.version;
+        if game == project.file.game && !version_kept {
+            return;
+        }
+        project.file.game = game;
+        if version_kept {
+            project.file.version = version;
+        }
+        if let Err(why) = project.save() {
+            self.message = Some(format!("Couldn't keep the game's settings: {why}"));
+        }
+    }
+}
+
+/// The version a new project has.
+const FIRST_VERSION: &str = "0.1.0";
+
+/// The longest a game's version may be.
+const LONGEST_VERSION: usize = 32;
+
+/// Why `version` can't be the game's version, if it can't.
+pub(super) fn version_trouble(version: &str) -> Option<String> {
+    let version = version.trim();
+    if version.is_empty() {
+        Some("Give the game a version, such as 1.0.0.".to_string())
+    } else if version.chars().count() > LONGEST_VERSION {
+        Some(format!("Use at most {LONGEST_VERSION} letters."))
+    } else if !version
+        .chars()
+        .all(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'))
+    {
+        Some("Use letters, digits, dots and dashes, such as 1.0.0 or 1.2-beta.".to_string())
+    } else {
+        None
     }
 }
 

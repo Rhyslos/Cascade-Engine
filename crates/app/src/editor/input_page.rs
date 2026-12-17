@@ -74,7 +74,12 @@ impl Editor {
         let pad_down: Vec<String> = pad.buttons.iter().map(|b| format!("Pad {b}")).collect();
         let mut page = std::mem::take(&mut self.input_page);
         let mut actions = self.actions.clone();
-        page.feed(ui, &actions, &pad_down, pad.sticks);
+        page.feed(
+            ui,
+            &actions,
+            &pad_down,
+            (pad.sticks, self.stick_dead_zone()),
+        );
         let mut changed = page.heard(ui, &mut actions, &pad_down);
         changed |= page.tools(ui, &mut actions);
         ui.add_space(size::CARD_GAP);
@@ -128,7 +133,7 @@ impl InputPage {
         ui: &Ui,
         actions: &Actions,
         pad_down: &[String],
-        sticks: game::input::Sticks,
+        (sticks, dead_zone): (game::input::Sticks, f32),
     ) {
         let typing = ui.ctx().egui_wants_keyboard_input();
         let (events, focused) = ui.input(|i| (i.events.clone(), i.focused));
@@ -166,6 +171,7 @@ impl InputPage {
             self.devices.set_sticks(sticks);
         }
         self.pad_was = pad_down.to_vec();
+        self.devices.set_dead_zone(dead_zone);
         self.frame = self.devices.sample(actions);
     }
 

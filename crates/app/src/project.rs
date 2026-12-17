@@ -28,6 +28,9 @@ pub(crate) struct ProjectFile {
     pub(crate) format: u32,
     /// The game's name.
     pub(crate) name: String,
+    /// The game's own version, not the engine's: 0.1.0 unless set.
+    #[serde(default = "first_version", skip_serializing_if = "is_first_version")]
+    pub(crate) version: String,
     /// The level opened first, by its place in the folder.
     #[serde(default = "main")]
     pub(crate) main: String,
@@ -201,6 +204,59 @@ pub(crate) struct Game {
     /// The steepest slope a walker can walk, in degrees from flat.
     #[serde(default = "steepest_slope", skip_serializing_if = "is_steepest_slope")]
     pub(crate) steepest_slope: f32,
+    /// Whether the game's window opens filling the screen.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) full_screen: bool,
+    /// The game's window at first, as times its resolution.
+    #[serde(default = "window_times", skip_serializing_if = "is_window_times")]
+    pub(crate) window_times: u32,
+    /// Whether the player can make the window bigger or smaller.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub(crate) resizable: bool,
+    /// Whether the game stops while its window isn't in front.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) pause_when_away: bool,
+    /// Whether frames wait for the screen, so they never tear.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub(crate) vsync: bool,
+    /// How far a gamepad's stick must lean before it counts, 0 to 0.9.
+    #[serde(default = "dead_zone", skip_serializing_if = "is_dead_zone")]
+    pub(crate) dead_zone: f32,
+}
+
+/// The least and most times its resolution a game's window opens at.
+pub(crate) const WINDOW_TIMES: (u32, u32) = (1, 8);
+
+fn first_version() -> String {
+    "0.1.0".to_string()
+}
+
+fn is_first_version(version: &String) -> bool {
+    *version == first_version()
+}
+
+fn window_times() -> u32 {
+    4
+}
+
+fn is_window_times(times: &u32) -> bool {
+    *times == window_times()
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_yes(on: &bool) -> bool {
+    *on
+}
+
+fn dead_zone() -> f32 {
+    game::input::DEAD_ZONE
+}
+
+fn is_dead_zone(dead: &f32) -> bool {
+    *dead == dead_zone()
 }
 
 fn ticks_per_second() -> u32 {
@@ -273,6 +329,12 @@ impl From<&PixelSettings> for Game {
             seed: first_seed(),
             new_seed_each_play: false,
             steepest_slope: steepest_slope(),
+            full_screen: false,
+            window_times: window_times(),
+            resizable: true,
+            pause_when_away: false,
+            vsync: true,
+            dead_zone: dead_zone(),
         }
     }
 }
@@ -293,6 +355,28 @@ impl Game {
     }
 
     /// These settings with `rules` for how the game plays.
+    /// These settings with the picture's from `pixels`, the rest kept.
+    pub(crate) fn with_pixels(self, pixels: &PixelSettings) -> Self {
+        let picture = Self::from(pixels);
+        Self {
+            resolution: picture.resolution,
+            per_unit: picture.per_unit,
+            scaling: picture.scaling,
+            smooth_pictures: picture.smooth_pictures,
+            ..self
+        }
+    }
+
+    /// The stick dead zone, kept to what the editor allows.
+    pub(crate) fn stick_dead_zone(&self) -> f32 {
+        let (least, most) = game::input::DEAD_ZONE_RANGE;
+        if self.dead_zone.is_finite() {
+            self.dead_zone.clamp(least, most)
+        } else {
+            dead_zone()
+        }
+    }
+
     pub(crate) fn with_rules(mut self, rules: PlayRules) -> Self {
         self.seed = rules.seed;
         self.new_seed_each_play = rules.new_seed_each_play;
@@ -493,6 +577,7 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
         file: ProjectFile {
             format: FORMAT,
             name: name.to_string(),
+            version: first_version(),
             main: main(),
             game: Game::default(),
             tags: Vec::new(),

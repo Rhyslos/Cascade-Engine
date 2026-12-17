@@ -24,12 +24,16 @@ fn a_layer_name_game_code_cannot_use_or_taken_already_says_so() {
 #[test]
 fn every_page_is_in_one_category_once() {
     let all = [
+        SettingsPage::Identity,
         SettingsPage::Picture,
+        SettingsPage::Window,
         SettingsPage::Time,
         SettingsPage::Pictures,
+        SettingsPage::Display,
         SettingsPage::Slopes,
         SettingsPage::Layers,
         SettingsPage::Actions,
+        SettingsPage::Gamepad,
         SettingsPage::Tags,
         SettingsPage::Languages,
     ];
@@ -52,4 +56,13 @@ fn the_search_finds_pages_by_their_settings_in_any_case() {
     assert!(SettingsPage::Slopes.found_by("moving"));
     // Nothing typed finds every page.
     assert!(SettingsPage::Tags.found_by("  "));
+}
+
+#[test]
+fn a_version_must_be_short_plain_and_not_empty() {
+    assert_eq!(version_trouble("1.0.0"), None);
+    assert_eq!(version_trouble(" 1.2-beta+3 "), None);
+    assert!(version_trouble("").is_some());
+    assert!(version_trouble("1.0 final").is_some());
+    assert!(version_trouble(&"9".repeat(40)).is_some());
 }
