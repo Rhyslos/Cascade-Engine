@@ -65,6 +65,50 @@ pub(super) struct Sort {
     pub(super) rising: bool,
 }
 
+impl Sort {
+    /// The sort after a click on column `place`'s heading, the same in
+    /// every table: lowest first, then highest first, then the own order.
+    pub(super) fn clicked(sort: Option<Sort>, place: usize) -> Option<Sort> {
+        match sort {
+            Some(Sort { place: p, rising }) if p == place => rising.then_some(Sort {
+                place,
+                rising: false,
+            }),
+            _ => Some(Sort {
+                place,
+                rising: true,
+            }),
+        }
+    }
+
+    /// What column `place`'s heading shows after its name: an arrow while
+    /// it's sorted by.
+    pub(super) fn arrow(sort: Option<Sort>, place: usize) -> &'static str {
+        match sort {
+            Some(Sort { place: p, rising }) if p == place => {
+                if rising {
+                    " ↑"
+                } else {
+                    " ↓"
+                }
+            }
+            _ => "",
+        }
+    }
+
+    /// Puts `rows` in this order by the words `of` each gives for the
+    /// column sorted by (any case), the same in every table.
+    pub(super) fn order<T>(sort: Option<Sort>, rows: &mut [T], of: impl Fn(&T, usize) -> String) {
+        let Some(Sort { place, rising }) = sort else {
+            return;
+        };
+        rows.sort_by_cached_key(|row| of(row, place).to_lowercase());
+        if !rising {
+            rows.reverse();
+        }
+    }
+}
+
 /// A table open on its tab: the table, its undo steps, and the tab's view
 /// (the cursor, the block picked, the cell typed in, the search and the
 /// sort), which is never saved.
@@ -1245,16 +1289,7 @@ fn heads(
                 (c.label(), c.kind.label().to_string())
             }
         };
-        let arrow = match open.sort {
-            Some(Sort { place: p, rising }) if p == place => {
-                if rising {
-                    " ↑"
-                } else {
-                    " ↓"
-                }
-            }
-            _ => "",
-        };
+        let arrow = Sort::arrow(open.sort, place);
         let clip = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
         let at = pos2(rect.min.x + 12.0, rect.center().y);
         let head = clip.text(
@@ -1302,16 +1337,7 @@ fn heads(
         && let Some(place) = pointer.and_then(place_at)
     {
         // Lowest first, then highest first, then the file's own order.
-        open.sort = match open.sort {
-            Some(Sort { place: p, rising }) if p == place => rising.then_some(Sort {
-                place,
-                rising: false,
-            }),
-            _ => Some(Sort {
-                place,
-                rising: true,
-            }),
-        };
+        open.sort = Sort::clicked(open.sort, place);
     }
     if let Some(column) = ui.memory(|m| m.data.get_temp::<usize>(menu_key)) {
         column_menu(response, open, column, out);

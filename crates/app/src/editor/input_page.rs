@@ -67,6 +67,11 @@ pub(crate) struct InputPage {
     /// What a row's right-click menu asked, done once the actions can be
     /// changed.
     asked: Option<(String, RowAct)>,
+    /// The table's column the actions are sorted by.
+    sort: Option<super::table_page::Sort>,
+    /// A binding being changed, taken off while the new one is listened
+    /// for, put back if that's called off.
+    replacing: Option<(String, usize)>,
 }
 
 /// What an action's row menu does.
@@ -197,11 +202,28 @@ impl InputPage {
             Heard::Nothing => false,
             Heard::CalledOff => {
                 self.listening = None;
-                false
+                // A binding being changed stays as it was.
+                match self.replacing.take() {
+                    Some((old, at)) => {
+                        let added = add_input(actions, &name, slot, &old);
+                        if added {
+                            put_back(actions, &name, slot, at);
+                        }
+                        added
+                    }
+                    None => false,
+                }
             }
             Heard::Input(input) => {
                 self.listening = None;
-                add_input(actions, &name, slot, &input)
+                let added = add_input(actions, &name, slot, &input);
+                let replaced = self.replacing.take();
+                if let Some((_, at)) = replaced.as_ref()
+                    && added
+                {
+                    put_back(actions, &name, slot, *at);
+                }
+                added || replaced.is_some()
             }
         }
     }
@@ -250,16 +272,37 @@ impl InputPage {
                 .into_iter()
                 .enumerate()
             {
+                // A click on a heading sorts by it, as in data tables.
+                let cell = column(head, n).with_max_y(head.bottom());
+                let heading = ui
+                    .interact(cell, ui.id().with(("input head", n)), Sense::click())
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                if heading.clicked() {
+                    self.sort = super::table_page::Sort::clicked(self.sort, n);
+                }
                 widgets::words(
                     ui,
-                    column(head, n),
+                    cell,
                     Align2::LEFT_CENTER,
-                    title,
+                    &format!("{title}{}", super::table_page::Sort::arrow(self.sort, n)),
                     text::column_title(),
                     colour::TEXT_META,
                 );
             }
-            for (name, action) in &actions.0 {
+            let mut shown: Vec<(&String, &Action)> = actions.0.iter().collect();
+            super::table_page::Sort::order(self.sort, &mut shown, |(name, action), place| {
+                match place {
+                    0 => (*name).clone(),
+                    1 => kind_name(action).to_string(),
+                    n => action
+                        .inputs()
+                        .into_iter()
+                        .filter(|i| is_pad(i) == (n == 3))
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                }
+            });
+            for (name, action) in shown {
                 let inputs = action.inputs();
                 let found = format!("{name} {}", inputs.join(" ")).to_lowercase();
                 if !words.split_whitespace().all(|w| found.contains(w)) {
@@ -309,7 +352,11 @@ impl InputPage {
                 );
             }
             for (input, a, b) in &clashes {
-                clash_band(ui, input, a, b);
+                // A click on a clash goes to it: the first action picked.
+                if clash_band(ui, input, a, b).clicked() {
+                    self.picked = Some(a.clone());
+                    self.typed = None;
+                }
             }
         });
     }
@@ -537,13 +584,25 @@ impl InputPage {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = vec2(size::ROW_GAP, size::ROW_GAP);
                     let mut gone = None;
+                    let mut change = None;
                     for (n, input) in list.iter().enumerate() {
-                        if widgets::keycap(ui, &shown_input(input), Cap::Bound, true).1 {
+                        let (cap, removed) =
+                            widgets::keycap(ui, &shown_input(input), Cap::Bound, true);
+                        if removed {
                             gone = Some(n);
+                        } else if cap.on_hover_text("Click to change it").clicked() {
+                            change = Some(n);
                         }
                     }
                     if let Some(n) = gone {
                         list.remove(n);
+                        changed = true;
+                    }
+                    // A key clicked: taken off and listened for again, in
+                    // its place in the list once the new one is heard.
+                    if let Some(n) = change.filter(|_| !listening) {
+                        self.replacing = Some((list.remove(n), n));
+                        listen = true;
                         changed = true;
                     }
                     if listening {
@@ -664,7 +723,7 @@ fn column(row: Rect, n: usize) -> Rect {
 }
 
 /// A clash under the table: "Space sets off both Attack and Jump."
-fn clash_band(ui: &mut Ui, input: &str, a: &str, b: &str) {
+fn clash_band(ui: &mut Ui, input: &str, a: &str, b: &str) -> egui::Response {
     let said = format!(
         "{} sets off both {a} and {b}: both happen on one press.",
         shown_input(input)
@@ -683,7 +742,21 @@ fn clash_band(ui: &mut Ui, input: &str, a: &str, b: &str) {
                 crate::ui::icons::icon(ui.painter(), spot, Icon::Warning, colour::WARNING);
                 widgets::label(ui, &said, text::row(), colour::WARNING);
             });
-        });
+        })
+        .response
+        .interact(Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(format!("Go to {a}"))
+}
+
+/// Moves the last binding of `name`'s `slot` to place `at`: a changed
+/// binding goes where the old one was.
+fn put_back(actions: &mut Actions, name: &str, slot: Slot, at: usize) {
+    if let Some(list) = actions.0.get_mut(name).and_then(|a| slot.list(a))
+        && let Some(last) = list.pop()
+    {
+        list.insert(at.min(list.len()), last);
+    }
 }
 
 /// What's heard while listening for a binding.

@@ -29,6 +29,8 @@ pub(crate) struct TranslationsPage {
     /// language, 2 the one beside), what's typed, and whether it's the
     /// first frame.
     pub(super) typing: Option<(String, usize, String, bool)>,
+    /// The column the rows are sorted by, by a click on its heading.
+    pub(super) sort: Option<super::table_page::Sort>,
 }
 
 /// Project settings › Languages' own state: the + Language menu's typed
@@ -503,9 +505,23 @@ pub(super) fn grid(
             }
         });
         inside.add_space(size::CARD_GAP);
-        let rows = page
+        let mut rows = page
             .working
             .rows(&page.search, page.missing_only, page.beside);
+        {
+            let languages = &page.working.all.languages;
+            let words = |code: usize, key: &str| {
+                languages
+                    .get(code)
+                    .and_then(|(_, lines)| lines.0.get(key).cloned())
+                    .unwrap_or_default()
+            };
+            super::table_page::Sort::order(page.sort, &mut rows, |row, place| match place {
+                0 => row.key.clone(),
+                1 => words(0, &row.key),
+                _ => words(page.beside, &row.key),
+            });
+        }
         let columns = if page.beside > 0 { 3 } else { 2 };
         let width = inside.available_width();
         let column_w = width / columns as f32;
@@ -533,11 +549,23 @@ pub(super) fn grid(
                     ),
                 ];
                 for (n, (name, note)) in heads.iter().take(columns).enumerate() {
-                    let cell = Rect::from_min_size(
+                    let whole = Rect::from_min_size(
                         head.min + vec2(column_w * n as f32, 0.0),
                         vec2(column_w, head.height()),
-                    )
-                    .shrink2(vec2(size::ROW_PAD, 0.0));
+                    );
+                    // A click on a heading sorts by it, as in data tables.
+                    let heading = ui
+                        .interact(
+                            whole,
+                            ui.id().with(("translations head", n)),
+                            Sense::click(),
+                        )
+                        .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    if heading.clicked() {
+                        page.sort = super::table_page::Sort::clicked(page.sort, n);
+                    }
+                    let cell = whole.shrink2(vec2(size::ROW_PAD, 0.0));
+                    let name = &format!("{name}{}", super::table_page::Sort::arrow(page.sort, n));
                     let name_w = widgets::width_of(ui, name, text::card_title());
                     widgets::words(
                         ui,
