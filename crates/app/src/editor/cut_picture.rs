@@ -35,6 +35,8 @@ pub(super) struct Cutting {
     picked: Option<usize>,
     /// Where in the picture a box being drawn started, in pixels.
     drawing: Option<[u32; 2]>,
+    /// A box or a grid line being dragged.
+    held: Option<Held>,
     /// How the picture is looked at over its fit: moved and zoomed.
     look: crate::ui::look_around::Look,
 }
@@ -95,6 +97,7 @@ impl Editor {
             boxes,
             picked: None,
             drawing: None,
+            held: None,
             look: crate::ui::look_around::Look::default(),
         });
     }
@@ -124,9 +127,9 @@ impl Editor {
                 widgets::sentence(
                     ui,
                     if cutting.by_hand {
-                        "Draw a box round each piece. Click a box to pick it; Delete or Remove the box takes it away. A look can then show one piece. The picture itself is never changed."
+                        "Draw a box round each piece. Click a box to pick it, drag it to move it, or drag its edges to resize it; Delete or Remove the box takes it away. A look can then show one piece. The picture itself is never changed."
                     } else {
-                        "Mark out the picture's pieces with a grid: each cell is a piece, named after the picture in reading order. A look can then show one piece. The picture itself is never changed."
+                        "Mark out the picture's pieces with a grid: each cell is a piece, named after the picture in reading order. Drag the start point or a line to fit the grid to the picture. A look can then show one piece. The picture itself is never changed."
                     },
                 );
                 let (board, response) = ui.allocate_exact_size(vec2(size::DIALOG_W, size::CUT_BOARD_H), egui::Sense::click_and_drag());
@@ -135,6 +138,8 @@ impl Editor {
                 let (shown, zoom) = draw_board(ui, board, cutting, &pieces);
                 if cutting.by_hand {
                     draw_by_hand(ui, &response, shown, zoom, cutting);
+                } else {
+                    drag_grid(ui, &response, shown, zoom, cutting);
                 }
                 if !cutting.by_hand {
                 fields::row(ui, "Cell size", |ui| {
@@ -345,18 +350,68 @@ fn draw_by_hand(
         return;
     }
     let last = [size[0] - 1, size[1] - 1];
+    let box_under = |at: egui::Pos2| {
+        cutting
+            .boxes
+            .iter()
+            .rposition(|piece| piece_rect(shown, zoom, piece).contains(at))
+    };
     if response.clicked()
         && let Some(at) = response.interact_pointer_pos()
     {
-        cutting.picked = cutting
-            .boxes
-            .iter()
-            .rposition(|piece| piece_rect(shown, zoom, piece).contains(at));
+        cutting.picked = box_under(at);
     }
+    // The picked box's edge or corner under the pointer, to resize it.
+    let edge_under = |at: egui::Pos2| {
+        let n = cutting.picked?;
+        edges_at(piece_rect(shown, zoom, cutting.boxes.get(n)?), at).map(|edges| (n, edges))
+    };
+    if let Some(at) = response.hover_pos()
+        && cutting.held.is_none()
+        && cutting.drawing.is_none()
+    {
+        if let Some((_, edges)) = edge_under(at) {
+            ui.ctx().set_cursor_icon(edges_cursor(edges));
+        } else if box_under(at).is_some() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Move);
+        }
+    }
+    // A press on the picked box's edge resizes it, on a box moves it, and
+    // anywhere else draws a new one.
     if response.drag_started_by(egui::PointerButton::Primary)
         && let Some(at) = ui.input(|i| i.pointer.press_origin())
     {
-        cutting.drawing = Some(pixel_at(shown, zoom, last, at, false));
+        let held = edge_under(at).or_else(|| box_under(at).map(|n| (n, [0, 0])));
+        if let Some((n, edges)) = held {
+            cutting.picked = Some(n);
+            cutting.held = Some(Held::Box {
+                n,
+                edges,
+                before: cutting.boxes[n].rect(),
+                from: at,
+            });
+        } else {
+            cutting.drawing = Some(pixel_at(shown, zoom, last, at, false));
+        }
+    }
+    if let Some(Held::Box {
+        n,
+        edges,
+        before,
+        from,
+    }) = cutting.held
+    {
+        ui.ctx().set_cursor_icon(edges_cursor(edges));
+        if let Some(now) = ui.input(|i| i.pointer.latest_pos())
+            && let Some(piece) = cutting.boxes.get_mut(n)
+        {
+            let moved = (now - from) / zoom.max(f32::EPSILON);
+            let moved = [moved.x.round() as i64, moved.y.round() as i64];
+            [piece.x, piece.y, piece.w, piece.h] = box_moved(before, edges, moved, size);
+        }
+        if !response.dragged() {
+            cutting.held = None;
+        }
     }
     if let (Some(from), Some(now)) = (cutting.drawing, ui.input(|i| i.pointer.latest_pos())) {
         let to = pixel_at(shown, zoom, last, now, false);
@@ -391,6 +446,210 @@ fn draw_by_hand(
         && !ui.ctx().text_edit_focused()
     {
         remove_picked(cutting);
+    }
+}
+
+/// What's being dragged on the board.
+#[derive(Debug, Clone, Copy)]
+enum Held {
+    /// A box drawn by hand, `n`: by the `edges` it's held at (as
+    /// `box_moved` takes them), with its box and the board point as the
+    /// drag began.
+    Box {
+        n: usize,
+        edges: [i8; 2],
+        before: [u32; 4],
+        from: egui::Pos2,
+    },
+    /// The grid, by one of its lines or its start point.
+    Grid(GridHold),
+}
+
+/// How near the pointer must be to an edge or line, in board points.
+const REACH: f32 = 5.0;
+
+/// Which edges of a box drawn at `rect` are within reach of `at`: across
+/// (-1 left, 1 right, 0 neither) and down (-1 top, 1 bottom); none when
+/// neither is.
+fn edges_at(rect: Rect, at: egui::Pos2) -> Option<[i8; 2]> {
+    if !rect.expand(REACH).contains(at) {
+        return None;
+    }
+    let near = |p: f32, low: f32, high: f32| {
+        if (p - low).abs() <= REACH {
+            -1
+        } else if (p - high).abs() <= REACH {
+            1
+        } else {
+            0
+        }
+    };
+    let edges = [
+        near(at.x, rect.left(), rect.right()),
+        near(at.y, rect.top(), rect.bottom()),
+    ];
+    (edges != [0, 0]).then_some(edges)
+}
+
+/// The pointer's look for holding `edges` (none: moving the whole box).
+fn edges_cursor(edges: [i8; 2]) -> egui::CursorIcon {
+    match edges {
+        [0, 0] => egui::CursorIcon::Move,
+        [_, 0] => egui::CursorIcon::ResizeHorizontal,
+        [0, _] => egui::CursorIcon::ResizeVertical,
+        [a, b] if a == b => egui::CursorIcon::ResizeNwSe,
+        _ => egui::CursorIcon::ResizeNeSw,
+    }
+}
+
+/// A box (`before`: left, top, width, height) held by `edges` and moved
+/// `moved` pixels, in a picture `size` pixels: held by no edge it moves
+/// whole, staying inside the picture; by an edge, that edge moves, at
+/// least a pixel from the opposite one and inside the picture.
+fn box_moved(before: [u32; 4], edges: [i8; 2], moved: [i64; 2], size: [u32; 2]) -> [u32; 4] {
+    let mut out = before;
+    for way in 0..2 {
+        let (start, length, most) = (
+            i64::from(before[way]),
+            i64::from(before[way + 2]),
+            i64::from(size[way]),
+        );
+        let (start, length) = match edges {
+            [0, 0] => (
+                (start + moved[way]).clamp(0, (most - length).max(0)),
+                length,
+            ),
+            _ => match edges[way] {
+                -1 => {
+                    let end = start + length;
+                    let new = (start + moved[way]).clamp(0, end - 1);
+                    (new, end - new)
+                }
+                1 => (start, (length + moved[way]).clamp(1, (most - start).max(1))),
+                _ => (start, length),
+            },
+        };
+        out[way] = start as u32;
+        out[way + 2] = length as u32;
+    }
+    out
+}
+
+/// What of the grid is held: its start point, or a line across or down,
+/// counted along that way: `Start(k)` the left (or top) of cell `k`,
+/// `End(k)` its right (or bottom).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GridHold {
+    Start,
+    Line { way: usize, line: Line },
+}
+
+/// A grid line along one way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Line {
+    Start(u32),
+    End(u32),
+}
+
+/// The part of `grid`, on a picture `size` pixels, within `reach` pixels
+/// of pixel point `at`: its start point first, then the nearest line.
+fn grid_hold_at(grid: &Grid, size: [u32; 2], at: [f32; 2], reach: f32) -> Option<GridHold> {
+    let off = grid.offset.map(|v| v as f32);
+    if (at[0] - off[0]).abs() <= reach && (at[1] - off[1]).abs() <= reach {
+        return Some(GridHold::Start);
+    }
+    let mut best: Option<(f32, GridHold)> = None;
+    for way in 0..2 {
+        let (cell, gap) = (grid.cell[way].max(1) as f32, grid.gap[way] as f32);
+        let mut k = 0u32;
+        loop {
+            let start = off[way] + k as f32 * (cell + gap);
+            if start > size[way] as f32 + reach || k > MOST_PIECES as u32 {
+                break;
+            }
+            for (x, line) in [(start, Line::Start(k)), (start + cell, Line::End(k))] {
+                let far = (at[way] - x).abs();
+                if far <= reach && best.is_none_or(|(b, _)| far < b) {
+                    best = Some((far, GridHold::Line { way, line }));
+                }
+            }
+            k += 1;
+        }
+    }
+    best.map(|(_, hold)| hold)
+}
+
+/// `grid` with `hold` dragged to pixel point `to`: the start point or the
+/// first line moves the start; another line sizes the cells so it lands
+/// there (at least a pixel).
+fn grid_dragged(grid: Grid, hold: GridHold, to: [f32; 2]) -> Grid {
+    let mut grid = grid;
+    let whole = |v: f32| v.round().max(0.0) as u32;
+    match hold {
+        GridHold::Start => grid.offset = to.map(whole),
+        GridHold::Line {
+            way,
+            line: Line::Start(0),
+        } => grid.offset[way] = whole(to[way]),
+        GridHold::Line { way, line } => {
+            let (off, gap) = (grid.offset[way] as f32, grid.gap[way] as f32);
+            let cell = match line {
+                Line::Start(k) => (to[way] - off) / k as f32 - gap,
+                Line::End(k) => (to[way] - off - k as f32 * gap) / (k as f32 + 1.0),
+            };
+            grid.cell[way] = whole(cell).max(1);
+        }
+    }
+    grid
+}
+
+/// Dragging the grid's start point or its lines on the board; the start
+/// point is drawn as a small ring.
+fn drag_grid(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    shown: Rect,
+    zoom: f32,
+    cutting: &mut Cutting,
+) {
+    let size = [cutting.picture.width(), cutting.picture.height()];
+    let zoom = zoom.max(f32::EPSILON);
+    let pixels = |at: egui::Pos2| {
+        let along = (at - shown.min) / zoom;
+        [along.x, along.y]
+    };
+    let reach = REACH / zoom;
+    let start =
+        shown.min + vec2(cutting.grid.offset[0] as f32, cutting.grid.offset[1] as f32) * zoom;
+    ui.painter().with_clip_rect(response.rect).circle(
+        start,
+        4.0,
+        colour::VIEWPORT,
+        Stroke::new(2.0, colour::TEXT_EMPHASIS),
+    );
+    let cursor = |hold: GridHold| match hold {
+        GridHold::Start => egui::CursorIcon::Move,
+        GridHold::Line { way: 0, .. } => egui::CursorIcon::ResizeHorizontal,
+        GridHold::Line { .. } => egui::CursorIcon::ResizeVertical,
+    };
+    if response.drag_started_by(egui::PointerButton::Primary)
+        && let Some(at) = ui.input(|i| i.pointer.press_origin())
+        && let Some(hold) = grid_hold_at(&cutting.grid, size, pixels(at), reach)
+    {
+        cutting.held = Some(Held::Grid(hold));
+    }
+    if let Some(Held::Grid(hold)) = cutting.held {
+        ui.ctx().set_cursor_icon(cursor(hold));
+        if let Some(now) = ui.input(|i| i.pointer.latest_pos()) {
+            cutting.grid = grid_dragged(cutting.grid, hold, pixels(now));
+        }
+        if !response.dragged() {
+            cutting.held = None;
+        }
+    } else if let Some(at) = response.hover_pos()
+        && let Some(hold) = grid_hold_at(&cutting.grid, size, pixels(at), reach)
+    {
+        ui.ctx().set_cursor_icon(cursor(hold));
     }
 }
 
