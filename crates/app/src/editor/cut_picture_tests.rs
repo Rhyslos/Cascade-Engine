@@ -140,3 +140,88 @@ fn the_board_s_points_become_the_picture_s_pixels_kept_inside_it() {
         [15, 7]
     );
 }
+
+#[test]
+fn a_box_moves_whole_inside_the_picture_or_by_an_edge() {
+    let before = [10, 10, 20, 10];
+    // Whole, and kept inside a 64 by 32 picture.
+    assert_eq!(
+        box_moved(before, [0, 0], [5, -3], [64, 32]),
+        [15, 7, 20, 10]
+    );
+    assert_eq!(
+        box_moved(before, [0, 0], [500, -50], [64, 32]),
+        [44, 0, 20, 10]
+    );
+    // By its right edge: only the width.
+    assert_eq!(
+        box_moved(before, [1, 0], [6, 9], [64, 32]),
+        [10, 10, 26, 10]
+    );
+    // By its top-left corner, never past the far edges.
+    assert_eq!(
+        box_moved(before, [-1, -1], [4, 2], [64, 32]),
+        [14, 12, 16, 8]
+    );
+    assert_eq!(
+        box_moved(before, [-1, 0], [100, 0], [64, 32]),
+        [29, 10, 1, 10]
+    );
+    // By its bottom edge, not out of the picture.
+    assert_eq!(
+        box_moved(before, [0, 1], [0, 100], [64, 32]),
+        [10, 10, 20, 22]
+    );
+}
+
+#[test]
+fn an_edge_or_corner_is_held_within_reach_of_it() {
+    let rect = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(100.0, 50.0));
+    assert_eq!(edges_at(rect, egui::pos2(100.0, 25.0)), Some([1, 0]));
+    assert_eq!(edges_at(rect, egui::pos2(2.0, 48.0)), Some([-1, 1]));
+    assert_eq!(
+        edges_at(rect, egui::pos2(50.0, 25.0)),
+        None,
+        "the middle moves"
+    );
+    assert_eq!(edges_at(rect, egui::pos2(200.0, 25.0)), None);
+}
+
+#[test]
+fn the_grid_s_start_and_lines_are_held_and_dragged() {
+    let g = grid([16, 16], [4, 4], [0, 0]);
+    let size = [64, 64];
+    assert_eq!(
+        grid_hold_at(&g, size, [5.0, 3.0], 2.0),
+        Some(GridHold::Start)
+    );
+    // The line at x = 20, the start of the second cell (or end of the first).
+    let hold = grid_hold_at(&g, size, [21.0, 30.0], 2.0).unwrap();
+    assert!(matches!(hold, GridHold::Line { way: 0, .. }));
+    // Dragged to 28: cells 24 wide.
+    assert_eq!(grid_dragged(g, hold, [28.0, 30.0]).cell, [24, 16]);
+    // A line further on sizes every cell before it.
+    let third = GridHold::Line {
+        way: 1,
+        line: Line::Start(3),
+    };
+    assert_eq!(grid_dragged(g, third, [0.0, 64.0]).cell, [16, 20]);
+    // With a gap, a cell's far edge.
+    let gapped = grid([16, 16], [0, 0], [2, 2]);
+    let end = GridHold::Line {
+        way: 0,
+        line: Line::End(1),
+    };
+    assert_eq!(grid_dragged(gapped, end, [40.0, 0.0]).cell, [19, 16]);
+    // The first line or the start point moves the start.
+    let first = GridHold::Line {
+        way: 0,
+        line: Line::Start(0),
+    };
+    assert_eq!(grid_dragged(g, first, [9.4, 0.0]).offset, [9, 4]);
+    assert_eq!(grid_dragged(g, GridHold::Start, [-3.0, 7.6]).offset, [0, 8]);
+    // Never a cell under a pixel.
+    assert_eq!(grid_dragged(g, hold, [-50.0, 0.0]).cell[0], 1);
+    // Far from everything: nothing held.
+    assert_eq!(grid_hold_at(&g, size, [12.0, 12.0], 2.0), None);
+}
