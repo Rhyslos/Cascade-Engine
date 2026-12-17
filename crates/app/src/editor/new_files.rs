@@ -16,6 +16,7 @@ use eframe::egui::Ui;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum NewFile {
     Folder,
+    Level,
     Entity,
     Table,
     Screen,
@@ -23,12 +24,17 @@ pub(super) enum NewFile {
     Skeleton,
     Effect,
     Code,
+    /// The level open, saved under a new name (Save as).
+    LevelAs,
+    /// The entity file open, saved under a new name (Save as).
+    EntityAs,
 }
 
 impl NewFile {
     /// In the New menu's order.
-    pub(super) const ALL: [Self; 8] = [
+    pub(super) const ALL: [Self; 9] = [
         Self::Folder,
+        Self::Level,
         Self::Entity,
         Self::Table,
         Self::Screen,
@@ -42,7 +48,8 @@ impl NewFile {
     pub(super) fn word(self) -> &'static str {
         match self {
             Self::Folder => "folder",
-            Self::Entity => "entity",
+            Self::Level | Self::LevelAs => "level",
+            Self::Entity | Self::EntityAs => "entity",
             Self::Table => "table",
             Self::Screen => "screen",
             Self::Conversation => "conversation",
@@ -56,7 +63,8 @@ impl NewFile {
     pub(super) fn kind(self) -> Kind {
         match self {
             Self::Folder => Kind::Folder,
-            Self::Entity => Kind::Entity,
+            Self::Level | Self::LevelAs => Kind::Level,
+            Self::Entity | Self::EntityAs => Kind::Entity,
             Self::Table => Kind::Table,
             Self::Screen => Kind::Screen,
             Self::Conversation => Kind::Conversation,
@@ -70,7 +78,8 @@ impl NewFile {
     pub(super) fn ending(self) -> String {
         let ending = match self {
             Self::Folder => return String::new(),
-            Self::Entity => crate::level_file::ENTITY_EXTENSION,
+            Self::Level | Self::LevelAs => crate::level_file::EXTENSION,
+            Self::Entity | Self::EntityAs => crate::level_file::ENTITY_EXTENSION,
             Self::Table => game::tables::EXTENSION,
             Self::Screen => game::screens::EXTENSION,
             Self::Conversation => game::conversations::EXTENSION,
@@ -85,7 +94,8 @@ impl NewFile {
     fn first_name(self) -> &'static str {
         match self {
             Self::Folder => "Folder",
-            Self::Entity => "Entity",
+            Self::Level | Self::LevelAs => "Level",
+            Self::Entity | Self::EntityAs => "Entity",
             Self::Table => "Table",
             Self::Screen => "Screen",
             Self::Conversation => "Talk",
@@ -306,7 +316,10 @@ impl Editor {
             Err(why) => (String::new(), Some(why.as_str())),
         };
         let kind = naming.new.kind();
-        let title = format!("New {}", naming.new.word());
+        let title = match naming.new {
+            NewFile::LevelAs | NewFile::EntityAs => format!("Save the {} as", naming.new.word()),
+            _ => format!("New {}", naming.new.word()),
+        };
         let answer = if naming.new == NewFile::Entity {
             let head = DialogHead {
                 id: "new file name",
@@ -372,6 +385,8 @@ impl Editor {
     fn make_new(&mut self, new: NewFile, stem: &str, code_for: CodeFor, template: Template) {
         match new {
             NewFile::Folder => self.new_folder_named(stem),
+            NewFile::Level => self.new_level_file(stem),
+            NewFile::LevelAs | NewFile::EntityAs => self.save_as_named(new, stem),
             NewFile::Entity => self.new_entity_file(stem, template),
             NewFile::Table => self.new_table_file(stem),
             NewFile::Screen => self.new_screen_file(stem),
@@ -387,6 +402,67 @@ impl Editor {
                 }
             }
         }
+    }
+
+    /// Makes an empty level called `stem` in the Library's open folder,
+    /// and opens it on a tab of its own.
+    pub(super) fn new_level_file(&mut self, stem: &str) {
+        let Some(library) = &mut self.library else {
+            return;
+        };
+        let full = library
+            .root()
+            .join(&self.library_panel.folder)
+            .join(format!("{stem}{}", NewFile::Level.ending()));
+        if let Err(why) = crate::level_file::save(&full, &game::World::default()) {
+            self.message = Some(format!("Couldn't make {stem}: {why}"));
+            return;
+        }
+        library.rescan();
+        self.open_in_tab(full);
+        self.message = Some(format!("Made the level {stem}"));
+    }
+
+    /// Saves the level or entity file open as `stem` in the Library's open
+    /// folder, and goes on with that file. A level's tile maps become its
+    /// own, kept in it, so painting the new level never changes the old.
+    pub(super) fn save_as_named(&mut self, new: NewFile, stem: &str) {
+        let Some(library) = &self.library else {
+            return;
+        };
+        let full = library
+            .root()
+            .join(&self.library_panel.folder)
+            .join(format!("{stem}{}", new.ending()));
+        if new == NewFile::LevelAs && self.path.is_some() {
+            let ids: Vec<game::world::EntityId> = self.world.iter().map(|(id, _)| id).collect();
+            for id in ids {
+                if let Some(map) = self.world.get_mut(id).and_then(|e| e.tiles.as_deref_mut()) {
+                    map.file.clear();
+                }
+            }
+        }
+        let saved = self.save(full);
+        self.saved_as(saved);
+    }
+
+    /// Asks for a name to save the level or entity file open as, in the
+    /// Library's open folder: the editor's own window, so it works
+    /// whatever the computer offers.
+    pub(super) fn ask_save_as(&mut self, name: &str) {
+        let new = if self.entity_file {
+            NewFile::EntityAs
+        } else {
+            NewFile::LevelAs
+        };
+        let typed = self.free_name(new, name);
+        self.library_panel.naming = Some(Naming {
+            new,
+            typed,
+            first: true,
+            code_for: CodeFor::Library,
+            template: Template::Empty,
+        });
     }
 
     /// Makes a folder called `stem` in the Library's open folder.

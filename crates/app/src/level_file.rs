@@ -27,8 +27,19 @@ pub(crate) enum Purpose {
 /// The Open, Save or folder window, while one is open.
 #[derive(Debug, Default)]
 pub(crate) struct FileWindow {
-    open: Option<(Purpose, Receiver<Option<PathBuf>>)>,
+    open: Option<(Purpose, Receiver<Answer>)>,
+    /// Whether the last window answered at once with nothing: the
+    /// computer showed no window at all (none to show, here).
+    never_shown: bool,
 }
+
+/// A window's answer: the place chosen, if one was, and whether the
+/// window was never shown.
+type Answer = (Option<PathBuf>, bool);
+
+/// An answer this quick, with nothing chosen, means no window was shown:
+/// nobody closes a window that fast.
+const TOO_QUICK: std::time::Duration = std::time::Duration::from_millis(400);
 
 impl FileWindow {
     /// Shows the system's Open or Save window, suggesting `name` to save
@@ -41,6 +52,7 @@ impl FileWindow {
         let (sender, receiver) = channel();
         let name = format!("{name}.{extension}");
         std::thread::spawn(move || {
+            let asked = std::time::Instant::now();
             let saving_entity = extension == ENTITY_EXTENSION;
             let window = if purpose == Purpose::Open {
                 rfd::FileDialog::new().add_filter("Level or entity", &[EXTENSION, ENTITY_EXTENSION])
@@ -63,9 +75,16 @@ impl FileWindow {
                     .set_title("Choose a folder for the Library")
                     .pick_folder(),
             };
-            let _ = sender.send(choice);
+            let unseen = choice.is_none() && asked.elapsed() < TOO_QUICK;
+            let _ = sender.send((choice, unseen));
         });
         self.open = Some((purpose, receiver));
+    }
+
+    /// Whether the last window never showed (the computer has none to
+    /// show), rather than being closed: worth saying, and another way.
+    pub(crate) fn never_shown(&self) -> bool {
+        self.never_shown
     }
 
     /// The file chosen, and what for, once the window closes: `None` as the
@@ -73,12 +92,13 @@ impl FileWindow {
     pub(crate) fn chosen(&mut self) -> Option<(Purpose, Option<PathBuf>)> {
         let (purpose, receiver) = self.open.as_ref()?;
         let purpose = *purpose;
-        let choice = match receiver.try_recv() {
-            Ok(choice) => choice,
+        let (choice, unseen) = match receiver.try_recv() {
+            Ok(answer) => answer,
             Err(std::sync::mpsc::TryRecvError::Empty) => return None,
             // The window's thread ended without an answer.
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => (None, true),
         };
+        self.never_shown = unseen;
         self.open = None;
         let choice = choice.map(|path| match purpose {
             Purpose::Save => with_extension(&path),
