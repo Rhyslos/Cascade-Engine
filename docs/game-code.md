@@ -711,7 +711,7 @@ module Gun {
 
 ## Effects
 
-Effects (particles, made on the Effects tab) are decoration: they never change the game. An entity plays one where it stands with its Effect component (+ Component › Effect), starting as the game does and again as each round ends: a torch, smoke from a chimney. Game code plays one once at a place, by the state `EffectFile`:
+Effects (particles, each made on its own tab: New effect in the Library, or a double-click on an effect file) are decoration: they never change the game. An entity plays one where it stands with its Effect component (+ Component › Effect), starting as the game does and again as each round ends: a torch, smoke from a chimney. Game code plays one once at a place, by the state `EffectFile`:
 
 ```
 import Effects, EffectFile from "game";
@@ -729,7 +729,7 @@ module Bullet {
 - Effects pause with the game and are gone on Stop. A hidden entity's effect isn't drawn.
 - An effect whose file can't be read isn't played (Problems says why). One asked for by a name the project no longer has is a warning in the Console, and the game goes on.
 - File names start with a capital, as for sounds: `sparks.veffect` is `EffectFile.Sparks`.
-- **Adds light** shows in the Effects tab's preview; in the game, particles are drawn normally for now.
+- **Adds light** shows in an effect's preview; in the game, particles are drawn normally for now.
 
 ## Paths
 

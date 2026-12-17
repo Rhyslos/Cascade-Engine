@@ -92,6 +92,7 @@ impl Editor {
         // The game is seen on its own tab, which comes forward.
         self.front_table = None;
         self.front_code = false;
+        self.front_effect = false;
         self.front_clips = false;
         self.front_game = false;
         self.front_skeleton = false;
@@ -601,6 +602,7 @@ impl Editor {
     pub(super) fn show_game(&mut self) {
         self.front_table = None;
         self.front_code = false;
+        self.front_effect = false;
         self.front_clips = false;
         self.front_screen = false;
         self.front_skeleton = false;

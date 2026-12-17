@@ -1,10 +1,11 @@
-//! The Effects tab (Alpha 1), as the mock-up the project lead approved
-//! (`docs/design/effects-tab/`): a top tab of its own beside Home, where
-//! every particle tool lives. The ribbon's row makes a new effect and sets
-//! how the preview plays (Loop, its speed, what's behind it); the left
-//! column lists the project's effects; the middle has a tab for each effect
-//! open, its preview playing over a grid (with Restart, Pause and how far
-//! through a round it is), and its emitter as a column of five cards in a
+//! Effects, as the mock-up the project lead approved
+//! (`docs/design/effects-tab/`): each effect open is a document tab beside
+//! the levels' (Phase 5 of the fix list), and while one is in front the
+//! ribbon's row makes a new effect and sets how the preview plays (Loop,
+//! its speed, what's behind it), the left column lists the project's
+//! effects, and the middle has its preview playing over a grid (with
+//! Restart, Pause and how far through a round it is), and its emitter as a
+//! column of five cards in a
 //! fixed order (Burst, Particle, Gravity, Colour over life, Look); the
 //! picked card's settings are in Properties. Every change is saved at once
 //! and undone a field at a time. Effects are made with no game running.
@@ -34,16 +35,6 @@ const SPEEDS: [(f32, &str); 4] = [
     (1.0, "Speed: 1×"),
     (2.0, "Speed: 2×"),
 ];
-
-/// Which of the editor's top tabs is in front.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum Workspace {
-    /// Home: levels and everything in them.
-    #[default]
-    Home,
-    /// Effects: particles.
-    Effects,
-}
 
 /// One of an emitter's cards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -174,9 +165,8 @@ impl Editor {
     /// Opens the effect at `path` in the project on its tab, in front,
     /// with the Effects tab in front.
     pub(super) fn open_effect(&mut self, path: &str) {
-        self.workspace = Workspace::Effects;
         if let Some(at) = self.effects.open.iter().position(|o| o.path == path) {
-            self.effects.front = Some(at);
+            self.bring_effect_forward(at);
             return;
         }
         let Some(library) = &self.library else {
@@ -199,7 +189,7 @@ impl Editor {
                     playing: Playing::new(SEED),
                     paused: false,
                 });
-                self.effects.front = Some(self.effects.open.len() - 1);
+                self.bring_effect_forward(self.effects.open.len() - 1);
             }
             Err(why) => self.message = Some(format!("Couldn't open {}: {why}", entry.name())),
         }
@@ -344,29 +334,43 @@ impl Editor {
 
     /// The middle on the Effects tab: a tab for each effect open, then the
     /// one in front's preview and its emitter's cards.
-    pub(super) fn effects_centre(&mut self, ui: &mut Ui, area: Rect) {
-        ui.painter().rect_filled(area, 0.0, colour::PANEL);
-        let strip = Rect::from_min_size(area.min, vec2(area.width(), size::DOC_TAB_H));
-        ui.painter().rect_filled(strip, 0.0, colour::APP);
-        let mut tabs = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(strip)
-                .layout(egui::Layout::left_to_right(egui::Align::Min)),
-        );
-        tabs.spacing_mut().item_spacing.x = 0.0;
+    /// Whether an effect's tab is in front.
+    pub(super) fn effect_in_front(&self) -> bool {
+        self.front_effect
+            && self
+                .effects
+                .front
+                .is_some_and(|at| at < self.effects.open.len())
+    }
+
+    /// Brings the open effect `at` to the front, on its tab, every other
+    /// page going behind.
+    pub(super) fn bring_effect_forward(&mut self, at: usize) {
+        self.effects.front = Some(at);
+        self.front_clips = false;
+        self.front_game = false;
+        self.front_skeleton = false;
+        self.front_settings = false;
+        self.front_screen = false;
+        self.front_translations = false;
+        self.front_conversation = false;
+        self.front_table = None;
+        self.front_code = false;
+        self.front_effect = true;
+    }
+
+    /// A document tab for each effect open, with its ×, after the other
+    /// pages' tabs: a click brings it forward, the × closes it.
+    pub(super) fn effect_tabs(&mut self, tabs: &mut Ui) {
         let mut closed = None;
         for at in 0..self.effects.open.len() {
             let name = self.effects.open[at].name.clone();
-            let (tab, close) = frame::closable_doc_tab(
-                &mut tabs,
-                Icon::Sparkle,
-                &name,
-                self.effects.front == Some(at),
-            );
+            let front = self.front_effect && self.effects.front == Some(at);
+            let (tab, close) = frame::closable_doc_tab(tabs, Icon::Sparkle, &name, front);
             if close {
                 closed = Some(at);
             } else if tab.clicked() {
-                self.effects.front = Some(at);
+                self.bring_effect_forward(at);
             }
         }
         if let Some(at) = closed {
@@ -377,8 +381,17 @@ impl Editor {
                 Some(front) => Some(front.min(self.effects.open.len() - 1)),
                 None => None,
             };
+            if self.effects.front.is_none() {
+                self.front_effect = false;
+            }
         }
-        let room = Rect::from_min_max(pos2(area.left(), strip.bottom()), area.max);
+    }
+
+    /// The middle while an effect's tab is in front: its preview and its
+    /// emitter's cards.
+    pub(super) fn effects_centre(&mut self, ui: &mut Ui, area: Rect) {
+        ui.painter().rect_filled(area, 0.0, colour::PANEL);
+        let room = area;
         let Some(at) = self
             .effects
             .front
@@ -1032,6 +1045,31 @@ fn card_settings(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_effect_opens_on_a_document_tab_in_front_and_a_level_goes_back() {
+        let inside = std::env::temp_dir().join(format!("cas-effect-tab-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&inside);
+        std::fs::create_dir_all(&inside).unwrap();
+        let project = crate::project::create(&inside, "Game").unwrap();
+        let main = project.main_level();
+        let mut editor = Editor::headless();
+        editor.library = Some(crate::library::Library::open(&project.root));
+        editor.project = Some(project);
+        editor.new_effect_file("Sparks");
+        assert!(editor.effect_in_front());
+        assert_eq!(editor.effects.open.len(), 1);
+        // A page brought forward puts the effect behind, open still.
+        editor.show_project_settings();
+        assert!(!editor.effect_in_front());
+        editor.bring_effect_forward(0);
+        assert!(editor.effect_in_front() && !editor.front_settings);
+        // Opening the level brings it in front.
+        editor.open_in_tab(main);
+        assert!(!editor.effect_in_front());
+        assert_eq!(editor.effects.open.len(), 1, "still open on its tab");
+        let _ = std::fs::remove_dir_all(&inside);
+    }
 
     #[test]
     fn an_open_effect_follows_its_file_or_folder_moved() {
