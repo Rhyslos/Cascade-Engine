@@ -336,6 +336,27 @@ impl Editor {
                                 self.commit(&step);
                                 self.message = Some(step);
                             }
+                            // Draw order, for what draws something: every
+                            // picked one that does.
+                            let drawing: Vec<EntityId> = ids
+                                .iter()
+                                .copied()
+                                .filter(|i| {
+                                    self.world.get(*i).is_some_and(super::draw_layers::draws)
+                                })
+                                .collect();
+                            if !drawing.is_empty() {
+                                let kept = super::draw_layers::draw_card(
+                                    ui,
+                                    &mut self.world,
+                                    &mut self.pending,
+                                    &drawing,
+                                );
+                                if let Some(step) = kept {
+                                    self.commit(&step);
+                                    self.message = Some(step);
+                                }
+                            }
                             let kept = super::camera_areas::camera_area_card(
                                 ui,
                                 &mut self.world,
@@ -1366,9 +1387,9 @@ pub(super) fn parallax_card(
                     widgets::sentence(
                         ui,
                         if shown.in_front {
-                            "Drawn over everything: give it a scroll above 1."
+                            "Drawn over everything: give it a scroll above 1. A layer chosen in Draw order puts it there instead."
                         } else {
-                            "Drawn behind everything, the slowest furthest back."
+                            "Drawn behind everything, the slowest furthest back. A layer chosen in Draw order puts it there instead."
                         },
                     );
                 },

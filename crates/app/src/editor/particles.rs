@@ -128,7 +128,9 @@ impl Particles {
             .sum()
     }
 
-    /// Every particle as a sprite, in front of what stands beside it: a
+    /// Every particle as a sprite, on its entity's draw layer and order (the
+    /// default layer for an effect played at a place) and in front of what
+    /// stands beside it: a
     /// `square` picture (one white pixel) for square pixels, the `dot`
     /// picture for soft dots, or the effect's picture, as `picture_of`
     /// finds it by its key (with its size), tinted its colour. A hidden
@@ -143,37 +145,49 @@ impl Particles {
     ) -> Vec<Sprite> {
         let per_unit = per_unit.max(f32::EPSILON);
         let mut sprites = Vec::new();
-        let mut draw = |origin: [f32; 2], effect: &Effect, playing: &Playing| {
-            for (emitter, particles) in effect.emitters.iter().zip(&playing.particles) {
-                let (picture, across) = match emitter.look.shape {
-                    Shape::Square => (square, 1.0),
-                    // The dot's soft edge reaches past the particle's size.
-                    Shape::Dot => (dot, DOT as f32 / 2.0),
-                    Shape::Picture => match picture_of(&emitter.look.picture) {
-                        Some((picture, [w, _])) => (picture, w.max(1) as f32),
-                        None => continue,
-                    },
-                };
-                for p in particles {
-                    let scale = p.size / across;
-                    let tall = match emitter.look.shape {
-                        Shape::Square => p.size,
-                        _ => p.size * DOT as f32 / 2.0 / across.max(1.0),
-                    };
-                    let centre = [
-                        origin[0] + p.at[0] / per_unit,
-                        origin[1] + p.at[1] / per_unit,
-                    ];
-                    let feet = [centre[0], centre[1] - tall / 2.0 / per_unit];
-                    sprites.push(Sprite {
-                        scale,
-                        depth: IN_FRONT,
-                        tint: emitter.colour.at(p.share()),
-                        ..Sprite::new(picture, feet)
-                    });
-                }
-            }
+        let default = world.drawing().default;
+        let default_by_feet = world
+            .drawing()
+            .layers
+            .get(default)
+            .is_none_or(|l| l.by_feet);
+        let loose_drawn = crate::scene::Drawn {
+            layer: crate::scene::layer_number(default, false),
+            order: 0,
+            depth: IN_FRONT,
+            by_feet: default_by_feet,
         };
+        let mut draw =
+            |origin: [f32; 2], drawn: crate::scene::Drawn, effect: &Effect, playing: &Playing| {
+                for (emitter, particles) in effect.emitters.iter().zip(&playing.particles) {
+                    let (picture, across) = match emitter.look.shape {
+                        Shape::Square => (square, 1.0),
+                        // The dot's soft edge reaches past the particle's size.
+                        Shape::Dot => (dot, DOT as f32 / 2.0),
+                        Shape::Picture => match picture_of(&emitter.look.picture) {
+                            Some((picture, [w, _])) => (picture, w.max(1) as f32),
+                            None => continue,
+                        },
+                    };
+                    for p in particles {
+                        let scale = p.size / across;
+                        let tall = match emitter.look.shape {
+                            Shape::Square => p.size,
+                            _ => p.size * DOT as f32 / 2.0 / across.max(1.0),
+                        };
+                        let centre = [
+                            origin[0] + p.at[0] / per_unit,
+                            origin[1] + p.at[1] / per_unit,
+                        ];
+                        let feet = [centre[0], centre[1] - tall / 2.0 / per_unit];
+                        sprites.push(drawn.on(Sprite {
+                            scale,
+                            tint: emitter.colour.at(p.share()),
+                            ..Sprite::new(picture, feet)
+                        }));
+                    }
+                }
+            };
         for (id, (key, playing)) in &self.on_entities {
             if world.hidden(*id) {
                 continue;
@@ -182,11 +196,19 @@ impl Particles {
             else {
                 continue;
             };
-            draw(placed.position, effect, playing);
+            // On its entity's draw layer at its order, in front of what
+            // stands beside it.
+            let drawn = world
+                .draw_place(*id)
+                .map_or(loose_drawn, |place| crate::scene::Drawn {
+                    depth: IN_FRONT,
+                    ..crate::scene::drawn_at(world, &place, None)
+                });
+            draw(placed.position, drawn, effect, playing);
         }
         for (at, key, playing) in &self.loose {
             if let Some(effect) = self.files.get(key) {
-                draw(*at, effect, playing);
+                draw(*at, loose_drawn, effect, playing);
             }
         }
         sprites

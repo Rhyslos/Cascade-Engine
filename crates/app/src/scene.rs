@@ -15,6 +15,7 @@
 use game::clips::Clips;
 use game::code::Component;
 use game::colliders::{Collider, NEW_BOX, Shape};
+use game::drawing::DrawPlace;
 use game::skeletons::Skeleton;
 use game::tiles::TileMap;
 use game::world::{Entity, EntityId, Look, NO_PICTURE, Transform, World};
@@ -424,31 +425,62 @@ pub(crate) fn area_of<'a>(
     }
 }
 
-/// Where the entity at the top of `id`'s family stands, up: what its
-/// family sorts by.
-fn ground_of(world: &World, id: EntityId) -> f32 {
-    let mut top = id;
-    for _ in 0..=world.len() {
-        match world.get(top).and_then(|e| e.parent()) {
-            Some(parent) => top = parent,
-            None => break,
-        }
-    }
-    world.local(top).map_or(0.0, |l| l.position[1])
+/// Where a sprite is drawn among the rest: the renderer's layer, its
+/// order, its depth and whether it sorts by feet.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Drawn {
+    pub(crate) layer: i32,
+    pub(crate) order: i32,
+    pub(crate) depth: f32,
+    pub(crate) by_feet: bool,
 }
 
-/// How many parents `id` has above it.
-fn family_depth(world: &World, id: EntityId) -> usize {
-    let mut depth = 0;
-    let mut at = id;
-    while let Some(parent) = world.get(at).and_then(|e| e.parent()) {
-        if depth > world.len() {
-            break;
+impl Drawn {
+    /// `sprite`, drawn here.
+    pub(crate) fn on(self, sprite: Sprite) -> Sprite {
+        Sprite {
+            layer: self.layer,
+            order: self.order,
+            depth: self.depth,
+            by_feet: self.by_feet,
+            ..sprite
         }
-        at = parent;
-        depth += 1;
     }
-    depth
+}
+
+/// The renderer's layer for the draw layer at `index`: a tile map that
+/// didn't say its layer goes behind the rest of it, as ground.
+pub(crate) fn layer_number(index: usize, ground: bool) -> i32 {
+    let index = i32::try_from(index).unwrap_or(i32::MAX / 4);
+    index * 2 + if ground { 0 } else { 1 }
+}
+
+/// How far the parallax layers that didn't say their draw layer are drawn
+/// from every draw layer: behind them all, or in front of them all.
+const PARALLAX_REACH: i32 = 1_000;
+
+/// Where an entity at `place` is drawn: on its layer at its order, and on a
+/// layer sorting by feet, by where its family's head stands (`ground`, up,
+/// if already known) plus its sort point, a child just in front of its
+/// parent; on one that doesn't, a child still just in front.
+pub(crate) fn drawn_at(world: &World, place: &DrawPlace, ground: Option<f32>) -> Drawn {
+    let family = place.below_head as f32 * 0.001;
+    let depth = if place.by_feet {
+        let ground = ground.unwrap_or_else(|| {
+            world
+                .world_transform(place.head)
+                .map_or(0.0, |t| t.position[1])
+        });
+        -(ground + place.sort_point) + family
+    } else {
+        family
+    };
+    Drawn {
+        layer: layer_number(place.layer, false),
+        order: place.order,
+        depth,
+        by_feet: place.by_feet,
+    }
 }
 
 /// A skeleton's pictures on an entity `placed` so in the world: each
@@ -584,8 +616,10 @@ pub(crate) fn is_empty(entity: &Entity) -> bool {
 /// `placeholder` (the green slime, whole) when it has no picture, or its
 /// picture, piece, clips, clip or frame is missing. Every top-level entity
 /// but the player hops, its children with it (the test scene's crowd;
-/// drawn only, not part of the level). Each is sorted by where the entity
-/// at the top of its family stands, a child just in front of its parent.
+/// drawn only, not part of the level). Each is drawn on its draw layer at
+/// its order ([`drawn_at`]): on a layer sorting by feet, by where its
+/// family's head stands (plus its sort point), a child just in front of
+/// its parent; on one that doesn't, in the order the entities were made.
 /// A skeleton (its file from `skeleton_of`) is drawn bone by bone, in
 /// front of its entity's look. A hidden entity (and its children) isn't
 /// drawn; with `faint_hidden` (the editor, stopped) it's drawn faintly
@@ -604,28 +638,31 @@ pub(crate) fn sprites<'a>(
     clips_of: impl Fn(&str) -> Option<&'a Clips>,
     skeleton_of: impl Fn(&str) -> Option<&'a Skeleton>,
 ) -> Vec<(EntityId, Sprite)> {
-    let every: Vec<EntityId>;
-    let ids = match view {
-        Some((_, found)) => found,
-        None => {
-            every = world.iter().map(|(id, _)| id).collect();
-            &every
-        }
+    // In the order they were made, so a layer that doesn't sort by feet
+    // keeps them so whatever order the view found them in.
+    let mut ids: Vec<EntityId> = match view {
+        Some((_, found)) => found.to_vec(),
+        None => world.iter().map(|(id, _)| id).collect(),
     };
+    ids.sort_unstable_by_key(|id| id.slot());
     let seen = view.map(|(seen, _)| seen);
     let mut sprites = Vec::with_capacity(ids.len());
-    for &id in ids {
+    for &id in &ids {
         let Some(entity) = world.get(id) else {
             continue;
         };
         if !faint_hidden && world.hidden(id) {
             continue;
         }
+        let Some(place) = world.draw_place(id) else {
+            continue;
+        };
         if let Some(map) = &entity.tiles {
             sprites.extend(tile_sprites(
                 world,
                 id,
                 map,
+                &place,
                 per_unit,
                 seen,
                 placeholder,
@@ -636,11 +673,11 @@ pub(crate) fn sprites<'a>(
             && let Some(skeleton) = skeleton_of(&on.file)
             && let Some(placed) = world.world_transform(id)
         {
-            let depth = -ground_of(world, id) + family_depth(world, id) as f32 * 0.001;
+            let drawn = drawn_at(world, &place, None);
             sprites.extend(
                 skeleton_sprites(skeleton, on, &placed, per_unit, time, &picture_of, &size_of)
                     .into_iter()
-                    .map(|sprite| (id, Sprite { depth, ..sprite })),
+                    .map(|sprite| (id, drawn.on(sprite))),
             );
         }
         let Some(look) = &entity.look else {
@@ -660,20 +697,20 @@ pub(crate) fn sprites<'a>(
         let Some(mut seen) = world.world_transform(id) else {
             continue;
         };
-        // Where it stands, up, before it hops: its family's ground when
-        // it's at the top, read without asking the world again.
-        let own_ground = seen.position[1];
+        // Where it stands, up, before it hops, when it's its family's
+        // head: read without asking the world again.
+        let own_ground = (place.head == id).then_some(seen.position[1]);
         let (mut root_id, mut root) = (id, entity);
-        let mut depth = 0;
+        let mut climbed = 0;
         while let Some(parent_id) = root.parent() {
             let Some(parent) = world.get(parent_id) else {
                 break;
             };
-            if depth > world.len() {
+            if climbed > world.len() {
                 break;
             }
             (root_id, root) = (parent_id, parent);
-            depth += 1;
+            climbed += 1;
         }
         // Only the placeholder slime hops (the test scene's slimes, and a
         // look with no picture yet): a game's own pictures stand still
@@ -681,23 +718,18 @@ pub(crate) fn sprites<'a>(
         if root.name != PLAYER && look.picture == NO_PICTURE && look.clips.is_none() {
             seen.position[1] += hop(time, root_id.slot() as u32);
         }
-        let ground = if root_id == id {
-            own_ground
-        } else {
-            world.local(root_id).map_or(0.0, |l| l.position[1])
-        };
+        let drawn = drawn_at(world, &place, own_ground);
         sprites.push((
             id,
-            Sprite {
+            drawn.on(Sprite {
                 rotation: seen.rotation,
                 scale: seen.scale,
                 flip_x: seen.flip_x,
                 tint: look.tint,
                 flash: look.flash,
                 part,
-                depth: -ground + depth as f32 * 0.001,
                 ..Sprite::new(picture, seen.position)
-            },
+            }),
         ));
     }
     sprites.extend(layer_sprites(
@@ -726,12 +758,15 @@ pub(crate) fn sprites<'a>(
 /// stopped: faint, but there to pick and move.
 pub(crate) const HIDDEN_SHOWN: f32 = 0.3;
 
-/// The layer parallax layers behind everything are drawn on, behind even
-/// the tile maps; those in front are drawn on [`FRONT_LAYER`].
-pub(crate) const BEHIND_LAYER: i32 = TILE_LAYER - 1;
+/// The layer parallax layers that didn't say their draw layer are drawn
+/// on, behind every draw layer; those in front on [`front_layer`].
+pub(crate) const BEHIND_LAYER: i32 = -PARALLAX_REACH;
 
-/// The layer parallax layers in front of everything are drawn on.
-pub(crate) const FRONT_LAYER: i32 = 1;
+/// The layer parallax layers in front that didn't say their draw layer are
+/// drawn on: in front of every draw layer `world` has.
+pub(crate) fn front_layer(world: &World) -> i32 {
+    layer_number(world.drawing().layers.len(), false) + PARALLAX_REACH
+}
 
 /// The most copies of a repeated layer drawn each way.
 const MOST_COPIES: i64 = 256;
@@ -739,9 +774,10 @@ const MOST_COPIES: i64 = 256;
 /// The sprites of every parallax layer (an entity with a look and a
 /// [`game::parallax::Parallax`]), moved by what they don't move with the
 /// camera (which has moved `camera_moved` since the game started), and
-/// repeated across or up over `seen` (once, for none). Behind ones are
-/// drawn behind everything, the slowest furthest back; in front ones over
-/// everything, the fastest nearest.
+/// repeated across or up over `seen` (once, for none). One that said its
+/// draw layer is drawn there as any entity is; otherwise behind ones are
+/// drawn behind everything, the slowest furthest back, and in front ones
+/// over everything, the fastest nearest.
 #[allow(clippy::too_many_arguments)]
 fn layer_sprites<'a>(
     world: &World,
@@ -797,27 +833,33 @@ fn layer_sprites<'a>(
         // from its feet to its height.
         let across = span(0, size[0] / 2.0, size[0] / 2.0);
         let up = span(1, 0.0, size[1]);
-        let (layer_number, depth) = if layer.in_front {
-            (FRONT_LAYER, layer.scroll[0])
-        } else {
-            (BEHIND_LAYER, layer.scroll[0])
+        let drawn = match world.draw_place(id) {
+            Some(place) if place.chosen => drawn_at(world, &place, None),
+            place => Drawn {
+                layer: if layer.in_front {
+                    front_layer(world)
+                } else {
+                    BEHIND_LAYER
+                },
+                order: place.map_or(0, |p| p.order),
+                depth: layer.scroll[0],
+                by_feet: false,
+            },
         };
         for x in across.0..=across.1 {
             for y in up.0..=up.1 {
                 let position = [at[0] + x as f32 * size[0], at[1] + y as f32 * size[1]];
                 sprites.push((
                     id,
-                    Sprite {
+                    drawn.on(Sprite {
                         rotation: placed.rotation,
                         scale: placed.scale,
                         flip_x: placed.flip_x,
                         tint: look.tint,
                         flash: look.flash,
                         part,
-                        layer: layer_number,
-                        depth,
                         ..Sprite::new(picture, position)
-                    },
+                    }),
                 ));
             }
         }
@@ -825,8 +867,10 @@ fn layer_sprites<'a>(
     sprites
 }
 
-/// The layer tile maps are drawn on: behind everything else, as ground.
-pub(crate) const TILE_LAYER: i32 = -1;
+/// The layer tile maps that didn't say their draw layer are drawn on, on
+/// the default layer of a new project: behind the rest of it, as ground.
+#[cfg(test)]
+pub(crate) const TILE_LAYER: i32 = 2;
 
 /// How many cells past its own a tile's piece may reach and still be drawn
 /// whole at the view's edge.
@@ -839,11 +883,16 @@ const MISSING_TILE: [f32; 4] = [0.5, 0.5, 0.5, 1.0];
 /// The sprites showing `map`'s painted cells in the chunks within `seen`
 /// (all, for none), each a piece of its picture, or the `placeholder`,
 /// darkened, for one that's missing, placed and turned with the entity
-/// `id` it belongs to.
+/// `id` it belongs to, drawn at `place`: each cell on a layer sorting by
+/// feet by where it stands (plus the sort point), so a wall's cell is in
+/// front of what stands above it. A map that didn't say its draw layer is
+/// drawn behind the rest of its layer, as ground.
+#[allow(clippy::too_many_arguments)]
 fn tile_sprites(
     world: &World,
     id: EntityId,
     map: &game::tiles::TileMap,
+    place: &DrawPlace,
     per_unit: f32,
     seen: Option<Seen>,
     placeholder: PictureId,
@@ -894,7 +943,14 @@ fn tile_sprites(
                 flip_x: at.flip_x,
                 part,
                 tint,
-                layer: TILE_LAYER,
+                layer: layer_number(place.layer, !place.chosen),
+                order: place.order,
+                depth: if place.by_feet {
+                    -(at.position[1] + place.sort_point)
+                } else {
+                    0.0
+                },
+                by_feet: place.by_feet,
                 ..Sprite::new(picture, at.position)
             },
         ));

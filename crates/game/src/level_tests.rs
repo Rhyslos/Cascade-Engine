@@ -850,3 +850,29 @@ fn a_saved_entity_keeps_its_built_in_code_beside_its_entities() {
     assert!(built_in(&huge).is_err());
     assert!(built_in("not = [ toml").is_err());
 }
+
+#[test]
+fn how_an_entity_is_drawn_is_kept_and_left_out_when_not_said() {
+    let mut world = World::default();
+    let house = world.spawn("House", Transform::default());
+    world.get_mut(house).unwrap().draw = Some(Box::new(crate::drawing::Draw {
+        layer: Some("Background".into()),
+        order: -3,
+        sort_point: 1.5,
+    }));
+    world.spawn("Plain", Transform::default());
+    let text = write(&world);
+    assert!(
+        text.contains("[entity.draw]") && text.contains("order = -3"),
+        "{text}"
+    );
+    assert_eq!(text.matches("[entity.draw]").count(), 1);
+    let back = read(&text).unwrap();
+    let draws: Vec<_> = back.iter().map(|(_, e)| e.draw.clone()).collect();
+    assert_eq!(draws, vec![world.get(house).unwrap().draw.clone(), None]);
+    // An order past the most, or a sort point past the most, is refused.
+    let far = text.replace("order = -3", "order = 99999");
+    assert!(read(&far).is_err());
+    let high = text.replace("sort_point = 1.5", "sort_point = 5000.0");
+    assert!(read(&high).is_err());
+}

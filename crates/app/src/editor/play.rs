@@ -159,6 +159,7 @@ impl Editor {
             self.rules.seed
         };
         self.world.set_steepest_slope(self.rules.steepest_slope);
+        self.keep_drawing();
         match crate::code::ready(
             &checked,
             seed,

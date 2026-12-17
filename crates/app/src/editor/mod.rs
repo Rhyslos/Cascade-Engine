@@ -30,6 +30,7 @@ mod project_settings;
 pub(crate) use conversation_page::{
     graph_nodes as conversation_page_nodes, problems as conversation_page_problems,
 };
+mod draw_layers;
 mod headless;
 mod level_panel;
 mod library_panel;
@@ -147,6 +148,8 @@ pub(crate) struct Editor {
     /// File › Project settings › Input's own state, and the tab in front.
     input_page: input_page::InputPage,
     tags_page: tags::TagsPage,
+    /// Project settings › Draw layers' own state.
+    draw_layers_page: draw_layers::DrawLayersPage,
     settings_page: project_settings::SettingsPage,
     /// Project settings' categories folded away in the left panel.
     settings_folded: std::collections::BTreeSet<&'static str>,
@@ -428,6 +431,7 @@ impl Editor {
             actions: Actions::default(),
             input_page: input_page::InputPage::default(),
             tags_page: tags::TagsPage::default(),
+            draw_layers_page: draw_layers::DrawLayersPage::default(),
             settings_page: project_settings::SettingsPage::default(),
             settings_folded: std::collections::BTreeSet::new(),
             settings_search: String::new(),
@@ -1177,6 +1181,7 @@ impl Editor {
         self.know_gpu(gpu);
         self.drop_focus_on_change(ui.ctx());
         self.keep_screen_fonts(ui.ctx());
+        self.keep_drawing();
         // The Game tab in front has the keys: the editor's are quiet, but
         // Shift + Esc, which lets go of them and brings the level forward.
         if self.front_game
@@ -1335,6 +1340,19 @@ impl Editor {
 
     /// The end of each frame, whichever top tab is in front: the status
     /// bar, the slots' lines and edges, and what was asked for.
+    /// Gives the level the project's draw layers, when they changed or
+    /// another level opened.
+    pub(super) fn keep_drawing(&mut self) {
+        let drawing = self
+            .project
+            .as_ref()
+            .map(|p| p.file.drawing())
+            .unwrap_or_default();
+        if *self.world.drawing() != drawing {
+            self.world.set_drawing(drawing);
+        }
+    }
+
     fn finish_frame(&mut self, ui: &mut egui::Ui, places: &Places, command: Option<Command>) {
         self.typing_last = ui.ctx().text_edit_focused();
         self.note_said();

@@ -35,6 +35,11 @@
 //! A parallax layer is `[entity.parallax]`: its `scroll` across and up,
 //! and `repeat_across`, `repeat_up` and `in_front` when they're on.
 //!
+//! How an entity is drawn among the rest is `[entity.draw]`: its draw
+//! `layer` by name (left out for its parent's, or the default layer), its
+//! `order` in the layer and its `sort_point` above its feet (each left out
+//! at 0).
+//!
 //! Text in the world is `[entity.text]`: its `words`, `size` (10 unless
 //! written) and `colour` (white unless written).
 //!
@@ -202,6 +207,8 @@ struct Saved {
     character: Option<SavedCharacter>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     text: Option<SavedText>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    draw: Option<SavedDraw>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     code: Vec<SavedComponent>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -335,6 +342,23 @@ struct SavedText {
     size: f64,
     #[serde(default = "white", skip_serializing_if = "is_white")]
     colour: [f64; 4],
+}
+
+/// How an entity is drawn, as written: its layer by name, its order and
+/// its sort point, each left out when it's not said.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedDraw {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    layer: Option<String>,
+    #[serde(default, skip_serializing_if = "is_zero_whole")]
+    order: i32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    sort_point: f64,
+}
+
+fn is_zero_whole(v: &i32) -> bool {
+    *v == 0
 }
 
 fn ten() -> f64 {
@@ -745,6 +769,11 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
                 waiting: written(f.waiting),
                 ended: f.ended,
                 last_point: f.last_point,
+            }),
+            draw: entity.draw.as_deref().map(|draw| SavedDraw {
+                layer: draw.layer.clone(),
+                order: draw.order,
+                sort_point: written(draw.sort_point),
             }),
             text: entity.text.as_deref().map(|text| SavedText {
                 words: text.words.clone(),
@@ -1163,6 +1192,37 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             entity.text = Some(Box::new(kept));
         }
     }
+    // How each is drawn.
+    for (n, saved) in file.entities.iter().enumerate() {
+        let Some(draw) = &saved.draw else {
+            continue;
+        };
+        if !crate::drawing::ORDERS.contains(&draw.order) {
+            return Err(LevelError(format!(
+                "entity {n}'s draw order is {}: it's {} to {}",
+                draw.order,
+                crate::drawing::ORDERS.start(),
+                crate::drawing::ORDERS.end()
+            )));
+        }
+        let sort_point = read_number(draw.sort_point, "sort point", n)?;
+        if sort_point.abs() > crate::drawing::MOST_SORT_POINT {
+            return Err(LevelError(format!(
+                "entity {n}'s sort point is {sort_point} units from its feet: at most {}",
+                crate::drawing::MOST_SORT_POINT
+            )));
+        }
+        let kept = crate::drawing::Draw {
+            layer: draw.layer.clone().filter(|l| !l.is_empty()),
+            order: draw.order,
+            sort_point,
+        };
+        if !kept.is_plain()
+            && let Some(entity) = world.get_mut(ids[n])
+        {
+            entity.draw = Some(Box::new(kept));
+        }
+    }
     // Skeletons.
     for (n, saved) in file.entities.iter().enumerate() {
         if let Some(skeleton) = &saved.skeleton
@@ -1472,6 +1532,9 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     }
     if !own(Part::Character) {
         kept.character = None;
+    }
+    if !own(Part::Draw) {
+        kept.draw = None;
     }
     if !own(Part::CameraArea) {
         kept.camera_area = None;

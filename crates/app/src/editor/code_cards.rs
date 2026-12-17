@@ -229,6 +229,12 @@ impl Editor {
                     .as_ref()
                     .map(|p| p.file.layers.clone())
                     .unwrap_or_default(),
+                draw_layers: self
+                    .project_drawing()
+                    .layers
+                    .into_iter()
+                    .map(|l| l.name)
+                    .collect(),
                 things: thing_files(library)
                     .into_iter()
                     .map(|(name, _)| name)

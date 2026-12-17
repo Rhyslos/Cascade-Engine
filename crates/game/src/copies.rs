@@ -47,11 +47,13 @@ pub enum Part {
     Code,
     /// Its tags.
     Tags,
+    /// How it's drawn: its draw layer, order and sort point.
+    Draw,
 }
 
 impl Part {
     /// Every part, in order.
-    pub const ALL: [Part; 16] = [
+    pub const ALL: [Part; 17] = [
         Part::Look,
         Part::Tiles,
         Part::Collider,
@@ -68,6 +70,7 @@ impl Part {
         Part::Text,
         Part::Code,
         Part::Tags,
+        Part::Draw,
     ];
 
     /// Its name, in a level file.
@@ -89,6 +92,7 @@ impl Part {
             Part::Text => "text",
             Part::Code => "code",
             Part::Tags => "tags",
+            Part::Draw => "draw",
         }
     }
 
@@ -176,6 +180,9 @@ impl World {
             }
             if !own.contains(&Part::Code) {
                 copy.code.clone_from(&top.code);
+            }
+            if !own.contains(&Part::Draw) {
+                copy.draw.clone_from(&top.draw);
             }
             // Tags a copy came with that its file hasn't are its own: a level
             // saved before tags were a part kept a copy's tags itself.

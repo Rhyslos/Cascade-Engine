@@ -235,6 +235,40 @@ module Soldier {
 - An entity with no picture (no look) has no tint, flash or piece: reading gives `nothing`, and setting changes nothing.
 - All four are kept in saved games, and put back when the game stops, as everything it does is.
 
+## Draw order
+
+What's drawn in front of what. The project has **draw layers**, back to front, in File › Project settings › Rendering › Draw layers: a new project has Background, Default and Foreground. A higher layer is always in front of a lower one. A layer is either **sorted by where things stand** (whoever stands lower on screen is in front, so a character walks behind a tree and in front of it again; Default is) or keeps things in order (Background and Foreground). Layers are added, renamed, moved and deleted there; one is the default.
+
+Each entity's **Draw order** card in Properties has:
+
+- **Layer**: one of the project's, or *The default layer* (*Same as its parent* for a child). A child that doesn't choose is drawn with its parent, just in front of it.
+- **Order**: a higher order is in front on its layer, before where things stand counts. Right-click an entity for Bring to front, Bring forward, Send backward and Send to back.
+- **Sort point** (on a layer sorted by where things stand): how far above its feet, in units, the line is that it's sorted by. A house sorted by its front wall, a unit or two up, has people walk behind it above that line and in front of it below. The line shows dashed in the view while it's picked.
+
+A tile map that doesn't choose a layer is ground: behind everything else on its layer. One that chooses a layer sorted by where things stand sorts cell by cell, so walls drawn with tiles stand in front of what's above them and behind what's below. A parallax layer that doesn't choose one is drawn behind (or, with In front, over) every layer, as before; one that does is drawn on it. An effect is drawn on its entity's layer, in front of what stands beside it. Text in the world and screens are drawn over the game.
+
+Game code reads and sets the same, with the project's layers in the state `DrawLayer`:
+
+```
+import DrawLayer from "game";
+
+module Ghost {
+    method fade() {
+        entity.drawLayer: DrawLayer.Foreground;   -- over everything
+        entity.drawOrder: 10;                     -- in front of the rest there
+    }
+    method settle() {
+        entity.drawLayer: nothing;                -- back to its parent's, or the default
+        entity.drawOrder: 0;
+        entity.sortPoint: 0.5;                    -- sorted half a unit above its feet
+    }
+}
+```
+
+- **`entity.drawLayer`** (a `DrawLayer`): `nothing` is its parent's, or the default.
+- **`entity.drawOrder`** (an `int`, -9999 to 9999) and **`entity.sortPoint`** (a `float`, in units, up to 1000 either way).
+- A layer an entity names that the project hasn't is drawn as the default one, and Problems says so.
+
 ## Clips
 
 An entity whose look plays clips (chosen in Properties) is steered by its own clips' names, brought in with `import Clip, Look, FrameEvent, Facing from "game";`:

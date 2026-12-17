@@ -37,6 +37,7 @@ mod clock;
 mod colliders;
 mod context;
 mod dialogue;
+mod drawing;
 mod entity;
 mod given;
 mod guard;
@@ -202,6 +203,13 @@ pub const CALLS: &[&str] = &[
     "is_held",
     "keeps_running",
     "set_keeps_running",
+    // Draw order.
+    "draw_layer",
+    "set_draw_layer",
+    "draw_order",
+    "set_draw_order",
+    "sort_point",
+    "set_sort_point",
     "part_look",
     "set_part_look",
     // Sound: sounds and music asked for, played by the editor.

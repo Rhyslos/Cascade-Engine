@@ -2213,6 +2213,7 @@ end
         &Names {
             tags: tags.to_vec(),
             layers: Vec::new(),
+            draw_layers: Vec::new(),
             things: Vec::new(),
             levels: Vec::new(),
             screens: Vec::new(),
@@ -2264,6 +2265,7 @@ end
             &Names {
                 tags: tags.to_vec(),
                 layers: Vec::new(),
+                draw_layers: Vec::new(),
                 things: Vec::new(),
                 levels: Vec::new(),
                 screens: Vec::new(),
@@ -2337,6 +2339,7 @@ fn the_tags_example_in_the_docs_is_cas_the_engine_reads() {
         &Names {
             tags: tags.to_vec(),
             layers: Vec::new(),
+            draw_layers: Vec::new(),
             things: Vec::new(),
             levels: Vec::new(),
             screens: Vec::new(),
@@ -2432,6 +2435,7 @@ end
     let names = Names {
         tags: vec!["Projectile".into()],
         layers: Vec::new(),
+        draw_layers: Vec::new(),
         things: vec!["Bullet".into()],
         levels: Vec::new(),
         screens: Vec::new(),
@@ -2505,6 +2509,7 @@ end
     let names = Names {
         tags: Vec::new(),
         layers: Vec::new(),
+        draw_layers: Vec::new(),
         things: vec!["Bullet".into()],
         levels: Vec::new(),
         screens: Vec::new(),
@@ -2622,6 +2627,7 @@ end
     let names = Names {
         tags: Vec::new(),
         layers: Vec::new(),
+        draw_layers: Vec::new(),
         things: Vec::new(),
         levels: vec!["Meadow".into(), "Cave".into()],
         screens: Vec::new(),
@@ -4960,4 +4966,64 @@ fn a_sound_added_while_playing_is_known_to_new_code() {
     ));
     let _ = bridge.tick(&mut world, &Frame::default(), 2);
     assert_eq!(bridge.take_sounds().len(), 1);
+}
+
+#[test]
+fn game_code_reads_and_sets_how_an_entity_is_drawn() {
+    let source = r#"
+import DrawLayer from "game";
+
+module Mover {
+    int ticks: 0;
+    update {
+        ticks +: 1;
+        is ticks == 1? then {
+            print("{entity.drawLayer} {entity.drawOrder} {entity.sortPoint}");
+            entity.drawLayer: DrawLayer.Foreground;
+            entity.drawOrder: 4;
+            entity.sortPoint: 1.5;
+        }
+        is ticks == 2? then {
+            print("{entity.drawLayer} {entity.drawOrder} {entity.sortPoint}");
+            entity.drawLayer: nothing;
+            entity.drawOrder: 0;
+            entity.sortPoint: 0;
+        }
+    }
+}
+end
+"#;
+    let names = Names {
+        draw_layers: vec!["Background".into(), "Default".into(), "Foreground".into()],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::cas_with_tables(
+        source,
+        "mover.cas",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    let mut world = World::default();
+    let id = world.spawn("Rock", Transform::default());
+    bridge.put_on(id, "Mover");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    let draw = world.get(id).unwrap().draw.clone().unwrap();
+    assert_eq!(
+        (draw.layer.as_deref(), draw.order, draw.sort_point),
+        (Some("Foreground"), 4, 1.5)
+    );
+    bridge.tick(&mut world, &Frame::default(), 2).unwrap();
+    assert!(world.get(id).unwrap().draw.is_none(), "back to how it was");
+    let printed = bridge.take_printed();
+    assert_eq!(printed[0], " 0 0.0", "nothing, as Cas prints it");
+    assert!(
+        printed[1].contains("Foreground") && printed[1].contains("4 1.5"),
+        "{printed:?}"
+    );
 }

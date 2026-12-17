@@ -655,3 +655,29 @@ fn smooth_pictures_never_take_colour_from_their_neighbours_in_the_sheet() {
     assert!(greenest < 8, "green bled into red: {greenest}");
     assert!(all.chunks(4).any(|p| p[0] > 200), "red was drawn");
 }
+
+#[test]
+fn order_counts_before_depth_and_a_layer_kept_in_order_ignores_feet() {
+    let picture = PictureId(0);
+    let ahead = Sprite {
+        order: 2,
+        depth: -9.0,
+        ..Sprite::new(picture, [0.0, 5.0])
+    };
+    let low = Sprite::new(picture, [0.0, -5.0]);
+    let mut sprites = [ahead, low];
+    sprites.sort_by(Sprite::order);
+    assert_eq!(sprites, [low, ahead], "a higher order is in front");
+    // Kept in order: equal sprites stay as given, wherever their feet are.
+    let first = Sprite {
+        by_feet: false,
+        ..Sprite::new(picture, [0.0, -5.0])
+    };
+    let second = Sprite {
+        by_feet: false,
+        ..Sprite::new(picture, [0.0, 5.0])
+    };
+    let mut sprites = [first, second];
+    sprites.sort_by(Sprite::order);
+    assert_eq!(sprites, [first, second]);
+}

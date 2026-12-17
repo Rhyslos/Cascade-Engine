@@ -187,6 +187,9 @@ pub struct Entity {
     pub follows: Option<Box<crate::paths::Follows>>,
     /// Words drawn on it in the world, if any.
     pub text: Option<Box<crate::texts::Text>>,
+    /// How it's drawn among the rest: its draw layer, order and sort point
+    /// (`drawing.rs`); with its parent, or on the default layer, for none.
+    pub draw: Option<Box<crate::drawing::Draw>>,
     /// Its components written in code, in the order they were added: a
     /// module and the values chosen for its fields each.
     pub code: Vec<crate::code::Component>,
@@ -293,6 +296,9 @@ pub struct World {
     /// one; [`crate::moving::STEEPEST`] otherwise. Never saved: the game's
     /// settings give it at each Play.
     pub(crate) steepest_slope: Option<f32>,
+    /// The project's draw layers ([`World::set_drawing`]). Never saved
+    /// with a level: the project's settings give them.
+    pub(crate) drawing: crate::drawing::Drawing,
     /// The level's categories, in order: names grouping entities in the
     /// editor's Level list, with no part in the game ([`Entity::category`]).
     pub categories: Vec<String>,
@@ -407,6 +413,7 @@ impl World {
             camera_area: None,
             character: None,
             text: None,
+            draw: None,
             links: Vec::new(),
             link: None,
             in_copy: false,
