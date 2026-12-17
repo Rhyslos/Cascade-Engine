@@ -18,3 +18,55 @@ fn zoomed_out_the_view_is_drawn_as_fine_as_the_screen_shows_it() {
     assert_eq!(detail(f32::NAN, 3.0), 1);
     assert_eq!(detail(0.5, f32::INFINITY), 1);
 }
+
+#[test]
+fn the_game_hears_a_quick_click_where_it_was_made_and_never_one_outside_its_picture() {
+    use crate::ui::test_window::Window;
+    let mut editor = Editor::headless();
+    editor.world = game::world::World::default();
+    editor.play();
+    editor.front_game = true;
+    let picture = egui::Rect::from_min_size(egui::pos2(100.0, 100.0), egui::vec2(320.0, 180.0));
+    let view = View {
+        picture,
+        scale: 1.0,
+        camera: render::Camera::default(),
+        size: [320, 180],
+    };
+    editor.game_seen = Some((picture, view.clone()));
+    let mut window = Window::new();
+    let button = |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    // The mouse flicks to a new place and clicks there in one moment.
+    let there = egui::pos2(300.0, 150.0);
+    window.frame(
+        vec![
+            egui::Event::PointerMoved(egui::pos2(120.0, 260.0)),
+            egui::Event::PointerMoved(there),
+            button(there, true),
+        ],
+        |ui| editor.feed(ui),
+    );
+    let frame = editor.devices.sample(&game::input::Actions::default());
+    assert_eq!(frame.pointer, Some(view.world_at(there)));
+    assert!(frame.button.pressed);
+    window.frame(vec![button(there, false)], |ui| editor.feed(ui));
+    editor.devices.sample(&game::input::Actions::default());
+    // A click on Stop, outside the game's picture, never reaches it.
+    let stop = egui::pos2(900.0, 20.0);
+    window.frame(
+        vec![egui::Event::PointerMoved(stop), button(stop, true)],
+        |ui| editor.feed(ui),
+    );
+    let frame = editor.devices.sample(&game::input::Actions::default());
+    assert!(!frame.button.pressed && !frame.button.held);
+    assert_eq!(
+        frame.pointer,
+        Some(view.world_at(there)),
+        "it stays where it was"
+    );
+}

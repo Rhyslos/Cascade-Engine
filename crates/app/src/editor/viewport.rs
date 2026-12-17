@@ -19,6 +19,7 @@ use render::{Camera, Scaling, Target};
 
 /// Where the game's picture is in the window, and how to go between its
 /// points and the world's.
+#[derive(Debug, Clone)]
 pub(super) struct View {
     /// The picture's place in the window.
     pub(super) picture: egui::Rect,
@@ -324,6 +325,12 @@ impl Editor {
             self.devices.release_all();
             return;
         }
+        // Where the game's picture was last frame: the mouse is placed in
+        // the world as each event comes, before the game's ticks run, so a
+        // quick click counts where it was clicked, and a click outside the
+        // picture (on Stop, a tab) never reaches the game.
+        let seen = self.game_seen.clone();
+        let inside = |at: egui::Pos2| seen.as_ref().filter(|(area, _)| area.contains(at));
         for event in events {
             match event {
                 egui::Event::Key {
@@ -332,11 +339,28 @@ impl Editor {
                     repeat: false,
                     ..
                 } => self.devices.set(key.name(), pressed),
+                egui::Event::PointerMoved(at) => {
+                    if let Some((_, view)) = inside(at) {
+                        self.devices.set_pointer(view.world_at(at));
+                    }
+                }
                 egui::Event::PointerButton {
-                    button, pressed, ..
+                    button,
+                    pressed,
+                    pos,
+                    ..
                 } => {
-                    if let Some(name) = mouse_name(button) {
-                        self.devices.set(name, pressed);
+                    let Some(name) = mouse_name(button) else {
+                        continue;
+                    };
+                    match inside(pos) {
+                        Some((_, view)) => {
+                            self.devices.set_pointer(view.world_at(pos));
+                            self.devices.set(name, pressed);
+                        }
+                        // Let go outside: the game still hears it come up.
+                        None if !pressed => self.devices.set(name, false),
+                        None => {}
                     }
                 }
                 _ => {}
@@ -394,6 +418,7 @@ impl Editor {
             ui.id().with("game view"),
             egui::Sense::click_and_drag(),
         );
+        self.game_seen = Some((area, view.clone()));
         if let Some(at) = ui
             .input(|i| i.pointer.latest_pos())
             .filter(|p| area.contains(*p))
