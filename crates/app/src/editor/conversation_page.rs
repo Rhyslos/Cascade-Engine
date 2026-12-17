@@ -33,6 +33,12 @@ pub(super) struct OpenConversation {
     pub(super) conversation: Conversation,
     /// The node picked, by its place in the list.
     pub(super) picked: Option<usize>,
+    /// More nodes picked with it, by a box dragged round them: moved and
+    /// taken away together.
+    pub(super) also: Vec<usize>,
+    /// Whether the picked node's card takes the keyboard next, at what it
+    /// says (a double-click on it).
+    edit_next: bool,
     /// The speaker picked on the left, shown in place of a node.
     pub(super) speaker: Option<usize>,
     pub(super) view: GraphView,
@@ -65,6 +71,8 @@ impl OpenConversation {
             name: name.to_string(),
             conversation,
             picked: None,
+            also: Vec::new(),
+            edit_next: false,
             speaker: None,
             view: GraphView::default(),
             dragging: Dragging::default(),
@@ -470,6 +478,30 @@ pub(super) fn add_node(conversation: &mut Conversation, kind: NodeKind, at: Pos2
     conversation.nodes.len() - 1
 }
 
+/// What a node's right-click menu does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NodeAct {
+    Edit,
+    StartHere,
+    Duplicate,
+    Delete,
+}
+
+/// A copy of node `at` under a free ID, a little down and to the right,
+/// its ways out leading where its own do; the copy's place.
+pub(super) fn duplicate_node(conversation: &mut Conversation, at: usize) -> Option<usize> {
+    let mut copy = conversation.nodes.get(at)?.clone();
+    let base = copy
+        .id
+        .trim_end_matches(|c: char| c.is_ascii_digit())
+        .to_string();
+    copy.id = conversation.free_id(if base.is_empty() { "node" } else { &base });
+    copy.x += 24.0;
+    copy.y += 24.0;
+    conversation.nodes.push(copy);
+    Some(conversation.nodes.len() - 1)
+}
+
 /// Takes node `at` away, and every way that led to it.
 pub(super) fn remove_node(conversation: &mut Conversation, at: usize) {
     if at >= conversation.nodes.len() {
@@ -775,6 +807,10 @@ fn node_card(ui: &mut Ui, page: &mut OpenConversation, at: usize, speakers: &[St
     let mut start_here = false;
     let is_start = page.conversation.start == title;
     let typed_now = page.typed.take();
+    // A double-click on the node: its words take the keyboard (a line's),
+    // or its ID.
+    let mut edit_next = std::mem::take(&mut page.edit_next);
+    let is_line = matches!(page.conversation.nodes[at].kind, Kind::Line { .. });
     fields::card_with_menu(
         ui,
         &format!("{} · {title}", kind.word()),
@@ -792,6 +828,9 @@ fn node_card(ui: &mut Ui, page: &mut OpenConversation, at: usize, speakers: &[St
             let (mut typed, mut why) = typed_now.unwrap_or_else(|| (title.clone(), None));
             let done = fields::row(ui, "ID", |ui| {
                 let field = fields::text_box(ui, "Node's ID", &mut typed, "hello", f32::INFINITY);
+                if !is_line && std::mem::take(&mut edit_next) {
+                    fields::choose_all(ui, &field, &typed);
+                }
                 if field.changed() {
                     let wanted = typed.trim();
                     why = if wanted == title {
@@ -837,13 +876,16 @@ fn node_card(ui: &mut Ui, page: &mut OpenConversation, at: usize, speakers: &[St
                         }
                     });
                     fields::group_heading(ui, "Words");
-                    fields::text_area(
+                    let words = fields::text_area(
                         ui,
                         "Line's words",
                         text,
                         "What they say. [wave], [b] and [pause 0.5] work here.",
                         3,
                     );
+                    if std::mem::take(&mut edit_next) {
+                        words.request_focus();
+                    }
                     fields::tip_line(
                         ui,
                         &format!("Translated as {}", talk::text_key(&name, &title, None)),
@@ -1408,19 +1450,65 @@ impl Editor {
         }
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(graph_area));
         inside.set_clip_rect(graph_area);
-        let done = graph::graph(
+        let (done, response) = graph::graph_with(
             &mut inside,
             graph_area,
             &nodes,
             page.picked,
+            &page.also,
             &mut page.view,
             &mut page.dragging,
         );
         if let Some(picked) = done.picked {
             page.picked = picked;
+            page.also.clear();
             page.typed = None;
             if picked.is_some() {
                 page.speaker = None;
+            }
+        }
+        // A box round nodes picks them all: the first's card shows.
+        if let Some(boxed) = &done.boxed {
+            page.picked = boxed.first().copied();
+            page.also = boxed.iter().skip(1).copied().collect();
+            page.typed = None;
+            if page.picked.is_some() {
+                page.speaker = None;
+            }
+        }
+        if let Some(n) = done.edit {
+            page.picked = Some(n);
+            page.also.clear();
+            page.speaker = None;
+            page.edit_next = true;
+        }
+        // A node's right-click menu.
+        if done.menu.is_some() {
+            page.dragging.menu = done.menu;
+        }
+        let mut node_act = None;
+        if let Some(n) = page.dragging.menu {
+            let shown = response.context_menu(|ui| {
+                ui.set_width(size::FILE_MENU_W);
+                if widgets::menu_row(ui, "Edit", "").clicked() {
+                    node_act = Some((n, NodeAct::Edit));
+                }
+                if widgets::menu_row(ui, "Start here", "").clicked() {
+                    node_act = Some((n, NodeAct::StartHere));
+                }
+                if widgets::menu_row(ui, "Duplicate", "").clicked() {
+                    node_act = Some((n, NodeAct::Duplicate));
+                }
+                widgets::menu_line(ui);
+                if widgets::menu_row(ui, "Delete", "Delete").clicked() {
+                    node_act = Some((n, NodeAct::Delete));
+                }
+                if node_act.is_some() {
+                    ui.close();
+                }
+            });
+            if shown.is_none() {
+                page.dragging.menu = None;
             }
         }
         if let Some(at) = done.add_at {
@@ -1444,9 +1532,54 @@ impl Editor {
             page.typed = None;
         }
         let deleted = done.delete;
+        // A node moved among several picked moves them all.
+        if let Some((n, by)) = done.moved
+            && (page.picked == Some(n) || page.also.contains(&n))
+        {
+            for other in page.picked.iter().chain(&page.also) {
+                if *other != n
+                    && let Some(node) = page.conversation.nodes.get_mut(*other)
+                {
+                    node.x += by.x;
+                    node.y += by.y;
+                }
+            }
+        }
         apply(&mut page.conversation, &done);
         if deleted.is_some() {
+            // The others picked with it go too, the last first so the
+            // places hold.
+            let mut also = std::mem::take(&mut page.also);
+            also.sort_unstable_by(|a, b| b.cmp(a));
+            for at in also {
+                let shifted = deleted.is_some_and(|d| d < at);
+                remove_node(&mut page.conversation, if shifted { at - 1 } else { at });
+            }
             page.picked = None;
+        }
+        match node_act {
+            Some((n, NodeAct::Edit)) => {
+                page.picked = Some(n);
+                page.speaker = None;
+                page.edit_next = true;
+            }
+            Some((n, NodeAct::StartHere)) => {
+                if let Some(node) = page.conversation.nodes.get(n) {
+                    page.conversation.start = node.id.clone();
+                }
+            }
+            Some((n, NodeAct::Duplicate)) => {
+                if let Some(copy) = duplicate_node(&mut page.conversation, n) {
+                    page.picked = Some(copy);
+                    page.also.clear();
+                }
+            }
+            Some((n, NodeAct::Delete)) => {
+                remove_node(&mut page.conversation, n);
+                page.picked = None;
+                page.also.clear();
+            }
+            None => {}
         }
         if let Some((kind, at)) = add {
             let at = add_node(&mut page.conversation, kind, at);

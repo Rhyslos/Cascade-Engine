@@ -369,3 +369,90 @@ fn a_wire_dragged_back_from_an_input_onto_a_node_joins_its_free_way_out() {
     // The branch's first way out is joined already: its second, free, is.
     assert_eq!(done.joined, Some((0, 1, 2)));
 }
+
+fn draw_with(
+    window: &mut Window,
+    nodes: &[Node],
+    view: &mut GraphView,
+    dragging: &mut Dragging,
+    events: Vec<Event>,
+) -> Done {
+    let mut done = Done::default();
+    window.frame(events, |ui| {
+        let area = Rect::from_min_size(pos2(0.0, 0.0), vec2(600.0, 400.0));
+        done = graph_with(ui, area, nodes, None, &[], view, dragging).0;
+    });
+    done
+}
+
+#[test]
+fn a_box_dragged_on_the_background_picks_what_it_touches() {
+    let mut window = Window::new();
+    let all = nodes();
+    let mut view = GraphView {
+        offset: vec2(0.0, 0.0),
+        zoom: 1.0,
+    };
+    let mut dragging = Dragging::default();
+    draw_with(&mut window, &all, &mut view, &mut dragging, vec![]);
+    let from = pos2(560.0, 390.0);
+    let to = pos2(290.0, 10.0);
+    draw_with(
+        &mut window,
+        &all,
+        &mut view,
+        &mut dragging,
+        test_window::press(from),
+    );
+    for step in 1..=4 {
+        let at = from + (to - from) * (step as f32 / 4.0);
+        draw_with(&mut window, &all, &mut view, &mut dragging, moved(at));
+    }
+    assert!(dragging.boxing.is_some(), "a box while it's held");
+    let done = draw_with(
+        &mut window,
+        &all,
+        &mut view,
+        &mut dragging,
+        test_window::release(to),
+    );
+    assert_eq!(done.boxed, Some(vec![1, 2]));
+    assert_eq!(dragging.boxing, None);
+}
+
+#[test]
+fn a_node_right_clicked_opens_its_menu_and_double_clicked_is_edited() {
+    let mut window = Window::new();
+    let all = nodes();
+    let mut view = GraphView {
+        offset: vec2(0.0, 0.0),
+        zoom: 1.0,
+    };
+    let mut dragging = Dragging::default();
+    draw_with(&mut window, &all, &mut view, &mut dragging, vec![]);
+    let on = pos2(320.0, 215.0);
+    let right = |pressed| {
+        vec![Event::PointerButton {
+            pos: on,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }]
+    };
+    draw_with(&mut window, &all, &mut view, &mut dragging, right(true));
+    let done = draw_with(&mut window, &all, &mut view, &mut dragging, right(false));
+    assert_eq!(done.menu, Some(2));
+    assert_eq!(done.picked, Some(Some(2)));
+    assert_eq!(done.add_at, None, "a node's right-click adds nothing");
+    let mut edited = None;
+    for events in [
+        test_window::press(on),
+        test_window::release(on),
+        test_window::press(on),
+        test_window::release(on),
+    ] {
+        let done = draw_with(&mut window, &all, &mut view, &mut dragging, events);
+        edited = edited.or(done.edit);
+    }
+    assert_eq!(edited, Some(2));
+}
