@@ -2068,6 +2068,7 @@ impl Editor {
             left += widgets::width_of(ui, state, font.clone()) + size::STATUS_GAP;
         }
         let (errors, warnings) = self.problem_counts();
+        let counts_start = left;
         for (n, ink) in [(errors, colour::ERROR), (warnings, colour::WARNING)] {
             if n == 0 {
                 continue;
@@ -2086,7 +2087,9 @@ impl Editor {
             left = words_at + widgets::width_of(ui, &count, font.clone()) + size::GAP;
         }
         if errors + warnings > 0 {
-            let counts = Rect::from_min_max(pos2(after_dot, bar.top()), pos2(left, bar.bottom()));
+            // Only the counts open Problems, the bottom panel opening with them.
+            let counts =
+                Rect::from_min_max(pos2(counts_start, bar.top()), pos2(left, bar.bottom()));
             if ui
                 .interact(
                     counts,
@@ -2097,6 +2100,7 @@ impl Editor {
                 .clicked()
             {
                 self.bottom_tab = BottomTab::Problems;
+                self.drawer_open = true;
             }
             left += size::STATUS_GAP - size::GAP;
         }

@@ -1263,7 +1263,8 @@ fn canvas(
     }
     // Picked where the press began: a drag has moved on by the time it
     // counts as one.
-    if (response.clicked() || response.drag_started())
+    // Only the left button picks and moves, as in every view.
+    if (response.clicked() || response.drag_started_by(egui::PointerButton::Primary))
         && let Some(at) = ui.input(|i| i.pointer.press_origin())
     {
         page.picked = boxes
@@ -1273,7 +1274,7 @@ fn canvas(
             .map(|d| d.element);
         page.typed = None;
     }
-    if response.dragged()
+    if response.dragged_by(egui::PointerButton::Primary)
         && let Some(at) = page.picked
         && let Some(element) = page.screen.elements.get_mut(at)
     {

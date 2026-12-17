@@ -494,8 +494,7 @@ pub(super) fn grid(
                 "Search keys and words",
                 200.0,
             );
-            fields::checkbox(ui, "Missing only", &mut page.missing_only);
-            widgets::label(ui, "Missing only", text::row(), colour::TEXT_LABEL);
+            fields::checkbox_words(ui, "Missing only", "Missing only", &mut page.missing_only);
             if widgets::plain(ui, "+ Key").clicked()
                 && let Some(key) = page.working.add_key()
             {

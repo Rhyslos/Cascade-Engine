@@ -504,11 +504,19 @@ impl Editor {
                 }
                 let mut removing: Option<(EntityId, usize)> = None;
                 let mut opening: Option<String> = None;
+                let mut going: Option<EntityId> = None;
                 match picked {
                     Some(id) if !all && self.world.get(id).is_some() => {
-                        self.entity_links(ui, id, &mut removing, &mut opening);
+                        self.entity_links(ui, id, &mut removing, &mut opening, &mut going);
                     }
-                    _ => self.level_links(ui, &mut removing, &mut opening),
+                    _ => self.level_links(ui, &mut removing, &mut opening, &mut going),
+                }
+                // A link's row clicked: what it goes to is picked and framed.
+                if let Some(id) = going
+                    && self.world.get(id).is_some()
+                {
+                    self.selection.only(id);
+                    self.asked_command = Some(super::Command::Frame);
                 }
                 if let Some((sender, index)) = removing {
                     self.remove_link(sender, index);
@@ -526,6 +534,7 @@ impl Editor {
         id: EntityId,
         removing: &mut Option<(EntityId, usize)>,
         opening: &mut Option<String>,
+        going: &mut Option<EntityId>,
     ) {
         let checked = self.code.last.as_ref();
         let sent = sends(&self.world, id);
@@ -534,7 +543,7 @@ impl Editor {
                 widgets::sentence(ui, "No links from this entity's events yet.");
             }
             for found in &sent {
-                if self.link_row(ui, found, checked, false) {
+                if self.link_row(ui, found, checked, false, going) {
                     *removing = Some((found.sender, found.index));
                 }
             }
@@ -548,7 +557,7 @@ impl Editor {
                 widgets::sentence(ui, "No links to this entity's components yet.");
             }
             for found in &heard {
-                if self.link_row(ui, found, checked, true) {
+                if self.link_row(ui, found, checked, true, going) {
                     *removing = Some((found.sender, found.index));
                 }
             }
@@ -576,6 +585,7 @@ impl Editor {
         ui: &mut egui::Ui,
         removing: &mut Option<(EntityId, usize)>,
         opening: &mut Option<String>,
+        going: &mut Option<EntityId>,
     ) {
         let checked = self.code.last.as_ref();
         let mut any = false;
@@ -587,7 +597,7 @@ impl Editor {
             any = true;
             fields::card(ui, &entity.name, |ui| {
                 for found in &sent {
-                    if self.link_row(ui, found, checked, false) {
+                    if self.link_row(ui, found, checked, false, going) {
                         *removing = Some((found.sender, found.index));
                     }
                 }
@@ -619,13 +629,15 @@ impl Editor {
 
     /// A link made in the editor as a row: its event, the method it runs
     /// and where (or, when `heard`, which entity sends it); in red with the
-    /// fix under it when broken. Whether its × was clicked.
+    /// fix under it when broken. A click on it goes to the entity at its
+    /// other end (into `going`). Whether its × was clicked.
     fn link_row(
         &self,
         ui: &mut egui::Ui,
         found: &Found,
         checked: Option<&crate::code::Checked>,
         heard: bool,
+        going: &mut Option<EntityId>,
     ) -> bool {
         let link = &found.link;
         let method = format!("{}.{}", link.module, link.method);
@@ -649,7 +661,7 @@ impl Editor {
             colour::TEXT_PRIMARY
         };
         let shown = event_words(link);
-        let (_, removed) = fields::link_row(
+        let (row, removed) = fields::link_row(
             ui,
             &shown,
             event_ink(link),
@@ -658,6 +670,9 @@ impl Editor {
             true,
             &format!("{shown} → {method} {other}"),
         );
+        if row.clicked() && !removed {
+            *going = Some(if heard { found.sender } else { link.to });
+        }
         if let Some(words) = trouble {
             fields::tip_line_in(ui, &words, colour::ERROR_TEXT);
         }

@@ -2483,10 +2483,9 @@ pub(super) fn projectile_card(
                                     "projectile's hits",
                                 ),
                             ] {
-                                if fields::checkbox(ui, label, on).changed() {
+                                if fields::checkbox_words(ui, label, label, on).changed() {
                                     pending.step = Some(whose(what));
                                 }
-                                widgets::label(ui, label, text::row(), colour::TEXT_LABEL);
                                 ui.add_space(size::GAP);
                             }
                         });

@@ -273,3 +273,27 @@ fn a_layer_turns_on_and_off_with_clicks() {
 
     assert_eq!(bits, 0b1000_0000_0000_0100);
 }
+
+#[test]
+fn a_checkbox_s_words_tick_it_as_its_box_does() {
+    let mut window = Window::new();
+    let on = Cell::new(false);
+    let words_at = Cell::new(Rect::NOTHING);
+    let mut draw = |ui: &mut Ui| {
+        ui.horizontal(|ui| {
+            let mut ticked = on.get();
+            let response = checkbox_words(ui, "Missing only", "Missing only", &mut ticked);
+            on.set(ticked);
+            words_at.set(response.rect);
+        });
+    };
+    window.frame(vec![], &mut draw);
+    // The far end of the row is the words.
+    let words = words_at.get();
+    let spot = egui::pos2(words.right() - 4.0, words.center().y);
+    click(&mut window, spot, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert!(on.get(), "the words ticked it");
+    click(&mut window, spot, &mut draw);
+    assert!(!on.get(), "and untick it");
+}

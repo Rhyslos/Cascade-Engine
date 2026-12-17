@@ -541,7 +541,8 @@ fn drawing(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton, pictures: &BonePict
         }
     }
     // Pressed: a handle of the picked bone, or else the bone nearest.
-    if response.drag_started() || response.clicked() {
+    // Only the left button picks, moves and turns, as in every view.
+    if response.drag_started_by(egui::PointerButton::Primary) || response.clicked() {
         let pressed = ui.input(|i| i.pointer.press_origin());
         if let Some(pressed) = pressed {
             page.dragging = None;
@@ -566,10 +567,10 @@ fn drawing(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton, pictures: &BonePict
             }
         }
     }
-    if response.drag_stopped() {
+    if response.drag_stopped_by(egui::PointerButton::Primary) {
         page.dragging = None;
     }
-    if response.dragged()
+    if response.dragged_by(egui::PointerButton::Primary)
         && let Some(pointer) = ui.input(|i| i.pointer.interact_pos())
     {
         let point = in_skeleton(room, centre, zoom, pointer);
@@ -770,7 +771,7 @@ fn clip_strip(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton) {
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(t, _)| t)
     };
-    if (response.clicked() || response.dragged())
+    if (response.clicked() || response.dragged_by(egui::PointerButton::Primary))
         && let Some(pointer) = response.interact_pointer_pos()
     {
         page.playing = false;
