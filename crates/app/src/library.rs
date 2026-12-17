@@ -722,6 +722,36 @@ impl Library {
         Ok(to)
     }
 
+    /// Copies the file at `path` beside it, as `stem 2.ext` (or the next
+    /// number free), without its sidecar so the copy is its own asset. The
+    /// copy's place, or why it can't be made (a folder isn't copied).
+    pub(crate) fn duplicate(&mut self, path: &str) -> Result<String, String> {
+        let entry = self.at(path).ok_or("it's not there any more")?.clone();
+        if entry.kind == Kind::Folder {
+            return Err("a folder can't be copied here".to_string());
+        }
+        let name = entry.name();
+        let (stem, extension) = match name.rsplit_once('.') {
+            Some((stem, ext)) if !stem.is_empty() => (stem, format!(".{ext}")),
+            _ => (name, String::new()),
+        };
+        let place = |n: u32| {
+            let name = format!("{stem} {n}{extension}");
+            if entry.folder().is_empty() {
+                name
+            } else {
+                format!("{}/{name}", entry.folder())
+            }
+        };
+        let to = (2..10_000)
+            .map(place)
+            .find(|to| self.at(to).is_none() && !self.root.join(to).exists())
+            .ok_or("no free name was found")?;
+        std::fs::copy(self.full_path(&entry), self.root.join(&to)).map_err(|e| e.to_string())?;
+        self.rescan();
+        Ok(to)
+    }
+
     /// Moves the file or folder at `path` into the folder `into` (empty
     /// for the top), its sidecar with it. Its new place, or why it can't
     /// move: already there, a folder into itself, or a name taken.

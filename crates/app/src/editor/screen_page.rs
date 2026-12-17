@@ -37,6 +37,62 @@ pub(crate) struct OpenScreen {
     look: crate::ui::look_around::Look,
     /// A field of the picked element's card to type in next frame.
     focus: Option<Focus>,
+    /// A part's row being dragged in the list.
+    dragged: Option<usize>,
+}
+
+/// How a new part of a kind is made, from its name.
+type MakePart = fn(&str) -> Element;
+
+/// The kinds of part, as + offers them: their words and how one is made.
+const KINDS: [(&str, MakePart); 7] = [
+    ("Text", Element::text),
+    ("Picture", Element::picture),
+    ("Bar", Element::bar),
+    ("Panel", Element::panel),
+    ("Button", Element::button),
+    ("List", Element::list),
+    ("Pop-up", Element::popup),
+];
+
+/// The name a new part of `kind` starts from.
+fn kind_name(kind: MakePart) -> String {
+    KINDS
+        .iter()
+        .find(|(_, k)| std::ptr::fn_addr_eq(*k, kind))
+        .map_or("Part", |(w, _)| w)
+        .replace('-', "")
+}
+
+/// Moves the part at `at` where it was dropped in the list: into the
+/// part `onto` if that holds parts (a pop-up stays on the screen), beside
+/// it otherwise (sitting where it sits, just before it), or onto the
+/// screen itself (`None`). Never into itself or a part inside it.
+fn drop_element(page: &mut OpenScreen, at: usize, onto: Option<usize>) {
+    if onto.is_some_and(|o| o == at || holds_part(&page.screen, at, o)) {
+        return;
+    }
+    let popup = matches!(page.screen.elements[at].shows, Shows::Popup { .. });
+    let into = onto.and_then(|o| page.screen.elements.get(o)).cloned();
+    let parent = match &into {
+        Some(o) if holds(o) && !popup => Some(o.name.clone()),
+        Some(o) if !popup => o.parent.clone(),
+        _ => None,
+    };
+    let mut element = page.screen.elements.remove(at);
+    element.parent = parent;
+    let place = match (&into, onto) {
+        (Some(o), Some(_)) if !holds(o) || popup => page
+            .screen
+            .elements
+            .iter()
+            .position(|e| e.name == o.name)
+            .unwrap_or(page.screen.elements.len()),
+        _ => page.screen.elements.len(),
+    };
+    page.screen.elements.insert(place, element);
+    page.picked = Some(place);
+    page.typed = None;
 }
 
 /// A field of the picked element's card brought into focus.
@@ -930,6 +986,7 @@ impl Editor {
                     steps: Steps::default(),
                     look: crate::ui::look_around::Look::default(),
                     focus: None,
+                    dragged: None,
                 });
                 self.front_screen = true;
                 self.front_clips = false;
@@ -1068,17 +1125,30 @@ impl Editor {
 /// The parts down the left, each under the one it sits in: a row each (a
 /// click picks it), then a button to add each kind.
 fn element_list(ui: &mut Ui, area: Rect, page: &mut OpenScreen) {
-    let head = crate::ui::frame::column_head(
+    let (head, plus) = crate::ui::frame::column_head_plus(
         ui,
         area,
         "Elements",
-        "",
         &page.screen.elements.len().to_string(),
+        "Add an element",
     );
+    // The +'s menu: each kind, as the buttons under the list.
+    let mut add_from_head = None;
+    egui::Popup::menu(&plus).show(|ui| {
+        ui.set_width(size::FILE_MENU_W);
+        for (word, kind) in KINDS {
+            if widgets::menu_row(ui, word, "").clicked() {
+                add_from_head = Some(kind);
+                ui.close();
+            }
+        }
+    });
     let mut inside =
         ui.new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(size::GAP, size::GAP))));
     inside.spacing_mut().item_spacing.y = 0.0;
     let mut acted = None;
+    let released = inside.input(|i| i.pointer.any_released());
+    let mut dropped: Option<Option<usize>> = None;
     for at in tree_order(&page.screen) {
         let element = &page.screen.elements[at];
         let picked = page.picked == Some(at);
@@ -1092,8 +1162,36 @@ fn element_list(ui: &mut Ui, area: Rect, page: &mut OpenScreen) {
             Shows::Popup { .. } => "Pop-up",
         };
         let depth = depth(&page.screen, at).min(8);
-        let (_, response) =
-            crate::ui::frame::list_row(&mut inside, None, &element.name, kind, depth, picked);
+        let (row, response) = crate::ui::frame::list_row_sensing(
+            &mut inside,
+            None,
+            &element.name,
+            kind,
+            depth,
+            picked,
+            Sense::click_and_drag(),
+        );
+        if response.drag_started_by(egui::PointerButton::Primary) {
+            page.dragged = Some(at);
+            page.picked = Some(at);
+        }
+        // Where a dragged part would go: into this one if it holds parts,
+        // otherwise beside it, lit along the row.
+        if let Some(moving) = page.dragged
+            && moving != at
+            && response.contains_pointer()
+            && !holds_part(&page.screen, moving, at)
+        {
+            inside.painter().rect_stroke(
+                row,
+                egui::CornerRadius::same(size::radius::SMALL),
+                egui::Stroke::new(size::LINE, colour::ACCENT),
+                egui::StrokeKind::Inside,
+            );
+            if released {
+                dropped = Some(Some(at));
+            }
+        }
         if response.clicked() || response.secondary_clicked() {
             page.picked = Some(at);
             page.typed = None;
@@ -1109,6 +1207,23 @@ fn element_list(ui: &mut Ui, area: Rect, page: &mut OpenScreen) {
     }
     if let Some((at, act)) = acted {
         act_on(page, at, act);
+    }
+    // Let go under the rows: it sits on the screen itself.
+    let rest = Rect::from_min_max(pos2(head.left(), inside.cursor().top()), head.max);
+    if page.dragged.is_some()
+        && released
+        && dropped.is_none()
+        && inside
+            .input(|i| i.pointer.latest_pos())
+            .is_some_and(|p| rest.contains(p))
+    {
+        dropped = Some(None);
+    }
+    if let (Some(moving), Some(onto)) = (page.dragged, dropped) {
+        drop_element(page, moving, onto);
+    }
+    if released {
+        page.dragged = None;
     }
     inside.add_space(size::CARD_GAP);
     let full = page.screen.elements.len() >= screens::MOST_ELEMENTS;
@@ -1135,6 +1250,9 @@ fn element_list(ui: &mut Ui, area: Rect, page: &mut OpenScreen) {
         }
         if widgets::dashed_button(ui, "+ Pop-up").clicked() {
             add = Some(Element::popup(&page.screen.free_name("Popup")));
+        }
+        if let Some(kind) = add_from_head {
+            add = Some(kind(&page.screen.free_name(&kind_name(kind))));
         }
         if let Some(mut element) = add.filter(|_| !full) {
             // A new part goes in the panel, list or pop-up picked; a
@@ -2065,6 +2183,7 @@ mod tests {
             steps: Steps::default(),
             look: crate::ui::look_around::Look::default(),
             focus: None,
+            dragged: None,
         }
     }
 
@@ -2150,6 +2269,55 @@ mod tests {
         assert_eq!(page.picked, None);
         act_on(&mut page, 0, Act::Rename);
         assert_eq!((page.picked, page.focus), (Some(0), Some(Focus::Name)));
+    }
+
+    #[test]
+    fn a_part_dropped_in_the_list_goes_into_a_holder_or_beside_a_part() {
+        let mut panel = Element::panel("Box");
+        panel.offset = [1.0, 1.0];
+        let gold = Element::text("Gold");
+        let coin = Element::picture("Coin");
+        let mut page = page(vec![panel, gold, coin]);
+        // Onto the panel: it sits in it.
+        drop_element(&mut page, 2, Some(0));
+        let coin = page
+            .screen
+            .elements
+            .iter()
+            .find(|e| e.name == "Coin")
+            .unwrap();
+        assert_eq!(coin.parent.as_deref(), Some("Box"));
+        // Onto the text: beside it, just before it, on the screen.
+        let at = page
+            .screen
+            .elements
+            .iter()
+            .position(|e| e.name == "Coin")
+            .unwrap();
+        let gold_at = page
+            .screen
+            .elements
+            .iter()
+            .position(|e| e.name == "Gold")
+            .unwrap();
+        drop_element(&mut page, at, Some(gold_at));
+        let names: Vec<&str> = page
+            .screen
+            .elements
+            .iter()
+            .map(|e| e.name.as_str())
+            .collect();
+        assert_eq!(names, ["Box", "Coin", "Gold"]);
+        assert_eq!(page.screen.elements[1].parent, None);
+        // The panel can't go into a part inside it.
+        drop_element(&mut page, 1, Some(0));
+        drop_element(&mut page, 0, Some(2));
+        assert_eq!(page.screen.elements[0].name, "Box");
+        assert_eq!(page.screen.elements[0].parent, None);
+        // Under the rows: onto the screen.
+        drop_element(&mut page, 2, None);
+        assert_eq!(page.screen.elements[2].parent, None);
+        assert_eq!(kind_name(Element::popup), "Popup");
     }
 
     #[test]

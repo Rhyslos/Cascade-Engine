@@ -145,6 +145,9 @@ pub(crate) struct EffectsTab {
     /// How fast the preview plays: 1 is the game's speed.
     speed: f32,
     background: Background,
+    /// An effect renamed in the list: its place, what's typed so far, and
+    /// whether it started this frame.
+    renaming: Option<(String, String, bool)>,
 }
 
 impl Default for EffectsTab {
@@ -156,6 +159,7 @@ impl Default for EffectsTab {
             looping: true,
             speed: 1.0,
             background: Background::default(),
+            renaming: None,
         }
     }
 }
@@ -165,7 +169,10 @@ impl EffectsTab {
     /// an effect open there is saved where it is.
     pub(super) fn moved(&mut self, from: &str, to: &str) {
         for open in &mut self.open {
-            super::table_page::follow_path(&mut open.path, from, to);
+            if super::table_page::follow_path(&mut open.path, from, to) {
+                let file = open.path.rsplit('/').next().unwrap_or(&open.path);
+                open.name = file.split('.').next().unwrap_or(file).to_string();
+            }
         }
     }
 
@@ -333,7 +340,8 @@ impl Editor {
     /// in front lit; a click opens one.
     pub(super) fn effects_list(&mut self, ui: &mut Ui, area: Rect) {
         let files = self.effect_files();
-        let head = frame::column_head(ui, area, "Effects", "", &files.len().to_string());
+        let (head, add) =
+            frame::column_head_add(ui, area, "Effects", &files.len().to_string(), "New effect");
         let mut inside =
             ui.new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(size::GAP, size::GAP))));
         inside.spacing_mut().item_spacing.y = 0.0;
@@ -343,27 +351,126 @@ impl Editor {
             .and_then(|at| self.effects.open.get(at))
             .map(|o| o.path.clone());
         let mut opened = None;
+        let mut act: Option<(String, FileAct)> = None;
+        let mut renamed = None;
         for (path, name) in &files {
-            let (_, response) = crate::ui::frame::list_row(
+            let renaming = matches!(&self.effects.renaming, Some((p, ..)) if p == path);
+            let (row, response) = crate::ui::frame::list_row(
                 &mut inside,
                 Some((Icon::Sparkle, colour::KIND_EFFECT)),
-                name,
+                if renaming { "" } else { name },
                 "",
                 0,
                 front.as_ref() == Some(path),
             );
+            if renaming && let Some((_, typed, first)) = &mut self.effects.renaming {
+                let left = row.left() + size::ROW_PAD + size::ICON_SMALL + size::GAP - 3.0;
+                let field = Rect::from_min_max(
+                    pos2(left, row.top() + 1.0),
+                    pos2(row.right() - size::GAP, row.bottom() - 1.0),
+                );
+                let answer = fields::rename_in(
+                    &mut inside,
+                    field,
+                    egui::Id::new(("rename effect", path)),
+                    name,
+                    typed,
+                    *first,
+                );
+                *first = false;
+                match answer {
+                    fields::Renamed::Typing => {}
+                    fields::Renamed::Leave => self.effects.renaming = None,
+                    fields::Renamed::Keep(new) => {
+                        self.effects.renaming = None;
+                        renamed = Some((path.clone(), new));
+                    }
+                }
+                continue;
+            }
             if response.clicked() {
                 opened = Some(path.clone());
             }
+            if response.double_clicked() {
+                act = Some((path.clone(), FileAct::Rename));
+            }
+            response.context_menu(|ui| {
+                if let Some(chosen) = file_menu(ui) {
+                    act = Some((path.clone(), chosen));
+                }
+            });
         }
         if files.is_empty() {
             widgets::sentence(
                 &mut inside,
-                "No effects yet: New effect, in the ribbon, makes one in the Library's open folder.",
+                "No effects yet: New effect, in the ribbon or the + above, makes one in the Library's open folder.",
             );
+        }
+        if add {
+            let stem = self.free_effect_stem();
+            self.new_effect_file(&stem);
         }
         if let Some(path) = opened {
             self.open_effect(&path);
+        }
+        if let Some((path, new)) = renamed {
+            let file = format!("{new}.{}", effects::EXTENSION);
+            self.rename_file(&path, &file);
+        }
+        match act {
+            Some((path, FileAct::Rename)) => {
+                let stem = files
+                    .iter()
+                    .find(|(p, _)| *p == path)
+                    .map(|(_, n)| n.clone())
+                    .unwrap_or_default();
+                self.effects.renaming = Some((path, stem, true));
+            }
+            Some((path, FileAct::Duplicate)) => {
+                if let Some(copy) = self.duplicate_file(&path) {
+                    self.open_effect(&copy);
+                }
+            }
+            Some((path, FileAct::ShowInLibrary)) => self.show_in_library(&path),
+            Some((path, FileAct::Delete)) => {
+                self.close_effect_at(&path);
+                self.delete_file(&path);
+            }
+            None => {}
+        }
+    }
+
+    /// A name for a new effect not taken in the Library's open folder.
+    fn free_effect_stem(&self) -> String {
+        let folder = self.library_folder();
+        let taken = |stem: &str| {
+            let name = format!("{stem}.{}", effects::EXTENSION);
+            let path = if folder.is_empty() {
+                name
+            } else {
+                format!("{folder}/{name}")
+            };
+            self.library.as_ref().is_some_and(|l| l.at(&path).is_some())
+        };
+        std::iter::once("Effect".to_string())
+            .chain((2..1000).map(|n| format!("Effect {n}")))
+            .find(|stem| !taken(stem))
+            .unwrap_or_else(|| "Effect".to_string())
+    }
+
+    /// Closes the effect open on `path`, if it is.
+    fn close_effect_at(&mut self, path: &str) {
+        if let Some(at) = self.effects.open.iter().position(|o| o.path == path) {
+            self.effects.open.remove(at);
+            self.effects.front = match self.effects.front {
+                _ if self.effects.open.is_empty() => None,
+                Some(front) if front > at => Some(front - 1),
+                Some(front) => Some(front.min(self.effects.open.len() - 1)),
+                None => None,
+            };
+            if self.effects.front.is_none() {
+                self.front_effect = false;
+            }
         }
     }
 
@@ -1052,6 +1159,40 @@ fn stops_bar(ui: &mut Ui, stops: &mut Vec<ColourStop>) -> bool {
     held.is_some()
 }
 
+/// What a file's menu in a list does: the same everywhere a list shows
+/// files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum FileAct {
+    Rename,
+    Duplicate,
+    ShowInLibrary,
+    Delete,
+}
+
+/// A file's menu rows in a list (Rename, Duplicate, Show in Library,
+/// Delete); the one clicked.
+pub(super) fn file_menu(ui: &mut Ui) -> Option<FileAct> {
+    ui.set_width(size::FILE_MENU_W);
+    let mut act = None;
+    if widgets::menu_row(ui, "Rename", "").clicked() {
+        act = Some(FileAct::Rename);
+    }
+    if widgets::menu_row(ui, "Duplicate", "").clicked() {
+        act = Some(FileAct::Duplicate);
+    }
+    if widgets::menu_row(ui, "Show in Library", "").clicked() {
+        act = Some(FileAct::ShowInLibrary);
+    }
+    widgets::menu_line(ui);
+    if widgets::menu_row(ui, "Delete", "").clicked() {
+        act = Some(FileAct::Delete);
+    }
+    if act.is_some() {
+        ui.close();
+    }
+    act
+}
+
 /// Colour over life's bar: its strip's height, and a stop's mark under it.
 const STOP_STRIP_H: f32 = 16.0;
 const STOP_MARK: f32 = 9.0;
@@ -1394,6 +1535,34 @@ mod tests {
         editor.open_in_tab(main);
         assert!(!editor.effect_in_front());
         assert_eq!(editor.effects.open.len(), 1, "still open on its tab");
+        let _ = std::fs::remove_dir_all(&inside);
+    }
+
+    #[test]
+    fn an_effect_renamed_or_duplicated_from_its_list_keeps_its_tab_right() {
+        let inside = std::env::temp_dir().join(format!("cas-effect-list-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&inside);
+        std::fs::create_dir_all(&inside).unwrap();
+        let project = crate::project::create(&inside, "Game").unwrap();
+        let mut editor = Editor::headless();
+        editor.library = Some(crate::library::Library::open(&project.root));
+        editor.project = Some(project);
+        editor.new_effect_file("Sparks");
+        let path = editor.effects.open[0].path.clone();
+        // A new one from the + takes the next free name.
+        assert_eq!(editor.free_effect_stem(), "Effect");
+        // Renamed: its tab follows, by place and name.
+        let to = editor.rename_file(&path, "Embers.veffect").unwrap();
+        assert_eq!(editor.effects.open[0].path, to);
+        assert_eq!(editor.effects.open[0].name, "Embers");
+        // Duplicated: a copy beside it.
+        let copy = editor.duplicate_file(&to).unwrap();
+        assert!(copy.ends_with("Embers 2.veffect"), "{copy}");
+        assert!(editor.library.as_ref().unwrap().at(&copy).is_some());
+        // Closed when its file goes.
+        editor.close_effect_at(&to);
+        assert!(editor.effects.open.is_empty());
+        assert!(!editor.effect_in_front());
         let _ = std::fs::remove_dir_all(&inside);
     }
 

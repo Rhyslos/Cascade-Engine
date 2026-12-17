@@ -313,6 +313,7 @@ impl Editor {
         let mut make_clips: Option<String> = None;
         let mut renamed: Option<(String, String)> = None;
         let mut deleted: Option<String> = None;
+        let mut duplicated: Option<String> = None;
         let mut moved: Option<(String, String)> = None;
         let mut asked_new: Option<super::new_files::NewFile> = None;
         let room = ui.interact(grid, ui.id().with("library room"), Sense::click());
@@ -335,6 +336,7 @@ impl Editor {
                                 renamed = Some((entry.path.clone(), name))
                             }
                             TileOutcome::Delete => deleted = Some(entry.path.clone()),
+                            TileOutcome::Duplicate => duplicated = Some(entry.path.clone()),
                             TileOutcome::MoveHere(what) => moved = Some((what, entry.path.clone())),
                             TileOutcome::Nothing => {}
                         }
@@ -375,27 +377,17 @@ impl Editor {
         if let Some(path) = deleted {
             self.delete_file(&path);
         }
+        if let Some(path) = duplicated {
+            self.duplicate_file(&path);
+        }
         if let Some((what, into)) = moved {
             self.move_file(&what, &into);
         }
         if let Some(path) = make_clips {
             self.make_clips(&path);
         }
-        if let Some((path, name)) = renamed
-            && let Some(library) = &mut self.library
-        {
-            self.message = Some(match library.rename(&path, &name) {
-                Ok(to) => {
-                    for table in &mut self.tables {
-                        table.moved(&path, &to);
-                    }
-                    if self.library_panel.picked.as_deref() == Some(path.as_str()) {
-                        self.library_panel.picked = Some(to);
-                    }
-                    format!("Renamed to {name}")
-                }
-                Err(why) => format!("Couldn't rename it: {why}"),
-            });
+        if let Some((path, name)) = renamed {
+            self.rename_file(&path, &name);
         }
         if let Some(entry) = opened {
             self.open_entry(ui.ctx(), &entry);
@@ -629,6 +621,10 @@ impl Editor {
                     Some((entry.path.clone(), entry.name().to_string(), true));
                 ui.close();
             }
+            if entry.kind != Kind::Folder && widgets::menu_row(ui, "Duplicate", "").clicked() {
+                outcome = TileOutcome::Duplicate;
+                ui.close();
+            }
             if widgets::menu_row(ui, "Delete", "Delete").clicked() {
                 outcome = TileOutcome::Delete;
                 ui.close();
@@ -727,9 +723,50 @@ impl Editor {
         Some(shown)
     }
 
+    /// Renames the file or folder at `path` to `name` (with its
+    /// extension), saying so: every page open on it follows. Its new
+    /// place, if it was renamed.
+    pub(super) fn rename_file(&mut self, path: &str, name: &str) -> Option<String> {
+        let library = self.library.as_mut()?;
+        let from_full = library.root().join(path);
+        match library.rename(path, name) {
+            Ok(to) => {
+                let to_full = library.root().join(&to);
+                self.follow_move(&from_full, &to_full);
+                self.follow_table_move(path, &to);
+                if self.library_panel.picked.as_deref() == Some(path) {
+                    self.library_panel.picked = Some(to.clone());
+                }
+                self.message = Some(format!("Renamed to {}", name.trim()));
+                Some(to)
+            }
+            Err(why) => {
+                self.message = Some(format!("Couldn't rename it: {why}"));
+                None
+            }
+        }
+    }
+
+    /// Copies the file at `path` beside it, saying so; the copy's place.
+    pub(super) fn duplicate_file(&mut self, path: &str) -> Option<String> {
+        let library = self.library.as_mut()?;
+        match library.duplicate(path) {
+            Ok(to) => {
+                let name = to.rsplit('/').next().unwrap_or(&to).to_string();
+                self.message = Some(format!("Made {name}"));
+                self.library_panel.picked = Some(to.clone());
+                Some(to)
+            }
+            Err(why) => {
+                self.message = Some(format!("Couldn't copy it: {why}"));
+                None
+            }
+        }
+    }
+
     /// Moves the file or folder at `path` to the Recycle Bin, saying so.
     /// An open level stays open, and is written again when saved.
-    fn delete_file(&mut self, path: &str) {
+    pub(super) fn delete_file(&mut self, path: &str) {
         let Some(library) = &mut self.library else {
             return;
         };
@@ -842,6 +879,8 @@ enum TileOutcome {
     Renamed(String),
     /// Moved to the Recycle Bin.
     Delete,
+    /// Copied beside itself.
+    Duplicate,
     /// The file or folder at this place was dropped onto this folder.
     MoveHere(String),
 }

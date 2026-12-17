@@ -1681,12 +1681,16 @@ fn typing_keys(ui: &mut Ui, open: &mut OpenTable, out: &mut Out) {
 }
 
 /// Makes `path`, a file's place in the project, follow a move of `from`
-/// to `to`: the file itself, or a folder it's in.
-pub(super) fn follow_path(path: &mut String, from: &str, to: &str) {
+/// to `to`: the file itself, or a folder it's in. Whether it followed.
+pub(super) fn follow_path(path: &mut String, from: &str, to: &str) -> bool {
     if path == from {
         *path = to.to_string();
+        true
     } else if let Some(rest) = path.strip_prefix(&format!("{from}/")) {
         *path = format!("{to}/{rest}");
+        true
+    } else {
+        false
     }
 }
 
