@@ -393,9 +393,14 @@ impl Editor {
         Some(module)
     }
 
-    /// Opens the `.cas` file at `path` in the Library in the computer's
-    /// program for it.
+    /// Opens the `.cas` file at `path` in the Library on the code page.
     pub(super) fn open_code(&mut self, path: &str) {
+        self.open_code_file(path);
+    }
+
+    /// Opens the `.cas` file at `path` in the Library in the computer's
+    /// program for it, as the code page's Open elsewhere asks.
+    pub(super) fn open_code_elsewhere(&mut self, path: &str) {
         let Some(library) = &self.library else {
             return;
         };
@@ -652,7 +657,7 @@ pub(super) fn level_offers(checked: Option<&Checked>, level: &[Component]) -> Ve
 
 /// What a card's menu asked for that the cards can't do themselves.
 enum Asked {
-    /// Open code: the file, in the computer's program for it.
+    /// Open code: the file, on the code page.
     Open(String),
     /// Show the file in the Library.
     Show(String),
