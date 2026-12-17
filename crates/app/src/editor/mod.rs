@@ -14,18 +14,17 @@ mod character_card;
 mod clip_hitboxes;
 mod clips_page;
 mod code_cards;
+mod code_page;
 mod collider_shaping;
 mod console;
+mod conversation_page;
 mod copies;
 mod cut_picture;
 mod documents;
 mod effects_tab;
 mod input_page;
-mod project_settings;
-use project_settings::SettingsTab;
-mod code_page;
-mod conversation_page;
 mod new_files;
+mod project_settings;
 #[cfg(test)]
 pub(crate) use conversation_page::{
     graph_nodes as conversation_page_nodes, problems as conversation_page_problems,
@@ -147,7 +146,11 @@ pub(crate) struct Editor {
     /// File › Project settings › Input's own state, and the tab in front.
     input_page: input_page::InputPage,
     tags_page: tags::TagsPage,
-    settings_tab: SettingsTab,
+    settings_page: project_settings::SettingsPage,
+    /// Project settings' categories folded away in the left panel.
+    settings_folded: std::collections::BTreeSet<&'static str>,
+    /// What's typed in Project settings' search.
+    settings_search: String,
     /// The game code, while the game runs.
     game: Option<game::bridge::Bridge>,
     camera: Camera,
@@ -413,7 +416,9 @@ impl Editor {
             actions: Actions::default(),
             input_page: input_page::InputPage::default(),
             tags_page: tags::TagsPage::default(),
-            settings_tab: SettingsTab::default(),
+            settings_page: project_settings::SettingsPage::default(),
+            settings_folded: std::collections::BTreeSet::new(),
+            settings_search: String::new(),
             game: None,
             camera: Camera::default(),
             game_camera: Camera::default(),
@@ -1085,7 +1090,9 @@ impl Editor {
             return;
         }
         // The Conversation page takes the left and right slots too.
-        if !(self.front_conversation && self.conversation_page.is_some()) {
+        if self.front_settings && self.settings_open && self.project.is_some() {
+            self.settings_list(ui, places.left);
+        } else if !(self.front_conversation && self.conversation_page.is_some()) {
             self.level_panel(ui, places.left, &mut command);
         }
         self.slots(ui, &places);

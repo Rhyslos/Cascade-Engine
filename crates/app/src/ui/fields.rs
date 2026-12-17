@@ -1002,6 +1002,91 @@ pub(crate) fn group_heading(ui: &mut Ui, title: &str) {
     super::widgets::label(ui, &title.to_uppercase(), text::small(), colour::TEXT_META);
 }
 
+/// A settings page's section heading, in small capitals with room above
+/// it, as Solis's settings pages have.
+pub(crate) fn section_caps(ui: &mut Ui, title: &str) {
+    ui.add_space(size::SECTION_GAP);
+    ui.horizontal(|ui| {
+        ui.add_space(size::SETTING_INDENT);
+        super::widgets::label(ui, &title.to_uppercase(), text::small(), colour::TEXT_META);
+    });
+}
+
+/// One setting on a settings page, as Solis's: its `name` (a Reset after
+/// it while it's `changed`) with a line `about` it under, its `control`
+/// in a column at the right, a dot in the margin while it's changed from
+/// how a new project has it, and a line under the row. Whether Reset was
+/// clicked.
+pub(crate) fn setting_row(
+    ui: &mut Ui,
+    name: &str,
+    about: &str,
+    changed: bool,
+    control: impl FnOnce(&mut Ui),
+) -> bool {
+    let mut reset = false;
+    let width = ui.available_width();
+    let top = ui.cursor().top();
+    ui.add_space(size::SETTING_PAD);
+    let row = ui.horizontal(|ui| {
+        ui.add_space(size::SETTING_INDENT);
+        let words_w =
+            (width - size::SETTING_INDENT - size::SETTING_CONTROL_W - 2.0 * size::GAP).max(120.0);
+        ui.allocate_ui_with_layout(vec2(words_w, 0.0), Layout::top_down(Align::Min), |ui| {
+            ui.set_width(words_w);
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.horizontal(|ui| {
+                super::widgets::label(ui, name, text::setting_name(), colour::TEXT_PRIMARY);
+                if changed {
+                    let link = super::widgets::clickable_words(ui, "Reset", colour::ACCENT);
+                    reset = link
+                        .on_hover_text("Put it back as a new project has it")
+                        .clicked();
+                }
+            });
+            if !about.is_empty() {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(about)
+                            .font(text::setting_hint())
+                            .color(colour::TEXT_META),
+                    )
+                    .selectable(false)
+                    .wrap(),
+                );
+            }
+        });
+        let left = ui.available_width() - size::SETTING_CONTROL_W;
+        if left > 0.0 {
+            ui.add_space(left);
+        }
+        ui.allocate_ui_with_layout(
+            vec2(size::SETTING_CONTROL_W, size::FIELD_H),
+            Layout::left_to_right(Align::Center),
+            |ui| {
+                ui.set_width(size::SETTING_CONTROL_W);
+                control(ui);
+            },
+        );
+    });
+    ui.add_space(size::SETTING_PAD);
+    if changed {
+        let at = pos2(
+            row.response.rect.left() + size::SETTING_DOT / 2.0,
+            top + size::SETTING_PAD + 8.0,
+        );
+        ui.painter()
+            .circle_filled(at, size::SETTING_DOT / 2.0, colour::ACCENT);
+    }
+    let (line, _) = ui.allocate_exact_size(vec2(width, size::LINE), Sense::hover());
+    ui.painter().rect_filled(
+        line.with_min_x(line.left() + size::SETTING_INDENT),
+        CornerRadius::ZERO,
+        colour::LINE,
+    );
+    reset
+}
+
 /// A quiet line under a row, lined up with its field: a field's tip, or
 /// its range.
 pub(crate) fn tip_line(ui: &mut Ui, words: &str) {

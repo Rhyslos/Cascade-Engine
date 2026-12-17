@@ -215,6 +215,18 @@ pub(crate) mod size {
     pub(crate) const INPUT_SIDE_W: f32 = 320.0;
     /// Project settings › General's width at most.
     pub(crate) const SETTINGS_W: f32 = 560.0;
+    /// A settings page's row, as Solis's: its control column's width, the
+    /// room above and under it, the room before it for the changed dot,
+    /// the dot, the room over a section's heading, and the widest the
+    /// rows go.
+    pub(crate) const SETTING_CONTROL_W: f32 = 260.0;
+    pub(crate) const SETTING_PAD: f32 = 10.0;
+    pub(crate) const SETTING_INDENT: f32 = 14.0;
+    pub(crate) const SETTING_DOT: f32 = 6.0;
+    pub(crate) const SECTION_GAP: f32 = 18.0;
+    pub(crate) const SETTINGS_PAGE_W: f32 = 760.0;
+    /// The search box over a settings page.
+    pub(crate) const SEARCH_SETTINGS_W: f32 = 220.0;
     pub(crate) const INPUT_ROW_H: f32 = 34.0;
     pub(crate) const INPUT_RING: f32 = 64.0;
     /// The tab bar's search box, and its list of results.
