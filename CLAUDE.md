@@ -45,6 +45,25 @@ Naming is fine only where it's a technical fact Cascade needs: the licence of co
 12. **A fresh chat for each feature or few,** so long conversations aren't re-read on every step.
 13. **One line of work.** One builder at a time, never several agents building parts in parallel. A helper may take one bounded job, such as a review or a search, and hand its result back.
 
+## 5. Every change meets these
+
+Most of what two usability checks found came from a few repeated slips. Each pull request is checked against this list before it's opened, instead of finding them again later:
+
+1. **Names code can use.** Every name the editor makes (a picture's pieces, a clip, a copy, a file) is one game code can use as it is: a letter first, then letters and digits, no spaces (`Knight1`, not `knight 1`). Anything the user names can be renamed where it's shown.
+2. **New things go where they belong.** A new file goes in its kind's place in the project (or a folder the user chose), never in whatever folder the Library happens to show, and is named after what it's for (the entity's name for its code).
+3. **Code opens in the editor.** Nothing is handed to the computer's own programs unasked.
+4. **Lists behave alike.** Every list of the user's things has rename in place, a right-click menu (Rename, Duplicate, Delete) and drag to reorder, from the shared parts.
+5. **Nothing moves under the mouse.** A click never makes rows above another click's target appear, disappear or change order; a menu lists the same items in the same order every time (greyed, not hidden).
+6. **Keys behave alike.** Esc closes what's open (a menu, then a field) and nothing more; Enter keeps; Ctrl + S saves what's in front; typing in a field never reaches the game or the editor's own keys.
+7. **One way to save.** A change is kept the same way on every page.
+8. **Mistakes say how to fix them,** in words, naming the place, with a fix that can actually be done where the mistake is.
+9. **The guide matches.** What the docs say code can do, it can do.
+
+## 6. Tests and usability checks
+
+- **Interaction is tested in the shared parts, once.** Clicks, focus, menus, Esc and typing live in `crates/app/src/ui/`; their rules are tested there with the test window, so every page that uses them is covered.
+- **Usability checks with helpers are rare:** at most once per phase, and only when the project lead asks. Two or three helpers, on a cheaper model, aimed at what's new, checking through `--play` scripts and tests more than screenshots, each with a fixed limit on its work.
+
 ---
 
 More rules are added back when they're needed. The full list of the earlier engine's rules is kept outside this repo for reference.
