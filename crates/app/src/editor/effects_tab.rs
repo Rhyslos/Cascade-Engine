@@ -785,22 +785,53 @@ fn emitter_column(ui: &mut Ui, area: Rect, open: &mut OpenEffect, picked: &mut C
     let mut inside = ui
         .new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(size::CARD_GAP, size::GAP))));
     let emitter = &mut open.effect.emitters[0];
-    // The emitter's bar: its name and whether it plays.
-    let (bar, _) = inside.allocate_exact_size(
+    // The emitter's bar: its name (a double-click renames it in place)
+    // and whether it plays.
+    let (bar, bar_click) = inside.allocate_exact_size(
         vec2(inside.available_width(), size::FIELD_H + 8.0),
-        Sense::hover(),
+        Sense::click(),
     );
     inside
         .painter()
         .rect_filled(bar, size::radius::SMALL, colour::SELECT_ROW);
-    widgets::words(
-        &inside,
-        bar.shrink2(vec2(size::GAP * 1.5, 0.0)),
-        Align2::LEFT_CENTER,
-        &emitter.name,
-        text::card_title(),
-        colour::TEXT_PRIMARY,
-    );
+    let renaming_id = inside.id().with("renaming emitter");
+    if bar_click.double_clicked() {
+        inside.memory_mut(|m| m.data.insert_temp(renaming_id, true));
+    }
+    let renaming = inside.memory(|m| m.data.get_temp::<bool>(renaming_id)) == Some(true);
+    if renaming {
+        let field_room = bar
+            .shrink2(vec2(size::GAP, 4.0))
+            .with_max_x(bar.right() - size::ICON_BUTTON);
+        let mut field = inside.new_child(egui::UiBuilder::new().max_rect(field_room));
+        let mut name = emitter.name.clone();
+        let typed = fields::text_box(
+            &mut field,
+            "Emitter's name",
+            &mut name,
+            "Sparks",
+            f32::INFINITY,
+        );
+        if !typed.has_focus() && !typed.lost_focus() {
+            typed.request_focus();
+        }
+        if !name.trim().is_empty() {
+            emitter.name = name;
+        }
+        if typed.lost_focus() {
+            inside.memory_mut(|m| m.data.remove::<bool>(renaming_id));
+        }
+    } else {
+        widgets::words(
+            &inside,
+            bar.shrink2(vec2(size::GAP * 1.5, 0.0)),
+            Align2::LEFT_CENTER,
+            &emitter.name,
+            text::card_title(),
+            colour::TEXT_PRIMARY,
+        );
+        bar_click.on_hover_text("Double-click to rename it");
+    }
     let mut toggle = inside.new_child(
         egui::UiBuilder::new()
             .max_rect(bar.shrink2(vec2(size::GAP, 0.0)))
@@ -907,6 +938,91 @@ fn way_word(degrees: f32) -> String {
         _ => format!("{}°", short(degrees)),
     }
 }
+
+/// Colour over life's bar in Properties: the colours as a strip, each
+/// stop a mark under it to drag along, and a click on the bar adding a stop
+/// there, its colour the one the bar has there. Whether a mark is being
+/// dragged (so the stops aren't put in order under it).
+fn stops_bar(ui: &mut Ui, stops: &mut Vec<ColourStop>) -> bool {
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(ui.available_width(), STOP_STRIP_H + STOP_MARK),
+        Sense::click_and_drag(),
+    );
+    let strip = Rect::from_min_size(rect.min, vec2(rect.width(), STOP_STRIP_H));
+    gradient(ui.painter(), strip, stops);
+    let x_of = |at: f32| strip.left() + at.clamp(0.0, 1.0) * strip.width();
+    let share_of = |x: f32| ((x - strip.left()) / strip.width()).clamp(0.0, 1.0);
+    let held_id = response.id.with("stop held");
+    // The mark under where the drag began, not where the pointer has got to.
+    if response.drag_started()
+        && let Some(at) = ui.input(|i| i.pointer.press_origin())
+        && let Some(n) = stops
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| (x_of(s.at) - at.x).abs() <= STOP_MARK)
+            .min_by(|a, b| {
+                (x_of(a.1.at) - at.x)
+                    .abs()
+                    .total_cmp(&(x_of(b.1.at) - at.x).abs())
+            })
+            .map(|(n, _)| n)
+    {
+        ui.memory_mut(|m| m.data.insert_temp(held_id, n));
+    }
+    let held = ui.memory(|m| m.data.get_temp::<usize>(held_id));
+    if let (Some(n), Some(at)) = (held, response.interact_pointer_pos())
+        && let Some(stop) = stops.get_mut(n)
+    {
+        stop.at = (share_of(at.x) * 100.0).round() / 100.0;
+    }
+    if response.drag_stopped() {
+        ui.memory_mut(|m| m.data.remove::<usize>(held_id));
+    }
+    if response.clicked()
+        && held.is_none()
+        && stops.len() < effects::MOST_STOPS
+        && let Some(at) = response.interact_pointer_pos()
+    {
+        let share = (share_of(at.x) * 100.0).round() / 100.0;
+        let colour = game::effects::ColourOverLife {
+            stops: stops.clone(),
+        }
+        .at(share);
+        stops.push(ColourStop { at: share, colour });
+        stops.sort_by(|a, b| a.at.total_cmp(&b.at));
+    }
+    let painter = ui.painter();
+    for (n, stop) in stops.iter().enumerate() {
+        let x = x_of(stop.at);
+        let lit = held == Some(n);
+        let tip = pos2(x, strip.bottom() + 1.0);
+        let points = vec![
+            tip,
+            pos2(x - STOP_MARK / 2.0, tip.y + STOP_MARK),
+            pos2(x + STOP_MARK / 2.0, tip.y + STOP_MARK),
+        ];
+        let [r, g, b, _] = stop.colour;
+        let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        painter.add(egui::Shape::convex_polygon(
+            points,
+            Color32::from_rgb(byte(r), byte(g), byte(b)),
+            egui::Stroke::new(
+                if lit { 2.0 } else { size::LINE },
+                if lit {
+                    colour::ACCENT
+                } else {
+                    colour::TEXT_BODY
+                },
+            ),
+        ));
+    }
+    response.on_hover_text("Drag a stop's mark along; click the bar to add a stop there");
+    held.is_some()
+}
+
+/// Colour over life's bar: its strip's height, and a stop's mark under it.
+const STOP_STRIP_H: f32 = 16.0;
+const STOP_MARK: f32 = 9.0;
 
 /// A colour over life's stops drawn as a strip, over a checker so
 /// see-through shows.
@@ -1052,9 +1168,7 @@ fn card_settings(
             );
         }),
         Card::Colour => fields::card(ui, "Colour over life", |ui| {
-            let (strip, _) =
-                ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
-            gradient(ui.painter(), strip, &emitter.colour.stops);
+            let dragging = stops_bar(ui, &mut emitter.colour.stops);
             let stops = &mut emitter.colour.stops;
             let mut remove = None;
             for (n, stop) in stops.iter_mut().enumerate() {
@@ -1090,8 +1204,11 @@ fn card_settings(
             if let Some(n) = remove {
                 stops.remove(n);
             }
-            // Stops stay in order of where they are.
-            stops.sort_by(|a, b| a.at.total_cmp(&b.at));
+            // Stops stay in order of where they are, once one being
+            // dragged is let go.
+            if !dragging {
+                stops.sort_by(|a, b| a.at.total_cmp(&b.at));
+            }
             ui.add_space(size::GAP);
             if stops.len() < effects::MOST_STOPS && widgets::dashed_button(ui, "+ Stop").clicked() {
                 let colour = game::effects::ColourOverLife {
@@ -1103,7 +1220,7 @@ fn card_settings(
             }
             fields::tip_line(
                 ui,
-                "A particle's colour from its birth (0%) to its death (100%), blended between the stops. A see-through colour fades it out.",
+                "A particle's colour from its birth (0%) to its death (100%), blended between the stops: drag a stop's mark along the bar, or click the bar to add one there. A see-through colour fades it out.",
             );
         }),
         Card::Look => fields::card(ui, "Look", |ui| {
@@ -1159,6 +1276,48 @@ fn card_settings(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::test_window::{Window, click, press, release};
+
+    #[test]
+    fn a_click_on_the_colour_bar_adds_a_stop_and_a_mark_drags_along() {
+        let mut window = Window::new();
+        let stops = std::cell::RefCell::new(vec![
+            ColourStop {
+                at: 0.0,
+                colour: [1.0, 0.0, 0.0, 1.0],
+            },
+            ColourStop {
+                at: 1.0,
+                colour: [0.0, 0.0, 1.0, 1.0],
+            },
+        ]);
+        let strip = std::cell::Cell::new(Rect::NOTHING);
+        let mut draw = |ui: &mut Ui| {
+            let corner = ui.cursor().min;
+            let width = ui.available_width();
+            strip.set(Rect::from_min_size(corner, vec2(width, STOP_STRIP_H)));
+            stops_bar(ui, &mut stops.borrow_mut());
+        };
+        window.frame(vec![], &mut draw);
+        let bar = strip.get();
+        let at = |share: f32| pos2(bar.left() + share * bar.width(), bar.center().y);
+        // A click at a quarter of the way adds a stop there, its colour
+        // the bar's there.
+        click(&mut window, at(0.25), &mut draw);
+        assert_eq!(stops.borrow().len(), 3);
+        assert_eq!(stops.borrow()[1].at, 0.25);
+        assert!((stops.borrow()[1].colour[0] - 0.75).abs() < 0.01);
+        // Its mark, under the bar, drags to half way.
+        let mark = |share: f32| pos2(bar.left() + share * bar.width(), bar.bottom() + 5.0);
+        window.frame(press(mark(0.25)), &mut draw);
+        window.frame(vec![egui::Event::PointerMoved(mark(0.35))], &mut draw);
+        window.frame(vec![egui::Event::PointerMoved(mark(0.5))], &mut draw);
+        window.frame(release(mark(0.5)), &mut draw);
+        window.frame(vec![], &mut draw);
+        let stops = stops.borrow();
+        assert_eq!(stops.len(), 3, "a drag adds nothing");
+        assert!((stops[1].at - 0.5).abs() < 0.02, "{}", stops[1].at);
+    }
 
     #[test]
     fn moving_through_a_preview_lands_on_the_same_moment_each_time() {
