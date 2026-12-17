@@ -230,6 +230,9 @@ impl Editor {
             Kind::Skeleton => &["skeletons"],
             Kind::Effect => &["effects"],
             Kind::Level => &["levels"],
+            Kind::Picture => &["art", "pictures", "images", "sprites"],
+            Kind::Sound => &["sounds", "audio", "sound"],
+            Kind::Font => &["fonts"],
             _ => &[],
         };
         let Some(library) = &self.library else {

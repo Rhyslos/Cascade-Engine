@@ -175,6 +175,7 @@ impl Editor {
 
     /// Draws the Library over `area`, under the bottom panel's bar.
     pub(super) fn library_panel(&mut self, ui: &mut egui::Ui, area: Rect) {
+        self.library_room = area;
         let Some(library) = &self.library else {
             let mut room =
                 ui.new_child(egui::UiBuilder::new().max_rect(area.shrink(size::ROW_PAD)));
@@ -345,8 +346,14 @@ impl Editor {
             });
         // The room round the tiles: a right-click makes a folder. Made
         // under the tiles, so a tile's own menu wins over it.
+        let mut import_here = false;
         room.context_menu(|ui| {
             ui.set_width(size::FILE_MENU_W);
+            if widgets::menu_row(ui, "Import…", "").clicked() {
+                import_here = true;
+                ui.close();
+            }
+            widgets::menu_line(ui);
             for new in super::new_files::NewFile::ALL {
                 let kind = new.kind();
                 let label = format!("New {}", new.word());
@@ -364,6 +371,9 @@ impl Editor {
                 &mut self.library_panel.code_example,
             );
         });
+        if import_here {
+            self.ask_import(Some(self.library_panel.folder.clone()));
+        }
         if let Some(path) = open_folder {
             self.library_panel.folder = path;
         }

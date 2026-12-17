@@ -32,6 +32,7 @@ pub(crate) use conversation_page::{
 };
 mod draw_layers;
 mod headless;
+mod importing;
 mod level_panel;
 mod library_panel;
 mod links_tab;
@@ -216,6 +217,10 @@ pub(crate) struct Editor {
     game_seen: Option<(egui::Rect, viewport::View)>,
     /// The folder a file being made now goes in, while it's made.
     making_in: Option<String>,
+    /// The computer's window for picking files to bring in, while open.
+    import_window: importing::ImportWindow,
+    /// Where the Library was drawn this frame, for files dropped on it.
+    library_room: egui::Rect,
     /// Changes made while playing, to keep or throw away.
     review: review::Review,
     /// What's picked in the level.
@@ -470,6 +475,8 @@ impl Editor {
             typing_last: false,
             game_seen: None,
             making_in: None,
+            import_window: importing::ImportWindow::default(),
+            library_room: egui::Rect::NOTHING,
             review: review::Review::default(),
             selection: selection::Selection::default(),
             hovered: None,
@@ -707,6 +714,7 @@ impl Editor {
                 .file_window
                 .ask(Purpose::Open, "", level_file::EXTENSION),
             (Command::NewEntity, _) => self.ask_new_entity(),
+            (Command::Import, _) => self.ask_import(None),
             (Command::OpenCopyFile, _) => {
                 if let Some(id) = self.selection.ids().first().copied() {
                     self.open_copy_file(id);
@@ -1190,6 +1198,7 @@ impl Editor {
         self.drop_focus_on_change(ui.ctx());
         self.keep_screen_fonts(ui.ctx());
         self.keep_drawing();
+        self.library_room = egui::Rect::NOTHING;
         // The Game tab in front has the keys: the editor's are quiet, but
         // Shift + Esc, which lets go of them and brings the level forward.
         if self.front_game
@@ -1363,6 +1372,7 @@ impl Editor {
 
     fn finish_frame(&mut self, ui: &mut egui::Ui, places: &Places, command: Option<Command>) {
         self.typing_last = ui.ctx().text_edit_focused();
+        self.keep_importing(ui.ctx());
         self.note_said();
         self.status_bar(ui, places.status);
         frame::lines(ui, places);
@@ -2426,6 +2436,8 @@ enum Command {
     SaveAs,
     Undo,
     Redo,
+    /// Brings pictures, sounds and fonts into the project.
+    Import,
     AddEntity,
     /// Adds a camera in the middle of the view.
     AddCamera,
@@ -2560,6 +2572,7 @@ fn file_menu(
         for (row, keys, chosen) in [
             ("New entity", "", Command::NewEntity),
             ("Open…", "Ctrl + O", Command::Open),
+            ("Import…", "", Command::Import),
             ("Save", "Ctrl + S", Command::Save),
             ("Save as…", "Ctrl + Shift + S", Command::SaveAs),
         ] {
