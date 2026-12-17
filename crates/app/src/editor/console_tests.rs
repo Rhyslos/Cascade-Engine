@@ -53,3 +53,30 @@ fn the_clock_reads_hours_minutes_and_seconds() {
     assert_eq!(when.len(), 8, "{when}");
     assert_eq!(when.as_bytes()[2], b':');
 }
+
+#[test]
+fn a_line_names_its_code_file_without_the_place_after_it() {
+    assert_eq!(
+        code_file_in("Game code stopped: code/hero.cas:12:5: no field speed").as_deref(),
+        Some("code/hero.cas")
+    );
+    assert_eq!(
+        code_file_in("in (coin.cas), line 3").as_deref(),
+        Some("coin.cas")
+    );
+    assert_eq!(code_file_in("Opened arena."), None);
+    assert_eq!(code_file_in(".cas"), None);
+}
+
+#[test]
+fn copy_all_takes_every_line_kept_whatever_is_shown() {
+    let mut console = Console::default();
+    console.add_at("01:00:00", Level::Info, "Opened arena");
+    console.add_at("01:00:01", Level::Error, "Game code stopped");
+    console.shown = [false, false, true];
+    assert_eq!(console.copied(), "01:00:01 ERROR Game code stopped\n");
+    assert_eq!(
+        console.copied_all(),
+        "01:00:00 INFO Opened arena\n01:00:01 ERROR Game code stopped\n"
+    );
+}
