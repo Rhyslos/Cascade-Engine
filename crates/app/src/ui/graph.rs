@@ -23,7 +23,7 @@
 //! backwards too, from a node's input dot, for something to lead into it.
 
 use super::theme::colour;
-use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
+use eframe::egui::{self, Color32, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2, pos2, vec2};
 
 /// The width of a node, in graph units.
 pub(crate) const NODE_W: f32 = 220.0;
@@ -202,6 +202,12 @@ pub(crate) struct Done {
     pub(crate) add_at: Option<Pos2>,
     /// The picked node to take away.
     pub(crate) delete: Option<usize>,
+    /// A node right-clicked: picked, its menu opening.
+    pub(crate) menu: Option<usize>,
+    /// A node double-clicked, to change what it says.
+    pub(crate) edit: Option<usize>,
+    /// The nodes inside a box dragged on the background, to pick.
+    pub(crate) boxed: Option<Vec<usize>>,
 }
 
 /// What the graph keeps between frames besides its view: a wire being
@@ -216,6 +222,11 @@ pub(crate) struct Dragging {
     pub(crate) node: Option<usize>,
     /// A wire let go on nothing, its search open.
     pub(crate) searching: Option<Searching>,
+    /// A box being dragged on the background to pick what's in it: where
+    /// it started, in the graph.
+    pub(crate) boxing: Option<Pos2>,
+    /// The node whose right-click menu is open.
+    pub(crate) menu: Option<usize>,
 }
 
 /// The end a wire was dragged from: a node's way out, or its input.
@@ -279,6 +290,7 @@ pub(crate) fn out_at(nodes: &[Node], at: Pos2, reach: f32) -> Option<(usize, usi
 /// Draws the graph of `nodes` over `area`, the node `picked` outlined, and
 /// says what was done this frame. `view` and `dragging` are the page's,
 /// kept between frames.
+#[cfg(test)]
 pub(crate) fn graph(
     ui: &mut Ui,
     area: Rect,
@@ -287,6 +299,20 @@ pub(crate) fn graph(
     view: &mut GraphView,
     dragging: &mut Dragging,
 ) -> Done {
+    graph_with(ui, area, nodes, picked, &[], view, dragging).0
+}
+
+/// [`graph`] with more nodes picked besides `picked` (`also`, lit as it
+/// is), giving the graph's response too, for a node's menu to hang on.
+pub(crate) fn graph_with(
+    ui: &mut Ui,
+    area: Rect,
+    nodes: &[Node],
+    picked: Option<usize>,
+    also: &[usize],
+    view: &mut GraphView,
+    dragging: &mut Dragging,
+) -> (Done, Response) {
     let mut done = Done::default();
     let response = ui.interact(area, ui.id().with("graph"), Sense::click_and_drag());
     let painter = ui.painter_at(area);
@@ -328,7 +354,12 @@ pub(crate) fn graph(
             dragging.into = Some((n, at));
         } else if let Some(n) = node_at(nodes, at) {
             dragging.node = Some(n);
-            done.picked = Some(Some(n));
+            // A node among several picked moves them all, still picked.
+            if !also.contains(&n) {
+                done.picked = Some(Some(n));
+            }
+        } else {
+            dragging.boxing = Some(at);
         }
     }
     if response.dragged_by(egui::PointerButton::Primary) {
@@ -369,6 +400,17 @@ pub(crate) fn graph(
         if dragging.node.take().is_some() {
             done.let_go = true;
         }
+        if let (Some(from), Some(at)) = (dragging.boxing.take(), pointer) {
+            let held = Rect::from_two_pos(from, view.in_graph(area, at));
+            done.boxed = Some(
+                nodes
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, n)| held.intersects(n.rect()))
+                    .map(|(i, _)| i)
+                    .collect(),
+            );
+        }
     }
     if response.clicked_by(egui::PointerButton::Primary)
         && let Some(at) = response.interact_pointer_pos()
@@ -377,9 +419,21 @@ pub(crate) fn graph(
     }
     if response.secondary_clicked()
         && let Some(at) = response.interact_pointer_pos()
-        && node_at(nodes, view.in_graph(area, at)).is_none()
     {
-        done.add_at = Some(view.in_graph(area, at));
+        match node_at(nodes, view.in_graph(area, at)) {
+            Some(n) => {
+                if picked != Some(n) && !also.contains(&n) {
+                    done.picked = Some(Some(n));
+                }
+                done.menu = Some(n);
+            }
+            None => done.add_at = Some(view.in_graph(area, at)),
+        }
+    }
+    if response.double_clicked_by(egui::PointerButton::Primary)
+        && let Some(at) = response.interact_pointer_pos()
+    {
+        done.edit = node_at(nodes, view.in_graph(area, at));
     }
     if response.hovered() || response.has_focus() {
         let (fit, delete) = ui.input(|i| {
@@ -445,9 +499,26 @@ pub(crate) fn graph(
         }
     }
     for (i, node) in nodes.iter().enumerate() {
-        draw_node(&painter, area, view, node, picked == Some(i));
+        draw_node(
+            &painter,
+            area,
+            view,
+            node,
+            picked == Some(i) || also.contains(&i),
+        );
     }
-    done
+    // The box being dragged, over everything.
+    if let (Some(from), Some(at)) = (dragging.boxing, pointer) {
+        let held = Rect::from_two_pos(view.on_screen(area, from), at);
+        painter.rect_filled(held, 0.0, colour::ACCENT.gamma_multiply(0.12));
+        painter.rect_stroke(
+            held,
+            0.0,
+            Stroke::new(1.0, colour::ACCENT),
+            egui::StrokeKind::Inside,
+        );
+    }
+    (done, response)
 }
 
 impl Searching {

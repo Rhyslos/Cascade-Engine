@@ -353,3 +353,15 @@ fn a_list_row_renamed_in_place_gives_its_new_name_once_kept() {
     assert_eq!(kept.borrow().as_deref(), Some("Tess"));
     assert!(renaming.borrow().is_none());
 }
+
+#[test]
+fn a_node_s_copy_gets_a_free_id_beside_it() {
+    let mut conversation = sample();
+    let count = conversation.nodes.len();
+    let copy = duplicate_node(&mut conversation, 0).unwrap();
+    assert_eq!(copy, count);
+    let (first, made) = (&conversation.nodes[0], &conversation.nodes[copy]);
+    assert_ne!(made.id, first.id);
+    assert_eq!((made.x, made.y), (first.x + 24.0, first.y + 24.0));
+    assert!(duplicate_node(&mut conversation, 99).is_none());
+}
