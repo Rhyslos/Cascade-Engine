@@ -864,6 +864,8 @@ impl Editor {
             }
         }
         if screens.is_empty() {
+            // Nothing on the screens: clicks land on nothing.
+            self.devices.set_on_screen(None);
             return;
         }
         let pictures = self.screen_pictures(ui.ctx(), screens.iter().map(|(_, s)| s));

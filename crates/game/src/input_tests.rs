@@ -205,9 +205,13 @@ fn buy(item: Option<usize>) -> OnScreen {
 fn a_screen_button_is_pressed_only_let_go_on_itself() {
     let actions = Actions::default();
     let mut devices = Devices::default();
-    devices.set_on_screen(Some(buy(Some(2))));
+    // Each frame: the mouse's buttons, then the screens drawn, saying what
+    // the mouse is on, then a tick. A quick click lands where it's made,
+    // even when the mouse came onto the button in that same frame.
+    devices.set_on_screen(None);
     devices.set(POINTER_BUTTON, true);
     devices.set(POINTER_BUTTON, false);
+    devices.set_on_screen(Some(buy(Some(2))));
     let frame = devices.sample(&actions);
     assert!(frame.on_screen);
     assert_eq!(
@@ -220,22 +224,23 @@ fn a_screen_button_is_pressed_only_let_go_on_itself() {
     );
     // Down on it, moved to another item, up there: nothing.
     devices.set(POINTER_BUTTON, true);
-    devices.set_on_screen(Some(buy(Some(3))));
+    devices.set_on_screen(Some(buy(Some(2))));
     devices.set(POINTER_BUTTON, false);
+    devices.set_on_screen(Some(buy(Some(3))));
     assert!(devices.sample(&actions).pressed.is_empty());
     // Down off any button, up on one: nothing.
-    devices.set_on_screen(None);
     devices.set(POINTER_BUTTON, true);
-    devices.set_on_screen(Some(buy(None)));
+    devices.set_on_screen(None);
     devices.set(POINTER_BUTTON, false);
+    devices.set_on_screen(Some(buy(None)));
     let frame = devices.sample(&actions);
     assert!(frame.pressed.is_empty());
     // A button that game code doesn't hear is pressed for nothing.
     let mut quiet = buy(None);
     quiet.button = Some((String::new(), "Buy".to_string()));
-    devices.set_on_screen(Some(quiet));
     devices.set(POINTER_BUTTON, true);
     devices.set(POINTER_BUTTON, false);
+    devices.set_on_screen(Some(quiet));
     assert!(devices.sample(&actions).pressed.is_empty());
 }
 

@@ -502,6 +502,24 @@ pub(super) fn duplicate_node(conversation: &mut Conversation, at: usize) -> Opti
     Some(conversation.nodes.len() - 1)
 }
 
+/// `at`, or a step down and to the right of it, again and again, until
+/// no node starts there: new nodes added in the same place never stack.
+pub(super) fn free_spot(conversation: &Conversation, at: Pos2) -> Pos2 {
+    let step = vec2(24.0, 24.0);
+    let mut spot = at;
+    for _ in 0..conversation.nodes.len() + 1 {
+        let taken = conversation
+            .nodes
+            .iter()
+            .any(|n| (n.x - spot.x).abs() < 8.0 && (n.y - spot.y).abs() < 8.0);
+        if !taken {
+            break;
+        }
+        spot += step;
+    }
+    spot
+}
+
 /// Takes node `at` away, and every way that led to it.
 pub(super) fn remove_node(conversation: &mut Conversation, at: usize) {
     if at >= conversation.nodes.len() {
@@ -1582,8 +1600,12 @@ impl Editor {
             None => {}
         }
         if let Some((kind, at)) = add {
-            let at = add_node(&mut page.conversation, kind, at);
+            let spot = free_spot(&page.conversation, at);
+            let at = add_node(&mut page.conversation, kind, spot);
             page.picked = Some(at);
+            page.also.clear();
+            // The card shows the new node's own ID, not one typed before.
+            page.typed = None;
             page.speaker = None;
         }
         if arrange_now {

@@ -365,3 +365,20 @@ fn a_node_s_copy_gets_a_free_id_beside_it() {
     assert_eq!((made.x, made.y), (first.x + 24.0, first.y + 24.0));
     assert!(duplicate_node(&mut conversation, 99).is_none());
 }
+
+#[test]
+fn nodes_added_in_one_place_never_stack() {
+    let mut conversation = Conversation::default();
+    let at = Pos2::new(100.0, 50.0);
+    let spot = free_spot(&conversation, at);
+    let first = add_node(&mut conversation, NodeKind::Line, spot);
+    let spot = free_spot(&conversation, at);
+    let second = add_node(&mut conversation, NodeKind::Line, spot);
+    let spot = free_spot(&conversation, at);
+    let third = add_node(&mut conversation, NodeKind::Line, spot);
+    let place = |n: usize| (conversation.nodes[n].x, conversation.nodes[n].y);
+    assert_eq!(place(first), (100.0, 50.0));
+    assert_ne!(place(second), place(first));
+    assert_ne!(place(third), place(second));
+    assert_ne!(place(third), place(first));
+}

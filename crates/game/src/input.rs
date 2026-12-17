@@ -252,6 +252,11 @@ pub struct Devices {
     button_was: bool,
     /// Whether it came up since the last tick.
     button_went_up: bool,
+    /// The left button's downs and ups waiting for the screens' next
+    /// drawing to say what the mouse is on: a quick click whose mouse moved
+    /// onto a button in the same moment counts where it was clicked, not
+    /// where the mouse was a frame before.
+    clicks: Vec<bool>,
     /// How far a stick must lean before it counts, if not [`DEAD_ZONE`]:
     /// the game's own, from its settings.
     dead_zone: Option<f32>,
@@ -289,6 +294,23 @@ impl Devices {
     /// The left button went down or up: a screen's button it went down on
     /// and comes up on is pressed.
     fn pointer_button(&mut self, down: bool) {
+        // Kept for the screens' next drawing; a few are plenty.
+        if self.clicks.len() >= 16 {
+            self.clicks.remove(0);
+        }
+        self.clicks.push(down);
+    }
+
+    /// The left button's downs and ups waiting, taken over what the mouse
+    /// is on now.
+    fn settle_clicks(&mut self) {
+        for down in std::mem::take(&mut self.clicks) {
+            self.settle_click(down);
+        }
+    }
+
+    /// One down or up of the left button, over what the mouse is on now.
+    fn settle_click(&mut self, down: bool) {
         if down {
             self.pressing = self.on_screen.clone().filter(|o| o.button.is_some());
         } else if let Some(went) = self.pressing.take()
@@ -307,6 +329,7 @@ impl Devices {
     /// What the mouse is over on the screens now, or nothing.
     pub fn set_on_screen(&mut self, on: Option<OnScreen>) {
         self.on_screen = on;
+        self.settle_clicks();
     }
 
     /// The gamepad's sticks are now `sticks` (at rest when none is
@@ -331,6 +354,7 @@ impl Devices {
         self.down.clear();
         self.sticks = Sticks::default();
         self.pressing = None;
+        self.clicks.clear();
         self.on_screen = None;
     }
 

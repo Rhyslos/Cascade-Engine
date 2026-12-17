@@ -245,6 +245,26 @@ impl Review {
         }
     }
 
+    /// After a tick: what the game took away is gone from what was seen
+    /// too, so the next edit's change never counts it as the edit's own
+    /// (Keep would take it out of the level).
+    pub(super) fn game_removed(&mut self, world: &World) {
+        let Some(seen) = &mut self.seen else {
+            return;
+        };
+        if seen.len() <= world.len() && seen.iter().all(|(id, _)| world.get(id).is_some()) {
+            return;
+        }
+        let gone: Vec<EntityId> = seen
+            .iter()
+            .map(|(id, _)| id)
+            .filter(|id| world.get(*id).is_none())
+            .collect();
+        for id in gone {
+            seen.despawn(id);
+        }
+    }
+
     /// An edit called `name` left the running game's level as `world`:
     /// it's kept as a change, unless it changed nothing.
     pub(super) fn record(&mut self, world: &World, name: &str) {
