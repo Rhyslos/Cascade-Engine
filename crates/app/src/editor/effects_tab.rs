@@ -440,6 +440,26 @@ impl Editor {
         }
     }
 
+    /// How many effects are open, each on its tab.
+    pub(super) fn effects_open(&self) -> usize {
+        self.effects.open.len()
+    }
+
+    /// The place of the effect open at `at`.
+    pub(super) fn effect_path(&self, at: usize) -> Option<String> {
+        self.effects.open.get(at).map(|o| o.path.clone())
+    }
+
+    /// The name of the effect open at `at`.
+    pub(super) fn effect_name(&self, at: usize) -> Option<String> {
+        self.effects.open.get(at).map(|o| o.name.clone())
+    }
+
+    /// Which open effect is the one in front, when its tab is.
+    pub(super) fn effect_front(&self) -> Option<usize> {
+        self.effects.front
+    }
+
     /// A name for a new effect not taken in the Library's open folder.
     fn free_effect_stem(&self) -> String {
         let folder = self.library_folder();
@@ -459,7 +479,7 @@ impl Editor {
     }
 
     /// Closes the effect open on `path`, if it is.
-    fn close_effect_at(&mut self, path: &str) {
+    pub(super) fn close_effect_at(&mut self, path: &str) {
         if let Some(at) = self.effects.open.iter().position(|o| o.path == path) {
             self.effects.open.remove(at);
             self.effects.front = match self.effects.front {
@@ -499,34 +519,6 @@ impl Editor {
         self.front_table = None;
         self.front_code = false;
         self.front_effect = true;
-    }
-
-    /// A document tab for each effect open, with its ×, after the other
-    /// pages' tabs: a click brings it forward, the × closes it.
-    pub(super) fn effect_tabs(&mut self, tabs: &mut Ui) {
-        let mut closed = None;
-        for at in 0..self.effects.open.len() {
-            let name = self.effects.open[at].name.clone();
-            let front = self.front_effect && self.effects.front == Some(at);
-            let (tab, close) = frame::closable_doc_tab(tabs, Icon::Sparkle, &name, front);
-            if close {
-                closed = Some(at);
-            } else if tab.clicked() {
-                self.bring_effect_forward(at);
-            }
-        }
-        if let Some(at) = closed {
-            self.effects.open.remove(at);
-            self.effects.front = match self.effects.front {
-                _ if self.effects.open.is_empty() => None,
-                Some(front) if front > at => Some(front - 1),
-                Some(front) => Some(front.min(self.effects.open.len() - 1)),
-                None => None,
-            };
-            if self.effects.front.is_none() {
-                self.front_effect = false;
-            }
-        }
     }
 
     /// The middle while an effect's tab is in front: its preview and its

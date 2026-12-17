@@ -188,6 +188,11 @@ impl OpenScreen {
         }
     }
 
+    /// Its file's place in the project.
+    pub(super) fn file(&self) -> &str {
+        &self.path
+    }
+
     /// Its name, for its tab.
     pub(super) fn name(&self) -> &str {
         &self.name

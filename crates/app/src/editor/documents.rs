@@ -253,6 +253,14 @@ impl Editor {
         self.tabs = Tabs::default();
     }
 
+    /// The file of the tab at `at`, if it's been saved to one.
+    pub(super) fn tab_path(&self, at: usize) -> Option<std::path::PathBuf> {
+        match self.tabs.docs.get(at)? {
+            None => self.path.clone(),
+            Some(doc) => doc.path.clone(),
+        }
+    }
+
     /// What each tab shows, in order.
     pub(super) fn tab_looks(&self) -> Vec<TabLook> {
         self.tabs
