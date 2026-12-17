@@ -58,7 +58,7 @@ pub(super) fn character_card(
     match &mut character {
         Some(shown) => {
             let remove_asked = std::cell::Cell::new(false);
-            fields::card_with_menu(
+            fields::card_folding(
                 ui,
                 "Character",
                 |ui| {

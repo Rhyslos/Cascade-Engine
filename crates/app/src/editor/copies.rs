@@ -243,7 +243,7 @@ impl Editor {
         let mut open = false;
         let update = std::cell::Cell::new(false);
         let open_asked = std::cell::Cell::new(false);
-        fields::card_with_menu(
+        fields::card_folding(
             ui,
             "Copy",
             |ui| {

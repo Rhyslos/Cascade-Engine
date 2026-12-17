@@ -142,3 +142,19 @@ fn add_component_offers_only_modules_not_on_the_entity_yet() {
     );
     assert_eq!(addable(None, &world, id), Vec::<String>::new());
 }
+
+#[test]
+fn a_component_dragged_lands_before_the_card_it_was_dropped_on() {
+    let named =
+        |names: &[&str]| -> Vec<Component> { names.iter().map(|n| Component::new(n)).collect() };
+    let modules =
+        |code: &[Component]| -> Vec<String> { code.iter().map(|c| c.module.clone()).collect() };
+    let mut code = named(&["Health", "Walker", "Coin"]);
+    assert!(move_component(&mut code, 0, 3));
+    assert_eq!(modules(&code), ["Walker", "Coin", "Health"]);
+    assert!(move_component(&mut code, 2, 0));
+    assert_eq!(modules(&code), ["Health", "Walker", "Coin"]);
+    assert!(!move_component(&mut code, 1, 1));
+    assert!(!move_component(&mut code, 1, 2));
+    assert!(!move_component(&mut code, 9, 0));
+}

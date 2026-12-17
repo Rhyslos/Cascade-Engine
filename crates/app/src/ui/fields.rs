@@ -1181,13 +1181,46 @@ pub(crate) fn card_with_note<R>(
 /// A card with a ⋯ at its title's right, as Solis's: `menu` fills the menu
 /// it opens (a card's rare actions, such as Remove), so the card itself
 /// shows values, not buttons.
-pub(crate) fn card_with_menu<R>(
+pub(crate) fn card_with_menu<R: Default>(
     ui: &mut Ui,
     title: &str,
     menu: impl FnOnce(&mut Ui),
     add: impl FnOnce(&mut Ui) -> R,
 ) -> R {
-    Frame::new()
+    // Never folded, so its insides always draw.
+    let (inner, _, _) = card_framed(ui, title, None, menu, |ui| Some(add(ui)));
+    inner.unwrap_or_default()
+}
+
+/// A [`card_with_menu`] that folds: a chevron before its title, a click
+/// on the title row folding it to that row or opening it again (kept
+/// per card while the editor runs). Its insides' answer, the default
+/// while folded; its title row, to drag it by; and the whole card.
+pub(crate) fn card_folding<R: Default>(
+    ui: &mut Ui,
+    title: &str,
+    menu: impl FnOnce(&mut Ui),
+    add: impl FnOnce(&mut Ui) -> R,
+) -> (R, Response, Rect) {
+    let id = ui.id().with(("card folded", title));
+    let (inner, row, rect) = card_framed(ui, title, Some(id), menu, |ui| Some(add(ui)));
+    (inner.unwrap_or_default(), row, rect)
+}
+
+/// A card's frame and title row, with its ⋯ menu, the same menu on a
+/// right-click on the title row; folding by `fold` (the memory it's kept
+/// under) when given. Its insides' answer (none while folded), its title
+/// row and the whole card.
+fn card_framed<R>(
+    ui: &mut Ui,
+    title: &str,
+    fold: Option<egui::Id>,
+    menu: impl FnOnce(&mut Ui),
+    add: impl FnOnce(&mut Ui) -> Option<R>,
+) -> (Option<R>, Response, Rect) {
+    let folded = fold.is_some_and(|id| ui.data(|d| d.get_temp::<bool>(id)) == Some(true));
+    let mut menu = Some(menu);
+    let shown = Frame::new()
         .fill(colour::CARD)
         .stroke(Stroke::new(size::LINE, colour::CARD_BORDER))
         .corner_radius(CornerRadius::same(size::radius::CARD))
@@ -1195,20 +1228,58 @@ pub(crate) fn card_with_menu<R>(
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = size::ROW_GAP;
-            ui.horizontal(|ui| {
+            let head = ui.horizontal(|ui| {
+                if fold.is_some() {
+                    let (spot, _) = ui.allocate_exact_size(
+                        vec2(size::ICON_SMALL, size::ICON_SMALL),
+                        Sense::hover(),
+                    );
+                    let chevron = if folded {
+                        Icon::ChevronRight
+                    } else {
+                        Icon::ChevronDown
+                    };
+                    icons::icon(ui.painter(), spot, chevron, colour::TEXT_META);
+                }
                 super::widgets::label(ui, title, text::card_title(), colour::TEXT_PRIMARY);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let more = icon_button(ui, Icon::More, &format!("{title}'s menu"));
                     egui::Popup::menu(&more).show(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         ui.set_width(size::FILE_MENU_W);
-                        menu(ui);
+                        if let Some(menu) = menu.take() {
+                            menu(ui);
+                        }
                     });
                 });
             });
-            add(ui)
-        })
-        .inner
+            // The title row: a right-click opens the menu, a click folds.
+            // Short of the ⋯, which keeps its own clicks.
+            let head_rect = head.response.rect;
+            let row_rect = head_rect.with_max_x(head_rect.right() - size::ICON_BUTTON - size::GAP);
+            let sense = if fold.is_some() {
+                Sense::click_and_drag()
+            } else {
+                Sense::click()
+            };
+            let row = ui.interact(row_rect, ui.id().with(("card head", title)), sense);
+            row.context_menu(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.set_width(size::FILE_MENU_W);
+                if let Some(menu) = menu.take() {
+                    menu(ui);
+                }
+            });
+            if let Some(id) = fold
+                && row.clicked()
+            {
+                ui.data_mut(|d| d.insert_temp(id, !folded));
+            }
+            let inner = if folded { None } else { add(ui) };
+            (inner, row)
+        });
+    let ((inner, row), rect) = (shown.inner, shown.response.rect);
+    (inner, row, rect)
 }
 
 /// A row of a card: its `label` on the left, in a column of its own, and
