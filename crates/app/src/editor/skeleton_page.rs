@@ -206,13 +206,13 @@ impl Editor {
         }
     }
 
-    /// Makes a new skeleton in the Library's folder, "Skeleton" (or
+    /// Makes a new skeleton in the folder asked for, "Skeleton" (or
     /// "Skeleton2"…), with one bone standing up, and opens it.
     pub(super) fn new_skeleton_file(&mut self, stem: &str) {
+        let folder = self.new_file_folder();
         let Some(library) = &mut self.library else {
             return;
         };
-        let folder = self.library_panel.folder.clone();
         let extension = skeletons::EXTENSION;
         let name = format!("{stem}.{extension}");
         let full = library.root().join(&folder).join(&name);

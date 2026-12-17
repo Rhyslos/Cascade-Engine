@@ -156,7 +156,7 @@ fn a_new_code_file_asked_for_by_an_entity_is_named_then_put_on_it() {
         .spawn("Slime", game::world::Transform::default());
     editor.ask_code_for(CodeFor::Entity(id));
     let naming = editor.library_panel.naming.as_ref().unwrap();
-    assert_eq!(naming.typed, "Code");
+    assert_eq!(naming.typed, "Slime", "named after the entity");
     let stem = "Slime walk";
     let code_for = editor.library_panel.naming.as_ref().unwrap().code_for;
     editor.make_new(NewFile::Code, stem, code_for, Template::Empty);
@@ -242,4 +242,33 @@ fn a_new_level_opens_on_its_tab_and_save_as_makes_a_level_of_its_own() {
     );
     assert_eq!(editor.world.len(), 0);
     let _ = std::fs::remove_dir_all(&inside);
+}
+
+#[test]
+fn a_new_file_goes_in_its_kind_s_folder_unless_the_library_chose_one() {
+    let folder = std::env::temp_dir().join(format!("cas-new-home-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(folder.join("Code")).unwrap();
+    std::fs::create_dir_all(folder.join("art")).unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(crate::library::Library::open(&folder));
+    // The Library shows the art folder, but code goes in the code's.
+    editor.library_panel.folder = "art".to_string();
+    let id = editor
+        .world
+        .spawn("Knight", game::world::Transform::default());
+    editor.ask_code_for(CodeFor::Entity(id));
+    assert_eq!(editor.library_panel.naming.as_ref().unwrap().folder, "Code");
+    // A kind with no folder of its own goes in the project's top folder.
+    editor.ask_name(NewFile::Screen);
+    assert_eq!(editor.library_panel.naming.as_ref().unwrap().folder, "");
+    // Asked for in the Library, it goes where the Library shows.
+    editor.ask_name_in(NewFile::Screen, "art".to_string(), "Screen");
+    let naming = editor.library_panel.naming.clone().unwrap();
+    assert_eq!(naming.folder, "art");
+    editor.making_in = Some(naming.folder.clone());
+    editor.make_new(NewFile::Screen, "Hud", CodeFor::Library, Template::Empty);
+    editor.making_in = None;
+    assert!(folder.join("art").join("Hud.vscreen").exists());
+    let _ = std::fs::remove_dir_all(&folder);
 }

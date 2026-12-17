@@ -721,14 +721,14 @@ impl Editor {
         }
     }
 
-    /// Makes a table file in the Library's open folder (`Table.vtable`,
+    /// Makes a table file in the folder asked for (`Table.vtable`,
     /// or `Table 2.vtable` if that's taken), with one words column and one
     /// row, each row a Row, and opens it.
     pub(super) fn new_table_file(&mut self, stem: &str) {
+        let folder = self.new_file_folder();
         let Some(library) = &mut self.library else {
             return;
         };
-        let folder = self.library_panel.folder.clone();
         let extension = tables::EXTENSION;
         let name = format!("{stem}.{extension}");
         let full = library.root().join(&folder).join(&name);

@@ -214,6 +214,8 @@ pub(crate) struct Editor {
     /// Where the Game tab showed the game last frame, and how its points
     /// go to the world's: the game's mouse is placed by it as events come.
     game_seen: Option<(egui::Rect, viewport::View)>,
+    /// The folder a file being made now goes in, while it's made.
+    making_in: Option<String>,
     /// Changes made while playing, to keep or throw away.
     review: review::Review,
     /// What's picked in the level.
@@ -467,6 +469,7 @@ impl Editor {
             focus_last: None,
             typing_last: false,
             game_seen: None,
+            making_in: None,
             review: review::Review::default(),
             selection: selection::Selection::default(),
             hovered: None,
@@ -757,7 +760,7 @@ impl Editor {
     }
 
     /// Asks for a new entity: with a project open, the New entity window
-    /// (its templates and its name, made in the Library's open folder);
+    /// (its templates and its name, made in the entities' folder);
     /// without one, an empty entity on a new tab, not saved yet.
     pub(super) fn ask_new_entity(&mut self) {
         if self.library.is_some() {

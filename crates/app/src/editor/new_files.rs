@@ -91,7 +91,7 @@ impl NewFile {
     }
 
     /// The name offered at first.
-    fn first_name(self) -> &'static str {
+    pub(super) fn first_name(self) -> &'static str {
         match self {
             Self::Folder => "Folder",
             Self::Level | Self::LevelAs => "Level",
@@ -117,6 +117,9 @@ pub(super) struct Naming {
     pub(super) code_for: CodeFor,
     /// The template a new entity starts from.
     pub(super) template: Template,
+    /// The folder it's made in, by its place in the Library (empty for the
+    /// project's top folder).
+    pub(super) folder: String,
 }
 
 /// What a new code file is for, by where it was asked for.
@@ -191,28 +194,78 @@ pub(super) fn check_name(
 
 impl Editor {
     /// Asks for a new file's name, starting with its kind's first free
-    /// name (Code, Code 2…), before making it.
+    /// name (Code, Code 2…), before making it in its kind's folder
+    /// ([`Editor::home_folder`]): for a new file asked for away from the
+    /// Library, whatever folder the Library happens to show.
     pub(super) fn ask_name(&mut self, new: NewFile) {
-        let typed = self.free_name(new, new.first_name());
+        let folder = self.home_folder(new.kind());
+        self.ask_name_in(new, folder, new.first_name());
+    }
+
+    /// Asks for a new file's name, starting with `first` (or the first of
+    /// "`first` 2"… not taken), before making it in `folder`.
+    pub(super) fn ask_name_in(&mut self, new: NewFile, folder: String, first: &str) {
+        let typed = self.free_name(new, first, &folder);
         self.library_panel.naming = Some(Naming {
             new,
             typed,
             first: true,
             code_for: CodeFor::Library,
             template: Template::Empty,
+            folder,
         });
     }
 
+    /// Where a new file of `kind` goes when the Library didn't choose: a
+    /// folder at the project's top named for its kind (`code`, `screens`,
+    /// `entities`…, any capitals), if the project has one, otherwise the
+    /// project's top folder.
+    pub(super) fn home_folder(&self, kind: Kind) -> String {
+        let names: &[&str] = match kind {
+            Kind::Code => &["code", "scripts"],
+            Kind::Entity => &["entities", "entity"],
+            Kind::Screen => &["screens", "ui"],
+            Kind::Table => &["tables", "data"],
+            Kind::Conversation => &["conversations", "dialogue"],
+            Kind::Skeleton => &["skeletons"],
+            Kind::Effect => &["effects"],
+            Kind::Level => &["levels"],
+            _ => &[],
+        };
+        let Some(library) = &self.library else {
+            return String::new();
+        };
+        names
+            .iter()
+            .find_map(|name| {
+                library.entries().iter().find(|e| {
+                    e.kind == Kind::Folder
+                        && !e.path.contains('/')
+                        && e.path.eq_ignore_ascii_case(name)
+                })
+            })
+            .map(|e| e.path.clone())
+            .unwrap_or_default()
+    }
+
     /// `first`, or the first of "`first` 2", "`first` 3"… not taken in
-    /// the Library's open folder by a `new` file.
-    fn free_name(&self, new: NewFile, first: &str) -> String {
+    /// `folder` by a `new` file.
+    fn free_name(&self, new: NewFile, first: &str, folder: &str) -> String {
         let mut typed = first.to_string();
         let mut n = 2;
-        while self.name_taken(&format!("{typed}{}", new.ending())) {
+        while self.name_taken(&format!("{typed}{}", new.ending()), folder) {
             typed = format!("{first} {n}");
             n += 1;
         }
         typed
+    }
+
+    /// The folder a file being made now goes in: the one its name was
+    /// asked for in, or the Library's open folder.
+    pub(super) fn new_file_folder(&self) -> String {
+        self.making_in
+            .clone()
+            .unwrap_or_else(|| self.library_panel.folder.clone())
     }
 
     /// Why a new entity called `stem` can't start from `template`, if it
@@ -252,7 +305,8 @@ impl Editor {
                     );
                     if tile.clicked() && naming.template != template {
                         naming.template = template;
-                        naming.typed = self.free_name(NewFile::Entity, template.first_name());
+                        naming.typed =
+                            self.free_name(NewFile::Entity, template.first_name(), &naming.folder);
                         naming.first = true;
                     }
                 }
@@ -279,23 +333,36 @@ impl Editor {
     }
 
     /// Asks a new code file's name, for + Code: once it's made, its module
-    /// goes where `code_for` says.
+    /// goes where `code_for` says. It's made in the code's folder, named
+    /// after what it's for: the entity (`Knight`), the level, or `Game`.
     pub(super) fn ask_code_for(&mut self, code_for: CodeFor) {
-        self.ask_name(NewFile::Code);
+        let first = match code_for {
+            CodeFor::Entity(id) => self
+                .world
+                .get(id)
+                .map(|e| crate::code::module_name(&e.name))
+                .unwrap_or_else(|| "Code".to_string()),
+            CodeFor::Level => self
+                .path
+                .as_deref()
+                .and_then(std::path::Path::file_stem)
+                .map(|s| format!("{}Rules", crate::code::module_name(&s.to_string_lossy())))
+                .unwrap_or_else(|| "LevelRules".to_string()),
+            CodeFor::Game => "Game".to_string(),
+            CodeFor::Library => "Code".to_string(),
+        };
+        let folder = self.home_folder(Kind::Code);
+        self.ask_name_in(NewFile::Code, folder, &first);
         if let Some(naming) = &mut self.library_panel.naming {
             naming.code_for = code_for;
         }
     }
 
-    /// Whether the Library's open folder holds a file called `file`.
-    fn name_taken(&self, file: &str) -> bool {
-        self.library.as_ref().is_some_and(|library| {
-            library
-                .root()
-                .join(&self.library_panel.folder)
-                .join(file)
-                .exists()
-        })
+    /// Whether `folder` holds a file called `file`.
+    fn name_taken(&self, file: &str, folder: &str) -> bool {
+        self.library
+            .as_ref()
+            .is_some_and(|library| library.root().join(folder).join(file).exists())
     }
 
     /// The window asking for a new file's name, while it's open; the file
@@ -304,7 +371,20 @@ impl Editor {
         let Some(mut naming) = self.library_panel.naming.take() else {
             return;
         };
-        let mut checked = check_name(naming.new, &naming.typed, &|file| self.name_taken(file));
+        let mut checked = check_name(naming.new, &naming.typed, &|file| {
+            self.name_taken(file, &naming.folder)
+        });
+        // Where it goes, said under its name.
+        if let Ok(note) = &mut checked
+            && naming.new != NewFile::Folder
+        {
+            let place = if naming.folder.is_empty() {
+                "the project's top folder".to_string()
+            } else {
+                naming.folder.replace('/', " › ")
+            };
+            note.push_str(&format!(" It goes in {place}."));
+        }
         if naming.new == NewFile::Entity
             && checked.is_ok()
             && let Some(why) = self.template_clash(naming.template, naming.typed.trim())
@@ -367,12 +447,14 @@ impl Editor {
             NameAnswer::Cancel => {}
             NameAnswer::Make => {
                 if checked.is_ok() {
+                    self.making_in = Some(naming.folder.clone());
                     self.make_new(
                         naming.new,
                         naming.typed.trim(),
                         naming.code_for,
                         naming.template,
                     );
+                    self.making_in = None;
                 } else {
                     self.library_panel.naming = Some(naming);
                 }
@@ -380,8 +462,8 @@ impl Editor {
         }
     }
 
-    /// Makes a `new` file called `stem` in the Library's open folder, and
-    /// opens it.
+    /// Makes a `new` file called `stem` in the folder its name was asked
+    /// for in, and opens it.
     fn make_new(&mut self, new: NewFile, stem: &str, code_for: CodeFor, template: Template) {
         match new {
             NewFile::Folder => self.new_folder_named(stem),
@@ -404,15 +486,16 @@ impl Editor {
         }
     }
 
-    /// Makes an empty level called `stem` in the Library's open folder,
-    /// and opens it on a tab of its own.
+    /// Makes an empty level called `stem` in the folder asked for, and
+    /// opens it on a tab of its own.
     pub(super) fn new_level_file(&mut self, stem: &str) {
+        let folder = self.new_file_folder();
         let Some(library) = &mut self.library else {
             return;
         };
         let full = library
             .root()
-            .join(&self.library_panel.folder)
+            .join(&folder)
             .join(format!("{stem}{}", NewFile::Level.ending()));
         if let Err(why) = crate::level_file::save(&full, &game::World::default()) {
             self.message = Some(format!("Couldn't make {stem}: {why}"));
@@ -423,16 +506,17 @@ impl Editor {
         self.message = Some(format!("Made the level {stem}"));
     }
 
-    /// Saves the level or entity file open as `stem` in the Library's open
-    /// folder, and goes on with that file. A level's tile maps become its
+    /// Saves the level or entity file open as `stem` in the folder asked
+    /// for, and goes on with that file. A level's tile maps become its
     /// own, kept in it, so painting the new level never changes the old.
     pub(super) fn save_as_named(&mut self, new: NewFile, stem: &str) {
+        let folder = self.new_file_folder();
         let Some(library) = &self.library else {
             return;
         };
         let full = library
             .root()
-            .join(&self.library_panel.folder)
+            .join(&folder)
             .join(format!("{stem}{}", new.ending()));
         if new == NewFile::LevelAs && self.path.is_some() {
             let ids: Vec<game::world::EntityId> = self.world.iter().map(|(id, _)| id).collect();
@@ -446,31 +530,31 @@ impl Editor {
         self.saved_as(saved);
     }
 
-    /// Asks for a name to save the level or entity file open as, in the
-    /// Library's open folder: the editor's own window, so it works
-    /// whatever the computer offers.
+    /// Asks for a name to save the level or entity file open as, beside
+    /// it (or in its kind's folder, for one not saved yet): the editor's
+    /// own window, so it works whatever the computer offers.
     pub(super) fn ask_save_as(&mut self, name: &str) {
         let new = if self.entity_file {
             NewFile::EntityAs
         } else {
             NewFile::LevelAs
         };
-        let typed = self.free_name(new, name);
-        self.library_panel.naming = Some(Naming {
-            new,
-            typed,
-            first: true,
-            code_for: CodeFor::Library,
-            template: Template::Empty,
+        let beside = self.library.as_ref().and_then(|library| {
+            let parent = self.path.as_deref()?.parent()?;
+            let inside = parent.strip_prefix(library.root()).ok()?;
+            Some(inside.to_string_lossy().replace('\\', "/"))
         });
+        let folder = beside.unwrap_or_else(|| self.home_folder(new.kind()));
+        self.ask_name_in(new, folder, name);
     }
 
-    /// Makes a folder called `stem` in the Library's open folder.
+    /// Makes a folder called `stem` in the folder asked for.
     fn new_folder_named(&mut self, stem: &str) {
+        let folder = self.new_file_folder();
         let Some(library) = &mut self.library else {
             return;
         };
-        self.message = Some(match library.new_folder(&self.library_panel.folder, stem) {
+        self.message = Some(match library.new_folder(&folder, stem) {
             Ok(path) => {
                 self.library_panel.picked = Some(path);
                 format!("Made {stem}")

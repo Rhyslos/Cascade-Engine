@@ -1173,13 +1173,13 @@ impl Editor {
         self.front_effect = false;
     }
 
-    /// Makes a new conversation in the Library's folder, "Talk" (or
+    /// Makes a new conversation in the folder asked for, "Talk" (or
     /// "Talk2" and so on), and opens it.
     pub(super) fn new_conversation_file(&mut self, stem: &str) {
+        let folder = self.new_file_folder();
         let Some(library) = &mut self.library else {
             return;
         };
-        let folder = self.library_panel.folder.clone();
         let extension = talk::EXTENSION;
         let name = format!("{stem}.{extension}");
         let full = library.root().join(&folder).join(&name);

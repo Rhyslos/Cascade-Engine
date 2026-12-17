@@ -361,14 +361,14 @@ impl Editor {
         self.code.last.as_ref()
     }
 
-    /// Makes a `.cas` file in the Library's open folder (`Code.cas`, or
+    /// Makes a `.cas` file in the folder asked for (`Code.cas`, or
     /// `Code 2.cas` if that's taken), one module named after it, empty or
     /// with an example (the menu's With an example), and opens it.
     pub(super) fn new_code_file(&mut self, stem: &str, single: bool) -> Option<String> {
+        let folder = self.new_file_folder();
         let Some(library) = &mut self.library else {
             return None;
         };
-        let folder = self.library_panel.folder.clone();
         let name = format!("{stem}.cas");
         let full = library.root().join(&folder).join(&name);
         let module = crate::code::module_name(stem);
