@@ -100,6 +100,8 @@ pub(crate) struct Console {
     /// Lines said since last taken, kept only when asked for (`echo`):
     /// the command line prints them.
     heard: Option<Vec<(Level, String)>>,
+    /// The line picked by a click, lit until another is.
+    picked: Option<Line>,
 }
 
 impl Default for Console {
@@ -112,6 +114,7 @@ impl Default for Console {
             last_said: None,
             typed: String::new(),
             heard: None,
+            picked: None,
         }
     }
 }
@@ -177,9 +180,41 @@ impl Console {
     pub(crate) fn copied(&self) -> String {
         self.shown_lines()
             .iter()
-            .map(|line| format!("{} {} {}\n", line.when, line.level.word(), line.words))
+            .map(|line| line_text(line))
             .collect()
     }
+
+    /// Every line kept, whatever's shown, as text to paste elsewhere: the
+    /// whole log, for sharing it.
+    pub(crate) fn copied_all(&self) -> String {
+        self.lines.iter().map(line_text).collect()
+    }
+}
+
+/// A line as text to paste elsewhere, with its end.
+fn line_text(line: &Line) -> String {
+    format!("{} {} {}\n", line.when, line.level.word(), line.words)
+}
+
+/// The code file a line names, if it names one: the first word ending in
+/// `.cas`, with any `:line` after it and quotes or brackets round it left
+/// off.
+pub(crate) fn code_file_in(words: &str) -> Option<String> {
+    words.split_whitespace().find_map(|word| {
+        let word = word.trim_matches(|c: char| "()[]{}<>\"'`,;".contains(c));
+        let file = word.split(':').next().unwrap_or(word);
+        let file = file.trim_end_matches(['.', ',']);
+        (file.len() > ".cas".len() && file.ends_with(".cas")).then(|| file.to_string())
+    })
+}
+
+/// What a click on a Console line asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LineAct {
+    Pick,
+    Copy,
+    CopyAll,
+    OpenCode,
 }
 
 /// The computer's clock now, as the Console shows it.
@@ -195,6 +230,16 @@ impl Editor {
     pub(super) fn console_tools(&mut self, ui: &mut egui::Ui) {
         let console = &mut self.console;
         let room = |ui: &egui::Ui, wanted: f32| ui.available_width() >= wanted + size::GAP;
+        if room(ui, size::ICON_BUTTON * 3.0)
+            && widgets::plain(ui, "Copy all")
+                .on_hover_text("Copy the whole log, every line kept, to share it")
+                .clicked()
+        {
+            ui.ctx().copy_text(console.copied_all());
+            self.message = Some("Copied the whole Console log".to_string());
+            return;
+        }
+        let console = &mut self.console;
         if room(ui, size::ICON_BUTTON)
             && fields::icon_button(ui, Icon::Copy, "Copy the lines shown").clicked()
         {
@@ -248,6 +293,8 @@ impl Editor {
             return;
         }
         let font = text::mono();
+        let picked = self.console.picked.clone();
+        let mut chosen: Option<(Line, LineAct)> = None;
         let when_w = widgets::width_of(&inside, "00:00:00", font.clone());
         let word_w = widgets::width_of(&inside, "ERROR", font.clone());
         egui::ScrollArea::vertical()
@@ -261,10 +308,43 @@ impl Editor {
                 |ui, range| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     for line in &lines[range] {
-                        let (row, _) = ui.allocate_exact_size(
+                        let (row, response) = ui.allocate_exact_size(
                             vec2(ui.available_width(), size::CONSOLE_ROW_H),
-                            Sense::hover(),
+                            Sense::click(),
                         );
+                        // A click picks a line; a right-click offers to copy
+                        // it or open the code it names, as a double-click does.
+                        let lit = picked.as_ref() == Some(*line);
+                        if lit {
+                            ui.painter().rect_filled(row, 0.0, colour::SELECT_ROW);
+                        } else if response.hovered() {
+                            ui.painter().rect_filled(row, 0.0, colour::ROW_HOVER);
+                        }
+                        let code = code_file_in(&line.words);
+                        if response.clicked() || response.secondary_clicked() {
+                            chosen = Some(((*line).clone(), LineAct::Pick));
+                        }
+                        if response.double_clicked() && code.is_some() {
+                            chosen = Some(((*line).clone(), LineAct::OpenCode));
+                        }
+                        response.context_menu(|ui| {
+                            ui.set_width(size::FILE_MENU_W);
+                            if widgets::menu_row(ui, "Copy the line", "").clicked() {
+                                chosen = Some(((*line).clone(), LineAct::Copy));
+                                ui.close();
+                            }
+                            if widgets::menu_row(ui, "Copy all", "").clicked() {
+                                chosen = Some(((*line).clone(), LineAct::CopyAll));
+                                ui.close();
+                            }
+                            if let Some(file) = &code {
+                                widgets::menu_line(ui);
+                                if widgets::menu_row(ui, &format!("Open {file}"), "").clicked() {
+                                    chosen = Some(((*line).clone(), LineAct::OpenCode));
+                                    ui.close();
+                                }
+                            }
+                        });
                         let painter = ui.painter();
                         let mut x = row.left() + size::ROW_PAD;
                         let y = row.center().y;
@@ -299,6 +379,40 @@ impl Editor {
                     }
                 },
             );
+        let Some((line, act)) = chosen else {
+            return;
+        };
+        match act {
+            LineAct::Pick => self.console.picked = Some(line),
+            LineAct::Copy => ui.ctx().copy_text(line_text(&line)),
+            LineAct::CopyAll => ui.ctx().copy_text(self.console.copied_all()),
+            LineAct::OpenCode => {
+                if let Some(file) = code_file_in(&line.words) {
+                    self.open_named_code(&file);
+                }
+            }
+        }
+    }
+
+    /// Opens the code file `file` a line names: as it's placed in the
+    /// Library, or the one there of that name.
+    fn open_named_code(&mut self, file: &str) {
+        let found = self.library.as_ref().and_then(|library| {
+            if library.at(file).is_some() {
+                return Some(file.to_string());
+            }
+            let name = file.rsplit(['/', '\\']).next().unwrap_or(file);
+            library
+                .entries()
+                .iter()
+                .find(|e| e.name() == name)
+                .map(|e| e.path.clone())
+        });
+        match found {
+            Some(path) => self.open_code_of(&path),
+            None if game::code::built_in_file(file).is_some() => self.open_code_of(file),
+            None => self.message = Some(format!("Couldn't find {file} in the project")),
+        }
     }
 
     /// The command line along the Console's foot: a command's name, and

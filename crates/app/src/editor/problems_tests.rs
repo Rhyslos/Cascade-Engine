@@ -465,3 +465,25 @@ fn the_level_s_own_code_with_no_module_is_an_error_pointing_at_the_level() {
     assert_eq!(found[0].cause, Cause::Level);
     assert!(found[0].words.contains("Gone"));
 }
+
+#[test]
+fn problems_copy_as_a_line_each() {
+    let problems = vec![
+        Problem {
+            weight: Weight::Error,
+            words: "Its picture is missing".to_string(),
+            place: "Hero".to_string(),
+            cause: Cause::Level,
+        },
+        Problem {
+            weight: Weight::Warning,
+            words: "Nothing hears it".to_string(),
+            place: "code/coin.cas".to_string(),
+            cause: Cause::Level,
+        },
+    ];
+    assert_eq!(
+        problems_text(&problems),
+        "Error: Its picture is missing (Hero)\nWarning: Nothing hears it (code/coin.cas)\n"
+    );
+}

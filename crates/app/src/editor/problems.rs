@@ -41,6 +41,21 @@ pub(crate) struct Problem {
     pub(crate) cause: Cause,
 }
 
+/// Every problem as text to paste elsewhere, a line each: whether it's
+/// an error or a warning, what's wrong, and where.
+pub(super) fn problems_text(problems: &[Problem]) -> String {
+    problems
+        .iter()
+        .map(|p| {
+            let weight = match p.weight {
+                Weight::Error => "Error",
+                Weight::Warning => "Warning",
+            };
+            format!("{weight}: {} ({})\n", p.words, p.place)
+        })
+        .collect()
+}
+
 /// The pieces of the picture with look key `key` in `library`, if it's a
 /// picture there.
 fn picture_in<'a>(library: Option<&'a Library>, key: &str) -> Option<&'a crate::library::Entry> {
@@ -731,6 +746,7 @@ impl super::Editor {
             return;
         }
         let mut chosen = None;
+        let mut copy_all = false;
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(area));
         inside.set_clip_rect(area);
         egui::ScrollArea::vertical()
@@ -760,12 +776,32 @@ impl super::Editor {
                             &place,
                             false,
                         );
-                        if response.on_hover_text("Go to its cause").clicked() {
+                        let response = response.on_hover_text("Go to its cause");
+                        if response.clicked() {
                             chosen = Some(problem.cause.clone());
                         }
+                        response.context_menu(|ui| {
+                            ui.set_width(size::FILE_MENU_W);
+                            if widgets::menu_row(ui, "Copy", "").clicked() {
+                                ui.ctx().copy_text(format!("{} ({place})", problem.words));
+                                ui.close();
+                            }
+                            if widgets::menu_row(ui, "Copy all", "").clicked() {
+                                copy_all = true;
+                                ui.close();
+                            }
+                            widgets::menu_line(ui);
+                            if widgets::menu_row(ui, "Go to its cause", "").clicked() {
+                                chosen = Some(problem.cause.clone());
+                                ui.close();
+                            }
+                        });
                     }
                 },
             );
+        if copy_all {
+            ui.ctx().copy_text(problems_text(&self.problems));
+        }
         if let Some(cause) = chosen {
             self.go_to(&cause);
         }
