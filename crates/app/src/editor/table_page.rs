@@ -140,7 +140,26 @@ pub(super) struct OpenTable {
     pub(super) said: Vec<String>,
     /// The grid should bring the cursor into view.
     reveal: bool,
+    /// Columns' widths dragged by their headings' edges, by place: for
+    /// looking only, never saved.
+    pub(super) widths: std::collections::HashMap<usize, f32>,
+    /// A heading or a row being dragged.
+    held: Option<Held>,
 }
+
+/// What's dragged in the grid by its heading or its ID.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Held {
+    /// A column's edge, by its place, with its width as the drag began.
+    Edge(usize, f32),
+    /// A column, by its place, to move.
+    Column(usize),
+    /// A row, by its place in the file, to move.
+    Row(usize),
+}
+
+/// The narrowest and widest a column is dragged to.
+const DRAGGED_WIDTH: (f32, f32) = (50.0, 800.0);
 
 impl OpenTable {
     /// The table at `path`, whose text is `written`.
@@ -161,6 +180,8 @@ impl OpenTable {
             revision: 0,
             said: Vec::new(),
             reveal: false,
+            widths: std::collections::HashMap::new(),
+            held: None,
         }
     }
 
@@ -1056,20 +1077,169 @@ fn width_of(kind: Kind) -> f32 {
     }
 }
 
-/// Each place's left edge and width in the grid (0 is the IDs).
-fn places_of(table: &Table) -> Vec<(f32, f32)> {
+/// Each place's left edge and width in the grid (0 is the IDs): its own
+/// width, or as dragged (`widths`).
+fn places_of(table: &Table, widths: &std::collections::HashMap<usize, f32>) -> Vec<(f32, f32)> {
     let mut x = 0.0;
     let mut out = Vec::with_capacity(table.columns.len() + 1);
-    for w in std::iter::once(ID_W).chain(table.columns.iter().map(|c| width_of(c.kind))) {
+    let own = std::iter::once(ID_W).chain(table.columns.iter().map(|c| width_of(c.kind)));
+    for (place, w) in own.enumerate() {
+        let w = widths.get(&place).copied().unwrap_or(w);
         out.push((x, w));
         x += w;
     }
     out
 }
 
+/// What a drag starting at grid point `at` (from the grid's corner) holds:
+/// a heading's right edge resizes its column, a column's heading moves it,
+/// a picked row's ID moves the row (only while the rows show in the
+/// file's own order, all of them).
+fn held_at(
+    open: &OpenTable,
+    places: &[(f32, f32)],
+    shown: &[usize],
+    at: egui::Vec2,
+) -> Option<Held> {
+    let place = places.iter().position(|(x, w)| at.x >= *x && at.x < x + w);
+    if at.y < HEAD_H {
+        if let Some(edge) = places
+            .iter()
+            .position(|(x, w)| (at.x - (x + w)).abs() <= EDGE_REACH)
+        {
+            return Some(Held::Edge(edge, places[edge].1));
+        }
+        return place.filter(|p| *p > 0).map(Held::Column);
+    }
+    let own_order = open.sort.is_none() && open.search.trim().is_empty();
+    if place != Some(0) || !own_order {
+        return None;
+    }
+    // Only a row whose ID is picked moves: a drag from another picks rows,
+    // as a drag over cells does.
+    let index = ((at.y - HEAD_H) / ROW_H).floor() as usize;
+    shown
+        .get(index)
+        .filter(|row| open.cursor == Some((**row, 0)))
+        .map(|row| Held::Row(*row))
+}
+
+/// How near a heading's edge a press must be to resize its column.
+const EDGE_REACH: f32 = 4.0;
+
+/// Drags by headings and IDs: an edge resizes its column, a heading
+/// moves its column, an ID moves its row; a line shows where it would
+/// land. Whether a drag is held, so the cells don't take it too.
+fn head_drags(
+    ui: &mut Ui,
+    open: &mut OpenTable,
+    shown: &[usize],
+    places: &[(f32, f32)],
+    origin: Pos2,
+    response: &Response,
+    out: &mut Out,
+) -> bool {
+    let top = ui.clip_rect().min.y;
+    // Headings are held at the top of the view; rows scroll.
+    let local = |p: Pos2| {
+        let y = if p.y <= top + HEAD_H {
+            p.y - top
+        } else {
+            p.y - origin.y
+        };
+        vec2(p.x - origin.x, y)
+    };
+    if response.drag_started_by(egui::PointerButton::Primary)
+        && let Some(at) = ui.input(|i| i.pointer.press_origin())
+    {
+        open.held = held_at(open, places, shown, local(at));
+    }
+    // The pointer's look over an edge, or while one's held.
+    if let Some(at) = response.hover_pos()
+        && open.held.is_none()
+        && matches!(
+            held_at(open, places, shown, local(at)),
+            Some(Held::Edge(..))
+        )
+    {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+    }
+    let Some(held) = open.held else {
+        return false;
+    };
+    let pointer = ui.input(|i| i.pointer.latest_pos());
+    let painter = ui.painter();
+    let line = egui::Stroke::new(2.0, colour::ACCENT);
+    match held {
+        Held::Edge(place, from_w) => {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+            if let (Some(now), Some(start)) = (pointer, ui.input(|i| i.pointer.press_origin())) {
+                let w = (from_w + now.x - start.x).clamp(DRAGGED_WIDTH.0, DRAGGED_WIDTH.1);
+                open.widths.insert(place, w.round());
+            }
+        }
+        Held::Column(_) => {
+            if let Some(now) = pointer {
+                let to = column_drop(places, now.x - origin.x);
+                let x = origin.x
+                    + places
+                        .get(to)
+                        .map_or_else(|| places.last().map_or(0.0, |(x, w)| x + w), |(x, _)| *x);
+                painter.vline(x, top..=top + HEAD_H, line);
+            }
+        }
+        Held::Row(_) => {
+            if let Some(now) = pointer {
+                let to = row_drop(shown.len(), now.y - origin.y);
+                let y = origin.y + HEAD_H + to as f32 * ROW_H;
+                let right = origin.x + places.last().map_or(ID_W, |(x, w)| x + w);
+                painter.hline(origin.x..=right, y, line);
+            }
+        }
+    }
+    if response.drag_stopped() {
+        open.held = None;
+        if let Some(now) = response.interact_pointer_pos().or(pointer) {
+            match held {
+                Held::Column(place) => {
+                    let to = column_drop(places, now.x - origin.x);
+                    // Places count the IDs first; columns from 0.
+                    let (from, to) = (place - 1, to.max(1) - 1);
+                    let to = if to > from { to - 1 } else { to };
+                    out.changed |= open.move_column(from, to.min(open.table.columns.len() - 1));
+                }
+                Held::Row(row) => {
+                    let to = row_drop(shown.len(), now.y - origin.y);
+                    let to = if to > row { to - 1 } else { to };
+                    out.changed |=
+                        open.move_row(row, to.min(open.table.rows.len().saturating_sub(1)));
+                }
+                Held::Edge(..) => {}
+            }
+        }
+    }
+    true
+}
+
+/// The place a column dragged to `x` (from the grid's left) goes before:
+/// the first whose middle is past it (1 at least: the IDs stay first).
+fn column_drop(places: &[(f32, f32)], x: f32) -> usize {
+    places
+        .iter()
+        .position(|(l, w)| x < l + w / 2.0)
+        .unwrap_or(places.len())
+        .max(1)
+}
+
+/// The row a row dragged to `y` (from the grid's top) goes before, among
+/// `count`.
+fn row_drop(count: usize, y: f32) -> usize {
+    (((y - HEAD_H) / ROW_H).round().max(0.0) as usize).min(count)
+}
+
 /// The grid: headings held at the top, the rows in view drawn, the keys.
 fn grid(ui: &mut Ui, open: &mut OpenTable, clips: &[String], out: &mut Out) {
-    let places = places_of(&open.table);
+    let places = places_of(&open.table, &open.widths);
     let width = places.last().map_or(ID_W, |(x, w)| x + w);
     let shown = open.shown().to_vec();
     let height = HEAD_H + shown.len() as f32 * ROW_H;
@@ -1143,7 +1313,9 @@ fn grid(ui: &mut Ui, open: &mut OpenTable, clips: &[String], out: &mut Out) {
                 );
             }
             heads(ui, open, &places, origin, view, &response, out);
-            click(ui, open, &shown, &places, origin, &response, out);
+            if !head_drags(ui, open, &shown, &places, origin, &response, out) {
+                click(ui, open, &shown, &places, origin, &response, out);
+            }
             typing_box(ui, open, &shown, &cell_rect, clips, out);
         });
 }
