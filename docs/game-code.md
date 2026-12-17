@@ -356,7 +356,7 @@ module Hoe {
 - **`entity.tileAt(cell)`**: the tile the cell shows, or `nothing` for an empty cell, and for a tile `Tile` doesn't hold (a name Cas can't use, or one no longer a piece of the level's tile maps' pictures).
 - **`entity.setTile(cell, tile)`**: paints the cell with a tile, or empties it with `nothing`.
 - **`entity.cellAt(point)`**: the cell a point in the world is in, however the map is moved, turned or sized: the cell under a player's feet, or where the mouse points. Asked of an entity with no tile map, it's a mistake that says so.
-- `Tile` holds the names of the pieces of the pictures the level's tile maps use (their tilesets), so a game can paint a tile no cell shows yet. A misspelt one is a mistake before the game runs, and a name Cas can't use is left out, with a note saying so, as with `Clip`.
+- `Tile` holds the names of the pieces of the pictures the level's tile maps use (their tilesets), so a game can paint a tile no cell shows yet. A misspelt one is a mistake before the game runs, and a name Cas can't use is left out, with a note saying so, as with `Clip`. The Atlas window (right-click a picture › Atlas…) names a picture's pieces so game code can use them (`Grass1`, `Grass2`…, starting with what Names start with says), and a click on a piece renames it; a picture cut before that, whose names game code can't use, has Rename them for code there. A renamed piece is renamed wherever it's shown: looks, tile maps, clips and bones, in every level and file.
 - An entity with no tile map has no tiles: `tileAt` gives `nothing`, and `setTile` changes nothing. What the game paints is put back when it stops, as everything it does is.
 
 ## Colliders

@@ -259,6 +259,22 @@ impl Editor {
         }
     }
 
+    /// Renames the pieces of the picture `picture` (by key) the open
+    /// skeleton's bones show, as `renames` says, and saves it: its place in
+    /// the Library if one is open, to leave its file alone.
+    pub(super) fn rename_pieces_in_skeleton_page(
+        &mut self,
+        picture: &str,
+        renames: &std::collections::BTreeMap<String, String>,
+    ) -> Option<String> {
+        let page = self.skeleton_page.as_mut()?;
+        let path = page.path.clone();
+        if page.skeleton.rename_pieces(picture, renames) {
+            self.save_skeleton();
+        }
+        Some(path)
+    }
+
     /// The pictures `skeleton`'s bones show, ready to draw. A missing
     /// picture or piece is left out.
     fn bone_pictures(&mut self, ctx: &egui::Context, skeleton: &Skeleton) -> BonePictures {

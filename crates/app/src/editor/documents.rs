@@ -82,6 +82,19 @@ pub(super) struct Tabs {
     front: usize,
 }
 
+impl Tabs {
+    /// The documents waiting behind the front one: each one's world and
+    /// its file, to change what they show.
+    pub(super) fn waiting_mut(
+        &mut self,
+    ) -> impl Iterator<Item = (&mut World, Option<&Path>, &mut History)> {
+        self.docs
+            .iter_mut()
+            .flatten()
+            .map(|d| (&mut d.world, d.path.as_deref(), &mut d.history))
+    }
+}
+
 impl Default for Tabs {
     fn default() -> Self {
         Self {

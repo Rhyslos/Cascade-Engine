@@ -37,6 +37,7 @@ mod library_panel;
 mod links_tab;
 mod live_cards;
 pub(crate) mod particles;
+mod piece_names;
 mod play;
 mod problems;
 mod properties;

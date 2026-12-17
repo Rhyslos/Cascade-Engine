@@ -208,6 +208,22 @@ impl Editor {
         self.save_clips();
     }
 
+    /// Renames the pieces of the picture `picture` (by ID) in the open
+    /// clips file, as `renames` says, and saves it: its place in the
+    /// Library if it's open (changed or not), to leave its file alone.
+    pub(super) fn rename_pieces_in_clips_page(
+        &mut self,
+        picture: &str,
+        renames: &std::collections::BTreeMap<String, String>,
+    ) -> Option<String> {
+        let page = self.clips_page.as_mut()?;
+        let path = page.path.clone();
+        if page.clips.rename_pieces(picture, renames) {
+            self.save_clips();
+        }
+        Some(path)
+    }
+
     /// Saves a change to the open clips file still waiting to settle, as
     /// its page closes or another opens.
     pub(super) fn save_clips_waiting(&mut self) {

@@ -410,6 +410,29 @@ fn format() -> u32 {
 }
 
 impl Clips {
+    /// Renames the frames of its picture's pieces as `renames` says (old
+    /// name to new), when its picture is `picture` (by ID): whether any
+    /// changed.
+    pub fn rename_pieces(
+        &mut self,
+        picture: &str,
+        renames: &std::collections::BTreeMap<String, String>,
+    ) -> bool {
+        if self.picture != picture {
+            return false;
+        }
+        let mut changed = false;
+        for direction in self.clips.iter_mut().flat_map(|c| c.directions.iter_mut()) {
+            for frame in &mut direction.frames {
+                if let Some(now) = renames.get(frame.as_str()) {
+                    frame.clone_from(now);
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+
     /// Clips of `picture` (its ID), with no clips yet.
     pub fn new(picture: &str) -> Self {
         Self {
