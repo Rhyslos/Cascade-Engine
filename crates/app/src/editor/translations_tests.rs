@@ -130,6 +130,28 @@ mod grid_tests {
     }
 
     #[test]
+    fn a_click_on_a_heading_sorts_the_rows_by_it() {
+        let mut window = Window::new();
+        let mut page = page();
+        draw(&mut window, &mut page, vec![]);
+        for y in (0..120).step_by(4) {
+            let at = pos2(20.0, y as f32);
+            draw(&mut window, &mut page, test_window::press(at));
+            draw(&mut window, &mut page, test_window::release(at));
+            if page.sort.is_some() {
+                break;
+            }
+        }
+        assert_eq!(
+            page.sort,
+            Some(crate::editor::table_page::Sort {
+                place: 0,
+                rising: true
+            })
+        );
+    }
+
+    #[test]
     fn a_click_on_a_missing_line_types_it_and_enter_keeps_it() {
         let mut window = Window::new();
         let mut page = page();
@@ -142,6 +164,8 @@ mod grid_tests {
             let at = pos2(width * 5.0 / 6.0, y as f32);
             draw(&mut window, &mut page, test_window::press(at));
             draw(&mut window, &mut page, test_window::release(at));
+            // Passing over the headings sorts by them: back to the own order.
+            page.sort = None;
             if page.typing.is_some() {
                 found = true;
                 break;

@@ -257,3 +257,39 @@ fn a_heading_click_sorts_and_again_turns_it_round() {
     });
     assert_eq!(open.shown(), &[1, 0]);
 }
+
+#[test]
+fn every_table_sorts_the_same_way_on_a_heading_s_clicks() {
+    let first = Sort::clicked(None, 2);
+    assert_eq!(
+        first,
+        Some(Sort {
+            place: 2,
+            rising: true
+        })
+    );
+    let second = Sort::clicked(first, 2);
+    assert_eq!(
+        second,
+        Some(Sort {
+            place: 2,
+            rising: false
+        })
+    );
+    assert_eq!(Sort::clicked(second, 2), None, "then the own order");
+    assert_eq!(
+        Sort::clicked(second, 1),
+        Some(Sort {
+            place: 1,
+            rising: true
+        })
+    );
+    assert_eq!(Sort::arrow(first, 2), " ↑");
+    assert_eq!(Sort::arrow(second, 2), " ↓");
+    assert_eq!(Sort::arrow(first, 0), "");
+    let mut rows = vec!["bat", "Ant", "cat"];
+    Sort::order(first, &mut rows, |r, _| r.to_string());
+    assert_eq!(rows, ["Ant", "bat", "cat"], "any case");
+    Sort::order(second, &mut rows, |r, _| r.to_string());
+    assert_eq!(rows, ["cat", "bat", "Ant"]);
+}

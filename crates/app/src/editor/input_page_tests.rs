@@ -131,3 +131,22 @@ fn a_row_s_menu_renames_duplicates_and_deletes_its_action() {
     page.asked = Some(("Gone".to_string(), RowAct::Delete));
     assert!(!page.do_asked(&mut actions));
 }
+
+#[test]
+fn a_changed_key_goes_where_the_old_one_was() {
+    let mut actions = Actions::default();
+    actions.0.insert(
+        "Jump".to_string(),
+        Action::Button(vec!["Space".to_string(), "W".to_string()]),
+    );
+    // Space clicked: taken off, then Up heard in its place.
+    if let Some(Action::Button(list)) = actions.0.get_mut("Jump") {
+        list.remove(0);
+    }
+    assert!(add_input(&mut actions, "Jump", Slot::Inputs, "Up"));
+    put_back(&mut actions, "Jump", Slot::Inputs, 0);
+    assert_eq!(
+        actions.0.get("Jump"),
+        Some(&Action::Button(vec!["Up".to_string(), "W".to_string()]))
+    );
+}
