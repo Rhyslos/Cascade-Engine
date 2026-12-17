@@ -60,6 +60,8 @@ pub(crate) struct OpenSkeleton {
     /// Where the drawing looks, in the skeleton's pixels, and how many
     /// screen pixels a game pixel is: fitted to the skeleton as it opens.
     looking: Option<([f32; 2], f32)>,
+    /// How the drawing is looked at over its fit: moved and zoomed.
+    look: crate::ui::look_around::Look,
     dragging: Option<Dragging>,
     /// The clip shown, by its place in the list: none for the skeleton's
     /// own pose.
@@ -163,6 +165,7 @@ impl Editor {
                     typed: None,
                     steps: Steps::default(),
                     looking: None,
+                    look: crate::ui::look_around::Look::default(),
                     dragging: None,
                     clip: None,
                     moment: 0.0,
@@ -468,24 +471,27 @@ fn fitted(skeleton: &Skeleton, pictures: &BonePictures, room: Rect) -> ([f32; 2]
 /// turns it, on its joint moves it; the wheel zooms.
 fn drawing(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton, pictures: &BonePictures) {
     let room = area.shrink(size::CARD_GAP * 2.0);
-    let (centre, mut zoom) = *page
-        .looking
-        .get_or_insert_with(|| fitted(&page.skeleton, pictures, room));
     let response = ui.interact(
         room,
         ui.id().with("skeleton drawing"),
         Sense::click_and_drag(),
     );
-    if response.hovered() {
-        let scrolled = ui.input(|i| i.smooth_scroll_delta.y);
-        if scrolled != 0.0 {
-            zoom = (zoom * (scrolled / 200.0).exp()).clamp(ZOOM.0, ZOOM.1);
-            page.looking = Some((centre, zoom));
-        }
+    // Looked around as every view is: middle or right drag, the wheel, F.
+    page.look.steer(ui, &response, room, true);
+    if page.look.fitted() {
+        page.looking = None;
     }
+    let (centre, fit_zoom) = *page
+        .looking
+        .get_or_insert_with(|| fitted(&page.skeleton, pictures, room));
+    let look = page.look;
+    let zoom = fit_zoom * look.zoom;
     let painter = ui.painter().with_clip_rect(area);
     painter.rect_filled(room, 0.0, colour::VIEWPORT);
-    let at = |point: [f32; 2]| on_screen(room, centre, zoom, point);
+    // Pictures stay within the drawing, however far it's zoomed in.
+    let mut clipped = ui.new_child(egui::UiBuilder::new().max_rect(room));
+    clipped.set_clip_rect(room.intersect(ui.clip_rect()));
+    let at = |point: [f32; 2]| look.place(room, on_screen(room, centre, fit_zoom, point));
     // The entity's place: where the skeleton stands.
     let origin = at([0.0, 0.0]);
     let faint = egui::Stroke::new(size::LINE, colour::LINE);
@@ -510,7 +516,7 @@ fn drawing(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton, pictures: &BonePict
             .uv(*part)
             .rotate(-turned, pin)
             .texture_options(egui::TextureOptions::NEAREST)
-            .paint_at(ui, rect);
+            .paint_at(&clipped, rect);
     }
     for (index, placed) in posed.iter().enumerate() {
         draw_bone(
@@ -573,7 +579,7 @@ fn drawing(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton, pictures: &BonePict
     if response.dragged_by(egui::PointerButton::Primary)
         && let Some(pointer) = ui.input(|i| i.pointer.interact_pos())
     {
-        let point = in_skeleton(room, centre, zoom, pointer);
+        let point = in_skeleton(room, centre, fit_zoom, look.unplace(room, pointer));
         match page.dragging {
             Some(Dragging::Turn(index)) => {
                 let turn = turn_toward(&page.skeleton, &posed, index, point);
@@ -1312,6 +1318,7 @@ mod tests {
             typed: None,
             steps: Steps::default(),
             looking: None,
+            look: crate::ui::look_around::Look::default(),
             dragging: None,
             clip: None,
             moment: 0.0,

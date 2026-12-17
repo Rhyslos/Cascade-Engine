@@ -35,6 +35,8 @@ pub(super) struct Cutting {
     picked: Option<usize>,
     /// Where in the picture a box being drawn started, in pixels.
     drawing: Option<[u32; 2]>,
+    /// How the picture is looked at over its fit: moved and zoomed.
+    look: crate::ui::look_around::Look,
 }
 
 /// How the pieces are marked out.
@@ -93,6 +95,7 @@ impl Editor {
             boxes,
             picked: None,
             drawing: None,
+            look: crate::ui::look_around::Look::default(),
         });
     }
 
@@ -126,8 +129,9 @@ impl Editor {
                         "Mark out the picture's pieces with a grid: each cell is a piece, named after the picture in reading order. A look can then show one piece. The picture itself is never changed."
                     },
                 );
-                let sense = if cutting.by_hand { egui::Sense::click_and_drag() } else { egui::Sense::hover() };
-                let (board, response) = ui.allocate_exact_size(vec2(size::DIALOG_W, size::CUT_BOARD_H), sense);
+                let (board, response) = ui.allocate_exact_size(vec2(size::DIALOG_W, size::CUT_BOARD_H), egui::Sense::click_and_drag());
+                // Looked around as every view is: middle or right drag, the wheel, F.
+                cutting.look.steer(ui, &response, board, true);
                 let (shown, zoom) = draw_board(ui, board, cutting, &pieces);
                 if cutting.by_hand {
                     draw_by_hand(ui, &response, shown, zoom, cutting);
@@ -241,9 +245,17 @@ fn draw_board(ui: &egui::Ui, board: Rect, cutting: &Cutting, pieces: &[Piece]) -
         cutting.picture.height() as f32,
     );
     let fit = ((board.width() - 16.0) / w).min((board.height() - 16.0) / h);
-    let zoom = if fit >= 1.0 { fit.floor() } else { fit };
-    let shown = Rect::from_center_size(board.center(), vec2(w, h) * zoom);
-    egui::Image::new((cutting.texture.id(), shown.size())).paint_at(ui, shown);
+    let fit = if fit >= 1.0 { fit.floor() } else { fit };
+    let fitted = Rect::from_center_size(board.center(), vec2(w, h) * fit);
+    let shown = cutting.look.rect(board, fitted);
+    let zoom = fit * cutting.look.zoom;
+    // Drawn within the board, however far it's zoomed in.
+    painter.image(
+        cutting.texture.id(),
+        shown,
+        Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+        egui::Color32::WHITE,
+    );
     let line = Stroke::new(size::LINE, colour::ACCENT);
     for (n, piece) in pieces.iter().enumerate() {
         let rect = piece_rect(shown, zoom, piece);
@@ -341,7 +353,7 @@ fn draw_by_hand(
             .iter()
             .rposition(|piece| piece_rect(shown, zoom, piece).contains(at));
     }
-    if response.drag_started()
+    if response.drag_started_by(egui::PointerButton::Primary)
         && let Some(at) = ui.input(|i| i.pointer.press_origin())
     {
         cutting.drawing = Some(pixel_at(shown, zoom, last, at, false));
@@ -366,7 +378,7 @@ fn draw_by_hand(
             Stroke::new(1.5, colour::TEXT_EMPHASIS),
             egui::StrokeKind::Inside,
         );
-        if response.drag_stopped() {
+        if response.drag_stopped_by(egui::PointerButton::Primary) {
             if cutting.boxes.len() < MOST_PIECES {
                 let name = next_name(&cutting.boxes, &cutting.stem);
                 cutting.boxes.push(Piece { name, x, y, w, h });

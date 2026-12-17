@@ -906,6 +906,26 @@ pub(crate) fn filter_chip(
 /// stretched to fill it when `fill`, otherwise as large as fits, in whole
 /// steps when `whole_steps` and it fits at all (pixel art stays sharp).
 /// Where it was painted, and how much it was scaled.
+/// Where [`paint_piece`] fits `part` of a picture `size` across into
+/// `room` (centred, whole steps bigger while `whole_steps`), and how many
+/// screen points a pixel is, without drawing it.
+pub(crate) fn fitted_piece(
+    room: Rect,
+    size: [u32; 2],
+    part: [u32; 4],
+    whole_steps: bool,
+) -> (Rect, f32) {
+    let [_, _, w, h] = render::shown_part(Some(part), size);
+    let (w, h) = (w.max(1) as f32, h.max(1) as f32);
+    let fit = (room.width() / w).min(room.height() / h);
+    let fit = if whole_steps && fit >= 1.0 {
+        fit.floor()
+    } else {
+        fit
+    };
+    (Rect::from_center_size(room.center(), vec2(w, h) * fit), fit)
+}
+
 pub(crate) fn paint_piece(
     ui: &Ui,
     room: Rect,
@@ -916,18 +936,12 @@ pub(crate) fn paint_piece(
     whole_steps: bool,
 ) -> (Rect, f32) {
     let [x, y, w, h] = render::shown_part(Some(part), size);
-    let (w, h) = (w.max(1) as f32, h.max(1) as f32);
     let (shown, fit) = if fill {
-        (room, room.width() / w)
+        (room, room.width() / w.max(1) as f32)
     } else {
-        let fit = (room.width() / w).min(room.height() / h);
-        let fit = if whole_steps && fit >= 1.0 {
-            fit.floor()
-        } else {
-            fit
-        };
-        (Rect::from_center_size(room.center(), vec2(w, h) * fit), fit)
+        fitted_piece(room, size, part, whole_steps)
     };
+    let (w, h) = (w.max(1) as f32, h.max(1) as f32);
     let (across, down) = (size[0].max(1) as f32, size[1].max(1) as f32);
     let uv = Rect::from_min_max(
         pos2(x as f32 / across, y as f32 / down),

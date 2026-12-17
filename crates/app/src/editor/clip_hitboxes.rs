@@ -224,10 +224,10 @@ pub(super) fn on_the_frame(
             hitbox.size = size;
             hitbox.offset = offset;
         }
-        if !response.dragged() {
+        if !response.dragged_by(egui::PointerButton::Primary) {
             page.hitboxes.drag = None;
         }
-    } else if response.drag_started()
+    } else if response.drag_started_by(egui::PointerButton::Primary)
         && let Some(index) = picked
         && let Some(hitbox) = clip.hitboxes.get(index)
         && let Some(at) = ui.input(|i| i.pointer.press_origin())

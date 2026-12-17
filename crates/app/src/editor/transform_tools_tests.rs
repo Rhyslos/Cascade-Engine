@@ -89,3 +89,35 @@ fn places_go_round_and_away_from_the_middle() {
     assert_eq!(grown_from([1.0, 1.0], [3.0, 2.0], 2.0), [5.0, 3.0]);
     assert_eq!(grown_from([1.0, 1.0], [1.0, 1.0], 9.0), [1.0, 1.0]);
 }
+
+#[test]
+fn transform_has_every_handle_at_once() {
+    let g = Gizmo {
+        centre: egui::pos2(100.0, 100.0),
+        corner: egui::pos2(160.0, 70.0),
+    };
+    let c = g.centre;
+    assert_eq!(handle_at(Tool::Transform, &g, c), Some(Handle::Middle));
+    assert_eq!(
+        handle_at(Tool::Transform, &g, c + vec2(30.0, 0.0)),
+        Some(Handle::Arrow(0))
+    );
+    assert_eq!(
+        handle_at(Tool::Transform, &g, c - vec2(0.0, 30.0)),
+        Some(Handle::Arrow(1))
+    );
+    assert_eq!(
+        handle_at(Tool::Transform, &g, g.corner),
+        Some(Handle::Corner)
+    );
+    assert_eq!(
+        handle_at(Tool::Transform, &g, c + vec2(-RING, 0.0)),
+        Some(Handle::Ring)
+    );
+    assert_eq!(handle_at(Tool::Transform, &g, c + vec2(-20.0, 20.0)), None);
+    // Its key is T, after Size on the bar.
+    assert_eq!(
+        Tool::ALL[4],
+        (Tool::Transform, Icon::Transform, "Transform", egui::Key::T)
+    );
+}

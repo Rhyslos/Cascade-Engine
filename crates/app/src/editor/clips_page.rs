@@ -47,6 +47,8 @@ pub(super) struct OpenClips {
     picture: Option<(AssetId, egui::TextureHandle, [u32; 2], Option<SystemTime>)>,
     /// Its hitboxes' picking and dragging.
     pub(super) hitboxes: super::clip_hitboxes::HitboxPicking,
+    /// How the frame is looked at over its fit: moved and zoomed.
+    look: crate::ui::look_around::Look,
     /// Changed since it was last saved, waiting for a drag or typing to
     /// end.
     unsaved: bool,
@@ -70,6 +72,7 @@ impl OpenClips {
             event_name: String::new(),
             picture: None,
             hitboxes: super::clip_hitboxes::HitboxPicking::default(),
+            look: crate::ui::look_around::Look::default(),
             unsaved: false,
         }
     }
@@ -535,15 +538,27 @@ fn playing(
     if let (Some(name), Some((texture, size))) = (frames.get(shown), picture) {
         match pieces.iter().find(|p| p.name == *name) {
             Some(piece) => {
-                let (shown_at, fit) = widgets::paint_piece(
-                    ui,
+                // Looked around as every view is: middle or right drag,
+                // the wheel, F; the hitboxes follow.
+                page.look.steer_over(ui, stage, true);
+                let (fitted, fit) = widgets::fitted_piece(
                     stage.shrink(size::ROW_PAD * 2.0),
+                    size,
+                    piece.rect(),
+                    true,
+                );
+                let mut clipped = ui.new_child(egui::UiBuilder::new().max_rect(stage));
+                clipped.set_clip_rect(stage.intersect(ui.clip_rect()));
+                let (shown_at, _) = widgets::paint_piece(
+                    &clipped,
+                    page.look.rect(stage, fitted),
                     texture,
                     size,
                     piece.rect(),
-                    false,
                     true,
+                    false,
                 );
+                let fit = fit * page.look.zoom;
                 // Its entity stands at the middle of the picture's bottom.
                 let on = OnFrame {
                     feet: shown_at.center_bottom(),

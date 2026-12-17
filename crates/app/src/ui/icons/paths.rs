@@ -332,6 +332,16 @@ icons! {
     /// A triangle against a bar: Step.
     Step = "step", Line,
         lines: ["M3.5 3.5L10 8l-6.5 4.5z", "M12.5 3.5v9"];
+    /// Move's four arrows round Turn's ring: the Transform tool (T), from
+    /// Solis's table.
+    Transform = "transform", Line,
+        lines: [
+            "M8 1.5v3M6 3.5l2-2 2 2",
+            "M8 14.5v-3M6 12.5l2 2 2-2",
+            "M1.5 8h3M3.5 6l-2 2 2 2",
+            "M14.5 8h-3M12.5 6l2 2-2 2",
+            "M5.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z",
+        ];
     /// A ball over the ground at the top of a dashed jump: the platformer
     /// player's template, drawn for Cascade.
     Jump = "jump", Line,
