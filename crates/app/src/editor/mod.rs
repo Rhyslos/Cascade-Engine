@@ -254,7 +254,8 @@ pub(crate) struct Editor {
     skeleton_page: Option<skeleton_page::OpenSkeleton>,
     front_skeleton: bool,
     /// Which top tab is in front: Home or Effects.
-    workspace: effects_tab::Workspace,
+    /// Whether an effect's tab is in front (`effects.front` says which).
+    front_effect: bool,
     /// The Effects tab: the effects open and how the preview plays.
     effects: effects_tab::EffectsTab,
     /// Whether File › Project settings is open on its tab, and in front.
@@ -471,7 +472,7 @@ impl Editor {
             languages_tab: translations_page::LanguagesTab::default(),
             skeleton_page: None,
             front_skeleton: false,
-            workspace: effects_tab::Workspace::Home,
+            front_effect: false,
             effects: effects_tab::EffectsTab::default(),
             settings_open: false,
             front_settings: false,
@@ -537,7 +538,7 @@ impl Editor {
     /// to undo and to redo.
     fn page_steps(&self) -> Option<[bool; 2]> {
         let both = |can: &dyn Fn(bool) -> bool| [can(true), can(false)];
-        if self.workspace == effects_tab::Workspace::Effects {
+        if self.effect_in_front() {
             return Some(both(&|back| self.effects.can_step(back)));
         }
         if let Some(open) = self.front_table.and_then(|at| self.tables.get(at)) {
@@ -580,7 +581,7 @@ impl Editor {
     /// Undoes or redoes the last step, saying which.
     fn step(&mut self, back: bool) {
         self.let_go_of_drags();
-        if self.workspace == effects_tab::Workspace::Effects {
+        if self.effect_in_front() {
             self.message = Some(self.step_effect(back));
             return;
         }
@@ -786,6 +787,8 @@ impl Editor {
     /// Opens the level or entity file at `path` on a tab of its own, or
     /// brings its tab to the front if it's open already.
     fn open_in_tab(&mut self, path: PathBuf) {
+        // A level opened comes in front of an effect's tab.
+        self.front_effect = false;
         match self.tab_of(&path) {
             Some(tab) => {
                 self.switch_to(tab);
@@ -1083,7 +1086,7 @@ impl Editor {
             || self.front_translations
             || self.front_conversation
             || self.front_skeleton
-            || self.workspace == effects_tab::Workspace::Effects
+            || self.effect_in_front()
             || self.front_table.is_some()
             || self.front_code;
         let painted = !typing
@@ -1113,12 +1116,13 @@ impl Editor {
         let places = frame::place_folding(room, &self.sizes, open);
         self.tab_bar(ui, places.tab_bar, &mut command);
         self.ribbon(ui, places.ribbon, places.right.x_range(), &mut command);
-        if self.workspace == effects_tab::Workspace::Effects {
+        if self.effect_in_front() {
             self.effects_list(ui, places.left);
             self.slots(ui, &places);
-            let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(places.centre));
-            inside.set_clip_rect(places.centre);
-            self.effects_centre(&mut inside, places.centre);
+            let view = self.document_strip(ui, places.centre);
+            let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(view));
+            inside.set_clip_rect(view);
+            self.effects_centre(&mut inside, view);
             self.finish_frame(ui, &places, command);
             return;
         }
@@ -1283,13 +1287,6 @@ impl Editor {
         if speed {
             self.open_speed_test(ui.ctx());
         }
-        let effects = self.workspace == effects_tab::Workspace::Effects;
-        if widgets::tab(&mut strip, "Home", !effects).clicked() {
-            self.workspace = effects_tab::Workspace::Home;
-        }
-        if widgets::tab(&mut strip, "Effects", effects).clicked() {
-            self.workspace = effects_tab::Workspace::Effects;
-        }
         let tabs_end = strip.min_rect().right();
 
         // At the right end, as Solis's: the button that folds the ribbon,
@@ -1399,7 +1396,7 @@ impl Editor {
         }
         redo.on_hover_text(hint("Redo", self.history.next_redo(), "Ctrl + Y"));
         ribbon::divider(&mut row);
-        if self.workspace == effects_tab::Workspace::Effects {
+        if self.effect_in_front() {
             self.effects_ribbon(&mut row);
         } else {
             self.home_ribbon(&mut row, command);
@@ -1505,7 +1502,7 @@ impl Editor {
     /// The bottom panel: its bar of tabs, and for now a note of what will
     /// be there.
     fn slots(&mut self, ui: &mut egui::Ui, places: &Places) {
-        if self.workspace == effects_tab::Workspace::Effects {
+        if self.effect_in_front() {
             self.effects_properties(ui, places.right);
         } else if self.front_conversation && self.conversation_page.is_some() {
             // Drawn by the Conversation page.
@@ -1626,6 +1623,7 @@ impl Editor {
                 && !self.front_game
                 && !self.front_settings
                 && !self.front_code
+                && !self.front_effect
                 && self.front_table.is_none();
             let (response, closed) = frame::closable_doc_tab(&mut tabs, icon, &name, front);
             if closed {
@@ -1641,6 +1639,7 @@ impl Editor {
                 self.front_conversation = false;
                 self.front_table = None;
                 self.front_code = false;
+                self.front_effect = false;
             }
         }
         if let Some(page) = &self.clips_page {
@@ -1664,6 +1663,7 @@ impl Editor {
                 self.front_conversation = false;
                 self.front_table = None;
                 self.front_code = false;
+                self.front_effect = false;
             }
         }
         if let Some(page) = &self.screen_page {
@@ -1683,6 +1683,7 @@ impl Editor {
                 self.front_settings = false;
                 self.front_table = None;
                 self.front_code = false;
+                self.front_effect = false;
             }
         }
         if let Some(page) = &self.conversation_page {
@@ -1716,6 +1717,7 @@ impl Editor {
                 self.front_settings = false;
                 self.front_table = None;
                 self.front_code = false;
+                self.front_effect = false;
             }
         }
         // While playing, the Game tab: the game alone, with the mouse and
@@ -1739,6 +1741,7 @@ impl Editor {
             } else if tab.clicked() {
                 self.front_table = None;
                 self.front_code = false;
+                self.front_effect = false;
                 self.front_clips = false;
                 self.front_game = false;
                 self.front_skeleton = false;
@@ -1756,6 +1759,7 @@ impl Editor {
             if closed {
                 self.code_page = None;
                 self.front_code = false;
+                self.front_effect = false;
             } else if tab.clicked() {
                 self.bring_code_forward();
             }
@@ -1795,6 +1799,7 @@ impl Editor {
                 self.show_project_settings();
             }
         }
+        self.effect_tabs(&mut tabs);
         if frame::new_tab_button(&mut tabs, "New entity").clicked() {
             self.ask_new_entity();
         }

@@ -783,6 +783,7 @@ impl super::Editor {
                     self.front_settings = false;
                     self.front_table = None;
                     self.front_code = false;
+                    self.front_effect = false;
                     self.selection.only(*id);
                     self.frame_selection();
                 }
@@ -813,6 +814,7 @@ impl super::Editor {
                 self.front_settings = false;
                 self.front_table = None;
                 self.front_code = false;
+                self.front_effect = false;
                 self.selection.clear();
             }
         }

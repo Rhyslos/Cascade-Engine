@@ -162,7 +162,7 @@ impl Editor {
         self.skeleton_page = None;
         // Another project's effects aren't this one's.
         self.effects = super::effects_tab::EffectsTab::default();
-        self.workspace = super::effects_tab::Workspace::Home;
+        self.front_effect = false;
         self.front_clips = false;
         self.front_game = false;
         self.front_skeleton = false;
@@ -170,6 +170,7 @@ impl Editor {
         self.tables.clear();
         self.front_table = None;
         self.front_code = false;
+        self.front_effect = false;
     }
 
     /// Draws the Library over `area`, under the bottom panel's bar.
@@ -608,7 +609,7 @@ impl Editor {
                 Kind::Code => Some("Open code"),
                 Kind::TileMap => Some("Drag it into the level to place it"),
                 Kind::Skeleton => Some("Open the skeleton"),
-                Kind::Effect => Some("Open the effect on the Effects tab"),
+                Kind::Effect => Some("Open the effect"),
                 Kind::Sound => Some("Play the sound"),
                 Kind::Project | Kind::Font | Kind::Lines | Kind::Other => None,
                 Kind::Conversation => Some("Open the conversation"),
