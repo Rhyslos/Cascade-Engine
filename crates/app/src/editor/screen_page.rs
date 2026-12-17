@@ -66,7 +66,7 @@ fn element_menu(ui: &mut Ui) -> Option<Act> {
         act = Some(Act::Duplicate);
     }
     widgets::menu_line(ui);
-    if widgets::menu_row(ui, "Delete", "").clicked() {
+    if widgets::menu_row(ui, "Delete", "Delete").clicked() {
         act = Some(Act::Delete);
     }
     if act.is_some() {
@@ -2038,6 +2038,9 @@ fn settings_card(
             }
         }
         page.screen.elements[at].name = name;
+    }
+    if widgets::delete_pressed(ui) {
+        acted = Some(Act::Delete);
     }
     if let Some(act) = acted {
         act_on(page, at, act);

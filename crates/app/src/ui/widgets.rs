@@ -1323,3 +1323,13 @@ pub(crate) fn name_dialog_with(
     }
     answer
 }
+
+/// Whether Delete (or Backspace) was pressed on its own this frame while
+/// nothing is being typed in: a page's key to take away what's picked.
+pub(crate) fn delete_pressed(ui: &Ui) -> bool {
+    !ui.ctx().text_edit_focused()
+        && ui.input(|i| {
+            i.modifiers.is_none()
+                && (i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace))
+        })
+}

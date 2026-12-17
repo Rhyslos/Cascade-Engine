@@ -743,7 +743,10 @@ fn clip_strip(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton) {
         } else {
             (Icon::Play, "Play the clip")
         };
-        if fields::icon_button(ui, icon, says).clicked() {
+        // Space plays or pauses it too, while nothing's being typed in.
+        let space = !ui.ctx().text_edit_focused()
+            && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Space));
+        if fields::icon_button(ui, icon, &format!("{says} (Space)")).clicked() || space {
             page.playing = !page.playing;
             page.posing.clear();
             if page.playing && !looping && page.moment >= length {
@@ -1058,7 +1061,7 @@ fn bone_card(
         ui,
         &title,
         |ui| {
-            if widgets::menu_row(ui, "Remove the bone", "").clicked() {
+            if widgets::menu_row(ui, "Remove the bone", "Delete").clicked() {
                 remove = true;
                 ui.close();
             }
@@ -1228,7 +1231,7 @@ fn bone_card(
         page.skeleton.bones.insert(place, bone);
         page.picked = Some(place);
     }
-    if remove {
+    if remove || widgets::delete_pressed(ui) {
         let bone = page.skeleton.bones.remove(at);
         for other in &mut page.skeleton.bones {
             if other.parent.as_deref() == Some(bone.name.as_str()) {

@@ -409,11 +409,16 @@ fn clip_list(ui: &mut egui::Ui, rect: Rect, page: &mut OpenClips) {
                 ui.close();
             }
             widgets::menu_line(ui);
-            if widgets::menu_row(ui, "Delete", "").clicked() {
+            if widgets::menu_row(ui, "Delete", "Delete").clicked() {
                 remove = Some(n);
                 ui.close();
             }
         });
+    }
+    // Delete takes the picked clip, unless a hitbox is picked (its card
+    // takes that).
+    if page.hitboxes.picked.is_none() && widgets::delete_pressed(ui) {
+        remove = Some(page.picked).filter(|n| *n < page.clips.clips.len());
     }
     if let Some(n) = copy
         && let Some(clip) = page.clips.clips.get(n).cloned()
