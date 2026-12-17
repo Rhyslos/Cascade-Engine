@@ -84,6 +84,23 @@ impl Card {
     }
 }
 
+/// The preview's start point's ring, across, in screen pixels.
+const START_HANDLE: f32 = 14.0;
+/// How far Step moves the preview on: one frame at 60 a second.
+const STEP_SECONDS: f32 = 1.0 / 60.0;
+
+/// Plays `playing` again from its start, with the same random numbers, to
+/// `time` seconds in, a frame at a time, so it's just as it was then.
+fn scrub_to(playing: &mut Playing, effect: &Effect, time: f32) {
+    playing.restart();
+    let mut left = time.max(0.0);
+    while left > 0.0 {
+        let step = left.min(STEP_SECONDS);
+        playing.step(effect, step);
+        left -= step;
+    }
+}
+
 /// What's behind the preview.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum Background {
@@ -108,6 +125,9 @@ pub(crate) struct OpenEffect {
     /// Its preview, playing.
     playing: Playing,
     paused: bool,
+    /// Where the preview plays it from, moved from the middle by dragging
+    /// its start point, in game pixels. Only the preview's: never saved.
+    start: [f32; 2],
 }
 
 /// The Effects tab: the effects open and how the preview plays.
@@ -199,6 +219,7 @@ impl Editor {
                     steps: Steps::default(),
                     playing: Playing::new(seed),
                     paused: false,
+                    start: [0.0, 0.0],
                 });
                 self.bring_effect_forward(self.effects.open.len() - 1);
             }
@@ -530,24 +551,70 @@ fn preview(
         pos2(area.right(), area.bottom() - BAR_H - size::GAP),
     );
     let zoom = (stage.height() / 140.0).floor().clamp(1.0, 8.0);
-    let origin = pos2(stage.center().x, stage.top() + stage.height() * 0.62);
+    let middle = pos2(stage.center().x, stage.top() + stage.height() * 0.62);
+    let origin = middle + vec2(open.start[0], -open.start[1]) * zoom;
     if let Some(ink) = lines {
         let step = GRID * zoom;
         let faint = egui::Stroke::new(size::LINE, ink);
-        let mut x = origin.x - ((origin.x - stage.left()) / step).floor() * step;
+        let mut x = middle.x - ((middle.x - stage.left()) / step).floor() * step;
         while x <= stage.right() {
             painter.vline(x, stage.y_range(), faint);
             x += step;
         }
-        let mut y = origin.y - ((origin.y - stage.top()) / step).floor() * step;
+        let mut y = middle.y - ((middle.y - stage.top()) / step).floor() * step;
         while y <= stage.bottom() {
             painter.hline(stage.x_range(), y, faint);
             y += step;
         }
         let strong = egui::Stroke::new(size::LINE, colour::STRONG_LINE);
-        painter.hline(stage.x_range(), origin.y, strong);
-        painter.vline(origin.x, stage.y_range(), strong);
+        painter.hline(stage.x_range(), middle.y, strong);
+        painter.vline(middle.x, stage.y_range(), strong);
     }
+    // The stage: a click plays it again from the start; its start point,
+    // a ring, drags to play it from somewhere else.
+    let handle = Rect::from_center_size(origin, vec2(START_HANDLE, START_HANDLE));
+    let stage_click = ui.interact(stage, ui.id().with("effect stage"), Sense::click_and_drag());
+    let pressed_on_handle = stage_click
+        .interact_pointer_pos()
+        .is_some_and(|at| handle.expand(2.0).contains(at));
+    if stage_click.drag_started() && pressed_on_handle {
+        ui.memory_mut(|m| m.data.insert_temp(ui.id().with("dragging start"), true));
+    }
+    let dragging =
+        ui.memory(|m| m.data.get_temp::<bool>(ui.id().with("dragging start"))) == Some(true);
+    if dragging {
+        let moved = stage_click.drag_delta() / zoom;
+        open.start[0] += moved.x;
+        open.start[1] -= moved.y;
+        if stage_click.drag_stopped() {
+            ui.memory_mut(|m| m.data.remove::<bool>(ui.id().with("dragging start")));
+        }
+    } else if stage_click.clicked() {
+        open.playing.again(open.effect.seed_or(fresh_seed()));
+        open.paused = false;
+    }
+    let lit = dragging
+        || stage_click.hovered()
+            && stage_click
+                .hover_pos()
+                .is_some_and(|at| handle.expand(2.0).contains(at));
+    painter.circle_stroke(
+        origin,
+        START_HANDLE / 2.0 - 1.0,
+        egui::Stroke::new(
+            if lit { 2.0 } else { size::LINE },
+            if lit {
+                colour::ACCENT
+            } else {
+                colour::TEXT_META
+            },
+        ),
+    );
+    if stage_click.hovered() {
+        stage_click
+            .on_hover_text("Click to play it again; drag the ring to play it from somewhere else");
+    }
+    {}
     // Play on, then draw.
     if !open.paused {
         let step = ui.input(|i| i.stable_dt).min(0.1) * speed;
@@ -652,6 +719,10 @@ fn preview(
     if fields::icon_button(&mut row, icon, says).clicked() {
         open.paused = !open.paused;
     }
+    if fields::icon_button(&mut row, Icon::Step, "Step on one frame (pausing it)").clicked() {
+        open.paused = true;
+        open.playing.step(&open.effect, STEP_SECONDS);
+    }
     let length = open.effect.length();
     let time = if open.effect.repeats() {
         open.playing.time.rem_euclid(length)
@@ -665,6 +736,26 @@ fn preview(
         pos2(bar.right() - said_w - size::GAP * 2.0, bar.center().y + 2.0),
     );
     if track.width() > 8.0 {
+        // Dragging along the line moves the preview to that moment,
+        // paused there: played again from its start to it.
+        let reach = track.expand2(vec2(0.0, BAR_H / 2.0 - 2.0));
+        let scrub = ui.interact(reach, ui.id().with("effect scrub"), Sense::click_and_drag());
+        if (scrub.dragged() || scrub.clicked())
+            && let Some(at) = scrub.interact_pointer_pos()
+        {
+            let share = ((at.x - track.left()) / track.width()).clamp(0.0, 1.0);
+            let round_start = if open.effect.repeats() {
+                (open.playing.time / length).floor() * length
+            } else {
+                0.0
+            };
+            let target = round_start + share * length;
+            scrub_to(&mut open.playing, &open.effect, target);
+            open.paused = true;
+        }
+        if scrub.hovered() {
+            scrub.on_hover_text("Drag to move through it");
+        }
         painter.rect_filled(track, 2.0, colour::LINE);
         let done = Rect::from_min_max(
             track.min,
@@ -1070,6 +1161,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn moving_through_a_preview_lands_on_the_same_moment_each_time() {
+        let effect = Effect::default();
+        let mut playing = Playing::new(5);
+        scrub_to(&mut playing, &effect, 0.3);
+        assert!((playing.time - 0.3).abs() < 1e-4);
+        let there = playing.particles.clone();
+        playing.step(&effect, 0.2);
+        scrub_to(&mut playing, &effect, 0.3);
+        assert_eq!(playing.particles, there, "the same seed, the same moment");
+        scrub_to(&mut playing, &effect, 0.0);
+        assert_eq!(playing.alive(), 0, "back at the very start");
+    }
+
+    #[test]
     fn an_effect_opens_on_a_document_tab_in_front_and_a_level_goes_back() {
         let inside = std::env::temp_dir().join(format!("cas-effect-tab-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&inside);
@@ -1103,6 +1208,7 @@ mod tests {
             steps: Steps::default(),
             playing: Playing::new(1),
             paused: false,
+            start: [0.0, 0.0],
         };
         let mut tab = EffectsTab {
             open: vec![
