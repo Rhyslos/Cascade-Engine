@@ -818,10 +818,12 @@ impl Editor {
         if !(self.running() && self.debugging().colliders) {
             return;
         }
+        // The project's names read in place: no copy of them per label.
+        let names: &[String] = self.project.as_ref().map_or(&[], |p| &p.file.layers);
         painter.text(
             at - egui::vec2(0.0, 1.0),
             egui::Align2::LEFT_BOTTOM,
-            layer_words(layers, &self.layer_names()),
+            layer_words(layers, names),
             text::small(),
             ink,
         );
