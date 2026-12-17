@@ -65,3 +65,32 @@ fn an_entity_file_holds_one_entity_at_the_top_and_says_how_to_fix_more() {
     assert_eq!(world.world_transform(hat).unwrap().position, [2.5, 2.0]);
     assert_eq!(not_one_entity(&world), None);
 }
+
+#[test]
+fn picking_something_else_lets_go_of_a_field_held_from_before() {
+    let ctx = egui::Context::default();
+    let mut editor = Editor::headless();
+    let a = editor.world.spawn("A", game::world::Transform::default());
+    let b = editor.world.spawn("B", game::world::Transform::default());
+    let field = egui::Id::new("position across");
+    editor.selection.only(a);
+    editor.drop_focus_on_change(&ctx);
+    ctx.memory_mut(|m| m.request_focus(field));
+    editor.drop_focus_on_change(&ctx);
+    assert_eq!(
+        ctx.memory(|m| m.focused()),
+        Some(field),
+        "nothing changed yet"
+    );
+    // Another entity picked: the field held from before lets go.
+    editor.selection.only(b);
+    editor.drop_focus_on_change(&ctx);
+    assert_eq!(ctx.memory(|m| m.focused()), None);
+    // A field that took the keyboard as the pick changed (a rename from a
+    // menu) keeps it.
+    let rename = egui::Id::new("rename");
+    editor.selection.only(a);
+    ctx.memory_mut(|m| m.request_focus(rename));
+    editor.drop_focus_on_change(&ctx);
+    assert_eq!(ctx.memory(|m| m.focused()), Some(rename));
+}
