@@ -15,7 +15,7 @@ use std::path::PathBuf;
 
 /// The settings keys the recent projects and the folder new ones are made
 /// in are kept under.
-pub(super) const RECENT_KEY: &str = "recent_projects";
+pub(super) const RECENT_KEY: &str = crate::project::RECENT_KEY;
 pub(super) const FOLDER_KEY: &str = "new_projects_folder";
 
 /// What the Projects page remembers.

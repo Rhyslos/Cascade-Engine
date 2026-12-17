@@ -1114,7 +1114,7 @@ impl Editor {
             DRAWER_SECONDS,
         );
         let places = frame::place_folding(room, &self.sizes, open);
-        self.tab_bar(ui, places.tab_bar);
+        self.tab_bar(ui, places.tab_bar, &mut command);
         self.ribbon(ui, places.ribbon, places.right.x_range(), &mut command);
         if self.effect_in_front() {
             self.effects_list(ui, places.left);
@@ -1259,7 +1259,7 @@ impl Editor {
     /// The tab bar: the tabs, and the level's name at the right. No logo:
     /// the window's own title bar shows it just above (the project lead,
     /// 2 December 2026).
-    fn tab_bar(&mut self, ui: &mut egui::Ui, bar: Rect) {
+    fn tab_bar(&mut self, ui: &mut egui::Ui, bar: Rect, command: &mut Option<Command>) {
         let inner = bar.shrink2(vec2(size::TAB_BAR_PAD, 0.0));
         let tabs = Rect::from_min_max(
             pos2(inner.left(), bar.bottom() - size::TAB_H),
@@ -1291,23 +1291,78 @@ impl Editor {
         }
         let mut right = fold.left() - size::TAB_BAR_PAD * 2.0;
         if self.has_unsaved() {
-            ui.painter().circle_filled(
-                pos2(right - size::STATUS_DOT / 2.0, bar.center().y),
-                size::STATUS_DOT / 2.0,
-                colour::WARNING,
-            );
+            let at = pos2(right - size::STATUS_DOT / 2.0, bar.center().y);
+            ui.painter()
+                .circle_filled(at, size::STATUS_DOT / 2.0, colour::WARNING);
+            // A click on the dot saves, as Ctrl + S does.
+            let spot = Rect::from_center_size(at, vec2(size::ICON_BUTTON, bar.height()));
+            if ui
+                .interact(spot, egui::Id::new("unsaved dot"), egui::Sense::click())
+                .on_hover_text("Not saved: click to save (Ctrl + S)")
+                .clicked()
+            {
+                *command = Some(Command::Save);
+            }
             right -= size::STATUS_DOT + size::GAP;
         }
+        // The level's name, then the project's, each opening its menu: the
+        // project's levels to switch to, and the projects opened lately.
         let level = self.level_name();
-        let mut names: Vec<(String, egui::Color32)> = vec![(level, colour::TEXT_PRIMARY)];
+        let level_w = widgets::width_of(ui, &level, text::tab());
+        let level_spot =
+            Rect::from_min_max(pos2(right - level_w, bar.top()), pos2(right, bar.bottom()));
+        let level_click = ui
+            .interact(
+                level_spot,
+                egui::Id::new("level name"),
+                egui::Sense::click(),
+            )
+            .on_hover_text("Switch to another of the project's levels");
+        let lit = |r: &egui::Response| {
+            r.hovered() || egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(r))
+        };
+        let level_ink = if lit(&level_click) {
+            colour::TEXT_EMPHASIS
+        } else {
+            colour::TEXT_PRIMARY
+        };
+        widgets::words(
+            ui,
+            level_spot,
+            Align2::RIGHT_CENTER,
+            &level,
+            text::tab(),
+            level_ink,
+        );
+        right -= level_w;
+        self.levels_menu(&level_click);
         if let Some(project) = &self.project {
-            names.push((" / ".to_string(), colour::TEXT_SEPARATOR));
-            names.push((project.file.name.clone(), colour::TEXT_LABEL));
-        }
-        for (words, ink) in names {
+            let between = " / ";
             let room = Rect::from_min_max(inner.min, pos2(right, inner.bottom()));
-            widgets::words(ui, room, Align2::RIGHT_CENTER, &words, text::tab(), ink);
-            right -= widgets::width_of(ui, &words, text::tab());
+            widgets::words(
+                ui,
+                room,
+                Align2::RIGHT_CENTER,
+                between,
+                text::tab(),
+                colour::TEXT_SEPARATOR,
+            );
+            right -= widgets::width_of(ui, between, text::tab());
+            let name = project.file.name.clone();
+            let name_w = widgets::width_of(ui, &name, text::tab());
+            let spot =
+                Rect::from_min_max(pos2(right - name_w, bar.top()), pos2(right, bar.bottom()));
+            let click = ui
+                .interact(spot, egui::Id::new("project name"), egui::Sense::click())
+                .on_hover_text("Open a project opened lately");
+            let ink = if lit(&click) {
+                colour::TEXT_EMPHASIS
+            } else {
+                colour::TEXT_LABEL
+            };
+            widgets::words(ui, spot, Align2::RIGHT_CENTER, &name, text::tab(), ink);
+            right -= name_w;
+            self.projects_menu(&click);
         }
 
         // The search, in the middle of the room between the tabs and the
@@ -1319,6 +1374,84 @@ impl Editor {
         );
         if width > size::SEARCH_BOX_H * 4.0 {
             self.search_box(ui, search);
+        }
+    }
+
+    /// The level name's menu: the project's levels, the one open ticked, a
+    /// click opening one on its tab.
+    fn levels_menu(&mut self, clicked: &egui::Response) {
+        let levels = self
+            .library
+            .as_ref()
+            .map(code_cards::level_files)
+            .unwrap_or_default();
+        let open = self.path.clone();
+        let mut chosen = None;
+        egui::Popup::menu(clicked).show(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.set_width(size::FILE_MENU_W);
+            widgets::menu_heading(ui, "Levels");
+            if levels.is_empty() {
+                widgets::sentence(ui, "This project has no levels yet.");
+            }
+            for (_, path) in &levels {
+                let full = self.library.as_ref().map(|l| l.root().join(path));
+                let mark = if full.is_some() && full == open {
+                    "✓"
+                } else {
+                    ""
+                };
+                if widgets::menu_row(ui, path, mark).clicked() {
+                    chosen = full;
+                    ui.close();
+                }
+            }
+        });
+        if let Some(path) = chosen {
+            self.leave(Leaving::Level(path));
+        }
+    }
+
+    /// The project name's menu: the projects the launcher opened lately,
+    /// this one ticked, a click opening another (asking first about
+    /// changes not saved).
+    fn projects_menu(&mut self, clicked: &egui::Response) {
+        let here = self.project.as_ref().map(|p| p.root.clone());
+        let mut chosen = None;
+        egui::Popup::menu(clicked).show(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.set_width(size::FILE_MENU_W);
+            widgets::menu_heading(ui, "Recent projects");
+            let recent: Vec<PathBuf> = crate::project::recent_from_launcher()
+                .into_iter()
+                .filter(|p| p.is_dir())
+                .collect();
+            if recent.is_empty() {
+                widgets::sentence(ui, "No other projects opened lately.");
+            }
+            for root in recent {
+                let name = root.file_name().map_or_else(
+                    || root.display().to_string(),
+                    |n| n.to_string_lossy().into_owned(),
+                );
+                let mark = if Some(&root) == here.as_ref() {
+                    "✓"
+                } else {
+                    ""
+                };
+                if widgets::menu_row(ui, &name, mark)
+                    .on_hover_text(root.display().to_string())
+                    .clicked()
+                {
+                    if Some(&root) != here.as_ref() {
+                        chosen = Some(root);
+                    }
+                    ui.close();
+                }
+            }
+        });
+        if let Some(root) = chosen {
+            self.leave(Leaving::Project(root));
         }
     }
 
@@ -1844,17 +1977,41 @@ impl Editor {
             snapping::Snap::Grid => format!("Snap: Grid · {} px", self.snapping.grid),
             other => format!("Snap: {}", other.name()),
         };
-        for words in [format!("{} · 2D", self.level_name()), snap] {
+        for (n, words) in [format!("{} · 2D", self.level_name()), snap]
+            .into_iter()
+            .enumerate()
+        {
             let room = Rect::from_min_max(inner.min, pos2(right, inner.bottom()));
-            widgets::words_cut(
-                ui,
-                room,
-                Align2::RIGHT_CENTER,
-                &words,
-                font.clone(),
-                colour::TEXT_LABEL,
-            );
-            right -= widgets::width_of(ui, &words, font.clone()) + size::STATUS_GAP;
+            let width = widgets::width_of(ui, &words, font.clone());
+            let mut ink = colour::TEXT_LABEL;
+            // The snapping's words open the same menu as the view's Snap pill.
+            if n == 1 {
+                let spot =
+                    Rect::from_min_max(pos2(right - width, bar.top()), pos2(right, bar.bottom()));
+                let click = ui
+                    .interact(spot, egui::Id::new("status snap"), egui::Sense::click())
+                    .on_hover_text("Where moved things land");
+                if click.hovered() {
+                    ink = colour::TEXT_EMPHASIS;
+                }
+                egui::Popup::menu(&click).show(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.set_width(size::FILE_MENU_W);
+                    for snap in snapping::Snap::ALL {
+                        let mark = if snap == self.snapping.snap {
+                            "✓"
+                        } else {
+                            ""
+                        };
+                        if widgets::menu_row(ui, snap.name(), mark).clicked() {
+                            self.snapping.snap = snap;
+                            ui.close();
+                        }
+                    }
+                });
+            }
+            widgets::words_cut(ui, room, Align2::RIGHT_CENTER, &words, font.clone(), ink);
+            right -= width + size::STATUS_GAP;
         }
         // The left's words stop short of the right's.
         let inner = Rect::from_min_max(inner.min, pos2(right, inner.bottom()));
@@ -1876,7 +2033,23 @@ impl Editor {
         };
         let room = Rect::from_min_max(pos2(left, bar.top()), inner.max);
         widgets::words_cut(ui, room, Align2::LEFT_CENTER, saved, font.clone(), ink);
-        left += widgets::width_of(ui, saved, font.clone()) + size::STATUS_GAP;
+        let saved_w = widgets::width_of(ui, saved, font.clone());
+        if self.has_unsaved() {
+            // Not saved: a click saves, as Ctrl + S does.
+            let spot = Rect::from_min_size(pos2(left, bar.top()), vec2(saved_w, bar.height()));
+            if ui
+                .interact(
+                    spot,
+                    egui::Id::new("status not saved"),
+                    egui::Sense::click(),
+                )
+                .on_hover_text("Save (Ctrl + S)")
+                .clicked()
+            {
+                self.asked_command = Some(Command::Save);
+            }
+        }
+        left += saved_w + size::STATUS_GAP;
         if self.running() {
             let state = if self.clock.paused {
                 "Paused"
@@ -1929,26 +2102,40 @@ impl Editor {
         }
         if let Some(picked) = self.picked_words() {
             let room = Rect::from_min_max(pos2(left, bar.top()), inner.max);
-            widgets::words_cut(
-                ui,
-                room,
-                Align2::LEFT_CENTER,
-                &picked,
-                font.clone(),
-                colour::TEXT_LABEL,
-            );
-            left += widgets::width_of(ui, &picked, font.clone()) + size::STATUS_GAP;
+            let width = widgets::width_of(ui, &picked, font.clone());
+            // What's picked: a click brings it into view, as F does.
+            let spot = Rect::from_min_size(pos2(left, bar.top()), vec2(width, bar.height()))
+                .intersect(room);
+            let click = ui
+                .interact(spot, egui::Id::new("status picked"), egui::Sense::click())
+                .on_hover_text("Bring it into view (F)");
+            let ink = if click.hovered() {
+                colour::TEXT_EMPHASIS
+            } else {
+                colour::TEXT_LABEL
+            };
+            if click.clicked() {
+                self.asked_command = Some(Command::Frame);
+            }
+            widgets::words_cut(ui, room, Align2::LEFT_CENTER, &picked, font.clone(), ink);
+            left += width + size::STATUS_GAP;
         }
-        if let Some(message) = &self.message {
+        if let Some(message) = self.message.clone() {
             let room = Rect::from_min_max(pos2(left, bar.top()), inner.max);
-            widgets::words_cut(
-                ui,
-                room,
-                Align2::LEFT_CENTER,
-                message,
-                font.clone(),
-                colour::TEXT_LABEL,
-            );
+            // The last thing said: a click opens the Console, where it's kept.
+            let click = ui
+                .interact(room, egui::Id::new("status message"), egui::Sense::click())
+                .on_hover_text("Open the Console");
+            let ink = if click.hovered() {
+                colour::TEXT_EMPHASIS
+            } else {
+                colour::TEXT_LABEL
+            };
+            if click.clicked() {
+                self.bottom_tab = BottomTab::Console;
+                self.drawer_open = true;
+            }
+            widgets::words_cut(ui, room, Align2::LEFT_CENTER, &message, font.clone(), ink);
         }
     }
 }
