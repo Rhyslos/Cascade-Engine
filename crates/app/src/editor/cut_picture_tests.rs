@@ -11,12 +11,12 @@ fn rects(pieces: &[Piece]) -> Vec<[u32; 4]> {
 
 #[test]
 fn a_grid_cuts_whole_cells_row_by_row_named_in_reading_order() {
-    let pieces = grid_pieces([48, 32], &grid([16, 16], [0, 0], [0, 0]), "knight", |_| {
+    let pieces = grid_pieces([48, 32], &grid([16, 16], [0, 0], [0, 0]), "Knight", |_| {
         false
     });
     assert_eq!(pieces.len(), 6);
-    assert_eq!(pieces[0].name, "knight 1");
-    assert_eq!(pieces[5].name, "knight 6");
+    assert_eq!(pieces[0].name, "Knight1");
+    assert_eq!(pieces[5].name, "Knight6");
     assert_eq!(
         rects(&pieces)[..4],
         [
@@ -37,11 +37,11 @@ fn a_start_and_a_gap_move_the_cells_and_part_cells_are_left_out() {
 
 #[test]
 fn skipped_cells_don_t_take_a_number() {
-    let pieces = grid_pieces([48, 16], &grid([16, 16], [0, 0], [0, 0]), "k", |r| {
+    let pieces = grid_pieces([48, 16], &grid([16, 16], [0, 0], [0, 0]), "K", |r| {
         r[0] == 16
     });
     assert_eq!(rects(&pieces), vec![[0, 0, 16, 16], [32, 0, 16, 16]]);
-    assert_eq!(pieces[1].name, "k 2");
+    assert_eq!(pieces[1].name, "K2");
 }
 
 #[test]
@@ -109,14 +109,14 @@ fn a_new_box_takes_the_next_name_not_taken() {
         w: 1,
         h: 1,
     };
-    assert_eq!(next_name(&[], "hero"), "hero 1");
+    assert_eq!(next_name(&[], "Hero"), "Hero1");
     assert_eq!(
-        next_name(&[piece("hero 1"), piece("hero 2")], "hero"),
-        "hero 3"
+        next_name(&[piece("Hero1"), piece("Hero2")], "Hero"),
+        "Hero3"
     );
     // After one was removed, the names left stay theirs.
-    assert_eq!(next_name(&[piece("hero 2")], "hero"), "hero 3");
-    assert_eq!(next_name(&[piece("hero 3")], "hero"), "hero 2");
+    assert_eq!(next_name(&[piece("Hero2")], "Hero"), "Hero3");
+    assert_eq!(next_name(&[piece("Hero3")], "Hero"), "Hero2");
 }
 
 #[test]
@@ -224,4 +224,24 @@ fn the_grid_s_start_and_lines_are_held_and_dragged() {
     assert_eq!(grid_dragged(g, hold, [-50.0, 0.0]).cell[0], 1);
     // Far from everything: nothing held.
     assert_eq!(grid_hold_at(&g, size, [12.0, 12.0], 2.0), None);
+}
+
+#[test]
+fn renames_are_the_names_that_changed_for_the_same_box() {
+    let piece = |name: &str, x: u32| Piece {
+        name: name.to_string(),
+        x,
+        y: 0,
+        w: 16,
+        h: 16,
+    };
+    let before = [
+        piece("knight 1", 0),
+        piece("knight 2", 16),
+        piece("Gone", 32),
+    ];
+    let after = [piece("Knight1", 0), piece("knight 2", 16)];
+    let renames = renames_between(&before, &after);
+    assert_eq!(renames.len(), 1);
+    assert_eq!(renames["knight 1"], "Knight1");
 }

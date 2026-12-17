@@ -259,6 +259,19 @@ impl PartialEq for TileMap {
 }
 
 impl TileMap {
+    /// Renames its tiles as `renames` says (old name to new): whether any
+    /// changed.
+    pub fn rename_tiles(&mut self, renames: &std::collections::BTreeMap<String, String>) -> bool {
+        let mut changed = false;
+        for name in &mut self.palette {
+            if let Some(now) = renames.get(name.as_str()) {
+                name.clone_from(now);
+                changed = true;
+            }
+        }
+        changed
+    }
+
     /// An empty map of `picture`'s tiles, `cell` pixels each.
     pub fn new(picture: &str, cell: [u32; 2]) -> Self {
         Self {

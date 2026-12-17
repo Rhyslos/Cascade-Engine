@@ -390,6 +390,33 @@ impl World {
         Some(id)
     }
 
+    /// Renames the pieces of the picture `picture` (by key) its entities
+    /// show, as `renames` says (old name to new): looks showing a piece of
+    /// it, and tile maps of it. Whether any changed.
+    pub fn rename_pieces(
+        &mut self,
+        picture: &str,
+        renames: &std::collections::BTreeMap<String, String>,
+    ) -> bool {
+        let ids: Vec<EntityId> = self.iter().map(|(id, _)| id).collect();
+        let mut changed = false;
+        for id in ids {
+            let Some(entity) = self.state_mut(id) else {
+                continue;
+            };
+            if let Some(look) = entity.look.as_mut().filter(|l| l.picture == picture)
+                && let Some(now) = look.piece.as_deref().and_then(|p| renames.get(p))
+            {
+                look.piece = Some(now.clone());
+                changed = true;
+            }
+            if let Some(map) = entity.tiles.as_deref_mut().filter(|m| m.picture == picture) {
+                changed |= map.rename_tiles(renames);
+            }
+        }
+        changed
+    }
+
     /// Adds an entity named `name` at `local` with no parent.
     pub fn spawn(&mut self, name: &str, local: Transform) -> EntityId {
         let entity = Entity {

@@ -313,6 +313,23 @@ pub fn turned(point: [f32; 2], degrees: f32) -> [f32; 2] {
 }
 
 impl Skeleton {
+    /// Renames the pieces its bones show of the picture `picture` (by key)
+    /// as `renames` says (old name to new): whether any changed.
+    pub fn rename_pieces(
+        &mut self,
+        picture: &str,
+        renames: &std::collections::BTreeMap<String, String>,
+    ) -> bool {
+        let mut changed = false;
+        for bone in self.bones.iter_mut().filter(|b| b.picture == picture) {
+            if let Some(now) = bone.piece.as_deref().and_then(|p| renames.get(p)) {
+                bone.piece = Some(now.clone());
+                changed = true;
+            }
+        }
+        changed
+    }
+
     /// Where the bone called `name` is in the list.
     pub fn find(&self, name: &str) -> Option<usize> {
         self.bones.iter().position(|b| b.name == name)
