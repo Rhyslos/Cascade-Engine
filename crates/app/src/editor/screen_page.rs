@@ -193,6 +193,11 @@ impl OpenScreen {
         &self.path
     }
 
+    /// The part picked, by its place in the list.
+    pub(super) fn picked(&self) -> Option<usize> {
+        self.picked
+    }
+
     /// Its name, for its tab.
     pub(super) fn name(&self) -> &str {
         &self.name

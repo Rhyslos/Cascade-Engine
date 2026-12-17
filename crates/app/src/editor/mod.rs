@@ -199,6 +199,11 @@ pub(crate) struct Editor {
     asked_command: Option<Command>,
     /// The document tabs' order, as dragged: each known by its file.
     tab_order: Vec<String>,
+    /// What was picked and in front last frame, to drop the keyboard when
+    /// it changes.
+    shown_last: String,
+    /// The field that had the keyboard as last frame began.
+    focus_last: Option<egui::Id>,
     /// Changes made while playing, to keep or throw away.
     review: review::Review,
     /// What's picked in the level.
@@ -447,6 +452,8 @@ impl Editor {
             traces: Vec::new(),
             asked_command: None,
             tab_order: Vec::new(),
+            shown_last: String::new(),
+            focus_last: None,
             review: review::Review::default(),
             selection: selection::Selection::default(),
             hovered: None,
@@ -1047,6 +1054,50 @@ impl Editor {
         self.message = Some(name);
     }
 
+    /// What's picked and what's in front, as words: when they change, the
+    /// fields shown are others.
+    fn shown_now(&self) -> String {
+        format!(
+            "{:?} {} {} {} {} {} {} {} {} {:?} {} {:?} {:?} {:?} {:?}",
+            self.selection.ids(),
+            self.front_clips,
+            self.front_screen,
+            self.front_skeleton,
+            self.front_settings,
+            self.front_conversation,
+            self.front_translations,
+            self.front_code,
+            self.front_effect,
+            self.front_table,
+            self.tabs_front(),
+            self.screen_page.as_ref().and_then(|p| p.picked()),
+            self.skeleton_page.as_ref().and_then(|p| p.picked()),
+            self.conversation_page
+                .as_ref()
+                .map(|p| (p.picked, p.speaker)),
+            self.effect_front(),
+        )
+    }
+
+    /// Lets go of the keyboard when what's picked or in front changes. A
+    /// field's place among the fields can then belong to another field,
+    /// so what's typed next would land in the wrong box.
+    /// A field that took the keyboard as the change was made (a rename
+    /// started from a menu) keeps it: only one held from before lets go.
+    fn drop_focus_on_change(&mut self, ctx: &egui::Context) {
+        let now = self.shown_now();
+        let focused = ctx.memory(|m| m.focused());
+        if now != self.shown_last {
+            if !self.shown_last.is_empty()
+                && let Some(held) = focused.filter(|f| Some(*f) == self.focus_last)
+            {
+                ctx.memory_mut(|m| m.surrender_focus(held));
+            }
+            self.shown_last = now;
+        }
+        self.focus_last = ctx.memory(|m| m.focused());
+    }
+
     /// Saves the page in front, if a page's tab is, saying so; whether one
     /// was. Pages keep their changes as they're made, so this writes what
     /// might be waiting and says where it is.
@@ -1120,6 +1171,7 @@ impl Editor {
     /// Draws the editor.
     pub(crate) fn ui(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) {
         self.know_gpu(gpu);
+        self.drop_focus_on_change(ui.ctx());
         self.keep_screen_fonts(ui.ctx());
         // The Game tab in front has the keys: the editor's are quiet, but
         // Shift + Esc, which lets go of them and brings the level forward.

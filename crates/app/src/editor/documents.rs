@@ -261,6 +261,11 @@ impl Editor {
         }
     }
 
+    /// Which tab is in front, by its place.
+    pub(super) fn tabs_front(&self) -> usize {
+        self.tabs.front
+    }
+
     /// What each tab shows, in order.
     pub(super) fn tab_looks(&self) -> Vec<TabLook> {
         self.tabs
