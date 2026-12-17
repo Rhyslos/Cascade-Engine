@@ -161,7 +161,7 @@ impl Editor {
             return false;
         }
         for (tool, _, _, key) in PaintTool::ALL {
-            if key.is_some_and(|key| input.key_pressed(key)) {
+            if key.is_some_and(|key| crate::ui::widgets::pressed_alone(input, key)) {
                 self.painting.tool = Some(tool);
                 return true;
             }

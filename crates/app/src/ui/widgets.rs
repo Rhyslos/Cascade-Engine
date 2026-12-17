@@ -1333,3 +1333,53 @@ pub(crate) fn delete_pressed(ui: &Ui) -> bool {
                 && (i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace))
         })
 }
+
+/// Whether `key` was pressed on its own this frame: by the modifiers held
+/// with that very press, not as they are at the frame's end. Ctrl + S
+/// pressed and let go within a frame is a save, never an S as well.
+pub(crate) fn pressed_alone(input: &egui::InputState, key: egui::Key) -> bool {
+    input.events.iter().any(|event| {
+        matches!(
+            event,
+            egui::Event::Key {
+                key: k,
+                pressed: true,
+                modifiers,
+                ..
+            } if *k == key && modifiers.is_none()
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::test_window::Window;
+
+    fn key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    #[test]
+    fn a_key_counts_alone_by_the_modifiers_held_with_its_own_press() {
+        let mut window = Window::new();
+        let alone = std::cell::Cell::new(false);
+        let mut draw = |ui: &mut Ui| {
+            alone.set(ui.input(|i| pressed_alone(i, egui::Key::S)));
+        };
+        window.frame(vec![key(egui::Key::S, egui::Modifiers::NONE)], &mut draw);
+        assert!(alone.get());
+        // Ctrl + S pressed and let go within one frame: the frame ends with
+        // no modifiers held, but the S was Ctrl's.
+        window.frame(vec![key(egui::Key::S, egui::Modifiers::COMMAND)], &mut draw);
+        assert!(!alone.get());
+        window.frame(vec![], &mut draw);
+        assert!(!alone.get());
+    }
+}
