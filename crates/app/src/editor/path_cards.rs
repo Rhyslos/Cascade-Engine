@@ -46,7 +46,7 @@ pub(super) fn path_card(
             }
             None => {
                 let remove_asked = std::cell::Cell::new(false);
-                fields::card_with_menu(
+                fields::card_folding(
                     ui,
                     "Path",
                     |ui| {
@@ -175,7 +175,7 @@ pub(super) fn follows_card(
     match &mut follows {
         Some(shown) => {
             let remove_asked = std::cell::Cell::new(false);
-            fields::card_with_menu(
+            fields::card_folding(
                 ui,
                 "Follows a path",
                 |ui| {

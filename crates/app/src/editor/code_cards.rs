@@ -680,6 +680,11 @@ fn cards_of(
 ) -> Option<String> {
     let mut holding = false;
     let mut removed = None;
+    // A card dragged by its title to another place among them.
+    let held_id = ui.id().with("component card dragged");
+    let held: Option<usize> = ui.data(|d| d.get_temp(held_id));
+    let mut rects = Vec::with_capacity(code.len());
+    let mut dropped = None;
     for (at, component) in code.iter_mut().enumerate() {
         let module = checked.and_then(|c| c.module(&component.module));
         let outcome = ui
@@ -687,12 +692,43 @@ fn cards_of(
                 card(ui, name, component, module, checked.is_none(), pending)
             })
             .inner;
+        rects.push(outcome.rect);
+        if outcome.title.drag_started_by(egui::PointerButton::Primary) {
+            ui.data_mut(|d| d.insert_temp(held_id, at));
+        }
+        if outcome.title.drag_stopped() {
+            dropped = outcome.title.interact_pointer_pos().map(|p| p.y);
+        }
         holding |= outcome.holding;
         match outcome.asked {
             Some(CardAsk::Remove) => removed = Some(at),
             Some(CardAsk::Open(file)) => *asked = Some(Asked::Open(file)),
             Some(CardAsk::Show(file)) => *asked = Some(Asked::Show(file)),
             Some(CardAsk::Reset) | None => {}
+        }
+    }
+    let place_at = |y: f32| {
+        rects
+            .iter()
+            .position(|r| y < r.center().y)
+            .unwrap_or(rects.len())
+    };
+    if held.is_some()
+        && let Some(y) = ui.input(|i| i.pointer.latest_pos()).map(|p| p.y)
+    {
+        let place = place_at(y);
+        let line_y = rects.get(place).map_or_else(
+            || rects.last().map_or(y, |r| r.bottom() + size::GAP / 2.0),
+            |r| r.top() - size::GAP / 2.0,
+        );
+        let across = ui.max_rect().x_range();
+        ui.painter()
+            .hline(across, line_y, egui::Stroke::new(2.0, colour::ACCENT));
+    }
+    if let (Some(from), Some(y)) = (held, dropped) {
+        ui.data_mut(|d| d.remove::<usize>(held_id));
+        if move_component(code, from, place_at(y)) {
+            pending.step = Some(format!("Reorder {name}'s components"));
         }
     }
     if let Some(at) = removed {
@@ -703,6 +739,18 @@ fn cards_of(
         return None;
     }
     pending.take()
+}
+
+/// Moves component `from` to before the one at `to` (as they were
+/// counted); whether it moved.
+fn move_component(code: &mut Vec<Component>, from: usize, to: usize) -> bool {
+    let to = if to > from { to - 1 } else { to };
+    if from >= code.len() || to == from {
+        return false;
+    }
+    let component = code.remove(from);
+    code.insert(to.min(code.len()), component);
+    true
 }
 
 /// What a card's ⋯ menu asked for.
@@ -718,6 +766,10 @@ struct CardOutcome {
     /// Whether a field still holds on (being dragged or typed in).
     holding: bool,
     asked: Option<CardAsk>,
+    /// Its title row, to drag it by.
+    title: egui::Response,
+    /// The whole card.
+    rect: egui::Rect,
 }
 
 /// One component's card: its module's fields, or why it has none to show.
@@ -733,7 +785,7 @@ fn card(
     let file = module.map(|m| m.file.clone());
     let title = component.module.clone();
     let mut holding = false;
-    fields::card_with_menu(
+    let (_, title_row, rect) = fields::card_folding(
         ui,
         &title,
         |ui| {
@@ -812,7 +864,12 @@ fn card(
         pending.step = Some(format!("Reset {entity}'s {title}"));
         asked = None;
     }
-    CardOutcome { holding, asked }
+    CardOutcome {
+        holding,
+        asked,
+        title: title_row,
+        rect,
+    }
 }
 
 /// A field's row: its setting, as its type shows it, and its tip and

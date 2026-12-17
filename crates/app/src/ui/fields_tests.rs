@@ -297,3 +297,32 @@ fn a_checkbox_s_words_tick_it_as_its_box_does() {
     click(&mut window, spot, &mut draw);
     assert!(!on.get(), "and untick it");
 }
+
+#[test]
+fn a_folding_card_folds_by_a_click_on_its_title_and_opens_again() {
+    use crate::ui::test_window::{Window, click};
+    let drawn = std::cell::Cell::new(false);
+    let head = std::cell::Cell::new(Rect::NOTHING);
+    let mut window = Window::high(300.0);
+    let mut draw = |ui: &mut Ui| {
+        drawn.set(false);
+        let (_, row, _) = card_folding(
+            ui,
+            "Health",
+            |_| {},
+            |_| {
+                drawn.set(true);
+            },
+        );
+        head.set(row.rect);
+    };
+    window.frame(vec![], &mut draw);
+    assert!(drawn.get(), "open at first");
+    let at = head.get().left_center() + vec2(40.0, 0.0);
+    click(&mut window, at, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert!(!drawn.get(), "folded");
+    click(&mut window, at, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert!(drawn.get(), "open again");
+}

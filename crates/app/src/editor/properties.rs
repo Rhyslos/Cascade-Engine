@@ -191,6 +191,15 @@ impl Editor {
                             self.commit(&step);
                             self.message = Some(step);
                         }
+                        let asked = egui::Id::new(RENAME_ASKED);
+                        if let Some(id) = ui.data_mut(|d| {
+                            let id = d.get_temp::<EntityId>(asked);
+                            d.remove::<EntityId>(asked);
+                            id
+                        }) && let Some(name) = self.world.get(id).map(|e| e.name.clone())
+                        {
+                            self.level.rename(id, &name);
+                        }
                         // A tile map is painted one at a time: its card
                         // shows only while it's picked alone.
                         if ids.len() == 1 {
@@ -449,7 +458,7 @@ impl Editor {
             return;
         }
         let mut off = false;
-        fields::card_with_menu(
+        fields::card_folding(
             ui,
             "Hints",
             |ui| {
@@ -477,6 +486,9 @@ impl Editor {
         }
     }
 }
+
+/// Where a double-click on the entity's name asks for it to be renamed.
+pub(super) const RENAME_ASKED: &str = "rename from properties";
 
 /// The cards of what's picked: Transform and Look. With several picked,
 /// they show the first's settings, a dash (or "Mixed") where the picked
@@ -595,7 +607,13 @@ pub(super) fn entity_cards(
         let (spot, _) =
             ui.allocate_exact_size(vec2(size::ROW_ICON, size::ROW_ICON), egui::Sense::hover());
         crate::ui::icons::icon(ui.painter(), spot, icon, colour::ACCENT);
-        widgets::label(ui, &title, text::card_name(), colour::TEXT_EMPHASIS);
+        let named = widgets::label(ui, &title, text::card_name(), colour::TEXT_EMPHASIS)
+            .interact(egui::Sense::click())
+            .on_hover_text("Double-click to rename");
+        // A double-click renames it, in its Level row.
+        if named.double_clicked() && !many {
+            ui.data_mut(|d| d.insert_temp(egui::Id::new(RENAME_ASKED), first_id));
+        }
         let kind = if has_camera {
             "Camera"
         } else if first.tiles.is_some() {
@@ -782,7 +800,7 @@ pub(super) fn entity_cards(
             } else {
                 "Remove the look"
             };
-            fields::card_with_menu(
+            fields::card_folding(
                 ui,
                 "Look",
                 |ui| {
@@ -1162,7 +1180,7 @@ pub(super) fn camera_card(
     match &mut camera {
         Some(shown) => {
             let remove_asked = std::cell::Cell::new(false);
-            fields::card_with_menu(
+            fields::card_folding(
                 ui,
                 "Camera",
                 |ui| {
@@ -1310,7 +1328,7 @@ pub(super) fn parallax_card(
     match &mut layer {
         Some(shown) => {
             let remove_asked = std::cell::Cell::new(false);
-            fields::card_with_menu(
+            fields::card_folding(
                 ui,
                 "Parallax",
                 |ui| {
@@ -1471,7 +1489,7 @@ pub(super) fn collider_card(
     match &mut collider {
         Some(shown) => {
             let remove_asked = std::cell::Cell::new(false);
-            fields::card_with_menu(
+            fields::card_folding(
                 ui,
                 "Collider",
                 |ui| {
@@ -1666,7 +1684,7 @@ pub(super) fn zone_card(
     match &mut zone {
         Some(shown) => {
             let remove_asked = std::cell::Cell::new(false);
-            fields::card_with_menu(
+            fields::card_folding(
                 ui,
                 "Zone",
                 |ui| {
@@ -2164,7 +2182,7 @@ pub(super) fn skeleton_card(
     match &mut skeleton {
         Some(shown) => {
             let remove_asked = std::cell::Cell::new(false);
-            fields::card_with_menu(
+            fields::card_folding(
                 ui,
                 "Skeleton",
                 |ui| {
@@ -2263,7 +2281,7 @@ pub(super) fn effect_card(
     match &mut effect {
         Some(shown) => {
             let remove_asked = std::cell::Cell::new(false);
-            fields::card_with_menu(
+            fields::card_folding(
                 ui,
                 "Effect",
                 |ui| {
@@ -2343,7 +2361,7 @@ pub(super) fn text_card(
     match &mut text {
         Some(shown) => {
             let remove_asked = std::cell::Cell::new(false);
-            fields::card_with_menu(
+            fields::card_folding(
                 ui,
                 "Text",
                 |ui| {
@@ -2429,7 +2447,7 @@ pub(super) fn projectile_card(
     match &mut projectile {
         Some(shown) => {
             let remove_asked = std::cell::Cell::new(false);
-            fields::card_with_menu(
+            fields::card_folding(
                 ui,
                 "Projectile",
                 |ui| {

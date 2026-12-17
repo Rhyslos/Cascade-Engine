@@ -61,7 +61,7 @@ pub(super) fn camera_area_card(
     match &mut area {
         Some(shown) => {
             let remove_asked = std::cell::Cell::new(false);
-            fields::card_with_menu(
+            fields::card_folding(
                 ui,
                 "Camera area",
                 |ui| {
