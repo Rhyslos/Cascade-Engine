@@ -83,3 +83,48 @@ fn an_entity_not_saved_yet_can_t_have_built_in_code() {
             .contains("Save the entity first")
     );
 }
+
+#[test]
+fn a_cas_file_opens_on_the_code_page_and_typing_writes_it_whole() {
+    let (mut editor, folder, _) = slime_open("cas-file");
+    std::fs::create_dir_all(folder.join("code")).unwrap();
+    let path = folder.join("code").join("Walker.cas");
+    std::fs::write(&path, "module Walker {\n}\nend\n").unwrap();
+    editor.library.as_mut().unwrap().rescan();
+    editor.open_code("code/Walker.cas");
+    let page = editor.code_page.as_ref().expect("opened in the editor");
+    assert!(editor.front_code && !page.built_in());
+    assert_eq!(page.name(), "Walker.cas");
+    assert_eq!(page.text, "module Walker {\n}\nend\n");
+    let typed = "module Walker {\n    float speed: 5;\n}\nend\n";
+    editor.code_page.as_mut().unwrap().text = typed.to_string();
+    editor.write_built_in();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), typed);
+    assert!(
+        !folder.join("code").join("Walker.cas.saving").exists(),
+        "nothing left beside it"
+    );
+    // The game's code has the new field, and mistakes in this file name it.
+    let checked = crate::code::check(&editor.code_input());
+    assert_eq!(checked.module("Walker").unwrap().fields[0].name, "speed");
+    assert_eq!(
+        editor.code_page.as_ref().unwrap().shown().as_deref(),
+        Some("code/Walker.cas")
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_code_file_that_cant_be_read_says_why_and_opens_nothing() {
+    let (mut editor, folder, _) = slime_open("missing");
+    editor.open_code("Gone.cas");
+    assert!(editor.code_page.is_none());
+    assert!(
+        editor
+            .message
+            .as_deref()
+            .unwrap()
+            .starts_with("Couldn't open Gone.cas")
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
