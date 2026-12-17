@@ -326,3 +326,25 @@ fn a_folding_card_folds_by_a_click_on_its_title_and_opens_again() {
     window.frame(vec![], &mut draw);
     assert!(drawn.get(), "open again");
 }
+
+#[test]
+fn a_number_box_being_typed_in_is_a_field_with_the_keyboard() {
+    // The editor keeps Esc for a field typed in as the last frame ended
+    // (egui takes the keyboard away before the Esc frame begins).
+    let mut window = Window::new();
+    let mut value = 16.0_f64;
+    let rect = Cell::new(Rect::NOTHING);
+    let number = Number::whole(1.0, 256.0);
+    let typing = Cell::new(false);
+    let mut draw = |ui: &mut Ui| {
+        rect.set(number_box(ui, "Pixels a unit", &mut value, &number, 120.0).rect);
+        typing.set(ui.ctx().text_edit_focused());
+    };
+    window.frame(vec![], &mut draw);
+    let at = rect.get().center();
+    click(&mut window, at, &mut draw);
+    window.frame(vec![Event::Text("3".into())], &mut draw);
+    assert!(typing.get());
+    window.frame(key(egui::Key::Escape), &mut draw);
+    assert!(!typing.get(), "Esc lets go of it");
+}

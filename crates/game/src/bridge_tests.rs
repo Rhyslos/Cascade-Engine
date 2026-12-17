@@ -4926,3 +4926,38 @@ fn a_warning_from_game_code_is_told_from_a_problem_and_stops_nothing() {
     assert!(said.contains(&(Said::Printed, "still going".to_string())));
     assert!(said.iter().all(|(s, _)| *s != Said::Problem), "{said:?}");
 }
+
+#[test]
+fn a_sound_added_while_playing_is_known_to_new_code() {
+    let before =
+        "import Sound, SoundFile from \"game\";\nmodule Gun {\n    update {\n    }\n}\nend\n";
+    let mut bridge = Bridge::cas(before, "gun.cas", 1, &[]).unwrap();
+    let mut world = World::default();
+    let gun = world.spawn("Gun", Transform::default());
+    bridge.put_on(gun, "Gun");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    let after = before.replace(
+        "update {\n",
+        "update {\n        Sound.play(SoundFile.Shot);\n",
+    );
+    // Without the new names the code is refused, as before.
+    assert!(matches!(
+        bridge.reload(&after, "gun.cas", &[]).unwrap(),
+        Reloaded::Mistakes { .. }
+    ));
+    let names = Names {
+        sounds: vec!["Shot".into()],
+        ..Names::default()
+    };
+    assert!(bridge.take_new_names(&names, &[]));
+    assert!(
+        !bridge.take_new_names(&names, &[]),
+        "nothing new the second time"
+    );
+    assert!(matches!(
+        bridge.reload(&after, "gun.cas", &[]).unwrap(),
+        Reloaded::In { .. }
+    ));
+    let _ = bridge.tick(&mut world, &Frame::default(), 2);
+    assert_eq!(bridge.take_sounds().len(), 1);
+}

@@ -536,3 +536,28 @@ fn a_game_s_own_steepest_slope_makes_a_gentler_hill_a_wall() {
     world.set_steepest_slope(f32::NAN);
     assert_eq!(world.steepest_slope(), STEEPEST);
 }
+
+#[test]
+fn something_with_no_collider_never_slips_between_two_blocks() {
+    let mut world = ground();
+    // On the line between the wall's two cells (y = 1): stopped by it.
+    let slime = world.spawn("Slime", Transform::at([0.0, 1.0]));
+    world.move_by(slime, [10.0, 0.0], PER_UNIT).unwrap();
+    assert!(
+        near(place(&world, slime), [5.0, 1.0]),
+        "{:?}",
+        place(&world, slime)
+    );
+    // On the ground, it walks along it: the ground's top is no wall.
+    let walker = world.spawn("Walker", Transform::at([-5.0, 0.0]));
+    world.move_by(walker, [3.0, 0.0], PER_UNIT).unwrap();
+    assert!(near(place(&world, walker), [-2.0, 0.0]));
+    // Falling on the line between two ground cells (x = 2): it lands.
+    let drop = world.spawn("Drop", Transform::at([2.0, 3.0]));
+    world.move_by(drop, [0.0, -10.0], PER_UNIT).unwrap();
+    assert!(
+        near(place(&world, drop), [2.0, 0.0]),
+        "{:?}",
+        place(&world, drop)
+    );
+}

@@ -317,6 +317,9 @@ struct Cas {
     names: Vec<String>,
     /// Game code's library it was translated with, for new code.
     library: String,
+    /// What the library was made from that the project's files don't
+    /// change while it plays: the actions, the clips' names and the tiles'.
+    made_from: (Vec<String>, ClipNames, Vec<String>),
     /// The code running: the first file's text and the others, each named
     /// as Cas imports it, with its text.
     running: (String, Vec<(String, String)>),
@@ -610,6 +613,7 @@ impl Bridge {
             game,
             names: built.names.clone(),
             library: library_text,
+            made_from: (actions.to_vec(), names.clone(), tiles.to_vec()),
             running: (source.to_string(), others.to_vec()),
             entity,
             tell,
@@ -1000,10 +1004,30 @@ impl Bridge {
         }
     }
 
+    /// The project's names and tables now, for code taken in while it
+    /// plays: a sound, a saved entity or a tag added since Play is known to
+    /// the new code. Whether the library changed.
+    pub fn take_new_names(
+        &mut self,
+        names: &Names,
+        tables: &[(String, crate::tables::Table)],
+    ) -> bool {
+        let Some(cas) = &mut self.cas else {
+            return false;
+        };
+        let (actions, clips, tiles) = &cas.made_from;
+        let (library, _) = library_with_tables(actions, clips, tiles, names, tables);
+        if library == cas.library {
+            return false;
+        }
+        cas.library = library;
+        true
+    }
+
     /// Puts new code into the game while it runs, between two ticks, as
     /// Cas's host tools do: `source` (named `name`) and `others` as
     /// [`Bridge::cas_with_tables`] takes them, with the library the game
-    /// started with. Every module keeps its fields' values; new fields get
+    /// started with, or the one [`Bridge::take_new_names`] made since. Every module keeps its fields' values; new fields get
     /// their starting values; the top of the file doesn't run again. With
     /// mistakes, nothing changes and the game goes on with the code it had.
     pub fn reload(
