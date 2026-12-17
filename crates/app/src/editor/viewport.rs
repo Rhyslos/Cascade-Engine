@@ -748,9 +748,48 @@ impl Editor {
             };
             painter.add(egui::Shape::closed_line(points, stroke));
         }
+        self.sort_lines(&painter, view, shapes);
         self.collider_outlines(&painter, view, shapes);
         if self.traces_shown() && self.running() {
             trace_lines(&painter, view, &self.traces, self.clock.ticks());
+        }
+    }
+
+    /// The sort line of each picked entity that has a sort point, on a
+    /// layer sorted by where things stand: dashed across its picture, at
+    /// the height it's sorted by, so a house's line can be put at its
+    /// front wall.
+    fn sort_lines(&self, painter: &egui::Painter, view: &View, shapes: &[(EntityId, Quad)]) {
+        for (id, quad) in shapes {
+            if !self.selection.has(*id) {
+                continue;
+            }
+            let Some(place) = self.world.draw_place(*id) else {
+                continue;
+            };
+            if !place.by_feet || place.sort_point == 0.0 || place.head != *id {
+                continue;
+            }
+            let Some(placed) = self.world.world_transform(*id) else {
+                continue;
+            };
+            let y = placed.position[1] + place.sort_point;
+            let left = quad.iter().map(|p| p[0]).fold(f32::INFINITY, f32::min);
+            let right = quad.iter().map(|p| p[0]).fold(f32::NEG_INFINITY, f32::max);
+            let ends = [view.screen_of([left, y]), view.screen_of([right, y])];
+            painter.extend(egui::Shape::dashed_line(
+                &ends,
+                egui::Stroke::new(1.5, colour::ACCENT),
+                6.0,
+                4.0,
+            ));
+            painter.text(
+                ends[1] + egui::vec2(4.0, 0.0),
+                egui::Align2::LEFT_CENTER,
+                "Sort point",
+                crate::ui::theme::text::small(),
+                colour::ACCENT,
+            );
         }
     }
 

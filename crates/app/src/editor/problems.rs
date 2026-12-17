@@ -705,6 +705,7 @@ impl super::Editor {
         }
         if self.project.is_some() {
             found.extend(super::tags::tag_problems(&self.world, &self.project_tags()));
+            found.extend(super::draw_layers::draw_layer_problems(&self.world));
         }
         found.sort_by_key(|p| p.weight);
         self.problems = found;

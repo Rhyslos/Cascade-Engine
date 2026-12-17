@@ -168,7 +168,7 @@ proptest! {
     #[test]
     fn a_damaged_real_project_file_never_crashes(cut in 0usize..400, junk in ".{0,10}") {
         let actions = Some(saved_actions(&game::input::Actions::default()));
-        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), version: "0.1.0".into(), main: "main.vlevel".into(), game: Game::default(), tags: vec!["Enemy".into()], layers: vec!["Ground".into()], actions, languages: vec!["en".into(), "nb".into()], speakers: Vec::new(), debug: Debugging::default() });
+        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), version: "0.1.0".into(), main: "main.vlevel".into(), game: Game::default(), tags: vec!["Enemy".into()], layers: vec!["Ground".into()], draw_layers: Vec::new(), default_draw_layer: None, actions, languages: vec!["en".into(), "nb".into()], speakers: Vec::new(), debug: Debugging::default() });
         let cut = cut.min(text.len());
         let cut = (0..=cut).rev().find(|n| text.is_char_boundary(*n)).unwrap_or(0);
         let _ = read(&format!("{}{junk}{}", &text[..cut], &text[cut..]));
@@ -259,6 +259,8 @@ fn actions_are_kept_in_the_project_file_and_read_back() {
         game: Game::default(),
         tags: Vec::new(),
         layers: Vec::new(),
+        draw_layers: Vec::new(),
+        default_draw_layer: None,
         actions: Some(saved_actions(&actions)),
         languages: Vec::new(),
         speakers: Vec::new(),
@@ -393,6 +395,8 @@ fn the_new_game_settings_are_kept_and_left_out_while_as_a_new_project_has_them()
         game: Game::default(),
         tags: Vec::new(),
         layers: Vec::new(),
+        draw_layers: Vec::new(),
+        default_draw_layer: None,
         actions: None,
         languages: Vec::new(),
         speakers: Vec::new(),
@@ -452,4 +456,31 @@ fn recent_projects_are_read_from_the_launcher_s_kept_settings() {
     assert_eq!(recent_in(&text), recent.projects);
     assert!(recent_in("not ron at all").is_empty());
     assert!(recent_in("{}").is_empty());
+}
+
+#[test]
+fn draw_layers_are_kept_and_left_out_while_they_are_the_ready_made_ones() {
+    let folder = Folder::new("draw-layers");
+    let made = create(&folder.0, "Farm").unwrap();
+    let mut file = made.file.clone();
+    assert_eq!(file.drawing(), game::drawing::Drawing::default());
+    assert!(!write(&file).contains("draw_layer"));
+    let mut drawing = file.drawing();
+    drawing
+        .layers
+        .insert(1, game::drawing::DrawLayer::new("Floor", false));
+    drawing.default = 2;
+    file.set_drawing(&drawing);
+    let text = write(&file);
+    assert!(
+        text.contains("[[draw_layer]]") && text.contains("default_draw_layer = \"Default\""),
+        "{text}"
+    );
+    let back = read(&text).unwrap();
+    assert_eq!(back.drawing(), drawing);
+    // The default named but gone: the one called Default, or the first.
+    file.default_draw_layer = Some("Gone".into());
+    assert_eq!(file.drawing().default, 2);
+    file.set_drawing(&game::drawing::Drawing::default());
+    assert!(file.draw_layers.is_empty() && file.default_draw_layer.is_none());
 }

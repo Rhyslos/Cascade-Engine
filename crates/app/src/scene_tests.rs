@@ -1117,3 +1117,163 @@ fn a_game_s_own_pictures_stand_still_while_the_clock_runs() {
     }
     assert!(slime_moved, "the placeholder slime still hops");
 }
+
+/// The names of `world`'s entities in the order they're drawn, back to
+/// front, every picture a 16-pixel square.
+fn drawn_names(world: &World) -> Vec<String> {
+    let mut shown = sprites(
+        world,
+        false,
+        0.0,
+        16.0,
+        None,
+        [0.0, 0.0],
+        render_picture(),
+        |_, _| Some((render_picture(), Some([0, 0, 16, 16]))),
+        |_| Some([16, 16]),
+        |_| None,
+        |_| None,
+    );
+    shown.sort_by(|a, b| a.1.order(&b.1));
+    let mut names: Vec<String> = Vec::new();
+    for (id, _) in shown {
+        let name = world.get(id).unwrap().name.clone();
+        if names.last() != Some(&name) {
+            names.push(name);
+        }
+    }
+    names
+}
+
+/// An entity named `name` with a look, standing at `at`, with `draw`.
+fn drawn(
+    world: &mut World,
+    name: &str,
+    at: [f32; 2],
+    draw: Option<game::drawing::Draw>,
+) -> EntityId {
+    let id = world.spawn(name, Transform::at(at));
+    let entity = world.get_mut(id).unwrap();
+    entity.look = Some(game::world::Look::new("pic"));
+    entity.draw = draw.map(Box::new);
+    id
+}
+
+fn on_layer(layer: &str, order: i32) -> Option<game::drawing::Draw> {
+    Some(game::drawing::Draw {
+        layer: Some(layer.into()),
+        order,
+        sort_point: 0.0,
+    })
+}
+
+#[test]
+fn on_the_default_layer_whoever_stands_lower_is_in_front() {
+    let mut world = World::default();
+    drawn(&mut world, "Tree", [0.0, 0.0], None);
+    drawn(&mut world, "Behind", [0.2, 0.5], None);
+    drawn(&mut world, "InFront", [0.1, -0.5], None);
+    assert_eq!(drawn_names(&world), ["Behind", "Tree", "InFront"]);
+}
+
+#[test]
+fn a_floor_on_the_background_layer_is_behind_whatever_stands_where() {
+    let mut world = World::default();
+    drawn(&mut world, "Hero", [0.0, 3.0], None);
+    drawn(&mut world, "Floor", [0.0, -5.0], on_layer("Background", 0));
+    drawn(&mut world, "Roof", [0.0, -9.0], on_layer("Foreground", 0));
+    assert_eq!(drawn_names(&world), ["Floor", "Hero", "Roof"]);
+}
+
+#[test]
+fn on_a_layer_kept_in_order_a_higher_order_is_in_front_and_equals_keep_the_order_made() {
+    let mut world = World::default();
+    drawn(&mut world, "Rug", [0.0, -4.0], on_layer("Background", 2));
+    drawn(&mut world, "Grass", [0.0, -8.0], on_layer("Background", 0));
+    drawn(&mut world, "Path", [0.0, 6.0], on_layer("Background", 0));
+    assert_eq!(drawn_names(&world), ["Grass", "Path", "Rug"]);
+    // Order counts before where they stand on a layer sorted by feet too.
+    let mut world = World::default();
+    drawn(&mut world, "Low", [0.0, -2.0], None);
+    drawn(
+        &mut world,
+        "Shadow",
+        [0.0, -3.0],
+        Some(game::drawing::Draw {
+            order: -1,
+            ..Default::default()
+        }),
+    );
+    assert_eq!(drawn_names(&world), ["Shadow", "Low"]);
+}
+
+#[test]
+fn a_sort_point_sorts_by_a_line_above_the_feet() {
+    // A house sorted by its front wall, 2 units up: someone standing at 1
+    // is in front of it, someone at 3 behind.
+    let mut world = World::default();
+    drawn(
+        &mut world,
+        "House",
+        [0.0, 0.0],
+        Some(game::drawing::Draw {
+            sort_point: 2.0,
+            ..Default::default()
+        }),
+    );
+    drawn(&mut world, "Near", [0.5, 1.0], None);
+    drawn(&mut world, "Far", [0.5, 3.0], None);
+    assert_eq!(drawn_names(&world), ["Far", "House", "Near"]);
+}
+
+#[test]
+fn a_child_that_doesnt_say_is_drawn_with_its_parent_just_in_front() {
+    let mut world = World::default();
+    let roof = drawn(&mut world, "Roof", [0.0, -9.0], on_layer("Foreground", 0));
+    drawn(&mut world, "Hero", [0.0, -20.0], None);
+    let chimney = world.spawn_child(roof, "Chimney", Transform::at([0.0, 1.0]));
+    world.get_mut(chimney).unwrap().look = Some(game::world::Look::new("pic"));
+    assert_eq!(drawn_names(&world), ["Hero", "Roof", "Chimney"]);
+    let place = world.draw_place(chimney).unwrap();
+    assert!(place.chosen && place.head == roof && place.below_head == 1);
+}
+
+#[test]
+fn a_layer_the_project_hasnt_is_the_default_one() {
+    let mut world = World::default();
+    drawn(&mut world, "Lost", [0.0, -1.0], on_layer("Nowhere", 0));
+    drawn(&mut world, "Hero", [0.0, 0.0], None);
+    assert_eq!(drawn_names(&world), ["Hero", "Lost"]);
+    assert_eq!(world.unknown_draw_layers().len(), 1);
+}
+
+#[test]
+fn a_tile_map_that_doesnt_say_is_ground_and_one_on_a_sorted_layer_sorts_cell_by_cell() {
+    let mut world = World::default();
+    let map_id = world.spawn("Walls", Transform::default());
+    let mut map = game::tiles::TileMap::new("tiles", [16, 16]);
+    map.set((0, 0), Some("wall"));
+    world.get_mut(map_id).unwrap().tiles = Some(Box::new(map));
+    drawn(&mut world, "Hero", [0.5, 2.0], None);
+    // Ground: behind even someone standing above it.
+    assert_eq!(drawn_names(&world), ["Walls", "Hero"]);
+    // On the Default layer itself, a wall cell standing lower is in front.
+    world.get_mut(map_id).unwrap().draw = on_layer("Default", 0).map(Box::new);
+    assert_eq!(drawn_names(&world), ["Hero", "Walls"]);
+}
+
+#[test]
+fn a_parallax_layer_that_says_its_draw_layer_is_drawn_there() {
+    let mut world = World::default();
+    let hills = drawn(&mut world, "Hills", [0.0, 0.0], None);
+    world.get_mut(hills).unwrap().parallax = Some(game::parallax::Parallax {
+        repeat: [false, false],
+        in_front: true,
+        ..Default::default()
+    });
+    drawn(&mut world, "Floor", [0.0, 0.0], on_layer("Background", 0));
+    drawn(&mut world, "Roof", [0.0, 0.0], on_layer("Foreground", 0));
+    assert_eq!(drawn_names(&world), ["Floor", "Roof", "Hills"]);
+    world.get_mut(hills).unwrap().draw = on_layer("Background", 1).map(Box::new);
+    assert_eq!(drawn_names(&world), ["Floor", "Hills", "Roof"]);
+}

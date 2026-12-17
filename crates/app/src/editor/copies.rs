@@ -176,6 +176,7 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
             Part::Text => mine.text != theirs.text,
             Part::Code => mine.code != theirs.code,
             Part::Tags => mine.tags != theirs.tags,
+            Part::Draw => mine.draw != theirs.draw,
         })
         .collect()
 }
@@ -199,6 +200,7 @@ fn part_name(part: Part) -> &'static str {
         Part::Text => "Text",
         Part::Code => "Code",
         Part::Tags => "Tags",
+        Part::Draw => "Draw order",
     }
 }
 
@@ -333,6 +335,7 @@ impl Editor {
                     Part::CameraArea => mine.camera_area = theirs.camera_area,
                     Part::Character => mine.character.clone_from(&theirs.character),
                     Part::Text => mine.text.clone_from(&theirs.text),
+                    Part::Draw => mine.draw.clone_from(&theirs.draw),
                     Part::Code => mine.code.clone_from(&theirs.code),
                     Part::Tags => mine.tags.clone_from(&theirs.tags),
                 }

@@ -44,6 +44,14 @@ pub(crate) struct ProjectFile {
     /// Only for people: the game and its code know layers by number.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) layers: Vec<String>,
+    /// The draw layers, back to front: none written means Background,
+    /// Default and Foreground ([`game::drawing::Drawing::default`]).
+    #[serde(default, rename = "draw_layer", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) draw_layers: Vec<SavedDrawLayer>,
+    /// The draw layer an entity that doesn't say is on, by name: the one
+    /// called Default, or the first, when none is written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) default_draw_layer: Option<String>,
     /// The game's input actions; none written means the ready-made Move
     /// and Jump.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -59,6 +67,60 @@ pub(crate) struct ProjectFile {
     /// what's wrong.
     #[serde(default, skip_serializing_if = "Debugging::is_off")]
     pub(crate) debug: Debugging,
+}
+
+/// A draw layer as written: its name, and whether what's on it is sorted
+/// by where it stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SavedDrawLayer {
+    pub(crate) name: String,
+    #[serde(default)]
+    pub(crate) by_feet: bool,
+}
+
+impl ProjectFile {
+    /// The project's draw layers, back to front, with its default one.
+    pub(crate) fn drawing(&self) -> game::drawing::Drawing {
+        if self.draw_layers.is_empty() {
+            return game::drawing::Drawing::default();
+        }
+        let layers: Vec<game::drawing::DrawLayer> = self
+            .draw_layers
+            .iter()
+            .map(|l| game::drawing::DrawLayer::new(&l.name, l.by_feet))
+            .collect();
+        let default = self
+            .default_draw_layer
+            .as_deref()
+            .and_then(|name| layers.iter().position(|l| l.name == name))
+            .or_else(|| {
+                layers
+                    .iter()
+                    .position(|l| l.name == game::drawing::DEFAULT_LAYER)
+            })
+            .unwrap_or(0);
+        game::drawing::Drawing { layers, default }.kept_sound()
+    }
+
+    /// Keeps `drawing` as the project's draw layers (none written while
+    /// they're the ready-made ones).
+    pub(crate) fn set_drawing(&mut self, drawing: &game::drawing::Drawing) {
+        if *drawing == game::drawing::Drawing::default() {
+            self.draw_layers.clear();
+            self.default_draw_layer = None;
+            return;
+        }
+        self.draw_layers = drawing
+            .layers
+            .iter()
+            .map(|l| SavedDrawLayer {
+                name: l.name.clone(),
+                by_feet: l.by_feet,
+            })
+            .collect();
+        self.default_draw_layer = Some(drawing.default_name().to_string());
+    }
 }
 
 /// Project settings › Debugging: what the editor shows while the game
@@ -614,6 +676,8 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
             main: main(),
             game: Game::default(),
             tags: Vec::new(),
+            draw_layers: Vec::new(),
+            default_draw_layer: None,
             layers: Vec::new(),
             actions: None,
             languages: Vec::new(),

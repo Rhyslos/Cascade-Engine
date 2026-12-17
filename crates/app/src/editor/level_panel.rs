@@ -670,6 +670,17 @@ impl Editor {
             self.put_in_category(id, None);
             ui.close();
         }
+        // Draw order, for what draws something.
+        let draws = self.world.get(id).is_some_and(super::draw_layers::draws);
+        if draws {
+            widgets::menu_line(ui);
+            for how in super::draw_layers::Restack::ALL {
+                if widgets::menu_row(ui, how.words(), "").clicked() {
+                    self.restack(how);
+                    ui.close();
+                }
+            }
+        }
         widgets::menu_line(ui);
         if widgets::menu_row(ui, "Delete", "Delete").clicked() {
             *command = Some(Command::Delete);

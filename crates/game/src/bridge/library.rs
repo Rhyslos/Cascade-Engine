@@ -6,9 +6,9 @@
 
 use super::looks::ClipNames;
 use super::{
-    bones, camera, character, colliders, dialogue, entity, holding, input, language, looks,
-    particles, paths, pointer, projectiles, screens, settings, sounds, tags, texts, things, tiles,
-    zones,
+    bones, camera, character, colliders, dialogue, drawing, entity, holding, input, language,
+    looks, particles, paths, pointer, projectiles, screens, settings, sounds, tags, texts, things,
+    tiles, zones,
 };
 use std::collections::BTreeSet;
 
@@ -71,6 +71,8 @@ pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> Strin
 pub struct Names {
     /// The project's tags.
     pub tags: Vec<String>,
+    /// The project's draw layers, back to front.
+    pub draw_layers: Vec<String>,
     /// The collision layers' names, layer 1 first; an empty one has none.
     pub layers: Vec<String>,
     /// The project's saved entity files' names.
@@ -126,6 +128,7 @@ pub fn library_tagged(
         paths::ENTITY_FIELDS,
         character::ENTITY_FIELDS,
         holding::ENTITY_FIELDS,
+        drawing::ENTITY_FIELDS,
     ]
     .concat()
     // Each part's fields are written for inside a `has { }`, as Cas had
@@ -176,6 +179,7 @@ export module Entity {{
 {}
 {}
 {}
+{}
 {}end
 ",
         looks::library(clips),
@@ -194,6 +198,7 @@ export module Entity {{
         settings::LIBRARY,
         sounds::library(&names.sounds),
         particles::library(&names.effects),
+        drawing::library(&names.draw_layers),
     )
 }
 
@@ -224,6 +229,7 @@ const LIBRARY_NAMES: &[&str] = &[
     "Action",
     "Input",
     "Tag",
+    "DrawLayer",
     "EntityFile",
     "LevelFile",
     "ScreenFile",

@@ -37,6 +37,7 @@ pub(super) enum SettingsPage {
     Time,
     Pictures,
     Display,
+    DrawLayers,
     Slopes,
     Layers,
     Actions,
@@ -61,7 +62,11 @@ pub(super) const CATEGORIES: [(&str, &[SettingsPage]); 7] = [
     ),
     (
         "Rendering",
-        &[SettingsPage::Pictures, SettingsPage::Display],
+        &[
+            SettingsPage::Pictures,
+            SettingsPage::Display,
+            SettingsPage::DrawLayers,
+        ],
     ),
     (
         "Moving and colliding",
@@ -83,6 +88,7 @@ impl SettingsPage {
             Self::Time => "Time",
             Self::Pictures => "Pictures",
             Self::Display => "Display",
+            Self::DrawLayers => "Draw layers",
             Self::Gamepad => "Gamepad",
             Self::Slopes => "Slopes",
             Self::Layers => "Layers",
@@ -111,6 +117,9 @@ impl SettingsPage {
             Self::Time => "ticks a second clock speed random seed same each play pause away focus",
             Self::Pictures => "pictures sharp pixels smooth blend filter",
             Self::Display => "vertical sync vsync tearing",
+            Self::DrawLayers => {
+                "draw layers order depth z front back behind sort feet background foreground"
+            }
             Self::Slopes => "steepest slope walk wall",
             Self::Layers => "collision layers names",
             Self::Actions => "input actions keys gamepad mouse buttons axis",
@@ -329,6 +338,7 @@ impl Editor {
                 self.keep_project_settings();
             }
             SettingsPage::Layers => self.layers_tab(ui),
+            SettingsPage::DrawLayers => self.draw_layers_tab(ui),
             SettingsPage::Actions => self.input_tab(ui),
             SettingsPage::Tags => self.tags_tab(ui),
             SettingsPage::Languages => self.languages_tab(ui),

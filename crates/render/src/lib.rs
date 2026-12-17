@@ -11,9 +11,10 @@
 //!   resolution the game is drawn at, and how that picture is scaled to
 //!   fill the window ([`PixelSettings::fit`]).
 //!
-//! Sprites are drawn in [`Sprite::order`]: by layer, then by depth, then
-//! by their feet, so within a layer whoever stands lower on screen is in
-//! front, and a character walks behind a tree and in front of it again.
+//! Sprites are drawn in [`Sprite::order`]: by layer, then by their order
+//! in it, then by depth, then (on a layer that sorts by feet) by their
+//! feet, so whoever stands lower on screen is in front, and a character
+//! walks behind a tree and in front of it again.
 
 mod camera;
 mod pixels;
@@ -50,6 +51,13 @@ pub struct Sprite {
     pub scale: f32,
     /// Its layer: a higher layer is always in front of a lower one.
     pub layer: i32,
+    /// Its order in its layer: a higher one is in front, before depth and
+    /// feet count.
+    pub order: i32,
+    /// Whether it's sorted by its feet after its order and depth: lower on
+    /// screen in front. Otherwise sprites equal in layer, order and depth
+    /// keep the order they were given.
+    pub by_feet: bool,
     /// Within a layer, a higher depth is in front, whatever its feet say:
     /// for something that must be in front of what stands beside it, such
     /// as a hat on a head.
@@ -81,6 +89,8 @@ impl Sprite {
             position,
             scale: 1.0,
             layer: 0,
+            order: 0,
+            by_feet: true,
             depth: 0.0,
             rotation: 0.0,
             flip_x: false,
@@ -91,16 +101,23 @@ impl Sprite {
         }
     }
 
-    /// Whether this sprite is drawn before `other`: by layer, then depth,
-    /// then by its feet (or where it's `sorted_at`), the higher up drawn
-    /// first so the lower one is in front. Sprites equal in all three keep
-    /// the order they were given.
+    /// Whether this sprite is drawn before `other`: by layer, then order,
+    /// then depth, then, when both sort by feet, by their feet (or where
+    /// they're `sorted_at`), the higher up drawn first so the lower one is
+    /// in front. Sprites equal in all of them keep the order they were
+    /// given.
     pub fn order(&self, other: &Self) -> std::cmp::Ordering {
         let feet = |s: &Self| s.sorted_at.unwrap_or(s.position[1]);
-        self.layer
+        let by_layer = self
+            .layer
             .cmp(&other.layer)
-            .then(self.depth.total_cmp(&other.depth))
-            .then(feet(other).total_cmp(&feet(self)))
+            .then(self.order.cmp(&other.order))
+            .then(self.depth.total_cmp(&other.depth));
+        if self.by_feet && other.by_feet {
+            by_layer.then(feet(other).total_cmp(&feet(self)))
+        } else {
+            by_layer
+        }
     }
 }
 
