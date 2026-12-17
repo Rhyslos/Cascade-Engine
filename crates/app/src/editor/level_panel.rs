@@ -46,6 +46,8 @@ pub(super) struct LevelPanel {
     /// The category being renamed: its name, what's typed so far, and
     /// whether it started this frame.
     renaming_category: Option<(String, String, bool)>,
+    /// The entity right-clicked in the view, whose menu is open there.
+    pub(super) view_menu: Option<EntityId>,
 }
 
 /// One line of the Level list: a category's row, with how many entities
@@ -575,63 +577,79 @@ impl Editor {
                 colour::TEXT_PRIMARY,
             );
         }
-        response.context_menu(|ui| {
-            ui.set_width(size::FILE_MENU_W);
-            if !self.selection.has(row.id) {
-                self.selection.only(row.id);
-                self.level.picked_here = true;
-            }
-            if from_file {
-                // Its file has it: changed there.
-                widgets::sentence(ui, "From a copy's file: open the file to change it.");
-                if widgets::menu_row(ui, "Open its file", "").clicked() {
-                    *command = Some(Command::OpenCopyFile);
-                    ui.close();
-                }
-                return;
-            }
-            if widgets::menu_row(ui, "Rename", "F2").clicked() {
-                self.level.rename(row.id, &name);
-                ui.close();
-            }
-            if widgets::menu_row(ui, "Duplicate", "Ctrl + D").clicked() {
-                *command = Some(Command::Duplicate);
-                ui.close();
-            }
-            if is_copy {
-                if widgets::menu_row(ui, "Open its file", "").clicked() {
-                    *command = Some(Command::OpenCopyFile);
-                    ui.close();
-                }
-            } else if widgets::menu_row(ui, "Save as an entity file", "").clicked() {
-                *command = Some(Command::SaveAsEntityFile);
-                ui.close();
-            }
-            widgets::menu_line(ui);
-            if widgets::menu_row(ui, "Put in a new category", "").clicked() {
-                let picked = selection::tops(&self.world, self.selection.ids());
-                self.new_category(&picked);
-                ui.close();
-            }
-            let category = self
-                .world
-                .get(row.id)
-                .filter(|e| e.parent().is_none())
-                .and_then(|e| e.category.clone());
-            if let Some(category) = category
-                && widgets::menu_row(ui, &format!("Take out of {category}"), "").clicked()
-            {
-                self.put_in_category(row.id, None);
-                ui.close();
-            }
-            widgets::menu_line(ui);
-            if widgets::menu_row(ui, "Delete", "Delete").clicked() {
-                *command = Some(Command::Delete);
-                ui.close();
-            }
-        });
+        response.context_menu(|ui| self.entity_menu(ui, row.id, command));
         let released = ui.input(|i| i.pointer.any_released());
         (hovered_drop && released).then_some(row.id)
+    }
+
+    /// An entity's menu, the same on its Level row and on it in the view:
+    /// Rename, Duplicate, its file, categories and Delete. What it asks of
+    /// the editor goes in `command`.
+    pub(super) fn entity_menu(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: EntityId,
+        command: &mut Option<Command>,
+    ) {
+        let Some(entity) = self.world.get(id) else {
+            return;
+        };
+        let name = entity.name.clone();
+        let is_copy = entity.link.is_some() && !entity.in_copy;
+        let from_file = entity.in_copy;
+        ui.set_width(size::FILE_MENU_W);
+        if !self.selection.has(id) {
+            self.selection.only(id);
+            self.level.picked_here = true;
+        }
+        if from_file {
+            // Its file has it: changed there.
+            widgets::sentence(ui, "From a copy's file: open the file to change it.");
+            if widgets::menu_row(ui, "Open its file", "").clicked() {
+                *command = Some(Command::OpenCopyFile);
+                ui.close();
+            }
+            return;
+        }
+        if widgets::menu_row(ui, "Rename", "F2").clicked() {
+            self.level.rename(id, &name);
+            ui.close();
+        }
+        if widgets::menu_row(ui, "Duplicate", "Ctrl + D").clicked() {
+            *command = Some(Command::Duplicate);
+            ui.close();
+        }
+        if is_copy {
+            if widgets::menu_row(ui, "Open its file", "").clicked() {
+                *command = Some(Command::OpenCopyFile);
+                ui.close();
+            }
+        } else if widgets::menu_row(ui, "Save as an entity file", "").clicked() {
+            *command = Some(Command::SaveAsEntityFile);
+            ui.close();
+        }
+        widgets::menu_line(ui);
+        if widgets::menu_row(ui, "Put in a new category", "").clicked() {
+            let picked = selection::tops(&self.world, self.selection.ids());
+            self.new_category(&picked);
+            ui.close();
+        }
+        let category = self
+            .world
+            .get(id)
+            .filter(|e| e.parent().is_none())
+            .and_then(|e| e.category.clone());
+        if let Some(category) = category
+            && widgets::menu_row(ui, &format!("Take out of {category}"), "").clicked()
+        {
+            self.put_in_category(id, None);
+            ui.close();
+        }
+        widgets::menu_line(ui);
+        if widgets::menu_row(ui, "Delete", "Delete").clicked() {
+            *command = Some(Command::Delete);
+            ui.close();
+        }
     }
 
     /// A category's row: its fold arrow, folder, name and how many are in

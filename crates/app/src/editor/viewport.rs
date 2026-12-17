@@ -8,7 +8,7 @@
 use super::input_page::mouse_name;
 use super::selection::{self, Quad};
 use super::transform_tools::Tool;
-use super::{BACKGROUND, Drag, Editor, Shown};
+use super::{BACKGROUND, Command, Drag, Editor, Shown};
 use crate::scene;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{colour, size, text};
@@ -374,6 +374,7 @@ impl Editor {
                 || self.pick_by_line(ui, &response, view, shapes));
         if !painting && !drawing {
             self.pick_and_move(ui, &response, view, shapes, ctrl, pointer);
+            self.entity_clicks(&response, view, shapes);
         }
         // What a click would pick, while the mouse rests over the picture
         // and nothing is being dragged, painted or drawn.
@@ -398,6 +399,55 @@ impl Editor {
             .filter(|p| area.contains(*p))
         {
             self.devices.set_pointer(view.world_at(at));
+        }
+    }
+
+    /// A right-click on an entity picks it and opens its menu, the same as
+    /// its Level row's; a double-click opens the file of a copy, or frames
+    /// any other entity.
+    fn entity_clicks(
+        &mut self,
+        response: &egui::Response,
+        view: &View,
+        shapes: &[(EntityId, Quad)],
+    ) {
+        let hit = |at: egui::Pos2| {
+            view.picture
+                .contains(at)
+                .then(|| selection::pick(shapes, view.world_at(at)))
+                .flatten()
+        };
+        if response.secondary_clicked() {
+            self.level.view_menu = response.interact_pointer_pos().and_then(hit);
+            if let Some(id) = self.level.view_menu
+                && !self.selection.has(id)
+            {
+                self.selection.only(id);
+            }
+        }
+        if let Some(id) = self.level.view_menu {
+            let mut command = None;
+            let shown = response.context_menu(|ui| self.entity_menu(ui, id, &mut command));
+            if shown.is_none() {
+                self.level.view_menu = None;
+            }
+            if command.is_some() {
+                self.asked_command = command;
+            }
+        }
+        if response.double_clicked_by(egui::PointerButton::Primary)
+            && let Some(id) = response.interact_pointer_pos().and_then(hit)
+        {
+            self.selection.only(id);
+            let copy = self
+                .world
+                .get(id)
+                .is_some_and(|e| e.link.is_some() && !e.in_copy);
+            self.asked_command = Some(if copy {
+                Command::OpenCopyFile
+            } else {
+                Command::Frame
+            });
         }
     }
 
