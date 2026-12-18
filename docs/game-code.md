@@ -306,6 +306,7 @@ module Walker {
 - **`entity.facing`**: the way it faces (`Facing.Right`, `Facing.Down`, `Facing.UpLeft` and the rest), for clips made to face four or eight ways; the nearest way the clip has is shown.
 - **`entity.Frame`**: an event the entity sends as a frame with a frame event comes to show (a foot landing, a sword's swing hitting), once each time, carrying which (`FrameEvent which`). Hear it with Cas's own `link`, written in the module (`link entity.Frame: onFrame;`), to a method taking a `FrameEvent`. It's heard at the start of the tick the frame comes in, before `update`, so `update` sees what it changed. A frame event whose name Cas can't use isn't sent.
 - **`entity.ClipEnded`**: an event the entity sends as a clip played once (not looping) comes to its end, its last frame's time up, carrying which clip (`Clip clip`): a swing done, back to standing. Heard like `Frame`, at the start of that tick, after the clip's last frame events. A clip that loops never ends; setting a clip again starts it over, so it ends again.
+- **A frame held longer:** on the Clips page, a frame's right-click menu sets how long it shows, 1 to 4 steps of the clip's speed (a wind-up held for 3, say). The strip shows it as `2 ×3`. Its frame event comes once, as it starts, and a clip played once ends when its last frame's time is up.
 
 ```
 link entity.ClipEnded: swung;
