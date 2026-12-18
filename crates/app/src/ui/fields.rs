@@ -887,6 +887,8 @@ pub(crate) fn icon_button(ui: &mut Ui, icon: Icon, name: &str) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(side, side), Sense::click());
     let enabled = ui.is_enabled();
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, name));
+    #[cfg(test)]
+    super::test_window::note(&response, name);
     if ui.is_rect_visible(rect) {
         let ink = if !enabled {
             colour::TEXT_FAINT
