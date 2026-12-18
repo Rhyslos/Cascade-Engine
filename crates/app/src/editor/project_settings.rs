@@ -505,7 +505,7 @@ impl Editor {
                 if fields::setting_row(
                     ui,
                     "Random seed",
-                    "Where game code's random numbers start: the same each Play, so a game plays the same way twice, unless it wants a new one.",
+                    "Where game code's random numbers start: new each Play, like the real game, its number shown in the Console; tick The same each Play to play one way again, such as to repeat a bug.",
                     changed,
                     |ui| {
                         let number = Number::whole(1.0, 999_999_999.0);
