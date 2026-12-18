@@ -272,3 +272,32 @@ fn a_new_file_goes_in_its_kind_s_folder_unless_the_library_chose_one() {
     assert!(folder.join("art").join("Hud.vscreen").exists());
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn create_entity_s_template_makes_its_file_and_places_a_copy_in_the_view() {
+    let folder = std::env::temp_dir().join(format!("cas-place-template-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(folder.join("entities")).unwrap();
+    let mut editor = Editor::headless();
+    editor.world = game::World::default();
+    editor.library = Some(crate::library::Library::open(&folder));
+    editor.ask_entity_to_place(Template::Coin);
+    let naming = editor.library_panel.naming.take().unwrap();
+    assert!(naming.place);
+    assert_eq!(naming.template, Template::Coin);
+    assert_eq!(naming.folder, "entities", "in the entities' folder");
+    editor.making_in = Some(naming.folder.clone());
+    editor.place_new_entity(&naming.typed, naming.template);
+    editor.making_in = None;
+    assert!(
+        folder
+            .join("entities")
+            .join(format!("{}.entity", naming.typed))
+            .exists()
+    );
+    // A copy linked to its file, picked, the level still open.
+    let picked = editor.selection.ids().to_vec();
+    assert_eq!(picked.len(), 1);
+    assert!(editor.world.get(picked[0]).unwrap().link.is_some());
+    let _ = std::fs::remove_dir_all(&folder);
+}

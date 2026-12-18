@@ -1697,12 +1697,43 @@ impl Editor {
     /// Home's part of the ribbon's row: Create's buttons.
     fn home_ribbon(&mut self, row: &mut egui::Ui, command: &mut Option<Command>) {
         ribbon::part_name(row, "Create");
+        // Entity: an empty one, or one of the Library's New entity
+        // templates, made as its file and placed in the middle of the view.
         let entity = ribbon::row(row, Icon::Empty, "Entity");
-        if entity.clicked() {
-            *command = Some(Command::AddEntity);
+        let mut asked = None;
+        egui::Popup::menu(&entity).show(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.set_width(size::FILE_MENU_W);
+            if widgets::menu_row(ui, "Empty entity", "").clicked() {
+                *command = Some(Command::AddEntity);
+                ui.close();
+            }
+            widgets::menu_line(ui);
+            let can = self.library.is_some();
+            for template in templates::Template::ALL
+                .into_iter()
+                .filter(|t| *t != templates::Template::Empty)
+            {
+                let row = ui.add_enabled_ui(can, |ui| {
+                    widgets::menu_row_icon(
+                        ui,
+                        template.icon(),
+                        colour::KIND_ENTITY,
+                        template.label(),
+                        "",
+                    )
+                });
+                if row.inner.clicked() {
+                    asked = Some(template);
+                    ui.close();
+                }
+            }
+        });
+        if let Some(template) = asked {
+            self.ask_entity_to_place(template);
         }
         entity.on_hover_text(
-            "Add an empty entity in the middle of the view: a place to group things under, or to mark a spot",
+            "Add an entity in the middle of the view: an empty one (a place to group things under, or to mark a spot), or one made from a template, saved as its own file",
         );
         let sprite = ribbon::row(row, Icon::Sprite, "Sprite");
         if sprite.clicked() {
