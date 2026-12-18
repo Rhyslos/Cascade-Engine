@@ -35,7 +35,7 @@ module Soldier {
 
   Setting `entity.parent` moves it to another parent, or to none with `nothing`. It keeps its place, turn and size relative to its parent, so it jumps along with it: set its `position` after to place it in the new parent's hand. A parent can't be the entity itself or one of its own children; the code stops saying so. What the game changes is put back when it stops.
 - **Turns are in degrees,** as every rotation in Cas is; the engine keeps its own measure underneath.
-- **A module put on entities is a plain `module`,** a template: the engine makes one for each entity it's on. Code that lives on its own, with no entity (a score keeper, a shop), is a `single module`, made once as the game starts and used by its name. Putting a single module on an entity stops the game with a message saying so.
+- **A module put on entities is a plain `module`,** a template: the engine makes one for each entity it's on. Code that lives on its own, with no entity (a score keeper, a shop), is a `single module`, made once as the game starts and used by its name. Others use it once it's exported (`export single module Score`): screens and conversations then use it by its name, and another `.cas` file brings it in first (`import Score from "score";`, the file's path without `.cas`); importing one that isn't exported is a mistake naming the file to add `export` to. Putting a single module on an entity stops the game with a message saying so.
 - **Written for Cas 0.38.1** (the language was called Veer until 0.35; game code is in `.cas` files), whose host tools the engine uses to give Cas code its values, its entities (Cas's stand-ins, with the engine's fields and methods) and the engine's events. A game file can't be named `game.cas`, the library's own name: Cas says so, with the fix. Since 0.21, a module names itself `self` (`send Died(self);`, `destroy self;`), so `self` can't be a name; since 0.22, `check` goes by a value or questions, a module can be a key (`loot[goblin]`), and a module can be saved and read back (`Save.write("hero", hero);`); since 0.23, `new` makes a module from a blueprint kept in a variable or an array (`Card c: new pool[n];`), and a module built on another gives its fields new starting values without their types (`cost: 7;`); since 0.24, a module's name as a value is a `Blueprint` (it was `Kind`); since 0.25, modules can take a type (`module Pool(T)`), text can show numbers in a pattern (`"{gold:000}"`), and a game can keep Cas libraries in a `libraries` folder in its project, each a folder with its own `main.cas`, used by name (`import Button from "cas-kit";`). Since 0.27, a state's option can be written without the state's name where Cascade knows the state (`mood: Busy;`); since 0.28, a module's fields are written straight in it, with no `has { }` around them (`int hp: 10;`); since 0.29, comments can run over several lines (`--[[ … ]]`) and text can be in single quotes; 0.30 to 0.32 run game code faster, and 0.33 starts and reloads big programs quicker, each doing exactly the same; 0.34 lets the engine hold some modules still (see "Holding the game still"). Since 0.36, `Json.write(value)` and `Json.read(text)` turn values into JSON text and back; `Json.read` given text that doesn't fit gives `nothing` and a **warning**: it shows in the Console as a warning, naming the file and line, and stops no code. Since 0.37, a method can be `async` and answered later (`await`); the engine has none yet. Since 0.38, game code has more everyday tools: rotations put together (`tilt * spin`), a direction turned (`facing * dir`), `rotateTowards`, `lerp`, `Rotation.around` and `Rotation.between`; vectors' `distanceSquared`, `lengthSquared`, `limitLength` and `signedAngleTo`; text's `replace`, `startsWith`, `endsWith`, `indexOf`, `slice` and `repeat`; lists' `convert`, `reverse`, `keyOf`, `slice` and `join`, and `sum`, `min` and `max` taking a rule (`enemies.min(Entity e => e.position.distanceSquared(me))` gives the nearest); and more maths (`Maths.tan`, `asin`, `acos`, `atan`, `log`, `exp`, `snap`, `infinity`). A rotation may print as another way of writing the same turn, so compare rotations with `==`, never by their printed words.
 
 ## Components: settings in Properties
@@ -606,7 +606,7 @@ A game's data (items with their prices, crops with their days to grow, enemies w
 ```
 import Item, Clip from "game";
 
-single module Shopkeeper {
+export single module Shopkeeper {
     int gold: 200;
     method sell(Item which) {
         is gold >= which.price? then {
@@ -840,7 +840,7 @@ Game code goes to another of the project's levels, brought in as the state `Leve
 ```
 import Entity, LevelFile, World from "game";
 
-single module Score {
+export single module Score {
     int coins: 0;                     -- kept from one level to the next
 }
 
@@ -854,7 +854,7 @@ module Exit {
 
 - **File names start with a capital in game code,** whatever the file is called: `cave.vlevel` is `LevelFile.Cave`, as `bullet.entity` is `EntityFile.Bullet` and `medic.vclips` is `ClipsFile.Medic`. Two files of a kind that come out the same (`arena.vlevel` and `Arena.vlevel` in another folder) are a warning in Problems: code reaches only the first, so rename one. A file whose name Cas can't use (`2nd level.vlevel`) is left out.
 - **The level changes once this tick's code has run.** Every module on the level left ends as Cas's `destroy` ends it (`exit` runs); the new level's entities get their components, `init` and links, as at Play.
-- **A `single module` is code for the whole game:** it isn't on an entity, so it's kept, with its values, from one level to the next. Keep the score, the player's health between levels and the like there. With nothing picked, Properties lists them under **Code for the whole game**, a click opening one; **+ Code for the whole game** asks a name and makes a file with a new `single module`.
+- **A `single module` is code for the whole game:** it isn't on an entity, so it's kept, with its values, from one level to the next. Keep the score, the player's health between levels and the like there. With nothing picked, Properties lists them under **Code for the whole game**, a click opening one; **+ Code for the whole game** asks a name and makes a file with a new `export single module`, its comment giving the `import` line other files use.
 - **Built-in code** is code kept inside a saved entity's own file (`Slime.entity`) instead of a `.cas` file of its own, so it goes wherever the entity goes and every copy of it runs it. With the entity open on its tab and its top entity picked, + Code › Built-in code writes a module named after the file into it, puts it on the entity and opens it on its own code page, where every change is saved into the file at once and its mistakes are listed under it (a click goes to the line). It's one of the game's files like any other, named after its entity file (`Slime.entity.cas` in Problems), and a component card's Open code opens it on the code page. Unlike a `.cas` file, it has no Open elsewhere: it lives inside the entity's file.
 - **Code in this level** is a plain `module` put on the level itself rather than an entity: a day and night, the level's own rules. With nothing picked, Properties shows it under Code in this level, with **+ Code for the level** and a card for each, its fields set there as an entity's are; it's saved in the level file. As the level starts playing it's put on an entity of its own called *Level code*, so it runs, is saved in saved games and ends with the level like any other component; pick that entity while playing to see its values.
 - **In the editor,** the game goes on in the other level, and nothing done there is kept, by the game or by hand; the Changes tab and the status bar say so. Stop comes back to the level you pressed Play in, as it was. To change the other level, open it.
@@ -926,14 +926,14 @@ A part sits in the screen, or in a panel, list or pop-up picked when it's added 
 - **To fit:** a text is on one line as made, its box as big as its words. Set To fit, and its box is its Size: **Wrap** breaks its lines at its width, **Shrink** breaks them and makes the letters smaller until they all fit, and **End with …** breaks them and ends with "…" where the box runs out. Line up puts the lines against its left, in its middle or against its right.
 - **Shares of what it sits in:** an offset and a size can each add a share of the parent, as a percentage. A size of 100 % and −16 px fills the parent but for 8 pixels each side, however big the parent is.
 
-A text's words are Cas text, and a bar's value and most are Cas numbers, read from the game every tick, with their names checked like the rest of the game's code: `Gold {Score.coins}`, a bar of `Player.hp` out of `Player.maxHp`, where `Score` and `Player` are single modules. A misspelt name is a mistake in Problems, naming the screen and the element.
+A text's words are Cas text, and a bar's value and most are Cas numbers, read from the game every tick, with their names checked like the rest of the game's code: `Gold {Score.coins}`, a bar of `Player.hp` out of `Player.maxHp`, where `Score` and `Player` are exported single modules. A misspelt name is a mistake in Problems, naming the screen and the element.
 
 Game code shows, hides and sets them, by the states `ScreenFile` and `ScreenPart`:
 
 ```
 import Screens, ScreenFile, ScreenPart from "game";
 
-single module Pause {
+export single module Pause {
     method open() {
         Screens.show(ScreenFile.Paused);
         Screens.setText(ScreenPart.Paused.Title, "Paused");
@@ -952,7 +952,7 @@ single module Pause {
 ```
 import BuyPressed from "game";
 
-single module Shop {
+export single module Shop {
     link BuyPressed: buy;
     method buy(int item, string words) {
         print("bought item {item}: {words}");
@@ -965,7 +965,7 @@ single module Shop {
 ```
 import Screens, ScreenPart, ScreenLook from "game";
 
-single module Messages {
+export single module Messages {
     ScreenLook box: nothing;
     method open() {
         box: Screens.look(ScreenPart.Talk.Box);
@@ -1000,7 +1000,7 @@ The first of the game's languages is its **main** language, the one you write in
 ```
 import Language, Text, Lang from "game";
 
-single module Shop {
+export single module Shop {
     method greet(string who, int gold) {
         print(Language.text(Text.Shop.Welcome, ["name": who, "gold": gold]));
     }
@@ -1043,7 +1043,7 @@ Speakers are made on the Conversation page (+ Speaker), each with a portrait, an
 ```
 import Dialogue, Conversation, Speaker, LineShown from "game";
 
-single module Gardener {
+export single module Gardener {
     link LineShown: said;
     method talk() {
         Dialogue.start(Conversation.Gardener);
@@ -1071,7 +1071,7 @@ A conversation, a shop or a menu can hold the game still while it runs: the worl
 ```
 import World from "game";
 
-single module Shop {
+export single module Shop {
     method open() {
         World.hold("Shop");
     }
@@ -1094,7 +1094,7 @@ The player's language, how fast words type out and how loud the game is are **ke
 ```
 import Settings, Language, Lang from "game";
 
-single module Options {
+export single module Options {
     method quieter() {
         Settings.setVolume(Settings.volume() - 0.1);
     }
@@ -1117,7 +1117,7 @@ single module Options {
 ```
 import World from "game";
 
-single module Menu {
+export single module Menu {
     method save() {
         World.saveGame("Slot 1");
         Save.write("score", Score);       -- code for the whole game saves itself
