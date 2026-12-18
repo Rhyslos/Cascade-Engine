@@ -1413,18 +1413,17 @@ pub(super) fn camera_card(
                     }) {
                         pending.step = Some(whose("camera's edges"));
                     }
-                    if shown.stay_inside.is_some() {
-                        widgets::sentence(ui, "It never shows past this tile map's edges.");
-                    }
+                    widgets::sentence(
+                        ui,
+                        "With a tile map chosen, it never shows past that map's edges.",
+                    );
                     let r =
                         fields::checkbox_row(ui, "Stays inside its camera areas", &mut shown.areas);
                     pending.note(&r, || whose("camera areas"));
-                    if shown.areas {
-                        widgets::sentence(
-                            ui,
-                            "It keeps to the camera area what it follows is in (+ Component › Camera area on an entity), moving to the next as it crosses.",
-                        );
-                    }
+                    widgets::sentence(
+                        ui,
+                        "Ticked, it keeps to the camera area what it follows is in (+ Component › Camera area on an entity), moving to the next as it crosses.",
+                    );
                     if let Some(live) = live {
                         try_shake_row(ui, live);
                     }
@@ -1813,21 +1812,21 @@ pub(super) fn collider_card(
                             pending.note(&r, || whose("collider"));
                         });
                     }
-                    if shown.one_way && !is_line {
+                    // Said whether ticked or not, so ticking it never moves
+                    // the rows under it.
+                    if !is_line {
                         widgets::sentence(
                             ui,
-                            "Solid only from above: things land on it, and jump up through it.",
+                            "One-way: solid only from above, so things land on it and jump up through it.",
                         );
                     }
                     let r =
                         fields::checkbox_row(ui, "Carries what stands on it", &mut shown.carries);
                     pending.note(&r, || whose("collider"));
-                    if shown.carries {
-                        widgets::sentence(
-                            ui,
-                            "What stands on it moves with it, however it's moved: a moving platform.",
-                        );
-                    }
+                    widgets::sentence(
+                        ui,
+                        "Carrying: what stands on it moves with it, however it's moved, as on a moving platform.",
+                    );
                     fields::row(ui, "Layers", |ui| {
                         if fields::layers(ui, &mut shown.layers, layer_names) {
                             pending.step = Some(whose("collider's layers"));

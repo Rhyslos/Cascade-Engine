@@ -70,7 +70,7 @@ pub use library::{
 };
 pub use looks::ClipNames;
 pub use particles::EffectAsk;
-pub use screens::{ScreenState, Typing};
+pub use screens::{ScreenState, ShownScreens, Typing};
 pub use sounds::SoundAsk;
 pub use tags::{nearest, within};
 pub use things::{MOST_MADE, Part, Thing, Things, Values};

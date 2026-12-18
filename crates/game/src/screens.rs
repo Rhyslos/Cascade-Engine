@@ -1214,7 +1214,13 @@ pub fn code(screens: &[(String, Screen)]) -> (String, Vec<(usize, String, String
 
 /// Words as they go between Cas's quotes, on one line.
 fn cas_text(words: &str) -> String {
-    one_line(words).replace('\\', "\\\\").replace('"', "\\\"")
+    // Its line breaks kept as Cas's `\n`, so the game shows them as the
+    // screen page does, the code still one line.
+    words
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\r', "")
+        .replace('\n', "\\n")
 }
 
 /// `words` on one line.

@@ -388,3 +388,40 @@ fn a_number_box_being_typed_in_is_a_field_with_the_keyboard() {
     window.frame(key(egui::Key::Escape), &mut draw);
     assert!(!typing.get(), "Esc lets go of it");
 }
+
+#[test]
+fn a_hex_typed_in_a_colour_box_s_picker_is_kept_with_enter() {
+    let mut window = Window::new();
+    let rgba = Cell::new([1.0, 1.0, 1.0, 1.0]);
+    let mut draw = |ui: &mut Ui| {
+        let mut now = rgba.get();
+        colour_box(ui, "Tint", &mut now, false);
+        rgba.set(now);
+    };
+    window.frame(vec![], &mut draw);
+    let tint = window.find("Tint").center();
+    click(&mut window, tint, &mut draw);
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    let hex = window.find("Hex").center();
+    click(&mut window, hex, &mut draw);
+    window.frame(
+        vec![Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        }],
+        &mut draw,
+    );
+    window.frame(vec![Event::Text("#204060".into())], &mut draw);
+    window.frame(key(egui::Key::Enter), &mut draw);
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    let [r, g, b, _] = rgba.get();
+    assert_eq!(
+        [r, g, b].map(|v| (v * 255.0).round() as u8),
+        [0x20, 0x40, 0x60]
+    );
+}
