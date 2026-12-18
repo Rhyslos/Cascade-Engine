@@ -104,8 +104,9 @@ impl Editor {
             None => {
                 let (send, receive) = std::sync::mpsc::channel();
                 let root = library.root().to_path_buf();
+                let since = library.revision();
                 std::thread::spawn(move || {
-                    let _ = send.send(Library::walk_folder(&root));
+                    let _ = send.send(Library::walk_folder(&root, since));
                 });
                 self.library_panel.looking = Some(receive);
                 return;
@@ -146,6 +147,7 @@ impl Editor {
             self.follow_clips_file();
             let changed = changes.changed.clone();
             self.follow_tile_files(&changed);
+            self.follow_copy_files(&changed);
         }
     }
 
@@ -400,7 +402,7 @@ impl Editor {
             self.move_file(&what, &into);
         }
         if let Some(path) = make_clips {
-            self.make_clips(&path);
+            self.make_clips(ui.ctx(), &path);
         }
         if let Some((path, name)) = renamed {
             self.rename_file(&path, &name);

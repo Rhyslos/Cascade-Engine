@@ -844,7 +844,7 @@ impl Editor {
             return false;
         }
         if let Some(library) = &self.library {
-            copies::own_parts(&mut self.world, library);
+            copies::own_parts(&mut self.world, library, &self.copy_files);
         }
         let saved = self
             .write_tile_maps()
@@ -904,6 +904,7 @@ impl Editor {
                 }
                 self.show_level(world);
                 self.note_tile_files();
+                self.remember_copy_files();
                 let said = format!("Opened {}", file_name(&path));
                 self.entity_file = path
                     .extension()
@@ -2469,6 +2470,10 @@ impl Editor {
                     want(&bone.picture);
                 }
             }
+        }
+        // The effects' particles drawn as a picture, while they play.
+        for key in self.particles.pictures() {
+            want(key);
         }
         for key in wanted {
             let Some(entry) = crate::library::AssetId::parse(&key).and_then(|id| library.get(&id))

@@ -68,6 +68,20 @@ impl Editor {
     /// camera at its own size, with its screens over it, and the mouse and
     /// keys its own. Nothing is picked or moved here; Shift + Esc lets go.
     pub(super) fn game_view(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) {
+        // A press on the game's picture takes the keys back from a field
+        // typed in elsewhere (the Console's command line).
+        if let Some((area, _)) = &self.game_seen
+            && ui.input(|i| {
+                i.pointer.any_pressed()
+                    && i.pointer.interact_pos().is_some_and(|p| area.contains(p))
+            })
+        {
+            ui.memory_mut(|m| {
+                if let Some(id) = m.focused() {
+                    m.surrender_focus(id);
+                }
+            });
+        }
         // The game moves on first, its camera following what it follows;
         // only then is that camera borrowed to draw through.
         self.run(ui);
@@ -320,7 +334,14 @@ impl Editor {
     /// everything go, so no key stays stuck down.
     fn feed(&mut self, ui: &egui::Ui) {
         let (events, focused) = ui.input(|i| (i.events.clone(), i.focused));
-        if !self.running() || self.clock.paused || !focused || !self.front_game {
+        // Typing in a field (the Console's command line) never reaches the
+        // game: it has the keys until the game is clicked again.
+        if !self.running()
+            || self.clock.paused
+            || !focused
+            || !self.front_game
+            || ui.ctx().text_edit_focused()
+        {
             self.devices.release_all();
             return;
         }

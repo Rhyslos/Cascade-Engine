@@ -281,6 +281,17 @@ pub(crate) fn choose_all(ui: &Ui, field: &Response, value: &str) {
     state.store(ui.ctx(), field.id);
 }
 
+/// Gives `field` the keys with its cursor after the last of `value`.
+pub(crate) fn cursor_at_end(ui: &Ui, field: &Response, value: &str) {
+    field.request_focus();
+    let mut state = egui::text_edit::TextEditState::load(ui.ctx(), field.id).unwrap_or_default();
+    let end = egui::text::CCursor::new(value.chars().count());
+    state
+        .cursor
+        .set_char_range(Some(egui::text::CCursorRange::one(end)));
+    state.store(ui.ctx(), field.id);
+}
+
 /// A search box: a magnifying glass, then a box for words, `width` wide,
 /// showing `hint` quietly while empty. `name` is what it searches.
 pub(crate) fn search_box(

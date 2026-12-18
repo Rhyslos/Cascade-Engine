@@ -80,3 +80,24 @@ fn copy_all_takes_every_line_kept_whatever_is_shown() {
         "01:00:00 INFO Opened arena\n01:00:01 ERROR Game code stopped\n"
     );
 }
+
+#[test]
+fn a_chip_counts_the_lines_the_search_lets_through() {
+    let mut console = Console::default();
+    console.add(
+        Level::Error,
+        "player.cas, line 3: no such name\nslime.cas, line 1: no such name",
+    );
+    console.add(Level::Error, "Couldn't save arena.vlevel");
+    console.add(Level::Warning, "A sound is missing");
+    assert_eq!(console.count_found(Level::Error), 3);
+    console.search = "slime".to_string();
+    assert_eq!(console.count_found(Level::Error), 1);
+    assert_eq!(console.count_found(Level::Warning), 0);
+    let shown_errors = console
+        .shown_lines()
+        .iter()
+        .filter(|l| l.level == Level::Error)
+        .count();
+    assert_eq!(console.count_found(Level::Error), shown_errors);
+}

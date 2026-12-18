@@ -142,6 +142,25 @@ fn the_name_window_takes_what_s_typed_and_enter_makes_it() {
         test_window::key(eframe::egui::Key::Escape),
     );
     assert_eq!(said, NameAnswer::Cancel);
+    // Keys typed as it opens start the name, and typing goes on after them.
+    let mut window = Window::new();
+    let mut typed = "Code".to_string();
+    ask(
+        &mut window,
+        &mut typed,
+        true,
+        None,
+        vec![Event::Text("Wal".into())],
+    );
+    assert_eq!(typed, "Wal");
+    ask(
+        &mut window,
+        &mut typed,
+        false,
+        None,
+        vec![Event::Text("ker".into())],
+    );
+    assert_eq!(typed, "Walker");
 }
 
 #[test]

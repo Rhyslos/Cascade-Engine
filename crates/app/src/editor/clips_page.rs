@@ -138,7 +138,7 @@ impl Editor {
 
     /// Makes a clips file beside the picture at `path`, with one clip of
     /// all its pieces, and opens it.
-    pub(super) fn make_clips(&mut self, path: &str) {
+    pub(super) fn make_clips(&mut self, ctx: &egui::Context, path: &str) {
         let Some(library) = &mut self.library else {
             return;
         };
@@ -148,11 +148,24 @@ impl Editor {
         let Some(id) = entry.id.clone() else {
             return;
         };
+        // A clip's frames are a picture's pieces: one not cut yet is cut
+        // first, in the Atlas, which opens.
+        if entry.pieces.is_empty() {
+            self.message = Some(format!(
+                "{} isn't cut into pieces yet, and a clip's frames are pieces: cut it in the Atlas, then Make clips again",
+                entry.name()
+            ));
+            self.start_cutting(ctx, &entry);
+            return;
+        }
         let folder = entry.folder().to_string();
-        let mut name = format!("{}.{}", entry.stem(), clips::EXTENSION);
+        // Named after the picture as game code can use it (`Knight`,
+        // `Knight2`).
+        let stem = crate::code::module_name(entry.stem());
+        let mut name = format!("{stem}.{}", clips::EXTENSION);
         let mut n = 2;
         while library.root().join(&folder).join(&name).exists() {
-            name = format!("{} {n}.{}", entry.stem(), clips::EXTENSION);
+            name = format!("{stem}{n}.{}", clips::EXTENSION);
             n += 1;
         }
         let frames: Vec<String> = entry.pieces.iter().map(|p| p.name.clone()).collect();

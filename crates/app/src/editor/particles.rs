@@ -118,6 +118,19 @@ impl Particles {
         unknown
     }
 
+    /// The pictures the project's effects draw their particles with
+    /// (emitters shaped as "A picture"), by key: what's to be uploaded for
+    /// them to show.
+    pub(crate) fn pictures(&self) -> impl Iterator<Item = &str> {
+        self.files.values().flat_map(|effect| {
+            effect
+                .emitters
+                .iter()
+                .filter(|e| e.look.shape == Shape::Picture && !e.look.picture.is_empty())
+                .map(|e| e.look.picture.as_str())
+        })
+    }
+
     /// How many particles are alive.
     #[cfg(test)]
     pub(crate) fn alive(&self) -> usize {
@@ -289,6 +302,19 @@ mod tests {
         });
         assert_eq!(baked[0], baked[1], "baked: the same each round");
         assert_eq!(baked[1], baked[2]);
+    }
+
+    #[test]
+    fn particles_drawn_as_a_picture_ask_for_their_picture() {
+        let mut picture = sparks();
+        picture.emitters[0].look.shape = Shape::Picture;
+        picture.emitters[0].look.picture = "leaf".to_string();
+        let mut particles = Particles::default();
+        particles.start(vec![
+            ("Sparks".into(), "k1".into(), sparks()),
+            ("Leaves".into(), "k2".into(), picture),
+        ]);
+        assert_eq!(particles.pictures().collect::<Vec<_>>(), ["leaf"]);
     }
 
     #[test]

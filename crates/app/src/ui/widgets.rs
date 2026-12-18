@@ -1261,9 +1261,27 @@ pub(crate) fn name_dialog_with(
                 ui.add_space(size::GAP);
                 label(ui, "Name", text::small(), colour::TEXT_META);
             }
+            // Keys typed as the window opens, before its box has the keys,
+            // start the name instead of being lost.
+            let early: String = if first {
+                ui.input(|i| {
+                    i.events
+                        .iter()
+                        .filter_map(|e| match e {
+                            egui::Event::Text(t) => Some(t.as_str()),
+                            _ => None,
+                        })
+                        .collect()
+                })
+            } else {
+                String::new()
+            };
             let field = super::fields::text_box(ui, "Name", typed, "Name", f32::INFINITY);
-            if first {
+            if first && early.is_empty() {
                 super::fields::choose_all(ui, &field, typed);
+            } else if first {
+                *typed = early;
+                super::fields::cursor_at_end(ui, &field, typed);
             }
             match why {
                 Some(why) => super::fields::tip_line_in(ui, why, colour::ERROR_TEXT),

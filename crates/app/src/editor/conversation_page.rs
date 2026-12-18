@@ -509,17 +509,24 @@ pub(super) fn duplicate_node(conversation: &mut Conversation, at: usize) -> Opti
 /// `at`, or a step down and to the right of it, again and again, until
 /// no node starts there: new nodes added in the same place never stack.
 pub(super) fn free_spot(conversation: &Conversation, at: Pos2) -> Pos2 {
-    let step = vec2(24.0, 24.0);
+    // A node's room: its width, and a line node's height with a gap; a
+    // spot whose room meets another node's is taken, and the next is
+    // tried below it.
+    let room = vec2(
+        graph::NODE_W,
+        graph::HEAD_H + 2.0 * graph::LINE_H + graph::PORT_H,
+    );
+    let gap = 16.0;
     let mut spot = at;
     for _ in 0..conversation.nodes.len() + 1 {
         let taken = conversation
             .nodes
             .iter()
-            .any(|n| (n.x - spot.x).abs() < 8.0 && (n.y - spot.y).abs() < 8.0);
+            .any(|n| (n.x - spot.x).abs() < room.x + gap && (n.y - spot.y).abs() < room.y + gap);
         if !taken {
             break;
         }
-        spot += step;
+        spot.y += room.y + gap;
     }
     spot
 }

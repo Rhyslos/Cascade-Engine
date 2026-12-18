@@ -558,6 +558,29 @@ pub fn choose(
     Some(chosen.to.clone())
 }
 
+/// Every line and option of `conversation` (named `name`) with words, by
+/// its key for translations, in its nodes' order: what the Translations
+/// grid shows, its main language's words kept in the conversation.
+pub fn spoken(name: &str, conversation: &Conversation) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for node in &conversation.nodes {
+        match &node.kind {
+            Kind::Line { text, .. } if !text.trim().is_empty() => {
+                found.push((text_key(name, &node.id, None), text.clone()));
+            }
+            Kind::Choice { options } => {
+                for (o, option) in options.iter().enumerate() {
+                    if !option.text.trim().is_empty() {
+                        found.push((text_key(name, &node.id, Some(o)), option.text.clone()));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
 /// The key of a line's words for translations: `Gardener.firstMeeting`,
 /// and an option's `Gardener.menu.option2`.
 pub fn text_key(conversation: &str, node: &str, option: Option<usize>) -> String {
