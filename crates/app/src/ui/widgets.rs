@@ -208,6 +208,36 @@ pub(crate) fn menu_row_icon(
     menu_row_of(ui, Some((icon, ink)), label, after)
 }
 
+/// A menu row with a small `picture` (its texture and size in pixels,
+/// fitted into the icon's square) before its label: a choice of picture
+/// seen, not only named. With no picture, an empty square keeps the rows
+/// lined up.
+pub(crate) fn menu_row_picture(
+    ui: &mut Ui,
+    picture: Option<(egui::TextureId, [u32; 2])>,
+    label: &str,
+    after: &str,
+) -> Response {
+    let response = menu_row_of(ui, Some((Icon::Empty, Color32::TRANSPARENT)), label, after);
+    if let Some((texture, [w, h])) = picture
+        && ui.is_rect_visible(response.rect)
+    {
+        let room = response.rect.shrink2(vec2(size::MENU_ROW_PAD, 0.0));
+        let side = size::ICON_SMALL;
+        let spot = Rect::from_min_size(
+            pos2(room.left(), room.center().y - side / 2.0),
+            vec2(side, side),
+        );
+        let scale = side / (w.max(h).max(1) as f32);
+        let fitted =
+            Rect::from_center_size(spot.center(), vec2(w as f32 * scale, h as f32 * scale));
+        egui::Image::new((texture, fitted.size()))
+            .texture_options(egui::TextureOptions::NEAREST)
+            .paint_at(ui, fitted);
+    }
+    response
+}
+
 fn menu_row_of(ui: &mut Ui, icon: Option<(Icon, Color32)>, label: &str, after: &str) -> Response {
     let icon_w = if icon.is_some() {
         size::ICON_SMALL + size::GAP

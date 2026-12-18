@@ -53,6 +53,7 @@ fn a_drag_across_a_number_is_one_undo_step_kept_when_let_go() {
             id,
             &Choices {
                 pictures: &pictures(),
+                thumbs: &[],
                 pieces: &[],
                 clips_files: &[],
                 clips: None,
@@ -97,6 +98,7 @@ fn a_typed_rotation_is_in_degrees_and_a_checkbox_is_a_step_at_once() {
             id,
             &Choices {
                 pictures: &pictures(),
+                thumbs: &[],
                 pieces: &[],
                 clips_files: &[],
                 clips: None,
@@ -140,6 +142,7 @@ fn removing_a_look_and_adding_one_back_are_steps() {
             id,
             &Choices {
                 pictures: &pictures(),
+                thumbs: &[],
                 pieces: &[],
                 clips_files: &[],
                 clips: None,
@@ -190,6 +193,7 @@ fn the_component_menu_lists_the_same_rows_in_the_same_order_greying_what_it_has(
                 &[id],
                 &Choices {
                     pictures: &pictures(),
+                    thumbs: &[],
                     pieces: &[],
                     clips_files: &[],
                     clips: None,
@@ -235,6 +239,7 @@ fn nothing_is_kept_for_an_entity_that_isn_t_there() {
                 id,
                 &Choices {
                     pictures: &pictures(),
+                    thumbs: &[],
                     pieces: &[],
                     clips_files: &[],
                     clips: None,
@@ -315,6 +320,7 @@ fn with_several_picked_a_typed_number_and_a_tick_go_to_them_all_as_one_step() {
         pending.start_frame();
         let choices = Choices {
             pictures: &pictures(),
+            thumbs: &[],
             pieces: &[],
             clips_files: &[],
             clips: None,
@@ -369,6 +375,7 @@ fn with_several_picked_a_drag_moves_each_by_the_same_amount() {
         pending.start_frame();
         let choices = Choices {
             pictures: &pictures(),
+            thumbs: &[],
             pieces: &[],
             clips_files: &[],
             clips: None,
@@ -459,6 +466,7 @@ fn with_several_picked_their_looks_are_removed_together_and_only_theirs() {
         pending.start_frame();
         let choices = Choices {
             pictures: &pictures(),
+            thumbs: &[],
             pieces: &pieces,
             clips_files: &[],
             clips: None,
@@ -756,6 +764,7 @@ fn a_drag_is_one_step_with_the_cards_after_it_drawn_too() {
         pending.start_frame();
         let choices = Choices {
             pictures: &pictures(),
+            thumbs: &[],
             pieces: &[],
             clips_files: &[],
             clips: None,
@@ -800,6 +809,7 @@ fn a_drag_on_a_card_further_down_is_one_step_too() {
         pending.start_frame();
         let choices = Choices {
             pictures: &pictures(),
+            thumbs: &[],
             pieces: &[],
             clips_files: &[],
             clips: None,
@@ -911,6 +921,7 @@ fn a_hex_typed_in_the_tint_s_picker_is_kept_with_enter() {
             id,
             &Choices {
                 pictures: &pictures(),
+                thumbs: &[],
                 pieces: &[],
                 clips_files: &[],
                 clips: None,

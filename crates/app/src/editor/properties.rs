@@ -127,6 +127,7 @@ impl Editor {
                     .auto_shrink([false, false])
                     .show(&mut inside, |ui| {
                         let pictures = self.picture_choices();
+                        let thumbs = self.picture_thumbs(ui.ctx(), &pictures);
                         let key = self
                             .world
                             .get(id)
@@ -188,6 +189,7 @@ impl Editor {
                             &ids,
                             &Choices {
                                 pictures: &pictures,
+                                thumbs: &thumbs,
                                 pieces: &pieces,
                                 clips_files: &clips_files,
                                 clips: clips.as_ref(),
@@ -1007,18 +1009,35 @@ pub(super) fn entity_cards(
                                 // the rest are every picture.
                                 let mut names: Vec<&str> = vec!["Several pictures"];
                                 names.extend(pictures.iter().map(|(_, name)| name.as_str()));
+                                let seen = thumbs_after(choices.thumbs, 1);
                                 let mut chosen = 0;
-                                fields::dropdown(ui, "Picture", &mut chosen, &names, f32::INFINITY)
-                                    .then(|| chosen.checked_sub(1))
-                                    .flatten()
-                                    .and_then(|n| pictures.get(n))
-                                    .map(|(key, _)| key.clone())
+                                fields::picture_dropdown(
+                                    ui,
+                                    "Picture",
+                                    &mut chosen,
+                                    &names,
+                                    &seen,
+                                    f32::INFINITY,
+                                )
+                                .then(|| chosen.checked_sub(1))
+                                .flatten()
+                                .and_then(|n| pictures.get(n))
+                                .map(|(key, _)| key.clone())
                             } else {
                                 let (names, known) = picture_names(pictures, &shown.picture);
+                                let seen =
+                                    thumbs_after(choices.thumbs, usize::from(known.is_none()));
                                 let mut chosen = known.unwrap_or(0);
-                                fields::dropdown(ui, "Picture", &mut chosen, &names, f32::INFINITY)
-                                    .then(|| picture_key(pictures, known, chosen))
-                                    .flatten()
+                                fields::picture_dropdown(
+                                    ui,
+                                    "Picture",
+                                    &mut chosen,
+                                    &names,
+                                    &seen,
+                                    f32::INFINITY,
+                                )
+                                .then(|| picture_key(pictures, known, chosen))
+                                .flatten()
                             };
                             if let Some(key) = chosen_key {
                                 shown.picture.clone_from(&key);
@@ -2244,6 +2263,8 @@ pub(super) fn carried(
 /// their key and name, and the clips file the look plays, read.
 pub(super) struct Choices<'a> {
     pub(super) pictures: &'a [(String, String)],
+    /// Each of `pictures`' thumbnail, in their order.
+    pub(super) thumbs: &'a [Option<(egui::TextureId, [u32; 2])>],
     pub(super) pieces: &'a [String],
     pub(super) clips_files: &'a [(String, String)],
     pub(super) clips: Option<&'a game::clips::Clips>,
@@ -2436,6 +2457,17 @@ pub(super) fn chosen_piece(
 /// The names a look's picture dropdown shows, and which is chosen now:
 /// the pictures' names, after "A missing picture" when the look's key is
 /// none of theirs.
+/// `thumbs` with `first` rows of nothing to see before them, for a list
+/// whose first rows aren't pictures ("Several pictures").
+pub(super) fn thumbs_after(
+    thumbs: &[Option<(egui::TextureId, [u32; 2])>],
+    first: usize,
+) -> Vec<Option<(egui::TextureId, [u32; 2])>> {
+    std::iter::repeat_n(None, first)
+        .chain(thumbs.iter().copied())
+        .collect()
+}
+
 pub(super) fn picture_names<'a>(
     pictures: &'a [(String, String)],
     key: &str,

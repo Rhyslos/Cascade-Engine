@@ -406,6 +406,35 @@ impl Editor {
         self.tab_order = order;
     }
 
+    /// The button listing every tab open, the one in front ticked, so a
+    /// tab run off the strip is still a click away: picking one brings it
+    /// forward.
+    pub(super) fn all_tabs_menu(&mut self, ui: &mut Ui) {
+        let button = crate::ui::fields::icon_button(ui, Icon::ChevronDown, "Every tab open");
+        let mut picked = None;
+        let looks = self.tab_looks();
+        let shown = self.open_doc_tabs();
+        egui::Popup::menu(&button).show(|ui| {
+            ui.set_width(size::FILE_MENU_W);
+            for (place, tab) in shown.iter().enumerate() {
+                let (icon, name, front) = self.doc_tab_look(*tab, &looks);
+                let after = if front { "✓" } else { "" };
+                let row = widgets::menu_row_icon(ui, icon, colour::TEXT_LABEL, &name, after);
+                #[cfg(test)]
+                crate::ui::test_window::note(&row, &format!("Tab {}", place + 1));
+                #[cfg(not(test))]
+                let _ = place;
+                if row.clicked() {
+                    picked = Some(*tab);
+                    ui.close();
+                }
+            }
+        });
+        if let Some(tab) = picked {
+            self.doc_tab_forward(tab);
+        }
+    }
+
     /// Draws the document tabs along the strip.
     pub(super) fn doc_tabs(&mut self, tabs: &mut Ui) {
         let shown = self.open_doc_tabs();
