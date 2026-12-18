@@ -99,13 +99,16 @@ const CORNER: f32 = 9.0;
 const NEAR: f32 = 6.0;
 
 /// Where the handles go for the outlines `quads`, already in window
-/// points; none for nothing picked.
-pub(super) fn gizmo(quads: &[[Pos2; 4]]) -> Option<Gizmo> {
+/// points; none for nothing picked. Move, Turn and Size go round `place`
+/// when given (one entity picked: where it stands, which its position,
+/// turn, size and its colliders' and zones' offsets count from), otherwise
+/// round the middle of the outlines.
+pub(super) fn gizmo(quads: &[[Pos2; 4]], place: Option<Pos2>) -> Option<Gizmo> {
     let mut points = quads.iter().flatten();
     let first = *points.next()?;
     let (least, most) = points.fold((first, first), |(l, m), p| (l.min(*p), m.max(*p)));
     Some(Gizmo {
-        centre: Rect::from_min_max(least, most).center(),
+        centre: place.unwrap_or_else(|| Rect::from_min_max(least, most).center()),
         corner: pos2(most.x, least.y),
     })
 }
@@ -194,20 +197,30 @@ impl Editor {
         self.painting.tool.is_some() && self.picked_map().is_some()
     }
 
-    /// The picked sprites' outlines in window points.
-    fn picked_quads(&self, view: &View, shapes: &[(EntityId, Quad)]) -> Vec<[Pos2; 4]> {
-        shapes
+    /// The handles round what's picked: round where it stands when one
+    /// entity is picked, otherwise round the middle of their outlines.
+    fn picked_gizmo(&self, view: &View, shapes: &[(EntityId, Quad)]) -> Option<Gizmo> {
+        let quads: Vec<[Pos2; 4]> = shapes
             .iter()
             .filter(|(id, _)| self.selection.has(*id))
             .map(|(_, quad)| quad.map(|p| view.screen_of(p)))
-            .collect()
+            .collect();
+        let place = match self.selection.ids() {
+            [one] => self
+                .world
+                .world_transform(*one)
+                .map(|t| view.screen_of(t.position)),
+            _ => None,
+        };
+        gizmo(&quads, place)
     }
 
     /// Whether `at`, on the screen, is on one of the tool's handles round
     /// what's picked: a drag there turns or sizes it.
     pub(super) fn on_handle(&self, view: &View, shapes: &[(EntityId, Quad)], at: Pos2) -> bool {
         !self.painting_tiles()
-            && gizmo(&self.picked_quads(view, shapes))
+            && self
+                .picked_gizmo(view, shapes)
                 .and_then(|g| handle_at(self.tool, &g, at))
                 .is_some()
     }
@@ -222,7 +235,7 @@ impl Editor {
         if self.painting_tiles() {
             return None;
         }
-        let gizmo = gizmo(&self.picked_quads(view, shapes))?;
+        let gizmo = self.picked_gizmo(view, shapes)?;
         let handle = handle_at(self.tool, &gizmo, at)?;
         let ids = self.selection.ids().to_vec();
         let starts: Vec<Start> = super::selection::tops(&self.world, &ids)
@@ -327,7 +340,7 @@ impl Editor {
         if self.painting_tiles() {
             return;
         }
-        let Some(gizmo) = gizmo(&self.picked_quads(view, shapes)) else {
+        let Some(gizmo) = self.picked_gizmo(view, shapes) else {
             return;
         };
         // Handles may reach past the game's picture into the view round it.

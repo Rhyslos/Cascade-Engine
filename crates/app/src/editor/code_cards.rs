@@ -373,7 +373,12 @@ impl Editor {
         let full = library.root().join(&folder).join(&name);
         let module = crate::code::module_name(stem);
         let text = if single {
-            crate::code::single_starter(&module)
+            let path = if folder.is_empty() {
+                stem.to_string()
+            } else {
+                format!("{folder}/{stem}")
+            };
+            crate::code::single_starter(&module, &path)
         } else {
             crate::code::starter(&module, self.library_panel.code_example)
         };

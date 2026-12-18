@@ -208,12 +208,14 @@ impl Editor {
                         if ids.len() == 1 {
                             self.tile_map_card(ui, id);
                             let layer_names = self.layer_names();
+                            let fit = self.look_units(id);
                             let kept = collider_card(
                                 ui,
                                 &mut self.world,
                                 &mut self.pending,
                                 id,
                                 adding.collider,
+                                fit,
                                 &layer_names,
                             );
                             if let Some(step) = kept {
@@ -234,6 +236,7 @@ impl Editor {
                                 &mut self.pending,
                                 id,
                                 adding.zone,
+                                fit,
                                 &layer_names,
                                 live.as_mut(),
                             );
@@ -1499,9 +1502,14 @@ pub(super) fn collider_card(
     pending: &mut Pending,
     id: EntityId,
     add: bool,
+    fit: Option<[f32; 2]>,
     layer_names: &[String],
 ) -> Option<String> {
-    use game::colliders::{BIGGEST, Collider, MOST_POINTS, NEW_BOX, Shape, new_line};
+    use game::colliders::{BIGGEST, Collider, MOST_POINTS, Shape, new_line};
+    let new_box = || {
+        let (size, offset) = fitted_box(fit, [1.0, 1.0]);
+        Shape::Box { size, offset }
+    };
     let entity = world.get(id)?;
     let name = entity.name.clone();
     let has_map = entity.tiles.is_some();
@@ -1542,7 +1550,7 @@ pub(super) fn collider_card(
                             shown.shape = match chosen {
                                 1 => new_line(),
                                 2 => Shape::Tiles,
-                                _ => NEW_BOX,
+                                _ => new_box(),
                             };
                             pending.step = Some(whose("collider's shape"));
                         }
@@ -1662,7 +1670,7 @@ pub(super) fn collider_card(
                 collider = Some(Collider::solid(if has_map {
                     Shape::Tiles
                 } else {
-                    NEW_BOX
+                    new_box()
                 }));
                 pending.step = Some(format!("Give {name} a collider"));
             }
@@ -1680,6 +1688,16 @@ pub(super) fn collider_card(
     pending.take()
 }
 
+/// A new box's size and offset: `fit` (the picture the entity shows, in
+/// units), or `otherwise` when it shows none, standing on the entity's
+/// feet, as the picture does.
+fn fitted_box(fit: Option<[f32; 2]>, otherwise: [f32; 2]) -> ([f32; 2], [f32; 2]) {
+    let size = fit
+        .filter(|f| f.iter().all(|v| v.is_finite() && *v > 0.0))
+        .map_or(otherwise, |f| f.map(|v| v.min(game::colliders::BIGGEST)));
+    (size, [0.0, size[1] / 2.0])
+}
+
 /// The Zone card of the entity `id`, picked alone: its Shape (a box, a
 /// circle, or a freeform outline, which starts with no shape, to be drawn
 /// in the view), a box's Size and Offset, a circle's Radius and Offset, a
@@ -1688,16 +1706,22 @@ pub(super) fn collider_card(
 /// zone if it has none: 2 units square on its feet, on layer 1. Gives back
 /// an undo step's name when a change is to be kept, as [`collider_card`]
 /// does.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn zone_card(
     ui: &mut egui::Ui,
     world: &mut World,
     pending: &mut Pending,
     id: EntityId,
     add: bool,
+    fit: Option<[f32; 2]>,
     layer_names: &[String],
     live: Option<&mut Live>,
 ) -> Option<String> {
     use game::zones::{BIGGEST_ZONE, NEW_CIRCLE, Zone, ZoneShape};
+    let new_box = || {
+        let (size, offset) = fitted_box(fit, [2.0, 2.0]);
+        ZoneShape::Box { size, offset }
+    };
     let entity = world.get(id)?;
     let name = entity.name.clone();
     let before = entity.zone.clone();
@@ -1734,7 +1758,7 @@ pub(super) fn zone_card(
                             shown.shape = match chosen {
                                 1 => NEW_CIRCLE,
                                 2 => ZoneShape::Freeform { points: Vec::new() },
-                                _ => Zone::default().shape,
+                                _ => new_box(),
                             };
                             pending.step = Some(whose("zone's shape"));
                         }
@@ -1816,7 +1840,10 @@ pub(super) fn zone_card(
         }
         None => {
             if add {
-                zone = Some(Zone::default());
+                zone = Some(Zone {
+                    shape: new_box(),
+                    ..Zone::default()
+                });
                 pending.step = Some(format!("Make {name} a zone"));
             }
         }
