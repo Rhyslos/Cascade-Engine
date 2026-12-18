@@ -139,7 +139,7 @@ impl Editor {
             let at = if first.file.is_empty() {
                 String::new()
             } else {
-                format!("{}, line {}: ", first.file, first.line)
+                format!("{}: ", crate::code::mistake_place(first))
             };
             let error = ScriptError(format!("{at}{}{more}", first.words));
             self.game_code_failed(&error);

@@ -442,3 +442,17 @@ fn the_languages_lines_files_are_read_and_their_keys_are_game_code_s() {
     );
     let _ = std::fs::remove_dir_all(folder);
 }
+
+#[test]
+fn a_mistake_with_no_line_is_placed_by_its_file_alone() {
+    let at = |file: &str, line| {
+        mistake_place(&Mistake {
+            file: file.to_string(),
+            line,
+            words: String::new(),
+        })
+    };
+    assert_eq!(at("player.cas", 4), "player.cas, line 4");
+    assert_eq!(at("Hud.vscreen", 0), "Hud.vscreen");
+    assert_eq!(at("", 0), "");
+}

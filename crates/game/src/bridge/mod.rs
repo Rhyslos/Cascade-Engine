@@ -521,7 +521,7 @@ impl Bridge {
                     .iter()
                     .map(|m| {
                         let file = built.names.get(m.pos.file).map_or(name, |n| n.as_str());
-                        format!("{file}, line {}: {}", m.pos.line, m.message)
+                        format!("{}: {}", file_and_line(file, m.pos.line), m.message)
                     })
                     .collect::<Vec<_>>()
                     .join("\n"),
@@ -1090,7 +1090,7 @@ impl Bridge {
                     .iter()
                     .map(|m| {
                         let file = names.get(m.pos.file).map_or(name, String::as_str);
-                        format!("{file}, line {}: {}", m.pos.line, m.message)
+                        format!("{}: {}", file_and_line(file, m.pos.line), m.message)
                     })
                     .collect(),
             }),
@@ -1543,7 +1543,7 @@ fn stopped(stop: &cas::run::Stop, names: &[String], main: &str) -> String {
             .iter()
             .map(|m| {
                 let file = names.get(m.pos.file).map_or(main, String::as_str);
-                format!("{file}, line {}: {}", m.pos.line, m.message)
+                format!("{}: {}", file_and_line(file, m.pos.line), m.message)
             })
             .collect::<Vec<_>>()
             .join("\n"),
@@ -1586,4 +1586,14 @@ fn make_link(cas: &Cas, sender: EntityId, link: &crate::links::Link) -> Result<(
         .link(&from, &link.event, to.table(), &link.method)
         .map(|_| ())
         .map_err(|stop| stopped(&stop, &cas.names, ""))
+}
+
+/// Where a mistake Cas found is: its file and line (`player.cas, line 4`),
+/// or its file alone when Cas gives it no line (line 0).
+pub(crate) fn file_and_line(file: &str, line: usize) -> String {
+    if line == 0 {
+        file.to_string()
+    } else {
+        format!("{file}, line {line}")
+    }
 }

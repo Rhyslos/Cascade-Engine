@@ -532,6 +532,18 @@ pub(crate) fn starter(module: &str, example: bool) -> String {
     }
 }
 
+/// Where a mistake is, for its message: its file and line
+/// (`player.cas, line 4`), or its file alone when it has no line (a
+/// screen's or a conversation's, said by its element or place), or
+/// nothing for one in no file.
+pub(crate) fn mistake_place(mistake: &Mistake) -> String {
+    match (mistake.file.is_empty(), mistake.line) {
+        (true, _) => String::new(),
+        (false, 0) => mistake.file.clone(),
+        (false, line) => format!("{}, line {line}", mistake.file),
+    }
+}
+
 /// A new `.cas` file's text for code for the whole game: one `single
 /// module` named `module`, made once as the game starts, exported so
 /// other files, screens and conversations can use it. `file` is the file as
