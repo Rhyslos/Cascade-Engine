@@ -122,3 +122,30 @@ fn erase_has_a_key_says_how_to_clear_a_patch_and_clears_a_rectangle() {
             .all(|(.., k)| *k != egui::Key::E)
     );
 }
+
+#[test]
+fn with_values_in_hand_painting_sets_the_value_and_erasing_unsets_it() {
+    use game::tiles::CellValue;
+    let mut editor = Editor::headless();
+    editor.world = game::World::default();
+    let id = editor.world.spawn("Ground", Transform::default());
+    let mut map = TileMap::new("", [16, 16]);
+    map.set((0, 0), Some("Grass"));
+    editor.world.get_mut(id).unwrap().tiles = Some(Box::new(map));
+    editor.painting.values = true;
+    editor.painting.value = Some(("Days".into(), CellValue::Number(3.0)));
+    assert!(editor.paint_cell(id, (0, 0), Some("")));
+    assert!(
+        editor.paint_cell(id, (4, 4), Some("")),
+        "a cell with no tile keeps values too"
+    );
+    let map = editor.world.get(id).unwrap().tiles.as_deref().unwrap();
+    assert_eq!(map.value((0, 0), "Days"), Some(&CellValue::Number(3.0)));
+    assert_eq!(map.get((0, 0)), Some("Grass"), "its tile is left alone");
+    assert!(editor.paint_cell(id, (0, 0), None), "erased");
+    let map = editor.world.get(id).unwrap().tiles.as_deref().unwrap();
+    assert_eq!(map.value((0, 0), "Days"), None);
+    // Back to tiles: the tools paint tiles again.
+    editor.painting.values = false;
+    assert!(editor.paint_cell(id, (1, 0), Some("Soil")));
+}
