@@ -133,6 +133,9 @@ pub const CALLS: &[&str] = &[
     "tile",
     "set_tile",
     "cell_at",
+    "cell_middle",
+    "cell_size",
+    "painted_cells",
     // Colliders: what blocks at a point in the world, and moving an
     // entity against them.
     "collider_at",

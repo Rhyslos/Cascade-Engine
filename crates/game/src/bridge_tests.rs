@@ -5130,3 +5130,41 @@ end
         })
     );
 }
+
+#[test]
+fn code_finds_a_cell_s_middle_the_cells_size_and_the_painted_cells() {
+    let source = r#"import Entity from "game";
+
+module Map {
+    update {
+        print("middle {entity.cellMiddle([1, 0])} size {entity.cellSize()}");
+        loop (Vector2 cell in entity.paintedCells()) {
+            print("cell {cell}");
+        }
+    }
+}
+
+module Plain {
+    update {
+        print(entity.paintedCells());
+    }
+}
+end
+"#;
+    let (mut world, ground) = garden();
+    let mut bridge = Bridge::cas(source, "map.cas", 1, &action_names()).unwrap();
+    bridge.put_on(ground, "Map");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    let printed = bridge.take_printed();
+    // Cells a unit each from [2, 0]: cell [1, 0]'s middle is [3.5, 0.5].
+    assert_eq!(
+        printed[0], "middle [3.5, 0.5] size [1.0, 1.0]",
+        "{printed:?}"
+    );
+    assert_eq!(&printed[1..], ["cell [0.0, 0.0]", "cell [1.0, 0.0]"]);
+    let plain = world.spawn("Plain", Transform::default());
+    bridge.put_on(plain, "Plain");
+    let _ = bridge.tick(&mut world, &Frame::default(), 2);
+    let said = bridge.take_printed().join("\n");
+    assert!(said.contains("Plain has no tile map"), "{said}");
+}
