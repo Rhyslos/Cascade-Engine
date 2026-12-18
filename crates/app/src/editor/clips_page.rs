@@ -52,9 +52,8 @@ pub(super) struct OpenClips {
     pub(super) hitboxes: super::clip_hitboxes::HitboxPicking,
     /// How the frame is looked at over its fit: moved and zoomed.
     look: crate::ui::look_around::Look,
-    /// Changed since it was last saved, waiting for a drag or typing to
-    /// end.
-    unsaved: bool,
+    /// Whether it has changes not saved yet (Ctrl + S saves them).
+    pub(super) unsaved: bool,
 }
 
 impl OpenClips {
@@ -109,7 +108,10 @@ impl OpenClips {
 impl Editor {
     /// Opens the clips file at `path` on its page, in front.
     pub(super) fn open_clips(&mut self, path: &str) {
-        self.save_clips_waiting();
+        if self.clips_page.as_ref().is_some_and(|p| p.unsaved) {
+            self.keep_unsaved_page(super::doc_tabs::DocTab::Clips, path);
+            return;
+        }
         let Some(library) = &self.library else {
             return;
         };
@@ -220,11 +222,6 @@ impl Editor {
         }
     }
 
-    /// Saves the open clips file as it is now (after an undo or redo).
-    pub(super) fn save_clips_now(&mut self) {
-        self.save_clips();
-    }
-
     /// Renames the pieces of the picture `picture` (by ID) in the open
     /// clips file, as `renames` says, and saves it: its place in the
     /// Library if it's open (changed or not), to leave its file alone.
@@ -241,21 +238,13 @@ impl Editor {
         Some(path)
     }
 
-    /// Saves a change to the open clips file still waiting to settle, as
-    /// its page closes or another opens.
-    pub(super) fn save_clips_waiting(&mut self) {
-        if self.clips_page.as_ref().is_some_and(|p| p.unsaved) {
-            self.save_clips();
-        }
-    }
-
-    /// Saves the open clips file as it is now.
-    fn save_clips(&mut self) {
+    /// Saves the open clips file as it is now; whether it's saved.
+    pub(super) fn save_clips(&mut self) -> bool {
         let (Some(page), Some(library)) = (&mut self.clips_page, &self.library) else {
-            return;
+            return false;
         };
         let Some(entry) = library.get(&page.id) else {
-            return;
+            return false;
         };
         let text = clips::write(&page.clips);
         let full = library.full_path(entry);
@@ -265,10 +254,15 @@ impl Editor {
         let saved =
             std::fs::write(&temporary, &text).and_then(|()| std::fs::rename(&temporary, &full));
         match saved {
-            Ok(()) => page.written = text,
+            Ok(()) => {
+                page.written = text;
+                page.unsaved = false;
+                true
+            }
             Err(why) => {
                 let _ = std::fs::remove_file(&temporary);
                 self.message = Some(format!("Couldn't save {}: {why}", page.name()));
+                false
             }
         }
     }
@@ -316,16 +310,12 @@ impl Editor {
         page.hitboxes.follow(page.picked);
         playing(ui, middle, page, &pieces, picture, now, per_unit);
         clip_settings(ui, settings, page, &picture_names, &layer_names);
-        // A drag or a field being typed in is one step, saved as it ends.
+        // A drag or a field being typed in is one step, noted as it ends.
         let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
         if page.clips != before {
             page.unsaved = true;
         }
         page.steps.watch(before, &page.clips, settled);
-        if page.unsaved && settled {
-            page.unsaved = false;
-            self.save_clips();
-        }
     }
 
     /// Loads the clips file's picture for drawing its pieces, again when

@@ -18,6 +18,8 @@ use game::world::EntityId;
 
 /// The code open on the code page.
 pub(super) struct CodePage {
+    /// Whether it has changes not saved yet (Ctrl + S saves them).
+    pub(super) unsaved: bool,
     /// The file's place in the Library: a `.cas` file, or the saved entity
     /// file whose built-in code it is.
     pub(super) file: String,
@@ -57,6 +59,10 @@ impl Editor {
     /// Opens the built-in code of the saved entity file at `file` (its
     /// place in the Library) on the code page, in front.
     pub(super) fn open_built_in(&mut self, file: &str) {
+        if self.code_page.as_ref().is_some_and(|p| p.unsaved) {
+            self.keep_unsaved_page(super::doc_tabs::DocTab::Code, file);
+            return;
+        }
         let Some(library) = &self.library else {
             return;
         };
@@ -66,6 +72,7 @@ impl Editor {
         match read {
             Ok(text) => {
                 self.code_page = Some(CodePage {
+                    unsaved: false,
                     file: file.to_string(),
                     text: text.unwrap_or_default(),
                     why: None,
@@ -79,6 +86,10 @@ impl Editor {
     /// Opens the project's `.cas` file at `file` (its place in the Library)
     /// on the code page, in front.
     pub(super) fn open_code_file(&mut self, file: &str) {
+        if self.code_page.as_ref().is_some_and(|p| p.unsaved) {
+            self.keep_unsaved_page(super::doc_tabs::DocTab::Code, file);
+            return;
+        }
         let Some(library) = &self.library else {
             return;
         };
@@ -86,6 +97,7 @@ impl Editor {
         match crate::files::read_text(&full, MOST_CODE) {
             Ok(text) => {
                 self.code_page = Some(CodePage {
+                    unsaved: false,
                     file: file.to_string(),
                     text,
                     why: None,
@@ -171,6 +183,18 @@ impl Editor {
         let path = self.path.as_ref()?;
         let inside = path.strip_prefix(library.root()).ok()?;
         Some(inside.to_string_lossy().replace('\\', "/"))
+    }
+
+    /// Saves the code page's text; whether it's saved.
+    pub(super) fn save_code(&mut self) -> bool {
+        self.write_built_in();
+        let Some(page) = &mut self.code_page else {
+            return false;
+        };
+        if page.why.is_none() {
+            page.unsaved = false;
+        }
+        page.why.is_none()
     }
 
     /// Writes the code page's text into its file: a `.cas` file whole, or
@@ -274,7 +298,7 @@ impl Editor {
         }
         let file = page.file.clone();
         if typed.changed() {
-            self.write_built_in();
+            page.unsaved = true;
         }
         if elsewhere {
             self.open_code_elsewhere(&file);

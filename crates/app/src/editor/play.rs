@@ -89,6 +89,15 @@ impl Editor {
         if self.running() {
             return;
         }
+        // The game plays what the pages show: their changes are saved
+        // first, said in the Console.
+        let saved = self.save_pages_for_play();
+        if !saved.is_empty() {
+            self.console.add(
+                super::console::Level::Info,
+                &format!("Saved {} before playing", saved.join(", ")),
+            );
+        }
         // The game is seen on its own tab, which comes forward.
         self.front_table = None;
         self.front_code = false;

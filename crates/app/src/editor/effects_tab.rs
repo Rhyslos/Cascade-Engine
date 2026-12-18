@@ -116,6 +116,8 @@ pub(crate) enum Background {
 /// An effect open on its tab.
 #[derive(Debug)]
 pub(crate) struct OpenEffect {
+    /// Whether it has changes not saved yet (Ctrl + S saves them).
+    pub(super) unsaved: bool,
     /// Its place in the project.
     path: String,
     /// Its name, as people see it.
@@ -222,6 +224,7 @@ impl Editor {
             Ok(effect) => {
                 let seed = effect.seed_or(fresh_seed());
                 self.effects.open.push(OpenEffect {
+                    unsaved: false,
                     path: path.to_string(),
                     name,
                     effect,
@@ -271,37 +274,47 @@ impl Editor {
         let done = open.steps.step(back, &mut open.effect);
         let name = open.name.clone();
         if done {
-            self.save_effect();
+            open.unsaved = true;
         }
         super::steps::said(done, back, &name)
     }
 
-    /// Saves the effect in front at once.
-    fn save_effect(&mut self) {
+    /// Saves the effect in front; whether it's saved.
+    pub(super) fn save_effect(&mut self) -> bool {
         let Some(library) = &self.library else {
-            return;
+            return false;
         };
-        let Some(open) = self.effects.front.and_then(|at| self.effects.open.get(at)) else {
-            return;
+        let Some(open) = self
+            .effects
+            .front
+            .and_then(|at| self.effects.open.get_mut(at))
+        else {
+            return false;
         };
         let full = library.root().join(&open.path);
-        if let Err(why) = std::fs::write(&full, effects::write(&open.effect)) {
-            self.message = Some(format!("Couldn't save {}: {why}", open.name));
+        match std::fs::write(&full, effects::write(&open.effect)) {
+            Ok(()) => {
+                open.unsaved = false;
+                true
+            }
+            Err(why) => {
+                self.message = Some(format!("Couldn't save {}: {why}", open.name));
+                false
+            }
         }
     }
 
     /// Notes a change to the effect in front as a step once it settles,
-    /// and saves it if it changed.
+    /// marking it unsaved if it changed.
     fn keep_effect(&mut self, ui: &Ui, before: Effect) {
         let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
         let Some(open) = self.effects.front_mut() else {
             return;
         };
-        let changed = open.effect != before;
-        open.steps.watch(before, &open.effect, settled);
-        if changed {
-            self.save_effect();
+        if open.effect != before {
+            open.unsaved = true;
         }
+        open.steps.watch(before, &open.effect, settled);
     }
 
     /// The ribbon's row on the Effects tab, after Undo and Redo: New
@@ -448,6 +461,11 @@ impl Editor {
     /// The place of the effect open at `at`.
     pub(super) fn effect_path(&self, at: usize) -> Option<String> {
         self.effects.open.get(at).map(|o| o.path.clone())
+    }
+
+    /// Whether the effect open at `at` has changes not saved.
+    pub(super) fn effect_unsaved(&self, at: usize) -> bool {
+        self.effects.open.get(at).is_some_and(|o| o.unsaved)
     }
 
     /// The name of the effect open at `at`.
@@ -1584,6 +1602,7 @@ mod tests {
     #[test]
     fn an_open_effect_follows_its_file_or_folder_moved() {
         let open = |path: &str| OpenEffect {
+            unsaved: false,
             path: path.to_string(),
             name: String::new(),
             effect: Effect::default(),

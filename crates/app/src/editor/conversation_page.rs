@@ -26,6 +26,8 @@ const ARRANGE_GAP: (f32, f32) = (90.0, 36.0);
 /// A conversation open on its page.
 #[derive(Debug)]
 pub(super) struct OpenConversation {
+    /// Whether it has changes not saved yet (Ctrl + S saves them).
+    pub(super) unsaved: bool,
     /// Its path in the project.
     pub(super) path: String,
     /// Its name: game code's `Conversation.<name>`.
@@ -67,6 +69,7 @@ enum Renaming {
 impl OpenConversation {
     pub(super) fn new(path: &str, name: &str, conversation: Conversation) -> Self {
         Self {
+            unsaved: false,
             path: path.to_string(),
             name: name.to_string(),
             conversation,
@@ -1182,11 +1185,8 @@ impl Editor {
             self.bring_conversation_forward();
             return;
         }
-        // The one in front goes behind, on its own tab, saved, keeping its
-        // undo for when it comes back.
-        if self.conversation_page.is_some() {
-            self.save_conversation();
-        }
+        // The one in front goes behind, on its own tab, changes and undo
+        // kept for when it comes back.
         if let Some(page) = self.conversation_page.take() {
             self.conversations_behind.push(page);
         }
@@ -1276,18 +1276,26 @@ impl Editor {
         let done = page.step(back);
         let name = page.name.clone();
         if done {
-            self.save_conversation();
+            page.unsaved = true;
         }
         super::steps::said(done, back, &name)
     }
 
-    fn save_conversation(&mut self) {
-        let (Some(page), Some(library)) = (&self.conversation_page, &self.library) else {
-            return;
+    /// Saves the open conversation; whether it's saved.
+    pub(super) fn save_conversation(&mut self) -> bool {
+        let (Some(page), Some(library)) = (&mut self.conversation_page, &self.library) else {
+            return false;
         };
         let full = library.root().join(&page.path);
-        if let Err(why) = std::fs::write(&full, talk::write(&page.conversation)) {
-            self.message = Some(format!("Couldn't save {}: {why}", page.name));
+        match std::fs::write(&full, talk::write(&page.conversation)) {
+            Ok(()) => {
+                page.unsaved = false;
+                true
+            }
+            Err(why) => {
+                self.message = Some(format!("Couldn't save {}: {why}", page.name));
+                false
+            }
         }
     }
 
@@ -1812,7 +1820,7 @@ impl Editor {
             speakers_changed = true;
         }
         if changed {
-            self.save_conversation();
+            page.unsaved = true;
         }
         if speakers_changed {
             self.set_speakers(speakers);
