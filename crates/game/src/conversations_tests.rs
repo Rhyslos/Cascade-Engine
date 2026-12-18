@@ -246,3 +246,28 @@ fn a_conversation_lists_its_lines_and_options_for_translations() {
     assert!(spoken.iter().any(|(k, _)| k.ends_with(".option1")));
     assert!(spoken.iter().all(|(_, w)| !w.trim().is_empty()));
 }
+
+#[test]
+fn a_route_with_no_condition_is_always_taken_and_asks_nothing() {
+    let mut c = gardener();
+    if let Some(Kind::Branch { routes, .. }) = c
+        .nodes
+        .iter_mut()
+        .map(|n| &mut n.kind)
+        .find(|k| matches!(k, Kind::Branch { .. }))
+    {
+        routes[0].condition = "  ".to_string();
+    }
+    let mut game = Answers::default();
+    let (stop, _) = walk(&c, &c.start, &mut game);
+    assert!(
+        matches!(&stop, Stop::Line { node, .. } if node == "thanks"),
+        "{stop:?}"
+    );
+    assert!(game.asked.is_empty(), "{:?}", game.asked);
+    assert!(
+        code(&c)
+            .iter()
+            .all(|(place, _)| !matches!(place, Code::RouteIf { .. }))
+    );
+}

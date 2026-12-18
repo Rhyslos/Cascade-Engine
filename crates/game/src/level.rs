@@ -482,6 +482,9 @@ struct SavedCollider {
     /// Carries what stands on it; left out when it doesn't.
     #[serde(default, skip_serializing_if = "is_false")]
     carries: bool,
+    /// A collider of tiles' tiles walked over (a floor), by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    walked_over: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -684,6 +687,7 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
                         one_way: collider.one_way,
                         layers: saved_layers(collider.layers),
                         carries: collider.carries,
+                        walked_over: Vec::new(),
                     },
                     Shape::Tiles => SavedCollider {
                         tiles: true,
@@ -693,6 +697,7 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
                         one_way: collider.one_way,
                         layers: saved_layers(collider.layers),
                         carries: collider.carries,
+                        walked_over: collider.walked_over.clone(),
                     },
                     Shape::Line { points } => SavedCollider {
                         tiles: false,
@@ -702,6 +707,7 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
                         one_way: false,
                         layers: saved_layers(collider.layers),
                         carries: collider.carries,
+                        walked_over: Vec::new(),
                     },
                 }),
             code: entity.code.iter().map(saved_component).collect(),
@@ -1075,11 +1081,17 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
                 }
             };
             let layers = read_layers(saved.layers.as_deref(), "collider", n)?;
+            if saved.walked_over.len() > crate::tiles::MOST_TILE_NAMES {
+                return Err(LevelError(format!(
+                    "entity {n}'s collider has more tiles walked over than a picture has pieces"
+                )));
+            }
             entity.collider = Some(Collider {
                 shape,
                 one_way: saved.one_way,
                 layers,
                 carries: saved.carries,
+                walked_over: saved.walked_over.clone(),
             });
         }
         ids.push(id);

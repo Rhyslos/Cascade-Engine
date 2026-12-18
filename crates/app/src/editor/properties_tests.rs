@@ -898,6 +898,78 @@ fn a_saved_entity_s_tab_with_nothing_picked_shows_its_own_card_not_the_level_s()
 }
 
 #[test]
+fn a_hex_typed_in_the_tint_s_picker_is_kept_with_enter() {
+    let (mut world, mut history, mut pending, id) = level();
+    let mut window = Window::high(700.0);
+    let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
+        cards(
+            ui,
+            &mut world,
+            &mut history,
+            &mut pending,
+            id,
+            &Choices {
+                pictures: &pictures(),
+                pieces: &[],
+                clips_files: &[],
+                clips: None,
+            },
+        );
+    };
+    window.frame(vec![], &mut draw);
+    let tint = window.find("Tint").center();
+    click(&mut window, tint, &mut draw);
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    let hex = window.find("Hex").center();
+    click(&mut window, hex, &mut draw);
+    window.frame(
+        vec![Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        }],
+        &mut draw,
+    );
+    window.frame(vec![Event::Text("#204060".into())], &mut draw);
+    window.frame(key(egui::Key::Enter), &mut draw);
+    for _ in 0..3 {
+        window.frame(vec![], &mut draw);
+    }
+    // Clicking away closes the picker; the colour stays, as one step.
+    click(&mut window, egui::pos2(590.0, 690.0), &mut draw);
+    window.frame(vec![], &mut draw);
+    let tint = world.get(id).unwrap().look.as_ref().unwrap().tint;
+    assert_eq!(
+        [tint[0], tint[1], tint[2]].map(|v| (v * 255.0).round() as u8),
+        [0x20, 0x40, 0x60]
+    );
+    assert_eq!(history.next_undo(), Some("Change Slime's tint"));
+}
+
+#[test]
+fn ticking_one_way_never_moves_the_rows_under_it() {
+    let (mut world, _history, mut pending, id) = level();
+    world.get_mut(id).unwrap().collider =
+        Some(game::colliders::Collider::solid(game::colliders::NEW_BOX));
+    let mut window = Window::high(700.0);
+    let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
+        collider_card(ui, &mut world, &mut pending, id, false, None, &[]);
+    };
+    window.frame(vec![], &mut draw);
+    let layers = window.find("Layer 1").top();
+    let one_way = window.find("One-way").center();
+    click(&mut window, one_way, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert!(world.get(id).unwrap().collider.as_ref().unwrap().one_way);
+    assert_eq!(window.find("Layer 1").top(), layers);
+}
+
+#[test]
 fn a_picture_clicked_in_the_library_shows_in_properties_and_places_from_there() {
     let folder = std::env::temp_dir().join(format!("cas-picture-card-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
@@ -923,4 +995,43 @@ fn a_picture_clicked_in_the_library_shows_in_properties_and_places_from_there() 
     assert_eq!(editor.selection.ids().len(), 1, "and picked");
     assert_eq!(editor.library_panel.shown, None, "Properties shows it now");
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_collider_of_tiles_takes_floor_tiles_from_those_painted() {
+    let (mut world, _history, mut pending, id) = level();
+    let mut map = game::tiles::TileMap::new("tiles", [16, 16]);
+    map.set((0, 0), Some("Grass"));
+    map.set((1, 0), Some("Stone"));
+    let entity = world.get_mut(id).unwrap();
+    entity.tiles = Some(Box::new(map));
+    entity.collider = Some(game::colliders::Collider::solid(
+        game::colliders::Shape::Tiles,
+    ));
+    let mut window = Window::high(700.0);
+    let mut steps = Vec::new();
+    let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
+        if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false, None, &[]) {
+            steps.push(step);
+        }
+    };
+    window.frame(vec![], &mut draw);
+    let add = window.find("+ Floor tile").center();
+    click(&mut window, add, &mut draw);
+    window.frame(vec![], &mut draw);
+    let grass = window.find("Grass").center();
+    click(&mut window, grass, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(
+        world
+            .get(id)
+            .unwrap()
+            .collider
+            .as_ref()
+            .unwrap()
+            .walked_over,
+        ["Grass"]
+    );
+    assert_eq!(steps, ["Change Slime's floor tiles"]);
 }

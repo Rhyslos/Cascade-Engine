@@ -29,8 +29,12 @@ pub const CHOSE: &str = "DialogueChose";
 pub const NO_PORTRAIT_SHIFT: f32 = -50.0;
 /// The ready-made box's typing speed, in letters a second.
 pub const TYPING: f32 = 40.0;
-/// What a locked choice's words end with.
-pub const LOCKED: &str = " (Locked)";
+/// The colour a locked choice's words are greyed to: no words of a
+/// language of their own, so every game's players read it alike.
+pub const LOCKED_COLOUR: &str = "#7a7a7a";
+/// A locked choice's colour while the keys are on it: the focus's,
+/// dimmed.
+pub const LOCKED_FOCUS_COLOUR: &str = "#8a7840";
 /// The colour markup around the choice the keys are on.
 pub const FOCUS_COLOUR: &str = "#f2c94c";
 

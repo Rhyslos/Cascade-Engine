@@ -404,7 +404,10 @@ mod the_box {
                     "[colour={}]Tell me about the roses.[/colour]",
                     dbox::FOCUS_COLOUR
                 ),
-                format!("I brought your seeds.{}", dbox::LOCKED),
+                format!(
+                    "[colour={}]I brought your seeds.[/colour]",
+                    dbox::LOCKED_COLOUR
+                ),
             ]
         );
         // The line before stays on screen.

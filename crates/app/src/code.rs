@@ -239,7 +239,7 @@ pub(crate) fn check(input: &Input) -> Checked {
     let mut screen_lines = Vec::new();
     // And the conversations' conditions and effects: which each line is.
     let mut talk_lines: Vec<(usize, String, String)> = Vec::new();
-    let (main, others) = match &input.whose {
+    let (mut main, others) = match &input.whose {
         Whose::Scene => ((SCENE.to_string(), SCENE_FILE.to_string()), Vec::new()),
         Whose::Project(files) => {
             let mut others = Vec::new();
@@ -313,6 +313,19 @@ pub(crate) fn check(input: &Input) -> Checked {
         &tables,
     );
     notes.extend(table_notes);
+    // The screens' and conversations' code uses the engine's library by
+    // name, as any game code does (`Language.text(…)`, `Settings.volume`):
+    // what it uses and doesn't import yet is brought in at the top of the
+    // hidden file, the lines said as the screens' and conversations' moved
+    // down one.
+    if main.1 == game::code::ROOT
+        && let Some(line) = library_import(&main.0, &library)
+    {
+        main.0 = format!("{line}\n{}", main.0);
+        for (at, _, _) in screen_lines.iter_mut().chain(talk_lines.iter_mut()) {
+            *at += 1;
+        }
+    }
     let (text, shown) = &main;
     let game::code::Found {
         mistakes: found,
@@ -373,6 +386,51 @@ pub(crate) fn check(input: &Input) -> Checked {
         mistakes,
         notes,
     }
+}
+
+/// The `import` line bringing in the names of game code's `library` that
+/// `root` uses but doesn't import yet, if there are any: words in its code
+/// and its texts' braces that the library exports.
+pub(crate) fn library_import(root: &str, library: &str) -> Option<String> {
+    let words = |text: &str| -> Vec<String> {
+        text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .filter(|w| w.chars().next().is_some_and(|c| c.is_ascii_alphabetic()))
+            .map(str::to_string)
+            .collect()
+    };
+    let exported: std::collections::BTreeSet<String> = library
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix("export "))
+        .filter_map(|rest| {
+            words(rest).into_iter().find(|w| {
+                !matches!(
+                    w.as_str(),
+                    "single" | "module" | "state" | "data" | "event" | "method" | "all"
+                )
+            })
+        })
+        .collect();
+    let mut imported = std::collections::BTreeSet::new();
+    let mut used = std::collections::BTreeSet::new();
+    for line in root.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("--") {
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix("import ") {
+            imported.extend(words(rest));
+            continue;
+        }
+        used.extend(words(line).into_iter().filter(|w| exported.contains(w)));
+    }
+    let wanted: Vec<String> = used.difference(&imported).cloned().collect();
+    (!wanted.is_empty()).then(|| {
+        format!(
+            "import {} from \"{}\";",
+            wanted.join(", "),
+            game::bridge::LIBRARY
+        )
+    })
 }
 
 /// A mistake in the hidden first file in words: two of the game's files

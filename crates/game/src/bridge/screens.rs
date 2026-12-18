@@ -14,12 +14,54 @@ use std::collections::{BTreeMap, BTreeSet};
 const NO_SCREENS: &str = "NoScreenFilesYet";
 const NO_PARTS: &str = "NoScreenPartsYet";
 
+/// Screens shown, by name, each once, in the order they were shown.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ShownScreens(Vec<String>);
+
+impl ShownScreens {
+    /// Shows `name`, after the others; one shown already keeps its place.
+    pub fn insert(&mut self, name: String) {
+        if !self.contains(&name) {
+            self.0.push(name);
+        }
+    }
+
+    /// Hides `name`.
+    pub fn remove(&mut self, name: &str) {
+        self.0.retain(|n| n != name);
+    }
+
+    /// Whether `name` is shown.
+    pub fn contains(&self, name: &str) -> bool {
+        self.0.iter().any(|n| n == name)
+    }
+
+    /// Shows each of `names`, in order.
+    pub fn extend(&mut self, names: impl IntoIterator<Item = String>) {
+        for name in names {
+            self.insert(name);
+        }
+    }
+
+    /// The screens shown, in the order they were shown.
+    pub fn iter(&self) -> impl Iterator<Item = &String> {
+        self.0.iter()
+    }
+
+    /// Where `name` is among them, if it's shown.
+    pub fn place(&self, name: &str) -> Option<usize> {
+        self.0.iter().position(|n| n == name)
+    }
+}
+
 /// What game code has done to the screens: which are shown, and the
 /// words and bars it set, by each element's path (`Hud.Gold`).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ScreenState {
-    /// The screens shown, by name.
-    pub shown: BTreeSet<String>,
+    /// The screens shown, by name, in the order they were shown: the
+    /// level's own in its Level card's order, then each game code shows.
+    /// Drawn in that order, the last on top.
+    pub shown: ShownScreens,
     /// Texts' words set by code.
     pub texts: BTreeMap<String, String>,
     /// Bars' values and most set by code.

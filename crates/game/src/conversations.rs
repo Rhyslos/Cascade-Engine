@@ -357,6 +357,10 @@ pub fn code(conversation: &Conversation) -> Vec<(Code, String)> {
             }
             Kind::Branch { routes, .. } => {
                 for (r, route) in routes.iter().enumerate() {
+                    // A route with no condition is always taken: no code.
+                    if route.condition.trim().is_empty() {
+                        continue;
+                    }
                     found.push((
                         Code::RouteIf {
                             node: id.clone(),
@@ -475,15 +479,19 @@ pub fn walk(
                 );
             }
             Kind::Branch { routes, otherwise } => {
+                // The first route whose condition is met; one with none is
+                // always taken, as the page says.
                 let taken = (0..routes.len()).find(|r| {
-                    game.ask(
-                        &Code::RouteIf {
-                            node: at.clone(),
-                            route: *r,
-                        }
-                        .key(),
-                    )
-                    .unwrap_or(false)
+                    routes[*r].condition.trim().is_empty()
+                        || game
+                            .ask(
+                                &Code::RouteIf {
+                                    node: at.clone(),
+                                    route: *r,
+                                }
+                                .key(),
+                            )
+                            .unwrap_or(false)
                 });
                 at = match taken {
                     Some(r) => routes[r].to.clone(),

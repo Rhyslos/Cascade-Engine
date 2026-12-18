@@ -955,6 +955,7 @@ fn ledge() -> World {
         one_way: true,
         layers: crate::colliders::FIRST_LAYER,
         carries: false,
+        walked_over: Vec::new(),
     });
     world
 }
@@ -5032,4 +5033,20 @@ end
 fn a_mistake_cas_gives_no_line_is_placed_by_its_file_alone() {
     assert_eq!(file_and_line("player.cas", 4), "player.cas, line 4");
     assert_eq!(file_and_line("player.cas", 0), "player.cas");
+}
+
+#[test]
+fn screens_are_kept_in_the_order_they_were_shown() {
+    let mut shown = crate::bridge::ShownScreens::default();
+    shown.extend(["Hud".to_string(), "Arena".to_string()]);
+    shown.insert("Pause".to_string());
+    shown.insert("Hud".to_string());
+    assert_eq!(
+        shown.iter().map(String::as_str).collect::<Vec<_>>(),
+        ["Hud", "Arena", "Pause"],
+        "the level's own in order, then code's, each once"
+    );
+    shown.remove("Arena");
+    assert_eq!(shown.place("Pause"), Some(1));
+    assert!(!shown.contains("Arena"));
 }
