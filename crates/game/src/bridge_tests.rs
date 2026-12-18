@@ -2728,6 +2728,10 @@ end
     assert!(state.parts["Pause.Sure"]);
     assert!(!state.parts["Pause.Title"]);
     assert_eq!(state.items["Pause.Goods"], ["Sword", "Shield"]);
+    // A level change hides what code showed and shows the new level's.
+    bridge.screens_for_new_level(&["Hud".to_string()]);
+    let shown: Vec<String> = bridge.screen_state().shown.iter().cloned().collect();
+    assert_eq!(shown, ["Hud"]);
 }
 
 #[test]

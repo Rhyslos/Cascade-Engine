@@ -154,3 +154,14 @@ fn f_on_a_tile_map_frames_its_painted_cells_not_where_it_stands() {
         editor.camera.centre
     );
 }
+
+#[test]
+fn an_entity_made_from_create_waits_for_its_name_in_the_level_list() {
+    let mut editor = Editor::headless();
+    editor.world = World::default();
+    for command in [Command::AddEntity, Command::AddSprite, Command::AddCamera] {
+        editor.carry_out(command);
+        let made = editor.selection.ids()[0];
+        assert_eq!(editor.level.renaming_now(), Some(made), "{command:?}");
+    }
+}

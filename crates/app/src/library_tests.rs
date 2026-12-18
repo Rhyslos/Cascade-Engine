@@ -521,3 +521,37 @@ fn a_look_begun_before_a_change_made_here_never_takes_it_away() {
             .is_some()
     );
 }
+
+#[test]
+fn files_sort_by_name_whatever_their_capitals() {
+    let folder = Folder::new("capitals");
+    for name in ["cherry.png", "Banana.png", "apple.png", "Dates.png"] {
+        folder.write(name, name.as_bytes());
+    }
+    folder.write("zoo/b.png", b"b");
+    folder.write("Art/a.png", b"a");
+    let mut library = Library::open(&folder.0);
+    let names = |library: &Library| -> Vec<String> {
+        library.entries().iter().map(|e| e.path.clone()).collect()
+    };
+    // The top folder's: folders first, then files, each by name; then
+    // each folder's.
+    let wanted = [
+        "Art",
+        "zoo",
+        "apple.png",
+        "Banana.png",
+        "cherry.png",
+        "Dates.png",
+        "Art/a.png",
+        "zoo/b.png",
+    ];
+    assert_eq!(names(&library), wanted);
+    // And after a rename made here.
+    library.rename("apple.png", "Eggs.png").unwrap();
+    let after = names(&library);
+    assert_eq!(
+        &after[2..6],
+        ["Banana.png", "cherry.png", "Dates.png", "Eggs.png"]
+    );
+}

@@ -140,6 +140,12 @@ impl LevelPanel {
     pub(super) fn rename(&mut self, id: EntityId, name: &str) {
         self.renaming = Some((id, name.to_string(), true));
     }
+
+    /// The entity whose row is being renamed, if one is.
+    #[cfg(test)]
+    pub(super) fn renaming_now(&self) -> Option<EntityId> {
+        self.renaming.as_ref().map(|(id, ..)| *id)
+    }
 }
 
 /// One row of the tree: an entity, how deep it is, whether it has

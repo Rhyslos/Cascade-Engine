@@ -1045,6 +1045,7 @@ impl Editor {
         self.put_under_the_top(sprite);
         self.commit("Add a sprite");
         self.selection.only(sprite);
+        self.level.rename(sprite, &name);
     }
 
     /// Adds a camera at `place`, picked: active if the level has no active
@@ -1062,6 +1063,7 @@ impl Editor {
         self.put_under_the_top(camera);
         self.commit("Add a camera");
         self.selection.only(camera);
+        self.level.rename(camera, &name);
     }
 
     /// Adds a path at `place`, with no points yet, picked so its points are
@@ -1086,6 +1088,8 @@ impl Editor {
         self.put_under_the_top(entity);
         self.commit("Add an entity");
         self.selection.only(entity);
+        // Named as it's made: its row in the Level list waits for a name.
+        self.level.rename(entity, &name);
     }
 
     /// Deletes what's picked, with its children: one undo step.

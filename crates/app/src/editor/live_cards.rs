@@ -37,7 +37,7 @@ impl Editor {
                     for field in module.fields.iter().filter(|f| !f.is_static) {
                         let open_id = ui.id().with(("open", &field.name));
                         let open = ui.data(|d| d.get_temp::<bool>(open_id)) == Some(true);
-                        fields::row(ui, &field.name, |ui| {
+                        fields::code_row(ui, &field.name, |ui| {
                             if openable(&field.value) {
                                 if opener(ui, &field.value, open).clicked() {
                                     ui.data_mut(|d| d.insert_temp(open_id, !open));

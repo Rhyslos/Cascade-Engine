@@ -957,6 +957,7 @@ export single module Pause {
 ```
 
 - **`Screens.show(screen)`**, **`hide(screen)`** and **`isShown(screen)`**.
+- **A level change hides every screen** (but the dialogue box while a conversation goes on), then shows the new level's own, as listed on its Level card. A screen wanted in every level (a HUD) goes on each level's card, or code shows it again.
 - **`Screens.setText(part, words)`** sets a text's words; **`setBar(part, value, most)`** a bar's. A text or bar that reads the game sets itself every tick, so set the others.
 - **`Screens.showPart(part)`** and **`hidePart(part)`** show and hide one part, and everything in it: a pop-up, say.
 - **A button is heard as the event its Pressed names** (`BuyPressed`), game-wide, when the left button goes down and comes up on it. The event carries the item of the button's list (from 0; 0 for a button not in a list) and its words as shown, so one link hears every item:

@@ -408,7 +408,10 @@ impl Editor {
         );
         let ctrl = ui.input(|i| i.modifiers.command);
         let pointer = ui.input(|i| i.pointer.latest_pos());
-        let painting = self.paint_in_view(ui, &response, view);
+        // A file carried from the Library is never painted with.
+        let carrying =
+            egui::DragAndDrop::has_payload_of_type::<super::library_panel::Dragged>(ui.ctx());
+        let painting = !carrying && self.paint_in_view(ui, &response, view);
         let drawing = !painting
             && (self.path_in_view(ui, &response, view, shapes)
                 || self.camera_area_in_view(ui, &response, view, shapes)
@@ -427,6 +430,58 @@ impl Editor {
             .filter(|at| !busy && response.hovered() && view.picture.contains(*at))
             .and_then(|at| selection::pick(shapes, view.world_at(at)));
         self.pan_and_zoom(ui, &response, view, pointer, painting);
+        self.drop_from_library(ui, &response, view, pointer);
+    }
+
+    /// A file dragged from the Library and let go over the picture: a
+    /// picture, a tile map or an entity file placed where it lands, code
+    /// put on the entity under it. Whatever tool is in hand, painting
+    /// tiles too.
+    fn drop_from_library(
+        &mut self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        view: &View,
+        pointer: Option<egui::Pos2>,
+    ) {
+        if response.hovered()
+            && ui.input(|i| i.pointer.any_released())
+            && let Some(dragged) =
+                egui::DragAndDrop::take_payload::<super::library_panel::Dragged>(ui.ctx())
+            && let Some(at) = pointer
+            && view.picture.contains(at)
+        {
+            let mut place = view.world_at(at);
+            // It lands as a move would: on the snap's step (a picture's
+            // left edge on it too), or on a whole pixel when pixel-perfect.
+            let pixel = (self.pixels.scaling == Scaling::PixelPerfect)
+                .then(|| 1.0 / self.pixels.per_unit.max(f32::EPSILON));
+            if let Some(step) = self.snapping.step(self.pixels.per_unit).or(pixel) {
+                let half = match dragged.kind {
+                    crate::library::Kind::Picture => dragged
+                        .id
+                        .as_ref()
+                        .and_then(|key| self.picture_units(key.as_str(), None))
+                        .map_or(0.0, |[w, _]| w / 2.0),
+                    _ => 0.0,
+                };
+                place = selection::snapped(place, step, half);
+            }
+            match dragged.kind {
+                crate::library::Kind::TileMap => self.place_tile_map(&dragged, place),
+                crate::library::Kind::Picture => self.place_picture(&dragged, place),
+                crate::library::Kind::Entity => self.place_copy(&dragged, place),
+                // Code goes on the entity under the pointer as a
+                // component.
+                crate::library::Kind::Code => {
+                    if let Some(id) = selection::pick(&self.shapes, view.world_at(at)) {
+                        self.drop_code(id, &dragged.path);
+                    }
+                }
+                // Levels, clips and folders aren't placed in a level.
+                _ => {}
+            }
+        }
     }
 
     /// The mouse over the Game tab's `area`: the game's own, for game
@@ -644,44 +699,6 @@ impl Editor {
                 egui::DragAndDrop::take_payload::<super::links_tab::LinkDrag>(ui.ctx())
         {
             self.dropped_link_on(*drag, id);
-        }
-        if response.hovered()
-            && ui.input(|i| i.pointer.any_released())
-            && let Some(dragged) =
-                egui::DragAndDrop::take_payload::<super::library_panel::Dragged>(ui.ctx())
-            && let Some(at) = pointer
-            && view.picture.contains(at)
-        {
-            let mut place = view.world_at(at);
-            // It lands as a move would: on the snap's step (a picture's
-            // left edge on it too), or on a whole pixel when pixel-perfect.
-            let pixel = (self.pixels.scaling == Scaling::PixelPerfect)
-                .then(|| 1.0 / self.pixels.per_unit.max(f32::EPSILON));
-            if let Some(step) = self.snapping.step(self.pixels.per_unit).or(pixel) {
-                let half = match dragged.kind {
-                    crate::library::Kind::Picture => dragged
-                        .id
-                        .as_ref()
-                        .and_then(|key| self.picture_units(key.as_str(), None))
-                        .map_or(0.0, |[w, _]| w / 2.0),
-                    _ => 0.0,
-                };
-                place = selection::snapped(place, step, half);
-            }
-            match dragged.kind {
-                crate::library::Kind::TileMap => self.place_tile_map(&dragged, place),
-                crate::library::Kind::Picture => self.place_picture(&dragged, place),
-                crate::library::Kind::Entity => self.place_copy(&dragged, place),
-                // Code goes on the entity under the pointer as a
-                // component.
-                crate::library::Kind::Code => {
-                    if let Some(id) = selection::pick(&self.shapes, view.world_at(at)) {
-                        self.drop_code(id, &dragged.path);
-                    }
-                }
-                // Levels, clips and folders aren't placed in a level.
-                _ => {}
-            }
         }
     }
 
