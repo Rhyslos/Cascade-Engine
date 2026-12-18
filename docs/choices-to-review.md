@@ -831,3 +831,12 @@ The project lead chose one way to save: nothing keeps itself, every page saves w
 1. **Play saves the pages' changes first,** said in the Console, so the game plays what the screens, tables, conversations, clips, effects, skeletons and code show. The level isn't saved: Play uses it as it is, as before. *Alternative:* Play uses the saved files and warns about pages with changes.
 2. **Opening another clips file, skeleton or code file over one with changes doesn't open it:** the one with changes comes forward and the status bar says to save or close it first. Screens and conversations go behind on tabs of their own instead, so they never need this. *Alternative:* the Save, Don't save or Cancel question first.
 3. **Translations still keep each change at once,** as do Project settings and renames that reach into other files (pieces, speakers): they aren't one file open on a tab. *Alternative:* the Translations page saving with Ctrl + S too.
+
+## Tile maps rebuilt: the plan (2026-12-18)
+
+The project lead signed off the mock-up and asked for the work to start; these were filled in while planning it.
+
+1. **Painted cells belong to each level, not to the tile map's file.** The file says what the tiles are; each level paints its own ground with them. A map painted before is kept: its cells move into each level that shows it as the level opens. *Alternative:* the file keeps the cells and every level shows the same painting, as before.
+2. **A tile is a cell of one of the map's pictures, named for game code, kept in the tile map's file.** An older map's tiles are its picture's pieces, taken over as they are. *Alternative:* tiles stay pieces cut in the Atlas window.
+3. **Solid on a tile takes the place of the Collider card's floor tiles,** a map's old floor tiles becoming tiles that aren't solid. *Alternative:* both, the card's list winning.
+4. **Joining neighbours and animation are left for later,** shown greyed on the tile's settings until a game asks for them. *Alternative:* built with the first version.
