@@ -140,7 +140,11 @@ fn make_clips_on_a_picture_not_cut_yet_says_to_cut_it_and_makes_no_file() {
     let made = std::fs::read_dir(&folder)
         .unwrap()
         .filter_map(Result::ok)
-        .any(|e| e.path().extension().is_some_and(|x| x == game::clips::EXTENSION));
+        .any(|e| {
+            e.path()
+                .extension()
+                .is_some_and(|x| x == game::clips::EXTENSION)
+        });
     assert!(!made, "no clips file of no frames");
     let said = editor.message.clone().unwrap_or_default();
     assert!(said.contains("Atlas"), "{said}");
