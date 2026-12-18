@@ -131,3 +131,26 @@ fn a_level_of_a_project_saves_itself_once_a_change_settles() {
     assert_eq!(editor.message, None, "not tried again: {said:?}");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn f_on_a_tile_map_frames_its_painted_cells_not_where_it_stands() {
+    let mut editor = Editor::headless();
+    editor.world = World::default();
+    let mut map = game::tiles::TileMap::new("0123456789abcdef", [16, 16]);
+    // Painted far to the right of where the map stands.
+    for x in 40..44 {
+        map.set((x, 0), Some("Grass"));
+    }
+    let id = editor.world.spawn("Ground", Transform::default());
+    editor.world.get_mut(id).unwrap().tiles = Some(Box::new(map));
+    editor.selection.only(id);
+    editor.camera.centre = [0.0, 0.0];
+    editor.carry_out(Command::Frame);
+    let per_unit = editor.pixels.per_unit;
+    let middle = 42.0 * 16.0 / per_unit;
+    assert!(
+        (editor.camera.centre[0] - middle).abs() < 16.0 / per_unit,
+        "{:?}",
+        editor.camera.centre
+    );
+}

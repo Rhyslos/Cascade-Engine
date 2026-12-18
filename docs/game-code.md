@@ -1178,4 +1178,4 @@ A `Spring` (`Spring cam: 0.3;`, then `at: cam.follow(at, target, delta);`) follo
 
 ## Random numbers
 
-`Random` uses the engine's seeded numbers, so a game plays the same every run. The seed is **Random seed** in File › Project settings (1 as made). Untick **The same each Play** for a new seed each time; the Console says which one, so a run worth seeing again can be played again by typing it in.
+`Random` uses the engine's seeded numbers. A new project takes a new seed each Play, so a shuffle deals a new board every time; the Console says which seed, so a run worth seeing again can be played again: tick **The same each Play** in File › Project settings and type it in as **Random seed**. With it ticked, the game plays the same every run.
