@@ -2470,6 +2470,10 @@ impl Editor {
                 }
             }
         }
+        // The effects' particles drawn as a picture, while they play.
+        for key in self.particles.pictures() {
+            want(key);
+        }
         for key in wanted {
             let Some(entry) = crate::library::AssetId::parse(&key).and_then(|id| library.get(&id))
             else {

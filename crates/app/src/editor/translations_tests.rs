@@ -22,6 +22,7 @@ fn working() -> Working {
                 ),
             ],
         },
+        spoken: Default::default(),
     }
 }
 
@@ -182,4 +183,34 @@ mod grid_tests {
         assert_eq!(page.working.line(1, "Menu.Continue"), Some("Fortsett"));
         assert!(page.typing.is_none());
     }
+}
+
+#[test]
+fn a_conversation_s_lines_are_shown_and_exported_their_main_words_its_own() {
+    let mut working = working();
+    working
+        .spoken
+        .insert("Gardener.hello".to_string(), "Oh! A new face.".to_string());
+    if let Some((_, nb)) = working.all.languages.get_mut(1) {
+        nb.0.insert("Gardener.hello".to_string(), "Å! Et nytt fjes.".to_string());
+    }
+    let rows = working.rows("", false, 1);
+    let row = rows.iter().find(|r| r.key == "Gardener.hello").unwrap();
+    assert!(!row.not_in_main);
+    assert_eq!(working.line(0, "Gardener.hello"), Some("Oh! A new face."));
+    assert_eq!(working.line(1, "Gardener.hello"), Some("Å! Et nytt fjes."));
+    // Missing only finds it where it isn't translated.
+    working.all.languages[1].1.0.remove("Gardener.hello");
+    assert!(
+        working
+            .rows("", true, 1)
+            .iter()
+            .any(|r| r.key == "Gardener.hello")
+    );
+    // Exported with the rest.
+    let csv = working.to_csv();
+    assert!(csv.contains("Gardener.hello,Oh! A new face."), "{csv}");
+    // Its main words are the conversation's: not changed here.
+    assert!(!working.set_line(0, "Gardener.hello", "Hello"));
+    assert!(working.set_line(1, "Gardener.hello", "Hei"));
 }

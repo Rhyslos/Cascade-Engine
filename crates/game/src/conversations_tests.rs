@@ -233,3 +233,16 @@ fn the_game_code_hands_each_condition_and_effect_to_dialogue() {
             .contains("firstMeeting.effect1")
     );
 }
+
+#[test]
+fn a_conversation_lists_its_lines_and_options_for_translations() {
+    let c = gardener();
+    let spoken = spoken("Gardener", &c);
+    assert!(
+        spoken
+            .iter()
+            .any(|(k, w)| k == "Gardener.firstMeeting" && w.starts_with("Oh!"))
+    );
+    assert!(spoken.iter().any(|(k, _)| k.ends_with(".option1")));
+    assert!(spoken.iter().all(|(_, w)| !w.trim().is_empty()));
+}
