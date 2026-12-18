@@ -10,7 +10,6 @@
 //! down. A stroke is one undo step.
 
 use super::Editor;
-use super::selection;
 use super::viewport::View;
 use crate::library::AssetId;
 use crate::ui::fields;
@@ -415,61 +414,6 @@ impl Editor {
         );
     }
 
-    /// Adds a tile map in the middle of the view, of the picture picked in
-    /// the Library if it's cut into pieces, otherwise the first that is;
-    /// picked, with the Brush in hand: one undo step.
-    pub(super) fn add_tile_map(&mut self) {
-        let picked = self.library_picked().map(str::to_string);
-        let first = self.library.as_ref().and_then(|l| {
-            let cut = |e: &&crate::library::Entry| !e.pieces.is_empty();
-            picked
-                .as_deref()
-                .and_then(|path| l.at(path))
-                .filter(cut)
-                .or_else(|| l.pictures().find(cut))
-                .map(|e| {
-                    (
-                        e.id.clone(),
-                        e.grid
-                            .map(|g| g.cell)
-                            .or_else(|| e.pieces.first().map(|p| [p.w, p.h])),
-                        e.pieces.first().map(|p| p.name.clone()),
-                    )
-                })
-        });
-        let Some((Some(id), cell, tile)) = first else {
-            self.message =
-                Some("Make a picture an atlas first: double-click it in the Library".to_string());
-            return;
-        };
-        let name = if self.world.iter().any(|(_, e)| e.name == "Tile map") {
-            selection::next_free_name(&self.world, "Tile map")
-        } else {
-            "Tile map".to_string()
-        };
-        let pixel = 1.0 / self.pixels.per_unit.max(f32::EPSILON);
-        let place = self.camera.centre.map(|v| (v / pixel).round() * pixel);
-        let mut map = TileMap::new(id.as_str(), cell.unwrap_or([16, 16]));
-        match self.new_tile_map_file(&map, &name) {
-            Ok(file) => map.file = file,
-            Err(why) => {
-                self.message = Some(format!("Couldn't make {name}'s file: {why}"));
-                return;
-            }
-        }
-        let entity = self.world.spawn(&name, Transform::at(place));
-        if let Some(made) = self.world.get_mut(entity) {
-            made.tiles = Some(Box::new(map));
-        }
-        self.put_under_the_top(entity);
-        let step = format!("Add {name}");
-        self.commit(&step);
-        self.selection.only(entity);
-        self.painting.tool = Some(PaintTool::Brush);
-        self.painting.with = tile;
-        self.message = Some(step);
-    }
-
     /// The Tile map card in Properties: its picture (of those cut into
     /// pieces), and its tiles to paint with.
     pub(super) fn tile_map_card(&mut self, ui: &mut egui::Ui, id: EntityId) {
@@ -599,23 +543,14 @@ impl Editor {
 
 impl Editor {
     /// The Tile map card for a map whose file has tiles of its own: the
-    /// file it's made from, a click opening its page, and its tiles to
-    /// paint with.
+    /// file it's made from, a click opening its page; its tiles to paint
+    /// with are in the Tile map tab.
     fn tiles_of_file_card(&mut self, ui: &mut egui::Ui, map: &game::tiles::TileMap) {
         let file = self
             .library
             .as_ref()
             .and_then(|l| l.get(&AssetId::parse(&map.file)?))
             .map(|e| (e.path.clone(), e.stem().to_string()));
-        let mut textures = std::collections::HashMap::new();
-        for tile in map.tiles.iter() {
-            if !textures.contains_key(&tile.picture)
-                && let Some(found) =
-                    AssetId::parse(&tile.picture).and_then(|key| self.full_texture(ui.ctx(), &key))
-            {
-                textures.insert(tile.picture.clone(), found);
-            }
-        }
         if !map
             .tiles
             .iter()
@@ -650,37 +585,10 @@ impl Editor {
                 text::small(),
                 colour::TEXT_META,
             );
-            widgets::label(ui, "Paint with", text::row(), colour::TEXT_LABEL);
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(size::GAP / 2.0, size::GAP / 2.0);
-                for tile in map.tiles.iter() {
-                    let (rect, response) = ui.allocate_exact_size(
-                        vec2(size::PALETTE_TILE, size::PALETTE_TILE),
-                        Sense::click(),
-                    );
-                    let chosen = self.painting.with.as_deref() == Some(tile.name.as_str());
-                    widgets::tile_back(ui, rect, chosen, response.hovered());
-                    if let Some((texture, size)) = textures.get(&tile.picture) {
-                        widgets::paint_piece(
-                            ui,
-                            rect.shrink(2.0),
-                            *texture,
-                            *size,
-                            map.part_of(tile),
-                            true,
-                            false,
-                        );
-                    }
-                    if response.on_hover_text(&tile.name).clicked() {
-                        self.painting.with = Some(tile.name.clone());
-                        if self.painting.tool.is_none()
-                            || self.painting.tool == Some(PaintTool::Pick)
-                        {
-                            self.painting.tool = Some(PaintTool::Brush);
-                        }
-                    }
-                }
-            });
+            widgets::sentence(
+                ui,
+                "Paint with its tiles from the Tile map tab below, in the Library's place while it's picked.",
+            );
         });
         if let Some(path) = open {
             self.open_tile_map(&path);

@@ -711,7 +711,6 @@ impl Editor {
             (Command::AddEntity, _) => self.add_entity(self.camera.centre),
             (Command::AddCamera, _) => self.add_camera(self.camera.centre),
             (Command::AddSprite, _) => self.add_sprite(self.camera.centre),
-            (Command::AddTileMap, _) => self.add_tile_map(),
             (Command::AddPath, _) => self.add_path(self.camera.centre),
             (Command::Play, _) => self.play(),
             (Command::Stop, _) => self.stop(),
@@ -1806,11 +1805,6 @@ impl Editor {
         camera.on_hover_text(
             "Add a camera in the middle of the view: what the game looks through, once ticked Active",
         );
-        let map = ribbon::row(row, Icon::TileMap, "Tile map");
-        if map.clicked() {
-            *command = Some(Command::AddTileMap);
-        }
-        map.on_hover_text("Add a tile map to paint, in the middle of the view");
         let path = ribbon::row(row, Icon::Route, "Path");
         if path.clicked() {
             *command = Some(Command::AddPath);
@@ -1884,6 +1878,12 @@ impl Editor {
     /// be there.
     fn slots(&mut self, ui: &mut egui::Ui, places: &Places) {
         let tile_map = self.tile_map_in_front();
+        let picked_map = if tile_map {
+            None
+        } else {
+            self.tile_map_picked()
+        };
+        let tiles_tab = tile_map || picked_map.is_some();
         if tile_map {
             self.tile_map_properties(ui, places.right);
         } else if self.effect_in_front() {
@@ -1927,8 +1927,8 @@ impl Editor {
         };
         for (tab, icon, name, count) in [
             // A tile map's tiles take the Library's place while it's in
-            // front.
-            if tile_map {
+            // front or picked in the level.
+            if tiles_tab {
                 (BottomTab::Library, Icon::TileMap, "Tile map", String::new())
             } else {
                 (BottomTab::Library, Icon::Library, "Library", String::new())
@@ -1986,7 +1986,10 @@ impl Editor {
         match self.bottom_tab {
             BottomTab::Console => self.console_panel(ui, under),
             BottomTab::Library if tile_map => self.tile_map_tiles_panel(ui, under),
-            BottomTab::Library => self.library_panel(ui, under),
+            BottomTab::Library => match picked_map {
+                Some(id) => self.level_tiles_panel(ui, under, id),
+                None => self.library_panel(ui, under),
+            },
             BottomTab::Problems => self.problems_panel(ui, under),
             BottomTab::Changes => self.changes_panel(ui, under),
         }
@@ -2617,7 +2620,6 @@ enum Command {
     /// Adds a camera in the middle of the view.
     AddCamera,
     AddSprite,
-    AddTileMap,
     /// Adds a path in the middle of the view, to draw its points.
     AddPath,
     Play,
