@@ -713,6 +713,7 @@ pub(super) fn entity_cards(
                     let clicked = ui
                         .add_enabled_ui(can, |ui| {
                             let r = widgets::menu_row(ui, label, "");
+                            #[cfg(test)]
                             crate::ui::test_window::note(&r, &format!("+ Component › {label}"));
                             r
                         })

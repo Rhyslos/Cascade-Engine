@@ -199,18 +199,16 @@ fn the_component_menu_lists_the_same_rows_in_the_same_order_greying_what_it_has(
             asked.set(asked.get() || adding.collider);
         };
         window.frame(vec![], &mut draw);
-        click(&mut window, window.find("+ Component").center(), &mut draw);
+        let at = window.find("+ Component").center();
+        click(&mut window, at, &mut draw);
         window.frame(vec![], &mut draw);
         let found: Vec<f32> = ["Collider", "Zone", "Character", "Camera"]
             .iter()
             .map(|r| window.find(&format!("+ Component › {r}")).top())
             .collect();
         // A greyed row does nothing when clicked.
-        click(
-            &mut window,
-            window.find("+ Component › Collider").center(),
-            &mut draw,
-        );
+        let at = window.find("+ Component › Collider").center();
+        click(&mut window, at, &mut draw);
         window.frame(vec![], &mut draw);
         (found, asked.get())
     };
