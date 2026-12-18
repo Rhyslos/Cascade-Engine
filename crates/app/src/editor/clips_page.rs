@@ -664,6 +664,7 @@ fn playing(
     row.set_clip_rect(strip);
     row.spacing_mut().item_spacing.x = size::GAP;
     let mut take_out = None;
+    let mut hold: Option<(usize, u32)> = None;
     let mut tiles = Vec::with_capacity(frames.len());
     let mut dragged = None;
     let mut dropped = None;
@@ -709,11 +710,19 @@ fn playing(
                         );
                     }
                     let under = Rect::from_min_max(pos2(tile.left(), square.bottom()), tile.max);
+                    // Its number, and how long it's held when that's more
+                    // than a step.
+                    let held = clip.hold(n);
+                    let label = if held > 1 {
+                        format!("{} ×{held}", n + 1)
+                    } else {
+                        (n + 1).to_string()
+                    };
                     widgets::words(
                         ui,
                         under,
                         Align2::CENTER_CENTER,
-                        &(n + 1).to_string(),
+                        &label,
                         text::small(),
                         colour::TEXT_META,
                     );
@@ -754,6 +763,20 @@ fn playing(
                         if widgets::menu_row(ui, "Take every frame out", "").clicked() {
                             take_out = Some((0..frames.len()).collect());
                             ui.close();
+                        }
+                        widgets::menu_line(ui);
+                        // How long it shows, in steps of the clip's speed.
+                        for steps in 1..=4u32 {
+                            let words = if steps == 1 {
+                                "Shows for 1 step".to_string()
+                            } else {
+                                format!("Shows for {steps} steps")
+                            };
+                            let tick = if held == u64::from(steps) { "✓" } else { "" };
+                            if widgets::menu_row(ui, &words, tick).clicked() {
+                                hold = Some((n, steps));
+                                ui.close();
+                            }
                         }
                     });
                 }
@@ -828,6 +851,11 @@ fn playing(
     if let Some(gone) = take_out {
         take_frames_out(page, &gone);
     }
+    if let Some((n, steps)) = hold
+        && let Some(clip) = page.clips.clips.get_mut(page.picked)
+    {
+        clip.set_hold(n, steps);
+    }
 }
 
 /// How wide the frame picker is: room for a few pieces across.
@@ -896,6 +924,7 @@ fn take_frames_out(page: &mut OpenClips, gone: &[usize]) {
         .get_mut(page.picked)
         .and_then(|c| c.directions.iter_mut().find(|d| d.facing == facing))
     {
+        let count = direction.frames.len();
         let mut at = 0;
         direction.frames.retain(|_| {
             let keep = !gone.contains(&at);
@@ -904,6 +933,17 @@ fn take_frames_out(page: &mut OpenClips, gone: &[usize]) {
         });
         let last = direction.frames.len().saturating_sub(1);
         page.paused_at = page.paused_at.map(|p| p.min(last));
+        // The holds of those taken out go with them.
+        if let Some(clip) = page.clips.clips.get_mut(page.picked) {
+            let kept: Vec<u32> = (0..count)
+                .filter(|at| !gone.contains(at))
+                .map(|at| clip.hold(at) as u32)
+                .collect();
+            clip.holds.clear();
+            for (at, steps) in kept.into_iter().enumerate() {
+                clip.set_hold(at, steps);
+            }
+        }
     }
     page.frames_picked.clear();
 }
@@ -941,9 +981,17 @@ fn move_frame(page: &mut OpenClips, from: usize, to: usize) -> bool {
         return false;
     }
     let frame = direction.frames.remove(from);
-    direction
-        .frames
-        .insert(to.min(direction.frames.len()), frame);
+    let to = to.min(direction.frames.len());
+    direction.frames.insert(to, frame);
+    // Its hold goes with it.
+    if let Some(clip) = page.clips.clips.get_mut(page.picked) {
+        let mut holds: Vec<u32> = (0..=from.max(to)).map(|at| clip.hold(at) as u32).collect();
+        let held = holds.remove(from);
+        holds.insert(to, held);
+        for (at, steps) in holds.into_iter().enumerate() {
+            clip.set_hold(at, steps);
+        }
+    }
     page.paused_at = Some(to);
     true
 }

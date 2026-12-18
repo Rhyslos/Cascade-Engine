@@ -189,3 +189,25 @@ fn a_new_clip_starts_with_no_frames() {
     assert_eq!(page.clips.clips.len(), 2);
     assert!(page.clips.clips[1].frames(Facing::Right).is_empty());
 }
+
+#[test]
+fn a_frame_s_hold_goes_with_it_when_moved_or_others_are_taken_out() {
+    let mut page = page();
+    for name in ["a", "b", "c"] {
+        add_frame(&mut page, name);
+    }
+    // k 1, a, b, c: b held for 3.
+    page.clips.clips[0].set_hold(2, 3);
+    move_frame(&mut page, 2, 0);
+    assert_eq!(
+        page.clips.clips[0].frames(Facing::Right),
+        ["b", "k 1", "a", "c"]
+    );
+    assert_eq!(page.clips.clips[0].hold(0), 3);
+    assert_eq!(page.clips.clips[0].hold(1), 1);
+    take_frames_out(&mut page, &[1]);
+    assert_eq!(page.clips.clips[0].frames(Facing::Right), ["b", "a", "c"]);
+    assert_eq!(page.clips.clips[0].holds, [3]);
+    take_frames_out(&mut page, &[0]);
+    assert!(page.clips.clips[0].holds.is_empty());
+}
