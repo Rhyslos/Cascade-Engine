@@ -892,6 +892,24 @@ impl Editor {
         (!map.tiles.is_empty()).then_some(*id)
     }
 
+    /// The tile map picked alone in the level, while stopped: where it
+    /// stands and its cells' size in units, for its grid in the view.
+    pub(super) fn tile_grid(&self) -> Option<(game::world::Transform, [f32; 2])> {
+        if self.running() {
+            return None;
+        }
+        let [id] = self.selection.ids() else {
+            return None;
+        };
+        let map = self.world.get(*id)?.tiles.as_deref()?;
+        let per_unit = self.pixels.per_unit.max(f32::EPSILON);
+        let seen = self.world.world_transform(*id)?;
+        Some((
+            seen,
+            [map.cell[0] as f32 / per_unit, map.cell[1] as f32 / per_unit],
+        ))
+    }
+
     /// The bottom panel's Tile map tab while a level's tile map is picked:
     /// its tiles, a click (or a drag over several) choosing what to paint
     /// with, and the chosen tile's settings, changed on the map's page.

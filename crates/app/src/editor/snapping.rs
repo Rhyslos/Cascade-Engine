@@ -234,6 +234,13 @@ impl Editor {
     /// between), a stronger one every few cells, and the origin's axes in
     /// their colours.
     pub(super) fn draw_grid(&self, ui: &egui::Ui, view: &super::viewport::View) {
+        // A picked tile map shows its own cells in the grid's place.
+        if let Some((seen, cell)) = self.tile_grid() {
+            if !self.tile_grid_hidden {
+                draw_tile_grid(ui, view, &seen, cell);
+            }
+            return;
+        }
         if !self.snapping.show_grid {
             return;
         }
@@ -298,6 +305,59 @@ impl Editor {
         if picture.y_range().contains(origin.y) {
             painter.hline(picture.x_range(), origin.y, ink(GridLine::Axis, 1));
         }
+    }
+}
+
+/// The most lines a tile map's grid draws each way: past it, the cells are
+/// too small to see apart and the grid isn't drawn.
+const MOST_TILE_LINES: i32 = 1_000;
+
+/// A tile map's cells drawn across the whole view, however the map stands:
+/// `seen` is where it stands, `cell` a cell's size in units.
+fn draw_tile_grid(
+    ui: &egui::Ui,
+    view: &super::viewport::View,
+    seen: &game::world::Transform,
+    cell: [f32; 2],
+) {
+    let picture = view.picture;
+    let apart = view.screen_of(
+        seen.then(&game::world::Transform::at([cell[0], 0.0]))
+            .position,
+    ) - view.screen_of(seen.position);
+    if apart.length() < size::GRID_LEAST_APART {
+        return;
+    }
+    let corners = [
+        picture.left_top(),
+        picture.right_top(),
+        picture.left_bottom(),
+        picture.right_bottom(),
+    ]
+    .map(|p| game::tiles::cell_at(seen, cell, view.world_at(p)));
+    let x0 = corners.iter().map(|c| c.0).min().unwrap_or(0);
+    let x1 = corners.iter().map(|c| c.0).max().unwrap_or(0) + 1;
+    let y0 = corners.iter().map(|c| c.1).min().unwrap_or(0);
+    let y1 = corners.iter().map(|c| c.1).max().unwrap_or(0) + 1;
+    if x1 - x0 > MOST_TILE_LINES || y1 - y0 > MOST_TILE_LINES {
+        return;
+    }
+    let painter = ui.painter().with_clip_rect(picture);
+    let stroke = Stroke::new(size::LINE, colour::GRID_STRONG);
+    let at = |x: i32, y: i32| {
+        view.screen_of(
+            seen.then(&game::world::Transform::at([
+                x as f32 * cell[0],
+                y as f32 * cell[1],
+            ]))
+            .position,
+        )
+    };
+    for x in x0..=x1 {
+        painter.line_segment([at(x, y0), at(x, y1)], stroke);
+    }
+    for y in y0..=y1 {
+        painter.line_segment([at(x0, y), at(x1, y)], stroke);
     }
 }
 

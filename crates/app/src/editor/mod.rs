@@ -200,6 +200,9 @@ pub(crate) struct Editor {
     /// Line traces), and its traces from the last few ticks, each with the
     /// tick it was made on.
     show_traces: bool,
+    /// Whether a picked tile map's grid is hidden, by the view's Tile grid
+    /// pill, to see the painting without it.
+    tile_grid_hidden: bool,
     traces: Vec<(u64, game::bridge::TraceSeen)>,
     /// A command asked for by the search or the Console, done this frame.
     asked_command: Option<Command>,
@@ -475,6 +478,7 @@ impl Editor {
             snapping: snapping::Snapping::default(),
             show_colliders: false,
             show_traces: false,
+            tile_grid_hidden: false,
             traces: Vec::new(),
             asked_command: None,
             tab_order: Vec::new(),
