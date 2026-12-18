@@ -561,3 +561,35 @@ fn something_with_no_collider_never_slips_between_two_blocks() {
         place(&world, drop)
     );
 }
+
+#[test]
+fn floor_tiles_are_walked_over_and_the_others_block() {
+    // A floor of Grass seen from above, a Stone wall at x = 4, all on one
+    // map; the walker in the middle of the grass.
+    let mut world = World::default();
+    let room = world.spawn("Room", Transform::default());
+    let mut map = TileMap::new("tiles", [16, 16]);
+    for x in -2..=6 {
+        for y in -2..=2 {
+            map.set((x, y), Some("Grass"));
+        }
+    }
+    for y in -2..=2 {
+        map.set((4, y), Some("Stone"));
+    }
+    let entity = world.get_mut(room).unwrap();
+    entity.tiles = Some(Box::new(map));
+    entity.collider = Some(Collider {
+        walked_over: vec!["Grass".to_string()],
+        ..Collider::solid(Shape::Tiles)
+    });
+    let walker = character(&mut world, [0.5, 0.1]);
+    // Standing on grass, it isn't stuck in it: it moves across freely…
+    let touched = world.move_by(walker, [2.0, 0.0], PER_UNIT).unwrap();
+    assert!(!touched.wall, "grass doesn't block");
+    assert!(near(place(&world, walker), [2.5, 0.1]));
+    // …until the stone.
+    let touched = world.move_by(walker, [5.0, 0.0], PER_UNIT).unwrap();
+    assert!(touched.wall, "stone blocks");
+    assert!(place(&world, walker)[0] < 4.0);
+}

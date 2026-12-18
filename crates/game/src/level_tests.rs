@@ -267,6 +267,7 @@ fn colliders_are_saved_and_read_back() {
         one_way: true,
         layers: 0b1000_0000_0000_0101,
         carries: true,
+        walked_over: Vec::new(),
     });
     let hill = world.spawn("Hill", Transform::default());
     world.get_mut(hill).unwrap().collider = Some(Collider::solid(Shape::Line {
@@ -875,4 +876,36 @@ fn how_an_entity_is_drawn_is_kept_and_left_out_when_not_said() {
     assert!(read(&far).is_err());
     let high = text.replace("sort_point = 1.5", "sort_point = 5000.0");
     assert!(read(&high).is_err());
+}
+
+#[test]
+fn a_collider_of_tiles_keeps_its_floor_tiles() {
+    let mut world = World::default();
+    let room = world.spawn("Room", Transform::default());
+    let entity = world.get_mut(room).unwrap();
+    entity.tiles = Some(Box::new(crate::tiles::TileMap::new("tiles", [16, 16])));
+    entity.collider = Some(crate::colliders::Collider {
+        walked_over: vec!["Grass".to_string(), "Path".to_string()],
+        ..crate::colliders::Collider::solid(crate::colliders::Shape::Tiles)
+    });
+    let text = write(&world);
+    assert!(
+        text.contains("walked_over = [\"Grass\", \"Path\"]"),
+        "{text}"
+    );
+    let back = read(&text).unwrap();
+    let (_, entity) = back.iter().next().unwrap();
+    assert_eq!(
+        entity.collider.as_ref().unwrap().walked_over,
+        ["Grass", "Path"]
+    );
+    // Renaming a tile renames it here too.
+    let mut renames = std::collections::BTreeMap::new();
+    renames.insert("Grass".to_string(), "Meadow".to_string());
+    world.rename_pieces("tiles", &renames);
+    let (_, entity) = world.iter().next().unwrap();
+    assert_eq!(
+        entity.collider.as_ref().unwrap().walked_over,
+        ["Meadow", "Path"]
+    );
 }

@@ -1548,6 +1548,18 @@ pub(super) fn collider_card(
     let entity = world.get(id)?;
     let name = entity.name.clone();
     let has_map = entity.tiles.is_some();
+    // The tiles painted, each once, for a collider of tiles' floor.
+    let painted: Vec<String> = entity
+        .tiles
+        .as_deref()
+        .map(|map| {
+            map.cells()
+                .map(|(_, tile)| tile.to_string())
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect()
+        })
+        .unwrap_or_default();
     let before = entity.collider.clone();
     let mut collider = before.clone();
     let mut holding = false;
@@ -1592,6 +1604,33 @@ pub(super) fn collider_card(
                             pending.step = Some(whose("collider's shape"));
                         }
                     });
+                    if matches!(shown.shape, Shape::Tiles) {
+                        widgets::label(
+                            ui,
+                            "Walked over (a floor)",
+                            text::row(),
+                            colour::TEXT_LABEL,
+                        );
+                        if let Some((tile, on)) = super::tags::names_row(
+                            ui,
+                            &shown.walked_over,
+                            &painted,
+                            "+ Floor tile",
+                            "Every tile painted is walked over",
+                            None,
+                        ) {
+                            if on {
+                                shown.walked_over.push(tile);
+                            } else {
+                                shown.walked_over.retain(|t| *t != tile);
+                            }
+                            pending.step = Some(whose("floor tiles"));
+                        }
+                        widgets::sentence(
+                            ui,
+                            "Every other painted tile blocks: one tile map holds the floor and its walls.",
+                        );
+                    }
                     if let Shape::Line { points } = &mut shown.shape {
                         for (n, point) in points.iter_mut().enumerate() {
                             fields::row(ui, &format!("Point {}", n + 1), |ui| {

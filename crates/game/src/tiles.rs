@@ -27,6 +27,8 @@ pub const MAX_BYTES: usize = 48 << 20;
 
 /// The most cells a map may have painted.
 pub const MOST_CELLS: usize = 1_000_000;
+/// The most tile names a collider of tiles may list as walked over.
+pub const MOST_TILE_NAMES: usize = 10_000;
 /// The farthest a cell may be from the map's place, each way.
 pub const FARTHEST: i32 = 100_000;
 /// The most cells one fill paints.

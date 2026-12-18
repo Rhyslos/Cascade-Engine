@@ -32,6 +32,9 @@ pub struct Collider {
     /// is moved with it by however far it moved since, however it was
     /// moved (a moving platform).
     pub carries: bool,
+    /// For a collider of tiles: the tiles walked over rather than into (a
+    /// floor), which never block; every other painted tile does.
+    pub walked_over: Vec<String>,
 }
 
 /// How many layers there are.
@@ -94,6 +97,7 @@ impl Collider {
             one_way: false,
             layers: FIRST_LAYER,
             carries: false,
+            walked_over: Vec::new(),
         }
     }
 }
@@ -265,6 +269,12 @@ pub(crate) fn blocks(
             let within =
                 |at: (i32, i32)| (from.0..=to.0).contains(&at.0) && (from.1..=to.1).contains(&at.1);
             let mut push = |at: (i32, i32)| {
+                if map
+                    .get(at)
+                    .is_some_and(|tile| collider.walked_over.iter().any(|w| w == tile))
+                {
+                    return;
+                }
                 let own = around(
                     placed,
                     [

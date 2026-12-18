@@ -102,6 +102,7 @@ pub(crate) fn test_level() -> World {
         entity.collider = Some(Collider {
             one_way: true,
             carries: true,
+            walked_over: Vec::new(),
             ..Collider::solid(Shape::Tiles)
         });
         entity.code = vec![Component::new(LIFT_MODULE)];
