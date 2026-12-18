@@ -399,7 +399,7 @@ impl Editor {
             self.move_file(&what, &into);
         }
         if let Some(path) = make_clips {
-            self.make_clips(&path);
+            self.make_clips(ui.ctx(), &path);
         }
         if let Some((path, name)) = renamed {
             self.rename_file(&path, &name);
