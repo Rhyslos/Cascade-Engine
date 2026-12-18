@@ -394,6 +394,11 @@ impl Editor {
                                 self.make_built_in(id);
                             }
                             if let Some((tag, on)) = adding.tag_change.take() {
+                                // A new name typed in + Tag's menu is the
+                                // project's from now on.
+                                if on {
+                                    self.keep_tag(&tag);
+                                }
                                 self.change_tag(&ids, &tag, on);
                             }
                             self.code_cards(ui, id);
@@ -427,6 +432,7 @@ impl Editor {
                             &screens,
                             "+ Screen",
                             "Make one with the Library's New screen",
+                            None,
                         );
                         ui.add_space(size::ROW_GAP);
                         music_rows = level_music_rows(ui, &mut music, &sounds, pending);

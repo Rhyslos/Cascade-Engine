@@ -269,26 +269,33 @@ impl Editor {
 }
 
 /// An entity's tags `shown` as chips, each with ×, and + Tag offering the
-/// project's others (`tags`). A tag put on (true) or taken off, if one was.
+/// project's others (`tags`) and, under a line, a New tag box: a name
+/// typed there and kept with Enter makes the tag (said under it when it
+/// can't be one). A tag put on (true) or taken off, if one was; a tag put
+/// on may be new to the project.
 pub(super) fn chip_row(ui: &mut Ui, shown: &[String], tags: &[String]) -> Option<(String, bool)> {
     names_row(
         ui,
         shown,
         tags,
         "+ Tag",
-        "Add tags in File › Project settings › Tags",
+        "No other tags yet",
+        Some(&|typed: &str| tag_name_trouble(tags, "", typed)),
     )
 }
 
 /// Names `shown` as chips, each with × to take it away, then `add`, a menu
-/// of the others in `all` (or `none_left` when there are none). A name
-/// added (true) or taken away, if one was.
+/// of the others in `all` (or `none_left` when there are none) and, when
+/// `new` is given, a box under a line to type a new name in, `new` saying
+/// why a name typed can't be one. A name added (true) or taken away, if one
+/// was.
 pub(super) fn names_row(
     ui: &mut Ui,
     shown: &[String],
     all: &[String],
     add: &str,
     none_left: &str,
+    new: Option<&dyn Fn(&str) -> Option<String>>,
 ) -> Option<(String, bool)> {
     let tags = all;
     let mut change = None;
@@ -299,21 +306,52 @@ pub(super) fn names_row(
                 change = Some((tag.clone(), false));
             }
         }
-        let add = widgets::dashed_button(ui, add);
-        egui::Popup::menu(&add).show(|ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            ui.set_width(size::FILE_MENU_W);
-            let offered: Vec<&String> = tags.iter().filter(|t| !shown.contains(t)).collect();
-            if offered.is_empty() {
-                widgets::label(ui, none_left, text::small(), colour::TEXT_META);
-            }
-            for tag in offered {
-                if widgets::menu_row(ui, tag, "").clicked() {
-                    change = Some((tag.clone(), true));
+        let label = add;
+        let add = widgets::dashed_button(ui, label);
+        crate::ui::test_window::note(&add, label);
+        let typed_id = add.id.with("new name");
+        egui::Popup::menu(&add)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.set_width(size::FILE_MENU_W);
+                let offered: Vec<&String> =
+                    tags.iter().filter(|t| !shown.contains(t)).collect();
+                if offered.is_empty() {
+                    widgets::label(ui, none_left, text::small(), colour::TEXT_META);
+                }
+                for tag in offered {
+                    if widgets::menu_row(ui, tag, "").clicked() {
+                        change = Some((tag.clone(), true));
+                        ui.close();
+                    }
+                }
+                let Some(trouble) = new else {
+                    return;
+                };
+                widgets::menu_line(ui);
+                let mut typed: String =
+                    ui.data_mut(|d| d.get_temp(typed_id).unwrap_or_default());
+                let field = crate::ui::fields::text_box(
+                    ui,
+                    "New name",
+                    &mut typed,
+                    "New: type a name, Enter",
+                    f32::INFINITY,
+                );
+                let name = typed.trim().to_string();
+                let why = (!name.is_empty()).then(|| trouble(&name)).flatten();
+                if let Some(why) = &why {
+                    crate::ui::fields::tip_line_in(ui, why, colour::ERROR);
+                }
+                let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if entered && !name.is_empty() && why.is_none() {
+                    change = Some((name, true));
+                    typed.clear();
                     ui.close();
                 }
-            }
-        });
+                ui.data_mut(|d| d.insert_temp(typed_id, typed));
+            });
     });
     change
 }

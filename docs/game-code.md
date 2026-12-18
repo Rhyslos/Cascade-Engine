@@ -640,7 +640,7 @@ The game moves in ticks: `update`, timers and waiting code run once a tick, not 
 
 ## Tags
 
-Tags are labels on entities, such as Enemy or Pickup, made in File › Project settings › Tags and put on an entity under its name in Properties. Game code brings them in as the state `Tag`, so a misspelt one is a mistake before the game runs:
+Tags are labels on entities, such as Enemy or Pickup, made in File › Project settings › Tags, or by typing a new name in + Tag under an entity's name in Properties, which puts it on too. Game code brings them in as the state `Tag`, so a misspelt one is a mistake before the game runs:
 
 ```
 import Entity, Tag, World from "game";
