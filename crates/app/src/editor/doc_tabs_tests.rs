@@ -82,6 +82,5 @@ fn every_tab_is_listed_at_the_strip_s_end_and_a_pick_brings_it_forward() {
     window.frame(vec![], &mut draw);
     let row = window.find("Tab 1");
     click(&mut window, row.center(), &mut draw);
-    drop(draw);
     assert!(editor.tab_looks()[0].front);
 }
