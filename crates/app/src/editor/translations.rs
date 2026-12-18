@@ -1,7 +1,7 @@
 //! The game's languages and their lines in the editor (Milestone 3.7):
 //! what Project settings › Languages and the Translations page work on.
 //! Each language's lines are kept here as its file has them
-//! (`text/<code>.vtext`), and written back at every change. The working
+//! (`text/<code>.ctext`), and written back at every change. The working
 //! parts are here, without the window, so they can be tested; the pages
 //! are drawn by `translations_page.rs`.
 

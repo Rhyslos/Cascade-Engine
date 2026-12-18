@@ -117,13 +117,13 @@ fn a_closable_document_tab_closes_from_the_cross_inside_it() {
     let picked = Cell::new(false);
     let tab_rect = Cell::new(Rect::NOTHING);
     let mut draw = |ui: &mut Ui| {
-        let (tab, close) = closable_doc_tab(ui, Icon::Clips, "slimes.vclips", true);
+        let (tab, close) = closable_doc_tab(ui, Icon::Clips, "slimes.cclips", true);
         tab_rect.set(tab.rect);
         closed.set(closed.get() || close);
         picked.set(picked.get() || (tab.clicked() && !close));
     };
     window.frame(vec![], &mut draw);
-    let cross = window.find("Close slimes.vclips");
+    let cross = window.find("Close slimes.cclips");
     assert!(
         tab_rect.get().contains_rect(cross),
         "the × is inside the tab"

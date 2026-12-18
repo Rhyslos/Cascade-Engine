@@ -128,7 +128,7 @@ pub(crate) struct Editor {
     history: History,
     /// Its file, once it's been saved or opened.
     path: Option<PathBuf>,
-    /// Whether what's open is a saved entity (an `.entity` file, or a new
+    /// Whether what's open is a saved entity (a `.centity` file, or a new
     /// one not saved yet), not a level: one entity at the top, everything
     /// made going under it.
     entity_file: bool,
@@ -805,7 +805,7 @@ impl Editor {
         self.entity_file = true;
         self.camera.centre = [0.0, 0.0];
         self.message = Some(
-            "A new entity: build it here, then save it as an .entity file to place copies of it in levels"
+            "A new entity: build it here, then save it as a .centity file to place copies of it in levels"
                 .to_string(),
         );
     }
@@ -925,7 +925,24 @@ impl Editor {
     /// level opens (an empty one if it's gone). Its name, or why it can't
     /// be opened.
     pub(crate) fn open_project(&mut self, path: &std::path::Path) -> Result<String, String> {
-        let project = crate::project::open(path)?;
+        // A project from before Cascade's own file endings is renamed to
+        // them first.
+        let root = crate::project::folder_of(path);
+        let renamed = crate::old_endings::bring_up_to_date(&root)
+            .map_err(|why| format!("its files couldn't be given Cascade's endings: {why}"))?;
+        let path = match crate::old_endings::new_name(
+            &path.file_name().unwrap_or_default().to_string_lossy(),
+        ) {
+            Some(new) if crate::project::is_project_file(path) => root.join(new),
+            _ => path.to_path_buf(),
+        };
+        let project = crate::project::open(&path)?;
+        if renamed > 0 {
+            self.console.add(
+                console::Level::Info,
+                &format!("Gave {renamed} files Cascade's own endings (.clevel, .cge, .centity…)"),
+            );
+        }
         self.close_all_tabs();
         self.show_folder(&project.root);
         self.pixels = project.file.game.pixels();

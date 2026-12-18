@@ -2,8 +2,8 @@ use super::*;
 
 #[test]
 fn a_tab_is_named_after_its_file_or_what_it_is() {
-    let level = PathBuf::from("levels/meadow.vlevel");
-    let slime = PathBuf::from("slime.entity");
+    let level = PathBuf::from("levels/meadow.clevel");
+    let slime = PathBuf::from("slime.centity");
     assert_eq!(name_of(Some(&level), false), "meadow");
     assert_eq!(name_of(Some(&slime), true), "slime");
     assert_eq!(name_of(None, false), super::super::UNSAVED_NAME);

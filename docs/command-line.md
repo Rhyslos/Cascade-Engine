@@ -36,7 +36,7 @@ cascade-engine --play "C:\Games\Meadow" --inputs walk.txt
 
 This plays the project's first level just as **Play** would, with no window, and prints each line the Console says with the tick it was said on (`tick 30  INFO  jumped`), then how it went. Game code's `print` shows up here, which makes it a quick way to see what a game does.
 
-- **A level:** name it after the project, by its place in the project: `--play "C:\Games\Meadow" caves/deep.vlevel`.
+- **A level:** name it after the project, by its place in the project: `--play "C:\Games\Meadow" caves/deep.clevel`.
 - **How long:** `--ticks 600` plays 600 ticks (the game's ticks a second are in Project settings). Without it, a script plays to its last step and a tick more; with no script, ten seconds.
 - **Input:** `--inputs walk.txt` plays a script of input: a line a step, the tick first (the first is 1), then `press` or `release`, then the input as Project settings › Input names it (`Mouse Left` for the mouse's button). Lines starting with `#` are notes.
 

@@ -38,12 +38,12 @@ fn a_second_screen_opens_on_a_tab_of_its_own_and_the_first_waits_behind() {
             elements: vec![game::screens::Element::text(words)],
         })
     };
-    std::fs::write(folder.join("Hud.vscreen"), screen("Gold")).unwrap();
-    std::fs::write(folder.join("Shop.vscreen"), screen("Buy")).unwrap();
+    std::fs::write(folder.join("Hud.cscreen"), screen("Gold")).unwrap();
+    std::fs::write(folder.join("Shop.cscreen"), screen("Buy")).unwrap();
     let mut editor = Editor::headless();
     editor.library = Some(crate::library::Library::open(&folder));
-    editor.open_screen("Hud.vscreen");
-    editor.open_screen("Shop.vscreen");
+    editor.open_screen("Hud.cscreen");
+    editor.open_screen("Shop.cscreen");
     let tabs = editor.open_doc_tabs();
     assert!(tabs.contains(&DocTab::Screen));
     assert!(tabs.contains(&DocTab::ScreenBehind(0)));
@@ -56,10 +56,10 @@ fn a_second_screen_opens_on_a_tab_of_its_own_and_the_first_waits_behind() {
     // Brought forward, Hud is in front and Shop waits behind.
     editor.doc_tab_forward(DocTab::ScreenBehind(0));
     assert_eq!(editor.screen_page.as_ref().unwrap().name(), "Hud");
-    assert_eq!(editor.screens_behind[0].file(), "Shop.vscreen");
+    assert_eq!(editor.screens_behind[0].file(), "Shop.cscreen");
     assert!(editor.front_screen);
     // Opening one already in front opens nothing more.
-    editor.open_screen("Hud.vscreen");
+    editor.open_screen("Hud.cscreen");
     assert_eq!(editor.screens_behind.len(), 1);
     // Closing the one behind leaves the one in front.
     editor.doc_tab_close(DocTab::ScreenBehind(0));
@@ -92,10 +92,10 @@ fn a_page_waits_for_ctrl_s_and_closing_it_with_changes_asks_first() {
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     let screen = game::screens::Screen::default();
-    std::fs::write(folder.join("Hud.vscreen"), game::screens::write(&screen)).unwrap();
+    std::fs::write(folder.join("Hud.cscreen"), game::screens::write(&screen)).unwrap();
     let mut editor = Editor::headless();
     editor.library = Some(crate::library::Library::open(&folder));
-    editor.open_screen("Hud.vscreen");
+    editor.open_screen("Hud.cscreen");
     assert!(!editor.page_unsaved(DocTab::Screen));
     // A change: its tab shows the dot, and nothing is written yet.
     editor.screen_page.as_mut().unwrap().unsaved = true;
@@ -122,13 +122,13 @@ fn play_saves_the_pages_changes_first_so_the_game_plays_what_they_show() {
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     let screen = game::screens::Screen::default();
-    std::fs::write(folder.join("Hud.vscreen"), game::screens::write(&screen)).unwrap();
-    std::fs::write(folder.join("Shop.vscreen"), game::screens::write(&screen)).unwrap();
+    std::fs::write(folder.join("Hud.cscreen"), game::screens::write(&screen)).unwrap();
+    std::fs::write(folder.join("Shop.cscreen"), game::screens::write(&screen)).unwrap();
     let mut editor = Editor::headless();
     editor.library = Some(crate::library::Library::open(&folder));
-    editor.open_screen("Hud.vscreen");
+    editor.open_screen("Hud.cscreen");
     editor.screen_page.as_mut().unwrap().unsaved = true;
-    editor.open_screen("Shop.vscreen");
+    editor.open_screen("Shop.cscreen");
     assert_eq!(editor.first_unsaved_page(), Some(DocTab::ScreenBehind(0)));
     assert_eq!(editor.save_pages_for_play(), ["Hud"]);
     assert_eq!(editor.first_unsaved_page(), None);

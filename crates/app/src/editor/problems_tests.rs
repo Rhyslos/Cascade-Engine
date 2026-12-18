@@ -177,13 +177,13 @@ fn a_tile_map_whose_file_is_missing_is_a_problem_but_one_whose_file_is_there_isn
 fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
     let folder = Folder::new("files");
     let (_, knight, whole) = library(&folder);
-    std::fs::write(folder.0.join("broken.vlevel"), "this isn't a level").unwrap();
+    std::fs::write(folder.0.join("broken.clevel"), "this isn't a level").unwrap();
     std::fs::write(
-        folder.0.join("good.vlevel"),
+        folder.0.join("good.clevel"),
         game::level::write(&World::default()),
     )
     .unwrap();
-    std::fs::write(folder.0.join("broken.vclips"), "format = 99").unwrap();
+    std::fs::write(folder.0.join("broken.cclips"), "format = 99").unwrap();
     let mut clips = game::clips::Clips::new(&knight);
     clips.clips.push(Clip::new(
         "Walk",
@@ -198,10 +198,10 @@ fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
         name: "Gone".into(),
         picture: "0000000000000000".into(),
     });
-    std::fs::write(folder.0.join("knight.vclips"), game::clips::write(&clips)).unwrap();
+    std::fs::write(folder.0.join("knight.cclips"), game::clips::write(&clips)).unwrap();
     let mut orphan = game::clips::Clips::new("0000000000000000");
     orphan.clips.push(Clip::new("A", vec!["a".into()]));
-    std::fs::write(folder.0.join("orphan.vclips"), game::clips::write(&orphan)).unwrap();
+    std::fs::write(folder.0.join("orphan.cclips"), game::clips::write(&orphan)).unwrap();
     let library = Library::open(&folder.0);
     let mut read = ReadFiles::default();
     let found =
@@ -216,21 +216,21 @@ fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
     said.sort();
     let expected = [
         (
-            "broken.vclips",
-            "broken.vclips can't be read: it was made by a newer Cascade Engine",
+            "broken.cclips",
+            "broken.cclips can't be read: it was made by a newer Cascade Engine",
         ),
-        ("broken.vlevel", "broken.vlevel can't be opened:"),
-        ("knight.vclips", "The clip Empty has no frames"),
+        ("broken.clevel", "broken.clevel can't be opened:"),
+        ("knight.cclips", "The clip Empty has no frames"),
         (
-            "knight.vclips",
+            "knight.cclips",
             "The clip Walk shows pieces that aren't in knight.png: knight 7",
         ),
-        ("knight.vclips", "The look Gone's picture is missing"),
+        ("knight.cclips", "The look Gone's picture is missing"),
         (
-            "knight.vclips",
+            "knight.cclips",
             "The look Plain's picture, whole.png, doesn't have the same atlas pieces",
         ),
-        ("orphan.vclips", "Its picture is missing"),
+        ("orphan.cclips", "Its picture is missing"),
     ];
     assert_eq!(said.len(), expected.len(), "{said:?}");
     for ((path, words), (want_path, want_words)) in said.iter().zip(expected) {
@@ -248,19 +248,19 @@ fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
 #[test]
 fn a_file_is_read_again_only_when_it_changes() {
     let folder = Folder::new("read-again");
-    std::fs::write(folder.0.join("a.vlevel"), "first").unwrap();
+    std::fs::write(folder.0.join("a.clevel"), "first").unwrap();
     let mut library = Library::open(&folder.0);
     let mut read = ReadFiles::default();
-    let entry = library.at("a.vlevel").unwrap().clone();
+    let entry = library.at("a.clevel").unwrap().clone();
     assert_eq!(read.text(&library, &entry).as_deref(), Ok("first"));
-    std::fs::write(folder.0.join("a.vlevel"), "second, longer").unwrap();
+    std::fs::write(folder.0.join("a.clevel"), "second, longer").unwrap();
     assert_eq!(
         read.text(&library, &entry).as_deref(),
         Ok("first"),
         "unchanged as far as the Library knows"
     );
     library.rescan();
-    let entry = library.at("a.vlevel").unwrap().clone();
+    let entry = library.at("a.clevel").unwrap().clone();
     assert_eq!(read.text(&library, &entry).as_deref(), Ok("second, longer"));
 }
 
@@ -272,22 +272,22 @@ fn another_level_s_mistakes_point_at_its_file_and_the_open_level_is_left_to_the_
     let slime = world.spawn("Slime", Transform::default());
     world.get_mut(slime).unwrap().look = Some(Look::new("0000000000000000"));
     let text = game::level::write(&world);
-    std::fs::write(folder.0.join("meadow.vlevel"), &text).unwrap();
-    std::fs::write(folder.0.join("cave.vlevel"), &text).unwrap();
+    std::fs::write(folder.0.join("meadow.clevel"), &text).unwrap();
+    std::fs::write(folder.0.join("cave.clevel"), &text).unwrap();
     let library = Library::open(&folder.0);
     let mut read = ReadFiles::default();
-    let found = CheckedFiles::default().find(&library, Some("cave.vlevel"), &mut |entry| {
+    let found = CheckedFiles::default().find(&library, Some("cave.clevel"), &mut |entry| {
         read.text(&library, entry)
     });
     assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(found[0].cause, Cause::File("meadow.vlevel".into()));
+    assert_eq!(found[0].cause, Cause::File("meadow.clevel".into()));
     assert!(
         found[0].words.starts_with("Slime's picture"),
         "{}",
         found[0].words
     );
     assert!(
-        found[0].words.ends_with(", in meadow.vlevel"),
+        found[0].words.ends_with(", in meadow.clevel"),
         "{}",
         found[0].words
     );
@@ -297,7 +297,7 @@ fn another_level_s_mistakes_point_at_its_file_and_the_open_level_is_left_to_the_
 fn a_file_is_checked_again_only_when_it_or_the_library_changes() {
     let folder = Folder::new("checked-once");
     let (_, _, _) = library(&folder);
-    std::fs::write(folder.0.join("broken.vlevel"), "this isn't a level").unwrap();
+    std::fs::write(folder.0.join("broken.clevel"), "this isn't a level").unwrap();
     let library = Library::open(&folder.0);
     let mut checked = CheckedFiles::default();
     let mut reads = 0;
@@ -313,7 +313,7 @@ fn a_file_is_checked_again_only_when_it_or_the_library_changes() {
     let second = count(&library, &mut checked, &mut reads);
     assert_eq!(reads, after_first, "nothing changed, so nothing is read");
     assert_eq!(first, second, "the same problems, from what's kept");
-    let opened_now = checked.find(&library, Some("broken.vlevel"), &mut |entry| {
+    let opened_now = checked.find(&library, Some("broken.clevel"), &mut |entry| {
         std::fs::read_to_string(library.root().join(&entry.path)).map_err(|e| e.to_string())
     });
     assert_eq!(
@@ -327,10 +327,10 @@ fn a_file_is_checked_again_only_when_it_or_the_library_changes() {
 fn a_look_s_clips_missing_or_its_clip_or_look_not_in_them_is_a_problem() {
     use game::clips::{Clips, Playing};
     let folder = Folder::new("clips");
-    std::fs::write(folder.0.join("walker.vclips"), "format = 1\n").unwrap();
+    std::fs::write(folder.0.join("walker.cclips"), "format = 1\n").unwrap();
     let library = Library::open(&folder.0);
     let id = library
-        .at("walker.vclips")
+        .at("walker.cclips")
         .and_then(|e| e.id.clone())
         .unwrap()
         .as_str()
@@ -363,8 +363,8 @@ fn a_look_s_clips_missing_or_its_clip_or_look_not_in_them_is_a_problem() {
         found,
         vec![
             "Lost's clips are missing",
-            "Running's clip, Run, isn't in walker.vclips",
-            "Red's look, Red, isn't in walker.vclips",
+            "Running's clip, Run, isn't in walker.cclips",
+            "Red's look, Red, isn't in walker.cclips",
         ]
     );
 }
@@ -396,7 +396,7 @@ fn a_table_naming_a_clip_no_clips_file_has_is_a_warning_on_the_table() {
     let (_, knight, _) = library(&folder);
     let mut clips = game::clips::Clips::new(&knight);
     clips.clips.push(Clip::new("Walk", vec!["knight 1".into()]));
-    std::fs::write(folder.0.join("knight.vclips"), game::clips::write(&clips)).unwrap();
+    std::fs::write(folder.0.join("knight.cclips"), game::clips::write(&clips)).unwrap();
     let mut table = game::tables::Table::new("Item");
     table.columns = vec![game::tables::Column::new("icon", game::tables::Kind::Clip)];
     for (id, clip) in [("Boots", "Walk"), ("Sword", "Swing"), ("Coin", "")] {
@@ -405,20 +405,20 @@ fn a_table_naming_a_clip_no_clips_file_has_is_a_warning_on_the_table() {
             cells: vec![game::tables::Cell::Clip(clip.into())],
         }));
     }
-    std::fs::write(folder.0.join("items.vtable"), game::tables::write(&table)).unwrap();
+    std::fs::write(folder.0.join("items.ctable"), game::tables::write(&table)).unwrap();
     let library = Library::open(&folder.0);
     let mut read = ReadFiles::default();
     let found =
         CheckedFiles::default().find(&library, None, &mut |entry| read.text(&library, entry));
     let about_table: Vec<&Problem> = found
         .iter()
-        .filter(|p| p.cause == Cause::File("items.vtable".into()))
+        .filter(|p| p.cause == Cause::File("items.ctable".into()))
         .collect();
     assert_eq!(about_table.len(), 1, "{found:?}");
     assert_eq!(about_table[0].weight, Weight::Warning);
     assert_eq!(
         about_table[0].words,
-        "In items.vtable, row Sword's icon names the clip Swing, which no clips file has: \
+        "In items.ctable, row Sword's icon names the clip Swing, which no clips file has: \
          game code reads it as nothing."
     );
 }
@@ -433,7 +433,7 @@ fn file_names_start_with_a_capital_in_game_code_and_clashes_are_warned() {
     let folder = Folder::new("clashes");
     std::fs::create_dir_all(folder.0.join("old")).unwrap();
     // Two folders, as some computers can't keep both names in one.
-    for path in ["arena.vlevel", "old/Arena.vlevel", "cave.vlevel"] {
+    for path in ["arena.clevel", "old/Arena.clevel", "cave.clevel"] {
         std::fs::write(folder.0.join(path), "").unwrap();
     }
     let library = Library::open(&folder.0);

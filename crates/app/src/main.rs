@@ -16,6 +16,7 @@ mod gamepad;
 mod launcher;
 mod level_file;
 mod library;
+mod old_endings;
 mod project;
 #[cfg(test)]
 mod scale_tests;

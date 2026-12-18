@@ -88,7 +88,7 @@ fn a_chip_counts_the_lines_the_search_lets_through() {
         Level::Error,
         "player.cas, line 3: no such name\nslime.cas, line 1: no such name",
     );
-    console.add(Level::Error, "Couldn't save arena.vlevel");
+    console.add(Level::Error, "Couldn't save arena.clevel");
     console.add(Level::Warning, "A sound is missing");
     assert_eq!(console.count_found(Level::Error), 3);
     console.search = "slime".to_string();

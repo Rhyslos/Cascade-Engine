@@ -15,7 +15,7 @@ pub(crate) const MOST_TICKS: u64 = 1_000_000;
 /// What to play.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Playing {
-    /// The level, by its place in the project (`levels/cave.vlevel`):
+    /// The level, by its place in the project (`levels/cave.clevel`):
     /// none plays the project's first level.
     pub(crate) level: Option<String>,
     /// How many ticks: none plays the script to its end and a tick more,
@@ -227,7 +227,7 @@ mod tests {
             .expect("a project")
             .root;
         if !level.is_empty() {
-            std::fs::write(root.join("main.vlevel"), level).expect("a level");
+            std::fs::write(root.join("main.clevel"), level).expect("a level");
         }
         if !code.is_empty() {
             std::fs::write(root.join("crops.cas"), code).expect("code");
@@ -287,7 +287,7 @@ mod tests {
         assert!(said.iter().any(|l| l == "tick 3  INFO  three"), "{said:?}");
         assert!(
             said.last()
-                .is_some_and(|l| l.starts_with("Played 5 ticks of main.vlevel"))
+                .is_some_and(|l| l.starts_with("Played 5 ticks of main.clevel"))
         );
     }
 
@@ -322,11 +322,11 @@ mod tests {
     fn a_level_not_in_the_project_is_said() {
         let root = project("", "");
         let playing = Playing {
-            level: Some("caves/deep.vlevel".to_string()),
+            level: Some("caves/deep.clevel".to_string()),
             ..Playing::default()
         };
         let why = Editor::play_project(&root, &playing, &mut |_| {}).unwrap_err();
-        assert!(why.contains("caves/deep.vlevel"));
+        assert!(why.contains("caves/deep.clevel"));
     }
 
     #[test]

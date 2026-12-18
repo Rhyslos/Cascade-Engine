@@ -20,13 +20,13 @@ impl Drop for Folder {
     }
 }
 
-/// Saves `world` as `name.entity` in `folder`; its ID once the Library has
+/// Saves `world` as `name.centity` in `folder`; its ID once the Library has
 /// seen it.
 fn saved(folder: &Folder, name: &str, world: &World) -> (Library, String) {
-    crate::level_file::save(&folder.0.join(format!("{name}.entity")), world).unwrap();
+    crate::level_file::save(&folder.0.join(format!("{name}.centity")), world).unwrap();
     let library = Library::open(&folder.0);
     let id = library
-        .at(&format!("{name}.entity"))
+        .at(&format!("{name}.centity"))
         .and_then(|e| e.id.as_ref())
         .map(|i| i.as_str().to_string())
         .unwrap();
@@ -82,7 +82,7 @@ fn what_a_copy_changed_is_its_own_and_kept_when_the_file_changes() {
     let top = changed.iter().next().unwrap().0;
     changed.get_mut(top).unwrap().collider =
         Some(game::colliders::Collider::solid(game::colliders::NEW_BOX));
-    crate::level_file::save(&folder.0.join("Slime.entity"), &changed).unwrap();
+    crate::level_file::save(&folder.0.join("Slime.centity"), &changed).unwrap();
     let text = game::level::write(&level);
     let mut opened = game::level::read(&text).unwrap();
     expand(&mut opened, &library, &mut Vec::new());
@@ -101,7 +101,7 @@ fn a_file_can_never_hold_a_copy_of_itself_and_a_missing_file_says_so() {
     let top = inside.iter().next().unwrap().0;
     let last = inside.iter().last().unwrap().0;
     inside.set_parent(last, Some(top)).unwrap();
-    crate::level_file::save(&folder.0.join("Slime.entity"), &inside).unwrap();
+    crate::level_file::save(&folder.0.join("Slime.centity"), &inside).unwrap();
     let mut level = World::default();
     copy_of(&mut level, &file, vec![]);
     let said = expand(&mut level, &library, &mut Vec::new());
@@ -191,7 +191,7 @@ fn update_from_its_file_takes_the_file_now_keeping_what_the_copy_changed() {
         Some(game::colliders::Collider::solid(game::colliders::NEW_BOX));
     let hat = changed.get(top).unwrap().children()[0];
     changed.get_mut(hat).unwrap().name = "Crown".into();
-    crate::level_file::save(&folder.0.join("Slime.entity"), &changed).unwrap();
+    crate::level_file::save(&folder.0.join("Slime.centity"), &changed).unwrap();
     editor.update_copy(copy);
     let entity = editor.world.get(copy).unwrap();
     assert_eq!(entity.look.as_ref().unwrap().tint, [1.0, 0.0, 0.0, 1.0]);
@@ -240,7 +240,7 @@ fn saving_as_an_entity_file_keeps_every_part() {
         }];
     }
     editor.save_as_entity_file(bullet);
-    let text = std::fs::read_to_string(root.join("Bullet.entity")).unwrap();
+    let text = std::fs::read_to_string(root.join("Bullet.centity")).unwrap();
     let saved = game::level::read(&text).unwrap();
     let (_, entity) = saved.iter().next().unwrap();
     assert!(entity.projectile.is_some() && entity.text.is_some());
@@ -286,7 +286,7 @@ fn a_copy_follows_its_file_changing_and_a_save_never_takes_the_old_values_as_its
     let top = changed.iter().next().unwrap().0;
     changed.get_mut(top).unwrap().collider =
         Some(game::colliders::Collider::solid(game::colliders::NEW_BOX));
-    crate::level_file::save(&folder.0.join("Slime.entity"), &changed).unwrap();
+    crate::level_file::save(&folder.0.join("Slime.centity"), &changed).unwrap();
     // Saved before the level follows: the collider it lacks isn't its own.
     let mut saving = editor.world.clone();
     super::own_parts(

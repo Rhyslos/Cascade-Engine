@@ -103,7 +103,7 @@ fn a_change_to_a_level_waits_for_ctrl_s() {
     let mut editor = Editor::headless();
     editor.library = Some(crate::library::Library::open(&folder));
     editor.world = World::default();
-    let path = folder.join("meadow.vlevel");
+    let path = folder.join("meadow.clevel");
     editor.path = Some(path.clone());
     editor.world.spawn("Slime", Transform::default());
     editor.commit("Add Slime");

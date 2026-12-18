@@ -20,7 +20,7 @@ fn items() -> OpenTable {
             ],
         }));
     }
-    OpenTable::new("data/items.vtable", table, String::new())
+    OpenTable::new("data/items.ctable", table, String::new())
 }
 
 #[test]
@@ -145,18 +145,18 @@ fn csv_is_imported_as_one_step() {
     assert_eq!(open.table.rows[0].cells[1], Cell::Whole(9));
     assert!(open.step_history(true));
     assert_eq!(open.table.columns.len(), 3);
-    assert_eq!(csv_path("data/items.vtable"), "data/items.csv");
+    assert_eq!(csv_path("data/items.ctable"), "data/items.csv");
 }
 
 #[test]
 fn a_table_follows_its_file_or_folder_moving() {
     let mut open = items();
     open.moved("data", "stuff/data");
-    assert_eq!(open.path, "stuff/data/items.vtable");
-    open.moved("stuff/data/items.vtable", "stuff/data/shop.vtable");
-    assert_eq!(open.name(), "shop.vtable");
+    assert_eq!(open.path, "stuff/data/items.ctable");
+    open.moved("stuff/data/items.ctable", "stuff/data/shop.ctable");
+    assert_eq!(open.name(), "shop.ctable");
     open.moved("dat", "x");
-    assert_eq!(open.name(), "shop.vtable");
+    assert_eq!(open.name(), "shop.ctable");
 }
 
 /// The grid drawn in a test window, and what it asked for.

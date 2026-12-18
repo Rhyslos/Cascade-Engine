@@ -3,7 +3,7 @@
 //! (and clips files) that stays the same however the file is renamed or moved, so a level
 //! can point at a picture and still find it after.
 //!
-//! Each such file has a small sidecar beside it, `<file>.vmeta` (TOML: its
+//! Each such file has a small sidecar beside it, `<file>.cmeta` (TOML: its
 //! ID, a hash of its content, and for a picture cut into pieces, how it
 //! was cut and its pieces). A file renamed or moved outside the
 //! editor leaves its sidecar behind; the next look finds the file again by
@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 /// The extension of a sidecar.
-pub(crate) const SIDECAR: &str = "vmeta";
+pub(crate) const SIDECAR: &str = "cmeta";
 /// The most files and folders looked at: a folder bigger than this is
 /// listed in part.
 pub(crate) const MOST_ENTRIES: usize = 20_000;
@@ -84,40 +84,40 @@ pub(crate) enum Kind {
     Folder,
     /// A PNG picture.
     Picture,
-    /// A level (`.vlevel`).
+    /// A level (`.clevel`).
     Level,
-    /// A saved entity (`.entity`): placed in levels as linked copies.
+    /// A saved entity (`.centity`): placed in levels as linked copies.
     Entity,
-    /// A sprite's clips (`.vclips`).
+    /// A sprite's clips (`.cclips`).
     Clips,
-    /// A tile map (`.vmap`).
+    /// A tile map (`.cmap`).
     TileMap,
-    /// A data table (`.vtable`): no ID, since nothing points at it by its
+    /// A data table (`.ctable`): no ID, since nothing points at it by its
     /// file.
     Table,
     /// Game code (`.cas`): no ID, since game code names a module by its
     /// name, never its file.
     Code,
-    /// A screen (`.vscreen`): no ID, since game code and levels name a
+    /// A screen (`.cscreen`): no ID, since game code and levels name a
     /// screen by its name.
     Screen,
-    /// A skeleton (`.vskeleton`): bones with pictures hung on them, put on
+    /// A skeleton (`.cskeleton`): bones with pictures hung on them, put on
     /// entities by its ID.
     Skeleton,
-    /// An effect (`.veffect`): particles, put on entities by its ID.
+    /// An effect (`.ceffect`): particles, put on entities by its ID.
     Effect,
     /// A sound (`.wav` or `.ogg`): no ID, since game code names a sound by
     /// its name.
     Sound,
-    /// The project's own file (`.vge`).
+    /// The project's own file (`.cge`).
     Project,
     /// A font (`.ttf` or `.otf`) for screens' words: no ID, since a
     /// screen names a font by its name.
     Font,
-    /// A language's lines (`.vtext`): no ID, since a language's lines are
-    /// found by its code (`text/en.vtext`).
+    /// A language's lines (`.ctext`): no ID, since a language's lines are
+    /// found by its code (`text/en.ctext`).
     Lines,
-    /// A conversation (`.vconv`): no ID, since game code names a
+    /// A conversation (`.cconv`): no ID, since game code names a
     /// conversation by its name.
     Conversation,
     /// Anything else: listed, but without an ID.
@@ -407,7 +407,7 @@ impl Library {
             .filter(|e| e.kind == Kind::Clips && e.id.is_some())
     }
 
-    /// The data tables (`.vtable` files), in the Library's order.
+    /// The data tables (`.ctable` files), in the Library's order.
     pub(crate) fn table_files(&self) -> impl Iterator<Item = &Entry> {
         self.entries.iter().filter(|e| e.kind == Kind::Table)
     }

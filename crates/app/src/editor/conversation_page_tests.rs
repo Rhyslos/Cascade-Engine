@@ -304,7 +304,7 @@ mod card_tests {
     #[test]
     fn every_kind_of_node_draws_its_card() {
         let mut window = Window::new();
-        let mut page = OpenConversation::new("Gardener.vconv", "Gardener", sample());
+        let mut page = OpenConversation::new("Gardener.cconv", "Gardener", sample());
         for at in 0..page.conversation.nodes.len() {
             draw(&mut window, &mut page, at, vec![]);
         }
@@ -314,7 +314,7 @@ mod card_tests {
     #[test]
     fn a_click_on_add_option_adds_one() {
         let mut window = Window::high(1000.0);
-        let mut page = OpenConversation::new("Gardener.vconv", "Gardener", sample());
+        let mut page = OpenConversation::new("Gardener.cconv", "Gardener", sample());
         let count = |page: &OpenConversation| match &page.conversation.nodes[3].kind {
             Kind::Choice { options } => options.len(),
             _ => 0,

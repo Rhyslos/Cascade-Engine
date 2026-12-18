@@ -1,4 +1,4 @@
-//! The Screen page (roadmap step 47): a screen file (`.vscreen`) opened on
+//! The Screen page (roadmap step 47): a screen file (`.cscreen`) opened on
 //! a tab of its own, as the mock-up the project lead approved: its
 //! elements listed down the left (+ Text, + Picture, + Bar), the game's
 //! picture in the middle with the screen drawn on it (a click picks an
@@ -2378,7 +2378,7 @@ mod tests {
     fn page(elements: Vec<Element>) -> OpenScreen {
         OpenScreen {
             unsaved: false,
-            path: "hud.vscreen".to_string(),
+            path: "hud.cscreen".to_string(),
             name: "Hud".to_string(),
             screen: Screen {
                 design: Some([320, 180]),
@@ -2449,10 +2449,10 @@ mod tests {
             stays: false,
             elements: vec![Element::text("Gold")],
         };
-        std::fs::write(folder.join("hud.vscreen"), screens::write(&first)).unwrap();
+        std::fs::write(folder.join("hud.cscreen"), screens::write(&first)).unwrap();
         let mut editor = Editor::headless();
         editor.library = Some(crate::library::Library::open(&folder));
-        editor.open_screen("hud.vscreen");
+        editor.open_screen("hud.cscreen");
         // Saved here: nothing to take in.
         editor.save_screen();
         editor.message = None;
@@ -2461,7 +2461,7 @@ mod tests {
         // Changed outside: taken in, and Ctrl + Z takes it back.
         let mut changed = first.clone();
         changed.elements.push(Element::text("Lives"));
-        std::fs::write(folder.join("hud.vscreen"), screens::write(&changed)).unwrap();
+        std::fs::write(folder.join("hud.cscreen"), screens::write(&changed)).unwrap();
         editor.follow_screen_file();
         let page = editor.screen_page.as_ref().unwrap();
         assert_eq!(page.screen.elements.len(), 2);
@@ -2475,7 +2475,7 @@ mod tests {
             1
         );
         // A file that doesn't read is left alone.
-        std::fs::write(folder.join("hud.vscreen"), "not a screen {").unwrap();
+        std::fs::write(folder.join("hud.cscreen"), "not a screen {").unwrap();
         editor.follow_screen_file();
         assert_eq!(
             editor.screen_page.as_ref().unwrap().screen.elements.len(),
@@ -2530,17 +2530,17 @@ mod tests {
                 elements: vec![Element::text(words)],
             })
         };
-        std::fs::write(folder.join("Hud.vscreen"), screen("Gold")).unwrap();
-        std::fs::write(folder.join("Shop.vscreen"), screen("Buy")).unwrap();
+        std::fs::write(folder.join("Hud.cscreen"), screen("Gold")).unwrap();
+        std::fs::write(folder.join("Shop.cscreen"), screen("Buy")).unwrap();
         let mut editor = Editor::headless();
         editor.library = Some(crate::library::Library::open(&folder));
-        editor.open_screen("Hud.vscreen");
+        editor.open_screen("Hud.cscreen");
         let page = editor.screen_page.as_mut().unwrap();
         let was = page.screen.clone();
         page.screen.elements.clear();
         page.steps.note(was);
-        editor.open_screen("Shop.vscreen");
-        editor.open_screen("Hud.vscreen");
+        editor.open_screen("Shop.cscreen");
+        editor.open_screen("Hud.cscreen");
         let hud = editor.screen_page.as_mut().unwrap();
         assert!(hud.step(true), "Hud's undo came back with it");
         assert_eq!(hud.screen.elements.len(), 1);

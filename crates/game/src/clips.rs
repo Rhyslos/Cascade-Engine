@@ -1,4 +1,4 @@
-//! Clips: a sprite's animations, kept in a clips file (`.vclips`, TOML).
+//! Clips: a sprite's animations, kept in a clips file (`.cclips`, TOML).
 //! A clips file names its picture (by the Library's ID) and holds clips,
 //! each a run of frames shown at a speed, once or over and over. A clip
 //! can face several ways (one, four or eight directions), each with its
@@ -18,7 +18,7 @@
 use serde::{Deserialize, Serialize};
 
 /// A clips file's extension.
-pub const EXTENSION: &str = "vclips";
+pub const EXTENSION: &str = "cclips";
 /// The file's format: a file newer than this is refused.
 pub const FORMAT: u32 = 1;
 /// The most bytes a clips file may have.

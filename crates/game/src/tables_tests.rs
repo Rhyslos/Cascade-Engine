@@ -343,7 +343,7 @@ loop (Item i in Item) {
 print(total, Item.IronSword.icon == Clip.Walk);
 end
 "#;
-    let printed = run(source, &[("items.vtable".into(), items())]);
+    let printed = run(source, &[("items.ctable".into(), items())]);
     assert_eq!(
         printed.join("\n"),
         "120 0.25 Idle nothing\nIron \"sword\", {sharp}\nand old \\\n-40 -1.5 true\n85 true"
@@ -352,7 +352,7 @@ end
 
 #[test]
 fn a_misspelt_row_or_column_is_a_mistake_before_the_game_runs() {
-    let tables = [("items.vtable".to_string(), items())];
+    let tables = [("items.ctable".to_string(), items())];
     for (line, why) in [
         (
             "print(Item.IronSwrod.price);",
@@ -391,8 +391,8 @@ fn an_empty_table_and_one_with_no_columns_are_still_there() {
     let printed = run(
         source,
         &[
-            ("items.vtable".into(), empty),
-            ("crops.vtable".into(), bare),
+            ("items.ctable".into(), empty),
+            ("crops.ctable".into(), bare),
         ],
     );
     assert_eq!(printed.join("\n"), "0 Crop");
@@ -408,9 +408,9 @@ fn tables_named_as_another_or_as_the_engine_s_are_left_out_saying_so() {
         &[],
         &Names::default(),
         &[
-            ("items.vtable".into(), items()),
-            ("more.vtable".into(), items()),
-            ("hits.vtable".into(), clash),
+            ("items.ctable".into(), items()),
+            ("more.ctable".into(), items()),
+            ("hits.ctable".into(), clash),
         ],
     );
     assert!(
@@ -418,8 +418,8 @@ fn tables_named_as_another_or_as_the_engine_s_are_left_out_saying_so() {
         "{text}"
     );
     assert!(text.trim_end().ends_with("end"), "{text}");
-    assert!(notes[0].contains("more.vtable is left out"), "{notes:?}");
-    assert!(notes[1].contains("hits.vtable is left out"), "{notes:?}");
+    assert!(notes[0].contains("more.ctable is left out"), "{notes:?}");
+    assert!(notes[1].contains("hits.ctable is left out"), "{notes:?}");
 }
 
 #[test]
@@ -428,7 +428,7 @@ fn a_clip_no_clips_file_has_reads_as_nothing_with_a_note() {
     Arc::make_mut(&mut table.rows[0]).cells[3] = Cell::Clip("Jump".into());
     let printed = run(
         "import Item from \"game\";\nprint(Item.Apple.icon);\nend\n",
-        &[("items.vtable".into(), table)],
+        &[("items.ctable".into(), table)],
     );
     let printed = printed.join("\n");
     assert!(
@@ -454,7 +454,7 @@ fn a_big_table_is_read_in_game_code() {
     let started = std::time::Instant::now();
     let printed = run(
         "import Thing from \"game\";\nprint(Thing.Thing1999.value7);\nend\n",
-        &[("things.vtable".into(), table)],
+        &[("things.ctable".into(), table)],
     );
     assert_eq!(printed.join("\n"), "0.0");
     eprintln!("2,000 rows of 8 numbers ready in {:?}", started.elapsed());
@@ -493,7 +493,7 @@ fn the_data_tables_example_in_docs_game_code_md_runs() {
     let section = &docs[docs.find("## Data tables").unwrap()..];
     let start = section.find("```\n").unwrap() + 4;
     let example = &section[start..start + section[start..].find("```").unwrap()];
-    let printed = run(example, &[("items.vtable".into(), items())]);
+    let printed = run(example, &[("items.ctable".into(), items())]);
     assert_eq!(
         printed.join("\n"),
         "Sold: Iron \"sword\", {sharp}\nand old \\\nIron \"sword\", {sharp}\nand old \\: 120 gold"

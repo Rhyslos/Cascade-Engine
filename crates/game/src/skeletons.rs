@@ -1,5 +1,5 @@
 //! Skeletons: a tree of bones with pictures hung on them, each a file of
-//! its own (`soldier.vskeleton`, TOML) made on the editor's Skeleton page
+//! its own (`soldier.cskeleton`, TOML) made on the editor's Skeleton page
 //! and put on an entity by its Skeleton component. Turning a bone turns
 //! everything below it in the tree, pictures and all: a gun arm turns at
 //! its shoulder, and the hand on it goes along.
@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// A skeleton file's extension.
-pub const EXTENSION: &str = "vskeleton";
+pub const EXTENSION: &str = "cskeleton";
 /// The file's format: a newer one is refused.
 pub const FORMAT: u32 = 1;
 /// The most bytes a skeleton file may have.

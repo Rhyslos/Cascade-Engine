@@ -4,7 +4,7 @@
 //! from it. The names of the tiles used are kept once, in a palette, and
 //! each cell holds its tile's place in it.
 //!
-//! A map is kept in a tile map file of its own (`.vmap`, TOML), so several
+//! A map is kept in a tile map file of its own (`.cmap`, TOML), so several
 //! levels can show the same one; a level names the file by the Library's
 //! ID. A map without a file is kept in its level.
 //!
@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// A tile map file's extension.
-pub const EXTENSION: &str = "vmap";
+pub const EXTENSION: &str = "cmap";
 /// The file's format: a file newer than this is refused.
 pub const FORMAT: u32 = 1;
 /// The biggest tile map file read: a million cells, written plainly, fit.

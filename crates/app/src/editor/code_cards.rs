@@ -18,7 +18,7 @@ use game::code::{Component, Field, Module, Saved, Trouble, Type};
 use game::world::{EntityId, World};
 
 /// A file's name as game code has it: its name with a capital first
-/// letter, so `arena.vlevel` is `LevelFile.Arena` as `Bullet.entity` is
+/// letter, so `arena.clevel` is `LevelFile.Arena` as `Bullet.centity` is
 /// `EntityFile.Bullet`; none for a name Cas can't use.
 pub(crate) fn game_name(stem: &str) -> Option<String> {
     let mut letters = stem.chars();

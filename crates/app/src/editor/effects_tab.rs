@@ -1585,12 +1585,12 @@ mod tests {
         // A new one from the + takes the next free name.
         assert_eq!(editor.free_effect_stem(), "Effect");
         // Renamed: its tab follows, by place and name.
-        let to = editor.rename_file(&path, "Embers.veffect").unwrap();
+        let to = editor.rename_file(&path, "Embers.ceffect").unwrap();
         assert_eq!(editor.effects.open[0].path, to);
         assert_eq!(editor.effects.open[0].name, "Embers");
         // Duplicated: a copy beside it.
         let copy = editor.duplicate_file(&to).unwrap();
-        assert!(copy.ends_with("Embers 2.veffect"), "{copy}");
+        assert!(copy.ends_with("Embers 2.ceffect"), "{copy}");
         assert!(editor.library.as_ref().unwrap().at(&copy).is_some());
         // Closed when its file goes.
         editor.close_effect_at(&to);
@@ -1614,21 +1614,21 @@ mod tests {
         };
         let mut tab = EffectsTab {
             open: vec![
-                open("sparks.veffect"),
-                open("fx/smoke.veffect"),
-                open("fxa/x.veffect"),
+                open("sparks.ceffect"),
+                open("fx/smoke.ceffect"),
+                open("fxa/x.ceffect"),
             ],
             ..EffectsTab::default()
         };
-        tab.moved("sparks.veffect", "fx/sparks.veffect");
+        tab.moved("sparks.ceffect", "fx/sparks.ceffect");
         tab.moved("fx", "art/fx");
         let paths: Vec<&str> = tab.open.iter().map(|o| o.path.as_str()).collect();
         assert_eq!(
             paths,
             [
-                "art/fx/sparks.veffect",
-                "art/fx/smoke.veffect",
-                "fxa/x.veffect"
+                "art/fx/sparks.ceffect",
+                "art/fx/smoke.ceffect",
+                "fxa/x.ceffect"
             ]
         );
     }

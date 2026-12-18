@@ -852,7 +852,7 @@ fn the_scene_s_data_table_is_read_and_its_values_reach_game_code() {
         &action_names(),
         Default::default(),
         &[],
-        &[("mine.vtable".to_string(), walkers)],
+        &[("mine.ctable".to_string(), walkers)],
     )
     .unwrap();
     let mut world = world;
@@ -861,7 +861,7 @@ fn the_scene_s_data_table_is_read_and_its_values_reach_game_code() {
         .unwrap();
     let printed = bridge.take_printed().join("");
     assert!(
-        printed.contains("The table mine.vtable is left out"),
+        printed.contains("The table mine.ctable is left out"),
         "{printed}"
     );
 }

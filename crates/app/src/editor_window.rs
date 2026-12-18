@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn the_launchers_arguments_read_back() {
-        let level = Opening::Level(PathBuf::from("meadow.vlevel"));
+        let level = Opening::Level(PathBuf::from("meadow.clevel"));
         let installer = PathBuf::from("setup.exe");
         for (opening, update) in [
             (Opening::TestScene, None),

@@ -50,7 +50,7 @@ fn files_are_named_as_cas_imports_them() {
     assert_eq!(cas_name("bad#name.cas"), None);
     assert_eq!(cas_name("a//b.cas"), None);
     assert_eq!(cas_name("../up.cas"), None);
-    assert_eq!(cas_name("player.vtable"), None);
+    assert_eq!(cas_name("player.ctable"), None);
     assert_eq!(
         root(&["a".to_string(), "b/c".to_string()]),
         "import all from \"a\";\nimport all from \"b/c\";\nend\n"
@@ -413,14 +413,14 @@ fn a_game_uses_a_library_from_its_libraries_folder_by_name() {
 #[test]
 fn built_in_code_is_named_after_its_saved_entity_file_and_back() {
     assert_eq!(
-        built_in_name("enemies/slime.entity").as_deref(),
-        Some("enemies/slime.entity")
+        built_in_name("enemies/slime.centity").as_deref(),
+        Some("enemies/slime.centity")
     );
-    assert_eq!(built_in_name("slime.vlevel"), None);
-    assert_eq!(built_in_name("bad/../slime.entity"), None);
+    assert_eq!(built_in_name("slime.clevel"), None);
+    assert_eq!(built_in_name("bad/../slime.centity"), None);
     assert_eq!(
-        built_in_file("enemies/slime.entity.cas"),
-        Some("enemies/slime.entity")
+        built_in_file("enemies/slime.centity.cas"),
+        Some("enemies/slime.centity")
     );
     assert_eq!(built_in_file("enemies/slime.cas"), None);
 }

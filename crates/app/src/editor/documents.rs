@@ -1,5 +1,5 @@
 //! Several documents open at once, each on its own tab in the centre's
-//! strip: a level or a saved entity (`.entity` file), with its own undo
+//! strip: a level or a saved entity (`.centity` file), with its own undo
 //! history, what's picked, view (where the camera looks and its zoom),
 //! changes not saved and game (playing, paused or stopped). The tab in
 //! front is the one being worked on: its document lives in the editor's

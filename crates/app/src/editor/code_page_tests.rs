@@ -1,7 +1,7 @@
 use super::*;
 use game::world::{Transform, World};
 
-/// A throwaway project folder with `Slime.entity` (one entity) saved in
+/// A throwaway project folder with `Slime.centity` (one entity) saved in
 /// it, open in an editor as the document in front.
 fn slime_open(name: &str) -> (Editor, std::path::PathBuf, EntityId) {
     let folder = std::env::temp_dir().join(format!("cas-code-page-{name}-{}", std::process::id()));
@@ -9,7 +9,7 @@ fn slime_open(name: &str) -> (Editor, std::path::PathBuf, EntityId) {
     std::fs::create_dir_all(&folder).unwrap();
     let mut world = World::default();
     let id = world.spawn("Slime", Transform::default());
-    let path = folder.join("Slime.entity");
+    let path = folder.join("Slime.centity");
     crate::level_file::save(&path, &world).unwrap();
     let mut editor = Editor::headless();
     editor.library = Some(crate::library::Library::open(&folder));
@@ -24,7 +24,7 @@ fn slime_open(name: &str) -> (Editor, std::path::PathBuf, EntityId) {
 fn built_in_code_is_written_into_the_saved_entity_put_on_it_and_opened() {
     let (mut editor, folder, id) = slime_open("make");
     editor.make_built_in(id);
-    let text = std::fs::read_to_string(folder.join("Slime.entity")).unwrap();
+    let text = std::fs::read_to_string(folder.join("Slime.centity")).unwrap();
     let code = game::level::built_in(&text).unwrap().unwrap();
     assert!(code.contains("module Slime"));
     assert_eq!(
@@ -48,7 +48,7 @@ fn typing_on_the_code_page_writes_the_file_and_saving_the_entity_keeps_it() {
     let typed = "module Slime {\n    int hp: 3;\n}\nend\n";
     editor.code_page.as_mut().unwrap().text = typed.to_string();
     editor.write_built_in();
-    let path = folder.join("Slime.entity");
+    let path = folder.join("Slime.centity");
     let read = |p: &std::path::Path| {
         game::level::built_in(&std::fs::read_to_string(p).unwrap())
             .unwrap()
@@ -62,7 +62,7 @@ fn typing_on_the_code_page_writes_the_file_and_saving_the_entity_keeps_it() {
     // And the game's code has it, named after the file.
     let checked = crate::code::check(&editor.code_input());
     let module = checked.module("Slime").unwrap();
-    assert_eq!(module.file, "Slime.entity.cas");
+    assert_eq!(module.file, "Slime.centity.cas");
     assert_eq!(module.fields[0].name, "hp");
     let _ = std::fs::remove_dir_all(&folder);
 }

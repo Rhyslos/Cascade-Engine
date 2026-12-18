@@ -21,7 +21,7 @@ def sidecar(path, name, pieces=()):
     lines = ['id = "%s"' % pid(name), 'hash = "%s"' % digest]
     for p in pieces:
         lines += ["", "[[piece]]", 'name = "%s"' % p[0], "x = %d" % p[1], "y = %d" % p[2], "w = %d" % p[3], "h = %d" % p[4]]
-    open(path + ".vmeta", "w").write("\n".join(lines) + "\n")
+    open(path + ".cmeta", "w").write("\n".join(lines) + "\n")
     return pid(name)
 
 
@@ -184,9 +184,9 @@ offset = [1.0, 0.75]
 frames = [2, 3]
 layers = 2
 '''
-    path = os.path.join(ART, "hero.vclips")
+    path = os.path.join(ART, "hero.cclips")
     open(path, "w").write(hero_clips)
-    hero_clips_id = sidecar(path, "hero.vclips")
+    hero_clips_id = sidecar(path, "hero.cclips")
     slime_clips = f'''format = 1
 picture = "{slime_id}"
 
@@ -199,14 +199,14 @@ loop = true
 facing = "Right"
 frames = ["Slime1", "Slime2"]
 '''
-    path = os.path.join(ART, "slime.vclips")
+    path = os.path.join(ART, "slime.cclips")
     open(path, "w").write(slime_clips)
-    slime_clips_id = sidecar(path, "slime.vclips")
+    slime_clips_id = sidecar(path, "slime.cclips")
 
     # The project.
-    open(os.path.join(ROOT, "Platformer.vge"), "w").write('''format = 1
+    open(os.path.join(ROOT, "Platformer.cge"), "w").write('''format = 1
 name = "Platformer"
-main = "level.vlevel"
+main = "level.clevel"
 tags = ["Player"]
 
 [game]
@@ -337,9 +337,9 @@ def level(tiles_id, hero_id, hero_clips_id, slime_id, slime_clips_id, coin_id, k
     ] + zone((1.6, 3.0), (0.0, 1.5)) + ["[[entity.code]]", 'module = "Door"'], "Things")
     entity("Goal", (38.0, 0.0), ['look = { picture = "%s" }' % goal_id] + zone((1.0, 3.0), (0.0, 1.5)) + ["[[entity.code]]", 'module = "Goal"'], "Things")
 
-    path = os.path.join(ROOT, "level.vlevel")
+    path = os.path.join(ROOT, "level.clevel")
     open(path, "w").write("\n".join(out))
-    sidecar(path, "level.vlevel")
+    sidecar(path, "level.clevel")
 
 
 if __name__ == "__main__":

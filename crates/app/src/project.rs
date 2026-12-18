@@ -1,5 +1,5 @@
 //! Projects: a game's folder, holding its pictures, levels and clips, and
-//! a project file at its top named after the game, `Farm Days.vge`: the
+//! a project file at its top named after the game, `Farm Days.cge`: the
 //! game's name, its first level, its pixels (resolution, pixels a
 //! unit, scaling), its ticks a second and its input actions. It's the file to open a game with. Making one (`create`)
 //! makes the folder, the file and an empty first level; opening one reads
@@ -12,11 +12,11 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// The project file's extension: for Cascade Engine.
-pub(crate) const EXTENSION: &str = "vge";
+pub(crate) const EXTENSION: &str = "cge";
 /// The format it's written in: a newer one is refused.
 pub(crate) const FORMAT: u32 = 1;
 /// A project file's most bytes.
-const MAX_BYTES: usize = 64 * 1024;
+pub(crate) const MAX_BYTES: usize = 64 * 1024;
 /// How many recent projects are remembered.
 pub(crate) const MOST_RECENT: usize = 12;
 
@@ -575,7 +575,7 @@ impl Game {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Project {
     pub(crate) root: PathBuf,
-    /// The project file's name in its folder: the game's, ending `.vge`.
+    /// The project file's name in its folder: the game's, ending `.cge`.
     pub(crate) file_name: String,
     pub(crate) file: ProjectFile,
 }
@@ -655,10 +655,13 @@ pub(crate) fn read(text: &str) -> Result<ProjectFile, String> {
     Ok(file)
 }
 
-/// Whether `path` names a project file, by its extension.
+/// Whether `path` names a project file, by its extension: `.cge`, or
+/// `.vge` from before Cascade's own endings (renamed as it opens,
+/// `old_endings`).
 pub(crate) fn is_project_file(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))
+    path.extension().is_some_and(|e| {
+        e.eq_ignore_ascii_case(EXTENSION) || e.eq_ignore_ascii_case(crate::old_endings::OLD_PROJECT)
+    })
 }
 
 /// The name of the project file in the folder `root`: there must be just

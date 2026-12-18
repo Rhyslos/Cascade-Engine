@@ -1,5 +1,5 @@
 //! A game's words in each of its languages: a lines file per language
-//! (`text/<code>.vtext`, TOML), each line by its key (`Shop.Welcome`).
+//! (`text/<code>.ctext`, TOML), each line by its key (`Shop.Welcome`).
 //! Game code asks for a line by its key in the player's language, and gets
 //! the main language's where that one has no line yet, so a game works
 //! before it's translated. A line's `{name}` is filled with game code's
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// The extension of a lines file.
-pub const EXTENSION: &str = "vtext";
+pub const EXTENSION: &str = "ctext";
 /// The folder lines files are in, in a project.
 pub const FOLDER: &str = "text";
 /// The largest lines file read, in bytes.

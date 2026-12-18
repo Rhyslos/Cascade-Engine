@@ -205,7 +205,7 @@ fn new_code_for_the_whole_game_is_used_from_other_files_and_screens_as_its_comme
         *words = "{Score.coins}".to_string();
     }
     hud.elements = vec![shown];
-    let path = folder.join("Hud.vscreen");
+    let path = folder.join("Hud.cscreen");
     std::fs::write(&path, game::screens::write(&hud)).unwrap();
     input.screen_files = vec![("Hud".to_string(), path)];
     let checked = check(&input);
@@ -228,7 +228,7 @@ fn a_screen_uses_the_engine_s_library_by_name_without_an_import_of_its_own() {
         *words = "Text speed {Settings.textSpeed()}\nWorld".to_string();
     }
     hud.elements = vec![volume, speed];
-    let path = folder.join("Hud.vscreen");
+    let path = folder.join("Hud.cscreen");
     std::fs::write(&path, game::screens::write(&hud)).unwrap();
     input.screen_files = vec![("Hud".to_string(), path)];
     let checked = check(&input);
@@ -241,7 +241,7 @@ fn a_screen_uses_the_engine_s_library_by_name_without_an_import_of_its_own() {
         *words = "{Settings.nope()}".to_string();
     }
     broken.elements = vec![bad];
-    std::fs::write(folder.join("Hud.vscreen"), game::screens::write(&broken)).unwrap();
+    std::fs::write(folder.join("Hud.cscreen"), game::screens::write(&broken)).unwrap();
     let checked = check(&input);
     assert!(
         checked.mistakes.iter().any(|m| m.words.starts_with("Bad:")),
@@ -364,7 +364,7 @@ fn a_screen_s_values_are_read_from_the_game_and_misspelt_ones_are_its_mistakes()
         *most = "10".to_string();
     }
     hud.elements = vec![gold, health];
-    let path = folder.join("Hud.vscreen");
+    let path = folder.join("Hud.cscreen");
     std::fs::write(&path, game::screens::write(&hud)).unwrap();
     input.screen_files = vec![("Hud".to_string(), path.clone())];
     let checked = check(&input);
@@ -410,7 +410,7 @@ fn a_screen_s_values_are_read_from_the_game_and_misspelt_ones_are_its_mistakes()
     std::fs::write(&path, game::screens::write(&hud)).unwrap();
     let checked = check(&input);
     assert_eq!(checked.mistakes.len(), 1, "{:?}", checked.mistakes);
-    assert_eq!(checked.mistakes[0].file, "Hud.vscreen");
+    assert_eq!(checked.mistakes[0].file, "Hud.cscreen");
     assert!(
         checked.mistakes[0].words.starts_with("Health: "),
         "{}",
@@ -431,7 +431,7 @@ fn a_conversation_s_conditions_and_effects_are_game_code_and_their_mistakes_are_
              effects = [\"Quest.met +: 1;\"]\nnext = \"bye\"\n\n[[node]]\nid = \"bye\"\nkind = \"end\"\n"
         )
     };
-    let path = folder.join("talk").join("Gardener.vconv");
+    let path = folder.join("talk").join("Gardener.cconv");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, talk("Quest.hasSeeds")).unwrap();
     input.conversation_files = vec![("Gardener".to_string(), path.clone())];
@@ -443,7 +443,7 @@ fn a_conversation_s_conditions_and_effects_are_game_code_and_their_mistakes_are_
     std::fs::write(&path, talk("Quest.hasSeed")).unwrap();
     let checked = check(&input);
     assert_eq!(checked.mistakes.len(), 1, "{:?}", checked.mistakes);
-    assert_eq!(checked.mistakes[0].file, "Gardener.vconv");
+    assert_eq!(checked.mistakes[0].file, "Gardener.cconv");
     assert!(
         checked.mistakes[0].words.starts_with("check.route1.if: "),
         "{}",
@@ -468,15 +468,15 @@ fn the_languages_lines_files_are_read_and_their_keys_are_game_code_s() {
     let text = folder.join("text");
     std::fs::create_dir_all(&text).unwrap();
     std::fs::write(
-        text.join("en.vtext"),
+        text.join("en.ctext"),
         "format = 1\n[lines]\n\"Shop.Welcome\" = \"Welcome!\"\n",
     )
     .unwrap();
-    std::fs::write(text.join("de.vtext"), "not a lines file [").unwrap();
+    std::fs::write(text.join("de.ctext"), "not a lines file [").unwrap();
     input.lines_files = vec![
-        ("en".to_string(), text.join("en.vtext")),
-        ("nb".to_string(), text.join("nb.vtext")),
-        ("de".to_string(), text.join("de.vtext")),
+        ("en".to_string(), text.join("en.ctext")),
+        ("nb".to_string(), text.join("nb.ctext")),
+        ("de".to_string(), text.join("de.ctext")),
     ];
     let checked = check(&input);
     assert_eq!(checked.mistakes, vec![], "{:?}", checked.notes);
@@ -502,7 +502,7 @@ fn a_mistake_with_no_line_is_placed_by_its_file_alone() {
         })
     };
     assert_eq!(at("player.cas", 4), "player.cas, line 4");
-    assert_eq!(at("Hud.vscreen", 0), "Hud.vscreen");
+    assert_eq!(at("Hud.cscreen", 0), "Hud.cscreen");
     assert_eq!(at("", 0), "");
 }
 

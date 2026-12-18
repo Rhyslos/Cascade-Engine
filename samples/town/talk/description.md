@@ -4,5 +4,5 @@ The sample town's conversations, each opened on the Conversation page from the L
 
 | File | What it is |
 | --- | --- |
-| `Mira.vconv` | Mira's: a branch on what's happened (seeds given, met before, or a first meeting), her greeting, and a choice of four: her roses, helping in the garden (one heart), the seeds from Tom (locked until you have them, two hearts), and goodbye. |
-| `Tom.vconv` | Tom's: he asks you to take Mira seeds; yes gives them to you. |
+| `Mira.cconv` | Mira's: a branch on what's happened (seeds given, met before, or a first meeting), her greeting, and a choice of four: her roses, helping in the garden (one heart), the seeds from Tom (locked until you have them, two hearts), and goodbye. |
+| `Tom.cconv` | Tom's: he asks you to take Mira seeds; yes gives them to you. |

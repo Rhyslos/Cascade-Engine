@@ -1,7 +1,8 @@
 format = 1
-name = "Platformer"
-main = "level.vlevel"
+name = "Town"
+main = "level.clevel"
 tags = ["Player"]
+languages = ["en", "nb"]
 
 [game]
 resolution = [320, 180]
@@ -18,11 +19,14 @@ down = ["S", "Down"]
 up = ["W", "Up"]
 
 [[actions]]
-name = "Jump"
+name = "Accept"
 kind = "button"
-inputs = ["Space"]
+inputs = ["Space", "E", "Enter"]
 
-[[actions]]
-name = "Attack"
-kind = "button"
-inputs = ["J", "Mouse Left"]
+[[speaker]]
+name = "Mira"
+portrait = "79873da72ddb2c3b"
+
+[[speaker]]
+name = "Tom"
+portrait = "855c12d9a879b5f9"

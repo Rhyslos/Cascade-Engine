@@ -8,7 +8,7 @@
 - **Step 17, pieces in the picture's sidecar:** kept. Cutting never changes the picture; it only marks out rectangles.
 - **Step 18, clips in a file of their own:** kept.
 - **Step 19, tile maps inside levels:** change: tile maps become files of their own, so several levels can use one. Done; the choices it took are under "Tile map files" below.
-- **Step 16 and 22, file names:** every Veer file gets its own extension: the project file `<game name>.vge` (renamed with the game), levels `.vlevel`, clips `.vclips`, sidecars `.vmeta`, tile maps `.vmap`; Veer code stays `.vr`. Done.
+- **Step 16 and 22, file names:** every Veer file gets its own extension: the project file `<game name>.cge` (renamed with the game), levels `.clevel`, clips `.cclips`, sidecars `.cmeta`, tile maps `.cmap`; Veer code stays `.vr`. Done.
 - **Step 16, unsaved changes:** Veer always warns before changes are lost. Done.
 - **Step 17, the name:** the window that marks out a picture's pieces is the **Atlas** window (right-click › Atlas…), and such a picture is an atlas. Done.
 - **Step 21, keys for Play, Stop, Pause and Step:** none; they stay buttons.
@@ -27,7 +27,7 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 2. **No command search and no ribbon-collapse chevron yet.** *Alternatives:* build the search box now, with nothing much to find. *Why:* there are only a handful of commands; the search earns its place once there are many.
 3. **Create › Slime** adds a slime in the middle of the view, since the slime is the only picture there is. A left click in the view still adds one, until selecting arrives (step 13). *Alternatives:* drop the click now. *Why:* nothing is lost between steps.
 4. **Play is one light button that plays and pauses** (it reads Pause while the game runs), replacing the Playing / Paused switch in the view's corner; the game's time stays in the corner. Stop arrives with play mode (step 21), as in Solis. *Alternatives:* Play and Pause as two buttons now.
-5. **The status bar takes the messages** ("Saved Level.vge", "Undid: Add a slime") that sat in the view's corner, after Ready; its right end shows the game's resolution and Veer's version. *Alternatives:* keep the messages in the view.
+5. **The status bar takes the messages** ("Saved Level.cge", "Undid: Add a slime") that sat in the view's corner, after Ready; its right end shows the game's resolution and Veer's version. *Alternatives:* keep the messages in the view.
 6. **The slots' sizes are in points** (Level 250, Properties 320, the bottom panel 243: the design's at 1440 × 900), kept within limits (sides at least 180, the view at least 240 wide and 120 tall), narrowed alike when the window is too narrow. Dragged sizes are remembered between runs (added after the review of stage B). A double-click on an edge puts it back. *Alternatives:* Solis's shares of the window.
 7. **The bottom panel doesn't fold yet** (Solis's `Ctrl + Space`). *Why:* nothing in it needs the room back yet.
 
@@ -72,19 +72,19 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 ## Step 16: the Library
 
 1. **The Library shows the open level's folder** (or one chosen with **Choose a folder…**) until projects arrive (step 22), when it becomes the project's folder. Before a level is saved or opened it says so and offers the button.
-2. **IDs live in a sidecar beside each picture and level, `<file>.vmeta`**, as Solis's `.solmeta`: TOML with the ID and a hash of the content. A file renamed or moved outside the editor is found by its content and its sidecar moves after it; a copy that brought its sidecar gets a new ID; sidecars are never deleted. *Alternatives:* one list of IDs for the whole folder. *Why:* Solis's way, proven, and a file and its sidecar travel together in version control.
+2. **IDs live in a sidecar beside each picture and level, `<file>.cmeta`**, as Solis's `.solmeta`: TOML with the ID and a hash of the content. A file renamed or moved outside the editor is found by its content and its sidecar moves after it; a copy that brought its sidecar gets a new ID; sidecars are never deleted. *Alternatives:* one list of IDs for the whole folder. *Why:* Solis's way, proven, and a file and its sidecar travel together in version control.
 3. **The folder is looked at again once a second** instead of being watched by the system. *Alternatives:* Solis's watching through the system's notifications. *Why:* no new library, and a game's folder is small; watching can replace it when folders get big.
 4. **Only PNG pictures for now**, up to 8,192 pixels a side; at most 20,000 files and folders are listed.
 5. **What the Library does:** a click picks a tile, a double-click opens a folder or a level, a right-click offers Open, Rename and Delete (added after the review of stage B, with new folders and moving: Delete sends a file and its sidecar to the Recycle Bin, as Solis; a right-click on the room round the tiles, or on a folder in the column, makes a New folder; dragging any tile onto a folder, in the tiles or the column, moves it there with its sidecar, its ID kept, so nothing that uses it breaks). **Left for later:** search and the kinds filter.
 6. **A level's look keeps its picture's ID**, so renaming or moving a picture never breaks a level. The test slime stays built in, named "The test slime" in the Picture dropdown; a look whose picture is gone shows "A missing picture".
 7. **A picture dragged from the Library into the view is placed there** as a new entity named after it (the next free number if taken), picked, on a whole pixel when pixel-perfect; one undo step. *Alternatives:* Solis's placing with a ghost and a label while dragging.
-8. **`veer-game-engine meadow.vge` (once `veer meadow.vge`) opens the editor straight on a level.** Added so levels can be opened without the system's file window (which also made this step's screenshots possible), and a step towards opening a level from the system.
+8. **`veer-game-engine meadow.cge` (once `veer meadow.cge`) opens the editor straight on a level.** Added so levels can be opened without the system's file window (which also made this step's screenshots possible), and a step towards opening a level from the system.
 9. **Opening a level from the Library doesn't ask about unsaved changes**, as File › Open… doesn't: Veer doesn't track unsaved changes yet. *Decided: Veer always warns (done).*
 10. **A picture changed on disk is shown anew; the old copy stays in the graphics card's memory until Veer closes.** Small, and only while editing; freeing it can come with the renderer's next change.
 
 ## Step 17: cutting pictures from a sheet
 
-1. **A picture's pieces are kept in its sidecar** (`<picture>.vmeta`), as Solis keeps a file's import settings in its sidecar, rather than in a file of their own (Solis's atlas files). *Why:* they travel with the picture whatever it's renamed to, and there's one less kind of file. *Alternatives:* a `.cuts` file beside the picture, shown in the Library.
+1. **A picture's pieces are kept in its sidecar** (`<picture>.cmeta`), as Solis keeps a file's import settings in its sidecar, rather than in a file of their own (Solis's atlas files). *Why:* they travel with the picture whatever it's renamed to, and there's one less kind of file. *Alternatives:* a `.cuts` file beside the picture, shown in the Library.
 2. **Pieces are marked out by a grid or by hand** (by hand added after the review of stage B): the grid has each cell's size, where the first starts, the gap between cells, and whether empty cells (wholly see-through) are left out; by hand, a box is drawn round each piece, for pieces of different sizes, starting from the grid's pieces to change. Pieces drawn by hand are kept with no grid, and open as boxes again.
 3. **Pieces are named after the picture in reading order** ("knight_walk 1", "knight_walk 2"…), and aren't renamed one by one yet.
 4. **A look names its piece by its name**, kept in the level file (`piece = "knight_walk 3"`). Cutting again keeps looks working while their names still exist; a look whose piece is gone shows the whole picture, and Properties says "A missing piece" (Problems will list it, step 20).
@@ -95,7 +95,7 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 
 ## Step 18: clips and frames
 
-1. **Clips live in a clips file of their own** (`.vclips`, TOML), beside its picture and with an ID in the Library, as Solis's clips files sit beside their pictures. **Make clips** on a cut picture's right-click menu makes one with a clip, Idle, of all its pieces, and opens it. *Alternatives:* clips in the picture's sidecar with its pieces. *Why:* a file of clips can name looks from other pictures, and it's the thing a sprite will point at.
+1. **Clips live in a clips file of their own** (`.cclips`, TOML), beside its picture and with an ID in the Library, as Solis's clips files sit beside their pictures. **Make clips** on a cut picture's right-click menu makes one with a clip, Idle, of all its pieces, and opens it. *Alternatives:* clips in the picture's sidecar with its pieces. *Why:* a file of clips can name looks from other pictures, and it's the thing a sprite will point at.
 2. **A clip's frames are the picture's pieces, by name.** It faces one, four or eight ways, each with its own frames; a facing without frames of its own shows the nearest direction's. **The way shown is chosen from a dropdown** where Solis has its facing pad (the pad comes with the first game that needs eight ways).
 3. **Every frame shows for the same time**, the clip's speed in frames a second (0.1 to 120); frames can't have lengths of their own yet.
 4. **Frame events are a frame number and a name** ("step" on frame 2); the game will hear them when clips play (stage C).
@@ -137,8 +137,8 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 
 ## Step 22: projects
 
-1. **A project is a folder with a project file at its top, named after the game (`Meadow.vge`)**: its name, its first level, and the game's pixels (resolution, pixels a unit, scaling), as Solis keeps a project file. The game's pixels, which step 12 put in Properties without saving, are now kept in it whenever they change.
-2. **New project asks only a name and where**: the name makes its folder, holding the project file and an empty first level, `main.vlevel`. New projects go in a "Veer projects" folder in the home folder until another is chosen; the choice is remembered. **No templates or kinds** (Solis asks 2D, 3D or both): Veer is 2D.
+1. **A project is a folder with a project file at its top, named after the game (`Meadow.cge`)**: its name, its first level, and the game's pixels (resolution, pixels a unit, scaling), as Solis keeps a project file. The game's pixels, which step 12 put in Properties without saving, are now kept in it whenever they change.
+2. **New project asks only a name and where**: the name makes its folder, holding the project file and an empty first level, `main.clevel`. New projects go in a "Veer projects" folder in the home folder until another is chosen; the choice is remembered. **No templates or kinds** (Solis asks 2D, 3D or both): Veer is 2D.
 3. **Open… picks a project's folder** with the system's window; `veer-game-engine <folder>` (once `veer <folder>`) opens one too. A folder without a project file says it isn't a project.
 4. **The projects opened last are cards on the launcher's Projects page**, newest first, at most twelve, remembered; one that can't be opened says why on its card. A right-click offers **Rename…** (its name, project file and folder take the new name; it keeps its place among the cards), **Forget it here** and **Delete…** (after asking, its whole folder goes to the Recycle Bin; only a project's folder can be). The project open in the editor can't be renamed or deleted. (Rename and Delete added after the review of stage B.) **No search, sorting or pictures on cards yet.**
 5. **The Library shows the whole project's folder.** Levels saved or opened inside it keep the project; a level opened from outside leaves it, and the Library shows that level's folder.
@@ -147,8 +147,8 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 
 ## Tile map files (after stage B)
 
-1. **A tile map's file is made when the map is added**, named after it (`Tile map.vmap`, then `Tile map 2.vmap`), in the folder the Library is showing. *Why:* the level names the file by its ID, so the ID must exist before anything is saved, and the folder in front is where you're looking. *Alternatives:* make it on the first save; always beside the level; ask where.
-2. **Placing a map again is dragging its `.vmap` from the Library into the view**, as pictures are placed. The new entity shows the same cells; painting either changes both, and the file, when the level is saved. *Alternatives:* a list of the project's maps under Create › Tile map.
+1. **A tile map's file is made when the map is added**, named after it (`Tile map.cmap`, then `Tile map 2.cmap`), in the folder the Library is showing. *Why:* the level names the file by its ID, so the ID must exist before anything is saved, and the folder in front is where you're looking. *Alternatives:* make it on the first save; always beside the level; ask where.
+2. **Placing a map again is dragging its `.cmap` from the Library into the view**, as pictures are placed. The new entity shows the same cells; painting either changes both, and the file, when the level is saved. *Alternatives:* a list of the project's maps under Create › Tile map.
 3. **A map's cells are written to its file when its level is saved**, not as they're painted, so Undo, the unsaved-changes question and Don't save cover maps too. *Alternatives:* write the file at once (then Don't save can't take paint back).
 4. **A map whose file has gone is kept inside the level when saved**, so nothing painted is lost, and Problems says the file is missing. A level whose map file is missing or damaged still opens, with the map empty. *Alternatives:* refuse to save; make the file again.
 5. **A map file changed outside Veer is taken in while its level is open** (changed after the review of stage B; before, only when the level opened): as one undo step, unless the level has painted the map since it was last saved, when its painting is kept and Veer says that saving writes it over the file. While the game runs, the change waits for Stop.
@@ -413,7 +413,7 @@ The project lead chose (2026-12-03): saved entities are `.entity` files (not `.v
 
 1. **An entity file is a level file holding one entity at the top,** its children under it, in the same format: everything a level can hold, an entity can.
 2. **While an entity file is open, whatever Create makes goes under its one entity,** where it was made in the world. Something put at the top another way (a paste, a drag in the Level list) makes saving refuse, naming it and saying to drag it under.
-3. **File › New entity starts an unsaved one** named Entity at the world's middle; Save asks where, named after its entity. **The Library's right-click › New entity** makes `Entity.entity` (or `Entity 2.entity`…) in the open folder and opens it.
+3. **File › New entity starts an unsaved one** named Entity at the world's middle; Save asks where, named after its entity. **The Library's right-click › New entity** makes `Entity.centity` (or `Entity 2.centity`…) in the open folder and opens it.
 4. **An entity file has its own icon (an entity's spokes in a frame) and colour (orange) in the Library and on its tab,** opens with a double-click, and is checked by Problems as a level is.
 5. **Placing copies in levels comes next (34b),** then the Level list's link icon and Properties' marks (34c).
 
@@ -452,7 +452,7 @@ The project lead chose the + after the last tab (a new, unsaved entity at once),
 
 ## Step 35: data tables
 
-The project lead chose (2026-12-03): a table is a `.vtable` file, TOML (`items.vtable`); game code reads a row's value by name through Veer's own `attach`, `Item.IronSword.price`; the first column kinds are whole number, number, words and clip, sounds waiting for the sound milestone; and the Table tab has all of Solis's spreadsheet side: its keys, CSV in and out, blocks of cells copied and pasted, sorting and search for looking.
+The project lead chose (2026-12-03): a table is a `.ctable` file, TOML (`items.ctable`); game code reads a row's value by name through Veer's own `attach`, `Item.IronSword.price`; the first column kinds are whole number, number, words and clip, sounds waiting for the sound milestone; and the Table tab has all of Solis's spreadsheet side: its keys, CSV in and out, blocks of cells copied and pasted, sorting and search for looking.
 
 1. **The file is what each row is, its columns, then a row a line,** each row its ID then its cells (`["Apple", "Apple", 5, 0.25, "Idle"]`), so a change to one row is a change to one line. A file that can't be read whole is refused, saying where (a row, a column, a cell), as Veer's other files are; Solis kept what it could with notes. *Why:* one rule for every Veer file.
 2. **A table file has no ID and no sidecar,** unlike pictures and clips: nothing points at a table by its file, since game code names it by what its rows are. *Alternative:* an ID, for when levels or entities point at rows.
@@ -462,9 +462,9 @@ The project lead chose (2026-12-03): a table is a `.vtable` file, TOML (`items.v
 6. **Limits are smaller than Solis's:** 10,000 rows, 64 columns, 200,000 cells, 10,000 characters a cell. *Why:* a table becomes Veer code read on every Play; 2,000 rows of 8 numbers are ready in well under a second (the test prints it). They can grow when a game needs it.
 7. **An empty cell:** 0 for numbers, empty words, and `nothing` for a clip. A clip cell naming a clip no clips file has is `nothing` too, with a note in the Console, rather than stopping the game.
 8. **A table with no rows keeps its state with one option standing in,** `NoItemsYet`, as `Clip` has `NoClipsYet`, so code naming the state still reads.
-9. **The test scene's data table is built in** (`walkers.vtable`, beside `scene.vr`): how fast the player and the patroller walk and how hard the player jumps, read as `Walker.Player.speed`. It comes first, so a project's own table whose rows are Walkers is the one left out.
+9. **The test scene's data table is built in** (`walkers.ctable`, beside `scene.vr`): how fast the player and the patroller walk and how hard the player jumps, read as `Walker.Player.speed`. It comes first, so a project's own table whose rows are Walkers is the one left out.
 10. **Several tables can be open at once,** each on its own tab after the levels' and the clips', like levels and entity files; opening one that's open brings its tab forward. Closing never asks: a table is saved at every change. *Alternative:* one table at a time, as the clips page.
-11. **A new table is `Table.vtable`, each row a Row,** with one words column, `name`, and one row, `Row`: plain names that ask to be changed. *Alternative:* a name worked out from the file (`TableRow`), which reads worse.
+11. **A new table is `Table.ctable`, each row a Row,** with one words column, `name`, and one row, `Row`: plain names that ask to be changed. *Alternative:* a name worked out from the file (`TableRow`), which reads worse.
 12. **The Table tab is Solis's, cut to Veer's four kinds:** no yes-or-no, choice, colour or translated columns, and a clip cell lists the game's clips as it's typed in (Solis's name columns). Its menus are Veer's menu rows; "+ Column" gets a small drawn arrow, as the fonts lack ▾ (`widgets::menu_button`), and the search box a magnifying glass (`fields::search_box`), both new shared parts. What a column holds is changed from its heading's menu, each kind a row ("Holds numbers"), the one it holds greyed.
 13. **The CSV is the file beside the table, `items.csv`,** written by Export and read by Import, as Solis's; no file window. A block picked is by the file's rows, so after sorting it may cover rows shown apart, as Solis's.
 14. **The grid's keys are its own only once it's clicked, and never while a menu is open,** so Esc closes a menu and Space still opens the search everywhere else. While a table is in front, the level's keys rest, as they do on the clips page.
@@ -705,7 +705,7 @@ The project lead asked for steps 41 to 48 to be built in one go and answered the
 
 ### Step 44: other entities
 
-1. **Things are made from saved entity files,** named in game code by the state `EntityFile` (`EntityFile.Bullet` for `Bullet.entity`). *Alternatives:* `Thing`, which clashed with a data table named Thing; making blank entities from code (can come when a game asks). Files whose names Veer can't use are left out.
+1. **Things are made from saved entity files,** named in game code by the state `EntityFile` (`EntityFile.Bullet` for `Bullet.centity`). *Alternatives:* `Thing`, which clashed with a data table named Thing; making blank entities from code (can come when a game asks). Files whose names Veer can't use are left out.
 2. **A made thing's components are put on at once,** during the call, with the values chosen in the editor, so `projectile.get(Bullet)` works on the next line. *Alternative:* at the start of the next tick, as the level's are. *Why:* code that makes a thing almost always sets it up next.
 3. **A made thing is the game's own,** not a copy linked to its file: its children are ordinary entities, and changes made while playing show in the review list as usual.
 4. **Removing takes the children too,** and destroys the modules on them with Veer's `destroy`, so `exit` runs and anything holding them holds `nothing`. Veer had no promised way for a host to do this, so Veer 0.25.1 promises `V.destroy` to hosts (decision 181 there, a hosts-only fix).

@@ -43,9 +43,9 @@ fn a_new_map_gets_a_file_with_an_id_and_a_free_name() {
     let first = new_file(&mut library, "maps", &painted(), "Ground").unwrap();
     let second = new_file(&mut library, "maps", &painted(), "Ground").unwrap();
     assert_ne!(first, second);
-    assert!(folder.0.join("maps/Ground.vmap").is_file());
-    assert!(folder.0.join("maps/Ground2.vmap").is_file());
-    let entry = library.at("maps/Ground.vmap").unwrap();
+    assert!(folder.0.join("maps/Ground.cmap").is_file());
+    assert!(folder.0.join("maps/Ground2.cmap").is_file());
+    let entry = library.at("maps/Ground.cmap").unwrap();
     assert_eq!(entry.kind, crate::library::Kind::TileMap);
     assert_eq!(entry.id.as_ref().unwrap().as_str(), first);
 }
@@ -62,7 +62,7 @@ fn a_level_s_maps_are_written_to_their_files_and_read_back_from_them() {
     let to_save = write_all(&world, Some(&library)).unwrap();
     let text = game::level::write(&to_save);
     assert!(!text.contains("grass"), "the cells are in the file: {text}");
-    let on_disk = tiles::read(&std::fs::read_to_string(folder.0.join("Ground.vmap")).unwrap());
+    let on_disk = tiles::read(&std::fs::read_to_string(folder.0.join("Ground.cmap")).unwrap());
     assert!(on_disk.unwrap().cells().eq(map.cells()));
 
     let mut back = game::level::read(&text).unwrap();
@@ -106,7 +106,7 @@ fn a_map_whose_file_has_gone_is_kept_in_the_level_and_reads_empty_when_missing()
     let mut library = Library::open(&folder.0);
     let mut map = painted();
     map.file = new_file(&mut library, "", &map, "Ground").unwrap();
-    std::fs::remove_file(folder.0.join("Ground.vmap")).unwrap();
+    std::fs::remove_file(folder.0.join("Ground.cmap")).unwrap();
     library.rescan();
     let (world, _) = showing(&map);
 
@@ -129,7 +129,7 @@ fn a_damaged_map_file_leaves_the_map_empty() {
     let mut library = Library::open(&folder.0);
     let mut map = painted();
     map.file = new_file(&mut library, "", &map, "Ground").unwrap();
-    std::fs::write(folder.0.join("Ground.vmap"), "format = 99").unwrap();
+    std::fs::write(folder.0.join("Ground.cmap"), "format = 99").unwrap();
     library.rescan();
     let (world, _) = showing(&map);
     let mut back = game::level::read(&game::level::write(&world)).unwrap();
