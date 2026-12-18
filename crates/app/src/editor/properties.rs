@@ -1703,6 +1703,7 @@ fn fitted_box(fit: Option<[f32; 2]>, otherwise: [f32; 2]) -> ([f32; 2], [f32; 2]
 /// zone if it has none: 2 units square on its feet, on layer 1. Gives back
 /// an undo step's name when a change is to be kept, as [`collider_card`]
 /// does.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn zone_card(
     ui: &mut egui::Ui,
     world: &mut World,
