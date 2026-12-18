@@ -5282,3 +5282,40 @@ end
             .is_err()
     );
 }
+
+#[test]
+fn game_code_asks_a_cell_s_tile_about_its_tag() {
+    let source = "import Tag from \"game\";\n\nmodule Asker {\n    update {\n        \
+                  print(entity.tileHasTag([0, 0], Tag.Farmable));\n        \
+                  print(entity.tileHasTag([1, 0], Tag.Farmable));\n        \
+                  print(entity.tileHasTag([9, 9], Tag.Farmable));\n    }\n}\nend\n";
+    let (mut world, ground) = garden();
+    let map = world.get_mut(ground).unwrap().tiles.as_deref_mut().unwrap();
+    map.tiles = std::sync::Arc::new(vec![crate::tiles::Tile {
+        name: "Soil".into(),
+        picture: "tiles".into(),
+        at: [0, 0],
+        solid: false,
+        tag: "Farmable".into(),
+    }]);
+    map.set((0, 0), Some("Soil"));
+    let names = Names {
+        tags: vec!["Farmable".into()],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::cas_with_tables(
+        source,
+        "asker.cas",
+        1,
+        &action_names(),
+        BTreeMap::new(),
+        &["Grass".to_string(), "Soil".to_string()],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.put_on(ground, "Asker");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert_eq!(bridge.take_printed(), ["true", "false", "false"]);
+}

@@ -238,6 +238,21 @@ pub struct Tile {
     pub picture: String,
     /// Which cell of the picture: across and down, from its top left.
     pub at: [u32; 2],
+    /// Whether it blocks: a tile that isn't is walked over, a floor.
+    #[serde(default = "solid", skip_serializing_if = "is_solid")]
+    pub solid: bool,
+    /// One of the project's tags, which game code asks a cell about
+    /// (`entity.tileHasTag`); empty for none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tag: String,
+}
+
+fn solid() -> bool {
+    true
+}
+
+fn is_solid(solid: &bool) -> bool {
+    *solid
 }
 
 /// A tile map.

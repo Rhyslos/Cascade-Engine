@@ -101,6 +101,8 @@ pub(super) fn tiles_from_pieces(
         .iter()
         .filter(|p| p.w == w && p.h == h && p.x % w == 0 && p.y % h == 0)
         .map(|p| Tile {
+            solid: true,
+            tag: String::new(),
             name: p.name.clone(),
             picture: picture.to_string(),
             at: [p.x / w, p.y / h],
@@ -140,6 +142,8 @@ pub(super) fn add_cells(
                 continue;
             }
             tiles.push(Tile {
+                solid: true,
+                tag: String::new(),
                 name: free_tile_name(&tiles, stem),
                 picture: picture.to_string(),
                 at: [x, y],
@@ -728,6 +732,11 @@ impl Editor {
                     .collect()
             })
             .unwrap_or_default();
+        let tags: Vec<String> = self
+            .project
+            .as_ref()
+            .map(|p| p.file.tags.clone())
+            .unwrap_or_default();
         let Some(page) = &mut self.tile_map_page else {
             return;
         };
@@ -844,6 +853,46 @@ impl Editor {
             );
         });
         fields::tip_line(&mut right, "Game code paints it as Tile.<name>.");
+        let mut solid = tile.solid;
+        right.horizontal(|ui| {
+            ui.add_space(size::FIELD_LABEL_W + size::GAP);
+            fields::checkbox_row(ui, "Solid", &mut solid);
+        });
+        fields::tip_line(
+            &mut right,
+            if solid {
+                "Blocks, where its map has a collider of its tiles."
+            } else {
+                "Walked over: a floor."
+            },
+        );
+        let mut choices: Vec<&str> = vec!["None"];
+        choices.extend(tags.iter().map(String::as_str));
+        let mut chosen = tags
+            .iter()
+            .position(|t| *t == tile.tag)
+            .map_or(0, |n| n + 1);
+        let tagged = fields::row(&mut right, "Tag", |ui| {
+            fields::dropdown(ui, "Tile's tag", &mut chosen, &choices, f32::INFINITY)
+        });
+        if tags.is_empty() {
+            fields::tip_line(&mut right, "Make tags in File › Project settings › Tags.");
+        } else {
+            fields::tip_line(
+                &mut right,
+                "Game code asks a cell: entity.tileHasTag(cell, Tag.<name>).",
+            );
+        }
+        if solid != tile.solid || tagged {
+            let mut kept = page.map.tiles.to_vec();
+            kept[n].solid = solid;
+            kept[n].tag = chosen
+                .checked_sub(1)
+                .and_then(|t| tags.get(t))
+                .cloned()
+                .unwrap_or_default();
+            page.map.tiles = Arc::new(kept);
+        }
         if done && typed != current {
             let taken = page.map.tile(&typed).is_some();
             let trouble = piece_names::name_trouble(&typed, std::iter::empty())
@@ -1055,6 +1104,22 @@ impl Editor {
                     text::row(),
                     colour::TEXT_PRIMARY,
                 );
+            });
+            fields::row(&mut right, "Solid", |ui| {
+                let words = if tile.solid {
+                    "Yes: it blocks"
+                } else {
+                    "No: walked over"
+                };
+                widgets::label(ui, words, text::row(), colour::TEXT_PRIMARY);
+            });
+            fields::row(&mut right, "Tag", |ui| {
+                let words = if tile.tag.is_empty() {
+                    "None"
+                } else {
+                    tile.tag.as_str()
+                };
+                widgets::label(ui, words, text::row(), colour::TEXT_PRIMARY);
             });
         }
         widgets::sentence(

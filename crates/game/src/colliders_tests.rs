@@ -254,3 +254,40 @@ fn asking_into_a_kept_list_gives_exactly_what_a_new_list_gets() {
         assert_eq!(kept, fresh, "at {x}");
     }
 }
+
+#[test]
+fn a_tile_that_isn_t_solid_is_walked_over() {
+    use crate::tiles::{Tile, TileMap};
+    let mut world = World::default();
+    let ground = world.spawn("Ground", Transform::default());
+    let mut map = TileMap::new("tiles", [16, 16]);
+    map.tiles = std::sync::Arc::new(vec![
+        Tile {
+            name: "Wall".into(),
+            picture: "tiles".into(),
+            at: [0, 0],
+            solid: true,
+            tag: String::new(),
+        },
+        Tile {
+            name: "Floor".into(),
+            picture: "tiles".into(),
+            at: [1, 0],
+            solid: false,
+            tag: String::new(),
+        },
+    ]);
+    map.set((0, 0), Some("Wall"));
+    map.set((1, 0), Some("Floor"));
+    let entity = world.get_mut(ground).unwrap();
+    entity.tiles = Some(Box::new(map));
+    entity.collider = Some(Collider::solid(Shape::Tiles));
+    // Cells are a unit each at 16 pixels a unit.
+    let mut blocks = |x: f32| {
+        !world
+            .blocks_in([[x + 0.25, 0.25], [x + 0.75, 0.75]], 16.0)
+            .is_empty()
+    };
+    assert!(blocks(0.0), "the wall blocks");
+    assert!(!blocks(1.0), "the floor is walked over");
+}

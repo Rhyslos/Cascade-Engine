@@ -1,7 +1,7 @@
 //! Tile maps: a cell's tile, read and painted, and the cell a world point
 //! is in, measured at the game's pixels a unit. In game code,
-//! `entity.tileAt`, `setTile` and `cellAt`, and the game's tiles' names as
-//! the state `Tile`.
+//! `entity.tileAt`, `setTile`, `cellAt` and `tileHasTag`, and the game's
+//! tiles' names as the state `Tile`.
 
 use super::context::{context, from_number, on_entity, real};
 use super::library::options;
@@ -37,6 +37,7 @@ pub(super) const ENTITY_METHODS: &str = "    method Tile tileAt(Vector2 cell) { 
     method Vector2 cellMiddle(Vector2 cell) { return [0, 0]; }
     method Vector2 cellSize() { return [0, 0]; }
     method Array(Vector2) paintedCells() { return []; }
+    method bool tileHasTag(Vector2 cell, Tag tag) { return false; }
 ";
 
 /// The most cells `entity.paintedCells()` gives: more is a mistake that
@@ -47,7 +48,7 @@ pub(super) const MOST_LISTED: usize = 100_000;
 /// painted by cell, with a plain mistake for `cellAt` without a map.
 pub(super) const LUAU: &str = r#"
 local V, E = ...
-local ids, option = E.ids, E.option
+local ids, option, named = E.ids, E.option, E.named
 
 return {
 	entity = {
@@ -96,6 +97,14 @@ return {
 			end
 			return E.v2(x, y)
 		end,
+		-- `entity.tileHasTag(cell, tag)`: whether the tile a cell shows has the tag its tile map's
+		-- page gave it; false for an empty cell.
+		tileHasTag = function(e, cell, tag)
+			if cell == nil then
+				V.stop("entity.tileHasTag( … ) was given nothing for its cell: give it one, like `[3, 0]`.")
+			end
+			return engine.tile_has_tag(ids[e], cell.x, cell.y, named(tag, "entity.tileHasTag( … )", "tags, like `Tag.Farmable`"))
+		end,
 		-- `entity.paintedCells()`: every painted cell, row by row from the bottom.
 		paintedCells = function(e)
 			local xs, ys, problem = engine.painted_cells(ids[e])
@@ -125,6 +134,23 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 .map(str::to_string)
         })?
         .flatten())
+    });
+    call!(lua, engine, "tile_has_tag", |lua,
+                                        (id, x, y, tag): (
+        f64,
+        f64,
+        f64,
+        String
+    )| {
+        let at = cell("tile_has_tag", [x, y])?;
+        Ok(on_entity(lua, id, |e| {
+            e.tiles.as_deref().is_some_and(|m| {
+                m.get(at)
+                    .and_then(|name| m.tile(name))
+                    .is_some_and(|t| t.tag == tag)
+            })
+        })?
+        .unwrap_or(false))
     });
     call!(lua, engine, "set_tile", |lua,
                                     (id, x, y, tile): (
@@ -211,7 +237,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 .ok_or_else(|| "That entity isn't there any more.".to_string())?;
             let map = entity.tiles.as_deref().ok_or_else(|| {
                 format!(
-                    "{} has no tile map, so entity.paintedCells() means nothing for it: give it one with Create › Tile map.",
+                    "{} has no tile map, so entity.paintedCells() means nothing for it: tile maps are entities of their own, made by dragging one from the Library into the level.",
                     entity.name
                 )
             })?;

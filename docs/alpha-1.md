@@ -77,8 +77,8 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 0. 🔨 **Tile maps rebuilt** ([mock-up](design/tile-maps/description.md), signed off 2026-12-18): a tile map becomes a file with a page of its own, made from the Library and opened on a tab like a level. Its page holds the pictures its tiles come from, the cell size, the tiles (cells of those pictures, each named for game code, with settings of their own), its draw layer, what it collides on, its cell values and its code. A level paints its own cells of it. Built in this order, one pull request each:
    1. ✅ (pull request 362) The tile map's file and page: its pictures, cell size and tiles cut from them, with Properties for the map. Painted cells belong to each level; an older map's painted cells move into the levels showing it, and its tiles are taken from its picture's pieces.
    2. ✅ (pull request 363) Painting in a level: the Tile map tab in the Library's place while a map is open or picked (its tiles, and the picked tile's settings), Create › Tile map gone, New tile map in the Library's menu.
-   3. ✅ The map's grid across the whole view while it's picked or painted, with an eye in the view to hide it.
-   4. Tile settings: Solid (in place of the Collider card's floor tiles) and Tag.
+   3. ✅ (pull request 364) The map's grid across the whole view while it's picked or painted, with an eye in the view to hide it.
+   4. ✅ Tile settings: Solid (in place of the Collider card's floor tiles) and Tag.
    5. Values on cells (item 1 below).
    6. Code on a tile map, on every entity showing it.
    7. Later, when a game asks: tiles that join their neighbours, and animated tiles.
