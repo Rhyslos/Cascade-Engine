@@ -142,6 +142,7 @@ impl LevelPanel {
     }
 
     /// The entity whose row is being renamed, if one is.
+    #[cfg(test)]
     pub(super) fn renaming_now(&self) -> Option<EntityId> {
         self.renaming.as_ref().map(|(id, ..)| *id)
     }
