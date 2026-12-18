@@ -171,6 +171,58 @@ fn removing_a_look_and_adding_one_back_are_steps() {
 }
 
 #[test]
+fn the_component_menu_lists_the_same_rows_in_the_same_order_greying_what_it_has() {
+    let rows = |with_collider: bool| {
+        let (mut world, _history, mut pending, id) = level();
+        if with_collider {
+            world.get_mut(id).unwrap().collider =
+                Some(game::colliders::Collider::solid(game::colliders::NEW_BOX));
+        }
+        let mut window = Window::new();
+        let asked = std::cell::Cell::new(false);
+        let mut draw = |ui: &mut egui::Ui| {
+            pending.start_frame();
+            let mut adding = Adding::default();
+            entity_cards(
+                ui,
+                &mut world,
+                &mut pending,
+                &[id],
+                &Choices {
+                    pictures: &pictures(),
+                    pieces: &[],
+                    clips_files: &[],
+                    clips: None,
+                },
+                &mut adding,
+            );
+            asked.set(asked.get() || adding.collider);
+        };
+        window.frame(vec![], &mut draw);
+        click(&mut window, window.find("+ Component").center(), &mut draw);
+        window.frame(vec![], &mut draw);
+        let found: Vec<f32> = ["Collider", "Zone", "Character", "Camera"]
+            .iter()
+            .map(|r| window.find(&format!("+ Component › {r}")).top())
+            .collect();
+        // A greyed row does nothing when clicked.
+        click(
+            &mut window,
+            window.find("+ Component › Collider").center(),
+            &mut draw,
+        );
+        window.frame(vec![], &mut draw);
+        (found, asked.get())
+    };
+    let (without, added) = rows(false);
+    let (with, again) = rows(true);
+    assert!(without.iter().all(|y| y.is_finite()), "{without:?}");
+    assert_eq!(without, with);
+    assert!(added);
+    assert!(!again);
+}
+
+#[test]
 fn nothing_is_kept_for_an_entity_that_isn_t_there() {
     let (mut world, mut history, mut pending, id) = level();
     world.despawn(id);
