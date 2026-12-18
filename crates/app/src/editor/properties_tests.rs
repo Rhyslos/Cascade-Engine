@@ -695,6 +695,28 @@ fn a_new_collider_and_zone_fit_the_picture_standing_on_its_feet() {
 }
 
 #[test]
+fn a_collider_s_shape_is_chosen_on_a_switch_as_a_zone_s_is_its_tiles_greyed_without_a_map() {
+    let (mut world, _history, mut pending, id) = level();
+    world.get_mut(id).unwrap().collider =
+        Some(game::colliders::Collider::solid(game::colliders::NEW_BOX));
+    let mut window = Window::new();
+    let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
+        collider_card(ui, &mut world, &mut pending, id, false, None, &[]);
+    };
+    window.frame(vec![], &mut draw);
+    let tiles = window.find("Collider shape: Tiles").center();
+    click(&mut window, tiles, &mut draw);
+    let line = window.find("Collider shape: Line").center();
+    click(&mut window, line, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert!(matches!(
+        world.get(id).unwrap().collider.as_ref().unwrap().shape,
+        game::colliders::Shape::Line { .. }
+    ));
+}
+
+#[test]
 fn a_zone_s_shape_is_chosen_on_its_card_a_circle_with_a_radius() {
     let (mut world, mut history, mut pending, id) = level();
     world.get_mut(id).unwrap().zone = Some(game::zones::Zone::default());
@@ -851,4 +873,26 @@ fn the_code_menu_puts_on_code_not_there_yet_and_offers_a_new_file() {
     assert_eq!(ask_after("Chase"), Some("Chase".to_string()));
     assert_eq!(ask_after("Patrol"), None, "code already on it is greyed");
     assert_eq!(ask_after("New code file…"), Some("new".to_string()));
+}
+
+#[test]
+fn a_saved_entity_s_tab_with_nothing_picked_shows_its_own_card_not_the_level_s() {
+    let mut editor = Editor::headless();
+    editor.world = World::default();
+    let slime = editor.world.spawn("Slime", Transform::default());
+    editor.entity_file = true;
+    editor.selection.clear();
+    let mut window = Window::high(800.0);
+    let slot = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), vec2(320.0, 780.0));
+    let mut draw = |ui: &mut egui::Ui| editor.properties(ui, slot);
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    let pick = window.find("Pick Slime");
+    assert!(
+        pick.is_positive(),
+        "the Entity file card offers its top entity"
+    );
+    click(&mut window, pick.center(), &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(editor.selection.ids(), [slime]);
 }
