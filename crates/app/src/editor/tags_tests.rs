@@ -1,4 +1,6 @@
 use super::*;
+use crate::ui::test_window::{Window, click, key};
+use eframe::egui::{self, Event};
 use game::world::Transform;
 
 fn tagged() -> (World, EntityId, EntityId) {
@@ -58,4 +60,44 @@ fn a_tag_s_count_picks_every_entity_with_it() {
     assert!(!editor.front_settings, "the level comes forward");
     editor.pick_tagged("Flying");
     assert_eq!(editor.selection.ids(), [b]);
+}
+
+#[test]
+fn a_tag_is_made_in_the_tag_menu_by_typing_its_name() {
+    let tags = vec!["Enemy".to_string()];
+    let mut window = Window::new();
+    let changes = std::cell::RefCell::new(Vec::new());
+    let mut draw = |ui: &mut egui::Ui| {
+        if let Some(change) = chip_row(ui, &[], &tags) {
+            changes.borrow_mut().push(change);
+        }
+    };
+    window.frame(vec![], &mut draw);
+    let at = window.find("+ Tag").center();
+    click(&mut window, at, &mut draw);
+    // The menu settles in its place on the frame after it opens.
+    window.frame(vec![], &mut draw);
+    let field = window.find("New name");
+    assert!(field.is_positive(), "the menu has the New tag box");
+    // Clicking into it keeps the menu open.
+    click(&mut window, field.center(), &mut draw);
+    assert!(window.find("New name").is_positive());
+    // A name the project has already can't be made.
+    window.frame(vec![Event::Text("Enemy".into())], &mut draw);
+    window.frame(key(egui::Key::Enter), &mut draw);
+    window.frame(vec![], &mut draw);
+    assert!(changes.borrow().is_empty(), "{changes:?}");
+    // A new one is made and put on.
+    let mut window = Window::new();
+    window.frame(vec![], &mut draw);
+    let at = window.find("+ Tag").center();
+    click(&mut window, at, &mut draw);
+    // The menu settles in its place on the frame after it opens.
+    window.frame(vec![], &mut draw);
+    let at = window.find("New name").center();
+    click(&mut window, at, &mut draw);
+    window.frame(vec![Event::Text("Coin".into())], &mut draw);
+    window.frame(key(egui::Key::Enter), &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(*changes.borrow(), vec![("Coin".to_string(), true)]);
 }
