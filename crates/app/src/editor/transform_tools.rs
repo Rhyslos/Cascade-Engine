@@ -219,7 +219,8 @@ impl Editor {
     /// what's picked: a drag there turns or sizes it.
     pub(super) fn on_handle(&self, view: &View, shapes: &[(EntityId, Quad)], at: Pos2) -> bool {
         !self.painting_tiles()
-            && self.picked_gizmo(view, shapes)
+            && self
+                .picked_gizmo(view, shapes)
                 .and_then(|g| handle_at(self.tool, &g, at))
                 .is_some()
     }

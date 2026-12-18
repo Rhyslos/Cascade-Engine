@@ -1691,9 +1691,7 @@ pub(super) fn collider_card(
 fn fitted_box(fit: Option<[f32; 2]>, otherwise: [f32; 2]) -> ([f32; 2], [f32; 2]) {
     let size = fit
         .filter(|f| f.iter().all(|v| v.is_finite() && *v > 0.0))
-        .map_or(otherwise, |f| {
-            f.map(|v| v.min(game::colliders::BIGGEST))
-        });
+        .map_or(otherwise, |f| f.map(|v| v.min(game::colliders::BIGGEST)));
     (size, [0.0, size[1] / 2.0])
 }
 
