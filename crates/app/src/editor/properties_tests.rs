@@ -1035,3 +1035,49 @@ fn a_collider_of_tiles_takes_floor_tiles_from_those_painted() {
     );
     assert_eq!(steps, ["Change Slime's floor tiles"]);
 }
+
+#[test]
+fn several_picked_are_given_a_part_at_once_those_that_lack_it() {
+    let mut editor = Editor::headless();
+    editor.world = World::default();
+    let a = editor.world.spawn("A", Transform::default());
+    let b = editor.world.spawn("B", Transform::at([3.0, 0.0]));
+    let c = editor.world.spawn("C", Transform::at([6.0, 0.0]));
+    let already = game::colliders::Collider::solid(game::colliders::NEW_BOX);
+    let mut kept = already.clone();
+    kept.one_way = true;
+    editor.world.get_mut(b).unwrap().collider = Some(kept.clone());
+    editor.history = History::new(&editor.world);
+    // + Component's Collider row is there to click for several.
+    assert!(Lacking::of(&editor.world, &[a, b, c]).collider);
+    assert!(!Lacking::of(&editor.world, &[b]).collider);
+    let adding = Adding {
+        collider: true,
+        ..Adding::default()
+    };
+    let mut window = Window::new();
+    window.frame(vec![], |ui| editor.add_to_many(ui, &[a, b, c], &adding));
+    for id in [a, c] {
+        assert!(editor.world.get(id).unwrap().collider.is_some());
+    }
+    // One that had one keeps its own.
+    assert_eq!(editor.world.get(b).unwrap().collider, Some(kept));
+    assert_eq!(
+        editor.history.next_undo(),
+        Some("Give 2 entities a collider")
+    );
+}
+
+#[test]
+fn shift_click_in_the_level_list_picks_the_rows_between() {
+    let mut world = World::default();
+    let rows: Vec<EntityId> = ["A", "B", "C", "D"]
+        .iter()
+        .map(|n| world.spawn(n, Transform::default()))
+        .collect();
+    let range = |from, to| super::super::level_panel::range_of(&rows, from, to);
+    assert_eq!(range(Some(rows[1]), rows[3]), rows[1..=3].to_vec());
+    assert_eq!(range(Some(rows[3]), rows[0]), rows[0..=3].to_vec());
+    // Nothing clicked before: just the row.
+    assert_eq!(range(None, rows[2]), vec![rows[2]]);
+}

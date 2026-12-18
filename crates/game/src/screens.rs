@@ -938,17 +938,22 @@ impl Screen {
     }
 
     /// `base`, or `base2`, `base3`… whichever none of its elements is
-    /// called.
+    /// called; a `base` ending in a number counts on from it.
     pub fn free_name(&self, base: &str) -> String {
-        (1..)
-            .map(|n| {
-                if n == 1 {
-                    base.to_string()
-                } else {
-                    format!("{base}{n}")
-                }
-            })
-            .find(|n| !self.elements.iter().any(|e| e.name == *n))
+        let taken = |n: &str| self.elements.iter().any(|e| e.name == n);
+        if !taken(base) {
+            return base.to_string();
+        }
+        // A name ending in a number counts on from it (`Ticket1`, then
+        // `Ticket2`), never adding another (`Ticket12`).
+        let stem = base.trim_end_matches(|c: char| c.is_ascii_digit());
+        let from = base[stem.len()..]
+            .parse::<u32>()
+            .map_or(2, |n| n.saturating_add(1).max(2));
+        let stem = if stem.is_empty() { base } else { stem };
+        (from..)
+            .map(|n| format!("{stem}{n}"))
+            .find(|n| !taken(n))
             .unwrap_or_default()
     }
 }

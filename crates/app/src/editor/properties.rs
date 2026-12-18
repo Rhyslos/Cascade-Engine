@@ -413,6 +413,8 @@ impl Editor {
                                 self.change_tag(&ids, &tag, on);
                             }
                             self.code_cards(ui, id);
+                        } else {
+                            self.add_to_many(ui, &ids, &adding);
                         }
                         let hints = self.world.get(id).map(hints_for).unwrap_or_default();
                         self.hints_card(ui, hints);
@@ -754,6 +756,7 @@ pub(super) fn entity_cards(
     let has_room = first.camera_area.is_some();
     let has_look = first.look.is_some();
     let lacks_look = looks.iter().any(Option::is_none);
+    let lacking = Lacking::of(world, &ids);
     ui.horizontal(|ui| {
         let title = if many {
             format!("{name} and {} more", ids.len() - 1)
@@ -809,17 +812,31 @@ pub(super) fn entity_cards(
             None => kind.to_string(),
         };
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let can_collide = !many && !has_collider;
+            // With several picked, the parts that can go on them all at
+            // once, when any of them lacks it.
+            let can_collide = if many {
+                lacking.collider
+            } else {
+                !has_collider
+            };
             let can_film = !many && !has_camera;
             let can_layer = !many && has_look && !has_parallax;
-            let can_zone = !many && !has_zone;
-            let can_shoot = !many && !has_projectile;
+            let can_zone = if many { lacking.zone } else { !has_zone };
+            let can_shoot = if many {
+                lacking.projectile
+            } else {
+                !has_projectile
+            };
             let can_bone = !many && !has_skeleton;
             let can_spark = !many && !has_effect;
-            let can_write = !many && !has_text;
+            let can_write = if many { lacking.text } else { !has_text };
             let can_route = !many && !has_path;
-            let can_follow = !many && !has_follows;
-            let can_run = !many && !has_character;
+            let can_follow = if many { lacking.follows } else { !has_follows };
+            let can_run = if many {
+                lacking.character
+            } else {
+                !has_character
+            };
             let can_room = !many && !has_room;
             // Right to left: + Code at the edge, + Component before it.
             if adding.can_code {
@@ -1276,6 +1293,98 @@ fn code_menu(
         ui.data_mut(|d| d.remove::<String>(find_id));
     }
     asked
+}
+
+/// Which parts + Component can give several picked entities at once:
+/// those any of them lacks.
+#[derive(Debug, Clone, Copy, Default)]
+struct Lacking {
+    collider: bool,
+    zone: bool,
+    projectile: bool,
+    text: bool,
+    follows: bool,
+    character: bool,
+}
+
+impl Lacking {
+    fn of(world: &World, ids: &[EntityId]) -> Self {
+        let any = |lacks: fn(&game::world::Entity) -> bool| {
+            ids.iter().filter_map(|id| world.get(*id)).any(lacks)
+        };
+        Self {
+            collider: any(|e| e.collider.is_none()),
+            zone: any(|e| e.zone.is_none()),
+            projectile: any(|e| e.projectile.is_none()),
+            text: any(|e| e.text.is_none()),
+            follows: any(|e| e.follows.is_none()),
+            character: any(|e| e.character.is_none()),
+        }
+    }
+}
+
+impl Editor {
+    /// Gives each of several picked entities `ids` the part + Component
+    /// asked for, those that lack it, as each card gives one (a collider
+    /// fitted to its picture); one undo step for them all.
+    fn add_to_many(&mut self, ui: &mut egui::Ui, ids: &[EntityId], adding: &Adding) {
+        let asked = [
+            (adding.collider, "a collider"),
+            (adding.zone, "a zone"),
+            (adding.projectile, "a projectile"),
+            (adding.text, "a text"),
+            (adding.follows, "a path to follow"),
+            (adding.character, "a character"),
+        ];
+        let Some((_, what)) = asked.iter().find(|(on, _)| *on) else {
+            return;
+        };
+        // The cards make the part as they do for one entity, drawn
+        // nowhere.
+        let mut hidden = ui.new_child(egui::UiBuilder::new().invisible());
+        let layer_names = self.layer_names();
+        let mut given = 0;
+        for &id in ids {
+            let fit = self.look_units(id);
+            let world = &mut self.world;
+            let pending = &mut self.pending;
+            let made = if adding.collider {
+                collider_card(&mut hidden, world, pending, id, true, fit, &layer_names)
+            } else if adding.zone {
+                zone_card(
+                    &mut hidden,
+                    world,
+                    pending,
+                    id,
+                    true,
+                    fit,
+                    &layer_names,
+                    None,
+                )
+            } else if adding.projectile {
+                projectile_card(&mut hidden, world, pending, id, true, &layer_names)
+            } else if adding.text {
+                text_card(&mut hidden, world, pending, id, true)
+            } else if adding.follows {
+                super::path_cards::follows_card(&mut hidden, world, pending, id, true)
+            } else {
+                super::character_card::character_card(
+                    &mut hidden,
+                    world,
+                    pending,
+                    id,
+                    true,
+                    &self.actions,
+                )
+            };
+            given += usize::from(made.is_some());
+        }
+        if given > 0 {
+            let step = format!("Give {given} entities {what}");
+            self.commit(&step);
+            self.message = Some(step);
+        }
+    }
 }
 
 /// What + Component asked to add to the entity picked alone, for its

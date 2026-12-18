@@ -513,3 +513,28 @@ fn missing_clips_names_each_cell_naming_an_unknown_clip_and_skips_empty_ones() {
     assert_eq!(tables::missing_clips(&table, &[]).len(), 2);
     assert!(tables::missing_clips(&Table::new("Item"), &[]).is_empty());
 }
+
+#[test]
+fn a_table_as_made_is_replaced_by_what_is_imported_and_a_renamed_heading_is_said() {
+    let mut table = Table::starting("items");
+    let csv = "id,max hp,price\nSword,10,5\nShield,20,8\n";
+    let done = tables_text::import_csv(&mut table, csv).unwrap();
+    // No starter row nor its name column left.
+    let ids: Vec<&str> = table.rows.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(ids, ["Sword", "Shield"]);
+    let names: Vec<&str> = table.columns.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["maxHp", "price"]);
+    // The heading changed to a name code can use, and that's said.
+    assert_eq!(done.notes.len(), 1, "{:?}", done.notes);
+    assert!(
+        done.notes[0].contains("\"max hp\" is called maxHp"),
+        "{:?}",
+        done.notes
+    );
+    // A table with something in it keeps it.
+    let mut kept = Table::starting("items");
+    Arc::make_mut(&mut kept.rows[0]).cells[0] = Cell::Words("Bow".into());
+    tables_text::import_csv(&mut kept, csv).unwrap();
+    assert_eq!(kept.rows.len(), 3);
+    assert_eq!(kept.columns[0].name, "name");
+}

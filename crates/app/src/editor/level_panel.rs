@@ -51,6 +51,20 @@ pub(super) struct LevelPanel {
     /// The window asking how to lay copies of an entity out in a grid,
     /// while it's open.
     pub(super) grid_copies: Option<GridCopies>,
+    /// The entities' rows as last listed, top to bottom, and the row a
+    /// Shift + click picks a range from (the last clicked without Shift).
+    shown_rows: Vec<EntityId>,
+    range_from: Option<EntityId>,
+}
+
+/// The rows from `from` to `to` in `shown` (either way round), both
+/// included; just `to` when `from` isn't listed.
+pub(super) fn range_of(shown: &[EntityId], from: Option<EntityId>, to: EntityId) -> Vec<EntityId> {
+    let at = |id| shown.iter().position(|r| *r == id);
+    match (from.and_then(at), at(to)) {
+        (Some(a), Some(b)) => shown[a.min(b)..=a.max(b)].to_vec(),
+        _ => vec![to],
+    }
 }
 
 /// What the Copies in a grid window asks: the entity, how many across and
@@ -324,6 +338,13 @@ impl Editor {
                 &self.level.folded_categories,
             ),
         };
+        self.level.shown_rows = lines
+            .iter()
+            .filter_map(|l| match l {
+                Line::Entity(row) => Some(row.id),
+                Line::Category { .. } => None,
+            })
+            .collect();
         let scroll_to = picked_elsewhere
             .then(|| {
                 first.and_then(|id| {
@@ -581,9 +602,23 @@ impl Editor {
                 }
             }
         }
-        let ctrl = ui.input(|i| i.modifiers.command);
+        let (ctrl, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
         if response.clicked() {
-            self.selection.click(Some(row.id), ctrl);
+            if shift {
+                // Every row from the last clicked to this one (added to
+                // what's picked with Ctrl too).
+                let range = range_of(&self.level.shown_rows, self.level.range_from, row.id);
+                if ctrl {
+                    for id in range {
+                        self.selection.add(id);
+                    }
+                } else {
+                    self.selection.set(range);
+                }
+            } else {
+                self.selection.click(Some(row.id), ctrl);
+                self.level.range_from = Some(row.id);
+            }
             self.level.picked_here = true;
         }
         if response.double_clicked() && !from_file {

@@ -345,7 +345,7 @@ pub(crate) fn check(input: &Input) -> Checked {
                 Mistake {
                     file: format!("{conversation}.{}", game::conversations::EXTENSION),
                     line: 0,
-                    words: format!("{key}: {}", m.words),
+                    words: format!("{key}: {}", library_words(&m.words)),
                 }
             } else if m.file == game::code::ROOT
                 && let Some((_, screen, element)) = element
@@ -353,7 +353,7 @@ pub(crate) fn check(input: &Input) -> Checked {
                 Mistake {
                     file: format!("{screen}.{}", game::screens::EXTENSION),
                     line: 0,
-                    words: format!("{element}: {}", m.words),
+                    words: format!("{element}: {}", library_words(&m.words)),
                 }
             } else if m.file == game::code::ROOT {
                 Mistake {
@@ -365,7 +365,7 @@ pub(crate) fn check(input: &Input) -> Checked {
                 Mistake {
                     file: m.file,
                     line: m.line,
-                    words: m.words,
+                    words: library_words(&m.words),
                 }
             }
         })
@@ -386,6 +386,87 @@ pub(crate) fn check(input: &Input) -> Checked {
         mistakes,
         notes,
     }
+}
+
+/// How each of the library's states that names the game's own things is
+/// added to: a fix said after a mistake naming an option it hasn't.
+const LIBRARY_FIXES: &[(&str, &str)] = &[
+    ("Action", "Add it in File › Project settings › Actions."),
+    (
+        "Tag",
+        "Add it in File › Project settings › Tags, or with + Tag on an entity's card.",
+    ),
+    (
+        "DrawLayer",
+        "Add it in File › Project settings › Draw layers.",
+    ),
+    ("Lang", "Add it in File › Project settings › Languages."),
+    (
+        "ScreenFile",
+        "Make it with File › New screen…, named as the code names it.",
+    ),
+    (
+        "EntityFile",
+        "Make it with File › New entity…, named as the code names it.",
+    ),
+    (
+        "LevelFile",
+        "Make it with File › New level…, named as the code names it.",
+    ),
+    (
+        "Conversation",
+        "Make it with File › New conversation…, named as the code names it.",
+    ),
+    (
+        "EffectFile",
+        "Make it with File › New effect…, named as the code names it.",
+    ),
+    (
+        "SoundFile",
+        "Bring the sound in with File › Import…, named as the code names it.",
+    ),
+];
+
+/// Cas's words for a mistake, said for Cascade: the library imported from
+/// `"game"` is no file of the project (`game.cas` isn't there to add to),
+/// and an option missing from one of the library's states of the game's
+/// own things says where to add it, never listing the stand-in a state
+/// has while there are none (`NoScreenFilesYet`).
+pub(crate) fn library_words(words: &str) -> String {
+    if let Some(rest) = words.strip_prefix("game.cas has nothing called `")
+        && let Some((name, _)) = rest.split_once('`')
+    {
+        return format!(
+            "Cascade's library (`\"game\"`) has nothing called `{name}`. Check its spelling against the guide's list of what game code can use."
+        );
+    }
+    let Some(rest) = words.strip_prefix('`') else {
+        return words.to_string();
+    };
+    let Some((state, rest)) = rest.split_once("` has no option called `") else {
+        return words.to_string();
+    };
+    let Some(fix) = LIBRARY_FIXES
+        .iter()
+        .find(|(name, _)| *name == state)
+        .map(|(_, fix)| *fix)
+    else {
+        return words.to_string();
+    };
+    let Some((option, after)) = rest.split_once("`.") else {
+        return words.to_string();
+    };
+    let none_yet = after
+        .trim()
+        .strip_prefix("Its options are `")
+        .and_then(|o| o.strip_suffix("`."))
+        .is_some_and(|o| o.starts_with("No") && o.ends_with("Yet") && !o.contains('`'));
+    let listed = if none_yet {
+        " The game has none yet.".to_string()
+    } else {
+        after.to_string()
+    };
+    format!("`{state}` has no option called `{option}`.{listed} {fix}")
 }
 
 /// The `import` line bringing in the names of game code's `library` that

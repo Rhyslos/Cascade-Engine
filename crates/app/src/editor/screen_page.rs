@@ -150,20 +150,82 @@ fn act_on(page: &mut OpenScreen, at: usize, act: Act) {
     }
 }
 
-/// A copy of the element at `at`, under a free name, a little down and
-/// to the right so it doesn't hide the first, sitting where it sits; the
-/// copy is picked. The parts in it aren't copied.
+/// A copy of the element at `at` and every part in it, each under a free
+/// name (`Ticket1` copied is `Ticket2`), the copy a little down and to
+/// the right so it doesn't hide the first, sitting where it sits, its
+/// parts in it as in the first; the copy is picked. Nothing is copied when
+/// the screen hasn't room for them all.
 fn duplicate_element(page: &mut OpenScreen, at: usize) {
-    if page.screen.elements.len() >= screens::MOST_ELEMENTS {
+    let elements = &page.screen.elements;
+    // The element and the parts in it, at any depth, in the list's order.
+    let mut family: Vec<String> = vec![elements[at].name.clone()];
+    loop {
+        let more: Vec<String> = elements
+            .iter()
+            .filter(|e| {
+                e.parent.as_ref().is_some_and(|p| family.contains(p)) && !family.contains(&e.name)
+            })
+            .map(|e| e.name.clone())
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        family.extend(more);
+    }
+    if elements.len() + family.len() > screens::MOST_ELEMENTS {
         return;
     }
-    let mut copy = page.screen.elements[at].clone();
-    copy.name = page.screen.free_name(&copy.name);
-    let [across, down] = pin_ways(copy.pin);
-    copy.offset[0] += 8.0 * across;
-    copy.offset[1] += 8.0 * down;
-    page.screen.elements.insert(at + 1, copy);
-    page.picked = Some(at + 1);
+    let mut renamed: HashMap<String, String> = HashMap::new();
+    let mut copies: Vec<Element> = Vec::new();
+    for element in elements.iter().filter(|e| family.contains(&e.name)) {
+        let mut copy = element.clone();
+        // Free among the screen's names and the copies made so far.
+        let mut name = page.screen.free_name(&copy.name);
+        while copies.iter().any(|c| c.name == name) {
+            let taken = Screen {
+                design: None,
+                elements: page
+                    .screen
+                    .elements
+                    .iter()
+                    .chain(copies.iter())
+                    .cloned()
+                    .collect(),
+            };
+            name = taken.free_name(&copy.name);
+        }
+        renamed.insert(copy.name.clone(), name.clone());
+        copy.name = name;
+        copies.push(copy);
+    }
+    for copy in &mut copies {
+        if let Some(parent) = copy.parent.as_mut()
+            && let Some(new) = renamed.get(parent)
+        {
+            *parent = new.clone();
+        }
+    }
+    if let Some(top) = copies
+        .iter_mut()
+        .find(|c| renamed.get(&page.screen.elements[at].name) == Some(&c.name))
+    {
+        let [across, down] = pin_ways(top.pin);
+        top.offset[0] += 8.0 * across;
+        top.offset[1] += 8.0 * down;
+    }
+    // After the last of the first's family, so the list keeps them apart.
+    let after = page
+        .screen
+        .elements
+        .iter()
+        .rposition(|e| family.contains(&e.name))
+        .unwrap_or(at);
+    let place = after + 1;
+    let top_name = renamed[&page.screen.elements[at].name].clone();
+    for (n, copy) in copies.into_iter().enumerate() {
+        page.screen.elements.insert(place + n, copy);
+    }
+    page.picked = page.screen.elements.iter().position(|e| e.name == top_name);
     page.typed = None;
 }
 
@@ -2289,6 +2351,49 @@ mod tests {
     }
 
     #[test]
+    fn duplicating_a_part_copies_the_parts_in_it_counting_on_from_its_number() {
+        let mut price = Element::text("Price");
+        price.parent = Some("Ticket1".to_string());
+        let mut coin = Element::picture("Coin");
+        coin.parent = Some("Price".to_string());
+        let mut page = page(vec![
+            Element::panel("Ticket1"),
+            price,
+            coin,
+            Element::text("Title"),
+        ]);
+        act_on(&mut page, 0, Act::Duplicate);
+        let names: Vec<(&str, Option<&str>)> = page
+            .screen
+            .elements
+            .iter()
+            .map(|e| (e.name.as_str(), e.parent.as_deref()))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("Ticket1", None),
+                ("Price", Some("Ticket1")),
+                ("Coin", Some("Price")),
+                ("Ticket2", None),
+                ("Price2", Some("Ticket2")),
+                ("Coin2", Some("Price2")),
+                ("Title", None),
+            ]
+        );
+        assert_eq!(page.picked, Some(3));
+        // Only the copy at the top moves aside.
+        assert_ne!(
+            page.screen.elements[3].offset,
+            page.screen.elements[0].offset
+        );
+        assert_eq!(
+            page.screen.elements[4].offset,
+            page.screen.elements[1].offset
+        );
+    }
+
+    #[test]
     fn a_screen_changed_outside_is_taken_in_and_its_own_save_is_not() {
         let folder =
             std::env::temp_dir().join(format!("cas-screen-outside-{}", std::process::id()));
@@ -2481,15 +2586,17 @@ mod tests {
         inside.parent = Some("Box".to_string());
         let mut page = page(vec![panel, inside]);
         act_on(&mut page, 0, Act::Duplicate);
-        assert_eq!(page.screen.elements.len(), 3);
-        assert_eq!(page.picked, Some(1));
-        let copy = &page.screen.elements[1];
-        assert_ne!(copy.name, "Box");
+        // The box and the coin in it, copied after them.
+        assert_eq!(page.screen.elements.len(), 4);
+        assert_eq!(page.picked, Some(2));
+        let copy = &page.screen.elements[2];
+        assert_eq!(copy.name, "Box2");
         assert_eq!(copy.offset, [18.0, 18.0]);
+        assert_eq!(page.screen.elements[3].parent.as_deref(), Some("Box2"));
         // Deleting the first: what sat in it sits on the screen.
         act_on(&mut page, 0, Act::Delete);
-        assert_eq!(page.screen.elements.len(), 2);
-        assert_eq!(page.screen.elements[1].parent, None);
+        assert_eq!(page.screen.elements.len(), 3);
+        assert_eq!(page.screen.elements[0].parent, None);
         assert_eq!(page.picked, None);
         act_on(&mut page, 0, Act::Rename);
         assert_eq!((page.picked, page.focus), (Some(0), Some(Focus::Name)));
