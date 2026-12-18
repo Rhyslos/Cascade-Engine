@@ -99,8 +99,11 @@ end
 | --- | --- | --- |
 | `entity.Frame(FrameEvent frameEvent)` | a frame with a frame event comes to show | Clips |
 | `entity.ClipEnded(Clip clip)` | a clip played once comes to its end | Clips |
+| `entity.Struck(Entity what, Hitbox with)` | one of its hitboxes strikes something | Clips |
+| `entity.StruckBy(Entity attacker, Hitbox with)` | another's hitbox strikes it | Clips |
 | `entity.Landed()` | a `move` comes down onto the ground after one in the air | Moving against colliders |
 | `entity.HitWall()` | a `move` starts touching a wall going across | Moving against colliders |
+| `entity.Jumped()` | its ready-made character jumps | The ready-made character |
 | `entity.Entered(Entity who)` | something comes into its zone | Trigger zones |
 | `entity.Exited(Entity who)` | something goes out of its zone | Trigger zones |
 | `entity.EnteredZone(Entity zone)` | it comes into a zone | Trigger zones |
@@ -108,6 +111,9 @@ end
 | `entity.PointerEntered()`, `PointerLeft()` | the mouse comes onto it, or goes off it | The mouse on game things |
 | `entity.Clicked()` | the left button goes down and comes up on it | The mouse on game things |
 | `entity.DragStarted()`, `DragEnded()` | the left button goes down on it and the mouse moves, and then it's let go | The mouse on game things |
+| `entity.CameraAreaChanged(Entity area)` | sent by a camera as it comes into another camera area | The camera |
+| `entity.PathEnded()` | a follower going once comes to the end | Paths |
+| `entity.Hit(Entity what)`, `HitBy(Entity projectile)` | a projectile hits something, and what it hit | Projectiles |
 
 A clip's events, the zones' and the mouse's are heard at the start of a tick, before `update` (the clips' first, entity by entity, then the zones', then the mouse's); a move's are heard when the code that moved ends.
 
@@ -482,6 +488,7 @@ end
 
 - **`entity.Jumped()`** is sent as it jumps; **`entity.Landed()`** and **`entity.HitWall()`** as its own moves land or start touching a wall, as code's `move` sends them.
 - **`entity.isOnGround()`**, **`hitWall()`** and **`hitCeiling()`** say what its own last move touched while it's on.
+- **`entity.push(speed)`** pushes it, as a hit knocks it back: `speed` is units a second across and up (`entity.push([-8, 6]);`). Across, the push slows by 40 units a second each second on top of its own walking, and a wall ends it; up, it leaves the ground at once and falls as after a jump. A top-down character's push slows both ways. Up to 1000 either way.
 - **`entity.characterOn`** turns it off (`false`: it stops where it is, for code to move it, on a ladder, say) and on again. Turned on again, it finds where it stands afresh, so it can't jump from mid-air. Asked of an entity with no character, it's a mistake that says how to give it one.
 - **Seeing its jump:** while a character is picked, the view draws its jump the way it faces: how high, how far across at full run, and the grace after an edge, so a level is built to fit it.
 

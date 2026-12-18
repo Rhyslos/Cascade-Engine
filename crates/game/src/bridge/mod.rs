@@ -222,6 +222,7 @@ pub const CALLS: &[&str] = &[
     // The ready-made character: on or off, and what it touched.
     "character_on",
     "set_character_on",
+    "push_character",
     "character_touched",
     // Paths: a follower given a path, stopped, jumped along, sped up,
     // and its path's length.
@@ -320,6 +321,9 @@ pub struct LiveModule {
     pub name: String,
     /// Its fields, in the order written, with their values now.
     pub fields: Vec<cas::host::Field>,
+    /// The option its own state is in now (`Phase.Chase`), if it has a
+    /// state.
+    pub state: Option<cas::host::Value>,
 }
 
 /// Cas's side of the bridge, for game code written in Cas.
@@ -675,8 +679,13 @@ impl Bridge {
                 let module = cas::host::Module(table);
                 let name = module.name()?;
                 // A module destroyed by its own code has nothing to show.
+                let state = fields.state(&module).ok().flatten();
                 let fields = fields.list(&module).ok()?;
-                Some(LiveModule { name, fields })
+                Some(LiveModule {
+                    name,
+                    fields,
+                    state,
+                })
             })
             .collect()
     }

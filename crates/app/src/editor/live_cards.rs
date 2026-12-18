@@ -1,5 +1,6 @@
 //! Properties while the game plays: each component on what's picked, as a
-//! card of its fields' values now, changing as the game runs. A plain
+//! card of its state's option (when it has a state) and its fields' values
+//! now, changing as the game runs. A plain
 //! value (a number, a tickbox, words, a `Vector2`) can be typed in to try
 //! it: it's given to the game at once, as game code would, and like
 //! everything the game does it's put back on Stop. Other values are shown
@@ -34,6 +35,13 @@ impl Editor {
             ui.push_id(("live", at), |ui| {
                 fields::card(ui, &module.name, |ui| {
                     widgets::label(ui, "● Live", text::row(), colour::SUCCESS_TEXT);
+                    // Its own state's option now, as its code's `state`.
+                    if let Some(state) = &module.state {
+                        fields::row(ui, "State", |ui| {
+                            widgets::label(ui, &shown(state), text::row(), colour::TEXT_BODY)
+                                .on_hover_text("The option its `state` is in now");
+                        });
+                    }
                     for field in module.fields.iter().filter(|f| !f.is_static) {
                         let open_id = ui.id().with(("open", &field.name));
                         let open = ui.data(|d| d.get_temp::<bool>(open_id)) == Some(true);

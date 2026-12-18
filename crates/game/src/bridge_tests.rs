@@ -3657,6 +3657,8 @@ end
             .map(|f| f.value.clone())
     };
     assert_eq!(health(&bridge), Some(CodeValue::Int(99)));
+    // It has no state of its own.
+    assert_eq!(bridge.live_modules(soldier)[0].state, None);
     bridge
         .set_live_field(soldier, 0, "health", &CodeValue::Int(5))
         .unwrap();
@@ -5100,4 +5102,31 @@ fn screens_are_kept_in_the_order_they_were_shown() {
     shown.remove("Arena");
     assert_eq!(shown.place("Pause"), Some(1));
     assert!(!shown.contains("Arena"));
+}
+
+#[test]
+fn a_module_s_state_is_read_live() {
+    let source = r#"
+state Phase = [Patrol, Chase];
+
+module Guard {
+    state: Phase.Patrol;
+    update Patrol {
+        state: Phase.Chase;
+    }
+}
+end
+"#;
+    let mut bridge = Bridge::cas(source, "guard.cas", 1, &[]).unwrap();
+    let mut world = World::default();
+    let guard = world.spawn("Guard", Transform::default());
+    bridge.put_on(guard, "Guard");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    assert_eq!(
+        bridge.live_modules(guard)[0].state,
+        Some(CodeValue::Option {
+            state: "Phase".into(),
+            option: "Chase".into()
+        })
+    );
 }
