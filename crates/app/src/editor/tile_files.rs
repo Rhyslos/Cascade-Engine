@@ -1,4 +1,4 @@
-//! Tile map files: a tile map is kept in a `.vmap` file of its own, so
+//! Tile map files: a tile map is kept in a `.cmap` file of its own, so
 //! several levels can show the same one. A level names it by the Library's
 //! ID; opening the level reads its cells from the file, and saving the
 //! level writes them back. Two entities showing the same file in a level

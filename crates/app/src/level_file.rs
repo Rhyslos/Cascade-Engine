@@ -7,11 +7,11 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 
 /// The extension of level files.
-pub(crate) const EXTENSION: &str = "vlevel";
+pub(crate) const EXTENSION: &str = "clevel";
 
 /// The extension of saved entity files: a level holding one entity at the
 /// top, its children under it.
-pub(crate) const ENTITY_EXTENSION: &str = "entity";
+pub(crate) const ENTITY_EXTENSION: &str = "centity";
 
 /// What a file window was opened for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,7 +108,7 @@ impl FileWindow {
     }
 }
 
-/// `path` ending in `.vlevel`.
+/// `path` ending in `.clevel`.
 pub(crate) fn with_extension(path: &Path) -> PathBuf {
     let has = path
         .extension()

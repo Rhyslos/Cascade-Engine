@@ -415,7 +415,7 @@ impl Editor {
     /// a level opened, a picture cut, clips opened on their page. From a
     /// double-click here, or the search.
     /// Makes an entity file in the folder asked for, one empty
-    /// entity named Entity (Entity 2.entity if Entity.entity is taken), and
+    /// entity named Entity (Entity 2.centity if Entity.centity is taken), and
     /// opens it to be built, unless the level has unsaved changes to ask
     /// about first.
     pub(super) fn new_entity_file(&mut self, stem: &str, template: super::templates::Template) {

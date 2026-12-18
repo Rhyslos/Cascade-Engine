@@ -93,22 +93,22 @@ pub fn cas_name(path: &str) -> Option<String> {
     name.split('/').all(good).then(|| name.to_string())
 }
 
-/// A saved entity file's path (`enemies/slime.entity`) as Cas names its
-/// built-in code (`enemies/slime.entity`), or `None` for a path Cas can't
+/// A saved entity file's path (`enemies/slime.centity`) as Cas names its
+/// built-in code (`enemies/slime.centity`), or `None` for a path Cas can't
 /// import.
 pub fn built_in_name(path: &str) -> Option<String> {
-    path.ends_with(".entity")
+    path.ends_with(".centity")
         .then(|| cas_name(&format!("{path}.cas")))
         .flatten()
 }
 
 /// The saved entity file whose built-in code Cas shows as `shown`
-/// (`enemies/slime.entity.cas` is `enemies/slime.entity`), if it's built-in
+/// (`enemies/slime.centity.cas` is `enemies/slime.centity`), if it's built-in
 /// code.
 pub fn built_in_file(shown: &str) -> Option<&str> {
     shown
         .strip_suffix(".cas")
-        .filter(|path| path.ends_with(".entity"))
+        .filter(|path| path.ends_with(".centity"))
 }
 
 /// What a field holds, as the editor shows and saves it.

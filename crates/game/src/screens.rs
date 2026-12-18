@@ -1,6 +1,6 @@
 //! Screens (roadmap step 47, grown in Milestone 3): text, pictures, bars,
 //! panels, buttons, lists and pop-ups drawn over the game, each screen a
-//! file of its own (`hud.vscreen`, TOML) made in the editor's Screen page.
+//! file of its own (`hud.cscreen`, TOML) made in the editor's Screen page.
 //! A screen is laid out on its design size (the game's picture if it has
 //! none), scaled to fit the window. Each element sits in another (its
 //! parent) or on the screen, pinned to a corner, an edge or the middle of
@@ -18,7 +18,7 @@
 use serde::{Deserialize, Serialize};
 
 /// A screen file's extension.
-pub const EXTENSION: &str = "vscreen";
+pub const EXTENSION: &str = "cscreen";
 /// The file's format: a newer one is refused.
 pub const FORMAT: u32 = 1;
 /// The most bytes a screen file may have.

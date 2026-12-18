@@ -1,4 +1,4 @@
-//! The Table tab: a data table (`.vtable`) open in the centre on a tab of
+//! The Table tab: a data table (`.ctable`) open in the centre on a tab of
 //! its own, edited like a spreadsheet. A bar of + Row, + Column, the
 //! search, what each row is, the row count and CSV in and out; then the
 //! grid, its headings held at the top as it scrolls and only the rows in
@@ -687,7 +687,7 @@ pub(super) fn grid_id() -> egui::Id {
     egui::Id::new("table grid cells")
 }
 
-/// The CSV file beside a table: `items.csv` beside `items.vtable`.
+/// The CSV file beside a table: `items.csv` beside `items.ctable`.
 pub(super) fn csv_path(path: &str) -> String {
     let stem = path
         .strip_suffix(&format!(".{}", tables::EXTENSION))
@@ -737,8 +737,8 @@ impl Editor {
         }
     }
 
-    /// Makes a table file in the folder asked for (`Table.vtable`,
-    /// or `Table 2.vtable` if that's taken), with one words column and one
+    /// Makes a table file in the folder asked for (`Table.ctable`,
+    /// or `Table 2.ctable` if that's taken), with one words column and one
     /// row, each row a Row, and opens it.
     pub(super) fn new_table_file(&mut self, stem: &str) {
         let folder = self.new_file_folder();

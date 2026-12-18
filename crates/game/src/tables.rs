@@ -1,5 +1,5 @@
 //! Data tables: a game's data as rows and typed columns, kept in a table
-//! file (`.vtable`, TOML: what each row is, its columns, then a row a
+//! file (`.ctable`, TOML: what each row is, its columns, then a row a
 //! line), edited in the Table tab and read by game code with its names
 //! checked.
 //!
@@ -17,7 +17,7 @@
 use std::sync::Arc;
 
 /// A table file's extension.
-pub const EXTENSION: &str = "vtable";
+pub const EXTENSION: &str = "ctable";
 /// The file's format: a file newer than this is refused.
 pub const FORMAT: u32 = 1;
 /// The most bytes a table file may have.

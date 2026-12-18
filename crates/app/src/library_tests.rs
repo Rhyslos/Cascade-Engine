@@ -33,7 +33,7 @@ fn id_at(library: &Library, path: &str) -> AssetId {
 fn files_are_listed_folders_first_with_ids_for_pictures_and_levels() {
     let folder = Folder::new("list");
     folder.write("b.png", b"picture b");
-    folder.write("a.vlevel", b"format = 1");
+    folder.write("a.clevel", b"format = 1");
     folder.write("notes.txt", b"words");
     folder.write("art/slime.png", b"slime");
     folder.write(".hidden/x.png", b"x");
@@ -41,13 +41,13 @@ fn files_are_listed_folders_first_with_ids_for_pictures_and_levels() {
     let paths: Vec<&str> = library.entries().iter().map(|e| e.path.as_str()).collect();
     assert_eq!(
         paths,
-        vec!["art", "a.vlevel", "b.png", "notes.txt", "art/slime.png"]
+        vec!["art", "a.clevel", "b.png", "notes.txt", "art/slime.png"]
     );
     assert!(library.at("b.png").unwrap().id.is_some());
-    assert!(library.at("a.vlevel").unwrap().id.is_some());
+    assert!(library.at("a.clevel").unwrap().id.is_some());
     assert!(library.at("notes.txt").unwrap().id.is_none());
-    assert!(folder.0.join("b.png.vmeta").exists(), "a sidecar is made");
-    assert!(!folder.0.join("notes.txt.vmeta").exists());
+    assert!(folder.0.join("b.png.cmeta").exists(), "a sidecar is made");
+    assert!(!folder.0.join("notes.txt.cmeta").exists());
     assert_eq!(library.inside("art").count(), 1);
     assert_eq!(library.pictures().count(), 2);
     assert_eq!(library.at("art/slime.png").unwrap().stem(), "slime");
@@ -81,8 +81,8 @@ fn a_file_renamed_outside_keeps_its_id_and_its_sidecar_follows() {
         vec![("hero.png".to_string(), "art/knight.png".to_string())]
     );
     assert!(changes.removed.iter().all(|p| p != "hero.png"));
-    assert!(folder.0.join("art/knight.png.vmeta").exists());
-    assert!(!folder.0.join("hero.png.vmeta").exists());
+    assert!(folder.0.join("art/knight.png.cmeta").exists());
+    assert!(!folder.0.join("hero.png.cmeta").exists());
 }
 
 #[test]
@@ -109,8 +109,8 @@ fn a_copy_with_its_sidecar_gets_a_new_id_and_the_original_keeps_its_own() {
     let id = id_at(&library, "hero.png");
     std::fs::copy(folder.0.join("hero.png"), folder.0.join("a copy.png")).unwrap();
     std::fs::copy(
-        folder.0.join("hero.png.vmeta"),
-        folder.0.join("a copy.png.vmeta"),
+        folder.0.join("hero.png.cmeta"),
+        folder.0.join("a copy.png.cmeta"),
     )
     .unwrap();
     let changes = library.rescan();
@@ -136,7 +136,7 @@ fn new_and_removed_files_are_noticed() {
     let changes = library.rescan();
     assert_eq!(changes.removed, vec!["new.png".to_string()]);
     assert!(
-        folder.0.join("new.png.vmeta").exists(),
+        folder.0.join("new.png.cmeta").exists(),
         "sidecars are never deleted"
     );
 }
@@ -152,7 +152,7 @@ fn renaming_in_the_library_takes_the_sidecar_and_keeps_the_id() {
         Ok("art/knight.png".to_string())
     );
     assert_eq!(id_at(&library, "art/knight.png"), id);
-    assert!(folder.0.join("art/knight.png.vmeta").exists());
+    assert!(folder.0.join("art/knight.png.cmeta").exists());
     folder.write("art/taken.png", b"taken");
     library.rescan();
     assert!(library.rename("art/knight.png", "taken.png").is_err());
@@ -188,7 +188,7 @@ fn a_duplicate_sits_beside_its_file_with_an_id_of_its_own() {
 fn a_damaged_sidecar_is_replaced_with_a_new_id() {
     let folder = Folder::new("damaged");
     folder.write("hero.png", b"hero");
-    folder.write("hero.png.vmeta", b"this isn't = [ a sidecar");
+    folder.write("hero.png.cmeta", b"this isn't = [ a sidecar");
     let library = Library::open(&folder.0);
     let id = id_at(&library, "hero.png");
     let again = Library::open(&folder.0);
@@ -197,11 +197,11 @@ fn a_damaged_sidecar_is_replaced_with_a_new_id() {
 
 #[test]
 fn names_that_won_t_work_everywhere_are_refused() {
-    for good in ["hero.png", "Level 2.vlevel", "a b c"] {
+    for good in ["hero.png", "Level 2.clevel", "a b c"] {
         assert!(valid_name(good), "{good}");
     }
     for bad in [
-        "", ".", "..", ".hidden", "a/b", "a\\b", "what?", "con.png", "nul", "x.vmeta", "ends.",
+        "", ".", "..", ".hidden", "a/b", "a\\b", "what?", "con.png", "nul", "x.cmeta", "ends.",
         "space ",
     ] {
         assert!(!valid_name(bad), "{bad}");
@@ -369,7 +369,7 @@ fn a_sidecar_changed_outside_is_read_again() {
     let mut library = Library::open(&folder.0);
     let id = id_at(&library, "sheet.png");
     // Another copy of the project cuts the picture: its sidecar changes.
-    let sidecar = folder.0.join("sheet.png.vmeta");
+    let sidecar = folder.0.join("sheet.png.cmeta");
     let text = std::fs::read_to_string(&sidecar).unwrap();
     std::fs::write(
         &sidecar,
@@ -391,8 +391,8 @@ fn a_file_moved_into_a_folder_takes_its_sidecar_and_keeps_its_id() {
         library.move_into("hero.png", "art").unwrap(),
         "art/hero.png"
     );
-    assert!(folder.0.join("art/hero.png.vmeta").exists());
-    assert!(!folder.0.join("hero.png.vmeta").exists());
+    assert!(folder.0.join("art/hero.png.cmeta").exists());
+    assert!(!folder.0.join("hero.png.cmeta").exists());
     assert_eq!(id_at(&library, "art/hero.png"), id);
     // And back to the top.
     assert_eq!(library.move_into("art/hero.png", "").unwrap(), "hero.png");
@@ -461,7 +461,7 @@ fn a_deleted_file_leaves_the_folder_with_its_sidecar() {
         return;
     }
     assert!(!folder.0.join("old.png").exists());
-    assert!(!folder.0.join("old.png.vmeta").exists());
+    assert!(!folder.0.join("old.png.cmeta").exists());
     assert!(library.at("old.png").is_none());
     assert!(library.delete("old.png").is_err(), "gone already");
 }
@@ -470,7 +470,7 @@ fn a_deleted_file_leaves_the_folder_with_its_sidecar() {
 fn a_code_or_table_file_changed_outside_is_noticed_though_it_has_no_id() {
     let folder = Folder::new("edited");
     folder.write("door.cas", b"module Door { }\nend\n");
-    folder.write("items.vtable", b"row = 1\n");
+    folder.write("items.ctable", b"row = 1\n");
     let mut library = Library::open(&folder.0);
     let revision = library.revision();
     // Longer, so its size changes whatever the clock's grain.
@@ -483,8 +483,8 @@ fn a_code_or_table_file_changed_outside_is_noticed_though_it_has_no_id() {
     );
     // Looking again with nothing changed finds nothing.
     assert!(library.rescan().is_empty());
-    folder.write("items.vtable", b"row = 12345\n");
-    assert_eq!(library.rescan().edited, vec!["items.vtable".to_string()]);
+    folder.write("items.ctable", b"row = 12345\n");
+    assert_eq!(library.rescan().edited, vec!["items.ctable".to_string()]);
 }
 
 #[test]
@@ -509,14 +509,14 @@ fn a_look_begun_before_a_change_made_here_never_takes_it_away() {
     let mut library = Library::open(&folder.0);
     // A look begins, then a file is made here and taken in at once.
     let stale = Library::walk_folder(&folder.0, library.revision());
-    folder.write("ground.vmap", b"");
+    folder.write("ground.cmap", b"");
     library.rescan();
-    assert!(library.at("ground.vmap").is_some());
+    assert!(library.at("ground.cmap").is_some());
     // The old look, taken in after, changes nothing.
     assert!(library.take_in(stale).is_empty());
     assert!(
         library
-            .at("ground.vmap")
+            .at("ground.cmap")
             .and_then(|e| e.id.as_ref())
             .is_some()
     );

@@ -10,7 +10,7 @@
 -- is taken off again the next tick before anything else.
 import Input, Action, Hit, Camera, Walker, Entity from "game";
 
--- How fast each walks and how hard it jumps, from the scene's data table (walkers.vtable).
+-- How fast each walks and how hard it jumps, from the scene's data table (walkers.ctable).
 lock float WALK: Walker.Player.speed;     -- units a second
 lock float JUMP: Walker.Player.jump;      -- units a second, leaving the ground
 lock float FALL: 30;                      -- units a second, each second

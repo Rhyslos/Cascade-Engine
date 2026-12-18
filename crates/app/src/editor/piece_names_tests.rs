@@ -46,16 +46,16 @@ fn renaming_project(name: &str) -> (Editor, std::path::PathBuf, String) {
     let mut look = Look::new(&id);
     look.piece = Some("hero 1".into());
     world.get_mut(knight).unwrap().look = Some(look);
-    crate::level_file::save(&folder.join("other.vlevel"), &world).unwrap();
+    crate::level_file::save(&folder.join("other.clevel"), &world).unwrap();
     let mut map = game::tiles::TileMap::new(&id, [16, 16]);
     map.set((0, 0), Some("hero 2"));
-    std::fs::write(folder.join("ground.vmap"), game::tiles::write(&map)).unwrap();
+    std::fs::write(folder.join("ground.cmap"), game::tiles::write(&map)).unwrap();
     let mut clips = game::clips::Clips::new(&id);
     clips.clips.push(game::clips::Clip::new(
         "Walk",
         vec!["hero 1".into(), "hero 2".into()],
     ));
-    std::fs::write(folder.join("hero.vclips"), game::clips::write(&clips)).unwrap();
+    std::fs::write(folder.join("hero.cclips"), game::clips::write(&clips)).unwrap();
     library.rescan();
     let mut editor = Editor::headless();
     editor.library = Some(library);
@@ -80,7 +80,7 @@ fn renaming_pieces_reaches_the_open_level_and_every_file_showing_them() {
     let open = editor.world.iter().next().unwrap().1;
     assert_eq!(open.look.as_ref().unwrap().piece.as_deref(), Some("Hero2"));
     assert_eq!(editor.history.next_undo(), Some("Rename hero.png's pieces"));
-    let other = crate::level_file::read(&folder.join("other.vlevel")).unwrap();
+    let other = crate::level_file::read(&folder.join("other.clevel")).unwrap();
     let shown = other
         .iter()
         .next()
@@ -93,10 +93,10 @@ fn renaming_pieces_reaches_the_open_level_and_every_file_showing_them() {
         .clone();
     assert_eq!(shown.as_deref(), Some("Hero1"));
     let map =
-        game::tiles::read(&std::fs::read_to_string(folder.join("ground.vmap")).unwrap()).unwrap();
+        game::tiles::read(&std::fs::read_to_string(folder.join("ground.cmap")).unwrap()).unwrap();
     assert_eq!(map.get((0, 0)), Some("Hero2"));
     let clips =
-        game::clips::read(&std::fs::read_to_string(folder.join("hero.vclips")).unwrap()).unwrap();
+        game::clips::read(&std::fs::read_to_string(folder.join("hero.cclips")).unwrap()).unwrap();
     assert_eq!(clips.clips[0].directions[0].frames, ["Hero1", "Hero2"]);
     assert!(
         editor.message.as_deref().unwrap().contains("3 files"),

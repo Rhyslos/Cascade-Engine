@@ -40,7 +40,7 @@ module Soldier {
 
 ## Components: settings in Properties
 
-A plain `module` in any of the game's `.cas` files is a **component**: + Code in Properties puts it on the entity picked, as does dragging its file from the Library onto an entity or onto Properties. + Code's New code file… asks a name, makes the file with a module of that name and puts it on the entity at once. Its fields are its settings there, chosen for each entity and saved with it, in the level or the `.entity` file: The file is named after the entity (`Knight.cas`, or `Game.cas` for the whole game's code) and goes in the project's `code` folder if it has one, otherwise its top folder; the window says where. Code opens on the editor's own code page, on a tab of its own: every change is kept as you type, the code is checked as it changes, and its mistakes are listed under it (a click goes to the line). Open elsewhere, at its top, opens the file in the computer's own program for `.cas` files instead.
+A plain `module` in any of the game's `.cas` files is a **component**: + Code in Properties puts it on the entity picked, as does dragging its file from the Library onto an entity or onto Properties. + Code's New code file… asks a name, makes the file with a module of that name and puts it on the entity at once. Its fields are its settings there, chosen for each entity and saved with it, in the level or the `.centity` file: The file is named after the entity (`Knight.cas`, or `Game.cas` for the whole game's code) and goes in the project's `code` folder if it has one, otherwise its top folder; the window says where. Code opens on the editor's own code page, on a tab of its own: every change is kept as you type, the code is checked as it changes, and its mistakes are listed under it (a click goes to the line). Open elsewhere, at its top, opens the file in the computer's own program for `.cas` files instead.
 
 ```
 import Clip from "game";
@@ -616,7 +616,7 @@ module RoomMusic {
 
 ## Data tables
 
-A game's data (items with their prices, crops with their days to grow, enemies with their health) is kept in data tables: rows and typed columns in a table file (`items.vtable`), made with the Library's right-click › New table and edited on its own tab like a spreadsheet. Game code reads a row's value by name, brought in with `import Item from "game";`, where `Item` is what each row of the table is:
+A game's data (items with their prices, crops with their days to grow, enemies with their health) is kept in data tables: rows and typed columns in a table file (`items.ctable`), made with the Library's right-click › New table and edited on its own tab like a spreadsheet. Game code reads a row's value by name, brought in with `import Item from "game";`, where `Item` is what each row of the table is:
 
 ```
 import Item, Clip from "game";
@@ -685,7 +685,7 @@ module Turret {
 
 ## Other entities
 
-Game code makes entities from the project's saved entity files (`.entity`, made with the Level list's Save as entity file, or with New entity, which can start from a template: a platformer or top-down player, a walking enemy, a coin, a trigger, a moving platform or a checkpoint, each with its code built in), brought in as the state `EntityFile`, and reads the components on any entity by their module's name:
+Game code makes entities from the project's saved entity files (`.centity`, made with the Level list's Save as entity file, or with New entity, which can start from a template: a platformer or top-down player, a walking enemy, a coin, a trigger, a moving platform or a checkpoint, each with its code built in), brought in as the state `EntityFile`, and reads the components on any entity by their module's name:
 
 ```
 import Entity, EntityFile, World from "game";
@@ -777,7 +777,7 @@ module Bullet {
 - **`Effects.play(effect, at)`** plays an effect once at a place in the world. Its particles go once they've all lived out their lives; one that bursts again and again keeps going until the game stops.
 - Effects pause with the game and are gone on Stop. A hidden entity's effect isn't drawn.
 - An effect whose file can't be read isn't played (Problems says why). One asked for by a name the project no longer has is a warning in the Console, and the game goes on.
-- File names start with a capital, as for sounds: `sparks.veffect` is `EffectFile.Sparks`.
+- File names start with a capital, as for sounds: `sparks.ceffect` is `EffectFile.Sparks`.
 - **Each play is new:** an effect's particles come from new random numbers each time it plays, and each round an entity's effect plays again, so sparks never fly the same way twice. Tick **Baked** in its Effect card (Properties, with the effect open) to keep the play its preview shows: a baked effect plays exactly that way every time.
 - **Adds light** shows in an effect's preview; in the game, particles are drawn normally for now.
 
@@ -877,10 +877,10 @@ module Exit {
 }
 ```
 
-- **File names start with a capital in game code,** whatever the file is called: `cave.vlevel` is `LevelFile.Cave`, as `bullet.entity` is `EntityFile.Bullet` and `medic.vclips` is `ClipsFile.Medic`. Two files of a kind that come out the same (`arena.vlevel` and `Arena.vlevel` in another folder) are a warning in Problems: code reaches only the first, so rename one. A file whose name Cas can't use (`2nd level.vlevel`) is left out.
+- **File names start with a capital in game code,** whatever the file is called: `cave.clevel` is `LevelFile.Cave`, as `bullet.centity` is `EntityFile.Bullet` and `medic.cclips` is `ClipsFile.Medic`. Two files of a kind that come out the same (`arena.clevel` and `Arena.clevel` in another folder) are a warning in Problems: code reaches only the first, so rename one. A file whose name Cas can't use (`2nd level.clevel`) is left out.
 - **The level changes once this tick's code has run.** Every module on the level left ends as Cas's `destroy` ends it (`exit` runs); the new level's entities get their components, `init` and links, as at Play.
 - **A `single module` is code for the whole game:** it isn't on an entity, so it's kept, with its values, from one level to the next. Keep the score, the player's health between levels and the like there. With nothing picked, Properties lists them under **Code for the whole game**, a click opening one; **+ Code for the whole game** asks a name and makes a file with a new `export single module`, its comment giving the `import` line other files use.
-- **Built-in code** is code kept inside a saved entity's own file (`Slime.entity`) instead of a `.cas` file of its own, so it goes wherever the entity goes and every copy of it runs it. With the entity open on its tab and its top entity picked, + Code › Built-in code writes a module named after the file into it, puts it on the entity and opens it on its own code page, where every change is saved into the file at once and its mistakes are listed under it (a click goes to the line). It's one of the game's files like any other, named after its entity file (`Slime.entity.cas` in Problems), and a component card's Open code opens it on the code page. Unlike a `.cas` file, it has no Open elsewhere: it lives inside the entity's file.
+- **Built-in code** is code kept inside a saved entity's own file (`Slime.centity`) instead of a `.cas` file of its own, so it goes wherever the entity goes and every copy of it runs it. With the entity open on its tab and its top entity picked, + Code › Built-in code writes a module named after the file into it, puts it on the entity and opens it on its own code page, where every change is saved into the file at once and its mistakes are listed under it (a click goes to the line). It's one of the game's files like any other, named after its entity file (`Slime.centity.cas` in Problems), and a component card's Open code opens it on the code page. Unlike a `.cas` file, it has no Open elsewhere: it lives inside the entity's file.
 - **Code in this level** is a plain `module` put on the level itself rather than an entity: a day and night, the level's own rules. With nothing picked, Properties shows it under Code in this level, with **+ Code for the level** and a card for each, its fields set there as an entity's are; it's saved in the level file. As the level starts playing it's put on an entity of its own called *Level code*, so it runs, is saved in saved games and ends with the level like any other component; pick that entity while playing to see its values.
 - **In the editor,** the game goes on in the other level, and nothing done there is kept, by the game or by hand; the Changes tab and the status bar say so. Stop comes back to the level you pressed Play in, as it was. To change the other level, open it.
 
@@ -1009,7 +1009,7 @@ export single module Messages {
 
 ## Translations
 
-A game's words can be in several languages. Each language has a lines file, `text/<code>.vtext` (`text/en.vtext`, `text/nb.vtext`), with a line for each key:
+A game's words can be in several languages. Each language has a lines file, `text/<code>.ctext` (`text/en.ctext`, `text/nb.ctext`), with a line for each key:
 
 ```
 format = 1
@@ -1040,7 +1040,7 @@ export single module Shop {
 
 ## Conversations
 
-A conversation is a file, `<name>.vconv` (`talk/Gardener.vconv`), of nodes linked by their IDs: **lines** (who says them, and the words), **choices** (options for the player, each leading somewhere), **branches** (the first route whose condition is met, a route with no condition always met, or `otherwise`) and **ends**. Each node can have **effects**, and each option effects of its own. Conditions and effects are lines of game code, checked with the rest of the game's code: a misspelt name is a mistake of the conversation's before the game runs, naming the place (`check.route1.if`). **Open it from the Library** (New › New conversation makes one) to edit it on its page: nodes on a graph, each showing all its words and growing to hold them, each way out its own labelled dot, dragged to the node it leads to (let go on nothing, a search offers a new node or one already there to join; a wire dragged back from a node's input finds what leads into it); the picked node's words, options, conditions and effects in Properties; the project's conversations and speakers down the left. The file it saves reads like this:
+A conversation is a file, `<name>.cconv` (`talk/Gardener.cconv`), of nodes linked by their IDs: **lines** (who says them, and the words), **choices** (options for the player, each leading somewhere), **branches** (the first route whose condition is met, a route with no condition always met, or `otherwise`) and **ends**. Each node can have **effects**, and each option effects of its own. Conditions and effects are lines of game code, checked with the rest of the game's code: a misspelt name is a mistake of the conversation's before the game runs, naming the place (`check.route1.if`). **Open it from the Library** (New › New conversation makes one) to edit it on its page: nodes on a graph, each showing all its words and growing to hold them, each way out its own labelled dot, dragged to the node it leads to (let go on nothing, a search offers a new node or one already there to join; a wire dragged back from a node's input finds what leads into it); the picked node's words, options, conditions and effects in Properties; the project's conversations and speakers down the left. The file it saves reads like this:
 
 ```
 format = 1

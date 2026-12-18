@@ -260,16 +260,16 @@ pub(crate) const SIGN_MODULE: &str = "Sign";
 /// The patroller's colour: orange.
 const ORANGE: [f32; 4] = [1.0, 0.6, 0.25, 1.0];
 
-/// The test scene's data table, `walkers.vtable`: how fast the player and
+/// The test scene's data table, `walkers.ctable`: how fast the player and
 /// the patroller walk and how hard the player jumps, read by `scene.cas` as
 /// `Walker.Player.speed`.
-pub(crate) const WALKERS: &str = include_str!("walkers.vtable");
+pub(crate) const WALKERS: &str = include_str!("walkers.ctable");
 
 /// The test scene's data table's file name.
-pub(crate) const WALKERS_FILE: &str = "walkers.vtable";
+pub(crate) const WALKERS_FILE: &str = "walkers.ctable";
 
 /// What checking the test scene's own code needs: its code, built in, and
-/// its data table, `walkers.vtable`, first.
+/// its data table, `walkers.ctable`, first.
 pub(crate) fn code_input(
     actions: &[String],
     clips: game::bridge::ClipNames,
@@ -291,7 +291,7 @@ pub(crate) fn code_input(
 
 /// The test scene's game code read and ready to run on `world`, with the
 /// game's `actions` (by name), `clips` files (by ID), `tiles` (by name) and
-/// data `tables` (by file name, after the scene's own, `walkers.vtable`):
+/// data `tables` (by file name, after the scene's own, `walkers.ctable`):
 /// each entity's components put on it (the test level's Player, Lift and
 /// Patroller have the modules of their names). For tests: the editor
 /// checks the code once and keeps it (`code_cards.rs`).

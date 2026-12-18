@@ -12,7 +12,7 @@ fn a_name_says_what_it_makes_or_why_it_cant() {
     );
     assert_eq!(
         check_name(NewFile::Table, "Seeds", &none),
-        Ok("Makes Seeds.vtable.".to_string())
+        Ok("Makes Seeds.ctable.".to_string())
     );
     assert_eq!(
         check_name(NewFile::Folder, "art", &none),
@@ -239,10 +239,10 @@ fn a_new_level_opens_on_its_tab_and_save_as_makes_a_level_of_its_own() {
     assert_eq!(naming.new, NewFile::LevelAs);
     assert_eq!(naming.typed, format!("{stem} 2"), "a free name");
     editor.save_as_named(NewFile::LevelAs, "Cave");
-    assert!(root.join("Cave.vlevel").exists());
+    assert!(root.join("Cave.clevel").exists());
     assert_eq!(
         editor.path.as_deref(),
-        Some(root.join("Cave.vlevel").as_path())
+        Some(root.join("Cave.clevel").as_path())
     );
     let kept = editor
         .world
@@ -254,10 +254,10 @@ fn a_new_level_opens_on_its_tab_and_save_as_makes_a_level_of_its_own() {
     assert!(kept.file.is_empty(), "the copy's tile map is its own");
     // New level: an empty level file, open on a tab.
     editor.new_level_file("Room 2");
-    assert!(root.join("Room 2.vlevel").exists());
+    assert!(root.join("Room 2.clevel").exists());
     assert_eq!(
         editor.path.as_deref(),
-        Some(root.join("Room 2.vlevel").as_path())
+        Some(root.join("Room 2.clevel").as_path())
     );
     assert_eq!(editor.world.len(), 0);
     let _ = std::fs::remove_dir_all(&inside);
@@ -288,7 +288,7 @@ fn a_new_file_goes_in_its_kind_s_folder_unless_the_library_chose_one() {
     editor.making_in = Some(naming.folder.clone());
     editor.make_new(NewFile::Screen, "Hud", CodeFor::Library, Template::Empty);
     editor.making_in = None;
-    assert!(folder.join("art").join("Hud.vscreen").exists());
+    assert!(folder.join("art").join("Hud.cscreen").exists());
     let _ = std::fs::remove_dir_all(&folder);
 }
 
@@ -311,7 +311,7 @@ fn create_entity_s_template_makes_its_file_and_places_a_copy_in_the_view() {
     assert!(
         folder
             .join("entities")
-            .join(format!("{}.entity", naming.typed))
+            .join(format!("{}.centity", naming.typed))
             .exists()
     );
     // A copy linked to its file, picked, the level still open.

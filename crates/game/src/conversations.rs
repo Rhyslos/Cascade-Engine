@@ -1,4 +1,4 @@
-//! Conversations (Milestone 3.9): a file of nodes (`gardener.vconv`,
+//! Conversations (Milestone 3.9): a file of nodes (`gardener.cconv`,
 //! TOML), each a Line someone says, a Choice the player makes, a Branch the
 //! game takes by its conditions, or an End, linked by their IDs. A node's
 //! condition and effects, an option's and a route's, are lines of game code
@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The extension of a conversation's file.
-pub const EXTENSION: &str = "vconv";
+pub const EXTENSION: &str = "cconv";
 /// The largest conversation file read, in bytes.
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;
 /// The most nodes a conversation has.

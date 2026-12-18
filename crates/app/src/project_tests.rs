@@ -25,16 +25,16 @@ fn a_new_project_is_a_folder_with_its_file_and_an_empty_first_level() {
     let made = create(&folder.0, "  Meadow ").unwrap();
     assert_eq!(made.root, folder.0.join("Meadow"));
     assert!(
-        made.root.join("Meadow.vge").is_file(),
+        made.root.join("Meadow.cge").is_file(),
         "named after the game"
     );
-    assert_eq!(made.main_level(), made.root.join("main.vlevel"));
+    assert_eq!(made.main_level(), made.root.join("main.clevel"));
     let level = crate::level_file::read(&made.main_level()).unwrap();
     assert!(level.is_empty());
     let opened = open(&made.root).unwrap();
     assert_eq!(opened, made);
     assert_eq!(
-        open(&made.root.join("Meadow.vge")).unwrap(),
+        open(&made.root.join("Meadow.cge")).unwrap(),
         made,
         "the file opens it too"
     );
@@ -65,10 +65,10 @@ fn a_folder_without_a_project_file_isn_t_a_project() {
 fn a_folder_with_two_project_files_is_refused_but_either_file_opens() {
     let folder = Folder::new("two");
     let made = create(&folder.0, "Farm").unwrap();
-    std::fs::copy(made.root.join("Farm.vge"), made.root.join("Farm copy.vge")).unwrap();
+    std::fs::copy(made.root.join("Farm.cge"), made.root.join("Farm copy.cge")).unwrap();
     assert!(open(&made.root).unwrap_err().contains("more than one"));
-    let copy = open(&made.root.join("Farm copy.vge")).unwrap();
-    assert_eq!(copy.file_name, "Farm copy.vge");
+    let copy = open(&made.root.join("Farm copy.cge")).unwrap();
+    assert_eq!(copy.file_name, "Farm copy.cge");
     assert_eq!(copy.file.name, "Farm");
 }
 
@@ -126,15 +126,15 @@ fn damaged_and_doubtful_project_files_are_refused_saying_why() {
         ("name = ", "damaged"),
         ("name = \"A\"\nformat = 9", "newer"),
         ("name = \"  \"", "name"),
-        ("name = \"A\"\nmain = \"../escape.vlevel\"", "inside"),
-        ("name = \"A\"\nmain = \"C:/elsewhere.vlevel\"", "inside"),
+        ("name = \"A\"\nmain = \"../escape.clevel\"", "inside"),
+        ("name = \"A\"\nmain = \"C:/elsewhere.clevel\"", "inside"),
         ("name = \"A\"\nsurprise = true", "damaged"),
     ] {
         let refused = read(text).unwrap_err();
         assert!(refused.contains(why), "{text:?}: {refused}");
     }
     let file = read("name = \"A\"").unwrap();
-    assert_eq!(file.main, "main.vlevel");
+    assert_eq!(file.main, "main.clevel");
     assert_eq!(file.game, Game::default());
 }
 
@@ -168,7 +168,7 @@ proptest! {
     #[test]
     fn a_damaged_real_project_file_never_crashes(cut in 0usize..400, junk in ".{0,10}") {
         let actions = Some(saved_actions(&game::input::Actions::default()));
-        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), version: "0.1.0".into(), main: "main.vlevel".into(), game: Game::default(), tags: vec!["Enemy".into()], layers: vec!["Ground".into()], draw_layers: Vec::new(), default_draw_layer: None, actions, languages: vec!["en".into(), "nb".into()], speakers: Vec::new(), debug: Debugging::default(), grid: ViewGrid::default() });
+        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), version: "0.1.0".into(), main: "main.clevel".into(), game: Game::default(), tags: vec!["Enemy".into()], layers: vec!["Ground".into()], draw_layers: Vec::new(), default_draw_layer: None, actions, languages: vec!["en".into(), "nb".into()], speakers: Vec::new(), debug: Debugging::default(), grid: ViewGrid::default() });
         let cut = cut.min(text.len());
         let cut = (0..=cut).rev().find(|n| text.is_char_boundary(*n)).unwrap_or(0);
         let _ = read(&format!("{}{junk}{}", &text[..cut], &text[cut..]));
@@ -181,26 +181,26 @@ fn renaming_the_game_renames_its_file_unless_the_name_is_taken() {
     let mut made = create(&folder.0, "Farm").unwrap();
     made.file.name = "Farm Days".into();
     made.save().unwrap();
-    assert_eq!(made.file_name, "Farm Days.vge");
-    assert!(made.root.join("Farm Days.vge").is_file());
-    assert!(!made.root.join("Farm.vge").exists(), "the old file goes");
+    assert_eq!(made.file_name, "Farm Days.cge");
+    assert!(made.root.join("Farm Days.cge").is_file());
+    assert!(!made.root.join("Farm.cge").exists(), "the old file goes");
     assert_eq!(open(&made.root).unwrap(), made);
 
-    std::fs::write(made.root.join("Taken.vge"), "not ours").unwrap();
+    std::fs::write(made.root.join("Taken.cge"), "not ours").unwrap();
     made.file.name = "Taken".into();
     made.save().unwrap();
     assert_eq!(
-        made.file_name, "Farm Days.vge",
+        made.file_name, "Farm Days.cge",
         "a taken name keeps the old file"
     );
     assert_eq!(
-        std::fs::read_to_string(made.root.join("Taken.vge")).unwrap(),
+        std::fs::read_to_string(made.root.join("Taken.cge")).unwrap(),
         "not ours"
     );
     made.file.name = "What?".into();
     made.save().unwrap();
     assert_eq!(
-        made.file_name, "Farm Days.vge",
+        made.file_name, "Farm Days.cge",
         "a name no file can have keeps it too"
     );
 }
@@ -214,7 +214,7 @@ fn renaming_a_project_renames_its_name_its_file_and_its_folder() {
     assert!(!made.root.exists());
     let opened = open(&to).unwrap();
     assert_eq!(opened.file.name, "Orchard");
-    assert_eq!(opened.file_name, "Orchard.vge");
+    assert_eq!(opened.file_name, "Orchard.cge");
     assert!(opened.main_level().exists(), "its level came along");
 }
 
@@ -255,7 +255,7 @@ fn actions_are_kept_in_the_project_file_and_read_back() {
         format: FORMAT,
         name: "Meadow".into(),
         version: "0.1.0".into(),
-        main: "main.vlevel".into(),
+        main: "main.clevel".into(),
         game: Game::default(),
         tags: Vec::new(),
         layers: Vec::new(),
@@ -328,7 +328,7 @@ fn the_game_s_seed_and_steepest_slope_are_kept_and_left_out_when_as_made() {
     let folder = Folder::new("rules");
     let mut made = create(&folder.0, "Farm").unwrap();
     assert_eq!(made.file.game.rules(), PlayRules::default());
-    let text = std::fs::read_to_string(made.root.join("Farm.vge")).unwrap_or_default();
+    let text = std::fs::read_to_string(made.root.join("Farm.cge")).unwrap_or_default();
     // A new project takes a new seed each Play, and says so; the seed
     // and slope as made are left out.
     assert!(made.file.game.rules().new_seed_each_play);
@@ -402,7 +402,7 @@ fn the_new_game_settings_are_kept_and_left_out_while_as_a_new_project_has_them()
         format: FORMAT,
         name: "Meadow".into(),
         version: "0.1.0".into(),
-        main: "main.vlevel".into(),
+        main: "main.clevel".into(),
         game: Game::default(),
         tags: Vec::new(),
         layers: Vec::new(),

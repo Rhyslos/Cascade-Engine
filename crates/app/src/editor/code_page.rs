@@ -1,7 +1,7 @@
 //! The code page: game code, typed in the editor. It shows a project's
 //! `.cas` file (from the Library, + Code's New code file, a card's Open
 //! code, or a problem in it), or a saved entity's built-in code, kept inside
-//! its `.entity` file and shared by every copy of it. It opens on a tab of
+//! its `.centity` file and shared by every copy of it. It opens on a tab of
 //! its own, and every change is written into the file at once (for built-in
 //! code, the rest of the entity's file kept as it is); the game's code is
 //! checked again as it changes, and the mistakes in it are listed under it.
@@ -41,7 +41,7 @@ impl CodePage {
 
     /// Whether it's a saved entity's built-in code, not a `.cas` file.
     pub(super) fn built_in(&self) -> bool {
-        self.file.ends_with(".entity")
+        self.file.ends_with(".centity")
     }
 
     /// The file its mistakes name: the `.cas` file, or the name Cas gives
@@ -151,7 +151,7 @@ impl Editor {
             .rsplit('/')
             .next()
             .unwrap_or(&file)
-            .trim_end_matches(".entity");
+            .trim_end_matches(".centity");
         let module = crate::code::module_name(stem);
         if code.is_none() {
             let text = crate::code::starter(&module, false);

@@ -302,7 +302,7 @@ mod tests {
             read_words(&[
                 "--play",
                 "Farm",
-                "caves\\deep.vlevel",
+                "caves\\deep.clevel",
                 "--ticks",
                 "60",
                 "--inputs",
@@ -310,7 +310,7 @@ mod tests {
             ]),
             Asked::Play(Play {
                 project: PathBuf::from("Farm"),
-                level: Some("caves/deep.vlevel".to_string()),
+                level: Some("caves/deep.clevel".to_string()),
                 ticks: Some(60),
                 inputs: Some(PathBuf::from("jump.txt")),
             })
@@ -320,7 +320,7 @@ mod tests {
             &["--play", "Farm", "--ticks"],
             &["--play", "Farm", "--ticks", "0"],
             &["--play", "Farm", "--ticks", "ten"],
-            &["--play", "Farm", "a.vlevel", "b.vlevel"],
+            &["--play", "Farm", "a.clevel", "b.clevel"],
             &["--play", "Farm", "--inputs"],
             &["--play", "Farm", "--fly"],
         ] {

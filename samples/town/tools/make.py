@@ -21,7 +21,7 @@ def sidecar(path, name, pieces=()):
     lines = ['id = "%s"' % pid(name), 'hash = "%s"' % digest]
     for p in pieces:
         lines += ["", "[[piece]]", 'name = "%s"' % p[0], "x = %d" % p[1], "y = %d" % p[2], "w = %d" % p[3], "h = %d" % p[4]]
-    open(path + ".vmeta", "w").write("\n".join(lines) + "\n")
+    open(path + ".cmeta", "w").write("\n".join(lines) + "\n")
     return pid(name)
 
 
@@ -96,9 +96,9 @@ def main():
     mira_face = save_picture(portrait((240, 200, 170, 255), (200, 90, 60, 255), (214, 120, 150, 255), (250, 226, 200, 255)), "mira-portrait")
     tom_face = save_picture(portrait((200, 150, 110, 255), (60, 50, 40, 255), (90, 120, 190, 255), (210, 226, 240, 255)), "tom-portrait")
 
-    open(os.path.join(ROOT, "Town.vge"), "w").write('''format = 1
+    open(os.path.join(ROOT, "Town.cge"), "w").write('''format = 1
 name = "Town"
-main = "level.vlevel"
+main = "level.clevel"
 tags = ["Player"]
 languages = ["en", "nb"]
 
@@ -189,9 +189,9 @@ def level(tiles_id, hero_id, mira_id, tom_id):
     villager("Mira", (3.0, 1.0), mira_id, talk="Mira")
     villager("Tom", (12.0, 1.0), tom_id, talk="Tom")
 
-    path = os.path.join(ROOT, "level.vlevel")
+    path = os.path.join(ROOT, "level.clevel")
     open(path, "w").write("\n".join(out))
-    sidecar(path, "level.vlevel")
+    sidecar(path, "level.clevel")
 
 
 if __name__ == "__main__":

@@ -8,8 +8,8 @@ Milestone 3 played through: a strip of village green where you walk up to people
 
 | File or folder | What it's for |
 | --- | --- |
-| `Town.vge` | The project: 320 by 180 pixels, 16 to a unit, 60 ticks a second; the tag Player; the actions Move (A, D, W, S and the arrows) and Accept (Space, E, Enter); English and Norsk; the speakers Mira and Tom, each with a portrait. |
-| `level.vlevel` | The level: the green and its fences (a tile map that's its own collider), the hero, the camera that follows them and stays inside the fences, and Mira and Tom, each with a zone to talk in. |
+| `Town.cge` | The project: 320 by 180 pixels, 16 to a unit, 60 ticks a second; the tag Player; the actions Move (A, D, W, S and the arrows) and Accept (Space, E, Enter); English and Norsk; the speakers Mira and Tom, each with a portrait. |
+| `level.clevel` | The level: the green and its fences (a tile map that's its own collider), the hero, the camera that follows them and stays inside the fences, and Mira and Tom, each with a zone to talk in. |
 | `talk/` | The conversations. |
 | `text/` | The lines in each language. |
 | `art/` | The pictures. |

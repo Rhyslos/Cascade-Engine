@@ -4,7 +4,7 @@
 //! in, and how game code reads a line), and the Translations page, a tab
 //! beside the levels: every key, the main language and one more beside it,
 //! a missing line marked, typed in place. Every change is written to the
-//! language's lines file at once (`text/<code>.vtext`).
+//! language's lines file at once (`text/<code>.ctext`).
 
 use super::Editor;
 use super::translations::{KNOWN, Row, Working, language_name};
@@ -175,7 +175,7 @@ impl Editor {
             ui.allocate_ui_with_layout(left, Layout::top_down(Align::Min), |ui| {
                 widgets::sentence(
                     ui,
-                    "The languages your game's words are in. The main language is the one you write in: its line is shown wherever another language has none yet, so the game works before it's translated. Each language's lines are in text/<code>.vtext.",
+                    "The languages your game's words are in. The main language is the one you write in: its line is shown wherever another language has none yet, so the game works before it's translated. Each language's lines are in text/<code>.ctext.",
                 );
                 ui.add_space(size::CARD_GAP);
                 widgets::table_card(ui, |ui| {
@@ -556,7 +556,7 @@ pub(super) fn grid(
                     (language_name(&main), "main".to_string()),
                     (
                         language_name(&beside_code),
-                        format!("text/{beside_code}.vtext"),
+                        format!("text/{beside_code}.ctext"),
                     ),
                 ];
                 for (n, (name, note)) in heads.iter().take(columns).enumerate() {

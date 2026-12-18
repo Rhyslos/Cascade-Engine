@@ -14,7 +14,7 @@ fn project_open(name: &str) -> (Editor, std::path::PathBuf) {
     (editor, inside)
 }
 
-/// The saved entity `stem.entity` in the editor's project: its entities
+/// The saved entity `stem.centity` in the editor's project: its entities
 /// and its built-in code.
 fn read_made(editor: &Editor, stem: &str) -> (World, Option<String>) {
     let path = editor
@@ -22,7 +22,7 @@ fn read_made(editor: &Editor, stem: &str) -> (World, Option<String>) {
         .as_ref()
         .unwrap()
         .root()
-        .join(format!("{stem}.entity"));
+        .join(format!("{stem}.centity"));
     let text = std::fs::read_to_string(path).unwrap();
     (
         game::level::read(&text).unwrap(),
@@ -142,7 +142,9 @@ fn a_level_with_a_copy_of_every_template_plays_without_a_mistake() {
         .iter()
         .enumerate()
         .map(|(n, template)| {
-            let entry = library.at(&format!("{}.entity", template.label())).unwrap();
+            let entry = library
+                .at(&format!("{}.centity", template.label()))
+                .unwrap();
             let dragged = crate::editor::library_panel::Dragged {
                 id: entry.id.clone(),
                 name: template.label().to_string(),

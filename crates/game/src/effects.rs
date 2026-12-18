@@ -1,4 +1,4 @@
-//! Effects: particles, each a file of its own (`sparks.veffect`, TOML)
+//! Effects: particles, each a file of its own (`sparks.ceffect`, TOML)
 //! made on the editor's Effects tab. An effect is emitters (one, for now),
 //! each a fixed column of cards, in the order a particle goes through
 //! them: Burst (how many start, once or every so often), Particle (how
@@ -16,7 +16,7 @@ use crate::random::Random;
 use serde::{Deserialize, Serialize};
 
 /// An effect file's extension.
-pub const EXTENSION: &str = "veffect";
+pub const EXTENSION: &str = "ceffect";
 /// The file's format: a newer one is refused.
 pub const FORMAT: u32 = 1;
 /// The most bytes an effect file may have.

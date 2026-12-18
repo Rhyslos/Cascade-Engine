@@ -8,8 +8,8 @@ Alpha 1's Milestone 2 played through: a hero with a sword runs and jumps through
 
 | File or folder | What it's for |
 | --- | --- |
-| `Platformer.vge` | The project: 320 by 180 pixels, 16 to a unit, 60 ticks a second; the tag Player; the actions Move (an axis: A, D, the arrows; S and Down for dropping through), Jump (Space) and Attack (J, the mouse's left button). |
-| `level.vlevel` | The level: its two rooms (camera areas), the ground (a tile map that's its own collider), the hero and the camera following it, and the things in the rooms. |
+| `Platformer.cge` | The project: 320 by 180 pixels, 16 to a unit, 60 ticks a second; the tag Player; the actions Move (an axis: A, D, the arrows; S and Down for dropping through), Jump (Space) and Attack (J, the mouse's left button). |
+| `level.clevel` | The level: its two rooms (camera areas), the ground (a tile map that's its own collider), the hero and the camera following it, and the things in the rooms. |
 | `art/` | The pictures and clips. |
 | `code/` | The game code. |
 | `tools/` | The script that makes the pictures, clips, project file and level. |

@@ -1,5 +1,5 @@
 //! Saved games (roadmap step 48): the level the game is in and everything
-//! in it, as a file (`<name>.vsave`, TOML) in the game's saves folder. It
+//! in it, as a file (`<name>.csave`, TOML) in the game's saves folder. It
 //! holds the level's entities as a level file holds them (their places
 //! and parts, as they are now), and every module on each entity as Cas
 //! keeps one ([`cas::host::Snapshot`]): its state's option and every
@@ -12,7 +12,7 @@ use cas::host::Value;
 use serde::{Deserialize, Serialize};
 
 /// A saved game's extension.
-pub const EXTENSION: &str = "vsave";
+pub const EXTENSION: &str = "csave";
 /// The file's format: a newer one is refused.
 pub const FORMAT: u32 = 1;
 /// The most bytes a saved game may have.

@@ -1,4 +1,4 @@
-//! Copies of saved entities: an entity linked to an `.entity` file, which
+//! Copies of saved entities: an entity linked to a `.centity` file, which
 //! holds one entity at the top and its children.
 //!
 //! A copy is a real entity in its level, with a [`Link`] to its file. Its

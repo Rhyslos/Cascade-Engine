@@ -1,6 +1,6 @@
 # art
 
-The sample town's pictures, made by `tools/make.py` (each with its `.vmeta` sidecar: its ID, and the pieces of a sheet).
+The sample town's pictures, made by `tools/make.py` (each with its `.cmeta` sidecar: its ID, and the pieces of a sheet).
 
 | File | What it is |
 | --- | --- |
