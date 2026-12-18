@@ -694,6 +694,21 @@ pub(super) fn offers(
     found
 }
 
+/// Who said the line node `n` is, or for a choice or branch the line that
+/// leads into it: who a line made after it speaks as. `None` for
+/// narration, or when there's no line to go by.
+pub(super) fn speaker_before(conversation: &Conversation, n: usize) -> Option<String> {
+    let node = conversation.nodes.get(n)?;
+    let speaker = match &node.kind {
+        Kind::Line { speaker, .. } => speaker,
+        _ => conversation.nodes.iter().find_map(|other| match &other.kind {
+            Kind::Line { speaker, next, .. } if *next == node.id => Some(speaker),
+            _ => None,
+        })?,
+    };
+    (!speaker.is_empty()).then(|| speaker.clone())
+}
+
 /// Joins what was picked from the search to the wire's loose end, making
 /// a new node at `at` (the graph point it was let go at) if that's what
 /// was picked; the node to pick.
@@ -707,6 +722,12 @@ pub(super) fn join_offered(
         (graph::Loose::Out(n, o), Offered::New(kind)) => {
             // Its input dot where the wire was let go.
             let made = add_node(conversation, kind, at - vec2(0.0, graph::HEAD_H / 2.0));
+            // A new line goes on in the voice of the line it follows.
+            if let Some(who) = speaker_before(conversation, n)
+                && let Kind::Line { speaker, .. } = &mut conversation.nodes[made].kind
+            {
+                *speaker = who;
+            }
             let id = conversation.nodes[made].id.clone();
             lead(conversation, n, o, &id);
             Some(made)
