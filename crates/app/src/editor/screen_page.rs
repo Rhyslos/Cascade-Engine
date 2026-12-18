@@ -2125,10 +2125,10 @@ fn settings_card(
                 } => {
                     let pixels = Number::whole(0.0, 64.0).unit(" px");
                     fields::row(ui, "Fill", |ui| {
-                        fields::colour_box(ui, "Fill", fill, true);
+                        fields::colour_box(ui, "Fill", fill, false);
                     });
                     fields::row(ui, "Edge", |ui| {
-                        fields::colour_box(ui, "Edge colour", edge, true);
+                        fields::colour_box(ui, "Edge colour", edge, false);
                     });
                     fields::row(ui, "Edge width", |ui| {
                         fields::number_box(ui, "Edge width", edge_width, &pixels, f32::INFINITY);
@@ -2166,10 +2166,10 @@ fn settings_card(
                         fields::colour_box(ui, "Words colour", tint, false);
                     });
                     fields::row(ui, "Fill", |ui| {
-                        fields::colour_box(ui, "Fill", fill, true);
+                        fields::colour_box(ui, "Fill", fill, false);
                     });
                     fields::row(ui, "Pointed at", |ui| {
-                        fields::colour_box(ui, "Fill when pointed at", pointed, true);
+                        fields::colour_box(ui, "Fill when pointed at", pointed, false);
                     });
                     fields::row(ui, "Corners", |ui| {
                         let pixels = Number::whole(0.0, 64.0).unit(" px");
@@ -2267,6 +2267,50 @@ mod tests {
         assert_eq!(page.screen.elements[0].name, "Coins");
         let mut now = page.screen.clone();
         assert!(page.steps.step(true, &mut now), "one step to undo");
+    }
+
+    #[test]
+    fn a_hex_typed_for_a_panel_s_fill_is_kept_with_enter() {
+        let mut editor = Editor::headless();
+        editor.screen_page = Some(page(vec![Element::panel("Box")]));
+        editor.screen_page.as_mut().unwrap().picked = Some(0);
+        let mut window = Window::high(800.0);
+        let slot = Rect::from_min_size(pos2(0.0, 0.0), vec2(320.0, 780.0));
+        let mut draw = |ui: &mut Ui| editor.screen_properties(ui, slot);
+        window.frame(vec![], &mut draw);
+        let fill = window.find("Fill").center();
+        click(&mut window, fill, &mut draw);
+        window.frame(vec![], &mut draw);
+        window.frame(vec![], &mut draw);
+        let hex = window.find("Hex").center();
+        click(&mut window, hex, &mut draw);
+        window.frame(
+            vec![eframe::egui::Event::Key {
+                key: eframe::egui::Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: eframe::egui::Modifiers::COMMAND,
+            }],
+            &mut draw,
+        );
+        window.frame(vec![eframe::egui::Event::Text("#204060".into())], &mut draw);
+        window.frame(
+            crate::ui::test_window::key(eframe::egui::Key::Enter),
+            &mut draw,
+        );
+        for _ in 0..3 {
+            window.frame(vec![], &mut draw);
+        }
+        let Shows::Panel { fill, .. } =
+            &editor.screen_page.as_ref().unwrap().screen.elements[0].shows
+        else {
+            panic!("a panel");
+        };
+        assert_eq!(
+            [fill[0], fill[1], fill[2]].map(|v| (v * 255.0).round() as u8),
+            [0x20, 0x40, 0x60]
+        );
     }
 
     #[test]
