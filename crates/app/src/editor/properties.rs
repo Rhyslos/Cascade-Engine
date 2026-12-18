@@ -397,6 +397,11 @@ impl Editor {
                                 self.make_built_in(id);
                             }
                             if let Some((tag, on)) = adding.tag_change.take() {
+                                // A new name typed in + Tag's menu is the
+                                // project's from now on.
+                                if on {
+                                    self.keep_tag(&tag);
+                                }
                                 self.change_tag(&ids, &tag, on);
                             }
                             self.code_cards(ui, id);
@@ -430,6 +435,7 @@ impl Editor {
                             &screens,
                             "+ Screen",
                             "Make one with the Library's New screen",
+                            None,
                         );
                         ui.add_space(size::ROW_GAP);
                         music_rows = level_music_rows(ui, &mut music, &sounds, pending);
@@ -706,64 +712,42 @@ pub(super) fn entity_cards(
             );
             #[cfg(test)]
             crate::ui::test_window::note(&component.inner, "+ Component");
+            // Every row, always in the same order, greyed when it can't be
+            // added, so nothing moves under the mouse from one entity to the
+            // next.
             egui::Popup::menu(&component.inner).show(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.set_width(size::FILE_MENU_W);
-                if lacks_look {
-                    let add = if many { "Looks" } else { "Look" };
-                    if widgets::menu_row(ui, add, "").clicked() {
-                        add_look.set(true);
+                let row = |ui: &mut egui::Ui, can: bool, label: &str| {
+                    let clicked = ui
+                        .add_enabled_ui(can, |ui| {
+                            let r = widgets::menu_row(ui, label, "");
+                            #[cfg(test)]
+                            crate::ui::test_window::note(&r, &format!("+ Component › {label}"));
+                            r
+                        })
+                        .inner
+                        .clicked();
+                    if clicked {
                         ui.close();
                     }
+                    clicked
+                };
+                if row(ui, lacks_look, if many { "Looks" } else { "Look" }) {
+                    add_look.set(true);
                 }
-                if can_collide && widgets::menu_row(ui, "Collider", "").clicked() {
-                    adding.collider = true;
-                    ui.close();
-                }
-                if can_zone && widgets::menu_row(ui, "Zone", "").clicked() {
-                    adding.zone = true;
-                    ui.close();
-                }
-                if can_shoot && widgets::menu_row(ui, "Projectile", "").clicked() {
-                    adding.projectile = true;
-                    ui.close();
-                }
-                if can_bone && widgets::menu_row(ui, "Skeleton", "").clicked() {
-                    adding.skeleton = true;
-                    ui.close();
-                }
-                if can_spark && widgets::menu_row(ui, "Effect", "").clicked() {
-                    adding.effect = true;
-                    ui.close();
-                }
-                if can_write && widgets::menu_row(ui, "Text", "").clicked() {
-                    adding.text = true;
-                    ui.close();
-                }
-                if can_route && widgets::menu_row(ui, "Path", "").clicked() {
-                    adding.path = true;
-                    ui.close();
-                }
-                if can_follow && widgets::menu_row(ui, "Follows a path", "").clicked() {
-                    adding.follows = true;
-                    ui.close();
-                }
-                if can_run && widgets::menu_row(ui, "Character", "").clicked() {
-                    adding.character = true;
-                    ui.close();
-                }
-                if can_film && widgets::menu_row(ui, "Camera", "").clicked() {
-                    adding.camera = true;
-                    ui.close();
-                }
-                if can_room && widgets::menu_row(ui, "Camera area", "").clicked() {
-                    adding.camera_area = true;
-                    ui.close();
-                }
-                if can_layer && widgets::menu_row(ui, "Parallax", "").clicked() {
-                    adding.parallax = true;
-                    ui.close();
-                }
+                adding.collider |= row(ui, can_collide, "Collider");
+                adding.zone |= row(ui, can_zone, "Zone");
+                adding.projectile |= row(ui, can_shoot, "Projectile");
+                adding.skeleton |= row(ui, can_bone, "Skeleton");
+                adding.effect |= row(ui, can_spark, "Effect");
+                adding.text |= row(ui, can_write, "Text");
+                adding.path |= row(ui, can_route, "Path");
+                adding.follows |= row(ui, can_follow, "Follows a path");
+                adding.character |= row(ui, can_run, "Character");
+                adding.camera |= row(ui, can_film, "Camera");
+                adding.camera_area |= row(ui, can_room, "Camera area");
+                adding.parallax |= row(ui, can_layer, "Parallax");
             });
             widgets::shortened(ui, &quiet, text::row(), colour::TEXT_META);
         });
