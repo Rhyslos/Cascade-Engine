@@ -2314,27 +2314,46 @@ impl Editor {
     /// collider or zone is made to fit.
     fn look_units(&self, id: EntityId) -> Option<[f32; 2]> {
         let look = self.world.get(id)?.look.as_ref()?;
-        let (key, piece) = match &look.clips {
-            None => (look.picture.as_str(), look.piece.as_deref()),
+        match &look.clips {
+            None => self.picture_units(&look.picture, look.piece.as_deref()),
             Some(playing) => {
                 let (picture, piece) = self
                     .clips_of(&playing.file)?
                     .shown(playing, self.clock.time())?;
-                (picture, Some(piece))
+                self.picture_units(picture, Some(piece))
             }
-        };
+        }
+    }
+
+    /// The size of the picture `key` (its piece `piece`, if given), in
+    /// units: from the picture drawn, or its file's header when it hasn't
+    /// been loaded for drawing yet.
+    fn picture_units(&self, key: &str, piece: Option<&str>) -> Option<[f32; 2]> {
         let [w, h] = match piece {
             Some(name) => {
                 let [_, _, w, h] = self.pieces_of(key).iter().find(|p| p.name == name)?.rect();
                 [w, h]
             }
-            None => {
-                let picture = self.pictures.get(key).and_then(|(p, _)| *p)?;
-                self.renderer.as_ref()?.picture_size(picture)?
-            }
+            None => match self.pictures.get(key).and_then(|(p, _)| *p) {
+                Some(picture) => self.renderer.as_ref()?.picture_size(picture)?,
+                None => {
+                    let library = self.library.as_ref()?;
+                    let entry =
+                        crate::library::AssetId::parse(key).and_then(|id| library.get(&id))?;
+                    let (w, h) = image::image_dimensions(library.full_path(entry)).ok()?;
+                    [w, h]
+                }
+            },
         };
         let per_unit = self.pixels.per_unit.max(f32::EPSILON);
         (w > 0 && h > 0).then(|| [w as f32 / per_unit, h as f32 / per_unit])
+    }
+
+    /// How far entity `id`'s picture reaches either side of its feet, in
+    /// its parent's units; none without a picture.
+    fn half_width(&self, id: EntityId) -> f32 {
+        let scale = self.world.local(id).map_or(1.0, |l| l.scale.abs());
+        self.look_units(id).map_or(0.0, |[w, _]| w / 2.0 * scale)
     }
 
     fn clips_of(&self, key: &str) -> Option<&game::clips::Clips> {

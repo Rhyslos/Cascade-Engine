@@ -200,19 +200,22 @@ pub(crate) fn starts(world: &World, ids: &[EntityId]) -> Vec<(EntityId, [f32; 2]
 }
 
 /// Moves each entity of `starts` (from [`starts`]) by `by` in the world,
-/// from where it started. With `pixel` set (the size of a game pixel in
-/// units), each lands on a whole pixel.
+/// from where it started, its picture `half_width(id)` units either side
+/// of its feet: with `step` set (a whole pixel, or the grid), its left edge
+/// and its feet land on the step, so it fills whole cells as a tile does
+/// instead of standing on a line between two.
 pub(crate) fn move_from(
     world: &mut World,
     starts: &[(EntityId, [f32; 2])],
     by: [f32; 2],
-    pixel: Option<f32>,
+    step: Option<f32>,
+    half_width: impl Fn(EntityId) -> f32,
 ) {
     for (id, start) in starts {
         let local = into_parent(world, *id, by);
         let mut place = [start[0] + local[0], start[1] + local[1]];
-        if let Some(pixel) = pixel.filter(|p| *p > 0.0 && p.is_finite()) {
-            place = place.map(|v| (v / pixel).round() * pixel);
+        if let Some(step) = step {
+            place = snapped(place, step, half_width(*id));
         }
         if place.iter().all(|v| v.is_finite())
             && let Some(at) = world.place_mut(*id)
@@ -220,6 +223,20 @@ pub(crate) fn move_from(
             at.position = place;
         }
     }
+}
+
+/// Where feet at `place` land on `step`, for a picture `half` units either
+/// side of them: its left edge and its feet on the step. Unchanged for a
+/// step that's no size.
+pub(crate) fn snapped(place: [f32; 2], step: f32, half: f32) -> [f32; 2] {
+    if !(step > 0.0 && step.is_finite()) {
+        return place;
+    }
+    let half = if half.is_finite() { half.abs() } else { 0.0 };
+    [
+        ((place[0] - half) / step).round() * step + half,
+        (place[1] / step).round() * step,
+    ]
 }
 
 /// Removes `ids` and their children from `world`. How many were picked
