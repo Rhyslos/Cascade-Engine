@@ -330,7 +330,7 @@ fn a_look_that_found_nothing_new_changes_nothing() {
     folder.write("hero.png", b"hero");
     let mut library = Library::open(&folder.0);
     let revision = library.revision();
-    let changes = library.take_in(Library::walk_folder(&folder.0));
+    let changes = library.take_in(Library::walk_folder(&folder.0, library.revision()));
     assert!(changes.is_empty());
     assert_eq!(library.revision(), revision);
 }
@@ -342,7 +342,8 @@ fn a_look_from_another_thread_takes_in_what_changed() {
     let mut library = Library::open(&folder.0);
     folder.write("tree.png", b"tree");
     let root = folder.0.clone();
-    let walk = std::thread::spawn(move || Library::walk_folder(&root))
+    let since = library.revision();
+    let walk = std::thread::spawn(move || Library::walk_folder(&root, since))
         .join()
         .unwrap();
     let changes = library.take_in(walk);
@@ -356,7 +357,7 @@ fn a_look_over_another_folder_is_ignored() {
     let second = Folder::new("walk-second");
     second.write("stray.png", b"stray");
     let mut library = Library::open(&first.0);
-    let changes = library.take_in(Library::walk_folder(&second.0));
+    let changes = library.take_in(Library::walk_folder(&second.0, library.revision()));
     assert!(changes.is_empty());
     assert!(library.at("stray.png").is_none());
 }
@@ -499,4 +500,24 @@ fn wav_and_ogg_files_are_sounds_with_no_id() {
     let library = Library::open(&folder.0);
     let entry = library.at("Step.wav").unwrap();
     assert_eq!((entry.kind, entry.id.clone()), (Kind::Sound, None));
+}
+
+#[test]
+fn a_look_begun_before_a_change_made_here_never_takes_it_away() {
+    let folder = Folder::new("stale-look");
+    folder.write("hero.png", b"hero");
+    let mut library = Library::open(&folder.0);
+    // A look begins, then a file is made here and taken in at once.
+    let stale = Library::walk_folder(&folder.0, library.revision());
+    folder.write("ground.vmap", b"");
+    library.rescan();
+    assert!(library.at("ground.vmap").is_some());
+    // The old look, taken in after, changes nothing.
+    assert!(library.take_in(stale).is_empty());
+    assert!(
+        library
+            .at("ground.vmap")
+            .and_then(|e| e.id.as_ref())
+            .is_some()
+    );
 }

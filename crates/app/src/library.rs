@@ -329,6 +329,9 @@ pub(crate) struct Library {
 pub(crate) struct Walk {
     root: PathBuf,
     found: Vec<Entry>,
+    /// The Library's revision when the look began: a look begun before a
+    /// change made here (a file made, a picture cut) is out of date.
+    since: u64,
 }
 
 /// A sidecar as read, and the size and time of change it had then.
@@ -420,18 +423,24 @@ impl Library {
     /// Looks over the folder at `root`: the slow part of looking again,
     /// reading only the folders, never sidecars, so it can run on a thread
     /// of its own while the editor keeps drawing.
-    pub(crate) fn walk_folder(root: &Path) -> Walk {
+    pub(crate) fn walk_folder(root: &Path, since: u64) -> Walk {
         Walk {
             root: root.to_path_buf(),
             found: walk(root),
+            since,
         }
     }
 
     /// Takes in what a look over the folder found, if it's of this
-    /// Library's folder and anything changed since the last look; nothing
-    /// otherwise. What changed is given back.
+    /// Library's folder, began after the last change made here (`since`,
+    /// the revision then), and anything changed since the last look;
+    /// nothing otherwise, so a look that began before a file was made here
+    /// never takes it away again. What changed is given back.
     pub(crate) fn take_in(&mut self, walk: Walk) -> Changes {
-        if walk.root != self.root || sum_of(&walk.found) == self.last_walk {
+        if walk.root != self.root
+            || walk.since != self.revision
+            || sum_of(&walk.found) == self.last_walk
+        {
             return Changes::default();
         }
         self.take_in_found(walk.found)

@@ -44,7 +44,7 @@ fn a_new_map_gets_a_file_with_an_id_and_a_free_name() {
     let second = new_file(&mut library, "maps", &painted(), "Ground").unwrap();
     assert_ne!(first, second);
     assert!(folder.0.join("maps/Ground.vmap").is_file());
-    assert!(folder.0.join("maps/Ground 2.vmap").is_file());
+    assert!(folder.0.join("maps/Ground2.vmap").is_file());
     let entry = library.at("maps/Ground.vmap").unwrap();
     assert_eq!(entry.kind, crate::library::Kind::TileMap);
     assert_eq!(entry.id.as_ref().unwrap().as_str(), first);

@@ -65,7 +65,18 @@ impl Editor {
                 .unwrap_or_default();
             all.languages.push((code, lines));
         }
-        Working { all }
+        let mut spoken = std::collections::BTreeMap::new();
+        if let Some(library) = &self.library {
+            for (name, path) in super::code_cards::conversation_files(library) {
+                let read = std::fs::read_to_string(library.root().join(&path))
+                    .ok()
+                    .and_then(|text| game::conversations::read(&text).ok());
+                if let Some(conversation) = read {
+                    spoken.extend(game::conversations::spoken(&name, &conversation));
+                }
+            }
+        }
+        Working { all, spoken }
     }
 
     /// Where `code`'s lines file is, in the project.
@@ -663,13 +674,25 @@ fn translation_row(
             continue;
         }
         let room = cell.shrink2(vec2(size::ROW_PAD, 0.0));
-        let clicked = ui
-            .interact(
-                cell,
-                ui.id().with(("cell", &row.key, column)),
-                Sense::click(),
-            )
-            .clicked();
+        // A conversation's own words, in the main language, are changed on
+        // its page: said when pointed at, not typed in here.
+        let theirs = column == 0 && page.working.is_spoken(&row.key);
+        let response = ui.interact(
+            cell,
+            ui.id().with(("cell", &row.key, column)),
+            if theirs {
+                Sense::hover()
+            } else {
+                Sense::click()
+            },
+        );
+        let response = if theirs {
+            response
+                .on_hover_text("A conversation's line: change its words on the conversation's page")
+        } else {
+            response
+        };
+        let clicked = response.clicked();
         match &shown {
             Some(words) => {
                 let font = if column == 0 {

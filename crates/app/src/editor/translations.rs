@@ -52,6 +52,10 @@ pub(super) struct Row {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct Working {
     pub(super) all: Translations,
+    /// The conversations' lines and options, by key, with their words in
+    /// the main language as the conversations hold them: shown and
+    /// exported with the rest, their main words changed on their page.
+    pub(super) spoken: std::collections::BTreeMap<String, String>,
 }
 
 impl Working {
@@ -66,6 +70,15 @@ impl Working {
                 key: k.clone(),
                 not_in_main: false,
             }));
+        }
+        // The conversations' lines, after the main language's own.
+        for key in self.spoken.keys() {
+            if !keys.iter().any(|r| &r.key == key) {
+                keys.push(Row {
+                    key: key.clone(),
+                    not_in_main: false,
+                });
+            }
         }
         let mut others: Vec<&String> = self
             .all
@@ -106,12 +119,23 @@ impl Working {
             .languages
             .get(at)
             .and_then(|(_, l)| l.0.get(key))
+            .or_else(|| (at == 0).then(|| self.spoken.get(key)).flatten())
             .map(String::as_str)
+    }
+
+    /// Whether `key` is a conversation's, its main words changed on its
+    /// page rather than here.
+    pub(super) fn is_spoken(&self, key: &str) -> bool {
+        self.spoken.contains_key(key)
     }
 
     /// Sets the line `key` in the language at `at` to `words`; empty words
     /// take the line out. Whether anything changed.
     pub(super) fn set_line(&mut self, at: usize, key: &str, words: &str) -> bool {
+        // A conversation's own words are its, changed on its page.
+        if at == 0 && self.is_spoken(key) {
+            return false;
+        }
         let Some((_, lines)) = self.all.languages.get_mut(at) else {
             return false;
         };

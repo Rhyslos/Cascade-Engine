@@ -140,7 +140,13 @@ impl Editor {
     /// The Game tab's pill, at its top right: that the game has the mouse
     /// and keys, and how to let go.
     pub(super) fn game_pill(&self, ui: &egui::Ui, area: Rect) {
-        let words = "The game has the mouse and keys · Shift + Esc to let go";
+        // Said as it is: a field typed in elsewhere has the keys until the
+        // game is clicked.
+        let words = if ui.ctx().text_edit_focused() {
+            "Typing outside the game · click the game to give it the mouse and keys"
+        } else {
+            "The game has the mouse and keys · Shift + Esc to let go"
+        };
         hint_pill(ui, area, 0, words);
     }
 

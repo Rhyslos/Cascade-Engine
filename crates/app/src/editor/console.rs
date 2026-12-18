@@ -160,6 +160,19 @@ impl Console {
         self.counts[level.slot()]
     }
 
+    /// How many lines of `level` hold the search's words: what its chip
+    /// says, so it matches the lines shown (all of them, with no search).
+    pub(crate) fn count_found(&self, level: Level) -> usize {
+        let search = self.search.trim().to_lowercase();
+        if search.is_empty() {
+            return self.count(level);
+        }
+        self.lines
+            .iter()
+            .filter(|line| line.level == level && line.words.to_lowercase().contains(&search))
+            .count()
+    }
+
     /// The lines shown: of a level shown, holding the search's words.
     pub(crate) fn shown_lines(&self) -> Vec<&Line> {
         let search = self.search.trim().to_lowercase();
@@ -261,11 +274,12 @@ impl Editor {
             size::CONSOLE_SEARCH_W,
         );
         for level in Level::ALL.into_iter().rev() {
-            let label = format!("{} {}", level.name(), console.count(level));
+            let found = console.count_found(level);
+            let label = format!("{} {found}", level.name());
             if !room(ui, widgets::filter_chip_width(ui, &label)) {
                 return;
             }
-            let quiet = console.count(level) == 0;
+            let quiet = found == 0;
             let on = &mut console.shown[level.slot()];
             if chip(ui, level, &label, *on, quiet).clicked() {
                 *on = !*on;

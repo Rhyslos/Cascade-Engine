@@ -79,8 +79,14 @@ pub(super) fn expand(
 }
 
 /// Works out, for each copy in `world`, the parts it has as its own: those
-/// that differ from its file's.
-pub(super) fn own_parts(world: &mut World, library: &Library) {
+/// that differ from its file's, as it was when the copy was last grafted
+/// from it (`grafted`, by file), so a change made to the file since is
+/// never counted as the copy's; a file not in `grafted` is read now.
+pub(super) fn own_parts(
+    world: &mut World,
+    library: &Library,
+    grafted: &std::collections::HashMap<String, (World, EntityId)>,
+) {
     for copy in world.copies() {
         let Some(file) = world
             .get(copy)
@@ -89,9 +95,17 @@ pub(super) fn own_parts(world: &mut World, library: &Library) {
         else {
             continue;
         };
-        let Ok((file_world, top)) = file_world(library, &file, &mut Vec::new()) else {
-            // A file that can't be read: what it had is kept.
-            continue;
+        let read;
+        let (file_world, top) = match grafted.get(&file) {
+            Some((w, top)) => (w, *top),
+            None => match file_world(library, &file, &mut Vec::new()) {
+                Ok(found) => {
+                    read = found;
+                    (&read.0, read.1)
+                }
+                // A file that can't be read: what it had is kept.
+                Err(_) => continue,
+            },
         };
         let (Some(mine), Some(theirs)) = (world.get(copy), file_world.get(top)) else {
             continue;
@@ -205,6 +219,104 @@ fn part_name(part: Part) -> &'static str {
 }
 
 impl Editor {
+    /// Reads and keeps the file of each copy in the level, as the copies
+    /// were grafted from it: what a copy's own changes are told against.
+    pub(super) fn remember_copy_files(&mut self) {
+        let Some(library) = &self.library else {
+            return;
+        };
+        let files: std::collections::BTreeSet<String> = self
+            .world
+            .copies()
+            .into_iter()
+            .filter_map(|c| self.world.get(c)?.link.as_ref().map(|l| l.file.clone()))
+            .collect();
+        for file in files {
+            if let Ok(found) = file_world(library, &file, &mut Vec::new()) {
+                self.copy_files.insert(file, found);
+            }
+        }
+    }
+
+    /// Follows the files of the level's copies that changed (`changed`,
+    /// by Library ID): each copy of one is grafted from it again, keeping
+    /// what it changed itself (against the file as it was grafted), so a
+    /// copy never keeps the file's old values, nor a save takes them as
+    /// its own. One undo step; nothing while the game runs.
+    pub(super) fn follow_copy_files(&mut self, changed: &[crate::library::AssetId]) {
+        if self.running() || changed.is_empty() {
+            return;
+        }
+        let Some(library) = &self.library else {
+            return;
+        };
+        let mut followed = Vec::new();
+        for id in changed {
+            let file = id.as_str().to_string();
+            let copies: Vec<EntityId> = self
+                .world
+                .copies()
+                .into_iter()
+                .filter(|c| {
+                    self.world
+                        .get(*c)
+                        .and_then(|e| e.link.as_ref())
+                        .is_some_and(|l| l.file == file)
+                })
+                .collect();
+            if copies.is_empty() {
+                continue;
+            }
+            let Ok(fresh) = file_world(library, &file, &mut Vec::new()) else {
+                continue;
+            };
+            if self
+                .copy_files
+                .get(&file)
+                .is_some_and(|(w, top)| w.get(*top) == fresh.0.get(fresh.1))
+            {
+                continue;
+            }
+            for copy in copies {
+                let own = match (
+                    self.copy_files.get(&file).and_then(|(w, top)| w.get(*top)),
+                    self.world.get(copy),
+                ) {
+                    (Some(theirs), Some(mine)) => Some(differing(mine, theirs)),
+                    _ => None,
+                };
+                if let (Some(own), Some(link)) =
+                    (own, self.world.get_mut(copy).and_then(|e| e.link.as_mut()))
+                {
+                    link.own = own;
+                }
+                let from_file: Vec<EntityId> = self
+                    .world
+                    .get(copy)
+                    .map(|e| e.children().to_vec())
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|c| self.world.get(*c).is_some_and(|e| e.in_copy))
+                    .collect();
+                for child in from_file {
+                    self.world.despawn(child);
+                }
+                self.world.graft(&fresh.0, fresh.1, copy);
+            }
+            let name = library
+                .get(id)
+                .map(|e| e.stem().to_string())
+                .unwrap_or_default();
+            followed.push(name);
+            self.copy_files.insert(file, fresh);
+        }
+        if !followed.is_empty() {
+            let step = format!("Follow {}'s changes", followed.join(", "));
+            self.commit(&step);
+            self.message = Some(step);
+        }
+    }
+
     /// The file of the copy `id`, read once and kept: its world and its
     /// top entity.
     fn copy_file(&mut self, file: &str) -> Option<&(World, EntityId)> {

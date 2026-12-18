@@ -10,7 +10,7 @@ use game::tiles::{self, TileMap};
 use game::world::{EntityId, Transform, World};
 use std::path::PathBuf;
 
-/// Makes a tile map file for `map`, named after `name`, in `folder` of
+/// Makes a tile map file for `map`, named after `name` (`Ground`, then `Ground2`), in `folder` of
 /// `library` (`/` between folders; empty for the top). Its ID, or why it
 /// couldn't be made.
 pub(super) fn new_file(
@@ -23,7 +23,7 @@ pub(super) fn new_file(
         let file = if n < 2 {
             format!("{name}.{}", tiles::EXTENSION)
         } else {
-            format!("{name} {n}.{}", tiles::EXTENSION)
+            format!("{name}{n}.{}", tiles::EXTENSION)
         };
         if folder.is_empty() {
             file
@@ -229,7 +229,9 @@ impl Editor {
     ) -> Result<String, String> {
         let folder = self.library_folder().to_string();
         let library = self.library.as_mut().ok_or("there's no Library")?;
-        let file = new_file(library, &folder, map, name)?;
+        // Named so game code can use it (`TileMap2`, not `Tile map 2`).
+        let stem = super::piece_names::code_name(name);
+        let file = new_file(library, &folder, map, &stem)?;
         let mut kept = map.clone();
         kept.file.clone_from(&file);
         self.tile_files_on_disk.insert(file.clone(), kept);
