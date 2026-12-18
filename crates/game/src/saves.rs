@@ -148,7 +148,9 @@ impl Saved {
                 squares: squares.iter().map(Saved::of).collect(),
             },
             Value::Blueprint(name) => Saved::Blueprint(name.clone()),
-            Value::Nothing | Value::Module(_) | Value::Other { .. } => Saved::Nothing,
+            Value::Nothing | Value::Module(_) | Value::StandIn { .. } | Value::Other { .. } => {
+                Saved::Nothing
+            }
         }
     }
 

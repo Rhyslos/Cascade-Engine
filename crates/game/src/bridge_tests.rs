@@ -3646,40 +3646,43 @@ end
     let soldier = world.spawn("Soldier", Transform::default());
     bridge.put_on(soldier, "Soldier");
     let _ = bridge.tick(&mut world, &Frame::default(), 1);
-    let live = bridge.live_modules(soldier);
+    let live = bridge.live_modules(soldier, &mut world);
     assert_eq!(live.len(), 1);
     assert_eq!(live[0].name, "Soldier");
-    let health = |bridge: &Bridge| {
-        bridge.live_modules(soldier)[0]
+    let health = |bridge: &Bridge, world: &mut World| {
+        bridge.live_modules(soldier, world)[0]
             .fields
             .iter()
             .find(|f| f.name == "health")
             .map(|f| f.value.clone())
     };
-    assert_eq!(health(&bridge), Some(CodeValue::Int(99)));
+    assert_eq!(health(&bridge, &mut world), Some(CodeValue::Int(99)));
     // It has no state of its own.
-    assert_eq!(bridge.live_modules(soldier)[0].state, None);
+    assert_eq!(bridge.live_modules(soldier, &mut world)[0].state, None);
     bridge
-        .set_live_field(soldier, 0, "health", &CodeValue::Int(5))
+        .set_live_field(soldier, 0, "health", &CodeValue::Int(5), &mut world)
         .unwrap();
     let _ = bridge.tick(&mut world, &Frame::default(), 1);
-    assert_eq!(health(&bridge), Some(CodeValue::Int(4)));
+    assert_eq!(health(&bridge, &mut world), Some(CodeValue::Int(4)));
     // A value that doesn't fit changes nothing, and says why.
     let why = bridge
-        .set_live_field(soldier, 0, "health", &CodeValue::Text("lots".into()))
+        .set_live_field(
+            soldier,
+            0,
+            "health",
+            &CodeValue::Text("lots".into()),
+            &mut world,
+        )
         .unwrap_err();
     assert!(!why.is_empty());
-    assert_eq!(health(&bridge), Some(CodeValue::Int(4)));
+    assert_eq!(health(&bridge, &mut world), Some(CodeValue::Int(4)));
     assert!(
         bridge
-            .set_live_field(soldier, 3, "health", &CodeValue::Int(1))
+            .set_live_field(soldier, 3, "health", &CodeValue::Int(1), &mut world)
             .is_err()
     );
-    assert!(
-        bridge
-            .live_modules(world.spawn("Rock", Transform::default()))
-            .is_empty()
-    );
+    let rock = world.spawn("Rock", Transform::default());
+    assert!(bridge.live_modules(rock, &mut world).is_empty());
 }
 
 #[test]
@@ -3753,7 +3756,7 @@ end
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
     let layers = world.get(mover).unwrap().collider.as_ref().unwrap().layers;
     assert_eq!(layers, 0b1_0101);
-    let live = bridge.live_modules(mover);
+    let live = bridge.live_modules(mover, &mut world);
     let value = |name: &str| {
         live[0]
             .fields
@@ -5123,7 +5126,7 @@ end
     bridge.put_on(guard, "Guard");
     let _ = bridge.tick(&mut world, &Frame::default(), 1);
     assert_eq!(
-        bridge.live_modules(guard)[0].state,
+        bridge.live_modules(guard, &mut world)[0].state,
         Some(CodeValue::Option {
             state: "Phase".into(),
             option: "Chase".into()
@@ -5204,5 +5207,66 @@ end
     assert_eq!(
         world.get(bar).unwrap().look.as_ref().unwrap().stretch,
         [0.5, 1.0]
+    );
+}
+
+#[test]
+fn between_ticks_a_field_holding_an_entity_names_it_and_single_modules_are_read_by_name() {
+    let source = r#"
+import Entity from "game";
+
+module Guard {
+    Entity target: nothing;
+    update {
+        is target == nothing? then {
+            target: entity;
+        }
+    }
+}
+
+single module Game {
+    int money: 40;
+}
+end
+"#;
+    let mut bridge = Bridge::cas(source, "guard.cas", 1, &[]).unwrap();
+    let mut world = World::default();
+    let guard = world.spawn("Guard", Transform::default());
+    bridge.put_on(guard, "Guard");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    // Read between ticks, as the editor does: the entity it holds (itself)
+    // is there, by its number, not "nothing".
+    let live = bridge.live_modules(guard, &mut world);
+    let target = live[0].fields.iter().find(|f| f.name == "target").unwrap();
+    let CodeValue::StandIn {
+        module,
+        handle: Some(handle),
+        ..
+    } = &target.value
+    else {
+        panic!("the guard itself, not {:?}", target.value);
+    };
+    assert_eq!(module, "Entity");
+    assert_eq!(Bridge::entity_of(&world, handle), Some(guard));
+    assert!(world.get(guard).is_some(), "the world is given back");
+    // The whole game's code, by name: read and changed.
+    let singles = bridge.live_singles(&["Game".to_string(), "Shop".to_string()], &mut world);
+    assert_eq!(singles.len(), 1);
+    assert_eq!(singles[0].name, "Game");
+    bridge
+        .set_single_field("Game", "money", &CodeValue::Int(250), &mut world)
+        .unwrap();
+    let money = bridge.live_singles(&["Game".to_string(), "Shop".to_string()], &mut world)[0]
+        .fields
+        .iter()
+        .find(|f| f.name == "money")
+        .unwrap()
+        .value
+        .clone();
+    assert_eq!(money, CodeValue::Int(250));
+    assert!(
+        bridge
+            .set_single_field("Shop", "money", &CodeValue::Int(1), &mut world)
+            .is_err()
     );
 }
