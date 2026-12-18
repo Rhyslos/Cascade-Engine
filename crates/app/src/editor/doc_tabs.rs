@@ -416,12 +416,14 @@ impl Editor {
         let shown = self.open_doc_tabs();
         egui::Popup::menu(&button).show(|ui| {
             ui.set_width(size::FILE_MENU_W);
-            for (_n, tab) in shown.iter().enumerate() {
+            for (place, tab) in shown.iter().enumerate() {
                 let (icon, name, front) = self.doc_tab_look(*tab, &looks);
                 let after = if front { "✓" } else { "" };
                 let row = widgets::menu_row_icon(ui, icon, colour::TEXT_LABEL, &name, after);
                 #[cfg(test)]
-                crate::ui::test_window::note(&row, &format!("Tab {}", _n + 1));
+                crate::ui::test_window::note(&row, &format!("Tab {}", place + 1));
+                #[cfg(not(test))]
+                let _ = place;
                 if row.clicked() {
                     picked = Some(*tab);
                     ui.close();
