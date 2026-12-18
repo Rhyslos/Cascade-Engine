@@ -111,6 +111,7 @@ pub fn ready_made() -> Screen {
     }
     Screen {
         design: None,
+        stays: false,
         elements: vec![panel, portrait, name, words, choices, choice],
     }
 }

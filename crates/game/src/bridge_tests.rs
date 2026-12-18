@@ -2732,6 +2732,17 @@ end
     bridge.screens_for_new_level(&["Hud".to_string()]);
     let shown: Vec<String> = bridge.screen_state().shown.iter().cloned().collect();
     assert_eq!(shown, ["Hud"]);
+    // Pause set to stay is kept through the next level change; the new
+    // level shows nothing of its own.
+    bridge.show_screens(&["Pause".to_string()]);
+    let stays = crate::screens::Screen {
+        stays: true,
+        ..Default::default()
+    };
+    bridge.set_screens(&[("Pause".to_string(), stays)]);
+    bridge.screens_for_new_level(&[]);
+    let shown: Vec<String> = bridge.screen_state().shown.iter().cloned().collect();
+    assert_eq!(shown, ["Pause"]);
 }
 
 #[test]
@@ -4785,6 +4796,7 @@ end
     }
     let screen = Screen {
         design: None,
+        stays: false,
         elements: vec![line],
     };
     let names = Names {

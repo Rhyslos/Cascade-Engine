@@ -158,6 +158,7 @@ fn a_faster_text_speed_types_words_out_faster() {
             "Talk".to_string(),
             Screen {
                 design: None,
+                stays: false,
                 elements: vec![line],
             },
         )]);

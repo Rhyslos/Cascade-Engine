@@ -14,6 +14,7 @@ fn hud() -> Screen {
     let title = Element::text("Title");
     Screen {
         design: None,
+        stays: false,
         elements: vec![gold, health, title, Element::picture("Coin")],
     }
 }
@@ -130,6 +131,7 @@ fn shop() -> Screen {
     let sure = Element::popup("Sure");
     Screen {
         design: Some([200, 100]),
+        stays: false,
         elements: vec![sure, panel, title, list, good],
     }
 }
@@ -245,6 +247,7 @@ fn a_loop_of_parents_or_a_missing_one_puts_parts_on_the_screen() {
     d.parent = Some("D".to_string());
     let screen = Screen {
         design: None,
+        stays: false,
         elements: vec![a, b, c, d],
     };
     let laid = lay(&screen, [100.0, 100.0], &no_text, &all_shown, &|_| 1);
@@ -524,4 +527,16 @@ fn a_text_s_line_breaks_reach_the_game() {
         "{text}"
     );
     assert_eq!(lines.len(), 1, "still one line of code");
+}
+
+#[test]
+fn a_screen_set_to_stay_keeps_it_through_its_file() {
+    let screen = Screen {
+        stays: true,
+        ..Screen::default()
+    };
+    let text = write(&screen);
+    assert!(text.contains("stays = true"));
+    assert!(read(&text).unwrap().stays);
+    assert!(!write(&Screen::default()).contains("stays"));
 }

@@ -184,6 +184,7 @@ fn duplicate_element(page: &mut OpenScreen, at: usize) {
         while copies.iter().any(|c| c.name == name) {
             let taken = Screen {
                 design: None,
+                stays: false,
                 elements: page
                     .screen
                     .elements
@@ -1141,6 +1142,7 @@ impl Editor {
         let full = library.root().join(&folder).join(&name);
         let screen = Screen {
             design: None,
+            stays: false,
             elements: vec![Element::text("Title")],
         };
         if let Err(why) = std::fs::write(&full, screens::write(&screen)) {
@@ -1551,6 +1553,15 @@ fn design_card(ui: &mut Ui, page: &mut OpenScreen) {
         } else {
             fields::tip_line(ui, "Laid out on the game's picture, pixel for pixel.");
         }
+        fields::checkbox_row(ui, "Stays when the level changes", &mut page.screen.stays);
+        fields::tip_line(
+            ui,
+            if page.screen.stays {
+                "Stays shown in the next level, as a HUD does, until code hides it."
+            } else {
+                "Hidden when the game goes to another level, whoever showed it."
+            },
+        );
     });
 }
 
@@ -2363,6 +2374,7 @@ mod tests {
             name: "Hud".to_string(),
             screen: Screen {
                 design: Some([320, 180]),
+                stays: false,
                 elements,
             },
             picked: None,
@@ -2426,6 +2438,7 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         let first = Screen {
             design: Some([320, 180]),
+            stays: false,
             elements: vec![Element::text("Gold")],
         };
         std::fs::write(folder.join("hud.vscreen"), screens::write(&first)).unwrap();
@@ -2505,6 +2518,7 @@ mod tests {
         let screen = |words: &str| {
             screens::write(&Screen {
                 design: None,
+                stays: false,
                 elements: vec![Element::text(words)],
             })
         };
