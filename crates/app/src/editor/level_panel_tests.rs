@@ -238,3 +238,33 @@ fn a_click_under_the_level_s_rows_picks_nothing() {
     window.frame(vec![], &mut draw);
     assert!(editor.selection.ids().is_empty());
 }
+
+#[test]
+fn the_copies_in_a_grid_window_makes_them_as_one_step_picked() {
+    use crate::ui::test_window::{Window, click};
+    let mut editor = Editor::headless();
+    editor.world = World::default();
+    let slime = editor
+        .world
+        .spawn("Slime", game::world::Transform::default());
+    editor.level.grid_copies = Some(GridCopies {
+        id: slime,
+        across: 2,
+        up: 2,
+        step: [1.0, 1.0],
+    });
+    let mut window = Window::high(600.0);
+    let mut draw = |ui: &mut eframe::egui::Ui| editor.grid_copies_dialog(ui.ctx());
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    let make = window.find("Make").center();
+    click(&mut window, make, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(editor.world.len(), 4);
+    assert_eq!(editor.selection.ids().len(), 4);
+    assert_eq!(
+        editor.history.next_undo(),
+        Some("Lay out 3 copies of Slime")
+    );
+    assert!(editor.level.grid_copies.is_none(), "closed");
+}

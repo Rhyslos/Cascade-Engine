@@ -561,7 +561,7 @@ end
 
 ## The camera
 
-The game looks through its active camera: an entity with a Camera (Create › Camera), whose place is the middle of the game's picture. Its card in Properties says what it follows, its dead zone and smoothing, and a tile map it stays inside, so following needs no code. Game code shakes it, brought in with `import Camera from "game";`:
+The game looks through its active camera: an entity with a Camera (Create › Camera), whose place is the middle of the game's picture. Its card in Properties says what it follows, its dead zone, where what it follows sits from the middle (Player at: `-3` across keeps the player left of the middle, seeing more ahead), its smoothing, and a tile map it stays inside, so following needs no code. Game code shakes it, brought in with `import Camera from "game";`:
 
 ```
 import Camera from "game";

@@ -263,3 +263,23 @@ fn camera_areas_are_saved_and_read_back() {
             .contains("slides in")
     );
 }
+
+#[test]
+fn an_offset_keeps_what_it_follows_off_the_middle() {
+    let mut world = World::default();
+    let hero = world.spawn("Hero", Transform::at([10.0, 0.0]));
+    let cam = world.spawn("Camera", Transform::default());
+    world.get_mut(cam).unwrap().camera = Some(Box::new(Camera {
+        follows: Some(hero),
+        dead_zone: [0.0, 0.0],
+        smoothing: 0.0,
+        offset: [-3.0, 0.0],
+        ..Camera::default()
+    }));
+    world.follow_cameras(1.0 / 60.0, [20.0, 11.25], 16.0);
+    let at = world.world_transform(cam).unwrap().position;
+    assert!(
+        (at[0] - 13.0).abs() < 1e-4,
+        "the hero 3 left of the middle: {at:?}"
+    );
+}

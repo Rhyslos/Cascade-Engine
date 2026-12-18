@@ -18,6 +18,9 @@ pub struct Text {
     pub size: f32,
     /// Red, green, blue and see-through, 0 to 1.
     pub colour: [f32; 4],
+    /// Where its middle is from the entity's place, across and up in units
+    /// (at the entity's size 1), turning with it: over a head, say.
+    pub offset: [f32; 2],
 }
 
 impl Default for Text {
@@ -26,6 +29,7 @@ impl Default for Text {
             words: "Words".to_string(),
             size: 10.0,
             colour: [1.0; 4],
+            offset: [0.0, 0.0],
         }
     }
 }
