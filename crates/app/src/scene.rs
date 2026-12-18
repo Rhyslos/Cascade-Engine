@@ -375,7 +375,10 @@ pub(crate) fn area_of<'a>(
                 })
                 .unwrap_or(placeholder),
         };
-        let [w, h] = [w as f32 / per_unit, h as f32 / per_unit];
+        let [w, h] = [
+            w as f32 / per_unit * look.stretch[0],
+            h as f32 / per_unit * look.stretch[1],
+        ];
         game::grid::around(placed, [[-w / 2.0, 0.0], [w / 2.0, h]])
     });
     let tiles = entity.tiles.as_deref().and_then(|map| {
@@ -725,6 +728,7 @@ pub(crate) fn sprites<'a>(
             drawn.on(Sprite {
                 rotation: seen.rotation,
                 scale: seen.scale,
+                stretch: look.stretch,
                 flip_x: seen.flip_x,
                 tint: look.tint,
                 flash: look.flash,

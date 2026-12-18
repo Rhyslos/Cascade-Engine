@@ -14,8 +14,8 @@ pub(crate) type Quad = [[f32; 2]; 4];
 /// `per_unit` pixels a world unit.
 pub(crate) fn quad(sprite: &Sprite, size: [u32; 2], per_unit: f32) -> Quad {
     let units = sprite.scale / per_unit.max(f32::EPSILON);
-    let half = size[0] as f32 * units / 2.0;
-    let height = size[1] as f32 * units;
+    let half = size[0] as f32 * units * sprite.stretch[0] / 2.0;
+    let height = size[1] as f32 * units * sprite.stretch[1];
     let (sin, cos) = if sprite.rotation.is_finite() {
         sprite.rotation.sin_cos()
     } else {

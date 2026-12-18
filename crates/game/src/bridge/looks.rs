@@ -136,6 +136,7 @@ pub(super) const ENTITY_FIELDS: &str = "        Clip clip: nothing;
         Facing facing: Facing.Right;
         Colour tint: [1, 1, 1];
         Colour flash: [1, 1, 1, 0];
+        Vector2 stretch: [1, 1];
         Piece piece: nothing;
         bool visible: true;
 ";
@@ -180,6 +181,10 @@ return {
 		end,
 		piece = function(id)
 			return option("Piece", engine.piece(id))
+		end,
+		stretch = function(id)
+			local x, y = engine.stretch(id)
+			return if x == nil then nil else E.v2(x, y)
 		end,
 		visible = function(id)
 			local hidden = engine.hidden(id)
@@ -226,6 +231,15 @@ return {
 				engine.set_flash(id, value.r, value.g, value.b, value.a)
 			end
 		end,
+		-- `nothing` is as made, unstretched.
+		stretch = function(id, value)
+			local problem = if value == nil
+				then engine.set_stretch(id, 1, 1)
+				else engine.set_stretch(id, value.x, value.y)
+			if problem ~= nil then
+				V.stop(problem)
+			end
+		end,
 		-- `nothing` is the whole picture.
 		piece = function(id, value)
 			engine.set_piece(id, if value == nil then nil else V.option_path(value))
@@ -267,6 +281,35 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             }
         })
     });
+    call!(lua, engine, "stretch", |lua, id: f64| {
+        let stretch = on_entity(lua, id, |e| e.look.as_ref().map(|l| l.stretch))?.flatten();
+        Ok(match stretch {
+            Some([x, y]) => (Some(f64::from(x)), Some(f64::from(y))),
+            None => (None, None),
+        })
+    });
+    call!(
+        lua,
+        engine,
+        "set_stretch",
+        |lua, (id, x, y): (f64, f64, f64)| {
+            let most = f64::from(crate::world::MOST_STRETCH);
+            if ![x, y]
+                .iter()
+                .all(|v| v.is_finite() && (0.0..=most).contains(v))
+            {
+                return Ok(Some(format!(
+                    "entity.stretch takes how far it's stretched across and up, 0 to {most}, and was given [{x}, {y}]."
+                )));
+            }
+            change_entity(lua, id, |e| {
+                if let Some(look) = &mut e.look {
+                    look.stretch = [x as f32, y as f32];
+                }
+            })?;
+            Ok(None)
+        }
+    );
     call!(lua, engine, "flash", |lua, id: f64| {
         let flash = on_entity(lua, id, |e| e.look.as_ref().map(|l| l.flash))?.flatten();
         Ok(match flash {

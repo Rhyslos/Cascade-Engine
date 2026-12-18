@@ -113,6 +113,8 @@ pub const CALLS: &[&str] = &[
     // Looks.
     "tint",
     "set_tint",
+    "stretch",
+    "set_stretch",
     "flash",
     "set_flash",
     "hidden",

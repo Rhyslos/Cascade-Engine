@@ -517,6 +517,15 @@ struct SavedLook {
     piece: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     clips: Option<SavedPlaying>,
+    #[serde(default = "unstretched", skip_serializing_if = "is_unstretched")]
+    stretch: [f64; 2],
+}
+
+fn unstretched() -> [f64; 2] {
+    [1.0, 1.0]
+}
+fn is_unstretched(stretch: &[f64; 2]) -> bool {
+    *stretch == [1.0, 1.0]
 }
 
 /// The clips a look plays, as written: when it started isn't kept, since
@@ -674,6 +683,7 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
                     look: playing.look.clone(),
                     facing: playing.facing,
                 }),
+                stretch: look.stretch.map(written),
             }),
             collider: entity
                 .collider
@@ -991,6 +1001,16 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             } else {
                 look.picture.clone()
             };
+            let mut stretch = [1.0; 2];
+            for (into, v) in stretch.iter_mut().zip(look.stretch) {
+                *into = read_number(v, "stretch", n)?;
+                if !(0.0..=crate::world::MOST_STRETCH).contains(into) {
+                    return Err(LevelError(format!(
+                        "entity {n}'s look is stretched {into} times: from 0 to {}",
+                        crate::world::MOST_STRETCH
+                    )));
+                }
+            }
             entity.look = Some(Look {
                 picture,
                 tint,
@@ -1001,6 +1021,7 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
                     facing: saved.facing,
                     ..Playing::new(&saved.file, &saved.clip)
                 }),
+                stretch,
             });
         }
         if let (Some(tiles), Some(entity)) = (&saved.tiles, world.get_mut(id)) {

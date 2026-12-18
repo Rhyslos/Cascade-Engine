@@ -133,7 +133,14 @@ pub struct Look {
     /// The clips it plays, if any: its picture and piece then come from
     /// them, frame by frame, as the game's time goes on.
     pub clips: Option<crate::clips::Playing>,
+    /// Stretched across and up, on top of its entity's size, from the
+    /// middle of its feet: `[1, 1]` as made; a bar half full is `[0.5, 1]`.
+    /// Only the picture: colliders and children keep the entity's size.
+    pub stretch: [f32; 2],
 }
+
+/// The most a look is stretched either way.
+pub const MOST_STRETCH: f32 = 1000.0;
 
 impl Look {
     /// `picture`, whole and untinted.
@@ -144,6 +151,7 @@ impl Look {
             flash: [0.0; 4],
             piece: None,
             clips: None,
+            stretch: [1.0, 1.0],
         }
     }
 }
