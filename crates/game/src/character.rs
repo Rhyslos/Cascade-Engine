@@ -57,6 +57,10 @@ pub struct Character {
     pub jump: String,
     /// On: it moves itself. Off: it stays still for game code to move.
     pub on: bool,
+    /// Top-down: it walks every way with its axis, with no jumping or
+    /// falling, as in a game seen from above. Off: side-view, running
+    /// across and jumping.
+    pub top_down: bool,
     /// How fast it's moving, across and up, while the game runs.
     pub moving: [f32; 2],
     /// Seconds since it last stood on the ground.
@@ -84,6 +88,7 @@ impl Default for Character {
             moves: "Move".to_string(),
             jump: "Jump".to_string(),
             on: true,
+            top_down: false,
             moving: [0.0, 0.0],
             since_ground: f32::INFINITY,
             since_press: f32::INFINITY,
@@ -109,6 +114,7 @@ impl Character {
             moves: self.moves.clone(),
             jump: self.jump.clone(),
             on: self.on,
+            top_down: self.top_down,
             ..Self::default()
         }
     }
@@ -176,6 +182,15 @@ impl World {
                 continue;
             }
             let axis = frame.get(&c.moves).axis;
+            if c.top_down {
+                if let Some(c) = self.walk_top_down(id, *c, axis, seconds, per_unit, &mut did)
+                    && let Some(entity) = self.state_mut(id)
+                {
+                    entity.character = Some(Box::new(c));
+                    moved.push(id);
+                }
+                continue;
+            }
             let across = axis[0].clamp(-1.0, 1.0);
             let down = axis[1] < -0.5;
             let jump = frame.get(&c.jump);
@@ -253,6 +268,65 @@ impl World {
             }
         }
         (moved, did)
+    }
+}
+
+impl World {
+    /// One tick of a top-down character `c` on entity `id`: it walks the
+    /// way `axis` points (a stick part way, part speed; never faster
+    /// diagonally), speeding up and slowing down over its card's times,
+    /// with no jumping or falling, against colliders every way. A side it
+    /// starts touching is a wall (`HitWall`). Gives it back, its running
+    /// state brought up to date, or nothing if it couldn't move.
+    fn walk_top_down(
+        &mut self,
+        id: EntityId,
+        mut c: Character,
+        axis: [f32; 2],
+        seconds: f32,
+        per_unit: f32,
+        did: &mut Vec<(EntityId, Did)>,
+    ) -> Option<Character> {
+        let mut way = axis.map(|v| {
+            if v.is_finite() {
+                v.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            }
+        });
+        let length = (way[0] * way[0] + way[1] * way[1]).sqrt();
+        if length > 1.0 {
+            way = way.map(|v| v / length);
+        }
+        for (n, way) in way.into_iter().enumerate() {
+            let target = way * c.run_speed;
+            let faster = target.abs() > c.moving[n].abs()
+                && target.signum() == c.moving[n].signum()
+                || c.moving[n] == 0.0;
+            let time = if faster { c.speed_up } else { c.slow_down };
+            let rate = if time <= 0.0 {
+                f32::INFINITY
+            } else {
+                c.run_speed / time
+            };
+            c.moving[n] = toward(c.moving[n], target, rate, seconds);
+        }
+        c.rising = false;
+        let by = [c.moving[0] * seconds, c.moving[1] * seconds];
+        let touched = self.move_by(id, by, per_unit)?;
+        let against = touched.wall || touched.ground || touched.ceiling;
+        let was_against = c.touched.is_some_and(|t| t.wall || t.ground || t.ceiling);
+        if against && !was_against {
+            did.push((id, Did::HitWall));
+        }
+        if touched.wall {
+            c.moving[0] = 0.0;
+        }
+        if (touched.ground && c.moving[1] < 0.0) || (touched.ceiling && c.moving[1] > 0.0) {
+            c.moving[1] = 0.0;
+        }
+        c.touched = Some(touched);
+        Some(c)
     }
 }
 

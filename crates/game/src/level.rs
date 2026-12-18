@@ -432,6 +432,8 @@ struct SavedCharacter {
     jump: String,
     #[serde(default = "yes")]
     on: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    top_down: bool,
 }
 
 /// A camera area as written.
@@ -801,6 +803,7 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
                 moves: c.moves.clone(),
                 jump: c.jump.clone(),
                 on: c.on,
+                top_down: c.top_down,
             }),
             camera_area: entity.camera_area.map(|area| SavedCameraArea {
                 size: area.size.map(written),
@@ -1261,6 +1264,7 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             moves: c.moves.clone(),
             jump: c.jump.clone(),
             on: c.on,
+            top_down: c.top_down,
             ..crate::character::Character::default()
         };
         if let Some(why) = crate::character::character_problem(&read) {
