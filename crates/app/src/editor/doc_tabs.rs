@@ -17,7 +17,11 @@ pub(super) enum DocTab {
     Level(usize),
     Clips,
     Screen,
+    /// Another screen open behind, by its place among them.
+    ScreenBehind(usize),
     Conversation,
+    /// Another conversation open behind, by its place among them.
+    ConversationBehind(usize),
     Translations,
     Game,
     Skeleton,
@@ -38,6 +42,15 @@ enum TabAct {
     Save,
 }
 
+/// A file's name without its folder or ending, for a tab.
+fn stem_of(path: Option<&String>) -> String {
+    let Some(path) = path else {
+        return String::new();
+    };
+    let file = path.rsplit('/').next().unwrap_or(path);
+    file.split('.').next().unwrap_or(file).to_string()
+}
+
 impl Editor {
     /// The tabs open, in the order they're shown: as they're first put
     /// down (levels, then the pages, tables and effects), then as dragged.
@@ -49,9 +62,11 @@ impl Editor {
         if self.screen_page.is_some() {
             tabs.push(DocTab::Screen);
         }
+        tabs.extend((0..self.screens_behind.len()).map(DocTab::ScreenBehind));
         if self.conversation_page.is_some() {
             tabs.push(DocTab::Conversation);
         }
+        tabs.extend((0..self.conversations_behind.len()).map(DocTab::ConversationBehind));
         if self.translations_page.is_some() {
             tabs.push(DocTab::Translations);
         }
@@ -90,6 +105,14 @@ impl Editor {
                 |p| format!("level {}", p.display()),
             ),
             DocTab::Table(at) => format!("table {}", self.tables[at].path),
+            // A screen or conversation by its file, in front or behind, so
+            // its tab stays put as it comes forward.
+            DocTab::Screen
+            | DocTab::ScreenBehind(_)
+            | DocTab::Conversation
+            | DocTab::ConversationBehind(_) => {
+                format!("page {}", self.doc_tab_file(tab).unwrap_or_default())
+            }
             DocTab::Effect(at) => format!("effect {}", self.effect_path(at).unwrap_or_default()),
             other => format!("{other:?}"),
         }
@@ -107,6 +130,8 @@ impl Editor {
             DocTab::Clips => self.clips_page.as_ref().map(|p| p.path.clone()),
             DocTab::Screen => self.screen_page.as_ref().map(|p| p.file().to_string()),
             DocTab::Conversation => self.conversation_page.as_ref().map(|p| p.path.clone()),
+            DocTab::ScreenBehind(at) => self.screens_behind.get(at).cloned(),
+            DocTab::ConversationBehind(at) => self.conversations_behind.get(at).cloned(),
             DocTab::Skeleton => self.skeleton_page.as_ref().map(|p| p.file().to_string()),
             DocTab::Code => self.code_page.as_ref().map(|p| p.file.clone()),
             DocTab::Table(at) => self.tables.get(at).map(|t| t.path.clone()),
@@ -164,6 +189,14 @@ impl Editor {
                     .unwrap_or_default(),
                 self.front_screen,
             ),
+            DocTab::ScreenBehind(at) => {
+                (Icon::Rectangle, stem_of(self.screens_behind.get(at)), false)
+            }
+            DocTab::ConversationBehind(at) => (
+                Icon::Talk,
+                stem_of(self.conversations_behind.get(at)),
+                false,
+            ),
             DocTab::Conversation => (
                 Icon::Talk,
                 self.conversation_page
@@ -214,7 +247,7 @@ impl Editor {
 
     /// Puts every page behind, so the one brought forward is alone in
     /// front.
-    fn all_pages_behind(&mut self) {
+    pub(super) fn all_pages_behind(&mut self) {
         self.front_clips = false;
         self.front_game = false;
         self.front_skeleton = false;
@@ -243,6 +276,16 @@ impl Editor {
                 self.front_screen = true;
             }
             DocTab::Conversation => self.bring_conversation_forward(),
+            DocTab::ScreenBehind(at) => {
+                if let Some(path) = self.screens_behind.get(at).cloned() {
+                    self.open_screen(&path);
+                }
+            }
+            DocTab::ConversationBehind(at) => {
+                if let Some(path) = self.conversations_behind.get(at).cloned() {
+                    self.open_conversation(&path);
+                }
+            }
             DocTab::Translations => {
                 self.all_pages_behind();
                 self.front_translations = true;
@@ -272,12 +315,23 @@ impl Editor {
                 self.front_clips = false;
             }
             DocTab::Screen => {
+                self.save_screen();
                 self.screen_page = None;
                 self.front_screen = false;
+            }
+            DocTab::ScreenBehind(at) => {
+                if at < self.screens_behind.len() {
+                    self.screens_behind.remove(at);
+                }
             }
             DocTab::Conversation => {
                 self.conversation_page = None;
                 self.front_conversation = false;
+            }
+            DocTab::ConversationBehind(at) => {
+                if at < self.conversations_behind.len() {
+                    self.conversations_behind.remove(at);
+                }
             }
             DocTab::Translations => {
                 self.translations_page = None;

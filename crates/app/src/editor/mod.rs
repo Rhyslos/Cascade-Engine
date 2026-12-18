@@ -265,6 +265,9 @@ pub(crate) struct Editor {
     front_clips: bool,
     /// The screen open on its tab, and whether its tab is in front.
     screen_page: Option<screen_page::OpenScreen>,
+    /// Other screens open on tabs behind it, by their place in the
+    /// project: read again as they come forward (saved as they went).
+    screens_behind: Vec<String>,
     /// The project's fonts the window has, for screens' words.
     screen_fonts: screen_fonts::ScreenFonts,
     front_screen: bool,
@@ -274,6 +277,8 @@ pub(crate) struct Editor {
     front_conversation: bool,
     /// The conversation open on its page, if one is.
     conversation_page: Option<conversation_page::OpenConversation>,
+    /// Other conversations open on tabs behind it, as [`Editor::screens_behind`].
+    conversations_behind: Vec<String>,
     /// The Translations page, while open.
     translations_page: Option<translations_page::TranslationsPage>,
     /// Project settings › Languages' own state.
@@ -501,11 +506,13 @@ impl Editor {
             clips_page: None,
             front_clips: false,
             screen_page: None,
+            screens_behind: Vec::new(),
             screen_fonts: screen_fonts::ScreenFonts::default(),
             front_screen: false,
             front_translations: false,
             front_conversation: false,
             conversation_page: None,
+            conversations_behind: Vec::new(),
             translations_page: None,
             languages_tab: translations_page::LanguagesTab::default(),
             skeleton_page: None,

@@ -1165,6 +1165,25 @@ fn speaker_card(
 impl Editor {
     /// Opens the conversation at `path` (in the project) on its page.
     pub(super) fn open_conversation(&mut self, path: &str) {
+        // Open already in front: brought forward as it is.
+        if self
+            .conversation_page
+            .as_ref()
+            .is_some_and(|p| p.path == path)
+        {
+            self.bring_conversation_forward();
+            return;
+        }
+        // The one in front goes behind, on its own tab, saved.
+        if let Some(page) = &self.conversation_page {
+            let behind = page.path.clone();
+            self.save_conversation();
+            if !self.conversations_behind.contains(&behind) {
+                self.conversations_behind.push(behind);
+            }
+            self.conversation_page = None;
+        }
+        self.conversations_behind.retain(|p| p != path);
         let Some(library) = &self.library else {
             return;
         };
