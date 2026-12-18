@@ -699,6 +699,12 @@ impl Editor {
     /// its cells.
     pub(super) fn tile_map_properties(&mut self, ui: &mut Ui, area: Rect) {
         ui.painter().rect_filled(area, 0.0, colour::PANEL);
+        let modules: Vec<String> = self
+            .code
+            .last
+            .as_ref()
+            .map(|c| c.modules.iter().map(|m| m.name.clone()).collect())
+            .unwrap_or_default();
         let Some(page) = &mut self.tile_map_page else {
             return;
         };
@@ -721,6 +727,7 @@ impl Editor {
             );
         });
         cell_values_card(&mut side, page);
+        code_card(&mut side, page, &modules);
         self.keep_tile_map(ui, before);
     }
 
@@ -1169,6 +1176,65 @@ impl Editor {
         {
             self.open_tile_map(&path);
         }
+    }
+}
+
+/// Properties' Code card: the game code's modules put on every entity
+/// showing the map as the game starts, + offering the game's modules
+/// (greyed once on it), each taken off with its bin.
+fn code_card(ui: &mut Ui, page: &mut OpenTileMap, modules: &[String]) {
+    let mut code = page.map.code.clone();
+    let mut changed = false;
+    fields::card(ui, "Code", |ui| {
+        if code.is_empty() {
+            widgets::sentence(
+                ui,
+                "Game code put on every entity showing this tile map as the game starts: a farm's crops growing, once for every field.",
+            );
+        }
+        let mut remove = None;
+        for (n, module) in code.iter().enumerate() {
+            ui.horizontal(|ui| {
+                widgets::label(ui, module, text::row(), colour::TEXT_PRIMARY);
+                if !modules.contains(module) {
+                    widgets::label(ui, "missing from the code", text::small(), colour::ERROR);
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if fields::icon_button(ui, Icon::Trash, &format!("Take {module} off")).clicked()
+                    {
+                        remove = Some(n);
+                    }
+                });
+            });
+        }
+        if let Some(n) = remove {
+            code.remove(n);
+            changed = true;
+        }
+        let add = widgets::dashed_button(ui, "+ Code");
+        egui::Popup::menu(&add).show(|ui| {
+            ui.set_width(size::FILE_MENU_W);
+            if modules.is_empty() {
+                widgets::sentence(
+                    ui,
+                    "The game's code has no modules yet: write one in a .cas file.",
+                );
+            }
+            for module in modules {
+                let has = code.contains(module);
+                let row = ui
+                    .add_enabled_ui(!has, |ui| widgets::menu_row(ui, module, ""))
+                    .inner;
+                if row.clicked() {
+                    code.push(module.clone());
+                    changed = true;
+                    ui.close();
+                }
+            }
+        });
+    });
+    if changed {
+        page.map.code = code;
     }
 }
 

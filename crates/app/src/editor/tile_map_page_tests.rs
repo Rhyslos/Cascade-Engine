@@ -184,3 +184,35 @@ fn a_renamed_cell_value_is_renamed_in_every_cell_keeping_it() {
     assert_eq!(map.value((2, 3), "Tilled"), Some(&CellValue::Yes(true)));
     assert_eq!(map.value((2, 3), "Value1"), None);
 }
+
+#[test]
+fn a_tile_map_s_code_goes_on_every_entity_showing_it_once_as_the_game_starts() {
+    let mut map = TileMap::new("", [16, 16]);
+    map.code = vec!["Crops".into(), "Weeds".into()];
+    let back = tiles::read(&tiles::write(&map)).unwrap();
+    assert_eq!(back.code, ["Crops", "Weeds"]);
+    let mut world = game::World::default();
+    let a = world.spawn("Field", game::world::Transform::default());
+    let b = world.spawn("Other field", game::world::Transform::default());
+    let rock = world.spawn("Rock", game::world::Transform::default());
+    world.get_mut(a).unwrap().tiles = Some(Box::new(map.clone()));
+    world.get_mut(b).unwrap().tiles = Some(Box::new(map));
+    world
+        .get_mut(b)
+        .unwrap()
+        .code
+        .push(game::code::Component::new("Crops"));
+    super::super::play::put_on_tile_map_code(&mut world);
+    let modules = |id| -> Vec<String> {
+        world
+            .get(id)
+            .unwrap()
+            .code
+            .iter()
+            .map(|c| c.module.clone())
+            .collect()
+    };
+    assert_eq!(modules(a), ["Crops", "Weeds"]);
+    assert_eq!(modules(b), ["Crops", "Weeds"], "never twice");
+    assert!(modules(rock).is_empty());
+}

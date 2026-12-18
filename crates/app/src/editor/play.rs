@@ -110,6 +110,9 @@ impl Editor {
         // The level's own code runs on an entity of its own while playing;
         // Stop brings the level back as it was, with its code its own.
         self.world.hold_level_code();
+        // A tile map's code goes on every entity showing it, as Stop's copy
+        // of the level is already kept.
+        put_on_tile_map_code(&mut self.world);
         self.review.start(&self.world);
         // The game is seen on its own tab, through its own camera.
         self.game_camera = Camera {
@@ -691,6 +694,25 @@ pub(super) fn stopped_clock() -> game::Clock {
     let mut clock = game::Clock::default();
     clock.paused = true;
     clock
+}
+
+/// Puts each module a tile map's file names on every entity showing it
+/// that doesn't have it already, its fields as its code starts them.
+pub(super) fn put_on_tile_map_code(world: &mut game::World) {
+    let ids: Vec<game::world::EntityId> = world.iter().map(|(id, _)| id).collect();
+    for id in ids {
+        let Some(entity) = world.get_mut(id) else {
+            continue;
+        };
+        let Some(code) = entity.tiles.as_deref().map(|m| m.code.clone()) else {
+            continue;
+        };
+        for module in code {
+            if !entity.code.iter().any(|c| c.module == module) {
+                entity.code.push(game::code::Component::new(&module));
+            }
+        }
+    }
 }
 
 #[cfg(test)]
