@@ -1098,6 +1098,7 @@ fn speaker_card(
     speaker: &mut Speaker,
     others: &[String],
     pictures: &[(String, String)],
+    thumbs: &[Option<(egui::TextureId, [u32; 2])>],
     typing: &mut Option<String>,
 ) -> bool {
     let mut remove = false;
@@ -1145,7 +1146,14 @@ fn speaker_card(
                     .iter()
                     .position(|(id, _)| *id == speaker.portrait)
                     .unwrap_or(0);
-                if fields::dropdown(ui, "Portrait", &mut chosen, &words, f32::INFINITY) {
+                if fields::picture_dropdown(
+                    ui,
+                    "Portrait",
+                    &mut chosen,
+                    &words,
+                    thumbs,
+                    f32::INFINITY,
+                ) {
                     speaker.portrait = pictures
                         .get(chosen)
                         .filter(|(id, _)| id != super::NO_PICTURE)
@@ -1354,6 +1362,7 @@ impl Editor {
             .map(super::code_cards::conversation_files)
             .unwrap_or_default();
         let pictures = self.picture_choices();
+        let thumbs = self.picture_thumbs(ui.ctx(), &pictures);
         let mut speakers = self.speakers();
         let speaker_names: Vec<String> = speakers.iter().map(|s| s.name.clone()).collect();
         let line = egui::Stroke::new(size::LINE, colour::LINE);
@@ -1697,6 +1706,7 @@ impl Editor {
                         &mut speakers[s],
                         &others,
                         &pictures,
+                        &thumbs,
                         &mut page.speaker_typed,
                     ) {
                         speakers.remove(s);

@@ -509,6 +509,34 @@ pub(crate) fn dropdown(
     choices: &[&str],
     width: f32,
 ) -> bool {
+    dropdown_of(ui, name, chosen, choices, None, width)
+}
+
+/// A dropdown of pictures, as [`dropdown`]: each row with its picture,
+/// `pictures[n]` for `choices[n]` (none for a choice with nothing to see,
+/// such as No picture).
+pub(crate) fn picture_dropdown(
+    ui: &mut Ui,
+    name: &str,
+    chosen: &mut usize,
+    choices: &[&str],
+    pictures: &[Thumb],
+    width: f32,
+) -> bool {
+    dropdown_of(ui, name, chosen, choices, Some(pictures), width)
+}
+
+/// A picture to show small: its texture, and its size in pixels.
+pub(crate) type Thumb = Option<(egui::TextureId, [u32; 2])>;
+
+fn dropdown_of(
+    ui: &mut Ui,
+    name: &str,
+    chosen: &mut usize,
+    choices: &[&str],
+    pictures: Option<&[Thumb]>,
+    width: f32,
+) -> bool {
     let shown = choices.get(*chosen).copied().unwrap_or("");
     let width = if width.is_finite() {
         width
@@ -574,7 +602,16 @@ pub(crate) fn dropdown(
                         }
                         any = true;
                         let after = if index == *chosen { "✓" } else { "" };
-                        if super::widgets::menu_row(ui, choice, after).clicked() {
+                        let row = match pictures {
+                            Some(pictures) => super::widgets::menu_row_picture(
+                                ui,
+                                pictures.get(index).copied().flatten(),
+                                choice,
+                                after,
+                            ),
+                            None => super::widgets::menu_row(ui, choice, after),
+                        };
+                        if row.clicked() {
                             *chosen = index;
                             ui.close();
                         }
