@@ -6,7 +6,7 @@ fn square() -> Gizmo {
         pos2(140.0, 100.0),
         pos2(140.0, 140.0),
         pos2(100.0, 140.0),
-    ]])
+    ]], None)
     .unwrap()
 }
 
@@ -15,7 +15,22 @@ fn the_handles_sit_round_the_middle_and_corner_of_what_s_picked() {
     let g = square();
     assert_eq!(g.centre, pos2(120.0, 120.0));
     assert_eq!(g.corner, pos2(140.0, 100.0));
-    assert_eq!(gizmo(&[]), None);
+    assert_eq!(gizmo(&[], None), None);
+}
+
+#[test]
+fn with_one_entity_picked_the_handles_sit_where_it_stands() {
+    // Its feet, the middle of its outline's foot, where its offsets count
+    // from; the Size corner stays at its outline's corner.
+    let quad = [
+        pos2(100.0, 140.0),
+        pos2(140.0, 140.0),
+        pos2(140.0, 100.0),
+        pos2(100.0, 100.0),
+    ];
+    let g = gizmo(&[quad], Some(pos2(120.0, 140.0))).unwrap();
+    assert_eq!(g.centre, pos2(120.0, 140.0));
+    assert_eq!(g.corner, pos2(140.0, 100.0));
 }
 
 #[test]
