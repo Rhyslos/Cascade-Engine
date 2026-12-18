@@ -14,6 +14,10 @@ use cas::mlua::{self, Lua};
 pub(super) const ENTITY_FIELDS: &str = "        bool characterOn: true;
 ";
 
+/// Its methods in game code's `Entity`.
+pub(super) const ENTITY_METHODS: &str = "    method push(Vector2 speed) { }
+";
+
 /// Its events in game code's `Entity`.
 pub(super) const ENTITY_EVENTS: &str = "    event Jumped();
 ";
@@ -29,6 +33,12 @@ local function check(problem)
 end
 
 return {
+	entity = {
+		-- `entity.push(speed)`: knock-back, units a second across and up.
+		push = function(e, speed)
+			check(engine.push_character(E.ids[e], speed.x, speed.y))
+		end,
+	},
 	get = {
 		characterOn = function(id)
 			local on, problem = engine.character_on(id)
@@ -46,12 +56,17 @@ return {
 
 /// Why `id`'s character can't be used, if it can't: gone, or it has none.
 fn no_character(c: &Context, id: f64) -> Result<EntityId, String> {
+    no_character_for(c, id, "entity.characterOn")
+}
+
+/// As [`no_character`], for `tool`.
+fn no_character_for(c: &Context, id: f64, tool: &str) -> Result<EntityId, String> {
     let gone = || "That entity isn't there any more.".to_string();
     let id = from_number(&c.world, id).ok_or_else(gone)?;
     let entity = c.world.get(id).ok_or_else(gone)?;
     if entity.character.is_none() {
         return Err(format!(
-            "{} has no character, so entity.characterOn means nothing for it: give it one with + Component › Character.",
+            "{} has no character, so {tool} means nothing for it: give it one with + Component › Character.",
             entity.name
         ));
     }
@@ -102,6 +117,31 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             })
         }
     );
+    // Knock-back: pushes its character, or says why it can't.
+    call!(lua, engine, "push_character", |lua,
+                                          (id, x, y): (
+        f64,
+        f64,
+        f64
+    )| {
+        context(lua, |c| {
+            let id = match no_character_for(c, id, "entity.push") {
+                Ok(id) => id,
+                Err(problem) => return Some(problem),
+            };
+            let pushed = c
+                .world
+                .get_mut(id)
+                .and_then(|e| e.character.as_deref_mut())
+                .is_some_and(|ch| ch.push([x as f32, y as f32]));
+            (!pushed).then(|| {
+                    format!(
+                        "entity.push takes units a second, up to {} either way, and was given [{x}, {y}].",
+                        crate::character::HARDEST_PUSH
+                    )
+                })
+        })
+    });
     // What its character's last move touched, if it has a character
     // that's on and has moved: ground, wall, ceiling.
     call!(lua, engine, "character_touched", |lua, id: f64| {

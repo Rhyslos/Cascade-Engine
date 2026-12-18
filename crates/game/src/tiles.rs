@@ -218,6 +218,13 @@ pub fn cell_at(seen: &Transform, cell: [f32; 2], world: [f32; 2]) -> (i32, i32) 
     (clamp(cx), clamp(cy))
 }
 
+/// The middle of cell `at`, in the world, of a map standing as `seen`
+/// with cells `cell` units each: where [`cell_at`] finds that cell.
+pub fn cell_middle(seen: &Transform, cell: [f32; 2], at: (i32, i32)) -> [f32; 2] {
+    let local = Transform::at([(at.0 as f32 + 0.5) * cell[0], (at.1 as f32 + 0.5) * cell[1]]);
+    seen.then(&local).position
+}
+
 /// A tile map.
 #[derive(Debug, Clone, Default)]
 pub struct TileMap {

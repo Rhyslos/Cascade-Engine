@@ -1,6 +1,6 @@
 # Recipes
 
-What every platformer writes for itself, written once in Cas for a game to copy: health and hazards, checkpoints, things to collect, and doors with keys. They're game code, not engine features: copy a recipe's file into the project's folder and change it to suit the game.
+What every platformer writes for itself, written once in Cas for a game to copy: health and hazards, checkpoints, things to collect, doors with keys, platforms that crumble, going back to the last landing, and a camera that only rises. They're game code, not engine features: copy a recipe's file into the project's folder and change it to suit the game.
 
 The recipes use the engine's trigger zones (+ Component › Zone), tags (Project settings › Tags) and events; [game-code.md](game-code.md) says how each works. Each block is a whole file, named on its first line, and they go together: hazards hurt a `Health`, and a checkpoint is where a `Player` with a `Health` comes back. A file using another's module or event brings it in by the other file's name (`import Health, Died from "health";`), and the other file `export`s it.
 
@@ -187,3 +187,100 @@ end
 ```
 
 The door has a box Collider, which stops the player, and a **Zone a little wider** than it: the player only ever touches the collider, and a zone notices what overlaps it by more than touching. Its picture can be its own Look or a child's. A door that opens with a clip instead of going: play the clip, then set `entity.layers: []` so it blocks nothing.
+
+## Platforms that crumble
+
+A platform that shakes for a moment once the player lands on it, then falls away, and comes back a little later.
+
+```
+-- crumble.cas
+import Entity, Tag from "game";
+
+module Crumble {
+    float shakes: 0.5 (0..3, "Seconds it shakes before it falls");
+    float comesBack: 3 (0..30, "Seconds until it's back");
+    private Array(int) solid: [];
+    private bool falling: false;
+    link entity.Entered: stepped;
+    method stepped(Entity who) {
+        is falling || not who.hasTag(Tag.Player)? then {
+            return;
+        }
+        falling: true;
+        entity.flash: [1, 1, 1, 0.4];
+        after shakes {
+            solid: entity.layers;
+            entity.layers: [16];          -- a layer nothing else is on
+            entity.visible: false;
+            after comesBack {
+                entity.layers: solid;
+                entity.visible: true;
+                entity.flash: [1, 1, 1, 0];
+                falling: false;
+            }
+        }
+    }
+}
+end
+```
+
+Give the platform a box collider and a Zone a little taller than it, so standing on it is coming into the zone. Keep layer 16 free of everything else (Project settings › Layers), so a fallen platform blocks nothing.
+
+## Going back to the last landing
+
+Falling off the level puts the player back where it last landed, rather than at a checkpoint: for short gaps that cost a moment, not a life.
+
+```
+-- landing.cas
+import Entity from "game";
+
+module SafeLanding {
+    float lowest: -20;                    -- below this, it's fallen out
+    private Vector2 last: [0, 0];
+    link entity.Landed: landed;
+    init {
+        last: entity.position;
+    }
+    method landed() {
+        last: entity.position;
+    }
+    update {
+        is entity.position.y < lowest? then {
+            entity.position: last;
+        }
+    }
+}
+end
+```
+
+Put it on the player beside its character (or its own `move` code): both send `Landed`. To land a step back from the edge, keep the place from a moment before instead.
+
+## A camera that only rises
+
+A climbing game's camera: it follows the player across and up, but never back down, so falling leaves the player behind.
+
+```
+-- rising.cas
+import Entity, Tag, World from "game";
+
+module RisingCamera {
+    private float highest: 0;
+    init {
+        highest: entity.position.y;
+    }
+    update {
+        Array(Entity) players: World.tagged(Tag.Player);
+        is players.count() == 0? then {
+            return;
+        }
+        Vector2 at: players[0].position;
+        is at.y > highest? then {
+            highest: at.y;
+        }
+        entity.position: [at.x, highest];
+    }
+}
+end
+```
+
+Put it on the active camera with Follows left empty on its card, so the code places it. To end the game when the player falls out of sight, compare its height with `highest`.
