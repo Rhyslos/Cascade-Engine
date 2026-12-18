@@ -413,6 +413,9 @@ impl Editor {
                         self.hints_card(ui, hints);
                     });
             }
+            // A saved entity's tab holds no level: its own card instead of
+            // the Level card.
+            _ if self.entity_file => self.entity_file_card(&mut inside),
             _ => {
                 if let Some(library) = &self.library {
                     let screens: Vec<String> = super::code_cards::screen_files(library)
@@ -482,6 +485,57 @@ impl Editor {
                 );
             }
         }
+    }
+
+    /// With a saved entity's tab in front and nothing picked: what the file
+    /// is, how game code makes one, and a way to pick its top entity.
+    fn entity_file_card(&mut self, ui: &mut egui::Ui) {
+        let file = self
+            .open_entity_file()
+            .or_else(|| {
+                self.path
+                    .as_ref()
+                    .and_then(|p| p.file_name())
+                    .map(|n| n.to_string_lossy().into_owned())
+            })
+            .unwrap_or_default();
+        let stem = file
+            .rsplit('/')
+            .next()
+            .unwrap_or(&file)
+            .trim_end_matches(&format!(".{}", crate::level_file::ENTITY_EXTENSION))
+            .to_string();
+        let top = self
+            .world
+            .iter()
+            .find(|(_, e)| e.parent().is_none())
+            .map(|(id, e)| (id, e.name.clone()));
+        let mut pick = None;
+        fields::card(ui, "Entity file", |ui| {
+            widgets::label(ui, &file, text::row(), colour::TEXT_BODY);
+            let made = match super::code_cards::game_name(&stem) {
+                Some(name) => format!(
+                    "Placed from the Library, or made by game code with World.make(EntityFile.{name}, place)."
+                ),
+                None => "Placed from the Library. Game code can't make it until its name starts with a letter and has only letters and digits.".to_string(),
+            };
+            widgets::sentence(ui, &made);
+            if let Some((id, name)) = &top
+                && widgets::plain(ui, &format!("Pick {name}")).clicked()
+            {
+                pick = Some(*id);
+            }
+        });
+        if let Some(id) = pick {
+            self.selection.only(id);
+        }
+        self.hints_card(
+            ui,
+            &[
+                "Pick its parts in the Hierarchy to see their properties here.",
+                "Every copy of it in a level follows the file.",
+            ],
+        );
     }
 
     /// Hints about what's picked, at the bottom of Properties, until
@@ -1466,12 +1520,9 @@ fn entity_dropdown(
     false
 }
 
-/// The collider's shapes, in the dropdown's order; its tiles only for an
-/// entity with a tile map.
-const SHAPES: [&str; 3] = ["A box", "A line", "Its tiles"];
-
 /// The Collider card of the entity `id`, picked alone: its shape (a box,
-/// a line, or its tile map's cells, offered when it has a tile map), a
+/// a line, or its tile map's cells, greyed without a tile map, on a switch
+/// as the Zone card's), a
 /// box's size and offset or a line's points (with Add a point and Remove
 /// the last), whether it's one-way (not for a line, always stood on from
 /// above), whether it carries what stands on it,
@@ -1521,14 +1572,16 @@ pub(super) fn collider_card(
                             Shape::Line { .. } => 1,
                             Shape::Tiles => 2,
                         };
-                        let offered = if has_map || at == 2 { 3 } else { 2 };
+                        // A switch as the Zone card's; Tiles greyed for
+                        // an entity with no tile map.
                         let mut chosen = at;
-                        if fields::dropdown(
+                        let choices = [(0, "Box"), (1, "Line"), (2, "Tiles")];
+                        if widgets::segmented_some(
                             ui,
-                            "Shape",
+                            "Collider shape",
                             &mut chosen,
-                            &SHAPES[..offered],
-                            f32::INFINITY,
+                            &choices,
+                            |n| n != 2 || has_map || at == 2,
                         ) && chosen != at
                         {
                             shown.shape = match chosen {

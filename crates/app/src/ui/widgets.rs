@@ -316,6 +316,18 @@ pub(crate) fn segmented<T: Copy + PartialEq>(
     chosen: &mut T,
     choices: &[(T, &str)],
 ) -> bool {
+    segmented_some(ui, name, chosen, choices, |_| true)
+}
+
+/// A [`segmented`] switch whose choices `can` say no to are greyed and
+/// can't be clicked, kept in their place so nothing moves.
+pub(crate) fn segmented_some<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    name: &str,
+    chosen: &mut T,
+    choices: &[(T, &str)],
+    can: impl Fn(T) -> bool,
+) -> bool {
     let font = text::segment();
     let widths: Vec<f32> = choices
         .iter()
@@ -342,17 +354,21 @@ pub(crate) fn segmented<T: Copy + PartialEq>(
             vec2(*width, size::SEGMENT_H),
         );
         left += width;
-        let response = ui.interact(segment, ui.id().with((name, index)), Sense::click());
+        let open = can(*value);
+        let sense = if open { Sense::click() } else { Sense::hover() };
+        let response = ui.interact(segment, ui.id().with((name, index)), sense);
         #[cfg(test)]
         crate::ui::test_window::note(&response, &format!("{name}: {word}"));
-        if response.clicked() {
+        if open && response.clicked() {
             *chosen = *value;
         }
         let on = *chosen == *value;
         response.widget_info(|| {
-            WidgetInfo::selected(WidgetType::RadioButton, ui.is_enabled(), on, *word)
+            WidgetInfo::selected(WidgetType::RadioButton, ui.is_enabled() && open, on, *word)
         });
-        let ink = if on {
+        let ink = if !open && !on {
+            colour::TEXT_FAINT
+        } else if on {
             ui.painter().rect_filled(
                 segment,
                 CornerRadius::same(size::radius::SMALL),
