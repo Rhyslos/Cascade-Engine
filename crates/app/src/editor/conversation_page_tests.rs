@@ -398,6 +398,13 @@ fn nodes_added_in_one_place_never_stack() {
     let place = |n: usize| (conversation.nodes[n].x, conversation.nodes[n].y);
     assert_eq!(place(first), (100.0, 50.0));
     assert_ne!(place(second), place(first));
+    // Clear of each other: never overlapping, as a node is drawn.
+    let apart = |a: usize, b: usize| {
+        let (pa, pb) = (place(a), place(b));
+        (pa.0 - pb.0).abs() >= graph::NODE_W
+            || (pa.1 - pb.1).abs() >= graph::HEAD_H + 2.0 * graph::LINE_H
+    };
+    assert!(apart(first, second) && apart(second, third) && apart(first, third));
     assert_ne!(place(third), place(second));
     assert_ne!(place(third), place(first));
 }
