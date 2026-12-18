@@ -28,6 +28,21 @@ fn a_tap_between_ticks_is_still_a_press() {
 }
 
 #[test]
+fn an_axis_tapped_between_ticks_points_its_way_for_that_tick() {
+    // A dialogue's choices go up and down with Move: a quick tap of an
+    // arrow, already up again by the tick, still counts, its way.
+    let mut devices = Devices::default();
+    devices.set("Down", true);
+    devices.set("Down", false);
+    let moving = tick(&mut devices).get("Move");
+    assert!(moving.pressed && moving.held);
+    assert_eq!(moving.axis, [0.0, -1.0]);
+    let after = tick(&mut devices).get("Move");
+    assert!(after.released && !after.held);
+    assert_eq!(after.axis, [0.0, 0.0]);
+}
+
+#[test]
 fn keys_and_the_gamepad_set_off_the_same_action() {
     let mut devices = Devices::default();
     devices.set("Pad A", true);

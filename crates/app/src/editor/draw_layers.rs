@@ -358,6 +358,77 @@ impl Editor {
         self.set_project_drawing(drawing);
     }
 
+    /// Makes the entity `id` a background filling the game's frame: its
+    /// picture centred on the active camera (or the middle of the world),
+    /// sized to cover the whole frame, and on the back draw layer when it
+    /// had none of its own. One undo step.
+    pub(super) fn fill_frame(&mut self, id: EntityId) {
+        let Some(units) = self.look_units(id) else {
+            self.message =
+                Some("Give it a picture first: then it can fill the game's frame.".to_string());
+            return;
+        };
+        if units[0] <= 0.0 || units[1] <= 0.0 {
+            return;
+        }
+        let per_unit = self.pixels.per_unit.max(1.0);
+        let [w, h] = self.pixels.resolution;
+        let frame = [w as f32 / per_unit, h as f32 / per_unit];
+        let centre = self
+            .world
+            .active_camera()
+            .and_then(|c| self.world.world_transform(c))
+            .map_or([0.0, 0.0], |t| t.position);
+        let size = (frame[0] / units[0]).max(frame[1] / units[1]);
+        let back = self.world.drawing().layers.first().map(|l| l.name.clone());
+        let name = self
+            .world
+            .get(id)
+            .map(|e| e.name.clone())
+            .unwrap_or_default();
+        let has_parent = self.world.get(id).and_then(|e| e.parent()).is_some();
+        let parent_at = if has_parent {
+            self.world
+                .get(id)
+                .and_then(|e| e.parent())
+                .and_then(|p| self.world.world_transform(p))
+        } else {
+            None
+        };
+        // Its feet, the middle of its picture's bottom edge, half its
+        // height below the frame's middle; in its parent's terms for a child.
+        let feet = [centre[0], centre[1] - units[1] * size / 2.0];
+        let Some(place) = self.world.place_mut(id) else {
+            return;
+        };
+        match parent_at {
+            Some(parent) => {
+                let scale = parent.scale.max(f32::EPSILON);
+                let (sin, cos) = (-parent.rotation).sin_cos();
+                let d = [
+                    (feet[0] - parent.position[0]) / scale,
+                    (feet[1] - parent.position[1]) / scale,
+                ];
+                place.position = [d[0] * cos - d[1] * sin, d[0] * sin + d[1] * cos];
+                place.scale = size / scale;
+            }
+            None => {
+                place.position = feet;
+                place.scale = size;
+            }
+        }
+        place.rotation = 0.0;
+        if let Some(entity) = self.world.state_mut(id)
+            && entity.draw.as_deref().is_none_or(|d| d.layer.is_none())
+            && let Some(back) = back
+        {
+            let draw = entity.draw.get_or_insert_with(Box::default);
+            draw.layer = Some(back);
+        }
+        self.commit(&format!("Fill the game's frame with {name}"));
+        self.message = Some(format!("{name} fills the game's frame"));
+    }
+
     /// Moves the picked entities in the draw order: in front of or behind
     /// everything else on their layer, or one order further, as one undo
     /// step.
