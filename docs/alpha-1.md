@@ -80,7 +80,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
    3. ✅ (pull request 364) The map's grid across the whole view while it's picked or painted, with an eye in the view to hide it.
    4. ✅ (pull request 365) Tile settings: Solid (in place of the Collider card's floor tiles) and Tag.
    5. ✅ (pull requests 366 and this one) Values on cells (item 1 below).
-   6. Code on a tile map, on every entity showing it.
+   6. ✅ Code on a tile map, on every entity showing it.
    7. Later, when a game asks: tiles that join their neighbours, and animated tiles.
    *Why:* setting up and painting tiles is spread over several places now; the farm's ground is painted more than anything else in the game.
 1. ⬜ **Values on a tile map's cells** (tilled, watered, what's planted), read and set by game code and saved. *Why:* crops live on the ground's cells.
