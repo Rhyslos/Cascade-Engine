@@ -48,6 +48,19 @@ pub(super) struct LevelPanel {
     renaming_category: Option<(String, String, bool)>,
     /// The entity right-clicked in the view, whose menu is open there.
     pub(super) view_menu: Option<EntityId>,
+    /// The window asking how to lay copies of an entity out in a grid,
+    /// while it's open.
+    pub(super) grid_copies: Option<GridCopies>,
+}
+
+/// What the Copies in a grid window asks: the entity, how many across and
+/// up (itself counted), and how far apart, in units.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct GridCopies {
+    pub(super) id: EntityId,
+    pub(super) across: u32,
+    pub(super) up: u32,
+    pub(super) step: [f32; 2],
 }
 
 /// One line of the Level list: a category's row, with how many entities
@@ -613,6 +626,83 @@ impl Editor {
         (hovered_drop && released).then_some(row.id)
     }
 
+    /// The Copies in a grid window, while it's open: how many across and
+    /// up (the entity counted) and how far apart; Make lays them out as one
+    /// undo step, picked, and Esc or Cancel leaves it.
+    pub(super) fn grid_copies_dialog(&mut self, ctx: &egui::Context) {
+        let Some(mut asked) = self.level.grid_copies.take() else {
+            return;
+        };
+        let Some(name) = self.world.get(asked.id).map(|e| e.name.clone()) else {
+            return;
+        };
+        let (mut make, mut cancel) = (false, false);
+        let modal = egui::Modal::new(egui::Id::new("grid copies"))
+            .frame(widgets::dialog_frame())
+            .show(ctx, |ui| {
+                ui.set_width(size::DIALOG_W * 0.6);
+                ui.spacing_mut().item_spacing.y = size::GAP;
+                widgets::label(
+                    ui,
+                    &format!("Copies of {name} in a grid"),
+                    text::card_name(),
+                    colour::TEXT_EMPHASIS,
+                );
+                let most = f64::from(selection::GRID_MOST);
+                fields::row(ui, "How many", |ui| {
+                    let width = fields::share_of(ui, 2);
+                    let count = fields::Number::whole(1.0, most);
+                    fields::number_box(
+                        ui,
+                        "Across",
+                        &mut asked.across,
+                        &count.clone().unit(" across"),
+                        width,
+                    );
+                    fields::number_box(ui, "Up", &mut asked.up, &count.unit(" up"), width);
+                });
+                fields::row(ui, "Apart", |ui| {
+                    let width = fields::share_of(ui, 2);
+                    let apart = fields::Number::default().unit(" units");
+                    fields::number_box(ui, "Apart across", &mut asked.step[0], &apart, width);
+                    fields::number_box(ui, "Apart up", &mut asked.step[1], &apart, width);
+                });
+                let copies = (asked.across * asked.up).saturating_sub(1);
+                widgets::sentence(
+                    ui,
+                    &format!("Makes {copies} copies, {name} at the bottom left."),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    make = widgets::primary(ui, "Make").clicked();
+                    cancel = widgets::plain(ui, "Cancel").clicked();
+                });
+            });
+        if modal.should_close() || cancel {
+            return;
+        }
+        if !make {
+            self.level.grid_copies = Some(asked);
+            return;
+        }
+        let copies = selection::copies_in_grid(
+            &mut self.world,
+            asked.id,
+            asked.across,
+            asked.up,
+            asked.step,
+        );
+        if copies.is_empty() {
+            return;
+        }
+        let step = format!("Lay out {} copies of {name}", copies.len());
+        self.commit(&step);
+        self.selection.only(asked.id);
+        for copy in copies {
+            self.selection.add(copy);
+        }
+        self.message = Some(step);
+    }
+
     /// An entity's menu, the same on its Level row and on it in the view:
     /// Rename, Duplicate, its file, categories and Delete. What it asks of
     /// the editor goes in `command`.
@@ -648,6 +738,17 @@ impl Editor {
         }
         if widgets::menu_row(ui, "Duplicate", "Ctrl + D").clicked() {
             *command = Some(Command::Duplicate);
+            ui.close();
+        }
+        if widgets::menu_row(ui, "Copies in a grid…", "").clicked() {
+            // A picture's size apart, so copies sit side by side.
+            let step = self.look_units(id).unwrap_or([1.0, 1.0]);
+            self.level.grid_copies = Some(GridCopies {
+                id,
+                across: 3,
+                up: 1,
+                step,
+            });
             ui.close();
         }
         if is_copy {
