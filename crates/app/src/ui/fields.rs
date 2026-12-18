@@ -520,18 +520,21 @@ pub(crate) fn picture_dropdown(
     name: &str,
     chosen: &mut usize,
     choices: &[&str],
-    pictures: &[Option<(egui::TextureId, [u32; 2])>],
+    pictures: &[Thumb],
     width: f32,
 ) -> bool {
     dropdown_of(ui, name, chosen, choices, Some(pictures), width)
 }
+
+/// A picture to show small: its texture, and its size in pixels.
+pub(crate) type Thumb = Option<(egui::TextureId, [u32; 2])>;
 
 fn dropdown_of(
     ui: &mut Ui,
     name: &str,
     chosen: &mut usize,
     choices: &[&str],
-    pictures: Option<&[Option<(egui::TextureId, [u32; 2])>]>,
+    pictures: Option<&[Thumb]>,
     width: f32,
 ) -> bool {
     let shown = choices.get(*chosen).copied().unwrap_or("");
