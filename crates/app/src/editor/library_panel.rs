@@ -104,8 +104,9 @@ impl Editor {
             None => {
                 let (send, receive) = std::sync::mpsc::channel();
                 let root = library.root().to_path_buf();
+                let since = library.revision();
                 std::thread::spawn(move || {
-                    let _ = send.send(Library::walk_folder(&root));
+                    let _ = send.send(Library::walk_folder(&root, since));
                 });
                 self.library_panel.looking = Some(receive);
                 return;
