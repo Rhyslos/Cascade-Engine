@@ -305,16 +305,20 @@ pub(crate) fn problems(
                 }
             }
             Kind::Branch { routes, .. } => {
-                for (r, route) in routes.iter().enumerate() {
-                    if route.condition.trim().is_empty() {
-                        found.push((
-                            Some(at),
-                            format!(
-                                "{id}'s route {} has no condition, so it's never taken.",
-                                r + 1
-                            ),
-                        ));
-                    }
+                // A route with no condition is always taken: only worth
+                // saying when something after it can never be reached.
+                if let Some(r) = routes
+                    .iter()
+                    .position(|route| route.condition.trim().is_empty())
+                    .filter(|r| r + 1 < routes.len())
+                {
+                    found.push((
+                        Some(at),
+                        format!(
+                            "{id}'s route {} has no condition, so it's always taken and the routes after it never are: give it a condition.",
+                            r + 1
+                        ),
+                    ));
                 }
             }
             Kind::End => {}
