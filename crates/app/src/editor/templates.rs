@@ -114,7 +114,7 @@ impl Template {
         match self {
             Self::Empty => &[],
             Self::PlatformerPlayer => &["Sprite", "Box collider", "Character", "Camera child"],
-            Self::TopDownPlayer => &["Sprite", "Box collider", "Built-in code"],
+            Self::TopDownPlayer => &["Sprite", "Box collider", "Character from above"],
             Self::WalkingEnemy => &["Sprite", "Box collider", "Built-in code"],
             Self::Coin => &["Sprite", "Zone", "Built-in code"],
             Self::Trigger => &["Zone", "Built-in code"],
@@ -147,8 +147,9 @@ impl Template {
     /// Its built-in code, its module called `module`, if it has any.
     pub(super) fn code(self, module: &str) -> Option<String> {
         let text = match self {
-            Self::Empty | Self::PlatformerPlayer | Self::MovingPlatform => return None,
-            Self::TopDownPlayer => TOP_DOWN,
+            Self::Empty | Self::PlatformerPlayer | Self::TopDownPlayer | Self::MovingPlatform => {
+                return None;
+            }
             Self::WalkingEnemy => WALKER,
             Self::Coin => COIN,
             Self::Trigger => TRIGGER,
@@ -178,7 +179,15 @@ impl Template {
                     entity.collider = Some(Collider::solid(NEW_BOX));
                     entity.character = Some(Box::new(Character::default()));
                 }
-                Self::TopDownPlayer | Self::WalkingEnemy => {
+                Self::TopDownPlayer => {
+                    entity.look = sprite;
+                    entity.collider = Some(Collider::solid(NEW_BOX));
+                    entity.character = Some(Box::new(Character {
+                        top_down: true,
+                        ..Character::default()
+                    }));
+                }
+                Self::WalkingEnemy => {
                     entity.look = sprite;
                     entity.collider = Some(Collider::solid(NEW_BOX));
                 }
@@ -266,18 +275,6 @@ fn platform_on_a_path(world: &mut World, top: EntityId) {
         },
     );
 }
-
-const TOP_DOWN: &str = r#"-- {M}: walks every way with Move, stopping against walls.
-import Input, Action from "game";
-
-module {M} {
-    float speed: 5 (0..20, "How fast it walks, in units a second");
-    update {
-        entity.move(Input.axis(Action.Move) * speed * delta);
-    }
-}
-end
-"#;
 
 const WALKER: &str = r#"-- {M}: walks back and forth, turning at walls and at the edges of platforms.
 import Hit from "game";

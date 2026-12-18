@@ -90,6 +90,10 @@ pub(crate) mod colour {
     pub(crate) const PILL: Color32 = grey(0x14);
     /// The grid's lines over the level.
     pub(crate) const GRID: Color32 = Color32::from_rgba_premultiplied(0x30, 0x30, 0x30, 0x30);
+    /// The view grid's stronger line, every few cells: a little brighter
+    /// than its faint one.
+    pub(crate) const GRID_STRONG: Color32 =
+        Color32::from_rgba_premultiplied(0x50, 0x50, 0x50, 0x50);
     pub(crate) const COLLIDER: Color32 = Color32::from_rgb(0x7f, 0xe0, 0x9a);
     /// A trigger zone, outlined in the view: Solis's teal, apart from the
     /// colliders' green.

@@ -21,7 +21,7 @@ fn clicking_a_button_on_the_bar_picks_it() {
             },
         ];
         let area = ui.max_rect();
-        let (_, clicked) = tool_bar(ui, area, area.bottom() - 10.0, "test bar", &buttons);
+        let (_, clicked, _) = tool_bar(ui, area, area.bottom() - 10.0, "test bar", &buttons);
         if clicked.is_some() {
             picked = clicked;
         }

@@ -1054,52 +1054,6 @@ pub(crate) fn summary_card(
     (response, room)
 }
 
-/// A pill reading "Lock X Y" in `spot`: each letter, clicked, locks its
-/// axis (`lock[0]` across, `lock[1]` up), lit in its axis's colour while
-/// locked.
-pub(crate) fn axis_locks(ui: &mut Ui, spot: Rect, lock: &mut [bool; 2]) {
-    pill(ui, spot, "", false, false, "lock pill");
-    let painter = ui.painter().clone();
-    let mut at = spot.left() + size::PILL_PAD;
-    painter.text(
-        pos2(at, spot.center().y),
-        Align2::LEFT_CENTER,
-        "Lock",
-        text::small(),
-        colour::TEXT_META,
-    );
-    at += width_of(ui, "Lock ", text::small());
-    for (axis, letter, ink) in [(0, "X", colour::AXIS_X_TEXT), (1, "Y", colour::AXIS_Y_TEXT)] {
-        let w = width_of(ui, letter, text::small()) + size::GAP;
-        let hit = Rect::from_min_max(
-            pos2(at - size::GAP / 2.0, spot.top()),
-            pos2(at + w - size::GAP / 2.0, spot.bottom()),
-        );
-        let locked = lock[axis];
-        let response = ui
-            .interact(hit, egui::Id::new(("lock axis", axis)), Sense::click())
-            .on_hover_text(if locked {
-                format!("{letter} is locked: moving keeps it")
-            } else {
-                format!("Lock {letter}: moving keeps it")
-            });
-        if locked {
-            painter.rect_filled(hit.shrink(3.0), CornerRadius::same(3), colour::PRESSED);
-        }
-        painter.text(
-            pos2(at, spot.center().y),
-            Align2::LEFT_CENTER,
-            letter,
-            text::small(),
-            if locked { ink } else { colour::TEXT_FAINT },
-        );
-        if response.clicked() {
-            lock[axis] = !locked;
-        }
-        at += w;
-    }
-}
-
 /// An empty square tile `side` across with a + in it, dashed as the
 /// dashed button is: adds one more to a row of tiles (a clip's frames).
 /// `name` is what it adds ("Add a frame"), said under the pointer.

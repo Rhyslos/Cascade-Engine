@@ -451,6 +451,8 @@ is entity.isOnGround() && Input.isPressed(Action.Jump)? then {
 
 A character (+ Component › Character) walks, jumps and falls by itself, the way a platformer's hero does, so a game doesn't have to write the code above. Its card sets how it feels:
 
+- **Seen from the side or from above.** From the side (as made) it runs across, jumps and falls, as below. From above it walks every way with its axis, never faster on a slant, with no jumping or falling: a game seen from overhead, a farm or a town. Walking into something sends **`entity.HitWall()`**, whichever side it meets; the Jumping settings are greyed. The Library's Top-down player template is one.
+
 - **Run speed**, and how long it takes to **speed up** to it and **slow down** from it.
 - **Jump height** and **time up** (how long it takes to reach the top). How hard it falls is worked out from them, so the jump always reaches its height.
 - **Lower jump when let go:** letting go of jump early makes a lower jump.
