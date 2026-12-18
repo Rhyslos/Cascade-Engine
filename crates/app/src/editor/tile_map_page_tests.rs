@@ -135,3 +135,21 @@ fn a_new_tile_map_opens_its_page_and_a_picked_one_s_tiles_take_the_library_s_pla
     assert_eq!(editor.tile_map_picked(), Some(id));
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_picked_tile_map_s_grid_takes_the_grid_s_place_measured_in_units() {
+    let mut editor = Editor::headless();
+    editor.world = game::World::default();
+    editor.pixels.per_unit = 16.0;
+    let id = editor
+        .world
+        .spawn("Ground", game::world::Transform::at([2.0, 1.0]));
+    editor.selection.only(id);
+    assert!(editor.tile_grid().is_none(), "no tile map");
+    editor.world.get_mut(id).unwrap().tiles = Some(Box::new(TileMap::new("", [32, 16])));
+    let (seen, cell) = editor.tile_grid().unwrap();
+    assert_eq!(seen.position, [2.0, 1.0]);
+    assert_eq!(cell, [2.0, 1.0]);
+    editor.selection.clear();
+    assert!(editor.tile_grid().is_none(), "nothing picked");
+}

@@ -63,7 +63,30 @@ impl Editor {
                     }
                 }
             });
-        let left_end = spot.right();
+        let mut left_end = spot.right();
+        // A picked tile map's grid, shown in the grid's place, hidden and
+        // shown again here.
+        if self.tile_grid().is_some() {
+            let words = "Tile grid";
+            let spot = pill_at(ui, left_end + size::GAP, top, words);
+            let response = widgets::pill(
+                ui,
+                spot,
+                words,
+                false,
+                !self.tile_grid_hidden,
+                "tile grid pill",
+            )
+            .on_hover_text(if self.tile_grid_hidden {
+                "Show the tile map's grid"
+            } else {
+                "Hide the tile map's grid, to see the painting without it"
+            });
+            if response.clicked() {
+                self.tile_grid_hidden = !self.tile_grid_hidden;
+            }
+            left_end = spot.right();
+        }
 
         // The game's state, at the right, in the mono type as Solis's:
         // never over the pills at the left.
