@@ -414,13 +414,43 @@ impl Editor {
     /// opens it to be built, unless the level has unsaved changes to ask
     /// about first.
     pub(super) fn new_entity_file(&mut self, stem: &str, template: super::templates::Template) {
+        if let Some((full, _)) = self.write_entity_file(stem, template) {
+            self.leave(super::Leaving::Level(full));
+        }
+    }
+
+    /// Makes the entity file `stem` from `template` and places a copy of it
+    /// in the middle of the view, picked: Create › Entity's templates.
+    pub(super) fn place_new_entity(&mut self, stem: &str, template: super::templates::Template) {
+        let Some((_, path)) = self.write_entity_file(stem, template) else {
+            return;
+        };
+        let id = self
+            .library
+            .as_ref()
+            .and_then(|l| l.at(&path))
+            .and_then(|e| e.id.clone());
+        let dragged = Dragged {
+            id,
+            name: stem.to_string(),
+            kind: Kind::Entity,
+            path,
+        };
+        self.place_copy(&dragged, self.camera.centre);
+    }
+
+    /// Writes the entity file `stem` from `template` in the folder asked
+    /// for: its full path and its place in the Library, or nothing (said).
+    fn write_entity_file(
+        &mut self,
+        stem: &str,
+        template: super::templates::Template,
+    ) -> Option<(std::path::PathBuf, String)> {
         if template.needs_player_tag() {
             self.keep_tag(super::templates::PLAYER_TAG);
         }
         let folder = self.new_file_folder();
-        let Some(library) = &mut self.library else {
-            return;
-        };
+        let library = self.library.as_mut()?;
         let extension = crate::level_file::ENTITY_EXTENSION;
         let name = format!("{stem}.{extension}");
         let full = library.root().join(&folder).join(&name);
@@ -429,10 +459,15 @@ impl Editor {
         let code = template.code(&module);
         if let Err(why) = crate::level_file::save_with_built_in(&full, &world, code.as_deref()) {
             self.message = Some(format!("Couldn't make {name}: {why}"));
-            return;
+            return None;
         }
         library.rescan();
-        self.leave(super::Leaving::Level(full));
+        let path = if folder.is_empty() {
+            name
+        } else {
+            format!("{folder}/{name}")
+        };
+        Some((full, path))
     }
 
     pub(super) fn open_entry(&mut self, ctx: &egui::Context, entry: &Entry) {

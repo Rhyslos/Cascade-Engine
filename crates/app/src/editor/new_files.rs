@@ -120,6 +120,9 @@ pub(super) struct Naming {
     /// The folder it's made in, by its place in the Library (empty for the
     /// project's top folder).
     pub(super) folder: String,
+    /// Whether a new entity is placed in the level once made (Create ›
+    /// Entity on the ribbon), rather than opened.
+    pub(super) place: bool,
 }
 
 /// What a new code file is for, by where it was asked for.
@@ -213,7 +216,20 @@ impl Editor {
             code_for: CodeFor::Library,
             template: Template::Empty,
             folder,
+            place: false,
         });
+    }
+
+    /// Create › Entity's template `template`: asks the new entity file's
+    /// name, with the template chosen, then makes it in the entities'
+    /// folder and places a copy in the middle of the view.
+    pub(super) fn ask_entity_to_place(&mut self, template: Template) {
+        let folder = self.home_folder(NewFile::Entity.kind());
+        self.ask_name_in(NewFile::Entity, folder, template.first_name());
+        if let Some(naming) = &mut self.library_panel.naming {
+            naming.template = template;
+            naming.place = true;
+        }
     }
 
     /// Where a new file of `kind` goes when the Library didn't choose: a
@@ -451,12 +467,16 @@ impl Editor {
             NameAnswer::Make => {
                 if checked.is_ok() {
                     self.making_in = Some(naming.folder.clone());
-                    self.make_new(
-                        naming.new,
-                        naming.typed.trim(),
-                        naming.code_for,
-                        naming.template,
-                    );
+                    if naming.place && naming.new == NewFile::Entity {
+                        self.place_new_entity(naming.typed.trim(), naming.template);
+                    } else {
+                        self.make_new(
+                            naming.new,
+                            naming.typed.trim(),
+                            naming.code_for,
+                            naming.template,
+                        );
+                    }
                     self.making_in = None;
                 } else {
                     self.library_panel.naming = Some(naming);

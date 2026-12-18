@@ -94,3 +94,40 @@ fn picking_something_else_lets_go_of_a_field_held_from_before() {
     editor.drop_focus_on_change(&ctx);
     assert_eq!(ctx.memory(|m| m.focused()), Some(rename));
 }
+
+#[test]
+fn a_level_of_a_project_saves_itself_once_a_change_settles() {
+    let folder = std::env::temp_dir().join(format!("cas-save-settled-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(crate::library::Library::open(&folder));
+    editor.world = World::default();
+    let path = folder.join("meadow.vlevel");
+    editor.path = Some(path.clone());
+    editor.world.spawn("Slime", Transform::default());
+    editor.commit("Add Slime");
+    editor.message = Some("Add Slime".to_string());
+    let ctx = egui::Context::default();
+    editor.save_when_settled(&ctx);
+    assert!(path.exists(), "saved by itself");
+    assert!(editor.history.is_saved());
+    assert_eq!(
+        editor.message.as_deref(),
+        Some("Add Slime"),
+        "the step's words stay"
+    );
+    // An entity file that can't be saved says why once, and waits for the
+    // next change.
+    let entity = folder.join("pair.entity");
+    editor.path = Some(entity.clone());
+    editor.world.spawn("Hat", Transform::default());
+    editor.commit("Add Hat");
+    editor.save_when_settled(&ctx);
+    assert!(!entity.exists());
+    let said = editor.message.clone();
+    editor.message = None;
+    editor.save_when_settled(&ctx);
+    assert_eq!(editor.message, None, "not tried again: {said:?}");
+    let _ = std::fs::remove_dir_all(&folder);
+}

@@ -407,3 +407,33 @@ fn a_column_is_renamed_in_its_right_click_menu_which_stays_open_while_typing() {
     draw(&mut window, &mut open, vec![]);
     assert_eq!(open.table.columns[0].name, "weight", "{:?}", out.said);
 }
+
+#[test]
+fn a_table_s_settings_are_in_properties_its_column_renamed_there() {
+    let mut editor = Editor::headless();
+    let mut open = items();
+    open.pick((0, 2));
+    editor.tables.push(open);
+    editor.front_table = Some(0);
+    let mut window = Window::high(600.0);
+    let slot = Rect::from_min_size(Pos2::ZERO, vec2(320.0, 580.0));
+    let mut draw = |ui: &mut Ui| editor.table_properties(ui, slot);
+    window.frame(vec![], &mut draw);
+    assert!(window.find("What each row is").is_positive());
+    let name = window.find("The column's name here").center();
+    test_window::click(&mut window, name, &mut draw);
+    window.frame(
+        vec![Event::Key {
+            key: Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        }],
+        &mut draw,
+    );
+    window.frame(typed("cost"), &mut draw);
+    window.frame(test_window::key(Key::Enter), &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(editor.tables[0].table.columns[1].name, "cost");
+}

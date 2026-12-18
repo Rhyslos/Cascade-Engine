@@ -217,6 +217,9 @@ pub(crate) struct Editor {
     game_seen: Option<(egui::Rect, viewport::View)>,
     /// The folder a file being made now goes in, while it's made.
     making_in: Option<String>,
+    /// The step a save made by itself last failed at, so it isn't tried
+    /// again until the next change (`save_when_settled`).
+    auto_save_failed: Option<u64>,
     /// The computer's window for picking files to bring in, while open.
     import_window: importing::ImportWindow,
     /// Where the Library was drawn this frame, for files dropped on it.
@@ -475,6 +478,7 @@ impl Editor {
             typing_last: false,
             game_seen: None,
             making_in: None,
+            auto_save_failed: None,
             import_window: importing::ImportWindow::default(),
             library_room: egui::Rect::NOTHING,
             review: review::Review::default(),
@@ -796,6 +800,37 @@ impl Editor {
     /// Why what's open can't be saved as an entity file, if it can't.
     fn not_one_entity(&self) -> Option<String> {
         not_one_entity(&self.world)
+    }
+
+    /// Saves the level or entity file open, once a change has settled
+    /// (nothing held down, nothing being typed in), as screens, tables and
+    /// conversations save themselves: one way to save everywhere. Only a
+    /// file of a project, and only while stopped (what the game changes is
+    /// never kept by itself). A save that fails says why, and isn't tried
+    /// again until the next change.
+    pub(super) fn save_when_settled(&mut self, ctx: &egui::Context) {
+        if self.history.is_saved()
+            || self.running()
+            || self.library.is_none()
+            || self.auto_save_failed == Some(self.history.steps_made())
+            || ctx.input(|i| i.pointer.any_down())
+            || ctx.text_edit_focused()
+        {
+            return;
+        }
+        let Some(path) = self.path.clone() else {
+            return;
+        };
+        // The step's own words stay in the status bar, rather than Saved.
+        let said = self.message.clone();
+        if self.save(path) {
+            self.auto_save_failed = None;
+            if said.is_some() {
+                self.message = said;
+            }
+        } else {
+            self.auto_save_failed = Some(self.history.steps_made());
+        }
     }
 
     /// Saves the level to `path`, saying how it went.
@@ -1372,6 +1407,7 @@ impl Editor {
     }
 
     fn finish_frame(&mut self, ui: &mut egui::Ui, places: &Places, command: Option<Command>) {
+        self.save_when_settled(ui.ctx());
         self.typing_last = ui.ctx().text_edit_focused();
         self.keep_importing(ui.ctx());
         self.note_said();
@@ -1699,12 +1735,43 @@ impl Editor {
     /// Home's part of the ribbon's row: Create's buttons.
     fn home_ribbon(&mut self, row: &mut egui::Ui, command: &mut Option<Command>) {
         ribbon::part_name(row, "Create");
+        // Entity: an empty one, or one of the Library's New entity
+        // templates, made as its file and placed in the middle of the view.
         let entity = ribbon::row(row, Icon::Empty, "Entity");
-        if entity.clicked() {
-            *command = Some(Command::AddEntity);
+        let mut asked = None;
+        egui::Popup::menu(&entity).show(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.set_width(size::FILE_MENU_W);
+            if widgets::menu_row(ui, "Empty entity", "").clicked() {
+                *command = Some(Command::AddEntity);
+                ui.close();
+            }
+            widgets::menu_line(ui);
+            let can = self.library.is_some();
+            for template in templates::Template::ALL
+                .into_iter()
+                .filter(|t| *t != templates::Template::Empty)
+            {
+                let row = ui.add_enabled_ui(can, |ui| {
+                    widgets::menu_row_icon(
+                        ui,
+                        template.icon(),
+                        colour::KIND_ENTITY,
+                        template.label(),
+                        "",
+                    )
+                });
+                if row.inner.clicked() {
+                    asked = Some(template);
+                    ui.close();
+                }
+            }
+        });
+        if let Some(template) = asked {
+            self.ask_entity_to_place(template);
         }
         entity.on_hover_text(
-            "Add an empty entity in the middle of the view: a place to group things under, or to mark a spot",
+            "Add an entity in the middle of the view: an empty one (a place to group things under, or to mark a spot), or one made from a template, saved as its own file",
         );
         let sprite = ribbon::row(row, Icon::Sprite, "Sprite");
         if sprite.clicked() {
@@ -1799,6 +1866,17 @@ impl Editor {
             self.effects_properties(ui, places.right);
         } else if self.front_conversation && self.conversation_page.is_some() {
             // Drawn by the Conversation page.
+        } else if self.front_screen
+            && self.screen_page.is_some()
+            && !(self.front_settings && self.settings_open && self.project.is_some())
+            && !self.front_table.is_some_and(|at| at < self.tables.len())
+            && !(self.front_clips && self.clips_page.is_some())
+        {
+            self.screen_properties(ui, places.right);
+        } else if !(self.front_settings && self.settings_open && self.project.is_some())
+            && self.front_table.is_some_and(|at| at < self.tables.len())
+        {
+            self.table_properties(ui, places.right);
         } else {
             self.properties(ui, places.right);
         }
