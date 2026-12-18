@@ -509,3 +509,19 @@ fn markup_waves_shows_pictures_and_pauses() {
     assert_eq!(plain("a[icon=Coin]b[pause 1]c"), "abc");
     assert!(runs("[pause 0]").is_empty());
 }
+
+#[test]
+fn a_text_s_line_breaks_reach_the_game() {
+    let mut screen = Screen::default();
+    let mut gold = Element::text("Gold");
+    if let Shows::Text { words, .. } = &mut gold.shows {
+        *words = "Gold\r\n{Score.coins}".to_string();
+    }
+    screen.elements = vec![gold];
+    let (text, lines) = code(&[("Hud".to_string(), screen)]);
+    assert!(
+        text.contains(r#"Screens.setText(ScreenPart.Hud.Gold, "Gold\n{Score.coins}");"#),
+        "{text}"
+    );
+    assert_eq!(lines.len(), 1, "still one line of code");
+}

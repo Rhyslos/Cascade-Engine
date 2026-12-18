@@ -214,6 +214,55 @@ fn new_code_for_the_whole_game_is_used_from_other_files_and_screens_as_its_comme
 }
 
 #[test]
+fn a_screen_uses_the_engine_s_library_by_name_without_an_import_of_its_own() {
+    let (folder, mut input) = project("screen-library", &[]);
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut hud = game::screens::Screen::default();
+    let mut volume = game::screens::Element::bar("Volume");
+    if let game::screens::Shows::Bar { value, most, .. } = &mut volume.shows {
+        *value = "Settings.volume()".to_string();
+        *most = "1".to_string();
+    }
+    let mut speed = game::screens::Element::text("Speed");
+    if let game::screens::Shows::Text { words, .. } = &mut speed.shows {
+        *words = "Text speed {Settings.textSpeed()}\nWorld".to_string();
+    }
+    hud.elements = vec![volume, speed];
+    let path = folder.join("Hud.vscreen");
+    std::fs::write(&path, game::screens::write(&hud)).unwrap();
+    input.screen_files = vec![("Hud".to_string(), path)];
+    let checked = check(&input);
+    assert_eq!(checked.mistakes, vec![], "{:?}", checked.main.0);
+    assert!(checked.main.0.starts_with("import "), "{}", checked.main.0);
+    // A mistake on a screen is still said as its element's.
+    let mut broken = game::screens::Screen::default();
+    let mut bad = game::screens::Element::text("Bad");
+    if let game::screens::Shows::Text { words, .. } = &mut bad.shows {
+        *words = "{Settings.nope()}".to_string();
+    }
+    broken.elements = vec![bad];
+    std::fs::write(folder.join("Hud.vscreen"), game::screens::write(&broken)).unwrap();
+    let checked = check(&input);
+    assert!(
+        checked.mistakes.iter().any(|m| m.words.starts_with("Bad:")),
+        "{:?}",
+        checked.mistakes
+    );
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn only_the_library_names_used_and_not_imported_are_brought_in() {
+    let library = "export single module Settings {\n}\nexport state Tag = [Enemy];\nexport module Entity {\n}\n";
+    let root = "import all from \"player\";\nimport Screens from \"game\";\nsingle module ScreenValues {\n    update {\n        Screens.setText(ScreenPart.Hud.A, \"{Settings.volume()} {Tag.Enemy}\");\n    }\n}\nend\n";
+    assert_eq!(
+        library_import(root, library).as_deref(),
+        Some("import Settings, Tag from \"game\";")
+    );
+    assert_eq!(library_import("end\n", library), None);
+}
+
+#[test]
 fn problems_name_mistakes_and_components_that_lost_their_module_or_field() {
     let (folder, input) = project(
         "problems",

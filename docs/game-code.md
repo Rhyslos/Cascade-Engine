@@ -928,7 +928,7 @@ A part sits in the screen, or in a panel, list or pop-up picked when it's added 
 - **To fit:** a text is on one line as made, its box as big as its words. Set To fit, and its box is its Size: **Wrap** breaks its lines at its width, **Shrink** breaks them and makes the letters smaller until they all fit, and **End with …** breaks them and ends with "…" where the box runs out. Line up puts the lines against its left, in its middle or against its right.
 - **Shares of what it sits in:** an offset and a size can each add a share of the parent, as a percentage. A size of 100 % and −16 px fills the parent but for 8 pixels each side, however big the parent is.
 
-A text's words are Cas text, and a bar's value and most are Cas numbers, read from the game every tick, with their names checked like the rest of the game's code: `Gold {Score.coins}`, a bar of `Player.hp` out of `Player.maxHp`, where `Score` and `Player` are exported single modules. A misspelt name is a mistake in Problems, naming the screen and the element.
+A text's words are Cas text, and a bar's value and most are Cas numbers, read from the game every tick, with their names checked like the rest of the game's code: `Gold {Score.coins}`, a bar of `Player.hp` out of `Player.maxHp`, where `Score` and `Player` are exported single modules. Game code's library is there by name too, with no import (`{Language.text(Text.Shop.Welcome)}`, a bar of `Settings.volume()`), and a text's line breaks show in the game as on the screen page. A misspelt name is a mistake in Problems, naming the screen and the element.
 
 Game code shows, hides and sets them, by the states `ScreenFile` and `ScreenPart`:
 

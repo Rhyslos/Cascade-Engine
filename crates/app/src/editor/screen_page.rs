@@ -851,6 +851,9 @@ impl Editor {
             .into_iter()
             .filter(|(name, _)| state.shown.contains(name))
             .collect();
+        // In the order shown: the level's own in its Level card's order,
+        // then those code showed, the last on top.
+        screens.sort_by_key(|(name, _)| state.shown.place(name));
         // Pictures game code or the engine shows in place of a part's own
         // (the dialogue box's portrait).
         for (name, screen) in &mut screens {
