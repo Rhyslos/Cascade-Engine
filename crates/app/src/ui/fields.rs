@@ -730,8 +730,8 @@ pub(crate) fn layers(ui: &mut Ui, bits: &mut u16, names: &[String]) -> bool {
                         Some(called) => format!("{} · {called}", n + 1),
                         None => name.clone(),
                     };
-                    let response = response
-                        .on_hover_text(format!("{shown}\nDouble-click: only this layer"));
+                    let response =
+                        response.on_hover_text(format!("{shown}\nDouble-click: only this layer"));
                     if response.clicked() {
                         *bits ^= bit;
                         changed = true;

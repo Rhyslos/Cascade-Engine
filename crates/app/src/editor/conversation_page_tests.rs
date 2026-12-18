@@ -255,8 +255,13 @@ fn a_new_line_off_a_wire_speaks_as_the_line_before_it() {
     let mut c = sample();
     let at = pos2(500.0, 300.0);
     // Off fond, Mira's line: Mira goes on.
-    let made = join_offered(&mut c, graph::Loose::Out(2, 0), at, Offered::New(NodeKind::Line))
-        .unwrap();
+    let made = join_offered(
+        &mut c,
+        graph::Loose::Out(2, 0),
+        at,
+        Offered::New(NodeKind::Line),
+    )
+    .unwrap();
     assert!(matches!(&c.nodes[made].kind, Kind::Line { speaker, .. } if speaker == "Mira"));
     // Off the choice menu, which Mira's hello leads into: Mira answers.
     assert_eq!(speaker_before(&c, 3).as_deref(), Some("Mira"));

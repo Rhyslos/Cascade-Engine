@@ -701,10 +701,13 @@ pub(super) fn speaker_before(conversation: &Conversation, n: usize) -> Option<St
     let node = conversation.nodes.get(n)?;
     let speaker = match &node.kind {
         Kind::Line { speaker, .. } => speaker,
-        _ => conversation.nodes.iter().find_map(|other| match &other.kind {
-            Kind::Line { speaker, next, .. } if *next == node.id => Some(speaker),
-            _ => None,
-        })?,
+        _ => conversation
+            .nodes
+            .iter()
+            .find_map(|other| match &other.kind {
+                Kind::Line { speaker, next, .. } if *next == node.id => Some(speaker),
+                _ => None,
+            })?,
     };
     (!speaker.is_empty()).then(|| speaker.clone())
 }

@@ -377,7 +377,11 @@ fn a_column_is_renamed_in_its_right_click_menu_which_stays_open_while_typing() {
         pressed,
         modifiers: egui::Modifiers::NONE,
     };
-    draw(&mut window, &mut open, vec![Event::PointerMoved(at), right(true)]);
+    draw(
+        &mut window,
+        &mut open,
+        vec![Event::PointerMoved(at), right(true)],
+    );
     draw(&mut window, &mut open, vec![right(false)]);
     draw(&mut window, &mut open, vec![]);
     draw(&mut window, &mut open, vec![]);
@@ -385,18 +389,19 @@ fn a_column_is_renamed_in_its_right_click_menu_which_stays_open_while_typing() {
     draw(&mut window, &mut open, test_window::press(field));
     draw(&mut window, &mut open, test_window::release(field));
     draw(&mut window, &mut open, vec![]);
-    assert!(
-        window.find("The column's name").is_positive(),
-        "still open"
-    );
+    assert!(window.find("The column's name").is_positive(), "still open");
     // Select what's there and type over it.
-    draw(&mut window, &mut open, vec![Event::Key {
-        key: Key::A,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: egui::Modifiers::COMMAND,
-    }]);
+    draw(
+        &mut window,
+        &mut open,
+        vec![Event::Key {
+            key: Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        }],
+    );
     draw(&mut window, &mut open, typed("weight"));
     let out = draw(&mut window, &mut open, test_window::key(Key::Enter));
     draw(&mut window, &mut open, vec![]);
