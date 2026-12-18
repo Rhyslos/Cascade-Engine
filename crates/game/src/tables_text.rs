@@ -235,8 +235,9 @@ fn note(notes: &mut Vec<String>, said: &mut usize, text: impl FnOnce() -> String
 /// column the table lacks is added, its kind guessed from its fields. A
 /// row whose ID the table has gets its cells set; any other is added at
 /// the end. An ID that can't be one is made one (`iron sword` is
-/// `IronSword`); a field that can't be its column's kind is left as it
-/// was, with a note.
+/// `IronSword`), and a heading a column's name (`max hp` is `maxHp`, with
+/// a note); a field that can't be its column's kind is left as it was,
+/// with a note. A table still as made is replaced by what's imported.
 pub fn import_csv(table: &mut Table, text: &str) -> Result<Imported, String> {
     let mut lines = parse(text, ',')?;
     if lines.is_empty() {
@@ -245,6 +246,12 @@ pub fn import_csv(table: &mut Table, text: &str) -> Result<Imported, String> {
     let header = lines.remove(0);
     let mut done = Imported::default();
     let mut said = 0usize;
+    // A table still as made (its one empty row and its name column) is
+    // only a place to start: what's imported takes its place.
+    if as_made(table) {
+        table.columns.clear();
+        table.rows.clear();
+    }
     let mut targets: Vec<Option<usize>> = Vec::with_capacity(header.len());
     for (at, name) in header.iter().enumerate().skip(1) {
         let wanted = name.trim();
@@ -258,6 +265,13 @@ pub fn import_csv(table: &mut Table, text: &str) -> Result<Imported, String> {
                     let fields = lines.iter().map(|l| l.get(at).map_or("", String::as_str));
                     let kind = guess_kind(fields);
                     let name = table.free_column(&field_suggestion(wanted));
+                    if name != wanted {
+                        note(&mut done.notes, &mut said, || {
+                            format!(
+                                "The column \"{wanted}\" is called {name}, a name game code can use; rename it in the table for another"
+                            )
+                        });
+                    }
                     table.columns.push(Column::new(name, kind));
                     for row in &mut table.rows {
                         Arc::make_mut(row).cells.push(kind.empty());
@@ -323,6 +337,17 @@ pub fn import_csv(table: &mut Table, text: &str) -> Result<Imported, String> {
             .push(format!("…and {} more like these.", said - done.notes.len()));
     }
     Ok(done)
+}
+
+/// Whether `table` is as [`Table::starting`] makes it: one words column
+/// called `name`, and at most one row, with nothing in it.
+fn as_made(table: &Table) -> bool {
+    matches!(table.columns.as_slice(), [only] if only.name == "name" && only.kind == Kind::Words)
+        && table.rows.len() <= 1
+        && table
+            .rows
+            .iter()
+            .all(|r| r.cells.iter().all(|c| *c == Kind::Words.empty()))
 }
 
 /// Sets row `at`'s cells from `fields`, each to the column `targets` says

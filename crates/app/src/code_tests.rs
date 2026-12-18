@@ -505,3 +505,46 @@ fn a_mistake_with_no_line_is_placed_by_its_file_alone() {
     assert_eq!(at("Hud.vscreen", 0), "Hud.vscreen");
     assert_eq!(at("", 0), "");
 }
+
+#[test]
+fn a_missing_library_name_or_option_says_where_to_make_it() {
+    let (folder, input) = project(
+        "missing-names",
+        &[(
+            "code/main.cas",
+            "import Screens, ScreenFile, Tag, Nope from \"game\";\n\nsingle module Game {\n    update {\n        Screens.show(ScreenFile.Hud);\n        print(\"{Tag.Ally}\");\n    }\n}\nend\n",
+        )],
+    );
+    let checked = check(&input);
+    let _ = std::fs::remove_dir_all(&folder);
+    let words: Vec<&str> = checked.mistakes.iter().map(|m| m.words.as_str()).collect();
+    // Never a file that isn't there.
+    assert!(words.iter().all(|w| !w.contains("game.cas")), "{words:?}");
+    assert!(
+        words[0].starts_with("Cascade's library (`\"game\"`) has nothing called `Nope`"),
+        "{words:?}"
+    );
+    // Taking Nope out, the missing screen and tag say how to add them.
+    let (folder, input) = project(
+        "missing-options",
+        &[(
+            "code/main.cas",
+            "import Screens, ScreenFile, Tag from \"game\";\n\nsingle module Game {\n    update {\n        Screens.show(ScreenFile.Hud);\n        print(\"{Tag.Ally}\");\n    }\n}\nend\n",
+        )],
+    );
+    let checked = check(&input);
+    let _ = std::fs::remove_dir_all(&folder);
+    let words: Vec<&str> = checked.mistakes.iter().map(|m| m.words.as_str()).collect();
+    assert_eq!(
+        words,
+        [
+            "`ScreenFile` has no option called `Hud`. The game has none yet. Make it with File › New screen…, named as the code names it.",
+            "`Tag` has no option called `Ally`. Its options are `Enemy`. Add it in File › Project settings › Tags, or with + Tag on an entity's card.",
+        ]
+    );
+    // A state of the game's own code is left as Cas says it.
+    assert_eq!(
+        library_words("`Mood` has no option called `Sad`. Its options are `Calm`."),
+        "`Mood` has no option called `Sad`. Its options are `Calm`."
+    );
+}
