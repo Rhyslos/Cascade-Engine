@@ -284,6 +284,9 @@ pub(super) fn chip_row(ui: &mut Ui, shown: &[String], tags: &[String]) -> Option
     )
 }
 
+/// Why a name typed can't be a new one, if it can't.
+pub(super) type NameTrouble = dyn Fn(&str) -> Option<String>;
+
 /// Names `shown` as chips, each with × to take it away, then `add`, a menu
 /// of the others in `all` (or `none_left` when there are none) and, when
 /// `new` is given, a box under a line to type a new name in, `new` saying
@@ -295,7 +298,7 @@ pub(super) fn names_row(
     all: &[String],
     add: &str,
     none_left: &str,
-    new: Option<&dyn Fn(&str) -> Option<String>>,
+    new: Option<&NameTrouble>,
 ) -> Option<(String, bool)> {
     let tags = all;
     let mut change = None;
