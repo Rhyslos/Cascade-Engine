@@ -64,6 +64,11 @@ impl Editor {
     pub(super) fn properties(&mut self, ui: &mut egui::Ui, slot: Rect) {
         self.pending.start_frame();
         let picked = self.selection.ids().first().copied();
+        // Something picked in the level takes Properties back from a
+        // picture shown from the Library.
+        if picked.is_some() {
+            self.library_panel.shown = None;
+        }
         let name = picked
             .and_then(|id| self.world.get(id))
             .map(|e| e.name.clone());
@@ -416,6 +421,7 @@ impl Editor {
             // A saved entity's tab holds no level: its own card instead of
             // the Level card.
             _ if self.entity_file => self.entity_file_card(&mut inside),
+            _ if self.library_panel.shown.is_some() => self.picture_card(&mut inside),
             _ => {
                 if let Some(library) = &self.library {
                     let screens: Vec<String> = super::code_cards::screen_files(library)
@@ -485,6 +491,84 @@ impl Editor {
                 );
             }
         }
+    }
+
+    /// A picture clicked in the Library: its name and place, its size in
+    /// pixels and units, how many pieces it's cut into, and buttons to cut
+    /// it (Atlas…) and to place it in the middle of the view.
+    fn picture_card(&mut self, ui: &mut egui::Ui) {
+        let Some(path) = self.library_panel.shown.clone() else {
+            return;
+        };
+        let Some(entry) = self
+            .library
+            .as_ref()
+            .and_then(|l| l.at(&path))
+            .filter(|e| e.kind == crate::library::Kind::Picture)
+            .cloned()
+        else {
+            self.library_panel.shown = None;
+            return;
+        };
+        let size = self
+            .library
+            .as_ref()
+            .and_then(|l| image::image_dimensions(l.full_path(&entry)).ok());
+        let pieces = entry
+            .id
+            .as_ref()
+            .map_or(0, |id| self.pieces_of(id.as_str()).len());
+        let per_unit = self.pixels.per_unit.max(f32::EPSILON);
+        let (mut cut, mut place) = (false, false);
+        fields::card(ui, "Picture", |ui| {
+            widgets::label(ui, entry.stem(), text::row(), colour::TEXT_PRIMARY);
+            widgets::label(ui, &entry.path, text::small(), colour::TEXT_META);
+            if let Some((w, h)) = size {
+                fields::row(ui, "Size", |ui| {
+                    widgets::label(
+                        ui,
+                        &format!(
+                            "{w} × {h} px ({} × {} units)",
+                            w as f32 / per_unit,
+                            h as f32 / per_unit
+                        ),
+                        text::row(),
+                        colour::TEXT_BODY,
+                    );
+                });
+            }
+            fields::row(ui, "Pieces", |ui| {
+                let words = match pieces {
+                    0 => "Not cut: drawn whole".to_string(),
+                    1 => "1 piece".to_string(),
+                    n => format!("{n} pieces"),
+                };
+                widgets::label(ui, &words, text::row(), colour::TEXT_BODY);
+            });
+            ui.horizontal(|ui| {
+                cut = widgets::plain(ui, "Atlas…").clicked();
+                place = widgets::plain(ui, "Place in the view").clicked();
+            });
+        });
+        if cut {
+            self.start_cutting(ui.ctx(), &entry);
+        }
+        if place {
+            let dragged = super::library_panel::Dragged {
+                id: entry.id.clone(),
+                name: entry.stem().to_string(),
+                kind: entry.kind,
+                path: entry.path.clone(),
+            };
+            self.place_picture(&dragged, self.camera.centre);
+        }
+        self.hints_card(
+            ui,
+            &[
+                "Drag it onto the view to place it where you let go.",
+                "Pick something in the level to see its properties here again.",
+            ],
+        );
     }
 
     /// With a saved entity's tab in front and nothing picked: what the file
@@ -1287,6 +1371,22 @@ pub(super) fn camera_card(
                                 width,
                             );
                             holding |= pending.note(&r, || whose("camera's dead zone"));
+                        }
+                    });
+                    fields::row(ui, "Player at", |ui| {
+                        let width = fields::share_of(ui, 2);
+                        for (n, axis, field) in [
+                            (0, Axis::X, "Followed across from the middle"),
+                            (1, Axis::Y, "Followed up from the middle"),
+                        ] {
+                            let number = Number {
+                                range: -f64::from(MOST_DEAD_ZONE)..=f64::from(MOST_DEAD_ZONE),
+                                ..Number::default()
+                            }
+                            .on(axis);
+                            let r =
+                                fields::number_box(ui, field, &mut shown.offset[n], &number, width);
+                            holding |= pending.note(&r, || whose("camera's offset"));
                         }
                     });
                     fields::row(ui, "Smoothing", |ui| {
@@ -2486,9 +2586,21 @@ pub(super) fn text_card(
                         }
                         holding |= open;
                     });
+                    fields::row(ui, "Offset", |ui| {
+                        let width = fields::share_of(ui, 2);
+                        for (n, axis, field) in [
+                            (0, Axis::X, "Text offset across"),
+                            (1, Axis::Y, "Text offset up"),
+                        ] {
+                            let number = Number::default().on(axis);
+                            let r =
+                                fields::number_box(ui, field, &mut shown.offset[n], &number, width);
+                            holding |= pending.note(&r, || whose("text's offset"));
+                        }
+                    });
                     widgets::sentence(
                         ui,
-                        "Drawn centred on the entity's place, in the font screens use. It moves, turns, grows, tints and hides with the entity. Game code sets entity.text.",
+                        "Drawn centred on the entity's place moved by its offset (over a head, say), in the font screens use. It moves, turns, grows, tints and hides with the entity. Game code sets entity.text.",
                     );
                 },
             );

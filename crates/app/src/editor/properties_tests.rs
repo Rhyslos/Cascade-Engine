@@ -896,3 +896,31 @@ fn a_saved_entity_s_tab_with_nothing_picked_shows_its_own_card_not_the_level_s()
     window.frame(vec![], &mut draw);
     assert_eq!(editor.selection.ids(), [slime]);
 }
+
+#[test]
+fn a_picture_clicked_in_the_library_shows_in_properties_and_places_from_there() {
+    let folder = std::env::temp_dir().join(format!("cas-picture-card-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    image::RgbaImage::new(32, 16)
+        .save(folder.join("crate.png"))
+        .unwrap();
+    let mut editor = Editor::headless();
+    editor.world = World::default();
+    editor.library = Some(crate::library::Library::open(&folder));
+    editor.library_panel.shown = Some("crate.png".to_string());
+    let mut window = Window::high(800.0);
+    let slot = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), vec2(320.0, 780.0));
+    let mut draw = |ui: &mut egui::Ui| editor.properties(ui, slot);
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    let place = window.find("Place in the view");
+    assert!(place.is_positive(), "the Picture card shows");
+    click(&mut window, place.center(), &mut draw);
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(editor.world.len(), 1, "placed");
+    assert_eq!(editor.selection.ids().len(), 1, "and picked");
+    assert_eq!(editor.library_panel.shown, None, "Properties shows it now");
+    let _ = std::fs::remove_dir_all(&folder);
+}

@@ -51,6 +51,9 @@ pub(super) struct LibraryPanel {
     pub(super) code_example: bool,
     /// A new file's name being asked for, before it's made.
     pub(super) naming: Option<super::new_files::Naming>,
+    /// A picture clicked in the Library, shown in Properties while nothing
+    /// in the level is picked (its place in the Library).
+    pub(super) shown: Option<String>,
     /// The tile being renamed, what's typed, and whether it started this
     /// frame.
     renaming: Option<(String, String, bool)>,
@@ -602,6 +605,12 @@ impl Editor {
         );
         if response.clicked() {
             self.library_panel.picked = Some(entry.path.clone());
+            // A picture clicked shows in Properties, the level's pick let
+            // go; anything else leaves Properties as it is.
+            if entry.kind == Kind::Picture {
+                self.library_panel.shown = Some(entry.path.clone());
+                self.selection.clear();
+            }
         }
         if response.double_clicked() {
             outcome = TileOutcome::Open;

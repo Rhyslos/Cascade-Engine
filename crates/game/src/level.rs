@@ -342,6 +342,8 @@ struct SavedText {
     size: f64,
     #[serde(default = "white", skip_serializing_if = "is_white")]
     colour: [f64; 4],
+    #[serde(default, skip_serializing_if = "is_origin")]
+    offset: [f64; 2],
 }
 
 /// How an entity is drawn, as written: its layer by name, its order and
@@ -413,7 +415,17 @@ struct SavedCamera {
     stay_inside: Option<usize>,
     #[serde(default, skip_serializing_if = "is_false")]
     areas: bool,
+    #[serde(default, skip_serializing_if = "is_origin")]
+    offset: [f64; 2],
 }
+
+/// Whether an offset is none.
+fn is_origin(offset: &[f64; 2]) -> bool {
+    *offset == [0.0, 0.0]
+}
+
+/// The farthest a text may sit from its entity, each way, in units.
+const BIGGEST_OFFSET: f32 = 10_000.0;
 
 /// A ready-made character as written: its card's settings.
 #[derive(Serialize, Deserialize)]
@@ -781,6 +793,7 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
                 words: text.words.clone(),
                 size: written(text.size),
                 colour: text.colour.map(written),
+                offset: text.offset.map(written),
             }),
             camera: entity.camera.as_deref().map(|camera| SavedCamera {
                 active: camera.active,
@@ -789,6 +802,7 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
                 smoothing: written(camera.smoothing),
                 stay_inside: camera.stay_inside.and_then(|m| number.get(&m).copied()),
                 areas: camera.areas,
+                offset: camera.offset.map(written),
             }),
             character: entity.character.as_deref().map(|c| SavedCharacter {
                 run_speed: written(c.run_speed),
@@ -1186,9 +1200,14 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             *into = read_number(v, "text colour", n)?.clamp(0.0, 1.0);
         }
         if let Some(entity) = world.get_mut(ids[n]) {
+            let mut offset = [0.0; 2];
+            for (into, v) in offset.iter_mut().zip(text.offset) {
+                *into = read_number(v, "text offset", n)?.clamp(-BIGGEST_OFFSET, BIGGEST_OFFSET);
+            }
             let mut kept = crate::texts::Text {
                 size,
                 colour,
+                offset,
                 ..crate::texts::Text::default()
             };
             kept.set_words(&text.words);
@@ -1475,6 +1494,16 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             )?,
             stay_inside: named(camera.stay_inside, "stays inside")?,
             areas: camera.areas,
+            offset: [
+                read_number(camera.offset[0], "camera offset", n)?.clamp(
+                    -crate::cameras::MOST_DEAD_ZONE,
+                    crate::cameras::MOST_DEAD_ZONE,
+                ),
+                read_number(camera.offset[1], "camera offset", n)?.clamp(
+                    -crate::cameras::MOST_DEAD_ZONE,
+                    crate::cameras::MOST_DEAD_ZONE,
+                ),
+            ],
         };
         if let Some(entity) = world.get_mut(ids[n]) {
             entity.camera = Some(Box::new(read));

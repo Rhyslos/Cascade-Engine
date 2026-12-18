@@ -34,6 +34,10 @@ pub struct Camera {
     /// Kept inside the camera area what it follows is in (a platformer's
     /// rooms), moving to the next as that crosses into it.
     pub areas: bool,
+    /// Where what it follows sits from the middle of the picture, across
+    /// and up in units: `[-3, 0]` keeps the player left of the middle,
+    /// seeing more ahead.
+    pub offset: [f32; 2],
 }
 
 /// A camera area: a room the camera stays inside while what it follows is
@@ -81,6 +85,7 @@ impl Default for Camera {
             smoothing: 0.2,
             stay_inside: None,
             areas: false,
+            offset: [0.0, 0.0],
         }
     }
 }
@@ -145,8 +150,12 @@ impl World {
                     // About 95% of the way in `smoothing` seconds.
                     1.0 - (-3.0 * seconds / camera.smoothing).exp()
                 };
-                for ((now, goal), zone) in at.iter_mut().zip(target.position).zip(camera.dead_zone)
-                {
+                // What it follows, kept `offset` from the middle.
+                let goals = [
+                    target.position[0] - camera.offset[0],
+                    target.position[1] - camera.offset[1],
+                ];
+                for ((now, goal), zone) in at.iter_mut().zip(goals).zip(camera.dead_zone) {
                     let gap = goal - *now;
                     let zone = zone.max(0.0);
                     if gap.abs() > zone {

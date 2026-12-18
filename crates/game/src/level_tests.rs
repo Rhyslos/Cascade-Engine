@@ -451,6 +451,7 @@ fn cameras_are_saved_with_what_they_follow_and_stay_inside_by_number() {
         smoothing: 0.25,
         stay_inside: Some(ground),
         areas: false,
+        offset: [0.0, 0.0],
     }));
     let text = write(&world);
     assert!(
@@ -472,6 +473,17 @@ fn cameras_are_saved_with_what_they_follow_and_stay_inside_by_number() {
         ([1.5, 0.5], 0.25, true)
     );
     assert_ne!(cam2, camera.follows.unwrap());
+    // An offset is kept too.
+    world
+        .get_mut(cam)
+        .unwrap()
+        .camera
+        .as_deref_mut()
+        .unwrap()
+        .offset = [-3.0, 1.0];
+    let back = read(&write(&world)).unwrap();
+    let (_, entity) = back.iter().find(|(_, e)| e.camera.is_some()).unwrap();
+    assert_eq!(entity.camera.as_deref().unwrap().offset, [-3.0, 1.0]);
     // Damaged: a missing entity, or numbers out of range, say why.
     for (bad, why) in [
         (
@@ -753,11 +765,15 @@ fn text_in_the_world_is_kept_and_nonsense_refused() {
         text.contains("[entity.text]") && text.contains("words = \"Words\""),
         "{text}"
     );
-    assert!(!text.contains("size") && !text.contains("colour"), "{text}");
+    assert!(
+        !text.contains("size") && !text.contains("colour") && !text.contains("offset"),
+        "{text}"
+    );
     world.get_mut(id).unwrap().text = Some(Box::new(crate::texts::Text {
         words: "12".into(),
         size: 16.0,
         colour: [1.0, 0.85, 0.3, 1.0],
+        offset: [0.0, 1.5],
     }));
     let back = read(&write(&world)).unwrap();
     let (_, entity) = back.iter().next().unwrap();
@@ -766,7 +782,8 @@ fn text_in_the_world_is_kept_and_nonsense_refused() {
         Some(&crate::texts::Text {
             words: "12".into(),
             size: 16.0,
-            colour: [1.0, 0.85, 0.3, 1.0]
+            colour: [1.0, 0.85, 0.3, 1.0],
+            offset: [0.0, 1.5],
         })
     );
     let written = write(&world);
