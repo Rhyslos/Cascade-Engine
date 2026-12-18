@@ -539,7 +539,16 @@ impl Editor {
                 }
                 let by = self.snapping.locked(by);
                 let step = self.snapping.step(self.pixels.per_unit);
-                selection::move_from(&mut self.world, starts, by, step);
+                let halves: Vec<(EntityId, f32)> = starts
+                    .iter()
+                    .map(|(id, _)| (*id, self.half_width(*id)))
+                    .collect();
+                selection::move_from(&mut self.world, starts, by, step, |id| {
+                    halves
+                        .iter()
+                        .find(|(h, _)| *h == id)
+                        .map_or(0.0, |(_, half)| *half)
+                });
             }
             _ => {}
         }
@@ -624,9 +633,20 @@ impl Editor {
             && view.picture.contains(at)
         {
             let mut place = view.world_at(at);
-            if self.pixels.scaling == Scaling::PixelPerfect {
-                let pixel = 1.0 / self.pixels.per_unit.max(f32::EPSILON);
-                place = place.map(|v| (v / pixel).round() * pixel);
+            // It lands as a move would: on the snap's step (a picture's
+            // left edge on it too), or on a whole pixel when pixel-perfect.
+            let pixel = (self.pixels.scaling == Scaling::PixelPerfect)
+                .then(|| 1.0 / self.pixels.per_unit.max(f32::EPSILON));
+            if let Some(step) = self.snapping.step(self.pixels.per_unit).or(pixel) {
+                let half = match dragged.kind {
+                    crate::library::Kind::Picture => dragged
+                        .id
+                        .as_ref()
+                        .and_then(|key| self.picture_units(key.as_str(), None))
+                        .map_or(0.0, |[w, _]| w / 2.0),
+                    _ => 0.0,
+                };
+                place = selection::snapped(place, step, half);
             }
             match dragged.kind {
                 crate::library::Kind::TileMap => self.place_tile_map(&dragged, place),

@@ -125,7 +125,7 @@ fn moving_a_parent_and_its_child_moves_the_child_once() {
     let child = world.spawn_child(parent, "Child", Transform::at([0.0, 1.0]));
     assert_eq!(tops(&world, &[child, parent]), vec![parent]);
     let starts = starts(&world, &[parent, child]);
-    move_from(&mut world, &starts, [2.0, 0.0], None);
+    move_from(&mut world, &starts, [2.0, 0.0], None, |_| 0.0);
     assert_eq!(world.local(parent).unwrap().position, [3.0, 1.0]);
     assert_eq!(world.local(child).unwrap().position, [0.0, 1.0]);
     assert!(close(
@@ -149,7 +149,7 @@ fn a_child_under_a_turned_grown_mirrored_parent_follows_the_mouse() {
     let child = world.spawn_child(parent, "Child", Transform::at([0.5, 0.25]));
     let before = world.world_transform(child).unwrap().position;
     let starts = starts(&world, &[child]);
-    move_from(&mut world, &starts, [1.0, -0.5], None);
+    move_from(&mut world, &starts, [1.0, -0.5], None, |_| 0.0);
     let after = world.world_transform(child).unwrap().position;
     assert!(
         close(after, [before[0] + 1.0, before[1] - 0.5]),
@@ -162,14 +162,14 @@ fn a_pixel_perfect_move_lands_on_a_whole_pixel() {
     let mut world = World::default();
     let id = world.spawn("A", Transform::at([0.0, 0.0]));
     let starts = starts(&world, &[id]);
-    move_from(&mut world, &starts, [0.33, 0.04], Some(1.0 / 16.0));
+    move_from(&mut world, &starts, [0.33, 0.04], Some(1.0 / 16.0), |_| 0.0);
     let [x, y] = world.local(id).unwrap().position;
     assert_eq!(
         (x * 16.0, y * 16.0),
         ((x * 16.0).round(), (y * 16.0).round())
     );
     assert_eq!([x, y], [5.0 / 16.0, 1.0 / 16.0]);
-    move_from(&mut world, &starts, [f32::NAN, 1.0], None);
+    move_from(&mut world, &starts, [f32::NAN, 1.0], None, |_| 0.0);
     assert!(
         world
             .local(id)
@@ -246,7 +246,7 @@ proptest! {
         let child = world.spawn_child(parent, "C", Transform::at([cx, cy]));
         let before = world.world_transform(child).unwrap().position;
         let starts = starts(&world, &[child]);
-        move_from(&mut world, &starts, [dx, dy], None);
+        move_from(&mut world, &starts, [dx, dy], None, |_| 0.0);
         let after = world.world_transform(child).unwrap().position;
         prop_assert!((after[0] - before[0] - dx).abs() < 1e-2 && (after[1] - before[1] - dy).abs() < 1e-2);
     }
@@ -277,4 +277,20 @@ fn a_duplicate_misses_nothing_but_its_name_and_family() {
     assert_ne!(mine.name, theirs.name);
     let child = world.get(mine.children()[0]).unwrap();
     assert_eq!(child.code[0].module, "Spin");
+}
+
+#[test]
+fn a_snapped_picture_fills_whole_cells_with_its_feet_in_a_cell_s_middle() {
+    // A picture one cell wide (16 pixels on a 16-pixel grid, one unit):
+    // its feet land in the middle of a cell, its left edge on a line.
+    assert_eq!(snapped([0.3, 0.2], 1.0, 0.5), [0.5, 0.0]);
+    assert_eq!(snapped([1.9, 1.6], 1.0, 0.5), [1.5, 2.0]);
+    // Two cells wide: its feet on a line between its two cells.
+    assert_eq!(snapped([0.3, 0.2], 1.0, 1.0), [0.0, 0.0]);
+    // An odd number of pixels wide (3 pixels, a pixel a step): its edges
+    // on whole pixels, its feet half a pixel off one.
+    assert_eq!(snapped([4.2, 0.0], 1.0, 1.5), [4.5, 0.0]);
+    // Nothing to fit: its feet on the step, as before.
+    assert_eq!(snapped([0.3, 0.2], 1.0, 0.0), [0.0, 0.0]);
+    assert_eq!(snapped([0.3, 0.2], 0.0, 0.5), [0.3, 0.2]);
 }

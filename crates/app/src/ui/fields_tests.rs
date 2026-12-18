@@ -275,6 +275,46 @@ fn a_layer_turns_on_and_off_with_clicks() {
 }
 
 #[test]
+fn a_double_click_or_the_right_click_menu_picks_one_layer_alone() {
+    let mut window = Window::new();
+    let bits = Cell::new(0b1011u16);
+    let mut draw = |ui: &mut Ui| {
+        let mut now = bits.get();
+        layers(ui, &mut now, &[]);
+        bits.set(now);
+    };
+    window.frame(vec![], &mut draw);
+    let fifth = window.find("Layer 5").center();
+    click(&mut window, fifth, &mut draw);
+    click(&mut window, fifth, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(bits.get(), 0b1_0000);
+    // Its right-click menu: Every layer.
+    let right = vec![
+        Event::PointerMoved(fifth),
+        Event::PointerButton {
+            pos: fifth,
+            button: egui::PointerButton::Secondary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        },
+        Event::PointerButton {
+            pos: fifth,
+            button: egui::PointerButton::Secondary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        },
+    ];
+    window.frame(right, &mut draw);
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    let every = window.find("Every layer").center();
+    click(&mut window, every, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(bits.get(), u16::MAX);
+}
+
+#[test]
 fn a_checkbox_s_words_tick_it_as_its_box_does() {
     let mut window = Window::new();
     let on = Cell::new(false);

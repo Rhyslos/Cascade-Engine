@@ -114,8 +114,11 @@ impl Editor {
         inside.set_clip_rect(under);
         match picked {
             Some(id) if self.world.get(id).is_some() => {
+                // Each entity keeps its own scroll, so one picked for the
+                // first time starts at its top, its name and + buttons
+                // showing.
                 egui::ScrollArea::vertical()
-                    .id_salt("properties")
+                    .id_salt(("properties", id))
                     .auto_shrink([false, false])
                     .show(&mut inside, |ui| {
                         let pictures = self.picture_choices();

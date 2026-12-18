@@ -351,9 +351,12 @@ impl Editor {
                 }
             }
         });
-        // The room under the rows: a drop there is onto nothing, and a
-        // right-click there makes a new category.
-        let rows_end = shown.inner_rect.top() + shown.content_size.y - shown.state.offset.y;
+        // The room under the rows: a click there picks nothing (the
+        // level's own settings show in Properties), a drop there is onto
+        // nothing, and a right-click there makes a new category.
+        // Where the rows end, counted from them: the scrolling's own size
+        // fills the slot.
+        let rows_end = shown.inner_rect.top() + lines.len() as f32 * row_h - shown.state.offset.y;
         let rest = Rect::from_min_max(pos2(under.left(), rows_end.max(under.top())), under.max);
         if rest.height() > 0.0 {
             let response = inside.interact(rest, Id::new("level room"), Sense::click());
@@ -366,6 +369,9 @@ impl Editor {
                 if ui.input(|i| i.pointer.any_released()) {
                     dropped_on = Some(None);
                 }
+            }
+            if response.clicked() && self.level.dragged.is_none() {
+                self.selection.clear();
             }
             response.context_menu(|ui| {
                 ui.set_width(size::FILE_MENU_W);
