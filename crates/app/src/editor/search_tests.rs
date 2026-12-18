@@ -84,3 +84,36 @@ fn every_command_has_a_name_and_each_name_is_its_own() {
     names.dedup();
     assert_eq!(names.len(), all);
 }
+
+#[test]
+fn a_new_file_of_every_kind_is_found_by_name_and_asks_its_name() {
+    use super::super::new_files::NewFile;
+    assert_eq!(
+        command_named("new screen"),
+        Some(Command::New(NewFile::Screen))
+    );
+    assert_eq!(
+        command_named("new table"),
+        Some(Command::New(NewFile::Table))
+    );
+    assert_eq!(
+        command_named("new code file"),
+        Some(Command::New(NewFile::Code))
+    );
+    assert_eq!(command_named("new entity"), Some(Command::NewEntity));
+    // Every kind the Library's right-click makes is here too.
+    for new in NewFile::ALL {
+        let named = format!("new {}", new.word());
+        assert!(command_named(&named).is_some(), "{named}");
+    }
+    // Made from the search, it asks for the name first.
+    let folder = std::env::temp_dir().join(format!("cas-new-by-search-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(crate::library::Library::open(&folder));
+    editor.carry_out(Command::New(NewFile::Screen));
+    let naming = editor.library_panel.naming.as_ref().unwrap();
+    assert_eq!(naming.new, NewFile::Screen);
+    let _ = std::fs::remove_dir_all(&folder);
+}

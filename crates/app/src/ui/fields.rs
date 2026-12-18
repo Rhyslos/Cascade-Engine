@@ -12,7 +12,7 @@ use super::icons::{self, Icon};
 use super::theme::{colour, size, text};
 use super::widgets::{width_of, words, words_cut};
 use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, Frame, Id, Layout, Margin, Rect, Response,
+    self, Align, Align2, Color32, CornerRadius, Frame, Id, Key, Layout, Margin, Rect, Response,
     RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2,
 };
 
@@ -500,8 +500,8 @@ pub(crate) fn matches(name: &str, typed: &str) -> bool {
 
 /// A dropdown `width` wide showing `choices[*chosen]`: a click opens the
 /// list under it, and picking a row changes `chosen`. A list longer than
-/// [`HANDFUL`] opens with a box to find a choice in. Whether a new choice
-/// was made.
+/// [`HANDFUL`] opens with a box to find a choice in, Enter there taking
+/// the first choice found. Whether a new choice was made.
 pub(crate) fn dropdown(
     ui: &mut Ui,
     name: &str,
@@ -545,6 +545,8 @@ pub(crate) fn dropdown(
             ui.set_min_width(width - 2.0 * size::MENU_PAD);
             let find_id = popup_id.with("find");
             let mut typed: String = ui.data(|d| d.get_temp(find_id)).unwrap_or_default();
+            // Enter in the find box takes the first choice it finds.
+            let mut take_first = false;
             if choices.len() > HANDFUL {
                 let first =
                     !ui.data(|d| d.get_temp::<bool>(find_id.with("shown")).unwrap_or(false));
@@ -553,8 +555,14 @@ pub(crate) fn dropdown(
                     found.request_focus();
                     ui.data_mut(|d| d.insert_temp(find_id.with("shown"), true));
                 }
+                take_first = found.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                 ui.add_space(size::MENU_PAD);
                 ui.data_mut(|d| d.insert_temp(find_id, typed.clone()));
+            }
+            if take_first && let Some(first) = choices.iter().position(|c| matches(c, &typed)) {
+                *chosen = first;
+                ui.close();
+                return;
             }
             let mut any = false;
             egui::ScrollArea::vertical()

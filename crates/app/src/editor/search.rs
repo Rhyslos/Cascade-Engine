@@ -6,6 +6,7 @@
 //! Enter does it, Esc or a click elsewhere closes it. The Console's
 //! command line runs the same commands by name.
 
+use super::new_files::NewFile;
 use super::{Command, Editor};
 use crate::library::Kind as FileKind;
 use crate::ui::icons::{self, Icon};
@@ -27,6 +28,15 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::SaveAs, "Save the level as…", "Ctrl + Shift + S"),
     (Command::Open, "Open a level…", "Ctrl + O"),
     (Command::Import, "Import pictures, sounds and fonts…", ""),
+    (Command::New(NewFile::Level), "New level…", ""),
+    (Command::NewEntity, "New entity…", ""),
+    (Command::New(NewFile::Table), "New table…", ""),
+    (Command::New(NewFile::Screen), "New screen…", ""),
+    (Command::New(NewFile::Conversation), "New conversation…", ""),
+    (Command::New(NewFile::Skeleton), "New skeleton…", ""),
+    (Command::New(NewFile::Effect), "New effect…", ""),
+    (Command::New(NewFile::Code), "New code file…", ""),
+    (Command::New(NewFile::Folder), "New folder…", ""),
     (Command::AddEntity, "Add an empty entity", ""),
     (Command::AddCamera, "Add a camera", ""),
     (Command::AddSprite, "Add a sprite", ""),
@@ -168,11 +178,17 @@ pub(super) fn results<'a>(items: &'a [Item], query: &str) -> Vec<&'a Item> {
 /// The command named `typed` in the Console: the one whose name it
 /// matches best, if any does.
 pub(super) fn command_named(typed: &str) -> Option<Command> {
+    let first = typed.trim().to_lowercase();
     COMMANDS
         .iter()
-        .filter_map(|(command, name, _)| score(typed, name).map(|s| (s, *command, name.len())))
-        .max_by(|a, b| a.0.cmp(&b.0).then(b.2.cmp(&a.2)))
-        .map(|(_, command, _)| command)
+        .filter_map(|(command, name, _)| {
+            let from_start = name.to_lowercase().starts_with(&first);
+            score(typed, name).map(|s| (s, from_start, *command, name.len()))
+        })
+        // The best; then one whose name starts with what's typed (`fold`
+        // is Fold…, not New folder); then the shortest.
+        .max_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(b.3.cmp(&a.3)))
+        .map(|(_, _, command, _)| command)
 }
 
 impl Editor {

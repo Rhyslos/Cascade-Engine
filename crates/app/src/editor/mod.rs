@@ -718,6 +718,16 @@ impl Editor {
                 .file_window
                 .ask(Purpose::Open, "", level_file::EXTENSION),
             (Command::NewEntity, _) => self.ask_new_entity(),
+            (Command::New(new), _) => {
+                if self.library.is_some() {
+                    self.ask_name(new);
+                } else {
+                    self.message = Some(format!(
+                        "A new {} goes in a project: open one, or save the level first",
+                        new.word()
+                    ));
+                }
+            }
             (Command::Import, _) => self.ask_import(None),
             (Command::OpenCopyFile, _) => {
                 if let Some(id) = self.selection.ids().first().copied() {
@@ -1195,12 +1205,24 @@ impl Editor {
         true
     }
 
-    /// Centres the camera on what's picked.
-    /// Centres the view on what's picked, at the closest zoom step that
-    /// shows all of it.
+    /// Centres the view on what's picked (a tile map's painted cells), at
+    /// the closest zoom step that shows all of it.
     fn frame_selection(&mut self) {
         let mut points: Vec<[f32; 2]> = Vec::new();
         for id in self.selection.ids() {
+            // A tile map: its painted cells, not where it stands.
+            let painted = self
+                .world
+                .get(*id)
+                .and_then(|e| e.tiles.as_deref())
+                .and_then(|map| {
+                    let placed = self.world.world_transform(*id)?;
+                    game::tiles::painted_area(map, &placed, self.pixels.per_unit)
+                });
+            if let Some([[x0, y0], [x1, y1]]) = painted {
+                points.extend([[x0, y0], [x1, y1]]);
+                continue;
+            }
             match self.shapes.iter().find(|(shape, _)| shape == id) {
                 Some((_, quad)) => points.extend(quad),
                 // Nothing drawn for it (no look): its place alone.
@@ -2548,6 +2570,8 @@ enum Command {
     Open,
     /// Starts a new entity file.
     NewEntity,
+    /// Asks a new file's name, then makes it where its kind goes.
+    New(new_files::NewFile),
     /// Saves the first picked entity as an entity file, making it a copy.
     SaveAsEntityFile,
     /// Opens the file of the copy the first picked entity is, or is in.
@@ -2689,8 +2713,31 @@ fn file_menu(
     egui::Popup::menu(tab).show(|ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         ui.set_width(size::FILE_MENU_W);
+        // A new file of each kind, as the Library's right-click offers.
+        for new in new_files::NewFile::ALL {
+            if new == new_files::NewFile::Folder {
+                continue;
+            }
+            let kind = new.kind();
+            let label = format!("New {}…", new.word());
+            let row = widgets::menu_row_icon(
+                ui,
+                library_panel::kind_icon(kind),
+                library_panel::kind_colour(kind),
+                &label,
+                "",
+            );
+            if row.clicked() {
+                *command = Some(if new == new_files::NewFile::Entity {
+                    Command::NewEntity
+                } else {
+                    Command::New(new)
+                });
+                ui.close();
+            }
+        }
+        widgets::menu_line(ui);
         for (row, keys, chosen) in [
-            ("New entity", "", Command::NewEntity),
             ("Open…", "Ctrl + O", Command::Open),
             ("Import…", "", Command::Import),
             ("Save", "Ctrl + S", Command::Save),

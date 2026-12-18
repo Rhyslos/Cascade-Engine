@@ -45,7 +45,12 @@ impl PaintTool {
         ),
         (Self::Line, Icon::Line, "Line", Some(egui::Key::N)),
         (Self::Pick, Icon::Eyedropper, "Pick", Some(egui::Key::I)),
-        (Self::Erase, Icon::Eraser, "Erase", None),
+        (
+            Self::Erase,
+            Icon::Eraser,
+            "Erase: drag to clear, Shift + drag a rectangle",
+            Some(egui::Key::E),
+        ),
     ];
 }
 
@@ -87,7 +92,7 @@ pub(super) fn cells_in_rectangle(a: (i32, i32), b: (i32, i32)) -> Vec<(i32, i32)
 /// The cells a rectangle or line from `a` to `b` covers.
 pub(super) fn shape_cells(tool: PaintTool, a: (i32, i32), b: (i32, i32)) -> Vec<(i32, i32)> {
     match tool {
-        PaintTool::Rectangle => cells_in_rectangle(a, b),
+        PaintTool::Rectangle | PaintTool::Erase => cells_in_rectangle(a, b),
         _ => cells_between(a, b),
     }
 }
@@ -228,7 +233,13 @@ impl Editor {
             .input(|i| i.pointer.latest_pos())
             .filter(|p| view.picture.contains(*p));
         self.painting.hover = pointer.map(|p| cell_at(&seen, cell, view.world_at(p)));
-        let (left, right) = ui.input(|i| (i.pointer.primary_down(), i.pointer.secondary_down()));
+        let (left, right, shift) = ui.input(|i| {
+            (
+                i.pointer.primary_down(),
+                i.pointer.secondary_down(),
+                i.modifiers.shift,
+            )
+        });
         let over = response.hovered() || response.dragged();
         if let (Some(at), true) = (self.painting.hover, over) {
             let tile = self.painting.with.clone();
@@ -243,6 +254,13 @@ impl Editor {
             let changed = match tool {
                 PaintTool::Brush if right => line(self, None),
                 PaintTool::Brush if left => tile.as_deref().is_some_and(|t| line(self, Some(t))),
+                // With Shift, a rectangle dragged out and cleared.
+                PaintTool::Erase if left && (shift || self.painting.anchor.is_some()) => {
+                    if self.painting.anchor.is_none() {
+                        self.painting.anchor = Some((at, true));
+                    }
+                    false
+                }
                 PaintTool::Erase if left => line(self, None),
                 PaintTool::Fill if response.clicked() => {
                     let filled = self

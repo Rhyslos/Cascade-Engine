@@ -355,7 +355,8 @@ pub(crate) struct Game {
     /// The seed game code's random numbers start from: 1 unless set.
     #[serde(default = "first_seed", skip_serializing_if = "is_first_seed")]
     pub(crate) seed: u64,
-    /// Whether each Play takes a new seed, instead of [`Game::seed`].
+    /// Whether each Play takes a new seed, instead of [`Game::seed`]: on
+    /// in a new project; off in a file that doesn't say (made before).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) new_seed_each_play: bool,
     /// The steepest slope a walker can walk, in degrees from flat.
@@ -452,7 +453,9 @@ impl Default for PlayRules {
     fn default() -> Self {
         Self {
             seed: 1,
-            new_seed_each_play: false,
+            // A new project deals a new game each Play; a project from
+            // before keeps what its file says (the same seed, if nothing).
+            new_seed_each_play: true,
             steepest_slope: game::moving::STEEPEST,
         }
     }
@@ -484,7 +487,7 @@ impl From<&PixelSettings> for Game {
             ticks_per_second: game::TICKS_PER_SECOND,
             smooth_pictures: pixels.smooth_pictures,
             seed: first_seed(),
-            new_seed_each_play: false,
+            new_seed_each_play: true,
             steepest_slope: steepest_slope(),
             full_screen: false,
             window_times: window_times(),

@@ -1206,7 +1206,8 @@ pub(super) fn code_button(
 }
 
 /// The menu of + Code, as the design draws it: a box to find code in when
-/// there's more than a handful, every module of the project's code with
+/// there's more than a handful (Enter taking the first found that can go
+/// on), every module of the project's code with
 /// its file (greyed, "already on it", when the entity has it), and New
 /// code file… under a line.
 fn code_menu(
@@ -1216,11 +1217,20 @@ fn code_menu(
 ) -> CodeAsk {
     let find_id = ui.id().with("find code");
     let mut typed: String = ui.data_mut(|d| d.get_temp(find_id).unwrap_or_default());
-    if offered.len() > fields::HANDFUL {
-        fields::search_box(ui, "Find code", &mut typed, "Find code", f32::INFINITY);
-        ui.data_mut(|d| d.insert_temp(find_id, typed.clone()));
-    }
     let mut asked = CodeAsk::Nothing;
+    if offered.len() > fields::HANDFUL {
+        let found = fields::search_box(ui, "Find code", &mut typed, "Find code", f32::INFINITY);
+        ui.data_mut(|d| d.insert_temp(find_id, typed.clone()));
+        // Enter takes the first module found that can go on.
+        if found.lost_focus()
+            && ui.input(|i| i.key_pressed(egui::Key::Enter))
+            && let Some(first) = offered
+                .iter()
+                .find(|o| !o.on && fields::matches(&o.module, &typed))
+        {
+            asked = CodeAsk::Put(first.module.clone());
+        }
+    }
     if !offered.is_empty() {
         widgets::menu_heading(ui, "IN THE PROJECT");
     }

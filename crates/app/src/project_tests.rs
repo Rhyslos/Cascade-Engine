@@ -329,10 +329,20 @@ fn the_game_s_seed_and_steepest_slope_are_kept_and_left_out_when_as_made() {
     let mut made = create(&folder.0, "Farm").unwrap();
     assert_eq!(made.file.game.rules(), PlayRules::default());
     let text = std::fs::read_to_string(made.root.join("Farm.vge")).unwrap_or_default();
+    // A new project takes a new seed each Play, and says so; the seed
+    // and slope as made are left out.
+    assert!(made.file.game.rules().new_seed_each_play);
+    assert!(text.contains("new_seed_each_play = true"), "{text}");
     assert!(
-        !text.contains("seed") && !text.contains("steepest"),
+        !text.contains("\nseed") && !text.contains("steepest"),
         "{text}"
     );
+    // A file from before, saying nothing, keeps the same seed each Play.
+    let before = read(
+        "name = \"A\"\n[game]\nresolution = [320, 180]\nper_unit = 16.0\nscaling = \"smooth\"",
+    )
+    .unwrap();
+    assert!(!before.game.rules().new_seed_each_play);
     let rules = PlayRules {
         seed: 42,
         new_seed_each_play: true,
