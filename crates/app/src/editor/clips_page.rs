@@ -34,6 +34,9 @@ pub(super) struct OpenClips {
     facing: Facing,
     /// The frame shown while paused, or the time it started playing.
     paused_at: Option<usize>,
+    /// The frames picked in the strip, to take out together: Ctrl + click
+    /// adds one, Shift + click the ones between.
+    frames_picked: Vec<usize>,
     started: f64,
     /// Earlier and undone versions, for undo and redo.
     steps: Steps<Clips>,
@@ -65,6 +68,7 @@ impl OpenClips {
             picked: 0,
             facing: Facing::Right,
             paused_at: None,
+            frames_picked: Vec::new(),
             started: 0.0,
             steps: Steps::default(),
             renaming: None,
@@ -370,19 +374,10 @@ fn clip_list(ui: &mut egui::Ui, rect: Rect, page: &mut OpenClips) {
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
     if fields::icon_button(&mut tools, Icon::Plus, "Add a clip").clicked() {
+        // A new clip starts with no frames: + under the strip adds them.
         let name = page.clips.free_name("Clip");
-        let frames = page
-            .clips
-            .clips
-            .get(page.picked)
-            .map(|c| {
-                c.directions
-                    .first()
-                    .map(|d| d.frames.clone())
-                    .unwrap_or_default()
-            })
-            .unwrap_or_default();
-        page.clips.clips.push(Clip::new(&name, frames));
+        page.clips.clips.push(Clip::new(&name, Vec::new()));
+        page.frames_picked.clear();
         page.picked = page.clips.clips.len() - 1;
         page.renaming = Some((page.picked, name, true));
     }
@@ -423,6 +418,7 @@ fn clip_list(ui: &mut egui::Ui, rect: Rect, page: &mut OpenClips) {
         if response.clicked() {
             page.picked = n;
             page.paused_at = None;
+            page.frames_picked.clear();
         }
         if response.double_clicked() {
             page.renaming = Some((n, name.clone(), true));
@@ -446,7 +442,10 @@ fn clip_list(ui: &mut egui::Ui, rect: Rect, page: &mut OpenClips) {
     }
     // Delete takes the picked clip, unless a hitbox is picked (its card
     // takes that).
-    if page.hitboxes.picked.is_none() && widgets::delete_pressed(ui) {
+    if page.hitboxes.picked.is_none()
+        && page.frames_picked.is_empty()
+        && widgets::delete_pressed(ui)
+    {
         remove = Some(page.picked).filter(|n| *n < page.clips.clips.len());
     }
     if let Some(n) = copy
@@ -635,6 +634,15 @@ fn playing(
                 colour::ERROR_TEXT,
             ),
         }
+    } else if frames.is_empty() {
+        widgets::words(
+            ui,
+            stage,
+            Align2::CENTER_CENTER,
+            "No frames yet: add them with + under here",
+            text::row(),
+            colour::TEXT_META,
+        );
     } else if picture.is_none() {
         widgets::words(
             ui,
@@ -711,15 +719,40 @@ fn playing(
                     );
                     if response.clicked() {
                         page.paused_at = Some(n);
+                        let (ctrl, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
+                        page.frames_picked = picked_frames(&page.frames_picked, n, ctrl, shift);
+                    }
+                    if page.frames_picked.contains(&n) {
+                        ui.painter().rect_stroke(
+                            square,
+                            egui::CornerRadius::same(size::radius::SMALL),
+                            egui::Stroke::new(2.0, colour::ACCENT),
+                            egui::StrokeKind::Inside,
+                        );
                     }
                     if response.drag_stopped_by(egui::PointerButton::Primary)
                         && let Some(x) = response.interact_pointer_pos().map(|p| p.x)
                     {
                         dropped = Some((n, x));
                     }
+                    let several = page.frames_picked.len() > 1 && page.frames_picked.contains(&n);
                     response.on_hover_text(name).context_menu(|ui| {
-                        if widgets::menu_row(ui, "Take the frame out", "").clicked() {
-                            take_out = Some(n);
+                        ui.set_width(size::FILE_MENU_W);
+                        let words = if several {
+                            format!("Take the {} picked frames out", page.frames_picked.len())
+                        } else {
+                            "Take the frame out".to_string()
+                        };
+                        if widgets::menu_row(ui, &words, "Delete").clicked() {
+                            take_out = Some(if several {
+                                page.frames_picked.clone()
+                            } else {
+                                vec![n]
+                            });
+                            ui.close();
+                        }
+                        if widgets::menu_row(ui, "Take every frame out", "").clicked() {
+                            take_out = Some((0..frames.len()).collect());
                             ui.close();
                         }
                     });
@@ -750,39 +783,129 @@ fn playing(
                     );
                     hitboxes::names_after(ui, at, editing);
                 }
-                egui::Popup::menu(&response).show(|ui| {
-                    ui.set_width(size::FILE_MENU_W);
-                    if pieces.is_empty() {
-                        widgets::label(
-                            ui,
-                            "Make the picture an atlas first",
-                            text::row(),
-                            colour::TEXT_META,
-                        );
-                    }
-                    egui::ScrollArea::vertical()
-                        .max_height(size::MENU_ROW_H * 12.0)
-                        .show(ui, |ui| {
-                            for piece in pieces {
-                                if widgets::menu_row(ui, &piece.name, "").clicked() {
-                                    add_frame(page, &piece.name);
-                                    ui.close();
-                                }
-                            }
-                        });
-                });
+                // The pieces as pictures, each named when pointed at: a
+                // click adds it as the last frame, and the list stays open
+                // to add more.
+                egui::Popup::menu(&response)
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                    .show(|ui| {
+                        ui.set_width(PICKER_W);
+                        if pieces.is_empty() {
+                            widgets::label(
+                                ui,
+                                "Make the picture an atlas first",
+                                text::row(),
+                                colour::TEXT_META,
+                            );
+                        }
+                        egui::ScrollArea::vertical()
+                            .max_height(size::MENU_ROW_H * 12.0)
+                            .show(ui, |ui| {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.spacing_mut().item_spacing = vec2(size::GAP, size::GAP);
+                                    for piece in pieces {
+                                        if piece_tile(ui, piece, picture).clicked() {
+                                            add_frame(page, &piece.name);
+                                        }
+                                    }
+                                });
+                            });
+                    });
             });
         });
     if let Some((from, x)) = dropped {
         move_frame(page, from, drop_place(&tiles, x));
     }
-    if let Some(n) = take_out
-        && let Some(clip) = page.clips.clips.get_mut(page.picked)
-        && let Some(direction) = clip.directions.iter_mut().find(|d| d.facing == page.facing)
-        && n < direction.frames.len()
+    // Delete takes the picked frames out, when frames are picked and no
+    // hitbox is (the clip list leaves them to this).
+    if take_out.is_none()
+        && !page.frames_picked.is_empty()
+        && page.hitboxes.picked.is_none()
+        && widgets::delete_pressed(ui)
     {
-        direction.frames.remove(n);
+        take_out = Some(page.frames_picked.clone());
     }
+    if let Some(gone) = take_out {
+        take_frames_out(page, &gone);
+    }
+}
+
+/// How wide the frame picker is: room for a few pieces across.
+const PICKER_W: f32 = 6.0 * (PICKER_TILE + size::GAP);
+
+/// A piece's side in the frame picker.
+const PICKER_TILE: f32 = 44.0;
+
+/// A piece of the clip's picture as a tile to click in the frame picker,
+/// named when pointed at.
+fn piece_tile(
+    ui: &mut egui::Ui,
+    piece: &Piece,
+    picture: Option<(egui::TextureId, [u32; 2])>,
+) -> egui::Response {
+    let (square, response) = ui.allocate_exact_size(vec2(PICKER_TILE, PICKER_TILE), Sense::click());
+    widgets::tile_back(ui, square, false, response.hovered());
+    if let Some((texture, size)) = picture {
+        widgets::paint_piece(
+            ui,
+            square.shrink(size::GAP),
+            texture,
+            size,
+            piece.rect(),
+            false,
+            false,
+        );
+    }
+    #[cfg(test)]
+    crate::ui::test_window::note(&response, &format!("Frame {}", piece.name));
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(&piece.name)
+}
+
+/// The frames picked after a click on frame `n`: it alone; with Ctrl, it
+/// added or taken away; with Shift, every frame from the last picked to
+/// it.
+fn picked_frames(was: &[usize], n: usize, ctrl: bool, shift: bool) -> Vec<usize> {
+    if shift && let Some(&from) = was.last() {
+        let mut picked: Vec<usize> = was.to_vec();
+        for at in from.min(n)..=from.max(n) {
+            if !picked.contains(&at) {
+                picked.push(at);
+            }
+        }
+        picked
+    } else if ctrl {
+        let mut picked: Vec<usize> = was.iter().copied().filter(|&at| at != n).collect();
+        if !was.contains(&n) {
+            picked.push(n);
+        }
+        picked
+    } else {
+        vec![n]
+    }
+}
+
+/// Takes the frames `gone` (their places in the strip) out of the picked
+/// clip facing the way shown, all at once; nothing is left picked.
+fn take_frames_out(page: &mut OpenClips, gone: &[usize]) {
+    let facing = page.facing;
+    if let Some(direction) = page
+        .clips
+        .clips
+        .get_mut(page.picked)
+        .and_then(|c| c.directions.iter_mut().find(|d| d.facing == facing))
+    {
+        let mut at = 0;
+        direction.frames.retain(|_| {
+            let keep = !gone.contains(&at);
+            at += 1;
+            keep
+        });
+        let last = direction.frames.len().saturating_sub(1);
+        page.paused_at = page.paused_at.map(|p| p.min(last));
+    }
+    page.frames_picked.clear();
 }
 
 /// The frame `by` frames from `at`, among `count`, going round.
