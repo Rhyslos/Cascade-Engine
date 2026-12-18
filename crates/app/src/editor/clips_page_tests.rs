@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::test_window::{Window, click};
 
 fn page() -> OpenClips {
     let mut clips = Clips::new("0123456789abcdef");
@@ -149,4 +150,42 @@ fn make_clips_on_a_picture_not_cut_yet_says_to_cut_it_and_makes_no_file() {
     let said = editor.message.clone().unwrap_or_default();
     assert!(said.contains("Atlas"), "{said}");
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn picked_frames_follow_ctrl_and_shift_and_come_out_together() {
+    assert_eq!(picked_frames(&[1], 3, false, false), [3]);
+    assert_eq!(picked_frames(&[1], 3, true, false), [1, 3]);
+    assert_eq!(picked_frames(&[1, 3], 3, true, false), [1]);
+    assert_eq!(picked_frames(&[1], 4, false, true), [1, 2, 3, 4]);
+    assert_eq!(picked_frames(&[], 2, false, true), [2]);
+    let mut page = page();
+    for name in ["a", "b", "c", "d", "e"] {
+        add_frame(&mut page, name);
+    }
+    // k 1, a, b, c, d, e: a and c out together.
+    page.paused_at = Some(5);
+    page.frames_picked = vec![1, 3];
+    take_frames_out(&mut page, &[1, 3]);
+    assert_eq!(
+        page.clips.clips[0].frames(Facing::Right),
+        ["k 1", "b", "d", "e"]
+    );
+    assert!(page.frames_picked.is_empty());
+    assert_eq!(page.paused_at, Some(3));
+}
+
+#[test]
+fn a_new_clip_starts_with_no_frames() {
+    let mut page = page();
+    add_frame(&mut page, "a");
+    let mut window = Window::new();
+    let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 300.0));
+    window.frame(vec![], |ui| clip_list(ui, rect, &mut page));
+    let add = window.find("Add a clip");
+    click(&mut window, add.center(), &mut |ui: &mut egui::Ui| {
+        clip_list(ui, rect, &mut page)
+    });
+    assert_eq!(page.clips.clips.len(), 2);
+    assert!(page.clips.clips[1].frames(Facing::Right).is_empty());
 }
