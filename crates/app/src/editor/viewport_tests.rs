@@ -70,3 +70,32 @@ fn the_game_hears_a_quick_click_where_it_was_made_and_never_one_outside_its_pict
         "it stays where it was"
     );
 }
+
+#[test]
+fn typing_in_a_field_never_reaches_the_game() {
+    use crate::ui::test_window::Window;
+    let mut editor = Editor::headless();
+    editor.world = game::world::World::default();
+    editor.play();
+    editor.front_game = true;
+    let mut window = Window::new();
+    let space = |pressed| egui::Event::Key {
+        key: egui::Key::Space,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    // A field (the Console's command line) has the keys.
+    let mut typed = String::new();
+    window.frame(vec![], |ui| {
+        let field = crate::ui::fields::text_box(ui, "Command", &mut typed, "", 100.0);
+        field.request_focus();
+    });
+    window.frame(vec![space(true)], |ui| {
+        crate::ui::fields::text_box(ui, "Command", &mut typed, "", 100.0);
+        editor.feed(ui);
+    });
+    let frame = editor.devices.sample(&game::input::Actions::default());
+    assert!(!frame.get("Jump").held, "the game didn't hear it");
+}
