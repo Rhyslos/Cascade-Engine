@@ -100,3 +100,25 @@ fn a_line_paints_the_cells_between_its_ends() {
     );
     assert_eq!(shape_cells(PaintTool::Rectangle, (0, 0), (1, 1)).len(), 4);
 }
+
+#[test]
+fn erase_has_a_key_says_how_to_clear_a_patch_and_clears_a_rectangle() {
+    let (_, _, name, key) = PaintTool::ALL
+        .iter()
+        .find(|(tool, ..)| *tool == PaintTool::Erase)
+        .unwrap();
+    assert_eq!(*key, Some(egui::Key::E));
+    assert!(name.contains("Shift + drag"), "{name}");
+    assert_eq!(shape_cells(PaintTool::Erase, (2, 2), (0, 0)).len(), 9);
+    // No other tool, nor a transform tool, takes its key.
+    let keys: Vec<_> = PaintTool::ALL.iter().filter_map(|(.., k)| *k).collect();
+    let mut unique = keys.clone();
+    unique.sort_by_key(|k| k.name());
+    unique.dedup();
+    assert_eq!(keys.len(), unique.len());
+    assert!(
+        super::super::transform_tools::Tool::ALL
+            .iter()
+            .all(|(.., k)| *k != egui::Key::E)
+    );
+}

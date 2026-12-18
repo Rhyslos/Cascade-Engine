@@ -165,11 +165,13 @@ fn a_long_dropdown_opens_with_a_box_that_finds_a_choice() {
     let mut window = Window::new();
     let names: Vec<String> = (1..=20).map(|n| format!("Clip {n}")).collect();
     let choices: Vec<&str> = names.iter().map(String::as_str).collect();
-    let mut chosen = 0;
+    let chosen = Cell::new(0);
     let rect = Cell::new(Rect::NOTHING);
     let mut draw = |ui: &mut Ui| {
         let before = ui.cursor().min;
-        dropdown(ui, "Clip", &mut chosen, &choices, 200.0);
+        let mut now = chosen.get();
+        dropdown(ui, "Clip", &mut now, &choices, 200.0);
+        chosen.set(now);
         rect.set(Rect::from_min_size(before, vec2(200.0, size::FIELD_H)));
     };
     window.frame(vec![], &mut draw);
@@ -186,7 +188,19 @@ fn a_long_dropdown_opens_with_a_box_that_finds_a_choice() {
     );
     click(&mut window, row, &mut draw);
     window.frame(vec![], &mut draw);
-    assert_eq!(chosen, 16);
+    assert_eq!(chosen.get(), 16);
+    // Opened again, typed down to one, Enter takes it and closes the list.
+    click(&mut window, field.center(), &mut draw);
+    window.frame(vec![], &mut draw);
+    window.frame(vec![Event::Text("9".into())], &mut draw);
+    window.frame(vec![], &mut draw);
+    window.frame(key(egui::Key::Enter), &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(chosen.get(), 8);
+    // Closed: a click where the rows were changes nothing.
+    click(&mut window, row, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(chosen.get(), 8);
 }
 
 #[test]
