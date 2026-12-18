@@ -181,6 +181,43 @@ pub(crate) fn in_level<'c>(
                     entity.name
                 ),
             );
+        } else if let Some(map) = entity.tiles.as_ref().filter(|map| !map.tiles.is_empty()) {
+            // Tiles of its file: each painted one is one of them, and each
+            // of their pictures is there.
+            let mut gone: Vec<&str> = map
+                .cells()
+                .map(|(_, t)| t)
+                .filter(|t| map.tile(t).is_none())
+                .collect::<HashSet<&str>>()
+                .into_iter()
+                .collect();
+            gone.sort_unstable();
+            if !gone.is_empty() {
+                problem(
+                    Weight::Error,
+                    format!(
+                        "{} paints tiles its tile map doesn't have any more: {}. Paint over them, or add them again on its page",
+                        entity.name,
+                        gone.join(", ")
+                    ),
+                );
+            }
+            let pictures: HashSet<&str> = map.tiles.iter().map(|t| t.picture.as_str()).collect();
+            let mut missing: Vec<&str> = pictures
+                .into_iter()
+                .filter(|p| picture_in(library, p).is_none())
+                .collect();
+            missing.sort_unstable();
+            if !missing.is_empty() {
+                problem(
+                    Weight::Error,
+                    format!(
+                        "{}'s tile map shows {} picture(s) that are missing from the project: add them back, or take their tiles off its page",
+                        entity.name,
+                        missing.len()
+                    ),
+                );
+            }
         } else if let Some(map) = entity
             .tiles
             .as_ref()

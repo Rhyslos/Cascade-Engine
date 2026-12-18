@@ -820,6 +820,12 @@ impl Editor {
         if let Some(page) = &mut self.screen_page {
             page.moved(from, to);
         }
+        if let Some(page) = &mut self.tile_map_page
+            && follow_path(&mut page.path, from, to)
+        {
+            let file = page.path.rsplit('/').next().unwrap_or(&page.path);
+            page.name = file.split('.').next().unwrap_or(file).to_string();
+        }
         for page in &mut self.screens_behind {
             page.moved(from, to);
         }

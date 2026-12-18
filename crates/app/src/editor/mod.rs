@@ -56,6 +56,7 @@ mod table_page;
 mod tags;
 mod templates;
 mod tile_files;
+mod tile_map_page;
 mod tile_paint;
 mod transform_tools;
 mod translations;
@@ -231,7 +232,6 @@ pub(crate) struct Editor {
     tool: transform_tools::Tool,
     /// Each tile map file as last read or saved, to tell a change made
     /// outside from painting not yet saved.
-    tile_files_on_disk: std::collections::HashMap<String, game::tiles::TileMap>,
     /// Tile map files changed outside while the game ran, taken in at Stop.
     tile_files_waiting: Vec<String>,
     /// Every sprite's outline in the world as last drawn, for framing.
@@ -283,6 +283,9 @@ pub(crate) struct Editor {
     /// The skeleton open on its tab, and whether it's in front.
     skeleton_page: Option<skeleton_page::OpenSkeleton>,
     front_skeleton: bool,
+    /// The tile map open on its page, and whether its tab is in front.
+    tile_map_page: Option<tile_map_page::OpenTileMap>,
+    front_tile_map: bool,
     /// Which top tab is in front: Home or Effects.
     /// Whether an effect's tab is in front (`effects.front` says which).
     front_effect: bool,
@@ -486,7 +489,6 @@ impl Editor {
             selection: selection::Selection::default(),
             hovered: None,
             tool: transform_tools::Tool::default(),
-            tile_files_on_disk: std::collections::HashMap::new(),
             tile_files_waiting: Vec::new(),
             shapes: Vec::new(),
             dragging: None,
@@ -513,6 +515,8 @@ impl Editor {
             languages_tab: translations_page::LanguagesTab::default(),
             skeleton_page: None,
             front_skeleton: false,
+            tile_map_page: None,
+            front_tile_map: false,
             front_effect: false,
             effects: effects_tab::EffectsTab::default(),
             settings_open: false,
@@ -592,6 +596,10 @@ impl Editor {
             && let Some(page) = &self.screen_page
         {
             Some(both(&|back| page.can_step(back)))
+        } else if self.tile_map_in_front()
+            && let Some(page) = &self.tile_map_page
+        {
+            Some(both(&|back| page.can_step(back)))
         } else if self.front_skeleton
             && let Some(page) = &self.skeleton_page
         {
@@ -646,6 +654,10 @@ impl Editor {
         }
         if self.front_skeleton && self.skeleton_page.is_some() {
             self.message = Some(self.step_skeleton(back));
+            return;
+        }
+        if self.tile_map_in_front() {
+            self.message = Some(self.step_tile_map(back));
             return;
         }
         if self.front_conversation && self.conversation_page.is_some() {
@@ -828,14 +840,11 @@ impl Editor {
         if let Some(library) = &self.library {
             copies::own_parts(&mut self.world, library, &self.copy_files);
         }
-        let saved = self
-            .write_tile_maps()
-            .and_then(|world| level_file::save(&path, &world));
+        let saved = level_file::save(&path, &self.write_tile_maps());
         self.message = Some(match &saved {
             Ok(()) => {
                 let said = format!("Saved {}", file_name(&path));
                 self.history.mark_saved();
-                self.note_tile_files();
                 self.follow_folder(&path);
                 self.entity_file = as_entity;
                 self.path = Some(path);
@@ -885,7 +894,6 @@ impl Editor {
                     self.add_tab();
                 }
                 self.show_level(world);
-                self.note_tile_files();
                 self.remember_copy_files();
                 let said = format!("Opened {}", file_name(&path));
                 self.entity_file = path
@@ -1122,8 +1130,9 @@ impl Editor {
     /// fields shown are others.
     fn shown_now(&self) -> String {
         format!(
-            "{:?} {} {} {} {} {} {} {} {} {:?} {} {:?} {:?} {:?} {:?}",
+            "{:?} {} {} {} {} {} {} {} {} {} {:?} {} {:?} {:?} {:?} {:?} {:?}",
             self.selection.ids(),
+            self.tile_map_in_front(),
             self.front_clips,
             self.front_screen,
             self.front_skeleton,
@@ -1140,6 +1149,7 @@ impl Editor {
                 .as_ref()
                 .map(|p| (p.picked, p.speaker)),
             self.effect_front(),
+            self.tile_map_page.as_ref().and_then(|p| p.tile),
         )
     }
 
@@ -1253,6 +1263,7 @@ impl Editor {
             || self.front_translations
             || self.front_conversation
             || self.front_skeleton
+            || self.tile_map_in_front()
             || self.effect_in_front()
             || self.front_table.is_some()
             || self.front_code;
@@ -1283,6 +1294,16 @@ impl Editor {
         let places = frame::place_folding(room, &self.sizes, open);
         self.tab_bar(ui, places.tab_bar, &mut command);
         self.ribbon(ui, places.ribbon, places.right.x_range(), &mut command);
+        if self.tile_map_in_front() {
+            self.tile_map_pictures(ui, places.left);
+            self.slots(ui, &places);
+            let view = self.document_strip(ui, places.centre);
+            let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(view));
+            inside.set_clip_rect(view);
+            self.tile_map_centre(&mut inside, view);
+            self.finish_frame(ui, &places, command);
+            return;
+        }
         if self.effect_in_front() {
             self.effects_list(ui, places.left);
             self.slots(ui, &places);
@@ -1862,7 +1883,10 @@ impl Editor {
     /// The bottom panel: its bar of tabs, and for now a note of what will
     /// be there.
     fn slots(&mut self, ui: &mut egui::Ui, places: &Places) {
-        if self.effect_in_front() {
+        let tile_map = self.tile_map_in_front();
+        if tile_map {
+            self.tile_map_properties(ui, places.right);
+        } else if self.effect_in_front() {
             self.effects_properties(ui, places.right);
         } else if self.front_conversation && self.conversation_page.is_some() {
             // Drawn by the Conversation page.
@@ -1902,7 +1926,13 @@ impl Editor {
             n => n.to_string(),
         };
         for (tab, icon, name, count) in [
-            (BottomTab::Library, Icon::Library, "Library", String::new()),
+            // A tile map's tiles take the Library's place while it's in
+            // front.
+            if tile_map {
+                (BottomTab::Library, Icon::TileMap, "Tile map", String::new())
+            } else {
+                (BottomTab::Library, Icon::Library, "Library", String::new())
+            },
             (BottomTab::Console, Icon::Console, "Console", String::new()),
             (BottomTab::Problems, Icon::WarningOutline, "Problems", count),
             (BottomTab::Changes, Icon::Check, "Changes", waiting),
@@ -1955,6 +1985,7 @@ impl Editor {
         let ui = &mut body;
         match self.bottom_tab {
             BottomTab::Console => self.console_panel(ui, under),
+            BottomTab::Library if tile_map => self.tile_map_tiles_panel(ui, under),
             BottomTab::Library => self.library_panel(ui, under),
             BottomTab::Problems => self.problems_panel(ui, under),
             BottomTab::Changes => self.changes_panel(ui, under),
@@ -2369,19 +2400,30 @@ impl Editor {
             .collect()
     }
 
-    /// The game's tiles, each name once, sorted: the pieces of every
-    /// picture the level's tile maps use, so game code can paint any of
-    /// them, not just those already painted.
+    /// The game's tiles, each name once, sorted: every tile of the level's
+    /// tile maps' files, and the pieces of the picture of each map without
+    /// tiles of its own, so game code can paint any of them, not just those
+    /// already painted.
     pub(super) fn level_tiles(&self) -> Vec<String> {
-        let pictures: std::collections::BTreeSet<&str> = self
+        let maps: Vec<&game::tiles::TileMap> = self
             .world
             .iter()
-            .filter_map(|(_, e)| Some(e.tiles.as_deref()?.picture.as_str()))
+            .filter_map(|(_, e)| e.tiles.as_deref())
             .collect();
-        let names: std::collections::BTreeSet<String> = pictures
-            .into_iter()
-            .flat_map(|picture| self.pieces_of(picture).iter().map(|p| p.name.clone()))
+        let mut names: std::collections::BTreeSet<String> = maps
+            .iter()
+            .flat_map(|map| map.tiles.iter().map(|t| t.name.clone()))
             .collect();
+        let pictures: std::collections::BTreeSet<&str> = maps
+            .iter()
+            .filter(|map| map.tiles.is_empty())
+            .map(|map| map.picture.as_str())
+            .collect();
+        names.extend(
+            pictures
+                .into_iter()
+                .flat_map(|picture| self.pieces_of(picture).iter().map(|p| p.name.clone())),
+        );
         names.into_iter().collect()
     }
 
@@ -2468,6 +2510,9 @@ impl Editor {
             }
             if let Some(tiles) = &e.tiles {
                 want(&tiles.picture);
+                for tile in tiles.tiles.iter() {
+                    want(&tile.picture);
+                }
             }
             if let Some(skeleton) = e
                 .skeleton

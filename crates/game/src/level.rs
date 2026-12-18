@@ -101,8 +101,9 @@ use std::collections::{BTreeMap, HashMap};
 /// The most categories a level has.
 pub const MOST_CATEGORIES: usize = 1_000;
 
-/// The format this version writes, and the newest it reads.
-pub const FORMAT: u32 = 1;
+/// The format this version writes, and the newest it reads. Format 2
+/// keeps a tile map's painted cells in the level, though it has a file.
+pub const FORMAT: u32 = 2;
 
 /// The largest level file read, in bytes.
 pub const MAX_BYTES: usize = 32 << 20;
@@ -490,8 +491,9 @@ struct SavedCollider {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SavedTiles {
-    /// Its tile map file, by the Library's ID; the rest is kept here only
-    /// for a map without a file.
+    /// Its tile map file, by the Library's ID; its picture and cells' size
+    /// are kept here only for a map without a file. Its painted cells are
+    /// the level's own.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     file: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -841,16 +843,16 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
                 slide: written(area.slide),
             }),
             tiles: entity.tiles.as_deref().map(|map| {
+                let (names, cells) = map.packed();
                 if !map.file.is_empty() {
                     return SavedTiles {
                         file: map.file.clone(),
                         picture: String::new(),
                         cell: None,
-                        names: Vec::new(),
-                        cells: Vec::new(),
+                        names,
+                        cells,
                     };
                 }
-                let (names, cells) = map.packed();
                 SavedTiles {
                     file: String::new(),
                     picture: map.picture.clone(),
@@ -1039,9 +1041,17 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
                 )
                 .map_err(|why| LevelError(format!("entity {n}'s tile map: {why}")))?
             } else {
-                // Its cells are in its file, which the editor reads.
-                let mut map = crate::tiles::TileMap::new("", [16, 16]);
+                // Its tiles are in its file, which the editor reads; an
+                // older level kept its cells there too.
+                let mut map = crate::tiles::TileMap::unpacked(
+                    "",
+                    [16, 16],
+                    tiles.names.clone(),
+                    &tiles.cells,
+                )
+                .map_err(|why| LevelError(format!("entity {n}'s tile map: {why}")))?;
                 map.file = tiles.file.clone();
+                map.cells_in_file = file.format < 2;
                 map
             };
             entity.tiles = Some(Box::new(map));

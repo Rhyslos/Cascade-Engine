@@ -40,7 +40,6 @@ pub(super) struct Document {
     pending: properties::Pending,
     play: play::PlayState,
     shapes: Vec<(EntityId, selection::Quad)>,
-    tile_files_on_disk: HashMap<String, game::tiles::TileMap>,
 }
 
 impl Document {
@@ -64,7 +63,6 @@ impl Document {
             pending: properties::Pending::default(),
             play: play::PlayState::default(),
             shapes: Vec::new(),
-            tile_files_on_disk: HashMap::new(),
         }
     }
 
@@ -158,7 +156,6 @@ impl Editor {
         swap(&mut self.pending, &mut doc.pending);
         swap(&mut self.play, &mut doc.play);
         swap(&mut self.shapes, &mut doc.shapes);
-        swap(&mut self.tile_files_on_disk, &mut doc.tile_files_on_disk);
     }
 
     /// Brings tab `index` to the front. A game playing in the tab left
@@ -185,10 +182,16 @@ impl Editor {
         self.front_effect = false;
         self.message = None;
         self.sights_stamp += 1;
-        // Tile map files another tab saved since this one last looked are
-        // taken in, unless this one has painted them since.
-        self.tile_files_waiting
-            .extend(super::tile_files::by_file(&self.world).into_keys());
+        // Tile map files changed since this one last looked give their
+        // tiles again.
+        let files: Vec<String> = self
+            .world
+            .iter()
+            .filter_map(|(_, e)| e.tiles.as_deref())
+            .filter(|m| !m.file.is_empty())
+            .map(|m| m.file.clone())
+            .collect();
+        self.tile_files_waiting.extend(files);
         // And its copies follow their files, changed in another tab since.
         let files: Vec<crate::library::AssetId> = self
             .copy_files

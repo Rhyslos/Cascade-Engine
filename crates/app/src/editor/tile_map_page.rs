@@ -1,0 +1,857 @@
+//! A tile map's page: a `.cmap` file opened on a tab of its own, like a
+//! level, as the mock-up in `docs/design/tile-maps/` draws it. Down the
+//! left, the pictures its tiles come from (+ adds one of the project's);
+//! in the middle, the picked picture cut by the cell size, where dragging
+//! over cells adds them as tiles and a click picks one; in the bottom
+//! panel, in the Library's place, its tiles and the picked tile's settings;
+//! in Properties, the map's name and cell size. Saved with Ctrl + S, its
+//! tab showing a dot until then; renamed tiles are renamed wherever a
+//! level paints them as it saves.
+
+use super::Editor;
+use super::piece_names::{self, Renames};
+use super::steps::Steps;
+use crate::library::{AssetId, Kind};
+use crate::ui::fields::{self, Number};
+use crate::ui::theme::{colour, size, text};
+use crate::ui::widgets;
+use eframe::egui::{self, Rect, Sense, Ui, pos2, vec2};
+use game::tiles::{self, Tile, TileMap};
+use std::sync::Arc;
+
+/// A tile map open on its page.
+#[derive(Debug)]
+pub(crate) struct OpenTileMap {
+    /// Whether it has changes not saved yet (Ctrl + S saves them).
+    pub(super) unsaved: bool,
+    /// Its place in the Library.
+    pub(super) path: String,
+    /// Its file's ID.
+    pub(super) id: String,
+    /// Its name, as game code names it.
+    pub(super) name: String,
+    /// What its file holds: its pictures, cell size and tiles.
+    pub(super) map: TileMap,
+    /// The picture shown in the middle, by its place among them.
+    picture: usize,
+    /// The tile picked, by its place among them.
+    pub(super) tile: Option<usize>,
+    /// Undo and redo.
+    steps: Steps<TileMap>,
+    /// The cell a drag over the picture started on.
+    dragged_from: Option<[u32; 2]>,
+    /// A tile's name being typed, with why it can't be had yet.
+    typed: Option<(String, Option<String>)>,
+    /// Tiles renamed since it was saved: renamed wherever they're painted
+    /// as it saves.
+    renames: Renames,
+}
+
+impl OpenTileMap {
+    /// The tile map file at `path`, with ID `id`, holding `map`.
+    pub(super) fn new(path: &str, id: &str, map: TileMap) -> Self {
+        let file = path.rsplit('/').next().unwrap_or(path);
+        Self {
+            unsaved: false,
+            path: path.to_string(),
+            id: id.to_string(),
+            name: file.split('.').next().unwrap_or(file).to_string(),
+            map,
+            picture: 0,
+            tile: None,
+            steps: Steps::default(),
+            dragged_from: None,
+            typed: None,
+            renames: Renames::new(),
+        }
+    }
+
+    /// Its file's place in the Library.
+    pub(super) fn file(&self) -> &str {
+        &self.path
+    }
+
+    /// Whether there's a step to undo (`back`) or redo.
+    pub(super) fn can_step(&self, back: bool) -> bool {
+        self.steps.can(back)
+    }
+
+    /// Undoes (`back`) or redoes a change: whether there was one.
+    pub(super) fn step(&mut self, back: bool) -> bool {
+        let done = self.steps.step(back, &mut self.map);
+        if done {
+            self.unsaved = true;
+            self.picture = self.picture.min(self.map.pictures.len().saturating_sub(1));
+            self.tile = self.tile.filter(|t| *t < self.map.tiles.len());
+            self.typed = None;
+        }
+        done
+    }
+}
+
+/// The tiles an older map named by its picture's pieces become: each piece
+/// that is exactly one cell of the grid, by its name.
+pub(super) fn tiles_from_pieces(
+    picture: &str,
+    cell: [u32; 2],
+    pieces: &[crate::library::Piece],
+) -> Vec<Tile> {
+    let [w, h] = [cell[0].max(1), cell[1].max(1)];
+    pieces
+        .iter()
+        .filter(|p| p.w == w && p.h == h && p.x % w == 0 && p.y % h == 0)
+        .map(|p| Tile {
+            name: p.name.clone(),
+            picture: picture.to_string(),
+            at: [p.x / w, p.y / h],
+        })
+        .collect()
+}
+
+/// A name for a new tile of the picture called `stem`, one game code can
+/// use and none of `tiles` has (`Grass1`, `Grass2`…).
+pub(super) fn free_tile_name(tiles: &[Tile], stem: &str) -> String {
+    let start = piece_names::code_name(stem);
+    let start = if start.is_empty() {
+        "Tile".to_string()
+    } else {
+        start
+    };
+    (1..)
+        .map(|n| format!("{start}{n}"))
+        .find(|name| !tiles.iter().any(|t| &t.name == name))
+        .unwrap_or(start)
+}
+
+/// Adds every cell from `from` to `to` (corners, either way) of picture
+/// `picture` that isn't a tile yet, each named for `stem`: how many.
+pub(super) fn add_cells(
+    map: &mut TileMap,
+    picture: &str,
+    stem: &str,
+    from: [u32; 2],
+    to: [u32; 2],
+) -> usize {
+    let mut tiles = map.tiles.to_vec();
+    let mut added = 0;
+    for y in from[1].min(to[1])..=from[1].max(to[1]) {
+        for x in from[0].min(to[0])..=from[0].max(to[0]) {
+            if tiles.iter().any(|t| t.picture == picture && t.at == [x, y]) {
+                continue;
+            }
+            tiles.push(Tile {
+                name: free_tile_name(&tiles, stem),
+                picture: picture.to_string(),
+                at: [x, y],
+            });
+            added += 1;
+        }
+    }
+    map.tiles = Arc::new(tiles);
+    added
+}
+
+/// Renames the tiles of the tile map file `file` painted in `world`, as
+/// `renames` says: whether any changed.
+pub(super) fn rename_painted(world: &mut game::World, file: &str, renames: &Renames) -> bool {
+    let ids: Vec<game::world::EntityId> = world.iter().map(|(id, _)| id).collect();
+    let mut changed = false;
+    for id in ids {
+        if let Some(map) = world.get_mut(id).and_then(|e| e.tiles.as_deref_mut())
+            && map.file == file
+        {
+            changed |= map.rename_tiles(renames);
+        }
+    }
+    changed
+}
+
+impl Editor {
+    /// Whether the tile map's tab is in front.
+    pub(super) fn tile_map_in_front(&self) -> bool {
+        self.front_tile_map
+            && self.tile_map_page.is_some()
+            && !(self.front_clips
+                || self.front_screen
+                || self.front_skeleton
+                || self.front_conversation
+                || self.front_translations
+                || self.front_settings
+                || self.front_code
+                || self.front_game
+                || self.front_effect
+                || self.front_table.is_some())
+    }
+
+    /// Puts the tile map's tab in front.
+    pub(super) fn bring_tile_map_forward(&mut self) {
+        self.all_pages_behind();
+        self.front_tile_map = true;
+    }
+
+    /// Opens the tile map file at `path` (in the project) on its page. An
+    /// older map, naming its tiles by its picture's pieces, shows them as
+    /// tiles, kept as such once saved.
+    pub(super) fn open_tile_map(&mut self, path: &str) {
+        if self.tile_map_page.as_ref().is_some_and(|p| p.unsaved) {
+            self.keep_unsaved_page(super::doc_tabs::DocTab::TileMap, path);
+            return;
+        }
+        let Some(library) = &self.library else {
+            return;
+        };
+        let Some(entry) = library.at(path) else {
+            return;
+        };
+        let Some(id) = entry.id.as_ref().map(|id| id.as_str().to_string()) else {
+            return;
+        };
+        let full = library.full_path(entry);
+        let name = entry.name().to_string();
+        match crate::files::read_text(&full, tiles::MAX_BYTES).and_then(|t| tiles::read(&t)) {
+            Ok(mut map) => {
+                map.file.clone_from(&id);
+                if map.pictures.is_empty() && !map.picture.is_empty() {
+                    map.pictures.push(map.picture.clone());
+                }
+                if map.tiles.is_empty() && !map.picture.is_empty() {
+                    let pieces = self.pieces_of(&map.picture).to_vec();
+                    map.tiles = Arc::new(tiles_from_pieces(&map.picture, map.cell, &pieces));
+                }
+                self.tile_map_page = Some(OpenTileMap::new(path, &id, map));
+                self.bring_tile_map_forward();
+            }
+            Err(why) => self.message = Some(format!("Couldn't open {name}: {why}")),
+        }
+    }
+
+    /// Saves the open tile map, and renames its renamed tiles wherever
+    /// they're painted; whether it's saved. Levels showing it take its
+    /// tiles again.
+    pub(super) fn save_tile_map(&mut self) -> bool {
+        let (Some(page), Some(library)) = (&mut self.tile_map_page, &self.library) else {
+            return false;
+        };
+        let Some(entry) = library.at(&page.path) else {
+            self.message = Some(format!("Couldn't save {}: its file has gone", page.name));
+            return false;
+        };
+        let full = library.full_path(entry);
+        let mut beside = full.as_os_str().to_owned();
+        beside.push(".saving");
+        let beside = std::path::PathBuf::from(beside);
+        let written = std::fs::write(&beside, tiles::write(&page.map))
+            .and_then(|()| std::fs::rename(&beside, &full));
+        if let Err(why) = written {
+            let _ = std::fs::remove_file(&beside);
+            self.message = Some(format!("Couldn't save {}: {why}", page.name));
+            return false;
+        }
+        page.unsaved = false;
+        let renames = std::mem::take(&mut page.renames);
+        let id = page.id.clone();
+        self.rename_tiles_everywhere(&id, &renames);
+        if let Some(id) = AssetId::parse(&id) {
+            self.follow_tile_files(&[id]);
+        }
+        true
+    }
+
+    /// Renames the tiles of tile map file `file` as `renames` says, in
+    /// every level and entity file painting them: open ones changed where
+    /// they are, as an undo step, the others rewritten.
+    fn rename_tiles_everywhere(&mut self, file: &str, renames: &Renames) {
+        if renames.is_empty() {
+            return;
+        }
+        let step = "Rename painted tiles".to_string();
+        let mut open: Vec<std::path::PathBuf> = Vec::new();
+        if rename_painted(&mut self.world, file, renames) {
+            self.commit(&step);
+        }
+        open.extend(self.path.clone());
+        for (world, path, history) in self.tabs.waiting_mut() {
+            if rename_painted(world, file, renames) {
+                history.commit(world, &step);
+            }
+            open.extend(path.map(std::path::Path::to_path_buf));
+        }
+        let Some(library) = &mut self.library else {
+            return;
+        };
+        let levels: Vec<std::path::PathBuf> = library
+            .entries()
+            .iter()
+            .filter(|e| matches!(e.kind, Kind::Level | Kind::Entity))
+            .map(|e| library.full_path(e))
+            .filter(|full| !open.contains(full))
+            .collect();
+        for full in levels {
+            if let Ok(mut world) = crate::level_file::read(&full)
+                && rename_painted(&mut world, file, renames)
+                && let Err(why) = crate::level_file::save(&full, &world)
+            {
+                self.message = Some(format!(
+                    "Couldn't rename tiles in {}: {why}",
+                    full.display()
+                ));
+            }
+        }
+        library.rescan();
+    }
+
+    /// Undoes (`back`) or redoes a change to the open tile map; what the
+    /// status bar says.
+    pub(super) fn step_tile_map(&mut self, back: bool) -> String {
+        let Some(page) = &mut self.tile_map_page else {
+            return String::new();
+        };
+        let done = page.step(back);
+        super::steps::said(done, back, &page.name)
+    }
+
+    /// Notes a change to the open tile map: one undo step once a drag or
+    /// typing ends.
+    fn keep_tile_map(&mut self, ui: &Ui, before: TileMap) {
+        let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
+        let Some(page) = &mut self.tile_map_page else {
+            return;
+        };
+        if page.map != before {
+            page.unsaved = true;
+        }
+        page.steps.watch(before, &page.map, settled);
+    }
+
+    /// The left column while the tile map is in front: its pictures, a
+    /// click picking one, + adding one of the project's, a right-click
+    /// offering to take one away with its tiles.
+    pub(super) fn tile_map_pictures(&mut self, ui: &mut Ui, area: Rect) {
+        let choices: Vec<(String, String)> = self
+            .library
+            .as_ref()
+            .map(|l| {
+                l.pictures()
+                    .filter_map(|e| {
+                        Some((e.id.as_ref()?.as_str().to_string(), e.stem().to_string()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let Some(page) = &self.tile_map_page else {
+            return;
+        };
+        let before = page.map.clone();
+        let shown: Vec<(String, String)> = page
+            .map
+            .pictures
+            .iter()
+            .map(|id| {
+                let name = choices
+                    .iter()
+                    .find(|(k, _)| k == id)
+                    .map_or_else(|| "A missing picture".to_string(), |(_, n)| n.clone());
+                (id.clone(), name)
+            })
+            .collect();
+        let (head, plus) = crate::ui::frame::column_head_plus(
+            ui,
+            area,
+            "Pictures",
+            &shown.len().to_string(),
+            "Add a picture",
+        );
+        let mut added = None;
+        egui::Popup::menu(&plus).show(|ui| {
+            ui.set_width(size::FILE_MENU_W);
+            let mut any = false;
+            for (id, name) in &choices {
+                // Greyed, not hidden, once it's added: the menu keeps its rows.
+                let has = shown.iter().any(|(k, _)| k == id);
+                let row = ui
+                    .add_enabled_ui(!has, |ui| widgets::menu_row(ui, name, ""))
+                    .inner;
+                if row.clicked() {
+                    added = Some(id.clone());
+                }
+                any = true;
+            }
+            if !any {
+                widgets::sentence(ui, "The project has no pictures yet: import one first.");
+            }
+        });
+        let mut inside =
+            ui.new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(size::GAP, size::GAP))));
+        inside.spacing_mut().item_spacing.y = 0.0;
+        let picked = page.picture;
+        let mut pick = None;
+        let mut removed = None;
+        for (n, (_, name)) in shown.iter().enumerate() {
+            let (_, response) = crate::ui::frame::list_row(
+                &mut inside,
+                Some((
+                    super::library_panel::kind_icon(Kind::Picture),
+                    colour::KIND_PICTURE,
+                )),
+                name,
+                "",
+                0,
+                n == picked,
+            );
+            if response.clicked() {
+                pick = Some(n);
+            }
+            response.context_menu(|ui| {
+                ui.set_width(size::FILE_MENU_W);
+                if widgets::menu_row(ui, "Take it off, with its tiles", "").clicked() {
+                    removed = Some(n);
+                    ui.close();
+                }
+            });
+        }
+        if shown.is_empty() {
+            inside.add_space(size::GAP);
+            widgets::sentence(
+                &mut inside,
+                "+ adds a picture from the project, to cut tiles from.",
+            );
+        }
+        let Some(page) = &mut self.tile_map_page else {
+            return;
+        };
+        if let Some(id) = added {
+            if page.map.picture.is_empty() {
+                page.map.picture.clone_from(&id);
+            }
+            page.map.pictures.push(id);
+            page.picture = page.map.pictures.len() - 1;
+        }
+        if let Some(n) = pick {
+            page.picture = n;
+        }
+        if let Some(n) = removed
+            && n < page.map.pictures.len()
+        {
+            let id = page.map.pictures.remove(n);
+            let kept: Vec<Tile> = page
+                .map
+                .tiles
+                .iter()
+                .filter(|t| t.picture != id)
+                .cloned()
+                .collect();
+            page.map.tiles = Arc::new(kept);
+            if page.map.picture == id {
+                page.map.picture = page.map.pictures.first().cloned().unwrap_or_default();
+            }
+            page.picture = page.picture.min(page.map.pictures.len().saturating_sub(1));
+            page.tile = None;
+        }
+        self.keep_tile_map(ui, before);
+    }
+
+    /// The middle while the tile map is in front: the picked picture cut
+    /// by the cell size, its tiles tinted and the picked one outlined.
+    /// Dragging over cells adds them as tiles; a click on a tile picks it.
+    pub(super) fn tile_map_centre(&mut self, ui: &mut Ui, view: Rect) {
+        ui.painter().rect_filled(view, 0.0, colour::VIEWPORT);
+        let Some(page) = &self.tile_map_page else {
+            return;
+        };
+        let Some(id) = page.map.pictures.get(page.picture).cloned() else {
+            ui.put(
+                view.shrink(size::GAP * 4.0),
+                egui::Label::new(
+                    egui::RichText::new("Add a picture with the + over Pictures, then drag over its cells to make them tiles.")
+                        .color(colour::TEXT_META),
+                ),
+            );
+            return;
+        };
+        let stem = self
+            .library
+            .as_ref()
+            .and_then(|l| l.get(&AssetId::parse(&id)?))
+            .map(|e| e.stem().to_string())
+            .unwrap_or_default();
+        let Some((texture, [w, h])) =
+            AssetId::parse(&id).and_then(|key| self.full_texture(ui.ctx(), &key))
+        else {
+            ui.put(
+                view.shrink(size::GAP * 4.0),
+                egui::Label::new("This picture is missing from the project."),
+            );
+            return;
+        };
+        let Some(page) = &mut self.tile_map_page else {
+            return;
+        };
+        let before = page.map.clone();
+        let cell = [page.map.cell[0].max(1), page.map.cell[1].max(1)];
+        // The picture at the largest whole zoom that fits, in the middle.
+        let room = view.shrink(size::GAP * 6.0);
+        let zoom = ((room.width() / w as f32).min(room.height() / h as f32))
+            .floor()
+            .max(1.0);
+        let shown = Rect::from_center_size(view.center(), vec2(w as f32 * zoom, h as f32 * zoom));
+        let painter = ui.painter_at(view);
+        painter.image(
+            texture,
+            shown,
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+            egui::Color32::WHITE,
+        );
+        let across = w / cell[0];
+        let down = h / cell[1];
+        let cell_rect = |x: u32, y: u32| {
+            Rect::from_min_size(
+                shown.min + vec2((x * cell[0]) as f32 * zoom, (y * cell[1]) as f32 * zoom),
+                vec2(cell[0] as f32 * zoom, cell[1] as f32 * zoom),
+            )
+        };
+        let grid = egui::Stroke::new(1.0, egui::Color32::from_black_alpha(110));
+        for x in 0..=across {
+            let at = shown.left() + (x * cell[0]) as f32 * zoom;
+            painter.vline(
+                at,
+                shown.top()..=shown.top() + (down * cell[1]) as f32 * zoom,
+                grid,
+            );
+        }
+        for y in 0..=down {
+            let at = shown.top() + (y * cell[1]) as f32 * zoom;
+            painter.hline(
+                shown.left()..=shown.left() + (across * cell[0]) as f32 * zoom,
+                at,
+                grid,
+            );
+        }
+        for (n, tile) in page
+            .map
+            .tiles
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.picture == id)
+        {
+            let rect = cell_rect(tile.at[0], tile.at[1]);
+            painter.rect_filled(rect, 0.0, colour::ACCENT.gamma_multiply(0.22));
+            if page.tile == Some(n) {
+                painter.rect_stroke(
+                    rect,
+                    0.0,
+                    egui::Stroke::new(2.0, colour::ACCENT),
+                    egui::StrokeKind::Inside,
+                );
+            }
+        }
+        let response = ui.interact(
+            shown,
+            ui.id().with("tile map picture"),
+            Sense::click_and_drag(),
+        );
+        let cell_under = |p: egui::Pos2| {
+            let x = ((p.x - shown.left()) / zoom / cell[0] as f32).floor();
+            let y = ((p.y - shown.top()) / zoom / cell[1] as f32).floor();
+            (x >= 0.0 && y >= 0.0 && (x as u32) < across && (y as u32) < down)
+                .then_some([x as u32, y as u32])
+        };
+        let pointer = ui.input(|i| i.pointer.interact_pos());
+        if response.drag_started()
+            || response.is_pointer_button_down_on() && page.dragged_from.is_none()
+        {
+            page.dragged_from = pointer.and_then(cell_under);
+        }
+        if let (Some(from), Some(now)) = (page.dragged_from, pointer.and_then(cell_under)) {
+            let outline = cell_rect(from[0].min(now[0]), from[1].min(now[1]))
+                .union(cell_rect(from[0].max(now[0]), from[1].max(now[1])));
+            painter.rect_stroke(
+                outline,
+                0.0,
+                egui::Stroke::new(1.5, colour::TEXT_PRIMARY),
+                egui::StrokeKind::Inside,
+            );
+        }
+        if response.drag_stopped() || response.clicked() {
+            // A quick click may press and let go between two frames.
+            let to = pointer.and_then(cell_under);
+            if let (Some(from), Some(to)) = (page.dragged_from.or(to), to) {
+                let existing = page
+                    .map
+                    .tiles
+                    .iter()
+                    .position(|t| t.picture == id && t.at == from);
+                if from == to && existing.is_some() {
+                    page.tile = existing;
+                    page.typed = None;
+                } else {
+                    let added = add_cells(&mut page.map, &id, &stem, from, to);
+                    page.tile = page
+                        .map
+                        .tiles
+                        .len()
+                        .checked_sub(1)
+                        .filter(|_| added > 0)
+                        .or(page.tile);
+                    page.typed = None;
+                }
+            }
+            page.dragged_from = None;
+        }
+        if !ui.input(|i| i.pointer.any_down()) {
+            page.dragged_from = None;
+        }
+        // The right-click takes a tile away.
+        let mut remove = None;
+        response.context_menu(|ui| {
+            ui.set_width(size::FILE_MENU_W);
+            let at = ui
+                .ctx()
+                .input(|i| i.pointer.press_origin())
+                .and_then(cell_under);
+            let tile = at.and_then(|at| {
+                page.map
+                    .tiles
+                    .iter()
+                    .position(|t| t.picture == id && t.at == at)
+            });
+            let row = ui
+                .add_enabled_ui(tile.is_some(), |ui| {
+                    widgets::menu_row(ui, "Remove the tile", "")
+                })
+                .inner;
+            if row.clicked() {
+                remove = tile;
+                ui.close();
+            }
+        });
+        if let Some(n) = remove {
+            let mut kept = page.map.tiles.to_vec();
+            kept.remove(n);
+            page.map.tiles = Arc::new(kept);
+            page.tile = None;
+        }
+        let words = format!(
+            "{stem} · {w} × {h} px · drag over cells to add them as tiles, a click picks one"
+        );
+        painter.text(
+            pos2(
+                view.left() + size::GAP * 2.0,
+                view.bottom() - size::GAP * 2.0,
+            ),
+            egui::Align2::LEFT_BOTTOM,
+            words,
+            text::small(),
+            colour::TEXT_META,
+        );
+        self.keep_tile_map(ui, before);
+    }
+
+    /// Properties while the tile map is in front: its name and the size of
+    /// its cells.
+    pub(super) fn tile_map_properties(&mut self, ui: &mut Ui, area: Rect) {
+        ui.painter().rect_filled(area, 0.0, colour::PANEL);
+        let Some(page) = &mut self.tile_map_page else {
+            return;
+        };
+        let head = crate::ui::frame::column_head(ui, area, "Properties", &page.name, "");
+        let before = page.map.clone();
+        let mut side = ui.new_child(egui::UiBuilder::new().max_rect(head.shrink(size::CARD_GAP)));
+        fields::card(&mut side, "Tile map", |ui| {
+            fields::row(ui, "Name", |ui| {
+                widgets::label(ui, &page.name, text::row(), colour::TEXT_PRIMARY);
+            });
+            fields::row(ui, "Cell size", |ui| {
+                let number = Number::whole(1.0, 8192.0).unit(" px");
+                let width = fields::share_of(ui, 2);
+                fields::number_box(ui, "Cell width", &mut page.map.cell[0], &number, width);
+                fields::number_box(ui, "Cell height", &mut page.map.cell[1], &number, width);
+            });
+            fields::tip_line(
+                ui,
+                "Each tile's size, in its picture's pixels. Rename the map in the Library.",
+            );
+        });
+        self.keep_tile_map(ui, before);
+    }
+
+    /// The bottom panel's Tile map tab, in the Library's place while the
+    /// tile map is in front: its tiles, a click picking one, and the picked
+    /// tile's settings.
+    pub(super) fn tile_map_tiles_panel(&mut self, ui: &mut Ui, area: Rect) {
+        let Some(page) = &self.tile_map_page else {
+            return;
+        };
+        let pictures = page.map.pictures.clone();
+        let mut textures = std::collections::HashMap::new();
+        for id in &pictures {
+            if let Some(found) =
+                AssetId::parse(id).and_then(|key| self.full_texture(ui.ctx(), &key))
+            {
+                textures.insert(id.clone(), found);
+            }
+        }
+        let names: std::collections::HashMap<String, String> = self
+            .library
+            .as_ref()
+            .map(|l| {
+                pictures
+                    .iter()
+                    .filter_map(|id| {
+                        Some((id.clone(), l.get(&AssetId::parse(id)?)?.stem().to_string()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let Some(page) = &mut self.tile_map_page else {
+            return;
+        };
+        let before = page.map.clone();
+        let settings_w = 360.0_f32.min(area.width() / 2.0);
+        let list = Rect::from_min_max(area.min, pos2(area.right() - settings_w, area.bottom()));
+        let settings = Rect::from_min_max(pos2(list.right(), area.top()), area.max);
+        ui.painter().vline(
+            list.right(),
+            area.y_range(),
+            egui::Stroke::new(size::LINE, colour::LINE),
+        );
+        let mut left = ui.new_child(egui::UiBuilder::new().max_rect(list.shrink(size::GAP * 1.5)));
+        left.set_clip_rect(list);
+        egui::ScrollArea::vertical()
+            .id_salt("tile map tiles")
+            .auto_shrink([false, false])
+            .show(&mut left, |ui| {
+                ui.horizontal(|ui| {
+                    widgets::label(ui, "Tiles", text::card_name(), colour::TEXT_EMPHASIS);
+                    widgets::label(
+                        ui,
+                        &page.map.tiles.len().to_string(),
+                        text::small(),
+                        colour::TEXT_META,
+                    );
+                });
+                if page.map.tiles.is_empty() {
+                    widgets::sentence(
+                        ui,
+                        "None yet: drag over a picture's cells in the middle to add them.",
+                    );
+                }
+                for id in &pictures {
+                    let of: Vec<(usize, &Tile)> = page
+                        .map
+                        .tiles
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, t)| &t.picture == id)
+                        .collect();
+                    if of.is_empty() {
+                        continue;
+                    }
+                    widgets::label(
+                        ui,
+                        names.get(id).map_or("A missing picture", String::as_str),
+                        text::small(),
+                        colour::TEXT_META,
+                    );
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = vec2(size::GAP / 2.0, size::GAP / 2.0);
+                        for (n, tile) in of {
+                            let (rect, response) = ui.allocate_exact_size(
+                                vec2(size::PALETTE_TILE, size::PALETTE_TILE),
+                                Sense::click(),
+                            );
+                            widgets::tile_back(ui, rect, page.tile == Some(n), response.hovered());
+                            if let Some((texture, size)) = textures.get(id) {
+                                widgets::paint_piece(
+                                    ui,
+                                    rect.shrink(2.0),
+                                    *texture,
+                                    *size,
+                                    page.map.part_of(tile),
+                                    true,
+                                    false,
+                                );
+                            }
+                            if response.on_hover_text(&tile.name).clicked() {
+                                page.tile = Some(n);
+                                page.typed = None;
+                            }
+                        }
+                    });
+                }
+            });
+        let mut right =
+            ui.new_child(egui::UiBuilder::new().max_rect(settings.shrink(size::GAP * 1.5)));
+        right.set_clip_rect(settings);
+        widgets::label(
+            &mut right,
+            "Tile settings",
+            text::card_name(),
+            colour::TEXT_EMPHASIS,
+        );
+        let Some(n) = page.tile.filter(|n| *n < page.map.tiles.len()) else {
+            widgets::sentence(&mut right, "Pick a tile to see its settings.");
+            self.keep_tile_map(ui, before);
+            return;
+        };
+        let current = page.map.tiles[n].name.clone();
+        let (mut typed, mut why) = page.typed.take().unwrap_or_else(|| (current.clone(), None));
+        let done = fields::row(&mut right, "Name", |ui| {
+            let field = fields::text_box(ui, "Tile's name", &mut typed, "Grass1", f32::INFINITY);
+            if field.changed() {
+                why = None;
+            }
+            field.lost_focus()
+        });
+        if let Some(why) = &why {
+            fields::tip_line_in(&mut right, why, colour::ERROR);
+        }
+        let tile = page.map.tiles[n].clone();
+        fields::row(&mut right, "From", |ui| {
+            let from = names
+                .get(&tile.picture)
+                .map_or("A missing picture", String::as_str);
+            widgets::label(
+                ui,
+                &format!("{from}, cell {}, {}", tile.at[0], tile.at[1]),
+                text::row(),
+                colour::TEXT_PRIMARY,
+            );
+        });
+        fields::tip_line(&mut right, "Game code paints it as Tile.<name>.");
+        if done && typed != current {
+            let taken = page.map.tile(&typed).is_some();
+            let trouble = piece_names::name_trouble(&typed, std::iter::empty())
+                .map(|t| t.replace("A piece", "A tile"));
+            match trouble {
+                Some(trouble) => why = Some(trouble),
+                None if taken => {
+                    why = Some(format!(
+                        "Another tile is called {typed}: give it a name of its own"
+                    ))
+                }
+                None => {
+                    let mut kept = page.map.tiles.to_vec();
+                    kept[n].name.clone_from(&typed);
+                    page.map.tiles = Arc::new(kept);
+                    // A chain of renames keeps naming the first name.
+                    let first = page
+                        .renames
+                        .iter()
+                        .find(|(_, now)| **now == current)
+                        .map(|(was, _)| was.clone())
+                        .unwrap_or(current.clone());
+                    page.renames.insert(first, typed.clone());
+                    why = None;
+                }
+            }
+        }
+        if !done || why.is_some() {
+            page.typed = Some((typed, why));
+        }
+        self.keep_tile_map(ui, before);
+    }
+}
+
+#[cfg(test)]
+#[path = "tile_map_page_tests.rs"]
+mod tests;

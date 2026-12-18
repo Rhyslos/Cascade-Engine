@@ -1,0 +1,108 @@
+use super::*;
+use crate::library::{Library, Piece};
+
+fn piece(name: &str, x: u32, y: u32, w: u32, h: u32) -> Piece {
+    Piece {
+        name: name.to_string(),
+        x,
+        y,
+        w,
+        h,
+    }
+}
+
+#[test]
+fn an_older_map_s_pieces_that_are_one_cell_become_its_tiles() {
+    let pieces = [
+        piece("Grass1", 0, 0, 16, 16),
+        piece("Grass2", 16, 32, 16, 16),
+        piece("Tree", 32, 0, 16, 32),
+        piece("Off", 4, 0, 16, 16),
+    ];
+    let tiles = tiles_from_pieces("pic", [16, 16], &pieces);
+    let names: Vec<(&str, [u32; 2])> = tiles.iter().map(|t| (t.name.as_str(), t.at)).collect();
+    assert_eq!(names, [("Grass1", [0, 0]), ("Grass2", [1, 2])]);
+}
+
+#[test]
+fn dragging_over_cells_adds_each_once_with_a_name_code_can_use() {
+    let mut map = TileMap::new("pic", [16, 16]);
+    assert_eq!(add_cells(&mut map, "pic", "soil tiles", [2, 1], [0, 0]), 6);
+    assert_eq!(map.tiles.len(), 6);
+    assert_eq!(map.tiles[0].name, "SoilTiles1");
+    assert_eq!(map.tiles[5].name, "SoilTiles6");
+    // The same cells again add nothing; a new one takes the next name.
+    assert_eq!(add_cells(&mut map, "pic", "soil tiles", [0, 0], [1, 1]), 0);
+    assert_eq!(add_cells(&mut map, "pic", "soil tiles", [3, 0], [3, 0]), 1);
+    assert_eq!(map.tiles[6].name, "SoilTiles7");
+    assert!(map.tiles.iter().all(|t| piece_names::usable(&t.name)));
+}
+
+#[test]
+fn renamed_tiles_are_renamed_where_a_level_paints_them_with_that_file_only() {
+    let mut world = game::World::default();
+    let mut ours = TileMap::new("", [16, 16]);
+    ours.file = "aaaaaaaaaaaaaaaa".into();
+    ours.set((0, 0), Some("Soil1"));
+    let mut theirs = TileMap::new("", [16, 16]);
+    theirs.file = "bbbbbbbbbbbbbbbb".into();
+    theirs.set((0, 0), Some("Soil1"));
+    let a = world.spawn("A", game::world::Transform::default());
+    let b = world.spawn("B", game::world::Transform::default());
+    world.get_mut(a).unwrap().tiles = Some(Box::new(ours));
+    world.get_mut(b).unwrap().tiles = Some(Box::new(theirs));
+    let renames: Renames = [("Soil1".to_string(), "Tilled".to_string())].into();
+    assert!(rename_painted(&mut world, "aaaaaaaaaaaaaaaa", &renames));
+    assert_eq!(
+        world.get(a).unwrap().tiles.as_deref().unwrap().get((0, 0)),
+        Some("Tilled")
+    );
+    assert_eq!(
+        world.get(b).unwrap().tiles.as_deref().unwrap().get((0, 0)),
+        Some("Soil1")
+    );
+}
+
+#[test]
+fn a_tile_map_opens_on_its_page_waits_for_ctrl_s_and_its_renames_reach_other_levels() {
+    let folder = std::env::temp_dir().join(format!("cas-tile-map-page-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut library = Library::open(&folder);
+    let mut map = TileMap::new("pic", [16, 16]);
+    add_cells(&mut map, "pic", "Soil", [0, 0], [1, 0]);
+    let file = super::super::tile_files::new_file(&mut library, "", &map, "Ground").unwrap();
+    // Another level, closed, paints Soil1 with it.
+    let mut painted = TileMap::new("", [16, 16]);
+    painted.file.clone_from(&file);
+    painted.set((4, 4), Some("Soil1"));
+    let mut other = game::World::default();
+    let id = other.spawn("Ground", game::world::Transform::default());
+    other.get_mut(id).unwrap().tiles = Some(Box::new(painted));
+    crate::level_file::save(&folder.join("farm.clevel"), &other).unwrap();
+    library.rescan();
+    let mut editor = Editor::headless();
+    editor.library = Some(library);
+    editor.open_tile_map("Ground.cmap");
+    assert!(editor.tile_map_in_front());
+    let page = editor.tile_map_page.as_mut().unwrap();
+    assert_eq!(page.map.tiles.len(), 2);
+    // A rename, as the tile's name field keeps it.
+    let mut kept = page.map.tiles.to_vec();
+    kept[0].name = "Tilled".into();
+    page.map.tiles = Arc::new(kept);
+    page.renames.insert("Soil1".into(), "Tilled".into());
+    page.unsaved = true;
+    assert_eq!(
+        editor.first_unsaved_page(),
+        Some(super::super::doc_tabs::DocTab::TileMap)
+    );
+    assert!(editor.save_front_page() == Some(true));
+    assert!(!editor.tile_map_page.as_ref().unwrap().unsaved);
+    let text = std::fs::read_to_string(folder.join("Ground.cmap")).unwrap();
+    assert!(text.contains("Tilled"), "{text}");
+    let farm = crate::level_file::read(&folder.join("farm.clevel")).unwrap();
+    let (_, ground) = farm.iter().next().unwrap();
+    assert_eq!(ground.tiles.as_deref().unwrap().get((4, 4)), Some("Tilled"));
+    let _ = std::fs::remove_dir_all(&folder);
+}
