@@ -410,6 +410,9 @@ impl Editor {
                         self.hints_card(ui, hints);
                     });
             }
+            // A saved entity's tab holds no level: its own card instead of
+            // the Level card.
+            _ if self.entity_file => self.entity_file_card(&mut inside),
             _ => {
                 if let Some(library) = &self.library {
                     let screens: Vec<String> = super::code_cards::screen_files(library)
@@ -479,6 +482,57 @@ impl Editor {
                 );
             }
         }
+    }
+
+    /// With a saved entity's tab in front and nothing picked: what the file
+    /// is, how game code makes one, and a way to pick its top entity.
+    fn entity_file_card(&mut self, ui: &mut egui::Ui) {
+        let file = self
+            .open_entity_file()
+            .or_else(|| {
+                self.path
+                    .as_ref()
+                    .and_then(|p| p.file_name())
+                    .map(|n| n.to_string_lossy().into_owned())
+            })
+            .unwrap_or_default();
+        let stem = file
+            .rsplit('/')
+            .next()
+            .unwrap_or(&file)
+            .trim_end_matches(&format!(".{}", crate::level_file::ENTITY_EXTENSION))
+            .to_string();
+        let top = self
+            .world
+            .iter()
+            .find(|(_, e)| e.parent().is_none())
+            .map(|(id, e)| (id, e.name.clone()));
+        let mut pick = None;
+        fields::card(ui, "Entity file", |ui| {
+            widgets::label(ui, &file, text::row(), colour::TEXT_BODY);
+            let made = match super::code_cards::game_name(&stem) {
+                Some(name) => format!(
+                    "Placed from the Library, or made by game code with World.make(EntityFile.{name}, place)."
+                ),
+                None => "Placed from the Library. Game code can't make it until its name starts with a letter and has only letters and digits.".to_string(),
+            };
+            widgets::sentence(ui, &made);
+            if let Some((id, name)) = &top
+                && widgets::plain(ui, &format!("Pick {name}")).clicked()
+            {
+                pick = Some(*id);
+            }
+        });
+        if let Some(id) = pick {
+            self.selection.only(id);
+        }
+        self.hints_card(
+            ui,
+            &[
+                "Pick its parts in the Hierarchy to see their properties here.",
+                "Save with Ctrl + S: every copy in a level follows the file.",
+            ],
+        );
     }
 
     /// Hints about what's picked, at the bottom of Properties, until

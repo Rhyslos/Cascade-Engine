@@ -1076,10 +1076,9 @@ impl Editor {
     }
 
     /// Draws the Screen page over `area`.
-    pub(super) fn screen_page(&mut self, ui: &mut Ui, area: Rect) {
-        ui.painter().rect_filled(area, 0.0, colour::PANEL);
-        let shown: Vec<Screen> = self.screen_page.iter().map(|p| p.screen.clone()).collect();
-        let pictures = self.screen_pictures(ui.ctx(), shown.iter());
+    /// What the screen's Properties offer: the Library's pictures, the
+    /// picked picture element's pieces, and the project's sounds.
+    fn screen_choices(&self) -> (Vec<(String, String)>, Vec<String>, Vec<String>) {
         let picture_choices = self.picture_choices();
         let sounds: Vec<String> = self
             .library
@@ -1091,7 +1090,6 @@ impl Editor {
                     .collect()
             })
             .unwrap_or_default();
-        let resolution = self.pixels.resolution;
         // The pieces of the picked element's picture, for its Piece row.
         let picked_picture = self.screen_page.as_ref().and_then(|page| {
             match &page.screen.elements.get(page.picked?)?.shows {
@@ -1107,32 +1105,58 @@ impl Editor {
                     .collect()
             })
             .unwrap_or_default();
+        (picture_choices, pieces, sounds)
+    }
+
+    /// The screen's settings in the Properties slot, where everything else
+    /// is edited: the screen's own, or the picked element's.
+    pub(super) fn screen_properties(&mut self, ui: &mut Ui, area: Rect) {
+        ui.painter().rect_filled(area, 0.0, colour::PANEL);
+        let (picture_choices, pieces, sounds) = self.screen_choices();
         let Some(page) = &mut self.screen_page else {
             return;
         };
+        let quiet = page
+            .picked
+            .and_then(|n| page.screen.elements.get(n))
+            .map_or_else(|| "The screen".to_string(), |e| e.name.clone());
+        let head = crate::ui::frame::column_head(ui, area, "Properties", &quiet, "");
         let before = page.screen.clone();
-        let list_w = size::CLIPS_LIST_W.min(area.width() / 4.0);
-        let settings_w = size::CLIPS_SETTINGS_W.min(area.width() / 3.0);
-        let list = Rect::from_min_max(area.min, pos2(area.left() + list_w, area.bottom()));
-        let settings = Rect::from_min_max(pos2(area.right() - settings_w, area.top()), area.max);
-        let middle = Rect::from_min_max(
-            pos2(list.right(), area.top()),
-            pos2(settings.left(), area.bottom()),
-        );
-        let line = egui::Stroke::new(size::LINE, colour::LINE);
-        ui.painter().vline(list.right(), area.y_range(), line);
-        ui.painter().vline(settings.left(), area.y_range(), line);
-        element_list(ui, list, page);
         let fonts = &self.screen_fonts;
-        canvas(ui, middle, resolution, page, &pictures, fonts);
-        let mut side =
-            ui.new_child(egui::UiBuilder::new().max_rect(settings.shrink(size::CARD_GAP)));
+        let mut side = ui.new_child(egui::UiBuilder::new().max_rect(head.shrink(size::CARD_GAP)));
         egui::ScrollArea::vertical()
             .id_salt("screen settings")
             .auto_shrink([false, false])
             .show(&mut side, |ui| {
                 settings_card(ui, page, &picture_choices, &pieces, fonts.names(), &sounds);
             });
+        let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
+        let changed = page.screen != before;
+        page.steps.watch(before, &page.screen, settled);
+        if changed {
+            self.save_screen();
+        }
+    }
+
+    pub(super) fn screen_page(&mut self, ui: &mut Ui, area: Rect) {
+        ui.painter().rect_filled(area, 0.0, colour::PANEL);
+        let shown: Vec<Screen> = self.screen_page.iter().map(|p| p.screen.clone()).collect();
+        let pictures = self.screen_pictures(ui.ctx(), shown.iter());
+        let resolution = self.pixels.resolution;
+        let Some(page) = &mut self.screen_page else {
+            return;
+        };
+        let before = page.screen.clone();
+        // The parts down the left, the screen in the middle; its settings
+        // are in Properties (`screen_properties`).
+        let list_w = size::CLIPS_LIST_W.min(area.width() / 4.0);
+        let list = Rect::from_min_max(area.min, pos2(area.left() + list_w, area.bottom()));
+        let middle = Rect::from_min_max(pos2(list.right(), area.top()), area.max);
+        let line = egui::Stroke::new(size::LINE, colour::LINE);
+        ui.painter().vline(list.right(), area.y_range(), line);
+        element_list(ui, list, page);
+        let fonts = &self.screen_fonts;
+        canvas(ui, middle, resolution, page, &pictures, fonts);
         // A drag or a field being typed in is one step, noted as it ends.
         let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
         let changed = page.screen != before;
@@ -2206,6 +2230,40 @@ mod tests {
             focus: None,
             dragged: None,
         }
+    }
+
+    #[test]
+    fn the_screen_s_settings_are_in_properties_and_a_change_there_is_a_step() {
+        let mut editor = Editor::headless();
+        editor.screen_page = Some(page(vec![Element::text("Gold")]));
+        editor.screen_page.as_mut().unwrap().picked = Some(0);
+        let mut window = Window::high(800.0);
+        let slot = Rect::from_min_size(pos2(0.0, 0.0), vec2(320.0, 780.0));
+        let mut draw = |ui: &mut Ui| editor.screen_properties(ui, slot);
+        window.frame(vec![], &mut draw);
+        let name = window.find("Element's name");
+        assert!(name.is_positive(), "the picked element's settings show");
+        click(&mut window, name.center(), &mut draw);
+        window.frame(
+            vec![eframe::egui::Event::Key {
+                key: eframe::egui::Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: eframe::egui::Modifiers::COMMAND,
+            }],
+            &mut draw,
+        );
+        window.frame(vec![eframe::egui::Event::Text("Coins".into())], &mut draw);
+        window.frame(
+            crate::ui::test_window::key(eframe::egui::Key::Enter),
+            &mut draw,
+        );
+        window.frame(vec![], &mut draw);
+        let page = editor.screen_page.as_mut().unwrap();
+        assert_eq!(page.screen.elements[0].name, "Coins");
+        let mut now = page.screen.clone();
+        assert!(page.steps.step(true, &mut now), "one step to undo");
     }
 
     #[test]

@@ -874,3 +874,25 @@ fn the_code_menu_puts_on_code_not_there_yet_and_offers_a_new_file() {
     assert_eq!(ask_after("Patrol"), None, "code already on it is greyed");
     assert_eq!(ask_after("New code file…"), Some("new".to_string()));
 }
+
+#[test]
+fn a_saved_entity_s_tab_with_nothing_picked_shows_its_own_card_not_the_level_s() {
+    let mut editor = Editor::headless();
+    editor.world = World::default();
+    let slime = editor.world.spawn("Slime", Transform::default());
+    editor.entity_file = true;
+    editor.selection.clear();
+    let mut window = Window::high(800.0);
+    let slot = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), vec2(320.0, 780.0));
+    let mut draw = |ui: &mut egui::Ui| editor.properties(ui, slot);
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    let pick = window.find("Pick Slime");
+    assert!(
+        pick.is_positive(),
+        "the Entity file card offers its top entity"
+    );
+    click(&mut window, pick.center(), &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(editor.selection.ids(), [slime]);
+}

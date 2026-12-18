@@ -920,6 +920,66 @@ impl Editor {
         }
     }
 
+    /// The table's settings in the Properties slot, where everything else is
+    /// edited: what each row is (game code's name for a row), and the
+    /// cursor's column, its name and what it holds.
+    pub(super) fn table_properties(&mut self, ui: &mut Ui, area: Rect) {
+        ui.painter().rect_filled(area, 0.0, colour::PANEL);
+        let Some(open) = self.front_table_mut() else {
+            return;
+        };
+        let column = open
+            .cursor
+            .and_then(|(_, c)| c.checked_sub(1))
+            .filter(|c| *c < open.table.columns.len());
+        let quiet = column.map_or_else(
+            || "The table".to_string(),
+            |c| open.table.columns[c].name.clone(),
+        );
+        let head = crate::ui::frame::column_head(ui, area, "Properties", &quiet, "");
+        let mut side = ui.new_child(egui::UiBuilder::new().max_rect(head.shrink(size::CARD_GAP)));
+        let mut out = Out::default();
+        egui::ScrollArea::vertical()
+            .id_salt("table settings")
+            .auto_shrink([false, false])
+            .show(&mut side, |ui| {
+                ui.spacing_mut().item_spacing.y = size::CARD_GAP;
+                fields::card(ui, "Table", |ui| {
+                    fields::row(ui, "Each row is a", |ui| {
+                        row_name_box(ui, open, &mut out);
+                    });
+                });
+                if let Some(c) = column {
+                    fields::card(ui, "Column", |ui| {
+                        fields::row(ui, "Name", |ui| column_name_box(ui, open, c, &mut out));
+                        fields::row(ui, "Holds", |ui| {
+                            let holds: Vec<String> =
+                                Kind::ALL.iter().map(|k| capitalised(plural(*k))).collect();
+                            let holds: Vec<&str> = holds.iter().map(String::as_str).collect();
+                            let now = open.table.columns[c].kind;
+                            let mut chosen = Kind::ALL.iter().position(|k| *k == now).unwrap_or(0);
+                            if fields::dropdown(
+                                ui,
+                                "What it holds",
+                                &mut chosen,
+                                &holds,
+                                f32::INFINITY,
+                            ) && let Some(kind) = Kind::ALL.get(chosen)
+                            {
+                                out.changed |= open.set_kind(c, *kind);
+                            }
+                        });
+                    });
+                }
+            });
+        if let Some(why) = out.said {
+            self.message = Some(why);
+        }
+        if out.changed {
+            self.save_front_table();
+        }
+    }
+
     /// Writes the table in front as CSV beside it, saying where.
     fn export_csv(&mut self, path: &str) {
         let (Some(library), Some(at)) = (&self.library, self.front_table) else {
@@ -991,24 +1051,6 @@ fn bar(ui: &mut Ui, open: &mut OpenTable, out: &mut Out) {
         }
     });
     fields::search_box(ui, "Search the table", &mut open.search, "Search", 200.0);
-    ui.add_space(size::GAP);
-    widgets::label(ui, "Each row is a", text::row(), colour::TEXT_META);
-    let key = egui::Id::new(("table row name", open.path.clone()));
-    let mut name: String = ui
-        .memory(|m| m.data.get_temp(key))
-        .unwrap_or_else(|| open.table.row_name.clone());
-    let typed = fields::text_box(ui, "What each row is", &mut name, "Item", 120.0);
-    if typed.has_focus() {
-        ui.memory_mut(|m| m.data.insert_temp(key, name.clone()));
-    } else {
-        ui.memory_mut(|m| m.data.remove::<String>(key));
-    }
-    if typed.lost_focus() && name != open.table.row_name {
-        match open.set_row_name(&name) {
-            Ok(()) => out.changed = true,
-            Err(why) => out.said = Some(why),
-        }
-    }
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         if widgets::plain(ui, "Export CSV").clicked() {
             out.export = true;
@@ -1513,6 +1555,60 @@ fn heads(
     }
     if let Some(column) = ui.memory(|m| m.data.get_temp::<usize>(menu_key)) {
         column_menu(response, open, column, out);
+    }
+}
+
+/// The box for what each row is: kept when it lets go (Enter or a click
+/// elsewhere), said when it can't be.
+fn row_name_box(ui: &mut Ui, open: &mut OpenTable, out: &mut Out) {
+    let key = egui::Id::new(("table row name", open.path.clone()));
+    let mut name: String = ui
+        .memory(|m| m.data.get_temp(key))
+        .unwrap_or_else(|| open.table.row_name.clone());
+    let typed = fields::text_box(ui, "What each row is", &mut name, "Item", f32::INFINITY);
+    if typed.has_focus() {
+        ui.memory_mut(|m| m.data.insert_temp(key, name.clone()));
+    } else {
+        ui.memory_mut(|m| m.data.remove::<String>(key));
+    }
+    if typed.lost_focus()
+        && !ui.input(|i| i.key_pressed(egui::Key::Escape))
+        && name != open.table.row_name
+    {
+        match open.set_row_name(&name) {
+            Ok(()) => out.changed = true,
+            Err(why) => out.said = Some(why),
+        }
+    }
+}
+
+/// The box for column `column`'s name: kept when it lets go, left as it
+/// was with Esc, said when it can't be.
+fn column_name_box(ui: &mut Ui, open: &mut OpenTable, column: usize, out: &mut Out) {
+    let Some(was) = open.table.columns.get(column).map(|c| c.name.clone()) else {
+        return;
+    };
+    let key = egui::Id::new(("table column name box", open.path.clone(), column));
+    let mut name: String = ui
+        .memory(|m| m.data.get_temp(key))
+        .unwrap_or_else(|| was.clone());
+    let typed = fields::text_box(
+        ui,
+        "The column's name here",
+        &mut name,
+        "price",
+        f32::INFINITY,
+    );
+    if typed.has_focus() {
+        ui.memory_mut(|m| m.data.insert_temp(key, name.clone()));
+    } else {
+        ui.memory_mut(|m| m.data.remove::<String>(key));
+    }
+    if typed.lost_focus() && !ui.input(|i| i.key_pressed(egui::Key::Escape)) && name != was {
+        match open.rename_column(column, name.trim()) {
+            Ok(()) => out.changed = true,
+            Err(why) => out.said = Some(why),
+        }
     }
 }
 

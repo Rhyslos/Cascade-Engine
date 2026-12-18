@@ -1827,6 +1827,17 @@ impl Editor {
             self.effects_properties(ui, places.right);
         } else if self.front_conversation && self.conversation_page.is_some() {
             // Drawn by the Conversation page.
+        } else if self.front_screen
+            && self.screen_page.is_some()
+            && !(self.front_settings && self.settings_open && self.project.is_some())
+            && !self.front_table.is_some_and(|at| at < self.tables.len())
+            && !(self.front_clips && self.clips_page.is_some())
+        {
+            self.screen_properties(ui, places.right);
+        } else if !(self.front_settings && self.settings_open && self.project.is_some())
+            && self.front_table.is_some_and(|at| at < self.tables.len())
+        {
+            self.table_properties(ui, places.right);
         } else {
             self.properties(ui, places.right);
         }
