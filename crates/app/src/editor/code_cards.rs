@@ -596,6 +596,16 @@ impl Editor {
     /// The code for the whole game, with nothing picked: every single
     /// module, a click opening its file, and + Code making a new one.
     pub(super) fn game_code_card(&mut self, ui: &mut egui::Ui) {
+        // While the game plays, its values now, to watch and try.
+        if self.game.is_some() {
+            fields::card(ui, "Code for the whole game", |ui| {
+                widgets::label(ui, "● Live", text::row(), colour::SUCCESS_TEXT);
+            });
+            if !self.live_single_cards(ui) {
+                widgets::sentence(ui, "The game has no code for the whole game.");
+            }
+            return;
+        }
         let singles = self
             .code
             .last

@@ -165,7 +165,9 @@ end
 local function entity(id: number)
 	local e = made[id]
 	if e == nil then
-		e = V.stand_in("Entity", gone)
+		-- Its number is its handle, handed back with a field holding it, so
+		-- the editor can name it.
+		e = V.stand_in("Entity", gone, id)
 		ids[e] = id
 		made[id] = e
 	end

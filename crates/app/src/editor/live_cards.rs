@@ -26,51 +26,147 @@ impl Editor {
         let Some(bridge) = &self.game else {
             return false;
         };
-        let modules = bridge.live_modules(id);
+        let modules = named(bridge.live_modules(id, &mut self.world), &self.world);
         if modules.is_empty() {
             return false;
         }
-        let mut tried = None;
-        for (at, module) in modules.iter().enumerate() {
-            ui.push_id(("live", at), |ui| {
-                fields::card(ui, &module.name, |ui| {
-                    widgets::label(ui, "● Live", text::row(), colour::SUCCESS_TEXT);
-                    // Its own state's option now, as its code's `state`.
-                    if let Some(state) = &module.state {
-                        fields::row(ui, "State", |ui| {
-                            widgets::label(ui, &shown(state), text::row(), colour::TEXT_BODY)
-                                .on_hover_text("The option its `state` is in now");
-                        });
-                    }
-                    for field in module.fields.iter().filter(|f| !f.is_static) {
-                        let open_id = ui.id().with(("open", &field.name));
-                        let open = ui.data(|d| d.get_temp::<bool>(open_id)) == Some(true);
-                        fields::code_row(ui, &field.name, |ui| {
-                            if openable(&field.value) {
-                                if opener(ui, &field.value, open).clicked() {
-                                    ui.data_mut(|d| d.insert_temp(open_id, !open));
-                                }
-                            } else if let Some(value) = value_field(ui, field) {
-                                tried = Some((at, field.name.clone(), value));
-                            }
-                        });
-                        if open && openable(&field.value) {
-                            ui.indent(("inside", &field.name), |ui| {
-                                inside(ui, &field.value, 0);
-                            });
-                        }
-                    }
-                });
-            });
-        }
+        let tried = module_cards(ui, &modules);
         widgets::sentence(ui, LIVE_TIP);
         if let Some((at, name, value)) = tried
             && let Some(bridge) = &mut self.game
-            && let Err(why) = bridge.set_live_field(id, at, &name, &value)
+            && let Err(why) = bridge.set_live_field(id, at, &name, &value, &mut self.world)
         {
             self.message = Some(format!("{name} can't be {}: {why}", shown(&value)));
         }
         true
+    }
+
+    /// The live cards of the game's code for the whole game (its single
+    /// modules) while the game plays, `Game.money` and the like, to watch
+    /// and try values on; whether there were any.
+    pub(super) fn live_single_cards(&mut self, ui: &mut egui::Ui) -> bool {
+        let Some(bridge) = &self.game else {
+            return false;
+        };
+        // The game's own, not the engine's library's.
+        let names: Vec<String> = self
+            .code
+            .last
+            .as_ref()
+            .map(|c| c.singles.iter().map(|s| s.name.clone()).collect())
+            .unwrap_or_default();
+        let modules = named(bridge.live_singles(&names, &mut self.world), &self.world);
+        if modules.is_empty() {
+            return false;
+        }
+        let tried = module_cards(ui, &modules);
+        widgets::sentence(ui, LIVE_TIP);
+        if let Some((at, name, value)) = tried
+            && let Some(single) = modules.get(at)
+            && let Some(bridge) = &mut self.game
+            && let Err(why) = bridge.set_single_field(&single.name, &name, &value, &mut self.world)
+        {
+            self.message = Some(format!("{name} can't be {}: {why}", shown(&value)));
+        }
+        true
+    }
+}
+
+/// A card for each of `modules`, its state and its fields' values now; a
+/// value typed in one, by the module's place, the field's name and the
+/// value.
+fn module_cards(
+    ui: &mut egui::Ui,
+    modules: &[game::bridge::LiveModule],
+) -> Option<(usize, String, Value)> {
+    let mut tried = None;
+    for (at, module) in modules.iter().enumerate() {
+        ui.push_id(("live", at), |ui| {
+            fields::card(ui, &module.name, |ui| {
+                widgets::label(ui, "● Live", text::row(), colour::SUCCESS_TEXT);
+                // Its own state's option now, as its code's `state`.
+                if let Some(state) = &module.state {
+                    fields::row(ui, "State", |ui| {
+                        widgets::label(ui, &shown(state), text::row(), colour::TEXT_BODY)
+                            .on_hover_text("The option its `state` is in now");
+                    });
+                }
+                for field in module.fields.iter().filter(|f| !f.is_static) {
+                    let open_id = ui.id().with(("open", &field.name));
+                    let open = ui.data(|d| d.get_temp::<bool>(open_id)) == Some(true);
+                    fields::code_row(ui, &field.name, |ui| {
+                        if openable(&field.value) {
+                            if opener(ui, &field.value, open).clicked() {
+                                ui.data_mut(|d| d.insert_temp(open_id, !open));
+                            }
+                        } else if let Some(value) = value_field(ui, field) {
+                            tried = Some((at, field.name.clone(), value));
+                        }
+                    });
+                    if open && openable(&field.value) {
+                        ui.indent(("inside", &field.name), |ui| {
+                            inside(ui, &field.value, 0);
+                        });
+                    }
+                }
+            });
+        });
+    }
+    tried
+}
+
+/// `modules` with each entity a field holds shown by its name: Cas hands
+/// back an entity as its stand-in and the number it was made with.
+fn named(
+    mut modules: Vec<game::bridge::LiveModule>,
+    world: &game::world::World,
+) -> Vec<game::bridge::LiveModule> {
+    for module in &mut modules {
+        for field in &mut module.fields {
+            field.value = name_entities(std::mem::replace(&mut field.value, Value::Nothing), world);
+        }
+    }
+    modules
+}
+
+/// `value` with every entity in it as its name: an entity still there by
+/// its name, one gone as "gone".
+pub(super) fn name_entities(value: Value, world: &game::world::World) -> Value {
+    match value {
+        Value::StandIn { module, handle, .. } => {
+            let text = handle
+                .as_ref()
+                .and_then(|h| game::bridge::Bridge::entity_of(world, h))
+                .and_then(|id| world.get(id))
+                .map_or_else(|| format!("{module} (gone)"), |e| e.name.clone());
+            Value::Other { kind: module, text }
+        }
+        Value::Array(items) => Value::Array(
+            items
+                .into_iter()
+                .map(|(k, v)| (name_entities(k, world), name_entities(v, world)))
+                .collect(),
+        ),
+        Value::Data { name, values } => Value::Data {
+            name,
+            values: values
+                .into_iter()
+                .map(|(k, v)| (k, name_entities(v, world)))
+                .collect(),
+        },
+        Value::Grid {
+            width,
+            height,
+            squares,
+        } => Value::Grid {
+            width,
+            height,
+            squares: squares
+                .into_iter()
+                .map(|v| name_entities(v, world))
+                .collect(),
+        },
+        other => other,
     }
 }
 
@@ -301,6 +397,7 @@ pub(super) fn shown(value: &Value) -> String {
         },
         Value::Grid { width, height, .. } => format!("{width} × {height} grid"),
         Value::Module(module) => module.name().unwrap_or_else(|| "a module".into()),
+        Value::StandIn { module, .. } => module.clone(),
         Value::Blueprint(name) => name.clone(),
         Value::Other { text, .. } => text.clone(),
     }

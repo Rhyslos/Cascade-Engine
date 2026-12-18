@@ -331,6 +331,20 @@ pub struct LiveModule {
     pub state: Option<cas::host::Value>,
 }
 
+/// A module's name, state and fields now, for a live card; none for one
+/// destroyed by its own code.
+fn live(game: &cas::host::Hosted, module: cas::host::Module) -> Option<LiveModule> {
+    let fields = game.fields();
+    let name = module.name()?;
+    let state = fields.state(&module).ok().flatten();
+    let fields = fields.list(&module).ok()?;
+    Some(LiveModule {
+        name,
+        fields,
+        state,
+    })
+}
+
 /// Cas's side of the bridge, for game code written in Cas.
 struct Cas {
     /// The program, run by Cas's host tools on the engine's Luau.
@@ -668,31 +682,75 @@ impl Bridge {
             .and_then(|mut c| c.load_wanted.take())
     }
 
+    /// Lends `world` to game code while `read` runs, between ticks, as a
+    /// tick does: Cas asks whether an entity is still there whenever a
+    /// field holding one is read, and only the world can say.
+    fn lending<T>(&self, world: &mut World, read: impl FnOnce(&Self) -> T) -> T {
+        let swap = |world: &mut World| {
+            if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+                std::mem::swap(&mut context.world, world);
+            }
+        };
+        swap(world);
+        let answer = read(self);
+        swap(world);
+        answer
+    }
+
     /// The modules on entity `id` while the game runs, in the order they
-    /// were put on, each with its fields' values now: for Properties to
-    /// show them live. None when nothing runs.
-    pub fn live_modules(&self, id: EntityId) -> Vec<LiveModule> {
-        let Some(cas) = &self.cas else {
-            return Vec::new();
-        };
-        let fields = cas.game.fields();
-        let Ok(on) = cas.owned.call::<Vec<mlua::Table>>(to_number(id)) else {
-            return Vec::new();
-        };
-        on.into_iter()
-            .filter_map(|table| {
-                let module = cas::host::Module(table);
-                let name = module.name()?;
-                // A module destroyed by its own code has nothing to show.
-                let state = fields.state(&module).ok().flatten();
-                let fields = fields.list(&module).ok()?;
-                Some(LiveModule {
-                    name,
-                    fields,
-                    state,
-                })
-            })
-            .collect()
+    /// were put on, each with its fields' values now, `world` lent so an
+    /// entity in a field is known: for Properties to show them live. None
+    /// when nothing runs.
+    pub fn live_modules(&self, id: EntityId, world: &mut World) -> Vec<LiveModule> {
+        self.lending(world, |bridge| {
+            let Some(cas) = &bridge.cas else {
+                return Vec::new();
+            };
+            let Ok(on) = cas.owned.call::<Vec<mlua::Table>>(to_number(id)) else {
+                return Vec::new();
+            };
+            on.into_iter()
+                .filter_map(|table| live(&cas.game, cas::host::Module(table)))
+                .collect()
+        })
+    }
+
+    /// The single modules called `names` (the game's code for the whole
+    /// game, not the engine's own) while the game runs, each with its
+    /// fields' values now: for Properties to show them live. None when
+    /// nothing runs; a name that isn't a single module is left out.
+    pub fn live_singles(&self, names: &[String], world: &mut World) -> Vec<LiveModule> {
+        self.lending(world, |bridge| {
+            let Some(cas) = &bridge.cas else {
+                return Vec::new();
+            };
+            let fields = cas.game.fields();
+            names
+                .iter()
+                .filter_map(|name| live(&cas.game, fields.single(name).ok()?))
+                .collect()
+        })
+    }
+
+    /// Gives the field `field` of the single module `single` `value`, while
+    /// the game runs, as game code would; or why not, in plain words.
+    pub fn set_single_field(
+        &mut self,
+        single: &str,
+        field: &str,
+        value: &cas::host::Value,
+        world: &mut World,
+    ) -> Result<(), String> {
+        self.lending(world, |bridge| {
+            let Some(cas) = &bridge.cas else {
+                return Err("the game has no Cas code running".into());
+            };
+            let fields = cas.game.fields();
+            let module = fields.single(single).map_err(|refused| refused.0)?;
+            fields
+                .set(&module, field, value)
+                .map_err(|refused| refused.0)
+        })
     }
 
     /// Gives the field `field` of the `at`th module on entity `id` (in the
@@ -705,18 +763,31 @@ impl Bridge {
         at: usize,
         field: &str,
         value: &cas::host::Value,
+        world: &mut World,
     ) -> Result<(), String> {
-        let Some(cas) = &self.cas else {
-            return Err("the game has no Cas code running".into());
-        };
-        let on: Vec<mlua::Table> = cas.owned.call(to_number(id)).map_err(|e| e.to_string())?;
-        let Some(table) = on.into_iter().nth(at) else {
-            return Err("that component is gone".into());
-        };
-        cas.game
-            .fields()
-            .set(&cas::host::Module(table), field, value)
-            .map_err(|refused| refused.0)
+        self.lending(world, |bridge| {
+            let Some(cas) = &bridge.cas else {
+                return Err("the game has no Cas code running".into());
+            };
+            let on: Vec<mlua::Table> = cas.owned.call(to_number(id)).map_err(|e| e.to_string())?;
+            let Some(table) = on.into_iter().nth(at) else {
+                return Err("that component is gone".into());
+            };
+            cas.game
+                .fields()
+                .set(&cas::host::Module(table), field, value)
+                .map_err(|refused| refused.0)
+        })
+    }
+
+    /// The entity a stand-in's handle names, as Cas hands it back with a
+    /// field's value (`Value::StandIn`), if it's an entity still in `world`.
+    pub fn entity_of(world: &World, handle: &cas::host::Handle) -> Option<EntityId> {
+        match handle {
+            cas::host::Handle::Int(n) => context::from_number(world, *n as f64),
+            cas::host::Handle::Float(n) => context::from_number(world, *n),
+            cas::host::Handle::Text(_) => None,
+        }
     }
 
     /// What's inside zone `zone`, as the last tick began, in the order of
