@@ -1896,7 +1896,7 @@ pub(super) fn collider_card(
                         }
                         widgets::sentence(
                             ui,
-                            "Every other painted tile blocks: one tile map holds the floor and its walls.",
+                            "Every other painted tile blocks, but those set as not Solid on the tile map's page: one tile map holds the floor and its walls.",
                         );
                     }
                     if let Shape::Line { points } = &mut shown.shape {

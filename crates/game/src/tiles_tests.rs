@@ -374,11 +374,15 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
     map.pictures = vec!["aaaaaaaaaaaaaaaa".into(), "bbbbbbbbbbbbbbbb".into()];
     map.tiles = std::sync::Arc::new(vec![
         Tile {
+            solid: true,
+            tag: String::new(),
             name: "Grass".into(),
             picture: "aaaaaaaaaaaaaaaa".into(),
             at: [2, 1],
         },
         Tile {
+            solid: true,
+            tag: String::new(),
             name: "Fence".into(),
             picture: "bbbbbbbbbbbbbbbb".into(),
             at: [0, 3],

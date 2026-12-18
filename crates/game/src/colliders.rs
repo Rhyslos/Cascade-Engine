@@ -269,10 +269,11 @@ pub(crate) fn blocks(
             let within =
                 |at: (i32, i32)| (from.0..=to.0).contains(&at.0) && (from.1..=to.1).contains(&at.1);
             let mut push = |at: (i32, i32)| {
-                if map
-                    .get(at)
-                    .is_some_and(|tile| collider.walked_over.iter().any(|w| w == tile))
-                {
+                // A floor: named on the collider, or a tile that isn't solid.
+                if map.get(at).is_some_and(|tile| {
+                    collider.walked_over.iter().any(|w| w == tile)
+                        || map.tile(tile).is_some_and(|t| !t.solid)
+                }) {
                     return;
                 }
                 let own = around(

@@ -134,6 +134,7 @@ pub const CALLS: &[&str] = &[
     // point is in.
     "tile",
     "set_tile",
+    "tile_has_tag",
     "cell_at",
     "cell_middle",
     "cell_size",

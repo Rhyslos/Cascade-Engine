@@ -56,11 +56,15 @@ fn tiled_file(library: &mut Library, name: &str) -> String {
     map.pictures = vec!["0123456789abcdef".to_string()];
     map.tiles = std::sync::Arc::new(vec![
         tiles::Tile {
+            solid: true,
+            tag: String::new(),
             name: "Grass".to_string(),
             picture: "0123456789abcdef".to_string(),
             at: [0, 0],
         },
         tiles::Tile {
+            solid: true,
+            tag: String::new(),
             name: "Soil".to_string(),
             picture: "0123456789abcdef".to_string(),
             at: [1, 0],
