@@ -405,3 +405,84 @@ fn a_thousand_characters_run_quickly() {
         assert!(each < 4.0, "{each} ms a tick");
     }
 }
+
+/// A top-down character on open ground at `at`, nothing under it, with a
+/// wall of tiles at x = 5.
+fn from_above(at: [f32; 2]) -> (World, EntityId) {
+    let (mut world, hero) = level(
+        at,
+        Character {
+            top_down: true,
+            speed_up: 0.0,
+            slow_down: 0.0,
+            ..Character::default()
+        },
+    );
+    // Lift it clear of the ground's tiles, which a top-down game wouldn't
+    // stand on.
+    world.place_mut(hero).unwrap().position[1] = 4.0;
+    (world, hero)
+}
+
+#[test]
+fn from_above_it_walks_every_way_and_never_falls() {
+    let (mut world, hero) = from_above([0.0, 0.0]);
+    let mut keys = Keys::new();
+    keys.devices.set("W", true);
+    let frame = keys.devices.sample(&keys.actions);
+    for _ in 0..30 {
+        world.run_characters(&frame, TICK, PER_UNIT);
+    }
+    let up = at(&world, hero);
+    assert!(up[1] > 4.0 + 2.0, "walked up: {up:?}");
+    keys.devices.set("W", false);
+    let still = keys.devices.sample(&keys.actions);
+    for _ in 0..30 {
+        world.run_characters(&still, TICK, PER_UNIT);
+    }
+    let after = at(&world, hero);
+    assert!((after[1] - up[1]).abs() < 1e-4, "doesn't fall: {after:?}");
+}
+
+#[test]
+fn from_above_it_is_never_faster_on_a_slant() {
+    let (mut world, hero) = from_above([0.0, 0.0]);
+    let mut keys = Keys::new();
+    keys.devices.set("A", true);
+    keys.devices.set("W", true);
+    let frame = keys.devices.sample(&keys.actions);
+    world.run_characters(&frame, TICK, PER_UNIT);
+    let speed = state(&world, hero).moving;
+    let length = (speed[0] * speed[0] + speed[1] * speed[1]).sqrt();
+    assert!(length <= Character::default().run_speed + 1e-3, "{speed:?}");
+    assert!(speed[0] < 0.0 && speed[1] > 0.0);
+}
+
+#[test]
+fn from_above_a_wall_stops_it_and_says_so() {
+    let (mut world, hero) = from_above([3.0, 0.0]);
+    world.place_mut(hero).unwrap().position[1] = 0.0;
+    let mut keys = Keys::new();
+    let frame = keys.frame(&["D"]);
+    let mut hit = 0;
+    for _ in 0..60 {
+        let (_, did) = world.run_characters(&frame, TICK, PER_UNIT);
+        hit += did.iter().filter(|(_, d)| *d == Did::HitWall).count();
+    }
+    assert!(at(&world, hero)[0] < 5.0, "stopped by the wall");
+    assert_eq!(hit, 1, "said once");
+}
+
+#[test]
+fn a_top_down_character_is_saved_and_read_back() {
+    let settings = Character {
+        top_down: true,
+        ..Character::default()
+    };
+    let (world, _) = level([0.0, 0.0], settings);
+    let text = crate::level::write(&world);
+    assert!(text.contains("top_down = true"), "{text}");
+    let back = crate::level::read(&text).unwrap();
+    let (_, hero) = back.iter().find(|(_, e)| e.name == "Hero").unwrap();
+    assert!(hero.character.as_deref().unwrap().top_down);
+}

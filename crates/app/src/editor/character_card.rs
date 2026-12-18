@@ -88,6 +88,20 @@ pub(super) fn character_card(
                             holding |= pending.note(&r, || whose(what));
                         });
                     };
+                    fields::row(ui, "Seen from", |ui| {
+                        let mut chosen = shown.top_down;
+                        if widgets::segmented(
+                            ui,
+                            "Seen from",
+                            &mut chosen,
+                            &[(false, "The side"), (true, "Above")],
+                        ) && chosen != shown.top_down
+                        {
+                            shown.top_down = chosen;
+                            pending.step = Some(whose("view"));
+                        }
+                    });
+                    let top_down = shown.top_down;
                     fields::group_heading(ui, "Moving");
                     number(
                         ui,
@@ -119,98 +133,115 @@ pub(super) fn character_card(
                         " s to stop",
                         "slowing down",
                     );
-                    fields::group_heading(ui, "Jumping");
-                    number(
-                        ui,
-                        pending,
-                        "Height",
-                        &mut shown.jump_height,
-                        HIGHEST,
-                        1,
-                        " units",
-                        "jump height",
-                    );
-                    let was = shown.time_up;
-                    number(
-                        ui,
-                        pending,
-                        "Time up",
-                        &mut shown.time_up,
-                        LONGEST,
-                        2,
-                        " s",
-                        "jump's time up",
-                    );
-                    // A jump takes some time to rise: changed to less, it's the least.
-                    if shown.time_up != was && shown.time_up < 0.01 {
-                        shown.time_up = 0.01;
-                    }
-                    let r =
-                        fields::checkbox_row(ui, "Lower jump when let go", &mut shown.lower_jump);
-                    pending.note(&r, || whose("lower jump"));
-                    number(
-                        ui,
-                        pending,
-                        "After edge",
-                        &mut shown.grace,
-                        LONGEST,
-                        2,
-                        " s grace",
-                        "grace after an edge",
-                    );
-                    number(
-                        ui,
-                        pending,
-                        "Early press",
-                        &mut shown.early_press,
-                        LONGEST,
-                        2,
-                        " s counts",
-                        "early jump press",
-                    );
-                    number(
-                        ui,
-                        pending,
-                        "Falls at",
-                        &mut shown.fastest_fall,
-                        FASTEST,
-                        1,
-                        " units/s at most",
-                        "fastest fall",
-                    );
+                    // Jumping and falling are a side view's: greyed from
+                    // above, kept in their places.
+                    let jumping = ui.add_enabled_ui(!top_down, |ui| {
+                        fields::group_heading(ui, "Jumping");
+                        number(
+                            ui,
+                            pending,
+                            "Height",
+                            &mut shown.jump_height,
+                            HIGHEST,
+                            1,
+                            " units",
+                            "jump height",
+                        );
+                        let was = shown.time_up;
+                        number(
+                            ui,
+                            pending,
+                            "Time up",
+                            &mut shown.time_up,
+                            LONGEST,
+                            2,
+                            " s",
+                            "jump's time up",
+                        );
+                        // A jump takes some time to rise: changed to less, it's the least.
+                        if shown.time_up != was && shown.time_up < 0.01 {
+                            shown.time_up = 0.01;
+                        }
+                        let r = fields::checkbox_row(
+                            ui,
+                            "Lower jump when let go",
+                            &mut shown.lower_jump,
+                        );
+                        pending.note(&r, || whose("lower jump"));
+                        number(
+                            ui,
+                            pending,
+                            "After edge",
+                            &mut shown.grace,
+                            LONGEST,
+                            2,
+                            " s grace",
+                            "grace after an edge",
+                        );
+                        number(
+                            ui,
+                            pending,
+                            "Early press",
+                            &mut shown.early_press,
+                            LONGEST,
+                            2,
+                            " s counts",
+                            "early jump press",
+                        );
+                        number(
+                            ui,
+                            pending,
+                            "Falls at",
+                            &mut shown.fastest_fall,
+                            FASTEST,
+                            1,
+                            " units/s at most",
+                            "fastest fall",
+                        );
+                    });
+                    drop(jumping);
                     fields::group_heading(ui, "Keys (Project settings › Input)");
                     for (label, axis, value, what) in [
                         ("Moves with", true, &mut shown.moves, "moving keys"),
                         ("Jump", false, &mut shown.jump, "jump key"),
                     ] {
                         let names = action_names(actions, axis, value);
+                        let open = axis || !top_down;
                         fields::row(ui, label, |ui| {
-                            let shown_names: Vec<&str> = names.iter().map(String::as_str).collect();
-                            let now = names.iter().position(|n| n == value).unwrap_or(0);
-                            let mut chosen = now;
-                            if !shown_names.is_empty()
-                                && fields::dropdown(
-                                    ui,
-                                    label,
-                                    &mut chosen,
-                                    &shown_names,
-                                    f32::INFINITY,
-                                )
-                                && chosen != now
-                            {
-                                *value = names[chosen].clone();
-                                pending.step = Some(whose(what));
-                            }
+                            ui.add_enabled_ui(open, |ui| {
+                                let shown_names: Vec<&str> =
+                                    names.iter().map(String::as_str).collect();
+                                let now = names.iter().position(|n| n == value).unwrap_or(0);
+                                let mut chosen = now;
+                                if !shown_names.is_empty()
+                                    && fields::dropdown(
+                                        ui,
+                                        label,
+                                        &mut chosen,
+                                        &shown_names,
+                                        f32::INFINITY,
+                                    )
+                                    && chosen != now
+                                {
+                                    *value = names[chosen].clone();
+                                    pending.step = Some(whose(what));
+                                }
+                            });
                         });
                     }
-                    widgets::sentence(
-                        ui,
-                        &format!(
+                    let said = if top_down {
+                        format!(
+                            "Walks every way with {moves}, never faster on a slant, with no jumping or falling. It moves against colliders itself. Game code turns it off with characterOn, and hears HitWall when it walks into something.",
+                            moves = shown.moves,
+                        )
+                    } else {
+                        format!(
                             "Runs across with {moves}, jumps with {jump}, and drops through a one-way platform with down on {moves} and {jump} together. It moves against colliders itself. Game code reads isOnGround, turns it off with characterOn, and hears Jumped and Landed.",
                             moves = shown.moves,
                             jump = shown.jump
-                        ),
-                    );
+                        )
+                    };
+                    widgets::sentence(ui, &said);
                 },
             );
             if remove_asked.get() {
@@ -336,6 +367,30 @@ fn trimmed(value: f32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_card_switches_a_character_to_walking_seen_from_above() {
+        use crate::ui::test_window::{Window, click};
+        let mut world = World::default();
+        let id = world.spawn("Hero", game::world::Transform::default());
+        world.get_mut(id).unwrap().character = Some(Box::new(Character::default()));
+        let mut pending = Pending::default();
+        let actions = Actions::default();
+        let mut window = Window::high(700.0);
+        let mut steps = Vec::new();
+        let mut draw = |ui: &mut egui::Ui| {
+            pending.start_frame();
+            if let Some(step) = character_card(ui, &mut world, &mut pending, id, false, &actions) {
+                steps.push(step);
+            }
+        };
+        window.frame(vec![], &mut draw);
+        let above = window.find("Seen from: Above").center();
+        click(&mut window, above, &mut draw);
+        window.frame(vec![], &mut draw);
+        assert!(world.get(id).unwrap().character.as_ref().unwrap().top_down);
+        assert_eq!(steps, ["Change Hero's view"]);
+    }
 
     #[test]
     fn a_jump_goes_up_to_its_height_and_back_down_across_its_width() {
