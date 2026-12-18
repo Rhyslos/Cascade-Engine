@@ -165,6 +165,7 @@ impl Editor {
         self.sights_stamp += 1;
         self.clips_page = None;
         self.skeleton_page = None;
+        self.tile_map_page = None;
         // Another project's effects aren't this one's.
         self.effects = super::effects_tab::EffectsTab::default();
         self.front_effect = false;
@@ -496,8 +497,9 @@ impl Editor {
             Kind::Code => self.open_code(&entry.path),
             Kind::Skeleton => self.open_skeleton(&entry.path),
             Kind::Effect => self.open_effect(&entry.path),
+            Kind::TileMap => self.open_tile_map(&entry.path),
             Kind::Sound => self.play_sound_file(&entry.path),
-            Kind::TileMap | Kind::Project | Kind::Font | Kind::Lines | Kind::Other => {
+            Kind::Project | Kind::Font | Kind::Lines | Kind::Other => {
                 // Shown in the Library, picked.
                 self.library_panel.folder = entry
                     .path
@@ -657,7 +659,7 @@ impl Editor {
                 Kind::Table => Some("Open the table"),
                 Kind::Screen => Some("Open the screen"),
                 Kind::Code => Some("Open code"),
-                Kind::TileMap => Some("Drag it into the level to place it"),
+                Kind::TileMap => Some("Open its tiles, or drag it into the level to paint with it"),
                 Kind::Skeleton => Some("Open the skeleton"),
                 Kind::Effect => Some("Open the effect"),
                 Kind::Sound => Some("Play the sound"),

@@ -385,7 +385,10 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
         },
     ]);
     let text = write(&map);
-    assert!(text.contains("[[tile]]") && !text.contains("cells"), "{text}");
+    assert!(
+        text.contains("[[tile]]") && !text.contains("cells"),
+        "{text}"
+    );
     let back = read(&text).unwrap();
     assert_eq!(back, map);
     let fence = back.tile("Fence").unwrap();

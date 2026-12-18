@@ -840,3 +840,6 @@ The project lead signed off the mock-up and asked for the work to start; these w
 2. **A tile is a cell of one of the map's pictures, named for game code, kept in the tile map's file.** An older map's tiles are its picture's pieces, taken over as they are. *Alternative:* tiles stay pieces cut in the Atlas window.
 3. **Solid on a tile takes the place of the Collider card's floor tiles,** a map's old floor tiles becoming tiles that aren't solid. *Alternative:* both, the card's list winning.
 4. **Joining neighbours and animation are left for later,** shown greyed on the tile's settings until a game asks for them. *Alternative:* built with the first version.
+5. **One tile map page open at a time,** as the Clips and Skeleton pages: opening another over one with changes brings that one forward and says how to go on. *Alternative:* several, each on its own tab, as screens.
+6. **The tile map's name is changed in the Library** (Rename), not on its page, since it's the file's name and levels name it by ID. *Alternative:* a name field on the page renaming the file.
+7. **A tile map's painting tools stay in the level's Properties card for now,** made from the file's tiles; they move to the Tile map tab in the next pull request, as planned.

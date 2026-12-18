@@ -167,12 +167,16 @@ impl Editor {
         };
         let file = key.as_str();
         // A new entity paints its own cells with the file's tiles.
-        let map = self.library.as_ref().and_then(|l| read_file(l, file)).map(|found| {
-            let mut map = TileMap::new(&found.picture, found.cell);
-            map.file = file.to_string();
-            map.take_tiles_from(&found);
-            map
-        });
+        let map = self
+            .library
+            .as_ref()
+            .and_then(|l| read_file(l, file))
+            .map(|found| {
+                let mut map = TileMap::new(&found.picture, found.cell);
+                map.file = file.to_string();
+                map.take_tiles_from(&found);
+                map
+            });
         let Some(map) = map else {
             self.message = Some(format!("{} can't be read", dragged.name));
             return;

@@ -1043,9 +1043,13 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             } else {
                 // Its tiles are in its file, which the editor reads; an
                 // older level kept its cells there too.
-                let mut map =
-                    crate::tiles::TileMap::unpacked("", [16, 16], tiles.names.clone(), &tiles.cells)
-                        .map_err(|why| LevelError(format!("entity {n}'s tile map: {why}")))?;
+                let mut map = crate::tiles::TileMap::unpacked(
+                    "",
+                    [16, 16],
+                    tiles.names.clone(),
+                    &tiles.cells,
+                )
+                .map_err(|why| LevelError(format!("entity {n}'s tile map: {why}")))?;
                 map.file = tiles.file.clone();
                 map.cells_in_file = file.format < 2;
                 map

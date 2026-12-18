@@ -197,7 +197,10 @@ fn a_tile_map_with_a_file_keeps_its_cells_in_the_level() {
     world.get_mut(id).unwrap().tiles = Some(Box::new(map));
     let text = write(&world);
     assert!(text.contains("fedcba9876543210"), "{text}");
-    assert!(text.contains("grass 1") && !text.contains("picture"), "{text}");
+    assert!(
+        text.contains("grass 1") && !text.contains("picture"),
+        "{text}"
+    );
     let back = read(&text).unwrap();
     let (_, entity) = back.iter().next().unwrap();
     let map = entity.tiles.as_deref().unwrap();

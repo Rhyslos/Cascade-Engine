@@ -476,6 +476,10 @@ impl Editor {
         let Some(map) = self.world.get(id).and_then(|e| e.tiles.clone()) else {
             return;
         };
+        if !map.tiles.is_empty() {
+            self.tiles_of_file_card(ui, &map);
+            return;
+        }
         let name = self
             .world
             .get(id)
@@ -589,6 +593,97 @@ impl Editor {
             let step = format!("Change {name}'s tiles");
             self.commit(&step);
             self.message = Some(step);
+        }
+    }
+}
+
+impl Editor {
+    /// The Tile map card for a map whose file has tiles of its own: the
+    /// file it's made from, a click opening its page, and its tiles to
+    /// paint with.
+    fn tiles_of_file_card(&mut self, ui: &mut egui::Ui, map: &game::tiles::TileMap) {
+        let file = self
+            .library
+            .as_ref()
+            .and_then(|l| l.get(&AssetId::parse(&map.file)?))
+            .map(|e| (e.path.clone(), e.stem().to_string()));
+        let mut textures = std::collections::HashMap::new();
+        for tile in map.tiles.iter() {
+            if !textures.contains_key(&tile.picture)
+                && let Some(found) =
+                    AssetId::parse(&tile.picture).and_then(|key| self.full_texture(ui.ctx(), &key))
+            {
+                textures.insert(tile.picture.clone(), found);
+            }
+        }
+        if !map
+            .tiles
+            .iter()
+            .any(|t| self.painting.with.as_deref() == Some(t.name.as_str()))
+        {
+            self.painting.with = map.tiles.first().map(|t| t.name.clone());
+        }
+        let mut open = None;
+        fields::card(ui, "Tile map", |ui| {
+            fields::row(ui, "Made from", |ui| match &file {
+                Some((path, stem)) => {
+                    if ui
+                        .link(format!("{stem} · Open"))
+                        .on_hover_text("Open the tile map's page: its pictures and tiles")
+                        .clicked()
+                    {
+                        open = Some(path.clone());
+                    }
+                }
+                None => {
+                    widgets::label(ui, "A missing file", text::row(), colour::TEXT_META);
+                }
+            });
+            widgets::label(
+                ui,
+                &format!(
+                    "{} × {} pixels a cell · {} painted",
+                    map.cell[0],
+                    map.cell[1],
+                    map.len()
+                ),
+                text::small(),
+                colour::TEXT_META,
+            );
+            widgets::label(ui, "Paint with", text::row(), colour::TEXT_LABEL);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(size::GAP / 2.0, size::GAP / 2.0);
+                for tile in map.tiles.iter() {
+                    let (rect, response) = ui.allocate_exact_size(
+                        vec2(size::PALETTE_TILE, size::PALETTE_TILE),
+                        Sense::click(),
+                    );
+                    let chosen = self.painting.with.as_deref() == Some(tile.name.as_str());
+                    widgets::tile_back(ui, rect, chosen, response.hovered());
+                    if let Some((texture, size)) = textures.get(&tile.picture) {
+                        widgets::paint_piece(
+                            ui,
+                            rect.shrink(2.0),
+                            *texture,
+                            *size,
+                            map.part_of(tile),
+                            true,
+                            false,
+                        );
+                    }
+                    if response.on_hover_text(&tile.name).clicked() {
+                        self.painting.with = Some(tile.name.clone());
+                        if self.painting.tool.is_none()
+                            || self.painting.tool == Some(PaintTool::Pick)
+                        {
+                            self.painting.tool = Some(PaintTool::Brush);
+                        }
+                    }
+                }
+            });
+        });
+        if let Some(path) = open {
+            self.open_tile_map(&path);
         }
     }
 }

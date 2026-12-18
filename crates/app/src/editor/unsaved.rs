@@ -124,6 +124,7 @@ impl Editor {
         let showing = match tab {
             DocTab::Clips => self.clips_page.as_ref().map(|p| p.path.clone()),
             DocTab::Skeleton => self.skeleton_page.as_ref().map(|p| p.file().to_string()),
+            DocTab::TileMap => self.tile_map_page.as_ref().map(|p| p.file().to_string()),
             DocTab::Code => self.code_page.as_ref().map(|p| p.file.clone()),
             _ => None,
         };
@@ -146,6 +147,7 @@ impl Editor {
                 self.conversations_behind.get(at).is_some_and(|p| p.unsaved)
             }
             DocTab::Skeleton => self.skeleton_page.as_ref().is_some_and(|p| p.unsaved),
+            DocTab::TileMap => self.tile_map_page.as_ref().is_some_and(|p| p.unsaved),
             DocTab::Code => self.code_page.as_ref().is_some_and(|p| p.unsaved),
             DocTab::Table(at) => self.tables.get(at).is_some_and(|t| t.unsaved),
             DocTab::Effect(at) => self.effect_unsaved(at),
@@ -163,7 +165,9 @@ impl Editor {
     /// Saves the page in front, if a page's tab is: `None` if none is,
     /// otherwise whether it's saved.
     pub(super) fn save_front_page(&mut self) -> Option<bool> {
-        Some(if self.front_screen {
+        Some(if self.tile_map_in_front() {
+            self.save_tile_map()
+        } else if self.front_screen {
             self.save_screen()
         } else if self.front_clips {
             self.save_clips()
