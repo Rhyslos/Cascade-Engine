@@ -405,3 +405,41 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
     let unnamed = text.replacen("picture = \"aaaaaaaaaaaaaaaa\"\n", "", 1);
     assert_eq!(read(&unnamed).unwrap().picture, "aaaaaaaaaaaaaaaa");
 }
+
+#[test]
+fn cell_values_are_kept_only_when_set_and_their_kinds_written_to_the_file() {
+    let mut map = TileMap::new("p", [16, 16]);
+    map.values = std::sync::Arc::new(vec![
+        CellValueKind {
+            name: "Tilled".into(),
+            kind: ValueKind::YesNo,
+        },
+        CellValueKind {
+            name: "Days".into(),
+            kind: ValueKind::Number,
+        },
+    ]);
+    assert!(map.set_value((1, 1), "Days", Some(CellValue::Number(3.0))));
+    assert!(
+        !map.set_value((1, 1), "Days", Some(CellValue::Number(3.0))),
+        "the same again"
+    );
+    assert!(
+        !map.set_value((2, 2), "Tilled", Some(CellValue::Yes(false))),
+        "unset isn't kept"
+    );
+    assert_eq!(map.valued_cells().count(), 1);
+    assert!(
+        map.set_value((1, 1), "Days", Some(CellValue::Number(0.0))),
+        "back to unset"
+    );
+    assert_eq!(map.valued_cells().count(), 0);
+    let text = write(&map);
+    assert!(
+        text.contains("[[value]]") && text.contains("kind = \"yes-no\""),
+        "{text}"
+    );
+    let back = read(&text).unwrap();
+    assert_eq!(back.value_kind("Days"), Some(ValueKind::Number));
+    assert!(CellValue::Words("Parsnip".into()).is(ValueKind::Words));
+}

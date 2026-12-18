@@ -19,14 +19,30 @@ fn cell(call: &str, [x, y]: [f64; 2]) -> mlua::Result<(i32, i32)> {
 /// use.
 const NO_TILES: &str = "NoTilesYet";
 
-/// Its state in game code's library: the game's tiles, the pieces of its
-/// tile maps' pictures, by name.
-pub(super) fn library(tiles: &[String]) -> String {
+/// Its states in game code's library: the game's tiles by name, and the
+/// values its tile maps' cells keep, by kind: yes or no (`CellFlag`),
+/// numbers (`CellNumber`) and words (`CellWord`).
+pub(super) fn library(tiles: &[String], values: &[(String, crate::tiles::ValueKind)]) -> String {
+    use crate::tiles::ValueKind;
+    let of = |kind: ValueKind| -> Vec<String> {
+        values
+            .iter()
+            .filter(|(_, k)| *k == kind)
+            .map(|(n, _)| n.clone())
+            .collect()
+    };
     format!(
-        "-- The game's tiles: the pieces of its tile maps' pictures, by name.
+        "-- The game's tiles, by name.
 export state Tile = [{}];
+-- The values its tile maps' cells keep: yes or no, numbers and words.
+export state CellFlag = [{}];
+export state CellNumber = [{}];
+export state CellWord = [{}];
 ",
-        options(tiles, NO_TILES)
+        options(tiles, NO_TILES),
+        options(&of(ValueKind::YesNo), "NoFlagsYet"),
+        options(&of(ValueKind::Number), "NoNumbersYet"),
+        options(&of(ValueKind::Words), "NoWordsYet"),
     )
 }
 
@@ -38,6 +54,12 @@ pub(super) const ENTITY_METHODS: &str = "    method Tile tileAt(Vector2 cell) { 
     method Vector2 cellSize() { return [0, 0]; }
     method Array(Vector2) paintedCells() { return []; }
     method bool tileHasTag(Vector2 cell, Tag tag) { return false; }
+    method bool cellFlag(Vector2 cell, CellFlag flag) { return false; }
+    method setCellFlag(Vector2 cell, CellFlag flag, bool on) { }
+    method float cellNumber(Vector2 cell, CellNumber number) { return 0; }
+    method setCellNumber(Vector2 cell, CellNumber number, float value) { }
+    method string cellWord(Vector2 cell, CellWord word) { return \"\"; }
+    method setCellWord(Vector2 cell, CellWord word, string value) { }
 ";
 
 /// The most cells `entity.paintedCells()` gives: more is a mistake that
@@ -49,6 +71,24 @@ pub(super) const MOST_LISTED: usize = 100_000;
 pub(super) const LUAU: &str = r#"
 local V, E = ...
 local ids, option, named = E.ids, E.option, E.named
+
+function E.cell_value(e, cell, value, call, unset)
+	if cell == nil then
+		V.stop("entity." .. call .. "( … ) was given nothing for its cell: give it one, like `[3, 0]`.")
+	end
+	local found = engine.cell_value(ids[e], cell.x, cell.y, named(value, "entity." .. call .. "( … )", "a cell value"))
+	if found == nil then
+		return unset
+	end
+	return found
+end
+
+function E.set_cell_value(e, cell, value, call, to)
+	if cell == nil then
+		V.stop("entity." .. call .. "( … ) was given nothing for its cell: give it one, like `[3, 0]`.")
+	end
+	engine.set_cell_value(ids[e], cell.x, cell.y, named(value, "entity." .. call .. "( … )", "a cell value"), to)
+end
 
 return {
 	entity = {
@@ -105,6 +145,26 @@ return {
 			end
 			return engine.tile_has_tag(ids[e], cell.x, cell.y, named(tag, "entity.tileHasTag( … )", "tags, like `Tag.Farmable`"))
 		end,
+		-- A cell's values: `cellFlag`, `cellNumber` and `cellWord` read one (no, 0 or no
+		-- words until it's set), `setCellFlag`, `setCellNumber` and `setCellWord` set it.
+		cellFlag = function(e, cell, flag)
+			return E.cell_value(e, cell, flag, "cellFlag", false)
+		end,
+		cellNumber = function(e, cell, number)
+			return E.cell_value(e, cell, number, "cellNumber", 0)
+		end,
+		cellWord = function(e, cell, word)
+			return E.cell_value(e, cell, word, "cellWord", "")
+		end,
+		setCellFlag = function(e, cell, flag, on)
+			E.set_cell_value(e, cell, flag, "setCellFlag", on == true)
+		end,
+		setCellNumber = function(e, cell, number, value)
+			E.set_cell_value(e, cell, number, "setCellNumber", value or 0)
+		end,
+		setCellWord = function(e, cell, word, value)
+			E.set_cell_value(e, cell, word, "setCellWord", value or "")
+		end,
 		-- `entity.paintedCells()`: every painted cell, row by row from the bottom.
 		paintedCells = function(e)
 			local xs, ys, problem = engine.painted_cells(ids[e])
@@ -151,6 +211,50 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             })
         })?
         .unwrap_or(false))
+    });
+    call!(lua, engine, "cell_value", |lua,
+                                      (id, x, y, name): (
+        f64,
+        f64,
+        f64,
+        String
+    )| {
+        let at = cell("cell_value", [x, y])?;
+        let found = on_entity(lua, id, |e| {
+            e.tiles.as_deref().and_then(|m| m.value(at, &name).cloned())
+        })?
+        .flatten();
+        Ok(match found {
+            Some(crate::tiles::CellValue::Yes(on)) => mlua::Value::Boolean(on),
+            Some(crate::tiles::CellValue::Number(n)) => mlua::Value::Number(n),
+            Some(crate::tiles::CellValue::Words(w)) => mlua::Value::String(lua.create_string(&w)?),
+            None => mlua::Value::Nil,
+        })
+    });
+    call!(lua, engine, "set_cell_value", |lua,
+                                          (id, x, y, name, to): (
+        f64,
+        f64,
+        f64,
+        String,
+        mlua::Value
+    )| {
+        let at = cell("set_cell_value", [x, y])?;
+        let value = match to {
+            mlua::Value::Boolean(on) => crate::tiles::CellValue::Yes(on),
+            mlua::Value::Number(n) => crate::tiles::CellValue::Number(n),
+            mlua::Value::Integer(n) => crate::tiles::CellValue::Number(n as f64),
+            mlua::Value::String(w) => crate::tiles::CellValue::Words(w.to_str()?.to_string()),
+            _ => return Ok(()),
+        };
+        context(lua, |c| {
+            if let Some(id) = from_number(&c.world, id)
+                && let Some(map) = c.world.get_mut(id).and_then(|e| e.tiles.as_deref_mut())
+                && map.set_value(at, &name, Some(value))
+            {
+                c.changed.insert(id);
+            }
+        })
     });
     call!(lua, engine, "set_tile", |lua,
                                     (id, x, y, tile): (

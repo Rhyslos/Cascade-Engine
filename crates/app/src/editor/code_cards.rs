@@ -266,6 +266,7 @@ impl Editor {
                     .as_ref()
                     .map(|p| p.file.speakers.iter().map(|s| s.name.clone()).collect())
                     .unwrap_or_default(),
+                cell_values: self.level_cell_values(),
             },
             skeleton_files: skeleton_files(library)
                 .into_iter()

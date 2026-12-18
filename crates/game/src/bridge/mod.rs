@@ -135,6 +135,8 @@ pub const CALLS: &[&str] = &[
     "tile",
     "set_tile",
     "tile_has_tag",
+    "cell_value",
+    "set_cell_value",
     "cell_at",
     "cell_middle",
     "cell_size",

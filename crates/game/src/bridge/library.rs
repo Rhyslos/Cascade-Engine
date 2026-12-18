@@ -108,6 +108,8 @@ pub struct Names {
     pub conversations: Vec<String>,
     /// The project's speakers' names.
     pub speakers: Vec<String>,
+    /// The values the game's tile maps' cells keep, by name and kind.
+    pub cell_values: Vec<(String, crate::tiles::ValueKind)>,
 }
 
 /// As [`library`], with the game's tags and things (`names`), and
@@ -186,7 +188,7 @@ export module Entity {{
 ",
         looks::library(clips),
         looks::pieces_library(&names.pieces, &names.clips_files),
-        tiles::library(tiles),
+        tiles::library(tiles, &names.cell_values),
         colliders::LIBRARY,
         colliders::layers_library(&names.layers),
         camera::LIBRARY,
@@ -215,6 +217,9 @@ const LIBRARY_NAMES: &[&str] = &[
     "FrameEvent",
     "Facing",
     "Tile",
+    "CellFlag",
+    "CellNumber",
+    "CellWord",
     "Piece",
     "ClipsFile",
     "SoundFile",

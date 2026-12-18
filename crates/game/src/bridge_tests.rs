@@ -2212,6 +2212,7 @@ end
         BTreeMap::new(),
         &[],
         &Names {
+            cell_values: Vec::new(),
             tags: tags.to_vec(),
             layers: Vec::new(),
             draw_layers: Vec::new(),
@@ -2264,6 +2265,7 @@ end
             BTreeMap::new(),
             &[],
             &Names {
+                cell_values: Vec::new(),
                 tags: tags.to_vec(),
                 layers: Vec::new(),
                 draw_layers: Vec::new(),
@@ -2338,6 +2340,7 @@ fn the_tags_example_in_the_docs_is_cas_the_engine_reads() {
         BTreeMap::new(),
         &[],
         &Names {
+            cell_values: Vec::new(),
             tags: tags.to_vec(),
             layers: Vec::new(),
             draw_layers: Vec::new(),
@@ -2434,6 +2437,7 @@ end
     let mut world = World::default();
     let gun = world.spawn("Gun", Transform::default());
     let names = Names {
+        cell_values: Vec::new(),
         tags: vec!["Projectile".into()],
         layers: Vec::new(),
         draw_layers: Vec::new(),
@@ -2508,6 +2512,7 @@ end
     let mut world = World::default();
     let gun = world.spawn("Gun", Transform::default());
     let names = Names {
+        cell_values: Vec::new(),
         tags: Vec::new(),
         layers: Vec::new(),
         draw_layers: Vec::new(),
@@ -2626,6 +2631,7 @@ module Bat {
 end
 "#;
     let names = Names {
+        cell_values: Vec::new(),
         tags: Vec::new(),
         layers: Vec::new(),
         draw_layers: Vec::new(),
@@ -5318,4 +5324,57 @@ fn game_code_asks_a_cell_s_tile_about_its_tag() {
     bridge.put_on(ground, "Asker");
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
     assert_eq!(bridge.take_printed(), ["true", "false", "false"]);
+}
+
+#[test]
+fn game_code_reads_and_sets_a_cell_s_values() {
+    let source = "import CellFlag, CellNumber, CellWord from \"game\";\n\nmodule Farmer {\n    update {\n        \
+                  print(entity.cellFlag([0, 0], CellFlag.Tilled));\n        \
+                  entity.setCellFlag([0, 0], CellFlag.Tilled, true);\n        \
+                  entity.setCellNumber([0, 0], CellNumber.Days, entity.cellNumber([0, 0], CellNumber.Days) + 1);\n        \
+                  entity.setCellWord([0, 0], CellWord.Crop, \"Parsnip\");\n        \
+                  print(entity.cellFlag([0, 0], CellFlag.Tilled));\n        \
+                  print(entity.cellWord([0, 0], CellWord.Crop));\n    }\n}\nend\n";
+    use crate::tiles::{CellValue, ValueKind};
+    let (mut world, ground) = garden();
+    let names = Names {
+        cell_values: vec![
+            ("Tilled".into(), ValueKind::YesNo),
+            ("Days".into(), ValueKind::Number),
+            ("Crop".into(), ValueKind::Words),
+        ],
+        ..Names::default()
+    };
+    let text = library_tagged(&[], &ClipNames::default(), &[], &names);
+    assert!(text.contains("export state CellFlag = [Tilled];"), "{text}");
+    let mut bridge = Bridge::cas_with_tables(
+        source,
+        "farmer.cas",
+        1,
+        &action_names(),
+        BTreeMap::new(),
+        &["Grass".to_string()],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.put_on(ground, "Farmer");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    bridge.tick(&mut world, &Frame::default(), 2).unwrap();
+    assert_eq!(
+        bridge.take_printed(),
+        ["false", "true", "Parsnip", "true", "true", "Parsnip"]
+    );
+    let map = world.get(ground).unwrap().tiles.as_deref().unwrap();
+    assert_eq!(map.value((0, 0), "Days"), Some(&CellValue::Number(2.0)));
+    // Saved with the level and read back.
+    let back = crate::level::read(&crate::level::write(&world)).unwrap();
+    let (_, entity) = back.iter().next().unwrap();
+    let map = entity.tiles.as_deref().unwrap();
+    assert_eq!(
+        map.value((0, 0), "Crop"),
+        Some(&CellValue::Words("Parsnip".into()))
+    );
+    assert_eq!(map.value((0, 0), "Tilled"), Some(&CellValue::Yes(true)));
 }

@@ -26,6 +26,7 @@ fn project(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Input) {
         clips: game::bridge::ClipNames::default(),
         tiles: Vec::new(),
         names: game::bridge::Names {
+            cell_values: Vec::new(),
             tags: vec!["Enemy".to_string()],
             layers: Vec::new(),
             draw_layers: Vec::new(),
