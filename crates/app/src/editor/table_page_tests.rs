@@ -33,7 +33,7 @@ fn rows_and_columns_are_added_after_the_cursor_with_free_names() {
     open.add_row().unwrap();
     assert_eq!(open.table.rows[2].id, "Item2");
     open.pick((0, 1));
-    open.add_column(Kind::Number).unwrap();
+    open.add_column(Kind::Number, "").unwrap();
     assert_eq!(open.table.columns[1], Column::new("amount", Kind::Number));
     assert_eq!(open.table.rows[3].cells[1], Cell::Number(0.0));
     assert_eq!(open.cursor, Some((0, 2)));
@@ -344,4 +344,61 @@ fn a_picked_row_dragged_by_its_id_moves() {
     let after = ids(&open);
     assert_eq!(after[0], before[1]);
     assert_eq!(after[1], before[0]);
+}
+
+#[test]
+fn a_new_column_takes_the_name_typed_and_goes_after_the_rows_names_at_the_end() {
+    let mut open = items();
+    // The cursor on the rows' names: the new column goes at the end, not
+    // before the first.
+    open.pick((0, 0));
+    let before = open.table.columns.len();
+    open.add_column(Kind::Words, "colour").unwrap();
+    assert_eq!(open.table.columns.len(), before + 1);
+    assert_eq!(
+        open.table.columns[before],
+        Column::new("colour", Kind::Words)
+    );
+    assert_eq!(open.cursor, Some((0, before + 1)));
+    // A name a column has already is said, and nothing is added.
+    assert!(open.add_column(Kind::Words, "colour").is_err());
+    assert_eq!(open.table.columns.len(), before + 1);
+}
+
+#[test]
+fn a_column_is_renamed_in_its_right_click_menu_which_stays_open_while_typing() {
+    let mut window = Window::new();
+    let mut open = items();
+    let mut at = cell(&mut window, &mut open, 0, 1);
+    at.y -= ROW_H;
+    let right = |pressed| Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Secondary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    draw(&mut window, &mut open, vec![Event::PointerMoved(at), right(true)]);
+    draw(&mut window, &mut open, vec![right(false)]);
+    draw(&mut window, &mut open, vec![]);
+    draw(&mut window, &mut open, vec![]);
+    let field = window.find("The column's name").center();
+    draw(&mut window, &mut open, test_window::press(field));
+    draw(&mut window, &mut open, test_window::release(field));
+    draw(&mut window, &mut open, vec![]);
+    assert!(
+        window.find("The column's name").is_positive(),
+        "still open"
+    );
+    // Select what's there and type over it.
+    draw(&mut window, &mut open, vec![Event::Key {
+        key: Key::A,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::COMMAND,
+    }]);
+    draw(&mut window, &mut open, typed("weight"));
+    let out = draw(&mut window, &mut open, test_window::key(Key::Enter));
+    draw(&mut window, &mut open, vec![]);
+    assert_eq!(open.table.columns[0].name, "weight", "{:?}", out.said);
 }
