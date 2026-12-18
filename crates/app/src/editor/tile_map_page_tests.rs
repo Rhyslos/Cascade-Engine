@@ -52,7 +52,12 @@ fn renamed_tiles_are_renamed_where_a_level_paints_them_with_that_file_only() {
     world.get_mut(a).unwrap().tiles = Some(Box::new(ours));
     world.get_mut(b).unwrap().tiles = Some(Box::new(theirs));
     let renames: Renames = [("Soil1".to_string(), "Tilled".to_string())].into();
-    assert!(rename_painted(&mut world, "aaaaaaaaaaaaaaaa", &renames));
+    assert!(rename_painted(
+        &mut world,
+        "aaaaaaaaaaaaaaaa",
+        &renames,
+        &Renames::new()
+    ));
     assert_eq!(
         world.get(a).unwrap().tiles.as_deref().unwrap().get((0, 0)),
         Some("Tilled")
@@ -152,4 +157,30 @@ fn a_picked_tile_map_s_grid_takes_the_grid_s_place_measured_in_units() {
     assert_eq!(cell, [2.0, 1.0]);
     editor.selection.clear();
     assert!(editor.tile_grid().is_none(), "nothing picked");
+}
+
+#[test]
+fn a_renamed_cell_value_is_renamed_in_every_cell_keeping_it() {
+    use game::tiles::{CellValue, CellValueKind, ValueKind};
+    let kinds = vec![CellValueKind {
+        name: "Value1".into(),
+        kind: ValueKind::YesNo,
+    }];
+    assert_eq!(free_value_name(&kinds), "Value2");
+    let mut world = game::World::default();
+    let mut map = TileMap::new("", [16, 16]);
+    map.file = "aaaaaaaaaaaaaaaa".into();
+    map.set_value((2, 3), "Value1", Some(CellValue::Yes(true)));
+    let id = world.spawn("Ground", game::world::Transform::default());
+    world.get_mut(id).unwrap().tiles = Some(Box::new(map));
+    let values: Renames = [("Value1".to_string(), "Tilled".to_string())].into();
+    assert!(rename_painted(
+        &mut world,
+        "aaaaaaaaaaaaaaaa",
+        &Renames::new(),
+        &values
+    ));
+    let map = world.get(id).unwrap().tiles.as_deref().unwrap();
+    assert_eq!(map.value((2, 3), "Tilled"), Some(&CellValue::Yes(true)));
+    assert_eq!(map.value((2, 3), "Value1"), None);
 }

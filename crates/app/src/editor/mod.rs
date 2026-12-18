@@ -2434,6 +2434,21 @@ impl Editor {
         names.into_iter().collect()
     }
 
+    /// The values the level's tile maps' cells keep, each name once, by
+    /// kind, from their files.
+    pub(super) fn level_cell_values(&self) -> Vec<(String, game::tiles::ValueKind)> {
+        let mut found: Vec<(String, game::tiles::ValueKind)> = Vec::new();
+        for (_, entity) in self.world.iter() {
+            for value in entity.tiles.as_deref().iter().flat_map(|m| m.values.iter()) {
+                if !found.iter().any(|(n, _)| *n == value.name) {
+                    found.push((value.name.clone(), value.kind));
+                }
+            }
+        }
+        found.sort();
+        found
+    }
+
     /// The clips file with ID `key`, read, if a look plays it.
     /// The size of the picture entity `id` shows (its piece, or its clip's
     /// frame now), in units at its size 1, if it shows one: what a new

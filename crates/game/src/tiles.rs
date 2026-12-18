@@ -255,6 +255,67 @@ fn is_solid(solid: &bool) -> bool {
     *solid
 }
 
+/// What a cell value holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ValueKind {
+    /// Yes or no (game code's `CellFlag`).
+    #[default]
+    YesNo,
+    /// A number (`CellNumber`).
+    Number,
+    /// Words (`CellWord`): a crop's name.
+    Words,
+}
+
+/// A value every cell of a tile map keeps for itself, as its file names
+/// it: Tilled, Watered, Crop, Days.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CellValueKind {
+    /// Its name, one game code can use.
+    pub name: String,
+    /// What it holds.
+    pub kind: ValueKind,
+}
+
+/// A cell's value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CellValue {
+    /// Yes or no.
+    Yes(bool),
+    /// A number.
+    Number(f64),
+    /// Words.
+    Words(String),
+}
+
+impl CellValue {
+    /// Whether it's what a cell holds before anything is set: no, 0 or no
+    /// words, so it isn't kept.
+    pub fn is_unset(&self) -> bool {
+        match self {
+            Self::Yes(on) => !on,
+            Self::Number(n) => *n == 0.0,
+            Self::Words(w) => w.is_empty(),
+        }
+    }
+
+    /// Whether it's of `kind`.
+    pub fn is(&self, kind: ValueKind) -> bool {
+        matches!(
+            (self, kind),
+            (Self::Yes(_), ValueKind::YesNo)
+                | (Self::Number(_), ValueKind::Number)
+                | (Self::Words(_), ValueKind::Words)
+        )
+    }
+}
+
+/// The most cells keeping values of their own in one map.
+pub const MOST_VALUED: usize = 1_000_000;
+
 /// A tile map.
 #[derive(Debug, Clone, Default)]
 pub struct TileMap {
@@ -274,6 +335,10 @@ pub struct TileMap {
     /// Whether its painted cells are still in its file, as an older level
     /// kept them: the editor moves them into the level as it opens.
     pub cells_in_file: bool,
+    /// The values each cell keeps, from its file.
+    pub values: Arc<Vec<CellValueKind>>,
+    /// Each cell's values set, by the value's name: none kept as unset.
+    cell_values: BTreeMap<(i32, i32), BTreeMap<String, CellValue>>,
     palette: Vec<String>,
     /// The painted cells, chunk by chunk; no chunk is ever empty.
     chunks: BTreeMap<(i32, i32), Arc<Chunk>>,
@@ -291,6 +356,8 @@ impl PartialEq for TileMap {
             || self.count != other.count
             || self.pictures != other.pictures
             || self.tiles != other.tiles
+            || self.values != other.values
+            || self.cell_values != other.cell_values
         {
             return false;
         }
@@ -331,6 +398,8 @@ impl TileMap {
             pictures: Vec::new(),
             tiles: Arc::new(Vec::new()),
             cells_in_file: false,
+            values: Arc::new(Vec::new()),
+            cell_values: BTreeMap::new(),
             palette: Vec::new(),
             chunks: BTreeMap::new(),
             count: 0,
@@ -356,6 +425,78 @@ impl TileMap {
         self.cell = file.cell;
         self.pictures.clone_from(&file.pictures);
         self.tiles = file.tiles.clone();
+        self.values = file.values.clone();
+    }
+
+    /// The kind of value called `name`, if its file has one.
+    pub fn value_kind(&self, name: &str) -> Option<ValueKind> {
+        self.values.iter().find(|v| v.name == name).map(|v| v.kind)
+    }
+
+    /// Cell `at`'s value called `name`, if it's set.
+    pub fn value(&self, at: (i32, i32), name: &str) -> Option<&CellValue> {
+        self.cell_values.get(&at)?.get(name)
+    }
+
+    /// Every value set on cell `at`, by name.
+    pub fn values_at(&self, at: (i32, i32)) -> impl Iterator<Item = (&str, &CellValue)> {
+        self.cell_values
+            .get(&at)
+            .into_iter()
+            .flatten()
+            .map(|(k, v)| (k.as_str(), v))
+    }
+
+    /// Every cell with a value set, with its values.
+    pub fn valued_cells(&self) -> impl Iterator<Item = ((i32, i32), &BTreeMap<String, CellValue>)> {
+        self.cell_values.iter().map(|(at, v)| (*at, v))
+    }
+
+    /// Sets cell `at`'s value called `name` (unset with none, or a value
+    /// cells hold to begin with): whether it changed. Never past the
+    /// farthest cell or the most valued cells.
+    pub fn set_value(&mut self, at: (i32, i32), name: &str, value: Option<CellValue>) -> bool {
+        if at.0.abs() > FARTHEST || at.1.abs() > FARTHEST {
+            return false;
+        }
+        let value = value.filter(|v| !v.is_unset());
+        match value {
+            None => {
+                let Some(values) = self.cell_values.get_mut(&at) else {
+                    return false;
+                };
+                let gone = values.remove(name).is_some();
+                if values.is_empty() {
+                    self.cell_values.remove(&at);
+                }
+                gone
+            }
+            Some(value) => {
+                if self.value(at, name) == Some(&value) {
+                    return false;
+                }
+                if !self.cell_values.contains_key(&at) && self.cell_values.len() >= MOST_VALUED {
+                    return false;
+                }
+                self.cell_values
+                    .entry(at)
+                    .or_default()
+                    .insert(name.to_string(), value);
+                true
+            }
+        }
+    }
+
+    /// Renames value `was` to `now` in every cell: whether any changed.
+    pub fn rename_value(&mut self, was: &str, now: &str) -> bool {
+        let mut changed = false;
+        for values in self.cell_values.values_mut() {
+            if let Some(v) = values.remove(was) {
+                values.insert(now.to_string(), v);
+                changed = true;
+            }
+        }
+        changed
     }
 
     /// The tile at cell `at`, if it isn't empty.
@@ -614,6 +755,8 @@ struct Saved {
     pictures: Vec<String>,
     #[serde(default, rename = "tile", skip_serializing_if = "Vec::is_empty")]
     tiles: Vec<Tile>,
+    #[serde(default, rename = "value", skip_serializing_if = "Vec::is_empty")]
+    values: Vec<CellValueKind>,
     /// The cells an older file kept, kept until every level showing it
     /// has taken them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -633,6 +776,7 @@ pub fn write(map: &TileMap) -> String {
         cell: map.cell,
         pictures: map.pictures.clone(),
         tiles: map.tiles.to_vec(),
+        values: map.values.to_vec(),
         names,
         cells,
     };
@@ -658,7 +802,11 @@ pub fn read(text: &str) -> Result<TileMap, String> {
     if map.picture.is_empty() {
         map.picture = map.pictures.first().cloned().unwrap_or_default();
     }
+    if saved.values.len() > MOST_TILE_NAMES {
+        return Err("it has too many cell values".to_string());
+    }
     map.tiles = Arc::new(saved.tiles);
+    map.values = Arc::new(saved.values);
     Ok(map)
 }
 

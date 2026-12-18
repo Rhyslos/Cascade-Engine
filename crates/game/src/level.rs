@@ -488,6 +488,15 @@ struct SavedCollider {
     walked_over: Vec<String>,
 }
 
+/// A cell's value as written: its cell, the value's name and what it is.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedCellValue {
+    at: [i32; 2],
+    name: String,
+    value: crate::tiles::CellValue,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SavedTiles {
@@ -505,6 +514,9 @@ struct SavedTiles {
     /// Each painted cell: across, up, and its tile's place in `names`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     cells: Vec<[i32; 3]>,
+    /// The values its cells keep, each set one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    values: Vec<SavedCellValue>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -844,6 +856,16 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
             }),
             tiles: entity.tiles.as_deref().map(|map| {
                 let (names, cells) = map.packed();
+                let values: Vec<SavedCellValue> = map
+                    .valued_cells()
+                    .flat_map(|((x, y), set)| {
+                        set.iter().map(move |(name, value)| SavedCellValue {
+                            at: [x, y],
+                            name: name.clone(),
+                            value: value.clone(),
+                        })
+                    })
+                    .collect();
                 if !map.file.is_empty() {
                     return SavedTiles {
                         file: map.file.clone(),
@@ -851,6 +873,7 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
                         cell: None,
                         names,
                         cells,
+                        values,
                     };
                 }
                 SavedTiles {
@@ -859,6 +882,7 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
                     cell: Some(map.cell),
                     names,
                     cells,
+                    values,
                 }
             }),
         })
@@ -1054,6 +1078,20 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
                 map.cells_in_file = file.format < 2;
                 map
             };
+            if tiles.values.len() > crate::tiles::MOST_VALUED {
+                return Err(LevelError(format!(
+                    "entity {n}'s tile map keeps values on more than {} cells",
+                    crate::tiles::MOST_VALUED
+                )));
+            }
+            let mut map = map;
+            for saved in &tiles.values {
+                map.set_value(
+                    (saved.at[0], saved.at[1]),
+                    &saved.name,
+                    Some(saved.value.clone()),
+                );
+            }
             entity.tiles = Some(Box::new(map));
         }
         if let (Some(saved), Some(entity)) = (&saved.collider, world.get_mut(id)) {

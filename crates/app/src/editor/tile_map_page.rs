@@ -13,6 +13,7 @@ use super::piece_names::{self, Renames};
 use super::steps::Steps;
 use crate::library::{AssetId, Kind};
 use crate::ui::fields::{self, Number};
+use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Rect, Sense, Ui, pos2, vec2};
@@ -45,6 +46,12 @@ pub(crate) struct OpenTileMap {
     /// Tiles renamed since it was saved: renamed wherever they're painted
     /// as it saves.
     renames: Renames,
+    /// Cell values renamed since it was saved, renamed in every level as
+    /// it saves.
+    value_renames: Renames,
+    /// A cell value's name being typed, by its place, with why it can't be
+    /// had yet.
+    value_typed: Option<(usize, String, Option<String>)>,
 }
 
 impl OpenTileMap {
@@ -63,6 +70,8 @@ impl OpenTileMap {
             dragged_from: None,
             typed: None,
             renames: Renames::new(),
+            value_renames: Renames::new(),
+            value_typed: None,
         }
     }
 
@@ -156,8 +165,14 @@ pub(super) fn add_cells(
 }
 
 /// Renames the tiles of the tile map file `file` painted in `world`, as
-/// `renames` says: whether any changed.
-pub(super) fn rename_painted(world: &mut game::World, file: &str, renames: &Renames) -> bool {
+/// `renames` says, and its cells' values as `values` says: whether any
+/// changed.
+pub(super) fn rename_painted(
+    world: &mut game::World,
+    file: &str,
+    renames: &Renames,
+    values: &Renames,
+) -> bool {
     let ids: Vec<game::world::EntityId> = world.iter().map(|(id, _)| id).collect();
     let mut changed = false;
     for id in ids {
@@ -165,6 +180,9 @@ pub(super) fn rename_painted(world: &mut game::World, file: &str, renames: &Rena
             && map.file == file
         {
             changed |= map.rename_tiles(renames);
+            for (was, now) in values {
+                changed |= map.rename_value(was, now);
+            }
         }
     }
     changed
@@ -279,8 +297,9 @@ impl Editor {
         }
         page.unsaved = false;
         let renames = std::mem::take(&mut page.renames);
+        let values = std::mem::take(&mut page.value_renames);
         let id = page.id.clone();
-        self.rename_tiles_everywhere(&id, &renames);
+        self.rename_tiles_everywhere(&id, &renames, &values);
         if let Some(id) = AssetId::parse(&id) {
             self.follow_tile_files(&[id]);
         }
@@ -290,18 +309,18 @@ impl Editor {
     /// Renames the tiles of tile map file `file` as `renames` says, in
     /// every level and entity file painting them: open ones changed where
     /// they are, as an undo step, the others rewritten.
-    fn rename_tiles_everywhere(&mut self, file: &str, renames: &Renames) {
-        if renames.is_empty() {
+    fn rename_tiles_everywhere(&mut self, file: &str, renames: &Renames, values: &Renames) {
+        if renames.is_empty() && values.is_empty() {
             return;
         }
         let step = "Rename painted tiles".to_string();
         let mut open: Vec<std::path::PathBuf> = Vec::new();
-        if rename_painted(&mut self.world, file, renames) {
+        if rename_painted(&mut self.world, file, renames, values) {
             self.commit(&step);
         }
         open.extend(self.path.clone());
         for (world, path, history) in self.tabs.waiting_mut() {
-            if rename_painted(world, file, renames) {
+            if rename_painted(world, file, renames, values) {
                 history.commit(world, &step);
             }
             open.extend(path.map(std::path::Path::to_path_buf));
@@ -318,7 +337,7 @@ impl Editor {
             .collect();
         for full in levels {
             if let Ok(mut world) = crate::level_file::read(&full)
-                && rename_painted(&mut world, file, renames)
+                && rename_painted(&mut world, file, renames, values)
                 && let Err(why) = crate::level_file::save(&full, &world)
             {
                 self.message = Some(format!(
@@ -701,6 +720,7 @@ impl Editor {
                 "Each tile's size, in its picture's pixels. Rename the map in the Library.",
             );
         });
+        cell_values_card(&mut side, page);
         self.keep_tile_map(ui, before);
     }
 
@@ -1131,6 +1151,120 @@ impl Editor {
         {
             self.open_tile_map(&path);
         }
+    }
+}
+
+/// The names a cell value's kind is shown by, in its dropdown's order.
+const KINDS: [(game::tiles::ValueKind, &str); 3] = [
+    (game::tiles::ValueKind::YesNo, "Yes or no"),
+    (game::tiles::ValueKind::Number, "Number"),
+    (game::tiles::ValueKind::Words, "Words"),
+];
+
+/// A name for a new cell value no other has: `Value1`, `Value2`…
+pub(super) fn free_value_name(values: &[game::tiles::CellValueKind]) -> String {
+    (1..)
+        .map(|n| format!("Value{n}"))
+        .find(|name| !values.iter().any(|v| &v.name == name))
+        .unwrap_or_default()
+}
+
+/// Properties' Cell values card: the values every cell of the map keeps,
+/// each renamed in place, its kind chosen, and taken away; + adds one.
+fn cell_values_card(ui: &mut Ui, page: &mut OpenTileMap) {
+    let mut values = page.map.values.to_vec();
+    let mut changed = false;
+    let mut remove = None;
+    fields::card(ui, "Cell values", |ui| {
+        if values.is_empty() {
+            widgets::sentence(
+                ui,
+                "Values each cell keeps for itself, such as Tilled or Days: painted in a level, read and set by game code, saved with the level.",
+            );
+        }
+        for (n, value) in values.iter_mut().enumerate() {
+            let typing = page.value_typed.as_ref().filter(|(at, ..)| *at == n);
+            let (mut typed, mut why) = typing
+                .map(|(_, t, w)| (t.clone(), w.clone()))
+                .unwrap_or_else(|| (value.name.clone(), None));
+            let mut kind = KINDS
+                .iter()
+                .position(|(k, _)| *k == value.kind)
+                .unwrap_or(0);
+            let names: Vec<&str> = KINDS.iter().map(|(_, w)| *w).collect();
+            let done = ui
+                .horizontal(|ui| {
+                    let room = (ui.available_width() - size::ICON_BUTTON - 4.0 * size::GAP) / 2.0;
+                    let field = fields::text_box(ui, "Value's name", &mut typed, "Tilled", room);
+                    if field.changed() {
+                        why = None;
+                    }
+                    if fields::dropdown(ui, "Value's kind", &mut kind, &names, room) {
+                        value.kind = KINDS[kind].0;
+                        changed = true;
+                    }
+                    if fields::icon_button(ui, Icon::Trash, &format!("Take {} away", value.name))
+                        .clicked()
+                    {
+                        remove = Some(n);
+                    }
+                    field.lost_focus()
+                })
+                .inner;
+            if done && typed != value.name {
+                let taken = page.map.values.iter().any(|v| v.name == typed);
+                match piece_names::name_trouble(&typed, std::iter::empty())
+                    .map(|t| t.replace("A piece", "A value"))
+                {
+                    Some(trouble) => why = Some(trouble),
+                    None if taken => {
+                        why = Some(format!(
+                            "Another value is called {typed}: give it a name of its own"
+                        ));
+                    }
+                    None => {
+                        let first = page
+                            .value_renames
+                            .iter()
+                            .find(|(_, now)| **now == value.name)
+                            .map(|(was, _)| was.clone())
+                            .unwrap_or(value.name.clone());
+                        page.value_renames.insert(first, typed.clone());
+                        value.name.clone_from(&typed);
+                        changed = true;
+                        why = None;
+                    }
+                }
+            }
+            if let Some(why) = &why {
+                fields::tip_line_in(ui, why, colour::ERROR);
+            }
+            if !done || why.is_some() {
+                if typed != value.name || why.is_some() {
+                    page.value_typed = Some((n, typed, why));
+                } else if page.value_typed.as_ref().is_some_and(|(at, ..)| *at == n) {
+                    page.value_typed = None;
+                }
+            } else if page.value_typed.as_ref().is_some_and(|(at, ..)| *at == n) {
+                page.value_typed = None;
+            }
+        }
+        if widgets::dashed_button(ui, "+ Value").clicked() {
+            let name = free_value_name(&values);
+            values.push(game::tiles::CellValueKind {
+                name,
+                kind: game::tiles::ValueKind::YesNo,
+            });
+            changed = true;
+        }
+    });
+    if let Some(n) = remove {
+        values.remove(n);
+        page.value_typed = None;
+        changed = true;
+    }
+    if changed {
+        page.map.values = Arc::new(values);
     }
 }
 
