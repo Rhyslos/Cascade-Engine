@@ -924,3 +924,42 @@ fn a_picture_clicked_in_the_library_shows_in_properties_and_places_from_there() 
     assert_eq!(editor.library_panel.shown, None, "Properties shows it now");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_collider_of_tiles_takes_floor_tiles_from_those_painted() {
+    let (mut world, _history, mut pending, id) = level();
+    let mut map = game::tiles::TileMap::new("tiles", [16, 16]);
+    map.set((0, 0), Some("Grass"));
+    map.set((1, 0), Some("Stone"));
+    let entity = world.get_mut(id).unwrap();
+    entity.tiles = Some(Box::new(map));
+    entity.collider = Some(game::colliders::Collider::solid(
+        game::colliders::Shape::Tiles,
+    ));
+    let mut window = Window::high(700.0);
+    let mut steps = Vec::new();
+    let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
+        if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false, None, &[]) {
+            steps.push(step);
+        }
+    };
+    window.frame(vec![], &mut draw);
+    let add = window.find("+ Floor tile").center();
+    click(&mut window, add, &mut draw);
+    window.frame(vec![], &mut draw);
+    let grass = window.find("Grass").center();
+    click(&mut window, grass, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(
+        world
+            .get(id)
+            .unwrap()
+            .collider
+            .as_ref()
+            .unwrap()
+            .walked_over,
+        ["Grass"]
+    );
+    assert_eq!(steps, ["Change Slime's floor tiles"]);
+}

@@ -412,6 +412,15 @@ impl World {
             }
             if let Some(map) = entity.tiles.as_deref_mut().filter(|m| m.picture == picture) {
                 changed |= map.rename_tiles(renames);
+                // Its floor tiles follow their new names.
+                if let Some(collider) = entity.collider.as_mut() {
+                    for tile in &mut collider.walked_over {
+                        if let Some(now) = renames.get(tile.as_str()) {
+                            *tile = now.clone();
+                            changed = true;
+                        }
+                    }
+                }
             }
         }
         changed

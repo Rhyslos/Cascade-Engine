@@ -88,6 +88,7 @@ fn one_way_is_said() {
             one_way: true,
             layers: crate::colliders::FIRST_LAYER,
             carries: false,
+            walked_over: Vec::new(),
         },
     );
     assert!(world.blocks_in([[0.0, 0.0], [0.0, 0.0]], 16.0)[0].one_way);
@@ -206,6 +207,7 @@ mod random {
                         one_way: *one_way,
                         layers: crate::colliders::FIRST_LAYER,
                         carries: false,
+                        walked_over: Vec::new(),
                     })
                 })
                 .collect();
