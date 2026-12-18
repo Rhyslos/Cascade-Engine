@@ -4,9 +4,11 @@
 //! from it. The names of the tiles used are kept once, in a palette, and
 //! each cell holds its tile's place in it.
 //!
-//! A map is kept in a tile map file of its own (`.cmap`, TOML), so several
-//! levels can show the same one; a level names the file by the Library's
-//! ID. A map without a file is kept in its level.
+//! A tile map file (`.cmap`, TOML) says what a map's tiles are: the
+//! pictures they come from, the cells' size, and each tile, a cell of one
+//! of those pictures named for game code (`Tile`). Each level paints its
+//! own cells with them, naming the file by the Library's ID. A map without
+//! a file, or whose file is older, names its tiles by its picture's pieces.
 //!
 //! The cells are kept in square chunks, each shared between copies of the
 //! map until one of them paints in it. Undo keeps a copy of the map before
@@ -21,7 +23,7 @@ use std::sync::Arc;
 /// A tile map file's extension.
 pub const EXTENSION: &str = "cmap";
 /// The file's format: a file newer than this is refused.
-pub const FORMAT: u32 = 1;
+pub const FORMAT: u32 = 2;
 /// The biggest tile map file read: a million cells, written plainly, fit.
 pub const MAX_BYTES: usize = 48 << 20;
 
@@ -225,6 +227,19 @@ pub fn cell_middle(seen: &Transform, cell: [f32; 2], at: (i32, i32)) -> [f32; 2]
     seen.then(&local).position
 }
 
+/// A tile: a cell of one of a tile map's pictures, by the name game code
+/// paints it with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tile {
+    /// Its name, one game code can use.
+    pub name: String,
+    /// The picture it's a cell of, by the Library's ID.
+    pub picture: String,
+    /// Which cell of the picture: across and down, from its top left.
+    pub at: [u32; 2],
+}
+
 /// A tile map.
 #[derive(Debug, Clone, Default)]
 pub struct TileMap {
@@ -235,6 +250,15 @@ pub struct TileMap {
     pub picture: String,
     /// Each cell's size, in the picture's pixels.
     pub cell: [u32; 2],
+    /// The pictures its tiles come from, by the Library's ID, from its
+    /// file.
+    pub pictures: Vec<String>,
+    /// Its tiles, from its file: none for a map naming its tiles by its
+    /// picture's pieces.
+    pub tiles: Arc<Vec<Tile>>,
+    /// Whether its painted cells are still in its file, as an older level
+    /// kept them: the editor moves them into the level as it opens.
+    pub cells_in_file: bool,
     palette: Vec<String>,
     /// The painted cells, chunk by chunk; no chunk is ever empty.
     chunks: BTreeMap<(i32, i32), Arc<Chunk>>,
@@ -250,6 +274,8 @@ impl PartialEq for TileMap {
             || self.picture != other.picture
             || self.cell != other.cell
             || self.count != other.count
+            || self.pictures != other.pictures
+            || self.tiles != other.tiles
         {
             return false;
         }
@@ -287,10 +313,34 @@ impl TileMap {
             file: String::new(),
             picture: picture.to_string(),
             cell: [cell[0].max(1), cell[1].max(1)],
+            pictures: Vec::new(),
+            tiles: Arc::new(Vec::new()),
+            cells_in_file: false,
             palette: Vec::new(),
             chunks: BTreeMap::new(),
             count: 0,
         }
+    }
+
+    /// The tile called `name`, if its file has one.
+    pub fn tile(&self, name: &str) -> Option<&Tile> {
+        self.tiles.iter().find(|t| t.name == name)
+    }
+
+    /// The part of its picture tile `tile` shows, in the picture's pixels:
+    /// left, top, width, height.
+    pub fn part_of(&self, tile: &Tile) -> [u32; 4] {
+        let [w, h] = self.cell;
+        [tile.at[0] * w, tile.at[1] * h, w, h]
+    }
+
+    /// Takes what its file says (pictures, cells' size and tiles) from
+    /// `file`, keeping its painted cells.
+    pub fn take_tiles_from(&mut self, file: &TileMap) {
+        self.picture.clone_from(&file.picture);
+        self.cell = file.cell;
+        self.pictures.clone_from(&file.pictures);
+        self.tiles = file.tiles.clone();
     }
 
     /// The tile at cell `at`, if it isn't empty.
@@ -541,12 +591,20 @@ impl TileMap {
 #[serde(deny_unknown_fields)]
 struct Saved {
     format: u32,
+    /// Its first picture, as an older file named it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     picture: String,
     cell: [u32; 2],
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pictures: Vec<String>,
+    #[serde(default, rename = "tile", skip_serializing_if = "Vec::is_empty")]
+    tiles: Vec<Tile>,
+    /// The cells an older file kept, kept until every level showing it
+    /// has taken them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     names: Vec<String>,
     /// Each painted cell: across, up, and its tile's place in `names`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     cells: Vec<[i32; 3]>,
 }
 
@@ -558,6 +616,8 @@ pub fn write(map: &TileMap) -> String {
         format: FORMAT,
         picture: map.picture.clone(),
         cell: map.cell,
+        pictures: map.pictures.clone(),
+        tiles: map.tiles.to_vec(),
         names,
         cells,
     };
@@ -575,7 +635,16 @@ pub fn read(text: &str) -> Result<TileMap, String> {
     if saved.format > FORMAT {
         return Err("it was made by a newer Cascade Engine".to_string());
     }
-    TileMap::unpacked(&saved.picture, saved.cell, saved.names, &saved.cells)
+    if saved.tiles.len() > MOST_TILE_NAMES || saved.pictures.len() > MOST_TILE_NAMES {
+        return Err("it has too many tiles".to_string());
+    }
+    let mut map = TileMap::unpacked(&saved.picture, saved.cell, saved.names, &saved.cells)?;
+    map.pictures = saved.pictures;
+    if map.picture.is_empty() {
+        map.picture = map.pictures.first().cloned().unwrap_or_default();
+    }
+    map.tiles = Arc::new(saved.tiles);
+    Ok(map)
 }
 
 #[cfg(test)]

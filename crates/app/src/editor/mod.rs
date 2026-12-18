@@ -231,7 +231,6 @@ pub(crate) struct Editor {
     tool: transform_tools::Tool,
     /// Each tile map file as last read or saved, to tell a change made
     /// outside from painting not yet saved.
-    tile_files_on_disk: std::collections::HashMap<String, game::tiles::TileMap>,
     /// Tile map files changed outside while the game ran, taken in at Stop.
     tile_files_waiting: Vec<String>,
     /// Every sprite's outline in the world as last drawn, for framing.
@@ -486,7 +485,6 @@ impl Editor {
             selection: selection::Selection::default(),
             hovered: None,
             tool: transform_tools::Tool::default(),
-            tile_files_on_disk: std::collections::HashMap::new(),
             tile_files_waiting: Vec::new(),
             shapes: Vec::new(),
             dragging: None,
@@ -828,14 +826,11 @@ impl Editor {
         if let Some(library) = &self.library {
             copies::own_parts(&mut self.world, library, &self.copy_files);
         }
-        let saved = self
-            .write_tile_maps()
-            .and_then(|world| level_file::save(&path, &world));
+        let saved = level_file::save(&path, &self.write_tile_maps());
         self.message = Some(match &saved {
             Ok(()) => {
                 let said = format!("Saved {}", file_name(&path));
                 self.history.mark_saved();
-                self.note_tile_files();
                 self.follow_folder(&path);
                 self.entity_file = as_entity;
                 self.path = Some(path);
@@ -885,7 +880,6 @@ impl Editor {
                     self.add_tab();
                 }
                 self.show_level(world);
-                self.note_tile_files();
                 self.remember_copy_files();
                 let said = format!("Opened {}", file_name(&path));
                 self.entity_file = path
@@ -2369,19 +2363,30 @@ impl Editor {
             .collect()
     }
 
-    /// The game's tiles, each name once, sorted: the pieces of every
-    /// picture the level's tile maps use, so game code can paint any of
-    /// them, not just those already painted.
+    /// The game's tiles, each name once, sorted: every tile of the level's
+    /// tile maps' files, and the pieces of the picture of each map without
+    /// tiles of its own, so game code can paint any of them, not just those
+    /// already painted.
     pub(super) fn level_tiles(&self) -> Vec<String> {
-        let pictures: std::collections::BTreeSet<&str> = self
+        let maps: Vec<&game::tiles::TileMap> = self
             .world
             .iter()
-            .filter_map(|(_, e)| Some(e.tiles.as_deref()?.picture.as_str()))
+            .filter_map(|(_, e)| e.tiles.as_deref())
             .collect();
-        let names: std::collections::BTreeSet<String> = pictures
-            .into_iter()
-            .flat_map(|picture| self.pieces_of(picture).iter().map(|p| p.name.clone()))
+        let mut names: std::collections::BTreeSet<String> = maps
+            .iter()
+            .flat_map(|map| map.tiles.iter().map(|t| t.name.clone()))
             .collect();
+        let pictures: std::collections::BTreeSet<&str> = maps
+            .iter()
+            .filter(|map| map.tiles.is_empty())
+            .map(|map| map.picture.as_str())
+            .collect();
+        names.extend(
+            pictures
+                .into_iter()
+                .flat_map(|picture| self.pieces_of(picture).iter().map(|p| p.name.clone())),
+        );
         names.into_iter().collect()
     }
 
@@ -2468,6 +2473,9 @@ impl Editor {
             }
             if let Some(tiles) = &e.tiles {
                 want(&tiles.picture);
+                for tile in tiles.tiles.iter() {
+                    want(&tile.picture);
+                }
             }
             if let Some(skeleton) = e
                 .skeleton

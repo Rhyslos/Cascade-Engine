@@ -935,7 +935,15 @@ fn tile_sprites(
     for ((x, y), tile) in map.cells_in_chunks(in_view) {
         // A missing picture or piece shows the placeholder, darkened so
         // ground stands back from what walks on it.
-        let (picture, part, tint) = match picture_of(&map.picture, Some(tile)) {
+        // A tile of its file is a cell of one of its pictures; a map
+        // without tiles of its own names its picture's pieces.
+        let found = match map.tile(tile) {
+            Some(kind) => picture_of(&kind.picture, None)
+                .map(|(picture, _)| (picture, Some(map.part_of(kind)))),
+            None if map.tiles.is_empty() => picture_of(&map.picture, Some(tile)),
+            None => None,
+        };
+        let (picture, part, tint) = match found {
             Some((picture, part)) => (picture, part, [1.0; 4]),
             None => (placeholder, None, MISSING_TILE),
         };

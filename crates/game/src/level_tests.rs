@@ -48,7 +48,7 @@ fn a_level_reads_back_as_it_was_written() {
 fn numbers_are_written_plainly_and_what_is_as_made_is_left_out() {
     let text = write(&sample());
     assert!(text.contains("rotation = 0.1\n"), "{text}");
-    assert!(text.contains("format = 1"));
+    assert!(text.contains("format = 2"));
     // The tree is unturned, as made: none of that is written.
     let tree = &text[text.find("\"Tree\"").unwrap()..];
     assert!(
@@ -79,7 +79,7 @@ fn an_empty_level_is_fine() {
 fn damaged_levels_are_refused_saying_why() {
     for (text, why) in [
         ("", "format"),
-        ("format = 2\n", "newer"),
+        ("format = 3\n", "newer"),
         ("format = 1\n[[entity]]\nname = \"A\"\n", "position"),
         (
             "format = 1\n[[entity]]\nname = \"A\"\nposition = [0.0, 0.0]\nparent = 5\n",
@@ -188,7 +188,7 @@ fn a_tile_map_is_saved_and_read_back() {
 }
 
 #[test]
-fn a_tile_map_with_a_file_is_saved_as_its_file_alone() {
+fn a_tile_map_with_a_file_keeps_its_cells_in_the_level() {
     let mut world = World::default();
     let id = world.spawn("Ground", Transform::default());
     let mut map = crate::tiles::TileMap::new("0123456789abcdef", [16, 16]);
@@ -197,12 +197,17 @@ fn a_tile_map_with_a_file_is_saved_as_its_file_alone() {
     world.get_mut(id).unwrap().tiles = Some(Box::new(map));
     let text = write(&world);
     assert!(text.contains("fedcba9876543210"), "{text}");
-    assert!(!text.contains("cells") && !text.contains("grass"), "{text}");
+    assert!(text.contains("grass 1") && !text.contains("picture"), "{text}");
     let back = read(&text).unwrap();
     let (_, entity) = back.iter().next().unwrap();
     let map = entity.tiles.as_deref().unwrap();
     assert_eq!(map.file, "fedcba9876543210");
-    assert!(map.is_empty(), "the cells come from its file");
+    assert_eq!(map.get((0, 0)), Some("grass 1"));
+    assert!(!map.cells_in_file);
+    // An older level kept them in the file.
+    let older = read(&text.replace("format = 2", "format = 1")).unwrap();
+    let (_, entity) = older.iter().next().unwrap();
+    assert!(entity.tiles.as_deref().unwrap().cells_in_file);
     let neither = text.replace("file = \"fedcba9876543210\"", "");
     assert!(read(&neither).unwrap_err().to_string().contains("neither"));
 }
@@ -587,7 +592,7 @@ fn categories_are_saved_in_order_with_each_top_entity_s() {
     world.get_mut(rock).unwrap().category = Some("Gone".to_string());
     let text = write(&world);
     assert!(
-        text.starts_with("format = 1\ncategories = [\"Enemies\", \"Empty\"]\n"),
+        text.starts_with("format = 2\ncategories = [\"Enemies\", \"Empty\"]\n"),
         "{text}"
     );
     assert_eq!(text.matches("category = ").count(), 1, "{text}");

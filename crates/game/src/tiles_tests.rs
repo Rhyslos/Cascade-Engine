@@ -131,7 +131,7 @@ fn a_tile_map_file_is_written_and_read_back_whole() {
     map.set((0, 0), Some("grass 1"));
     map.set((-3, 7), Some("stone 2"));
     let text = write(&map);
-    assert!(text.starts_with("format = 1"), "{text}");
+    assert!(text.starts_with("format = 2"), "{text}");
     assert_eq!(read(&text).unwrap(), map);
     map.file = "0123456789abcdef".into();
     let back = read(&write(&map)).unwrap();
@@ -150,7 +150,7 @@ fn a_tile_map_file_is_written_and_read_back_whole() {
 fn a_damaged_tile_map_file_is_refused_saying_why() {
     let good = write(&map());
     assert!(
-        read(&good.replace("format = 1", "format = 2"))
+        read(&good.replace("format = 2", "format = 3"))
             .unwrap_err()
             .contains("newer")
     );
@@ -366,4 +366,35 @@ fn painting_and_emptying_at_random_agrees_with_a_plain_list_in_order() {
         let read = read(&write(&map)).unwrap();
         assert_eq!(read, map, "seed {seed}: saved and read again");
     }
+}
+
+#[test]
+fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
+    let mut map = TileMap::new("aaaaaaaaaaaaaaaa", [16, 8]);
+    map.pictures = vec!["aaaaaaaaaaaaaaaa".into(), "bbbbbbbbbbbbbbbb".into()];
+    map.tiles = std::sync::Arc::new(vec![
+        Tile {
+            name: "Grass".into(),
+            picture: "aaaaaaaaaaaaaaaa".into(),
+            at: [2, 1],
+        },
+        Tile {
+            name: "Fence".into(),
+            picture: "bbbbbbbbbbbbbbbb".into(),
+            at: [0, 3],
+        },
+    ]);
+    let text = write(&map);
+    assert!(text.contains("[[tile]]") && !text.contains("cells"), "{text}");
+    let back = read(&text).unwrap();
+    assert_eq!(back, map);
+    let fence = back.tile("Fence").unwrap();
+    assert_eq!(back.part_of(fence), [0, 24, 16, 8]);
+    // An older file's cells are kept, for levels that haven't taken them.
+    let mut older = map.clone();
+    older.set((1, 1), Some("Grass"));
+    assert_eq!(read(&write(&older)).unwrap().get((1, 1)), Some("Grass"));
+    // Its first picture names the map, for a map without one.
+    let unnamed = text.replacen("picture = \"aaaaaaaaaaaaaaaa\"\n", "", 1);
+    assert_eq!(read(&unnamed).unwrap().picture, "aaaaaaaaaaaaaaaa");
 }

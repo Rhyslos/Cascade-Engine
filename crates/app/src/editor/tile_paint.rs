@@ -325,7 +325,6 @@ impl Editor {
                 .map(|e| e.name.clone())
                 .unwrap_or_default();
             let step = format!("Paint {name}");
-            self.share_tile_map(id);
             self.commit(&step);
             self.message = Some(step);
         }
@@ -587,7 +586,6 @@ impl Editor {
         {
             map.picture = picture;
             map.cell = cell;
-            self.share_tile_map(id);
             let step = format!("Change {name}'s tiles");
             self.commit(&step);
             self.message = Some(step);
