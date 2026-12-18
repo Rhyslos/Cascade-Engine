@@ -106,3 +106,32 @@ fn a_tile_map_opens_on_its_page_waits_for_ctrl_s_and_its_renames_reach_other_lev
     assert_eq!(ground.tiles.as_deref().unwrap().get((4, 4)), Some("Tilled"));
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_new_tile_map_opens_its_page_and_a_picked_one_s_tiles_take_the_library_s_place() {
+    let folder = std::env::temp_dir().join(format!("cas-new-tile-map-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(Library::open(&folder));
+    editor.new_tile_map_file_named("Ground");
+    assert!(folder.join("Ground.cmap").is_file());
+    assert!(editor.tile_map_in_front());
+    // In a level: only a map with tiles of its own, picked alone.
+    editor.world = game::World::default();
+    let mut map = TileMap::new("", [16, 16]);
+    add_cells(&mut map, "pic", "Soil", [0, 0], [0, 0]);
+    let id = editor
+        .world
+        .spawn("Ground", game::world::Transform::default());
+    let other = editor
+        .world
+        .spawn("Rock", game::world::Transform::default());
+    editor.selection.only(other);
+    assert_eq!(editor.tile_map_picked(), None);
+    editor.selection.only(id);
+    assert_eq!(editor.tile_map_picked(), None, "no tile map yet");
+    editor.world.get_mut(id).unwrap().tiles = Some(Box::new(map));
+    assert_eq!(editor.tile_map_picked(), Some(id));
+    let _ = std::fs::remove_dir_all(&folder);
+}

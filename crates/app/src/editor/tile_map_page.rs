@@ -225,6 +225,32 @@ impl Editor {
         }
     }
 
+    /// Makes a new tile map called `stem` in the folder its name was asked
+    /// for in, with no pictures yet and 16-pixel cells, and opens its page.
+    pub(super) fn new_tile_map_file_named(&mut self, stem: &str) {
+        let folder = self.new_file_folder();
+        let Some(library) = &mut self.library else {
+            self.message = Some("Open a project first: tile maps are kept in it".to_string());
+            return;
+        };
+        let name = format!("{stem}.{}", tiles::EXTENSION);
+        let full = library.root().join(&folder).join(&name);
+        if let Err(why) = std::fs::write(&full, tiles::write(&TileMap::new("", [16, 16]))) {
+            self.message = Some(format!("Couldn't make {name}: {why}"));
+            return;
+        }
+        library.rescan();
+        let path = if folder.is_empty() {
+            name.clone()
+        } else {
+            format!("{folder}/{name}")
+        };
+        self.message = Some(format!(
+            "Made {name}: add a picture with the + over Pictures"
+        ));
+        self.open_tile_map(&path);
+    }
+
     /// Saves the open tile map, and renames its renamed tiles wherever
     /// they're painted; whether it's saved. Levels showing it take its
     /// tiles again.
@@ -849,6 +875,179 @@ impl Editor {
             page.typed = Some((typed, why));
         }
         self.keep_tile_map(ui, before);
+    }
+}
+
+impl Editor {
+    /// The entity picked alone in the level, while stopped, when it shows a
+    /// tile map whose file has tiles: its tiles take the Library's place.
+    pub(super) fn tile_map_picked(&self) -> Option<game::world::EntityId> {
+        if self.running() {
+            return None;
+        }
+        let [id] = self.selection.ids() else {
+            return None;
+        };
+        let map = self.world.get(*id)?.tiles.as_deref()?;
+        (!map.tiles.is_empty()).then_some(*id)
+    }
+
+    /// The bottom panel's Tile map tab while a level's tile map is picked:
+    /// its tiles, a click (or a drag over several) choosing what to paint
+    /// with, and the chosen tile's settings, changed on the map's page.
+    pub(super) fn level_tiles_panel(&mut self, ui: &mut Ui, area: Rect, id: game::world::EntityId) {
+        let Some(map) = self.world.get(id).and_then(|e| e.tiles.clone()) else {
+            return;
+        };
+        let mut pictures: Vec<String> = Vec::new();
+        for tile in map.tiles.iter() {
+            if !pictures.contains(&tile.picture) {
+                pictures.push(tile.picture.clone());
+            }
+        }
+        let mut textures = std::collections::HashMap::new();
+        for picture in &pictures {
+            if let Some(found) =
+                AssetId::parse(picture).and_then(|key| self.full_texture(ui.ctx(), &key))
+            {
+                textures.insert(picture.clone(), found);
+            }
+        }
+        let (names, file): (
+            std::collections::HashMap<String, String>,
+            Option<(String, String)>,
+        ) = match &self.library {
+            Some(l) => (
+                pictures
+                    .iter()
+                    .filter_map(|p| {
+                        Some((p.clone(), l.get(&AssetId::parse(p)?)?.stem().to_string()))
+                    })
+                    .collect(),
+                AssetId::parse(&map.file)
+                    .and_then(|k| l.get(&k))
+                    .map(|e| (e.path.clone(), e.stem().to_string())),
+            ),
+            None => (std::collections::HashMap::new(), None),
+        };
+        if !map
+            .tiles
+            .iter()
+            .any(|t| self.painting.with.as_deref() == Some(t.name.as_str()))
+        {
+            self.painting.with = map.tiles.first().map(|t| t.name.clone());
+        }
+        let settings_w = 360.0_f32.min(area.width() / 2.0);
+        let list = Rect::from_min_max(area.min, pos2(area.right() - settings_w, area.bottom()));
+        let settings = Rect::from_min_max(pos2(list.right(), area.top()), area.max);
+        ui.painter().vline(
+            list.right(),
+            area.y_range(),
+            egui::Stroke::new(size::LINE, colour::LINE),
+        );
+        let mut left = ui.new_child(egui::UiBuilder::new().max_rect(list.shrink(size::GAP * 1.5)));
+        left.set_clip_rect(list);
+        let mut chosen = None;
+        egui::ScrollArea::vertical()
+            .id_salt("level tiles")
+            .auto_shrink([false, false])
+            .show(&mut left, |ui| {
+                ui.horizontal(|ui| {
+                    widgets::label(ui, "Tiles", text::card_name(), colour::TEXT_EMPHASIS);
+                    widgets::label(
+                        ui,
+                        &format!(
+                            "painting with {}",
+                            self.painting.with.as_deref().unwrap_or("nothing")
+                        ),
+                        text::small(),
+                        colour::TEXT_META,
+                    );
+                });
+                for picture in &pictures {
+                    widgets::label(
+                        ui,
+                        names
+                            .get(picture)
+                            .map_or("A missing picture", String::as_str),
+                        text::small(),
+                        colour::TEXT_META,
+                    );
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = vec2(size::GAP / 2.0, size::GAP / 2.0);
+                        for tile in map.tiles.iter().filter(|t| &t.picture == picture) {
+                            let (rect, response) = ui.allocate_exact_size(
+                                vec2(size::PALETTE_TILE, size::PALETTE_TILE),
+                                Sense::click(),
+                            );
+                            let on = self.painting.with.as_deref() == Some(tile.name.as_str());
+                            widgets::tile_back(ui, rect, on, response.hovered());
+                            if let Some((texture, size)) = textures.get(picture) {
+                                widgets::paint_piece(
+                                    ui,
+                                    rect.shrink(2.0),
+                                    *texture,
+                                    *size,
+                                    map.part_of(tile),
+                                    true,
+                                    false,
+                                );
+                            }
+                            if response.on_hover_text(&tile.name).clicked() {
+                                chosen = Some(tile.name.clone());
+                            }
+                        }
+                    });
+                }
+            });
+        if let Some(name) = chosen {
+            self.painting.with = Some(name);
+            if self.painting.tool.is_none()
+                || self.painting.tool == Some(super::tile_paint::PaintTool::Pick)
+            {
+                self.painting.tool = Some(super::tile_paint::PaintTool::Brush);
+            }
+        }
+        let mut right =
+            ui.new_child(egui::UiBuilder::new().max_rect(settings.shrink(size::GAP * 1.5)));
+        right.set_clip_rect(settings);
+        widgets::label(
+            &mut right,
+            "Tile settings",
+            text::card_name(),
+            colour::TEXT_EMPHASIS,
+        );
+        if let Some(tile) = self
+            .painting
+            .with
+            .as_deref()
+            .and_then(|n| map.tile(n))
+            .cloned()
+        {
+            fields::row(&mut right, "Name", |ui| {
+                widgets::label(ui, &tile.name, text::row(), colour::TEXT_PRIMARY);
+            });
+            fields::row(&mut right, "From", |ui| {
+                let from = names
+                    .get(&tile.picture)
+                    .map_or("A missing picture", String::as_str);
+                widgets::label(
+                    ui,
+                    &format!("{from}, cell {}, {}", tile.at[0], tile.at[1]),
+                    text::row(),
+                    colour::TEXT_PRIMARY,
+                );
+            });
+        }
+        widgets::sentence(
+            &mut right,
+            "A tile is changed on its tile map's page, everywhere it's painted at once.",
+        );
+        if let Some((path, stem)) = file
+            && right.link(format!("Open {stem}")).clicked()
+        {
+            self.open_tile_map(&path);
+        }
     }
 }
 

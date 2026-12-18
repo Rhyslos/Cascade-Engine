@@ -843,3 +843,4 @@ The project lead signed off the mock-up and asked for the work to start; these w
 5. **One tile map page open at a time,** as the Clips and Skeleton pages: opening another over one with changes brings that one forward and says how to go on. *Alternative:* several, each on its own tab, as screens.
 6. **The tile map's name is changed in the Library** (Rename), not on its page, since it's the file's name and levels name it by ID. *Alternative:* a name field on the page renaming the file.
 7. **A tile map's painting tools stay in the level's Properties card for now,** made from the file's tiles; they move to the Tile map tab in the next pull request, as planned.
+8. **In a level, the picked tile's settings are shown but changed on the tile map's page,** with a link to it, so a tile is changed in one place for every level. *Alternative:* editing them from the level, writing the tile map's file.

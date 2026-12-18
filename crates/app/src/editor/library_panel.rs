@@ -758,15 +758,10 @@ impl Editor {
         self.bottom_tab = super::BottomTab::Library;
     }
 
-    /// The file picked in the Library, by its place there.
     /// The folder the Library is showing, with `/` between folders; empty
     /// for the top.
     pub(super) fn library_folder(&self) -> &str {
         &self.library_panel.folder
-    }
-
-    pub(super) fn library_picked(&self) -> Option<&str> {
-        self.library_panel.picked.as_deref()
     }
 
     /// The picture with `id` whole, for drawing its pieces in the

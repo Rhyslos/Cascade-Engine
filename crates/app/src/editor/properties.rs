@@ -2549,7 +2549,9 @@ fn hints_for(entity: &game::world::Entity) -> &'static [&'static str] {
             "Game code shakes it with Camera.shake(intensity, seconds).",
         ]
     } else if entity.tiles.is_some() {
-        &["Paint with the Tile map card's tiles; right-click in the view to clear a cell."]
+        &[
+            "Pick a tile in the Tile map tab below to paint with; right-click in the view to clear a cell.",
+        ]
     } else if entity.look.is_some() {
         &[
             "Drag a picture from the Library onto the view to make another sprite.",

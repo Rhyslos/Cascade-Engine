@@ -23,6 +23,7 @@ pub(super) enum NewFile {
     Conversation,
     Skeleton,
     Effect,
+    TileMap,
     Code,
     /// The level open, saved under a new name (Save as).
     LevelAs,
@@ -32,7 +33,7 @@ pub(super) enum NewFile {
 
 impl NewFile {
     /// In the New menu's order.
-    pub(super) const ALL: [Self; 9] = [
+    pub(super) const ALL: [Self; 10] = [
         Self::Folder,
         Self::Level,
         Self::Entity,
@@ -41,6 +42,7 @@ impl NewFile {
         Self::Conversation,
         Self::Skeleton,
         Self::Effect,
+        Self::TileMap,
         Self::Code,
     ];
 
@@ -55,6 +57,7 @@ impl NewFile {
             Self::Conversation => "conversation",
             Self::Skeleton => "skeleton",
             Self::Effect => "effect",
+            Self::TileMap => "tile map",
             Self::Code => "code file",
         }
     }
@@ -70,6 +73,7 @@ impl NewFile {
             Self::Conversation => Kind::Conversation,
             Self::Skeleton => Kind::Skeleton,
             Self::Effect => Kind::Effect,
+            Self::TileMap => Kind::TileMap,
             Self::Code => Kind::Code,
         }
     }
@@ -85,6 +89,7 @@ impl NewFile {
             Self::Conversation => game::conversations::EXTENSION,
             Self::Skeleton => game::skeletons::EXTENSION,
             Self::Effect => game::effects::EXTENSION,
+            Self::TileMap => game::tiles::EXTENSION,
             Self::Code => "cas",
         };
         format!(".{ending}")
@@ -101,6 +106,7 @@ impl NewFile {
             Self::Conversation => "Talk",
             Self::Skeleton => "Skeleton",
             Self::Effect => "Effect",
+            Self::TileMap => "Ground",
             Self::Code => "Code",
         }
     }
@@ -245,6 +251,7 @@ impl Editor {
             Kind::Conversation => &["conversations", "dialogue"],
             Kind::Skeleton => &["skeletons"],
             Kind::Effect => &["effects"],
+            Kind::TileMap => &["tilemaps", "maps"],
             Kind::Level => &["levels"],
             Kind::Picture => &["art", "pictures", "images", "sprites"],
             Kind::Sound => &["sounds", "audio", "sound"],
@@ -498,6 +505,7 @@ impl Editor {
             NewFile::Conversation => self.new_conversation_file(stem),
             NewFile::Skeleton => self.new_skeleton_file(stem),
             NewFile::Effect => self.new_effect_file(stem),
+            NewFile::TileMap => self.new_tile_map_file_named(stem),
             NewFile::Code => {
                 let made = self.new_code_file(stem, code_for == CodeFor::Game);
                 match (made, code_for) {

@@ -12,6 +12,7 @@ use std::path::PathBuf;
 /// Makes a tile map file for `map`, named after `name` (`Ground`, then `Ground2`), in `folder` of
 /// `library` (`/` between folders; empty for the top). Its ID, or why it
 /// couldn't be made.
+#[cfg(test)]
 pub(super) fn new_file(
     library: &mut Library,
     folder: &str,
@@ -131,20 +132,6 @@ impl Editor {
                 }
             }
         }
-    }
-
-    /// Makes a tile map file for `map`, named after `name`, in the folder
-    /// the Library is showing. Its ID, or why it couldn't be made.
-    pub(super) fn new_tile_map_file(
-        &mut self,
-        map: &TileMap,
-        name: &str,
-    ) -> Result<String, String> {
-        let folder = self.library_folder().to_string();
-        let library = self.library.as_mut().ok_or("there's no Library")?;
-        // Named so game code can use it (`TileMap2`, not `Tile map 2`).
-        let stem = super::piece_names::code_name(name);
-        new_file(library, &folder, map, &stem)
     }
 
     /// Fills in `world`'s tile maps from their files.
