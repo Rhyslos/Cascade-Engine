@@ -49,6 +49,9 @@ pub struct Sprite {
     pub position: [f32; 2],
     /// Its size times its picture's: 1 as drawn.
     pub scale: f32,
+    /// Stretched across and up on top of its size, before it's turned:
+    /// `[1, 1]` as drawn, `[0.5, 1]` half as wide (a bar half full).
+    pub stretch: [f32; 2],
     /// Its layer: a higher layer is always in front of a lower one.
     pub layer: i32,
     /// Its order in its layer: a higher one is in front, before depth and
@@ -88,6 +91,7 @@ impl Sprite {
             picture,
             position,
             scale: 1.0,
+            stretch: [1.0, 1.0],
             layer: 0,
             order: 0,
             by_feet: true,
@@ -680,8 +684,8 @@ impl Renderer {
         let size = picture.size;
         let [left, top, wide, high] = shown_part(sprite.part, size);
         let units = sprite.scale / pixels_per_unit.max(f32::EPSILON);
-        let width = wide as f32 * units;
-        let height = high as f32 * units;
+        let width = wide as f32 * units * sprite.stretch[0];
+        let height = high as f32 * units * sprite.stretch[1];
         // Where the part is in its sheet, from 0 to 1.
         let side = self.sheets[picture.sheet].side as f32;
         let (left, top) = (picture.at[0] + left, picture.at[1] + top);

@@ -5168,3 +5168,41 @@ end
     let said = bridge.take_printed().join("\n");
     assert!(said.contains("Plain has no tile map"), "{said}");
 }
+
+#[test]
+fn game_code_stretches_a_look_and_hears_why_not() {
+    let source = r#"
+module Bar {
+    int ticks: 0;
+    update {
+        ticks +: 1;
+        is ticks == 1? then {
+            entity.stretch: [0.5, 1];
+            print("stretch {entity.stretch}");
+        }
+        is ticks == 2? then {
+            entity.stretch: [-1, 1];
+        }
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let bar = world.spawn("Bar", Transform::default());
+    world.get_mut(bar).unwrap().look = Some(crate::world::Look::new("bar"));
+    let mut bridge = Bridge::cas(source, "bar.cas", 1, &[]).unwrap();
+    bridge.put_on(bar, "Bar");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert_eq!(bridge.take_printed(), ["stretch [0.5, 1.0]"]);
+    assert_eq!(
+        world.get(bar).unwrap().look.as_ref().unwrap().stretch,
+        [0.5, 1.0]
+    );
+    let _ = bridge.tick(&mut world, &Frame::default(), 2);
+    let said = bridge.take_printed().join("\n");
+    assert!(said.contains("entity.stretch takes"), "{said}");
+    assert_eq!(
+        world.get(bar).unwrap().look.as_ref().unwrap().stretch,
+        [0.5, 1.0]
+    );
+}

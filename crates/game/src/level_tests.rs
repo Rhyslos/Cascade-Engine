@@ -926,3 +926,25 @@ fn a_collider_of_tiles_keeps_its_floor_tiles() {
         ["Meadow", "Path"]
     );
 }
+
+#[test]
+fn a_look_s_stretch_is_saved_and_read_back_and_left_out_when_none() {
+    let mut world = World::default();
+    let a = world.spawn("Bar", Transform::default());
+    let b = world.spawn("Tree", Transform::default());
+    world.get_mut(a).unwrap().look = Some(Look {
+        stretch: [0.25, 2.0],
+        ..Look::new("bar")
+    });
+    world.get_mut(b).unwrap().look = Some(Look::new("tree"));
+    let text = write(&world);
+    assert_eq!(text.matches("stretch").count(), 1, "{text}");
+    let back = read(&text).unwrap();
+    let stretches: Vec<[f32; 2]> = back
+        .iter()
+        .filter_map(|(_, e)| e.look.as_ref().map(|l| l.stretch))
+        .collect();
+    assert_eq!(stretches, [[0.25, 2.0], [1.0, 1.0]]);
+    let wrong = text.replace("stretch = [0.25, 2.0]", "stretch = [-1.0, 2.0]");
+    assert!(read(&wrong).is_err(), "{text}");
+}

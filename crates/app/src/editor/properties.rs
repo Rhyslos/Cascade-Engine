@@ -1108,6 +1108,32 @@ pub(super) fn entity_cards(
                         }
                         holding |= open;
                     });
+                    // Stretched across and up: a bar, a stretched platform.
+                    fields::row(ui, "Stretch", |ui| {
+                        let width = fields::share_of(ui, 2);
+                        let mut stretch = shown.stretch;
+                        for (n, axis) in [(0, Axis::X), (1, Axis::Y)] {
+                            let number = Number {
+                                speed: 0.01,
+                                decimals: 2,
+                                range: 0.0..=f64::from(game::world::MOST_STRETCH),
+                                ..Number::default()
+                            }
+                            .on(axis);
+                            let r = fields::number_box(
+                                ui,
+                                &format!("Stretch {}", axis_name(axis)),
+                                &mut stretch[n],
+                                &number,
+                                width,
+                            );
+                            holding |= pending.note(&r, || whose("stretch"));
+                        }
+                        if stretch != shown.stretch {
+                            shown.stretch = stretch;
+                            look_change = LookChange::Stretch(stretch);
+                        }
+                    });
                 },
             );
             if remove_asked.get() {
@@ -1159,6 +1185,11 @@ pub(super) fn entity_cards(
             LookChange::Tint(tint) => {
                 if let Some(look) = &mut entity.look {
                     look.tint = *tint;
+                }
+            }
+            LookChange::Stretch(stretch) => {
+                if let Some(look) = &mut entity.look {
+                    look.stretch = *stretch;
                 }
             }
             LookChange::Visible(visible) => {
@@ -2206,6 +2237,7 @@ enum LookChange {
     Picture(String),
     Piece(Option<String>),
     Tint([f32; 4]),
+    Stretch([f32; 2]),
     /// Shown, or hidden, as the game starts.
     Visible(bool),
     /// Plays a clips file (by ID), or none.

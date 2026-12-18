@@ -321,3 +321,13 @@ fn copies_are_laid_out_in_a_grid_from_the_bottom_left() {
     // A grid of one makes none.
     assert!(copies_in_grid(&mut world, crate_, 1, 1, [1.0, 1.0]).is_empty());
 }
+
+#[test]
+fn a_stretched_sprite_s_outline_is_stretched() {
+    let sprite = Sprite {
+        stretch: [2.0, 0.5],
+        ..sprite_at([0.0, 0.0])
+    };
+    let outline = quad(&sprite, [16, 16], 16.0);
+    assert_eq!(outline, [[-1.0, 0.0], [1.0, 0.0], [1.0, 0.5], [-1.0, 0.5]]);
+}
