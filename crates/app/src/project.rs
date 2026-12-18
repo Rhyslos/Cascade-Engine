@@ -67,6 +67,10 @@ pub(crate) struct ProjectFile {
     /// what's wrong.
     #[serde(default, skip_serializing_if = "Debugging::is_off")]
     pub(crate) debug: Debugging,
+    /// The view's grid and where moved things land, as the ribbon's Grid
+    /// and the tool bar's Snap set them.
+    #[serde(default, skip_serializing_if = "ViewGrid::is_default")]
+    pub(crate) grid: ViewGrid,
 }
 
 /// A draw layer as written: its name, and whether what's on it is sorted
@@ -148,6 +152,64 @@ pub(crate) struct Debugging {
 impl Debugging {
     /// Whether everything is as a new project has it: off.
     fn is_off(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// The view's grid as kept in the project file: its cell, how often a
+/// stronger line comes, whether it's shown, and where moved things land.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ViewGrid {
+    /// A cell's side, in game pixels.
+    #[serde(default = "grid_cell")]
+    pub(crate) cell: u32,
+    /// A stronger line every this many cells; 0 or 1 for none.
+    #[serde(default = "grid_strong")]
+    pub(crate) strong_every: u32,
+    /// Whether it's hidden (it's shown as a project starts).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) hidden: bool,
+    /// Where moved things land.
+    #[serde(default)]
+    pub(crate) snap: SnapTo,
+}
+
+/// Where moved things land, as kept in the project file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum SnapTo {
+    /// Anywhere.
+    Off,
+    /// On whole game pixels.
+    #[default]
+    Pixels,
+    /// On the grid.
+    Grid,
+}
+
+fn grid_cell() -> u32 {
+    16
+}
+
+fn grid_strong() -> u32 {
+    4
+}
+
+impl Default for ViewGrid {
+    fn default() -> Self {
+        Self {
+            cell: grid_cell(),
+            strong_every: grid_strong(),
+            hidden: false,
+            snap: SnapTo::default(),
+        }
+    }
+}
+
+impl ViewGrid {
+    /// Whether it's as a new project has it.
+    fn is_default(&self) -> bool {
         *self == Self::default()
     }
 }
@@ -683,6 +745,7 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
             languages: Vec::new(),
             speakers: Vec::new(),
             debug: Debugging::default(),
+            grid: ViewGrid::default(),
         },
     };
     project.save()?;
