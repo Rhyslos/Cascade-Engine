@@ -188,7 +188,10 @@ fn new_code_starts_with_a_module_named_after_its_file_with_or_without_an_example
 #[test]
 fn new_code_for_the_whole_game_is_used_from_other_files_and_screens_as_its_comment_says() {
     let score = single_starter("Score", "rules/score");
-    assert!(score.contains("import Score from \"rules/score\";"), "{score}");
+    assert!(
+        score.contains("import Score from \"rules/score\";"),
+        "{score}"
+    );
     let score = score.replace("    init {", "    int coins: 0;\n    init {");
     // The comment's import line, as another file writes it.
     let coin = "import Score from \"rules/score\";\n\nmodule Coin {\n    init {\n        print(\"{Score.coins}\");\n    }\n}\nend\n";
