@@ -695,6 +695,28 @@ fn a_new_collider_and_zone_fit_the_picture_standing_on_its_feet() {
 }
 
 #[test]
+fn a_collider_s_shape_is_chosen_on_a_switch_as_a_zone_s_is_its_tiles_greyed_without_a_map() {
+    let (mut world, _history, mut pending, id) = level();
+    world.get_mut(id).unwrap().collider =
+        Some(game::colliders::Collider::solid(game::colliders::NEW_BOX));
+    let mut window = Window::new();
+    let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
+        collider_card(ui, &mut world, &mut pending, id, false, None, &[]);
+    };
+    window.frame(vec![], &mut draw);
+    let tiles = window.find("Collider shape: Tiles").center();
+    click(&mut window, tiles, &mut draw);
+    let line = window.find("Collider shape: Line").center();
+    click(&mut window, line, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert!(matches!(
+        world.get(id).unwrap().collider.as_ref().unwrap().shape,
+        game::colliders::Shape::Line { .. }
+    ));
+}
+
+#[test]
 fn a_zone_s_shape_is_chosen_on_its_card_a_circle_with_a_radius() {
     let (mut world, mut history, mut pending, id) = level();
     world.get_mut(id).unwrap().zone = Some(game::zones::Zone::default());

@@ -1463,12 +1463,9 @@ fn entity_dropdown(
     false
 }
 
-/// The collider's shapes, in the dropdown's order; its tiles only for an
-/// entity with a tile map.
-const SHAPES: [&str; 3] = ["A box", "A line", "Its tiles"];
-
 /// The Collider card of the entity `id`, picked alone: its shape (a box,
-/// a line, or its tile map's cells, offered when it has a tile map), a
+/// a line, or its tile map's cells, greyed without a tile map, on a switch
+/// as the Zone card's), a
 /// box's size and offset or a line's points (with Add a point and Remove
 /// the last), whether it's one-way (not for a line, always stood on from
 /// above), whether it carries what stands on it,
@@ -1518,14 +1515,16 @@ pub(super) fn collider_card(
                             Shape::Line { .. } => 1,
                             Shape::Tiles => 2,
                         };
-                        let offered = if has_map || at == 2 { 3 } else { 2 };
+                        // A switch as the Zone card's; Tiles greyed for
+                        // an entity with no tile map.
                         let mut chosen = at;
-                        if fields::dropdown(
+                        let choices = [(0, "Box"), (1, "Line"), (2, "Tiles")];
+                        if widgets::segmented_some(
                             ui,
-                            "Shape",
+                            "Collider shape",
                             &mut chosen,
-                            &SHAPES[..offered],
-                            f32::INFINITY,
+                            &choices,
+                            |n| n != 2 || has_map || at == 2,
                         ) && chosen != at
                         {
                             shown.shape = match chosen {
