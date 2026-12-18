@@ -3657,6 +3657,8 @@ end
             .map(|f| f.value.clone())
     };
     assert_eq!(health(&bridge), Some(CodeValue::Int(99)));
+    // It has no state of its own.
+    assert_eq!(bridge.live_modules(soldier)[0].state, None);
     bridge
         .set_live_field(soldier, 0, "health", &CodeValue::Int(5))
         .unwrap();
@@ -5100,4 +5102,69 @@ fn screens_are_kept_in_the_order_they_were_shown() {
     shown.remove("Arena");
     assert_eq!(shown.place("Pause"), Some(1));
     assert!(!shown.contains("Arena"));
+}
+
+#[test]
+fn a_module_s_state_is_read_live() {
+    let source = r#"
+state Phase = [Patrol, Chase];
+
+module Guard {
+    state: Phase.Patrol;
+    update Patrol {
+        state: Phase.Chase;
+    }
+}
+end
+"#;
+    let mut bridge = Bridge::cas(source, "guard.cas", 1, &[]).unwrap();
+    let mut world = World::default();
+    let guard = world.spawn("Guard", Transform::default());
+    bridge.put_on(guard, "Guard");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    assert_eq!(
+        bridge.live_modules(guard)[0].state,
+        Some(CodeValue::Option {
+            state: "Phase".into(),
+            option: "Chase".into()
+        })
+    );
+}
+
+#[test]
+fn code_finds_a_cell_s_middle_the_cells_size_and_the_painted_cells() {
+    let source = r#"import Entity from "game";
+
+module Map {
+    update {
+        print("middle {entity.cellMiddle([1, 0])} size {entity.cellSize()}");
+        loop (Vector2 cell in entity.paintedCells()) {
+            print("cell {cell}");
+        }
+    }
+}
+
+module Plain {
+    update {
+        print(entity.paintedCells());
+    }
+}
+end
+"#;
+    let (mut world, ground) = garden();
+    let mut bridge = Bridge::cas(source, "map.cas", 1, &action_names()).unwrap();
+    bridge.put_on(ground, "Map");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    let printed = bridge.take_printed();
+    // Cells a unit each from [2, 0]: cell [1, 0]'s middle is [3.5, 0.5].
+    assert_eq!(
+        printed[0], "middle [3.5, 0.5] size [1.0, 1.0]",
+        "{printed:?}"
+    );
+    assert_eq!(&printed[1..], ["cell [0.0, 0.0]", "cell [1.0, 0.0]"]);
+    let plain = world.spawn("Plain", Transform::default());
+    bridge.put_on(plain, "Plain");
+    let _ = bridge.tick(&mut world, &Frame::default(), 2);
+    let said = bridge.take_printed().join("\n");
+    assert!(said.contains("Plain has no tile map"), "{said}");
 }

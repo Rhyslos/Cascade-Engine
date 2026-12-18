@@ -34,7 +34,14 @@ export state Tile = [{}];
 pub(super) const ENTITY_METHODS: &str = "    method Tile tileAt(Vector2 cell) { return nothing; }
     method setTile(Vector2 cell, Tile tile) { }
     method Vector2 cellAt(Vector2 point) { return [0, 0]; }
+    method Vector2 cellMiddle(Vector2 cell) { return [0, 0]; }
+    method Vector2 cellSize() { return [0, 0]; }
+    method Array(Vector2) paintedCells() { return []; }
 ";
+
+/// The most cells `entity.paintedCells()` gives: more is a mistake that
+/// says to ask by cell instead.
+pub(super) const MOST_LISTED: usize = 100_000;
 
 /// Its side of game code's library in Luau: the entity's tile map read and
 /// painted by cell, with a plain mistake for `cellAt` without a map.
@@ -69,6 +76,37 @@ return {
 				V.stop("entity.cellAt( … ) is for an entity with a tile map, and this one has none.")
 			end
 			return E.v2(x, y)
+		end,
+		-- `entity.cellMiddle(cell)`: the middle of a cell, in the world.
+		cellMiddle = function(e, cell)
+			if cell == nil then
+				V.stop("entity.cellMiddle( … ) was given nothing: give it a cell, like `[3, 0]`.")
+			end
+			local x, y = engine.cell_middle(ids[e], cell.x, cell.y)
+			if x == nil then
+				V.stop("entity.cellMiddle( … ) is for an entity with a tile map, and this one has none.")
+			end
+			return E.v2(x, y)
+		end,
+		-- `entity.cellSize()`: a cell's size, across and up, in units.
+		cellSize = function(e)
+			local x, y = engine.cell_size(ids[e])
+			if x == nil then
+				V.stop("entity.cellSize() is for an entity with a tile map, and this one has none.")
+			end
+			return E.v2(x, y)
+		end,
+		-- `entity.paintedCells()`: every painted cell, row by row from the bottom.
+		paintedCells = function(e)
+			local xs, ys, problem = engine.painted_cells(ids[e])
+			if problem ~= nil then
+				V.stop(problem)
+			end
+			local cells = {}
+			for n = 1, #xs do
+				table.insert(cells, E.v2(xs[n], ys[n]))
+			end
+			return V.list(cells, "Vector2")
 		end,
 	},
 }
@@ -131,5 +169,71 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             })
         }
     );
+    call!(
+        lua,
+        engine,
+        "cell_middle",
+        |lua, (id, x, y): (f64, f64, f64)| {
+            let at = cell("cell_middle", [x, y])?;
+            context(lua, |c| {
+                let id = from_number(&c.world, id)?;
+                let map = c.world.get(id)?.tiles.as_deref()?;
+                let seen = c.world.world_transform(id)?;
+                let size = map.cell.map(|n| n as f32 / c.per_unit);
+                let [mx, my] = crate::tiles::cell_middle(&seen, size, at);
+                Some((f64::from(mx), f64::from(my)))
+            })
+            .map(|middle| match middle {
+                Some((x, y)) => (Some(x), Some(y)),
+                None => (None, None),
+            })
+        }
+    );
+    call!(lua, engine, "cell_size", |lua, id: f64| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            let map = c.world.get(id)?.tiles.as_deref()?;
+            let [w, h] = map.cell.map(|n| f64::from(n as f32 / c.per_unit));
+            Some((w, h))
+        })
+        .map(|size| match size {
+            Some((w, h)) => (Some(w), Some(h)),
+            None => (None, None),
+        })
+    });
+    call!(lua, engine, "painted_cells", |lua, id: f64| {
+        let found = context(lua, |c| {
+            let id = from_number(&c.world, id)
+                .ok_or_else(|| "That entity isn't there any more.".to_string())?;
+            let entity = c
+                .world
+                .get(id)
+                .ok_or_else(|| "That entity isn't there any more.".to_string())?;
+            let map = entity.tiles.as_deref().ok_or_else(|| {
+                format!(
+                    "{} has no tile map, so entity.paintedCells() means nothing for it: give it one with Create › Tile map.",
+                    entity.name
+                )
+            })?;
+            if map.len() > MOST_LISTED {
+                return Err(format!(
+                    "{} has {} painted cells, more than paintedCells() lists ({MOST_LISTED}): ask about cells one at a time with tileAt.",
+                    entity.name,
+                    map.len()
+                ));
+            }
+            let mut cells: Vec<(i32, i32)> = map.cells().map(|(at, _)| at).collect();
+            cells.sort_by_key(|(x, y)| (*y, *x));
+            Ok(cells)
+        })?;
+        Ok(match found {
+            Ok(cells) => (
+                Some(cells.iter().map(|(x, _)| f64::from(*x)).collect::<Vec<_>>()),
+                Some(cells.iter().map(|(_, y)| f64::from(*y)).collect::<Vec<_>>()),
+                None,
+            ),
+            Err(why) => (None, None, Some(why)),
+        })
+    });
     Ok(())
 }

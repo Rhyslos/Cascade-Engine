@@ -71,7 +71,18 @@ pub struct Character {
     pub rising: bool,
     /// What its last move touched; none before it has moved.
     pub touched: Option<Touched>,
+    /// A push from game code (`entity.push`), in units a second, slowing
+    /// by [`PUSH_FADE`] on top of its own moving: knock-back. Side-view,
+    /// only its part across: a push up goes into its fall at once.
+    pub pushed: [f32; 2],
 }
+
+/// How fast a push slows, in units a second each second: a push of 10
+/// lasts a quarter of a second and carries it 1.25 units.
+pub const PUSH_FADE: f32 = 40.0;
+
+/// The fastest push, in units a second either way.
+pub const HARDEST_PUSH: f32 = 1_000.0;
 
 impl Default for Character {
     fn default() -> Self {
@@ -94,6 +105,7 @@ impl Default for Character {
             since_press: f32::INFINITY,
             rising: false,
             touched: None,
+            pushed: [0.0, 0.0],
         }
     }
 }
@@ -117,6 +129,35 @@ impl Character {
             top_down: self.top_down,
             ..Self::default()
         }
+    }
+
+    /// Pushes it by `speed` (units a second, across and up), as a hit
+    /// knocks it back: across, the push slows by [`PUSH_FADE`] on top of
+    /// its walking; up, it leaves the ground at once and falls as after a
+    /// jump (a top-down character fades both ways). Out of range, nothing.
+    pub fn push(&mut self, speed: [f32; 2]) -> bool {
+        if speed
+            .iter()
+            .any(|v| !v.is_finite() || v.abs() > HARDEST_PUSH)
+        {
+            return false;
+        }
+        if self.top_down {
+            self.pushed = [self.pushed[0] + speed[0], self.pushed[1] + speed[1]];
+        } else {
+            self.pushed[0] += speed[0];
+            if speed[1] != 0.0 {
+                self.moving[1] = speed[1];
+                self.rising = false;
+                self.since_ground = f32::INFINITY;
+            }
+        }
+        true
+    }
+
+    /// The push left after `seconds` more, fading to nothing.
+    fn faded(&self, seconds: f32) -> [f32; 2] {
+        self.pushed.map(|v| toward(v, 0.0, PUSH_FADE, seconds))
     }
 
     /// Its pull down, in units a second each second: what makes a jump
@@ -239,7 +280,8 @@ impl World {
             }
             c.moving[1] = (c.moving[1] - c.gravity() * seconds).max(-c.fastest_fall);
 
-            let by = [c.moving[0] * seconds, c.moving[1] * seconds];
+            let by = [(c.moving[0] + c.pushed[0]) * seconds, c.moving[1] * seconds];
+            c.pushed = c.faded(seconds);
             let Some(touched) = self.move_by(id, by, per_unit) else {
                 continue;
             };
@@ -258,6 +300,7 @@ impl World {
             }
             if touched.wall {
                 c.moving[0] = 0.0;
+                c.pushed[0] = 0.0;
             }
             c.touched = Some(touched);
             // Its speed and what it touched are its running state: its
@@ -312,7 +355,11 @@ impl World {
             c.moving[n] = toward(c.moving[n], target, rate, seconds);
         }
         c.rising = false;
-        let by = [c.moving[0] * seconds, c.moving[1] * seconds];
+        let by = [
+            (c.moving[0] + c.pushed[0]) * seconds,
+            (c.moving[1] + c.pushed[1]) * seconds,
+        ];
+        c.pushed = c.faded(seconds);
         let touched = self.move_by(id, by, per_unit)?;
         let against = touched.wall || touched.ground || touched.ceiling;
         let was_against = c.touched.is_some_and(|t| t.wall || t.ground || t.ceiling);
@@ -321,9 +368,13 @@ impl World {
         }
         if touched.wall {
             c.moving[0] = 0.0;
+            c.pushed[0] = 0.0;
         }
         if (touched.ground && c.moving[1] < 0.0) || (touched.ceiling && c.moving[1] > 0.0) {
             c.moving[1] = 0.0;
+        }
+        if touched.ground || touched.ceiling {
+            c.pushed[1] = 0.0;
         }
         c.touched = Some(touched);
         Some(c)

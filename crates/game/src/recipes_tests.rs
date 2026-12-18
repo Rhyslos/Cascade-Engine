@@ -21,6 +21,32 @@ fn recipes() -> Vec<(String, String)> {
         .collect()
 }
 
+/// Every recipe loaded as the editor loads a project: a hidden first file
+/// bringing in every file.
+fn loaded() -> Bridge {
+    let names = Names {
+        tags: vec!["Player".into()],
+        ..Names::default()
+    };
+    let others: Vec<(String, String)> = recipes()
+        .iter()
+        .map(|(path, text)| (crate::code::cas_name(path).unwrap(), text.clone()))
+        .collect();
+    let imported: Vec<String> = others.iter().map(|(n, _)| n.clone()).collect();
+    Bridge::cas_with_tables(
+        &crate::code::root(&imported),
+        crate::code::ROOT,
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &others,
+    )
+    .unwrap_or_else(|e| panic!("the recipes don't load: {e}"))
+}
+
 /// A zone `size` across at `at`, on layer 1.
 fn zone(world: &mut World, name: &str, at: [f32; 2], size: [f32; 2]) -> EntityId {
     let id = world.spawn(name, Transform::at(at));
@@ -45,32 +71,13 @@ fn the_recipes_load_together_and_play() {
             "hazard.cas",
             "checkpoint.cas",
             "coin.cas",
-            "door.cas"
+            "door.cas",
+            "crumble.cas",
+            "landing.cas",
+            "rising.cas"
         ]
     );
-    let names = Names {
-        tags: vec!["Player".into()],
-        ..Names::default()
-    };
-    // Loaded as the editor loads a project: a hidden first file bringing
-    // in every file.
-    let others: Vec<(String, String)> = files
-        .iter()
-        .map(|(path, text)| (crate::code::cas_name(path).unwrap(), text.clone()))
-        .collect();
-    let imported: Vec<String> = others.iter().map(|(n, _)| n.clone()).collect();
-    let mut bridge = Bridge::cas_with_tables(
-        &crate::code::root(&imported),
-        crate::code::ROOT,
-        1,
-        &[],
-        BTreeMap::new(),
-        &[],
-        &names,
-        &[],
-        &others,
-    )
-    .unwrap_or_else(|e| panic!("the recipes don't load: {e}"));
+    let mut bridge = loaded();
 
     // The player stands in a hazard that kills it at once, and in a
     // checkpoint, a coin, a key and the door the key opens.
@@ -117,4 +124,63 @@ fn the_recipes_load_together_and_play() {
         [3.0, 1.0],
         "the player comes back at the checkpoint. {said}"
     );
+}
+
+#[test]
+fn a_crumbling_platform_falls_after_its_shake_and_comes_back() {
+    let mut bridge = loaded();
+    let mut world = World::default();
+    let player = world.spawn("Player", Transform::at([0.0, 1.0]));
+    world.get_mut(player).unwrap().tags.push("Player".into());
+    world.get_mut(player).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    let platform = zone(&mut world, "Crumble", [0.0, 0.5], [3.0, 2.0]);
+    world.get_mut(platform).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    world.get_mut(platform).unwrap().look = Some(crate::world::Look::new("rock"));
+    bridge.put_on(platform, "Crumble");
+    bridge.put_on(player, "Health");
+    let frame = Frame::default();
+    let layers = |world: &World| {
+        world
+            .get(platform)
+            .unwrap()
+            .collider
+            .as_ref()
+            .unwrap()
+            .layers
+    };
+    let before = layers(&world);
+    // Shakes for half a second (30 ticks), then falls.
+    for tick in 1..=40 {
+        bridge.tick(&mut world, &frame, tick).unwrap();
+    }
+    assert_ne!(layers(&world), before, "it falls away");
+    assert!(world.get(platform).unwrap().hidden);
+    // Back three seconds later.
+    for tick in 41..=230 {
+        bridge.tick(&mut world, &frame, tick).unwrap();
+    }
+    assert_eq!(layers(&world), before, "it comes back");
+    assert!(!world.get(platform).unwrap().hidden);
+}
+
+#[test]
+fn falling_out_goes_back_to_the_last_landing_and_the_camera_only_rises() {
+    let mut bridge = loaded();
+    let mut world = World::default();
+    let player = world.spawn("Player", Transform::at([2.0, 5.0]));
+    world.get_mut(player).unwrap().tags.push("Player".into());
+    let camera = world.spawn("Camera", Transform::at([0.0, 0.0]));
+    bridge.put_on(player, "SafeLanding");
+    bridge.put_on(camera, "RisingCamera");
+    let frame = Frame::default();
+    bridge.tick(&mut world, &frame, 1).unwrap();
+    assert_eq!(world.local(camera).unwrap().position, [2.0, 5.0]);
+    // Down a little: the camera stays up.
+    world.place_mut(player).unwrap().position = [4.0, 1.0];
+    bridge.tick(&mut world, &frame, 2).unwrap();
+    assert_eq!(world.local(camera).unwrap().position, [4.0, 5.0]);
+    // Out of the level: back where it started, its last landing so far.
+    world.place_mut(player).unwrap().position = [4.0, -30.0];
+    bridge.tick(&mut world, &frame, 3).unwrap();
+    assert_eq!(world.local(player).unwrap().position, [2.0, 5.0]);
 }

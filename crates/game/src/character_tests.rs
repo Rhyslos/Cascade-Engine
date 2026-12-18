@@ -486,3 +486,54 @@ fn a_top_down_character_is_saved_and_read_back() {
     let (_, hero) = back.iter().find(|(_, e)| e.name == "Hero").unwrap();
     assert!(hero.character.as_deref().unwrap().top_down);
 }
+
+#[test]
+fn a_push_knocks_it_back_and_up_and_fades() {
+    let (mut world, hero) = level([0.0, 0.0], Character::default());
+    let mut keys = Keys::new();
+    play(&mut world, &mut keys, &[], 10);
+    let start = at(&world, hero);
+    world
+        .get_mut(hero)
+        .unwrap()
+        .character
+        .as_deref_mut()
+        .unwrap()
+        .push([-20.0, 8.0]);
+    play(&mut world, &mut keys, &[], 3);
+    let after = at(&world, hero);
+    assert!(after[0] < start[0] - 0.5, "knocked back: {after:?}");
+    assert!(after[1] > start[1], "off the ground: {after:?}");
+    // Faded within its time: standing still again, back on the ground.
+    play(&mut world, &mut keys, &[], 120);
+    assert_eq!(state(&world, hero).pushed, [0.0, 0.0]);
+    let settled = at(&world, hero);
+    play(&mut world, &mut keys, &[], 5);
+    assert_eq!(at(&world, hero), settled);
+    // A wall ends a push.
+    let push = state(&world, hero).clone();
+    assert!(!push.clone().push([f32::NAN, 0.0]));
+    assert!(!push.clone().push([HARDEST_PUSH * 2.0, 0.0]));
+}
+
+#[test]
+fn from_above_a_push_fades_both_ways() {
+    let (mut world, hero) = from_above([0.0, 0.0]);
+    world
+        .get_mut(hero)
+        .unwrap()
+        .character
+        .as_deref_mut()
+        .unwrap()
+        .push([0.0, 10.0]);
+    let mut keys = Keys::new();
+    let still = keys.frame(&[]);
+    let start = at(&world, hero);
+    for _ in 0..60 {
+        world.run_characters(&still, TICK, PER_UNIT);
+    }
+    let moved = at(&world, hero)[1] - start[1];
+    // 10 units a second slowing by 40 each second: 10² / (2 × 40).
+    assert!((moved - 1.25).abs() < 0.2, "{moved}");
+    assert_eq!(state(&world, hero).pushed, [0.0, 0.0]);
+}
