@@ -37,6 +37,8 @@ pub const MOST_LOOKS: usize = 100;
 pub const NAME_MAX: usize = 100;
 /// The fastest and slowest a clip may play, in frames a second.
 pub const FPS_RANGE: (f32, f32) = (0.1, 120.0);
+/// The most steps (a frame's time at the clip's speed) one frame is held.
+pub const LONGEST_HOLD: u32 = 16;
 
 /// Why a clips file can't be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -156,6 +158,11 @@ pub struct Clip {
     /// Its hitboxes, each on for some of its frames.
     #[serde(default, rename = "hitbox", skip_serializing_if = "Vec::is_empty")]
     pub hitboxes: Vec<Hitbox>,
+    /// How long each frame shows, by its place, in steps of the clip's
+    /// speed (1 to [`LONGEST_HOLD`]): a frame held for 3 shows three times
+    /// as long as one. A frame past the list shows for 1.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holds: Vec<u32>,
 }
 
 /// A hitbox: a box on a clip's chosen frames that strikes what it
@@ -207,6 +214,7 @@ impl Clip {
             }],
             events: Vec::new(),
             hitboxes: Vec::new(),
+            holds: Vec::new(),
         }
     }
 
@@ -250,6 +258,52 @@ impl Clip {
             .map_or(&[], |d| d.frames.as_slice())
     }
 
+    /// How many steps frame `at` shows for: 1 unless it's held longer.
+    pub fn hold(&self, at: usize) -> u64 {
+        u64::from(
+            self.holds
+                .get(at)
+                .copied()
+                .unwrap_or(1)
+                .clamp(1, LONGEST_HOLD),
+        )
+    }
+
+    /// Steps in a round of its first `count` frames.
+    pub fn steps(&self, count: usize) -> u64 {
+        (0..count).map(|at| self.hold(at)).sum()
+    }
+
+    /// The frame showing at step `step` of a round (less than [`steps`](Self::steps)),
+    /// and whether that step is the frame's first.
+    fn frame_of_step(&self, step: u64, count: usize) -> (usize, bool) {
+        let mut start = 0;
+        for at in 0..count {
+            let hold = self.hold(at);
+            if step < start + hold {
+                return (at, step == start);
+            }
+            start += hold;
+        }
+        (count.saturating_sub(1), false)
+    }
+
+    /// Sets how long frame `at` shows, in steps, keeping the list no
+    /// longer than it needs.
+    pub fn set_hold(&mut self, at: usize, steps: u32) {
+        let steps = steps.clamp(1, LONGEST_HOLD);
+        if self.holds.len() <= at {
+            if steps == 1 {
+                return;
+            }
+            self.holds.resize(at + 1, 1);
+        }
+        self.holds[at] = steps;
+        while self.holds.last() == Some(&1) {
+            self.holds.pop();
+        }
+    }
+
     /// The frames (counted from 0, of `count`) that come to show after
     /// `after` seconds since the clip started, up to `upto` seconds: from
     /// its start, its first frame too, when `after` is none. A frame of a
@@ -274,13 +328,21 @@ impl Clip {
         if last < first {
             return Vec::new();
         }
-        let count = count as u64;
-        if self.looping {
-            let first = first.max((last + 1).saturating_sub(count));
-            (first..=last).map(|k| (k % count) as usize).collect()
+        // In steps: a frame comes at its first step.
+        let total = self.steps(count).max(1);
+        let steps: Vec<u64> = if self.looping {
+            let first = first.max((last + 1).saturating_sub(total));
+            (first..=last).map(|k| k % total).collect()
         } else {
-            (first..=last.min(count - 1)).map(|k| k as usize).collect()
-        }
+            (first..=last.min(total - 1)).collect()
+        };
+        steps
+            .into_iter()
+            .filter_map(|step| match self.frame_of_step(step, count) {
+                (at, true) => Some(at),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Whether a clip played once, of `count` frames, comes to its end
@@ -293,7 +355,8 @@ impl Clip {
         // Counted in frames gone by, as `frames_between` counts them, so it
         // ends exactly as its last frame's time is up there.
         let fps = f64::from(self.fps.clamp(FPS_RANGE.0, FPS_RANGE.1));
-        let done = |seconds: f64| seconds.is_finite() && (seconds * fps).floor() >= count as f64;
+        let total = self.steps(count) as f64;
+        let done = |seconds: f64| seconds.is_finite() && (seconds * fps).floor() >= total;
         done(upto) && !after.is_some_and(done)
     }
 
@@ -316,10 +379,14 @@ impl Clip {
         } else {
             shown as usize
         };
+        let total = self.steps(count).max(1);
+        let step = shown as u64;
         if self.looping {
-            shown % count
+            self.frame_of_step(step % total, count).0
+        } else if step >= total {
+            count - 1
         } else {
-            shown.min(count - 1)
+            self.frame_of_step(step, count).0
         }
     }
 }
@@ -514,6 +581,14 @@ pub fn read(text: &str) -> Result<Clips, ClipsError> {
         if !clip.fps.is_finite() || clip.fps < FPS_RANGE.0 || clip.fps > FPS_RANGE.1 {
             return Err(ClipsError(format!(
                 "{}'s speed isn't from 0.1 to 120 frames a second",
+                clip.name
+            )));
+        }
+        if clip.holds.len() > MOST_FRAMES
+            || clip.holds.iter().any(|h| !(1..=LONGEST_HOLD).contains(h))
+        {
+            return Err(ClipsError(format!(
+                "{}'s frames are held for 1 to {LONGEST_HOLD} steps each",
                 clip.name
             )));
         }

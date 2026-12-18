@@ -204,3 +204,41 @@ fn frames_between_ticks_come_once_and_a_clip_played_once_ends() {
         "a clip that loops never ends"
     );
 }
+
+#[test]
+fn a_held_frame_shows_for_its_steps_and_comes_once() {
+    let mut clip = Clip::new(
+        "Swing",
+        vec!["a".to_string(), "b".to_string(), "c".to_string()],
+    );
+    clip.fps = 10.0;
+    clip.set_hold(1, 3);
+    assert_eq!(clip.holds, [1, 3]);
+    assert_eq!(clip.steps(3), 5);
+    // a for 0.1 s, b for 0.3 s, c for 0.1 s, then round again.
+    let shown: Vec<usize> = (0..6)
+        .map(|n| clip.frame_at(n as f64 * 0.1 + 0.01, 3))
+        .collect();
+    assert_eq!(shown, [0, 1, 1, 1, 2, 0]);
+    // b comes once, at its first step.
+    assert_eq!(clip.frames_between(None, 0.45, 3), [0, 1, 2]);
+    assert_eq!(
+        clip.frames_between(Some(0.15), 0.35, 3),
+        Vec::<usize>::new()
+    );
+    // Played once, it ends when the held time is up.
+    clip.looping = false;
+    assert!(!clip.ends_between(None, 0.45, 3));
+    assert!(clip.ends_between(Some(0.45), 0.55, 3));
+    // Back to 1: the list shrinks.
+    clip.set_hold(1, 1);
+    assert!(clip.holds.is_empty());
+    // Read and written back, and refused out of range.
+    let mut clips = Clips::new("0123456789abcdef");
+    clip.set_hold(2, 4);
+    clips.clips.push(clip);
+    let text = write(&clips);
+    assert_eq!(read(&text).unwrap(), clips);
+    let wrong = text.replace("holds = [1, 1, 4]", "holds = [1, 99]");
+    assert!(read(&wrong).is_err(), "{text}");
+}

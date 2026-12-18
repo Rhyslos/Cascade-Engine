@@ -495,8 +495,9 @@ impl Context {
             .and_then(|c| c.clip(&playing.clip))
             .filter(|clip| clip.looping && clip.fps > 0.0)
             .map_or(0, |clip| {
-                let count = clip.frames(playing.facing).len().max(1) as f64;
-                let rounds = (now - playing.started) * f64::from(clip.fps) / count;
+                let count = clip.frames(playing.facing).len();
+                let steps = clip.steps(count).max(1) as f64;
+                let rounds = (now - playing.started) * f64::from(clip.fps) / steps;
                 if rounds.is_finite() && rounds > 0.0 {
                     rounds.floor().min(u64::MAX as f64) as u64
                 } else {
