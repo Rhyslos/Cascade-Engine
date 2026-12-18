@@ -806,6 +806,9 @@ pub struct Screen {
     /// The size it's laid out on, in pixels, scaled to fit the window:
     /// none for the game's picture's.
     pub design: Option<[u32; 2]>,
+    /// Whether it stays shown when the game goes to another level, as a
+    /// HUD does; otherwise a level change hides it, whoever showed it.
+    pub stays: bool,
     /// Its elements.
     pub elements: Vec<Element>,
 }
@@ -964,6 +967,8 @@ struct File {
     format: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     design: Option<[u32; 2]>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    stays: bool,
     #[serde(default, rename = "element")]
     elements: Vec<Element>,
 }
@@ -973,6 +978,7 @@ pub fn write(screen: &Screen) -> String {
     toml::to_string(&File {
         format: FORMAT,
         design: screen.design,
+        stays: screen.stays,
         elements: screen.elements.clone(),
     })
     .unwrap_or_default()
@@ -1132,6 +1138,7 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
     }
     Ok(Screen {
         design: file.design,
+        stays: file.stays,
         elements: file.elements,
     })
 }
