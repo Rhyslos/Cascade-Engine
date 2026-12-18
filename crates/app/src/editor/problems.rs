@@ -753,13 +753,9 @@ impl super::Editor {
         egui::ScrollArea::vertical()
             .id_salt("problems")
             .auto_shrink([false, false])
-            .show_rows(
-                &mut inside,
-                size::PROBLEM_ROW_H,
-                self.problems.len(),
-                |ui, range| {
+            .show(&mut inside, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    for problem in &self.problems[range] {
+                    for problem in &self.problems {
                         let (icon, ink) = match problem.weight {
                             Weight::Error => (Icon::Error, colour::ERROR),
                             Weight::Warning => (Icon::Warning, colour::WARNING),
@@ -769,13 +765,12 @@ impl super::Editor {
                             Cause::File(_) => problem.place.clone(),
                             Cause::Level => "in the level · its own code".to_string(),
                         };
-                        let (_, response) = crate::ui::frame::message_row(
+                        let (_, response) = crate::ui::frame::wrapped_message_row(
                             ui,
                             size::PROBLEM_ROW_H,
                             Some((icon, ink)),
                             &problem.words,
                             &place,
-                            false,
                         );
                         let response = response.on_hover_text("Go to its cause");
                         if response.clicked() {
@@ -798,8 +793,7 @@ impl super::Editor {
                             }
                         });
                     }
-                },
-            );
+                });
         if copy_all {
             ui.ctx().copy_text(problems_text(&self.problems));
         }

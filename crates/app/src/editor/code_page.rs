@@ -258,13 +258,12 @@ impl Editor {
         }
         let mut go_to_line = None;
         for (line, words) in &mistakes {
-            let (_, row) = crate::ui::frame::message_row(
+            let (_, row) = crate::ui::frame::wrapped_message_row(
                 ui,
                 size::PROBLEM_ROW_H,
                 Some((Icon::Error, colour::ERROR)),
                 &format!("Line {line}: {words}"),
                 "",
-                false,
             );
             if row.clicked() {
                 go_to_line = Some(*line);
