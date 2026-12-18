@@ -186,6 +186,34 @@ fn new_code_starts_with_a_module_named_after_its_file_with_or_without_an_example
 }
 
 #[test]
+fn new_code_for_the_whole_game_is_used_from_other_files_and_screens_as_its_comment_says() {
+    let score = single_starter("Score", "rules/score");
+    assert!(
+        score.contains("import Score from \"rules/score\";"),
+        "{score}"
+    );
+    let score = score.replace("    init {", "    int coins: 0;\n    init {");
+    // The comment's import line, as another file writes it.
+    let coin = "import Score from \"rules/score\";\n\nmodule Coin {\n    init {\n        print(\"{Score.coins}\");\n    }\n}\nend\n";
+    let (folder, mut input) = project(
+        "single-starter",
+        &[("rules/score.cas", &score), ("coin.cas", coin)],
+    );
+    let mut hud = game::screens::Screen::default();
+    let mut shown = game::screens::Element::text("Shown");
+    if let game::screens::Shows::Text { words, .. } = &mut shown.shows {
+        *words = "{Score.coins}".to_string();
+    }
+    hud.elements = vec![shown];
+    let path = folder.join("Hud.vscreen");
+    std::fs::write(&path, game::screens::write(&hud)).unwrap();
+    input.screen_files = vec![("Hud".to_string(), path)];
+    let checked = check(&input);
+    assert_eq!(checked.mistakes, vec![], "{:?}", checked.main.0);
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
 fn problems_name_mistakes_and_components_that_lost_their_module_or_field() {
     let (folder, input) = project(
         "problems",
