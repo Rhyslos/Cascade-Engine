@@ -497,7 +497,7 @@ fn a_line_collider_gets_and_loses_points_in_its_card() {
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
         pending.start_frame();
-        if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false, &[]) {
+        if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false, None, &[]) {
             history.commit(&world, &step);
             kept.push(step);
         }
@@ -541,7 +541,7 @@ fn a_collider_is_changed_in_its_card_one_step_at_a_time() {
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
         pending.start_frame();
-        if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false, &[]) {
+        if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false, None, &[]) {
             history.commit(&world, &step);
             kept.push(step);
         }
@@ -622,7 +622,7 @@ fn a_zone_is_added_changed_and_removed_in_its_card() {
     let mut add = true;
     let mut draw = |ui: &mut egui::Ui| {
         pending.start_frame();
-        if let Some(step) = zone_card(ui, &mut world, &mut pending, id, add, &[], None) {
+        if let Some(step) = zone_card(ui, &mut world, &mut pending, id, add, None, &[], None) {
             history.commit(&world, &step);
             kept.push(step);
         }
@@ -663,6 +663,38 @@ fn a_zone_is_added_changed_and_removed_in_its_card() {
 }
 
 #[test]
+fn a_new_collider_and_zone_fit_the_picture_standing_on_its_feet() {
+    let (mut world, _history, mut pending, id) = level();
+    let mut window = Window::new();
+    let mut add = true;
+    let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
+        let fit = Some([3.0, 1.5]);
+        collider_card(ui, &mut world, &mut pending, id, add, fit, &[]);
+        zone_card(ui, &mut world, &mut pending, id, add, fit, &[], None);
+        add = false;
+    };
+    window.frame(vec![], &mut draw);
+    let entity = world.get(id).unwrap();
+    assert_eq!(
+        entity.collider.as_ref().unwrap().shape,
+        game::colliders::Shape::Box {
+            size: [3.0, 1.5],
+            offset: [0.0, 0.75]
+        }
+    );
+    assert_eq!(
+        entity.zone.as_ref().unwrap().shape,
+        game::zones::ZoneShape::Box {
+            size: [3.0, 1.5],
+            offset: [0.0, 0.75]
+        }
+    );
+    // With no picture to fit, the old sizes.
+    assert_eq!(fitted_box(None, [1.0, 1.0]), ([1.0, 1.0], [0.0, 0.5]));
+}
+
+#[test]
 fn a_zone_s_shape_is_chosen_on_its_card_a_circle_with_a_radius() {
     let (mut world, mut history, mut pending, id) = level();
     world.get_mut(id).unwrap().zone = Some(game::zones::Zone::default());
@@ -671,7 +703,7 @@ fn a_zone_s_shape_is_chosen_on_its_card_a_circle_with_a_radius() {
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
         pending.start_frame();
-        if let Some(step) = zone_card(ui, &mut world, &mut pending, id, false, &[], None) {
+        if let Some(step) = zone_card(ui, &mut world, &mut pending, id, false, None, &[], None) {
             history.commit(&world, &step);
             kept.push(step);
         }

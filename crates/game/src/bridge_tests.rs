@@ -4552,7 +4552,7 @@ end
 fn the_screen_look_example_in_the_docs_slides_a_box_in() {
     let example = r#"import Screens, ScreenPart, ScreenLook from "game";
 
-single module Messages {
+export single module Messages {
     ScreenLook box: nothing;
     method open() {
         box: Screens.look(ScreenPart.Talk.Box);

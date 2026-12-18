@@ -533,13 +533,17 @@ pub(crate) fn starter(module: &str, example: bool) -> String {
 }
 
 /// A new `.cas` file's text for code for the whole game: one `single
-/// module` named `module`, made once as the game starts.
-pub(crate) fn single_starter(module: &str) -> String {
+/// module` named `module`, made once as the game starts, exported so
+/// other files, screens and conversations can use it. `file` is the file as
+/// Cas names it (`score`, `rules/score`), for the comment's `import` line.
+pub(crate) fn single_starter(module: &str, file: &str) -> String {
     format!(
         "-- {module}: code for the whole game. It's on no entity: it's made once as the game\n\
-         -- starts and kept from level to level, used by its name ({module}.something).\n\
+         -- starts and kept from level to level. Screens and conversations use it by its\n\
+         -- name ({module}.something); another code file first brings it in with:\n\
+         --     import {module} from \"{file}\";\n\
          \n\
-         single module {module} {{\n    \
+         export single module {module} {{\n    \
              init {{\n    \
              }}\n\
          }}\n\
