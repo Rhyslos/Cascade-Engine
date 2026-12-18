@@ -844,7 +844,7 @@ impl Editor {
             return false;
         }
         if let Some(library) = &self.library {
-            copies::own_parts(&mut self.world, library);
+            copies::own_parts(&mut self.world, library, &self.copy_files);
         }
         let saved = self
             .write_tile_maps()
@@ -904,6 +904,7 @@ impl Editor {
                 }
                 self.show_level(world);
                 self.note_tile_files();
+                self.remember_copy_files();
                 let said = format!("Opened {}", file_name(&path));
                 self.entity_file = path
                     .extension()

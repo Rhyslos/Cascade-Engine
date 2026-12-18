@@ -72,7 +72,7 @@ fn what_a_copy_changed_is_its_own_and_kept_when_the_file_changes() {
     expand(&mut level, &library, &mut Vec::new());
     // Tinted red in the level: its look is its own.
     level.get_mut(copy).unwrap().look.as_mut().unwrap().tint = [1.0, 0.0, 0.0, 1.0];
-    own_parts(&mut level, &library);
+    own_parts(&mut level, &library, &std::collections::HashMap::new());
     assert_eq!(
         level.get(copy).unwrap().link.as_ref().unwrap().own,
         vec![Part::Look]
@@ -258,4 +258,50 @@ fn saving_as_an_entity_file_keeps_every_part() {
     let copy = editor.world.get(bullet).unwrap();
     assert!(copy.link.as_ref().is_some_and(|l| l.own.is_empty()));
     let _ = std::fs::remove_dir_all(&inside);
+}
+
+#[test]
+fn a_copy_follows_its_file_changing_and_a_save_never_takes_the_old_values_as_its_own() {
+    let folder = Folder::new("follow");
+    let (library, file) = saved(&folder, "Slime", &slime());
+    let mut editor = Editor::headless();
+    let mut level = World::default();
+    let copy = copy_of(&mut level, &file, vec![]);
+    expand(&mut level, &library, &mut Vec::new());
+    editor.library = Some(library);
+    editor.world = level;
+    editor.remember_copy_files();
+    // Tinted red in the level: its own.
+    editor
+        .world
+        .get_mut(copy)
+        .unwrap()
+        .look
+        .as_mut()
+        .unwrap()
+        .tint = [1.0, 0.0, 0.0, 1.0];
+    // The file is changed (in its own tab): its look's picture and a
+    // collider.
+    let mut changed = slime();
+    let top = changed.iter().next().unwrap().0;
+    changed.get_mut(top).unwrap().collider =
+        Some(game::colliders::Collider::solid(game::colliders::NEW_BOX));
+    crate::level_file::save(&folder.0.join("Slime.entity"), &changed).unwrap();
+    // Saved before the level follows: the collider it lacks isn't its own.
+    let mut saving = editor.world.clone();
+    super::own_parts(
+        &mut saving,
+        editor.library.as_ref().unwrap(),
+        &editor.copy_files,
+    );
+    let own = &saving.get(copy).unwrap().link.as_ref().unwrap().own;
+    assert!(!own.contains(&Part::Collider), "{own:?}");
+    assert!(own.contains(&Part::Look));
+    // The level follows the file: the collider comes, the tint stays.
+    let id = crate::library::AssetId::parse(&file).unwrap();
+    editor.follow_copy_files(&[id]);
+    let entity = editor.world.get(copy).unwrap();
+    assert!(entity.collider.is_some());
+    assert_eq!(entity.look.as_ref().unwrap().tint, [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(editor.history.next_undo(), Some("Follow Slime's changes"));
 }

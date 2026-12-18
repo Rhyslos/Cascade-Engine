@@ -145,6 +145,7 @@ impl Editor {
             self.follow_clips_file();
             let changed = changes.changed.clone();
             self.follow_tile_files(&changed);
+            self.follow_copy_files(&changed);
         }
     }
 

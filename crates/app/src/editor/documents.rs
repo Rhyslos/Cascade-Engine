@@ -189,6 +189,13 @@ impl Editor {
         // taken in, unless this one has painted them since.
         self.tile_files_waiting
             .extend(super::tile_files::by_file(&self.world).into_keys());
+        // And its copies follow their files, changed in another tab since.
+        let files: Vec<crate::library::AssetId> = self
+            .copy_files
+            .keys()
+            .filter_map(|f| crate::library::AssetId::parse(f))
+            .collect();
+        self.follow_copy_files(&files);
     }
 
     /// Opens a new, empty tab after the others and brings it to the front.
