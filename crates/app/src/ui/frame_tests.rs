@@ -223,3 +223,29 @@ fn a_middle_click_closes_a_document_tab() {
     window.frame(vec![middle(false)], &mut draw);
     assert!(closed);
 }
+
+#[test]
+fn a_long_message_wraps_onto_more_lines_instead_of_running_off_the_row() {
+    let mut window = crate::ui::test_window::Window::new();
+    let long = "A collider of tiles is on Wall, which has no tile map: give it a tile map in Properties, or choose a box for its collider's shape.";
+    let mut rows = Vec::new();
+    window.frame(vec![], |ui| {
+        ui.set_width(300.0);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        rows.push(wrapped_message_row(ui, 26.0, None, "Short", "").0);
+        rows.push(
+            wrapped_message_row(
+                ui,
+                26.0,
+                Some((Icon::Error, colour::ERROR)),
+                long,
+                "in the level · Wall",
+            )
+            .0,
+        );
+    });
+    assert_eq!(rows[0].height(), 26.0);
+    assert!(rows[1].height() > 26.0 * 2.0, "{:?}", rows[1]);
+    assert!(rows[1].width() <= 300.0 + 0.5, "{:?}", rows[1]);
+    assert_eq!(rows[1].top(), rows[0].bottom());
+}
