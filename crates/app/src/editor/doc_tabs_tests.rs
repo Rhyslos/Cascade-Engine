@@ -66,3 +66,22 @@ fn a_second_screen_opens_on_a_tab_of_its_own_and_the_first_waits_behind() {
     assert_eq!(editor.screen_page.as_ref().unwrap().name(), "Hud");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn every_tab_is_listed_at_the_strip_s_end_and_a_pick_brings_it_forward() {
+    use crate::ui::test_window::{Window, click};
+    let mut editor = Editor::headless();
+    editor.add_tab();
+    assert!(editor.tab_looks()[1].front);
+    let mut window = Window::new();
+    let mut draw = |ui: &mut Ui| editor.all_tabs_menu(ui);
+    window.frame(vec![], &mut draw);
+    let button = window.find("Every tab open");
+    click(&mut window, button.center(), &mut draw);
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    let row = window.find("Tab 1");
+    click(&mut window, row.center(), &mut draw);
+    drop(draw);
+    assert!(editor.tab_looks()[0].front);
+}

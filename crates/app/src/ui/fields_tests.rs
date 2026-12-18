@@ -451,3 +451,26 @@ fn a_code_name_is_said_in_words() {
     assert_eq!(spoken("_hidden"), "Hidden");
     assert_eq!(spoken(""), "");
 }
+
+#[test]
+fn a_picture_dropdown_picks_like_any_dropdown() {
+    let mut window = Window::new();
+    let choices = ["No picture", "Hero", "Slime"];
+    let pictures = [None, None, None];
+    let chosen = Cell::new(0);
+    let rect = Cell::new(Rect::NOTHING);
+    let mut draw = |ui: &mut Ui| {
+        let before = ui.cursor().min;
+        let mut now = chosen.get();
+        picture_dropdown(ui, "Picture", &mut now, &choices, &pictures, 200.0);
+        chosen.set(now);
+        rect.set(Rect::from_min_size(before, vec2(200.0, size::FIELD_H)));
+    };
+    window.frame(vec![], &mut draw);
+    click(&mut window, rect.get().center(), &mut draw);
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    let slime = window.find("Slime");
+    click(&mut window, slime.center(), &mut draw);
+    assert_eq!(chosen.get(), 2);
+}

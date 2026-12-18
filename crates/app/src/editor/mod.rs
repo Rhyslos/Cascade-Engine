@@ -2000,8 +2000,18 @@ impl Editor {
     /// the clips file open, every table open, and the + for a new entity. What's left under
     /// it, for the view.
     fn document_strip(&mut self, ui: &mut egui::Ui, centre: Rect) -> Rect {
-        let strip = Rect::from_min_size(centre.min, vec2(centre.width(), size::DOC_TAB_H));
-        ui.painter().rect_filled(strip, 0.0, colour::APP);
+        let whole = Rect::from_min_size(centre.min, vec2(centre.width(), size::DOC_TAB_H));
+        ui.painter().rect_filled(whole, 0.0, colour::APP);
+        // At the right, a list of every tab, for those run off the strip.
+        let list = Rect::from_min_max(
+            pos2(whole.right() - size::DOC_TAB_H, whole.top()),
+            whole.max,
+        );
+        let mut corner = ui.new_child(egui::UiBuilder::new().max_rect(list).layout(
+            egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+        ));
+        self.all_tabs_menu(&mut corner);
+        let strip = Rect::from_min_max(whole.min, pos2(list.left(), whole.bottom()));
         let mut tabs = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(strip)
@@ -2013,7 +2023,7 @@ impl Editor {
         if frame::new_tab_button(&mut tabs, "New entity").clicked() {
             self.ask_new_entity();
         }
-        Rect::from_min_max(pos2(centre.left(), strip.bottom()), centre.max)
+        Rect::from_min_max(pos2(centre.left(), whole.bottom()), centre.max)
     }
 
     /// The status bar: Ready with its dot and what the last step said; the

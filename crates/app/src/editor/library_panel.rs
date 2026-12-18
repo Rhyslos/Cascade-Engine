@@ -694,6 +694,23 @@ impl Editor {
 
     /// A picture's thumbnail and its size, made the first time it's shown
     /// and again when its file changes.
+    /// The thumbnail of each of `choices` (a picture's key and name), in
+    /// their order: none for one with nothing to see, such as No picture.
+    pub(super) fn picture_thumbs(
+        &mut self,
+        ctx: &egui::Context,
+        choices: &[(String, String)],
+    ) -> Vec<Option<(egui::TextureId, [u32; 2])>> {
+        choices
+            .iter()
+            .map(|(key, _)| {
+                let id = AssetId::parse(key)?;
+                let entry = self.library.as_ref()?.get(&id)?.clone();
+                self.thumbnail(ctx, &entry)
+            })
+            .collect()
+    }
+
     fn thumbnail(
         &mut self,
         ctx: &egui::Context,
