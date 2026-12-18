@@ -379,7 +379,7 @@ module Patrol {
 ```
 
 - **`Colliders.at(point)`**: `Collider.Solid` if anything solid is at that point, `Collider.OneWay` if only one-way colliders are (solid only from above, like a platform to jump up through), `nothing` if nothing blocks there. It sees colliders on every layer.
-- Colliders are made in the editor (Properties' Collider card): a box, a tile map's painted cells, or a line. A box stays upright however its entity is turned. With the entity picked alone, its collider can be shaped in the view too: drag a box's edge handles to size it, or a line's points to move them; a + between two points adds one, and `Delete` takes the picked point away.
+- Colliders are made in the editor (Properties' Collider card): a box, a tile map's painted cells, or a line. A collider of tiles can name tiles that are walked over, a floor (+ Floor tile on its card): those never block and every other painted tile does, so one tile map holds a room's floor and its walls. A box stays upright however its entity is turned. With the entity picked alone, its collider can be shaped in the view too: drag a box's edge handles to size it, or a line's points to move them; a + between two points adds one, and `Delete` takes the picked point away.
 - **A line** is ground drawn from point to point, for hills and slopes: it's always stood on from above, like a one-way platform. `Colliders.at` gives `Collider.OneWay` on it, and nothing just under or over it.
 - **Layers:** each collider is on one or more of 16 layers (layer 1 as made), ticked in the Collider card. Two things block each other only if they share a layer: put the ground on layers 1 and 2, the player on layer 1 and enemies on layer 2, and both stand on the ground while the player and enemies pass through each other. Name the layers in File › Project settings › Layers (Ground, Player, Enemies): pointing at a layer square on a card says its name.
 - **`Layer.Enemies`**: a layer's number by its name (`import Layer from "game";`), so names and numbers can be used alike, anywhere a layer goes: `entity.layers: [Layer.Ground, 2]`, `hitsLayers: [Layer.Enemies]`, `onLayers: [Layer.Ground]`. It's a plain number (`Layer.Enemies == 3` when layer 3 is called Enemies), so what's read back is numbers. A name game code can't use (with a space, say) or one an earlier layer has already isn't there; the Layers tab says so under it. Renaming a layer changes its name in code too, as renaming a tag does.
@@ -563,7 +563,7 @@ end
 
 ## The camera
 
-The game looks through its active camera: an entity with a Camera (Create › Camera), whose place is the middle of the game's picture. Its card in Properties says what it follows, its dead zone and smoothing, and a tile map it stays inside, so following needs no code. Game code shakes it, brought in with `import Camera from "game";`:
+The game looks through its active camera: an entity with a Camera (Create › Camera), whose place is the middle of the game's picture. Its card in Properties says what it follows, its dead zone, where what it follows sits from the middle (Player at: `-3` across keeps the player left of the middle, seeing more ahead), its smoothing, and a tile map it stays inside, so following needs no code. Game code shakes it, brought in with `import Camera from "game";`:
 
 ```
 import Camera from "game";

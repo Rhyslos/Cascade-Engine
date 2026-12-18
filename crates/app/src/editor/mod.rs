@@ -1441,6 +1441,7 @@ impl Editor {
         }
         self.unsaved_question(ui.ctx());
         self.naming_dialog(ui.ctx());
+        self.grid_copies_dialog(ui.ctx());
         self.speed_window(ui.ctx());
         if std::mem::take(&mut self.quit_now) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);

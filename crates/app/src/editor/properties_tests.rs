@@ -968,3 +968,70 @@ fn ticking_one_way_never_moves_the_rows_under_it() {
     assert!(world.get(id).unwrap().collider.as_ref().unwrap().one_way);
     assert_eq!(window.find("Layer 1").top(), layers);
 }
+
+#[test]
+fn a_picture_clicked_in_the_library_shows_in_properties_and_places_from_there() {
+    let folder = std::env::temp_dir().join(format!("cas-picture-card-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    image::RgbaImage::new(32, 16)
+        .save(folder.join("crate.png"))
+        .unwrap();
+    let mut editor = Editor::headless();
+    editor.world = World::default();
+    editor.library = Some(crate::library::Library::open(&folder));
+    editor.library_panel.shown = Some("crate.png".to_string());
+    let mut window = Window::high(800.0);
+    let slot = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), vec2(320.0, 780.0));
+    let mut draw = |ui: &mut egui::Ui| editor.properties(ui, slot);
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    let place = window.find("Place in the view");
+    assert!(place.is_positive(), "the Picture card shows");
+    click(&mut window, place.center(), &mut draw);
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(editor.world.len(), 1, "placed");
+    assert_eq!(editor.selection.ids().len(), 1, "and picked");
+    assert_eq!(editor.library_panel.shown, None, "Properties shows it now");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_collider_of_tiles_takes_floor_tiles_from_those_painted() {
+    let (mut world, _history, mut pending, id) = level();
+    let mut map = game::tiles::TileMap::new("tiles", [16, 16]);
+    map.set((0, 0), Some("Grass"));
+    map.set((1, 0), Some("Stone"));
+    let entity = world.get_mut(id).unwrap();
+    entity.tiles = Some(Box::new(map));
+    entity.collider = Some(game::colliders::Collider::solid(
+        game::colliders::Shape::Tiles,
+    ));
+    let mut window = Window::high(700.0);
+    let mut steps = Vec::new();
+    let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
+        if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false, None, &[]) {
+            steps.push(step);
+        }
+    };
+    window.frame(vec![], &mut draw);
+    let add = window.find("+ Floor tile").center();
+    click(&mut window, add, &mut draw);
+    window.frame(vec![], &mut draw);
+    let grass = window.find("Grass").center();
+    click(&mut window, grass, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(
+        world
+            .get(id)
+            .unwrap()
+            .collider
+            .as_ref()
+            .unwrap()
+            .walked_over,
+        ["Grass"]
+    );
+    assert_eq!(steps, ["Change Slime's floor tiles"]);
+}

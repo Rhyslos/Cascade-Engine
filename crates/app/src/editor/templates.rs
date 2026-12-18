@@ -262,6 +262,7 @@ fn platform_on_a_path(world: &mut World, top: EntityId) {
             platform.look = Some(Look::new(NO_PICTURE));
             platform.collider = Some(Collider {
                 carries: true,
+                walked_over: Vec::new(),
                 ..Collider::solid(game::colliders::Shape::Box {
                     size: [2.0, 0.5],
                     offset: [0.0, 0.25],

@@ -267,6 +267,7 @@ fn colliders_are_saved_and_read_back() {
         one_way: true,
         layers: 0b1000_0000_0000_0101,
         carries: true,
+        walked_over: Vec::new(),
     });
     let hill = world.spawn("Hill", Transform::default());
     world.get_mut(hill).unwrap().collider = Some(Collider::solid(Shape::Line {
@@ -451,6 +452,7 @@ fn cameras_are_saved_with_what_they_follow_and_stay_inside_by_number() {
         smoothing: 0.25,
         stay_inside: Some(ground),
         areas: false,
+        offset: [0.0, 0.0],
     }));
     let text = write(&world);
     assert!(
@@ -472,6 +474,17 @@ fn cameras_are_saved_with_what_they_follow_and_stay_inside_by_number() {
         ([1.5, 0.5], 0.25, true)
     );
     assert_ne!(cam2, camera.follows.unwrap());
+    // An offset is kept too.
+    world
+        .get_mut(cam)
+        .unwrap()
+        .camera
+        .as_deref_mut()
+        .unwrap()
+        .offset = [-3.0, 1.0];
+    let back = read(&write(&world)).unwrap();
+    let (_, entity) = back.iter().find(|(_, e)| e.camera.is_some()).unwrap();
+    assert_eq!(entity.camera.as_deref().unwrap().offset, [-3.0, 1.0]);
     // Damaged: a missing entity, or numbers out of range, say why.
     for (bad, why) in [
         (
@@ -753,11 +766,15 @@ fn text_in_the_world_is_kept_and_nonsense_refused() {
         text.contains("[entity.text]") && text.contains("words = \"Words\""),
         "{text}"
     );
-    assert!(!text.contains("size") && !text.contains("colour"), "{text}");
+    assert!(
+        !text.contains("size") && !text.contains("colour") && !text.contains("offset"),
+        "{text}"
+    );
     world.get_mut(id).unwrap().text = Some(Box::new(crate::texts::Text {
         words: "12".into(),
         size: 16.0,
         colour: [1.0, 0.85, 0.3, 1.0],
+        offset: [0.0, 1.5],
     }));
     let back = read(&write(&world)).unwrap();
     let (_, entity) = back.iter().next().unwrap();
@@ -766,7 +783,8 @@ fn text_in_the_world_is_kept_and_nonsense_refused() {
         Some(&crate::texts::Text {
             words: "12".into(),
             size: 16.0,
-            colour: [1.0, 0.85, 0.3, 1.0]
+            colour: [1.0, 0.85, 0.3, 1.0],
+            offset: [0.0, 1.5],
         })
     );
     let written = write(&world);
@@ -875,4 +893,36 @@ fn how_an_entity_is_drawn_is_kept_and_left_out_when_not_said() {
     assert!(read(&far).is_err());
     let high = text.replace("sort_point = 1.5", "sort_point = 5000.0");
     assert!(read(&high).is_err());
+}
+
+#[test]
+fn a_collider_of_tiles_keeps_its_floor_tiles() {
+    let mut world = World::default();
+    let room = world.spawn("Room", Transform::default());
+    let entity = world.get_mut(room).unwrap();
+    entity.tiles = Some(Box::new(crate::tiles::TileMap::new("tiles", [16, 16])));
+    entity.collider = Some(crate::colliders::Collider {
+        walked_over: vec!["Grass".to_string(), "Path".to_string()],
+        ..crate::colliders::Collider::solid(crate::colliders::Shape::Tiles)
+    });
+    let text = write(&world);
+    assert!(
+        text.contains("walked_over = [\"Grass\", \"Path\"]"),
+        "{text}"
+    );
+    let back = read(&text).unwrap();
+    let (_, entity) = back.iter().next().unwrap();
+    assert_eq!(
+        entity.collider.as_ref().unwrap().walked_over,
+        ["Grass", "Path"]
+    );
+    // Renaming a tile renames it here too.
+    let mut renames = std::collections::BTreeMap::new();
+    renames.insert("Grass".to_string(), "Meadow".to_string());
+    world.rename_pieces("tiles", &renames);
+    let (_, entity) = world.iter().next().unwrap();
+    assert_eq!(
+        entity.collider.as_ref().unwrap().walked_over,
+        ["Meadow", "Path"]
+    );
 }

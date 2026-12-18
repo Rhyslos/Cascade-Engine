@@ -294,3 +294,30 @@ fn a_snapped_picture_fills_whole_cells_with_its_feet_in_a_cell_s_middle() {
     assert_eq!(snapped([0.3, 0.2], 1.0, 0.0), [0.0, 0.0]);
     assert_eq!(snapped([0.3, 0.2], 0.0, 0.5), [0.3, 0.2]);
 }
+
+#[test]
+fn copies_are_laid_out_in_a_grid_from_the_bottom_left() {
+    let mut world = World::default();
+    let crate_ = world.spawn("Crate", Transform::at([2.0, 1.0]));
+    let lid = world.spawn_child(crate_, "Lid", Transform::at([0.0, 1.0]));
+    let copies = copies_in_grid(&mut world, crate_, 3, 2, [1.5, 2.0]);
+    assert_eq!(copies.len(), 5, "six in all, itself counted");
+    let places: Vec<[f32; 2]> = copies
+        .iter()
+        .map(|c| world.local(*c).unwrap().position)
+        .collect();
+    assert_eq!(places[0], [3.5, 1.0]);
+    assert_eq!(places[1], [5.0, 1.0]);
+    assert_eq!(places[2], [2.0, 3.0]);
+    assert_eq!(places[4], [5.0, 3.0]);
+    // Each with its children, and itself where it was.
+    assert!(
+        copies
+            .iter()
+            .all(|c| world.get(*c).unwrap().children().len() == 1)
+    );
+    assert_eq!(world.local(crate_).unwrap().position, [2.0, 1.0]);
+    assert!(world.get(lid).is_some());
+    // A grid of one makes none.
+    assert!(copies_in_grid(&mut world, crate_, 1, 1, [1.0, 1.0]).is_empty());
+}

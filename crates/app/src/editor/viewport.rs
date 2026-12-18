@@ -14,7 +14,7 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{colour, size, text};
 use eframe::{egui, egui_wgpu, wgpu};
 use game::input::PAD_BUTTONS;
-use game::world::EntityId;
+use game::world::{EntityId, Transform};
 use render::{Camera, Scaling, Target};
 
 /// Where the game's picture is in the window, and how to go between its
@@ -930,9 +930,12 @@ impl Editor {
             let Some(placed) = self.world.world_transform(id) else {
                 continue;
             };
-            let at = view.screen_of(placed.position);
-            let up = placed.position[1] + text.size / per_unit * placed.scale;
-            let height = (view.screen_of([placed.position[0], up]) - at).length();
+            // Its middle, moved from the entity's place by its offset,
+            // turning and growing with it.
+            let middle = placed.then(&Transform::at(text.offset)).position;
+            let at = view.screen_of(middle);
+            let up = middle[1] + text.size / per_unit * placed.scale;
+            let height = (view.screen_of([middle[0], up]) - at).length();
             if !(1.0..=4_000.0).contains(&height) {
                 continue;
             }

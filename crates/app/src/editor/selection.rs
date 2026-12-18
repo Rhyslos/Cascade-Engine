@@ -262,6 +262,46 @@ pub(crate) fn duplicate(world: &mut World, ids: &[EntityId]) -> Vec<EntityId> {
     copies
 }
 
+/// Copies `id` (with its children) into a grid `across` by `up`, itself
+/// the corner at the bottom left, each copy `step` units on from the last
+/// across and up in its parent's terms, under the same parent. The copies,
+/// row by row from the bottom; none for a grid of one.
+pub(crate) fn copies_in_grid(
+    world: &mut World,
+    id: EntityId,
+    across: u32,
+    up: u32,
+    step: [f32; 2],
+) -> Vec<EntityId> {
+    let Some(start) = world.local(id).map(|l| l.position) else {
+        return Vec::new();
+    };
+    let parent = world.get(id).and_then(|e| e.parent());
+    let step = step.map(|v| if v.is_finite() { v } else { 0.0 });
+    let mut copies = Vec::new();
+    for row in 0..up.min(GRID_MOST) {
+        for column in 0..across.min(GRID_MOST) {
+            if row == 0 && column == 0 {
+                continue;
+            }
+            let Some(copy) = copy_family(world, id, parent, true) else {
+                continue;
+            };
+            if let Some(at) = world.place_mut(copy) {
+                at.position = [
+                    start[0] + column as f32 * step[0],
+                    start[1] + row as f32 * step[1],
+                ];
+            }
+            copies.push(copy);
+        }
+    }
+    copies
+}
+
+/// The most copies a grid has each way.
+pub(crate) const GRID_MOST: u32 = 100;
+
 /// Copies `id` and its children under `parent`: renamed if `rename`.
 fn copy_family(
     world: &mut World,
