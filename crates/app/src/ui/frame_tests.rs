@@ -233,7 +233,16 @@ fn a_long_message_wraps_onto_more_lines_instead_of_running_off_the_row() {
         ui.set_width(300.0);
         ui.spacing_mut().item_spacing.y = 0.0;
         rows.push(wrapped_message_row(ui, 26.0, None, "Short", "").0);
-        rows.push(wrapped_message_row(ui, 26.0, Some((Icon::Error, colour::ERROR)), long, "in the level · Wall").0);
+        rows.push(
+            wrapped_message_row(
+                ui,
+                26.0,
+                Some((Icon::Error, colour::ERROR)),
+                long,
+                "in the level · Wall",
+            )
+            .0,
+        );
     });
     assert_eq!(rows[0].height(), 26.0);
     assert!(rows[1].height() > 26.0 * 2.0, "{:?}", rows[1]);

@@ -952,7 +952,12 @@ pub(crate) fn wrapped_message_row(
         } else {
             0.0
         };
-    let galley = message_galley(ui, said, after, (width - left - size::PROBLEM_ROW_PAD).max(1.0));
+    let galley = message_galley(
+        ui,
+        said,
+        after,
+        (width - left - size::PROBLEM_ROW_PAD).max(1.0),
+    );
     let one_line = text::row().size * 1.4;
     let height = least.max(least + galley.size().y - one_line);
     let (row, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
@@ -968,7 +973,10 @@ pub(crate) fn wrapped_message_row(
     let top = row.top() + (least - galley.rows.first().map_or(one_line, |r| r.height())) / 2.0;
     if let Some((icon, ink)) = icon {
         let spot = Rect::from_center_size(
-            pos2(row.left() + size::PROBLEM_ROW_PAD + size::PROBLEM_ICON / 2.0, row.top() + least / 2.0),
+            pos2(
+                row.left() + size::PROBLEM_ROW_PAD + size::PROBLEM_ICON / 2.0,
+                row.top() + least / 2.0,
+            ),
             vec2(size::PROBLEM_ICON, size::PROBLEM_ICON),
         );
         icons::icon(painter, spot, icon, ink);
@@ -982,9 +990,17 @@ pub(crate) fn wrapped_message_row(
 fn message_galley(ui: &Ui, said: &str, after: &str, width: f32) -> std::sync::Arc<egui::Galley> {
     use egui::text::{LayoutJob, TextFormat};
     let mut job = LayoutJob::default();
-    job.append(said, 0.0, TextFormat::simple(text::row(), colour::TEXT_BODY));
+    job.append(
+        said,
+        0.0,
+        TextFormat::simple(text::row(), colour::TEXT_BODY),
+    );
     if !after.is_empty() {
-        job.append(after, size::GAP * 2.0, TextFormat::simple(text::row(), colour::TEXT_META));
+        job.append(
+            after,
+            size::GAP * 2.0,
+            TextFormat::simple(text::row(), colour::TEXT_META),
+        );
     }
     job.wrap.max_width = width;
     ui.painter().layout_job(job)

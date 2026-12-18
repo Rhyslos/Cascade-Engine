@@ -754,46 +754,46 @@ impl super::Editor {
             .id_salt("problems")
             .auto_shrink([false, false])
             .show(&mut inside, |ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    for problem in &self.problems {
-                        let (icon, ink) = match problem.weight {
-                            Weight::Error => (Icon::Error, colour::ERROR),
-                            Weight::Warning => (Icon::Warning, colour::WARNING),
-                        };
-                        let place = match problem.cause {
-                            Cause::Entity(_) => format!("in the level · {}", problem.place),
-                            Cause::File(_) => problem.place.clone(),
-                            Cause::Level => "in the level · its own code".to_string(),
-                        };
-                        let (_, response) = crate::ui::frame::wrapped_message_row(
-                            ui,
-                            size::PROBLEM_ROW_H,
-                            Some((icon, ink)),
-                            &problem.words,
-                            &place,
-                        );
-                        let response = response.on_hover_text("Go to its cause");
-                        if response.clicked() {
-                            chosen = Some(problem.cause.clone());
-                        }
-                        response.context_menu(|ui| {
-                            ui.set_width(size::FILE_MENU_W);
-                            if widgets::menu_row(ui, "Copy", "").clicked() {
-                                ui.ctx().copy_text(format!("{} ({place})", problem.words));
-                                ui.close();
-                            }
-                            if widgets::menu_row(ui, "Copy all", "").clicked() {
-                                copy_all = true;
-                                ui.close();
-                            }
-                            widgets::menu_line(ui);
-                            if widgets::menu_row(ui, "Go to its cause", "").clicked() {
-                                chosen = Some(problem.cause.clone());
-                                ui.close();
-                            }
-                        });
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for problem in &self.problems {
+                    let (icon, ink) = match problem.weight {
+                        Weight::Error => (Icon::Error, colour::ERROR),
+                        Weight::Warning => (Icon::Warning, colour::WARNING),
+                    };
+                    let place = match problem.cause {
+                        Cause::Entity(_) => format!("in the level · {}", problem.place),
+                        Cause::File(_) => problem.place.clone(),
+                        Cause::Level => "in the level · its own code".to_string(),
+                    };
+                    let (_, response) = crate::ui::frame::wrapped_message_row(
+                        ui,
+                        size::PROBLEM_ROW_H,
+                        Some((icon, ink)),
+                        &problem.words,
+                        &place,
+                    );
+                    let response = response.on_hover_text("Go to its cause");
+                    if response.clicked() {
+                        chosen = Some(problem.cause.clone());
                     }
-                });
+                    response.context_menu(|ui| {
+                        ui.set_width(size::FILE_MENU_W);
+                        if widgets::menu_row(ui, "Copy", "").clicked() {
+                            ui.ctx().copy_text(format!("{} ({place})", problem.words));
+                            ui.close();
+                        }
+                        if widgets::menu_row(ui, "Copy all", "").clicked() {
+                            copy_all = true;
+                            ui.close();
+                        }
+                        widgets::menu_line(ui);
+                        if widgets::menu_row(ui, "Go to its cause", "").clicked() {
+                            chosen = Some(problem.cause.clone());
+                            ui.close();
+                        }
+                    });
+                }
+            });
         if copy_all {
             ui.ctx().copy_text(problems_text(&self.problems));
         }
