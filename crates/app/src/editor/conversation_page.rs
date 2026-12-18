@@ -1182,16 +1182,24 @@ impl Editor {
             self.bring_conversation_forward();
             return;
         }
-        // The one in front goes behind, on its own tab, saved.
-        if let Some(page) = &self.conversation_page {
-            let behind = page.path.clone();
+        // The one in front goes behind, on its own tab, saved, keeping its
+        // undo for when it comes back.
+        if self.conversation_page.is_some() {
             self.save_conversation();
-            if !self.conversations_behind.contains(&behind) {
-                self.conversations_behind.push(behind);
-            }
-            self.conversation_page = None;
         }
-        self.conversations_behind.retain(|p| p != path);
+        if let Some(page) = self.conversation_page.take() {
+            self.conversations_behind.push(page);
+        }
+        // One open behind comes forward as it was left.
+        if let Some(at) = self
+            .conversations_behind
+            .iter()
+            .position(|p| p.path == path)
+        {
+            self.conversation_page = Some(self.conversations_behind.remove(at));
+            self.bring_conversation_forward();
+            return;
+        }
         let Some(library) = &self.library else {
             return;
         };

@@ -1073,16 +1073,20 @@ impl Editor {
             self.front_screen = true;
             return;
         }
-        // The one in front goes behind, on its own tab, saved.
-        if let Some(page) = &self.screen_page {
-            let behind = page.path.clone();
+        // The one in front goes behind, on its own tab, saved, keeping its
+        // undo for when it comes back.
+        if self.screen_page.is_some() {
             self.save_screen();
-            if !self.screens_behind.contains(&behind) {
-                self.screens_behind.push(behind);
-            }
-            self.screen_page = None;
         }
-        self.screens_behind.retain(|p| p != path);
+        if let Some(page) = self.screen_page.take() {
+            self.screens_behind.push(page);
+        }
+        // One open behind comes forward as it was left.
+        if let Some(at) = self.screens_behind.iter().position(|p| p.path == path) {
+            self.screen_page = Some(self.screens_behind.remove(at));
+            self.screen_in_front();
+            return;
+        }
         let Some(library) = &self.library else {
             return;
         };
@@ -1107,17 +1111,22 @@ impl Editor {
                     dragged: None,
                     written,
                 });
-                self.front_screen = true;
-                self.front_clips = false;
-                self.front_game = false;
-                self.front_skeleton = false;
-                self.front_settings = false;
-                self.front_table = None;
-                self.front_code = false;
-                self.front_effect = false;
+                self.screen_in_front();
             }
             Err(why) => self.message = Some(format!("Couldn't open {}: {why}", entry.name())),
         }
+    }
+
+    /// Puts the screen's tab in front.
+    fn screen_in_front(&mut self) {
+        self.front_screen = true;
+        self.front_clips = false;
+        self.front_game = false;
+        self.front_skeleton = false;
+        self.front_settings = false;
+        self.front_table = None;
+        self.front_code = false;
+        self.front_effect = false;
     }
 
     /// Makes a new screen in the folder asked for, "Screen" (or
@@ -2486,6 +2495,34 @@ mod tests {
         assert_eq!(page.screen.elements[0].name, "Coins");
         let mut now = page.screen.clone();
         assert!(page.steps.step(true, &mut now), "one step to undo");
+    }
+
+    #[test]
+    fn a_screen_behind_another_keeps_its_undo() {
+        let folder = std::env::temp_dir().join(format!("cas-undo-behind-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let screen = |words: &str| {
+            screens::write(&Screen {
+                design: None,
+                elements: vec![Element::text(words)],
+            })
+        };
+        std::fs::write(folder.join("Hud.vscreen"), screen("Gold")).unwrap();
+        std::fs::write(folder.join("Shop.vscreen"), screen("Buy")).unwrap();
+        let mut editor = Editor::headless();
+        editor.library = Some(crate::library::Library::open(&folder));
+        editor.open_screen("Hud.vscreen");
+        let page = editor.screen_page.as_mut().unwrap();
+        let was = page.screen.clone();
+        page.screen.elements.clear();
+        page.steps.note(was);
+        editor.open_screen("Shop.vscreen");
+        editor.open_screen("Hud.vscreen");
+        let hud = editor.screen_page.as_mut().unwrap();
+        assert!(hud.step(true), "Hud's undo came back with it");
+        assert_eq!(hud.screen.elements.len(), 1);
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

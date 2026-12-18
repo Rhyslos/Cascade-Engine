@@ -55,7 +55,7 @@ fn a_second_screen_opens_on_a_tab_of_its_own_and_the_first_waits_behind() {
     // Brought forward, Hud is in front and Shop waits behind.
     editor.doc_tab_forward(DocTab::ScreenBehind(0));
     assert_eq!(editor.screen_page.as_ref().unwrap().name(), "Hud");
-    assert_eq!(editor.screens_behind, ["Shop.vscreen"]);
+    assert_eq!(editor.screens_behind[0].file(), "Shop.vscreen");
     assert!(editor.front_screen);
     // Opening one already in front opens nothing more.
     editor.open_screen("Hud.vscreen");

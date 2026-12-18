@@ -42,15 +42,6 @@ enum TabAct {
     Save,
 }
 
-/// A file's name without its folder or ending, for a tab.
-fn stem_of(path: Option<&String>) -> String {
-    let Some(path) = path else {
-        return String::new();
-    };
-    let file = path.rsplit('/').next().unwrap_or(path);
-    file.split('.').next().unwrap_or(file).to_string()
-}
-
 impl Editor {
     /// The tabs open, in the order they're shown: as they're first put
     /// down (levels, then the pages, tables and effects), then as dragged.
@@ -130,8 +121,10 @@ impl Editor {
             DocTab::Clips => self.clips_page.as_ref().map(|p| p.path.clone()),
             DocTab::Screen => self.screen_page.as_ref().map(|p| p.file().to_string()),
             DocTab::Conversation => self.conversation_page.as_ref().map(|p| p.path.clone()),
-            DocTab::ScreenBehind(at) => self.screens_behind.get(at).cloned(),
-            DocTab::ConversationBehind(at) => self.conversations_behind.get(at).cloned(),
+            DocTab::ScreenBehind(at) => self.screens_behind.get(at).map(|p| p.file().to_string()),
+            DocTab::ConversationBehind(at) => {
+                self.conversations_behind.get(at).map(|p| p.path.clone())
+            }
             DocTab::Skeleton => self.skeleton_page.as_ref().map(|p| p.file().to_string()),
             DocTab::Code => self.code_page.as_ref().map(|p| p.file.clone()),
             DocTab::Table(at) => self.tables.get(at).map(|t| t.path.clone()),
@@ -189,12 +182,20 @@ impl Editor {
                     .unwrap_or_default(),
                 self.front_screen,
             ),
-            DocTab::ScreenBehind(at) => {
-                (Icon::Rectangle, stem_of(self.screens_behind.get(at)), false)
-            }
+            DocTab::ScreenBehind(at) => (
+                Icon::Rectangle,
+                self.screens_behind
+                    .get(at)
+                    .map(|p| p.name().to_string())
+                    .unwrap_or_default(),
+                false,
+            ),
             DocTab::ConversationBehind(at) => (
                 Icon::Talk,
-                stem_of(self.conversations_behind.get(at)),
+                self.conversations_behind
+                    .get(at)
+                    .map(|p| p.name.clone())
+                    .unwrap_or_default(),
                 false,
             ),
             DocTab::Conversation => (
@@ -277,12 +278,12 @@ impl Editor {
             }
             DocTab::Conversation => self.bring_conversation_forward(),
             DocTab::ScreenBehind(at) => {
-                if let Some(path) = self.screens_behind.get(at).cloned() {
+                if let Some(path) = self.screens_behind.get(at).map(|p| p.file().to_string()) {
                     self.open_screen(&path);
                 }
             }
             DocTab::ConversationBehind(at) => {
-                if let Some(path) = self.conversations_behind.get(at).cloned() {
+                if let Some(path) = self.conversations_behind.get(at).map(|p| p.path.clone()) {
                     self.open_conversation(&path);
                 }
             }
