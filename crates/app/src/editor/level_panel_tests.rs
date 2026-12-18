@@ -219,6 +219,7 @@ fn a_new_category_takes_a_name_no_other_has() {
 fn a_click_under_the_level_s_rows_picks_nothing() {
     use crate::ui::test_window::{Window, click};
     let mut editor = Editor::headless();
+    editor.world = World::default();
     let slime = editor
         .world
         .spawn("Slime", game::world::Transform::default());
