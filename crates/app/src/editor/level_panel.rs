@@ -828,6 +828,18 @@ impl Editor {
                     ui.close();
                 }
             }
+            let has_look = self.world.get(id).is_some_and(|e| e.look.is_some());
+            if ui
+                .add_enabled_ui(has_look, |ui| {
+                    widgets::menu_row(ui, "Fill the game's frame", "")
+                })
+                .inner
+                .on_hover_text("A background: centred on the camera, covering the whole frame, on the back draw layer")
+                .clicked()
+            {
+                self.fill_frame(id);
+                ui.close();
+            }
         }
         widgets::menu_line(ui);
         if widgets::menu_row(ui, "Delete", "Delete").clicked() {

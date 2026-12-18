@@ -410,9 +410,11 @@ impl Devices {
                 up,
                 sticks,
             } => {
+                // A key tapped between two ticks, already up again, still
+                // points its way for the tick it was pressed in.
+                let on = |inputs: &[String]| self.any_down(inputs) || self.any_went_down(inputs);
                 let way = |minus: &[String], plus: &[String]| {
-                    f32::from(u8::from(self.any_down(plus)))
-                        - f32::from(u8::from(self.any_down(minus)))
+                    f32::from(u8::from(on(plus))) - f32::from(u8::from(on(minus)))
                 };
                 let mut axis = [way(left, right), way(down, up)];
                 let dead = self.dead_zone.unwrap_or(DEAD_ZONE);

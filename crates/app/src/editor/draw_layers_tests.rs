@@ -200,3 +200,45 @@ fn the_draw_order_card_puts_what_s_picked_on_a_layer_as_one_step() {
         );
     }
 }
+
+#[test]
+fn fill_the_game_s_frame_centres_and_covers_it_on_the_back_layer() {
+    let folder = std::env::temp_dir().join(format!("cas-fill-frame-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    image::RgbaImage::new(160, 160)
+        .save(folder.join("sky.png"))
+        .unwrap();
+    let library = crate::library::Library::open(&folder);
+    let key = library
+        .at("sky.png")
+        .unwrap()
+        .id
+        .clone()
+        .unwrap()
+        .as_str()
+        .to_string();
+    let mut editor = Editor::headless();
+    editor.library = Some(library);
+    editor.pixels.per_unit = 16.0;
+    editor.pixels.resolution = [320, 180];
+    editor.world = World::default();
+    let camera = editor.world.spawn("Camera", Transform::at([4.0, 2.0]));
+    editor.world.get_mut(camera).unwrap().camera = Some(Default::default());
+    let sky = editor.world.spawn("Sky", Transform::at([-30.0, 9.0]));
+    editor.world.get_mut(sky).unwrap().look = Some(Look::new(&key));
+    editor.history = game::history::History::new(&editor.world);
+    editor.fill_frame(sky);
+    // The frame is 20 by 11.25 units; the 10-unit picture is doubled to
+    // cover it, its feet half its height below the camera.
+    let place = editor.world.local(sky).unwrap();
+    assert_eq!(place.scale, 2.0);
+    assert_eq!(place.position, [4.0, 2.0 - 10.0]);
+    let draw = editor.world.get(sky).unwrap().draw.clone().unwrap();
+    assert_eq!(draw.layer.as_deref(), Some("Background"));
+    assert_eq!(
+        editor.history.next_undo(),
+        Some("Fill the game's frame with Sky")
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
