@@ -635,11 +635,16 @@ impl super::context::Context {
             .iter()
             .enumerate()
             .map(|(n, (words, open))| {
-                let words = if *open {
-                    words.clone()
-                } else {
-                    format!("{words}{}", dbox::LOCKED)
-                };
+                // A locked choice is greyed, in no language's words.
+                if !*open {
+                    let colour = if n == focus {
+                        dbox::LOCKED_FOCUS_COLOUR
+                    } else {
+                        dbox::LOCKED_COLOUR
+                    };
+                    return format!("[colour={colour}]{words}[/colour]");
+                }
+                let words = words.clone();
                 if n == focus {
                     format!("[colour={}]{words}[/colour]", dbox::FOCUS_COLOUR)
                 } else {

@@ -488,7 +488,20 @@ pub(super) fn draw(
                     typed: None,
                 };
                 let words = words_of(element, words, at.item);
-                let galley = painter.layout_job(words_job(&words, &lettering, None));
+                // Its words always inside it: smaller, on more lines, where
+                // they'd run out (a long choice in a conversation).
+                let room = rect.shrink(2.0 * scale);
+                let (galley, fitted_size) = fitted(
+                    &painter,
+                    &words,
+                    lettering.clone(),
+                    screens::Fit::Shrink,
+                    room,
+                );
+                let lettering = Lettering {
+                    size: fitted_size,
+                    ..lettering
+                };
                 let top = rect.center().y - galley.size().y / 2.0;
                 let origin = pos2(rect.center().x, top);
                 painter.galley(origin, galley.clone(), lettering.colour);
