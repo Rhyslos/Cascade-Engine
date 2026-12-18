@@ -1,6 +1,9 @@
-//! Paths in game code: `entity.pathPaused` (stopping and starting a
-//! follower where it is), `entity.pathAt` (how far along, 0 to 1 of the
-//! way, to read or to jump to), and the event `entity.PathEnded()`, sent
+//! Paths in game code: `entity.follow(path)` (following another entity's
+//! path, as + Component › Follows a path does: an entity made by code),
+//! `entity.pathPaused` (stopping and starting a follower where it is),
+//! `entity.pathAt` (how far along, 0 to 1 of the way, to read or to jump
+//! to), `entity.pathSpeed` (units a second), `entity.pathLength` (the
+//! path's length, in units), and the event `entity.PathEnded()`, sent
 //! once by a follower going once as it comes to the end. Followers move
 //! each tick before game code ([`crate::world::World::travel`]).
 
@@ -11,6 +14,12 @@ use cas::mlua::{self, Lua};
 /// Its fields in game code's `Entity`.
 pub(super) const ENTITY_FIELDS: &str = "        bool pathPaused: false;
         float pathAt: 0;
+        float pathSpeed: 0;
+        lock float pathLength: 0;
+";
+
+/// Its methods in game code's `Entity`.
+pub(super) const ENTITY_METHODS: &str = "    method follow(Entity path) { }
 ";
 
 /// Its events in game code's `Entity`.
@@ -28,7 +37,26 @@ local function check(problem)
 end
 
 return {
+	entity = {
+		-- `entity.follow(path)`: follows `path`'s path from its start.
+		follow = function(e, path)
+			if path == nil then
+				V.stop("entity.follow takes the entity whose path to follow, like `entity.follow(World.find(\"Route\"));`.")
+			end
+			check(engine.follow_path(E.ids[e], E.ids[path]))
+		end,
+	},
 	get = {
+		pathSpeed = function(id)
+			local speed, problem = engine.path_speed(id)
+			check(problem)
+			return speed
+		end,
+		pathLength = function(id)
+			local length, problem = engine.path_length(id)
+			check(problem)
+			return length
+		end,
 		pathPaused = function(id)
 			local paused, problem = engine.path_paused(id)
 			check(problem)
@@ -41,6 +69,12 @@ return {
 		end,
 	},
 	set = {
+		pathSpeed = function(id, value)
+			if type(value) ~= "number" then
+				V.stop("entity.pathSpeed takes units a second, like `entity.pathSpeed: 4;`.")
+			end
+			check(engine.set_path_speed(id, value))
+		end,
 		pathPaused = function(id, value)
 			check(engine.set_path_paused(id, value == true))
 		end,
@@ -86,8 +120,115 @@ fn length(c: &Context, id: EntityId) -> Option<f32> {
     Some(total)
 }
 
+/// The most units a second a follower can be given.
+pub(super) const FASTEST: f32 = 1000.0;
+
+/// Why `follower` can't follow the path on `path`, if it can't: either
+/// gone, no path there, or the path on itself or one of its children
+/// (it would carry its own path away).
+fn cannot_follow(
+    c: &Context,
+    follower: Option<EntityId>,
+    path: Option<EntityId>,
+) -> Result<(EntityId, EntityId), String> {
+    let gone = || "That entity isn't there any more.".to_string();
+    let follower = follower.ok_or_else(gone)?;
+    let path = path.ok_or_else(gone)?;
+    let name = |id| c.world.get(id).map_or(String::new(), |e| e.name.clone());
+    if c.world.get(path).and_then(|e| e.path.as_ref()).is_none() {
+        return Err(format!(
+            "{} has no path for {} to follow: give it one with + Component › Path, or Create › Path.",
+            name(path),
+            name(follower)
+        ));
+    }
+    let mut up = Some(path);
+    while let Some(at) = up {
+        if at == follower {
+            return Err(format!(
+                "{} can't follow its own path, or one of its children's: the path would move with it and carry it away. Put the path on another entity.",
+                name(follower)
+            ));
+        }
+        up = c.world.get(at).and_then(|e| e.parent());
+    }
+    Ok((follower, path))
+}
+
 /// Adds this area's calls to the `engine` table.
 pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
+    call!(lua, engine, "follow_path", |lua, (id, path): (f64, f64)| {
+        context(lua, |c| {
+            let follower = from_number(&c.world, id);
+            let path = from_number(&c.world, path);
+            let (follower, path) = match cannot_follow(c, follower, path) {
+                Ok(both) => both,
+                Err(why) => return Some(why),
+            };
+            if let Some(entity) = c.world.get_mut(follower) {
+                // A follower already keeps how it goes and its speed.
+                let old = entity.follows.take().map(|f| *f).unwrap_or_default();
+                let follows = crate::paths::Follows {
+                    path: Some(path),
+                    speed: old.speed,
+                    goes: old.goes,
+                    wait: old.wait,
+                    ..crate::paths::Follows::default()
+                };
+                entity.follows = Some(Box::new(follows));
+            }
+            None
+        })
+    });
+    call!(lua, engine, "path_speed", |lua, id: f64| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id);
+            match not_following(c, id, "entity.pathSpeed") {
+                Ok(id) => (
+                    f64::from(
+                        c.world
+                            .get(id)
+                            .and_then(|e| e.follows.as_deref())
+                            .map_or(0.0, |f| f.speed),
+                    ),
+                    None,
+                ),
+                Err(why) => (0.0, Some(why)),
+            }
+        })
+    });
+    call!(
+        lua,
+        engine,
+        "set_path_speed",
+        |lua, (id, speed): (f64, f64)| {
+            context(lua, |c| {
+                let id = from_number(&c.world, id);
+                let id = match not_following(c, id, "entity.pathSpeed") {
+                    Ok(id) => id,
+                    Err(why) => return Some(why),
+                };
+                if !speed.is_finite() || !(0.0..=f64::from(FASTEST)).contains(&speed) {
+                    return Some(format!(
+                        "entity.pathSpeed takes units a second, 0 to {FASTEST}, and was given {speed}."
+                    ));
+                }
+                if let Some(f) = c.world.get_mut(id).and_then(|e| e.follows.as_deref_mut()) {
+                    f.speed = speed as f32;
+                }
+                None
+            })
+        }
+    );
+    call!(lua, engine, "path_length", |lua, id: f64| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id);
+            match not_following(c, id, "entity.pathLength") {
+                Ok(id) => (f64::from(length(c, id).unwrap_or(0.0)), None),
+                Err(why) => (0.0, Some(why)),
+            }
+        })
+    });
     call!(lua, engine, "path_paused", |lua, id: f64| {
         context(lua, |c| {
             let id = from_number(&c.world, id);

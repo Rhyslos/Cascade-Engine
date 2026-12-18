@@ -792,8 +792,18 @@ module Lift {
 
 - **`entity.pathPaused`** stops (`true`) or starts it where it is.
 - **`entity.pathAt`** is how far along it is, 0 (the start) to 1 (the end); set it to jump there. A follower that went once and ended can go again after a jump.
+- **`entity.pathSpeed`** is how fast it goes, in units a second (0 to 1000); set it to speed up or slow down.
+- **`entity.pathLength`** is the length of the path it follows, in units, to read.
 - **`entity.PathEnded()`** is sent once by a follower going once, as it comes to the end.
-- Asked of an entity following no path, either is a mistake that says how to give it one.
+- Asked of an entity following no path, any of these is a mistake that says how to give it one.
+- **`entity.follow(path)`** gives an entity a path to follow, as + Component › Follows a path does: an entity made by code (`World.make`) can follow one of the level's paths. `path` is the entity the path is on; the follower starts at its start, keeping its speed, how it goes and its wait if it followed one before (3 units a second, back and forth, if not).
+
+```
+Entity cart: World.make(EntityFile.Cart, [0, 0]);
+cart.follow(World.tagged(Tag.Track)[0]);
+cart.pathSpeed: 5;
+```
+
 - **A saved game keeps where each follower is,** paused or not, so a lift that went up once is still at the top when the game is loaded.
 - **A follower can't follow its own path, or a child's:** the path would move with it and carry it away for ever. Put the path on another entity (a brother or sister is fine); a level file that does it says so as it's opened.
 - **Making a path:** Create › Path (or + Component › Path on an entity), then click its points in the view; `Enter` ends it, clicking the first point ends it going round. Drag a point to move it, click the + between two to add one, and `Delete` takes the picked one away. Its card sets it open or round.

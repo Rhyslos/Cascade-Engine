@@ -4004,6 +4004,53 @@ end
 }
 
 #[test]
+fn an_entity_made_by_code_follows_a_path_at_a_speed_code_sets() {
+    use crate::paths::Path;
+    let source = r#"
+import Entity from "game";
+
+module Route {
+    int ticks: 0;
+    update {
+        ticks +: 1;
+        Entity cart: entity.children()[0];
+        is ticks == 1? then {
+            cart.follow(entity);
+            print("length {cart.pathLength} speed {cart.pathSpeed}");
+            cart.pathSpeed: 60;
+        }
+        is ticks == 2? then {
+            print("at {cart.position.x}");
+            cart.follow(cart);
+        }
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let route = world.spawn("Route", Transform::default());
+    world.get_mut(route).unwrap().path = Some(Path {
+        points: vec![[0.0, 0.0], [8.0, 0.0]],
+        closed: false,
+    });
+    world.spawn_child(route, "Cart", Transform::default());
+    let mut bridge = Bridge::cas(source, "route.cas", 1, &action_names()).unwrap();
+    bridge.put_on(route, "Route");
+    let frame = Frame::default();
+    bridge.tick(&mut world, &frame, 1).unwrap();
+    let _ = bridge.tick(&mut world, &frame, 2);
+    let printed = bridge.take_printed();
+    assert!(printed[0] == "length 8.0 speed 3.0", "{printed:?}");
+    // 60 units a second for a tick: 1 unit along.
+    assert!(printed[1].starts_with("at 1"), "{printed:?}");
+    // Its own entity has no path: said, and how to give it one.
+    assert!(
+        printed[2].contains("Cart has no path for Cart to follow"),
+        "{printed:?}"
+    );
+}
+
+#[test]
 fn game_code_hears_the_camera_come_into_another_area() {
     use crate::cameras::{Camera, CameraArea};
     let source = r#"

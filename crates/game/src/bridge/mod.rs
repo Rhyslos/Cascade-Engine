@@ -223,11 +223,16 @@ pub const CALLS: &[&str] = &[
     "character_on",
     "set_character_on",
     "character_touched",
-    // Paths: a follower stopped or jumped along.
+    // Paths: a follower given a path, stopped, jumped along, sped up,
+    // and its path's length.
+    "follow_path",
     "path_paused",
     "set_path_paused",
     "path_at",
     "set_path_at",
+    "path_speed",
+    "set_path_speed",
+    "path_length",
     // Text in the world: its words, size and colour.
     "text_words",
     "text_size",

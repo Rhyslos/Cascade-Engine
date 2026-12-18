@@ -155,6 +155,7 @@ pub fn library_tagged(
         tags::ENTITY_METHODS,
         bones::ENTITY_METHODS,
         things::ENTITY_METHODS,
+        paths::ENTITY_METHODS,
     ]
     .concat();
     format!(
