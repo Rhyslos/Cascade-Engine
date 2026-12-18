@@ -934,6 +934,78 @@ pub(crate) fn message_row(
     (row, response)
 }
 
+/// A row like [`message_row`] whose words wrap onto more lines when the
+/// row is too narrow for them, so nothing (a fix at a message's end) runs
+/// off its edge: at least `least` high, taller for each line more. Its
+/// `after` follows `said` on the same lines. The row and its response.
+pub(crate) fn wrapped_message_row(
+    ui: &mut Ui,
+    least: f32,
+    icon: Option<(Icon, egui::Color32)>,
+    said: &str,
+    after: &str,
+) -> (Rect, Response) {
+    let width = ui.available_width();
+    let left = size::PROBLEM_ROW_PAD
+        + if icon.is_some() {
+            size::PROBLEM_ICON + size::GAP + 2.0
+        } else {
+            0.0
+        };
+    let galley = message_galley(
+        ui,
+        said,
+        after,
+        (width - left - size::PROBLEM_ROW_PAD).max(1.0),
+    );
+    let one_line = text::row().size * 1.4;
+    let height = least.max(least + galley.size().y - one_line);
+    let (row, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, false, said));
+    if !ui.is_rect_visible(row) {
+        return (row, response);
+    }
+    let painter = ui.painter();
+    if response.hovered() {
+        painter.rect_filled(row, 0.0, colour::ROW_HOVER);
+    }
+    // The first line sits where a one-line row's would.
+    let top = row.top() + (least - galley.rows.first().map_or(one_line, |r| r.height())) / 2.0;
+    if let Some((icon, ink)) = icon {
+        let spot = Rect::from_center_size(
+            pos2(
+                row.left() + size::PROBLEM_ROW_PAD + size::PROBLEM_ICON / 2.0,
+                row.top() + least / 2.0,
+            ),
+            vec2(size::PROBLEM_ICON, size::PROBLEM_ICON),
+        );
+        icons::icon(painter, spot, icon, ink);
+    }
+    painter.galley(pos2(row.left() + left, top), galley, colour::TEXT_BODY);
+    (row, response)
+}
+
+/// `said` in the body's ink and `after` greyed behind it, wrapped at
+/// `width`.
+fn message_galley(ui: &Ui, said: &str, after: &str, width: f32) -> std::sync::Arc<egui::Galley> {
+    use egui::text::{LayoutJob, TextFormat};
+    let mut job = LayoutJob::default();
+    job.append(
+        said,
+        0.0,
+        TextFormat::simple(text::row(), colour::TEXT_BODY),
+    );
+    if !after.is_empty() {
+        job.append(
+            after,
+            size::GAP * 2.0,
+            TextFormat::simple(text::row(), colour::TEXT_META),
+        );
+    }
+    job.wrap.max_width = width;
+    ui.painter().layout_job(job)
+}
+
 /// A row of a settings table (the Input page's actions, the tags), `height`
 /// high, its columns drawn by the page over it: a line over it, lit with
 /// the accent's bar at its left while `picked`, lighter under the pointer.
