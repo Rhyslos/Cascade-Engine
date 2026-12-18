@@ -73,7 +73,8 @@ fn a_tag_is_made_in_the_tag_menu_by_typing_its_name() {
         }
     };
     window.frame(vec![], &mut draw);
-    click(&mut window, window.find("+ Tag").center(), &mut draw);
+    let at = window.find("+ Tag").center();
+    click(&mut window, at, &mut draw);
     let field = window.find("New name");
     assert!(field.is_positive(), "the menu has the New tag box");
     // Clicking into it keeps the menu open.
@@ -87,8 +88,10 @@ fn a_tag_is_made_in_the_tag_menu_by_typing_its_name() {
     // A new one is made and put on.
     let mut window = Window::new();
     window.frame(vec![], &mut draw);
-    click(&mut window, window.find("+ Tag").center(), &mut draw);
-    click(&mut window, window.find("New name").center(), &mut draw);
+    let at = window.find("+ Tag").center();
+    click(&mut window, at, &mut draw);
+    let at = window.find("New name").center();
+    click(&mut window, at, &mut draw);
     window.frame(vec![Event::Text("Coin".into())], &mut draw);
     window.frame(key(egui::Key::Enter), &mut draw);
     window.frame(vec![], &mut draw);

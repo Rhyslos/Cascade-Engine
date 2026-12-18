@@ -308,6 +308,7 @@ pub(super) fn names_row(
         }
         let label = add;
         let add = widgets::dashed_button(ui, label);
+        #[cfg(test)]
         crate::ui::test_window::note(&add, label);
         let typed_id = add.id.with("new name");
         egui::Popup::menu(&add)
@@ -315,8 +316,7 @@ pub(super) fn names_row(
             .show(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.set_width(size::FILE_MENU_W);
-                let offered: Vec<&String> =
-                    tags.iter().filter(|t| !shown.contains(t)).collect();
+                let offered: Vec<&String> = tags.iter().filter(|t| !shown.contains(t)).collect();
                 if offered.is_empty() {
                     widgets::label(ui, none_left, text::small(), colour::TEXT_META);
                 }
@@ -330,8 +330,7 @@ pub(super) fn names_row(
                     return;
                 };
                 widgets::menu_line(ui);
-                let mut typed: String =
-                    ui.data_mut(|d| d.get_temp(typed_id).unwrap_or_default());
+                let mut typed: String = ui.data_mut(|d| d.get_temp(typed_id).unwrap_or_default());
                 let field = crate::ui::fields::text_box(
                     ui,
                     "New name",
