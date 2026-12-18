@@ -530,7 +530,7 @@ impl Editor {
             ui,
             &[
                 "Pick its parts in the Hierarchy to see their properties here.",
-                "Save with Ctrl + S: every copy in a level follows the file.",
+                "Every copy of it in a level follows the file.",
             ],
         );
     }
