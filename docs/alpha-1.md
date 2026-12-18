@@ -49,22 +49,22 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 **Ends with:** the sample platformer played through, a scale check, and a review.
 
-## Milestone 3: dialogue, in full (about 12 features)
+## Milestone 3: dialogue, in full (about 12 features) ✅
 
 **What it is:** conversations with characters: lines typed out in a box with a portrait, choices that branch, and lines that depend on what's happened, all written in an editor. **Why here:** the farming game's town is people to get to know. Dialogue is built in full, the one exception to "smallest version first", starting with the interface pieces it stands on (1 to 4). Every part is mocked up for sign-off first.
 
-1. ⬜ **Screens as a whole system:** step 47's screens grown into panels, buttons, lists and pop-ups on a fixed design size scaled to fit. *Why:* the dialogue box and its choices; later the inventory, shops and calendar.
-2. ⬜ **Pointer input on screens and game things:** hover, click, and dragging onto a target. *Why:* picking a choice; later the inventory, and clicking a villager.
-3. ⬜ **Tweens on screens:** Cas's own tweens (0.26) already move an entity's values on the game's clock; this lets them reach a screen's parts too (a panel's place, a picture's see-through). *Why:* the box sliding in; later menus and fades.
-4. ⬜ **Text that fits:** the project's fonts, bold or colour inline, wrapping, shrinking or ending with … to fit its box. *Why:* every line is shown in a box of a fixed size.
-5. ⬜ **Holding the game still,** choosing what keeps running. *Why:* nothing walks off while a villager talks; menus use it too.
-6. ⬜ **Text effects and typing out:** a wave, a colour, an icon, a pause; lines typed out with a sound, finished early with a press. *Why:* lines that feel spoken.
-7. ⬜ **Translations and subtitles:** each line once per language, the main language the fallback. *Why:* easier now than after hundreds of lines.
-8. ⬜ **The graph editor,** made as a shared part. *Why:* conversations branch.
-9. ⬜ **Conversations:** a file of lines and choices, conditions and effects calling game code (`Farm.hearts(Villager.Mira) > 3`), a speaker's portrait and name. *Why:* what's said can depend on the game.
-10. ⬜ **The dialogue box:** drawn with screens in the project's own look, started by game code (`Dialogue.start(Conversation.Morning)`). *Why:* the part players see.
-11. ⬜ **Settings kept between runs:** the language, text speed, volume. *Why:* a player picks once; later the farming game's options.
-12. ⬜ **A small sample town to talk in,** played through. *Why:* the proof, and the farming game's town started.
+1. ✅ **Screens as a whole system:** step 47's screens grown into panels, buttons, lists and pop-ups on a fixed design size scaled to fit. *Why:* the dialogue box and its choices; later the inventory, shops and calendar.
+2. ✅ **Pointer input on screens and game things:** hover, click, and dragging onto a target. *Why:* picking a choice; later the inventory, and clicking a villager.
+3. ✅ **Tweens on screens:** Cas's own tweens (0.26) already move an entity's values on the game's clock; this lets them reach a screen's parts too (a panel's place, a picture's see-through). *Why:* the box sliding in; later menus and fades.
+4. ✅ **Text that fits:** the project's fonts, bold or colour inline, wrapping, shrinking or ending with … to fit its box. *Why:* every line is shown in a box of a fixed size.
+5. ✅ **Holding the game still,** choosing what keeps running. *Why:* nothing walks off while a villager talks; menus use it too.
+6. ✅ **Text effects and typing out:** a wave, a colour, an icon, a pause; lines typed out with a sound, finished early with a press. *Why:* lines that feel spoken.
+7. ✅ **Translations and subtitles:** each line once per language, the main language the fallback. *Why:* easier now than after hundreds of lines.
+8. ✅ **The graph editor,** made as a shared part. *Why:* conversations branch.
+9. ✅ **Conversations:** a file of lines and choices, conditions and effects calling game code (`Farm.hearts(Villager.Mira) > 3`), a speaker's portrait and name. *Why:* what's said can depend on the game.
+10. ✅ **The dialogue box:** drawn with screens in the project's own look, started by game code (`Dialogue.start(Conversation.Morning)`). *Why:* the part players see.
+11. ✅ **Settings kept between runs:** the language, text speed, volume. *Why:* a player picks once; later the farming game's options.
+12. ✅ **A small sample town to talk in,** played through. *Why:* the proof, and the farming game's town started.
 
 **Ends with:** the sample played through, a scale check (a town of talking villagers), and a review.
 
@@ -74,6 +74,15 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 ### 4a. The farm
 
+0. 🔨 **Tile maps rebuilt** ([mock-up](design/tile-maps/description.md), signed off 2026-12-18): a tile map becomes a file with a page of its own, made from the Library and opened on a tab like a level. Its page holds the pictures its tiles come from, the cell size, the tiles (cells of those pictures, each named for game code, with settings of their own), its draw layer, what it collides on, its cell values and its code. A level paints its own cells of it. Built in this order, one pull request each:
+   1. The tile map's file and page: its pictures, cell size and tiles cut from them, with Properties for the map. Painted cells belong to each level; an older map's painted cells move into the levels showing it, and its tiles are taken from its picture's pieces.
+   2. Painting in a level: the Tile map tab in the Library's place while a map is open or picked (its tiles, and the picked tile's settings), Create › Tile map gone, New tile map in the Library's menu.
+   3. The map's grid across the whole view while it's picked or painted, with an eye in the view to hide it.
+   4. Tile settings: Solid (in place of the Collider card's floor tiles) and Tag.
+   5. Values on cells (item 1 below).
+   6. Code on a tile map, on every entity showing it.
+   7. Later, when a game asks: tiles that join their neighbours, and animated tiles.
+   *Why:* setting up and painting tiles is spread over several places now; the farm's ground is painted more than anything else in the game.
 1. ⬜ **Values on a tile map's cells** (tilled, watered, what's planted), read and set by game code and saved. *Why:* crops live on the ground's cells.
 2. ⬜ **The ready-made character, top-down:** eight directions, facing, a clip for each way. *Why:* the farmer.
 3. ⬜ **The light of the day:** the picture tinted by a colour game code moves through the day. *Why:* mornings, evenings and night.
