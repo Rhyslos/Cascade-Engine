@@ -142,6 +142,7 @@ impl Editor {
         }
         if touched {
             self.follow_table_files();
+            self.follow_screen_file();
             self.follow_clips_file();
             let changed = changes.changed.clone();
             self.follow_tile_files(&changed);

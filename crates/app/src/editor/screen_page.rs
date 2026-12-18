@@ -39,6 +39,9 @@ pub(crate) struct OpenScreen {
     focus: Option<Focus>,
     /// A part's row being dragged in the list.
     dragged: Option<usize>,
+    /// The file's text as last read or written here: a file whose text
+    /// differs was changed outside, and is taken in.
+    written: String,
 }
 
 /// How a new part of a kind is made, from its name.
@@ -1011,9 +1014,9 @@ impl Editor {
         let full = library.full_path(entry);
         let name = entry.stem().to_string();
         match crate::files::read_text(&full, screens::MAX_BYTES)
-            .and_then(|text| screens::read(&text).map_err(|e| e.0))
+            .and_then(|text| Ok((screens::read(&text).map_err(|e| e.0)?, text)))
         {
-            Ok(screen) => {
+            Ok((screen, written)) => {
                 self.screen_page = Some(OpenScreen {
                     path: path.to_string(),
                     name,
@@ -1024,6 +1027,7 @@ impl Editor {
                     look: crate::ui::look_around::Look::default(),
                     focus: None,
                     dragged: None,
+                    written,
                 });
                 self.front_screen = true;
                 self.front_clips = false;
@@ -1082,13 +1086,48 @@ impl Editor {
 
     /// Saves the open screen at once.
     pub(super) fn save_screen(&mut self) {
-        let (Some(page), Some(library)) = (&self.screen_page, &self.library) else {
+        let (Some(page), Some(library)) = (&mut self.screen_page, &self.library) else {
             return;
         };
         let full = library.root().join(&page.path);
-        if let Err(why) = std::fs::write(&full, screens::write(&page.screen)) {
-            self.message = Some(format!("Couldn't save {}: {why}", page.name));
+        let text = screens::write(&page.screen);
+        match std::fs::write(&full, &text) {
+            Ok(()) => page.written = text,
+            Err(why) => self.message = Some(format!("Couldn't save {}: {why}", page.name)),
         }
+    }
+
+    /// Takes in the open screen's file when it was changed outside the
+    /// editor (its text differs from what was last read or written here),
+    /// as a step Ctrl + Z can take back; a file that doesn't read is left
+    /// alone, and the screen as it's shown kept.
+    pub(super) fn follow_screen_file(&mut self) {
+        let (Some(page), Some(library)) = (&mut self.screen_page, &self.library) else {
+            return;
+        };
+        let full = library.root().join(&page.path);
+        let Ok(text) = crate::files::read_text(&full, screens::MAX_BYTES) else {
+            return;
+        };
+        if text == page.written {
+            return;
+        }
+        let Ok(screen) = screens::read(&text) else {
+            return;
+        };
+        let was = std::mem::replace(&mut page.screen, screen);
+        page.steps.note(was);
+        page.written = text;
+        page.typed = None;
+        page.focus = None;
+        page.dragged = None;
+        if page
+            .picked
+            .is_some_and(|at| at >= page.screen.elements.len())
+        {
+            page.picked = None;
+        }
+        self.message = Some(format!("{} changed outside, taken in", page.name));
     }
 
     /// Draws the Screen page over `area`.
@@ -2245,7 +2284,53 @@ mod tests {
             look: crate::ui::look_around::Look::default(),
             focus: None,
             dragged: None,
+            written: String::new(),
         }
+    }
+
+    #[test]
+    fn a_screen_changed_outside_is_taken_in_and_its_own_save_is_not() {
+        let folder =
+            std::env::temp_dir().join(format!("cas-screen-outside-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let first = Screen {
+            design: Some([320, 180]),
+            elements: vec![Element::text("Gold")],
+        };
+        std::fs::write(folder.join("hud.vscreen"), screens::write(&first)).unwrap();
+        let mut editor = Editor::headless();
+        editor.library = Some(crate::library::Library::open(&folder));
+        editor.open_screen("hud.vscreen");
+        // Saved here: nothing to take in.
+        editor.save_screen();
+        editor.message = None;
+        editor.follow_screen_file();
+        assert_eq!(editor.message, None);
+        // Changed outside: taken in, and Ctrl + Z takes it back.
+        let mut changed = first.clone();
+        changed.elements.push(Element::text("Lives"));
+        std::fs::write(folder.join("hud.vscreen"), screens::write(&changed)).unwrap();
+        editor.follow_screen_file();
+        let page = editor.screen_page.as_ref().unwrap();
+        assert_eq!(page.screen.elements.len(), 2);
+        assert_eq!(
+            editor.message.as_deref(),
+            Some("hud changed outside, taken in")
+        );
+        editor.step_screen(true);
+        assert_eq!(
+            editor.screen_page.as_ref().unwrap().screen.elements.len(),
+            1
+        );
+        // A file that doesn't read is left alone.
+        std::fs::write(folder.join("hud.vscreen"), "not a screen {").unwrap();
+        editor.follow_screen_file();
+        assert_eq!(
+            editor.screen_page.as_ref().unwrap().screen.elements.len(),
+            1
+        );
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
