@@ -25,3 +25,44 @@ fn closing_others_keeps_the_one_asked_for() {
     editor.close_other_tabs(DocTab::Level(0));
     assert_eq!(editor.open_doc_tabs(), vec![DocTab::Level(0)]);
 }
+
+#[test]
+fn a_second_screen_opens_on_a_tab_of_its_own_and_the_first_waits_behind() {
+    let folder = std::env::temp_dir().join(format!("cas-two-screens-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let screen = |words: &str| {
+        game::screens::write(&game::screens::Screen {
+            design: None,
+            elements: vec![game::screens::Element::text(words)],
+        })
+    };
+    std::fs::write(folder.join("Hud.vscreen"), screen("Gold")).unwrap();
+    std::fs::write(folder.join("Shop.vscreen"), screen("Buy")).unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(crate::library::Library::open(&folder));
+    editor.open_screen("Hud.vscreen");
+    editor.open_screen("Shop.vscreen");
+    let tabs = editor.open_doc_tabs();
+    assert!(tabs.contains(&DocTab::Screen));
+    assert!(tabs.contains(&DocTab::ScreenBehind(0)));
+    let looks: Vec<String> = tabs
+        .iter()
+        .filter(|t| matches!(t, DocTab::Screen | DocTab::ScreenBehind(_)))
+        .map(|t| editor.doc_tab_look(*t, &[]).1)
+        .collect();
+    assert_eq!(looks, ["Shop", "Hud"]);
+    // Brought forward, Hud is in front and Shop waits behind.
+    editor.doc_tab_forward(DocTab::ScreenBehind(0));
+    assert_eq!(editor.screen_page.as_ref().unwrap().name(), "Hud");
+    assert_eq!(editor.screens_behind, ["Shop.vscreen"]);
+    assert!(editor.front_screen);
+    // Opening one already in front opens nothing more.
+    editor.open_screen("Hud.vscreen");
+    assert_eq!(editor.screens_behind.len(), 1);
+    // Closing the one behind leaves the one in front.
+    editor.doc_tab_close(DocTab::ScreenBehind(0));
+    assert!(editor.screens_behind.is_empty());
+    assert_eq!(editor.screen_page.as_ref().unwrap().name(), "Hud");
+    let _ = std::fs::remove_dir_all(&folder);
+}

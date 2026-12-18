@@ -817,6 +817,13 @@ impl Editor {
         if let Some(page) = &mut self.screen_page {
             page.moved(from, to);
         }
+        for path in self
+            .screens_behind
+            .iter_mut()
+            .chain(self.conversations_behind.iter_mut())
+        {
+            follow_path(path, from, to);
+        }
     }
 
     /// Closes the table on tab `at` (it's saved already).

@@ -1067,6 +1067,22 @@ impl Editor {
 
     /// Opens the screen at `path` in the project on its tab.
     pub(super) fn open_screen(&mut self, path: &str) {
+        // Open already in front: brought forward as it is.
+        if self.screen_page.as_ref().is_some_and(|p| p.path == path) {
+            self.all_pages_behind();
+            self.front_screen = true;
+            return;
+        }
+        // The one in front goes behind, on its own tab, saved.
+        if let Some(page) = &self.screen_page {
+            let behind = page.path.clone();
+            self.save_screen();
+            if !self.screens_behind.contains(&behind) {
+                self.screens_behind.push(behind);
+            }
+            self.screen_page = None;
+        }
+        self.screens_behind.retain(|p| p != path);
         let Some(library) = &self.library else {
             return;
         };
