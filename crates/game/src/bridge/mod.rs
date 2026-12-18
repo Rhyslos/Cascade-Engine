@@ -814,6 +814,28 @@ impl Bridge {
         }
     }
 
+    /// The screens as a new level starts, after a level change: every
+    /// screen shown in the level left is hidden (the level's own and those
+    /// code showed), but for the dialogue box while a conversation goes
+    /// on, then the new level's `names` are shown as at Play. Code shows
+    /// again what it wants in the new level.
+    pub fn screens_for_new_level(&mut self, names: &[String]) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            let talking = context.dialogue.talk.is_some();
+            let gone: Vec<String> = context
+                .screens
+                .shown
+                .iter()
+                .filter(|n| !(talking && n.as_str() == crate::dialogue_box::SCREEN))
+                .cloned()
+                .collect();
+            for name in gone {
+                context.screens.shown.remove(&name);
+            }
+        }
+        self.show_screens(names);
+    }
+
     /// The game's lines in each of its languages, the main one first: the
     /// player's language starts as the main one, unless it's one of them.
     pub fn set_translations(&mut self, translations: crate::lines::Translations) {

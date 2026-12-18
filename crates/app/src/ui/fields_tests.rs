@@ -439,3 +439,15 @@ fn a_hex_typed_in_a_colour_box_s_picker_is_kept_with_enter() {
         [0x20, 0x40, 0x60]
     );
 }
+
+#[test]
+fn a_code_name_is_said_in_words() {
+    assert_eq!(spoken("goldenEvery"), "Golden every");
+    assert_eq!(spoken("health"), "Health");
+    assert_eq!(spoken("maxHP"), "Max HP");
+    assert_eq!(spoken("HPBar"), "HP bar");
+    assert_eq!(spoken("slot2"), "Slot 2");
+    assert_eq!(spoken("level2Boss"), "Level 2 boss");
+    assert_eq!(spoken("_hidden"), "Hidden");
+    assert_eq!(spoken(""), "");
+}

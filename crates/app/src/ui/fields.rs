@@ -1346,6 +1346,83 @@ pub(crate) fn row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -
     .inner
 }
 
+/// A row of a card for a field of game code called `name`: labelled in
+/// words (`goldenEvery` is "Golden every"), its code name said when the
+/// label is pointed at.
+pub(crate) fn code_row<R>(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = size::GAP;
+        let (rect, response) =
+            ui.allocate_exact_size(vec2(size::FIELD_LABEL_W, size::FIELD_H), Sense::hover());
+        let label = spoken(name);
+        let label_w = width_of(ui, &label, text::row());
+        let shown = if label_w > rect.width() {
+            "…"
+        } else {
+            label.as_str()
+        };
+        words(
+            ui,
+            rect,
+            Align2::LEFT_CENTER,
+            shown,
+            text::row(),
+            colour::TEXT_LABEL,
+        );
+        response.on_hover_text(format!("{label}: `{name}` in code"));
+        add(ui)
+    })
+    .inner
+}
+
+/// A code name in words: each new word at a capital or a number, the
+/// first with a capital and the rest small, a run of capitals kept
+/// (`goldenEvery` is "Golden every", `maxHP` is "Max HP", `slot2` is
+/// "Slot 2", `_hidden` is "Hidden").
+pub(crate) fn spoken(name: &str) -> String {
+    let letters: Vec<char> = name.chars().filter(|c| *c != '_').collect();
+    let mut words: Vec<String> = Vec::new();
+    for (at, c) in letters.iter().enumerate() {
+        let before = at.checked_sub(1).map(|b| letters[b]);
+        let after = letters.get(at + 1);
+        let starts = match before {
+            None => true,
+            Some(b) => {
+                (c.is_ascii_uppercase()
+                    && (b.is_ascii_lowercase()
+                        || b.is_ascii_digit()
+                        || after.is_some_and(char::is_ascii_lowercase) && b.is_ascii_uppercase()))
+                    || (c.is_ascii_digit() && !b.is_ascii_digit())
+                    || (c.is_ascii_alphabetic() && b.is_ascii_digit())
+            }
+        };
+        if starts || words.is_empty() {
+            words.push(String::new());
+        }
+        if let Some(word) = words.last_mut() {
+            word.push(*c);
+        }
+    }
+    let shown: Vec<String> = words
+        .iter()
+        .enumerate()
+        .map(|(n, w)| {
+            let capitals = w.len() > 1 && w.chars().all(|c| c.is_ascii_uppercase());
+            if capitals || w.chars().all(|c| c.is_ascii_digit()) {
+                w.clone()
+            } else if n == 0 {
+                let mut cs = w.chars();
+                cs.next()
+                    .map(|f| f.to_ascii_uppercase().to_string() + &cs.as_str().to_lowercase())
+                    .unwrap_or_default()
+            } else {
+                w.to_lowercase()
+            }
+        })
+        .collect();
+    shown.join(" ")
+}
+
 /// A handle to drag from: `icon` in a field-high square that lights up
 /// under the pointer, with a hand to grab it. `name` says what dragging
 /// it does.

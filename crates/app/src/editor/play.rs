@@ -229,7 +229,7 @@ impl Editor {
         }
         world.hold_level_code();
         crate::code::put_components(bridge, checked, &world);
-        bridge.show_screens(&world.screens);
+        bridge.screens_for_new_level(&world.screens);
         bridge.start_music(world.music.as_ref());
         // Its clips start now, not at the game's start.
         let ids: Vec<_> = world.iter().map(|(id, _)| id).collect();

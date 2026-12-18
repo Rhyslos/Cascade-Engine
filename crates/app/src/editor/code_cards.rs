@@ -915,7 +915,7 @@ fn field_row(
         .or_else(|| field.ty.plain_start())
     else {
         // A type the editor doesn't set: shown, set in code.
-        fields::row(ui, &field.name, |ui| {
+        fields::code_row(ui, &field.name, |ui| {
             let Type::Other(ty) = &field.ty else {
                 return;
             };
@@ -931,7 +931,7 @@ fn field_row(
     let was = value.clone();
     let step = || format!("Change {entity}'s {module} {}", field.name);
     let mut holding = false;
-    fields::row(ui, &field.name, |ui| match (&field.ty, &mut value) {
+    fields::code_row(ui, &field.name, |ui| match (&field.ty, &mut value) {
         (Type::Int | Type::Float, number) => {
             let whole = field.ty == Type::Int;
             let mut x = match number {
