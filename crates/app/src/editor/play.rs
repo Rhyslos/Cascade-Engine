@@ -152,7 +152,10 @@ impl Editor {
             let seed = new_seed();
             self.console.add(
                 super::console::Level::Info,
-                &format!("Playing with the random seed {seed}"),
+                &format!(
+                    "Playing with the random seed {seed}: to play this way again, tick The \
+                     same each Play in File › Project settings › Time and give it {seed}"
+                ),
             );
             seed
         } else {
