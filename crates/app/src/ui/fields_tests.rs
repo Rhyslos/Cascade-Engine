@@ -277,16 +277,18 @@ fn a_layer_turns_on_and_off_with_clicks() {
 #[test]
 fn a_double_click_or_the_right_click_menu_picks_one_layer_alone() {
     let mut window = Window::new();
-    let mut bits = 0b1011u16;
+    let bits = Cell::new(0b1011u16);
     let mut draw = |ui: &mut Ui| {
-        layers(ui, &mut bits, &[]);
+        let mut now = bits.get();
+        layers(ui, &mut now, &[]);
+        bits.set(now);
     };
     window.frame(vec![], &mut draw);
     let fifth = window.find("Layer 5").center();
     click(&mut window, fifth, &mut draw);
     click(&mut window, fifth, &mut draw);
     window.frame(vec![], &mut draw);
-    assert_eq!(bits, 0b1_0000);
+    assert_eq!(bits.get(), 0b1_0000);
     // Its right-click menu: Every layer.
     let right = vec![
         Event::PointerMoved(fifth),
@@ -309,7 +311,7 @@ fn a_double_click_or_the_right_click_menu_picks_one_layer_alone() {
     let every = window.find("Every layer").center();
     click(&mut window, every, &mut draw);
     window.frame(vec![], &mut draw);
-    assert_eq!(bits, u16::MAX);
+    assert_eq!(bits.get(), u16::MAX);
 }
 
 #[test]
