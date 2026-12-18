@@ -89,7 +89,7 @@ impl Editor {
 
     /// What a tab is known by while it moves among the others: its file's
     /// place where it has one.
-    fn doc_tab_key(&self, tab: DocTab) -> String {
+    pub(super) fn doc_tab_key(&self, tab: DocTab) -> String {
         match tab {
             DocTab::Level(at) => self.tab_path(at).map_or_else(
                 || format!("level #{at}"),
@@ -135,7 +135,7 @@ impl Editor {
 
     /// A tab's icon, name and whether it's in front; `looks` are the level
     /// tabs' (worked out once a frame, not once a tab).
-    fn doc_tab_look(
+    pub(super) fn doc_tab_look(
         &self,
         tab: DocTab,
         looks: &[super::documents::TabLook],
@@ -262,7 +262,7 @@ impl Editor {
     }
 
     /// Brings a tab forward, as a click on it does.
-    fn doc_tab_forward(&mut self, tab: DocTab) {
+    pub(super) fn doc_tab_forward(&mut self, tab: DocTab) {
         match tab {
             DocTab::Level(at) => {
                 self.switch_to(at);
@@ -306,17 +306,17 @@ impl Editor {
         }
     }
 
-    /// Closes a tab, as its × does.
-    fn doc_tab_close(&mut self, tab: DocTab) {
+    /// Closes a tab at once, as its × does once its changes are dealt
+    /// with: a page's changes not saved are lost (`close_page_asking`
+    /// asks first).
+    pub(super) fn doc_tab_close(&mut self, tab: DocTab) {
         match tab {
             DocTab::Level(at) => self.close_tab(at),
             DocTab::Clips => {
-                self.save_clips_waiting();
                 self.clips_page = None;
                 self.front_clips = false;
             }
             DocTab::Screen => {
-                self.save_screen();
                 self.screen_page = None;
                 self.front_screen = false;
             }
@@ -371,9 +371,9 @@ impl Editor {
             if self.doc_tab_key(tab) == keep_key || tab == DocTab::Game {
                 continue;
             }
-            if let DocTab::Level(at) = tab
-                && looks.get(at).is_some_and(|l| l.unsaved)
-            {
+            let level_unsaved = matches!(tab, DocTab::Level(at)
+                if looks.get(at).is_some_and(|l| l.unsaved));
+            if level_unsaved || self.page_unsaved(tab) {
                 kept_unsaved += 1;
                 continue;
             }
@@ -448,7 +448,10 @@ impl Editor {
         let held: Option<String> = tabs.data(|d| d.get_temp(held_id));
         let looks = self.tab_looks();
         for tab in &shown {
-            let (icon, name, front) = self.doc_tab_look(*tab, &looks);
+            let (icon, mut name, front) = self.doc_tab_look(*tab, &looks);
+            if self.page_unsaved(*tab) {
+                name.push_str(" •");
+            }
             let (response, close): (Response, bool) =
                 frame::closable_doc_tab(tabs, icon, &name, front);
             rects.push(response.rect);
@@ -477,7 +480,7 @@ impl Editor {
                 if file.is_some() && widgets::menu_row(ui, "Show in Library", "").clicked() {
                     asked = Some((*tab, TabAct::ShowInLibrary));
                 }
-                if level {
+                if level || file.is_some() {
                     widgets::menu_line(ui);
                     if widgets::menu_row(ui, "Save", "Ctrl + S").clicked() {
                         asked = Some((*tab, TabAct::Save));
@@ -533,7 +536,7 @@ impl Editor {
             None => {}
         }
         if let Some(tab) = closed {
-            self.doc_tab_close(tab);
+            self.close_page_asking(tab);
         }
     }
 }

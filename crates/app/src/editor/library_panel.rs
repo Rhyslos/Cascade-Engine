@@ -163,7 +163,6 @@ impl Editor {
         self.clips_files.clear();
         self.skeleton_files.clear();
         self.sights_stamp += 1;
-        self.save_clips_waiting();
         self.clips_page = None;
         self.skeleton_page = None;
         // Another project's effects aren't this one's.

@@ -113,6 +113,8 @@ impl Sort {
 /// (the cursor, the block picked, the cell typed in, the search and the
 /// sort), which is never saved.
 pub(super) struct OpenTable {
+    /// Whether it has changes not saved yet (Ctrl + S saves them).
+    pub(super) unsaved: bool,
     /// Its place in the Library.
     pub(super) path: String,
     /// The table as it is now.
@@ -166,6 +168,7 @@ impl OpenTable {
     pub(super) fn new(path: &str, table: Table, written: String) -> Self {
         let cursor = (!table.rows.is_empty()).then_some((0, 0));
         Self {
+            unsaved: false,
             path: path.to_string(),
             table,
             written,
@@ -850,18 +853,18 @@ impl Editor {
         let done = open.step_history(back);
         let name = open.name().to_string();
         if done {
-            self.save_front_table();
+            open.unsaved = true;
         }
         super::steps::said(done, back, &name)
     }
 
-    /// Saves the table in front as it is now.
-    pub(super) fn save_front_table(&mut self) {
+    /// Saves the table in front as it is now; whether it's saved.
+    pub(super) fn save_front_table(&mut self) -> bool {
         let (Some(at), Some(library)) = (self.front_table, &self.library) else {
-            return;
+            return false;
         };
         let Some(open) = self.tables.get_mut(at) else {
-            return;
+            return false;
         };
         let text = tables::write(&open.table);
         let full = library.root().join(&open.path);
@@ -871,11 +874,23 @@ impl Editor {
         let saved =
             std::fs::write(&temporary, &text).and_then(|()| std::fs::rename(&temporary, &full));
         match saved {
-            Ok(()) => open.written = text,
+            Ok(()) => {
+                open.written = text;
+                open.unsaved = false;
+                true
+            }
             Err(why) => {
                 let _ = std::fs::remove_file(&temporary);
                 self.message = Some(format!("Couldn't save {}: {why}", open.name()));
+                false
             }
+        }
+    }
+
+    /// Marks the table in front as having changes not saved.
+    fn front_table_changed(&mut self) {
+        if let Some(open) = self.front_table_mut() {
+            open.unsaved = true;
         }
     }
 
@@ -932,7 +947,7 @@ impl Editor {
             self.console.add(Level::Warning, &words);
         }
         if out.changed {
-            self.save_front_table();
+            self.front_table_changed();
         }
         if out.export {
             self.export_csv(&path);
@@ -998,7 +1013,7 @@ impl Editor {
             self.message = Some(why);
         }
         if out.changed {
-            self.save_front_table();
+            self.front_table_changed();
         }
     }
 
@@ -1042,7 +1057,7 @@ impl Editor {
                 for words in said {
                     self.console.add(Level::Warning, &words);
                 }
-                self.save_front_table();
+                self.front_table_changed();
             }
             Err(why) => self.message = Some(format!("Couldn't import {csv}: {why}")),
         }

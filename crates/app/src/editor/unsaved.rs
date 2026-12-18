@@ -7,8 +7,13 @@
 //! (when leaving every tab, that tab closes); Cancel stays. A tab shows a
 //! dot while it has changes. Opening a level or starting a new entity
 //! never asks: it opens on a tab of its own (`documents.rs`).
+//!
+//! Every page saves the same way as a level: nothing is kept until Ctrl + S
+//! (or the tab's Save). A page's tab shows the same dot, closing it asks
+//! the same question, and leaving every tab asks about each page too.
 
 use super::Editor;
+use super::doc_tabs::DocTab;
 use crate::level_file::Purpose;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
@@ -24,6 +29,8 @@ pub(crate) enum Leaving {
     CloseTab,
     /// Start a new entity file, on its own tab.
     NewEntity,
+    /// Close the page whose tab is asked about (`Unsaved::page`).
+    ClosePage,
     /// Close Cascade.
     Quit,
     /// Open another project, leaving every tab.
@@ -34,12 +41,15 @@ pub(crate) enum Leaving {
 #[derive(Debug, Default)]
 pub(super) struct Unsaved {
     /// Where the person is going, while the question is open.
-    asking: Option<Leaving>,
+    pub(super) asking: Option<Leaving>,
     /// Where they're going once the level is saved somewhere new, while
     /// the Save window is open.
     after_saving: Option<Leaving>,
     /// Whether closing has been agreed to, so the window may close.
     pub(super) quit_agreed: bool,
+    /// The page asked about, while the question is about a page rather
+    /// than the level in front.
+    page: Option<DocTab>,
 }
 
 /// The pop-up's choices.
@@ -65,18 +75,140 @@ impl Editor {
     /// once; closing the tab in front asks first if it has changes not
     /// saved; leaving every tab asks about each tab with changes in turn.
     pub(crate) fn leave(&mut self, then: Leaving) {
+        self.unsaved.page = None;
         match then {
             Leaving::Level(_) | Leaving::NewEntity => self.go(then),
             Leaving::CloseTab if self.has_unsaved() => self.unsaved.asking = Some(then),
-            Leaving::CloseTab => self.go(then),
-            Leaving::Quit | Leaving::Project(_) => match self.first_unsaved() {
-                Some(tab) => {
+            Leaving::CloseTab | Leaving::ClosePage => self.go(then),
+            Leaving::Quit | Leaving::Project(_) => {
+                if let Some(tab) = self.first_unsaved() {
                     self.switch_to(tab);
                     self.unsaved.asking = Some(then);
+                } else if let Some(tab) = self.first_unsaved_page() {
+                    self.ask_about_page(tab, then);
+                } else {
+                    self.go(then);
                 }
-                None => self.go(then),
-            },
+            }
         }
+    }
+
+    /// Closes the page on `tab`, asking first if it has changes not saved.
+    pub(super) fn close_page_asking(&mut self, tab: DocTab) {
+        if self.page_unsaved(tab) {
+            self.ask_about_page(tab, Leaving::ClosePage);
+        } else {
+            self.doc_tab_close(tab);
+        }
+    }
+
+    /// Brings the page on `tab` forward and asks about its changes, then
+    /// goes on to `then`.
+    fn ask_about_page(&mut self, tab: DocTab, then: Leaving) {
+        self.doc_tab_forward(tab);
+        // A screen or conversation behind comes forward onto the front tab.
+        let tab = match tab {
+            DocTab::ScreenBehind(_) => DocTab::Screen,
+            DocTab::ConversationBehind(_) => DocTab::Conversation,
+            other => other,
+        };
+        self.unsaved.page = Some(tab);
+        self.unsaved.asking = Some(then);
+    }
+
+    /// Brings forward the page on `tab`, which has changes not saved,
+    /// instead of opening `wanted` over it: says how to go on if `wanted`
+    /// is another file.
+    pub(super) fn keep_unsaved_page(&mut self, tab: DocTab, wanted: &str) {
+        self.doc_tab_forward(tab);
+        let showing = match tab {
+            DocTab::Clips => self.clips_page.as_ref().map(|p| p.path.clone()),
+            DocTab::Skeleton => self.skeleton_page.as_ref().map(|p| p.file().to_string()),
+            DocTab::Code => self.code_page.as_ref().map(|p| p.file.clone()),
+            _ => None,
+        };
+        if showing.as_deref() != Some(wanted) {
+            let name = self.doc_tab_look(tab, &[]).1;
+            self.message = Some(format!(
+                "{name} has changes not saved: press Ctrl + S to save them, or close its tab, then open {wanted}"
+            ));
+        }
+    }
+
+    /// Whether the page on `tab` (not a level's) has changes not saved.
+    pub(super) fn page_unsaved(&self, tab: DocTab) -> bool {
+        match tab {
+            DocTab::Clips => self.clips_page.as_ref().is_some_and(|p| p.unsaved),
+            DocTab::Screen => self.screen_page.as_ref().is_some_and(|p| p.unsaved),
+            DocTab::ScreenBehind(at) => self.screens_behind.get(at).is_some_and(|p| p.unsaved),
+            DocTab::Conversation => self.conversation_page.as_ref().is_some_and(|p| p.unsaved),
+            DocTab::ConversationBehind(at) => {
+                self.conversations_behind.get(at).is_some_and(|p| p.unsaved)
+            }
+            DocTab::Skeleton => self.skeleton_page.as_ref().is_some_and(|p| p.unsaved),
+            DocTab::Code => self.code_page.as_ref().is_some_and(|p| p.unsaved),
+            DocTab::Table(at) => self.tables.get(at).is_some_and(|t| t.unsaved),
+            DocTab::Effect(at) => self.effect_unsaved(at),
+            DocTab::Level(_) | DocTab::Translations | DocTab::Game | DocTab::Settings => false,
+        }
+    }
+
+    /// The first page, in the tabs' order, with changes not saved.
+    pub(super) fn first_unsaved_page(&self) -> Option<DocTab> {
+        self.open_doc_tabs()
+            .into_iter()
+            .find(|t| self.page_unsaved(*t))
+    }
+
+    /// Saves the page in front, if a page's tab is: `None` if none is,
+    /// otherwise whether it's saved.
+    pub(super) fn save_front_page(&mut self) -> Option<bool> {
+        Some(if self.front_screen {
+            self.save_screen()
+        } else if self.front_clips {
+            self.save_clips()
+        } else if self.front_table.is_some() {
+            self.save_front_table()
+        } else if self.front_skeleton {
+            self.save_skeleton()
+        } else if self.front_conversation {
+            self.save_conversation()
+        } else if self.effect_in_front() {
+            self.save_effect()
+        } else if self.front_code {
+            self.save_code()
+        } else {
+            return None;
+        })
+    }
+
+    /// Saves every page with changes not saved, as Play starts, so the
+    /// game plays what the pages show; their names.
+    pub(super) fn save_pages_for_play(&mut self) -> Vec<String> {
+        let mut saved = Vec::new();
+        let looks = self.tab_looks();
+        let before = self
+            .open_doc_tabs()
+            .into_iter()
+            .find(|t| self.doc_tab_look(*t, &looks).2)
+            .map(|t| self.doc_tab_key(t));
+        while let Some(tab) = self.first_unsaved_page() {
+            let name = self.doc_tab_look(tab, &[]).1;
+            self.doc_tab_forward(tab);
+            if self.save_front_page() != Some(true) {
+                break;
+            }
+            saved.push(name);
+        }
+        if let Some(key) = before
+            && let Some(tab) = self
+                .open_doc_tabs()
+                .into_iter()
+                .find(|t| self.doc_tab_key(*t) == key)
+        {
+            self.doc_tab_forward(tab);
+        }
+        saved
     }
 
     /// Goes where leaving was going.
@@ -87,6 +219,13 @@ impl Editor {
                 let name = self.level_name();
                 self.close_front_tab();
                 self.message = Some(format!("Closed {name}"));
+            }
+            Leaving::ClosePage => {
+                if let Some(tab) = self.unsaved.page.take() {
+                    let name = self.doc_tab_look(tab, &[]).1;
+                    self.doc_tab_close(tab);
+                    self.message = Some(format!("Closed {name}"));
+                }
             }
             Leaving::NewEntity => {
                 self.add_tab();
@@ -120,10 +259,15 @@ impl Editor {
         let Some(then) = self.unsaved.asking.clone() else {
             return;
         };
-        let name = self.level_name();
+        let page = self.unsaved.page;
+        let name = match page {
+            Some(tab) => self.doc_tab_look(tab, &[]).1,
+            None => self.level_name(),
+        };
         let mut answer = None;
         let frame = widgets::dialog_frame();
         let waiting = match self.review.changes.len() {
+            _ if page.is_some() => "If you don't save them, they're lost.".to_string(),
             0 => "If you don't save them, they're lost.".to_string(),
             1 => "If you don't save them, they're lost, and so is the change made while playing that waits in Changes: Cancel to keep it first.".to_string(),
             n => format!("If you don't save them, they're lost, and so are the {n} changes made while playing that wait in Changes: Cancel to keep them first."),
@@ -161,6 +305,10 @@ impl Editor {
             return;
         };
         self.unsaved.asking = None;
+        if let Some(tab) = page {
+            self.answer_about_page(tab, answer, then);
+            return;
+        }
         match answer {
             Answer::Cancel => {}
             Answer::DontSave => match then {
@@ -194,6 +342,31 @@ impl Editor {
                         };
                         self.file_window.ask(Purpose::Save, &name, extension);
                     }
+                }
+            }
+        }
+    }
+
+    /// Carries out the answer about the page on `tab`: Save saves it and
+    /// goes on, Don't save closes it, losing its changes, and goes on.
+    fn answer_about_page(&mut self, tab: DocTab, answer: Answer, then: Leaving) {
+        match answer {
+            Answer::Cancel => self.unsaved.page = None,
+            Answer::Save => {
+                if self.save_front_page() != Some(true) {
+                    self.unsaved.page = None;
+                    return;
+                }
+                match then {
+                    Leaving::ClosePage => self.go(then),
+                    _ => self.leave(then),
+                }
+            }
+            Answer::DontSave => {
+                self.unsaved.page = None;
+                self.doc_tab_close(tab);
+                if then != Leaving::ClosePage {
+                    self.leave(then);
                 }
             }
         }

@@ -823,3 +823,11 @@ Still to decide: what clicks and keys do in the view while the game runs. The pr
 
 1. **It runs with one action, an axis (Move, as a new project has it), not with Left and Right picked apart** as the mock-up shows: a new project already has Move, so a character works with no setup, and a gamepad's stick runs it part speed. Dropping through is down on the same axis with Jump. The card picks the axis and the jump button. *Alternative:* four actions picked one by one (left, right, jump, down), each a button.
 2. **The grace after an edge is drawn as a short green stretch behind its feet** (how far it runs in that time), not as a second figure past an edge. *Alternative:* the figure, drawn at the nearest edge in the level.
+
+## Saving with Ctrl + S everywhere (settled with the project lead, 2026-12-18)
+
+The project lead chose one way to save: nothing keeps itself, every page saves with Ctrl + S as a level does. This replaces the pages that saved at every change and pull request 335's level saving itself. Earlier choices above that say a page "is saved at once" no longer hold.
+
+1. **Play saves the pages' changes first,** said in the Console, so the game plays what the screens, tables, conversations, clips, effects, skeletons and code show. The level isn't saved: Play uses it as it is, as before. *Alternative:* Play uses the saved files and warns about pages with changes.
+2. **Opening another clips file, skeleton or code file over one with changes doesn't open it:** the one with changes comes forward and the status bar says to save or close it first. Screens and conversations go behind on tabs of their own instead, so they never need this. *Alternative:* the Save, Don't save or Cancel question first.
+3. **Translations still keep each change at once,** as do Project settings and renames that reach into other files (pieces, speakers): they aren't one file open on a tab. *Alternative:* the Translations page saving with Ctrl + S too.

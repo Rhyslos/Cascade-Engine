@@ -225,7 +225,7 @@ impl Editor {
 
     /// Whether any tab has changes not saved.
     pub(crate) fn any_unsaved(&self) -> bool {
-        self.first_unsaved().is_some()
+        self.first_unsaved().is_some() || self.first_unsaved_page().is_some()
     }
 
     /// Closes the tab in front, losing what it hasn't saved: the next tab

@@ -22,6 +22,8 @@ use std::collections::HashMap;
 /// A screen open on its tab.
 #[derive(Debug)]
 pub(crate) struct OpenScreen {
+    /// Whether it has changes not saved yet (Ctrl + S saves them).
+    pub(super) unsaved: bool,
     /// Its place in the project.
     path: String,
     /// Its name, as game code names it.
@@ -1074,11 +1076,8 @@ impl Editor {
             self.front_screen = true;
             return;
         }
-        // The one in front goes behind, on its own tab, saved, keeping its
-        // undo for when it comes back.
-        if self.screen_page.is_some() {
-            self.save_screen();
-        }
+        // The one in front goes behind, on its own tab, changes and undo
+        // kept for when it comes back.
         if let Some(page) = self.screen_page.take() {
             self.screens_behind.push(page);
         }
@@ -1101,6 +1100,7 @@ impl Editor {
         {
             Ok((screen, written)) => {
                 self.screen_page = Some(OpenScreen {
+                    unsaved: false,
                     path: path.to_string(),
                     name,
                     screen,
@@ -1168,21 +1168,28 @@ impl Editor {
         let done = page.step(back);
         let name = page.name.clone();
         if done {
-            self.save_screen();
+            page.unsaved = true;
         }
         super::steps::said(done, back, &name)
     }
 
-    /// Saves the open screen at once.
-    pub(super) fn save_screen(&mut self) {
+    /// Saves the open screen; whether it's saved.
+    pub(super) fn save_screen(&mut self) -> bool {
         let (Some(page), Some(library)) = (&mut self.screen_page, &self.library) else {
-            return;
+            return false;
         };
         let full = library.root().join(&page.path);
         let text = screens::write(&page.screen);
         match std::fs::write(&full, &text) {
-            Ok(()) => page.written = text,
-            Err(why) => self.message = Some(format!("Couldn't save {}: {why}", page.name)),
+            Ok(()) => {
+                page.written = text;
+                page.unsaved = false;
+                true
+            }
+            Err(why) => {
+                self.message = Some(format!("Couldn't save {}: {why}", page.name));
+                false
+            }
         }
     }
 
@@ -1278,7 +1285,7 @@ impl Editor {
         let changed = page.screen != before;
         page.steps.watch(before, &page.screen, settled);
         if changed {
-            self.save_screen();
+            page.unsaved = true;
         }
     }
 
@@ -1306,7 +1313,7 @@ impl Editor {
         let changed = page.screen != before;
         page.steps.watch(before, &page.screen, settled);
         if changed {
-            self.save_screen();
+            page.unsaved = true;
         }
     }
 }
@@ -2370,6 +2377,7 @@ mod tests {
 
     fn page(elements: Vec<Element>) -> OpenScreen {
         OpenScreen {
+            unsaved: false,
             path: "hud.vscreen".to_string(),
             name: "Hud".to_string(),
             screen: Screen {

@@ -48,6 +48,8 @@ enum Dragging {
 /// A skeleton open on its tab.
 #[derive(Debug)]
 pub(crate) struct OpenSkeleton {
+    /// Whether it has changes not saved yet (Ctrl + S saves them).
+    pub(super) unsaved: bool,
     /// Its place in the project.
     path: String,
     /// Its name, as people see it.
@@ -162,6 +164,10 @@ type BonePictures = HashMap<(String, Option<String>), (egui::TextureId, Rect, [f
 impl Editor {
     /// Opens the skeleton at `path` in the project on its tab.
     pub(super) fn open_skeleton(&mut self, path: &str) {
+        if self.skeleton_page.as_ref().is_some_and(|p| p.unsaved) {
+            self.keep_unsaved_page(super::doc_tabs::DocTab::Skeleton, path);
+            return;
+        }
         let Some(library) = &self.library else {
             return;
         };
@@ -175,6 +181,7 @@ impl Editor {
         {
             Ok(skeleton) => {
                 self.skeleton_page = Some(OpenSkeleton {
+                    unsaved: false,
                     path: path.to_string(),
                     name,
                     skeleton,
@@ -243,19 +250,26 @@ impl Editor {
         let done = page.step(back);
         let name = page.name.clone();
         if done {
-            self.save_skeleton();
+            page.unsaved = true;
         }
         super::steps::said(done, back, &name)
     }
 
-    /// Saves the open skeleton at once.
-    fn save_skeleton(&mut self) {
-        let (Some(page), Some(library)) = (&self.skeleton_page, &self.library) else {
-            return;
+    /// Saves the open skeleton; whether it's saved.
+    pub(super) fn save_skeleton(&mut self) -> bool {
+        let (Some(page), Some(library)) = (&mut self.skeleton_page, &self.library) else {
+            return false;
         };
         let full = library.root().join(&page.path);
-        if let Err(why) = std::fs::write(&full, skeletons::write(&page.skeleton)) {
-            self.message = Some(format!("Couldn't save {}: {why}", page.name));
+        match std::fs::write(&full, skeletons::write(&page.skeleton)) {
+            Ok(()) => {
+                page.unsaved = false;
+                true
+            }
+            Err(why) => {
+                self.message = Some(format!("Couldn't save {}: {why}", page.name));
+                false
+            }
         }
     }
 
@@ -371,11 +385,10 @@ impl Editor {
             });
         // A drag or a field being typed in is one step, noted as it ends.
         let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
-        let changed = page.skeleton != before;
-        page.steps.watch(before, &page.skeleton, settled);
-        if changed {
-            self.save_skeleton();
+        if page.skeleton != before {
+            page.unsaved = true;
         }
+        page.steps.watch(before, &page.skeleton, settled);
     }
 }
 
@@ -1611,6 +1624,7 @@ mod tests {
 
     fn page(skeleton: Skeleton) -> OpenSkeleton {
         OpenSkeleton {
+            unsaved: false,
             path: String::new(),
             name: "Soldier".to_string(),
             skeleton,
