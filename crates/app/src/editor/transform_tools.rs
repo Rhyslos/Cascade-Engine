@@ -396,7 +396,7 @@ impl Editor {
     /// with its key in a corner, the one in hand lit.
     /// Gives the bar's place, so the view's other overlays keep clear of it.
     pub(super) fn tool_bar(&mut self, ui: &mut egui::Ui, area: Rect) -> Rect {
-        let buttons: Vec<_> = Tool::ALL
+        let mut buttons: Vec<_> = Tool::ALL
             .iter()
             .map(|(tool, icon, name, key)| crate::ui::tool_bar::ToolButton {
                 icon: *icon,
@@ -405,15 +405,29 @@ impl Editor {
                 on: self.tool == *tool,
             })
             .collect();
-        let (bar, clicked) = crate::ui::tool_bar::tool_bar(
+        // Snap, after the tools: a menu of where moved things land, lit
+        // while they snap.
+        let snap_name = format!("Snap: {}", self.snapping.snap.name());
+        buttons.push(crate::ui::tool_bar::ToolButton {
+            icon: Icon::Snap,
+            name: &snap_name,
+            key: None,
+            on: self.snapping.snap != super::snapping::Snap::Off,
+        });
+        let (bar, clicked, responses) = crate::ui::tool_bar::tool_bar(
             ui,
             area,
             area.bottom() - size::TOOL_BAR_GAP,
             "tool",
             &buttons,
         );
-        if let Some(n) = clicked {
-            self.tool = Tool::ALL[n].0;
+        if let Some(n) = clicked
+            && let Some((tool, ..)) = Tool::ALL.get(n)
+        {
+            self.tool = *tool;
+        }
+        if let Some(snap) = responses.last() {
+            self.snap_menu(snap);
         }
         bar
     }

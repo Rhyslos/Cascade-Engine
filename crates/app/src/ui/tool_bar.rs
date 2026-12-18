@@ -28,7 +28,8 @@ pub(crate) fn bar_size(count: usize) -> egui::Vec2 {
 }
 
 /// A tool bar of `buttons`, centred across `area` with its foot at
-/// `bottom`. Gives its place, and which button was clicked, if one was.
+/// `bottom`. Gives its place, which button was clicked, if one was, and
+/// each button's response (for a button that opens a menu).
 /// Clicks anywhere on the bar are its own, never the view's beneath.
 pub(crate) fn tool_bar(
     ui: &mut egui::Ui,
@@ -36,7 +37,7 @@ pub(crate) fn tool_bar(
     bottom: f32,
     id: &str,
     buttons: &[ToolButton<'_>],
-) -> (Rect, Option<usize>) {
+) -> (Rect, Option<usize>, Vec<egui::Response>) {
     let room = bar_size(buttons.len());
     let bar = Rect::from_center_size(pos2(area.center().x, bottom - room.y / 2.0), room);
     ui.painter().rect(
@@ -51,6 +52,7 @@ pub(crate) fn tool_bar(
     // gets the click, and that must be the button.
     ui.interact(bar, ui.id().with((id, "bar")), Sense::click_and_drag());
     let mut clicked = None;
+    let mut responses = Vec::with_capacity(buttons.len());
     for (n, button) in buttons.iter().enumerate() {
         let left = bar.left() + size::TOOL_PAD + n as f32 * (size::TOOL_BUTTON + size::TOOL_GAP);
         let spot = Rect::from_min_size(
@@ -72,6 +74,7 @@ pub(crate) fn tool_bar(
         if response.clicked() {
             clicked = Some(n);
         }
+        responses.push(response.clone());
         let painter = ui.painter();
         if button.on {
             painter.rect_filled(spot, size::radius::CONTROL, colour::ACCENT);
@@ -103,7 +106,7 @@ pub(crate) fn tool_bar(
             );
         }
     }
-    (bar, clicked)
+    (bar, clicked, responses)
 }
 
 #[cfg(test)]

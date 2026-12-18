@@ -914,6 +914,7 @@ impl Editor {
         self.ticks_per_second = project.file.game.ticks();
         self.rules = project.file.game.rules();
         self.actions = crate::project::actions_from(project.file.actions.as_deref());
+        self.snapping = snapping::Snapping::from_kept(&project.file.grid);
         self.input_page = input_page::InputPage::default();
         let main = project.main_level();
         let name = project.file.name.clone();
@@ -1378,6 +1379,7 @@ impl Editor {
         frame::lines(ui, places);
         frame::drag_edges(ui, places, &mut self.sizes);
         self.keep_project_settings();
+        self.keep_grid();
         self.cut_picture(ui.ctx());
         if let Some(command) = command.or(self.asked_command.take())
             && self.can_do(command)
@@ -1728,6 +1730,7 @@ impl Editor {
         path.on_hover_text(
             "Add a path, then click its points in the view: a route for platforms and patrols to follow",
         );
+        self.grid_ribbon(row);
     }
 
     /// The play strip at the ribbon's right end, over Properties.
@@ -1926,7 +1929,7 @@ impl Editor {
         );
         let mut right =
             inner.right() - widgets::width_of(ui, &version, text::mono()) - size::STATUS_GAP;
-        // Worded as the view's Snap pill is.
+        // Worded as the tool bar's Snap is.
         let snap = match self.snapping.snap {
             snapping::Snap::Grid => format!("Snap: Grid · {} px", self.snapping.grid),
             other => format!("Snap: {}", other.name()),
@@ -1938,7 +1941,7 @@ impl Editor {
             let room = Rect::from_min_max(inner.min, pos2(right, inner.bottom()));
             let width = widgets::width_of(ui, &words, font.clone());
             let mut ink = colour::TEXT_LABEL;
-            // The snapping's words open the same menu as the view's Snap pill.
+            // The snapping's words open the same menu as the tool bar's Snap.
             if n == 1 {
                 let spot =
                     Rect::from_min_max(pos2(right - width, bar.top()), pos2(right, bar.bottom()));
@@ -1948,21 +1951,7 @@ impl Editor {
                 if click.hovered() {
                     ink = colour::TEXT_EMPHASIS;
                 }
-                egui::Popup::menu(&click).show(|ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    ui.set_width(size::FILE_MENU_W);
-                    for snap in snapping::Snap::ALL {
-                        let mark = if snap == self.snapping.snap {
-                            "✓"
-                        } else {
-                            ""
-                        };
-                        if widgets::menu_row(ui, snap.name(), mark).clicked() {
-                            self.snapping.snap = snap;
-                            ui.close();
-                        }
-                    }
-                });
+                self.snap_menu(&click);
             }
             widgets::words_cut(ui, room, Align2::RIGHT_CENTER, &words, font.clone(), ink);
             right -= width + size::STATUS_GAP;

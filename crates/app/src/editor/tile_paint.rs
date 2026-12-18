@@ -192,7 +192,7 @@ impl Editor {
                 on: self.painting.tool == Some(*tool),
             })
             .collect();
-        let (bar, clicked) =
+        let (bar, clicked, _) =
             crate::ui::tool_bar::tool_bar(ui, area, above - size::GAP, "paint", &buttons);
         if let Some(n) = clicked {
             let tool = PaintTool::ALL[n].0;

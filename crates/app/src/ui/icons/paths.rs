@@ -320,6 +320,10 @@ icons! {
             "M2.5 6.2h11M2.5 9.8h11",
             "M6.2 2.5v11M9.8 2.5v11",
         ];
+    /// A magnet, its poles down: Snap, where moved things land. Drawn for
+    /// Cascade.
+    Snap = "snap", Line,
+        lines: ["M4 2.5v6a4 4 0 0 0 8 0v-6", "M4 5.5h2.4M9.6 5.5H12", "M6.4 2.5v6a1.6 1.6 0 0 0 3.2 0v-6"];
     /// A cross in a ring: an error.
     Error = "error", Mark,
         lines: ["M2 8a6 6 0 1 0 12 0a6 6 0 1 0 -12 0z", "M5.5 5.5l5 5M10.5 5.5l-5 5"];
