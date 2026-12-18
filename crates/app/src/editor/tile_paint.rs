@@ -60,6 +60,12 @@ pub(super) struct Painting {
     pub(super) tool: Option<PaintTool>,
     /// The tile painted with, by its piece's name.
     pub(super) with: Option<String>,
+    /// Whether the tools paint a cell value instead of tiles, and the
+    /// value they paint: its name and what it's set to.
+    pub(super) values: bool,
+    pub(super) value: Option<(String, game::tiles::CellValue)>,
+    /// The cell Pick last picked, whose values Properties shows.
+    pub(super) picked_cell: Option<(EntityId, (i32, i32))>,
     /// Whether the stroke going on has changed anything, and the last cell
     /// it painted, so a fast drag paints every cell between.
     stroke: bool,
@@ -252,6 +258,7 @@ impl Editor {
             };
             let changed = match tool {
                 PaintTool::Brush if right => line(self, None),
+                PaintTool::Brush if left && self.painting.values => line(self, Some("")),
                 PaintTool::Brush if left => tile.as_deref().is_some_and(|t| line(self, Some(t))),
                 // With Shift, a rectangle dragged out and cleared.
                 PaintTool::Erase if left && (shift || self.painting.anchor.is_some()) => {
@@ -261,6 +268,8 @@ impl Editor {
                     false
                 }
                 PaintTool::Erase if left => line(self, None),
+                // Values are painted cell by cell, not filled.
+                PaintTool::Fill if self.painting.values => false,
                 PaintTool::Fill if response.clicked() => {
                     let filled = self
                         .world
@@ -278,13 +287,14 @@ impl Editor {
                     false
                 }
                 PaintTool::Pick if response.clicked() => {
+                    self.painting.picked_cell = Some((id, at));
                     let picked = self
                         .world
                         .get(id)
                         .and_then(|e| e.tiles.as_deref())
                         .and_then(|m| m.get(at))
                         .map(str::to_string);
-                    if picked.is_some() {
+                    if picked.is_some() && !self.painting.values {
                         self.painting.with = picked;
                         self.painting.tool = Some(PaintTool::Brush);
                     }
@@ -302,6 +312,8 @@ impl Editor {
         {
             let tile = if empties {
                 None
+            } else if self.painting.values {
+                Some(String::new())
             } else {
                 self.painting.with.clone()
             };
@@ -323,19 +335,30 @@ impl Editor {
                 .get(id)
                 .map(|e| e.name.clone())
                 .unwrap_or_default();
-            let step = format!("Paint {name}");
+            let step = if self.painting.values {
+                format!("Paint {name}'s cell values")
+            } else {
+                format!("Paint {name}")
+            };
             self.commit(&step);
             self.message = Some(step);
         }
         true
     }
 
-    /// Paints `tile` (or empties, with none) at cell `at` of `id`'s map.
+    /// Paints `tile` (or empties, with none) at cell `at` of `id`'s map;
+    /// with values in hand, sets the value painted with instead (or unsets
+    /// it, with none).
     fn paint_cell(&mut self, id: EntityId, at: (i32, i32), tile: Option<&str>) -> bool {
-        self.world
-            .get_mut(id)
-            .and_then(|e| e.tiles.as_deref_mut())
-            .is_some_and(|map| map.set(at, tile))
+        let value = self.painting.values.then(|| self.painting.value.clone());
+        let Some(map) = self.world.get_mut(id).and_then(|e| e.tiles.as_deref_mut()) else {
+            return false;
+        };
+        match value {
+            None => map.set(at, tile),
+            Some(None) => false,
+            Some(Some((name, value))) => map.set_value(at, &name, tile.is_some().then_some(value)),
+        }
     }
 
     /// Outlines the painted cells of `id`'s map, round them all.
@@ -363,6 +386,37 @@ impl Editor {
                 points,
                 egui::Stroke::new(1.5, colour::ACCENT),
             ));
+    }
+
+    /// While painting a value, outlines each cell of `id`'s map that has it
+    /// set, in the colour of cell values.
+    pub(super) fn value_overlay(&self, ui: &egui::Ui, view: &View, id: EntityId) {
+        let Some((name, _)) = self
+            .painting
+            .value
+            .as_ref()
+            .filter(|_| self.painting.values)
+        else {
+            return;
+        };
+        let (Some(seen), Some(map)) = (
+            self.world.world_transform(id),
+            self.world.get(id).and_then(|e| e.tiles.as_deref()),
+        ) else {
+            return;
+        };
+        let cell = cell_units(map, self.pixels.per_unit);
+        let painter = ui.painter().with_clip_rect(view.picture);
+        let stroke = egui::Stroke::new(2.0, colour::WARNING);
+        for (at, values) in map.valued_cells().take(game::tiles::MOST_FILLED) {
+            if values.contains_key(name) {
+                let points: Vec<egui::Pos2> = cell_corners(&seen, cell, at)
+                    .iter()
+                    .map(|p| view.screen_of(*p))
+                    .collect();
+                painter.add(egui::Shape::closed_line(points, stroke));
+            }
+        }
     }
 
     /// Outlines the cell under the pointer while painting.
@@ -422,6 +476,7 @@ impl Editor {
         };
         if !map.tiles.is_empty() {
             self.tiles_of_file_card(ui, &map);
+            self.picked_cell_card(ui, id, &map);
             return;
         }
         let name = self
@@ -593,6 +648,87 @@ impl Editor {
         if let Some(path) = open {
             self.open_tile_map(&path);
         }
+    }
+}
+
+impl Editor {
+    /// The cell Pick last picked on `id`'s map, if it did: its tile and
+    /// its values, each changed here as an undo step.
+    fn picked_cell_card(&mut self, ui: &mut egui::Ui, id: EntityId, map: &TileMap) {
+        use game::tiles::{CellValue, ValueKind};
+        let Some(at) = self
+            .painting
+            .picked_cell
+            .filter(|(of, _)| *of == id)
+            .map(|(_, at)| at)
+        else {
+            return;
+        };
+        let mut set: Vec<(String, Option<CellValue>)> = Vec::new();
+        fields::card(ui, &format!("Cell {}, {}", at.0, at.1), |ui| {
+            fields::row(ui, "Tile", |ui| {
+                widgets::label(
+                    ui,
+                    map.get(at).unwrap_or("Empty"),
+                    text::row(),
+                    colour::TEXT_PRIMARY,
+                );
+            });
+            for kind in map.values.iter() {
+                let now = map.value(at, &kind.name).cloned();
+                fields::row(ui, &kind.name, |ui| match kind.kind {
+                    ValueKind::YesNo => {
+                        let mut on = matches!(now, Some(CellValue::Yes(true)));
+                        if fields::checkbox_row(ui, "", &mut on).changed() {
+                            set.push((kind.name.clone(), Some(CellValue::Yes(on))));
+                        }
+                    }
+                    ValueKind::Number => {
+                        let mut n = match now {
+                            Some(CellValue::Number(n)) => n,
+                            _ => 0.0,
+                        };
+                        let was = n;
+                        fields::number_box(
+                            ui,
+                            &kind.name,
+                            &mut n,
+                            &fields::Number::default(),
+                            f32::INFINITY,
+                        );
+                        if n != was {
+                            set.push((kind.name.clone(), Some(CellValue::Number(n))));
+                        }
+                    }
+                    ValueKind::Words => {
+                        let mut w = match &now {
+                            Some(CellValue::Words(w)) => w.clone(),
+                            _ => String::new(),
+                        };
+                        if fields::text_box(ui, &kind.name, &mut w, "", f32::INFINITY).changed() {
+                            set.push((kind.name.clone(), Some(CellValue::Words(w))));
+                        }
+                    }
+                });
+            }
+            if map.values.is_empty() {
+                widgets::sentence(
+                    ui,
+                    "Its tile map keeps no cell values: add them on its page.",
+                );
+            }
+        });
+        if set.is_empty() {
+            return;
+        }
+        if let Some(map) = self.world.get_mut(id).and_then(|e| e.tiles.as_deref_mut()) {
+            for (name, value) in set {
+                map.set_value(at, &name, value);
+            }
+        }
+        let step = format!("Change cell {}, {}", at.0, at.1);
+        self.commit(&step);
+        self.message = Some(step);
     }
 }
 

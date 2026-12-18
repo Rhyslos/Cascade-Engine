@@ -813,6 +813,7 @@ impl Editor {
         for id in self.selection.ids() {
             if self.world.get(*id).is_some_and(|e| e.tiles.is_some()) {
                 self.map_outline(ui, view, *id);
+                self.value_overlay(ui, view, *id);
             }
         }
         for (id, quad) in shapes {

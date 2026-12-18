@@ -844,3 +844,5 @@ The project lead signed off the mock-up and asked for the work to start; these w
 6. **The tile map's name is changed in the Library** (Rename), not on its page, since it's the file's name and levels name it by ID. *Alternative:* a name field on the page renaming the file.
 7. **A tile map's painting tools stay in the level's Properties card for now,** made from the file's tiles; they move to the Tile map tab in the next pull request, as planned.
 8. **In a level, the picked tile's settings are shown but changed on the tile map's page,** with a link to it, so a tile is changed in one place for every level. *Alternative:* editing them from the level, writing the tile map's file.
+9. **Tiles or Values is chosen in the Tile map tab,** above the tiles, rather than on the paint bar as the mock-up drew it: the paint bar holds the tools, the tab what they paint with. *Alternative:* a switch on the paint bar.
+10. **Fill doesn't paint values;** Brush, Rectangle and Line do, and the right button or Erase unsets them. *Alternative:* Fill painting a value over the joined cells showing the same tile.

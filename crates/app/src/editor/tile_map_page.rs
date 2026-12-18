@@ -1035,18 +1035,29 @@ impl Editor {
         let mut left = ui.new_child(egui::UiBuilder::new().max_rect(list.shrink(size::GAP * 1.5)));
         left.set_clip_rect(list);
         let mut chosen = None;
+        let mut mode = self.painting.values;
+        let mut value = self.painting.value.clone();
+        let with = self.painting.with.clone();
         egui::ScrollArea::vertical()
             .id_salt("level tiles")
             .auto_shrink([false, false])
             .show(&mut left, |ui| {
+                widgets::segmented(
+                    ui,
+                    "paint tiles or values",
+                    &mut mode,
+                    &[(false, "Tiles"), (true, "Values")],
+                );
+                ui.add_space(size::GAP);
+                if mode {
+                    values_to_paint(ui, &map, &mut value);
+                    return;
+                }
                 ui.horizontal(|ui| {
                     widgets::label(ui, "Tiles", text::card_name(), colour::TEXT_EMPHASIS);
                     widgets::label(
                         ui,
-                        &format!(
-                            "painting with {}",
-                            self.painting.with.as_deref().unwrap_or("nothing")
-                        ),
+                        &format!("painting with {}", with.as_deref().unwrap_or("nothing")),
                         text::small(),
                         colour::TEXT_META,
                     );
@@ -1067,7 +1078,7 @@ impl Editor {
                                 vec2(size::PALETTE_TILE, size::PALETTE_TILE),
                                 Sense::click(),
                             );
-                            let on = self.painting.with.as_deref() == Some(tile.name.as_str());
+                            let on = with.as_deref() == Some(tile.name.as_str());
                             widgets::tile_back(ui, rect, on, response.hovered());
                             if let Some((texture, size)) = textures.get(picture) {
                                 widgets::paint_piece(
@@ -1087,6 +1098,13 @@ impl Editor {
                     });
                 }
             });
+        if mode != self.painting.values || value != self.painting.value {
+            self.painting.values = mode;
+            self.painting.value = value;
+            if self.painting.tool.is_none() {
+                self.painting.tool = Some(super::tile_paint::PaintTool::Brush);
+            }
+        }
         if let Some(name) = chosen {
             self.painting.with = Some(name);
             if self.painting.tool.is_none()
@@ -1266,6 +1284,72 @@ fn cell_values_card(ui: &mut Ui, page: &mut OpenTileMap) {
     if changed {
         page.map.values = Arc::new(values);
     }
+}
+
+/// The Tile map tab's Values side in a level: the map's cell values, a
+/// click choosing the one to paint, and what it's painted as. The right
+/// button, or Erase, unsets it.
+fn values_to_paint(
+    ui: &mut Ui,
+    map: &TileMap,
+    value: &mut Option<(String, game::tiles::CellValue)>,
+) {
+    use game::tiles::{CellValue, ValueKind};
+    if map.values.is_empty() {
+        widgets::sentence(
+            ui,
+            "This tile map has no cell values yet: add them on its page, in Properties › Cell values.",
+        );
+        return;
+    }
+    ui.spacing_mut().item_spacing.y = 0.0;
+    for kind in map.values.iter() {
+        let on = value.as_ref().is_some_and(|(n, _)| *n == kind.name);
+        let (_, response) =
+            crate::ui::frame::list_row(ui, None, &kind.name, kind_words(kind.kind), 0, on);
+        if response.clicked() && !on {
+            let start = match kind.kind {
+                ValueKind::YesNo => CellValue::Yes(true),
+                ValueKind::Number => CellValue::Number(1.0),
+                ValueKind::Words => CellValue::Words(String::new()),
+            };
+            *value = Some((kind.name.clone(), start));
+        }
+    }
+    ui.spacing_mut().item_spacing.y = size::GAP / 2.0;
+    ui.add_space(size::GAP);
+    let Some((name, painted)) = value.as_mut().filter(|(n, _)| map.value_kind(n).is_some()) else {
+        widgets::sentence(ui, "Pick a value to paint onto cells with the paint tools.");
+        return;
+    };
+    match painted {
+        CellValue::Yes(_) => {
+            widgets::sentence(
+                ui,
+                &format!("Painting sets {name} to yes; the right button, or Erase, back to no."),
+            );
+        }
+        CellValue::Number(n) => {
+            fields::row(ui, "Paint as", |ui| {
+                fields::number_box(ui, "Number painted", n, &Number::default(), f32::INFINITY);
+            });
+            fields::tip_line(ui, "The right button, or Erase, sets it back to 0.");
+        }
+        CellValue::Words(w) => {
+            fields::row(ui, "Paint as", |ui| {
+                fields::text_box(ui, "Words painted", w, "Parsnip", f32::INFINITY);
+            });
+            fields::tip_line(ui, "The right button, or Erase, takes the words away.");
+        }
+    }
+}
+
+/// A cell value's kind, in a few words.
+fn kind_words(kind: game::tiles::ValueKind) -> &'static str {
+    KINDS
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .map_or("", |(_, w)| *w)
 }
 
 #[cfg(test)]
