@@ -2309,6 +2309,34 @@ impl Editor {
     }
 
     /// The clips file with ID `key`, read, if a look plays it.
+    /// The size of the picture entity `id` shows (its piece, or its clip's
+    /// frame now), in units at its size 1, if it shows one: what a new
+    /// collider or zone is made to fit.
+    fn look_units(&self, id: EntityId) -> Option<[f32; 2]> {
+        let look = self.world.get(id)?.look.as_ref()?;
+        let (key, piece) = match &look.clips {
+            None => (look.picture.as_str(), look.piece.as_deref()),
+            Some(playing) => {
+                let (picture, piece) = self
+                    .clips_of(&playing.file)?
+                    .shown(playing, self.clock.time())?;
+                (picture, Some(piece))
+            }
+        };
+        let [w, h] = match piece {
+            Some(name) => {
+                let [_, _, w, h] = self.pieces_of(key).iter().find(|p| p.name == name)?.rect();
+                [w, h]
+            }
+            None => {
+                let picture = self.pictures.get(key).and_then(|(p, _)| *p)?;
+                self.renderer.as_ref()?.picture_size(picture)?
+            }
+        };
+        let per_unit = self.pixels.per_unit.max(f32::EPSILON);
+        (w > 0 && h > 0).then(|| [w as f32 / per_unit, h as f32 / per_unit])
+    }
+
     fn clips_of(&self, key: &str) -> Option<&game::clips::Clips> {
         self.clips_files.get(key)?.0.as_ref()
     }
