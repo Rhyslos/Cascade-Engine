@@ -214,3 +214,27 @@ fn a_new_category_takes_a_name_no_other_has() {
     let taken = vec!["Category".to_string(), "Category 2".to_string()];
     assert_eq!(free_category_name(&taken), "Category 3");
 }
+
+#[test]
+fn a_click_under_the_level_s_rows_picks_nothing() {
+    use crate::ui::test_window::{Window, click};
+    let mut editor = Editor::headless();
+    editor.world = World::default();
+    let slime = editor
+        .world
+        .spawn("Slime", game::world::Transform::default());
+    editor.selection.only(slime);
+    let mut window = Window::new();
+    let slot = eframe::egui::Rect::from_min_size(
+        eframe::egui::pos2(0.0, 0.0),
+        eframe::egui::vec2(250.0, 380.0),
+    );
+    let mut draw = |ui: &mut eframe::egui::Ui| {
+        editor.level_panel(ui, slot, &mut None);
+    };
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    click(&mut window, eframe::egui::pos2(120.0, 360.0), &mut draw);
+    window.frame(vec![], &mut draw);
+    assert!(editor.selection.ids().is_empty());
+}

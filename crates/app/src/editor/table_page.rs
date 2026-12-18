@@ -303,20 +303,33 @@ impl OpenTable {
         Ok(())
     }
 
-    /// Adds a column of `kind` after the cursor's (or at the end), named
-    /// from its kind, and puts the cursor on it.
-    pub(super) fn add_column(&mut self, kind: Kind) -> Result<(), String> {
+    /// Adds a column of `kind` after the cursor's column (at the end when
+    /// the cursor is on the rows' names, or nowhere), named `name`, or a
+    /// free name for its kind when `name` is empty; or why it can't be.
+    pub(super) fn add_column(&mut self, kind: Kind, name: &str) -> Result<(), String> {
         self.table.column_room()?;
-        let at = self.cursor.map_or(self.table.columns.len(), |(_, c)| {
-            c.min(self.table.columns.len())
-        });
+        let name = name.trim();
+        if !name.is_empty()
+            && let Some(why) = self.table.column_problem(name, None)
+        {
+            return Err(why);
+        }
+        let end = self.table.columns.len();
+        let at = match self.cursor {
+            Some((_, c)) if c > 0 => c.min(end),
+            _ => end,
+        };
         let added = self.change(|table| {
             let base = match kind {
                 Kind::Whole | Kind::Number => "amount",
                 Kind::Words => "words",
                 Kind::Clip => "clip",
             };
-            let name = table.free_column(base);
+            let name = if name.is_empty() {
+                table.free_column(base)
+            } else {
+                name.to_string()
+            };
             table.columns.insert(at, Column::new(name, kind));
             for row in &mut table.rows {
                 Arc::make_mut(row).cells.insert(at, kind.empty());
@@ -978,18 +991,36 @@ fn bar(ui: &mut Ui, open: &mut OpenTable, out: &mut Out) {
         }
     }
     let column = widgets::menu_button(ui, "+ Column");
-    egui::Popup::menu(&column).show(|ui| {
-        ui.set_min_width(size::FILE_MENU_W);
-        for kind in Kind::ALL {
-            if widgets::menu_row(ui, &capitalised(kind.label()), "").clicked() {
-                match open.add_column(kind) {
-                    Ok(()) => out.changed = true,
-                    Err(why) => out.said = Some(why),
-                }
-                ui.close();
+    // Its name first (a free one if left empty), then what it holds; a
+    // click into the name box keeps the menu open.
+    egui::Popup::menu(&column)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.set_min_width(size::FILE_MENU_W);
+            let key = egui::Id::new(("new column name", open.path.clone()));
+            let mut name: String = ui.memory(|m| m.data.get_temp(key)).unwrap_or_default();
+            fields::text_box(ui, "The new column's name", &mut name, "Name: price", 180.0);
+            let why = (!name.trim().is_empty())
+                .then(|| open.table.column_problem(name.trim(), None))
+                .flatten();
+            if let Some(why) = &why {
+                fields::tip_line_in(ui, why, colour::ERROR);
             }
-        }
-    });
+            widgets::menu_line(ui);
+            for kind in Kind::ALL {
+                let label = capitalised(kind.label());
+                let row = ui.add_enabled_ui(why.is_none(), |ui| widgets::menu_row(ui, &label, ""));
+                if row.inner.clicked() {
+                    match open.add_column(kind, &name) {
+                        Ok(()) => out.changed = true,
+                        Err(why) => out.said = Some(why),
+                    }
+                    name.clear();
+                    ui.close();
+                }
+            }
+            ui.memory_mut(|m| m.data.insert_temp(key, name));
+        });
     fields::search_box(ui, "Search the table", &mut open.search, "Search", 200.0);
     ui.add_space(size::GAP);
     widgets::label(ui, "Each row is a", text::row(), colour::TEXT_META);
@@ -1519,50 +1550,57 @@ fn heads(
 /// A column's right-click menu: its name, what it holds, moving it left
 /// or right, and deleting it.
 fn column_menu(response: &Response, open: &mut OpenTable, column: usize, out: &mut Out) {
-    egui::Popup::context_menu(response).show(|ui| {
-        ui.set_min_width(size::FILE_MENU_W);
-        let Some(c) = open.table.columns.get(column).cloned() else {
-            return;
-        };
-        let key = egui::Id::new(("table column name", column));
-        let mut name: String = ui
-            .memory(|m| m.data.get_temp(key))
-            .unwrap_or_else(|| c.name.clone());
-        let typed = fields::text_box(ui, "The column's name", &mut name, "price", 180.0);
-        ui.memory_mut(|m| m.data.insert_temp(key, name.clone()));
-        if typed.lost_focus() && name != c.name {
-            match open.rename_column(column, name.trim()) {
-                Ok(()) => out.changed = true,
-                Err(why) => out.said = Some(why),
+    // A click into the name box keeps the menu open.
+    egui::Popup::context_menu(response)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.set_min_width(size::FILE_MENU_W);
+            let Some(c) = open.table.columns.get(column).cloned() else {
+                return;
+            };
+            let key = egui::Id::new(("table column name", column));
+            let mut name: String = ui
+                .memory(|m| m.data.get_temp(key))
+                .unwrap_or_else(|| c.name.clone());
+            let typed = fields::text_box(ui, "The column's name", &mut name, "price", 180.0);
+            ui.memory_mut(|m| m.data.insert_temp(key, name.clone()));
+            // Esc leaves the name as it was.
+            if typed.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                name = c.name.clone();
             }
-            ui.memory_mut(|m| m.data.remove::<String>(key));
-        }
-        widgets::menu_line(ui);
-        for kind in Kind::ALL {
-            let label = format!("Holds {}", plural(kind));
-            let now = kind == c.kind;
-            let row = ui.add_enabled_ui(!now, |ui| widgets::menu_row(ui, &label, ""));
-            if row.inner.clicked() {
-                out.changed |= open.set_kind(column, kind);
+            if typed.lost_focus() && name != c.name {
+                match open.rename_column(column, name.trim()) {
+                    Ok(()) => out.changed = true,
+                    Err(why) => out.said = Some(why),
+                }
+                ui.memory_mut(|m| m.data.remove::<String>(key));
+            }
+            widgets::menu_line(ui);
+            for kind in Kind::ALL {
+                let label = format!("Holds {}", plural(kind));
+                let now = kind == c.kind;
+                let row = ui.add_enabled_ui(!now, |ui| widgets::menu_row(ui, &label, ""));
+                if row.inner.clicked() {
+                    out.changed |= open.set_kind(column, kind);
+                    ui.close();
+                }
+            }
+            widgets::menu_line(ui);
+            if column > 0 && widgets::menu_row(ui, "Move left", "").clicked() {
+                out.changed |= open.move_column(column, column - 1);
                 ui.close();
             }
-        }
-        widgets::menu_line(ui);
-        if column > 0 && widgets::menu_row(ui, "Move left", "").clicked() {
-            out.changed |= open.move_column(column, column - 1);
-            ui.close();
-        }
-        if column + 1 < open.table.columns.len()
-            && widgets::menu_row(ui, "Move right", "").clicked()
-        {
-            out.changed |= open.move_column(column, column + 1);
-            ui.close();
-        }
-        if widgets::menu_row(ui, "Delete the column", "").clicked() {
-            out.changed |= open.delete_column(column);
-            ui.close();
-        }
-    });
+            if column + 1 < open.table.columns.len()
+                && widgets::menu_row(ui, "Move right", "").clicked()
+            {
+                out.changed |= open.move_column(column, column + 1);
+                ui.close();
+            }
+            if widgets::menu_row(ui, "Delete the column", "").clicked() {
+                out.changed |= open.delete_column(column);
+                ui.close();
+            }
+        });
 }
 
 /// `words` with a capital first letter, as a menu row's.

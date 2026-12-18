@@ -573,15 +573,15 @@ pub(crate) fn drop_search(
     };
     let corner = view.on_screen(area, searching.at);
     let width = size::SEARCH_LIST_W * 0.6;
-    // Kept inside the graph's area.
-    let corner = pos2(
-        corner.x.min(area.right() - width).max(area.left()),
-        corner
-            .y
-            .min(area.bottom() - size::SEARCH_ROW_H * 4.0)
-            .max(area.top()),
-    );
-    let popup = egui::Area::new(ui.id().with("graph search"))
+    let popup_id = ui.id().with("graph search");
+    // Its whole height: as drawn last frame, or worked out before its
+    // first.
+    let height = ui
+        .ctx()
+        .memory(|m| m.area_rect(popup_id))
+        .map_or(search_height(), |r| r.height());
+    let corner = search_corner(area, corner, vec2(width, height));
+    let popup = egui::Area::new(popup_id)
         .order(egui::Order::Foreground)
         .fixed_pos(corner)
         .show(ui.ctx(), |ui| {
@@ -629,6 +629,28 @@ pub(crate) fn drop_search(
         dragging.searching = None;
     }
     taken.map(|n| (loose, at, n))
+}
+
+/// How high the drop search is before it's first drawn: its box, the gap
+/// and its list, in its frame.
+fn search_height() -> f32 {
+    use super::theme::size;
+    size::FIELD_H + size::GAP + size::SEARCH_LIST_H * 0.75 + 2.0 * size::DIALOG_PAD
+}
+
+/// Where the drop search of `size` goes for a wire let go at `at`: under
+/// it, or over it where there's no room under, always wholly inside the
+/// graph's `area`.
+pub(crate) fn search_corner(area: Rect, at: Pos2, size: egui::Vec2) -> Pos2 {
+    let y = if at.y + size.y > area.bottom() {
+        at.y - size.y
+    } else {
+        at.y
+    };
+    pos2(
+        at.x.min(area.right() - size.x).max(area.left()),
+        y.min(area.bottom() - size.y).max(area.top()),
+    )
 }
 
 /// The grid behind the graph, a line every 40 units.

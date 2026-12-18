@@ -5027,3 +5027,9 @@ end
         "{printed:?}"
     );
 }
+
+#[test]
+fn a_mistake_cas_gives_no_line_is_placed_by_its_file_alone() {
+    assert_eq!(file_and_line("player.cas", 4), "player.cas, line 4");
+    assert_eq!(file_and_line("player.cas", 0), "player.cas");
+}

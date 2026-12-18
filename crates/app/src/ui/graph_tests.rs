@@ -456,3 +456,19 @@ fn a_node_right_clicked_opens_its_menu_and_double_clicked_is_edited() {
     }
     assert_eq!(edited, Some(2));
 }
+
+#[test]
+fn the_drop_search_opens_over_the_point_where_there_s_no_room_under_it() {
+    let area = Rect::from_min_size(pos2(0.0, 0.0), vec2(600.0, 400.0));
+    let size = vec2(200.0, 250.0);
+    // Room under: it opens there.
+    assert_eq!(
+        search_corner(area, pos2(100.0, 50.0), size),
+        pos2(100.0, 50.0)
+    );
+    // Near the foot: over the point, wholly inside.
+    let corner = search_corner(area, pos2(100.0, 380.0), size);
+    assert_eq!(corner, pos2(100.0, 130.0));
+    // Near the right edge: pulled in.
+    assert_eq!(search_corner(area, pos2(550.0, 50.0), size).x, 400.0);
+}

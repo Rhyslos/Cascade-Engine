@@ -573,7 +573,7 @@ pub(crate) fn code_problems(checked: &crate::code::Checked, world: &World) -> Ve
             (mistake.words.clone(), "Game code".to_string())
         } else {
             (
-                format!("{}, line {}: {}", mistake.file, mistake.line, mistake.words),
+                format!("{}: {}", crate::code::mistake_place(mistake), mistake.words),
                 mistake.file.clone(),
             )
         };

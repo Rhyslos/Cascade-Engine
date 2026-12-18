@@ -726,14 +726,37 @@ pub(crate) fn layers(ui: &mut Ui, bits: &mut u16, names: &[String]) -> bool {
                     let bit = 1u16 << n;
                     let name = format!("Layer {}", n + 1);
                     let (rect, response) = ui.allocate_exact_size(vec2(side, side), Sense::click());
-                    let response = match names.get(n).map(|s| s.trim()).filter(|s| !s.is_empty()) {
-                        Some(called) => response.on_hover_text(format!("{} · {called}", n + 1)),
-                        None => response.on_hover_text(&name),
+                    let shown = match names.get(n).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                        Some(called) => format!("{} · {called}", n + 1),
+                        None => name.clone(),
                     };
+                    let response =
+                        response.on_hover_text(format!("{shown}\nDouble-click: only this layer"));
                     if response.clicked() {
                         *bits ^= bit;
                         changed = true;
                     }
+                    // A double-click (whose first click ticked or unticked
+                    // it) leaves this layer alone.
+                    if response.double_clicked() {
+                        *bits = bit;
+                        changed = true;
+                    }
+                    response.context_menu(|ui| {
+                        ui.set_width(size::FILE_MENU_W);
+                        let only = format!("Only layer {}", n + 1);
+                        for (label, now) in [
+                            (only.as_str(), bit),
+                            ("Every layer", u16::MAX),
+                            ("No layer", 0),
+                        ] {
+                            if super::widgets::menu_row(ui, label, "").clicked() {
+                                *bits = now;
+                                changed = true;
+                                ui.close();
+                            }
+                        }
+                    });
                     let on = *bits & bit != 0;
                     #[cfg(test)]
                     super::test_window::note(&response, &name);
