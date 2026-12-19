@@ -4,7 +4,6 @@
 //! or Playing or Paused with the game's time.
 
 use super::Editor;
-use super::viewport::game_time;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Align2, CornerRadius, Rect, pos2, vec2};
@@ -63,7 +62,7 @@ impl Editor {
                     }
                 }
             });
-        let mut left_end = spot.right();
+        let left_end = spot.right();
         // A picked tile map's grid, shown in the grid's place, hidden and
         // shown again here.
         if self.tile_grid().is_some() {
@@ -85,76 +84,8 @@ impl Editor {
             if response.clicked() {
                 self.tile_grid_hidden = !self.tile_grid_hidden;
             }
-            left_end = spot.right();
         }
 
-        // The game's state, at the right, in the mono type as Solis's:
-        // never over the pills at the left.
-        let (state, dot) = if !self.running() {
-            ("Idle".to_string(), None)
-        } else if self.clock.paused {
-            (
-                format!("Paused {}", game_time(self.clock.time())),
-                Some(colour::WARNING),
-            )
-        } else {
-            (
-                format!("Playing {}", game_time(self.clock.time())),
-                Some(colour::SUCCESS),
-            )
-        };
-        let dot_w = if dot.is_some() {
-            size::STATUS_DOT + size::GAP
-        } else {
-            0.0
-        };
-        let width = widgets::width_of(ui, &state, text::mono()) + 2.0 * size::PILL_PAD + dot_w;
-        let spot = Rect::from_min_size(
-            pos2(area.right() - inset - width, top),
-            vec2(width, size::PILL_H),
-        );
-        if spot.left() > left_end + size::GAP {
-            // A click plays, pauses or carries on, as the play strip does.
-            let (what, asked) = if !self.running() {
-                ("Play", super::Command::Play)
-            } else if self.clock.paused {
-                ("Carry on", super::Command::Pause)
-            } else {
-                ("Pause", super::Command::Pause)
-            };
-            let click = ui
-                .interact(spot, egui::Id::new("game state pill"), egui::Sense::click())
-                .on_hover_text(what);
-            if click.clicked() {
-                self.asked_command = Some(asked);
-            }
-            let painter = ui.painter();
-            painter.rect_filled(
-                spot,
-                CornerRadius::same(size::radius::CONTROL),
-                if click.hovered() {
-                    colour::HOVER
-                } else {
-                    colour::PILL
-                },
-            );
-            let mut x = spot.left() + size::PILL_PAD;
-            if let Some(dot) = dot {
-                painter.circle_filled(
-                    pos2(x + size::STATUS_DOT / 2.0, spot.center().y),
-                    size::STATUS_DOT / 2.0,
-                    dot,
-                );
-                x += dot_w;
-            }
-            painter.text(
-                pos2(x, spot.center().y),
-                Align2::LEFT_CENTER,
-                state,
-                text::mono(),
-                colour::TEXT_BODY,
-            );
-        }
         self.editing_pill(ui, area);
     }
 }
@@ -174,11 +105,11 @@ impl Editor {
     }
 
     /// The level's view while the game runs: that it's for editing, and
-    /// how to play again; under the game's state.
+    /// how to play again; at its top right.
     fn editing_pill(&mut self, ui: &egui::Ui, area: Rect) {
         if self.running() && self.game_tab {
             let words = "Editing while it runs · click here or the Game tab to play";
-            if let Some(spot) = hint_pill(ui, area, 1, words) {
+            if let Some(spot) = hint_pill(ui, area, 0, words) {
                 // A click brings the Game tab forward, as its tab does.
                 if ui
                     .interact(spot, egui::Id::new("editing pill"), egui::Sense::click())

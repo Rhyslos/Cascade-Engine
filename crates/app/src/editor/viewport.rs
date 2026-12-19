@@ -1163,12 +1163,6 @@ fn wheel_notches(ui: &egui::Ui) -> f32 {
     })
 }
 
-/// The game's time as minutes, seconds and tenths: `1:05.3`.
-pub(super) fn game_time(seconds: f64) -> String {
-    let tenths = (seconds.max(0.0) * 10.0) as u64;
-    format!("{}:{:02}.{}", tenths / 600, tenths / 10 % 60, tenths % 10)
-}
-
 /// How many times finer than the game's pixels the view is drawn: once at
 /// zoom 1 and closer, so it looks exactly as the game does; zoomed out, as
 /// many times as the screen shows each game pixel (`fit_scale`, whole), so
