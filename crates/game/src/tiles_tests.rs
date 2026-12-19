@@ -374,6 +374,8 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
     map.pictures = vec!["aaaaaaaaaaaaaaaa".into(), "bbbbbbbbbbbbbbbb".into()];
     map.tiles = std::sync::Arc::new(vec![
         Tile {
+            frames: Vec::new(),
+            speed: crate::tiles::FRAME_SPEED,
             joins: String::new(),
             sides: 0,
             solid: true,
@@ -383,6 +385,8 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
             at: [2, 1],
         },
         Tile {
+            frames: Vec::new(),
+            speed: crate::tiles::FRAME_SPEED,
             joins: String::new(),
             sides: 0,
             solid: true,
@@ -452,6 +456,8 @@ fn cell_values_are_kept_only_when_set_and_their_kinds_written_to_the_file() {
 /// for each way, straight pieces, and a lone one.
 fn path_map(corners: bool) -> TileMap {
     let tile = |name: &str, sides: u8| Tile {
+        frames: Vec::new(),
+        speed: crate::tiles::FRAME_SPEED,
         name: name.into(),
         picture: "p".into(),
         at: [0, 0],
@@ -539,4 +545,33 @@ fn a_file_s_sets_and_each_tile_s_joining_are_written_and_read_back() {
     let back = read(&write(&map)).unwrap();
     assert_eq!(back.sets, map.sets);
     assert_eq!(back.tile("Across").map(|t| t.sides), Some(LEFT | RIGHT));
+}
+
+#[test]
+fn an_animated_tile_shows_its_frames_in_turn_at_its_speed() {
+    let mut water = Tile {
+        name: "Water1".into(),
+        picture: "p".into(),
+        at: [0, 0],
+        solid: true,
+        tag: String::new(),
+        joins: String::new(),
+        sides: 0,
+        frames: vec!["Water2".into(), "Water3".into()],
+        speed: 2.0,
+    };
+    let at = |t: f64| water.shown_at(t).to_string();
+    assert_eq!(at(0.0), "Water1");
+    assert_eq!(at(0.5), "Water2");
+    assert_eq!(at(1.0), "Water3");
+    assert_eq!(at(1.5), "Water1", "round again");
+    assert_eq!(at(f64::NAN), "Water1");
+    water.frames.clear();
+    assert_eq!(water.shown_at(9.0), "Water1", "a still tile");
+    let mut map = TileMap::new("p", [16, 16]);
+    water.frames = vec!["Water2".into()];
+    map.tiles = std::sync::Arc::new(vec![water]);
+    let back = read(&write(&map)).unwrap();
+    assert_eq!(back.tiles[0].frames, ["Water2"]);
+    assert_eq!(back.tiles[0].speed, 2.0);
 }

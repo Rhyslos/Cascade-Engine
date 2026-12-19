@@ -229,7 +229,7 @@ pub fn cell_middle(seen: &Transform, cell: [f32; 2], at: (i32, i32)) -> [f32; 2]
 
 /// A tile: a cell of one of a tile map's pictures, by the name game code
 /// paints it with.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tile {
     /// Its name, one game code can use.
@@ -254,6 +254,40 @@ pub struct Tile {
     /// [`LEFT`], and in a set where corners count, the corners too.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub sides: u8,
+    /// The tiles it shows after itself, one after another, over and over:
+    /// none for a tile that doesn't move.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub frames: Vec<String>,
+    /// How many of its frames it shows a second, while it has some.
+    #[serde(default = "frame_speed", skip_serializing_if = "is_frame_speed")]
+    pub speed: f32,
+}
+
+fn frame_speed() -> f32 {
+    FRAME_SPEED
+}
+
+fn is_frame_speed(speed: &f32) -> bool {
+    *speed == FRAME_SPEED
+}
+
+/// An animated tile's frames a second, as made.
+pub const FRAME_SPEED: f32 = 4.0;
+
+impl Tile {
+    /// The tile shown at game time `time`, by name: itself, or one of its
+    /// frames.
+    pub fn shown_at(&self, time: f64) -> &str {
+        if self.frames.is_empty() || self.speed.is_nan() || self.speed <= 0.0 || !time.is_finite() {
+            return &self.name;
+        }
+        let count = self.frames.len() + 1;
+        let step = (time * f64::from(self.speed)).floor().max(0.0) as usize % count;
+        match step {
+            0 => &self.name,
+            n => &self.frames[n - 1],
+        }
+    }
 }
 
 fn is_zero(n: &u8) -> bool {

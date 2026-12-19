@@ -670,6 +670,7 @@ pub(crate) fn sprites<'a>(
                 per_unit,
                 seen,
                 placeholder,
+                time,
                 &picture_of,
             ));
         }
@@ -901,6 +902,7 @@ fn tile_sprites(
     per_unit: f32,
     seen: Option<Seen>,
     placeholder: PictureId,
+    time: f64,
     picture_of: &impl Fn(&str, Option<&str>) -> Option<(PictureId, Option<[u32; 4]>)>,
 ) -> Vec<(EntityId, Sprite)> {
     let mut sprites = Vec::new();
@@ -937,7 +939,11 @@ fn tile_sprites(
         // ground stands back from what walks on it.
         // A tile of its file is a cell of one of its pictures; a map
         // without tiles of its own names its picture's pieces.
-        let found = match map.tile(tile) {
+        // An animated tile shows its frame at this moment.
+        let found = match map
+            .tile(tile)
+            .map(|kind| map.tile(kind.shown_at(time)).unwrap_or(kind))
+        {
             Some(kind) => picture_of(&kind.picture, None)
                 .map(|(picture, _)| (picture, Some(map.part_of(kind)))),
             None if map.tiles.is_empty() => picture_of(&map.picture, Some(tile)),
