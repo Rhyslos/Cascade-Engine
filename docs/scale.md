@@ -353,3 +353,31 @@ What it found: game code's arithmetic is cheap, but each read or set of an entit
 **Cas 0.25.3 (2026-12-10):** vector sums (`+`, `-`, `*`) make their answer in one step instead of through three helpers, Cas's vector maker for hosts checks its numbers in one line, and a stand-in looks for a field before anything else. Reading and setting 1,000 places went from about 1.43 to 1.3 ms a tick. After all the fixes of the study, a module on each of 1,000 units moving it costs 1.6 ms a tick (from 2.6), and one module moving them all 1.2 ms (from 2.0). What's left of a read is mostly making the vector itself (about 0.16 µs) and Cas's checks that a value isn't nothing: cutting those further means changing how Cas keeps vectors, a bigger change to its runtime.
 
 **Near things by their tag's list (2026-12-10):** game code's `World.within` and `World.nearest` walked the whole level on every call. They now look only at the entities with the tag asked for, through the same lists per tag. 100 units each asking for the nearest of 1,000 tagged units, in a level of 100,000, went from 77 ms to 1.7 ms a tick. Each call still looks at every entity with the tag: *when a game has thousands of units each asking*, the tag's entities get a grid of their own, so a call looks only near the place asked about.
+
+### Sprite sheets and tile maps from sheets (2026-12-19)
+
+The whole check, run before the day's work (just after pull request 381) and after it (pull request 391), on the same machine. Every case stayed within the run-to-run noise of this two-core machine; the main ones:
+
+| What | Before | After |
+| --- | --- | --- |
+| The editor on the crowded platformer sample, a frame | 1.78 ms | 1.84 ms |
+| The editor playing the crowded platformer sample, a frame | 5.80 ms | 5.57 ms |
+| Drawing a 300 × 300 tile map, a frame, its chunks in view | 0.09 ms | 0.09 ms |
+| Drawing a view of 100,000 units, a frame, through the grid | 0.82 ms | 0.70 ms |
+| Saving a level of 10,000 entities and 90,000 tiles | 24.08 ms | 24.83 ms |
+| Opening it | 94.43 ms | 94.59 ms |
+| Copying the world, as Play does (10,000 entities) | 1.89 ms | 2.03 ms |
+| An entity's record | 632 bytes | 648 bytes |
+
+An entity's record grew by 16 bytes for a sprite's cut (the part of its picture it shows, kept small: pictures are at most 8,192 pixels a side).
+
+New cases:
+
+| What | Time |
+| --- | --- |
+| Painting 10,000 houses of 3 × 3 cells on a 300 × 300 map | 16.93 ms |
+| Drawing that map, a frame, its chunks in view | 0.09 ms |
+| A sprite sheet of 4,096 pieces: its page and its Sheet tab, a frame (a test, in a release build) | under 50 ms |
+| A 2,048 × 2,048 sheet checked for stray pixels and overlaps (only when its pieces change) | under 1.5 s |
+
+What keeps it fast: a sprite draws only its cut part of a picture loaded once and shared; an Asset is drawn once, from its first cell; the Sheet tab draws only its rows in view; a sheet's checks run only when its pieces or picture change, never every frame.

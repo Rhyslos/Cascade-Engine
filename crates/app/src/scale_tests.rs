@@ -337,6 +337,64 @@ fn scale_drawing_a_big_tile_map() {
 
 #[test]
 #[ignore = "the scale check, run at a stage's end"]
+fn scale_a_tile_map_of_assets() {
+    // A 300 × 300 map covered in 3 × 3-cell houses (10,000 of them), as a
+    // map painting with a sprite sheet fills them in.
+    let mut world = World::default();
+    let ground = world.spawn("Ground", Transform::default());
+    let mut map = TileMap::new("tiles", [16, 16]);
+    let mut tiles = Vec::new();
+    for j in 0..3 {
+        for i in 0..3 {
+            let name = if [i, j] == [0, 0] {
+                "House".to_string()
+            } else {
+                game::tiles::asset_cell_name("House", [i, j])
+            };
+            tiles.push(game::tiles::Tile {
+                name,
+                picture: "tiles".into(),
+                at: [0, 0],
+                part: Some([0, 0, 48, 48]),
+                asset: Some(game::tiles::AssetPart {
+                    name: "House".into(),
+                    at: [i, j],
+                    span: [3, 3],
+                }),
+                solid: true,
+                tag: String::new(),
+                joins: String::new(),
+                sides: 0,
+                frames: Vec::new(),
+                speed: game::tiles::FRAME_SPEED,
+                random: Vec::new(),
+                weight: 1,
+                outline: Vec::new(),
+            });
+        }
+    }
+    map.tiles = std::sync::Arc::new(tiles);
+    let started = std::time::Instant::now();
+    for y in (0..300).step_by(3) {
+        for x in (0..300).step_by(3) {
+            map.paint((x, y), Some("House"));
+        }
+    }
+    report(
+        "painting 10,000 houses of 3 × 3 cells on a 300 × 300 map",
+        started.elapsed().as_secs_f64() * 1000.0,
+    );
+    world.get_mut(ground).unwrap().tiles = Some(Box::new(map));
+    report(
+        "drawing it, a frame, its chunks in view",
+        time(30, || {
+            black_box(frame(&mut world, Some(view([150.0, 150.0]))))
+        }),
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
 fn scale_an_undo_step_in_a_big_world() {
     let mut world = world(10_000, 0);
     let mut history = History::new(&world);
