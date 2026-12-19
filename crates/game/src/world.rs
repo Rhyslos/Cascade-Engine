@@ -130,6 +130,13 @@ pub struct Look {
     /// The piece of the picture it shows, by the piece's name, if the
     /// picture is cut into pieces; the whole picture if none.
     pub piece: Option<String>,
+    /// The part of the picture it shows, cut out by hand (a sprite's
+    /// Atlas): left, top, width and height in the picture's pixels, which
+    /// are never more than 8,192 a side (kept small, as most entities have
+    /// a look). Before its piece, when it has one; only this part is drawn.
+    /// Read and set as whole numbers with [`Look::cut_part`] and
+    /// [`Look::set_cut`].
+    pub cut: Option<[u16; 4]>,
     /// The clips it plays, if any: its picture and piece then come from
     /// them, frame by frame, as the game's time goes on.
     pub clips: Option<crate::clips::Playing>,
@@ -150,9 +157,21 @@ impl Look {
             tint: [1.0; 4],
             flash: [0.0; 4],
             piece: None,
+            cut: None,
             clips: None,
             stretch: [1.0, 1.0],
         }
+    }
+
+    /// The part of the picture cut out by hand, if it's cut.
+    pub fn cut_part(&self) -> Option<[u32; 4]> {
+        self.cut.map(|cut| cut.map(u32::from))
+    }
+
+    /// Cuts it to `cut` of its picture (none: the whole picture), each
+    /// number held to what a picture can be.
+    pub fn set_cut(&mut self, cut: Option<[u32; 4]>) {
+        self.cut = cut.map(|cut| cut.map(|v| u16::try_from(v).unwrap_or(u16::MAX)));
     }
 }
 
@@ -981,6 +1000,8 @@ mod record_size {
     #[test]
     fn an_entitys_record_stays_small() {
         let size = std::mem::size_of::<super::Entity>();
-        assert!(size <= 640, "an entity's record is {size} bytes");
+        // 640 grew to 648 with a look's cut (step: sprites), which most
+        // sprites have, so it's kept in the look rather than apart.
+        assert!(size <= 648, "an entity's record is {size} bytes");
     }
 }

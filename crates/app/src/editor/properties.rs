@@ -201,6 +201,9 @@ impl Editor {
                             self.commit(&step);
                             self.message = Some(step);
                         }
+                        if adding.atlas {
+                            self.atlas_asked = Some(id);
+                        }
                         let asked = egui::Id::new(RENAME_ASKED);
                         if let Some(id) = ui.data_mut(|d| {
                             let id = d.get_temp::<EntityId>(asked);
@@ -1075,6 +1078,25 @@ pub(super) fn entity_cards(
                                 }
                             });
                         }
+                        // One shape cut from the picture by hand, for one
+                        // entity with a picture.
+                        if !many && !mixed_picture && shown.picture != game::world::NO_PICTURE {
+                            fields::row(ui, "Cut", |ui| {
+                                let said = match shown.cut_part() {
+                                    Some([x, y, w, h]) => format!("x {x}, y {y} · {w} × {h} px"),
+                                    None => "Whole picture".to_string(),
+                                };
+                                if widgets::dashed_button(ui, "Atlas…")
+                                    .on_hover_text(
+                                        "Cut out the one shape this sprite shows from its picture",
+                                    )
+                                    .clicked()
+                                {
+                                    adding.atlas = true;
+                                }
+                                widgets::label(ui, &said, text::row(), colour::TEXT_BODY);
+                            });
+                        }
                     }
                     fields::row(ui, "Visible", |ui| {
                         let r = fields::checkbox_of(ui, "Visible", &mut visible, mixed_visible);
@@ -1170,6 +1192,7 @@ pub(super) fn entity_cards(
                 if let Some(look) = &mut entity.look {
                     look.picture.clone_from(key);
                     look.piece = None;
+                    look.cut = None;
                 }
             }
             LookChange::Piece(piece) => {
@@ -1181,6 +1204,7 @@ pub(super) fn entity_cards(
                     .filter(|l| before_look.as_ref().is_some_and(|f| f.picture == l.picture))
                 {
                     look.piece.clone_from(piece);
+                    look.cut = None;
                 }
             }
             LookChange::Tint(tint) => {
@@ -1442,6 +1466,8 @@ impl Editor {
 /// cards to make.
 #[derive(Debug, Default, Clone)]
 pub(super) struct Adding {
+    /// Whether the Sprite card's Atlas… was clicked: the pop-up opens.
+    pub(super) atlas: bool,
     pub(super) collider: bool,
     pub(super) camera: bool,
     pub(super) parallax: bool,

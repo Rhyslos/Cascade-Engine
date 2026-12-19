@@ -956,3 +956,21 @@ fn a_look_s_stretch_is_saved_and_read_back_and_left_out_when_none() {
     let wrong = text.replace("stretch = [0.25, 2.0]", "stretch = [-1.0, 2.0]");
     assert!(read(&wrong).is_err(), "{text}");
 }
+
+#[test]
+fn a_look_s_cut_reads_back_and_one_nothing_wide_is_refused() {
+    let mut world = World::default();
+    let house = world.spawn("House", Transform::default());
+    world.get_mut(house).unwrap().look = Some(Look {
+        cut: Some([96, 32, 64, 80]),
+        ..Look::new("town")
+    });
+    let written = write(&world);
+    assert!(written.contains("cut = [96, 32, 64, 80]"), "{written}");
+    let read_back = read(&written).unwrap();
+    assert_eq!(summary(&read_back), summary(&world));
+    assert!(read(&written.replace("cut = [96, 32, 64, 80]", "cut = [96, 32, 0, 80]")).is_err());
+    assert!(read(&written.replace("cut = [96, 32, 64, 80]", "cut = [0, 0, 99999, 8]")).is_err());
+    // Uncut, nothing is written.
+    assert!(!write(&sample()).contains("cut"));
+}

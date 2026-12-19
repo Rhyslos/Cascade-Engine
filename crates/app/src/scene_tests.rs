@@ -1277,3 +1277,67 @@ fn a_parallax_layer_that_says_its_draw_layer_is_drawn_there() {
     world.get_mut(hills).unwrap().draw = on_layer("Background", 1).map(Box::new);
     assert_eq!(drawn_names(&world), ["Floor", "Hills", "Roof"]);
 }
+
+#[test]
+fn a_cut_look_draws_only_its_part_of_the_shared_picture_before_any_piece() {
+    let mut world = World::default();
+    let town = PictureId::nth(3);
+    let cut = |c: [u16; 4], piece: Option<&str>| Look {
+        cut: Some(c),
+        piece: piece.map(str::to_string),
+        ..Look::new("town")
+    };
+    for (n, look) in [
+        cut([96, 32, 64, 80], None),
+        cut([0, 0, 16, 16], Some("roof")),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = world.spawn(&format!("House {n}"), Transform::at([n as f32 * 10.0, 0.0]));
+        world.get_mut(id).unwrap().look = Some(look);
+    }
+    let shown = sprites(
+        &world,
+        false,
+        0.0,
+        16.0,
+        None,
+        [0.0, 0.0],
+        PictureId::nth(7),
+        |name, piece| match (name, piece) {
+            ("town", None) => Some((town, None)),
+            ("town", Some("roof")) => Some((town, Some([40, 40, 8, 8]))),
+            _ => None,
+        },
+        |_| None,
+        |_| None,
+        |_| None,
+    );
+    let seen: Vec<(PictureId, Option<[u32; 4]>)> =
+        shown.iter().map(|(_, s)| (s.picture, s.part)).collect();
+    assert_eq!(
+        seen,
+        vec![(town, Some([96, 32, 64, 80])), (town, Some([0, 0, 16, 16]))],
+        "one picture shared, each drawing only its cut"
+    );
+    // Its size in the world is its cut's.
+    let (first, _) = world.iter().next().unwrap();
+    let placed = world.world_transform(first).unwrap();
+    let seen = area_of(
+        world.get(first).unwrap(),
+        &placed,
+        16.0,
+        |_, _| Some([999, 999]),
+        [16, 16],
+        |_| None,
+        |_| None,
+    )
+    .unwrap();
+    assert_eq!(
+        seen[1][0] - seen[0][0],
+        4.0,
+        "64 pixels across at 16 a unit"
+    );
+    assert_eq!(seen[1][1] - seen[0][1], 5.0, "80 pixels up");
+}

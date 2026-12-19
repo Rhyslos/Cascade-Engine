@@ -8,6 +8,7 @@
 //! test scene, and every change can be undone and redone, or, made while
 //! playing, kept or thrown away.
 
+mod atlas;
 mod camera_areas;
 mod changes_panel;
 mod character_card;
@@ -134,6 +135,11 @@ pub(crate) struct Editor {
     /// one not saved yet), not a level: one entity at the top, everything
     /// made going under it.
     entity_file: bool,
+    /// A sprite's Atlas open, cutting its look's picture (`atlas.rs`).
+    atlas: Option<atlas::Atlas>,
+    /// The entity whose Atlas opens next frame (Properties' Atlas…, or a
+    /// sprite just made from a picture).
+    atlas_asked: Option<EntityId>,
     /// Copies' files, read, by their IDs: what the Copy card compares a
     /// copy with. Forgotten when another level opens.
     copy_files: std::collections::HashMap<String, (game::World, game::world::EntityId)>,
@@ -473,6 +479,8 @@ impl Editor {
             front_game: false,
             looked_before_play: None,
             entity_file: false,
+            atlas: None,
+            atlas_asked: None,
             copy_files: std::collections::HashMap::new(),
             pixels: PixelSettings::default(),
             ticks_per_second: game::TICKS_PER_SECOND,
@@ -1556,6 +1564,7 @@ impl Editor {
         self.unsaved_question(ui.ctx());
         self.naming_dialog(ui.ctx());
         self.grid_copies_dialog(ui.ctx());
+        self.atlas_dialog(ui.ctx());
         self.speed_window(ui.ctx());
         if std::mem::take(&mut self.quit_now) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
@@ -2545,14 +2554,18 @@ impl Editor {
     }
 
     /// The clips file with ID `key`, read, if a look plays it.
-    /// The size of the picture entity `id` shows (its piece, or its clip's
-    /// frame now), in units at its size 1, if it shows one: what a new
+    /// The size of the picture entity `id` shows (the part cut out by hand,
+    /// its piece, or its clip's frame now), in units at its size 1, if it shows one: what a new
     /// collider or zone is made to fit.
     fn look_units(&self, id: EntityId) -> Option<[f32; 2]> {
         let look = self.world.get(id)?.look.as_ref()?;
-        match &look.clips {
-            None => self.picture_units(&look.picture, look.piece.as_deref()),
-            Some(playing) => {
+        match (&look.clips, look.cut_part()) {
+            (None, Some([_, _, w, h])) => {
+                let per_unit = self.pixels.per_unit.max(f32::EPSILON);
+                (w > 0 && h > 0).then(|| [w as f32 / per_unit, h as f32 / per_unit])
+            }
+            (None, None) => self.picture_units(&look.picture, look.piece.as_deref()),
+            (Some(playing), _) => {
                 let (picture, piece) = self
                     .clips_of(&playing.file)?
                     .shown(playing, self.clock.time())?;
