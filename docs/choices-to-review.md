@@ -890,3 +890,5 @@ The project lead signed off the mock-up and asked for the work to start; these w
 52. **An Asset stands on its bottom-left cell and covers the cells its size reaches,** rounded up; a piece within one cell is an ordinary tile drawn at its own size. *Alternative:* anchoring at its bottom middle.
 53. **An Asset blocks cell by cell when solid;** its traced outline isn't used on a tile map. *Alternative:* splitting its outline across its cells.
 54. **Game code's setTile with an Asset paints all its cells,** and tileAt reads its name in any of them. *Alternative:* only its first cell.
+55. **The Collision toggle sits at the sheet picture's top right,** blue, and while it's on the sheet's cutting tools and keys (New cell, Join, Split, Take away, dragging the grid) are set aside. *Alternative:* a tab beside the sheet.
+56. **Solid and Collision left Piece settings,** set only in Collision mode, so there's one place for them. *Alternative:* in both.

@@ -1,0 +1,188 @@
+//! A sprite sheet's Collision mode: a toggle over its picture that lays a
+//! see-through blue over every piece that collides, in its shape (its
+//! whole box, or its outline), so what collides and what doesn't is seen
+//! at a glance. While it's on, the sheet's other setup steps aside: the
+//! picture only marks pieces (a click, Ctrl + click, a drag), and
+//! Properties shows only their collision, set for every marked piece at
+//! once.
+
+use super::cut_picture::{Cutting, piece_rect};
+use super::tile_map_page::OpenTileMap;
+use crate::library::Piece;
+use crate::ui::fields;
+use crate::ui::theme::colour;
+use crate::ui::widgets;
+use eframe::egui::{self, Rect, Ui, pos2, vec2};
+use std::sync::Arc;
+
+/// The blue laid over a colliding piece.
+fn blue() -> egui::Color32 {
+    colour::COLLISION_VIEW.gamma_multiply(0.45)
+}
+
+/// The rows of a piece `size` pixels big an `outline` (points in its
+/// pixels) covers: for each pixel row, the spans across it inside the
+/// shape, as left and right edges, by the even-odd rule at the row's
+/// middle.
+pub(super) fn outline_rows(outline: &[[f32; 2]], size: [u32; 2]) -> Vec<(u32, Vec<[f32; 2]>)> {
+    let mut rows = Vec::new();
+    if outline.len() < 3 {
+        return rows;
+    }
+    for row in 0..size[1] {
+        let y = row as f32 + 0.5;
+        let mut crossings: Vec<f32> = Vec::new();
+        for k in 0..outline.len() {
+            let [ax, ay] = outline[k];
+            let [bx, by] = outline[(k + 1) % outline.len()];
+            if (ay <= y) != (by <= y) {
+                crossings.push(ax + (y - ay) / (by - ay) * (bx - ax));
+            }
+        }
+        crossings.sort_by(f32::total_cmp);
+        let spans: Vec<[f32; 2]> = crossings
+            .chunks_exact(2)
+            .map(|pair| {
+                [
+                    pair[0].clamp(0.0, size[0] as f32),
+                    pair[1].clamp(0.0, size[0] as f32),
+                ]
+            })
+            .filter(|[a, b]| b > a)
+            .collect();
+        if !spans.is_empty() {
+            rows.push((row, spans));
+        }
+    }
+    rows
+}
+
+/// Lays the blue over every piece of `pieces` that collides, as `tiles`
+/// says (solid, whole or outlined), on the board drawn at `shown`,
+/// `zoom` points a pixel. Pieces out of sight are passed over.
+pub(super) fn draw_collision(
+    ui: &Ui,
+    board: Rect,
+    shown: Rect,
+    zoom: f32,
+    pieces: &[Piece],
+    tiles: Option<&OpenTileMap>,
+) {
+    let Some(tiles) = tiles else {
+        return;
+    };
+    let painter = ui.painter().with_clip_rect(board);
+    let fill = blue();
+    let edge = egui::Stroke::new(1.0, colour::COLLISION_VIEW);
+    for piece in pieces {
+        let rect = piece_rect(shown, zoom, piece);
+        if !rect.intersects(board) {
+            continue;
+        }
+        let Some(tile) = tiles
+            .map
+            .tiles
+            .iter()
+            .find(|t| t.part == Some(piece.rect()))
+        else {
+            continue;
+        };
+        if !tile.solid {
+            continue;
+        }
+        if tile.outline.len() < 3 {
+            painter.rect_filled(rect, 0.0, fill);
+            painter.rect_stroke(rect, 0.0, edge, egui::StrokeKind::Inside);
+            continue;
+        }
+        for (row, spans) in outline_rows(&tile.outline, [piece.w, piece.h]) {
+            for [a, b] in spans {
+                painter.rect_filled(
+                    Rect::from_min_max(
+                        rect.min + vec2(a * zoom, row as f32 * zoom),
+                        rect.min + vec2(b * zoom, (row + 1) as f32 * zoom),
+                    ),
+                    0.0,
+                    fill,
+                );
+            }
+        }
+        let points: Vec<egui::Pos2> = tile
+            .outline
+            .iter()
+            .map(|p| pos2(rect.left() + p[0] * zoom, rect.top() + p[1] * zoom))
+            .collect();
+        painter.add(egui::Shape::closed_line(points, edge));
+    }
+}
+
+/// The places among `open`'s tiles of the marked pieces.
+pub(super) fn marked_tiles(cutting: &Cutting, open: &OpenTileMap) -> Vec<usize> {
+    open.map
+        .tiles
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| t.part.is_some_and(|r| cutting.marked.contains(&r)))
+        .map(|(n, _)| n)
+        .collect()
+}
+
+/// Properties in Collision mode: the marked pieces' collision, set for all
+/// of them at once: Solid, and Trace from picture or Whole cell for each;
+/// one marked alone also has its shape's own settings.
+pub(super) fn collision_card(ui: &mut Ui, cutting: &Cutting, open: &mut OpenTileMap) {
+    let marked = marked_tiles(cutting, open);
+    fields::card(ui, "Collision", |ui| {
+        if marked.is_empty() {
+            fields::tip_line(
+                ui,
+                "Blue shows what collides. Click a piece to set its collision, Ctrl + click or drag to set several at once.",
+            );
+            return;
+        }
+        let solids = marked.iter().filter(|n| open.map.tiles[**n].solid).count();
+        let mixed = solids != 0 && solids != marked.len();
+        let mut solid = solids == marked.len();
+        let words = match marked.len() {
+            1 => "Collides".to_string(),
+            n => format!("All {n} collide"),
+        };
+        let changed = fields::row(ui, "Solid", |ui| {
+            let changed = fields::checkbox_of(ui, &words, &mut solid, mixed).changed();
+            widgets::label(ui, &words, crate::ui::theme::text::row(), colour::TEXT_BODY);
+            changed
+        });
+        if changed {
+            let mut kept = open.map.tiles.to_vec();
+            for n in &marked {
+                kept[*n].solid = solid;
+            }
+            open.map.tiles = Arc::new(kept);
+        }
+        if !solid && !mixed {
+            fields::tip_line(ui, "Walked over: a floor.");
+            return;
+        }
+        if let [n] = marked[..] {
+            super::tile_map_page::collision_settings(ui, open, n);
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            if widgets::dashed_button(ui, "Trace each from picture").clicked() {
+                open.trace_asked = marked.clone();
+            }
+            if widgets::dashed_button(ui, "Whole cell, all").clicked() {
+                let mut kept = open.map.tiles.to_vec();
+                for n in &marked {
+                    kept[*n].outline.clear();
+                }
+                open.map.tiles = Arc::new(kept);
+            }
+        });
+        fields::tip_line(ui, "Pick one piece alone to change its shape's points.");
+    });
+}
+
+#[cfg(test)]
+#[path = "sheet_collision_tests.rs"]
+mod tests;

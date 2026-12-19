@@ -166,6 +166,7 @@ fn a_sprite_sheet_cuts_its_picture_into_pieces_kept_apart_and_drawn_from_it() {
     // Drawn once, the page reads the picture and cuts it by a grid
     // fitted to it: a change to save.
     let ctx = egui::Context::default();
+    crate::ui::theme::apply(&ctx);
     let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
         editor.sheet_centre(ui, ui.max_rect());
     });
@@ -216,6 +217,7 @@ fn a_sheet_s_joined_and_taken_away_cells_come_back_as_they_were_saved() {
     editor.library = Some(Library::open(&folder));
     editor.new_sheet_of("town.png");
     let ctx = egui::Context::default();
+    crate::ui::theme::apply(&ctx);
     let draw = |editor: &mut Editor| {
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             editor.sheet_centre(ui, ui.max_rect());
@@ -271,6 +273,7 @@ fn a_sheet_file_without_its_grid_or_names_opens_with_nothing_to_save() {
     editor.library.as_mut().unwrap().rescan();
     editor.open_sheet("Tiles.csheet");
     let ctx = egui::Context::default();
+    crate::ui::theme::apply(&ctx);
     let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
         editor.sheet_centre(ui, ui.max_rect());
     });
@@ -294,6 +297,7 @@ fn a_sheet_s_picture_grown_keeps_its_pieces_names_and_adds_new_cells_with_free_o
     editor.library = Some(Library::open(&folder));
     editor.new_sheet_of("town.png");
     let ctx = egui::Context::default();
+    crate::ui::theme::apply(&ctx);
     let draw = |editor: &mut Editor| {
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             editor.sheet_centre(ui, ui.max_rect());

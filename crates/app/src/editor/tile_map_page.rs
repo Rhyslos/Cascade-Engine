@@ -57,7 +57,7 @@ pub(crate) struct OpenTileMap {
     pub(super) outline: Option<OutlineEdit>,
     /// A tile whose outline was asked to be traced from its picture, by
     /// its place: traced once the panel is drawn.
-    trace_asked: Option<usize>,
+    pub(super) trace_asked: Vec<usize>,
 }
 
 /// Changing a tile's collision outline in the middle of the page.
@@ -86,7 +86,7 @@ impl OpenTileMap {
             steps: Steps::default(),
             dragged_from: None,
             outline: None,
-            trace_asked: None,
+            trace_asked: Vec::new(),
             typed: None,
             renames: Renames::new(),
             value_renames: Renames::new(),
@@ -1298,18 +1298,26 @@ pub(super) fn tile_settings(
     });
     fields::tip_line(right, "Game code paints it as Tile.<name>.");
     let mut solid = tile.solid;
-    right.horizontal(|ui| {
-        ui.add_space(size::FIELD_LABEL_W + size::GAP);
-        fields::checkbox_row(ui, "Solid", &mut solid);
-    });
-    fields::tip_line(
-        right,
-        if solid {
-            "Blocks, where its map has a collider of its tiles."
-        } else {
-            "Walked over: a floor."
-        },
-    );
+    // A sheet's pieces collide as its Collision mode sets them.
+    if in_sheet {
+        fields::tip_line(
+            right,
+            "Its collision is set in Collision mode: the blue Collision toggle over the picture.",
+        );
+    } else {
+        right.horizontal(|ui| {
+            ui.add_space(size::FIELD_LABEL_W + size::GAP);
+            fields::checkbox_row(ui, "Solid", &mut solid);
+        });
+        fields::tip_line(
+            right,
+            if solid {
+                "Blocks, where its map has a collider of its tiles."
+            } else {
+                "Walked over: a floor."
+            },
+        );
+    }
     let mut choices: Vec<&str> = vec!["None"];
     choices.extend(tags.iter().map(String::as_str));
     let mut chosen = tags
@@ -1340,7 +1348,9 @@ pub(super) fn tile_settings(
     joining_settings(right, page, n);
     animation_settings(right, page, n);
     random_settings(right, page, n);
-    collision_settings(right, page, n);
+    if !in_sheet {
+        collision_settings(right, page, n);
+    }
     if done && typed != current {
         let taken = page.map.tile(&typed).is_some();
         let trouble = piece_names::name_trouble(&typed, std::iter::empty())
@@ -1545,7 +1555,7 @@ fn random_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) {
 
 /// The picked tile's shape for collisions: its whole cell, or an outline
 /// traced from its picture and changed point by point in the middle.
-fn collision_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) {
+pub(super) fn collision_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) {
     let Some(tile) = page.map.tiles.get(n).cloned() else {
         return;
     };
@@ -1564,7 +1574,7 @@ fn collision_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) {
         )
         .clicked()
         {
-            page.trace_asked = Some(n);
+            page.trace_asked = vec![n];
         }
         if has {
             let label = if editing { "Done" } else { "Change points" };
@@ -1620,7 +1630,7 @@ impl Editor {
     /// Traces the outline of the tile asked for from its picture's seen
     /// pixels, saying so when there's nothing to trace.
     pub(super) fn trace_asked_outline(&mut self) {
-        let Some(n) = self.tiles_editing_mut().and_then(|p| p.trace_asked.take()) else {
+        let Some(n) = self.tiles_editing_mut().and_then(|p| p.trace_asked.pop()) else {
             return;
         };
         let Some(page) = self.tiles_editing() else {
