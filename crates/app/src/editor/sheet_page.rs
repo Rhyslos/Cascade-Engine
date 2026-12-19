@@ -8,8 +8,8 @@
 
 use super::Editor;
 use super::cut_picture::{
-    Cutting, drag_grid, draw_board, draw_by_hand, first_grid, grid_pieces, grid_pieces_of,
-    is_empty, name_rows, piece_rect, pieces_of, remove_picked, renames_between,
+    Cutting, all_bordering, drag_grid, draw_board, draw_by_hand, first_grid, grid_pieces_of,
+    join_marked, mark_on_grid, name_rows, pieces_of, remove_picked, renames_between, take_marked,
 };
 use super::effects_tab::{FileAct, file_menu};
 use super::library_panel::read_picture;
@@ -55,6 +55,23 @@ impl OpenSheet {
     }
 }
 
+#[cfg(test)]
+impl OpenSheet {
+    /// The sheet as it is now.
+    pub(super) fn sheet_for_tests(&self) -> &Sheet {
+        &self.sheet
+    }
+
+    /// Joins the first two cells and takes the last away.
+    pub(super) fn join_and_take_for_tests(&mut self) {
+        let cutting = self.cutting.as_mut().expect("drawn once");
+        cutting.marked = [[0, 0, 16, 16], [16, 0, 16, 16]].into_iter().collect();
+        join_marked(cutting);
+        cutting.marked = [[48, 16, 16, 16]].into_iter().collect();
+        take_marked(cutting);
+    }
+}
+
 /// The sheet `cutting` makes, of the picture `picture`.
 fn sheet_of(cutting: &Cutting, picture: &str) -> Sheet {
     Sheet {
@@ -80,26 +97,41 @@ fn put_sheet(cutting: &mut Cutting, sheet: &Sheet) {
     if !sheet.names.is_empty() {
         cutting.prefix.clone_from(&sheet.names);
     }
+    cutting.renamed.clear();
+    cutting.extra.clear();
+    cutting.removed.clear();
     if sheet.by_hand {
         cutting.boxes.clone_from(&sheet.pieces);
-        cutting.renamed.clear();
     } else {
         cutting.boxes.clear();
-        let picture = &cutting.picture;
-        let made = grid_pieces(size, &cutting.grid, &cutting.prefix, |rect| {
-            cutting.skip_empty && is_empty(picture, rect)
-        });
-        cutting.renamed = sheet
-            .pieces
-            .iter()
-            .filter(|p| {
-                !made
-                    .iter()
-                    .any(|m| m.rect() == p.rect() && m.name == p.name)
-            })
-            .map(|p| (p.rect(), p.name.clone()))
-            .collect();
+        // The grid's cells kept, renamed or not; pieces that aren't cells
+        // are its own (drawn or joined); cells neither kept nor covered by
+        // one were taken away.
+        let made = cutting.grid_cells();
+        for piece in &sheet.pieces {
+            match made.iter().find(|m| m.rect() == piece.rect()) {
+                Some(cell) if cell.name != piece.name => {
+                    cutting.renamed.insert(piece.rect(), piece.name.clone());
+                }
+                Some(_) => {}
+                None => cutting.extra.push(piece.clone()),
+            }
+        }
+        // A sheet with no pieces yet (just made) takes nothing away.
+        for cell in made.iter().filter(|_| !sheet.pieces.is_empty()) {
+            let kept = sheet.pieces.iter().any(|p| p.rect() == cell.rect());
+            let covered = cutting
+                .extra
+                .iter()
+                .any(|e| super::cut_picture::overlap(e.rect(), cell.rect()));
+            if !kept && !covered {
+                cutting.removed.insert(cell.rect());
+            }
+        }
     }
+    cutting
+        .marked
+        .retain(|r| sheet.pieces.iter().any(|p| p.rect() == *r));
     cutting.picked = cutting.picked.filter(|n| *n < cutting.boxes.len());
     cutting.naming = None;
 }
@@ -422,14 +454,7 @@ impl Editor {
             draw_by_hand(ui, &response, shown, zoom, cutting, board_keys);
         } else {
             drag_grid(ui, &response, shown, zoom, cutting);
-            if response.clicked()
-                && let Some(at) = response.interact_pointer_pos()
-            {
-                cutting.picked_cell = pieces
-                    .iter()
-                    .rfind(|p| piece_rect(shown, zoom, p).contains(at))
-                    .map(Piece::rect);
-            }
+            mark_on_grid(ui, &response, shown, zoom, cutting, board_keys);
         }
         let words = format!(
             "{}% · {} · the wheel zooms, the middle button drags, F fits it again",
@@ -545,6 +570,9 @@ impl Editor {
                             }
                         });
                     }
+                    if !cutting.by_hand {
+                        grid_piece_tools(ui, cutting);
+                    }
                     name_rows(ui, cutting, &pieces);
                     if pieces.len() > MOST_PIECES {
                         fields::tip_line_in(
@@ -564,15 +592,75 @@ impl Editor {
 }
 
 /// Notes the sheet as it is now: unsaved if it changed, one undo step once
-/// a drag or typing ends.
+/// a drag or typing ends. Nothing is copied while nothing changes.
 fn keep(page: &mut OpenSheet, now: Sheet, settled: bool) {
     if now != page.sheet {
         page.unsaved = true;
         let before = std::mem::replace(&mut page.sheet, now);
         page.steps.watch(before, &page.sheet, settled);
+    } else if settled {
+        page.steps.settle_now(&page.sheet);
+    }
+}
+
+/// Cut by grid: New cell (the next drag in the middle draws a piece of its
+/// own, for art bigger than a cell), and for the marked pieces, Join (one
+/// piece round them all, with a warning when they don't all touch) and
+/// Take away.
+fn grid_piece_tools(ui: &mut Ui, cutting: &mut Cutting) {
+    ui.horizontal(|ui| {
+        let armed = cutting.new_cell;
+        let label = if armed {
+            "Drag in the sheet…"
+        } else {
+            "New cell"
+        };
+        if widgets::dashed_button(ui, label)
+            .on_hover_text(
+                "The next drag in the sheet draws a piece of its own, any size: a house, a tree",
+            )
+            .clicked()
+        {
+            cutting.new_cell = !armed;
+        }
+        let marked = cutting.marked.len();
+        if ui
+            .add_enabled_ui(marked >= 2, |ui| widgets::plain(ui, "Join"))
+            .inner
+            .on_hover_text("One piece round all the marked ones")
+            .clicked()
+        {
+            join_marked(cutting);
+        }
+        if ui
+            .add_enabled_ui(marked >= 1, |ui| widgets::plain(ui, "Take away"))
+            .inner
+            .on_hover_text("Leave the marked pieces out (Delete)")
+            .clicked()
+        {
+            take_marked(cutting);
+        }
+    });
+    let marked: Vec<[u32; 4]> = cutting.marked.iter().copied().collect();
+    let reach = cutting.grid.gap[0].max(cutting.grid.gap[1]);
+    if marked.len() >= 2 && !all_bordering(&marked, reach) {
+        fields::tip_line_in(
+            ui,
+            "These pieces don't all touch: joined, the new piece covers the space between them too.",
+            colour::WARNING,
+        );
     } else {
-        let same = page.sheet.clone();
-        page.steps.watch(same, &page.sheet, settled);
+        fields::tip_line(
+            ui,
+            match marked.len() {
+                0 => "Click a piece to mark it, or drag across the sheet to mark several.",
+                1 => "1 piece marked: rename it below, or mark more to join.",
+                _ => "Marked pieces join into one, or are taken away.",
+            },
+        );
+    }
+    if !cutting.removed.is_empty() && widgets::plain(ui, "Bring back taken cells").clicked() {
+        cutting.removed.clear();
     }
 }
 

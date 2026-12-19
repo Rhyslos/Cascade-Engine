@@ -205,3 +205,44 @@ fn a_box_snapped_to_the_grid_covers_the_whole_cells_it_touches() {
     };
     assert_eq!(snapped([21, 3, 2, 2], &spaced, [64, 64]), [20, 2, 16, 16]);
 }
+
+#[test]
+fn a_sheet_s_joined_and_taken_away_cells_come_back_as_they_were_saved() {
+    let folder = std::env::temp_dir().join(format!("cas-sheet-join-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("town.png"), png(64, 32)).unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(Library::open(&folder));
+    editor.new_sheet_of("town.png");
+    let ctx = egui::Context::default();
+    let draw = |editor: &mut Editor| {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            editor.sheet_centre(ui, ui.max_rect());
+        });
+        out.textures_delta.clear();
+    };
+    draw(&mut editor);
+    editor
+        .sheet_page
+        .as_mut()
+        .unwrap()
+        .join_and_take_for_tests();
+    draw(&mut editor);
+    assert!(editor.save_sheet());
+    let saved = editor
+        .sheet_page
+        .as_ref()
+        .unwrap()
+        .sheet_for_tests()
+        .clone();
+    assert_eq!(saved.pieces.len(), 6, "8 cells, 2 joined into 1, 1 taken");
+    // Opened again, the same pieces.
+    editor.sheet_page = None;
+    editor.open_sheet("TownSheet.csheet");
+    draw(&mut editor);
+    let page = editor.sheet_page.as_ref().unwrap();
+    assert!(!page.unsaved, "nothing changed by opening it");
+    assert_eq!(page.sheet_for_tests().pieces, saved.pieces);
+    let _ = std::fs::remove_dir_all(&folder);
+}
