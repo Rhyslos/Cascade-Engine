@@ -514,6 +514,10 @@ pub struct TileMap {
     pub code: Vec<String>,
     /// Its sets of tiles that join their neighbours, from its file.
     pub sets: Arc<Vec<JoinSet>>,
+    /// The sprite sheets it paints with, by the Library's ID: for such a
+    /// map, its tiles, values, code and sets are its sheets' pieces and
+    /// settings, filled in by the editor, never written in its file.
+    pub sheets: Vec<String>,
     /// Each cell's values set, by the value's name: none kept as unset.
     cell_values: BTreeMap<(i32, i32), BTreeMap<String, CellValue>>,
     palette: Vec<String>,
@@ -536,6 +540,7 @@ impl PartialEq for TileMap {
             || self.values != other.values
             || self.code != other.code
             || self.sets != other.sets
+            || self.sheets != other.sheets
             || self.cell_values != other.cell_values
         {
             return false;
@@ -580,6 +585,7 @@ impl TileMap {
             values: Arc::new(Vec::new()),
             code: Vec::new(),
             sets: Arc::new(Vec::new()),
+            sheets: Vec::new(),
             cell_values: BTreeMap::new(),
             palette: Vec::new(),
             chunks: BTreeMap::new(),
@@ -612,6 +618,7 @@ impl TileMap {
         self.values = file.values.clone();
         self.code.clone_from(&file.code);
         self.sets = file.sets.clone();
+        self.sheets.clone_from(&file.sheets);
     }
 
     /// Paints `tile` at cell `at` (or empties it with none), as [`Self::set`]
@@ -1101,6 +1108,9 @@ struct Saved {
     code: Vec<String>,
     #[serde(default, rename = "set", skip_serializing_if = "Vec::is_empty")]
     sets: Vec<JoinSet>,
+    /// The sprite sheets it paints with, by ID.
+    #[serde(default, rename = "sheet", skip_serializing_if = "Vec::is_empty")]
+    sheets: Vec<String>,
     /// The cells an older file kept, kept until every level showing it
     /// has taken them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1114,15 +1124,18 @@ struct Saved {
 /// Library knows it).
 pub fn write(map: &TileMap) -> String {
     let (names, cells) = map.packed();
+    // A map painting with sprite sheets has its tiles from them.
+    let own = map.sheets.is_empty();
     let saved = Saved {
         format: FORMAT,
         picture: map.picture.clone(),
         cell: map.cell,
         pictures: map.pictures.clone(),
-        tiles: map.tiles.to_vec(),
-        values: map.values.to_vec(),
-        code: map.code.clone(),
-        sets: map.sets.to_vec(),
+        tiles: if own { map.tiles.to_vec() } else { Vec::new() },
+        values: if own { map.values.to_vec() } else { Vec::new() },
+        code: if own { map.code.clone() } else { Vec::new() },
+        sets: if own { map.sets.to_vec() } else { Vec::new() },
+        sheets: map.sheets.clone(),
         names,
         cells,
     };
@@ -1161,6 +1174,10 @@ pub fn read(text: &str) -> Result<TileMap, String> {
         return Err("it has too many sets of tiles".to_string());
     }
     map.sets = Arc::new(saved.sets);
+    if saved.sheets.len() > MOST_TILE_NAMES {
+        return Err("it paints with too many sprite sheets".to_string());
+    }
+    map.sheets = saved.sheets;
     Ok(map)
 }
 

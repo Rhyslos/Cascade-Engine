@@ -277,6 +277,9 @@ impl Editor {
                     let pieces = self.pieces_of(&map.picture).to_vec();
                     map.tiles = Arc::new(tiles_from_pieces(&map.picture, map.cell, &pieces));
                 }
+                if let Some(library) = &self.library {
+                    super::tile_files::fill_from_sheets(library, &mut map);
+                }
                 self.tile_map_page = Some(OpenTileMap::new(path, &id, map));
                 self.bring_tile_map_forward();
             }
@@ -305,7 +308,7 @@ impl Editor {
             format!("{folder}/{name}")
         };
         self.message = Some(format!(
-            "Made {name}: add a picture with the + over Pictures"
+            "Made {name}: add a sprite sheet with the + over Sprite sheets"
         ));
         self.open_tile_map(&path);
     }
@@ -398,7 +401,7 @@ impl Editor {
 
     /// Notes a change to the open tile map: one undo step once a drag or
     /// typing ends.
-    fn keep_tile_map(&mut self, ui: &Ui, before: TileMap) {
+    pub(super) fn keep_tile_map(&mut self, ui: &Ui, before: TileMap) {
         let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
         let Some(page) = &mut self.tile_map_page else {
             return;
@@ -413,6 +416,14 @@ impl Editor {
     /// click picking one, + adding one of the project's, a right-click
     /// offering to take one away with its tiles.
     pub(super) fn tile_map_pictures(&mut self, ui: &mut Ui, area: Rect) {
+        if self
+            .tile_map_page
+            .as_ref()
+            .is_some_and(OpenTileMap::of_sheets)
+        {
+            self.tile_map_sheet_list(ui, area);
+            return;
+        }
         let choices: Vec<(String, String)> = self
             .library
             .as_ref()
@@ -540,6 +551,14 @@ impl Editor {
     /// by the cell size, its tiles tinted and the picked one outlined.
     /// Dragging over cells adds them as tiles; a click on a tile picks it.
     pub(super) fn tile_map_centre(&mut self, ui: &mut Ui, view: Rect) {
+        if self
+            .tile_map_page
+            .as_ref()
+            .is_some_and(OpenTileMap::of_sheets)
+        {
+            self.tile_map_sheets_centre(ui, view);
+            return;
+        }
         ui.painter().rect_filled(view, 0.0, colour::VIEWPORT);
         let Some(page) = &self.tile_map_page else {
             return;
@@ -748,6 +767,14 @@ impl Editor {
     /// Properties while the tile map is in front: its name and the size of
     /// its cells.
     pub(super) fn tile_map_properties(&mut self, ui: &mut Ui, area: Rect) {
+        if self
+            .tile_map_page
+            .as_ref()
+            .is_some_and(OpenTileMap::of_sheets)
+        {
+            self.tile_map_sheets_properties(ui, area);
+            return;
+        }
         ui.painter().rect_filled(area, 0.0, colour::PANEL);
         let modules: Vec<String> = self
             .code
@@ -785,6 +812,14 @@ impl Editor {
     /// tile map is in front: its tiles, a click picking one, and the picked
     /// tile's settings.
     pub(super) fn tile_map_tiles_panel(&mut self, ui: &mut Ui, area: Rect) {
+        if self
+            .tile_map_page
+            .as_ref()
+            .is_some_and(OpenTileMap::of_sheets)
+        {
+            self.tile_map_sheets_tiles(ui, area);
+            return;
+        }
         let Some(page) = &self.tile_map_page else {
             return;
         };
@@ -1133,7 +1168,7 @@ impl Editor {
 /// Properties' Code card: the game code's modules put on every entity
 /// showing the map as the game starts, + offering the game's modules
 /// (greyed once on it), each taken off with its bin.
-fn code_card(ui: &mut Ui, page: &mut OpenTileMap, modules: &[String]) {
+pub(super) fn code_card(ui: &mut Ui, page: &mut OpenTileMap, modules: &[String]) {
     let mut code = page.map.code.clone();
     let mut changed = false;
     fields::card(ui, "Code", |ui| {
@@ -1969,7 +2004,7 @@ pub(super) fn free_value_name(values: &[game::tiles::CellValueKind]) -> String {
 
 /// Properties' Cell values card: the values every cell of the map keeps,
 /// each renamed in place, its kind chosen, and taken away; + adds one.
-fn cell_values_card(ui: &mut Ui, page: &mut OpenTileMap) {
+pub(super) fn cell_values_card(ui: &mut Ui, page: &mut OpenTileMap) {
     let mut values = page.map.values.to_vec();
     let mut changed = false;
     let mut remove = None;

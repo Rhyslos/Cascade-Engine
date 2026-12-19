@@ -172,3 +172,90 @@ fn a_damaged_map_file_leaves_the_map_as_the_level_has_it() {
     assert_eq!(shown.get((0, 0)), Some("Grass"));
     assert!(shown.tiles.is_empty());
 }
+
+/// A project with a 48 × 16 picture and a sheet of it: two 16 × 16 pieces
+/// (Grass walked over, tagged; Path plain) and a 16 × 8 one. The library,
+/// and the sheet's and picture's IDs.
+fn sheet_project(folder: &Folder) -> (Library, String, String) {
+    image::RgbaImage::from_pixel(48, 16, image::Rgba([1, 2, 3, 255]))
+        .save(folder.0.join("town.png"))
+        .unwrap();
+    let mut library = Library::open(&folder.0);
+    let picture = library.at("town.png").and_then(|e| e.id).unwrap();
+    let mut sheet = crate::sheet::Sheet::of(picture.as_str());
+    let piece = |name: &str, x: u32, w: u32, h: u32| crate::library::Piece {
+        name: name.into(),
+        x,
+        y: 0,
+        w,
+        h,
+    };
+    sheet.pieces = vec![
+        piece("Grass", 0, 16, 16),
+        piece("Path", 16, 16, 16),
+        piece("Ledge", 32, 16, 8),
+    ];
+    let mut grass = super::super::sheet_page::plain_tile("Grass", picture.as_str(), None);
+    grass.solid = false;
+    grass.tag = "Farmable".into();
+    sheet.settings = vec![grass];
+    sheet.code = vec!["Crops".into()];
+    std::fs::write(folder.0.join("Town.csheet"), crate::sheet::write(&sheet)).unwrap();
+    library.rescan();
+    let id = library.at("Town.csheet").and_then(|e| e.id).unwrap();
+    (
+        library,
+        id.as_str().to_string(),
+        picture.as_str().to_string(),
+    )
+}
+
+#[test]
+fn a_map_painting_with_a_sheet_has_its_cell_sized_pieces_as_tiles_with_their_settings() {
+    let folder = Folder::new("sheet-map");
+    let (mut library, sheet, picture) = sheet_project(&folder);
+    let mut map = TileMap::new("", [16, 16]);
+    map.sheets = vec![sheet.clone()];
+    let file = new_file(&mut library, "", &map, "Ground").unwrap();
+    // Its file names the sheet, never the tiles it takes from it.
+    let text = std::fs::read_to_string(folder.0.join("Ground.cmap")).unwrap();
+    assert!(text.contains(&sheet) && !text.contains("Grass"), "{text}");
+    let read = read_file(&library, &file).unwrap();
+    let names: Vec<&str> = read.tiles.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(
+        names,
+        vec!["Grass", "Path"],
+        "the 16 × 8 piece isn't a cell"
+    );
+    assert!(!read.tiles[0].solid);
+    assert_eq!(read.tiles[0].tag, "Farmable");
+    assert_eq!(read.tiles[1].part, Some([16, 0, 16, 16]));
+    assert_eq!(read.part_of(&read.tiles[1]), [16, 0, 16, 16]);
+    assert_eq!(read.pictures, vec![picture]);
+    assert_eq!(read.code, vec!["Crops".to_string()]);
+    // A level's map painted with it shows it after the level opens.
+    let mut world = World::default();
+    let id = world.spawn("Ground", Transform::default());
+    let mut own = TileMap::new("", [16, 16]);
+    own.file = file;
+    world.get_mut(id).unwrap().tiles = Some(Box::new(own));
+    fill(&mut world, &library);
+    assert_eq!(
+        world.get(id).unwrap().tiles.as_ref().unwrap().tiles.len(),
+        2
+    );
+}
+
+#[test]
+fn a_sheet_gone_gives_its_map_no_tiles_and_nothing_breaks() {
+    let folder = Folder::new("sheet-gone");
+    let (mut library, sheet, _) = sheet_project(&folder);
+    let mut map = TileMap::new("", [16, 16]);
+    map.sheets = vec![sheet, "0000000000000000".into()];
+    let file = new_file(&mut library, "", &map, "Ground").unwrap();
+    std::fs::remove_file(folder.0.join("Town.csheet")).unwrap();
+    library.rescan();
+    let read = read_file(&library, &file).unwrap();
+    assert!(read.tiles.is_empty());
+    assert_eq!(read.sheets.len(), 2, "still named, to come back");
+}

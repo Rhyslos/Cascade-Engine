@@ -62,6 +62,7 @@ mod tags;
 mod templates;
 mod tile_files;
 mod tile_map_page;
+mod tile_map_sheets;
 mod tile_paint;
 mod transform_tools;
 mod translations;
