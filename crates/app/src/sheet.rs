@@ -15,8 +15,9 @@ pub(crate) const MAX_BYTES: usize = 4 * 1024 * 1024;
 /// The format written: 2 keeps the cells taken away (`taken`), 3 the
 /// areas whose warnings were confirmed (`confirmed`), 4 the pieces sorted
 /// by hand and the tags (`as_cells`, `as_assets`, `tags`), 5 the pieces'
-/// settings as tiles (`settings`, `sets`).
-const FORMAT: u32 = 5;
+/// settings as tiles (`settings`, `sets`), 6 the values every cell of a
+/// map using it keeps and the code put on such maps (`values`, `code`).
+const FORMAT: u32 = 6;
 
 /// A sprite sheet: its picture, how it's cut, and the pieces.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -73,6 +74,12 @@ pub(crate) struct Sheet {
     /// The sets of pieces that join each other.
     #[serde(default, rename = "set", skip_serializing_if = "Vec::is_empty")]
     pub(crate) sets: Vec<game::tiles::JoinSet>,
+    /// The values every cell of a tile map using it keeps.
+    #[serde(default, rename = "value", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) values: Vec<game::tiles::CellValueKind>,
+    /// Game code's modules put on every entity showing a tile map using it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) code: Vec<String>,
     /// The pieces, in order.
     #[serde(default, rename = "piece")]
     pub(crate) pieces: Vec<Piece>,
@@ -117,6 +124,8 @@ impl Sheet {
             tags: Vec::new(),
             settings: Vec::new(),
             sets: Vec::new(),
+            values: Vec::new(),
+            code: Vec::new(),
             pieces: Vec::new(),
         }
     }
@@ -180,7 +189,7 @@ mod tests {
         let mut sheet = Sheet::of("0123456789abcdef");
         sheet.taken = Some(vec![[16, 16, 16, 16]]);
         let text = write(&sheet);
-        assert!(text.contains("format = 5"));
+        assert!(text.contains("format = 6"));
         assert_eq!(read(&text).unwrap().taken, Some(vec![[16, 16, 16, 16]]));
         let older = read("format = 1\npicture = \"x\"\n").unwrap();
         assert_eq!(

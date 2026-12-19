@@ -136,6 +136,8 @@ fn sheet_of(cutting: &Cutting, picture: &str, tiles: Option<&OpenTileMap>) -> Sh
                 .collect()
         }),
         sets: tiles.map_or_else(Vec::new, |open| open.map.sets.to_vec()),
+        values: tiles.map_or_else(Vec::new, |open| open.map.values.to_vec()),
+        code: tiles.map_or_else(Vec::new, |open| open.map.code.clone()),
         pieces,
     }
 }
@@ -396,6 +398,8 @@ impl Editor {
         sync_tiles(page, Some(&settings));
         if let Some(open) = &mut page.tiles {
             open.map.sets = std::sync::Arc::new(page.sheet.sets.clone());
+            open.map.values = std::sync::Arc::new(page.sheet.values.clone());
+            open.map.code.clone_from(&page.sheet.code);
         }
         if let Some(cutting) = &page.cutting {
             // Filling in what the file left out (its grid, its names) is no
@@ -512,6 +516,7 @@ impl Editor {
             return false;
         };
         let full = library.full_path(entry);
+        let sheet_id = entry.id;
         let mut beside = full.as_os_str().to_owned();
         beside.push(".saving");
         let beside = std::path::PathBuf::from(beside);
@@ -530,6 +535,10 @@ impl Editor {
         let name = page.name.clone();
         library.rescan();
         self.sights_stamp += 1;
+        // Maps painting with it take its pieces and settings again.
+        if let Some(id) = sheet_id {
+            self.follow_tile_files(&[id]);
+        }
         self.rename_pieces_everywhere(&path, &renames);
         if renames.is_empty() {
             self.message = Some(format!("Saved {name}: {count} pieces"));
@@ -550,9 +559,13 @@ impl Editor {
             }
             let settings = page.sheet.settings.clone();
             let sets = page.sheet.sets.clone();
+            let values = page.sheet.values.clone();
+            let code = page.sheet.code.clone();
             sync_tiles(page, Some(&settings));
             if let Some(open) = &mut page.tiles {
                 open.map.sets = std::sync::Arc::new(sets);
+                open.map.values = std::sync::Arc::new(values);
+                open.map.code = code;
             }
         }
         super::steps::said(done, back, &page.name)
@@ -749,6 +762,12 @@ impl Editor {
             .as_ref()
             .map(|p| p.file.tags.clone())
             .unwrap_or_default();
+        let modules: Vec<String> = self
+            .code
+            .last
+            .as_ref()
+            .map(|c| c.modules.iter().map(|m| m.name.clone()).collect())
+            .unwrap_or_default();
         let picture_name = self
             .sheet_page
             .as_ref()
@@ -856,6 +875,11 @@ impl Editor {
                     fields::card(ui, "Piece settings", |ui| {
                         super::tile_map_page::tile_settings(ui, open, &names, &tags, true);
                     });
+                }
+                // What every tile map painting with the sheet gets.
+                if let Some(open) = tiles.as_mut() {
+                    super::tile_map_page::cell_values_card(ui, open);
+                    super::tile_map_page::code_card(ui, open, &modules);
                 }
             });
         let now = sheet_of(cutting, &page.sheet.picture, page.tiles.as_ref());

@@ -686,3 +686,31 @@ fn an_outline_collides_as_a_body_below_its_slopes_and_its_tops_as_lines() {
         Default::default()
     );
 }
+
+#[test]
+fn a_map_painting_with_sheets_names_them_and_writes_none_of_their_tiles() {
+    let mut map = TileMap::new("", [16, 16]);
+    map.sheets = vec!["a1b2c3d4e5f60718".into()];
+    map.tiles = Arc::new(vec![Tile {
+        name: "Grass".into(),
+        picture: "pic".into(),
+        at: [0, 0],
+        part: Some([0, 0, 16, 16]),
+        solid: true,
+        tag: String::new(),
+        joins: String::new(),
+        sides: 0,
+        frames: Vec::new(),
+        speed: FRAME_SPEED,
+        random: Vec::new(),
+        weight: 1,
+        outline: Vec::new(),
+    }]);
+    let text = write(&map);
+    assert!(!text.contains("Grass"), "its sheets hold its tiles: {text}");
+    let read = read(&text).unwrap();
+    assert_eq!(read.sheets, map.sheets);
+    assert!(read.tiles.is_empty());
+    // A tile with a part of its own shows that part, not a cell.
+    assert_eq!(map.part_of(&map.tiles[0]), [0, 0, 16, 16]);
+}

@@ -53,11 +53,82 @@ fn path_of(library: &Library, file: &str) -> Option<PathBuf> {
 
 /// The map in the tile map file with ID `file`, if it's there and can be
 /// read: its tiles, and any cells an older level kept in it.
-fn read_file(library: &Library, file: &str) -> Option<TileMap> {
+pub(super) fn read_file(library: &Library, file: &str) -> Option<TileMap> {
     let text = crate::files::read_text(&path_of(library, file)?, tiles::MAX_BYTES).ok()?;
     let mut map = tiles::read(&text).ok()?;
     map.file = file.to_string();
+    fill_from_sheets(library, &mut map);
     Some(map)
+}
+
+/// The sprite sheet with ID `id`, if it's there and can be read.
+fn read_sheet(library: &Library, id: &str) -> Option<crate::sheet::Sheet> {
+    let entry = library.get(&AssetId::parse(id)?)?;
+    let text = crate::files::read_text(&library.full_path(entry), crate::sheet::MAX_BYTES).ok()?;
+    crate::sheet::read(&text).ok()
+}
+
+/// Gives a map painting with sprite sheets its tiles from them: each
+/// sheet's pieces the map's cell size, with their settings (solid, tag,
+/// joining, animation, random looks, collision), and the sheets' join
+/// sets, cell values and code. A name two sheets both have is the first
+/// sheet's. A sheet that's gone or can't be read gives nothing (Problems
+/// says so).
+pub(super) fn fill_from_sheets(library: &Library, map: &mut TileMap) {
+    if map.sheets.is_empty() {
+        return;
+    }
+    let mut tiles: Vec<tiles::Tile> = Vec::new();
+    let mut sets: Vec<tiles::JoinSet> = Vec::new();
+    let mut values: Vec<tiles::CellValueKind> = Vec::new();
+    let mut code: Vec<String> = Vec::new();
+    let mut pictures: Vec<String> = Vec::new();
+    for id in &map.sheets {
+        let Some(sheet) = read_sheet(library, id) else {
+            continue;
+        };
+        if !pictures.contains(&sheet.picture) {
+            pictures.push(sheet.picture.clone());
+        }
+        for piece in sheet.pieces.iter().filter(|p| [p.w, p.h] == map.cell) {
+            if tiles.iter().any(|t| t.name == piece.name) {
+                continue;
+            }
+            let mut tile = sheet
+                .settings
+                .iter()
+                .find(|t| t.name == piece.name)
+                .cloned()
+                .unwrap_or_else(|| {
+                    super::sheet_page::plain_tile(&piece.name, &sheet.picture, None)
+                });
+            tile.picture.clone_from(&sheet.picture);
+            tile.part = Some(piece.rect());
+            tiles.push(tile);
+        }
+        for set in sheet.sets {
+            if !sets.iter().any(|s| s.name == set.name) {
+                sets.push(set);
+            }
+        }
+        for value in sheet.values {
+            if !values.iter().any(|v| v.name == value.name) {
+                values.push(value);
+            }
+        }
+        for module in sheet.code {
+            if !code.contains(&module) {
+                code.push(module);
+            }
+        }
+    }
+    tiles.truncate(tiles::MOST_TILE_NAMES);
+    map.picture = pictures.first().cloned().unwrap_or_default();
+    map.pictures = pictures;
+    map.tiles = std::sync::Arc::new(tiles);
+    map.sets = std::sync::Arc::new(sets);
+    map.values = std::sync::Arc::new(values);
+    map.code = code;
 }
 
 /// Gives `world`'s tile maps their tiles from their files. A map an older
@@ -115,7 +186,16 @@ impl Editor {
             self.tile_files_waiting.clear();
             return;
         };
-        let waiting = std::mem::take(&mut self.tile_files_waiting);
+        let mut waiting = std::mem::take(&mut self.tile_files_waiting);
+        // A sprite sheet changed changes every map painting with it.
+        let through_sheets: Vec<String> = self
+            .world
+            .iter()
+            .filter_map(|(_, e)| e.tiles.as_deref())
+            .filter(|m| m.sheets.iter().any(|s| waiting.contains(s)))
+            .map(|m| m.file.clone())
+            .collect();
+        waiting.extend(through_sheets);
         for file in waiting {
             let Some(theirs) = read_file(library, &file) else {
                 continue;

@@ -882,3 +882,7 @@ The project lead signed off the mock-up and asked for the work to start; these w
 44. **In the Sheet tab, a double-click on a piece's picture brings it into view in the sheet,** and a double-click on its name renames it. *Alternative:* a single click bringing it into view.
 45. **A piece's settings are the tile map page's own controls,** shown in the sheet's Properties as Piece settings for the one piece picked. *Alternative:* settings for several picked pieces at once.
 46. **A piece keeps its settings when renamed or moved,** found by its box first, then its name; a piece joined or split starts plain. *Alternative:* keeping a joined piece's first cell's settings.
+47. **A new tile map paints with sprite sheets;** a map with pictures of its own keeps the old page, as you chose (Start fresh). A map that names no sheets and has no pictures or tiles yet counts as new. *Alternative:* a choice in the New tile map window.
+48. **A map's tiles are its sheets' pieces exactly the map's cell size;** other sizes (Assets) come in the next pull request. *Alternative:* the sheet's own Cells and Assets sorting deciding.
+49. **When two sheets of one map have a piece of the same name, the first sheet's is used.** *Alternative:* a warning in Problems naming both (to add with the Problems checks for sheets).
+50. **Cell values renamed on a sheet aren't yet renamed in levels that already set them,** as a tile map's are. *Alternative:* following the rename everywhere as the map page does.
