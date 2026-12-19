@@ -343,6 +343,19 @@ pub(crate) fn looked_for(seen: Seen) -> Seen {
     ]
 }
 
+/// The picture and the part of it a look that plays no clips shows: the
+/// part cut out by hand (a sprite's Atlas) before its piece, the picture
+/// loaded once and shared, only that part drawn.
+fn still_of(
+    look: &game::world::Look,
+    picture_of: &impl Fn(&str, Option<&str>) -> Option<(PictureId, Option<[u32; 4]>)>,
+) -> Option<(PictureId, Option<[u32; 4]>)> {
+    match look.cut_part() {
+        Some(cut) => picture_of(&look.picture, None).map(|(picture, _)| (picture, Some(cut))),
+        None => picture_of(&look.picture, look.piece.as_deref()),
+    }
+}
+
 /// The box of the world `entity` is seen in, standing at `placed`, for the
 /// grid of what's where: its look standing on its feet, grown, turned and
 /// mirrored as it stands, and its tile map's painted chunks, grown by
@@ -364,7 +377,10 @@ pub(crate) fn area_of<'a>(
     let per_unit = per_unit.max(f32::EPSILON);
     let look = entity.look.as_ref().map(|look| {
         let [w, h] = match &look.clips {
-            None => size_of(&look.picture, look.piece.as_deref()).unwrap_or(placeholder),
+            None => match look.cut_part() {
+                Some([_, _, w, h]) => [w, h],
+                None => size_of(&look.picture, look.piece.as_deref()).unwrap_or(placeholder),
+            },
             Some(playing) => clips_of(&playing.file)
                 .and_then(|clips| {
                     let clip = clips.clip(&playing.clip)?;
@@ -693,7 +709,7 @@ pub(crate) fn sprites<'a>(
             continue;
         }
         let found = match &look.clips {
-            None => picture_of(&look.picture, look.piece.as_deref()),
+            None => still_of(look, &picture_of),
             Some(playing) => clips_of(&playing.file)
                 .and_then(|clips| clips.shown(playing, time))
                 .and_then(|(picture, piece)| picture_of(picture, Some(piece))),
@@ -810,7 +826,7 @@ fn layer_sprites<'a>(
             continue;
         };
         let found = match &look.clips {
-            None => picture_of(&look.picture, look.piece.as_deref()),
+            None => still_of(look, &picture_of),
             Some(playing) => clips_of(&playing.file)
                 .and_then(|clips| clips.shown(playing, time))
                 .and_then(|(picture, piece)| picture_of(picture, Some(piece))),

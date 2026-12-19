@@ -867,3 +867,7 @@ The project lead signed off the mock-up and asked for the work to start; these w
 29. **A picture's Create sprite makes the sprite in the `sprites` folder, named after the picture, and opens it,** without asking its name; Create › Sprite on the ribbon asks the name, then places a copy. *Alternative:* always asking the name first.
 30. **The Level list's Add menu is on the empty room's right-click,** above New category. *Alternative:* on every row's right-click too.
 31. **Contrast starts on a light grey (#CCCCCC)** and the chosen colour is kept per sheet only while its page is open, not saved in the file. *Alternative:* remembering the colour for every sheet, or saving it with the sheet.
+32. **A sprite's cut sits beside its piece in the look,** the cut winning; choosing a piece or another picture takes the cut away. *Alternative:* one choice between a piece and a cut.
+33. **The Atlas is offered on any one entity's Look card with a picture,** not only on sprite files, since a sprite placed in a level is an entity like any other. *Alternative:* sprite files only.
+34. **The Atlas's snap is to a unit's pixels (16 here),** off as it opens. *Alternative:* the project's grid as the ribbon shows it, or on by default.
+35. **An entity's record grew from 640 to 648 bytes** to keep the cut in the look (most sprites have one), the cut stored small (pictures are at most 8,192 pixels a side). *Alternative:* keeping it apart, which costs a lookup each frame per sprite.

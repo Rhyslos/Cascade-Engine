@@ -487,8 +487,8 @@ impl Editor {
     }
 
     /// Makes a sprite showing the picture at `picture` (its place in the
-    /// Library), named after it, in the sprites' folder, and opens it: a
-    /// picture's Create sprite.
+    /// Library), named after it, in the sprites' folder, and opens it with
+    /// its Atlas: a picture's Create sprite.
     pub(super) fn new_sprite_of(&mut self, picture: &str) {
         let Some(entry) = self.library.as_ref().and_then(|l| l.at(picture)).cloned() else {
             return;
@@ -509,7 +509,15 @@ impl Editor {
             })
             .unwrap_or_default();
         if let Some((full, _)) = self.write_sprite_file(&stem, &folder, id.as_str()) {
-            self.leave(super::Leaving::Level(full));
+            self.leave(super::Leaving::Level(full.clone()));
+            // Opened, its Atlas next, to cut out the shape it shows.
+            if self.path.as_deref() == Some(full.as_path()) {
+                self.atlas_asked = self
+                    .world
+                    .iter()
+                    .find(|(_, e)| e.parent().is_none())
+                    .map(|(id, _)| id);
+            }
         }
     }
 

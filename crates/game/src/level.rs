@@ -519,6 +519,10 @@ struct SavedTiles {
     values: Vec<SavedCellValue>,
 }
 
+/// The widest and tallest part of a picture a look is cut to, in pixels:
+/// no picture is bigger.
+const MOST_CUT: u32 = 8192;
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SavedLook {
@@ -529,6 +533,8 @@ struct SavedLook {
     flash: [f64; 4],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     piece: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cut: Option<[u32; 4]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     clips: Option<SavedPlaying>,
     #[serde(default = "unstretched", skip_serializing_if = "is_unstretched")]
@@ -691,6 +697,7 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
                 tint: look.tint.map(written),
                 flash: look.flash.map(written),
                 piece: look.piece.clone(),
+                cut: look.cut_part(),
                 clips: look.clips.as_ref().map(|playing| SavedPlaying {
                     file: playing.file.clone(),
                     clip: playing.clip.clone(),
@@ -1037,11 +1044,29 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
                     )));
                 }
             }
+            let cut = match look.cut {
+                None => None,
+                Some([x, y, w, h]) => {
+                    if w == 0 || h == 0 || w > MOST_CUT || h > MOST_CUT {
+                        return Err(LevelError(format!(
+                            "entity {n}'s look is cut {w} by {h} pixels: from 1 to {MOST_CUT} each way"
+                        )));
+                    }
+                    if x > MOST_CUT || y > MOST_CUT {
+                        return Err(LevelError(format!(
+                            "entity {n}'s look is cut from {x}, {y}: inside {MOST_CUT} pixels each way"
+                        )));
+                    }
+                    // Within MOST_CUT, so each fits.
+                    Some([x, y, w, h].map(|v| u16::try_from(v).unwrap_or(u16::MAX)))
+                }
+            };
             entity.look = Some(Look {
                 picture,
                 tint,
                 flash,
                 piece: look.piece.clone(),
+                cut,
                 clips: look.clips.as_ref().map(|saved| Playing {
                     look: saved.look.clone(),
                     facing: saved.facing,

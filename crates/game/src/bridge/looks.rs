@@ -356,7 +356,10 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     )| {
         change_entity(lua, id, |e| {
             if let Some(look) = &mut e.look {
+                // A piece chosen in code takes the place of a cut made in
+                // the editor's Atlas, as choosing one there does.
                 look.piece = piece;
+                look.cut = None;
             }
         })
     });

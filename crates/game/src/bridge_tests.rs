@@ -3160,7 +3160,11 @@ end
 "#;
     let mut world = World::default();
     let soldier = world.spawn("Soldier", Transform::default());
-    world.get_mut(soldier).unwrap().look = Some(crate::world::Look::new("soldier"));
+    // Cut in the Atlas first: the piece game code picks takes its place.
+    world.get_mut(soldier).unwrap().look = Some(crate::world::Look {
+        cut: Some([0, 0, 8, 8]),
+        ..crate::world::Look::new("soldier")
+    });
     let names = Names {
         pieces: vec!["Pistol".into(), "Rifle".into()],
         ..Names::default()
@@ -3187,6 +3191,7 @@ end
     assert_eq!(look.tint, [1.0, 0.5, 0.0, 1.0]);
     assert_eq!(look.flash, [1.0, 1.0, 1.0, 0.8]);
     assert_eq!(look.piece.as_deref(), Some("Rifle"));
+    assert_eq!(look.cut_part(), None);
     assert!(entity.hidden);
 }
 
