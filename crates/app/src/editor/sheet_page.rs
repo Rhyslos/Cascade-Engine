@@ -196,11 +196,13 @@ impl Editor {
         page.tried = true;
         page.cutting = made;
         if let Some(cutting) = &page.cutting {
+            // Filling in what the file left out (its grid, its names) is no
+            // change; only pieces that came out otherwise are.
             let now = sheet_of(cutting, &page.sheet.picture);
-            if now != page.sheet {
-                page.sheet = now;
+            if now.pieces != page.sheet.pieces {
                 page.unsaved = true;
             }
+            page.sheet = now;
         }
     }
 
@@ -539,6 +541,35 @@ impl Editor {
                 });
                 fields::card(ui, "Grid", |ui| {
                     grid_rows(ui, cutting);
+                });
+                fields::card(ui, "View", |ui| {
+                    let mut ticked = false;
+                    fields::row(ui, "Contrast", |ui| {
+                        ticked = fields::checkbox_words(
+                            ui,
+                            "Show the picture on a colour of its own",
+                            "On a colour of its own",
+                            &mut cutting.contrast,
+                        )
+                        .changed()
+                            && cutting.contrast;
+                    });
+                    // Ticked, its colour's picker opens at once.
+                    if cutting.contrast {
+                        fields::row(ui, "Background", |ui| {
+                            fields::colour_box_opening(
+                                ui,
+                                "Background",
+                                &mut cutting.backdrop,
+                                false,
+                                ticked,
+                            );
+                        });
+                    }
+                    fields::tip_line(
+                        ui,
+                        "Pick a colour behind the picture to see its edges against; untick Contrast for the dark grey again. Only the view changes, never the picture.",
+                    );
                 });
                 fields::card(ui, "Snapping", |ui| {
                     fields::row(ui, "Pixels", |ui| {

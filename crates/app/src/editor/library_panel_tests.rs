@@ -246,3 +246,40 @@ fn a_sheet_s_joined_and_taken_away_cells_come_back_as_they_were_saved() {
     assert_eq!(page.sheet_for_tests().pieces, saved.pieces);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_sheet_file_without_its_grid_or_names_opens_with_nothing_to_save() {
+    let folder = std::env::temp_dir().join(format!("cas-sheet-bare-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("tiles.png"), png(34, 16)).unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(Library::open(&folder));
+    let picture = editor
+        .library
+        .as_ref()
+        .unwrap()
+        .at("tiles.png")
+        .and_then(|e| e.id)
+        .unwrap();
+    // Written by hand: by hand, with no grid and no names.
+    let text = format!(
+        "format = 1\npicture = \"{}\"\nby_hand = true\nnames = \"\"\n\n[[piece]]\nname = \"Grass\"\nx = 0\ny = 0\nw = 16\nh = 16\n",
+        picture.as_str()
+    );
+    std::fs::write(folder.join("Tiles.csheet"), text).unwrap();
+    editor.library.as_mut().unwrap().rescan();
+    editor.open_sheet("Tiles.csheet");
+    let ctx = egui::Context::default();
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        editor.sheet_centre(ui, ui.max_rect());
+    });
+    out.textures_delta.clear();
+    let page = editor.sheet_page.as_ref().unwrap();
+    assert!(
+        !page.unsaved,
+        "filling in what the file left out is no change"
+    );
+    assert_eq!(page.sheet_for_tests().pieces.len(), 1);
+    let _ = std::fs::remove_dir_all(&folder);
+}

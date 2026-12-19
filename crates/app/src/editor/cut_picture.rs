@@ -22,6 +22,21 @@ use std::collections::BTreeMap;
 /// their names, and whether empty cells are left out.
 type GridKey = (Grid, String, bool);
 
+/// The colour behind the picture when Contrast is first ticked: a light
+/// grey, against which dark pixel art stands out.
+pub(super) const FIRST_BACKDROP: [f32; 4] = [0.8, 0.8, 0.8, 1.0];
+
+/// What's drawn behind the picture on the board: the chosen colour with
+/// Contrast ticked, the view's dark grey otherwise.
+pub(super) fn backdrop_of(cutting: &Cutting) -> egui::Color32 {
+    if !cutting.contrast {
+        return colour::VIEWPORT;
+    }
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let [r, g, b, _] = cutting.backdrop;
+    egui::Color32::from_rgb(byte(r), byte(g), byte(b))
+}
+
 /// A picture being cut on a sprite sheet's page.
 pub(super) struct Cutting {
     /// The picture's name without its extension (each piece is named
@@ -67,6 +82,12 @@ pub(super) struct Cutting {
     pub(super) marked: std::collections::BTreeSet<[u32; 4]>,
     /// Cut by grid: whether the next drag draws a new cell (New cell).
     pub(super) new_cell: bool,
+    /// Whether the board shows the picture on `backdrop`, a colour chosen
+    /// to see its pieces against, rather than the view's dark grey.
+    pub(super) contrast: bool,
+    /// The colour behind the picture while `contrast` is on, red, green,
+    /// blue and see-through from 0 to 1; kept while it's off.
+    pub(super) backdrop: [f32; 4],
     /// Where a drag marking pieces began, in pixels.
     marking: Option<[u32; 2]>,
     /// The grid's own pieces, worked out once for a grid, a start of
@@ -106,6 +127,8 @@ impl Cutting {
             removed: std::collections::BTreeSet::new(),
             marked: std::collections::BTreeSet::new(),
             new_cell: false,
+            contrast: false,
+            backdrop: FIRST_BACKDROP,
             marking: None,
             grid_cache: std::cell::RefCell::new(None),
         }
@@ -144,7 +167,7 @@ pub(super) fn draw_board(
     painter.rect_filled(
         board,
         egui::CornerRadius::same(size::radius::TAB),
-        colour::VIEWPORT,
+        backdrop_of(cutting),
     );
     let (w, h) = (
         cutting.picture.width() as f32,
