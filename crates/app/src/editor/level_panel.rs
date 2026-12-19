@@ -414,13 +414,37 @@ impl Editor {
             if response.clicked() && self.level.dragged.is_none() {
                 self.selection.clear();
             }
+            let mut add_sprite = false;
             response.context_menu(|ui| {
                 ui.set_width(size::FILE_MENU_W);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                // Add: what the ribbon's Create makes, in the middle of
+                // the view.
+                widgets::menu_heading(ui, "Add");
+                let adds = [
+                    (Icon::Empty, "Empty entity", Some(Command::AddEntity)),
+                    (Icon::Sprite, "Sprite", None),
+                    (Icon::Camera, "Camera", Some(Command::AddCamera)),
+                    (Icon::Route, "Path", Some(Command::AddPath)),
+                ];
+                for (icon, label, asked) in adds {
+                    if widgets::menu_row_icon(ui, icon, colour::KIND_ENTITY, label, "").clicked() {
+                        match asked {
+                            Some(asked) => *command = Some(asked),
+                            None => add_sprite = true,
+                        }
+                        ui.close();
+                    }
+                }
+                widgets::menu_line(ui);
                 if widgets::menu_row(ui, "New category", "").clicked() {
                     self.new_category(&[]);
                     ui.close();
                 }
             });
+            if add_sprite {
+                self.create_sprite(command);
+            }
         }
         if ui.input(|i| i.pointer.any_released()) {
             let dragged = self.level.dragged.take();

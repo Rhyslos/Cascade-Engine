@@ -18,6 +18,8 @@ pub(super) enum NewFile {
     Folder,
     Level,
     Entity,
+    /// A saved entity made to show one picture.
+    Sprite,
     Table,
     Screen,
     Conversation,
@@ -29,14 +31,17 @@ pub(super) enum NewFile {
     LevelAs,
     /// The entity file open, saved under a new name (Save as).
     EntityAs,
+    /// The sprite file open, saved under a new name (Save as).
+    SpriteAs,
 }
 
 impl NewFile {
     /// In the New menu's order.
-    pub(super) const ALL: [Self; 10] = [
+    pub(super) const ALL: [Self; 11] = [
         Self::Folder,
         Self::Level,
         Self::Entity,
+        Self::Sprite,
         Self::Table,
         Self::Screen,
         Self::Conversation,
@@ -52,6 +57,7 @@ impl NewFile {
             Self::Folder => "folder",
             Self::Level | Self::LevelAs => "level",
             Self::Entity | Self::EntityAs => "entity",
+            Self::Sprite | Self::SpriteAs => "sprite",
             Self::Table => "table",
             Self::Screen => "screen",
             Self::Conversation => "conversation",
@@ -68,6 +74,7 @@ impl NewFile {
             Self::Folder => Kind::Folder,
             Self::Level | Self::LevelAs => Kind::Level,
             Self::Entity | Self::EntityAs => Kind::Entity,
+            Self::Sprite | Self::SpriteAs => Kind::Sprite,
             Self::Table => Kind::Table,
             Self::Screen => Kind::Screen,
             Self::Conversation => Kind::Conversation,
@@ -84,6 +91,7 @@ impl NewFile {
             Self::Folder => return String::new(),
             Self::Level | Self::LevelAs => crate::level_file::EXTENSION,
             Self::Entity | Self::EntityAs => crate::level_file::ENTITY_EXTENSION,
+            Self::Sprite | Self::SpriteAs => crate::level_file::SPRITE_EXTENSION,
             Self::Table => game::tables::EXTENSION,
             Self::Screen => game::screens::EXTENSION,
             Self::Conversation => game::conversations::EXTENSION,
@@ -101,6 +109,7 @@ impl NewFile {
             Self::Folder => "Folder",
             Self::Level | Self::LevelAs => "Level",
             Self::Entity | Self::EntityAs => "Entity",
+            Self::Sprite | Self::SpriteAs => "Sprite",
             Self::Table => "Table",
             Self::Screen => "Screen",
             Self::Conversation => "Talk",
@@ -126,8 +135,8 @@ pub(super) struct Naming {
     /// The folder it's made in, by its place in the Library (empty for the
     /// project's top folder).
     pub(super) folder: String,
-    /// Whether a new entity is placed in the level once made (Create ›
-    /// Entity on the ribbon), rather than opened.
+    /// Whether a new entity or sprite is placed in the level once made
+    /// (Create › Entity or Sprite on the ribbon), rather than opened.
     pub(super) place: bool,
 }
 
@@ -238,6 +247,16 @@ impl Editor {
         }
     }
 
+    /// Create › Sprite: asks the new sprite file's name, then makes it in
+    /// the sprites' folder and places a copy in the middle of the view.
+    pub(super) fn ask_sprite_to_place(&mut self) {
+        let folder = self.home_folder(Kind::Sprite);
+        self.ask_name_in(NewFile::Sprite, folder, NewFile::Sprite.first_name());
+        if let Some(naming) = &mut self.library_panel.naming {
+            naming.place = true;
+        }
+    }
+
     /// Where a new file of `kind` goes when the Library didn't choose: a
     /// folder at the project's top named for its kind (`code`, `screens`,
     /// `entities`…, any capitals), if the project has one, otherwise the
@@ -246,6 +265,7 @@ impl Editor {
         let names: &[&str] = match kind {
             Kind::Code => &["code", "scripts"],
             Kind::Entity => &["entities", "entity"],
+            Kind::Sprite => &["sprites", "entities", "entity"],
             Kind::Screen => &["screens", "ui"],
             Kind::Table => &["tables", "data"],
             Kind::Conversation => &["conversations", "dialogue"],
@@ -385,7 +405,7 @@ impl Editor {
     }
 
     /// Whether `folder` holds a file called `file`.
-    fn name_taken(&self, file: &str, folder: &str) -> bool {
+    pub(super) fn name_taken(&self, file: &str, folder: &str) -> bool {
         self.library
             .as_ref()
             .is_some_and(|library| library.root().join(folder).join(file).exists())
@@ -423,7 +443,9 @@ impl Editor {
         };
         let kind = naming.new.kind();
         let title = match naming.new {
-            NewFile::LevelAs | NewFile::EntityAs => format!("Save the {} as", naming.new.word()),
+            NewFile::LevelAs | NewFile::EntityAs | NewFile::SpriteAs => {
+                format!("Save the {} as", naming.new.word())
+            }
             _ => format!("New {}", naming.new.word()),
         };
         let answer = if naming.new == NewFile::Entity {
@@ -476,6 +498,8 @@ impl Editor {
                     self.making_in = Some(naming.folder.clone());
                     if naming.place && naming.new == NewFile::Entity {
                         self.place_new_entity(naming.typed.trim(), naming.template);
+                    } else if naming.place && naming.new == NewFile::Sprite {
+                        self.place_new_sprite(naming.typed.trim());
                     } else {
                         self.make_new(
                             naming.new,
@@ -498,8 +522,11 @@ impl Editor {
         match new {
             NewFile::Folder => self.new_folder_named(stem),
             NewFile::Level => self.new_level_file(stem),
-            NewFile::LevelAs | NewFile::EntityAs => self.save_as_named(new, stem),
+            NewFile::LevelAs | NewFile::EntityAs | NewFile::SpriteAs => {
+                self.save_as_named(new, stem);
+            }
             NewFile::Entity => self.new_entity_file(stem, template),
+            NewFile::Sprite => self.new_sprite_file(stem),
             NewFile::Table => self.new_table_file(stem),
             NewFile::Screen => self.new_screen_file(stem),
             NewFile::Conversation => self.new_conversation_file(stem),
@@ -566,7 +593,11 @@ impl Editor {
     /// own window, so it works whatever the computer offers.
     pub(super) fn ask_save_as(&mut self, name: &str) {
         let new = if self.entity_file {
-            NewFile::EntityAs
+            if self.entity_ending() == crate::level_file::SPRITE_EXTENSION {
+                NewFile::SpriteAs
+            } else {
+                NewFile::EntityAs
+            }
         } else {
             NewFile::LevelAs
         };

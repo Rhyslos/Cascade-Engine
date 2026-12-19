@@ -92,6 +92,9 @@ pub(crate) enum Kind {
     Level,
     /// A saved entity (`.centity`): placed in levels as linked copies.
     Entity,
+    /// A sprite (`.csprite`): a saved entity made to show one picture, or
+    /// one shape cut from it; placed and opened as any saved entity.
+    Sprite,
     /// A sprite's clips (`.cclips`).
     Clips,
     /// A tile map (`.cmap`).
@@ -155,6 +158,7 @@ impl Kind {
             e if e == crate::project::EXTENSION => Self::Project,
             e if e == crate::level_file::EXTENSION => Self::Level,
             e if e == crate::level_file::ENTITY_EXTENSION => Self::Entity,
+            e if e == crate::level_file::SPRITE_EXTENSION => Self::Sprite,
             _ => Self::Other,
         }
     }
@@ -166,6 +170,7 @@ impl Kind {
             Self::Picture
                 | Self::Level
                 | Self::Entity
+                | Self::Sprite
                 | Self::Clips
                 | Self::TileMap
                 | Self::Skeleton
@@ -180,6 +185,12 @@ impl Kind {
         matches!(self, Self::Picture | Self::Sheet)
     }
 
+    /// Whether files of this kind are saved entities, placed in levels as
+    /// linked copies: an entity or a sprite.
+    pub(crate) fn is_entity(self) -> bool {
+        matches!(self, Self::Entity | Self::Sprite)
+    }
+
     /// The kind as a word, under a tile.
     pub(crate) fn word(self) -> &'static str {
         match self {
@@ -188,6 +199,7 @@ impl Kind {
             Self::Sheet => "Sprite sheet",
             Self::Level => "Level",
             Self::Entity => "Entity",
+            Self::Sprite => "Sprite",
             Self::Clips => "Clips",
             Self::TileMap => "Tile map",
             Self::Table => "Table",

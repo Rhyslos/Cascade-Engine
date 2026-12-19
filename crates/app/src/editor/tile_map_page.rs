@@ -366,7 +366,7 @@ impl Editor {
         let levels: Vec<std::path::PathBuf> = library
             .entries()
             .iter()
-            .filter(|e| matches!(e.kind, Kind::Level | Kind::Entity))
+            .filter(|e| matches!(e.kind, Kind::Level | Kind::Entity | Kind::Sprite))
             .map(|e| library.full_path(e))
             .filter(|full| !open.contains(full))
             .collect();

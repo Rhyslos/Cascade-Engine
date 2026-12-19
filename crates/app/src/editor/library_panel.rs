@@ -327,6 +327,7 @@ impl Editor {
         let mut opened: Option<Entry> = None;
         let mut make_clips: Option<String> = None;
         let mut sheet: Option<String> = None;
+        let mut sprite: Option<String> = None;
         let mut renamed: Option<(String, String)> = None;
         let mut deleted: Option<String> = None;
         let mut duplicated: Option<String> = None;
@@ -349,6 +350,7 @@ impl Editor {
                             TileOutcome::Open => opened = Some(entry.clone()),
                             TileOutcome::MakeClips => make_clips = Some(entry.path.clone()),
                             TileOutcome::Sheet => sheet = Some(entry.path.clone()),
+                            TileOutcome::Sprite => sprite = Some(entry.path.clone()),
                             TileOutcome::Renamed(name) => {
                                 renamed = Some((entry.path.clone(), name))
                             }
@@ -414,6 +416,9 @@ impl Editor {
         if let Some(path) = make_clips {
             self.make_clips(&path);
         }
+        if let Some(path) = sprite {
+            self.new_sprite_of(&path);
+        }
         if let Some(path) = sheet {
             self.new_sheet_of(&path);
         }
@@ -441,9 +446,14 @@ impl Editor {
     /// Makes the entity file `stem` from `template` and places a copy of it
     /// in the middle of the view, picked: Create › Entity's templates.
     pub(super) fn place_new_entity(&mut self, stem: &str, template: super::templates::Template) {
-        let Some((_, path)) = self.write_entity_file(stem, template) else {
-            return;
-        };
+        if let Some((_, path)) = self.write_entity_file(stem, template) {
+            self.place_made(stem, Kind::Entity, path);
+        }
+    }
+
+    /// Places a copy of the saved entity just made at `path` (its place in
+    /// the Library) in the middle of the view, picked.
+    fn place_made(&mut self, stem: &str, kind: Kind, path: String) {
         let id = self
             .library
             .as_ref()
@@ -452,10 +462,79 @@ impl Editor {
         let dragged = Dragged {
             id,
             name: stem.to_string(),
-            kind: Kind::Entity,
+            kind,
             path,
         };
         self.place_copy(&dragged, self.camera.centre);
+    }
+
+    /// Makes the sprite file `stem`, with no picture yet, in the folder
+    /// asked for, and opens it: the Library's New › Sprite.
+    pub(super) fn new_sprite_file(&mut self, stem: &str) {
+        let folder = self.new_file_folder();
+        if let Some((full, _)) = self.write_sprite_file(stem, &folder, game::world::NO_PICTURE) {
+            self.leave(super::Leaving::Level(full));
+        }
+    }
+
+    /// Makes the sprite file `stem`, with no picture yet, and places a copy
+    /// of it in the middle of the view: Create › Sprite on the ribbon.
+    pub(super) fn place_new_sprite(&mut self, stem: &str) {
+        let folder = self.new_file_folder();
+        if let Some((_, path)) = self.write_sprite_file(stem, &folder, game::world::NO_PICTURE) {
+            self.place_made(stem, Kind::Sprite, path);
+        }
+    }
+
+    /// Makes a sprite showing the picture at `picture` (its place in the
+    /// Library), named after it, in the sprites' folder, and opens it: a
+    /// picture's Create sprite.
+    pub(super) fn new_sprite_of(&mut self, picture: &str) {
+        let Some(entry) = self.library.as_ref().and_then(|l| l.at(picture)).cloned() else {
+            return;
+        };
+        let Some(id) = entry.id else {
+            return;
+        };
+        let folder = self.home_folder(Kind::Sprite);
+        let stem = super::piece_names::code_name(entry.stem());
+        let stem = (1..)
+            .map(|n| match n {
+                1 => stem.clone(),
+                n => format!("{stem}{n}"),
+            })
+            .find(|stem| {
+                let name = format!("{stem}.{}", crate::level_file::SPRITE_EXTENSION);
+                !self.name_taken(&name, &folder)
+            })
+            .unwrap_or_default();
+        if let Some((full, _)) = self.write_sprite_file(&stem, &folder, id.as_str()) {
+            self.leave(super::Leaving::Level(full));
+        }
+    }
+
+    /// Writes the sprite file `stem` in `folder`, showing `picture` (by its
+    /// ID): its full path and its place in the Library, or nothing (said).
+    fn write_sprite_file(
+        &mut self,
+        stem: &str,
+        folder: &str,
+        picture: &str,
+    ) -> Option<(std::path::PathBuf, String)> {
+        let library = self.library.as_mut()?;
+        let name = format!("{stem}.{}", crate::level_file::SPRITE_EXTENSION);
+        let full = library.root().join(folder).join(&name);
+        if let Err(why) = crate::level_file::save(&full, &sprite_world(stem, picture)) {
+            self.message = Some(format!("Couldn't make {name}: {why}"));
+            return None;
+        }
+        library.rescan();
+        let path = if folder.is_empty() {
+            name
+        } else {
+            format!("{folder}/{name}")
+        };
+        Some((full, path))
     }
 
     /// Writes the entity file `stem` from `template` in the folder asked
@@ -496,7 +575,7 @@ impl Editor {
                 self.bottom_tab = super::BottomTab::Library;
                 self.drawer_open = true;
             }
-            Kind::Level | Kind::Entity => {
+            Kind::Level | Kind::Entity | Kind::Sprite => {
                 if let Some(library) = &self.library {
                     let full = library.full_path(entry);
                     self.leave(super::Leaving::Level(full));
@@ -670,6 +749,7 @@ impl Editor {
                 Kind::Folder => Some("Open the folder"),
                 Kind::Level => Some("Open the level"),
                 Kind::Entity => Some("Open the entity"),
+                Kind::Sprite => Some("Open the sprite"),
                 Kind::Picture => Some("Open the picture"),
                 Kind::Sheet => Some("Open the sprite sheet"),
                 Kind::Clips => Some("Open the clips"),
@@ -687,6 +767,10 @@ impl Editor {
                 && widgets::menu_row(ui, open, "").clicked()
             {
                 outcome = TileOutcome::Open;
+                ui.close();
+            }
+            if entry.kind == Kind::Picture && widgets::menu_row(ui, "Create sprite", "").clicked() {
+                outcome = TileOutcome::Sprite;
                 ui.close();
             }
             if entry.kind == Kind::Picture
@@ -947,7 +1031,7 @@ pub(super) fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::Folder => colour::KIND_FOLDER,
         Kind::Picture | Kind::Sheet => colour::KIND_PICTURE,
         Kind::Level => colour::KIND_LEVEL,
-        Kind::Entity => colour::KIND_ENTITY,
+        Kind::Entity | Kind::Sprite => colour::KIND_ENTITY,
         Kind::Clips => colour::KIND_CLIPS,
         Kind::TileMap => colour::KIND_TILE_MAP,
         Kind::Table => colour::KIND_TABLE,
@@ -968,6 +1052,7 @@ pub(super) fn kind_icon(kind: Kind) -> Icon {
         Kind::Folder => Icon::Library,
         Kind::Level => Icon::LevelFile,
         Kind::Entity => Icon::EntityFile,
+        Kind::Sprite => Icon::Sprite,
         Kind::Clips => Icon::Clips,
         Kind::TileMap => Icon::TileMap,
         Kind::Table => Icon::Table,
@@ -990,6 +1075,8 @@ enum TileOutcome {
     MakeClips,
     /// Make a sprite sheet of the picture.
     Sheet,
+    /// Make a sprite showing the picture.
+    Sprite,
     Renamed(String),
     /// Moved to the Recycle Bin.
     Delete,
@@ -1038,6 +1125,16 @@ pub(super) fn read_picture_bytes(bytes: &[u8]) -> Result<image::RgbaImage, Strin
     image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
         .map(|p| p.to_rgba8())
         .map_err(|e| format!("it's damaged ({e})"))
+}
+
+/// A new sprite's file: one entity called `name` showing `picture`.
+pub(super) fn sprite_world(name: &str, picture: &str) -> game::World {
+    let mut world = game::World::default();
+    let top = world.spawn(name, game::world::Transform::default());
+    if let Some(entity) = world.get_mut(top) {
+        entity.look = Some(game::world::Look::new(picture));
+    }
+    world
 }
 
 #[cfg(test)]

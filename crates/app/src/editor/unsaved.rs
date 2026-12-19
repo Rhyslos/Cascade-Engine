@@ -348,7 +348,7 @@ impl Editor {
                             self.level_name()
                         };
                         let extension = if self.entity_file {
-                            crate::level_file::ENTITY_EXTENSION
+                            self.entity_ending()
                         } else {
                             crate::level_file::EXTENSION
                         };

@@ -290,7 +290,7 @@ pub(crate) fn file_problems(
             });
         };
         match entry.kind {
-            Kind::Level | Kind::Entity => {
+            Kind::Level | Kind::Entity | Kind::Sprite => {
                 match read(entry)
                     .and_then(|text| game::level::read(&text).map_err(|e| e.to_string()))
                 {

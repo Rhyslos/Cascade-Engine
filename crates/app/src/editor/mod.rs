@@ -800,7 +800,7 @@ impl Editor {
                     .or_else(|| self.entity_file.then(first).flatten())
                     .unwrap_or_else(|| "Level".to_string());
                 let extension = if self.entity_file {
-                    level_file::ENTITY_EXTENSION
+                    self.entity_ending()
                 } else {
                     level_file::EXTENSION
                 };
@@ -854,12 +854,25 @@ impl Editor {
         not_one_entity(&self.world)
     }
 
+    /// The ending a saved entity open is saved as under a new name: a
+    /// sprite's stays a sprite's.
+    pub(super) fn entity_ending(&self) -> &'static str {
+        let sprite = self
+            .path
+            .as_ref()
+            .and_then(|p| p.extension())
+            .is_some_and(|e| e.eq_ignore_ascii_case(level_file::SPRITE_EXTENSION));
+        if sprite {
+            level_file::SPRITE_EXTENSION
+        } else {
+            level_file::ENTITY_EXTENSION
+        }
+    }
+
     /// Saves the level to `path`, saying how it went.
     /// Whether it was saved.
     fn save(&mut self, path: PathBuf) -> bool {
-        let as_entity = path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case(level_file::ENTITY_EXTENSION));
+        let as_entity = level_file::is_entity_file(&path);
         if as_entity && let Some(why) = self.not_one_entity() {
             self.message = Some(format!("Couldn't save {}: {why}", file_name(&path)));
             return false;
@@ -923,9 +936,7 @@ impl Editor {
                 self.show_level(world);
                 self.remember_copy_files();
                 let said = format!("Opened {}", file_name(&path));
-                self.entity_file = path
-                    .extension()
-                    .is_some_and(|e| e.eq_ignore_ascii_case(level_file::ENTITY_EXTENSION));
+                self.entity_file = level_file::is_entity_file(&path);
                 self.path = Some(path);
                 said
             }
@@ -1056,6 +1067,16 @@ impl Editor {
         project.file.game = now;
         if let Err(why) = project.save() {
             self.message = Some(format!("Couldn't keep the game's settings: {why}"));
+        }
+    }
+
+    /// Create › Sprite: in a project, a sprite file named first and a copy
+    /// of it placed; without one, a sprite kept in the level alone.
+    fn create_sprite(&mut self, command: &mut Option<Command>) {
+        if self.library.is_some() {
+            self.ask_sprite_to_place();
+        } else {
+            *command = Some(Command::AddSprite);
         }
     }
 
@@ -1867,9 +1888,11 @@ impl Editor {
         );
         let sprite = ribbon::row(row, Icon::Sprite, "Sprite");
         if sprite.clicked() {
-            *command = Some(Command::AddSprite);
+            self.create_sprite(command);
         }
-        sprite.on_hover_text("Add a sprite in the middle of the view");
+        sprite.on_hover_text(
+            "Add a sprite in the middle of the view: one picture, or a shape cut from it, saved as its own sprite file",
+        );
         let camera = ribbon::row(row, Icon::Camera, "Camera");
         if camera.clicked() {
             *command = Some(Command::AddCamera);
