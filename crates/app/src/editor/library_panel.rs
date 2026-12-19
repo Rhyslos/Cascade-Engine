@@ -56,7 +56,7 @@ pub(super) struct LibraryPanel {
     pub(super) shown: Option<String>,
     /// The tile being renamed, what's typed, and whether it started this
     /// frame.
-    renaming: Option<(String, String, bool)>,
+    pub(super) renaming: Option<(String, String, bool)>,
     /// When the folder was last looked at.
     looked: Option<Instant>,
     /// The look over the folder running on a thread of its own, if one is.
@@ -326,6 +326,7 @@ impl Editor {
         right.set_clip_rect(grid);
         let mut opened: Option<Entry> = None;
         let mut make_clips: Option<String> = None;
+        let mut atlas: Option<Entry> = None;
         let mut renamed: Option<(String, String)> = None;
         let mut deleted: Option<String> = None;
         let mut duplicated: Option<String> = None;
@@ -347,6 +348,7 @@ impl Editor {
                         match outcome {
                             TileOutcome::Open => opened = Some(entry.clone()),
                             TileOutcome::MakeClips => make_clips = Some(entry.path.clone()),
+                            TileOutcome::Atlas => atlas = Some(entry.clone()),
                             TileOutcome::Renamed(name) => {
                                 renamed = Some((entry.path.clone(), name))
                             }
@@ -412,11 +414,14 @@ impl Editor {
         if let Some(path) = make_clips {
             self.make_clips(ui.ctx(), &path);
         }
+        if let Some(entry) = atlas {
+            self.start_cutting(ui.ctx(), &entry);
+        }
         if let Some((path, name)) = renamed {
             self.rename_file(&path, &name);
         }
         if let Some(entry) = opened {
-            self.open_entry(ui.ctx(), &entry);
+            self.open_entry(&entry);
         }
     }
 
@@ -484,7 +489,7 @@ impl Editor {
         Some((full, path))
     }
 
-    pub(super) fn open_entry(&mut self, ctx: &egui::Context, entry: &Entry) {
+    pub(super) fn open_entry(&mut self, entry: &Entry) {
         match entry.kind {
             Kind::Folder => {
                 self.library_panel.folder = entry.path.clone();
@@ -497,7 +502,7 @@ impl Editor {
                     self.leave(super::Leaving::Level(full));
                 }
             }
-            Kind::Picture => self.start_cutting(ctx, entry),
+            Kind::Picture => self.open_picture(&entry.path),
             Kind::Clips => self.open_clips(&entry.path),
             Kind::Table => self.open_table(&entry.path),
             Kind::Screen => self.open_screen(&entry.path),
@@ -662,7 +667,7 @@ impl Editor {
                 Kind::Folder => Some("Open the folder"),
                 Kind::Level => Some("Open the level"),
                 Kind::Entity => Some("Open the entity"),
-                Kind::Picture => Some("Atlas…"),
+                Kind::Picture => Some("Open the picture"),
                 Kind::Clips => Some("Open the clips"),
                 Kind::Table => Some("Open the table"),
                 Kind::Screen => Some("Open the screen"),
@@ -678,6 +683,10 @@ impl Editor {
                 && widgets::menu_row(ui, open, "").clicked()
             {
                 outcome = TileOutcome::Open;
+                ui.close();
+            }
+            if entry.kind == Kind::Picture && widgets::menu_row(ui, "Atlas…", "").clicked() {
+                outcome = TileOutcome::Atlas;
                 ui.close();
             }
             if entry.kind == Kind::Picture && widgets::menu_row(ui, "Make clips", "").clicked() {
@@ -970,6 +979,8 @@ enum TileOutcome {
     Nothing,
     Open,
     MakeClips,
+    /// Cut the picture into pieces.
+    Atlas,
     Renamed(String),
     /// Moved to the Recycle Bin.
     Delete,

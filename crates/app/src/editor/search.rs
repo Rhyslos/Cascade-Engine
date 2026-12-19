@@ -431,12 +431,12 @@ impl Editor {
             self.search.open = false;
         }
         if let Some(target) = done {
-            self.do_target(ui.ctx(), target);
+            self.do_target(target);
         }
     }
 
     /// Does what a result is for.
-    fn do_target(&mut self, ctx: &egui::Context, target: Target) {
+    fn do_target(&mut self, target: Target) {
         match target {
             Target::Command(command) => self.asked_command = Some(command),
             Target::Entity(id) => {
@@ -449,7 +449,7 @@ impl Editor {
                     .as_ref()
                     .and_then(|l| l.entries().iter().find(|e| e.path == path).cloned());
                 if let Some(entry) = entry {
-                    self.open_entry(ctx, &entry);
+                    self.open_entry(&entry);
                 }
             }
         }

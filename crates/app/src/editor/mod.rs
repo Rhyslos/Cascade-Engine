@@ -38,6 +38,7 @@ mod library_panel;
 mod links_tab;
 mod live_cards;
 pub(crate) mod particles;
+mod picture_view;
 mod piece_names;
 mod play;
 mod problems;
@@ -290,6 +291,9 @@ pub(crate) struct Editor {
     /// The tile map open on its page, and whether its tab is in front.
     tile_map_page: Option<tile_map_page::OpenTileMap>,
     front_tile_map: bool,
+    /// The picture shown large on its tab, and whether it's in front.
+    picture_view: Option<picture_view::OpenPicture>,
+    front_picture: bool,
     /// Which top tab is in front: Home or Effects.
     /// Whether an effect's tab is in front (`effects.front` says which).
     front_effect: bool,
@@ -524,6 +528,8 @@ impl Editor {
             front_skeleton: false,
             tile_map_page: None,
             front_tile_map: false,
+            picture_view: None,
+            front_picture: false,
             front_effect: false,
             effects: effects_tab::EffectsTab::default(),
             settings_open: false,
@@ -1299,6 +1305,7 @@ impl Editor {
             || self.front_conversation
             || self.front_skeleton
             || self.tile_map_in_front()
+            || self.picture_in_front()
             || self.effect_in_front()
             || self.front_table.is_some()
             || self.front_code;
@@ -1335,6 +1342,16 @@ impl Editor {
             let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(view));
             inside.set_clip_rect(view);
             self.tile_map_centre(&mut inside, view);
+            self.finish_frame(ui, &places, command);
+            return;
+        }
+        if self.picture_in_front() {
+            self.picture_list(ui, places.left);
+            self.slots(ui, &places);
+            let view = self.document_strip(ui, places.centre);
+            let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(view));
+            inside.set_clip_rect(view);
+            self.picture_centre(&mut inside, view);
             self.finish_frame(ui, &places, command);
             return;
         }
@@ -1919,6 +1936,8 @@ impl Editor {
         let tiles_tab = tile_map || picked_map.is_some();
         if tile_map {
             self.tile_map_properties(ui, places.right);
+        } else if self.picture_in_front() {
+            self.picture_properties(ui, places.right);
         } else if self.effect_in_front() {
             self.effects_properties(ui, places.right);
         } else if self.front_conversation && self.conversation_page.is_some() {
@@ -2704,6 +2723,8 @@ pub(super) enum KeysOn {
     Effects,
     /// Project settings › Input: the picked action.
     Input,
+    /// The pictures list beside a picture's tab: the picture shown.
+    Pictures,
     /// The conversations list: the conversation open.
     Conversations,
     /// The speakers list: the picked speaker.
