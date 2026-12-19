@@ -263,6 +263,8 @@ fn a_tile_that_isn_t_solid_is_walked_over() {
     let mut map = TileMap::new("tiles", [16, 16]);
     map.tiles = std::sync::Arc::new(vec![
         Tile {
+            joins: String::new(),
+            sides: 0,
             name: "Wall".into(),
             picture: "tiles".into(),
             at: [0, 0],
@@ -270,6 +272,8 @@ fn a_tile_that_isn_t_solid_is_walked_over() {
             tag: String::new(),
         },
         Tile {
+            joins: String::new(),
+            sides: 0,
             name: "Floor".into(),
             picture: "tiles".into(),
             at: [1, 0],

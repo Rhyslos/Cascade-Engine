@@ -355,7 +355,7 @@ impl Editor {
             return false;
         };
         match value {
-            None => map.set(at, tile),
+            None => map.paint(at, tile),
             Some(None) => false,
             Some(Some((name, value))) => map.set_value(at, &name, tile.is_some().then_some(value)),
         }
