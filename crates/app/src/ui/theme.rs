@@ -140,6 +140,13 @@ pub(crate) mod colour {
     /// The band under the input table saying a key sets off two actions.
     pub(crate) const CLASH_BAND: Color32 = mix(WARNING, CARD, 0.1);
     pub(crate) const ERROR: Color32 = Color32::from_rgb(0xf0, 0x6a, 0x6a);
+    /// A sprite sheet's tools, each its own colour so they're told apart
+    /// at a glance: New cell's green, Join's violet, Split's amber and
+    /// Take away's coral.
+    pub(crate) const TOOL_NEW: Color32 = Color32::from_rgb(0x4f, 0xc2, 0x8a);
+    pub(crate) const TOOL_JOIN: Color32 = Color32::from_rgb(0xa0, 0x98, 0xf0);
+    pub(crate) const TOOL_SPLIT: Color32 = Color32::from_rgb(0xef, 0x9f, 0x27);
+    pub(crate) const TOOL_TAKE: Color32 = Color32::from_rgb(0xf0, 0x80, 0x60);
     /// The logo's light tile.
     pub(crate) const LOGO_TILE: Color32 = grey(0xe6);
     /// A picked row of a list: the accent mixed into the column.

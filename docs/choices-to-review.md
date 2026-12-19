@@ -871,3 +871,6 @@ The project lead signed off the mock-up and asked for the work to start; these w
 33. **The Atlas is offered on any one entity's Look card with a picture,** not only on sprite files, since a sprite placed in a level is an entity like any other. *Alternative:* sprite files only.
 34. **The Atlas's snap is to a unit's pixels (16 here),** off as it opens. *Alternative:* the project's grid as the ribbon shows it, or on by default.
 35. **An entity's record grew from 640 to 648 bytes** to keep the cut in the look (most sprites have one), the cut stored small (pictures are at most 8,192 pixels a side). *Alternative:* keeping it apart, which costs a lookup each frame per sprite.
+36. **A sprite sheet has no By grid / By hand switch any more:** a sheet cut by hand opens with its boxes as pieces of its own over the grid, and is saved so. *Alternative:* keeping the switch for old sheets.
+37. **Esc puts New cell down too,** as well as a second click and a right-click, as Esc does for every tool. *Alternative:* only the click and the right-click.
+38. **The tools' colours:** New cell green, Join violet, Split amber, Take away coral, each with its key shown faintly after its name. *Alternative:* other colours, or keys only in the tips.

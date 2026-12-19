@@ -8,8 +8,8 @@
 
 use super::Editor;
 use super::cut_picture::{
-    Cutting, all_bordering, drag_grid, draw_board, draw_by_hand, first_grid, grid_pieces_of,
-    join_marked, mark_on_grid, name_rows, pieces_of, remove_picked, renames_between, take_marked,
+    Cutting, all_bordering, drag_grid, draw_board, first_grid, join_marked, mark_on_grid,
+    name_rows, pieces_of, renames_between, split_marked, take_marked,
 };
 use super::effects_tab::{FileAct, file_menu};
 use super::library_panel::read_picture;
@@ -77,7 +77,9 @@ fn sheet_of(cutting: &Cutting, picture: &str) -> Sheet {
     Sheet {
         format: 1,
         picture: picture.to_string(),
-        by_hand: cutting.by_hand,
+        // Every sheet is its grid's cells and pieces of its own now: one
+        // cut by hand opens as such, written so from then on.
+        by_hand: false,
         grid: Some(cutting.grid),
         names: cutting.prefix.clone(),
         skip_empty: cutting.skip_empty,
@@ -91,7 +93,7 @@ fn sheet_of(cutting: &Cutting, picture: &str) -> Sheet {
 fn put_sheet(cutting: &mut Cutting, sheet: &Sheet) {
     let size = [cutting.picture.width(), cutting.picture.height()];
     cutting.grid = sheet.grid.unwrap_or_else(|| first_grid(size));
-    cutting.by_hand = sheet.by_hand;
+    cutting.by_hand = false;
     cutting.skip_empty = sheet.skip_empty;
     cutting.snap_to_grid = sheet.snap_to_grid;
     if !sheet.names.is_empty() {
@@ -100,9 +102,7 @@ fn put_sheet(cutting: &mut Cutting, sheet: &Sheet) {
     cutting.renamed.clear();
     cutting.extra.clear();
     cutting.removed.clear();
-    if sheet.by_hand {
-        cutting.boxes.clone_from(&sheet.pieces);
-    } else {
+    {
         cutting.boxes.clear();
         // The grid's cells kept, renamed or not; pieces that aren't cells
         // are its own (drawn or joined); cells neither kept nor covered by
@@ -452,12 +452,8 @@ impl Editor {
         let response = ui.interact(board, ui.id().with("sheet board"), Sense::click_and_drag());
         cutting.look.steer(ui, &response, board, true);
         let (shown, zoom) = draw_board(ui, board, cutting, &pieces);
-        if cutting.by_hand {
-            draw_by_hand(ui, &response, shown, zoom, cutting, board_keys);
-        } else {
-            drag_grid(ui, &response, shown, zoom, cutting);
-            mark_on_grid(ui, &response, shown, zoom, cutting, board_keys);
-        }
+        drag_grid(ui, &response, shown, zoom, cutting);
+        mark_on_grid(ui, &response, shown, zoom, cutting, board_keys);
         let words = format!(
             "{}% · {} · the wheel zooms, the middle button drags, F fits it again",
             (zoom * 100.0).round(),
@@ -515,28 +511,9 @@ impl Editor {
                     fields::row(ui, "Picture", |ui| {
                         widgets::label(ui, &picture_name, text::row(), colour::TEXT_BODY);
                     });
-                    fields::row(ui, "Cut", |ui| {
-                        let mut hand = cutting.by_hand;
-                        if widgets::segmented(
-                            ui,
-                            "How it's cut",
-                            &mut hand,
-                            &[(false, "By grid"), (true, "By hand")],
-                        ) {
-                            cutting.by_hand = hand;
-                            // Starting by hand from the grid's pieces, to change.
-                            if hand && cutting.boxes.is_empty() {
-                                cutting.boxes = grid_pieces_of(cutting);
-                            }
-                        }
-                    });
                     fields::tip_line(
                         ui,
-                        if cutting.by_hand {
-                            "Draw a box round each piece in the middle. Click a box to pick it, drag it to move it, drag its edges to resize it; Delete takes it away."
-                        } else {
-                            "Each cell of the grid is a piece, named in reading order (Knight1, Knight2…). Drag the start point or a line in the middle to fit it."
-                        },
+                        "Each cell of the grid is a piece, named in reading order (Knight1, Knight2…); New cell draws a piece of any size on top. Drag the start point or a line in the middle to fit the grid.",
                     );
                 });
                 fields::card(ui, "Grid", |ui| {
@@ -585,25 +562,11 @@ impl Editor {
                     });
                     fields::tip_line(
                         ui,
-                        "Pieces always land on whole pixels. Drawn by hand, boxes can also snap to the grid's cells, so each covers whole cells.",
+                        "Pieces always land on whole pixels. Drawn with New cell, they can also snap to the grid's cells, so each covers whole cells.",
                     );
                 });
                 fields::card(ui, "Pieces", |ui| {
-                    if cutting.by_hand {
-                        ui.horizontal(|ui| {
-                            let can = cutting.picked.is_some();
-                            if ui
-                                .add_enabled_ui(can, |ui| widgets::plain(ui, "Remove the box"))
-                                .inner
-                                .clicked()
-                            {
-                                remove_picked(cutting);
-                            }
-                        });
-                    }
-                    if !cutting.by_hand {
-                        grid_piece_tools(ui, cutting);
-                    }
+                    grid_piece_tools(ui, cutting);
                     name_rows(ui, cutting, &pieces);
                     if pieces.len() > MOST_PIECES {
                         fields::tip_line_in(
@@ -641,35 +604,61 @@ fn keep(page: &mut OpenSheet, now: Sheet, settled: bool) {
 fn grid_piece_tools(ui: &mut Ui, cutting: &mut Cutting) {
     ui.horizontal(|ui| {
         let armed = cutting.new_cell;
-        let label = if armed {
-            "Drag in the sheet…"
-        } else {
-            "New cell"
-        };
-        if widgets::dashed_button(ui, label)
+        let label = if armed { "New cell · on" } else { "New cell" };
+        if widgets::hue_button(ui, label, "", colour::TOOL_NEW, armed)
             .on_hover_text(
-                "The next drag in the sheet draws a piece of its own, any size: a house, a tree",
+                "Each drag in the sheet draws a piece of its own, any size: a house, a tree. Stays on until clicked again or a right-click.",
             )
             .clicked()
         {
             cutting.new_cell = !armed;
         }
+    });
+    // What's done to the marked pieces, on a row of its own so all three
+    // fit a narrow Properties.
+    ui.horizontal(|ui| {
         let marked = cutting.marked.len();
-        if ui
-            .add_enabled_ui(marked >= 2, |ui| widgets::plain(ui, "Join"))
-            .inner
-            .on_hover_text("One piece round all the marked ones")
-            .clicked()
-        {
-            join_marked(cutting);
-        }
-        if ui
-            .add_enabled_ui(marked >= 1, |ui| widgets::plain(ui, "Take away"))
-            .inner
-            .on_hover_text("Leave the marked pieces out (Delete)")
-            .clicked()
-        {
-            take_marked(cutting);
+        let can_split = cutting
+            .marked
+            .iter()
+            .any(|r| cutting.extra.iter().any(|e| e.rect() == *r));
+        let tools = [
+            (
+                "Join",
+                "J",
+                colour::TOOL_JOIN,
+                marked >= 2,
+                "One piece round all the marked ones (J)",
+            ),
+            (
+                "Split",
+                "⌫",
+                colour::TOOL_SPLIT,
+                can_split,
+                "Back into the grid's cells the marked pieces cover (Backspace)",
+            ),
+            (
+                "Take away",
+                "Del",
+                colour::TOOL_TAKE,
+                marked >= 1,
+                "Leave the marked pieces out (Delete)",
+            ),
+        ];
+        for (label, key, hue, can, tip) in tools {
+            let clicked = ui
+                .add_enabled_ui(can, |ui| widgets::hue_button(ui, label, key, hue, false))
+                .inner
+                .on_hover_text(tip)
+                .on_disabled_hover_text(tip)
+                .clicked();
+            if clicked {
+                match label {
+                    "Join" => join_marked(cutting),
+                    "Split" => split_marked(cutting),
+                    _ => take_marked(cutting),
+                }
+            }
         }
     });
     let marked: Vec<[u32; 4]> = cutting.marked.iter().copied().collect();
@@ -684,7 +673,9 @@ fn grid_piece_tools(ui: &mut Ui, cutting: &mut Cutting) {
         fields::tip_line(
             ui,
             match marked.len() {
-                0 => "Click a piece to mark it, or drag across the sheet to mark several.",
+                0 => {
+                    "Click a piece to mark it, Ctrl + click to mark more, or drag across the sheet to mark several."
+                }
                 1 => "1 piece marked: rename it below, or mark more to join.",
                 _ => "Marked pieces join into one, or are taken away.",
             },
@@ -753,10 +744,6 @@ fn grid_rows(ui: &mut Ui, cutting: &mut Cutting) {
             width,
         );
     });
-    if cutting.by_hand {
-        fields::tip_line(ui, "Drawn by hand, the grid is only for snapping.");
-        return;
-    }
     fields::row(ui, "Names", |ui| {
         fields::text_box(
             ui,

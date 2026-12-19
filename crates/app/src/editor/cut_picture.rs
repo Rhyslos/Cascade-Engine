@@ -761,8 +761,25 @@ pub(super) fn mark_on_grid(
             .iter()
             .rfind(|p| piece_rect(shown, zoom, p).contains(at))
             .map(Piece::rect);
-        cutting.marked = hit.into_iter().collect();
-        cutting.picked_cell = hit;
+        if ui.input(|i| i.modifiers.command) {
+            // Ctrl + click adds a piece to the marked ones, or takes it off.
+            if let Some(rect) = hit
+                && !cutting.marked.remove(&rect)
+            {
+                cutting.marked.insert(rect);
+            }
+            cutting.picked_cell = (cutting.marked.len() == 1)
+                .then(|| cutting.marked.first().copied())
+                .flatten();
+        } else {
+            cutting.marked = hit.into_iter().collect();
+            cutting.picked_cell = hit;
+        }
+    }
+    // A right-click puts New cell down.
+    if response.secondary_clicked() {
+        cutting.new_cell = false;
+        cutting.drawing = None;
     }
     if response.drag_started_by(egui::PointerButton::Primary)
         && cutting.held.is_none()
@@ -803,8 +820,9 @@ pub(super) fn mark_on_grid(
                 cutting.marked = std::iter::once([x, y, w, h]).collect();
                 cutting.picked_cell = Some([x, y, w, h]);
             }
+            // New cell stays up for the next one, until clicked again,
+            // right-clicked away or Esc.
             cutting.drawing = None;
-            cutting.new_cell = false;
         }
     }
     if let (Some(from), Some(now)) = (cutting.marking, now) {
@@ -846,9 +864,53 @@ pub(super) fn mark_on_grid(
         cutting.drawing = None;
         cutting.marking = None;
     }
-    if has_keys && widgets::delete_pressed(ui) {
-        take_marked(cutting);
+    if has_keys && !ui.ctx().text_edit_focused() {
+        let alone = |key| ui.input(|i| widgets::pressed_alone(i, key));
+        if alone(egui::Key::Delete) {
+            take_marked(cutting);
+        }
+        if alone(egui::Key::J) && cutting.marked.len() >= 2 {
+            join_marked(cutting);
+        }
+        if alone(egui::Key::Backspace) {
+            split_marked(cutting);
+        }
     }
+}
+
+/// Splits the marked pieces into the grid's cells they cover: a piece of
+/// its own (drawn or joined) goes, and every cell under it is a piece
+/// again, those taken away before brought back. A grid cell is one already.
+pub(super) fn split_marked(cutting: &mut Cutting) {
+    let marked = std::mem::take(&mut cutting.marked);
+    let mut split = Vec::new();
+    for rect in &marked {
+        if let Some(n) = cutting.extra.iter().position(|e| e.rect() == *rect) {
+            cutting.extra.remove(n);
+            split.push(*rect);
+        }
+    }
+    if split.is_empty() {
+        cutting.marked = marked;
+        return;
+    }
+    let cells: Vec<[u32; 4]> = cutting
+        .grid_cells()
+        .iter()
+        .map(Piece::rect)
+        .filter(|cell| split.iter().any(|s| overlap(*s, *cell)))
+        .collect();
+    for cell in &cells {
+        cutting.removed.remove(cell);
+    }
+    // Cells still under another piece of its own stay hidden by it.
+    cutting.marked = cells
+        .into_iter()
+        .filter(|cell| !cutting.extra.iter().any(|e| overlap(e.rect(), *cell)))
+        .collect();
+    cutting.picked_cell = (cutting.marked.len() == 1)
+        .then(|| cutting.marked.first().copied())
+        .flatten();
 }
 
 /// Takes the marked pieces away: a grid cell is left out, a piece of its
