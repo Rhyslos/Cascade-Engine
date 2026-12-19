@@ -53,6 +53,9 @@ pub(super) struct OpenSheet {
     /// Its pieces as the tiles they are in a tile map, with their
     /// settings, changed with the tile map page's own parts.
     pub(super) tiles: Option<OpenTileMap>,
+    /// Whether Collision mode is on: the blue over what collides, and only
+    /// collision in Properties (`sheet_collision.rs`).
+    pub(super) collision_mode: bool,
 }
 
 impl OpenSheet {
@@ -361,6 +364,7 @@ impl Editor {
             checked: super::sheet_checks::Checked::default(),
             panel: super::sheet_panel::PanelState::default(),
             tiles: None,
+            collision_mode: false,
         });
         self.bring_sheet_forward();
     }
@@ -722,8 +726,49 @@ impl Editor {
                 egui::StrokeKind::Outside,
             );
         }
-        drag_grid(ui, &response, shown, zoom, cutting);
-        mark_on_grid(ui, &response, shown, zoom, cutting, board_keys);
+        // Collision mode: the blue over what collides, and the picture only
+        // marks pieces, its other setup set aside.
+        let collision = page.collision_mode;
+        if collision {
+            cutting.new_cell = false;
+            super::sheet_collision::draw_collision(
+                ui,
+                board,
+                shown,
+                zoom,
+                &pieces,
+                page.tiles.as_ref(),
+            );
+        } else {
+            drag_grid(ui, &response, shown, zoom, cutting);
+        }
+        mark_on_grid(
+            ui,
+            &response,
+            shown,
+            zoom,
+            cutting,
+            board_keys && !collision,
+        );
+        // The toggle, at the picture's top right.
+        let label = "Collision";
+        let width = widgets::plain_width(ui, label) + size::GAP * 2.0;
+        let spot = Rect::from_min_size(
+            pos2(board.right() - width - size::GAP, board.top() + size::GAP),
+            vec2(width, size::PAGE_BUTTON_H),
+        );
+        let toggle = ui
+            .put(spot, |ui: &mut Ui| {
+                widgets::hue_button(ui, label, "", colour::COLLISION_VIEW, collision)
+            })
+            .on_hover_text(if collision {
+                "Collision mode is on: blue shows what collides. Click to go back to cutting and the rest of the setup"
+            } else {
+                "Show what collides in blue, and set collision alone"
+            });
+        if toggle.clicked() {
+            page.collision_mode = !collision;
+        }
         let words = format!(
             "{}% · {} · the wheel zooms, the middle button drags, F fits it again",
             (zoom * 100.0).round(),
@@ -790,11 +835,19 @@ impl Editor {
         };
         let pieces = pieces_of(cutting);
         let mut side = ui.new_child(egui::UiBuilder::new().max_rect(head.shrink(size::CARD_GAP)));
+        let collision = page.collision_mode;
         egui::ScrollArea::vertical()
             .id_salt("sheet properties")
             .auto_shrink([false, false])
             .show(&mut side, |ui| {
                 ui.spacing_mut().item_spacing.y = size::CARD_GAP;
+                // Collision mode: collision alone.
+                if collision {
+                    if let Some(open) = tiles.as_mut() {
+                        super::sheet_collision::collision_card(ui, cutting, open);
+                    }
+                    return;
+                }
                 fields::card(ui, "Sprite sheet", |ui| {
                     fields::row(ui, "Picture", |ui| {
                         widgets::label(ui, &picture_name, text::row(), colour::TEXT_BODY);

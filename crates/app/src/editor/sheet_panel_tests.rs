@@ -73,6 +73,7 @@ fn the_panel_draws_a_big_sheet_quickly_drawing_only_what_s_in_view() {
     editor.library = Some(crate::library::Library::open(&folder));
     editor.new_sheet_of("big.png");
     let ctx = egui::Context::default();
+    crate::ui::theme::apply(&ctx);
     let draw = |editor: &mut Editor| {
         let started = std::time::Instant::now();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
@@ -108,6 +109,7 @@ fn tags_and_sorting_are_saved_with_the_sheet_and_dropped_for_pieces_gone() {
     editor.library = Some(crate::library::Library::open(&folder));
     editor.new_sheet_of("town.png");
     let ctx = egui::Context::default();
+    crate::ui::theme::apply(&ctx);
     let draw = |editor: &mut Editor| {
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             editor.sheet_centre(ui, ui.max_rect());
@@ -198,6 +200,7 @@ fn a_piece_s_settings_are_saved_with_the_sheet_and_plain_pieces_are_not_written(
     editor.library = Some(crate::library::Library::open(&folder));
     editor.new_sheet_of("town.png");
     let ctx = egui::Context::default();
+    crate::ui::theme::apply(&ctx);
     let draw = |editor: &mut Editor| {
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             editor.sheet_centre(ui, ui.max_rect());
