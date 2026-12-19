@@ -166,9 +166,11 @@ fn a_sprite_sheet_cuts_its_picture_into_pieces_kept_apart_and_drawn_from_it() {
     // Drawn once, the page reads the picture and cuts it by a grid
     // fitted to it: a change to save.
     let ctx = egui::Context::default();
-    let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
         editor.sheet_centre(ui, ui.max_rect());
     });
+    // Its picture's texture, made for drawing, isn't drawn here.
+    out.textures_delta.clear();
     assert!(editor.sheet_page.as_ref().unwrap().unsaved);
     assert!(editor.save_sheet());
     let library = editor.library.as_ref().unwrap();
