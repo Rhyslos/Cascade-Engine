@@ -48,7 +48,7 @@ pub(crate) struct OpenTileMap {
     renames: Renames,
     /// Cell values renamed since it was saved, renamed in every level as
     /// it saves.
-    value_renames: Renames,
+    pub(super) value_renames: Renames,
     /// A cell value's name being typed, by its place, with why it can't be
     /// had yet.
     value_typed: Option<(usize, String, Option<String>)>,
@@ -351,7 +351,12 @@ impl Editor {
     /// Renames the tiles of tile map file `file` as `renames` says, in
     /// every level and entity file painting them: open ones changed where
     /// they are, as an undo step, the others rewritten.
-    fn rename_tiles_everywhere(&mut self, file: &str, renames: &Renames, values: &Renames) {
+    pub(super) fn rename_tiles_everywhere(
+        &mut self,
+        file: &str,
+        renames: &Renames,
+        values: &Renames,
+    ) {
         if renames.is_empty() && values.is_empty() {
             return;
         }

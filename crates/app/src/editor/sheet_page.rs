@@ -534,6 +534,11 @@ impl Editor {
         }
         page.unsaved = false;
         let renames = renames_between(&page.saved_pieces, &page.sheet.pieces);
+        let value_renames = page
+            .tiles
+            .as_mut()
+            .map(|t| std::mem::take(&mut t.value_renames))
+            .unwrap_or_default();
         page.saved_pieces.clone_from(&page.sheet.pieces);
         let path = page.path.clone();
         let count = page.sheet.pieces.len();
@@ -545,10 +550,51 @@ impl Editor {
             self.follow_tile_files(&[id]);
         }
         self.rename_pieces_everywhere(&path, &renames);
+        // Cells painted with a renamed piece, and cells keeping a renamed
+        // value, in every level painting with the sheet, follow.
+        if let Some(id) = sheet_id {
+            self.rename_through_maps(id.as_str(), &renames, &value_renames);
+        }
         if renames.is_empty() {
             self.message = Some(format!("Saved {name}: {count} pieces"));
         }
         true
+    }
+
+    /// Renames, in every level, the cells painted with the pieces of the
+    /// sheet with ID `sheet` (`renames`, old name to new, an Asset's other
+    /// cells with it) and the cell values renamed on it (`values`): through
+    /// every tile map painting with the sheet.
+    fn rename_through_maps(
+        &mut self,
+        sheet: &str,
+        renames: &piece_names::Renames,
+        values: &piece_names::Renames,
+    ) {
+        if renames.is_empty() && values.is_empty() {
+            return;
+        }
+        let Some(library) = &self.library else {
+            return;
+        };
+        let maps: Vec<String> = library
+            .entries()
+            .iter()
+            .filter(|e| e.kind == Kind::TileMap)
+            .filter_map(|e| {
+                let text =
+                    crate::files::read_text(&library.full_path(e), game::tiles::MAX_BYTES).ok()?;
+                let map = game::tiles::read(&text).ok()?;
+                map.sheets
+                    .iter()
+                    .any(|s| s == sheet)
+                    .then(|| e.id.map(|id| id.as_str().to_string()))
+                    .flatten()
+            })
+            .collect();
+        for file in maps {
+            self.rename_tiles_everywhere(&file, renames, values);
+        }
     }
 
     /// Undoes (`back`) or redoes a change to the open sheet, saying what.

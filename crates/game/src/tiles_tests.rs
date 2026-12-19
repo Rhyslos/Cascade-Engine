@@ -790,3 +790,15 @@ fn an_asset_takes_every_cell_it_covers_and_goes_whole() {
     assert_eq!(map.len(), 4, "both under it went");
     assert_eq!(map.get((1, 0)), Some("House"));
 }
+
+#[test]
+fn an_asset_renamed_is_renamed_in_all_its_cells() {
+    let mut map = map_with_a_house();
+    map.paint((0, 0), Some("House"));
+    let renames = [("House".to_string(), "Home".to_string())]
+        .into_iter()
+        .collect();
+    assert!(map.rename_tiles(&renames));
+    assert_eq!(map.get((0, 0)), Some("Home"));
+    assert_eq!(map.get((1, 1)), Some("Home#1_1"));
+}
