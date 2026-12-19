@@ -268,6 +268,33 @@ pub(crate) fn blocks(
             let to = (cell(fold(0, f32::max), w), cell(fold(1, f32::max), h));
             let within =
                 |at: (i32, i32)| (from.0..=to.0).contains(&at.0) && (from.1..=to.1).contains(&at.1);
+            // Whole solid cells side by side in a row are one box, on a map
+            // standing upright (a turned map's boxes would grow round the
+            // turn): fewer, bigger things to collide with.
+            let upright = placed.rotation == 0.0;
+            // The run being gathered: its first cell and how far it reaches.
+            let mut run: Option<((i32, i32), i32)> = None;
+            let one_way = collider.one_way;
+            let layers = collider.layers;
+            let close_run = |found: &mut Vec<Block>, (start, last): ((i32, i32), i32)| {
+                let own = around(
+                    placed,
+                    [
+                        [start.0 as f32 * w, start.1 as f32 * h],
+                        [(last as f32 + 1.0) * w, (start.1 as f32 + 1.0) * h],
+                    ],
+                );
+                if meet(&own, &area) {
+                    found.push(Block {
+                        entity: id,
+                        cell: Some(start),
+                        line: None,
+                        area: own,
+                        one_way,
+                        layers,
+                    });
+                }
+            };
             let mut push = |at: (i32, i32)| {
                 // A floor: named on the collider, or a tile that isn't solid.
                 if map.get(at).is_some_and(|tile| {
@@ -312,22 +339,15 @@ pub(crate) fn blocks(
                     }
                     return;
                 }
-                let own = around(
-                    placed,
-                    [
-                        [at.0 as f32 * w, at.1 as f32 * h],
-                        [(at.0 as f32 + 1.0) * w, (at.1 as f32 + 1.0) * h],
-                    ],
-                );
-                if meet(&own, &area) {
-                    found.push(Block {
-                        entity: id,
-                        cell: Some(at),
-                        line: None,
-                        area: own,
-                        one_way: collider.one_way,
-                        layers: collider.layers,
-                    });
+                match &mut run {
+                    Some((start, last)) if upright && start.1 == at.1 && *last + 1 == at.0 => {
+                        *last = at.0;
+                    }
+                    _ => {
+                        if let Some(done) = run.replace((at, at.0)) {
+                            close_run(found, done);
+                        }
+                    }
                 }
             };
             let many = (i64::from(to.0) - i64::from(from.0) + 1)
@@ -351,6 +371,9 @@ pub(crate) fn blocks(
                         }
                     }
                 }
+            }
+            if let Some(done) = run {
+                close_run(found, done);
             }
         }
         Shape::Line { points } => {

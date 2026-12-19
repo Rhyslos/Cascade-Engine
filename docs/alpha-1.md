@@ -84,8 +84,8 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
    7. ✅ (pull requests 369 and 370) Tiles that join their neighbours, and animated tiles.
    8. ✅ (pull request 372) Random looks: a tile may show other tiles of its map instead, each as often as its weight says, picked by the cell's place so the map looks the same every time.
    9. ✅ (pull request 373) Duplicating a tile map's file from the Library (right-click › Duplicate): the copy, with any changes its page shows, opens on its page.
-   10. ✅ (this pull request) Collision outlines: a tile's shape as points following its pixel art, traced from the picture and moved by hand; a tile without one blocks its whole cell.
-   11. ⬜ Merging neighbouring tiles: solid cells collide as bigger boxes, and each piece of the map is drawn from what was kept until it's painted again.
+   10. ✅ (pull request 374) Collision outlines: a tile's shape as points following its pixel art, traced from the picture and moved by hand; a tile without one blocks its whole cell.
+   11. ✅ (this pull request) Merging neighbouring tiles: whole solid cells side by side in a row collide as one box, and drawing finds the map's pieces in view by where they are, so a huge map draws as fast as a small one.
    *Why:* setting up and painting tiles is spread over several places now; the farm's ground is painted more than anything else in the game.
 1. ⬜ **Values on a tile map's cells** (tilled, watered, what's planted), read and set by game code and saved. *Why:* crops live on the ground's cells.
 2. ⬜ **The ready-made character, top-down:** eight directions, facing, a clip for each way. *Why:* the farmer.
