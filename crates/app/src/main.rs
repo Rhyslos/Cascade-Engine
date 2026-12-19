@@ -21,6 +21,7 @@ mod project;
 #[cfg(test)]
 mod scale_tests;
 mod scene;
+mod sheet;
 mod ui;
 mod updates;
 

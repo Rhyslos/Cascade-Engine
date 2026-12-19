@@ -326,7 +326,7 @@ impl Editor {
         right.set_clip_rect(grid);
         let mut opened: Option<Entry> = None;
         let mut make_clips: Option<String> = None;
-        let mut atlas: Option<Entry> = None;
+        let mut sheet: Option<String> = None;
         let mut renamed: Option<(String, String)> = None;
         let mut deleted: Option<String> = None;
         let mut duplicated: Option<String> = None;
@@ -348,7 +348,7 @@ impl Editor {
                         match outcome {
                             TileOutcome::Open => opened = Some(entry.clone()),
                             TileOutcome::MakeClips => make_clips = Some(entry.path.clone()),
-                            TileOutcome::Atlas => atlas = Some(entry.clone()),
+                            TileOutcome::Sheet => sheet = Some(entry.path.clone()),
                             TileOutcome::Renamed(name) => {
                                 renamed = Some((entry.path.clone(), name))
                             }
@@ -412,10 +412,10 @@ impl Editor {
             self.move_file(&what, &into);
         }
         if let Some(path) = make_clips {
-            self.make_clips(ui.ctx(), &path);
+            self.make_clips(&path);
         }
-        if let Some(entry) = atlas {
-            self.start_cutting(ui.ctx(), &entry);
+        if let Some(path) = sheet {
+            self.new_sheet_of(&path);
         }
         if let Some((path, name)) = renamed {
             self.rename_file(&path, &name);
@@ -503,6 +503,7 @@ impl Editor {
                 }
             }
             Kind::Picture => self.open_picture(&entry.path),
+            Kind::Sheet => self.open_sheet(&entry.path),
             Kind::Clips => self.open_clips(&entry.path),
             Kind::Table => self.open_table(&entry.path),
             Kind::Screen => self.open_screen(&entry.path),
@@ -537,7 +538,9 @@ impl Editor {
         let picked = self.library_panel.picked.as_deref() == Some(entry.path.as_str());
         let square = Rect::from_min_size(rect.min, vec2(size::LIBRARY_TILE, size::LIBRARY_TILE));
         widgets::tile_back(ui, square, picked, response.hovered());
-        let thumbnail = (entry.kind == Kind::Picture)
+        let thumbnail = entry
+            .kind
+            .is_picture()
             .then(|| self.thumbnail(ui.ctx(), entry))
             .flatten();
         match thumbnail {
@@ -668,6 +671,7 @@ impl Editor {
                 Kind::Level => Some("Open the level"),
                 Kind::Entity => Some("Open the entity"),
                 Kind::Picture => Some("Open the picture"),
+                Kind::Sheet => Some("Open the sprite sheet"),
                 Kind::Clips => Some("Open the clips"),
                 Kind::Table => Some("Open the table"),
                 Kind::Screen => Some("Open the screen"),
@@ -685,8 +689,10 @@ impl Editor {
                 outcome = TileOutcome::Open;
                 ui.close();
             }
-            if entry.kind == Kind::Picture && widgets::menu_row(ui, "Atlas…", "").clicked() {
-                outcome = TileOutcome::Atlas;
+            if entry.kind == Kind::Picture
+                && widgets::menu_row(ui, "Create sprite sheet", "").clicked()
+            {
+                outcome = TileOutcome::Sheet;
                 ui.close();
             }
             if entry.kind == Kind::Picture && widgets::menu_row(ui, "Make clips", "").clicked() {
@@ -735,13 +741,14 @@ impl Editor {
         entry: &Entry,
     ) -> Option<(egui::TextureId, [u32; 2])> {
         let id = entry.id.as_ref()?;
+        let modified = self.library.as_ref()?.pixels_modified(entry);
         if let Some((texture, when)) = self.library_panel.thumbnails.get(id)
-            && *when == entry.modified
+            && *when == modified
         {
             let [w, h] = texture.size();
             return Some((texture.id(), [w as u32, h as u32]));
         }
-        let full = self.library.as_ref()?.full_path(entry);
+        let full = self.library.as_ref()?.pixels_path(entry);
         let picture = read_picture(&full).ok()?;
         let small = if picture.width().max(picture.height()) > THUMBNAIL {
             image::imageops::thumbnail(
@@ -762,7 +769,7 @@ impl Editor {
         let shown = (texture.id(), [size[0] as u32, size[1] as u32]);
         self.library_panel
             .thumbnails
-            .insert(*id, (texture, entry.modified));
+            .insert(*id, (texture, modified));
         Some(shown)
     }
 
@@ -790,12 +797,13 @@ impl Editor {
     ) -> Option<(egui::TextureId, [u32; 2])> {
         let library = self.library.as_ref()?;
         let entry = library.get(id)?;
+        let modified = library.pixels_modified(entry);
         if let Some((texture, size, when)) = self.library_panel.whole.get(id)
-            && *when == entry.modified
+            && *when == modified
         {
             return Some((texture.id(), *size));
         }
-        let picture = read_picture(&library.full_path(entry)).ok()?;
+        let picture = read_picture(&library.pixels_path(entry)).ok()?;
         let size = [picture.width(), picture.height()];
         let texture = ctx.load_texture(
             format!("whole {}", id.as_str()),
@@ -808,7 +816,7 @@ impl Editor {
         let shown = (texture.id(), size);
         self.library_panel
             .whole
-            .insert(*id, (texture, size, entry.modified));
+            .insert(*id, (texture, size, modified));
         Some(shown)
     }
 
@@ -937,7 +945,7 @@ impl Editor {
 pub(super) fn kind_colour(kind: Kind) -> egui::Color32 {
     match kind {
         Kind::Folder => colour::KIND_FOLDER,
-        Kind::Picture => colour::KIND_PICTURE,
+        Kind::Picture | Kind::Sheet => colour::KIND_PICTURE,
         Kind::Level => colour::KIND_LEVEL,
         Kind::Entity => colour::KIND_ENTITY,
         Kind::Clips => colour::KIND_CLIPS,
@@ -970,6 +978,7 @@ pub(super) fn kind_icon(kind: Kind) -> Icon {
         Kind::Code => Icon::CodeFile,
         Kind::Project => Icon::Properties,
         Kind::Conversation => Icon::Talk,
+        Kind::Sheet => Icon::TileMap,
         Kind::Picture | Kind::Font | Kind::Lines | Kind::Other => Icon::TextFile,
     }
 }
@@ -979,8 +988,8 @@ enum TileOutcome {
     Nothing,
     Open,
     MakeClips,
-    /// Cut the picture into pieces.
-    Atlas,
+    /// Make a sprite sheet of the picture.
+    Sheet,
     Renamed(String),
     /// Moved to the Recycle Bin.
     Delete,

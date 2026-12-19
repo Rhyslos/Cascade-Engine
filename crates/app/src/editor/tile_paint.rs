@@ -540,7 +540,7 @@ impl Editor {
             if pieces.is_empty() {
                 widgets::sentence(
                     ui,
-                    "Its picture isn't an atlas: make it one in the Library to paint with it.",
+                    "Its picture isn't cut into pieces: right-click it in the Library, Create sprite sheet, to paint with it.",
                 );
                 return;
             }

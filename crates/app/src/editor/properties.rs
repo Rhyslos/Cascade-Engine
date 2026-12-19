@@ -499,7 +499,7 @@ impl Editor {
 
     /// A picture clicked in the Library: its name and place, its size in
     /// pixels and units, how many pieces it's cut into, and buttons to cut
-    /// it (Atlas…) and to place it in the middle of the view.
+    /// it (Create sprite sheet) and to place it in the middle of the view.
     fn picture_card(&mut self, ui: &mut egui::Ui) {
         let Some(path) = self.library_panel.shown.clone() else {
             return;
@@ -508,7 +508,7 @@ impl Editor {
             .library
             .as_ref()
             .and_then(|l| l.at(&path))
-            .filter(|e| e.kind == crate::library::Kind::Picture)
+            .filter(|e| e.kind.is_picture())
             .cloned()
         else {
             self.library_panel.shown = None;
@@ -517,7 +517,7 @@ impl Editor {
         let size = self
             .library
             .as_ref()
-            .and_then(|l| image::image_dimensions(l.full_path(&entry)).ok());
+            .and_then(|l| image::image_dimensions(l.pixels_path(&entry)).ok());
         let pieces = entry
             .id
             .as_ref()
@@ -550,12 +550,12 @@ impl Editor {
                 widgets::label(ui, &words, text::row(), colour::TEXT_BODY);
             });
             ui.horizontal(|ui| {
-                cut = widgets::plain(ui, "Atlas…").clicked();
+                cut = widgets::plain(ui, "Create sprite sheet").clicked();
                 place = widgets::plain(ui, "Place in the view").clicked();
             });
         });
         if cut {
-            self.start_cutting(ui.ctx(), &entry);
+            self.new_sheet_of(&entry.path);
         }
         if place {
             let dragged = super::library_panel::Dragged {

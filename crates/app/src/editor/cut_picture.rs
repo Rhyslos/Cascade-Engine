@@ -1,5 +1,5 @@
-//! Cutting a picture into pieces: a pop-up over the editor showing the
-//! picture, cut either by a grid (each cell's size, where the first
+//! Cutting a picture into pieces, the parts a sprite sheet's page
+//! (`sheet_page.rs`) is made of: the picture, cut either by a grid (each cell's size, where the first
 //! starts, the gap between cells), named in reading order from a start
 //! game code can use (`Knight1`, `Knight2`…, the start made from the
 //! picture's name) and leaving out empty cells, or by hand: a box drawn
@@ -10,11 +10,9 @@
 //! (`piece_names.rs`); a look can then show one piece instead of the whole
 //! picture.
 
-use super::Editor;
-use super::library_panel::read_picture;
 use super::piece_names::{self, Renames};
-use crate::library::{Entry, Grid, MOST_PIECES, Piece};
-use crate::ui::fields::{self, Axis, Number};
+use crate::library::{Grid, MOST_PIECES, Piece};
+use crate::ui::fields;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Rect, Stroke, vec2};
@@ -22,296 +20,67 @@ use std::collections::BTreeMap;
 
 /// A picture being cut, while the pop-up is open.
 pub(super) struct Cutting {
-    /// The picture's place in the Library, and its name without its
-    /// extension (each piece is named after it).
-    path: String,
-    stem: String,
+    /// The picture's name without its extension (each piece is named
+    /// after it).
+    pub(super) stem: String,
     /// The picture, to draw and to tell which cells are empty.
-    picture: image::RgbaImage,
-    texture: egui::TextureHandle,
+    pub(super) picture: image::RgbaImage,
+    pub(super) texture: egui::TextureHandle,
     /// The grid as set so far.
-    grid: Grid,
+    pub(super) grid: Grid,
     /// Whether cells with nothing in them are left out.
-    skip_empty: bool,
+    pub(super) skip_empty: bool,
     /// Whether the pieces are drawn by hand rather than cut by the grid.
-    by_hand: bool,
+    pub(super) by_hand: bool,
     /// The pieces drawn by hand so far.
-    boxes: Vec<Piece>,
+    pub(super) boxes: Vec<Piece>,
     /// What the grid's pieces' names start with, followed by their number.
-    prefix: String,
+    pub(super) prefix: String,
     /// Grid pieces given names of their own, by their box.
-    renamed: BTreeMap<[u32; 4], String>,
+    pub(super) renamed: BTreeMap<[u32; 4], String>,
     /// The grid's piece picked, by its box, to rename.
-    picked_cell: Option<[u32; 4]>,
+    pub(super) picked_cell: Option<[u32; 4]>,
     /// The picked piece's name as it's being typed, and the box it's for.
-    naming: Option<([u32; 4], String)>,
+    pub(super) naming: Option<([u32; 4], String)>,
     /// The box picked, to remove.
-    picked: Option<usize>,
+    pub(super) picked: Option<usize>,
     /// Where in the picture a box being drawn started, in pixels.
     drawing: Option<[u32; 2]>,
     /// A box or a grid line being dragged.
     held: Option<Held>,
     /// How the picture is looked at over its fit: moved and zoomed.
-    look: crate::ui::look_around::Look,
+    pub(super) look: crate::ui::look_around::Look,
+    /// Whether boxes drawn by hand snap to the grid's cells.
+    pub(super) snap_to_grid: bool,
 }
 
-/// How the pieces are marked out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Way {
-    Grid,
-    Hand,
-}
-
-/// What the pop-up asked for this frame.
-enum Asked {
-    Nothing,
-    Cut,
-    Uncut,
-    Close,
-}
-
-impl Editor {
-    /// Opens the pop-up to cut the picture `entry`.
-    pub(super) fn start_cutting(&mut self, ctx: &egui::Context, entry: &Entry) {
-        let Some(library) = &self.library else {
-            return;
-        };
-        let picture = match read_picture(&library.full_path(entry)) {
-            Ok(picture) => picture,
-            Err(why) => {
-                self.message = Some(format!("Couldn't open {}'s atlas: {why}", entry.name()));
-                return;
-            }
-        };
-        let size = [picture.width() as usize, picture.height() as usize];
-        let texture = ctx.load_texture(
-            format!("cutting {}", entry.path),
-            egui::ColorImage::from_rgba_unmultiplied(size, picture.as_raw()),
-            egui::TextureOptions::NEAREST,
-        );
-        let grid = entry
-            .grid
-            .unwrap_or_else(|| first_grid([picture.width(), picture.height()]));
-        // Pieces kept without a grid were drawn by hand: they open as
-        // boxes to change.
-        let by_hand = entry.grid.is_none() && !entry.pieces.is_empty();
-        let boxes = if by_hand {
-            entry.pieces.clone()
-        } else {
-            Vec::new()
-        };
-        let prefix = piece_names::code_name(entry.stem());
-        // A grid's pieces named otherwise than the grid would name them
-        // keep their names.
-        let size = [picture.width(), picture.height()];
-        let renamed: BTreeMap<[u32; 4], String> = if by_hand {
-            BTreeMap::new()
-        } else {
-            let made = grid_pieces(size, &grid, &prefix, |rect| is_empty(&picture, rect));
-            entry
-                .pieces
-                .iter()
-                .filter(|p| {
-                    !made
-                        .iter()
-                        .any(|m| m.rect() == p.rect() && m.name == p.name)
-                })
-                .map(|p| (p.rect(), p.name.clone()))
-                .collect()
-        };
-        self.cutting = Some(Cutting {
-            path: entry.path.clone(),
-            stem: entry.stem().to_string(),
+impl Cutting {
+    /// `picture` (shown by `texture`, named `stem`) ready to cut by a
+    /// grid fitted to it, its pieces' names starting with `prefix`.
+    pub(super) fn new(
+        stem: &str,
+        picture: image::RgbaImage,
+        texture: egui::TextureHandle,
+        prefix: String,
+    ) -> Self {
+        let grid = first_grid([picture.width(), picture.height()]);
+        Self {
+            stem: stem.to_string(),
             picture,
             texture,
             grid,
             skip_empty: true,
-            by_hand,
-            boxes,
+            by_hand: false,
+            boxes: Vec::new(),
             prefix,
-            renamed,
+            renamed: BTreeMap::new(),
             picked_cell: None,
             naming: None,
             picked: None,
             drawing: None,
             held: None,
             look: crate::ui::look_around::Look::default(),
-        });
-    }
-
-    /// Draws the pop-up while a picture is being cut.
-    pub(super) fn cut_picture(&mut self, ctx: &egui::Context) {
-        let Some(cutting) = &mut self.cutting else {
-            return;
-        };
-        let pieces = pieces_of(cutting);
-        let frame = widgets::dialog_frame();
-        let mut asked = Asked::Nothing;
-        let modal = egui::Modal::new(egui::Id::new("cut picture"))
-            .frame(frame)
-            .show(ctx, |ui| {
-                ui.set_width(size::DIALOG_W);
-                ui.spacing_mut().item_spacing.y = size::GAP;
-                widgets::label(ui, &format!("Atlas: {}", cutting.stem), text::card_name(), colour::TEXT_EMPHASIS);
-                let mut way = if cutting.by_hand { Way::Hand } else { Way::Grid };
-                if widgets::segmented(ui, "How", &mut way, &[(Way::Grid, "By grid"), (Way::Hand, "By hand")]) {
-                    cutting.by_hand = way == Way::Hand;
-                    // Starting by hand from the grid's pieces, to change.
-                    if cutting.by_hand && cutting.boxes.is_empty() {
-                        cutting.boxes = grid_pieces_of(cutting);
-                    }
-                }
-                widgets::sentence(
-                    ui,
-                    if cutting.by_hand {
-                        "Draw a box round each piece. Click a box to pick it, drag it to move it, or drag its edges to resize it; Delete or Remove the box takes it away. A look can then show one piece. The picture itself is never changed."
-                    } else {
-                        "Mark out the picture's pieces with a grid: each cell is a piece, named in reading order (Knight1, Knight2…), names game code can use. Drag the start point or a line to fit the grid to the picture. A look can then show one piece. The picture itself is never changed."
-                    },
-                );
-                let (board, response) = ui.allocate_exact_size(vec2(size::DIALOG_W, size::CUT_BOARD_H), egui::Sense::click_and_drag());
-                // Looked around as every view is: middle or right drag, the wheel, F.
-                cutting.look.steer(ui, &response, board, true);
-                let (shown, zoom) = draw_board(ui, board, cutting, &pieces);
-                if cutting.by_hand {
-                    draw_by_hand(ui, &response, shown, zoom, cutting);
-                } else {
-                    drag_grid(ui, &response, shown, zoom, cutting);
-                    // A click on a cell picks its piece, to rename.
-                    if response.clicked()
-                        && let Some(at) = response.interact_pointer_pos()
-                    {
-                        cutting.picked_cell = pieces
-                            .iter()
-                            .rfind(|p| piece_rect(shown, zoom, p).contains(at))
-                            .map(Piece::rect);
-                    }
-                }
-                name_rows(ui, cutting, &pieces);
-                if !cutting.by_hand {
-                fields::row(ui, "Cell size", |ui| {
-                    let width = fields::share_of(ui, 2);
-                    let number = Number::whole(1.0, 8192.0).unit(" px");
-                    fields::number_box(ui, "Cell width", &mut cutting.grid.cell[0], &number.clone().on(Axis::W), width);
-                    fields::number_box(ui, "Cell height", &mut cutting.grid.cell[1], &number.on(Axis::H), width);
-                });
-                fields::row(ui, "Start at", |ui| {
-                    let width = fields::share_of(ui, 2);
-                    let number = Number::whole(0.0, 8192.0).unit(" px");
-                    fields::number_box(ui, "Start across", &mut cutting.grid.offset[0], &number.clone().on(Axis::X), width);
-                    fields::number_box(ui, "Start down", &mut cutting.grid.offset[1], &number.on(Axis::Y), width);
-                });
-                fields::row(ui, "Gap", |ui| {
-                    let width = fields::share_of(ui, 2);
-                    let number = Number::whole(0.0, 8192.0).unit(" px");
-                    fields::number_box(ui, "Gap across", &mut cutting.grid.gap[0], &number.clone().on(Axis::X), width);
-                    fields::number_box(ui, "Gap down", &mut cutting.grid.gap[1], &number.on(Axis::Y), width);
-                });
-                fields::row(ui, "Names", |ui| {
-                    let r = fields::text_box(
-                        ui,
-                        "Names start with",
-                        &mut cutting.prefix,
-                        "Knight",
-                        f32::INFINITY,
-                    );
-                    r.on_hover_text("Each piece is named this and its number, in reading order: Knight1, Knight2…");
-                });
-                if !piece_names::usable(&format!("{}1", cutting.prefix)) {
-                    fields::tip_line_in(
-                        ui,
-                        "Game code can't use names starting so: use letters and digits, starting with a letter.",
-                        colour::ERROR,
-                    );
-                }
-                fields::row(ui, "Empty cells", |ui| {
-                    fields::checkbox_words(
-                        ui,
-                        "Leave out empty cells",
-                        "Leave them out",
-                        &mut cutting.skip_empty,
-                    );
-                });
-                } else {
-                    ui.horizontal(|ui| {
-                        let can = cutting.picked.is_some();
-                        if ui.add_enabled_ui(can, |ui| widgets::plain(ui, "Remove the box")).inner.clicked() {
-                            remove_picked(cutting);
-                        }
-                        let said = match cutting.boxes.len() {
-                            0 => "No boxes yet".to_string(),
-                            1 => "1 box".to_string(),
-                            n => format!("{n} boxes"),
-                        };
-                        widgets::label(ui, &said, text::row(), colour::TEXT_META);
-                    });
-                }
-                ui.add_space(size::GAP);
-                ui.horizontal(|ui| {
-                    if widgets::plain(ui, "No atlas").on_hover_text("Forget the pieces: the picture is shown whole again").clicked() {
-                        asked = Asked::Uncut;
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = 2.0 * size::GAP;
-                        let cut = match pieces.len() {
-                            0 => "Keep".to_string(),
-                            1 => "Keep 1 piece".to_string(),
-                            n => format!("Keep {n} pieces"),
-                        };
-                        let can = !pieces.is_empty() && pieces.len() <= MOST_PIECES;
-                        if ui.add_enabled_ui(can, |ui| widgets::primary(ui, &cut)).inner.clicked() {
-                            asked = Asked::Cut;
-                        }
-                        if widgets::plain(ui, "Cancel").clicked() {
-                            asked = Asked::Close;
-                        }
-                    });
-                });
-            });
-        if modal.should_close() && matches!(asked, Asked::Nothing) {
-            asked = Asked::Close;
-        }
-        // Read again: a name kept as Keep was clicked is in them.
-        let pieces = pieces_of(cutting);
-        let (path, stem) = (cutting.path.clone(), cutting.stem.clone());
-        // The pieces kept before, to rename where they're shown.
-        let before: Vec<Piece> = self
-            .library
-            .as_ref()
-            .and_then(|l| l.at(&path))
-            .map(|e| e.pieces.clone())
-            .unwrap_or_default();
-        // Pieces drawn by hand are kept with no grid.
-        let grid = (!cutting.by_hand).then_some(cutting.grid);
-        match asked {
-            Asked::Nothing => {}
-            Asked::Close => self.cutting = None,
-            Asked::Cut | Asked::Uncut => {
-                let cut = matches!(asked, Asked::Cut);
-                let (grid, pieces) = if cut {
-                    (grid, pieces)
-                } else {
-                    (None, Vec::new())
-                };
-                let count = pieces.len();
-                let renames = renames_between(&before, &pieces);
-                self.sights_stamp += 1;
-                if let Some(library) = &mut self.library {
-                    self.message = Some(match library.set_cut(&path, grid, pieces) {
-                        Ok(()) if cut => format!("{stem} is an atlas of {count} pieces"),
-                        Ok(()) => format!("{stem} is no longer an atlas"),
-                        Err(why) => format!("Couldn't keep {stem}'s atlas: {why}"),
-                    });
-                }
-                self.cutting = None;
-                if cut {
-                    let kept = self.message.take();
-                    self.rename_pieces_everywhere(&path, &renames);
-                    if renames.is_empty() {
-                        self.message = kept;
-                    }
-                }
-            }
+            snap_to_grid: false,
         }
     }
 }
@@ -319,7 +88,12 @@ impl Editor {
 /// The picture, as large as fits on the board in whole steps, with the
 /// pieces outlined over it (the picked box brighter). Where the picture
 /// is drawn, and how many points a pixel takes.
-fn draw_board(ui: &egui::Ui, board: Rect, cutting: &Cutting, pieces: &[Piece]) -> (Rect, f32) {
+pub(super) fn draw_board(
+    ui: &egui::Ui,
+    board: Rect,
+    cutting: &Cutting,
+    pieces: &[Piece],
+) -> (Rect, f32) {
     let painter = ui.painter().with_clip_rect(board);
     painter.rect_filled(
         board,
@@ -382,7 +156,7 @@ fn draw_board(ui: &egui::Ui, board: Rect, cutting: &Cutting, pieces: &[Piece]) -
 }
 
 /// Where `piece` is drawn on the board.
-fn piece_rect(shown: Rect, zoom: f32, piece: &Piece) -> Rect {
+pub(super) fn piece_rect(shown: Rect, zoom: f32, piece: &Piece) -> Rect {
     Rect::from_min_size(
         shown.min + vec2(piece.x as f32, piece.y as f32) * zoom,
         vec2(piece.w as f32, piece.h as f32) * zoom,
@@ -423,12 +197,13 @@ pub(super) fn next_name(boxes: &[Piece], prefix: &str) -> String {
 
 /// Drawing boxes by hand on the board: a drag draws one, a click picks
 /// one, Delete removes the picked.
-fn draw_by_hand(
+pub(super) fn draw_by_hand(
     ui: &egui::Ui,
     response: &egui::Response,
     shown: Rect,
     zoom: f32,
     cutting: &mut Cutting,
+    has_keys: bool,
 ) {
     let size = [cutting.picture.width(), cutting.picture.height()];
     if size[0] == 0 || size[1] == 0 {
@@ -492,7 +267,12 @@ fn draw_by_hand(
         {
             let moved = (now - from) / zoom.max(f32::EPSILON);
             let moved = [moved.x.round() as i64, moved.y.round() as i64];
-            [piece.x, piece.y, piece.w, piece.h] = box_moved(before, edges, moved, size);
+            let rect = box_moved(before, edges, moved, size);
+            [piece.x, piece.y, piece.w, piece.h] = if cutting.snap_to_grid {
+                snapped(rect, &cutting.grid, size)
+            } else {
+                rect
+            };
         }
         if !response.dragged() {
             cutting.held = None;
@@ -500,7 +280,12 @@ fn draw_by_hand(
     }
     if let (Some(from), Some(now)) = (cutting.drawing, ui.input(|i| i.pointer.latest_pos())) {
         let to = pixel_at(shown, zoom, last, now, false);
-        let [x, y, w, h] = box_between(from, to);
+        let rect = box_between(from, to);
+        let [x, y, w, h] = if cutting.snap_to_grid {
+            snapped(rect, &cutting.grid, size)
+        } else {
+            rect
+        };
         let ghost = piece_rect(
             shown,
             zoom,
@@ -527,11 +312,32 @@ fn draw_by_hand(
             cutting.drawing = None;
         }
     }
-    if ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace))
-        && !ui.ctx().text_edit_focused()
-    {
+    if has_keys && widgets::delete_pressed(ui) {
         remove_picked(cutting);
     }
+}
+
+/// `rect` (left, top, width, height in pixels) grown out to the edges of
+/// the grid's cells it touches, kept inside a picture `size` big: a box
+/// snapped to the grid covers whole cells.
+pub(super) fn snapped(rect: [u32; 4], grid: &Grid, size: [u32; 2]) -> [u32; 4] {
+    let axis = |at: u32, long: u32, n: usize| {
+        let cell = u64::from(grid.cell[n].max(1));
+        let step = cell + u64::from(grid.gap[n]);
+        let offset = u64::from(grid.offset[n]);
+        let (at, end) = (u64::from(at), u64::from(at) + u64::from(long.max(1)));
+        // The cells the box touches, from the first to the last.
+        let first = at.saturating_sub(offset) / step;
+        let last = end.saturating_sub(1).saturating_sub(offset) / step;
+        let start = (offset + first * step).min(u64::from(size[n]).saturating_sub(1));
+        let stop = (offset + last * step + cell)
+            .min(u64::from(size[n]))
+            .max(start + 1);
+        (start as u32, (stop - start) as u32)
+    };
+    let (x, w) = axis(rect[0], rect[2], 0);
+    let (y, h) = axis(rect[1], rect[3], 1);
+    [x, y, w, h]
 }
 
 /// What's being dragged on the board.
@@ -690,7 +496,7 @@ fn grid_dragged(grid: Grid, hold: GridHold, to: [f32; 2]) -> Grid {
 
 /// Dragging the grid's start point or its lines on the board; the start
 /// point is drawn as a small ring.
-fn drag_grid(
+pub(super) fn drag_grid(
     ui: &egui::Ui,
     response: &egui::Response,
     shown: Rect,
@@ -739,7 +545,7 @@ fn drag_grid(
 }
 
 /// Takes the picked box away.
-fn remove_picked(cutting: &mut Cutting) {
+pub(super) fn remove_picked(cutting: &mut Cutting) {
     if let Some(n) = cutting.picked.take()
         && n < cutting.boxes.len()
     {
@@ -749,7 +555,7 @@ fn remove_picked(cutting: &mut Cutting) {
 
 /// The pieces the picture is marked out into now: the boxes drawn by
 /// hand, or the grid's.
-fn pieces_of(cutting: &Cutting) -> Vec<Piece> {
+pub(super) fn pieces_of(cutting: &Cutting) -> Vec<Piece> {
     if cutting.by_hand {
         return cutting.boxes.clone();
     }
@@ -757,7 +563,7 @@ fn pieces_of(cutting: &Cutting) -> Vec<Piece> {
 }
 
 /// The pieces the grid cuts the picture into now.
-fn grid_pieces_of(cutting: &Cutting) -> Vec<Piece> {
+pub(super) fn grid_pieces_of(cutting: &Cutting) -> Vec<Piece> {
     let picture = &cutting.picture;
     let size = [picture.width(), picture.height()];
     let mut pieces = grid_pieces(size, &cutting.grid, &cutting.prefix, |rect| {
@@ -774,7 +580,7 @@ fn grid_pieces_of(cutting: &Cutting) -> Vec<Piece> {
 /// The picked piece's name, to change (Enter or a click elsewhere keeps
 /// it, if game code can use it and no other piece has it), and, when some
 /// names can't be used by game code, a button making them all usable.
-fn name_rows(ui: &mut egui::Ui, cutting: &mut Cutting, pieces: &[Piece]) {
+pub(super) fn name_rows(ui: &mut egui::Ui, cutting: &mut Cutting, pieces: &[Piece]) {
     let picked = if cutting.by_hand {
         cutting
             .picked

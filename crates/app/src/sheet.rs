@@ -1,0 +1,139 @@
+//! A sprite sheet file (`.csheet`): a picture cut into named pieces, kept
+//! apart from the picture, so one picture can be cut several ways. Its
+//! pieces are used as a picture's are: a look or a clip names the sheet
+//! and one of its pieces, and is drawn from the sheet's picture.
+
+use crate::library::{Grid, MOST_PIECES, Piece};
+use serde::{Deserialize, Serialize};
+
+/// The file's ending.
+pub(crate) const EXTENSION: &str = "csheet";
+
+/// The most bytes a sheet file is read from.
+pub(crate) const MAX_BYTES: usize = 4 * 1024 * 1024;
+
+/// The format written.
+const FORMAT: u32 = 1;
+
+/// A sprite sheet: its picture, how it's cut, and the pieces.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Sheet {
+    /// The format it was written in.
+    #[serde(default = "format")]
+    pub(crate) format: u32,
+    /// The picture cut, by its ID.
+    pub(crate) picture: String,
+    /// Whether the pieces were drawn by hand rather than cut by the grid.
+    #[serde(default)]
+    pub(crate) by_hand: bool,
+    /// The grid, when cut by one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) grid: Option<Grid>,
+    /// What a grid's pieces' names start with, before their number.
+    #[serde(default)]
+    pub(crate) names: String,
+    /// Whether a grid's cells with nothing in them are left out.
+    #[serde(default = "yes")]
+    pub(crate) skip_empty: bool,
+    /// Whether boxes drawn by hand snap to the grid's lines (they always
+    /// snap to whole pixels).
+    #[serde(default)]
+    pub(crate) snap_to_grid: bool,
+    /// The pieces, in order.
+    #[serde(default, rename = "piece")]
+    pub(crate) pieces: Vec<Piece>,
+}
+
+fn format() -> u32 {
+    FORMAT
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Sheet {
+    /// A sheet of the picture `picture` (by its ID), not cut yet.
+    pub(crate) fn of(picture: &str) -> Self {
+        Self {
+            format: FORMAT,
+            picture: picture.to_string(),
+            by_hand: false,
+            grid: None,
+            names: String::new(),
+            skip_empty: true,
+            snap_to_grid: false,
+            pieces: Vec::new(),
+        }
+    }
+}
+
+/// The sheet in `text`, or why it can't be read: its pieces kept to the
+/// most a picture may have, and a grid's cells never empty.
+pub(crate) fn read(text: &str) -> Result<Sheet, String> {
+    let mut sheet: Sheet = toml::from_str(text).map_err(|e| e.message().to_string())?;
+    if sheet.format > FORMAT {
+        return Err(format!(
+            "it was made by a newer version (format {}); this one reads up to {FORMAT}",
+            sheet.format
+        ));
+    }
+    sheet.pieces.truncate(MOST_PIECES);
+    if let Some(grid) = &mut sheet.grid {
+        grid.cell = [grid.cell[0].max(1), grid.cell[1].max(1)];
+    }
+    Ok(sheet)
+}
+
+/// The sheet as its file's text.
+pub(crate) fn write(sheet: &Sheet) -> String {
+    let mut sheet = sheet.clone();
+    sheet.format = FORMAT;
+    toml::to_string(&sheet).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    #[test]
+    fn a_sheet_keeps_its_picture_grid_and_pieces() {
+        let mut sheet = Sheet::of("0123456789abcdef");
+        sheet.grid = Some(Grid {
+            cell: [16, 16],
+            offset: [0, 0],
+            gap: [1, 1],
+        });
+        sheet.names = "Knight".into();
+        sheet.pieces = vec![Piece {
+            name: "Knight1".into(),
+            x: 0,
+            y: 0,
+            w: 16,
+            h: 16,
+        }];
+        assert_eq!(read(&write(&sheet)), Ok(sheet));
+    }
+
+    #[test]
+    fn a_newer_or_broken_sheet_says_why() {
+        assert!(
+            read("format = 99\npicture = \"x\"\n")
+                .unwrap_err()
+                .contains("newer")
+        );
+        assert!(read("picture = ").is_err());
+        assert!(read("").is_err(), "a sheet names its picture");
+        let zero = read("picture = \"x\"\n[grid]\ncell = [0, 0]\n").unwrap();
+        assert_eq!(zero.grid.unwrap().cell, [1, 1], "a cell is never empty");
+    }
+
+    proptest! {
+        #[test]
+        fn reading_any_text_never_panics(text in ".{0,400}") {
+            let _ = read(&text);
+        }
+    }
+}

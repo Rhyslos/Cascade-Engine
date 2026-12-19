@@ -1,6 +1,6 @@
-//! Pieces' names: the names the Atlas window gives a picture's pieces, in
+//! Pieces' names: the names a sprite sheet gives a picture's pieces, in
 //! a form game code can use (`Knight1`, not `knight 1`), and renaming a
-//! picture's pieces everywhere they're shown, so renaming one in the Atlas
+//! picture's pieces everywhere they're shown, so renaming one in a sprite sheet
 //! window never leaves a look, a tile, a clip's frame or a bone showing a
 //! piece that's gone: the open level and the tabs behind it (one undo step
 //! each), the open clips and skeleton pages, and every other level, saved

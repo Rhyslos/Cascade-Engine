@@ -328,7 +328,6 @@ pub(crate) mod size {
     pub(crate) const TEMPLATE_TILE_H: f32 = 64.0;
     pub(crate) const TEMPLATE_WORDS_H: f32 = 22.0;
     pub(crate) const TEMPLATE_GAP: f32 = 10.0;
-    pub(crate) const CUT_BOARD_H: f32 = 300.0;
     /// The Clips page: its list's and settings' widths, the strip of
     /// frames' height, and a frame's tile.
     pub(crate) const CLIPS_LIST_W: f32 = 200.0;

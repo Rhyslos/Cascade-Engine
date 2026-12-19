@@ -1,0 +1,668 @@
+//! A sprite sheet's page: a `.csheet` opened from the Library on a tab of
+//! its own, a picture cut into named pieces kept apart from the picture.
+//! The middle shows the picture large with the grid or the boxes over it,
+//! looked around as every view is; Properties holds how it's cut (by grid
+//! or by hand), the grid's settings, snapping and the pieces' names; down
+//! the left, the project's sprite sheets. Saved with Ctrl + S, undone a
+//! change at a time.
+
+use super::Editor;
+use super::cut_picture::{
+    Cutting, drag_grid, draw_board, draw_by_hand, first_grid, grid_pieces, grid_pieces_of,
+    is_empty, name_rows, piece_rect, pieces_of, remove_picked, renames_between,
+};
+use super::effects_tab::{FileAct, file_menu};
+use super::library_panel::read_picture;
+use super::piece_names;
+use super::steps::Steps;
+use crate::library::{AssetId, Kind, MOST_PIECES, Piece};
+use crate::sheet::{self, Sheet};
+use crate::ui::fields::{self, Axis, Number};
+use crate::ui::frame;
+use crate::ui::icons::Icon;
+use crate::ui::theme::{colour, size, text};
+use crate::ui::widgets;
+use eframe::egui::{self, Align2, Rect, Sense, Ui, pos2, vec2};
+
+/// The sprite sheet open on its page.
+pub(super) struct OpenSheet {
+    /// Its place in the Library, and its name without its ending.
+    pub(super) path: String,
+    pub(super) name: String,
+    /// The sheet as it is now: what's saved, and what undo steps through.
+    sheet: Sheet,
+    /// The picture being cut, when it can be read: made as the page is
+    /// first drawn (`tried` then).
+    cutting: Option<Cutting>,
+    tried: bool,
+    /// The sheet's pieces when it was opened or last saved, to rename
+    /// renamed pieces wherever they're shown.
+    saved_pieces: Vec<Piece>,
+    steps: Steps<Sheet>,
+    /// Whether it has changes not saved.
+    pub(super) unsaved: bool,
+}
+
+impl OpenSheet {
+    /// The file it shows.
+    pub(super) fn file(&self) -> &str {
+        &self.path
+    }
+
+    /// Whether there's a step to undo (`back`) or redo.
+    pub(super) fn can_step(&self, back: bool) -> bool {
+        self.steps.can(back)
+    }
+}
+
+/// The sheet `cutting` makes, of the picture `picture`.
+fn sheet_of(cutting: &Cutting, picture: &str) -> Sheet {
+    Sheet {
+        format: 1,
+        picture: picture.to_string(),
+        by_hand: cutting.by_hand,
+        grid: Some(cutting.grid),
+        names: cutting.prefix.clone(),
+        skip_empty: cutting.skip_empty,
+        snap_to_grid: cutting.snap_to_grid,
+        pieces: pieces_of(cutting),
+    }
+}
+
+/// Sets `cutting` as `sheet` has it: a grid's pieces named otherwise than
+/// the grid would name them keep their names.
+fn put_sheet(cutting: &mut Cutting, sheet: &Sheet) {
+    let size = [cutting.picture.width(), cutting.picture.height()];
+    cutting.grid = sheet.grid.unwrap_or_else(|| first_grid(size));
+    cutting.by_hand = sheet.by_hand;
+    cutting.skip_empty = sheet.skip_empty;
+    cutting.snap_to_grid = sheet.snap_to_grid;
+    if !sheet.names.is_empty() {
+        cutting.prefix.clone_from(&sheet.names);
+    }
+    if sheet.by_hand {
+        cutting.boxes.clone_from(&sheet.pieces);
+        cutting.renamed.clear();
+    } else {
+        cutting.boxes.clear();
+        let picture = &cutting.picture;
+        let made = grid_pieces(size, &cutting.grid, &cutting.prefix, |rect| {
+            cutting.skip_empty && is_empty(picture, rect)
+        });
+        cutting.renamed = sheet
+            .pieces
+            .iter()
+            .filter(|p| {
+                !made
+                    .iter()
+                    .any(|m| m.rect() == p.rect() && m.name == p.name)
+            })
+            .map(|p| (p.rect(), p.name.clone()))
+            .collect();
+    }
+    cutting.picked = cutting.picked.filter(|n| *n < cutting.boxes.len());
+    cutting.naming = None;
+}
+
+impl Editor {
+    /// Opens the sprite sheet at `path` on its page, in front.
+    pub(super) fn open_sheet(&mut self, path: &str) {
+        if self.sheet_page.as_ref().is_some_and(|p| p.path == path) {
+            self.bring_sheet_forward();
+            return;
+        }
+        if let Some(open) = &self.sheet_page
+            && open.unsaved
+        {
+            self.keep_unsaved_page(super::doc_tabs::DocTab::Sheet, path);
+            return;
+        }
+        let Some(library) = &self.library else {
+            return;
+        };
+        let Some(entry) = library.at(path).cloned() else {
+            return;
+        };
+        let read = crate::files::read_text(&library.full_path(&entry), sheet::MAX_BYTES)
+            .map_err(|e| e.to_string())
+            .and_then(|text| sheet::read(&text));
+        let sheet = match read {
+            Ok(sheet) => sheet,
+            Err(why) => {
+                self.message = Some(format!("Couldn't open {}: {why}", entry.name()));
+                return;
+            }
+        };
+        let saved_pieces = sheet.pieces.clone();
+        self.sheet_page = Some(OpenSheet {
+            path: path.to_string(),
+            name: entry.stem().to_string(),
+            sheet,
+            cutting: None,
+            tried: false,
+            saved_pieces,
+            steps: Steps::default(),
+            unsaved: false,
+        });
+        self.bring_sheet_forward();
+    }
+
+    /// Reads the open sheet's picture to cut, the first time its page is
+    /// drawn. A sheet whose pieces the picture would now cut otherwise (a
+    /// new one, or its picture changed) has that as a change to keep.
+    fn ready_sheet(&mut self, ctx: &egui::Context) {
+        let Some(page) = &self.sheet_page else {
+            return;
+        };
+        if page.tried {
+            return;
+        }
+        let made = self.cutting_of(ctx, &page.path, &page.sheet);
+        let Some(page) = &mut self.sheet_page else {
+            return;
+        };
+        page.tried = true;
+        page.cutting = made;
+        if let Some(cutting) = &page.cutting {
+            let now = sheet_of(cutting, &page.sheet.picture);
+            if now != page.sheet {
+                page.sheet = now;
+                page.unsaved = true;
+            }
+        }
+    }
+
+    /// The picture of `sheet` (the file at `path`), ready to cut as the
+    /// sheet has it; none when it can't be read.
+    fn cutting_of(&self, ctx: &egui::Context, path: &str, sheet: &Sheet) -> Option<Cutting> {
+        let library = self.library.as_ref()?;
+        let entry = library.at(path)?;
+        let picture_entry = AssetId::parse(&sheet.picture).and_then(|id| library.get(&id))?;
+        let picture = read_picture(&library.full_path(picture_entry)).ok()?;
+        let texture = ctx.load_texture(
+            format!("sheet {}", entry.path),
+            egui::ColorImage::from_rgba_unmultiplied(
+                [picture.width() as usize, picture.height() as usize],
+                picture.as_raw(),
+            ),
+            egui::TextureOptions::NEAREST,
+        );
+        let mut cutting = Cutting::new(
+            entry.stem(),
+            picture,
+            texture,
+            piece_names::code_name(picture_entry.stem()),
+        );
+        put_sheet(&mut cutting, sheet);
+        Some(cutting)
+    }
+
+    /// Brings the sheet's page forward.
+    pub(super) fn bring_sheet_forward(&mut self) {
+        self.all_pages_behind();
+        self.front_sheet = true;
+    }
+
+    /// Whether the sheet's page is in front.
+    pub(super) fn sheet_in_front(&self) -> bool {
+        self.front_sheet && self.sheet_page.is_some()
+    }
+
+    /// Makes a sprite sheet of the picture at `picture` beside it, named
+    /// after it (`KnightSheet`), starting from its pieces if it's cut
+    /// already, and opens it.
+    pub(super) fn new_sheet_of(&mut self, picture: &str) {
+        let Some(library) = &mut self.library else {
+            return;
+        };
+        let Some(entry) = library.at(picture).cloned() else {
+            return;
+        };
+        let Some(id) = entry.id else {
+            return;
+        };
+        let mut sheet = Sheet::of(id.as_str());
+        if !entry.pieces.is_empty() {
+            sheet.by_hand = entry.grid.is_none();
+            sheet.grid = entry.grid;
+            sheet.pieces.clone_from(&entry.pieces);
+        }
+        let stem = format!("{}Sheet", piece_names::code_name(entry.stem()));
+        let folder = entry.folder().to_string();
+        let taken = |name: &str| {
+            let path = if folder.is_empty() {
+                name.to_string()
+            } else {
+                format!("{folder}/{name}")
+            };
+            library.at(&path).is_some()
+        };
+        let name = (1..)
+            .map(|n| match n {
+                1 => format!("{stem}.{}", sheet::EXTENSION),
+                n => format!("{stem}{n}.{}", sheet::EXTENSION),
+            })
+            .find(|name| !taken(name))
+            .unwrap_or_default();
+        let full = library.root().join(&folder).join(&name);
+        if let Err(why) = std::fs::write(&full, sheet::write(&sheet)) {
+            self.message = Some(format!("Couldn't make {name}: {why}"));
+            return;
+        }
+        library.rescan();
+        let path = if folder.is_empty() {
+            name.clone()
+        } else {
+            format!("{folder}/{name}")
+        };
+        self.message = Some(format!(
+            "Made {name}: set its grid or draw its pieces, then Ctrl + S"
+        ));
+        self.open_sheet(&path);
+    }
+
+    /// Saves the open sheet, and renames its renamed pieces wherever
+    /// they're shown; whether it's saved.
+    pub(super) fn save_sheet(&mut self) -> bool {
+        let (Some(page), Some(library)) = (&mut self.sheet_page, &mut self.library) else {
+            return false;
+        };
+        if let Some(why) = crate::library::pieces_trouble(&page.sheet.pieces) {
+            self.message = Some(format!("Couldn't save {}: {why}", page.name));
+            return false;
+        }
+        let Some(entry) = library.at(&page.path) else {
+            self.message = Some(format!("Couldn't save {}: its file has gone", page.name));
+            return false;
+        };
+        let full = library.full_path(entry);
+        let mut beside = full.as_os_str().to_owned();
+        beside.push(".saving");
+        let beside = std::path::PathBuf::from(beside);
+        let written = std::fs::write(&beside, sheet::write(&page.sheet))
+            .and_then(|()| std::fs::rename(&beside, &full));
+        if let Err(why) = written {
+            let _ = std::fs::remove_file(&beside);
+            self.message = Some(format!("Couldn't save {}: {why}", page.name));
+            return false;
+        }
+        page.unsaved = false;
+        let renames = renames_between(&page.saved_pieces, &page.sheet.pieces);
+        page.saved_pieces.clone_from(&page.sheet.pieces);
+        let path = page.path.clone();
+        let count = page.sheet.pieces.len();
+        let name = page.name.clone();
+        library.rescan();
+        self.sights_stamp += 1;
+        self.rename_pieces_everywhere(&path, &renames);
+        if renames.is_empty() {
+            self.message = Some(format!("Saved {name}: {count} pieces"));
+        }
+        true
+    }
+
+    /// Undoes (`back`) or redoes a change to the open sheet, saying what.
+    pub(super) fn step_sheet(&mut self, back: bool) -> String {
+        let Some(page) = &mut self.sheet_page else {
+            return String::new();
+        };
+        let done = page.steps.step(back, &mut page.sheet);
+        if done {
+            page.unsaved = true;
+            if let Some(cutting) = &mut page.cutting {
+                put_sheet(cutting, &page.sheet);
+            }
+        }
+        super::steps::said(done, back, &page.name)
+    }
+
+    /// The project's sprite sheets, as their place and their name.
+    fn sheet_files(&self) -> Vec<(String, String)> {
+        self.library
+            .iter()
+            .flat_map(|library| library.entries())
+            .filter(|e| e.kind == Kind::Sheet)
+            .map(|e| (e.path.clone(), e.stem().to_string()))
+            .collect()
+    }
+
+    /// Down the left: the project's sprite sheets, the one open lit, a
+    /// click opening another; each with the files' menu (Rename,
+    /// Duplicate, Show in Library, Delete).
+    pub(super) fn sheet_list(&mut self, ui: &mut Ui, area: Rect) {
+        let files = self.sheet_files();
+        let head = frame::column_head(ui, area, "Sprite sheets", &files.len().to_string(), "");
+        let mut inside =
+            ui.new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(size::GAP, size::GAP))));
+        inside.spacing_mut().item_spacing.y = 0.0;
+        let open = self.sheet_page.as_ref().map(|p| p.path.clone());
+        self.claim_keys(ui, area, super::KeysOn::Sheets);
+        let mut act: Option<(String, FileAct)> = None;
+        if self.delete_key_on(ui, super::KeysOn::Sheets)
+            && let Some(path) = &open
+        {
+            act = Some((path.clone(), FileAct::Delete));
+        }
+        let mut opened = None;
+        for (path, name) in &files {
+            let (_, response) = frame::list_row(
+                &mut inside,
+                Some((Icon::TileMap, colour::KIND_PICTURE)),
+                name,
+                "",
+                0,
+                open.as_ref() == Some(path),
+            );
+            if response.clicked() {
+                opened = Some(path.clone());
+            }
+            response.context_menu(|ui| {
+                if let Some(chosen) = file_menu(ui) {
+                    act = Some((path.clone(), chosen));
+                }
+            });
+        }
+        if let Some(path) = opened {
+            self.open_sheet(&path);
+        }
+        match act {
+            Some((path, FileAct::Rename)) => {
+                self.show_in_library(&path);
+                let name = path.rsplit('/').next().unwrap_or(&path).to_string();
+                self.library_panel.renaming = Some((path, name, true));
+            }
+            Some((path, FileAct::Duplicate)) => {
+                if let Some(copy) = self.duplicate_file(&path) {
+                    self.open_sheet(&copy);
+                }
+            }
+            Some((path, FileAct::ShowInLibrary)) => self.show_in_library(&path),
+            Some((path, FileAct::Delete)) => {
+                if open.as_deref() == Some(path.as_str()) {
+                    self.sheet_page = None;
+                    self.front_sheet = false;
+                }
+                self.delete_file(&path);
+            }
+            None => {}
+        }
+    }
+
+    /// The middle: the picture as large as fits in whole steps, the grid
+    /// or the boxes over it. Cut by grid, the start point and lines drag
+    /// and a click picks a piece to rename; by hand, a drag draws a box, a
+    /// click picks one, its edges resize it and Delete takes it away. The
+    /// wheel zooms, the middle button drags, F fits it again.
+    pub(super) fn sheet_centre(&mut self, ui: &mut Ui, view: Rect) {
+        ui.painter().rect_filled(view, 0.0, colour::VIEWPORT);
+        self.ready_sheet(ui.ctx());
+        self.claim_keys(ui, view, super::KeysOn::SheetBoard);
+        let board_keys = self.keys_on == super::KeysOn::SheetBoard;
+        let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
+        let Some(page) = &mut self.sheet_page else {
+            return;
+        };
+        let Some(cutting) = &mut page.cutting else {
+            widgets::words(
+                ui,
+                view,
+                Align2::CENTER_CENTER,
+                "This sheet's picture can't be read: it may be gone. Delete the sheet, or bring the picture back.",
+                text::row(),
+                colour::TEXT_META,
+            );
+            return;
+        };
+        let pieces = pieces_of(cutting);
+        let board = view.shrink(size::GAP * 2.0);
+        let response = ui.interact(board, ui.id().with("sheet board"), Sense::click_and_drag());
+        cutting.look.steer(ui, &response, board, true);
+        let (shown, zoom) = draw_board(ui, board, cutting, &pieces);
+        if cutting.by_hand {
+            draw_by_hand(ui, &response, shown, zoom, cutting, board_keys);
+        } else {
+            drag_grid(ui, &response, shown, zoom, cutting);
+            if response.clicked()
+                && let Some(at) = response.interact_pointer_pos()
+            {
+                cutting.picked_cell = pieces
+                    .iter()
+                    .rfind(|p| piece_rect(shown, zoom, p).contains(at))
+                    .map(Piece::rect);
+            }
+        }
+        let words = format!(
+            "{}% · {} · the wheel zooms, the middle button drags, F fits it again",
+            (zoom * 100.0).round(),
+            match pieces.len() {
+                1 => "1 piece".to_string(),
+                n => format!("{n} pieces"),
+            }
+        );
+        widgets::words(
+            ui,
+            Rect::from_min_max(
+                pos2(
+                    view.left() + size::GAP * 2.0,
+                    view.bottom() - size::GAP * 6.0,
+                ),
+                pos2(view.right() - size::GAP * 2.0, view.bottom() - size::GAP),
+            ),
+            Align2::LEFT_CENTER,
+            &words,
+            text::small(),
+            colour::TEXT_META,
+        );
+        let now = sheet_of(cutting, &page.sheet.picture);
+        keep(page, now, settled);
+    }
+
+    /// Properties beside the sheet: how it's cut, the grid's settings or
+    /// the boxes, snapping, and the pieces' names.
+    pub(super) fn sheet_properties(&mut self, ui: &mut Ui, area: Rect) {
+        ui.painter().rect_filled(area, 0.0, colour::PANEL);
+        self.ready_sheet(ui.ctx());
+        let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
+        let picture_name = self
+            .sheet_page
+            .as_ref()
+            .and_then(|p| AssetId::parse(&p.sheet.picture))
+            .and_then(|id| self.library.as_ref()?.get(&id))
+            .map(|e| e.name().to_string())
+            .unwrap_or_default();
+        let Some(page) = &mut self.sheet_page else {
+            return;
+        };
+        let head = frame::column_head(ui, area, "Properties", &page.name, "");
+        let Some(cutting) = &mut page.cutting else {
+            return;
+        };
+        let pieces = pieces_of(cutting);
+        let mut side = ui.new_child(egui::UiBuilder::new().max_rect(head.shrink(size::CARD_GAP)));
+        egui::ScrollArea::vertical()
+            .id_salt("sheet properties")
+            .auto_shrink([false, false])
+            .show(&mut side, |ui| {
+                ui.spacing_mut().item_spacing.y = size::CARD_GAP;
+                fields::card(ui, "Sprite sheet", |ui| {
+                    fields::row(ui, "Picture", |ui| {
+                        widgets::label(ui, &picture_name, text::row(), colour::TEXT_BODY);
+                    });
+                    fields::row(ui, "Cut", |ui| {
+                        let mut hand = cutting.by_hand;
+                        if widgets::segmented(
+                            ui,
+                            "How it's cut",
+                            &mut hand,
+                            &[(false, "By grid"), (true, "By hand")],
+                        ) {
+                            cutting.by_hand = hand;
+                            // Starting by hand from the grid's pieces, to change.
+                            if hand && cutting.boxes.is_empty() {
+                                cutting.boxes = grid_pieces_of(cutting);
+                            }
+                        }
+                    });
+                    fields::tip_line(
+                        ui,
+                        if cutting.by_hand {
+                            "Draw a box round each piece in the middle. Click a box to pick it, drag it to move it, drag its edges to resize it; Delete takes it away."
+                        } else {
+                            "Each cell of the grid is a piece, named in reading order (Knight1, Knight2…). Drag the start point or a line in the middle to fit it."
+                        },
+                    );
+                });
+                fields::card(ui, "Grid", |ui| {
+                    grid_rows(ui, cutting);
+                });
+                fields::card(ui, "Snapping", |ui| {
+                    fields::row(ui, "Pixels", |ui| {
+                        widgets::label(ui, "Always", text::row(), colour::TEXT_BODY);
+                    });
+                    fields::row(ui, "To the grid", |ui| {
+                        fields::checkbox_words(
+                            ui,
+                            "Boxes snap to the grid's cells",
+                            "Boxes snap to its cells",
+                            &mut cutting.snap_to_grid,
+                        );
+                    });
+                    fields::tip_line(
+                        ui,
+                        "Pieces always land on whole pixels. Drawn by hand, boxes can also snap to the grid's cells, so each covers whole cells.",
+                    );
+                });
+                fields::card(ui, "Pieces", |ui| {
+                    if cutting.by_hand {
+                        ui.horizontal(|ui| {
+                            let can = cutting.picked.is_some();
+                            if ui
+                                .add_enabled_ui(can, |ui| widgets::plain(ui, "Remove the box"))
+                                .inner
+                                .clicked()
+                            {
+                                remove_picked(cutting);
+                            }
+                        });
+                    }
+                    name_rows(ui, cutting, &pieces);
+                    if pieces.len() > MOST_PIECES {
+                        fields::tip_line_in(
+                            ui,
+                            &format!(
+                                "{} pieces: a sheet holds at most {MOST_PIECES}. Make the cells bigger or leave out empty ones.",
+                                pieces.len()
+                            ),
+                            colour::ERROR,
+                        );
+                    }
+                });
+            });
+        let now = sheet_of(cutting, &page.sheet.picture);
+        keep(page, now, settled);
+    }
+}
+
+/// Notes the sheet as it is now: unsaved if it changed, one undo step once
+/// a drag or typing ends.
+fn keep(page: &mut OpenSheet, now: Sheet, settled: bool) {
+    if now != page.sheet {
+        page.unsaved = true;
+        let before = std::mem::replace(&mut page.sheet, now);
+        page.steps.watch(before, &page.sheet, settled);
+    } else {
+        let same = page.sheet.clone();
+        page.steps.watch(same, &page.sheet, settled);
+    }
+}
+
+/// The grid's settings: each cell's size, where the first starts, the gap
+/// between cells, what the names start with, and whether empty cells are
+/// left out.
+fn grid_rows(ui: &mut Ui, cutting: &mut Cutting) {
+    fields::row(ui, "Cell size", |ui| {
+        let width = fields::share_of(ui, 2);
+        let number = Number::whole(1.0, 8192.0).unit(" px");
+        fields::number_box(
+            ui,
+            "Cell width",
+            &mut cutting.grid.cell[0],
+            &number.clone().on(Axis::W),
+            width,
+        );
+        fields::number_box(
+            ui,
+            "Cell height",
+            &mut cutting.grid.cell[1],
+            &number.on(Axis::H),
+            width,
+        );
+    });
+    fields::row(ui, "Start at", |ui| {
+        let width = fields::share_of(ui, 2);
+        let number = Number::whole(0.0, 8192.0).unit(" px");
+        fields::number_box(
+            ui,
+            "Start across",
+            &mut cutting.grid.offset[0],
+            &number.clone().on(Axis::X),
+            width,
+        );
+        fields::number_box(
+            ui,
+            "Start down",
+            &mut cutting.grid.offset[1],
+            &number.on(Axis::Y),
+            width,
+        );
+    });
+    fields::row(ui, "Gap", |ui| {
+        let width = fields::share_of(ui, 2);
+        let number = Number::whole(0.0, 8192.0).unit(" px");
+        fields::number_box(
+            ui,
+            "Gap across",
+            &mut cutting.grid.gap[0],
+            &number.clone().on(Axis::X),
+            width,
+        );
+        fields::number_box(
+            ui,
+            "Gap down",
+            &mut cutting.grid.gap[1],
+            &number.on(Axis::Y),
+            width,
+        );
+    });
+    if cutting.by_hand {
+        fields::tip_line(ui, "Drawn by hand, the grid is only for snapping.");
+        return;
+    }
+    fields::row(ui, "Names", |ui| {
+        fields::text_box(
+            ui,
+            "Names start with",
+            &mut cutting.prefix,
+            "Knight",
+            f32::INFINITY,
+        )
+        .on_hover_text(
+            "Each piece is named this and its number, in reading order: Knight1, Knight2…",
+        );
+    });
+    if !piece_names::usable(&format!("{}1", cutting.prefix)) {
+        fields::tip_line_in(
+            ui,
+            "Game code can't use names starting so: use letters and digits, starting with a letter.",
+            colour::ERROR,
+        );
+    }
+    fields::row(ui, "Empty cells", |ui| {
+        fields::checkbox_words(
+            ui,
+            "Leave out empty cells",
+            "Leave them out",
+            &mut cutting.skip_empty,
+        );
+    });
+}
