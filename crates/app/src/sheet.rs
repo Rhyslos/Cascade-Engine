@@ -13,8 +13,9 @@ pub(crate) const EXTENSION: &str = "csheet";
 pub(crate) const MAX_BYTES: usize = 4 * 1024 * 1024;
 
 /// The format written: 2 keeps the cells taken away (`taken`), 3 the
-/// areas whose warnings were confirmed (`confirmed`).
-const FORMAT: u32 = 3;
+/// areas whose warnings were confirmed (`confirmed`), 4 the pieces sorted
+/// by hand and the tags (`as_cells`, `as_assets`, `tags`).
+const FORMAT: u32 = 4;
 
 /// A sprite sheet: its picture, how it's cut, and the pieces.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,10 +53,34 @@ pub(crate) struct Sheet {
     /// warnings were marked Confirmed: no warning inside one is given.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) confirmed: Vec<[u32; 4]>,
+    /// Pieces counted as Cells or as Assets by hand, by their boxes, over
+    /// their sizes (a piece the grid's cell size is a Cell, any other an
+    /// Asset).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) as_cells: Vec<[u32; 4]>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) as_assets: Vec<[u32; 4]>,
+    /// The sheet's tags, each with the pieces it's on, by their boxes: a
+    /// piece may have several.
+    #[serde(default, rename = "tag", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) tags: Vec<PieceTag>,
     /// The pieces, in order.
     #[serde(default, rename = "piece")]
     pub(crate) pieces: Vec<Piece>,
 }
+
+/// One of a sheet's tags: its name and the pieces it's on, by their boxes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PieceTag {
+    pub(crate) name: String,
+    #[serde(default)]
+    pub(crate) pieces: Vec<[u32; 4]>,
+}
+
+/// The most tags a sheet has, and the longest a tag's name is.
+pub(crate) const MOST_TAGS: usize = 64;
+pub(crate) const LONGEST_TAG: usize = 32;
 
 fn format() -> u32 {
     FORMAT
@@ -78,6 +103,9 @@ impl Sheet {
             snap_to_grid: false,
             taken: None,
             confirmed: Vec::new(),
+            as_cells: Vec::new(),
+            as_assets: Vec::new(),
+            tags: Vec::new(),
             pieces: Vec::new(),
         }
     }
@@ -94,6 +122,10 @@ pub(crate) fn read(text: &str) -> Result<Sheet, String> {
         ));
     }
     sheet.pieces.truncate(MOST_PIECES);
+    sheet.tags.truncate(MOST_TAGS);
+    for tag in &mut sheet.tags {
+        tag.pieces.truncate(MOST_PIECES);
+    }
     if let Some(grid) = &mut sheet.grid {
         grid.cell = [grid.cell[0].max(1), grid.cell[1].max(1)];
     }
@@ -136,7 +168,7 @@ mod tests {
         let mut sheet = Sheet::of("0123456789abcdef");
         sheet.taken = Some(vec![[16, 16, 16, 16]]);
         let text = write(&sheet);
-        assert!(text.contains("format = 3"));
+        assert!(text.contains("format = 4"));
         assert_eq!(read(&text).unwrap().taken, Some(vec![[16, 16, 16, 16]]));
         let older = read("format = 1\npicture = \"x\"\n").unwrap();
         assert_eq!(

@@ -33,7 +33,7 @@ pub(super) struct OpenSheet {
     sheet: Sheet,
     /// The picture being cut, when it can be read: made as the page is
     /// first drawn (`tried` then).
-    cutting: Option<Cutting>,
+    pub(super) cutting: Option<Cutting>,
     tried: bool,
     /// The sheet's pieces when it was opened or last saved, to rename
     /// renamed pieces wherever they're shown.
@@ -46,6 +46,8 @@ pub(super) struct OpenSheet {
     picture_changed: Option<std::time::SystemTime>,
     /// Its warnings, worked out when its pieces change.
     checked: super::sheet_checks::Checked,
+    /// Its pieces' panel, in the Library's place (`sheet_panel.rs`).
+    pub(super) panel: super::sheet_panel::PanelState,
 }
 
 impl OpenSheet {
@@ -86,8 +88,16 @@ impl OpenSheet {
 
 /// The sheet `cutting` makes, of the picture `picture`.
 fn sheet_of(cutting: &Cutting, picture: &str) -> Sheet {
+    let pieces = pieces_of(cutting);
+    // What's kept about pieces is kept only for those still there: one
+    // joined, split or taken away loses its tags and its sorting.
+    let there: std::collections::HashSet<[u32; 4]> = pieces.iter().map(Piece::rect).collect();
+    let mut tags = cutting.tags.clone();
+    for tag in &mut tags {
+        tag.pieces.retain(|r| there.contains(r));
+    }
     Sheet {
-        format: 3,
+        format: 4,
         picture: picture.to_string(),
         // Every sheet is its grid's cells and pieces of its own now: one
         // cut by hand opens as such, written so from then on.
@@ -98,7 +108,20 @@ fn sheet_of(cutting: &Cutting, picture: &str) -> Sheet {
         snap_to_grid: cutting.snap_to_grid,
         taken: Some(cutting.removed.iter().copied().collect()),
         confirmed: cutting.confirmed.clone(),
-        pieces: pieces_of(cutting),
+        as_cells: cutting
+            .as_cells
+            .iter()
+            .copied()
+            .filter(|r| there.contains(r))
+            .collect(),
+        as_assets: cutting
+            .as_assets
+            .iter()
+            .copied()
+            .filter(|r| there.contains(r))
+            .collect(),
+        tags,
+        pieces,
     }
 }
 
@@ -111,6 +134,9 @@ fn put_sheet(cutting: &mut Cutting, sheet: &Sheet) {
     cutting.skip_empty = sheet.skip_empty;
     cutting.snap_to_grid = sheet.snap_to_grid;
     cutting.confirmed.clone_from(&sheet.confirmed);
+    cutting.as_cells = sheet.as_cells.iter().copied().collect();
+    cutting.as_assets = sheet.as_assets.iter().copied().collect();
+    cutting.tags.clone_from(&sheet.tags);
     if !sheet.names.is_empty() {
         cutting.prefix.clone_from(&sheet.names);
     }
@@ -213,6 +239,7 @@ impl Editor {
             unsaved: false,
             picture_changed: None,
             checked: super::sheet_checks::Checked::default(),
+            panel: super::sheet_panel::PanelState::default(),
         });
         self.bring_sheet_forward();
     }
