@@ -931,6 +931,13 @@ fn tile_sprites(
     // by a few cells each way so a tile bigger than its cell, standing on
     // its cell's foot, isn't cut off at the view's edge. Only the chunks
     // holding them are looked at.
+    // An Asset's first cell may be out of view with the rest of it in.
+    let reach = map
+        .tiles
+        .iter()
+        .filter_map(|t| t.asset.as_ref())
+        .map(|a| a.span[0].max(a.span[1]) as f32)
+        .fold(TILE_REACH, f32::max);
     let cells_seen = seen.map(|[low, high]| {
         let corners = [low, [high[0], low[1]], [low[0], high[1]], high]
             .map(|p| placed.into_local(p))
@@ -942,12 +949,12 @@ fn tile_sprites(
         let cell = |v: f32| v.clamp(-far, far) as i32;
         (
             (
-                cell((fold(0, f32::min) - TILE_REACH).floor()),
-                cell((fold(1, f32::min) - TILE_REACH).floor()),
+                cell((fold(0, f32::min) - reach).floor()),
+                cell((fold(1, f32::min) - reach).floor()),
             ),
             (
-                cell((fold(0, f32::max) + TILE_REACH).floor()),
-                cell((fold(1, f32::max) + TILE_REACH).floor()),
+                cell((fold(0, f32::max) + reach).floor()),
+                cell((fold(1, f32::max) + reach).floor()),
             ),
         )
     });
@@ -1005,6 +1012,13 @@ fn tile_sprites(
         let Some((own, kind, others)) = looks.get(n) else {
             return;
         };
+        // An Asset is drawn whole from its first cell, across the cells it
+        // covers; its other cells draw nothing.
+        let asset = kind.and_then(|k| k.asset.as_ref());
+        if asset.is_some_and(|a| a.at != [0, 0]) {
+            return;
+        }
+        let across = asset.map_or(1.0, |a| a.span[0] as f32);
         let (picture, part, tint) = match kind {
             None => *own,
             Some(kind) => {
@@ -1016,7 +1030,7 @@ fn tile_sprites(
                     .unwrap_or(*own)
             }
         };
-        let at = place_of(x as f32 + 0.5, y as f32);
+        let at = place_of(x as f32 + across / 2.0, y as f32);
         sprites.push((
             id,
             Sprite {

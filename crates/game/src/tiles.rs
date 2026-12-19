@@ -242,6 +242,12 @@ pub struct Tile {
     /// sprite sheet's piece): left, top, width and height in pixels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<[u32; 4]>,
+    /// For a piece bigger than a cell (an Asset): which of the cells it
+    /// covers this tile stands for. Its first cell, at its bottom left, is
+    /// the piece itself and draws it whole; the others draw nothing and
+    /// only hold their cell. Filled in by the editor, never written.
+    #[serde(skip)]
+    pub asset: Option<AssetPart>,
     /// Whether it blocks: a tile that isn't is walked over, a floor.
     #[serde(default = "solid", skip_serializing_if = "is_solid")]
     pub solid: bool,
@@ -281,6 +287,29 @@ pub struct Tile {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outline: Vec<[f32; 2]>,
 }
+
+/// One cell of an Asset, a piece covering several cells: the Asset's
+/// name, this cell's place among its cells (across and up from its bottom
+/// left), and how many cells it covers each way.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssetPart {
+    /// The Asset's name, as game code knows it.
+    pub name: String,
+    /// This cell's place among its cells, across and up from its bottom
+    /// left.
+    pub at: [u32; 2],
+    /// How many cells it covers, across and up.
+    pub span: [u32; 2],
+}
+
+/// The name of an Asset's cell other than its first: never one a piece
+/// can have, as `#` isn't allowed in names.
+pub fn asset_cell_name(asset: &str, at: [u32; 2]) -> String {
+    format!("{asset}#{}_{}", at[0], at[1])
+}
+
+/// The most cells an Asset covers each way.
+pub const MOST_ASSET_SPAN: u32 = 64;
 
 /// One of a tile's random looks: another tile of the map, and how often
 /// it's shown (against the tile's own weight and its other looks').
@@ -626,6 +655,80 @@ impl TileMap {
     /// the tile of its set whose sides match its neighbours. Whether
     /// anything changed.
     pub fn paint(&mut self, at: (i32, i32), tile: Option<&str>) -> bool {
+        // An Asset takes every cell it covers; whatever stood in a cell
+        // painted (an Asset there) goes whole.
+        let span = tile
+            .and_then(|n| self.tile(n))
+            .and_then(|t| t.asset.as_ref())
+            .filter(|a| a.at == [0, 0])
+            .map(|a| a.span);
+        let Some([across, up]) = span.filter(|s| *s != [1, 1]) else {
+            let mut changed = self.take_asset_at(at);
+            changed |= self.paint_one(at, tile);
+            return changed;
+        };
+        let name = tile.unwrap_or_default().to_string();
+        let mut changed = false;
+        for j in 0..up as i32 {
+            for i in 0..across as i32 {
+                changed |= self.take_asset_at((at.0 + i, at.1 + j));
+            }
+        }
+        for j in 0..up {
+            for i in 0..across {
+                let cell = (at.0 + i as i32, at.1 + j as i32);
+                let shown = if [i, j] == [0, 0] {
+                    name.clone()
+                } else {
+                    asset_cell_name(&name, [i, j])
+                };
+                changed |= self.paint_one(cell, Some(&shown));
+            }
+        }
+        changed
+    }
+
+    /// Empties every cell of the Asset standing in cell `at`, if one does:
+    /// whether any was emptied.
+    pub fn take_asset_at(&mut self, at: (i32, i32)) -> bool {
+        let Some(part) = self
+            .get(at)
+            .and_then(|n| self.tile(n))
+            .and_then(|t| t.asset.clone())
+        else {
+            return false;
+        };
+        let first = (at.0 - part.at[0] as i32, at.1 - part.at[1] as i32);
+        let mut changed = false;
+        for j in 0..part.span[1] {
+            for i in 0..part.span[0] {
+                let cell = (first.0 + i as i32, first.1 + j as i32);
+                let ours = self
+                    .get(cell)
+                    .and_then(|n| self.tile(n))
+                    .and_then(|t| t.asset.as_ref())
+                    .is_some_and(|a| a.name == part.name && a.at == [i, j]);
+                if ours {
+                    changed |= self.set(cell, None);
+                }
+            }
+        }
+        changed
+    }
+
+    /// The name game code knows cell `at`'s tile by: an Asset's for any of
+    /// its cells.
+    pub fn shown_name(&self, at: (i32, i32)) -> Option<&str> {
+        let name = self.get(at)?;
+        Some(
+            self.tile(name)
+                .and_then(|t| t.asset.as_ref())
+                .map_or(name, |a| a.name.as_str()),
+        )
+    }
+
+    /// Paints one cell, its joined neighbours following.
+    fn paint_one(&mut self, at: (i32, i32), tile: Option<&str>) -> bool {
         let joins = |map: &Self, name: Option<&str>| {
             name.and_then(|n| map.tile(n))
                 .is_some_and(|t| !t.joins.is_empty())

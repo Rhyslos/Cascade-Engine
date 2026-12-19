@@ -278,6 +278,7 @@ fn a_tile_that_isn_t_solid_is_walked_over() {
     let mut map = TileMap::new("tiles", [16, 16]);
     map.tiles = std::sync::Arc::new(vec![
         Tile {
+            asset: None,
             part: None,
             outline: Vec::new(),
             random: Vec::new(),
@@ -293,6 +294,7 @@ fn a_tile_that_isn_t_solid_is_walked_over() {
             tag: String::new(),
         },
         Tile {
+            asset: None,
             part: None,
             outline: Vec::new(),
             random: Vec::new(),

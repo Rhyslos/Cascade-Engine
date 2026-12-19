@@ -149,3 +149,41 @@ fn with_values_in_hand_painting_sets_the_value_and_erasing_unsets_it() {
     editor.painting.values = false;
     assert!(editor.paint_cell(id, (1, 0), Some("Soil")));
 }
+
+#[test]
+fn a_new_layer_is_an_empty_copy_of_the_map_drawn_just_over_it() {
+    let mut editor = crate::editor::Editor::headless();
+    editor.world = game::World::default();
+    let ground = editor
+        .world
+        .spawn("Ground", game::world::Transform::at([2.0, 1.0]));
+    let mut map = game::tiles::TileMap::new("pic", [16, 16]);
+    map.file = "a1b2c3d4e5f60718".into();
+    map.paint((0, 0), Some("Grass"));
+    {
+        let entity = editor.world.get_mut(ground).unwrap();
+        entity.tiles = Some(Box::new(map));
+        entity.draw = Some(Box::new(game::drawing::Draw {
+            layer: Some("Background".into()),
+            order: 2,
+            sort_point: 0.0,
+        }));
+    }
+    editor.commit("Start");
+    editor.new_tile_layer(ground);
+    let [layer] = editor.selection.ids() else {
+        panic!("the new layer is picked");
+    };
+    let layer = *layer;
+    let made = editor.world.get(layer).unwrap();
+    assert_eq!(made.name, "GroundLayer");
+    let tiles = made.tiles.as_deref().unwrap();
+    assert_eq!(tiles.file, "a1b2c3d4e5f60718", "the same file");
+    assert_eq!(tiles.len(), 0, "its own cells, none yet");
+    let draw = made.draw.as_deref().unwrap();
+    assert_eq!(draw.layer.as_deref(), Some("Background"));
+    assert_eq!(draw.order, 3, "just over it");
+    assert_eq!(editor.world.local(layer).unwrap().position, [2.0, 1.0]);
+    editor.carry_out(crate::editor::Command::Undo);
+    assert!(editor.world.get(layer).is_none());
+}
