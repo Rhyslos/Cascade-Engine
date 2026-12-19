@@ -195,11 +195,11 @@ fn the_grid_s_start_and_lines_are_held_and_dragged() {
         grid_hold_at(&g, size, [5.0, 3.0], 2.0),
         Some(GridHold::Start)
     );
-    // The line at x = 20, the start of the second cell (or end of the first).
-    let hold = grid_hold_at(&g, size, [21.0, 30.0], 2.0).unwrap();
+    // The line at x = 20, the end of the first cell, beside it.
+    let hold = grid_hold_at(&g, size, [21.0, 10.0], 2.0).unwrap();
     assert!(matches!(hold, GridHold::Line { way: 0, .. }));
     // Dragged to 28: cells 24 wide.
-    assert_eq!(grid_dragged(g, hold, [28.0, 30.0]).cell, [24, 16]);
+    assert_eq!(grid_dragged(g, hold, [28.0, 10.0]).cell, [24, 16]);
     // A line further on sizes every cell before it.
     let third = GridHold::Line {
         way: 1,
@@ -244,4 +244,99 @@ fn renames_are_the_names_that_changed_for_the_same_box() {
     let renames = renames_between(&before, &after);
     assert_eq!(renames.len(), 1);
     assert_eq!(renames["knight 1"], "Knight1");
+}
+
+/// A picture `w` by `h`, every pixel seen, ready to cut by a 16 px grid.
+fn cutting(w: u32, h: u32) -> Cutting {
+    let picture = image::RgbaImage::from_pixel(w, h, image::Rgba([9, 9, 9, 255]));
+    let texture = egui::Context::default().load_texture(
+        "test",
+        egui::ColorImage::filled([1, 1], egui::Color32::WHITE),
+        egui::TextureOptions::NEAREST,
+    );
+    Cutting::new("knight", picture, texture, "Knight".into())
+}
+
+#[test]
+fn cells_join_into_one_piece_and_taken_away_cells_stay_out() {
+    let mut c = cutting(64, 32);
+    assert_eq!(pieces_of(&c).len(), 8);
+    // Two cells side by side joined: one piece round both, the cells gone.
+    c.marked = [[0, 0, 16, 16], [16, 0, 16, 16]].into_iter().collect();
+    join_marked(&mut c);
+    let pieces = pieces_of(&c);
+    assert_eq!(pieces.len(), 7);
+    assert!(pieces.iter().any(|p| p.rect() == [0, 0, 32, 16]));
+    assert!(!pieces.iter().any(|p| p.rect() == [0, 0, 16, 16]));
+    // A cell taken away stays out; the joined piece taken away gives its
+    // cells back.
+    c.marked = [[48, 16, 16, 16]].into_iter().collect();
+    take_marked(&mut c);
+    assert_eq!(pieces_of(&c).len(), 6);
+    c.marked = [[0, 0, 32, 16]].into_iter().collect();
+    take_marked(&mut c);
+    assert_eq!(pieces_of(&c).len(), 7, "both cells back, one still taken");
+    // Names stay unique.
+    let names: std::collections::BTreeSet<String> =
+        pieces_of(&c).into_iter().map(|p| p.name).collect();
+    assert_eq!(names.len(), 7);
+}
+
+#[test]
+fn pieces_border_when_they_share_an_edge_within_the_grid_s_gap() {
+    assert!(all_bordering(&[[0, 0, 16, 16], [16, 0, 16, 16]], 0));
+    assert!(
+        !all_bordering(&[[0, 0, 16, 16], [32, 0, 16, 16]], 0),
+        "a gap"
+    );
+    assert!(
+        !all_bordering(&[[0, 0, 16, 16], [16, 16, 16, 16]], 0),
+        "a corner only"
+    );
+    assert!(
+        all_bordering(&[[0, 0, 16, 16], [18, 0, 16, 16]], 2),
+        "the grid's gap"
+    );
+    assert_eq!(
+        box_round(&[[0, 0, 16, 16], [32, 16, 16, 16]]),
+        Some([0, 0, 48, 32])
+    );
+}
+
+#[test]
+fn only_the_first_cell_s_edges_hold_the_grid() {
+    let g = grid([16, 16], [0, 0], [0, 0]);
+    assert!(
+        grid_hold_at(&g, [256, 256], [16.0, 8.0], 1.0).is_some(),
+        "its right edge"
+    );
+    assert!(
+        grid_hold_at(&g, [256, 256], [16.0, 100.0], 1.0).is_none(),
+        "the line further down"
+    );
+    assert!(
+        grid_hold_at(&g, [256, 256], [64.0, 8.0], 1.0).is_none(),
+        "another cell's edge"
+    );
+    assert!(
+        grid_hold_at(&g, [256, 256], [0.0, 0.0], 1.0).is_some(),
+        "the start point"
+    );
+}
+
+#[test]
+fn a_big_sheet_s_empty_cells_are_found_once_not_every_frame() {
+    let c = cutting(2048, 1024);
+    let first = std::time::Instant::now();
+    let _ = pieces_of(&c);
+    let once = first.elapsed();
+    let again = std::time::Instant::now();
+    for _ in 0..20 {
+        let _ = pieces_of(&c);
+    }
+    assert!(
+        again.elapsed() < once * 20,
+        "twenty more took {:?}, the first {once:?}",
+        again.elapsed()
+    );
 }

@@ -18,7 +18,11 @@ use crate::ui::widgets;
 use eframe::egui::{self, Rect, Stroke, vec2};
 use std::collections::BTreeMap;
 
-/// A picture being cut, while the pop-up is open.
+/// What the grid's own pieces are worked out from: the grid, the start of
+/// their names, and whether empty cells are left out.
+type GridKey = (Grid, String, bool);
+
+/// A picture being cut on a sprite sheet's page.
 pub(super) struct Cutting {
     /// The picture's name without its extension (each piece is named
     /// after it).
@@ -52,6 +56,23 @@ pub(super) struct Cutting {
     pub(super) look: crate::ui::look_around::Look,
     /// Whether boxes drawn by hand snap to the grid's cells.
     pub(super) snap_to_grid: bool,
+    /// Cut by grid: pieces of their own beside the grid's cells, drawn
+    /// freehand (New cell) or made by joining cells. A grid cell one
+    /// covers isn't a piece.
+    pub(super) extra: Vec<Piece>,
+    /// Cut by grid: the grid's cells taken away, by their box.
+    pub(super) removed: std::collections::BTreeSet<[u32; 4]>,
+    /// Cut by grid: the pieces marked by a click or a drag, by their box,
+    /// to join or take away.
+    pub(super) marked: std::collections::BTreeSet<[u32; 4]>,
+    /// Cut by grid: whether the next drag draws a new cell (New cell).
+    pub(super) new_cell: bool,
+    /// Where a drag marking pieces began, in pixels.
+    marking: Option<[u32; 2]>,
+    /// The grid's own pieces, worked out once for a grid, a start of
+    /// names and empty cells left out or not: finding the empty cells
+    /// looks at every pixel, too slow to do every frame.
+    grid_cache: std::cell::RefCell<Option<(GridKey, Vec<Piece>)>>,
 }
 
 impl Cutting {
@@ -81,7 +102,32 @@ impl Cutting {
             held: None,
             look: crate::ui::look_around::Look::default(),
             snap_to_grid: false,
+            extra: Vec::new(),
+            removed: std::collections::BTreeSet::new(),
+            marked: std::collections::BTreeSet::new(),
+            new_cell: false,
+            marking: None,
+            grid_cache: std::cell::RefCell::new(None),
         }
+    }
+
+    /// The grid's own pieces, every cell named in reading order, empty
+    /// ones left out when asked: worked out again only when the grid, the
+    /// names' start or that choice changes.
+    pub(super) fn grid_cells(&self) -> Vec<Piece> {
+        let key = (self.grid, self.prefix.clone(), self.skip_empty);
+        if let Some((had, pieces)) = self.grid_cache.borrow().as_ref()
+            && *had == key
+        {
+            return pieces.clone();
+        }
+        let picture = &self.picture;
+        let size = [picture.width(), picture.height()];
+        let pieces = grid_pieces(size, &self.grid, &self.prefix, |rect| {
+            self.skip_empty && is_empty(picture, rect)
+        });
+        *self.grid_cache.borrow_mut() = Some((key, pieces.clone()));
+        pieces
     }
 }
 
@@ -119,10 +165,14 @@ pub(super) fn draw_board(
     let line = Stroke::new(size::LINE, colour::ACCENT);
     for (n, piece) in pieces.iter().enumerate() {
         let rect = piece_rect(shown, zoom, piece);
+        // Zoomed in on a big sheet, most pieces are out of sight.
+        if !rect.intersects(board) {
+            continue;
+        }
         let picked = if cutting.by_hand {
             cutting.picked == Some(n)
         } else {
-            cutting.picked_cell == Some(piece.rect())
+            cutting.picked_cell == Some(piece.rect()) || cutting.marked.contains(&piece.rect())
         };
         if picked {
             painter.rect_filled(
@@ -193,6 +243,14 @@ pub(super) fn next_name(boxes: &[Piece], prefix: &str) -> String {
         }
         n += 1;
     }
+}
+
+/// The next piece name not among `taken`: `Knight1`, `Knight2`…
+fn next_name_from(taken: &[String], prefix: &str) -> String {
+    (1..)
+        .map(|n| format!("{prefix}{n}"))
+        .find(|name| !taken.contains(name))
+        .unwrap_or_default()
 }
 
 /// Drawing boxes by hand on the board: a drag draws one, a click picks
@@ -449,6 +507,14 @@ fn grid_hold_at(grid: &Grid, size: [u32; 2], at: [f32; 2], reach: f32) -> Option
     if (at[0] - off[0]).abs() <= reach && (at[1] - off[1]).abs() <= reach {
         return Some(GridHold::Start);
     }
+    // Only along the first cell itself: its edges, not the lines' whole
+    // length across the picture, so the rest of the board (empty space
+    // included) marks pieces.
+    let cell = grid.cell.map(|v| v.max(1) as f32);
+    let beside = |way: usize| {
+        let other = 1 - way;
+        at[other] >= off[other] - reach && at[other] <= off[other] + cell[other] + reach
+    };
     let mut best: Option<(f32, GridHold)> = None;
     for way in 0..2 {
         let (cell, gap) = (grid.cell[way].max(1) as f32, grid.gap[way] as f32);
@@ -458,9 +524,14 @@ fn grid_hold_at(grid: &Grid, size: [u32; 2], at: [f32; 2], reach: f32) -> Option
             if start > size[way] as f32 + reach || k > MOST_PIECES as u32 {
                 break;
             }
+            // Only the first cell's lines: the rest of the board marks
+            // pieces.
+            if k > 0 {
+                break;
+            }
             for (x, line) in [(start, Line::Start(k)), (start + cell, Line::End(k))] {
                 let far = (at[way] - x).abs();
-                if far <= reach && best.is_none_or(|(b, _)| far < b) {
+                if far <= reach && beside(way) && best.is_none_or(|(b, _)| far < b) {
                     best = Some((far, GridHold::Line { way, line }));
                 }
             }
@@ -564,17 +635,226 @@ pub(super) fn pieces_of(cutting: &Cutting) -> Vec<Piece> {
 
 /// The pieces the grid cuts the picture into now.
 pub(super) fn grid_pieces_of(cutting: &Cutting) -> Vec<Piece> {
-    let picture = &cutting.picture;
-    let size = [picture.width(), picture.height()];
-    let mut pieces = grid_pieces(size, &cutting.grid, &cutting.prefix, |rect| {
-        cutting.skip_empty && is_empty(picture, rect)
-    });
+    let mut pieces: Vec<Piece> = cutting
+        .grid_cells()
+        .into_iter()
+        .filter(|p| {
+            !cutting.removed.contains(&p.rect())
+                && !cutting.extra.iter().any(|e| overlap(e.rect(), p.rect()))
+        })
+        .collect();
     for piece in &mut pieces {
         if let Some(name) = cutting.renamed.get(&piece.rect()) {
             piece.name.clone_from(name);
         }
     }
+    pieces.extend(cutting.extra.iter().cloned());
     pieces
+}
+
+/// Whether boxes `a` and `b` (left, top, width, height) share a pixel.
+pub(super) fn overlap(a: [u32; 4], b: [u32; 4]) -> bool {
+    let end = |at: u32, long: u32| u64::from(at) + u64::from(long);
+    u64::from(a[0]) < end(b[0], b[2])
+        && u64::from(b[0]) < end(a[0], a[2])
+        && u64::from(a[1]) < end(b[1], b[3])
+        && u64::from(b[1]) < end(a[1], a[3])
+}
+
+/// Whether `pieces` (two or more) all join up, each touching another
+/// within `reach` pixels (the grid's gap), so a piece made of them leaves
+/// no space between them in it.
+pub(super) fn all_bordering(pieces: &[[u32; 4]], reach: u32) -> bool {
+    if pieces.len() < 2 {
+        return true;
+    }
+    let near = |a: [u32; 4], b: [u32; 4]| {
+        // Grown a pixel past the gap, so an edge right against another
+        // counts.
+        let reach = reach + 1;
+        let grown = [
+            a[0].saturating_sub(reach),
+            a[1].saturating_sub(reach),
+            a[2] + 2 * reach,
+            a[3] + 2 * reach,
+        ];
+        // Touching along an edge, not only at a corner.
+        let side = |g: [u32; 4]| {
+            let across = u64::from(g[0]) < u64::from(b[0]) + u64::from(b[2])
+                && u64::from(b[0]) < u64::from(g[0]) + u64::from(g[2]);
+            let down = u64::from(g[1]) < u64::from(b[1]) + u64::from(b[3])
+                && u64::from(b[1]) < u64::from(g[1]) + u64::from(g[3]);
+            across && down
+        };
+        side([grown[0], a[1], grown[2], a[3]]) || side([a[0], grown[1], a[2], grown[3]])
+    };
+    let mut reached = vec![false; pieces.len()];
+    reached[0] = true;
+    let mut queue = vec![0];
+    while let Some(at) = queue.pop() {
+        for (n, other) in pieces.iter().enumerate() {
+            if !reached[n] && near(pieces[at], *other) {
+                reached[n] = true;
+                queue.push(n);
+            }
+        }
+    }
+    reached.into_iter().all(|r| r)
+}
+
+/// The box round all of `pieces`.
+pub(super) fn box_round(pieces: &[[u32; 4]]) -> Option<[u32; 4]> {
+    let x0 = pieces.iter().map(|r| r[0]).min()?;
+    let y0 = pieces.iter().map(|r| r[1]).min()?;
+    let x1 = pieces.iter().map(|r| r[0] + r[2]).max()?;
+    let y1 = pieces.iter().map(|r| r[1] + r[3]).max()?;
+    Some([x0, y0, x1 - x0, y1 - y0])
+}
+
+/// Cut by grid, on the board: a click marks the piece under it (to
+/// rename, join or take away), a drag from anywhere but the grid's start
+/// point or first lines marks every piece it touches, and with New cell
+/// on, the next drag draws a new cell instead (on whole pixels, and on
+/// the grid's cells with snapping on). Delete takes the marked pieces
+/// away while the board has the key.
+pub(super) fn mark_on_grid(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    shown: Rect,
+    zoom: f32,
+    cutting: &mut Cutting,
+    has_keys: bool,
+) {
+    let size = [cutting.picture.width(), cutting.picture.height()];
+    if size[0] == 0 || size[1] == 0 {
+        return;
+    }
+    let last = [size[0] - 1, size[1] - 1];
+    let pieces = pieces_of(cutting);
+    if response.clicked()
+        && let Some(at) = response.interact_pointer_pos()
+    {
+        let hit = pieces
+            .iter()
+            .rfind(|p| piece_rect(shown, zoom, p).contains(at))
+            .map(Piece::rect);
+        cutting.marked = hit.into_iter().collect();
+        cutting.picked_cell = hit;
+    }
+    if response.drag_started_by(egui::PointerButton::Primary)
+        && cutting.held.is_none()
+        && let Some(at) = ui.input(|i| i.pointer.press_origin())
+    {
+        let from = pixel_at(shown, zoom, last, at, false);
+        if cutting.new_cell {
+            cutting.drawing = Some(from);
+        } else {
+            cutting.marking = Some(from);
+        }
+    }
+    let now = ui.input(|i| i.pointer.latest_pos());
+    if let (Some(from), Some(now)) = (cutting.drawing, now) {
+        let rect = box_between(from, pixel_at(shown, zoom, last, now, false));
+        let [x, y, w, h] = if cutting.snap_to_grid {
+            snapped(rect, &cutting.grid, size)
+        } else {
+            rect
+        };
+        let ghost = Piece {
+            name: String::new(),
+            x,
+            y,
+            w,
+            h,
+        };
+        ui.painter().rect_stroke(
+            piece_rect(shown, zoom, &ghost),
+            0.0,
+            Stroke::new(1.5, colour::TEXT_EMPHASIS),
+            egui::StrokeKind::Inside,
+        );
+        if !response.dragged() {
+            if pieces.len() < MOST_PIECES {
+                let name = next_name(&pieces, &cutting.prefix);
+                cutting.extra.push(Piece { name, x, y, w, h });
+                cutting.marked = std::iter::once([x, y, w, h]).collect();
+                cutting.picked_cell = Some([x, y, w, h]);
+            }
+            cutting.drawing = None;
+            cutting.new_cell = false;
+        }
+    }
+    if let (Some(from), Some(now)) = (cutting.marking, now) {
+        let area = box_between(from, pixel_at(shown, zoom, last, now, false));
+        let [x, y, w, h] = area;
+        let ghost = piece_rect(
+            shown,
+            zoom,
+            &Piece {
+                name: String::new(),
+                x,
+                y,
+                w,
+                h,
+            },
+        );
+        ui.painter()
+            .rect_filled(ghost, 0.0, colour::ACCENT.gamma_multiply(0.12));
+        ui.painter().rect_stroke(
+            ghost,
+            0.0,
+            Stroke::new(1.0, colour::ACCENT),
+            egui::StrokeKind::Inside,
+        );
+        if !response.dragged() {
+            cutting.marked = pieces
+                .iter()
+                .map(Piece::rect)
+                .filter(|r| overlap(*r, area))
+                .collect();
+            cutting.picked_cell = (cutting.marked.len() == 1)
+                .then(|| cutting.marked.first().copied())
+                .flatten();
+            cutting.marking = None;
+        }
+    }
+    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        cutting.new_cell = false;
+        cutting.drawing = None;
+        cutting.marking = None;
+    }
+    if has_keys && widgets::delete_pressed(ui) {
+        take_marked(cutting);
+    }
+}
+
+/// Takes the marked pieces away: a grid cell is left out, a piece of its
+/// own goes.
+pub(super) fn take_marked(cutting: &mut Cutting) {
+    let marked = std::mem::take(&mut cutting.marked);
+    for rect in &marked {
+        if let Some(n) = cutting.extra.iter().position(|e| e.rect() == *rect) {
+            cutting.extra.remove(n);
+        } else {
+            cutting.removed.insert(*rect);
+        }
+    }
+    cutting.picked_cell = None;
+}
+
+/// Joins the marked pieces into one, the box round them all, named as the
+/// next new piece; the cells it covers stop being pieces.
+pub(super) fn join_marked(cutting: &mut Cutting) {
+    let marked: Vec<[u32; 4]> = cutting.marked.iter().copied().collect();
+    let Some([x, y, w, h]) = box_round(&marked) else {
+        return;
+    };
+    cutting.extra.retain(|e| !marked.contains(&e.rect()));
+    let pieces = pieces_of(cutting);
+    let name = next_name(&pieces, &cutting.prefix);
+    cutting.extra.push(Piece { name, x, y, w, h });
+    cutting.marked = std::iter::once([x, y, w, h]).collect();
+    cutting.picked_cell = Some([x, y, w, h]);
 }
 
 /// The picked piece's name, to change (Enter or a click elsewhere keeps
@@ -629,9 +909,18 @@ pub(super) fn name_rows(ui: &mut egui::Ui, cutting: &mut Cutting, pieces: &[Piec
             colour::TEXT_META,
         );
     }
+    // A grid's own names (`Knight12`) are usable when their start is:
+    // checked once, not by game code's whole check for each of thousands.
+    let start_ok = piece_names::usable(&format!("{}1", cutting.prefix));
+    let numbered = |name: &str| {
+        start_ok
+            && name
+                .strip_prefix(cutting.prefix.as_str())
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    };
     let unusable = pieces
         .iter()
-        .filter(|p| !piece_names::usable(&p.name))
+        .filter(|p| !numbered(&p.name) && !piece_names::usable(&p.name))
         .count();
     if unusable > 0 {
         ui.horizontal(|ui| {
@@ -657,6 +946,8 @@ fn set_name(cutting: &mut Cutting, rect: [u32; 4], name: String) {
         if let Some(piece) = cutting.boxes.iter_mut().find(|p| p.rect() == rect) {
             piece.name = name.clone();
         }
+    } else if let Some(piece) = cutting.extra.iter_mut().find(|p| p.rect() == rect) {
+        piece.name = name.clone();
     } else {
         cutting.renamed.insert(rect, name.clone());
     }
@@ -672,6 +963,17 @@ fn make_usable(cutting: &mut Cutting, pieces: &[Piece]) {
     }
     if !cutting.by_hand {
         cutting.renamed.retain(|_, name| piece_names::usable(name));
+        let mut taken: Vec<String> = pieces
+            .iter()
+            .filter(|p| piece_names::usable(&p.name))
+            .map(|p| p.name.clone())
+            .collect();
+        for piece in &mut cutting.extra {
+            if !piece_names::usable(&piece.name) {
+                piece.name = next_name_from(&taken, &cutting.prefix);
+                taken.push(piece.name.clone());
+            }
+        }
         cutting.naming = None;
         return;
     }

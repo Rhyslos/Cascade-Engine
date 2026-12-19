@@ -47,6 +47,14 @@ impl<T: Clone + PartialEq> Steps<T> {
         }
     }
 
+    /// Notes the change still going on, if any, as one step: for a page
+    /// that only watches when something changed.
+    pub(super) fn settle_now(&mut self, now: &T) {
+        if self.settling.is_some() {
+            self.settle(now);
+        }
+    }
+
     /// Notes the change still going on, if it changed anything.
     fn settle(&mut self, now: &T) {
         if let Some(was) = self.settling.take()
