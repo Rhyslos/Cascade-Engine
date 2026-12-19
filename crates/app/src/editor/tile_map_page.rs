@@ -110,6 +110,8 @@ pub(super) fn tiles_from_pieces(
         .iter()
         .filter(|p| p.w == w && p.h == h && p.x % w == 0 && p.y % h == 0)
         .map(|p| Tile {
+            frames: Vec::new(),
+            speed: game::tiles::FRAME_SPEED,
             joins: String::new(),
             sides: 0,
             solid: true,
@@ -153,6 +155,8 @@ pub(super) fn add_cells(
                 continue;
             }
             tiles.push(Tile {
+                frames: Vec::new(),
+                speed: game::tiles::FRAME_SPEED,
                 joins: String::new(),
                 sides: 0,
                 solid: true,
@@ -1226,6 +1230,7 @@ fn tile_settings(
         page.map.tiles = Arc::new(kept);
     }
     joining_settings(right, page, n);
+    animation_settings(right, page, n);
     if done && typed != current {
         let taken = page.map.tile(&typed).is_some();
         let trouble = piece_names::name_trouble(&typed, std::iter::empty())
@@ -1240,6 +1245,14 @@ fn tile_settings(
             None => {
                 let mut kept = page.map.tiles.to_vec();
                 kept[n].name.clone_from(&typed);
+                // Frames naming it follow.
+                for other in &mut kept {
+                    for frame in &mut other.frames {
+                        if *frame == current {
+                            frame.clone_from(&typed);
+                        }
+                    }
+                }
                 page.map.tiles = Arc::new(kept);
                 // A chain of renames keeps naming the first name.
                 let first = page
@@ -1255,6 +1268,78 @@ fn tile_settings(
     }
     if !done || why.is_some() {
         page.typed = Some((typed, why));
+    }
+}
+
+/// The picked tile's animation: the tiles it shows after itself, one
+/// after another (+ Frame adds one of the map's tiles, the bin takes one
+/// away), and how many a second.
+fn animation_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) {
+    let Some(tile) = page.map.tiles.get(n).cloned() else {
+        return;
+    };
+    let mut frames = tile.frames.clone();
+    let mut speed = tile.speed;
+    let mut remove = None;
+    widgets::label(ui, "Animation", text::row(), colour::TEXT_LABEL);
+    for (k, frame) in frames.iter().enumerate() {
+        ui.horizontal(|ui| {
+            ui.add_space(size::FIELD_LABEL_W + size::GAP);
+            widgets::label(
+                ui,
+                &format!("{}. {frame}", k + 2),
+                text::row(),
+                colour::TEXT_PRIMARY,
+            );
+            if fields::icon_button(ui, Icon::Trash, &format!("Take frame {} away", k + 2)).clicked()
+            {
+                remove = Some(k);
+            }
+        });
+    }
+    if let Some(k) = remove {
+        frames.remove(k);
+    }
+    let add = ui
+        .horizontal(|ui| {
+            ui.add_space(size::FIELD_LABEL_W + size::GAP);
+            widgets::dashed_button(ui, "+ Frame")
+        })
+        .inner;
+    egui::Popup::menu(&add).show(|ui| {
+        ui.set_width(size::FILE_MENU_W);
+        for other in page.map.tiles.iter() {
+            if widgets::menu_row(ui, &other.name, "").clicked() {
+                frames.push(other.name.clone());
+                ui.close();
+            }
+        }
+    });
+    if frames.is_empty() {
+        fields::tip_line(
+            ui,
+            "Still. Frames are other tiles of the map, shown after it in turn: water, flowers.",
+        );
+    } else {
+        fields::row(ui, "Speed", |ui| {
+            let number = Number {
+                range: 0.1..=60.0,
+                decimals: 1,
+                unit: " a second",
+                ..Number::default()
+            };
+            fields::number_box(ui, "Frames a second", &mut speed, &number, f32::INFINITY);
+        });
+        fields::tip_line(
+            ui,
+            "It plays as the game runs; game code's tileAt still names this tile.",
+        );
+    }
+    if frames != tile.frames || speed != tile.speed {
+        let mut kept = page.map.tiles.to_vec();
+        kept[n].frames = frames;
+        kept[n].speed = speed;
+        page.map.tiles = Arc::new(kept);
     }
 }
 
