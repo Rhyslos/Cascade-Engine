@@ -874,3 +874,6 @@ The project lead signed off the mock-up and asked for the work to start; these w
 36. **A sprite sheet has no By grid / By hand switch any more:** a sheet cut by hand opens with its boxes as pieces of its own over the grid, and is saved so. *Alternative:* keeping the switch for old sheets.
 37. **Esc puts New cell down too,** as well as a second click and a right-click, as Esc does for every tool. *Alternative:* only the click and the right-click.
 38. **The tools' colours:** New cell green, Join violet, Split amber, Take away coral, each with its key shown faintly after its name. *Alternative:* other colours, or keys only in the tips.
+39. **A sheet's warnings are in a Checks card in its Properties,** with their areas outlined in amber on the picture; checked again once a drag or typing ends. *Alternative:* in the Problems tab with the project's other problems.
+40. **Confirmed keeps quiet every warning wholly inside the confirmed area,** and Warn about confirmed areas again forgets them all. *Alternative:* forgetting one at a time.
+41. **Take me there zooms so the area fills about a third of the view,** a tiny area shown with at least 32 pixels round it. *Alternative:* only moving the view, not zooming.

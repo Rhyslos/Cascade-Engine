@@ -12,8 +12,9 @@ pub(crate) const EXTENSION: &str = "csheet";
 /// The most bytes a sheet file is read from.
 pub(crate) const MAX_BYTES: usize = 4 * 1024 * 1024;
 
-/// The format written: 2 keeps the cells taken away (`taken`).
-const FORMAT: u32 = 2;
+/// The format written: 2 keeps the cells taken away (`taken`), 3 the
+/// areas whose warnings were confirmed (`confirmed`).
+const FORMAT: u32 = 3;
 
 /// A sprite sheet: its picture, how it's cut, and the pieces.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,6 +48,10 @@ pub(crate) struct Sheet {
     /// pieces counts as taken away.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) taken: Option<Vec<[u32; 4]>>,
+    /// Areas of the picture (left, top, width, height in pixels) whose
+    /// warnings were marked Confirmed: no warning inside one is given.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) confirmed: Vec<[u32; 4]>,
     /// The pieces, in order.
     #[serde(default, rename = "piece")]
     pub(crate) pieces: Vec<Piece>,
@@ -72,6 +77,7 @@ impl Sheet {
             skip_empty: true,
             snap_to_grid: false,
             taken: None,
+            confirmed: Vec::new(),
             pieces: Vec::new(),
         }
     }
@@ -130,7 +136,7 @@ mod tests {
         let mut sheet = Sheet::of("0123456789abcdef");
         sheet.taken = Some(vec![[16, 16, 16, 16]]);
         let text = write(&sheet);
-        assert!(text.contains("format = 2"));
+        assert!(text.contains("format = 3"));
         assert_eq!(read(&text).unwrap().taken, Some(vec![[16, 16, 16, 16]]));
         let older = read("format = 1\npicture = \"x\"\n").unwrap();
         assert_eq!(
