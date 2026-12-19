@@ -8,10 +8,11 @@ fn window(w: f32, h: f32) -> Rect {
 #[test]
 fn the_design_s_window_is_laid_out_as_drawn() {
     let places = place(window(1440.0, 900.0), &Sizes::default());
-    assert_eq!(places.tab_bar.height(), size::TAB_BAR_H);
-    assert_eq!(places.ribbon.top(), 34.0);
-    // One row with room to read (the project lead, 2026-12-17): 44 high.
-    assert_eq!(places.ribbon.bottom(), 34.0 + size::RIBBON_H);
+    // One bar across the top (the project lead, 2026-12-19), one row with
+    // room to read (2026-12-17): 44 high.
+    assert_eq!(places.ribbon.top(), 0.0);
+    assert_eq!(places.ribbon.bottom(), size::RIBBON_H);
+    assert_eq!(places.left.top(), size::RIBBON_H);
     assert_eq!(places.status.top(), 876.0);
     assert_eq!(places.left.width(), LEFT);
     assert_eq!(places.right.width(), RIGHT);
@@ -33,7 +34,6 @@ fn slots_keep_within_their_limits() {
             left: 10.0,
             right: -50.0,
             bottom: 1.0,
-            ribbon_folded: false,
             hints_off: false,
         },
     );
@@ -46,7 +46,6 @@ fn slots_keep_within_their_limits() {
             left: 5000.0,
             right: 5000.0,
             bottom: 5000.0,
-            ribbon_folded: false,
             hints_off: false,
         },
     );
@@ -62,7 +61,6 @@ fn a_size_that_isn_t_a_number_is_the_standard() {
             left: f32::NAN,
             right: f32::INFINITY,
             bottom: f32::NEG_INFINITY,
-            ribbon_folded: false,
             hints_off: false,
         },
     );
@@ -95,9 +93,9 @@ proptest! {
         bottom in -10_000.0f32..10_000.0,
     ) {
         let room = window(w, h);
-        let places = place(room, &Sizes { left, right, bottom, ribbon_folded: false, hints_off: false });
+        let places = place(room, &Sizes { left, right, bottom, hints_off: false });
         for part in [
-            places.tab_bar, places.ribbon, places.left, places.right,
+            places.ribbon, places.left, places.right,
             places.centre, places.bottom, places.status,
         ] {
             prop_assert!(part.width() >= 0.0 && part.height() >= 0.0, "{part:?}");
@@ -144,7 +142,6 @@ fn remembered_sizes_that_aren_t_numbers_fit_to_use_go_back_to_the_standard() {
         left: f32::NAN,
         right: -40.0,
         bottom: f32::INFINITY,
-        ribbon_folded: false,
         hints_off: false,
     };
     assert_eq!(damaged.sane(), Sizes::default());
@@ -152,7 +149,6 @@ fn remembered_sizes_that_aren_t_numbers_fit_to_use_go_back_to_the_standard() {
         left: 300.0,
         right: 280.0,
         bottom: 200.0,
-        ribbon_folded: false,
         hints_off: false,
     };
     assert_eq!(dragged.sane(), dragged);
@@ -177,27 +173,6 @@ fn the_bottom_panel_folds_to_its_tab_bar_and_the_view_takes_the_room() {
         let placed = place_folding(room, &Sizes::default(), odd);
         assert!(placed.bottom.height() >= size::BOTTOM_BAR_H, "{odd}");
     }
-}
-
-#[test]
-fn a_folded_ribbon_gives_its_room_to_everything_under_it() {
-    let room = window(1440.0, 900.0);
-    let open = place(room, &Sizes::default());
-    let folded = place(
-        room,
-        &Sizes {
-            ribbon_folded: true,
-            hints_off: false,
-            ..Sizes::default()
-        },
-    );
-    assert_eq!(open.ribbon.height(), size::RIBBON_H);
-    assert_eq!(folded.ribbon.height(), 0.0);
-    assert_eq!(folded.left.top(), folded.tab_bar.bottom());
-    assert_eq!(
-        folded.centre.height() - open.centre.height(),
-        size::RIBBON_H
-    );
 }
 
 #[test]

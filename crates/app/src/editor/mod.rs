@@ -1316,7 +1316,6 @@ impl Editor {
             DRAWER_SECONDS,
         );
         let places = frame::place_folding(room, &self.sizes, open);
-        self.tab_bar(ui, places.tab_bar, &mut command);
         self.ribbon(ui, places.ribbon, places.right.x_range(), &mut command);
         if self.tile_map_in_front() {
             self.tile_map_pictures(ui, places.left);
@@ -1495,37 +1494,19 @@ impl Editor {
     /// The tab bar: the tabs, and the level's name at the right. No logo:
     /// the window's own title bar shows it just above (the project lead,
     /// 2 December 2026).
-    fn tab_bar(&mut self, ui: &mut egui::Ui, bar: Rect, command: &mut Option<Command>) {
-        let inner = bar.shrink2(vec2(size::TAB_BAR_PAD, 0.0));
-        let tabs = Rect::from_min_max(
-            pos2(inner.left(), bar.bottom() - size::TAB_H),
-            inner.right_bottom(),
-        );
-        let mut strip = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(tabs)
-                .layout(egui::Layout::left_to_right(egui::Align::Max)),
-        );
-        strip.spacing_mut().item_spacing.x = 0.0;
-        let tabs_end = strip.min_rect().right();
-
-        // At the right end, as Solis's: the button that folds the ribbon,
-        // then the project's and the level's names, an amber dot after the
-        // level's while it has changes not saved.
-        let fold = Rect::from_center_size(
-            pos2(inner.right() - size::ICON_BUTTON / 2.0, bar.center().y),
-            vec2(size::ICON_BUTTON, size::ICON_BUTTON),
-        );
-        let (icon, name) = if self.sizes.ribbon_folded {
-            (Icon::ChevronDown, "Show the ribbon")
-        } else {
-            (Icon::ChevronUp, "Fold the ribbon away")
-        };
-        let mut button = ui.new_child(egui::UiBuilder::new().max_rect(fold));
-        if fields::icon_button(&mut button, icon, name).clicked() {
-            self.sizes.ribbon_folded = !self.sizes.ribbon_folded;
-        }
-        let mut right = fold.left() - size::TAB_BAR_PAD * 2.0;
+    /// The ribbon's right end, before the play strip: the project's and
+    /// the level's names, each opening its menu, an amber dot after the
+    /// level's while it has changes not saved, and the search in the room
+    /// left between them and the tools (`tools_end`).
+    fn ribbon_end(
+        &mut self,
+        ui: &mut egui::Ui,
+        bar: Rect,
+        tools_end: f32,
+        command: &mut Option<Command>,
+    ) {
+        let inner = bar.shrink2(vec2(size::RIBBON_GROUP_PAD, 0.0));
+        let mut right = inner.right();
         if self.has_unsaved() {
             let at = pos2(right - size::STATUS_DOT / 2.0, bar.center().y);
             ui.painter()
@@ -1601,14 +1582,28 @@ impl Editor {
             self.projects_menu(&click);
         }
 
-        // The search, in the middle of the room between the tabs and the
-        // names, as Solis's.
-        let width = size::SEARCH_BOX_W.min((right - tabs_end - 4.0 * size::GAP).max(0.0));
-        let search = Rect::from_center_size(
-            pos2((tabs_end + right) / 2.0, bar.center().y),
+        // The search, at the right of the room left between the tools and
+        // the names, as wide as it may be.
+        right -= size::RIBBON_GAP;
+        // Open, it widens over the tools to the left, for room to type.
+        let left = if self.search.open {
+            inner.left()
+        } else {
+            tools_end + size::RIBBON_GAP
+        };
+        let width = size::SEARCH_BOX_W.min((right - left).max(0.0));
+        let search = Rect::from_min_size(
+            pos2(right - width, bar.center().y - size::SEARCH_BOX_H / 2.0),
             vec2(width, size::SEARCH_BOX_H),
         );
-        if width > size::SEARCH_BOX_H * 4.0 {
+        if width >= size::SEARCH_BOX_H * 1.5 {
+            if self.search.open {
+                let cover = Rect::from_min_max(
+                    pos2(search.left() - size::RIBBON_GAP * 2.0, bar.top()),
+                    pos2(search.right(), bar.bottom()),
+                );
+                ui.painter().rect_filled(cover, 0.0, colour::RIBBON);
+            }
             self.search_box(ui, search);
         }
     }
@@ -1774,6 +1769,8 @@ impl Editor {
         } else {
             self.home_ribbon(&mut row, command);
         }
+        let tools_end = row.min_rect().right();
+        self.ribbon_end(ui, groups, tools_end, command);
         self.play_strip(ui, band, over_properties, command);
     }
 

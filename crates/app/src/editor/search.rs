@@ -271,6 +271,7 @@ impl Editor {
         let radius = CornerRadius::same(size::radius::CONTROL);
         if !self.search.open {
             let response = ui.interact(room, egui::Id::new("search box"), Sense::click());
+            let clicked = response.clicked();
             response.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Search or run a command")
             });
@@ -295,21 +296,38 @@ impl Editor {
                 vec2(size::ICON_SMALL, size::ICON_SMALL),
             );
             icons::icon(painter, spot, Icon::Search, colour::TEXT_META);
-            painter.text(
-                pos2(spot.right() + size::GAP * 2.0, room.center().y),
-                Align2::LEFT_CENTER,
-                "Search or run a command",
-                text::row(),
-                colour::TEXT_META,
-            );
-            painter.text(
-                pos2(room.right() - size::GAP * 2.0, room.center().y),
-                Align2::RIGHT_CENTER,
-                "Space",
-                text::small(),
-                colour::TEXT_FAINT,
-            );
-            if response.clicked() {
+            // As much of its words as fits: all, then just "Search", then
+            // only the magnifier, with its key when there's room.
+            let room_for = room.right() - spot.right() - size::GAP * 4.0;
+            let key_w = widgets::width_of(ui, "Space", text::small()) + size::GAP * 2.0;
+            let long = "Search or run a command";
+            let words = [(long, true), (long, false), ("Search", false)]
+                .into_iter()
+                .find(|(words, key)| {
+                    widgets::width_of(ui, words, text::row()) + if *key { key_w } else { 0.0 }
+                        <= room_for
+                });
+            let painter = ui.painter();
+            if let Some((words, key)) = words {
+                painter.text(
+                    pos2(spot.right() + size::GAP * 2.0, room.center().y),
+                    Align2::LEFT_CENTER,
+                    words,
+                    text::row(),
+                    colour::TEXT_META,
+                );
+                if key {
+                    painter.text(
+                        pos2(room.right() - size::GAP * 2.0, room.center().y),
+                        Align2::RIGHT_CENTER,
+                        "Space",
+                        text::small(),
+                        colour::TEXT_FAINT,
+                    );
+                }
+            }
+            response.on_hover_text("Search or run a command (Space)");
+            if clicked {
                 self.open_search();
             }
             return;

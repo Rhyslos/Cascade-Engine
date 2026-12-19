@@ -25,9 +25,6 @@ pub(crate) struct Sizes {
     pub(crate) right: f32,
     /// The bottom panel, under the centre.
     pub(crate) bottom: f32,
-    /// Whether the ribbon is folded away, leaving the tab bar.
-    #[serde(default)]
-    pub(crate) ribbon_folded: bool,
     /// Whether Properties' Hints card is turned off.
     #[serde(default)]
     pub(crate) hints_off: bool,
@@ -41,7 +38,6 @@ impl Default for Sizes {
             left: LEFT,
             right: RIGHT,
             bottom: BOTTOM,
-            ribbon_folded: false,
             hints_off: false,
         }
     }
@@ -62,7 +58,6 @@ impl Sizes {
             left: fit(self.left, LEFT),
             right: fit(self.right, RIGHT),
             bottom: fit(self.bottom, BOTTOM),
-            ribbon_folded: self.ribbon_folded,
             hints_off: self.hints_off,
         }
     }
@@ -84,7 +79,6 @@ pub(crate) const VIEW_MIN_H: f32 = 120.0;
 /// Where each part of the frame goes in a window.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Places {
-    pub(crate) tab_bar: Rect,
     pub(crate) ribbon: Rect,
     pub(crate) left: Rect,
     pub(crate) right: Rect,
@@ -116,25 +110,14 @@ pub(crate) fn place_folding(room: Rect, sizes: &Sizes, open: f32) -> Places {
     } else {
         1.0
     };
+    // One bar across the top: the ribbon, its tools on the left, the
+    // search and the project's and level's names at its right end.
     let top = room.top();
-    let tab_bar = Rect::from_min_max(
+    let ribbon = Rect::from_min_max(
         room.min,
         pos2(
             room.right(),
-            (top + size::TAB_BAR_H).min(room.bottom().max(top)),
-        ),
-    );
-    let ribbon = Rect::from_min_max(
-        pos2(room.left(), tab_bar.bottom()),
-        pos2(
-            room.right(),
-            (tab_bar.bottom()
-                + if sizes.ribbon_folded {
-                    0.0
-                } else {
-                    size::RIBBON_H
-                })
-            .min(room.bottom()),
+            (top + size::RIBBON_H).min(room.bottom().max(top)),
         ),
     );
     let status_top = (room.bottom() - size::STATUS_BAR_H).max(ribbon.bottom());
@@ -179,7 +162,6 @@ pub(crate) fn place_folding(room: Rect, sizes: &Sizes, open: f32) -> Places {
         middle.top()..=(bottom_rect.top() - size::LINE).max(middle.top()),
     );
     Places {
-        tab_bar,
         ribbon,
         left: left_rect,
         right: right_rect,
@@ -190,7 +172,6 @@ pub(crate) fn place_folding(room: Rect, sizes: &Sizes, open: f32) -> Places {
             left,
             right,
             bottom,
-            ribbon_folded: sizes.ribbon_folded,
             hints_off: sizes.hints_off,
         },
         open,

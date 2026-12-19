@@ -361,12 +361,7 @@ pub(crate) mod size {
     pub(crate) const SEGMENT_WELL_PAD: f32 = 2.0;
     /// Inside a card.
     pub(crate) const CARD_PAD: f32 = 16.0;
-    /// The editor's tab bar: its height, and its room at each end.
-    pub(crate) const TAB_BAR_H: f32 = 34.0;
-    pub(crate) const TAB_BAR_PAD: f32 = 10.0;
-    /// The room the tab bar's middle keeps, and the accent line under a
-    /// tab in front.
-    pub(crate) const TAB_H: f32 = 30.0;
+    /// The accent line under a tab in front.
     pub(crate) const TAB_UNDERLINE: f32 = 2.0;
     /// How far the logo sits inside its light tile.
     pub(crate) const LOGO_INSET: f32 = 2.0;
