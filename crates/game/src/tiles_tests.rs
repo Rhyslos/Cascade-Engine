@@ -374,6 +374,7 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
     map.pictures = vec!["aaaaaaaaaaaaaaaa".into(), "bbbbbbbbbbbbbbbb".into()];
     map.tiles = std::sync::Arc::new(vec![
         Tile {
+            asset: None,
             part: None,
             outline: Vec::new(),
             random: Vec::new(),
@@ -389,6 +390,7 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
             at: [2, 1],
         },
         Tile {
+            asset: None,
             part: None,
             outline: Vec::new(),
             random: Vec::new(),
@@ -464,6 +466,7 @@ fn cell_values_are_kept_only_when_set_and_their_kinds_written_to_the_file() {
 /// for each way, straight pieces, and a lone one.
 fn path_map(corners: bool) -> TileMap {
     let tile = |name: &str, sides: u8| Tile {
+        asset: None,
         part: None,
         outline: Vec::new(),
         random: Vec::new(),
@@ -562,6 +565,7 @@ fn a_file_s_sets_and_each_tile_s_joining_are_written_and_read_back() {
 #[test]
 fn an_animated_tile_shows_its_frames_in_turn_at_its_speed() {
     let mut water = Tile {
+        asset: None,
         part: None,
         outline: Vec::new(),
         random: Vec::new(),
@@ -596,6 +600,7 @@ fn an_animated_tile_shows_its_frames_in_turn_at_its_speed() {
 fn a_tile_with_random_looks_picks_by_the_cells_place_as_its_weights_say() {
     use crate::tiles::RandomLook;
     let mut grass = Tile {
+        asset: None,
         part: None,
         outline: Vec::new(),
         random: vec![RandomLook {
@@ -692,6 +697,7 @@ fn a_map_painting_with_sheets_names_them_and_writes_none_of_their_tiles() {
     let mut map = TileMap::new("", [16, 16]);
     map.sheets = vec!["a1b2c3d4e5f60718".into()];
     map.tiles = Arc::new(vec![Tile {
+        asset: None,
         name: "Grass".into(),
         picture: "pic".into(),
         at: [0, 0],
@@ -713,4 +719,74 @@ fn a_map_painting_with_sheets_names_them_and_writes_none_of_their_tiles() {
     assert!(read.tiles.is_empty());
     // A tile with a part of its own shows that part, not a cell.
     assert_eq!(map.part_of(&map.tiles[0]), [0, 0, 16, 16]);
+}
+
+/// A map with Grass (one cell) and House (2 × 2 cells), as the editor
+/// fills one in from a sprite sheet.
+fn map_with_a_house() -> TileMap {
+    let tile = |name: &str, asset: Option<AssetPart>| Tile {
+        name: name.into(),
+        picture: "pic".into(),
+        at: [0, 0],
+        part: None,
+        asset,
+        solid: true,
+        tag: String::new(),
+        joins: String::new(),
+        sides: 0,
+        frames: Vec::new(),
+        speed: FRAME_SPEED,
+        random: Vec::new(),
+        weight: 1,
+        outline: Vec::new(),
+    };
+    let part = |at: [u32; 2]| {
+        Some(AssetPart {
+            name: "House".into(),
+            at,
+            span: [2, 2],
+        })
+    };
+    let mut map = TileMap::new("pic", [16, 16]);
+    map.tiles = Arc::new(vec![
+        tile("Grass", None),
+        tile("House", part([0, 0])),
+        tile(&asset_cell_name("House", [1, 0]), part([1, 0])),
+        tile(&asset_cell_name("House", [0, 1]), part([0, 1])),
+        tile(&asset_cell_name("House", [1, 1]), part([1, 1])),
+    ]);
+    map
+}
+
+#[test]
+fn an_asset_takes_every_cell_it_covers_and_goes_whole() {
+    let mut map = map_with_a_house();
+    map.paint((0, 0), Some("Grass"));
+    map.paint((1, 1), Some("Grass"));
+    // Painted over grass, it replaces what was there.
+    assert!(map.paint((0, 0), Some("House")));
+    assert_eq!(map.len(), 4);
+    assert_eq!(map.get((0, 0)), Some("House"));
+    assert_eq!(map.get((1, 1)), Some("House#1_1"));
+    assert_eq!(
+        map.shown_name((1, 1)),
+        Some("House"),
+        "game code reads House"
+    );
+    // Erasing any of its cells erases it all.
+    assert!(map.paint((1, 0), None));
+    assert_eq!(map.len(), 0);
+    // Painting a tile into one of its cells takes it all away first.
+    map.paint((0, 0), Some("House"));
+    map.paint((0, 1), Some("Grass"));
+    assert_eq!(map.len(), 1);
+    assert_eq!(map.get((0, 1)), Some("Grass"));
+    // Two houses side by side: painting one over the other's half takes
+    // that one away whole.
+    map.paint((0, 0), Some("House"));
+    map.paint((2, 0), Some("House"));
+    assert_eq!(map.len(), 8);
+    map.paint((1, 0), Some("House"));
+    assert_eq!(map.len(), 4, "both under it went");
+    assert_eq!(map.get((1, 0)), Some("House"));
 }

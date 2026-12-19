@@ -56,6 +56,7 @@ fn tiled_file(library: &mut Library, name: &str) -> String {
     map.pictures = vec!["0123456789abcdef".to_string()];
     map.tiles = std::sync::Arc::new(vec![
         tiles::Tile {
+            asset: None,
             part: None,
             outline: Vec::new(),
             random: Vec::new(),
@@ -71,6 +72,7 @@ fn tiled_file(library: &mut Library, name: &str) -> String {
             at: [0, 0],
         },
         tiles::Tile {
+            asset: None,
             part: None,
             outline: Vec::new(),
             random: Vec::new(),
@@ -224,9 +226,10 @@ fn a_map_painting_with_a_sheet_has_its_cell_sized_pieces_as_tiles_with_their_set
     let names: Vec<&str> = read.tiles.iter().map(|t| t.name.as_str()).collect();
     assert_eq!(
         names,
-        vec!["Grass", "Path"],
-        "the 16 × 8 piece isn't a cell"
+        vec!["Grass", "Path", "Ledge"],
+        "a piece within one cell is a tile of that cell"
     );
+    assert!(read.tiles[2].asset.is_none());
     assert!(!read.tiles[0].solid);
     assert_eq!(read.tiles[0].tag, "Farmable");
     assert_eq!(read.tiles[1].part, Some([16, 0, 16, 16]));
@@ -242,7 +245,7 @@ fn a_map_painting_with_a_sheet_has_its_cell_sized_pieces_as_tiles_with_their_set
     fill(&mut world, &library);
     assert_eq!(
         world.get(id).unwrap().tiles.as_ref().unwrap().tiles.len(),
-        2
+        3
     );
 }
 
@@ -258,4 +261,47 @@ fn a_sheet_gone_gives_its_map_no_tiles_and_nothing_breaks() {
     let read = read_file(&library, &file).unwrap();
     assert!(read.tiles.is_empty());
     assert_eq!(read.sheets.len(), 2, "still named, to come back");
+}
+
+#[test]
+fn a_piece_bigger_than_a_cell_is_an_asset_taking_the_cells_it_covers() {
+    let folder = Folder::new("sheet-asset");
+    image::RgbaImage::from_pixel(64, 32, image::Rgba([1, 2, 3, 255]))
+        .save(folder.0.join("town.png"))
+        .unwrap();
+    let mut library = Library::open(&folder.0);
+    let picture = library.at("town.png").and_then(|e| e.id).unwrap();
+    let mut sheet = crate::sheet::Sheet::of(picture.as_str());
+    sheet.pieces = vec![
+        crate::library::Piece {
+            name: "Grass".into(),
+            x: 0,
+            y: 0,
+            w: 16,
+            h: 16,
+        },
+        crate::library::Piece {
+            name: "House".into(),
+            x: 16,
+            y: 0,
+            w: 40,
+            h: 32,
+        },
+    ];
+    std::fs::write(folder.0.join("Town.csheet"), crate::sheet::write(&sheet)).unwrap();
+    library.rescan();
+    let id = library.at("Town.csheet").and_then(|e| e.id).unwrap();
+    let mut map = TileMap::new("", [16, 16]);
+    map.sheets = vec![id.as_str().to_string()];
+    fill_from_sheets(&library, &mut map);
+    let house = map.tile("House").unwrap();
+    assert_eq!(
+        house.asset.as_ref().map(|a| a.span),
+        Some([3, 2]),
+        "40 × 32 covers 3 × 2 cells"
+    );
+    assert_eq!(map.tiles.len(), 1 + 6);
+    map.paint((0, 0), Some("House"));
+    assert_eq!(map.len(), 6);
+    assert_eq!(map.shown_name((2, 1)), Some("House"));
 }

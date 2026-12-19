@@ -886,3 +886,7 @@ The project lead signed off the mock-up and asked for the work to start; these w
 48. **A map's tiles are its sheets' pieces exactly the map's cell size;** other sizes (Assets) come in the next pull request. *Alternative:* the sheet's own Cells and Assets sorting deciding.
 49. **When two sheets of one map have a piece of the same name, the first sheet's is used.** *Alternative:* a warning in Problems naming both (to add with the Problems checks for sheets).
 50. **Cell values renamed on a sheet aren't yet renamed in levels that already set them,** as a tile map's are. *Alternative:* following the rename everywhere as the map page does.
+51. **Layers are tile maps placed over each other;** New layer above adds an empty copy of a picked map one draw order higher. You'd prefer a layer manager inside one map, kept for later. *Alternative:* named layers inside one map.
+52. **An Asset stands on its bottom-left cell and covers the cells its size reaches,** rounded up; a piece within one cell is an ordinary tile drawn at its own size. *Alternative:* anchoring at its bottom middle.
+53. **An Asset blocks cell by cell when solid;** its traced outline isn't used on a tile map. *Alternative:* splitting its outline across its cells.
+54. **Game code's setTile with an Asset paints all its cells,** and tileAt reads its name in any of them. *Alternative:* only its first cell.

@@ -2532,7 +2532,13 @@ impl Editor {
             .collect();
         let mut names: std::collections::BTreeSet<String> = maps
             .iter()
-            .flat_map(|map| map.tiles.iter().map(|t| t.name.clone()))
+            .flat_map(|map| {
+                // An Asset's other cells are its; game code knows its name.
+                map.tiles
+                    .iter()
+                    .filter(|t| t.asset.as_ref().is_none_or(|a| a.at == [0, 0]))
+                    .map(|t| t.name.clone())
+            })
             .collect();
         let pictures: std::collections::BTreeSet<&str> = maps
             .iter()

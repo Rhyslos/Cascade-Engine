@@ -292,7 +292,7 @@ impl Editor {
                         .world
                         .get(id)
                         .and_then(|e| e.tiles.as_deref())
-                        .and_then(|m| m.get(at))
+                        .and_then(|m| m.shown_name(at))
                         .map(str::to_string);
                     if picked.is_some() && !self.painting.values {
                         self.painting.with = picked;
@@ -475,7 +475,7 @@ impl Editor {
             return;
         };
         if !map.tiles.is_empty() {
-            self.tiles_of_file_card(ui, &map);
+            self.tiles_of_file_card(ui, id, &map);
             self.picked_cell_card(ui, id, &map);
             return;
         }
@@ -600,7 +600,7 @@ impl Editor {
     /// The Tile map card for a map whose file has tiles of its own: the
     /// file it's made from, a click opening its page; its tiles to paint
     /// with are in the Tile map tab.
-    fn tiles_of_file_card(&mut self, ui: &mut egui::Ui, map: &game::tiles::TileMap) {
+    fn tiles_of_file_card(&mut self, ui: &mut egui::Ui, id: EntityId, map: &game::tiles::TileMap) {
         let file = self
             .library
             .as_ref()
@@ -614,6 +614,7 @@ impl Editor {
             self.painting.with = map.tiles.first().map(|t| t.name.clone());
         }
         let mut open = None;
+        let mut layer = false;
         fields::card(ui, "Tile map", |ui| {
             fields::row(ui, "Made from", |ui| match &file {
                 Some((path, stem)) => {
@@ -644,10 +645,70 @@ impl Editor {
                 ui,
                 "Paint with its tiles from the Tile map tab below, in the Library's place while it's picked.",
             );
+            if widgets::plain(ui, "New layer above")
+                .on_hover_text(
+                    "An empty copy of this map, drawn over it: houses and fences on top of the ground, each erased on its own",
+                )
+                .clicked()
+            {
+                layer = true;
+            }
         });
+        if layer {
+            self.new_tile_layer(id);
+        }
         if let Some(path) = open {
             self.open_tile_map(&path);
         }
+    }
+}
+
+impl Editor {
+    /// Adds an empty copy of tile map `id` (the same file, its own cells)
+    /// just over it: where it stands, under the same parent and category,
+    /// drawn on its layer one order higher. Picked, named after it; one
+    /// undo step.
+    pub(super) fn new_tile_layer(&mut self, id: EntityId) {
+        let Some(entity) = self.world.get(id) else {
+            return;
+        };
+        let Some(map) = entity.tiles.as_deref() else {
+            return;
+        };
+        let mut layer = TileMap::new(&map.picture, map.cell);
+        layer.file.clone_from(&map.file);
+        layer.take_tiles_from(map);
+        let draw = entity.draw.as_deref().cloned().unwrap_or_default();
+        let category = entity.category.clone();
+        let parent = entity.parent();
+        // A name game code can use: GroundLayer, then GroundLayer2.
+        let base = format!("{}Layer", entity.name.replace(' ', ""));
+        let name = (1..)
+            .map(|n| match n {
+                1 => base.clone(),
+                n => format!("{base}{n}"),
+            })
+            .find(|name| !self.world.iter().any(|(_, e)| e.name == *name))
+            .unwrap_or_default();
+        let Some(local) = self.world.local(id) else {
+            return;
+        };
+        let new = match parent {
+            Some(parent) => self.world.spawn_child(parent, &name, local),
+            None => self.world.spawn(&name, local),
+        };
+        if let Some(made) = self.world.get_mut(new) {
+            made.tiles = Some(Box::new(layer));
+            made.category = category;
+            made.draw = Some(Box::new(game::drawing::Draw {
+                order: draw.order.saturating_add(1),
+                ..draw
+            }));
+        }
+        let step = format!("Add {name} over it");
+        self.commit(&step);
+        self.selection.only(new);
+        self.message = Some(step);
     }
 }
 

@@ -129,6 +129,7 @@ pub(super) fn tiles_from_pieces(
         .iter()
         .filter(|p| p.w == w && p.h == h && p.x % w == 0 && p.y % h == 0)
         .map(|p| Tile {
+            asset: None,
             part: None,
             outline: Vec::new(),
             random: Vec::new(),
@@ -178,6 +179,7 @@ pub(super) fn add_cells(
                 continue;
             }
             tiles.push(Tile {
+                asset: None,
                 part: None,
                 outline: Vec::new(),
                 random: Vec::new(),
@@ -1010,12 +1012,15 @@ impl Editor {
             ),
             None => (std::collections::HashMap::new(), None),
         };
+        // An Asset's other cells are never painted with by hand.
+        let paintable = |t: &&Tile| t.asset.as_ref().is_none_or(|a| a.at == [0, 0]);
         if !map
             .tiles
             .iter()
+            .filter(paintable)
             .any(|t| self.painting.with.as_deref() == Some(t.name.as_str()))
         {
-            self.painting.with = map.tiles.first().map(|t| t.name.clone());
+            self.painting.with = map.tiles.iter().find(paintable).map(|t| t.name.clone());
         }
         let settings_w = 360.0_f32.min(area.width() / 2.0);
         let list = Rect::from_min_max(area.min, pos2(area.right() - settings_w, area.bottom()));
@@ -1064,31 +1069,51 @@ impl Editor {
                         text::small(),
                         colour::TEXT_META,
                     );
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing = vec2(size::GAP / 2.0, size::GAP / 2.0);
-                        for tile in map.tiles.iter().filter(|t| &t.picture == picture) {
-                            let (rect, response) = ui.allocate_exact_size(
-                                vec2(size::PALETTE_TILE, size::PALETTE_TILE),
-                                Sense::click(),
-                            );
-                            let on = with.as_deref() == Some(tile.name.as_str());
-                            widgets::tile_back(ui, rect, on, response.hovered());
-                            if let Some((texture, size)) = textures.get(picture) {
-                                widgets::paint_piece(
-                                    ui,
-                                    rect.shrink(2.0),
-                                    *texture,
-                                    *size,
-                                    map.part_of(tile),
-                                    true,
-                                    false,
-                                );
-                            }
-                            if response.on_hover_text(&tile.name).clicked() {
-                                chosen = Some(tile.name.clone());
-                            }
+                    // Cells, then Assets (pieces covering several cells,
+                    // shown by their first cell's tile alone).
+                    let of_picture = |assets: bool| {
+                        map.tiles
+                            .iter()
+                            .filter(move |t| &t.picture == picture)
+                            .filter(move |t| match &t.asset {
+                                None => !assets,
+                                Some(a) => assets && a.at == [0, 0],
+                            })
+                    };
+                    for (assets, title) in [(false, "Cells"), (true, "Assets")] {
+                        if of_picture(assets).next().is_none() {
+                            continue;
                         }
-                    });
+                        widgets::label(ui, title, text::small(), colour::TEXT_FAINT);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = vec2(size::GAP / 2.0, size::GAP / 2.0);
+                            for tile in of_picture(assets) {
+                                let side = if assets {
+                                    size::PALETTE_TILE * 1.5
+                                } else {
+                                    size::PALETTE_TILE
+                                };
+                                let (rect, response) =
+                                    ui.allocate_exact_size(vec2(side, side), Sense::click());
+                                let on = with.as_deref() == Some(tile.name.as_str());
+                                widgets::tile_back(ui, rect, on, response.hovered());
+                                if let Some((texture, size)) = textures.get(picture) {
+                                    widgets::paint_piece(
+                                        ui,
+                                        rect.shrink(2.0),
+                                        *texture,
+                                        *size,
+                                        map.part_of(tile),
+                                        !assets,
+                                        false,
+                                    );
+                                }
+                                if response.on_hover_text(&tile.name).clicked() {
+                                    chosen = Some(tile.name.clone());
+                                }
+                            }
+                        });
+                    }
                 }
             });
         if mode != self.painting.values || value != self.painting.value {

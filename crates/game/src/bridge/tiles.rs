@@ -190,7 +190,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         Ok(on_entity(lua, id, |e| {
             e.tiles
                 .as_deref()
-                .and_then(|m| m.get(at))
+                .and_then(|m| m.shown_name(at))
                 .map(str::to_string)
         })?
         .flatten())

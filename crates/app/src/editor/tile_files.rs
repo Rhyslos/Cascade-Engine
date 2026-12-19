@@ -90,10 +90,17 @@ pub(super) fn fill_from_sheets(library: &Library, map: &mut TileMap) {
         if !pictures.contains(&sheet.picture) {
             pictures.push(sheet.picture.clone());
         }
-        for piece in sheet.pieces.iter().filter(|p| [p.w, p.h] == map.cell) {
+        let [cw, ch] = [map.cell[0].max(1), map.cell[1].max(1)];
+        for piece in &sheet.pieces {
             if tiles.iter().any(|t| t.name == piece.name) {
                 continue;
             }
+            // A piece bigger than a cell is an Asset: it takes the cells
+            // it covers, standing on the first, at its bottom left.
+            let span = [
+                piece.w.div_ceil(cw).clamp(1, tiles::MOST_ASSET_SPAN),
+                piece.h.div_ceil(ch).clamp(1, tiles::MOST_ASSET_SPAN),
+            ];
             let mut tile = sheet
                 .settings
                 .iter()
@@ -104,6 +111,39 @@ pub(super) fn fill_from_sheets(library: &Library, map: &mut TileMap) {
                 });
             tile.picture.clone_from(&sheet.picture);
             tile.part = Some(piece.rect());
+            if span == [1, 1] {
+                tiles.push(tile);
+                continue;
+            }
+            // Its other cells hold their place and block as it does.
+            for j in 0..span[1] {
+                for i in 0..span[0] {
+                    if [i, j] == [0, 0] {
+                        continue;
+                    }
+                    let mut cell = super::sheet_page::plain_tile(
+                        &tiles::asset_cell_name(&piece.name, [i, j]),
+                        &sheet.picture,
+                        Some(piece.rect()),
+                    );
+                    cell.solid = tile.solid;
+                    cell.tag.clone_from(&tile.tag);
+                    cell.asset = Some(tiles::AssetPart {
+                        name: piece.name.clone(),
+                        at: [i, j],
+                        span,
+                    });
+                    tiles.push(cell);
+                }
+            }
+            // A whole Asset blocks cell by cell: its own outline is for
+            // a sprite of it.
+            tile.outline.clear();
+            tile.asset = Some(tiles::AssetPart {
+                name: piece.name.clone(),
+                at: [0, 0],
+                span,
+            });
             tiles.push(tile);
         }
         for set in sheet.sets {
