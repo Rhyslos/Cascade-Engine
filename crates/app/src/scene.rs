@@ -939,28 +939,49 @@ fn tile_sprites(
     // stands back from what walks on it. A tile of its file is a cell of
     // one of its pictures; a map without tiles of its own names its
     // picture's pieces. An animated tile shows its frame at this moment.
-    let looks: Vec<(PictureId, Option<[u32; 4]>, [f32; 4])> = map
+    // A tile with random looks keeps each, with its weight, and the cell's
+    // place picks one.
+    type TileLook = (PictureId, Option<[u32; 4]>, [f32; 4]);
+    let look_of = |name: &str| -> TileLook {
+        let found = match map
+            .tile(name)
+            .map(|kind| map.tile(kind.shown_at(time)).unwrap_or(kind))
+        {
+            Some(kind) => picture_of(&kind.picture, None)
+                .map(|(picture, _)| (picture, Some(map.part_of(kind)))),
+            None if map.tiles.is_empty() => picture_of(&map.picture, Some(name)),
+            None => None,
+        };
+        match found {
+            Some((picture, part)) => (picture, part, [1.0; 4]),
+            None => (placeholder, None, MISSING_TILE),
+        }
+    };
+    let looks: Vec<(TileLook, Option<&game::tiles::Tile>, Vec<TileLook>)> = map
         .palette()
         .iter()
-        .map(|tile| {
-            let found = match map
-                .tile(tile)
-                .map(|kind| map.tile(kind.shown_at(time)).unwrap_or(kind))
-            {
-                Some(kind) => picture_of(&kind.picture, None)
-                    .map(|(picture, _)| (picture, Some(map.part_of(kind)))),
-                None if map.tiles.is_empty() => picture_of(&map.picture, Some(tile)),
-                None => None,
-            };
-            match found {
-                Some((picture, part)) => (picture, part, [1.0; 4]),
-                None => (placeholder, None, MISSING_TILE),
-            }
+        .map(|name| {
+            let kind = map.tile(name).filter(|k| !k.random.is_empty());
+            let others = kind.map_or_else(Vec::new, |k| {
+                k.random.iter().map(|r| look_of(&r.tile)).collect()
+            });
+            (look_of(name), kind, others)
         })
         .collect();
     for ((x, y), n) in map.numbered_cells_in_chunks(in_view) {
-        let Some(&(picture, part, tint)) = looks.get(n) else {
+        let Some((own, kind, others)) = looks.get(n) else {
             continue;
+        };
+        let (picture, part, tint) = match kind {
+            None => *own,
+            Some(kind) => {
+                let chosen = kind.chosen_for((x, y));
+                kind.random
+                    .iter()
+                    .position(|r| r.tile == chosen && chosen != kind.name)
+                    .and_then(|k| others.get(k).copied())
+                    .unwrap_or(*own)
+            }
         };
         let at = placed.then(&Transform::at([(x as f32 + 0.5) * w, y as f32 * h]));
         sprites.push((
