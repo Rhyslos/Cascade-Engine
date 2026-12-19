@@ -225,3 +225,17 @@ fn a_piece_s_settings_are_saved_with_the_sheet_and_plain_pieces_are_not_written(
     assert!(!open.map.tiles[1].solid, "kept");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_right_click_on_a_marked_piece_is_for_every_marked_piece() {
+    let mut c = cutting(64, 32);
+    c.marked = [[0, 0, 16, 16], [16, 0, 16, 16], [32, 0, 16, 16]]
+        .into_iter()
+        .collect();
+    assert_eq!(with_marked(&c, [16, 0, 16, 16]).len(), 3);
+    assert_eq!(
+        with_marked(&c, [48, 0, 16, 16]),
+        vec![[48, 0, 16, 16]],
+        "one not marked is for itself"
+    );
+}
