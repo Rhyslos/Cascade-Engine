@@ -30,6 +30,7 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::Import, "Import pictures, sounds and fonts…", ""),
     (Command::New(NewFile::Level), "New level…", ""),
     (Command::NewEntity, "New entity…", ""),
+    (Command::New(NewFile::Sprite), "New sprite…", ""),
     (Command::New(NewFile::Table), "New table…", ""),
     (Command::New(NewFile::Screen), "New screen…", ""),
     (Command::New(NewFile::Conversation), "New conversation…", ""),

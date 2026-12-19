@@ -30,13 +30,19 @@ pub(crate) fn game_name(stem: &str) -> Option<String> {
 /// The files of `kind`, each by its name in game code ([`game_name`],
 /// each once: the first in the Library keeps it) and what `value` gives
 /// for it; files with no value are left out.
+/// Whether game code names a file of kind `kind` as one of `named`'s: a
+/// sprite is an `EntityFile`, as any saved entity is.
+fn named_as(kind: crate::library::Kind, named: crate::library::Kind) -> bool {
+    kind == named || (named == crate::library::Kind::Entity && kind.is_entity())
+}
+
 fn named_files(
     library: &crate::library::Library,
     kind: crate::library::Kind,
     value: impl Fn(&crate::library::Entry) -> Option<String>,
 ) -> Vec<(String, String)> {
     let mut found: Vec<(String, String)> = Vec::new();
-    for entry in library.entries().iter().filter(|e| e.kind == kind) {
+    for entry in library.entries().iter().filter(|e| named_as(e.kind, kind)) {
         let (Some(name), Some(value)) = (game_name(entry.stem()), value(entry)) else {
             continue;
         };
@@ -64,7 +70,7 @@ pub(super) fn name_clashes(library: &crate::library::Library) -> Vec<super::prob
     let mut found = Vec::new();
     for (kind, state, what) in FILE_STATES {
         let mut first: Vec<(String, String)> = Vec::new();
-        for entry in library.entries().iter().filter(|e| e.kind == kind) {
+        for entry in library.entries().iter().filter(|e| named_as(e.kind, kind)) {
             let Some(name) = game_name(entry.stem()) else {
                 continue;
             };
@@ -209,7 +215,9 @@ impl Editor {
                     .filter(|e| {
                         matches!(
                             e.kind,
-                            crate::library::Kind::Code | crate::library::Kind::Entity
+                            crate::library::Kind::Code
+                                | crate::library::Kind::Entity
+                                | crate::library::Kind::Sprite
                         )
                     })
                     .map(|e| (e.path.clone(), library.full_path(e)))

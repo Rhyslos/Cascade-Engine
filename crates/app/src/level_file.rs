@@ -12,6 +12,16 @@ pub(crate) const EXTENSION: &str = "clevel";
 /// The extension of saved entity files: a level holding one entity at the
 /// top, its children under it.
 pub(crate) const ENTITY_EXTENSION: &str = "centity";
+/// A sprite's file ending: a saved entity made to show one picture, written
+/// as any saved entity is.
+pub(crate) const SPRITE_EXTENSION: &str = "csprite";
+
+/// Whether `path` is a saved entity's file: an entity's or a sprite's.
+pub(crate) fn is_entity_file(path: &Path) -> bool {
+    path.extension().is_some_and(|e| {
+        e.eq_ignore_ascii_case(ENTITY_EXTENSION) || e.eq_ignore_ascii_case(SPRITE_EXTENSION)
+    })
+}
 
 /// What a file window was opened for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,11 +63,14 @@ impl FileWindow {
         let name = format!("{name}.{extension}");
         std::thread::spawn(move || {
             let asked = std::time::Instant::now();
-            let saving_entity = extension == ENTITY_EXTENSION;
+            let saving_entity = extension == ENTITY_EXTENSION || extension == SPRITE_EXTENSION;
             let window = if purpose == Purpose::Open {
-                rfd::FileDialog::new().add_filter("Level or entity", &[EXTENSION, ENTITY_EXTENSION])
+                rfd::FileDialog::new().add_filter(
+                    "Level or entity",
+                    &[EXTENSION, ENTITY_EXTENSION, SPRITE_EXTENSION],
+                )
             } else if saving_entity {
-                rfd::FileDialog::new().add_filter("Entity", &[ENTITY_EXTENSION])
+                rfd::FileDialog::new().add_filter("Entity", &[extension])
             } else {
                 rfd::FileDialog::new().add_filter("Level", &[EXTENSION])
             };
@@ -108,11 +121,12 @@ impl FileWindow {
     }
 }
 
-/// `path` ending in `.clevel`.
+/// `path` ending in `.clevel`, unless it's a saved entity's file already.
 pub(crate) fn with_extension(path: &Path) -> PathBuf {
     let has = path
         .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION));
+        .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))
+        || is_entity_file(path);
     if has {
         path.to_path_buf()
     } else {
@@ -132,9 +146,7 @@ pub(crate) fn read(path: &Path) -> Result<World, String> {
 /// save cut short never leaves half a level.
 pub(crate) fn save(path: &Path, world: &World) -> Result<(), String> {
     // A saved entity's built-in code is the code page's: kept as it is.
-    let built_in = path
-        .extension()
-        .is_some_and(|e| e == ENTITY_EXTENSION)
+    let built_in = is_entity_file(path)
         .then(|| std::fs::read_to_string(path).ok())
         .flatten()
         .and_then(|text| game::level::built_in(&text).ok().flatten());

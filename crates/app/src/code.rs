@@ -245,7 +245,7 @@ pub(crate) fn check(input: &Input) -> Checked {
             let mut others = Vec::new();
             for (path, full) in files.iter().take(game::code::MAX_FILES) {
                 // A saved entity's built-in code is one of the game's files.
-                if path.ends_with(&format!(".{}", crate::level_file::ENTITY_EXTENSION)) {
+                if crate::level_file::is_entity_file(std::path::Path::new(path)) {
                     let read = crate::files::read_text(full, game::level::MAX_BYTES)
                         .and_then(|text| game::level::built_in(&text).map_err(|e| e.0));
                     match (read, game::code::built_in_name(path)) {

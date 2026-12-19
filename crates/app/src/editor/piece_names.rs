@@ -106,7 +106,7 @@ impl Editor {
             .collect();
         for (kind, at, full) in entries {
             let done = match kind {
-                Kind::Level | Kind::Entity if !open.contains(&full) => {
+                Kind::Level | Kind::Entity | Kind::Sprite if !open.contains(&full) => {
                     crate::level_file::read(&full).and_then(|mut world| {
                         if world.rename_pieces(&picture, renames) {
                             crate::level_file::save(&full, &world).map(|()| true)

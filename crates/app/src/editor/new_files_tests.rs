@@ -320,3 +320,81 @@ fn create_entity_s_template_makes_its_file_and_places_a_copy_in_the_view() {
     assert!(editor.world.get(picked[0]).unwrap().link.is_some());
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn create_sprite_makes_a_sprite_file_and_places_a_copy_in_the_view() {
+    let folder = std::env::temp_dir().join(format!("cas-place-sprite-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(folder.join("sprites")).unwrap();
+    let mut editor = Editor::headless();
+    editor.world = game::World::default();
+    editor.library = Some(crate::library::Library::open(&folder));
+    editor.ask_sprite_to_place();
+    let naming = editor.library_panel.naming.take().unwrap();
+    assert!(naming.place);
+    assert_eq!(naming.new, NewFile::Sprite);
+    assert_eq!(naming.folder, "sprites", "in the sprites' folder");
+    editor.making_in = Some(naming.folder.clone());
+    editor.place_new_sprite(&naming.typed);
+    editor.making_in = None;
+    let file = folder
+        .join("sprites")
+        .join(format!("{}.csprite", naming.typed));
+    assert!(file.exists());
+    // It's a saved entity, listed as a sprite, its one entity seen.
+    let entry = editor
+        .library
+        .as_ref()
+        .unwrap()
+        .at(&format!("sprites/{}.csprite", naming.typed))
+        .cloned()
+        .unwrap();
+    assert_eq!(entry.kind, crate::library::Kind::Sprite);
+    assert!(entry.kind.is_entity() && entry.id.is_some());
+    let saved = crate::level_file::read(&file).unwrap();
+    assert!(saved.iter().all(|(_, e)| e.look.is_some()));
+    let picked = editor.selection.ids().to_vec();
+    assert_eq!(picked.len(), 1);
+    assert!(editor.world.get(picked[0]).unwrap().link.is_some());
+    // Saved under a new name, it stays a sprite.
+    editor.path = Some(file.clone());
+    editor.entity_file = true;
+    assert_eq!(editor.entity_ending(), "csprite");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_picture_s_create_sprite_shows_that_picture_named_after_it() {
+    let folder = std::env::temp_dir().join(format!("cas-sprite-of-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(folder.join("art")).unwrap();
+    image::RgbaImage::new(8, 8)
+        .save(folder.join("art").join("town hall.png"))
+        .unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(crate::library::Library::open(&folder));
+    let picture = editor
+        .library
+        .as_ref()
+        .unwrap()
+        .at("art/town hall.png")
+        .and_then(|e| e.id)
+        .unwrap();
+    editor.new_sprite_of("art/town hall.png");
+    editor.new_sprite_of("art/town hall.png");
+    let sprites: Vec<String> = editor
+        .library
+        .as_ref()
+        .unwrap()
+        .entries()
+        .iter()
+        .filter(|e| e.kind == crate::library::Kind::Sprite)
+        .map(|e| e.path.clone())
+        .collect();
+    assert_eq!(sprites.len(), 2, "{sprites:?}");
+    assert!(sprites.iter().all(|p| !p.contains(' ')), "{sprites:?}");
+    let saved = crate::level_file::read(&folder.join(&sprites[0])).unwrap();
+    let (_, entity) = saved.iter().next().unwrap();
+    assert_eq!(entity.look.as_ref().unwrap().picture, picture.as_str());
+    let _ = std::fs::remove_dir_all(&folder);
+}

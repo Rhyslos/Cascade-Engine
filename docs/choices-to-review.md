@@ -863,3 +863,6 @@ The project lead signed off the mock-up and asked for the work to start; these w
 25. **A joined piece is the box round the marked pieces;** marked pieces that don't touch still join, with a warning that the new piece covers the space between them. *Alternative:* refuse to join pieces that don't touch.
 26. **The grid is held only by its start point and the first cell's own edges;** a drag anywhere else marks pieces. *Alternative:* every line holds the grid, with marking only while a key is held.
 27. **A sheet saved with no pieces opens with every cell again,** as a new sheet does: taken-away cells are worked out from the pieces kept. *Alternative:* keeping the taken-away cells in the file.
+28. **A sprite is a saved entity with a file ending of its own (`.csprite`):** it opens, is placed and is reached from game code (`EntityFile.House`) as any saved entity is. *Alternative:* a separate kind of file that only holds a picture and a cut.
+29. **A picture's Create sprite makes the sprite in the `sprites` folder, named after the picture, and opens it,** without asking its name; Create › Sprite on the ribbon asks the name, then places a copy. *Alternative:* always asking the name first.
+30. **The Level list's Add menu is on the empty room's right-click,** above New category. *Alternative:* on every row's right-click too.

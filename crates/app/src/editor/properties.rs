@@ -592,6 +592,7 @@ impl Editor {
             .next()
             .unwrap_or(&file)
             .trim_end_matches(&format!(".{}", crate::level_file::ENTITY_EXTENSION))
+            .trim_end_matches(&format!(".{}", crate::level_file::SPRITE_EXTENSION))
             .to_string();
         let top = self
             .world
