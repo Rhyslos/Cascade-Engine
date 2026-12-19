@@ -75,6 +75,44 @@ pub(super) struct Painting {
     /// Where a rectangle or line being dragged out started, and whether
     /// it empties (the right button).
     anchor: Option<((i32, i32), bool)>,
+    /// Whether the tools paint with a random mix rather than one tile, and
+    /// the mix: tiles by name, each with how often it's picked.
+    pub(super) random: bool,
+    pub(super) mix: Vec<(String, u32)>,
+    /// A number new each stroke, so painting the same cells again gives a
+    /// new mix.
+    seed: u64,
+}
+
+/// The most weight a tile in a random mix has.
+pub(super) const MOST_MIX_WEIGHT: u32 = 100;
+
+/// The tile of `mix` (names and weights) cell `at` gets in stroke `seed`:
+/// picked by a hash of both, as often as the weights say.
+pub(super) fn pick_from_mix(mix: &[(String, u32)], at: (i32, i32), seed: u64) -> Option<&str> {
+    let total: u64 = mix
+        .iter()
+        .map(|(_, w)| u64::from((*w).clamp(1, MOST_MIX_WEIGHT)))
+        .sum();
+    if total == 0 {
+        return None;
+    }
+    // A cheap, even hash of the cell and the stroke (splitmix64).
+    let mut h = seed
+        ^ (at.0 as u32 as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ (at.1 as u32 as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
+    h = (h ^ (h >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h = (h ^ (h >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    h ^= h >> 31;
+    let mut left = h % total;
+    for (name, weight) in mix {
+        let weight = u64::from((*weight).clamp(1, MOST_MIX_WEIGHT));
+        if left < weight {
+            return Some(name);
+        }
+        left -= weight;
+    }
+    mix.last().map(|(n, _)| n.as_str())
 }
 
 /// Every cell of the rectangle with corners `a` and `b`, filled, row by
@@ -271,11 +309,22 @@ impl Editor {
                 // Values are painted cell by cell, not filled.
                 PaintTool::Fill if self.painting.values => false,
                 PaintTool::Fill if response.clicked() => {
+                    let (random, seed) = (self.painting.random, self.painting.seed);
+                    let mix = self.painting.mix.clone();
                     let filled = self
                         .world
                         .get_mut(id)
                         .and_then(|e| e.tiles.as_deref_mut())
-                        .map_or(0, |m| m.fill(at, tile.as_deref()));
+                        .map_or(0, |m| {
+                            if random && !mix.is_empty() {
+                                m.fill_mixed(at, |cell| {
+                                    pick_from_mix(&mix, cell, seed).map(str::to_string)
+                                })
+                            } else {
+                                m.fill(at, tile.as_deref())
+                            }
+                        });
+                    self.painting.seed = self.painting.seed.wrapping_add(1);
                     filled > 0
                 }
                 PaintTool::Rectangle | PaintTool::Line => {
@@ -330,6 +379,7 @@ impl Editor {
         }
         if !left && !right && self.painting.stroke {
             self.painting.stroke = false;
+            self.painting.seed = self.painting.seed.wrapping_add(1);
             let name = self
                 .world
                 .get(id)
@@ -351,6 +401,11 @@ impl Editor {
     /// it, with none).
     fn paint_cell(&mut self, id: EntityId, at: (i32, i32), tile: Option<&str>) -> bool {
         let value = self.painting.values.then(|| self.painting.value.clone());
+        // With a random mix in hand, each cell painted gets one of it.
+        let mixed = (tile.is_some() && value.is_none() && self.painting.random)
+            .then(|| pick_from_mix(&self.painting.mix, at, self.painting.seed).map(str::to_string))
+            .flatten();
+        let tile = mixed.as_deref().or(tile);
         let Some(map) = self.world.get_mut(id).and_then(|e| e.tiles.as_deref_mut()) else {
             return false;
         };

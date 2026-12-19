@@ -1036,6 +1036,8 @@ impl Editor {
         let mut mode = self.painting.values;
         let mut value = self.painting.value.clone();
         let with = self.painting.with.clone();
+        let mut random = self.painting.random;
+        let mut mix = self.painting.mix.clone();
         egui::ScrollArea::vertical()
             .id_salt("level tiles")
             .auto_shrink([false, false])
@@ -1051,15 +1053,28 @@ impl Editor {
                     values_to_paint(ui, &map, &mut value);
                     return;
                 }
+                widgets::segmented(
+                    ui,
+                    "paint one tile or a random mix",
+                    &mut random,
+                    &[(false, "One tile"), (true, "Random mix")],
+                );
+                ui.add_space(size::GAP);
                 ui.horizontal(|ui| {
                     widgets::label(ui, "Tiles", text::card_name(), colour::TEXT_EMPHASIS);
-                    widgets::label(
-                        ui,
-                        &format!("painting with {}", with.as_deref().unwrap_or("nothing")),
-                        text::small(),
-                        colour::TEXT_META,
-                    );
+                    let said = if random {
+                        match mix.len() {
+                            0 => "click tiles to add them to the mix".to_string(),
+                            n => format!("painting with a mix of {n}"),
+                        }
+                    } else {
+                        format!("painting with {}", with.as_deref().unwrap_or("nothing"))
+                    };
+                    widgets::label(ui, &said, text::small(), colour::TEXT_META);
                 });
+                if random {
+                    mix_rows(ui, &mut mix);
+                }
                 for picture in &pictures {
                     widgets::label(
                         ui,
@@ -1095,7 +1110,11 @@ impl Editor {
                                 };
                                 let (rect, response) =
                                     ui.allocate_exact_size(vec2(side, side), Sense::click());
-                                let on = with.as_deref() == Some(tile.name.as_str());
+                                let on = if random {
+                                    mix.iter().any(|(n, _)| *n == tile.name)
+                                } else {
+                                    with.as_deref() == Some(tile.name.as_str())
+                                };
                                 widgets::tile_back(ui, rect, on, response.hovered());
                                 if let Some((texture, size)) = textures.get(picture) {
                                     widgets::paint_piece(
@@ -1109,13 +1128,37 @@ impl Editor {
                                     );
                                 }
                                 if response.on_hover_text(&tile.name).clicked() {
-                                    chosen = Some(tile.name.clone());
+                                    // In a random mix, a click adds the tile
+                                    // to it or takes it out.
+                                    if random {
+                                        match mix.iter().position(|(n, _)| *n == tile.name) {
+                                            Some(k) => {
+                                                mix.remove(k);
+                                            }
+                                            None => mix.push((tile.name.clone(), 1)),
+                                        }
+                                    } else {
+                                        chosen = Some(tile.name.clone());
+                                    }
                                 }
                             }
                         });
                     }
                 }
             });
+        if random != self.painting.random || mix != self.painting.mix {
+            self.painting.random = random;
+            self.painting.mix = mix;
+            // The tools paint once they have something: the mix's first.
+            if random && let Some((first, _)) = self.painting.mix.first() {
+                self.painting.with = Some(first.clone());
+                if self.painting.tool.is_none()
+                    || self.painting.tool == Some(super::tile_paint::PaintTool::Pick)
+                {
+                    self.painting.tool = Some(super::tile_paint::PaintTool::Brush);
+                }
+            }
+        }
         if mode != self.painting.values || value != self.painting.value {
             self.painting.values = mode;
             self.painting.value = value;
@@ -1347,8 +1390,10 @@ pub(super) fn tile_settings(
     }
     joining_settings(right, page, n);
     animation_settings(right, page, n);
-    random_settings(right, page, n);
+    // A sheet's pieces are mixed at random when a map is painted (the
+    // level's Tile map tab, Random mix), not set up on the sheet.
     if !in_sheet {
+        random_settings(right, page, n);
         collision_settings(right, page, n);
     }
     if done && typed != current {
@@ -1393,6 +1438,38 @@ pub(super) fn tile_settings(
     }
     if !done || why.is_some() {
         page.typed = Some((typed, why));
+    }
+}
+
+/// A random mix's tiles, each with how often it's picked (a number from 1
+/// to 100, against the others') and a × taking it out.
+fn mix_rows(ui: &mut Ui, mix: &mut Vec<(String, u32)>) {
+    let mut gone = None;
+    for (k, (name, weight)) in mix.iter_mut().enumerate() {
+        fields::row(ui, name, |ui| {
+            let width = fields::share_of(ui, 2);
+            let number = Number::whole(1.0, f64::from(super::tile_paint::MOST_MIX_WEIGHT));
+            fields::number_box(ui, "How often", weight, &number, width);
+            if fields::icon_button(ui, crate::ui::icons::Icon::Close, "Take it out of the mix")
+                .clicked()
+            {
+                gone = Some(k);
+            }
+        });
+    }
+    if let Some(k) = gone {
+        mix.remove(k);
+    }
+    if mix.len() >= 2 {
+        let total: u32 = mix.iter().map(|(_, w)| (*w).max(1)).sum();
+        let shares: Vec<String> = mix
+            .iter()
+            .map(|(n, w)| format!("{n} {}%", ((*w).max(1) * 100 + total / 2) / total))
+            .collect();
+        fields::tip_line(
+            ui,
+            &format!("Each cell painted gets one: {}.", shares.join(", ")),
+        );
     }
 }
 
