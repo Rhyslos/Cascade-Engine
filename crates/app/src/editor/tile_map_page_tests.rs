@@ -216,3 +216,29 @@ fn a_tile_map_s_code_goes_on_every_entity_showing_it_once_as_the_game_starts() {
     assert_eq!(modules(b), ["Crops", "Weeds"], "never twice");
     assert!(modules(rock).is_empty());
 }
+
+#[test]
+fn a_duplicated_tile_map_keeps_its_tiles_changes_and_all_and_opens_on_its_page() {
+    let folder = std::env::temp_dir().join(format!("cas-copy-tile-map-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(Library::open(&folder));
+    editor.new_tile_map_file_named("Ground");
+    // A tile added on the page, not saved yet.
+    let page = editor.tile_map_page.as_mut().unwrap();
+    add_cells(&mut page.map, "pic", "Soil", [0, 0], [0, 0]);
+    page.unsaved = true;
+    let to = editor.duplicate_file("Ground.cmap").unwrap();
+    assert_eq!(to, "Ground 2.cmap");
+    let copy = tiles::read(&std::fs::read_to_string(folder.join(&to)).unwrap()).unwrap();
+    assert_eq!(copy.tiles.len(), 1, "the page's change is copied");
+    let page = editor.tile_map_page.as_ref().unwrap();
+    assert_eq!(page.path, to, "the copy is open");
+    let library = editor.library.as_ref().unwrap();
+    assert_ne!(
+        library.at("Ground.cmap").unwrap().id,
+        library.at(&to).unwrap().id
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}

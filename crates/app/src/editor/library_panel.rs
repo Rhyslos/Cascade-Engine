@@ -821,12 +821,26 @@ impl Editor {
 
     /// Copies the file at `path` beside it, saying so; the copy's place.
     pub(super) fn duplicate_file(&mut self, path: &str) -> Option<String> {
+        // A tile map open with changes is copied as its page shows it.
+        if self
+            .tile_map_page
+            .as_ref()
+            .is_some_and(|p| p.unsaved && p.path == path)
+        {
+            self.save_tile_map();
+        }
         let library = self.library.as_mut()?;
         match library.duplicate(path) {
             Ok(to) => {
                 let name = to.rsplit('/').next().unwrap_or(&to).to_string();
                 self.message = Some(format!("Made {name}"));
                 self.library_panel.picked = Some(to.clone());
+                // A copied tile map opens on its page, to be made into
+                // something of its own.
+                if library.at(&to).is_some_and(|e| e.kind == Kind::TileMap) {
+                    self.open_tile_map(&to);
+                    self.message = Some(format!("Made {name}, a copy to change"));
+                }
                 Some(to)
             }
             Err(why) => {
