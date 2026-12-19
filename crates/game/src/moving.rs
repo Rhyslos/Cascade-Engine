@@ -279,11 +279,31 @@ impl World {
                 .iter()
                 .any(|b| holds(b) && Some(b.entity) != passing);
 
-        // Across: only solid blocks, level with it.
+        // Across: only solid blocks, level with it. Walking up a line, a
+        // block whose top the line reaches by the block's edge is where the
+        // line leads, not a wall (a slope up onto a step's top).
         let mut dx = by[0];
+        let walked_on = walking
+            .then(|| highest(&lines, feet[0], feet[1] - TOUCHING, feet[1] + TOUCHING))
+            .flatten()
+            .and_then(|(_, b)| b.line)
+            .map(|(_, piece)| piece);
+        let rightward = by[0] > 0.0;
+        let led_onto = |b: &Block| {
+            walked_on.is_some_and(|piece| {
+                let edge = if rightward {
+                    b.area[0][0]
+                } else {
+                    b.area[1][0]
+                };
+                let (low, high) = (piece[0][0].min(piece[1][0]), piece[0][0].max(piece[1][0]));
+                height_at(piece, edge.clamp(low, high))
+                    .is_some_and(|h| b.area[1][1] <= h + TOUCHING)
+            })
+        };
         for b in blocks
             .iter()
-            .filter(|b| !b.one_way && meets(&b.area, &area, 1))
+            .filter(|b| !b.one_way && meets(&b.area, &area, 1) && !led_onto(b))
         {
             if dx > 0.0 && b.area[0][0] >= area[1][0] - TOUCHING {
                 let room = (b.area[0][0] - area[1][0]).max(0.0);

@@ -593,3 +593,68 @@ fn floor_tiles_are_walked_over_and_the_others_block() {
     assert!(touched.wall, "stone blocks");
     assert!(place(&world, walker)[0] < 4.0);
 }
+
+#[test]
+fn it_walks_up_a_tile_s_outlined_slope_onto_a_half_block() {
+    use crate::tiles::Tile;
+    let mut world = ground();
+    let tile = |name: &str, outline: Vec<[f32; 2]>| Tile {
+        outline,
+        random: Vec::new(),
+        weight: 1,
+        frames: Vec::new(),
+        speed: crate::tiles::FRAME_SPEED,
+        joins: String::new(),
+        sides: 0,
+        name: name.into(),
+        picture: "tiles".into(),
+        at: [0, 0],
+        solid: true,
+        tag: String::new(),
+    };
+    {
+        let ground = world.iter().map(|(id, _)| id).next().unwrap();
+        let map = world.get_mut(ground).unwrap().tiles.as_mut().unwrap();
+        map.tiles = std::sync::Arc::new(vec![
+            tile("Grass", Vec::new()),
+            // Rising from the cell's bottom left to halfway up its right.
+            tile("Slope", vec![[0.0, 16.0], [16.0, 8.0], [16.0, 16.0]]),
+            // The cell's bottom half.
+            tile(
+                "Half",
+                vec![[0.0, 8.0], [16.0, 8.0], [16.0, 16.0], [0.0, 16.0]],
+            ),
+        ]);
+        map.set((0, 0), Some("Slope"));
+        map.set((1, 0), Some("Half"));
+    }
+    let hero = character(&mut world, [-2.0, 0.0]);
+    // Up the slope: halfway across it, a quarter up.
+    for _ in 0..25 {
+        let touched = world.move_by(hero, [0.1, -0.05], PER_UNIT).unwrap();
+        assert!(
+            touched.ground && !touched.wall,
+            "at {:?}",
+            place(&world, hero)
+        );
+    }
+    let at = place(&world, hero);
+    assert!(
+        (at[0] - 0.5).abs() < 1.0e-3 && (at[1] - 0.25).abs() < 0.02,
+        "{at:?}"
+    );
+    // On along the half block's top.
+    for _ in 0..10 {
+        let touched = world.move_by(hero, [0.1, -0.05], PER_UNIT).unwrap();
+        assert!(
+            touched.ground && !touched.wall,
+            "at {:?}",
+            place(&world, hero)
+        );
+    }
+    let at = place(&world, hero);
+    assert!(
+        (at[0] - 1.5).abs() < 1.0e-3 && (at[1] - 0.5).abs() < 0.02,
+        "{at:?}"
+    );
+}

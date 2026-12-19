@@ -270,6 +270,12 @@ pub struct Tile {
     /// How often it shows itself among its random looks.
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub weight: u32,
+    /// Its shape for collisions, as points round it in its picture's
+    /// pixels from the cell's top left, across and down: a slope, a half
+    /// block. None (fewer than three) for a tile that, solid, blocks its
+    /// whole cell.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outline: Vec<[f32; 2]>,
 }
 
 /// One of a tile's random looks: another tile of the map, and how often
@@ -1130,3 +1136,200 @@ pub fn read(text: &str) -> Result<TileMap, String> {
 #[cfg(test)]
 #[path = "tiles_tests.rs"]
 mod tests;
+
+/// The most points a tile's collision outline may have.
+pub const MOST_OUTLINE_POINTS: usize = 64;
+
+/// The outline round the seen pixels of a cell `size` pixels across and
+/// down, from `alpha` (one number a pixel, row by row from the top left;
+/// above 0 is seen): its biggest patch's edge, its steps smoothed into
+/// slopes, as points in pixels from the cell's top left, across and down.
+/// None when no pixel is seen, or every one is (the whole cell blocks).
+pub fn trace_outline(alpha: &[u8], size: [u32; 2]) -> Vec<[f32; 2]> {
+    let [w, h] = [size[0] as i32, size[1] as i32];
+    if w <= 0 || h <= 0 || alpha.len() < (w * h) as usize {
+        return Vec::new();
+    }
+    let seen =
+        |x: i32, y: i32| x >= 0 && y >= 0 && x < w && y < h && alpha[(y * w + x) as usize] > 0;
+    if (0..h).all(|y| (0..w).all(|x| seen(x, y))) || !(0..h).any(|y| (0..w).any(|x| seen(x, y))) {
+        return Vec::new();
+    }
+    // Every edge between a seen pixel and an unseen one, going round with
+    // the seen side on the right (down being +y): a loop of pixel corners.
+    let mut next: std::collections::HashMap<(i32, i32), Vec<(i32, i32)>> =
+        std::collections::HashMap::new();
+    for y in 0..h {
+        for x in 0..w {
+            if !seen(x, y) {
+                continue;
+            }
+            if !seen(x, y - 1) {
+                next.entry((x, y)).or_default().push((x + 1, y));
+            }
+            if !seen(x + 1, y) {
+                next.entry((x + 1, y)).or_default().push((x + 1, y + 1));
+            }
+            if !seen(x, y + 1) {
+                next.entry((x + 1, y + 1)).or_default().push((x, y + 1));
+            }
+            if !seen(x - 1, y) {
+                next.entry((x, y + 1)).or_default().push((x, y));
+            }
+        }
+    }
+    // Each loop in turn; the longest is the patch's outside.
+    let mut best: Vec<(i32, i32)> = Vec::new();
+    let mut starts: Vec<(i32, i32)> = next.keys().copied().collect();
+    starts.sort_unstable();
+    for start in starts {
+        let mut loop_points = Vec::new();
+        let mut at = start;
+        while let Some(to) = next.get_mut(&at).and_then(Vec::pop) {
+            loop_points.push(at);
+            at = to;
+            if at == start {
+                break;
+            }
+        }
+        if loop_points.len() > best.len() {
+            best = loop_points;
+        }
+    }
+    let points: Vec<[f32; 2]> = best.iter().map(|&(x, y)| [x as f32, y as f32]).collect();
+    let mut smoothed = simplify_loop(&points, 1.0);
+    // Never more than an outline may have: smoothed more until it fits.
+    let mut tolerance = 1.0;
+    while smoothed.len() > MOST_OUTLINE_POINTS {
+        tolerance *= 1.5;
+        smoothed = simplify_loop(&points, tolerance);
+    }
+    smoothed
+}
+
+/// `points`, a closed loop, with every point taken away that lies within
+/// `tolerance` of the line its neighbours left would make.
+fn simplify_loop(points: &[[f32; 2]], tolerance: f32) -> Vec<[f32; 2]> {
+    if points.len() < 4 {
+        return points.to_vec();
+    }
+    // Split at the point furthest from the first, then each half.
+    let far = (1..points.len())
+        .max_by(|a, b| distance(points[0], points[*a]).total_cmp(&distance(points[0], points[*b])))
+        .unwrap_or(1);
+    let mut kept = vec![points[0]];
+    simplify_run(&points[..=far], tolerance, &mut kept);
+    let mut back: Vec<[f32; 2]> = points[far..].to_vec();
+    back.push(points[0]);
+    simplify_run(&back, tolerance, &mut kept);
+    kept.pop();
+    kept
+}
+
+/// The points of the run `run` kept, after its first, added to `kept`.
+fn simplify_run(run: &[[f32; 2]], tolerance: f32, kept: &mut Vec<[f32; 2]>) {
+    let (Some(&first), Some(&last)) = (run.first(), run.last()) else {
+        return;
+    };
+    let mut furthest = (0, 0.0);
+    for (n, p) in run.iter().enumerate().take(run.len() - 1).skip(1) {
+        let d = off_line(*p, first, last);
+        if d > furthest.1 {
+            furthest = (n, d);
+        }
+    }
+    if furthest.1 > tolerance {
+        simplify_run(&run[..=furthest.0], tolerance, kept);
+        simplify_run(&run[furthest.0..], tolerance, kept);
+    } else {
+        kept.push(last);
+    }
+}
+
+fn distance(a: [f32; 2], b: [f32; 2]) -> f32 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+/// How far `p` is from the line through `a` and `b`.
+fn off_line(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
+    let [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    let long = dx.hypot(dy);
+    if long <= f32::EPSILON {
+        return distance(p, a);
+    }
+    ((p[0] - a[0]) * dy - (p[1] - a[1]) * dx).abs() / long
+}
+
+/// What a tile's outline collides as, in its cell from its bottom left,
+/// a cell being 1 across and up: a solid box (its body, below where any
+/// slope starts), and the pieces of its top that are walked on (slopes,
+/// and flat tops above the body), as lines. Nothing for an outline of
+/// fewer than three points.
+pub fn outline_collision(outline: &[[f32; 2]], cell: [u32; 2]) -> OutlineParts {
+    let mut parts = OutlineParts::default();
+    if outline.len() < 3 {
+        return parts;
+    }
+    let [w, h] = [cell[0].max(1) as f32, cell[1].max(1) as f32];
+    // Up the cell from its bottom, as the world goes.
+    let mut points: Vec<[f32; 2]> = outline
+        .iter()
+        .map(|p| [p[0].clamp(0.0, w) / w, 1.0 - p[1].clamp(0.0, h) / h])
+        .collect();
+    // Round the way the inside is on the left.
+    let area: f32 = (0..points.len())
+        .map(|n| {
+            let [a, b] = [points[n], points[(n + 1) % points.len()]];
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum();
+    if area < 0.0 {
+        points.reverse();
+    }
+    let edges: Vec<[[f32; 2]; 2]> = (0..points.len())
+        .map(|n| [points[n], points[(n + 1) % points.len()]])
+        .collect();
+    // A top: going right to left, the inside under it.
+    const FLAT: f32 = 1e-4;
+    let tops: Vec<[[f32; 2]; 2]> = edges
+        .iter()
+        .copied()
+        .filter(|[a, b]| b[0] < a[0] - FLAT)
+        .collect();
+    let slopes: Vec<[[f32; 2]; 2]> = tops
+        .iter()
+        .copied()
+        .filter(|[a, b]| (a[1] - b[1]).abs() > FLAT)
+        .collect();
+    let low = points.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min);
+    let high = points
+        .iter()
+        .map(|p| p[1])
+        .fold(f32::NEG_INFINITY, f32::max);
+    let left = points.iter().map(|p| p[0]).fold(f32::INFINITY, f32::min);
+    let right = points
+        .iter()
+        .map(|p| p[0])
+        .fold(f32::NEG_INFINITY, f32::max);
+    let body_top = slopes
+        .iter()
+        .map(|[a, b]| a[1].min(b[1]))
+        .fold(high, f32::min);
+    if body_top > low + FLAT {
+        parts.body = Some([[left, low], [right, body_top]]);
+    }
+    parts.lines = tops
+        .into_iter()
+        .filter(|[a, b]| (a[1] - b[1]).abs() > FLAT || a[1] > body_top + FLAT)
+        .collect();
+    parts
+}
+
+/// What a tile's outline collides as ([`outline_collision`]).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct OutlineParts {
+    /// The solid box, least and most corners.
+    pub body: Option<[[f32; 2]; 2]>,
+    /// The pieces of its top walked on, each from one end to the other.
+    pub lines: Vec<[[f32; 2]; 2]>,
+}

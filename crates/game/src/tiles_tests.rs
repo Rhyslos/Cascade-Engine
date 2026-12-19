@@ -374,6 +374,7 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
     map.pictures = vec!["aaaaaaaaaaaaaaaa".into(), "bbbbbbbbbbbbbbbb".into()];
     map.tiles = std::sync::Arc::new(vec![
         Tile {
+            outline: Vec::new(),
             random: Vec::new(),
             weight: 1,
             frames: Vec::new(),
@@ -387,6 +388,7 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
             at: [2, 1],
         },
         Tile {
+            outline: Vec::new(),
             random: Vec::new(),
             weight: 1,
             frames: Vec::new(),
@@ -460,6 +462,7 @@ fn cell_values_are_kept_only_when_set_and_their_kinds_written_to_the_file() {
 /// for each way, straight pieces, and a lone one.
 fn path_map(corners: bool) -> TileMap {
     let tile = |name: &str, sides: u8| Tile {
+        outline: Vec::new(),
         random: Vec::new(),
         weight: 1,
         frames: Vec::new(),
@@ -556,6 +559,7 @@ fn a_file_s_sets_and_each_tile_s_joining_are_written_and_read_back() {
 #[test]
 fn an_animated_tile_shows_its_frames_in_turn_at_its_speed() {
     let mut water = Tile {
+        outline: Vec::new(),
         random: Vec::new(),
         weight: 1,
         name: "Water1".into(),
@@ -588,6 +592,7 @@ fn an_animated_tile_shows_its_frames_in_turn_at_its_speed() {
 fn a_tile_with_random_looks_picks_by_the_cells_place_as_its_weights_say() {
     use crate::tiles::RandomLook;
     let mut grass = Tile {
+        outline: Vec::new(),
         random: vec![RandomLook {
             tile: "Flowers".into(),
             weight: 1,
@@ -622,4 +627,57 @@ fn a_tile_with_random_looks_picks_by_the_cells_place_as_its_weights_say() {
     assert_eq!(back.tiles[0].weight, 3);
     grass.random.clear();
     assert_eq!(grass.chosen_for((3, 3)), "Grass", "none: always itself");
+}
+
+#[test]
+fn an_outline_is_traced_round_the_seen_pixels_its_steps_smoothed_into_a_slope() {
+    use crate::tiles::trace_outline;
+    // A slope rising to the right, in a cell 16 pixels square: pixel (x,
+    // y) is seen when it's under the line from the bottom left to the top
+    // right.
+    let alpha: Vec<u8> = (0..16)
+        .flat_map(|y| (0..16).map(move |x| u8::from(x + y >= 15) * 255))
+        .collect();
+    let outline = trace_outline(&alpha, [16, 16]);
+    assert!((3..=6).contains(&outline.len()), "{outline:?}");
+    for corner in [[16.0, 16.0], [16.0, 0.0]] {
+        assert!(outline.contains(&corner), "{outline:?}");
+    }
+    // A full cell, or an empty one: nothing to trace.
+    assert!(trace_outline(&[255; 256], [16, 16]).is_empty());
+    assert!(trace_outline(&[0; 256], [16, 16]).is_empty());
+    assert!(
+        trace_outline(&[255; 3], [16, 16]).is_empty(),
+        "too few pixels"
+    );
+}
+
+#[test]
+fn an_outline_collides_as_a_body_below_its_slopes_and_its_tops_as_lines() {
+    use crate::tiles::outline_collision;
+    // A half block: the bottom half of the cell, a body, nothing more.
+    let half = outline_collision(
+        &[[0.0, 8.0], [16.0, 8.0], [16.0, 16.0], [0.0, 16.0]],
+        [16, 16],
+    );
+    assert_eq!(half.body, Some([[0.0, 0.0], [1.0, 0.5]]));
+    assert!(half.lines.is_empty(), "{:?}", half.lines);
+    // A slope on a step: a body a quarter high, the slope over it a line.
+    let slope = outline_collision(
+        &[[0.0, 12.0], [16.0, 0.0], [16.0, 16.0], [0.0, 16.0]],
+        [16, 16],
+    );
+    assert_eq!(slope.body, Some([[0.0, 0.0], [1.0, 0.25]]));
+    assert_eq!(slope.lines.len(), 1);
+    let [a, b] = slope.lines[0];
+    let (low, high) = if a[0] < b[0] { (a, b) } else { (b, a) };
+    assert_eq!((low, high), ([0.0, 0.25], [1.0, 1.0]));
+    // Either way round, the same.
+    let mut back = vec![[0.0, 12.0], [16.0, 0.0], [16.0, 16.0], [0.0, 16.0]];
+    back.reverse();
+    assert_eq!(outline_collision(&back, [16, 16]), slope);
+    assert_eq!(
+        outline_collision(&[[0.0, 0.0], [1.0, 1.0]], [16, 16]),
+        Default::default()
+    );
 }
