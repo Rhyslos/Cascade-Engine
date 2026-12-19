@@ -52,6 +52,23 @@ pub(crate) struct OpenTileMap {
     /// A cell value's name being typed, by its place, with why it can't be
     /// had yet.
     value_typed: Option<(usize, String, Option<String>)>,
+    /// The tile whose collision outline is being changed in the middle,
+    /// by its place, with its point picked and the one being dragged.
+    pub(super) outline: Option<OutlineEdit>,
+    /// A tile whose outline was asked to be traced from its picture, by
+    /// its place: traced once the panel is drawn.
+    trace_asked: Option<usize>,
+}
+
+/// Changing a tile's collision outline in the middle of the page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct OutlineEdit {
+    /// The tile, by its place.
+    pub(super) tile: usize,
+    /// The point picked (Delete takes it away).
+    pub(super) picked: Option<usize>,
+    /// The point being dragged.
+    dragging: Option<usize>,
 }
 
 impl OpenTileMap {
@@ -68,6 +85,8 @@ impl OpenTileMap {
             tile: None,
             steps: Steps::default(),
             dragged_from: None,
+            outline: None,
+            trace_asked: None,
             typed: None,
             renames: Renames::new(),
             value_renames: Renames::new(),
@@ -110,6 +129,7 @@ pub(super) fn tiles_from_pieces(
         .iter()
         .filter(|p| p.w == w && p.h == h && p.x % w == 0 && p.y % h == 0)
         .map(|p| Tile {
+            outline: Vec::new(),
             random: Vec::new(),
             weight: 1,
             frames: Vec::new(),
@@ -157,6 +177,7 @@ pub(super) fn add_cells(
                 continue;
             }
             tiles.push(Tile {
+                outline: Vec::new(),
                 random: Vec::new(),
                 weight: 1,
                 frames: Vec::new(),
@@ -544,6 +565,15 @@ impl Editor {
             );
             return;
         };
+        if self
+            .tile_map_page
+            .as_ref()
+            .and_then(|p| p.outline)
+            .is_some()
+        {
+            self.outline_centre(ui, view);
+            return;
+        }
         let Some(page) = &mut self.tile_map_page else {
             return;
         };
@@ -862,6 +892,7 @@ impl Editor {
             .show(&mut outer, |right| {
                 tile_settings(right, page, &names, &tags)
             });
+        self.trace_asked_outline();
         self.keep_tile_map(ui, before);
     }
 }
@@ -1236,6 +1267,7 @@ fn tile_settings(
     joining_settings(right, page, n);
     animation_settings(right, page, n);
     random_settings(right, page, n);
+    collision_settings(right, page, n);
     if done && typed != current {
         let taken = page.map.tile(&typed).is_some();
         let trouble = piece_names::name_trouble(&typed, std::iter::empty())
@@ -1436,6 +1468,340 @@ fn random_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) {
         kept[n].weight = own;
         page.map.tiles = Arc::new(kept);
     }
+}
+
+/// The picked tile's shape for collisions: its whole cell, or an outline
+/// traced from its picture and changed point by point in the middle.
+fn collision_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) {
+    let Some(tile) = page.map.tiles.get(n).cloned() else {
+        return;
+    };
+    widgets::label(ui, "Collision", text::row(), colour::TEXT_LABEL);
+    let editing = page.outline.is_some_and(|e| e.tile == n);
+    let has = tile.outline.len() >= 3;
+    ui.horizontal(|ui| {
+        ui.add_space(size::FIELD_LABEL_W + size::GAP);
+        if widgets::dashed_button(
+            ui,
+            if has {
+                "Trace again"
+            } else {
+                "Trace from picture"
+            },
+        )
+        .clicked()
+        {
+            page.trace_asked = Some(n);
+        }
+        if has {
+            let label = if editing { "Done" } else { "Change points" };
+            if widgets::dashed_button(ui, label).clicked() {
+                page.outline = (!editing).then_some(OutlineEdit {
+                    tile: n,
+                    picked: None,
+                    dragging: None,
+                });
+            }
+            if widgets::dashed_button(ui, "Whole cell").clicked() {
+                let mut kept = page.map.tiles.to_vec();
+                kept[n].outline.clear();
+                page.map.tiles = Arc::new(kept);
+                page.outline = None;
+            }
+        }
+    });
+    fields::tip_line(
+        ui,
+        match (has, tile.solid) {
+            (_, false) => "Not solid: walked over, whatever its shape.",
+            (false, true) => "Blocks its whole cell. Trace an outline for a slope or a half block.",
+            (true, true) if editing => {
+                "Drag a point to move it, click an edge to add one, Delete takes the picked one away, Esc is done."
+            }
+            (true, true) => "Its body blocks; its slopes and tops are walked on, from above.",
+        },
+    );
+}
+
+/// Where a tile's outline is drawn in the middle: the cell, as big as fits.
+fn outline_view(view: Rect, cell: [u32; 2]) -> (Rect, f32) {
+    let room = view.shrink(size::GAP * 8.0);
+    let zoom = (room.width() / cell[0] as f32)
+        .min(room.height() / cell[1] as f32)
+        .floor()
+        .max(1.0);
+    (
+        Rect::from_center_size(
+            view.center(),
+            vec2(cell[0] as f32 * zoom, cell[1] as f32 * zoom),
+        ),
+        zoom,
+    )
+}
+
+/// How near the pointer must be to a point or an edge of an outline, in
+/// screen points, to take it.
+const OUTLINE_REACH: f32 = 8.0;
+
+impl Editor {
+    /// Traces the outline of the tile asked for from its picture's seen
+    /// pixels, saying so when there's nothing to trace.
+    fn trace_asked_outline(&mut self) {
+        let Some(n) = self
+            .tile_map_page
+            .as_mut()
+            .and_then(|p| p.trace_asked.take())
+        else {
+            return;
+        };
+        let Some(page) = &self.tile_map_page else {
+            return;
+        };
+        let Some(tile) = page.map.tiles.get(n).cloned() else {
+            return;
+        };
+        let cell = page.map.cell;
+        let picture = self.library.as_ref().and_then(|library| {
+            let entry = library.get(&AssetId::parse(&tile.picture)?)?;
+            super::library_panel::read_picture(&library.full_path(entry)).ok()
+        });
+        let Some(picture) = picture else {
+            self.message = Some(format!(
+                "Couldn't trace {}: its picture can't be read",
+                tile.name
+            ));
+            return;
+        };
+        let [x0, y0] = [tile.at[0] * cell[0], tile.at[1] * cell[1]];
+        let alpha: Vec<u8> = (0..cell[1])
+            .flat_map(|y| (0..cell[0]).map(move |x| (x, y)))
+            .map(|(x, y)| {
+                picture
+                    .get_pixel_checked(x0 + x, y0 + y)
+                    .map_or(0, |p| p.0[3])
+            })
+            .collect();
+        let outline = game::tiles::trace_outline(&alpha, cell);
+        let Some(page) = &mut self.tile_map_page else {
+            return;
+        };
+        if outline.is_empty() {
+            self.message = Some(format!(
+                "{} fills its whole cell, or shows nothing: it blocks its whole cell",
+                tile.name
+            ));
+        } else {
+            self.message = Some(format!(
+                "Traced {}: {} points, to change in the middle",
+                tile.name,
+                outline.len()
+            ));
+            page.outline = Some(OutlineEdit {
+                tile: n,
+                picked: None,
+                dragging: None,
+            });
+        }
+        let mut kept = page.map.tiles.to_vec();
+        kept[n].outline = outline;
+        page.map.tiles = Arc::new(kept);
+    }
+
+    /// The middle while a tile's outline is changed: the tile alone, as big
+    /// as fits, its outline over it. A drag moves a point (onto whole
+    /// pixels, inside the cell), a click on an edge adds one there, Delete
+    /// takes the picked one away (never below three), Esc is done. A move
+    /// that would make the outline cross itself isn't made.
+    fn outline_centre(&mut self, ui: &mut Ui, view: Rect) {
+        let Some(page) = &self.tile_map_page else {
+            return;
+        };
+        let Some(edit) = page.outline else {
+            return;
+        };
+        let Some(tile) = page.map.tiles.get(edit.tile).cloned() else {
+            if let Some(page) = &mut self.tile_map_page {
+                page.outline = None;
+            }
+            return;
+        };
+        let cell = [page.map.cell[0].max(1), page.map.cell[1].max(1)];
+        let texture =
+            AssetId::parse(&tile.picture).and_then(|key| self.full_texture(ui.ctx(), &key));
+        let Some(page) = &mut self.tile_map_page else {
+            return;
+        };
+        let before = page.map.clone();
+        let (shown, zoom) = outline_view(view, cell);
+        let painter = ui.painter_at(view);
+        painter.rect_filled(shown, 0.0, colour::APP);
+        if let Some((texture, [w, h])) = texture {
+            let part = page.map.part_of(&tile);
+            let uv = Rect::from_min_max(
+                pos2(part[0] as f32 / w as f32, part[1] as f32 / h as f32),
+                pos2(
+                    (part[0] + part[2]) as f32 / w as f32,
+                    (part[1] + part[3]) as f32 / h as f32,
+                ),
+            );
+            painter.image(texture, shown, uv, egui::Color32::WHITE);
+        }
+        painter.rect_stroke(
+            shown,
+            0.0,
+            egui::Stroke::new(1.0, egui::Color32::from_black_alpha(110)),
+            egui::StrokeKind::Outside,
+        );
+        let to_screen = |p: [f32; 2]| shown.min + vec2(p[0] * zoom, p[1] * zoom);
+        let to_pixels = |p: egui::Pos2| {
+            [
+                ((p.x - shown.left()) / zoom)
+                    .round()
+                    .clamp(0.0, cell[0] as f32),
+                ((p.y - shown.top()) / zoom)
+                    .round()
+                    .clamp(0.0, cell[1] as f32),
+            ]
+        };
+        let mut points = tile.outline.clone();
+        let response = ui.interact(view, ui.id().with("tile outline"), Sense::click_and_drag());
+        let pointer = ui.input(|i| i.pointer.interact_pos());
+        let near_point = |at: egui::Pos2, points: &[[f32; 2]]| {
+            points
+                .iter()
+                .position(|p| to_screen(*p).distance(at) <= OUTLINE_REACH)
+        };
+        let mut edit = edit;
+        if response.drag_started()
+            && let Some(at) = pointer
+        {
+            edit.dragging = near_point(at, &points);
+            edit.picked = edit.dragging.or(edit.picked);
+        }
+        if let (Some(k), Some(at)) = (edit.dragging, pointer)
+            && response.dragged()
+        {
+            let mut moved = points.clone();
+            moved[k] = to_pixels(at);
+            if outline_fits(&moved, cell) {
+                points = moved;
+            }
+        }
+        if response.drag_stopped() {
+            edit.dragging = None;
+        }
+        if response.clicked()
+            && let Some(at) = pointer
+        {
+            match near_point(at, &points) {
+                Some(k) => edit.picked = Some(k),
+                None => {
+                    // On an edge: a point there.
+                    let edge = (0..points.len()).find(|&k| {
+                        let [a, b] = [
+                            to_screen(points[k]),
+                            to_screen(points[(k + 1) % points.len()]),
+                        ];
+                        distance_to_piece(at, a, b) <= OUTLINE_REACH
+                    });
+                    match edge {
+                        Some(k) if points.len() < game::tiles::MOST_OUTLINE_POINTS => {
+                            let mut added = points.clone();
+                            added.insert(k + 1, to_pixels(at));
+                            if outline_fits(&added, cell) {
+                                points = added;
+                                edit.picked = Some(k + 1);
+                            }
+                        }
+                        _ => edit.picked = None,
+                    }
+                }
+            }
+        }
+        let typing = ui.ctx().text_edit_focused();
+        let (delete, escape) = ui.input_mut(|i| {
+            (
+                edit.picked.is_some()
+                    && !typing
+                    && i.consume_key(egui::Modifiers::NONE, egui::Key::Delete),
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
+            )
+        });
+        if delete && let Some(k) = edit.picked {
+            if points.len() > 3 {
+                let mut fewer = points.clone();
+                fewer.remove(k);
+                if outline_fits(&fewer, cell) {
+                    points = fewer;
+                    edit.picked = None;
+                }
+            } else {
+                self.message = Some(
+                    "An outline keeps at least three points; Whole cell takes it away".to_string(),
+                );
+            }
+        }
+        let Some(page) = &mut self.tile_map_page else {
+            return;
+        };
+        // The outline, its body and walked-on tops as they'll collide.
+        let screen: Vec<egui::Pos2> = points.iter().map(|p| to_screen(*p)).collect();
+        painter.add(egui::Shape::closed_line(
+            screen.clone(),
+            egui::Stroke::new(2.0, colour::ACCENT),
+        ));
+        for (k, at) in screen.iter().enumerate() {
+            let picked = edit.picked == Some(k);
+            painter.circle(
+                *at,
+                if picked { 5.0 } else { 4.0 },
+                if picked {
+                    colour::ACCENT
+                } else {
+                    colour::PANEL
+                },
+                egui::Stroke::new(1.5, colour::ACCENT),
+            );
+        }
+        painter.text(
+            pos2(view.left() + size::GAP * 2.0, view.bottom() - size::GAP * 2.0),
+            egui::Align2::LEFT_BOTTOM,
+            format!(
+                "{}'s outline · drag a point, click an edge to add one, Delete takes the picked one away, Esc is done",
+                tile.name
+            ),
+            text::small(),
+            colour::TEXT_META,
+        );
+        if points != tile.outline {
+            let mut kept = page.map.tiles.to_vec();
+            kept[edit.tile].outline = points;
+            page.map.tiles = Arc::new(kept);
+        }
+        page.outline = (!escape).then_some(edit);
+        self.keep_tile_map(ui, before);
+    }
+}
+
+/// Whether `points`, in a tile `cell` pixels big, make an outline that
+/// doesn't cross itself.
+fn outline_fits(points: &[[f32; 2]], cell: [u32; 2]) -> bool {
+    let scaled: Vec<[f32; 2]> = points
+        .iter()
+        .map(|p| [p[0] / cell[0] as f32, p[1] / cell[1] as f32])
+        .collect();
+    game::zones::outline_problem(&scaled).is_none()
+}
+
+/// How far `p` is from the piece from `a` to `b`, on the screen.
+fn distance_to_piece(p: egui::Pos2, a: egui::Pos2, b: egui::Pos2) -> f32 {
+    let along = b - a;
+    let long = along.length_sq();
+    if long <= f32::EPSILON {
+        return p.distance(a);
+    }
+    let t = ((p - a).dot(along) / long).clamp(0.0, 1.0);
+    p.distance(a + along * t)
 }
 
 /// The picked tile's joining: the set it joins with (or a new one named

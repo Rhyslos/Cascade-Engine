@@ -276,6 +276,42 @@ pub(crate) fn blocks(
                 }) {
                     return;
                 }
+                // A tile with an outline: its body as a box, its slopes and
+                // tops as lines walked on.
+                if let Some(tile) = map.get(at).and_then(|name| map.tile(name))
+                    && tile.outline.len() >= 3
+                {
+                    let parts = crate::tiles::outline_collision(&tile.outline, map.cell);
+                    let in_map = |p: [f32; 2]| [(at.0 as f32 + p[0]) * w, (at.1 as f32 + p[1]) * h];
+                    if let Some([low, high]) = parts.body {
+                        let own = around(placed, [in_map(low), in_map(high)]);
+                        if meet(&own, &area) {
+                            found.push(Block {
+                                entity: id,
+                                cell: Some(at),
+                                line: None,
+                                area: own,
+                                one_way: collider.one_way,
+                                layers: collider.layers,
+                            });
+                        }
+                    }
+                    for (n, [a, b]) in parts.lines.into_iter().enumerate() {
+                        let [a, b] =
+                            [a, b].map(|p| placed.then(&Transform::at(in_map(p))).position);
+                        if piece_meets(a, b, &area) {
+                            found.push(Block {
+                                entity: id,
+                                cell: Some(at),
+                                line: Some((n, [a, b])),
+                                area: piece_area(a, b),
+                                one_way: true,
+                                layers: collider.layers,
+                            });
+                        }
+                    }
+                    return;
+                }
                 let own = around(
                     placed,
                     [

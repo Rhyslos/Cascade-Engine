@@ -56,6 +56,7 @@ fn tiled_file(library: &mut Library, name: &str) -> String {
     map.pictures = vec!["0123456789abcdef".to_string()];
     map.tiles = std::sync::Arc::new(vec![
         tiles::Tile {
+            outline: Vec::new(),
             random: Vec::new(),
             weight: 1,
             frames: Vec::new(),
@@ -69,6 +70,7 @@ fn tiled_file(library: &mut Library, name: &str) -> String {
             at: [0, 0],
         },
         tiles::Tile {
+            outline: Vec::new(),
             random: Vec::new(),
             weight: 1,
             frames: Vec::new(),
