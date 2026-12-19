@@ -92,6 +92,12 @@ pub(super) struct Cutting {
     marking: Option<[u32; 2]>,
     /// Areas whose warnings were marked Confirmed (`sheet_checks.rs`).
     pub(super) confirmed: Vec<[u32; 4]>,
+    /// Pieces sorted by hand into Cells or Assets, by their boxes
+    /// (`is_cell`).
+    pub(super) as_cells: std::collections::BTreeSet<[u32; 4]>,
+    pub(super) as_assets: std::collections::BTreeSet<[u32; 4]>,
+    /// The sheet's tags, each with the pieces it's on, by their boxes.
+    pub(super) tags: Vec<crate::sheet::PieceTag>,
     /// An area to bring into view next time the board is drawn (a
     /// warning's Take me there), and the area shown so, outlined.
     pub(super) go_to: Option<[u32; 4]>,
@@ -137,6 +143,9 @@ impl Cutting {
             backdrop: FIRST_BACKDROP,
             marking: None,
             confirmed: Vec::new(),
+            as_cells: std::collections::BTreeSet::new(),
+            as_assets: std::collections::BTreeSet::new(),
+            tags: Vec::new(),
             go_to: None,
             shown_area: None,
             grid_cache: std::cell::RefCell::new(None),
@@ -239,6 +248,16 @@ pub(super) fn draw_board(
         colour::TEXT_META,
     );
     (shown, zoom)
+}
+
+/// Whether `piece` is one of the sheet's Cells (otherwise an Asset): as
+/// sorted by hand, or else whether it's the grid's cell size.
+pub(super) fn is_cell(cutting: &Cutting, piece: &Piece) -> bool {
+    let rect = piece.rect();
+    if cutting.as_assets.contains(&rect) {
+        return false;
+    }
+    cutting.as_cells.contains(&rect) || [piece.w, piece.h] == cutting.grid.cell
 }
 
 /// The least a shown area is counted across and up, in pixels, so a few
@@ -1062,7 +1081,7 @@ pub(super) fn name_rows(ui: &mut egui::Ui, cutting: &mut Cutting, pieces: &[Piec
 }
 
 /// Names the piece with box `rect` `name`.
-fn set_name(cutting: &mut Cutting, rect: [u32; 4], name: String) {
+pub(super) fn set_name(cutting: &mut Cutting, rect: [u32; 4], name: String) {
     if cutting.by_hand {
         if let Some(piece) = cutting.boxes.iter_mut().find(|p| p.rect() == rect) {
             piece.name = name.clone();

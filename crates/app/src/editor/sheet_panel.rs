@@ -1,0 +1,523 @@
+//! A sprite sheet's pieces in the bottom panel, in the Library's place
+//! while the sheet is in front, as the mock-up has it: the sheet's tags
+//! as chips over two halves, Cells (pieces the grid's cell size, or put
+//! there by hand) on the left and Assets (any other size) on the right.
+//! A click marks a piece as a click on the board does (Ctrl + click adds
+//! or takes off), a double-click on its name renames it in place, a
+//! double-click on its picture brings it into view, and a right-click
+//! offers Rename, its tags, moving it to the other half and Take away. A
+//! piece dragged onto the other half moves there. Only the rows in view
+//! are drawn, however many pieces the sheet has.
+
+use super::Editor;
+use super::cut_picture::{Cutting, is_cell, pieces_of, set_name, take_marked};
+use super::piece_names;
+use crate::library::Piece;
+use crate::sheet::{LONGEST_TAG, MOST_TAGS, PieceTag};
+use crate::ui::fields::{self, Renamed};
+use crate::ui::theme::{colour, size, text};
+use crate::ui::widgets;
+use eframe::egui::{self, Align2, Id, Rect, Sense, Ui, pos2, vec2};
+
+/// A piece's tile: its picture's square and its name under it.
+const PICTURE: f32 = 44.0;
+const NAME_H: f32 = 16.0;
+const TILE_W: f32 = 56.0;
+const TILE_H: f32 = PICTURE + NAME_H + 4.0;
+
+/// What the panel is doing between frames.
+#[derive(Debug, Default)]
+pub(super) struct PanelState {
+    /// The tag whose pieces alone are shown, if one is chosen.
+    filter: Option<String>,
+    /// A piece being renamed in place: its box, the name typed, and
+    /// whether it started this frame.
+    renaming: Option<([u32; 4], String, bool)>,
+    /// A tag being renamed in place: its place, the name typed, and
+    /// whether it started this frame.
+    tag_naming: Option<(usize, String, bool)>,
+    /// The piece being dragged to the other half, by its box.
+    dragging: Option<[u32; 4]>,
+    /// Why the last rename wasn't kept.
+    said: Option<String>,
+}
+
+/// Which half a piece is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Half {
+    Cells,
+    Assets,
+}
+
+/// What a tile asked for this frame.
+enum Asked {
+    Nothing,
+    Mark {
+        rect: [u32; 4],
+        add: bool,
+    },
+    Rename([u32; 4], String),
+    GoTo([u32; 4]),
+    Tag {
+        rect: [u32; 4],
+        tag: usize,
+        on: bool,
+    },
+    Move([u32; 4], Half),
+    TakeAway([u32; 4]),
+}
+
+/// Puts the piece with box `rect` in `half`, sorted by hand only where its
+/// size would put it in the other.
+pub(super) fn move_to(cutting: &mut Cutting, rect: [u32; 4], cells: bool) {
+    cutting.as_cells.remove(&rect);
+    cutting.as_assets.remove(&rect);
+    let natural = [rect[2], rect[3]] == cutting.grid.cell;
+    match (cells, natural) {
+        (true, false) => {
+            cutting.as_cells.insert(rect);
+        }
+        (false, true) => {
+            cutting.as_assets.insert(rect);
+        }
+        _ => {}
+    }
+}
+
+/// Puts tag `tag` on the piece with box `rect`, or takes it off.
+pub(super) fn set_tag(cutting: &mut Cutting, rect: [u32; 4], tag: usize, on: bool) {
+    let Some(tag) = cutting.tags.get_mut(tag) else {
+        return;
+    };
+    tag.pieces.retain(|r| *r != rect);
+    if on {
+        tag.pieces.push(rect);
+    }
+}
+
+/// A new tag's name: Tag1, Tag2… the first not taken.
+fn free_tag_name(tags: &[PieceTag]) -> String {
+    (1..)
+        .map(|n| format!("Tag{n}"))
+        .find(|name| !tags.iter().any(|t| t.name == *name))
+        .unwrap_or_default()
+}
+
+impl Editor {
+    /// The open sheet's pieces, over `area` of the bottom panel.
+    pub(super) fn sheet_pieces_panel(&mut self, ui: &mut Ui, area: Rect) {
+        self.claim_keys(ui, area, super::KeysOn::SheetBoard);
+        let Some(page) = &mut self.sheet_page else {
+            return;
+        };
+        let (Some(cutting), state) = (&mut page.cutting, &mut page.panel) else {
+            widgets::words(
+                ui,
+                area,
+                Align2::CENTER_CENTER,
+                "This sheet's picture can't be read.",
+                text::row(),
+                colour::TEXT_META,
+            );
+            return;
+        };
+        let inner = area.shrink(size::GAP * 1.5);
+        let chips_h = size::KEYCAP + size::GAP;
+        let chips = Rect::from_min_size(inner.min, vec2(inner.width(), chips_h));
+        tag_chips(ui, chips, cutting, state);
+        let below = Rect::from_min_max(pos2(inner.left(), chips.bottom() + size::GAP), inner.max);
+        let pieces = pieces_of(cutting);
+        let shown: Vec<&Piece> = pieces
+            .iter()
+            .filter(|p| match &state.filter {
+                None => true,
+                Some(name) => cutting
+                    .tags
+                    .iter()
+                    .find(|t| t.name == *name)
+                    .is_some_and(|t| t.pieces.contains(&p.rect())),
+            })
+            .collect();
+        let (cells, assets): (Vec<&Piece>, Vec<&Piece>) =
+            shown.into_iter().partition(|p| is_cell(cutting, p));
+        let middle = below.center().x;
+        let left = Rect::from_min_max(below.min, pos2(middle - size::GAP, below.bottom()));
+        let right = Rect::from_min_max(pos2(middle + size::GAP, below.top()), below.max);
+        ui.painter().vline(
+            middle,
+            below.y_range(),
+            egui::Stroke::new(size::LINE, colour::LINE),
+        );
+        let [cw, ch] = cutting.grid.cell;
+        let mut asked = Vec::new();
+        for (half, room, list, title) in [
+            (
+                Half::Cells,
+                left,
+                &cells,
+                format!("Cells · {cw} × {ch}  ({})", cells.len()),
+            ),
+            (
+                Half::Assets,
+                right,
+                &assets,
+                format!("Assets  ({})", assets.len()),
+            ),
+        ] {
+            asked.extend(half_tiles(ui, room, half, list, &title, cutting, state));
+        }
+        // A piece dropped on the other half moves there.
+        if let Some(rect) = state.dragging {
+            if let Some(at) = ui.input(|i| i.pointer.latest_pos()) {
+                let ghost = Rect::from_center_size(at, vec2(PICTURE, PICTURE));
+                ui.painter().rect_stroke(
+                    ghost,
+                    egui::CornerRadius::same(size::radius::TAB),
+                    egui::Stroke::new(size::LINE, colour::ACCENT),
+                    egui::StrokeKind::Inside,
+                );
+                if ui.input(|i| i.pointer.any_released()) {
+                    if left.contains(at) {
+                        asked.push(Asked::Move(rect, Half::Cells));
+                    } else if right.contains(at) {
+                        asked.push(Asked::Move(rect, Half::Assets));
+                    }
+                    state.dragging = None;
+                }
+            }
+            if !ui.input(|i| i.pointer.any_down()) {
+                state.dragging = None;
+            }
+        }
+        for ask in asked {
+            match ask {
+                Asked::Nothing => {}
+                Asked::Mark { rect, add } => {
+                    if add {
+                        if !cutting.marked.remove(&rect) {
+                            cutting.marked.insert(rect);
+                        }
+                    } else {
+                        cutting.marked = std::iter::once(rect).collect();
+                    }
+                    cutting.picked_cell = (cutting.marked.len() == 1)
+                        .then(|| cutting.marked.first().copied())
+                        .flatten();
+                }
+                Asked::Rename(rect, name) => {
+                    let others = pieces
+                        .iter()
+                        .filter(|p| p.rect() != rect)
+                        .map(|p| p.name.as_str());
+                    match piece_names::name_trouble(&name, others) {
+                        Some(why) => state.said = Some(why),
+                        None => {
+                            set_name(cutting, rect, name);
+                            state.said = None;
+                        }
+                    }
+                }
+                Asked::GoTo(rect) => cutting.go_to = Some(rect),
+                Asked::Tag { rect, tag, on } => set_tag(cutting, rect, tag, on),
+                Asked::Move(rect, half) => move_to(cutting, rect, half == Half::Cells),
+                Asked::TakeAway(rect) => {
+                    if !cutting.marked.contains(&rect) {
+                        cutting.marked = std::iter::once(rect).collect();
+                    }
+                    take_marked(cutting);
+                }
+            }
+        }
+        if let Some(why) = &state.said {
+            widgets::words(
+                ui,
+                Rect::from_min_max(pos2(inner.left(), inner.bottom() - 16.0), inner.max),
+                Align2::LEFT_CENTER,
+                why,
+                text::small(),
+                colour::ERROR,
+            );
+        }
+    }
+}
+
+/// The sheet's tags as chips over the halves: All, each tag (a click shows
+/// only its pieces, a double-click renames it, a right-click offers Rename
+/// and Delete) and + Tag.
+fn tag_chips(ui: &mut Ui, room: Rect, cutting: &mut Cutting, state: &mut PanelState) {
+    let mut row = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(room)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    row.set_clip_rect(room);
+    row.spacing_mut().item_spacing.x = size::GAP / 2.0;
+    let (all, _) = widgets::tag_chip(&mut row, "All", false);
+    paint_chosen(&row, all.rect, state.filter.is_none());
+    if all.clicked() {
+        state.filter = None;
+    }
+    let mut delete = None;
+    for (n, tag) in cutting.tags.iter_mut().enumerate() {
+        if let Some((at, typed, first)) = &mut state.tag_naming
+            && *at == n
+        {
+            let width = 120.0_f32.min(row.available_width());
+            let (rect, _) = row.allocate_exact_size(vec2(width, size::KEYCAP), Sense::hover());
+            let id = Id::new(("sheet tag name", n));
+            match fields::rename_in(&mut row, rect, id, &tag.name, typed, *first) {
+                Renamed::Typing => *first = false,
+                Renamed::Keep(name) => {
+                    let name: String = name.chars().take(LONGEST_TAG).collect();
+                    if state.filter.as_ref() == Some(&tag.name) {
+                        state.filter = Some(name.clone());
+                    }
+                    tag.name = name;
+                    state.tag_naming = None;
+                }
+                Renamed::Leave => state.tag_naming = None,
+            }
+            continue;
+        }
+        let (chip, _) = widgets::tag_chip(&mut row, &tag.name, false);
+        let chosen = state.filter.as_ref() == Some(&tag.name);
+        paint_chosen(&row, chip.rect, chosen);
+        if chip.double_clicked() {
+            state.tag_naming = Some((n, tag.name.clone(), true));
+        } else if chip.clicked() {
+            state.filter = (!chosen).then(|| tag.name.clone());
+        }
+        let count = tag.pieces.len();
+        chip.on_hover_text(format!("{count} pieces"))
+            .context_menu(|ui| {
+                ui.set_width(size::FILE_MENU_W);
+                if widgets::menu_row(ui, "Rename", "F2").clicked() {
+                    state.tag_naming = Some((n, tag.name.clone(), true));
+                    ui.close();
+                }
+                if widgets::menu_row(ui, "Delete", "").clicked() {
+                    delete = Some(n);
+                    ui.close();
+                }
+            });
+    }
+    if let Some(n) = delete {
+        let gone = cutting.tags.remove(n);
+        if state.filter.as_ref() == Some(&gone.name) {
+            state.filter = None;
+        }
+    }
+    if cutting.tags.len() < MOST_TAGS
+        && widgets::dashed_button(&mut row, "+ Tag")
+            .on_hover_text("A tag to sort pieces by: right-click a piece to put it on")
+            .clicked()
+    {
+        let name = free_tag_name(&cutting.tags);
+        cutting.tags.push(PieceTag {
+            name: name.clone(),
+            pieces: Vec::new(),
+        });
+        state.tag_naming = Some((cutting.tags.len() - 1, name, true));
+    }
+}
+
+/// An accent ring round a chip that's chosen.
+fn paint_chosen(ui: &Ui, rect: Rect, chosen: bool) {
+    if chosen {
+        ui.painter().rect_stroke(
+            rect,
+            egui::CornerRadius::same(size::radius::TAB),
+            egui::Stroke::new(size::LINE, colour::ACCENT),
+            egui::StrokeKind::Inside,
+        );
+    }
+}
+
+/// One half's title and its pieces' tiles in rows, only the rows in view
+/// drawn; what they asked for.
+fn half_tiles(
+    ui: &mut Ui,
+    room: Rect,
+    half: Half,
+    pieces: &[&Piece],
+    title: &str,
+    cutting: &Cutting,
+    state: &mut PanelState,
+) -> Vec<Asked> {
+    let title_h = 18.0;
+    widgets::words(
+        ui,
+        Rect::from_min_size(room.min, vec2(room.width(), title_h)),
+        Align2::LEFT_CENTER,
+        title,
+        text::small(),
+        colour::TEXT_META,
+    );
+    let list = Rect::from_min_max(pos2(room.left(), room.top() + title_h), room.max);
+    let mut asked = Vec::new();
+    if pieces.is_empty() {
+        let none = match half {
+            Half::Cells => "No pieces the grid's cell size.",
+            Half::Assets => "None: New cell draws a piece of any size.",
+        };
+        widgets::words(
+            ui,
+            list,
+            Align2::LEFT_TOP,
+            none,
+            text::small(),
+            colour::TEXT_FAINT,
+        );
+        return asked;
+    }
+    let across = ((list.width() / TILE_W).floor() as usize).max(1);
+    let rows = pieces.len().div_ceil(across);
+    let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(list));
+    inside.set_clip_rect(list);
+    let size = [cutting.picture.width(), cutting.picture.height()];
+    let texture = cutting.texture.id();
+    egui::ScrollArea::vertical()
+        .id_salt(("sheet half", half == Half::Cells))
+        .auto_shrink([false, false])
+        .show_rows(&mut inside, TILE_H, rows, |ui, seen| {
+            for row in seen {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    for piece in pieces.iter().skip(row * across).take(across) {
+                        asked.push(piece_tile(ui, piece, texture, size, cutting, state));
+                    }
+                });
+            }
+        });
+    asked
+}
+
+/// One piece's tile: its picture, marked as the board marks it, and its
+/// name under it, renamed in place; what it asked for.
+fn piece_tile(
+    ui: &mut Ui,
+    piece: &Piece,
+    texture: egui::TextureId,
+    size: [u32; 2],
+    cutting: &Cutting,
+    state: &mut PanelState,
+) -> Asked {
+    let rect = piece.rect();
+    let (tile, response) = ui.allocate_exact_size(vec2(TILE_W, TILE_H), Sense::click_and_drag());
+    let picture = Rect::from_center_size(
+        pos2(tile.center().x, tile.top() + 2.0 + PICTURE / 2.0),
+        vec2(PICTURE, PICTURE),
+    );
+    let marked = cutting.marked.contains(&rect);
+    widgets::tile_back(ui, picture, marked, response.hovered());
+    widgets::paint_piece(ui, picture.shrink(3.0), texture, size, rect, false, false);
+    let name_at = Rect::from_min_size(
+        pos2(tile.left() + 2.0, picture.bottom() + 2.0),
+        vec2(TILE_W - 4.0, NAME_H),
+    );
+    let mut asked = Asked::Nothing;
+    if let Some((at, typed, first)) = &mut state.renaming
+        && *at == rect
+    {
+        let id = Id::new(("sheet piece name", rect));
+        match fields::rename_in(ui, name_at, id, &piece.name, typed, *first) {
+            Renamed::Typing => *first = false,
+            Renamed::Keep(name) => {
+                state.renaming = None;
+                return Asked::Rename(rect, name);
+            }
+            Renamed::Leave => state.renaming = None,
+        }
+    } else {
+        widgets::words_cut(
+            ui,
+            name_at,
+            Align2::CENTER_CENTER,
+            &piece.name,
+            text::small(),
+            if marked {
+                colour::TEXT_PRIMARY
+            } else {
+                colour::TEXT_LABEL
+            },
+        );
+    }
+    let on_name = response
+        .interact_pointer_pos()
+        .is_some_and(|at| at.y > picture.bottom());
+    if response.double_clicked() {
+        if on_name {
+            state.renaming = Some((rect, piece.name.clone(), true));
+        } else {
+            asked = Asked::GoTo(rect);
+        }
+    } else if response.clicked() {
+        let add = ui.input(|i| i.modifiers.command);
+        asked = Asked::Mark { rect, add };
+    }
+    if response.drag_started_by(egui::PointerButton::Primary) {
+        state.dragging = Some(rect);
+    }
+    if ui.input(|i| i.key_pressed(egui::Key::F2))
+        && cutting.picked_cell == Some(rect)
+        && state.renaming.is_none()
+        && !ui.ctx().text_edit_focused()
+    {
+        state.renaming = Some((rect, piece.name.clone(), true));
+    }
+    let tags: Vec<(usize, String, bool)> = cutting
+        .tags
+        .iter()
+        .enumerate()
+        .map(|(n, t)| (n, t.name.clone(), t.pieces.contains(&rect)))
+        .collect();
+    let cell = is_cell(cutting, piece);
+    response
+        .on_hover_text(format!("{} · {} × {} px", piece.name, piece.w, piece.h))
+        .context_menu(|ui| {
+            ui.set_width(size::FILE_MENU_W);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            if widgets::menu_row(ui, "Rename", "F2").clicked() {
+                state.renaming = Some((rect, piece.name.clone(), true));
+                ui.close();
+            }
+            if widgets::menu_row(ui, "Show it in the sheet", "").clicked() {
+                asked = Asked::GoTo(rect);
+                ui.close();
+            }
+            let (label, to) = if cell {
+                ("Move to Assets", Half::Assets)
+            } else {
+                ("Move to Cells", Half::Cells)
+            };
+            if widgets::menu_row(ui, label, "").clicked() {
+                asked = Asked::Move(rect, to);
+                ui.close();
+            }
+            widgets::menu_line(ui);
+            widgets::menu_heading(ui, "Tags");
+            if tags.is_empty() {
+                widgets::sentence(ui, "None yet: + Tag above makes one.");
+            }
+            for (n, name, on) in &tags {
+                let mut now = *on;
+                if fields::checkbox_row(ui, name, &mut now).changed() {
+                    asked = Asked::Tag {
+                        rect,
+                        tag: *n,
+                        on: now,
+                    };
+                }
+            }
+            widgets::menu_line(ui);
+            if widgets::menu_row(ui, "Take away", "Delete").clicked() {
+                asked = Asked::TakeAway(rect);
+                ui.close();
+            }
+        });
+    asked
+}
+
+#[cfg(test)]
+#[path = "sheet_panel_tests.rs"]
+mod tests;

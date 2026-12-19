@@ -51,6 +51,7 @@ mod search;
 mod selection;
 mod sheet_checks;
 mod sheet_page;
+mod sheet_panel;
 mod skeleton_page;
 mod snapping;
 mod sounds;
@@ -1989,6 +1990,9 @@ impl Editor {
             self.tile_map_picked()
         };
         let tiles_tab = tile_map || picked_map.is_some();
+        // A sprite sheet's pieces take the Library's place while it's in
+        // front.
+        let sheet_tab = self.sheet_in_front();
         if tile_map {
             self.tile_map_properties(ui, places.right);
         } else if self.picture_in_front() {
@@ -2037,7 +2041,9 @@ impl Editor {
         for (tab, icon, name, count) in [
             // A tile map's tiles take the Library's place while it's in
             // front or picked in the level.
-            if tiles_tab {
+            if sheet_tab {
+                (BottomTab::Library, Icon::TileMap, "Sheet", String::new())
+            } else if tiles_tab {
                 (BottomTab::Library, Icon::TileMap, "Tile map", String::new())
             } else {
                 (BottomTab::Library, Icon::Library, "Library", String::new())
@@ -2094,6 +2100,7 @@ impl Editor {
         let ui = &mut body;
         match self.bottom_tab {
             BottomTab::Console => self.console_panel(ui, under),
+            BottomTab::Library if sheet_tab => self.sheet_pieces_panel(ui, under),
             BottomTab::Library if tile_map => self.tile_map_tiles_panel(ui, under),
             BottomTab::Library => match picked_map {
                 Some(id) => self.level_tiles_panel(ui, under, id),

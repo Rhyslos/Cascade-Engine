@@ -877,3 +877,6 @@ The project lead signed off the mock-up and asked for the work to start; these w
 39. **A sheet's warnings are in a Checks card in its Properties,** with their areas outlined in amber on the picture; checked again once a drag or typing ends. *Alternative:* in the Problems tab with the project's other problems.
 40. **Confirmed keeps quiet every warning wholly inside the confirmed area,** and Warn about confirmed areas again forgets them all. *Alternative:* forgetting one at a time.
 41. **Take me there zooms so the area fills about a third of the view,** a tiny area shown with at least 32 pixels round it. *Alternative:* only moving the view, not zooming.
+42. **The Sheet tab takes the Library's place while a sheet is in front,** as a tile map's Tile map tab does. *Alternative:* a tab of its own beside the Library.
+43. **A piece joined, split or taken away loses its tags and its sorting by hand,** as it's a new piece. *Alternative:* a joined piece taking its cells' tags.
+44. **In the Sheet tab, a double-click on a piece's picture brings it into view in the sheet,** and a double-click on its name renames it. *Alternative:* a single click bringing it into view.
