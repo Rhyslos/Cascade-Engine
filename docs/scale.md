@@ -258,6 +258,27 @@ Two of the editor's own costs a frame were cut on the way: a collider's layer la
 
 **Over budget, as before:** a conversation of 10,000 nodes' graph nodes, as its page makes them each frame, took 33 to 54 ms against a budget of 40 ms in every build, the oldest included (15 ms when it was first measured, on a quieter machine). A conversation that size is far beyond any game's; it's noted here to look at if big conversations ever feel slow.
 
+## The speed overhaul (2026-12-19)
+
+The whole engine timed where a game is played: the editor itself, frame after frame, laid out and drawn (on a software GPU here), on the samples and on the platformer crowded with 1,000 more slimes, each with its code, collider and zone (`scale_the_editor_playing_the_samples`). Where the time went was then measured instruction by instruction. About half of a crowded frame is the slimes' Cas code, Cas's own; drawing on this machine's software GPU is most of the rest, which a real graphics card takes off the processor. What the engine itself spent was cut:
+
+- **Problems no longer walks the level twice a second while the game plays.** The level being made waits in Stop's copy, so its problems can't change; only the code is looked at, and the rest when it changes. This was a hitch every half second, longer the bigger the level.
+- **Zones** bring the grid of colliders up to date once a tick for them all, not once a zone; look only at box colliders, the only thing a zone holds; and put what's inside in order once at the end, not as each is found.
+- **Tile maps** work out how each kind of tile looks (its picture, its part, its frame) once a frame, not for every cell drawn.
+- **A file's ID is kept in place** (sixteen letters, not a separate string), so finding a sprite's picture makes nothing new; the maps of pictures, clips and skeletons by ID use a quicker hash.
+- **The sprites seen are put in drawing order once:** the outlines kept for clicking and the renderer's own ordering then find them already in order.
+- **The walk for pictures not loaded yet** passes over a picture the same as the last without looking it up.
+
+| Case | Before | After |
+| --- | --- | --- |
+| What's inside each of 1,000 zones, a tick | 1.71 ms | 0.97 ms |
+| The editor on the crowded platformer, a frame | 2.10 to 2.13 ms | 1.72 to 1.82 ms |
+| The editor playing the crowded platformer, a frame (software GPU) | 6.24 to 6.50 ms | 5.73 to 6.33 ms |
+| The editor playing the town or the platformer, a frame | 1.30 to 1.65 ms | 1.20 to 1.36 ms |
+| Drawing a 1,000 × 1,000 tile map, its chunks in view, a frame | 0.17 ms | 0.13 ms |
+
+The rest of the scale check is where it was (within this machine's swing). What's left in a crowded frame, largest first: the Cas runtime's care for each module's `update` (item 10 below), the software GPU, the editor's own panels beside the game (Properties showing a module's live fields, the Level list), and each zone's look at the grid.
+
 ## What already fits
 
 - **The game moves in fixed ticks** (60 a second), apart from how fast frames are drawn. Needed for co-op: every machine steps the same.

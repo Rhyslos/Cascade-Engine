@@ -934,24 +934,33 @@ fn tile_sprites(
             && fold(y, f32::max) >= low[1]
             && fold(y, f32::min) <= high[1]
     };
-    for ((x, y), tile) in map.cells_in_chunks(in_view) {
-        // A missing picture or piece shows the placeholder, darkened so
-        // ground stands back from what walks on it.
-        // A tile of its file is a cell of one of its pictures; a map
-        // without tiles of its own names its picture's pieces.
-        // An animated tile shows its frame at this moment.
-        let found = match map
-            .tile(tile)
-            .map(|kind| map.tile(kind.shown_at(time)).unwrap_or(kind))
-        {
-            Some(kind) => picture_of(&kind.picture, None)
-                .map(|(picture, _)| (picture, Some(map.part_of(kind)))),
-            None if map.tiles.is_empty() => picture_of(&map.picture, Some(tile)),
-            None => None,
-        };
-        let (picture, part, tint) = match found {
-            Some((picture, part)) => (picture, part, [1.0; 4]),
-            None => (placeholder, None, MISSING_TILE),
+    // How each tile looks is worked out once, not for every cell: a
+    // missing picture or piece shows the placeholder, darkened so ground
+    // stands back from what walks on it. A tile of its file is a cell of
+    // one of its pictures; a map without tiles of its own names its
+    // picture's pieces. An animated tile shows its frame at this moment.
+    let looks: Vec<(PictureId, Option<[u32; 4]>, [f32; 4])> = map
+        .palette()
+        .iter()
+        .map(|tile| {
+            let found = match map
+                .tile(tile)
+                .map(|kind| map.tile(kind.shown_at(time)).unwrap_or(kind))
+            {
+                Some(kind) => picture_of(&kind.picture, None)
+                    .map(|(picture, _)| (picture, Some(map.part_of(kind)))),
+                None if map.tiles.is_empty() => picture_of(&map.picture, Some(tile)),
+                None => None,
+            };
+            match found {
+                Some((picture, part)) => (picture, part, [1.0; 4]),
+                None => (placeholder, None, MISSING_TILE),
+            }
+        })
+        .collect();
+    for ((x, y), n) in map.numbered_cells_in_chunks(in_view) {
+        let Some(&(picture, part, tint)) = looks.get(n) else {
+            continue;
         };
         let at = placed.then(&Transform::at([(x as f32 + 0.5) * w, y as f32 * h]));
         sprites.push((

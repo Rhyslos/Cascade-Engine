@@ -88,7 +88,6 @@ use game::history::History;
 use game::input::{Actions, Devices};
 use game::world::{EntityId, NO_PICTURE, Transform, World};
 use render::{Camera, PictureId, PixelSettings, Renderer, Target};
-use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// The test sprite: a 16 by 16 pixel character.
@@ -337,13 +336,14 @@ pub(crate) struct Editor {
     code: crate::code::Checker,
     /// The project's pictures uploaded for drawing, by ID, with when
     /// their file last changed; none for a picture that can't be read.
-    pictures: HashMap<String, (Option<PictureId>, Option<std::time::SystemTime>)>,
+    pictures: rustc_hash::FxHashMap<String, (Option<PictureId>, Option<std::time::SystemTime>)>,
     /// The clips files the level's looks play, read, by ID, with when
     /// their file last changed; none for one that can't be read.
-    clips_files: HashMap<String, (Option<game::clips::Clips>, Option<std::time::SystemTime>)>,
+    clips_files:
+        rustc_hash::FxHashMap<String, (Option<game::clips::Clips>, Option<std::time::SystemTime>)>,
     /// The skeleton files the level's entities use, read once (none for
     /// one that can't be), by ID, with when each last changed.
-    skeleton_files: HashMap<
+    skeleton_files: rustc_hash::FxHashMap<
         String,
         (
             Option<game::skeletons::Skeleton>,
@@ -546,9 +546,9 @@ impl Editor {
             read_files: problems::ReadFiles::default(),
             checked_files: problems::CheckedFiles::default(),
             code: crate::code::Checker::default(),
-            pictures: HashMap::new(),
-            clips_files: HashMap::new(),
-            skeleton_files: HashMap::new(),
+            pictures: rustc_hash::FxHashMap::default(),
+            clips_files: rustc_hash::FxHashMap::default(),
+            skeleton_files: rustc_hash::FxHashMap::default(),
             sights_stamp: 0,
             tabs: documents::Tabs::default(),
         };
@@ -1227,6 +1227,27 @@ impl Editor {
     }
 
     /// The frame's slot sizes, as dragged.
+    /// The level's world, for the scale check to fill.
+    #[cfg(test)]
+    pub(crate) fn world_for_scale(&mut self) -> &mut game::World {
+        &mut self.world
+    }
+
+    /// Plays the level, for the scale check.
+    #[cfg(test)]
+    pub(crate) fn play_for_scale(&mut self) {
+        self.play();
+    }
+
+    /// Hands back the view's picture the window's drawing was given, so a
+    /// hidden editor leaves nothing behind.
+    #[cfg(test)]
+    pub(crate) fn let_go_of_view(&mut self, gpu: &egui_wgpu::RenderState) {
+        if let Some(shown) = self.shown.take() {
+            gpu.renderer.write().free_texture(&shown.texture);
+        }
+    }
+
     pub(crate) fn sizes(&self) -> Sizes {
         self.sizes
     }
@@ -2514,8 +2535,16 @@ impl Editor {
         // Each entity's pictures are looked at where they are, and only
         // those not shown yet are copied out: a frame with nothing new costs
         // a look at each entity, not a copy of every picture's name.
+        // Many entities show the same picture one after another: a key the
+        // same as the last is passed over without looking it up.
         let mut wanted: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut last = String::new();
         let mut want = |key: &str| {
+            if key == last {
+                return;
+            }
+            last.clear();
+            last.push_str(key);
             if key != NO_PICTURE && !self.pictures.contains_key(key) && !wanted.contains(key) {
                 wanted.insert(key.to_string());
             }

@@ -435,7 +435,7 @@ impl Editor {
             .library
             .as_ref()
             .and_then(|l| l.at(&path))
-            .and_then(|e| e.id.clone());
+            .and_then(|e| e.id);
         let dragged = Dragged {
             id,
             name: stem.to_string(),
@@ -623,7 +623,7 @@ impl Editor {
             egui::DragAndDrop::set_payload(
                 ui.ctx(),
                 Dragged {
-                    id: entry.id.clone(),
+                    id: entry.id,
                     name: entry.stem().to_string(),
                     kind: entry.kind,
                     path: entry.path.clone(),
@@ -745,7 +745,7 @@ impl Editor {
         let shown = (texture.id(), [size[0] as u32, size[1] as u32]);
         self.library_panel
             .thumbnails
-            .insert(id.clone(), (texture, entry.modified));
+            .insert(*id, (texture, entry.modified));
         Some(shown)
     }
 
@@ -791,7 +791,7 @@ impl Editor {
         let shown = (texture.id(), size);
         self.library_panel
             .whole
-            .insert(id.clone(), (texture, size, entry.modified));
+            .insert(*id, (texture, size, entry.modified));
         Some(shown)
     }
 

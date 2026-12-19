@@ -1051,6 +1051,63 @@ impl Kept {
         found
     }
 
+    /// As [`Kept::parts_near`], each part handed to `each` as it's found,
+    /// in no particular order: for a question asked many times a tick
+    /// whose answers are put in order once at the end (what's in each
+    /// zone), so nothing is sorted or made for each.
+    pub(crate) fn each_near(
+        &mut self,
+        world: &World,
+        area: Area,
+        mut each: impl FnMut(EntityId, &Transform),
+    ) {
+        let mut found = std::mem::take(&mut self.parts_found);
+        found.clear();
+        let mut roots = std::mem::take(&mut self.roots_found);
+        roots.clear();
+        self.grid.candidates(area, &mut roots);
+        self.done += 1;
+        for &root in &roots {
+            let slot = root.slot();
+            self.room(slot);
+            if self.boxed_at[slot] == self.done {
+                continue;
+            }
+            self.boxed_at[slot] = self.done;
+            if self.leaf[slot]
+                && let Some((placed, _)) = &self.boxes[slot]
+            {
+                each(root, placed);
+                continue;
+            }
+            let Some(placed) = self.placed[slot].or_else(|| world.world_transform(root)) else {
+                continue;
+            };
+            found.clear();
+            found.push((root, placed));
+            let mut at = 0;
+            while at < found.len() {
+                let (id, placed) = found[at];
+                at += 1;
+                each(id, &placed);
+                let Some(entity) = world.get(id) else {
+                    continue;
+                };
+                for child in entity.children() {
+                    let slot = child.slot();
+                    if self.entry_of.get(slot) == Some(&(slot as u32)) {
+                        continue;
+                    }
+                    if let Some(part) = world.local(*child) {
+                        found.push((*child, placed.then(&part)));
+                    }
+                }
+            }
+        }
+        self.roots_found = roots;
+        self.parts_found = found;
+    }
+
     /// Takes back the list [`Kept::parts_near`] gave, to fill next time.
     pub(crate) fn give_back(&mut self, parts: Vec<(EntityId, Transform)>) {
         self.parts_found = parts;

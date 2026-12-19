@@ -695,7 +695,8 @@ pub(crate) fn code_problems(checked: &crate::code::Checked, world: &World) -> Ve
 const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
 
 impl super::Editor {
-    /// Looks for problems again, twice a second.
+    /// Looks for problems again, twice a second (while the game plays,
+    /// only the code is looked at, and the rest when it changes).
     pub(super) fn find_problems(&mut self) {
         let code_changed = self.code.take();
         if code_changed && self.running() {
@@ -710,6 +711,13 @@ impl super::Editor {
         }
         self.problems_found = Some(std::time::Instant::now());
         self.look_at_code();
+        // While the game plays, the level being made waits in Stop's copy
+        // and doesn't change: its problems are as they were at Play, so
+        // they're looked for again only when code changes (rarely), not
+        // twice a second through every entity the game moves.
+        if self.running() && !code_changed {
+            return;
+        }
         let unreadable: HashSet<String> = self
             .pictures
             .iter()

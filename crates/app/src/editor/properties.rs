@@ -559,7 +559,7 @@ impl Editor {
         }
         if place {
             let dragged = super::library_panel::Dragged {
-                id: entry.id.clone(),
+                id: entry.id,
                 name: entry.stem().to_string(),
                 kind: entry.kind,
                 path: entry.path.clone(),

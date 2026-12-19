@@ -401,19 +401,21 @@ impl World {
                 Some((id, zone.placed(&placed), area, zone.layers))
             })
             .collect();
-        let mut inside = BTreeSet::new();
-        for (zone, shape, area, layers) in zones {
-            for block in self.blocks_in(area, per_unit) {
-                if block.cell.is_none()
-                    && block.line.is_none()
-                    && block.layers & layers != 0
-                    && shape.overlaps(&block.area)
-                    && !self.is_family(zone, block.entity)
-                {
-                    inside.insert((zone, block.entity));
-                }
-            }
-        }
+        let areas: Vec<Area> = zones.iter().map(|(_, _, area, _)| *area).collect();
+        let mut found = Vec::new();
+        self.boxes_in_each(&areas, per_unit, &mut found);
+        // Gathered as they come, then put in order once.
+        let mut inside: Vec<(EntityId, EntityId)> = found
+            .into_iter()
+            .filter_map(|(n, who, area, theirs)| {
+                let (zone, shape, _, layers) = &zones[n];
+                (theirs & layers != 0 && shape.overlaps(&area) && !self.is_family(*zone, who))
+                    .then_some((*zone, who))
+            })
+            .collect();
+        inside.sort_unstable();
+        inside.dedup();
+        let inside: BTreeSet<(EntityId, EntityId)> = inside.into_iter().collect();
         inside
     }
 }

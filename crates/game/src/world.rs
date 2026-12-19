@@ -770,6 +770,38 @@ impl World {
         self.colliders = Some(colliders);
     }
 
+    /// For each of `areas` in turn, the box colliders meeting it, as
+    /// (which area, the collider's entity, its box, its layers): what a
+    /// zone can hold. The grid of colliders is brought up to date once for
+    /// them all, and tile maps and lines, which a zone never holds, aren't
+    /// cut into cells.
+    pub(crate) fn boxes_in_each(
+        &mut self,
+        areas: &[crate::grid::Area],
+        per_unit: f32,
+        found: &mut Vec<(usize, EntityId, crate::grid::Area, u16)>,
+    ) {
+        found.clear();
+        let mut colliders = self.colliders.take().unwrap_or_default();
+        colliders.update(self, u64::from(per_unit.to_bits()), |_, entity, placed| {
+            crate::colliders::area_of(entity, placed, per_unit)
+        });
+        for (n, area) in areas.iter().enumerate() {
+            colliders.each_near(self, *area, |id, placed| {
+                let Some(collider) = self.get(id).and_then(|e| e.collider.as_ref()) else {
+                    return;
+                };
+                if let crate::colliders::Shape::Box { size, offset } = collider.shape {
+                    let own = crate::colliders::box_area(placed, size, offset);
+                    if crate::grid::meet(&own, area) {
+                        found.push((n, id, own, collider.layers));
+                    }
+                }
+            });
+        }
+        self.colliders = Some(colliders);
+    }
+
     /// The box round every collider in the world, at `per_unit` pixels a
     /// unit; nothing if there are none.
     pub fn colliders_bounds(&mut self, per_unit: f32) -> Option<crate::grid::Area> {

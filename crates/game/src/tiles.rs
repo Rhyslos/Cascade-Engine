@@ -795,6 +795,32 @@ impl TileMap {
             .filter_map(|(at, n)| Some((at, self.palette.get(n as usize)?.as_str())))
     }
 
+    /// As [`Self::cells_in_chunks`], each cell's tile given by its place in
+    /// [`Self::palette`]: for drawing, which works out how each tile looks
+    /// once rather than for every cell.
+    pub fn numbered_cells_in_chunks<'a>(
+        &'a self,
+        keep: impl Fn((i32, i32), (i32, i32)) -> bool + 'a,
+    ) -> impl Iterator<Item = ((i32, i32), usize)> + 'a {
+        self.chunks
+            .iter()
+            .filter(move |(place, _)| {
+                let least = (place.0 * CHUNK, place.1 * CHUNK);
+                keep(least, (least.0 + CHUNK - 1, least.1 + CHUNK - 1))
+            })
+            .flat_map(|(place, chunk)| {
+                chunk
+                    .iter()
+                    .map(move |(n, t)| (cell_of(*place, n), t as usize))
+            })
+    }
+
+    /// The names of the tiles painted, each once: what
+    /// [`Self::numbered_cells_in_chunks`] numbers its cells by.
+    pub fn palette(&self) -> &[String] {
+        &self.palette
+    }
+
     /// The least and most cells painted, each way.
     pub fn bounds(&self) -> Option<((i32, i32), (i32, i32))> {
         let mut cells = self

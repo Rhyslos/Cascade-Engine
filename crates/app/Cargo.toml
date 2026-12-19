@@ -33,6 +33,9 @@ memory-stats = "1"
 # Reads a project's font files before they're given to the window, which
 # can't read a damaged one; the same reader the window uses.
 skrifa = "0.44"
+# A quicker hash for the maps read for every sprite drawn: pictures,
+# clips and skeletons by their file's ID.
+rustc-hash.workspace = true
 
 # Gamepads, on Windows only: the system Cascade is made for. On Linux gilrs
 # needs system libraries the checks don't have.
@@ -43,6 +46,7 @@ gilrs.workspace = true
 winresource.workspace = true
 
 [dev-dependencies]
+pollster.workspace = true
 proptest.workspace = true
 
 [lints]

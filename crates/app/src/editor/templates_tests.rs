@@ -146,7 +146,7 @@ fn a_level_with_a_copy_of_every_template_plays_without_a_mistake() {
                 .at(&format!("{}.centity", template.label()))
                 .unwrap();
             let dragged = crate::editor::library_panel::Dragged {
-                id: entry.id.clone(),
+                id: entry.id,
                 name: template.label().to_string(),
                 kind: crate::library::Kind::Entity,
                 path: entry.path.clone(),

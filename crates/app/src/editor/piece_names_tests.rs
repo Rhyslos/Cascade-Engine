@@ -39,7 +39,7 @@ fn renaming_project(name: &str) -> (Editor, std::path::PathBuf, String) {
         .save(folder.join("hero.png"))
         .unwrap();
     let mut library = crate::library::Library::open(&folder);
-    let id = library.at("hero.png").unwrap().id.clone().unwrap();
+    let id = library.at("hero.png").unwrap().id.unwrap();
     let id = id.as_str().to_string();
     let mut world = World::default();
     let knight = world.spawn("Knight", Transform::default());

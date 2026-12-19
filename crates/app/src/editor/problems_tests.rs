@@ -48,16 +48,7 @@ fn library(folder: &Folder) -> (Library, String, String) {
     library
         .set_cut("knight.png", Some(grid), pieces("knight", 3))
         .unwrap();
-    let id = |path: &str| {
-        library
-            .at(path)
-            .unwrap()
-            .id
-            .clone()
-            .unwrap()
-            .as_str()
-            .to_string()
-    };
+    let id = |path: &str| library.at(path).unwrap().id.unwrap().as_str().to_string();
     let (knight, whole) = (id("knight.png"), id("whole.png"));
     (library, knight, whole)
 }
@@ -331,7 +322,7 @@ fn a_look_s_clips_missing_or_its_clip_or_look_not_in_them_is_a_problem() {
     let library = Library::open(&folder.0);
     let id = library
         .at("walker.cclips")
-        .and_then(|e| e.id.clone())
+        .and_then(|e| e.id)
         .unwrap()
         .as_str()
         .to_string();
