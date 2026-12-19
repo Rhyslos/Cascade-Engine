@@ -263,6 +263,8 @@ fn a_tile_that_isn_t_solid_is_walked_over() {
     let mut map = TileMap::new("tiles", [16, 16]);
     map.tiles = std::sync::Arc::new(vec![
         Tile {
+            random: Vec::new(),
+            weight: 1,
             frames: Vec::new(),
             speed: crate::tiles::FRAME_SPEED,
             joins: String::new(),
@@ -274,6 +276,8 @@ fn a_tile_that_isn_t_solid_is_walked_over() {
             tag: String::new(),
         },
         Tile {
+            random: Vec::new(),
+            weight: 1,
             frames: Vec::new(),
             speed: crate::tiles::FRAME_SPEED,
             joins: String::new(),

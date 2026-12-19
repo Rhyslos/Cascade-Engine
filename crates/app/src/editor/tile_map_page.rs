@@ -110,6 +110,8 @@ pub(super) fn tiles_from_pieces(
         .iter()
         .filter(|p| p.w == w && p.h == h && p.x % w == 0 && p.y % h == 0)
         .map(|p| Tile {
+            random: Vec::new(),
+            weight: 1,
             frames: Vec::new(),
             speed: game::tiles::FRAME_SPEED,
             joins: String::new(),
@@ -155,6 +157,8 @@ pub(super) fn add_cells(
                 continue;
             }
             tiles.push(Tile {
+                random: Vec::new(),
+                weight: 1,
                 frames: Vec::new(),
                 speed: game::tiles::FRAME_SPEED,
                 joins: String::new(),
@@ -1231,6 +1235,7 @@ fn tile_settings(
     }
     joining_settings(right, page, n);
     animation_settings(right, page, n);
+    random_settings(right, page, n);
     if done && typed != current {
         let taken = page.map.tile(&typed).is_some();
         let trouble = piece_names::name_trouble(&typed, std::iter::empty())
@@ -1250,6 +1255,11 @@ fn tile_settings(
                     for frame in &mut other.frames {
                         if *frame == current {
                             frame.clone_from(&typed);
+                        }
+                    }
+                    for look in &mut other.random {
+                        if look.tile == current {
+                            look.tile.clone_from(&typed);
                         }
                     }
                 }
@@ -1339,6 +1349,91 @@ fn animation_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) {
         let mut kept = page.map.tiles.to_vec();
         kept[n].frames = frames;
         kept[n].speed = speed;
+        page.map.tiles = Arc::new(kept);
+    }
+}
+
+/// The picked tile's random looks: other tiles of the map a cell painted
+/// with it may show instead, each with how often (+ Look adds one, the bin
+/// takes one away), and how often it shows itself.
+fn random_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) {
+    use game::tiles::{MOST_WEIGHT, RandomLook};
+    let Some(tile) = page.map.tiles.get(n).cloned() else {
+        return;
+    };
+    let mut random = tile.random.clone();
+    let mut own = tile.weight as f32;
+    let mut remove = None;
+    let weight_box = |ui: &mut Ui, id: &str, weight: &mut f32| {
+        let number = Number {
+            range: 1.0..=f64::from(MOST_WEIGHT),
+            decimals: 0,
+            unit: " ×",
+            ..Number::default()
+        };
+        fields::number_box(ui, id, weight, &number, size::SLIDER_NUMBER_W);
+    };
+    widgets::label(ui, "Random looks", text::row(), colour::TEXT_LABEL);
+    let mut weights: Vec<f32> = random.iter().map(|r| r.weight as f32).collect();
+    for (k, look) in random.iter().enumerate() {
+        ui.horizontal(|ui| {
+            ui.add_space(size::FIELD_LABEL_W + size::GAP);
+            widgets::label(ui, &look.tile, text::row(), colour::TEXT_PRIMARY);
+            weight_box(
+                ui,
+                &format!("How often {} shows", look.tile),
+                &mut weights[k],
+            );
+            if fields::icon_button(ui, Icon::Trash, &format!("Take {} away", look.tile)).clicked() {
+                remove = Some(k);
+            }
+        });
+    }
+    for (look, weight) in random.iter_mut().zip(&weights) {
+        look.weight = weight.round().clamp(1.0, MOST_WEIGHT as f32) as u32;
+    }
+    if let Some(k) = remove {
+        random.remove(k);
+    }
+    let add = ui
+        .horizontal(|ui| {
+            ui.add_space(size::FIELD_LABEL_W + size::GAP);
+            widgets::dashed_button(ui, "+ Look")
+        })
+        .inner;
+    egui::Popup::menu(&add).show(|ui| {
+        ui.set_width(size::FILE_MENU_W);
+        for other in page.map.tiles.iter() {
+            let taken = other.name == tile.name || random.iter().any(|r| r.tile == other.name);
+            let row = ui.add_enabled_ui(!taken, |ui| widgets::menu_row(ui, &other.name, ""));
+            if row.inner.clicked() {
+                random.push(RandomLook {
+                    tile: other.name.clone(),
+                    weight: 1,
+                });
+                ui.close();
+            }
+        }
+    });
+    if random.is_empty() {
+        fields::tip_line(
+            ui,
+            "Always itself. Random looks are other tiles of the map a cell may show instead: grass with flowers.",
+        );
+    } else {
+        fields::row(ui, "Itself", |ui| {
+            weight_box(ui, "How often the tile shows itself", &mut own);
+        });
+        fields::tip_line(
+            ui,
+            "Each cell picks by its place, so the map looks the same every time; game code's tileAt still names this tile.",
+        );
+    }
+    let own = own.round().clamp(1.0, MOST_WEIGHT as f32) as u32;
+    if random != tile.random || own != tile.weight {
+        let mut kept = page.map.tiles.to_vec();
+        kept[n].random = random;
+        kept[n].weight = own;
         page.map.tiles = Arc::new(kept);
     }
 }

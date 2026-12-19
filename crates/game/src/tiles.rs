@@ -261,6 +261,50 @@ pub struct Tile {
     /// How many of its frames it shows a second, while it has some.
     #[serde(default = "frame_speed", skip_serializing_if = "is_frame_speed")]
     pub speed: f32,
+    /// Other tiles of the map a cell painted with it may show instead,
+    /// each as often as its weight says: grass with a flower now and then.
+    /// The cell's place picks, so a map looks the same every time it's
+    /// drawn. None for a tile that always shows itself.
+    #[serde(default, rename = "random", skip_serializing_if = "Vec::is_empty")]
+    pub random: Vec<RandomLook>,
+    /// How often it shows itself among its random looks.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub weight: u32,
+}
+
+/// One of a tile's random looks: another tile of the map, and how often
+/// it's shown (against the tile's own weight and its other looks').
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RandomLook {
+    /// The tile shown, by name.
+    pub tile: String,
+    /// How often, from 1 up.
+    #[serde(default = "one")]
+    pub weight: u32,
+}
+
+fn one() -> u32 {
+    1
+}
+
+fn is_one(n: &u32) -> bool {
+    *n == 1
+}
+
+/// The most a weight can be.
+pub const MOST_WEIGHT: u32 = 100;
+
+/// A number from 0 up to (not including) `total`, the same every time for
+/// cell `at`: which of a tile's random looks the cell shows.
+pub fn cell_pick(at: (i32, i32), total: u32) -> u32 {
+    // A cell's two numbers mixed into one well-stirred number.
+    let mut v = (u64::from(at.0 as u32) << 32) | u64::from(at.1 as u32);
+    v = v.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    v = (v ^ (v >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    v = (v ^ (v >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    v ^= v >> 31;
+    (v % u64::from(total.max(1))) as u32
 }
 
 fn frame_speed() -> f32 {
@@ -275,6 +319,28 @@ fn is_frame_speed(speed: &f32) -> bool {
 pub const FRAME_SPEED: f32 = 4.0;
 
 impl Tile {
+    /// The tile a cell at `at` painted with it shows, by name: itself, or
+    /// one of its random looks, as their weights say.
+    pub fn chosen_for(&self, at: (i32, i32)) -> &str {
+        if self.random.is_empty() {
+            return &self.name;
+        }
+        let weight = |w: u32| w.clamp(1, MOST_WEIGHT);
+        let total = weight(self.weight) + self.random.iter().map(|r| weight(r.weight)).sum::<u32>();
+        let mut left = cell_pick(at, total);
+        if left < weight(self.weight) {
+            return &self.name;
+        }
+        left -= weight(self.weight);
+        for look in &self.random {
+            if left < weight(look.weight) {
+                return &look.tile;
+            }
+            left -= weight(look.weight);
+        }
+        &self.name
+    }
+
     /// The tile shown at game time `time`, by name: itself, or one of its
     /// frames.
     pub fn shown_at(&self, time: f64) -> &str {
