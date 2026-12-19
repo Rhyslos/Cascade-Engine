@@ -1146,6 +1146,48 @@ impl TileMap {
         changed
     }
 
+    /// Fills as [`TileMap::fill`] does, each cell filled with the tile
+    /// `pick` gives for it (a random mix): how many cells changed.
+    pub fn fill_mixed(
+        &mut self,
+        from: (i32, i32),
+        mut pick: impl FnMut((i32, i32)) -> Option<String>,
+    ) -> usize {
+        let was = self.get(from).map(str::to_string);
+        let Some((min, max)) = self.bounds().or_else(|| was.as_ref().map(|_| (from, from))) else {
+            return 0;
+        };
+        let inside =
+            |at: (i32, i32)| at.0 >= min.0 && at.0 <= max.0 && at.1 >= min.1 && at.1 <= max.1;
+        if !inside(from) {
+            return 0;
+        }
+        let mut seen = std::collections::HashSet::new();
+        let mut going = vec![from];
+        let mut changed = 0;
+        while let Some(at) = going.pop() {
+            if changed >= MOST_FILLED || !inside(at) || !seen.insert(at) {
+                continue;
+            }
+            if self.get(at).map(str::to_string) != was {
+                continue;
+            }
+            let tile = pick(at);
+            if self.set(at, tile.as_deref()) {
+                changed += 1;
+            }
+            for next in [
+                (at.0 + 1, at.1),
+                (at.0 - 1, at.1),
+                (at.0, at.1 + 1),
+                (at.0, at.1 - 1),
+            ] {
+                going.push(next);
+            }
+        }
+        changed
+    }
+
     /// The names of the tiles used, each once, and every cell as its place
     /// and its tile's place among them: what a level file keeps.
     pub fn packed(&self) -> (Vec<String>, Vec<[i32; 3]>) {

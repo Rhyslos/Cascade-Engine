@@ -187,3 +187,48 @@ fn a_new_layer_is_an_empty_copy_of_the_map_drawn_just_over_it() {
     editor.carry_out(crate::editor::Command::Undo);
     assert!(editor.world.get(layer).is_none());
 }
+
+#[test]
+fn a_random_mix_picks_by_weight_the_same_cell_alike_in_one_stroke() {
+    use super::pick_from_mix;
+    let mix = vec![("Grass".to_string(), 3), ("Flowers".to_string(), 1)];
+    let mut grass = 0;
+    for x in 0..100 {
+        for y in 0..100 {
+            if pick_from_mix(&mix, (x, y), 7) == Some("Grass") {
+                grass += 1;
+            }
+        }
+    }
+    assert!(
+        (7_000..8_000).contains(&grass),
+        "about three in four: {grass}"
+    );
+    assert_eq!(
+        pick_from_mix(&mix, (3, 4), 7),
+        pick_from_mix(&mix, (3, 4), 7)
+    );
+    let differs = (0..50).any(|s| pick_from_mix(&mix, (3, 4), s) != pick_from_mix(&mix, (3, 4), 7));
+    assert!(differs, "a new stroke gives a new mix");
+    assert_eq!(pick_from_mix(&[], (0, 0), 1), None);
+}
+
+#[test]
+fn a_fill_with_a_mix_gives_each_cell_one_of_it() {
+    let mut map = game::tiles::TileMap::new("pic", [16, 16]);
+    for x in 0..10 {
+        for y in 0..10 {
+            map.set((x, y), Some("Dirt"));
+        }
+    }
+    let mix = vec![("Grass".to_string(), 1), ("Flowers".to_string(), 1)];
+    let filled = map.fill_mixed((0, 0), |cell| {
+        super::pick_from_mix(&mix, cell, 3).map(str::to_string)
+    });
+    assert_eq!(filled, 100);
+    let names: std::collections::BTreeSet<&str> = (0..10)
+        .flat_map(|x| (0..10).map(move |y| (x, y)))
+        .filter_map(|c| map.get(c))
+        .collect();
+    assert_eq!(names, ["Flowers", "Grass"].into_iter().collect());
+}
