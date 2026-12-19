@@ -188,8 +188,10 @@ pub(crate) struct Editor {
     drawer_open: bool,
     /// What the editor said and game code printed.
     console: console::Console,
-    /// The search in the tab bar.
+    /// The search in the ribbon.
     search: search::Search,
+    /// The list the Delete key works on: the one clicked in last.
+    keys_on: KeysOn,
     /// The grid, and where moved things land.
     snapping: snapping::Snapping,
     /// Whether every collider on screen is outlined (Show), not only the
@@ -475,6 +477,7 @@ impl Editor {
             drawer_open: true,
             console: started(),
             search: search::Search::default(),
+            keys_on: KeysOn::default(),
             snapping: snapping::Snapping::default(),
             show_colliders: false,
             show_traces: false,
@@ -720,7 +723,10 @@ impl Editor {
             (Command::Stop, _) => self.stop(),
             (Command::Pause, _) => self.pause(),
             (Command::Step, _) => self.step_once(),
-            (Command::Delete, _) => self.delete_selection(),
+            // Delete works on the list clicked in last; the others handle
+            // their own.
+            (Command::Delete, _) if self.keys_on == KeysOn::Level => self.delete_selection(),
+            (Command::Delete, _) => {}
             (Command::Duplicate, _) => self.duplicate_selection(),
             (Command::Frame, _) => self.frame_selection(),
             (Command::Deselect, _) => self.selection.clear(),
@@ -1269,6 +1275,11 @@ impl Editor {
         self.keep_screen_fonts(ui.ctx());
         self.keep_drawing();
         self.library_room = egui::Rect::NOTHING;
+        // A click anywhere gives the Delete key back to the level, unless
+        // it lands in a list that claims it as it's drawn.
+        if ui.input(|i| i.pointer.any_pressed()) {
+            self.keys_on = KeysOn::Level;
+        }
         // The Game tab in front has the keys: the editor's are quiet, but
         // Shift + Esc, which lets go of them and brings the level forward.
         if self.front_game
@@ -2678,6 +2689,63 @@ enum Command {
     Rename,
     /// Fold the bottom panel, or open it again.
     FoldDrawer,
+}
+
+/// The list the Delete key works on: the one clicked in last, so a file
+/// picked in the Library is deleted and not the entity picked in the view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum KeysOn {
+    /// The level: its view and the Level list (the picked entities).
+    #[default]
+    Level,
+    /// The Library's picked file or folder.
+    Library,
+    /// The effects list: the effect in front.
+    Effects,
+    /// Project settings › Input: the picked action.
+    Input,
+    /// The conversations list: the conversation open.
+    Conversations,
+    /// The speakers list: the picked speaker.
+    Speakers,
+    /// A conversation's graph: the picked node.
+    Nodes,
+    /// A tile map's page: the picked tile.
+    Tiles,
+}
+
+impl Editor {
+    /// Gives the Delete key to `on` when a mouse button is pressed in
+    /// `area` this frame.
+    pub(super) fn claim_keys(&mut self, ui: &egui::Ui, area: Rect, on: KeysOn) {
+        if pressed_in(ui, area) {
+            self.keys_on = on;
+        }
+    }
+
+    /// Whether Delete (or Backspace) was pressed, nothing being typed, while
+    /// `on` has the key.
+    pub(super) fn delete_key_on(&self, ui: &egui::Ui, on: KeysOn) -> bool {
+        self.keys_on == on && crate::ui::widgets::delete_pressed(ui)
+    }
+}
+
+#[cfg(test)]
+impl Editor {
+    /// What the frame's start does with the Delete key's owner, for tests
+    /// that draw one panel alone.
+    pub(super) fn keys_frame_for_tests(&mut self, ui: &egui::Ui) {
+        if ui.input(|i| i.pointer.any_pressed()) {
+            self.keys_on = KeysOn::Level;
+        }
+    }
+}
+
+/// Whether a mouse button was pressed in `area` this frame.
+pub(super) fn pressed_in(ui: &egui::Ui, area: Rect) -> bool {
+    ui.input(|i| {
+        i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|at| area.contains(at))
+    })
 }
 
 /// The editor's keys, taken from this frame's input: the longer keys

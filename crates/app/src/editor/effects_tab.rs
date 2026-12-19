@@ -365,6 +365,12 @@ impl Editor {
             .map(|o| o.path.clone());
         let mut opened = None;
         let mut act: Option<(String, FileAct)> = None;
+        self.claim_keys(ui, area, super::KeysOn::Effects);
+        if self.delete_key_on(ui, super::KeysOn::Effects)
+            && let Some(front) = &front
+        {
+            act = Some((front.clone(), FileAct::Delete));
+        }
         let mut renamed = None;
         for (path, name) in &files {
             let renaming = matches!(&self.effects.renaming, Some((p, ..)) if p == path);

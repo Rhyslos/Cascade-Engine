@@ -94,6 +94,7 @@ impl Editor {
     /// The level's view, or the game alone (`game`).
     fn draw_view(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState, game: bool) {
         let area = ui.max_rect();
+        self.claim_keys(ui, area, super::KeysOn::Level);
         ui.painter().rect_filled(area, 0.0, colour::APP);
         let per_point = ui.ctx().pixels_per_point();
         let fit = self
