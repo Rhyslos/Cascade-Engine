@@ -374,6 +374,7 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
     map.pictures = vec!["aaaaaaaaaaaaaaaa".into(), "bbbbbbbbbbbbbbbb".into()];
     map.tiles = std::sync::Arc::new(vec![
         Tile {
+            part: None,
             outline: Vec::new(),
             random: Vec::new(),
             weight: 1,
@@ -388,6 +389,7 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
             at: [2, 1],
         },
         Tile {
+            part: None,
             outline: Vec::new(),
             random: Vec::new(),
             weight: 1,
@@ -462,6 +464,7 @@ fn cell_values_are_kept_only_when_set_and_their_kinds_written_to_the_file() {
 /// for each way, straight pieces, and a lone one.
 fn path_map(corners: bool) -> TileMap {
     let tile = |name: &str, sides: u8| Tile {
+        part: None,
         outline: Vec::new(),
         random: Vec::new(),
         weight: 1,
@@ -559,6 +562,7 @@ fn a_file_s_sets_and_each_tile_s_joining_are_written_and_read_back() {
 #[test]
 fn an_animated_tile_shows_its_frames_in_turn_at_its_speed() {
     let mut water = Tile {
+        part: None,
         outline: Vec::new(),
         random: Vec::new(),
         weight: 1,
@@ -592,6 +596,7 @@ fn an_animated_tile_shows_its_frames_in_turn_at_its_speed() {
 fn a_tile_with_random_looks_picks_by_the_cells_place_as_its_weights_say() {
     use crate::tiles::RandomLook;
     let mut grass = Tile {
+        part: None,
         outline: Vec::new(),
         random: vec![RandomLook {
             tile: "Flowers".into(),

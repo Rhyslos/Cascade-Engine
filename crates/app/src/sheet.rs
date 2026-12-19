@@ -14,11 +14,12 @@ pub(crate) const MAX_BYTES: usize = 4 * 1024 * 1024;
 
 /// The format written: 2 keeps the cells taken away (`taken`), 3 the
 /// areas whose warnings were confirmed (`confirmed`), 4 the pieces sorted
-/// by hand and the tags (`as_cells`, `as_assets`, `tags`).
-const FORMAT: u32 = 4;
+/// by hand and the tags (`as_cells`, `as_assets`, `tags`), 5 the pieces'
+/// settings as tiles (`settings`, `sets`).
+const FORMAT: u32 = 5;
 
 /// A sprite sheet: its picture, how it's cut, and the pieces.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Sheet {
     /// The format it was written in.
@@ -64,6 +65,14 @@ pub(crate) struct Sheet {
     /// piece may have several.
     #[serde(default, rename = "tag", skip_serializing_if = "Vec::is_empty")]
     pub(crate) tags: Vec<PieceTag>,
+    /// The settings of the pieces that have any (solid or not, tag,
+    /// joining, animation, random looks, collision outline), each as the
+    /// tile it is in a tile map using the sheet, found by its name.
+    #[serde(default, rename = "setting", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) settings: Vec<game::tiles::Tile>,
+    /// The sets of pieces that join each other.
+    #[serde(default, rename = "set", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) sets: Vec<game::tiles::JoinSet>,
     /// The pieces, in order.
     #[serde(default, rename = "piece")]
     pub(crate) pieces: Vec<Piece>,
@@ -106,6 +115,8 @@ impl Sheet {
             as_cells: Vec::new(),
             as_assets: Vec::new(),
             tags: Vec::new(),
+            settings: Vec::new(),
+            sets: Vec::new(),
             pieces: Vec::new(),
         }
     }
@@ -123,6 +134,7 @@ pub(crate) fn read(text: &str) -> Result<Sheet, String> {
     }
     sheet.pieces.truncate(MOST_PIECES);
     sheet.tags.truncate(MOST_TAGS);
+    sheet.settings.truncate(MOST_PIECES);
     for tag in &mut sheet.tags {
         tag.pieces.truncate(MOST_PIECES);
     }
@@ -168,7 +180,7 @@ mod tests {
         let mut sheet = Sheet::of("0123456789abcdef");
         sheet.taken = Some(vec![[16, 16, 16, 16]]);
         let text = write(&sheet);
-        assert!(text.contains("format = 4"));
+        assert!(text.contains("format = 5"));
         assert_eq!(read(&text).unwrap().taken, Some(vec![[16, 16, 16, 16]]));
         let older = read("format = 1\npicture = \"x\"\n").unwrap();
         assert_eq!(

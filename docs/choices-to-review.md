@@ -880,3 +880,5 @@ The project lead signed off the mock-up and asked for the work to start; these w
 42. **The Sheet tab takes the Library's place while a sheet is in front,** as a tile map's Tile map tab does. *Alternative:* a tab of its own beside the Library.
 43. **A piece joined, split or taken away loses its tags and its sorting by hand,** as it's a new piece. *Alternative:* a joined piece taking its cells' tags.
 44. **In the Sheet tab, a double-click on a piece's picture brings it into view in the sheet,** and a double-click on its name renames it. *Alternative:* a single click bringing it into view.
+45. **A piece's settings are the tile map page's own controls,** shown in the sheet's Properties as Piece settings for the one piece picked. *Alternative:* settings for several picked pieces at once.
+46. **A piece keeps its settings when renamed or moved,** found by its box first, then its name; a piece joined or split starts plain. *Alternative:* keeping a joined piece's first cell's settings.

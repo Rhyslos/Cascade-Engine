@@ -238,6 +238,10 @@ pub struct Tile {
     pub picture: String,
     /// Which cell of the picture: across and down, from its top left.
     pub at: [u32; 2],
+    /// Its part of the picture, when it isn't one of the map's cells (a
+    /// sprite sheet's piece): left, top, width and height in pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<[u32; 4]>,
     /// Whether it blocks: a tile that isn't is walked over, a floor.
     #[serde(default = "solid", skip_serializing_if = "is_solid")]
     pub solid: bool,
@@ -591,6 +595,9 @@ impl TileMap {
     /// The part of its picture tile `tile` shows, in the picture's pixels:
     /// left, top, width, height.
     pub fn part_of(&self, tile: &Tile) -> [u32; 4] {
+        if let Some(part) = tile.part {
+            return part;
+        }
         let [w, h] = self.cell;
         [tile.at[0] * w, tile.at[1] * h, w, h]
     }

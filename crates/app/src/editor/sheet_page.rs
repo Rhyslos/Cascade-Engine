@@ -15,6 +15,7 @@ use super::effects_tab::{FileAct, file_menu};
 use super::library_panel::read_picture;
 use super::piece_names;
 use super::steps::Steps;
+use super::tile_map_page::OpenTileMap;
 use crate::library::{AssetId, Kind, MOST_PIECES, Piece};
 use crate::sheet::{self, Sheet};
 use crate::ui::fields::{self, Axis, Number};
@@ -23,6 +24,7 @@ use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
+use game::tiles::{Tile, TileMap};
 
 /// The sprite sheet open on its page.
 pub(super) struct OpenSheet {
@@ -48,6 +50,9 @@ pub(super) struct OpenSheet {
     checked: super::sheet_checks::Checked,
     /// Its pieces' panel, in the Library's place (`sheet_panel.rs`).
     pub(super) panel: super::sheet_panel::PanelState,
+    /// Its pieces as the tiles they are in a tile map, with their
+    /// settings, changed with the tile map page's own parts.
+    pub(super) tiles: Option<OpenTileMap>,
 }
 
 impl OpenSheet {
@@ -87,7 +92,7 @@ impl OpenSheet {
 }
 
 /// The sheet `cutting` makes, of the picture `picture`.
-fn sheet_of(cutting: &Cutting, picture: &str) -> Sheet {
+fn sheet_of(cutting: &Cutting, picture: &str, tiles: Option<&OpenTileMap>) -> Sheet {
     let pieces = pieces_of(cutting);
     // What's kept about pieces is kept only for those still there: one
     // joined, split or taken away loses its tags and its sorting.
@@ -121,7 +126,119 @@ fn sheet_of(cutting: &Cutting, picture: &str) -> Sheet {
             .filter(|r| there.contains(r))
             .collect(),
         tags,
+        // Only pieces with settings of their own are written.
+        settings: tiles.map_or_else(Vec::new, |open| {
+            open.map
+                .tiles
+                .iter()
+                .filter(|t| **t != plain_tile(&t.name, &t.picture, t.part))
+                .cloned()
+                .collect()
+        }),
+        sets: tiles.map_or_else(Vec::new, |open| open.map.sets.to_vec()),
         pieces,
+    }
+}
+
+/// A piece as a tile with no settings of its own: solid, untagged, still.
+pub(super) fn plain_tile(name: &str, picture: &str, part: Option<[u32; 4]>) -> Tile {
+    Tile {
+        name: name.to_string(),
+        picture: picture.to_string(),
+        at: [0, 0],
+        part,
+        solid: true,
+        tag: String::new(),
+        joins: String::new(),
+        sides: 0,
+        frames: Vec::new(),
+        speed: game::tiles::FRAME_SPEED,
+        random: Vec::new(),
+        weight: 1,
+        outline: Vec::new(),
+    }
+}
+
+/// `pieces` as tiles of the picture `picture`, each keeping the settings
+/// `had` holds for it: found by its box first (renamed, it keeps them, and
+/// other tiles naming it follow), then by its name.
+pub(super) fn tiles_for(pieces: &[Piece], picture: &str, had: &[Tile]) -> Vec<Tile> {
+    let mut renamed: Vec<(String, String)> = Vec::new();
+    let mut tiles: Vec<Tile> = pieces
+        .iter()
+        .map(|piece| {
+            let rect = piece.rect();
+            let found = had
+                .iter()
+                .find(|t| t.part == Some(rect))
+                .or_else(|| had.iter().find(|t| t.name == piece.name));
+            match found {
+                Some(old) => {
+                    if old.name != piece.name && old.part == Some(rect) {
+                        renamed.push((old.name.clone(), piece.name.clone()));
+                    }
+                    let mut tile = old.clone();
+                    tile.name.clone_from(&piece.name);
+                    tile.picture = picture.to_string();
+                    tile.part = Some(rect);
+                    tile
+                }
+                None => plain_tile(&piece.name, picture, Some(rect)),
+            }
+        })
+        .collect();
+    for (was, now) in &renamed {
+        for tile in &mut tiles {
+            for frame in &mut tile.frames {
+                if frame == was {
+                    frame.clone_from(now);
+                }
+            }
+            for look in &mut tile.random {
+                if look.tile == *was {
+                    look.tile.clone_from(now);
+                }
+            }
+        }
+    }
+    tiles
+}
+
+/// Keeps the open sheet's tiles (`page.tiles`) its pieces, as they are
+/// now, each with its settings, the picked piece's tile picked: worked out
+/// again only when the pieces changed (`had` sets the settings to keep,
+/// after an undo).
+fn sync_tiles(page: &mut OpenSheet, had: Option<&[Tile]>) {
+    let Some(cutting) = &page.cutting else {
+        return;
+    };
+    let pieces = pieces_of(cutting);
+    let picture = page.sheet.picture.clone();
+    let cell = cutting.grid.cell;
+    let picked = cutting.picked_cell;
+    let open = page.tiles.get_or_insert_with(|| {
+        let mut map = TileMap::new(&picture, cell);
+        map.pictures = vec![picture.clone()];
+        OpenTileMap::new(&page.path, &picture, map)
+    });
+    let same = had.is_none()
+        && open.map.cell == cell
+        && open.map.tiles.len() == pieces.len()
+        && open
+            .map
+            .tiles
+            .iter()
+            .zip(&pieces)
+            .all(|(t, p)| t.name == p.name && t.part == Some(p.rect()));
+    if !same {
+        let had = had.map_or_else(|| open.map.tiles.to_vec(), <[Tile]>::to_vec);
+        open.map.cell = cell;
+        open.map.tiles = std::sync::Arc::new(tiles_for(&pieces, &picture, &had));
+    }
+    let now = picked.and_then(|rect| open.map.tiles.iter().position(|t| t.part == Some(rect)));
+    if open.tile != now {
+        open.tile = now;
+        open.outline = None;
     }
 }
 
@@ -240,6 +357,7 @@ impl Editor {
             picture_changed: None,
             checked: super::sheet_checks::Checked::default(),
             panel: super::sheet_panel::PanelState::default(),
+            tiles: None,
         });
         self.bring_sheet_forward();
     }
@@ -264,6 +382,7 @@ impl Editor {
         };
         page.tried = true;
         page.picture_changed = changed;
+        page.tiles = None;
         // A new picture is checked afresh.
         page.checked = super::sheet_checks::Checked::default();
         // The view stays where it was when the picture is cut again.
@@ -272,10 +391,16 @@ impl Editor {
         if let (Some(cutting), Some(look)) = (&mut page.cutting, look) {
             cutting.look = look;
         }
+        // Its pieces' settings, as the file has them.
+        let settings = page.sheet.settings.clone();
+        sync_tiles(page, Some(&settings));
+        if let Some(open) = &mut page.tiles {
+            open.map.sets = std::sync::Arc::new(page.sheet.sets.clone());
+        }
         if let Some(cutting) = &page.cutting {
             // Filling in what the file left out (its grid, its names) is no
             // change; only pieces that came out otherwise are.
-            let now = sheet_of(cutting, &page.sheet.picture);
+            let now = sheet_of(cutting, &page.sheet.picture, page.tiles.as_ref());
             if now.pieces != page.sheet.pieces {
                 page.unsaved = true;
             }
@@ -423,6 +548,12 @@ impl Editor {
             if let Some(cutting) = &mut page.cutting {
                 put_sheet(cutting, &page.sheet);
             }
+            let settings = page.sheet.settings.clone();
+            let sets = page.sheet.sets.clone();
+            sync_tiles(page, Some(&settings));
+            if let Some(open) = &mut page.tiles {
+                open.map.sets = std::sync::Arc::new(sets);
+            }
         }
         super::steps::said(done, back, &page.name)
     }
@@ -510,9 +641,26 @@ impl Editor {
         self.claim_keys(ui, view, super::KeysOn::SheetBoard);
         let board_keys = self.keys_on == super::KeysOn::SheetBoard;
         let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
+        // A piece's collision outline is changed in the middle, alone.
+        if self
+            .sheet_page
+            .as_ref()
+            .and_then(|p| p.tiles.as_ref())
+            .is_some_and(|t| t.outline.is_some())
+        {
+            self.outline_centre(ui, view);
+            if let Some(page) = &mut self.sheet_page
+                && let Some(cutting) = &page.cutting
+            {
+                let now = sheet_of(cutting, &page.sheet.picture, page.tiles.as_ref());
+                keep(page, now, settled);
+            }
+            return;
+        }
         let Some(page) = &mut self.sheet_page else {
             return;
         };
+        sync_tiles(page, None);
         let Some(cutting) = &mut page.cutting else {
             widgets::words(
                 ui,
@@ -584,7 +732,7 @@ impl Editor {
             text::small(),
             colour::TEXT_META,
         );
-        let now = sheet_of(cutting, &page.sheet.picture);
+        let now = sheet_of(cutting, &page.sheet.picture, page.tiles.as_ref());
         keep(page, now, settled);
     }
 
@@ -593,7 +741,14 @@ impl Editor {
     pub(super) fn sheet_properties(&mut self, ui: &mut Ui, area: Rect) {
         ui.painter().rect_filled(area, 0.0, colour::PANEL);
         self.ready_sheet(ui.ctx());
+        // An outline asked to be traced last frame.
+        self.trace_asked_outline();
         let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
+        let tags: Vec<String> = self
+            .project
+            .as_ref()
+            .map(|p| p.file.tags.clone())
+            .unwrap_or_default();
         let picture_name = self
             .sheet_page
             .as_ref()
@@ -605,7 +760,11 @@ impl Editor {
             return;
         };
         let head = frame::column_head(ui, area, "Properties", &page.name, "");
+        sync_tiles(page, None);
+        let names: std::collections::HashMap<String, String> =
+            std::iter::once((page.sheet.picture.clone(), picture_name.clone())).collect();
         let checked = &page.checked;
+        let tiles = &mut page.tiles;
         let Some(cutting) = &mut page.cutting else {
             return;
         };
@@ -691,8 +850,15 @@ impl Editor {
                         );
                     }
                 });
+                // The picked piece's settings, as the tile it is in any
+                // tile map using the sheet.
+                if let Some(open) = tiles.as_mut().filter(|t| t.tile.is_some()) {
+                    fields::card(ui, "Piece settings", |ui| {
+                        super::tile_map_page::tile_settings(ui, open, &names, &tags, true);
+                    });
+                }
             });
-        let now = sheet_of(cutting, &page.sheet.picture);
+        let now = sheet_of(cutting, &page.sheet.picture, page.tiles.as_ref());
         keep(page, now, settled);
     }
 }

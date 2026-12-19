@@ -139,3 +139,89 @@ fn tags_and_sorting_are_saved_with_the_sheet_and_dropped_for_pieces_gone() {
     assert_eq!(sheet.as_assets, vec![[16, 0, 16, 16]]);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_piece_keeps_its_settings_renamed_and_tiles_naming_it_follow() {
+    use crate::editor::sheet_page::{plain_tile, tiles_for};
+    let mut grass = plain_tile("Grass", "pic", Some([0, 0, 16, 16]));
+    grass.solid = false;
+    grass.tag = "Farmable".into();
+    let mut water = plain_tile("Water", "pic", Some([16, 0, 16, 16]));
+    water.frames = vec!["Grass".into()];
+    let had = vec![grass, water];
+    // Grass renamed Meadow (same box), Water moved (same name).
+    let pieces = vec![
+        Piece {
+            name: "Meadow".into(),
+            x: 0,
+            y: 0,
+            w: 16,
+            h: 16,
+        },
+        Piece {
+            name: "Water".into(),
+            x: 32,
+            y: 0,
+            w: 16,
+            h: 16,
+        },
+        Piece {
+            name: "Rock".into(),
+            x: 48,
+            y: 0,
+            w: 16,
+            h: 16,
+        },
+    ];
+    let tiles = tiles_for(&pieces, "pic", &had);
+    assert_eq!(tiles[0].name, "Meadow");
+    assert!(!tiles[0].solid);
+    assert_eq!(tiles[0].tag, "Farmable");
+    assert_eq!(tiles[1].part, Some([32, 0, 16, 16]));
+    assert_eq!(
+        tiles[1].frames,
+        vec!["Meadow".to_string()],
+        "its frame followed"
+    );
+    assert_eq!(tiles[2], plain_tile("Rock", "pic", Some([48, 0, 16, 16])));
+}
+
+#[test]
+fn a_piece_s_settings_are_saved_with_the_sheet_and_plain_pieces_are_not_written() {
+    let folder = std::env::temp_dir().join(format!("cas-sheet-settings-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    image::RgbaImage::from_pixel(32, 16, image::Rgba([1, 2, 3, 255]))
+        .save(folder.join("town.png"))
+        .unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(crate::library::Library::open(&folder));
+    editor.new_sheet_of("town.png");
+    let ctx = egui::Context::default();
+    let draw = |editor: &mut Editor| {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            editor.sheet_centre(ui, ui.max_rect());
+        });
+        out.textures_delta.clear();
+    };
+    draw(&mut editor);
+    {
+        let page = editor.sheet_page.as_mut().unwrap();
+        let open = page.tiles.as_mut().unwrap();
+        assert_eq!(open.map.tiles.len(), 2, "a tile a piece");
+        let mut tiles = open.map.tiles.to_vec();
+        tiles[1].solid = false;
+        open.map.tiles = std::sync::Arc::new(tiles);
+    }
+    draw(&mut editor);
+    assert!(editor.save_sheet());
+    let text = std::fs::read_to_string(folder.join("TownSheet.csheet")).unwrap();
+    assert_eq!(text.matches("[[setting]]").count(), 1, "{text}");
+    editor.sheet_page = None;
+    editor.open_sheet("TownSheet.csheet");
+    draw(&mut editor);
+    let open = editor.sheet_page.as_ref().unwrap().tiles.as_ref().unwrap();
+    assert!(open.map.tiles[0].solid);
+    assert!(!open.map.tiles[1].solid, "kept");
+    let _ = std::fs::remove_dir_all(&folder);
+}
