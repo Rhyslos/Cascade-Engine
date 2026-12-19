@@ -121,3 +121,34 @@ fn delete_deletes_the_library_s_picked_file_once_clicked_in_and_never_the_level_
     assert!(editor.world.get(hero).is_none());
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_double_clicked_picture_opens_large_on_its_own_tab() {
+    let folder = std::env::temp_dir().join(format!("cas-picture-tab-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("knight.png"), png(16, 24)).unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(Library::open(&folder));
+    let entry = editor
+        .library
+        .as_ref()
+        .unwrap()
+        .at("knight.png")
+        .cloned()
+        .unwrap();
+    editor.open_entry(&entry);
+    assert!(editor.picture_in_front());
+    assert_eq!(editor.picture_view_name(), "knight");
+    assert!(
+        editor
+            .open_doc_tabs()
+            .contains(&crate::editor::doc_tabs::DocTab::Picture)
+    );
+    // Another page in front puts it behind; its tab brings it back.
+    editor.all_pages_behind();
+    assert!(!editor.picture_in_front());
+    editor.doc_tab_forward(crate::editor::doc_tabs::DocTab::Picture);
+    assert!(editor.picture_in_front());
+    let _ = std::fs::remove_dir_all(&folder);
+}

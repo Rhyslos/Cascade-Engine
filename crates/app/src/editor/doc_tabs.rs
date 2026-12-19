@@ -27,6 +27,8 @@ pub(super) enum DocTab {
     Skeleton,
     /// The tile map open on its page.
     TileMap,
+    /// A picture shown large.
+    Picture,
     Code,
     /// A table, by its place among those open.
     Table(usize),
@@ -68,6 +70,9 @@ impl Editor {
         }
         if self.tile_map_page.is_some() {
             tabs.push(DocTab::TileMap);
+        }
+        if self.picture_view.is_some() {
+            tabs.push(DocTab::Picture);
         }
         if self.skeleton_page.is_some() {
             tabs.push(DocTab::Skeleton);
@@ -132,6 +137,7 @@ impl Editor {
             }
             DocTab::Skeleton => self.skeleton_page.as_ref().map(|p| p.file().to_string()),
             DocTab::TileMap => self.tile_map_page.as_ref().map(|p| p.file().to_string()),
+            DocTab::Picture => self.picture_view.as_ref().map(|p| p.file().to_string()),
             DocTab::Code => self.code_page.as_ref().map(|p| p.file.clone()),
             DocTab::Table(at) => self.tables.get(at).map(|t| t.path.clone()),
             DocTab::Effect(at) => self.effect_path(at),
@@ -152,6 +158,7 @@ impl Editor {
             && !self.front_conversation
             && !self.front_skeleton
             && !self.tile_map_in_front()
+            && !self.picture_in_front()
             && !self.front_game
             && !self.front_settings
             && !self.front_code
@@ -227,6 +234,11 @@ impl Editor {
                     .unwrap_or_default(),
                 self.tile_map_in_front(),
             ),
+            DocTab::Picture => (
+                Icon::Sprite,
+                self.picture_view_name(),
+                self.picture_in_front(),
+            ),
             DocTab::Skeleton => (
                 Icon::Bones,
                 self.skeleton_page
@@ -275,6 +287,7 @@ impl Editor {
         self.front_code = false;
         self.front_effect = false;
         self.front_tile_map = false;
+        self.front_picture = false;
     }
 
     /// Brings a tab forward, as a click on it does.
@@ -294,6 +307,7 @@ impl Editor {
             }
             DocTab::Conversation => self.bring_conversation_forward(),
             DocTab::TileMap => self.bring_tile_map_forward(),
+            DocTab::Picture => self.bring_picture_forward(),
             DocTab::ScreenBehind(at) => {
                 if let Some(path) = self.screens_behind.get(at).map(|p| p.file().to_string()) {
                     self.open_screen(&path);
@@ -359,6 +373,10 @@ impl Editor {
             DocTab::TileMap => {
                 self.tile_map_page = None;
                 self.front_tile_map = false;
+            }
+            DocTab::Picture => {
+                self.picture_view = None;
+                self.front_picture = false;
             }
             DocTab::Skeleton => {
                 self.skeleton_page = None;

@@ -151,7 +151,11 @@ impl Editor {
             DocTab::Code => self.code_page.as_ref().is_some_and(|p| p.unsaved),
             DocTab::Table(at) => self.tables.get(at).is_some_and(|t| t.unsaved),
             DocTab::Effect(at) => self.effect_unsaved(at),
-            DocTab::Level(_) | DocTab::Translations | DocTab::Game | DocTab::Settings => false,
+            DocTab::Level(_)
+            | DocTab::Translations
+            | DocTab::Game
+            | DocTab::Settings
+            | DocTab::Picture => false,
         }
     }
 
