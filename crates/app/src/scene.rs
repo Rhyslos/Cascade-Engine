@@ -911,28 +911,45 @@ fn tile_sprites(
     };
     let per_unit = per_unit.max(f32::EPSILON);
     let [w, h] = [map.cell[0] as f32 / per_unit, map.cell[1] as f32 / per_unit];
-    let in_view = |least: (i32, i32), most: (i32, i32)| {
-        let Some([low, high]) = seen else {
-            return true;
+    // The cells in view: the view's corners in the map's own cells, grown
+    // by a few cells each way so a tile bigger than its cell, standing on
+    // its cell's foot, isn't cut off at the view's edge. Only the chunks
+    // holding them are looked at.
+    let cells_seen = seen.map(|[low, high]| {
+        let corners = [low, [high[0], low[1]], [low[0], high[1]], high]
+            .map(|p| placed.into_local(p))
+            .map(|[x, y]| [x / w, y / h]);
+        let fold = |n: usize, f: fn(f32, f32) -> f32| {
+            corners.iter().map(|c| c[n]).reduce(f).unwrap_or(0.0)
         };
-        // The chunk's box in the world, however the map stands, grown by
-        // a few cells each way so a tile bigger than its cell, standing on
-        // its cell's foot, isn't cut off at the view's edge.
-        let grow = TILE_REACH;
-        let corners = [
-            (least.0 as f32 - grow, least.1 as f32 - grow),
-            (most.0 as f32 + 1.0 + grow, least.1 as f32 - grow),
-            (least.0 as f32 - grow, most.1 as f32 + 1.0 + grow),
-            (most.0 as f32 + 1.0 + grow, most.1 as f32 + 1.0 + grow),
+        let far = game::tiles::FARTHEST as f32 + 1.0;
+        let cell = |v: f32| v.clamp(-far, far) as i32;
+        (
+            (
+                cell((fold(0, f32::min) - TILE_REACH).floor()),
+                cell((fold(1, f32::min) - TILE_REACH).floor()),
+            ),
+            (
+                cell((fold(0, f32::max) + TILE_REACH).floor()),
+                cell((fold(1, f32::max) + TILE_REACH).floor()),
+            ),
+        )
+    });
+    // Every cell stands the same way: its place is the map's corner moved
+    // along the map's two sides, worked out once.
+    let origin = placed.then(&Transform::default());
+    let across = placed.then(&Transform::at([w, 0.0])).position;
+    let up = placed.then(&Transform::at([0.0, h])).position;
+    let across = [
+        across[0] - origin.position[0],
+        across[1] - origin.position[1],
+    ];
+    let up = [up[0] - origin.position[0], up[1] - origin.position[1]];
+    let place_of = |x: f32, y: f32| {
+        [
+            origin.position[0] + x * across[0] + y * up[0],
+            origin.position[1] + x * across[1] + y * up[1],
         ]
-        .map(|(x, y)| placed.then(&Transform::at([x * w, y * h])).position);
-        let x = corners.map(|c| c[0]);
-        let y = corners.map(|c| c[1]);
-        let fold = |v: [f32; 4], f: fn(f32, f32) -> f32| v.into_iter().reduce(f).unwrap_or(0.0);
-        fold(x, f32::max) >= low[0]
-            && fold(x, f32::min) <= high[0]
-            && fold(y, f32::max) >= low[1]
-            && fold(y, f32::min) <= high[1]
     };
     // How each tile looks is worked out once, not for every cell: a
     // missing picture or piece shows the placeholder, darkened so ground
@@ -968,9 +985,9 @@ fn tile_sprites(
             (look_of(name), kind, others)
         })
         .collect();
-    for ((x, y), n) in map.numbered_cells_in_chunks(in_view) {
+    let mut draw_cell = |((x, y), n): ((i32, i32), usize)| {
         let Some((own, kind, others)) = looks.get(n) else {
-            continue;
+            return;
         };
         let (picture, part, tint) = match kind {
             None => *own,
@@ -983,26 +1000,34 @@ fn tile_sprites(
                     .unwrap_or(*own)
             }
         };
-        let at = placed.then(&Transform::at([(x as f32 + 0.5) * w, y as f32 * h]));
+        let at = place_of(x as f32 + 0.5, y as f32);
         sprites.push((
             id,
             Sprite {
-                rotation: at.rotation,
-                scale: at.scale,
-                flip_x: at.flip_x,
+                rotation: origin.rotation,
+                scale: origin.scale,
+                flip_x: origin.flip_x,
                 part,
                 tint,
                 layer: layer_number(place.layer, !place.chosen),
                 order: place.order,
                 depth: if place.by_feet {
-                    -(at.position[1] + place.sort_point)
+                    -(at[1] + place.sort_point)
                 } else {
                     0.0
                 },
                 by_feet: place.by_feet,
-                ..Sprite::new(picture, at.position)
+                ..Sprite::new(picture, at)
             },
         ));
+    };
+    match cells_seen {
+        Some((least, most)) => map
+            .numbered_cells_between(least, most)
+            .for_each(&mut draw_cell),
+        None => map
+            .numbered_cells_in_chunks(|_, _| true)
+            .for_each(&mut draw_cell),
     }
     sprites
 }

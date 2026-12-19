@@ -1247,3 +1247,32 @@ fn scale_1000_zones_a_tick() {
         3.0,
     );
 }
+
+/// A wide box over solid ground, as a long platform or a big enemy asks:
+/// what blocks it, from a tile map 300 cells across and 20 deep.
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_a_wide_box_over_solid_ground() {
+    use game::colliders::{Collider, Shape};
+    let mut world = world(0, 0);
+    let ground = world.spawn("Ground", Transform::default());
+    let mut map = TileMap::new("tiles", [16, 16]);
+    for x in 0..300 {
+        for y in 0..20 {
+            map.set((x, y), Some("dirt"));
+        }
+    }
+    let entity = world.get_mut(ground).expect("just made");
+    entity.tiles = Some(Box::new(map));
+    entity.collider = Some(Collider::solid(Shape::Tiles));
+    let wide = [[10.0, 15.5], [250.0, 25.0]];
+    println!(
+        "scale | blocks found under a box 240 units across: {}",
+        world.blocks_in(wide, 16.0).len()
+    );
+    within(
+        "what blocks a box 240 units across over solid ground 20 deep",
+        time(51, || world.blocks_in(wide, 16.0).len()),
+        0.5,
+    );
+}

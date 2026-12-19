@@ -119,7 +119,7 @@ fn ground(world: &mut World, at: Transform, cells: &[(i32, i32)]) -> EntityId {
 }
 
 #[test]
-fn a_tile_map_blocks_with_each_painted_cell() {
+fn a_tile_map_blocks_with_its_painted_cells_neighbours_in_a_row_as_one() {
     let mut world = World::default();
     let id = ground(
         &mut world,
@@ -130,11 +130,15 @@ fn a_tile_map_blocks_with_each_painted_cell() {
     let cells: Vec<_> = found.iter().map(|b| b.cell.unwrap()).collect();
     assert_eq!(
         cells,
-        vec![(0, 0), (1, 0), (2, 0), (1, 1)],
-        "the painted cells under the box, row by row"
+        vec![(0, 0), (1, 1)],
+        "the painted cells under the box, row by row, each run by its first"
     );
     assert!(found.iter().all(|b| b.entity == id));
-    assert!(close(found[3].area, [[1.0, 1.0], [2.0, 2.0]]));
+    assert!(
+        close(found[0].area, [[0.0, 0.0], [3.0, 1.0]]),
+        "three cells, one box"
+    );
+    assert!(close(found[1].area, [[1.0, 1.0], [2.0, 2.0]]));
     assert!(
         world.blocks_in([[3.2, 0.2], [4.8, 0.8]], 16.0).is_empty(),
         "an empty cell blocks nothing"
@@ -143,6 +147,9 @@ fn a_tile_map_blocks_with_each_painted_cell() {
     let small = world.blocks_in([[0.6, 0.1], [0.9, 0.2]], 32.0);
     assert_eq!(small.len(), 1);
     assert_eq!(small[0].cell, Some((1, 0)));
+    // A turned map's cells stay one each.
+    world.parts_mut(id).unwrap().1.rotation = 0.5;
+    assert!(world.blocks_in([[-9.0, -9.0], [9.0, 9.0]], 16.0).len() >= 5);
 }
 
 #[test]
@@ -180,11 +187,19 @@ fn a_big_question_over_a_big_map_finds_the_same_cells() {
     ground(&mut world, Transform::at([0.5, 0.0]), &cells);
     // A box over more cells than are looked at one by one.
     let big = world.blocks_in([[-10.0, -10.0], [400.0, 100.0]], 16.0);
-    let mut expected: Vec<(i32, i32)> = cells.clone();
-    expected.sort_unstable_by_key(|at| (at.1, at.0));
-    expected.dedup();
+    let mut painted: Vec<(i32, i32)> = cells.clone();
+    painted.sort_unstable_by_key(|at| (at.1, at.0));
+    painted.dedup();
+    // Each run of neighbours in a row, by its first cell.
+    let expected: Vec<(i32, i32)> = painted
+        .iter()
+        .enumerate()
+        .filter(|(n, at)| *n == 0 || painted[n - 1] != (at.0 - 1, at.1))
+        .map(|(_, at)| *at)
+        .collect();
     let found: Vec<_> = big.iter().map(|b| b.cell.unwrap()).collect();
-    assert_eq!(found, expected, "row by row, each once");
+    assert_eq!(found, expected, "row by row, each run once");
+    assert_eq!(found[0], (0, 0), "the bottom row is one box");
 }
 
 mod random {

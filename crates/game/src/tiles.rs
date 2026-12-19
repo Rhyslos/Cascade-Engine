@@ -887,6 +887,30 @@ impl TileMap {
             })
     }
 
+    /// As [`Self::numbered_cells_in_chunks`], for the chunks holding cells
+    /// from `least` to `most` (across and up, both kept), found by where
+    /// they are rather than by looking at every chunk: a view of a huge
+    /// map costs what's in it.
+    pub fn numbered_cells_between(
+        &self,
+        least: (i32, i32),
+        most: (i32, i32),
+    ) -> impl Iterator<Item = ((i32, i32), usize)> + '_ {
+        let low = (least.0.div_euclid(CHUNK), least.1.div_euclid(CHUNK));
+        let high = (most.0.div_euclid(CHUNK), most.1.div_euclid(CHUNK));
+        // Chunks are kept in order across, then up: one run up each column.
+        (low.0..=high.0.max(low.0 - 1))
+            .flat_map(move |column| {
+                self.chunks
+                    .range((column, low.1)..=(column, high.1.max(low.1)))
+            })
+            .flat_map(|(place, chunk)| {
+                chunk
+                    .iter()
+                    .map(move |(n, t)| (cell_of(*place, n), t as usize))
+            })
+    }
+
     /// The names of the tiles painted, each once: what
     /// [`Self::numbered_cells_in_chunks`] numbers its cells by.
     pub fn palette(&self) -> &[String] {

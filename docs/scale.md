@@ -279,6 +279,11 @@ The whole engine timed where a game is played: the editor itself, frame after fr
 
 The rest of the scale check is where it was (within this machine's swing). What's left in a crowded frame, largest first: the Cas runtime's care for each module's `update` (item 10 below), the software GPU, the editor's own panels beside the game (Properties showing a module's live fields, the Level list), and each zone's look at the grid.
 
+## Tile maps merged (2026-12-19)
+
+- **A huge map's view:** the pieces of the map in view are found by where they are, not by looking at every piece: a 1,000 × 1,000 map's view went from 0.13 ms a frame to 0.09 ms, the same as a 300 × 300 map's. (Item 1 below, done.)
+- **Whole solid cells side by side in a row collide as one box:** a box 240 units across over solid ground 20 cells deep meets 5 boxes where it met 1,205 cells, in about the same time (0.05 ms), so whatever moves against them looks at far fewer.
+
 ## What already fits
 
 - **The game moves in fixed ticks** (60 a second), apart from how fast frames are drawn. Needed for co-op: every machine steps the same.
@@ -295,7 +300,7 @@ The rest of the scale check is where it was (within this machine's swing). What'
 
 None of these hold up making a game today. Each says when it's likely to matter; it's fixed then, when a game needs it, not before.
 
-1. **Every tile cell was turned into a sprite every frame, on screen or not.** *Done with step 26:* only the chunks in the camera's view are drawn (view culling), 0.06 ms for a 300 × 300 map where it took 10.5. What's left: each chunk's corners are still looked at every frame, about 4,000 for a million-cell map, a few hundredths of a millisecond. *When maps are kept in pieces on disk (rooms, after Firefight):* the chunks are found by where the view is instead.
+1. **Every tile cell was turned into a sprite every frame, on screen or not.** *Done with step 26:* only the chunks in the camera's view are drawn (view culling), 0.06 ms for a 300 × 300 map where it took 10.5. Since 2026-12-19 the chunks in view are found by where they are, not by looking at each. *When maps are kept in pieces on disk (rooms, after Firefight):* the chunks are found by where the view is instead.
 2. **Everything was sorted and sent to the graphics card every frame.** *Done with steps 26 and 27:* only what's in view is sorted and sent, tiles first, then entities through the grid of what's where.
 3. **The thing under the mouse is found by trying every entity drawn.** Since step 27 that's only what's in view, so it's fine. *With rays (step 30):* picking asks the grid of what's where at the mouse.
 4. **The Level list is drawn whole every frame.** *Before levels hold thousands of entities:* only the rows in view.
