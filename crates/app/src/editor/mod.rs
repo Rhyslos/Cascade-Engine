@@ -49,6 +49,7 @@ mod screen_fonts;
 mod screen_page;
 mod search;
 mod selection;
+mod sheet_checks;
 mod sheet_page;
 mod skeleton_page;
 mod snapping;
