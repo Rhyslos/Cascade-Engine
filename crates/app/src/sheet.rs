@@ -12,8 +12,8 @@ pub(crate) const EXTENSION: &str = "csheet";
 /// The most bytes a sheet file is read from.
 pub(crate) const MAX_BYTES: usize = 4 * 1024 * 1024;
 
-/// The format written.
-const FORMAT: u32 = 1;
+/// The format written: 2 keeps the cells taken away (`taken`).
+const FORMAT: u32 = 2;
 
 /// A sprite sheet: its picture, how it's cut, and the pieces.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +40,13 @@ pub(crate) struct Sheet {
     /// snap to whole pixels).
     #[serde(default)]
     pub(crate) snap_to_grid: bool,
+    /// The grid's cells taken away, each its place and size in pixels:
+    /// any other cell not among the pieces is new (its picture grew, or a
+    /// cell that was empty was drawn in) and joins as a piece. None in a
+    /// sheet from before they were kept: then every cell not among its
+    /// pieces counts as taken away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) taken: Option<Vec<[u32; 4]>>,
     /// The pieces, in order.
     #[serde(default, rename = "piece")]
     pub(crate) pieces: Vec<Piece>,
@@ -64,6 +71,7 @@ impl Sheet {
             names: String::new(),
             skip_empty: true,
             snap_to_grid: false,
+            taken: None,
             pieces: Vec::new(),
         }
     }
@@ -115,6 +123,20 @@ mod tests {
             h: 16,
         }];
         assert_eq!(read(&write(&sheet)), Ok(sheet));
+    }
+
+    #[test]
+    fn the_cells_taken_away_are_kept_and_an_older_sheet_has_none() {
+        let mut sheet = Sheet::of("0123456789abcdef");
+        sheet.taken = Some(vec![[16, 16, 16, 16]]);
+        let text = write(&sheet);
+        assert!(text.contains("format = 2"));
+        assert_eq!(read(&text).unwrap().taken, Some(vec![[16, 16, 16, 16]]));
+        let older = read("format = 1\npicture = \"x\"\n").unwrap();
+        assert_eq!(
+            older.taken, None,
+            "an older sheet's taken cells are worked out"
+        );
     }
 
     #[test]

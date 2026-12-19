@@ -41,6 +41,9 @@ pub(super) struct OpenSheet {
     steps: Steps<Sheet>,
     /// Whether it has changes not saved.
     pub(super) unsaved: bool,
+    /// When its picture last changed, as it was cut: a change after it
+    /// (the artist's new version) cuts the new picture again.
+    picture_changed: Option<std::time::SystemTime>,
 }
 
 impl OpenSheet {
@@ -70,12 +73,19 @@ impl OpenSheet {
         cutting.marked = [[48, 16, 16, 16]].into_iter().collect();
         take_marked(cutting);
     }
+
+    /// Takes the cell at `rect` away.
+    pub(super) fn take_for_tests(&mut self, rect: [u32; 4]) {
+        let cutting = self.cutting.as_mut().expect("drawn once");
+        cutting.marked = std::iter::once(rect).collect();
+        take_marked(cutting);
+    }
 }
 
 /// The sheet `cutting` makes, of the picture `picture`.
 fn sheet_of(cutting: &Cutting, picture: &str) -> Sheet {
     Sheet {
-        format: 1,
+        format: 2,
         picture: picture.to_string(),
         // Every sheet is its grid's cells and pieces of its own now: one
         // cut by hand opens as such, written so from then on.
@@ -84,6 +94,7 @@ fn sheet_of(cutting: &Cutting, picture: &str) -> Sheet {
         names: cutting.prefix.clone(),
         skip_empty: cutting.skip_empty,
         snap_to_grid: cutting.snap_to_grid,
+        taken: Some(cutting.removed.iter().copied().collect()),
         pieces: pieces_of(cutting),
     }
 }
@@ -117,15 +128,36 @@ fn put_sheet(cutting: &mut Cutting, sheet: &Sheet) {
                 None => cutting.extra.push(piece.clone()),
             }
         }
-        // A sheet with no pieces yet (just made) takes nothing away.
+        // A sheet with no pieces yet (just made) takes nothing away; one
+        // that keeps what it took away takes only those; an older one, every
+        // cell not among its pieces.
+        let mut names: std::collections::HashSet<String> =
+            sheet.pieces.iter().map(|p| p.name.clone()).collect();
         for cell in made.iter().filter(|_| !sheet.pieces.is_empty()) {
             let kept = sheet.pieces.iter().any(|p| p.rect() == cell.rect());
             let covered = cutting
                 .extra
                 .iter()
                 .any(|e| super::cut_picture::overlap(e.rect(), cell.rect()));
-            if !kept && !covered {
+            if kept || covered {
+                continue;
+            }
+            let taken = match &sheet.taken {
+                Some(taken) => taken.contains(&cell.rect()),
+                None => true,
+            };
+            if taken {
                 cutting.removed.insert(cell.rect());
+            } else if !names.insert(cell.name.clone()) {
+                // A new cell (the picture grew, or an empty cell was drawn
+                // in) never takes a name a piece has: the pieces' names
+                // stay put, and it has the next free one.
+                let name = (1..)
+                    .map(|n| format!("{}{n}", cutting.prefix))
+                    .find(|name| !names.contains(name))
+                    .unwrap_or_default();
+                names.insert(name.clone());
+                cutting.renamed.insert(cell.rect(), name);
             }
         }
     }
@@ -175,6 +207,7 @@ impl Editor {
             saved_pieces,
             steps: Steps::default(),
             unsaved: false,
+            picture_changed: None,
         });
         self.bring_sheet_forward();
     }
@@ -186,7 +219,11 @@ impl Editor {
         let Some(page) = &self.sheet_page else {
             return;
         };
-        if page.tried {
+        let changed = self.library.as_ref().and_then(|library| {
+            let id = AssetId::parse(&page.sheet.picture)?;
+            library.get(&id).and_then(|e| library.pixels_modified(e))
+        });
+        if page.tried && changed == page.picture_changed {
             return;
         }
         let made = self.cutting_of(ctx, &page.path, &page.sheet);
@@ -194,7 +231,13 @@ impl Editor {
             return;
         };
         page.tried = true;
+        page.picture_changed = changed;
+        // The view stays where it was when the picture is cut again.
+        let look = page.cutting.as_ref().map(|c| c.look);
         page.cutting = made;
+        if let (Some(cutting), Some(look)) = (&mut page.cutting, look) {
+            cutting.look = look;
+        }
         if let Some(cutting) = &page.cutting {
             // Filling in what the file left out (its grid, its names) is no
             // change; only pieces that came out otherwise are.

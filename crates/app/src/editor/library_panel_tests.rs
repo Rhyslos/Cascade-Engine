@@ -283,3 +283,61 @@ fn a_sheet_file_without_its_grid_or_names_opens_with_nothing_to_save() {
     assert_eq!(page.sheet_for_tests().pieces.len(), 1);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_sheet_s_picture_grown_keeps_its_pieces_names_and_adds_new_cells_with_free_ones() {
+    let folder = std::env::temp_dir().join(format!("cas-sheet-grow-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("town.png"), png(32, 32)).unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(Library::open(&folder));
+    editor.new_sheet_of("town.png");
+    let ctx = egui::Context::default();
+    let draw = |editor: &mut Editor| {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            editor.sheet_centre(ui, ui.max_rect());
+        });
+        out.textures_delta.clear();
+    };
+    draw(&mut editor);
+    // The bottom right cell taken away, then saved.
+    editor
+        .sheet_page
+        .as_mut()
+        .unwrap()
+        .take_for_tests([16, 16, 16, 16]);
+    draw(&mut editor);
+    assert!(editor.save_sheet());
+    let before = editor
+        .sheet_page
+        .as_ref()
+        .unwrap()
+        .sheet_for_tests()
+        .pieces
+        .clone();
+    assert_eq!(before.len(), 3);
+    // The artist makes the picture twice as wide, nothing moved.
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(folder.join("town.png"), png(64, 32)).unwrap();
+    editor.library.as_mut().unwrap().rescan();
+    draw(&mut editor);
+    let page = editor.sheet_page.as_ref().unwrap();
+    let after = &page.sheet_for_tests().pieces;
+    for piece in &before {
+        assert!(
+            after.contains(piece),
+            "{} kept its name and place",
+            piece.name
+        );
+    }
+    assert!(
+        !after.iter().any(|p| p.rect() == [16, 16, 16, 16]),
+        "a cell taken away stays away"
+    );
+    assert_eq!(after.len(), 3 + 4, "four new cells");
+    let names: std::collections::BTreeSet<&str> = after.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names.len(), after.len(), "every name its own: {names:?}");
+    assert!(page.unsaved, "the new cells are a change to keep");
+    let _ = std::fs::remove_dir_all(&folder);
+}
