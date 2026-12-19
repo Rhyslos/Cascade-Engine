@@ -304,6 +304,7 @@ impl Editor {
         slot: Rect,
         command: &mut Option<Command>,
     ) {
+        self.claim_keys(ui, slot, super::KeysOn::Level);
         // A saved entity holds an entity's parts, not a level's things.
         let title = if self.entity_file {
             "Hierarchy"

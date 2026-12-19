@@ -104,6 +104,14 @@ impl Editor {
         let side_w = size::INPUT_SIDE_W.min(whole.width() / 2.0);
         let table = whole.with_max_x(whole.right() - side_w - size::launcher::CARD_GAP);
         let side = whole.with_min_x(whole.right() - side_w);
+        // Clicked in, the table has the Delete key: it deletes the picked
+        // action, done next frame as a row menu's Delete is.
+        self.claim_keys(ui, table, super::KeysOn::Input);
+        if self.delete_key_on(ui, super::KeysOn::Input)
+            && let Some(picked) = page.picked.clone()
+        {
+            page.asked = Some((picked, RowAct::Delete));
+        }
         let mut table_ui = ui.new_child(egui::UiBuilder::new().max_rect(table));
         egui::ScrollArea::vertical()
             .id_salt("input table")

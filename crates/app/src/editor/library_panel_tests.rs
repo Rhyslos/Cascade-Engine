@@ -82,3 +82,42 @@ proptest! {
         let _ = read_picture_bytes(&bytes);
     }
 }
+
+#[test]
+fn delete_deletes_the_library_s_picked_file_once_clicked_in_and_never_the_level_s_pick() {
+    use crate::ui::test_window::{Window, click, key};
+    let folder = std::env::temp_dir().join(format!("cas-delete-key-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("notes.txt"), "x").unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(Library::open(&folder));
+    let hero = editor
+        .world
+        .spawn("Hero", game::world::Transform::default());
+    editor.selection.only(hero);
+    // Picked in the Library, then clicked in it: Delete is the Library's.
+    editor.library_panel.picked = Some("notes.txt".to_string());
+    let mut window = Window::new();
+    let area = std::cell::Cell::new(Rect::NOTHING);
+    let editor = std::cell::RefCell::new(editor);
+    let mut draw = |ui: &mut egui::Ui| {
+        area.set(ui.max_rect());
+        editor.borrow_mut().keys_frame_for_tests(ui);
+        editor.borrow_mut().library_panel(ui, ui.max_rect());
+    };
+    window.frame(vec![], &mut draw);
+    let empty = egui::pos2(area.get().right() - 5.0, area.get().bottom() - 5.0);
+    click(&mut window, empty, &mut draw);
+    window.frame(key(egui::Key::Delete), &mut draw);
+    let mut editor = editor.into_inner();
+    assert!(!folder.join("notes.txt").exists(), "the file went");
+    // The level's Delete, asked for in the same frame, leaves the pick.
+    editor.carry_out(crate::editor::Command::Delete);
+    assert!(editor.world.get(hero).is_some(), "the entity stays");
+    // Once the level has the key again, Delete deletes its pick.
+    editor.keys_on = crate::editor::KeysOn::Level;
+    editor.carry_out(crate::editor::Command::Delete);
+    assert!(editor.world.get(hero).is_none());
+    let _ = std::fs::remove_dir_all(&folder);
+}

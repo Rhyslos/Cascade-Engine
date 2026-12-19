@@ -1382,6 +1382,12 @@ impl Editor {
         let mut speakers = self.speakers();
         let speaker_names: Vec<String> = speakers.iter().map(|s| s.name.clone()).collect();
         let line = egui::Stroke::new(size::LINE, colour::LINE);
+        // The Delete key works on what was clicked in last: the list of
+        // conversations (the one open), the speakers (the picked one) or
+        // the graph (the picked node).
+        let delete = widgets::delete_pressed(ui);
+        let keys_on = self.keys_on;
+        let mut claimed = None;
         let Some(page) = &mut self.conversation_page else {
             return;
         };
@@ -1421,6 +1427,7 @@ impl Editor {
                 continue;
             }
             if response.clicked() {
+                claimed = Some(super::KeysOn::Conversations);
                 if *path == page.path {
                     page.speaker = None;
                 } else {
@@ -1435,6 +1442,9 @@ impl Editor {
                     file_act = Some((path.clone(), act));
                 }
             });
+        }
+        if delete && keys_on == super::KeysOn::Conversations && page.speaker.is_none() {
+            file_act = Some((page.path.clone(), super::effects_tab::FileAct::Delete));
         }
         side.add_space(size::GAP);
         if widgets::dashed_button(&mut side, "+ Conversation").clicked() {
@@ -1474,6 +1484,7 @@ impl Editor {
                 continue;
             }
             if response.clicked() || response.secondary_clicked() {
+                claimed = Some(super::KeysOn::Speakers);
                 page.speaker = Some(s);
                 page.speaker_typed = None;
                 page.picked = None;
@@ -1497,6 +1508,12 @@ impl Editor {
                     ui.close();
                 }
             });
+        }
+        if delete
+            && keys_on == super::KeysOn::Speakers
+            && let Some(s) = page.speaker
+        {
+            speaker_act = Some((s, SpeakerAct::Delete));
         }
         side.add_space(size::GAP);
         if widgets::dashed_button(&mut side, "+ Speaker").clicked() {
@@ -1547,7 +1564,7 @@ impl Editor {
         }
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(graph_area));
         inside.set_clip_rect(graph_area);
-        let (done, response) = graph::graph_with(
+        let (mut done, response) = graph::graph_with(
             &mut inside,
             graph_area,
             &nodes,
@@ -1556,6 +1573,13 @@ impl Editor {
             &mut page.view,
             &mut page.dragging,
         );
+        if super::pressed_in(ui, graph_area) {
+            claimed = Some(super::KeysOn::Nodes);
+        }
+        // The graph's Delete only while it was clicked in last.
+        if claimed.unwrap_or(keys_on) != super::KeysOn::Nodes {
+            done.delete = None;
+        }
         if let Some(picked) = done.picked {
             page.picked = picked;
             page.also.clear();
@@ -1837,6 +1861,9 @@ impl Editor {
         if let Some((path, name)) = file_renamed {
             let file = format!("{name}.{}", game::conversations::EXTENSION);
             self.rename_file(&path, &file);
+        }
+        if let Some(on) = claimed {
+            self.keys_on = on;
         }
         match file_act {
             Some((path, super::effects_tab::FileAct::Rename)) => {

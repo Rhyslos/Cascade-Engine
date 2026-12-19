@@ -574,6 +574,10 @@ impl Editor {
             self.outline_centre(ui, view);
             return;
         }
+        // Clicked in, the picture has the Delete key: it removes the
+        // picked tile, as its menu's Remove the tile does.
+        self.claim_keys(ui, view, super::KeysOn::Tiles);
+        let delete_tile = self.delete_key_on(ui, super::KeysOn::Tiles);
         let Some(page) = &mut self.tile_map_page else {
             return;
         };
@@ -692,7 +696,7 @@ impl Editor {
             page.dragged_from = None;
         }
         // The right-click takes a tile away.
-        let mut remove = None;
+        let mut remove = if delete_tile { page.tile } else { None };
         response.context_menu(|ui| {
             ui.set_width(size::FILE_MENU_W);
             let at = ui

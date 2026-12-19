@@ -7,8 +7,8 @@
 //! dragged into the view is placed there, picked, as one undo step. Changes
 //! made outside the editor show within a second.
 
-use super::Editor;
 use super::selection;
+use super::{Editor, KeysOn};
 use crate::library::{AssetId, Entry, Kind, Library};
 use crate::ui::fields::{self, Renamed};
 use crate::ui::icons::{self, Icon};
@@ -181,6 +181,14 @@ impl Editor {
 
     /// Draws the Library over `area`, under the bottom panel's bar.
     pub(super) fn library_panel(&mut self, ui: &mut egui::Ui, area: Rect) {
+        // Clicked in, the Library has the Delete key: it deletes the picked
+        // file or folder (to the Recycle Bin), as its menu's Delete does.
+        self.claim_keys(ui, area, KeysOn::Library);
+        if self.delete_key_on(ui, KeysOn::Library)
+            && let Some(picked) = self.library_panel.picked.clone()
+        {
+            self.delete_file(&picked);
+        }
         self.library_room = area;
         let Some(library) = &self.library else {
             let mut room =
