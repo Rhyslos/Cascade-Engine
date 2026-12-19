@@ -273,7 +273,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                     .and_then(|e| e.tiles.as_deref())
                     .is_some_and(|m| m.get(at) != tile.as_deref())
                 && let Some(map) = c.world.get_mut(id).and_then(|e| e.tiles.as_deref_mut())
-                && map.set(at, tile.as_deref())
+                && map.paint(at, tile.as_deref())
             {
                 c.changed.insert(id);
             }

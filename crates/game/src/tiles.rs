@@ -245,7 +245,69 @@ pub struct Tile {
     /// (`entity.tileHasTag`); empty for none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tag: String,
+    /// The set of tiles it joins with, by name: painting one picks, for
+    /// each cell of the set, the tile whose sides match its neighbours.
+    /// Empty for none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub joins: String,
+    /// Which of its neighbours it joins: [`UP`], [`RIGHT`], [`DOWN`],
+    /// [`LEFT`], and in a set where corners count, the corners too.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub sides: u8,
 }
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
+}
+
+/// A tile's neighbour above, in [`Tile::sides`].
+pub const UP: u8 = 1;
+/// To the right.
+pub const RIGHT: u8 = 2;
+/// Below.
+pub const DOWN: u8 = 4;
+/// To the left.
+pub const LEFT: u8 = 8;
+/// Above and right, counted in a set where corners count.
+pub const UP_RIGHT: u8 = 16;
+/// Below and right.
+pub const DOWN_RIGHT: u8 = 32;
+/// Below and left.
+pub const DOWN_LEFT: u8 = 64;
+/// Above and left.
+pub const UP_LEFT: u8 = 128;
+
+/// A set of tiles that join their neighbours: by their 4 sides (16 tiles
+/// make a whole set) or, with `corners`, their 8 neighbours (47 tiles).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JoinSet {
+    /// Its name.
+    pub name: String,
+    /// Whether corners count too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub corners: bool,
+}
+
+/// Each neighbour of a cell: its bit in [`Tile::sides`] and how far it is.
+const NEIGHBOURS: [(u8, (i32, i32)); 8] = [
+    (UP, (0, 1)),
+    (RIGHT, (1, 0)),
+    (DOWN, (0, -1)),
+    (LEFT, (-1, 0)),
+    (UP_RIGHT, (1, 1)),
+    (DOWN_RIGHT, (1, -1)),
+    (DOWN_LEFT, (-1, -1)),
+    (UP_LEFT, (-1, 1)),
+];
+
+/// A corner's bit and the two sides that must join for it to count.
+const CORNERS: [(u8, u8, u8); 4] = [
+    (UP_RIGHT, UP, RIGHT),
+    (DOWN_RIGHT, DOWN, RIGHT),
+    (DOWN_LEFT, DOWN, LEFT),
+    (UP_LEFT, UP, LEFT),
+];
 
 fn solid() -> bool {
     true
@@ -340,6 +402,8 @@ pub struct TileMap {
     /// The game code's modules its file puts on every entity showing it,
     /// by name, as the game starts.
     pub code: Vec<String>,
+    /// Its sets of tiles that join their neighbours, from its file.
+    pub sets: Arc<Vec<JoinSet>>,
     /// Each cell's values set, by the value's name: none kept as unset.
     cell_values: BTreeMap<(i32, i32), BTreeMap<String, CellValue>>,
     palette: Vec<String>,
@@ -361,6 +425,7 @@ impl PartialEq for TileMap {
             || self.tiles != other.tiles
             || self.values != other.values
             || self.code != other.code
+            || self.sets != other.sets
             || self.cell_values != other.cell_values
         {
             return false;
@@ -404,6 +469,7 @@ impl TileMap {
             cells_in_file: false,
             values: Arc::new(Vec::new()),
             code: Vec::new(),
+            sets: Arc::new(Vec::new()),
             cell_values: BTreeMap::new(),
             palette: Vec::new(),
             chunks: BTreeMap::new(),
@@ -432,6 +498,111 @@ impl TileMap {
         self.tiles = file.tiles.clone();
         self.values = file.values.clone();
         self.code.clone_from(&file.code);
+        self.sets = file.sets.clone();
+    }
+
+    /// Paints `tile` at cell `at` (or empties it with none), as [`Self::set`]
+    /// does, then has every cell of a joining set there and around it show
+    /// the tile of its set whose sides match its neighbours. Whether
+    /// anything changed.
+    pub fn paint(&mut self, at: (i32, i32), tile: Option<&str>) -> bool {
+        let joins = |map: &Self, name: Option<&str>| {
+            name.and_then(|n| map.tile(n))
+                .is_some_and(|t| !t.joins.is_empty())
+        };
+        let was_joined = joins(self, self.get(at));
+        let mut changed = self.set(at, tile);
+        if changed && (was_joined || joins(self, tile)) {
+            changed |= self.rejoin_around(at);
+        }
+        changed
+    }
+
+    /// Has cell `at` and its 8 neighbours each show the tile of their set
+    /// that fits: whether any changed.
+    pub fn rejoin_around(&mut self, at: (i32, i32)) -> bool {
+        let mut changed = false;
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                changed |= self.rejoin((at.0 + dx, at.1 + dy));
+            }
+        }
+        changed
+    }
+
+    /// Which of cell `at`'s neighbours are of the set `set`, as
+    /// [`Tile::sides`] has them: a corner only when both its sides are too,
+    /// and only in a set where corners count.
+    pub fn sides_at(&self, at: (i32, i32), set: &JoinSet) -> u8 {
+        let of_set = |cell: (i32, i32)| {
+            self.get(cell)
+                .and_then(|n| self.tile(n))
+                .is_some_and(|t| t.joins == set.name)
+        };
+        let mut sides = 0;
+        for (bit, (dx, dy)) in NEIGHBOURS.iter().take(4) {
+            if of_set((at.0 + dx, at.1 + dy)) {
+                sides |= bit;
+            }
+        }
+        if set.corners {
+            for (corner, a, b) in CORNERS {
+                let (_, (dx, dy)) = NEIGHBOURS
+                    .iter()
+                    .find(|(bit, _)| *bit == corner)
+                    .copied()
+                    .unwrap_or((0, (0, 0)));
+                if sides & a != 0 && sides & b != 0 && of_set((at.0 + dx, at.1 + dy)) {
+                    sides |= corner;
+                }
+            }
+        }
+        sides
+    }
+
+    /// Has cell `at`, if it shows a tile of a joining set, show the set's
+    /// tile whose sides match its neighbours (the closest, without an exact
+    /// one): whether it changed.
+    fn rejoin(&mut self, at: (i32, i32)) -> bool {
+        let Some(set_name) = self
+            .get(at)
+            .and_then(|n| self.tile(n))
+            .map(|t| t.joins.clone())
+            .filter(|j| !j.is_empty())
+        else {
+            return false;
+        };
+        let set = self
+            .sets
+            .iter()
+            .find(|s| s.name == set_name)
+            .cloned()
+            .unwrap_or(JoinSet {
+                name: set_name.clone(),
+                corners: false,
+            });
+        let wanted = self.sides_at(at, &set);
+        let mask = if set.corners { 0xff } else { 0x0f };
+        let best = self
+            .tiles
+            .iter()
+            .filter(|t| t.joins == set_name)
+            .max_by_key(|t| {
+                let have = t.sides & mask;
+                let right = (have & wanted).count_ones() as i32;
+                let wrong = (have ^ wanted).count_ones() as i32;
+                // An exact match first, then the most sides right and fewest
+                // wrong.
+                // A tile drawn for corners in a set where they don't count
+                // comes last.
+                let extra = (t.sides & !mask).count_ones() as i32;
+                (i32::from(have == wanted), right - wrong, -extra)
+            })
+            .map(|t| t.name.clone());
+        match best {
+            Some(name) if self.get(at) != Some(name.as_str()) => self.set(at, Some(&name)),
+            _ => false,
+        }
     }
 
     /// The kind of value called `name`, if its file has one.
@@ -765,6 +936,8 @@ struct Saved {
     values: Vec<CellValueKind>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     code: Vec<String>,
+    #[serde(default, rename = "set", skip_serializing_if = "Vec::is_empty")]
+    sets: Vec<JoinSet>,
     /// The cells an older file kept, kept until every level showing it
     /// has taken them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -786,6 +959,7 @@ pub fn write(map: &TileMap) -> String {
         tiles: map.tiles.to_vec(),
         values: map.values.to_vec(),
         code: map.code.clone(),
+        sets: map.sets.to_vec(),
         names,
         cells,
     };
@@ -820,6 +994,10 @@ pub fn read(text: &str) -> Result<TileMap, String> {
         return Err("it has too much code".to_string());
     }
     map.code = saved.code;
+    if saved.sets.len() > MOST_TILE_NAMES {
+        return Err("it has too many sets of tiles".to_string());
+    }
+    map.sets = Arc::new(saved.sets);
     Ok(map)
 }
 

@@ -5298,6 +5298,8 @@ fn game_code_asks_a_cell_s_tile_about_its_tag() {
     let (mut world, ground) = garden();
     let map = world.get_mut(ground).unwrap().tiles.as_deref_mut().unwrap();
     map.tiles = std::sync::Arc::new(vec![crate::tiles::Tile {
+        joins: String::new(),
+        sides: 0,
         name: "Soil".into(),
         picture: "tiles".into(),
         at: [0, 0],

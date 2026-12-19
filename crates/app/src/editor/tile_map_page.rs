@@ -110,6 +110,8 @@ pub(super) fn tiles_from_pieces(
         .iter()
         .filter(|p| p.w == w && p.h == h && p.x % w == 0 && p.y % h == 0)
         .map(|p| Tile {
+            joins: String::new(),
+            sides: 0,
             solid: true,
             tag: String::new(),
             name: p.name.clone(),
@@ -151,6 +153,8 @@ pub(super) fn add_cells(
                 continue;
             }
             tiles.push(Tile {
+                joins: String::new(),
+                sides: 0,
                 solid: true,
                 tag: String::new(),
                 name: free_tile_name(&tiles, stem),
@@ -841,115 +845,15 @@ impl Editor {
                     });
                 }
             });
-        let mut right =
+        let mut outer =
             ui.new_child(egui::UiBuilder::new().max_rect(settings.shrink(size::GAP * 1.5)));
-        right.set_clip_rect(settings);
-        widgets::label(
-            &mut right,
-            "Tile settings",
-            text::card_name(),
-            colour::TEXT_EMPHASIS,
-        );
-        let Some(n) = page.tile.filter(|n| *n < page.map.tiles.len()) else {
-            widgets::sentence(&mut right, "Pick a tile to see its settings.");
-            self.keep_tile_map(ui, before);
-            return;
-        };
-        let current = page.map.tiles[n].name.clone();
-        let (mut typed, mut why) = page.typed.take().unwrap_or_else(|| (current.clone(), None));
-        let done = fields::row(&mut right, "Name", |ui| {
-            let field = fields::text_box(ui, "Tile's name", &mut typed, "Grass1", f32::INFINITY);
-            if field.changed() {
-                why = None;
-            }
-            field.lost_focus()
-        });
-        if let Some(why) = &why {
-            fields::tip_line_in(&mut right, why, colour::ERROR);
-        }
-        let tile = page.map.tiles[n].clone();
-        fields::row(&mut right, "From", |ui| {
-            let from = names
-                .get(&tile.picture)
-                .map_or("A missing picture", String::as_str);
-            widgets::label(
-                ui,
-                &format!("{from}, cell {}, {}", tile.at[0], tile.at[1]),
-                text::row(),
-                colour::TEXT_PRIMARY,
-            );
-        });
-        fields::tip_line(&mut right, "Game code paints it as Tile.<name>.");
-        let mut solid = tile.solid;
-        right.horizontal(|ui| {
-            ui.add_space(size::FIELD_LABEL_W + size::GAP);
-            fields::checkbox_row(ui, "Solid", &mut solid);
-        });
-        fields::tip_line(
-            &mut right,
-            if solid {
-                "Blocks, where its map has a collider of its tiles."
-            } else {
-                "Walked over: a floor."
-            },
-        );
-        let mut choices: Vec<&str> = vec!["None"];
-        choices.extend(tags.iter().map(String::as_str));
-        let mut chosen = tags
-            .iter()
-            .position(|t| *t == tile.tag)
-            .map_or(0, |n| n + 1);
-        let tagged = fields::row(&mut right, "Tag", |ui| {
-            fields::dropdown(ui, "Tile's tag", &mut chosen, &choices, f32::INFINITY)
-        });
-        if tags.is_empty() {
-            fields::tip_line(&mut right, "Make tags in File › Project settings › Tags.");
-        } else {
-            fields::tip_line(
-                &mut right,
-                "Game code asks a cell: entity.tileHasTag(cell, Tag.<name>).",
-            );
-        }
-        if solid != tile.solid || tagged {
-            let mut kept = page.map.tiles.to_vec();
-            kept[n].solid = solid;
-            kept[n].tag = chosen
-                .checked_sub(1)
-                .and_then(|t| tags.get(t))
-                .cloned()
-                .unwrap_or_default();
-            page.map.tiles = Arc::new(kept);
-        }
-        if done && typed != current {
-            let taken = page.map.tile(&typed).is_some();
-            let trouble = piece_names::name_trouble(&typed, std::iter::empty())
-                .map(|t| t.replace("A piece", "A tile"));
-            match trouble {
-                Some(trouble) => why = Some(trouble),
-                None if taken => {
-                    why = Some(format!(
-                        "Another tile is called {typed}: give it a name of its own"
-                    ))
-                }
-                None => {
-                    let mut kept = page.map.tiles.to_vec();
-                    kept[n].name.clone_from(&typed);
-                    page.map.tiles = Arc::new(kept);
-                    // A chain of renames keeps naming the first name.
-                    let first = page
-                        .renames
-                        .iter()
-                        .find(|(_, now)| **now == current)
-                        .map(|(was, _)| was.clone())
-                        .unwrap_or(current.clone());
-                    page.renames.insert(first, typed.clone());
-                    why = None;
-                }
-            }
-        }
-        if !done || why.is_some() {
-            page.typed = Some((typed, why));
-        }
+        outer.set_clip_rect(settings);
+        egui::ScrollArea::vertical()
+            .id_salt("tile settings")
+            .auto_shrink([false, false])
+            .show(&mut outer, |right| {
+                tile_settings(right, page, &names, &tags)
+            });
         self.keep_tile_map(ui, before);
     }
 }
@@ -1235,6 +1139,234 @@ fn code_card(ui: &mut Ui, page: &mut OpenTileMap, modules: &[String]) {
     });
     if changed {
         page.map.code = code;
+    }
+}
+
+/// The Tile map tab's settings for the picked tile on its page: its name,
+/// renamed in place, where it's from, Solid, its Tag and its joining.
+fn tile_settings(
+    right: &mut Ui,
+    page: &mut OpenTileMap,
+    names: &std::collections::HashMap<String, String>,
+    tags: &[String],
+) {
+    widgets::label(
+        right,
+        "Tile settings",
+        text::card_name(),
+        colour::TEXT_EMPHASIS,
+    );
+    let Some(n) = page.tile.filter(|n| *n < page.map.tiles.len()) else {
+        widgets::sentence(right, "Pick a tile to see its settings.");
+        return;
+    };
+    let current = page.map.tiles[n].name.clone();
+    let (mut typed, mut why) = page.typed.take().unwrap_or_else(|| (current.clone(), None));
+    let done = fields::row(right, "Name", |ui| {
+        let field = fields::text_box(ui, "Tile's name", &mut typed, "Grass1", f32::INFINITY);
+        if field.changed() {
+            why = None;
+        }
+        field.lost_focus()
+    });
+    if let Some(why) = &why {
+        fields::tip_line_in(right, why, colour::ERROR);
+    }
+    let tile = page.map.tiles[n].clone();
+    fields::row(right, "From", |ui| {
+        let from = names
+            .get(&tile.picture)
+            .map_or("A missing picture", String::as_str);
+        widgets::label(
+            ui,
+            &format!("{from}, cell {}, {}", tile.at[0], tile.at[1]),
+            text::row(),
+            colour::TEXT_PRIMARY,
+        );
+    });
+    fields::tip_line(right, "Game code paints it as Tile.<name>.");
+    let mut solid = tile.solid;
+    right.horizontal(|ui| {
+        ui.add_space(size::FIELD_LABEL_W + size::GAP);
+        fields::checkbox_row(ui, "Solid", &mut solid);
+    });
+    fields::tip_line(
+        right,
+        if solid {
+            "Blocks, where its map has a collider of its tiles."
+        } else {
+            "Walked over: a floor."
+        },
+    );
+    let mut choices: Vec<&str> = vec!["None"];
+    choices.extend(tags.iter().map(String::as_str));
+    let mut chosen = tags
+        .iter()
+        .position(|t| *t == tile.tag)
+        .map_or(0, |n| n + 1);
+    let tagged = fields::row(right, "Tag", |ui| {
+        fields::dropdown(ui, "Tile's tag", &mut chosen, &choices, f32::INFINITY)
+    });
+    if tags.is_empty() {
+        fields::tip_line(right, "Make tags in File › Project settings › Tags.");
+    } else {
+        fields::tip_line(
+            right,
+            "Game code asks a cell: entity.tileHasTag(cell, Tag.<name>).",
+        );
+    }
+    if solid != tile.solid || tagged {
+        let mut kept = page.map.tiles.to_vec();
+        kept[n].solid = solid;
+        kept[n].tag = chosen
+            .checked_sub(1)
+            .and_then(|t| tags.get(t))
+            .cloned()
+            .unwrap_or_default();
+        page.map.tiles = Arc::new(kept);
+    }
+    joining_settings(right, page, n);
+    if done && typed != current {
+        let taken = page.map.tile(&typed).is_some();
+        let trouble = piece_names::name_trouble(&typed, std::iter::empty())
+            .map(|t| t.replace("A piece", "A tile"));
+        match trouble {
+            Some(trouble) => why = Some(trouble),
+            None if taken => {
+                why = Some(format!(
+                    "Another tile is called {typed}: give it a name of its own"
+                ))
+            }
+            None => {
+                let mut kept = page.map.tiles.to_vec();
+                kept[n].name.clone_from(&typed);
+                page.map.tiles = Arc::new(kept);
+                // A chain of renames keeps naming the first name.
+                let first = page
+                    .renames
+                    .iter()
+                    .find(|(_, now)| **now == current)
+                    .map(|(was, _)| was.clone())
+                    .unwrap_or(current.clone());
+                page.renames.insert(first, typed.clone());
+                why = None;
+            }
+        }
+    }
+    if !done || why.is_some() {
+        page.typed = Some((typed, why));
+    }
+}
+
+/// The picked tile's joining: the set it joins with (or a new one named
+/// after it), whether corners count in that set, and which of its
+/// neighbours it joins, clicked on a little 3 by 3 grid round it.
+fn joining_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) {
+    use game::tiles::{DOWN, DOWN_LEFT, DOWN_RIGHT, JoinSet, LEFT, RIGHT, UP, UP_LEFT, UP_RIGHT};
+    let Some(tile) = page.map.tiles.get(n).cloned() else {
+        return;
+    };
+    let mut sets = page.map.sets.to_vec();
+    let mut joins = tile.joins.clone();
+    let mut sides = tile.sides;
+    let mut choices: Vec<String> = vec!["None".to_string()];
+    choices.extend(sets.iter().map(|s| s.name.clone()));
+    choices.push("New set".to_string());
+    let words: Vec<&str> = choices.iter().map(String::as_str).collect();
+    let mut chosen = sets
+        .iter()
+        .position(|s| s.name == joins)
+        .map_or(0, |at| at + 1);
+    let picked = fields::row(ui, "Joins with", |ui| {
+        fields::dropdown(ui, "Set it joins with", &mut chosen, &words, f32::INFINITY)
+    });
+    if picked {
+        if chosen == 0 {
+            joins.clear();
+        } else if chosen == choices.len() - 1 {
+            let stem = tile
+                .name
+                .trim_end_matches(|c: char| c.is_ascii_digit())
+                .to_string();
+            let stem = if stem.is_empty() {
+                "Set".to_string()
+            } else {
+                stem
+            };
+            let name = (1..)
+                .map(|k| {
+                    if k == 1 {
+                        stem.clone()
+                    } else {
+                        format!("{stem}{k}")
+                    }
+                })
+                .find(|name| !sets.iter().any(|s| &s.name == name))
+                .unwrap_or_default();
+            sets.push(JoinSet {
+                name: name.clone(),
+                corners: false,
+            });
+            joins = name;
+        } else {
+            joins.clone_from(&choices[chosen]);
+        }
+    }
+    if let Some(set) = sets.iter_mut().find(|s| s.name == joins) {
+        ui.horizontal(|ui| {
+            ui.add_space(size::FIELD_LABEL_W + size::GAP);
+            fields::checkbox_row(ui, "Corners count (47 tiles)", &mut set.corners);
+        });
+        let corners = set.corners;
+        fields::row(ui, "Joins", |ui| {
+            let cell = 18.0;
+            let (room, _) = ui.allocate_exact_size(vec2(cell * 3.0, cell * 3.0), Sense::hover());
+            let grid = [
+                [UP_LEFT, UP, UP_RIGHT],
+                [LEFT, 0, RIGHT],
+                [DOWN_LEFT, DOWN, DOWN_RIGHT],
+            ];
+            for (row, bits) in grid.iter().enumerate() {
+                for (col, bit) in bits.iter().enumerate() {
+                    let rect = Rect::from_min_size(
+                        room.min + vec2(col as f32 * cell, row as f32 * cell),
+                        vec2(cell - 2.0, cell - 2.0),
+                    );
+                    if *bit == 0 {
+                        ui.painter().rect_filled(rect, 2.0, colour::TEXT_FAINT);
+                        continue;
+                    }
+                    let corner = *bit >= UP_RIGHT;
+                    let usable = !corner || corners;
+                    let response = ui.interact(rect, ui.id().with(("joins", *bit)), Sense::click());
+                    let on = sides & bit != 0 && usable;
+                    let fill = if on {
+                        colour::ACCENT
+                    } else if usable && response.hovered() {
+                        colour::PRESSED
+                    } else {
+                        colour::CARD_BORDER
+                    };
+                    ui.painter().rect_filled(rect, 2.0, fill);
+                    if usable && response.clicked() {
+                        sides ^= bit;
+                    }
+                }
+            }
+        });
+        fields::tip_line(
+            ui,
+            "The sides it joins its set on. Painting any tile of the set picks, for each cell, the one whose sides match.",
+        );
+    }
+    if joins != tile.joins || sides != tile.sides || sets != *page.map.sets {
+        let mut kept = page.map.tiles.to_vec();
+        kept[n].joins = joins;
+        kept[n].sides = sides;
+        page.map.tiles = Arc::new(kept);
+        // A set no tile joins any more goes.
+        sets.retain(|s| page.map.tiles.iter().any(|t| t.joins == s.name));
+        page.map.sets = Arc::new(sets);
     }
 }
 

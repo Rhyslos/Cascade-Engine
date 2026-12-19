@@ -362,7 +362,7 @@ module Hoe {
 
 - **A cell is a `Vector2` of whole numbers,** across and up from the map's place: `[0, 0]` is the cell at its place, `[-1, 0]` the one to its left. A cell given in fractions is the one they fall in.
 - **`entity.tileAt(cell)`**: the tile the cell shows, or `nothing` for an empty cell, and for a tile `Tile` doesn't hold (a name Cas can't use, or one no longer a piece of the level's tile maps' pictures).
-- **`entity.setTile(cell, tile)`**: paints the cell with a tile, or empties it with `nothing`.
+- **`entity.setTile(cell, tile)`**: paints the cell with a tile, or empties it with `nothing`. A tile that joins a set (set on its tile map's page) becomes the tile of its set that fits its neighbours, and so do they, as painting in the editor does.
 - **`entity.cellAt(point)`**: the cell a point in the world is in, however the map is moved, turned or sized: the cell under a player's feet, or where the mouse points. Asked of an entity with no tile map, it's a mistake that says so.
 - **`entity.cellMiddle(cell)`**: the middle of a cell, in the world, as `cellAt` finds it: where to put a seed, a crop or a cursor on a cell.
 - **`entity.cellSize()`**: a cell's size, across and up, in units.

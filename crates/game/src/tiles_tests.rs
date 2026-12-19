@@ -374,6 +374,8 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
     map.pictures = vec!["aaaaaaaaaaaaaaaa".into(), "bbbbbbbbbbbbbbbb".into()];
     map.tiles = std::sync::Arc::new(vec![
         Tile {
+            joins: String::new(),
+            sides: 0,
             solid: true,
             tag: String::new(),
             name: "Grass".into(),
@@ -381,6 +383,8 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
             at: [2, 1],
         },
         Tile {
+            joins: String::new(),
+            sides: 0,
             solid: true,
             tag: String::new(),
             name: "Fence".into(),
@@ -442,4 +446,97 @@ fn cell_values_are_kept_only_when_set_and_their_kinds_written_to_the_file() {
     let back = read(&text).unwrap();
     assert_eq!(back.value_kind("Days"), Some(ValueKind::Number));
     assert!(CellValue::Words("Parsnip".into()).is(ValueKind::Words));
+}
+
+/// A map with a joining set of path tiles by their sides: an end piece
+/// for each way, straight pieces, and a lone one.
+fn path_map(corners: bool) -> TileMap {
+    let tile = |name: &str, sides: u8| Tile {
+        name: name.into(),
+        picture: "p".into(),
+        at: [0, 0],
+        solid: true,
+        tag: String::new(),
+        joins: "Path".into(),
+        sides,
+    };
+    let mut map = TileMap::new("p", [16, 16]);
+    map.sets = std::sync::Arc::new(vec![JoinSet {
+        name: "Path".into(),
+        corners,
+    }]);
+    map.tiles = std::sync::Arc::new(vec![
+        tile("Lone", 0),
+        tile("Across", LEFT | RIGHT),
+        tile("EndLeft", RIGHT),
+        tile("EndRight", LEFT),
+        tile("Up", UP | DOWN),
+        tile("Block", UP | RIGHT | DOWN | LEFT),
+        tile("Full", 0xff),
+    ]);
+    map
+}
+
+#[test]
+fn painting_a_joining_tile_picks_the_fitting_tile_for_it_and_its_neighbours() {
+    let mut map = path_map(false);
+    assert!(map.paint((0, 0), Some("Lone")));
+    assert_eq!(map.get((0, 0)), Some("Lone"));
+    map.paint((1, 0), Some("Lone"));
+    assert_eq!(map.get((0, 0)), Some("EndLeft"));
+    assert_eq!(map.get((1, 0)), Some("EndRight"));
+    map.paint((2, 0), Some("Lone"));
+    assert_eq!(
+        map.get((1, 0)),
+        Some("Across"),
+        "the middle joins both ways"
+    );
+    // Emptying a cell rejoins what's around it.
+    map.paint((2, 0), None);
+    assert_eq!(map.get((1, 0)), Some("EndRight"));
+    // A tile outside any set is painted as it is.
+    let mut plain = TileMap::new("p", [16, 16]);
+    assert!(plain.paint((0, 0), Some("Grass")));
+    assert_eq!(plain.get((0, 0)), Some("Grass"));
+}
+
+#[test]
+fn where_corners_count_a_corner_joins_only_when_both_its_sides_do() {
+    let mut map = path_map(true);
+    for x in 0..3 {
+        for y in 0..3 {
+            map.paint((x, y), Some("Lone"));
+        }
+    }
+    let set = map.sets[0].clone();
+    assert_eq!(
+        map.sides_at((1, 1), &set),
+        0xff,
+        "the middle of a 3 by 3 block"
+    );
+    assert_eq!(map.get((1, 1)), Some("Full"));
+    map.paint((1, 2), None);
+    // Without the cell above, the corners above no longer count.
+    assert_eq!(
+        map.sides_at((1, 1), &set),
+        RIGHT | DOWN | LEFT | DOWN_RIGHT | DOWN_LEFT
+    );
+    // A 16-tile set never counts corners.
+    let mut sides = path_map(false);
+    for x in 0..3 {
+        for y in 0..3 {
+            sides.paint((x, y), Some("Lone"));
+        }
+    }
+    let set = sides.sets[0].clone();
+    assert_eq!(sides.sides_at((1, 1), &set), 0x0f);
+    assert_eq!(sides.get((1, 1)), Some("Block"));
+}
+
+#[test]
+fn a_file_s_sets_and_each_tile_s_joining_are_written_and_read_back() {
+    let map = path_map(true);
+    let back = read(&write(&map)).unwrap();
+    assert_eq!(back.sets, map.sets);
+    assert_eq!(back.tile("Across").map(|t| t.sides), Some(LEFT | RIGHT));
 }
