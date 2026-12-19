@@ -149,6 +149,11 @@ impl Editor {
             |key: &str| self.clips_of(key),
             |key: &str| self.skeleton_of(key),
         );
+        // Put in drawing order once, here: the outlines kept for clicking
+        // and the renderer's own ordering then find them already in order,
+        // which costs a look along the list instead of a sort.
+        let mut shown = shown;
+        shown.sort_by(|a, b| a.1.order(&b.1));
         let per_unit = self.pixels.per_unit;
         let markers = self.markers(&view, &found);
         let mut shapes = selection::in_drawing_order(

@@ -118,7 +118,7 @@ impl Editor {
         let Some(entry) = library.at(path) else {
             return;
         };
-        let Some(id) = entry.id.clone() else {
+        let Some(id) = entry.id else {
             return;
         };
         let full = library.full_path(entry);
@@ -151,7 +151,7 @@ impl Editor {
         let Some(entry) = library.at(path).cloned() else {
             return;
         };
-        let Some(id) = entry.id.clone() else {
+        let Some(id) = entry.id else {
             return;
         };
         // A clip's frames are a picture's pieces: one not cut yet is cut

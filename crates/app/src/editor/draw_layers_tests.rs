@@ -214,7 +214,6 @@ fn fill_the_game_s_frame_centres_and_covers_it_on_the_back_layer() {
         .at("sky.png")
         .unwrap()
         .id
-        .clone()
         .unwrap()
         .as_str()
         .to_string();

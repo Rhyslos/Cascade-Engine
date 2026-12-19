@@ -1107,3 +1107,143 @@ fn scale_the_dialogue_box_laid_out_with_32_choices() {
         0.5,
     );
 }
+
+/// A GPU to draw on with no window, as the editor's own drawing gets it,
+/// or none on a machine without one.
+fn hidden_gpu() -> Option<eframe::egui_wgpu::RenderState> {
+    use eframe::egui_wgpu;
+    let instance = eframe::wgpu::Instance::default();
+    let adapter = pollster::block_on(
+        instance.request_adapter(&eframe::wgpu::RequestAdapterOptions::default()),
+    )
+    .ok()?;
+    let (device, queue) =
+        pollster::block_on(adapter.request_device(&eframe::wgpu::DeviceDescriptor::default()))
+            .ok()?;
+    let format = eframe::wgpu::TextureFormat::Rgba8Unorm;
+    let renderer = egui_wgpu::Renderer::new(&device, format, egui_wgpu::RendererOptions::default());
+    Some(egui_wgpu::RenderState {
+        adapter: adapter.clone(),
+        available_adapters: vec![adapter],
+        instance,
+        device,
+        queue,
+        target_format: format,
+        renderer: std::sync::Arc::new(eframe::epaint::mutex::RwLock::new(renderer)),
+        surface_config: egui_wgpu::SurfaceConfig::LOW_LATENCY,
+    })
+}
+
+/// The editor playing a sample game, frame after frame at 60 a second,
+/// laid out and cut into triangles as the window would: the middle
+/// frame's time. Needs a GPU (a software one does).
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_the_editor_playing_the_samples() {
+    let Some(gpu) = hidden_gpu() else {
+        println!("scale | the editor playing: not timed, no GPU");
+        return;
+    };
+    for sample in ["town", "platformer", "crowded platformer"] {
+        let mut editor = crate::editor::Editor::new(&gpu).expect("the editor");
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../samples")
+            .join(sample.trim_start_matches("crowded "));
+        editor.open_project(&folder).expect("the sample opens");
+        if sample.starts_with("crowded") {
+            crowd(editor.world_for_scale());
+        }
+        let ctx = eframe::egui::Context::default();
+        crate::ui::theme::apply(&ctx);
+        let mut clock = 0.0;
+        let mut frame = |editor: &mut crate::editor::Editor| {
+            clock += 1.0 / 60.0;
+            let input = eframe::egui::RawInput {
+                screen_rect: Some(eframe::egui::Rect::from_min_size(
+                    eframe::egui::Pos2::ZERO,
+                    eframe::egui::vec2(1400.0, 860.0),
+                )),
+                time: Some(clock),
+                focused: true,
+                ..Default::default()
+            };
+            let start = Instant::now();
+            let out = ctx.run_ui(input, |ui| editor.ui(ui, &gpu));
+            black_box(ctx.tessellate(out.shapes, out.pixels_per_point));
+            start.elapsed().as_secs_f64() * 1000.0
+        };
+        for _ in 0..30 {
+            frame(&mut editor);
+        }
+        let mut editing: Vec<f64> = (0..60).map(|_| frame(&mut editor)).collect();
+        editor.play_for_scale();
+        for _ in 0..30 {
+            frame(&mut editor);
+        }
+        let mut playing: Vec<f64> = (0..120).map(|_| frame(&mut editor)).collect();
+        editing.sort_by(f64::total_cmp);
+        playing.sort_by(f64::total_cmp);
+        report(
+            &format!("the editor on the {sample} sample, a frame"),
+            editing[editing.len() / 2],
+        );
+        report(
+            &format!("the editor playing the {sample} sample, a frame"),
+            playing[playing.len() / 2],
+        );
+        editor.let_go_of_view(&gpu);
+    }
+}
+
+/// The platformer's level crowded: 1,000 more slimes with their code,
+/// side by side above the ground, and the ground 400 cells wide and 40
+/// deep.
+fn crowd(world: &mut World) {
+    let found = |name: &str| {
+        world
+            .iter()
+            .find(|(_, e)| e.name == name)
+            .map(|(id, e)| (id, e.clone()))
+    };
+    let (_, slime) = found("Slime").expect("the sample's slime");
+    let (ground, _) = found("Ground").expect("the sample's ground");
+    if let Some(map) = world.get_mut(ground).and_then(|g| g.tiles.as_mut()) {
+        for x in -100..300 {
+            for y in -44..-4 {
+                map.set((x, y), Some("Dirt"));
+            }
+        }
+    }
+    for n in 0..1_000 {
+        let at = [-5.0 + (n % 100) as f32 * 0.5, 1.0 + (n / 100) as f32];
+        let id = world.spawn(&format!("Slime{n}"), Transform::at(at));
+        if let Some(e) = world.get_mut(id) {
+            e.look.clone_from(&slime.look);
+            e.collider.clone_from(&slime.collider);
+            e.zone.clone_from(&slime.zone);
+            e.code.clone_from(&slime.code);
+            e.tags.clone_from(&slime.tags);
+        }
+    }
+}
+
+/// 1,000 units side by side, each with a zone and a box collider, and the
+/// ground a tile map under them: what's inside each zone, as a tick asks.
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_1000_zones_a_tick() {
+    use game::colliders::{Collider, NEW_BOX};
+    let mut world = world(0, 300);
+    for n in 0..1_000 {
+        let at = [(n % 100) as f32 * 0.5, 1.0 + (n / 100) as f32];
+        let id = world.spawn(&format!("Unit{n}"), Transform::at(at));
+        let unit = world.get_mut(id).expect("just made");
+        unit.collider = Some(Collider::solid(NEW_BOX));
+        unit.zone = Some(game::zones::Zone::default());
+    }
+    within(
+        "what's inside each of 1,000 zones, a tick",
+        time(21, || world.inside(16.0).len()),
+        3.0,
+    );
+}

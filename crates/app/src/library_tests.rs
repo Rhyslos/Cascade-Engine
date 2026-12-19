@@ -26,7 +26,7 @@ impl Drop for Folder {
 }
 
 fn id_at(library: &Library, path: &str) -> AssetId {
-    library.at(path).and_then(|e| e.id.clone()).unwrap()
+    library.at(path).and_then(|e| e.id).unwrap()
 }
 
 #[test]
@@ -95,7 +95,7 @@ fn a_renamed_and_then_changed_file_is_found_by_its_new_content_next_time() {
     std::thread::sleep(std::time::Duration::from_millis(20));
     folder.write("hero.png", b"second, longer");
     let changes = library.rescan();
-    assert_eq!(changes.changed, vec![id.clone()]);
+    assert_eq!(changes.changed, vec![id]);
     std::fs::rename(folder.0.join("hero.png"), folder.0.join("hero2.png")).unwrap();
     library.rescan();
     assert_eq!(id_at(&library, "hero2.png"), id);
@@ -499,7 +499,7 @@ fn wav_and_ogg_files_are_sounds_with_no_id() {
     folder.write("Step.wav", b"RIFF");
     let library = Library::open(&folder.0);
     let entry = library.at("Step.wav").unwrap();
-    assert_eq!((entry.kind, entry.id.clone()), (Kind::Sound, None));
+    assert_eq!((entry.kind, entry.id), (Kind::Sound, None));
 }
 
 #[test]

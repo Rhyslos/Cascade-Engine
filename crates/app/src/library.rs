@@ -34,23 +34,25 @@ pub(crate) const PIECE_NAME_MAX: usize = 100;
 /// Files longer than this aren't hashed: they're found by name only.
 const HASH_MAX: u64 = 256 << 20;
 
-/// A file's ID: sixteen hexadecimal digits.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct AssetId(String);
+/// A file's ID: sixteen hexadecimal digits, kept in place (an ID is read
+/// for every sprite drawn, so reading one makes nothing new).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) struct AssetId([u8; 16]);
 
 impl AssetId {
     /// The ID as text, as a level keeps it.
     pub(crate) fn as_str(&self) -> &str {
-        &self.0
+        // Only hexadecimal digits are ever kept.
+        std::str::from_utf8(&self.0).unwrap_or_default()
     }
 
     /// `text` as an ID, if it is one.
     pub(crate) fn parse(text: &str) -> Option<Self> {
-        (text.len() == 16
-            && text
-                .chars()
-                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()))
-        .then(|| Self(text.to_string()))
+        let bytes: [u8; 16] = text.as_bytes().try_into().ok()?;
+        bytes
+            .iter()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c))
+            .then_some(Self(bytes))
     }
 
     /// A new ID no other file has: from the clock, a count and `salt`.
@@ -70,8 +72,10 @@ impl AssetId {
             hasher.update(std::process::id().to_le_bytes());
             hasher.update(salt.to_string_lossy().as_bytes());
             let digest = hasher.finalize();
-            let id = Self(digest.iter().take(8).map(|b| format!("{b:02x}")).collect());
-            if !taken.contains(&id) {
+            let text: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
+            if let Some(id) = Self::parse(&text)
+                && !taken.contains(&id)
+            {
                 return id;
             }
         }
@@ -311,7 +315,7 @@ impl Sidecar {
 pub(crate) struct Library {
     root: PathBuf,
     entries: Vec<Entry>,
-    by_id: HashMap<AssetId, usize>,
+    by_id: rustc_hash::FxHashMap<AssetId, usize>,
     /// Goes up by one each time something changes.
     revision: u64,
     /// Each sidecar as last read, by its path, with its size and time of
@@ -343,7 +347,7 @@ impl Library {
         let mut library = Self {
             root: root.to_path_buf(),
             entries: Vec::new(),
-            by_id: HashMap::new(),
+            by_id: rustc_hash::FxHashMap::default(),
             revision: 0,
             sidecars: HashMap::new(),
             last_walk: 0,
@@ -492,8 +496,8 @@ impl Library {
                 }
                 match read.and_then(|s| AssetId::parse(&s.id)) {
                     Some(id) if !taken.contains(&id) => {
-                        taken.insert(id.clone());
-                        owners.insert(id.clone(), entry.path.clone());
+                        taken.insert(id);
+                        owners.insert(id, entry.path.clone());
                         entry.id = Some(id);
                     }
                     Some(id) => {
@@ -506,7 +510,7 @@ impl Library {
                         {
                             entries[n].id = None;
                             without.push(n);
-                            owners.insert(id.clone(), entry.path.clone());
+                            owners.insert(id, entry.path.clone());
                             entry.id = Some(id);
                         } else {
                             without.push(entries.len());
@@ -566,7 +570,7 @@ impl Library {
                     id
                 }
             };
-            taken.insert(id.clone());
+            taken.insert(id);
             if let Some(entry) = entries.get_mut(n) {
                 entry.id = Some(id);
                 (entry.grid, entry.pieces) = cut;
@@ -592,7 +596,7 @@ impl Library {
                     }
                     if was.size != entry.size || was.modified != entry.modified {
                         if let Some(id) = &entry.id {
-                            changes.changed.push(id.clone());
+                            changes.changed.push(*id);
                         }
                         self.refresh_hash(entry);
                     }
@@ -621,7 +625,7 @@ impl Library {
         self.by_id = entries
             .iter()
             .enumerate()
-            .filter_map(|(n, e)| Some((e.id.clone()?, n)))
+            .filter_map(|(n, e)| Some((e.id?, n)))
             .collect();
         self.entries = entries;
         if !changes.is_empty() {
@@ -676,7 +680,7 @@ impl Library {
             }
         }
         let entry = self.at(path).ok_or("it's not there any more")?.clone();
-        let id = entry.id.clone().ok_or("it isn't a picture Cascade knows")?;
+        let id = entry.id.ok_or("it isn't a picture Cascade knows")?;
         let sidecar_path = self.root.join(format!("{path}.{SIDECAR}"));
         let hash = read_sidecar(&sidecar_path)
             .map(|s| s.hash)
