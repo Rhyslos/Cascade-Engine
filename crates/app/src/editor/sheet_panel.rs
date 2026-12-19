@@ -95,6 +95,16 @@ pub(super) fn set_tag(cutting: &mut Cutting, rect: [u32; 4], tag: usize, on: boo
     }
 }
 
+/// The pieces a right-click on the piece with box `rect` is for: every
+/// marked piece when it's one of them, otherwise it alone.
+pub(super) fn with_marked(cutting: &Cutting, rect: [u32; 4]) -> Vec<[u32; 4]> {
+    if cutting.marked.contains(&rect) {
+        cutting.marked.iter().copied().collect()
+    } else {
+        vec![rect]
+    }
+}
+
 /// A new tag's name: Tag1, Tag2… the first not taken.
 fn free_tag_name(tags: &[PieceTag]) -> String {
     (1..)
@@ -218,8 +228,18 @@ impl Editor {
                     }
                 }
                 Asked::GoTo(rect) => cutting.go_to = Some(rect),
-                Asked::Tag { rect, tag, on } => set_tag(cutting, rect, tag, on),
-                Asked::Move(rect, half) => move_to(cutting, rect, half == Half::Cells),
+                // On a marked piece, a tag or a move is for every marked
+                // piece.
+                Asked::Tag { rect, tag, on } => {
+                    for rect in with_marked(cutting, rect) {
+                        set_tag(cutting, rect, tag, on);
+                    }
+                }
+                Asked::Move(rect, half) => {
+                    for rect in with_marked(cutting, rect) {
+                        move_to(cutting, rect, half == Half::Cells);
+                    }
+                }
                 Asked::TakeAway(rect) => {
                     if !cutting.marked.contains(&rect) {
                         cutting.marked = std::iter::once(rect).collect();
@@ -495,7 +515,16 @@ fn piece_tile(
                 ui.close();
             }
             widgets::menu_line(ui);
-            widgets::menu_heading(ui, "Tags");
+            let many = if cutting.marked.contains(&rect) {
+                cutting.marked.len()
+            } else {
+                1
+            };
+            if many > 1 {
+                widgets::menu_heading(ui, &format!("Tags, on all {many} marked"));
+            } else {
+                widgets::menu_heading(ui, "Tags");
+            }
             if tags.is_empty() {
                 widgets::sentence(ui, "None yet: + Tag above makes one.");
             }
