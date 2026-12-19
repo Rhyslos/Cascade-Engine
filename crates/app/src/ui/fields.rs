@@ -869,6 +869,18 @@ pub(crate) fn colour_box(
     rgba: &mut [f32; 4],
     mixed: bool,
 ) -> (bool, bool) {
+    colour_box_opening(ui, name, rgba, mixed, false)
+}
+
+/// [`colour_box`], its picker opened now if `open_now` (as a toggle that
+/// shows it is ticked, so the colour is chosen straight away).
+pub(crate) fn colour_box_opening(
+    ui: &mut Ui,
+    name: &str,
+    rgba: &mut [f32; 4],
+    mixed: bool,
+    open_now: bool,
+) -> (bool, bool) {
     let width = ui.available_width();
     let (rect, response) =
         ui.allocate_exact_size(vec2(width.max(0.0), size::FIELD_H), Sense::click());
@@ -882,6 +894,9 @@ pub(crate) fn colour_box(
     };
     named(&response, WidgetType::ColorButton, name, &hex);
     let popup_id = response.id.with("picker");
+    if open_now {
+        egui::Popup::open_id(ui.ctx(), popup_id);
+    }
     let open = egui::Popup::is_id_open(ui.ctx(), popup_id);
     if ui.is_rect_visible(rect) {
         paint_box(ui, rect, open);

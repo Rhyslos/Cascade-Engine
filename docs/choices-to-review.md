@@ -866,3 +866,4 @@ The project lead signed off the mock-up and asked for the work to start; these w
 28. **A sprite is a saved entity with a file ending of its own (`.csprite`):** it opens, is placed and is reached from game code (`EntityFile.House`) as any saved entity is. *Alternative:* a separate kind of file that only holds a picture and a cut.
 29. **A picture's Create sprite makes the sprite in the `sprites` folder, named after the picture, and opens it,** without asking its name; Create › Sprite on the ribbon asks the name, then places a copy. *Alternative:* always asking the name first.
 30. **The Level list's Add menu is on the empty room's right-click,** above New category. *Alternative:* on every row's right-click too.
+31. **Contrast starts on a light grey (#CCCCCC)** and the chosen colour is kept per sheet only while its page is open, not saved in the file. *Alternative:* remembering the colour for every sheet, or saving it with the sheet.

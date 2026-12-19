@@ -340,3 +340,17 @@ fn a_big_sheet_s_empty_cells_are_found_once_not_every_frame() {
         again.elapsed()
     );
 }
+
+#[test]
+fn contrast_shows_the_chosen_colour_and_unticked_the_dark_grey_again() {
+    let mut cut = cutting(16, 16);
+    assert_eq!(backdrop_of(&cut), crate::ui::theme::colour::VIEWPORT);
+    cut.contrast = true;
+    assert_eq!(backdrop_of(&cut), egui::Color32::from_rgb(204, 204, 204));
+    cut.backdrop = [1.0, 0.0, 1.0, 1.0];
+    assert_eq!(backdrop_of(&cut), egui::Color32::from_rgb(255, 0, 255));
+    // Unticked: the dark grey, the colour kept for next time.
+    cut.contrast = false;
+    assert_eq!(backdrop_of(&cut), crate::ui::theme::colour::VIEWPORT);
+    assert_eq!(cut.backdrop, [1.0, 0.0, 1.0, 1.0]);
+}
