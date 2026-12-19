@@ -9,7 +9,7 @@
 use super::Editor;
 use super::cut_picture::{
     Cutting, all_bordering, drag_grid, draw_board, first_grid, join_marked, mark_on_grid,
-    name_rows, pieces_of, renames_between, split_marked, take_marked,
+    name_rows, piece_rect, pieces_of, renames_between, split_marked, take_marked,
 };
 use super::effects_tab::{FileAct, file_menu};
 use super::library_panel::read_picture;
@@ -22,7 +22,7 @@ use crate::ui::frame;
 use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
-use eframe::egui::{self, Align2, Rect, Sense, Ui, pos2, vec2};
+use eframe::egui::{self, Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 /// The sprite sheet open on its page.
 pub(super) struct OpenSheet {
@@ -44,6 +44,8 @@ pub(super) struct OpenSheet {
     /// When its picture last changed, as it was cut: a change after it
     /// (the artist's new version) cuts the new picture again.
     picture_changed: Option<std::time::SystemTime>,
+    /// Its warnings, worked out when its pieces change.
+    checked: super::sheet_checks::Checked,
 }
 
 impl OpenSheet {
@@ -85,7 +87,7 @@ impl OpenSheet {
 /// The sheet `cutting` makes, of the picture `picture`.
 fn sheet_of(cutting: &Cutting, picture: &str) -> Sheet {
     Sheet {
-        format: 2,
+        format: 3,
         picture: picture.to_string(),
         // Every sheet is its grid's cells and pieces of its own now: one
         // cut by hand opens as such, written so from then on.
@@ -95,6 +97,7 @@ fn sheet_of(cutting: &Cutting, picture: &str) -> Sheet {
         skip_empty: cutting.skip_empty,
         snap_to_grid: cutting.snap_to_grid,
         taken: Some(cutting.removed.iter().copied().collect()),
+        confirmed: cutting.confirmed.clone(),
         pieces: pieces_of(cutting),
     }
 }
@@ -107,6 +110,7 @@ fn put_sheet(cutting: &mut Cutting, sheet: &Sheet) {
     cutting.by_hand = false;
     cutting.skip_empty = sheet.skip_empty;
     cutting.snap_to_grid = sheet.snap_to_grid;
+    cutting.confirmed.clone_from(&sheet.confirmed);
     if !sheet.names.is_empty() {
         cutting.prefix.clone_from(&sheet.names);
     }
@@ -208,6 +212,7 @@ impl Editor {
             steps: Steps::default(),
             unsaved: false,
             picture_changed: None,
+            checked: super::sheet_checks::Checked::default(),
         });
         self.bring_sheet_forward();
     }
@@ -232,6 +237,8 @@ impl Editor {
         };
         page.tried = true;
         page.picture_changed = changed;
+        // A new picture is checked afresh.
+        page.checked = super::sheet_checks::Checked::default();
         // The view stays where it was when the picture is cut again.
         let look = page.cutting.as_ref().map(|c| c.look);
         page.cutting = made;
@@ -495,6 +502,37 @@ impl Editor {
         let response = ui.interact(board, ui.id().with("sheet board"), Sense::click_and_drag());
         cutting.look.steer(ui, &response, board, true);
         let (shown, zoom) = draw_board(ui, board, cutting, &pieces);
+        // Its warnings, worked out again once a drag or typing ends, each
+        // area outlined in amber, the one taken to more strongly.
+        if settled {
+            page.checked
+                .of(&cutting.picture, &pieces, &cutting.confirmed);
+        }
+        let painter = ui.painter().with_clip_rect(board);
+        for check in &page.checked.checks {
+            let [x, y, w, h] = check.area;
+            let rect = piece_rect(
+                shown,
+                zoom,
+                &Piece {
+                    name: String::new(),
+                    x,
+                    y,
+                    w,
+                    h,
+                },
+            );
+            let strong = cutting.shown_area == Some(check.area);
+            if strong {
+                painter.rect_filled(rect, 0.0, colour::WARNING.gamma_multiply(0.18));
+            }
+            painter.rect_stroke(
+                rect.expand(1.0),
+                0.0,
+                Stroke::new(if strong { 2.0 } else { 1.0 }, colour::WARNING),
+                egui::StrokeKind::Outside,
+            );
+        }
         drag_grid(ui, &response, shown, zoom, cutting);
         mark_on_grid(ui, &response, shown, zoom, cutting, board_keys);
         let words = format!(
@@ -540,6 +578,7 @@ impl Editor {
             return;
         };
         let head = frame::column_head(ui, area, "Properties", &page.name, "");
+        let checked = &page.checked;
         let Some(cutting) = &mut page.cutting else {
             return;
         };
@@ -558,6 +597,9 @@ impl Editor {
                         ui,
                         "Each cell of the grid is a piece, named in reading order (Knight1, Knight2…); New cell draws a piece of any size on top. Drag the start point or a line in the middle to fit the grid.",
                     );
+                });
+                fields::card(ui, "Checks", |ui| {
+                    check_rows(ui, cutting, checked);
                 });
                 fields::card(ui, "Grid", |ui| {
                     grid_rows(ui, cutting);
@@ -726,6 +768,56 @@ fn grid_piece_tools(ui: &mut Ui, cutting: &mut Cutting) {
     }
     if !cutting.removed.is_empty() && widgets::plain(ui, "Bring back taken cells").clicked() {
         cutting.removed.clear();
+    }
+}
+
+/// The sheet's warnings, each with Take me there (the view brought to its
+/// area, outlined) and Confirmed (no warning there again, kept in the
+/// sheet), or a line saying there's nothing to warn about.
+fn check_rows(ui: &mut Ui, cutting: &mut Cutting, checked: &super::sheet_checks::Checked) {
+    if checked.checks.is_empty() {
+        fields::tip_line(
+            ui,
+            "Nothing to warn about: every pixel seen is in a piece, and no pieces overlap.",
+        );
+    }
+    for check in &checked.checks {
+        fields::tip_line_in(ui, &check.words, colour::WARNING);
+        ui.horizontal(|ui| {
+            if widgets::plain(ui, "Take me there")
+                .on_hover_text("Bring this area into the middle of the view, outlined")
+                .clicked()
+            {
+                cutting.go_to = Some(check.area);
+            }
+            if widgets::plain(ui, "Confirmed")
+                .on_hover_text(
+                    "It's meant to be so: no warning about this area again (saved with the sheet)",
+                )
+                .clicked()
+            {
+                cutting.confirmed.push(check.area);
+                if cutting.shown_area == Some(check.area) {
+                    cutting.shown_area = None;
+                }
+            }
+        });
+    }
+    if checked.more > 0 {
+        fields::tip_line(
+            ui,
+            &format!(
+                "And {} more: fix or confirm these to see the rest.",
+                checked.more
+            ),
+        );
+    }
+    if !cutting.confirmed.is_empty()
+        && widgets::plain(ui, "Warn about confirmed areas again")
+            .on_hover_text("Forget every Confirmed, so their warnings show again")
+            .clicked()
+    {
+        cutting.confirmed.clear();
     }
 }
 

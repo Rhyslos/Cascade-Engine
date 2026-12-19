@@ -90,6 +90,12 @@ pub(super) struct Cutting {
     pub(super) backdrop: [f32; 4],
     /// Where a drag marking pieces began, in pixels.
     marking: Option<[u32; 2]>,
+    /// Areas whose warnings were marked Confirmed (`sheet_checks.rs`).
+    pub(super) confirmed: Vec<[u32; 4]>,
+    /// An area to bring into view next time the board is drawn (a
+    /// warning's Take me there), and the area shown so, outlined.
+    pub(super) go_to: Option<[u32; 4]>,
+    pub(super) shown_area: Option<[u32; 4]>,
     /// The grid's own pieces, worked out once for a grid, a start of
     /// names and empty cells left out or not: finding the empty cells
     /// looks at every pixel, too slow to do every frame.
@@ -130,6 +136,9 @@ impl Cutting {
             contrast: false,
             backdrop: FIRST_BACKDROP,
             marking: None,
+            confirmed: Vec::new(),
+            go_to: None,
+            shown_area: None,
             grid_cache: std::cell::RefCell::new(None),
         }
     }
@@ -160,7 +169,7 @@ impl Cutting {
 pub(super) fn draw_board(
     ui: &egui::Ui,
     board: Rect,
-    cutting: &Cutting,
+    cutting: &mut Cutting,
     pieces: &[Piece],
 ) -> (Rect, f32) {
     let painter = ui.painter().with_clip_rect(board);
@@ -176,6 +185,10 @@ pub(super) fn draw_board(
     let fit = ((board.width() - 16.0) / w).min((board.height() - 16.0) / h);
     let fit = if fit >= 1.0 { fit.floor() } else { fit };
     let fitted = Rect::from_center_size(board.center(), vec2(w, h) * fit);
+    if let Some(area) = cutting.go_to.take() {
+        cutting.look = look_at(board, fitted, fit, area);
+        cutting.shown_area = Some(area);
+    }
     let shown = cutting.look.rect(board, fitted);
     let zoom = fit * cutting.look.zoom;
     // Drawn within the board, however far it's zoomed in.
@@ -226,6 +239,29 @@ pub(super) fn draw_board(
         colour::TEXT_META,
     );
     (shown, zoom)
+}
+
+/// The least a shown area is counted across and up, in pixels, so a few
+/// stray pixels are shown with what's round them.
+const CONTEXT: f32 = 32.0;
+
+/// The look at the board that shows `area` of the picture (fitted into
+/// `fitted`, `fit` points a pixel) in the middle, a third of the board
+/// across or up, whichever is less; zoomed out no further than fitted.
+fn look_at(board: Rect, fitted: Rect, fit: f32, area: [u32; 4]) -> crate::ui::look_around::Look {
+    let [x, y, w, h] = area.map(|v| v as f32);
+    let middle = fitted.min + vec2(x + w / 2.0, y + h / 2.0) * fit;
+    // A small area is shown with room round it, to see where it is.
+    let wide = (w.max(CONTEXT) * fit).max(f32::EPSILON);
+    let high = (h.max(CONTEXT) * fit).max(f32::EPSILON);
+    let (least, most) = crate::ui::look_around::ZOOM;
+    let zoom = (board.width() / 3.0 / wide)
+        .min(board.height() / 3.0 / high)
+        .clamp(1.0_f32.max(least), most);
+    crate::ui::look_around::Look {
+        pan: -(middle - board.center()) * zoom,
+        zoom,
+    }
 }
 
 /// Where `piece` is drawn on the board.
