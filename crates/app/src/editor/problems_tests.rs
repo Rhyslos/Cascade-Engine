@@ -132,7 +132,8 @@ fn a_tile_map_s_missing_uncut_picture_or_lost_tiles_are_problems() {
         found,
         vec![
             "Lost paints tiles that aren't in knight.png any more: rock 1, rock 2".to_string(),
-            "Uncut's tiles' picture, whole.png, isn't an atlas".to_string(),
+            "Uncut's tiles' picture, whole.png, isn't cut into pieces: cut it in a sprite sheet"
+                .to_string(),
             "Gone's tiles' picture is missing".to_string(),
         ]
     );
@@ -219,7 +220,7 @@ fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
         ("knight.cclips", "The look Gone's picture is missing"),
         (
             "knight.cclips",
-            "The look Plain's picture, whole.png, doesn't have the same atlas pieces",
+            "The look Plain's picture, whole.png, doesn't have the same pieces",
         ),
         ("orphan.cclips", "Its picture is missing"),
     ];

@@ -48,6 +48,7 @@ mod screen_fonts;
 mod screen_page;
 mod search;
 mod selection;
+mod sheet_page;
 mod skeleton_page;
 mod snapping;
 mod sounds;
@@ -260,7 +261,6 @@ pub(crate) struct Editor {
     /// What the Library panel remembers.
     library_panel: library_panel::LibraryPanel,
     /// A picture being cut into pieces, while its pop-up is open.
-    cutting: Option<cut_picture::Cutting>,
     /// A clips file open on its page, and whether its tab is in front of
     /// the level's.
     clips_page: Option<clips_page::OpenClips>,
@@ -294,6 +294,9 @@ pub(crate) struct Editor {
     /// The picture shown large on its tab, and whether it's in front.
     picture_view: Option<picture_view::OpenPicture>,
     front_picture: bool,
+    /// The sprite sheet open on its page, and whether it's in front.
+    sheet_page: Option<sheet_page::OpenSheet>,
+    front_sheet: bool,
     /// Which top tab is in front: Home or Effects.
     /// Whether an effect's tab is in front (`effects.front` says which).
     front_effect: bool,
@@ -511,7 +514,6 @@ impl Editor {
             watch: links_tab::Watch::default(),
             library: None,
             library_panel: library_panel::LibraryPanel::default(),
-            cutting: None,
             clips_page: None,
             front_clips: false,
             screen_page: None,
@@ -530,6 +532,8 @@ impl Editor {
             front_tile_map: false,
             picture_view: None,
             front_picture: false,
+            sheet_page: None,
+            front_sheet: false,
             front_effect: false,
             effects: effects_tab::EffectsTab::default(),
             settings_open: false,
@@ -613,6 +617,10 @@ impl Editor {
             && let Some(page) = &self.tile_map_page
         {
             Some(both(&|back| page.can_step(back)))
+        } else if self.sheet_in_front()
+            && let Some(page) = &self.sheet_page
+        {
+            Some(both(&|back| page.can_step(back)))
         } else if self.front_skeleton
             && let Some(page) = &self.skeleton_page
         {
@@ -671,6 +679,10 @@ impl Editor {
         }
         if self.tile_map_in_front() {
             self.message = Some(self.step_tile_map(back));
+            return;
+        }
+        if self.sheet_in_front() {
+            self.message = Some(self.step_sheet(back));
             return;
         }
         if self.front_conversation && self.conversation_page.is_some() {
@@ -1306,6 +1318,7 @@ impl Editor {
             || self.front_skeleton
             || self.tile_map_in_front()
             || self.picture_in_front()
+            || self.sheet_in_front()
             || self.effect_in_front()
             || self.front_table.is_some()
             || self.front_code;
@@ -1342,6 +1355,16 @@ impl Editor {
             let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(view));
             inside.set_clip_rect(view);
             self.tile_map_centre(&mut inside, view);
+            self.finish_frame(ui, &places, command);
+            return;
+        }
+        if self.sheet_in_front() {
+            self.sheet_list(ui, places.left);
+            self.slots(ui, &places);
+            let view = self.document_strip(ui, places.centre);
+            let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(view));
+            inside.set_clip_rect(view);
+            self.sheet_centre(&mut inside, view);
             self.finish_frame(ui, &places, command);
             return;
         }
@@ -1487,7 +1510,6 @@ impl Editor {
         frame::drag_edges(ui, places, &mut self.sizes);
         self.keep_project_settings();
         self.keep_grid();
-        self.cut_picture(ui.ctx());
         if let Some(command) = command.or(self.asked_command.take())
             && self.can_do(command)
         {
@@ -1938,6 +1960,8 @@ impl Editor {
             self.tile_map_properties(ui, places.right);
         } else if self.picture_in_front() {
             self.picture_properties(ui, places.right);
+        } else if self.sheet_in_front() {
+            self.sheet_properties(ui, places.right);
         } else if self.effect_in_front() {
             self.effects_properties(ui, places.right);
         } else if self.front_conversation && self.conversation_page.is_some() {
@@ -2529,7 +2553,7 @@ impl Editor {
                     let library = self.library.as_ref()?;
                     let entry =
                         crate::library::AssetId::parse(key).and_then(|id| library.get(&id))?;
-                    let (w, h) = image::image_dimensions(library.full_path(entry)).ok()?;
+                    let (w, h) = image::image_dimensions(library.pixels_path(entry)).ok()?;
                     [w, h]
                 }
             },
@@ -2611,7 +2635,7 @@ impl Editor {
             else {
                 continue;
             };
-            let full = library.full_path(entry);
+            let full = library.pixels_path(entry);
             let uploaded = match library_panel::read_picture(&full) {
                 Ok(picture) => self.renderer.as_mut().and_then(|r| {
                     r.add_picture(
@@ -2626,7 +2650,8 @@ impl Editor {
                     None
                 }
             };
-            self.pictures.insert(key, (uploaded, entry.modified));
+            let when = library.pixels_modified(entry);
+            self.pictures.insert(key, (uploaded, when));
             self.sights_stamp += 1;
         }
     }
@@ -2725,6 +2750,10 @@ pub(super) enum KeysOn {
     Input,
     /// The pictures list beside a picture's tab: the picture shown.
     Pictures,
+    /// The sprite sheets list beside a sheet's page: the sheet open.
+    Sheets,
+    /// A sprite sheet's picture: the picked box.
+    SheetBoard,
     /// The conversations list: the conversation open.
     Conversations,
     /// The speakers list: the picked speaker.

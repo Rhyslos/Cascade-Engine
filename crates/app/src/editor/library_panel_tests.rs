@@ -152,3 +152,56 @@ fn a_double_clicked_picture_opens_large_on_its_own_tab() {
     assert!(editor.picture_in_front());
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_sprite_sheet_cuts_its_picture_into_pieces_kept_apart_and_drawn_from_it() {
+    let folder = std::env::temp_dir().join(format!("cas-sheet-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("knight.png"), png(32, 16)).unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(Library::open(&folder));
+    editor.new_sheet_of("knight.png");
+    assert!(editor.sheet_in_front());
+    // Drawn once, the page reads the picture and cuts it by a grid
+    // fitted to it: a change to save.
+    let ctx = egui::Context::default();
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        editor.sheet_centre(ui, ui.max_rect());
+    });
+    // Its picture's texture, made for drawing, isn't drawn here.
+    out.textures_delta.clear();
+    assert!(editor.sheet_page.as_ref().unwrap().unsaved);
+    assert!(editor.save_sheet());
+    let library = editor.library.as_ref().unwrap();
+    let sheet = library.at("KnightSheet.csheet").cloned().unwrap();
+    let picture = library.at("knight.png").cloned().unwrap();
+    assert_eq!(sheet.kind, crate::library::Kind::Sheet);
+    assert_eq!(sheet.sheet_of, picture.id, "it cuts the knight");
+    assert!(!sheet.pieces.is_empty(), "its pieces are its own");
+    assert!(picture.pieces.is_empty(), "the picture is left whole");
+    assert_eq!(library.pixels_path(&sheet), library.full_path(&picture));
+    assert!(sheet.kind.is_picture(), "shown wherever a picture can be");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_box_snapped_to_the_grid_covers_the_whole_cells_it_touches() {
+    use crate::editor::cut_picture::snapped;
+    let grid = crate::library::Grid {
+        cell: [16, 16],
+        offset: [0, 0],
+        gap: [0, 0],
+    };
+    assert_eq!(snapped([3, 2, 5, 5], &grid, [64, 64]), [0, 0, 16, 16]);
+    assert_eq!(snapped([10, 10, 10, 1], &grid, [64, 64]), [0, 0, 32, 16]);
+    // Kept inside the picture.
+    assert_eq!(snapped([60, 60, 4, 4], &grid, [62, 62]), [48, 48, 14, 14]);
+    // With a start and a gap: cells at 2, 20, 38…
+    let spaced = crate::library::Grid {
+        cell: [16, 16],
+        offset: [2, 2],
+        gap: [2, 2],
+    };
+    assert_eq!(snapped([21, 3, 2, 2], &spaced, [64, 64]), [20, 2, 16, 16]);
+}

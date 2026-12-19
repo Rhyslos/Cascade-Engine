@@ -228,6 +228,7 @@ impl Editor {
             && self.tile_map_page.is_some()
             && !(self.front_clips
                 || self.front_picture
+                || self.front_sheet
                 || self.front_screen
                 || self.front_skeleton
                 || self.front_conversation

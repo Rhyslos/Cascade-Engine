@@ -49,7 +49,7 @@ impl Editor {
 
     /// Whether the picture's tab is in front.
     pub(super) fn picture_in_front(&self) -> bool {
-        self.front_picture && self.picture_view.is_some()
+        self.front_picture && self.picture_view.is_some() && !self.front_sheet
     }
 
     /// The picture tab's name: its file's name without its extension.

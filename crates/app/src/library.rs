@@ -124,6 +124,9 @@ pub(crate) enum Kind {
     /// A conversation (`.cconv`): no ID, since game code names a
     /// conversation by its name.
     Conversation,
+    /// A sprite sheet (`.csheet`): a picture cut into named pieces, kept
+    /// apart from it, shown wherever a picture with pieces can be.
+    Sheet,
     /// Anything else: listed, but without an ID.
     Other,
 }
@@ -148,6 +151,7 @@ impl Kind {
             "ttf" | "otf" => Self::Font,
             e if e == game::lines::EXTENSION => Self::Lines,
             e if e == game::conversations::EXTENSION => Self::Conversation,
+            e if e == crate::sheet::EXTENSION => Self::Sheet,
             e if e == crate::project::EXTENSION => Self::Project,
             e if e == crate::level_file::EXTENSION => Self::Level,
             e if e == crate::level_file::ENTITY_EXTENSION => Self::Entity,
@@ -166,7 +170,14 @@ impl Kind {
                 | Self::TileMap
                 | Self::Skeleton
                 | Self::Effect
+                | Self::Sheet
         )
+    }
+
+    /// Whether files of this kind are drawn as pictures: a picture, or a
+    /// sprite sheet (drawn from its picture).
+    pub(crate) fn is_picture(self) -> bool {
+        matches!(self, Self::Picture | Self::Sheet)
     }
 
     /// The kind as a word, under a tile.
@@ -174,6 +185,7 @@ impl Kind {
         match self {
             Self::Folder => "Folder",
             Self::Picture => "Picture",
+            Self::Sheet => "Sprite sheet",
             Self::Level => "Level",
             Self::Entity => "Entity",
             Self::Clips => "Clips",
@@ -238,6 +250,8 @@ pub(crate) struct Entry {
     /// For a picture cut into pieces: how it was cut, and its pieces.
     pub(crate) grid: Option<Grid>,
     pub(crate) pieces: Vec<Piece>,
+    /// For a sprite sheet: the picture it cuts, by its ID.
+    pub(crate) sheet_of: Option<AssetId>,
 }
 
 impl Entry {
@@ -391,6 +405,24 @@ impl Library {
         full
     }
 
+    /// Where on disk `entry`'s pixels are: its own file, or a sprite
+    /// sheet's picture's.
+    pub(crate) fn pixels_path(&self, entry: &Entry) -> PathBuf {
+        match entry.sheet_of.and_then(|id| self.get(&id)) {
+            Some(picture) if entry.kind == Kind::Sheet => self.full_path(picture),
+            _ => self.full_path(entry),
+        }
+    }
+
+    /// When `entry`'s pixels last changed: its own file's, or a sprite
+    /// sheet's picture's.
+    pub(crate) fn pixels_modified(&self, entry: &Entry) -> Option<SystemTime> {
+        match entry.sheet_of.and_then(|id| self.get(&id)) {
+            Some(picture) if entry.kind == Kind::Sheet => picture.modified,
+            _ => entry.modified,
+        }
+    }
+
     /// What's directly in `folder` (empty for the top): folders first,
     /// then by name.
     pub(crate) fn inside<'a>(&'a self, folder: &'a str) -> impl Iterator<Item = &'a Entry> + 'a {
@@ -401,7 +433,7 @@ impl Library {
     pub(crate) fn pictures(&self) -> impl Iterator<Item = &Entry> {
         self.entries
             .iter()
-            .filter(|e| e.kind == Kind::Picture && e.id.is_some())
+            .filter(|e| e.kind.is_picture() && e.id.is_some())
     }
 
     /// The clips files, by name, each with its ID.
@@ -577,6 +609,20 @@ impl Library {
             }
         }
         sort(&mut entries);
+        // A sheet's pieces are in its file, and it's drawn from its
+        // picture.
+        for entry in entries.iter_mut().filter(|e| e.kind == Kind::Sheet) {
+            let mut full = self.root.clone();
+            full.extend(entry.path.split('/'));
+            let sheet = crate::files::read_text(&full, crate::sheet::MAX_BYTES)
+                .ok()
+                .and_then(|text| crate::sheet::read(&text).ok());
+            if let Some(sheet) = sheet {
+                entry.sheet_of = AssetId::parse(&sheet.picture);
+                entry.grid = if sheet.by_hand { None } else { sheet.grid };
+                entry.pieces = sheet.pieces;
+            }
+        }
         let without_id: HashMap<&str, &Entry> = old
             .iter()
             .filter(|e| e.id.is_none())
@@ -622,6 +668,14 @@ impl Library {
             }
         }
         changes.removed.sort();
+        // A changed picture changes the sheets that cut it.
+        let sheets_changed: Vec<AssetId> = entries
+            .iter()
+            .filter(|e| e.sheet_of.is_some_and(|p| changes.changed.contains(&p)))
+            .filter_map(|e| e.id)
+            .filter(|id| !changes.changed.contains(id))
+            .collect();
+        changes.changed.extend(sheets_changed);
         self.by_id = entries
             .iter()
             .enumerate()
@@ -659,25 +713,17 @@ impl Library {
     }
 
     /// Keeps how the picture at `path` is cut, `grid` and its `pieces`, in
-    /// its sidecar. Refuses more than [`MOST_PIECES`] pieces, two with the
-    /// same name, or a name that's empty or too long.
+    /// its sidecar, as pictures were cut before sprite sheets. Refuses
+    /// what [`pieces_trouble`] does.
+    #[cfg(test)]
     pub(crate) fn set_cut(
         &mut self,
         path: &str,
         grid: Option<Grid>,
         pieces: Vec<Piece>,
     ) -> Result<(), String> {
-        if pieces.len() > MOST_PIECES {
-            return Err(format!("an atlas can have at most {MOST_PIECES} pieces"));
-        }
-        let mut names = HashSet::new();
-        for piece in &pieces {
-            if piece.name.trim().is_empty() || piece.name.len() > PIECE_NAME_MAX {
-                return Err("a piece's name must be 1 to 100 letters long".to_string());
-            }
-            if !names.insert(piece.name.as_str()) {
-                return Err(format!("two pieces are called {}", piece.name));
-            }
+        if let Some(why) = pieces_trouble(&pieces) {
+            return Err(why);
         }
         let entry = self.at(path).ok_or("it's not there any more")?.clone();
         let id = entry.id.ok_or("it isn't a picture Cascade knows")?;
@@ -914,6 +960,7 @@ fn walk(root: &Path) -> Vec<Entry> {
                     modified: None,
                     grid: None,
                     pieces: Vec::new(),
+                    sheet_of: None,
                 });
             } else if kind.is_file() {
                 let meta = item.metadata().ok();
@@ -925,11 +972,30 @@ fn walk(root: &Path) -> Vec<Entry> {
                     modified: meta.and_then(|m| m.modified().ok()),
                     grid: None,
                     pieces: Vec::new(),
+                    sheet_of: None,
                 });
             }
         }
     }
     found
+}
+
+/// What's wrong with `pieces`, if anything: more than [`MOST_PIECES`], two
+/// with the same name, or a name that's empty or too long.
+pub(crate) fn pieces_trouble(pieces: &[Piece]) -> Option<String> {
+    if pieces.len() > MOST_PIECES {
+        return Some(format!("a picture can have at most {MOST_PIECES} pieces"));
+    }
+    let mut names = HashSet::new();
+    for piece in pieces {
+        if piece.name.trim().is_empty() || piece.name.len() > PIECE_NAME_MAX {
+            return Some("a piece's name must be 1 to 100 letters long".to_string());
+        }
+        if !names.insert(piece.name.as_str()) {
+            return Some(format!("two pieces are called {}", piece.name));
+        }
+    }
+    None
 }
 
 /// The sidecar at `path`, if it reads as one.

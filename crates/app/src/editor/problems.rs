@@ -60,7 +60,7 @@ pub(super) fn problems_text(problems: &[Problem]) -> String {
 /// picture there.
 fn picture_in<'a>(library: Option<&'a Library>, key: &str) -> Option<&'a crate::library::Entry> {
     let id = AssetId::parse(key)?;
-    library?.get(&id).filter(|e| e.kind == Kind::Picture)
+    library?.get(&id).filter(|e| e.kind.is_picture())
 }
 
 /// The level's problems: looks and tile maps whose pictures are missing,
@@ -234,7 +234,7 @@ pub(crate) fn in_level<'c>(
                     problem(
                         Weight::Error,
                         format!(
-                            "{}'s tiles' picture, {}, isn't an atlas",
+                            "{}'s tiles' picture, {}, isn't cut into pieces: cut it in a sprite sheet",
                             entity.name,
                             picture.name()
                         ),
@@ -402,6 +402,26 @@ pub(crate) fn file_problems(
                     );
                 }
             }
+            Kind::Sheet => match read(entry).and_then(|text| crate::sheet::read(&text)) {
+                Err(why) => problem(
+                    Weight::Error,
+                    format!("{} can't be read: {why}", entry.name()),
+                ),
+                Ok(sheet) => {
+                    let found = crate::library::AssetId::parse(&sheet.picture)
+                        .and_then(|id| library.get(&id))
+                        .is_some_and(|e| e.kind == Kind::Picture);
+                    if !found {
+                        problem(
+                            Weight::Error,
+                            format!(
+                                "{}'s picture is gone: open it and choose another, or delete it",
+                                entry.name()
+                            ),
+                        );
+                    }
+                }
+            },
             // Game code's mistakes are found with the whole program
             // (`code_cards.rs`), not file by file.
             Kind::Code
@@ -542,7 +562,7 @@ fn clip_problems(clips: &Clips, library: &Library) -> Vec<(Weight, String)> {
                     found.push((
                         Weight::Warning,
                         format!(
-                            "The look {}'s picture, {}, doesn't have the same atlas pieces",
+                            "The look {}'s picture, {}, doesn't have the same pieces",
                             look.name,
                             other.name()
                         ),

@@ -144,7 +144,7 @@ impl Editor {
 
     /// Makes a clips file beside the picture at `path`, with one clip of
     /// all its pieces, and opens it.
-    pub(super) fn make_clips(&mut self, ctx: &egui::Context, path: &str) {
+    pub(super) fn make_clips(&mut self, path: &str) {
         let Some(library) = &mut self.library else {
             return;
         };
@@ -154,14 +154,17 @@ impl Editor {
         let Some(id) = entry.id else {
             return;
         };
-        // A clip's frames are a picture's pieces: one not cut yet is cut
-        // first, in the Atlas, which opens.
+        // A clip's frames are a picture's pieces: one not cut yet gets a
+        // sprite sheet first, which opens to be cut.
         if entry.pieces.is_empty() {
+            let kept = entry.kind == Kind::Picture;
+            if kept {
+                self.new_sheet_of(path);
+            }
             self.message = Some(format!(
-                "{} isn't cut into pieces yet, and a clip's frames are pieces: cut it in the Atlas, then Make clips again",
+                "{} isn't cut into pieces yet, and a clip's frames are pieces: cut it here, save, then Make clips on the sheet",
                 entry.name()
             ));
-            self.start_cutting(ctx, &entry);
             return;
         }
         let folder = entry.folder().to_string();
@@ -328,29 +331,32 @@ impl Editor {
             page.picture = None;
             return;
         };
-        let Some(entry) = library.get(&id).filter(|e| e.kind == Kind::Picture) else {
+        let Some(entry) = library.get(&id).filter(|e| e.kind.is_picture()) else {
             page.picture = None;
             return;
         };
         let current = page
             .picture
             .as_ref()
-            .is_some_and(|(had, _, _, when)| *had == id && *when == entry.modified);
+            .is_some_and(|(had, _, _, when)| *had == id && *when == library.pixels_modified(entry));
         if current {
             return;
         }
-        page.picture = read_picture(&library.full_path(entry)).ok().map(|picture| {
-            let size = [picture.width(), picture.height()];
-            let texture = ctx.load_texture(
-                format!("clips picture {}", id.as_str()),
-                egui::ColorImage::from_rgba_unmultiplied(
-                    [size[0] as usize, size[1] as usize],
-                    picture.as_raw(),
-                ),
-                egui::TextureOptions::NEAREST,
-            );
-            (id, texture, size, entry.modified)
-        });
+        let modified = library.pixels_modified(entry);
+        page.picture = read_picture(&library.pixels_path(entry))
+            .ok()
+            .map(|picture| {
+                let size = [picture.width(), picture.height()];
+                let texture = ctx.load_texture(
+                    format!("clips picture {}", id.as_str()),
+                    egui::ColorImage::from_rgba_unmultiplied(
+                        [size[0] as usize, size[1] as usize],
+                        picture.as_raw(),
+                    ),
+                    egui::TextureOptions::NEAREST,
+                );
+                (id, texture, size, modified)
+            });
     }
 }
 
@@ -806,7 +812,7 @@ fn playing(
                         if pieces.is_empty() {
                             widgets::label(
                                 ui,
-                                "Make the picture an atlas first",
+                                "Cut the picture in a sprite sheet first",
                                 text::row(),
                                 colour::TEXT_META,
                             );
@@ -1133,7 +1139,7 @@ fn clip_settings(
             fields::card(ui, "Looks", |ui| {
                 widgets::sentence(
                     ui,
-                    "Other pictures with the same atlas pieces, any of which these clips can be shown in.",
+                    "Other pictures with the same pieces, any of which these clips can be shown in.",
                 );
                 let mut remove = None;
                 let names: Vec<&str> = pictures.iter().map(|(_, n)| n.as_str()).collect();
