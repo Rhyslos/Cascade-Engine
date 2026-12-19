@@ -354,3 +354,48 @@ fn contrast_shows_the_chosen_colour_and_unticked_the_dark_grey_again() {
     assert_eq!(backdrop_of(&cut), crate::ui::theme::colour::VIEWPORT);
     assert_eq!(cut.backdrop, [1.0, 0.0, 1.0, 1.0]);
 }
+
+#[test]
+fn split_turns_a_joined_piece_back_into_the_cells_it_covers() {
+    let mut c = cutting(64, 32);
+    c.grid = grid([16, 16], [0, 0], [0, 0]);
+    c.marked = [[0, 0, 16, 16], [16, 0, 16, 16], [0, 16, 16, 16]]
+        .into_iter()
+        .collect();
+    join_marked(&mut c);
+    assert_eq!(
+        pieces_of(&c).len(),
+        5,
+        "the box round the three covers four cells"
+    );
+    // A cell taken away before joining comes back too.
+    c.removed.insert([16, 16, 16, 16]);
+    c.marked = std::iter::once([0, 0, 32, 32]).collect();
+    split_marked(&mut c);
+    assert!(c.extra.is_empty());
+    assert_eq!(pieces_of(&c).len(), 8, "every cell a piece again");
+    assert_eq!(c.marked.len(), 4, "the cells it covered are marked");
+    // A grid cell is one already: splitting it changes nothing.
+    let before = pieces_of(&c);
+    c.marked = std::iter::once([48, 0, 16, 16]).collect();
+    split_marked(&mut c);
+    assert_eq!(pieces_of(&c), before);
+}
+
+#[test]
+fn split_cuts_a_piece_drawn_off_the_grid_into_the_cells_under_it() {
+    let mut c = cutting(64, 32);
+    c.grid = grid([16, 16], [0, 0], [0, 0]);
+    c.removed = c.grid_cells().iter().map(Piece::rect).collect();
+    c.extra.push(Piece {
+        name: "House".into(),
+        x: 10,
+        y: 4,
+        w: 20,
+        h: 8,
+    });
+    c.marked = std::iter::once([10, 4, 20, 8]).collect();
+    split_marked(&mut c);
+    let rects: Vec<[u32; 4]> = pieces_of(&c).iter().map(Piece::rect).collect();
+    assert_eq!(rects, vec![[0, 0, 16, 16], [16, 0, 16, 16]]);
+}

@@ -129,6 +129,76 @@ fn button(ui: &mut Ui, label: &str, kind: Kind) -> Response {
     response
 }
 
+/// A tool's button in its own colour `hue`: a tinted fill and edge, its
+/// `label`, and its key after it in fainter words (none for ""). `on`
+/// fills it more strongly, for a tool that stays up until put down.
+/// Greyed when the ui is disabled.
+pub(crate) fn hue_button(ui: &mut Ui, label: &str, key: &str, hue: Color32, on: bool) -> Response {
+    let font = text::tab_active();
+    let key_w = if key.is_empty() {
+        0.0
+    } else {
+        width_of(ui, key, text::small()) + size::GAP
+    };
+    let label_w = width_of(ui, label, font.clone());
+    let width = label_w + key_w + 2.0 * size::PAGE_BUTTON_PAD;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, size::PAGE_BUTTON_H), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), label));
+    #[cfg(test)]
+    super::test_window::note(&response, label);
+    if !ui.is_rect_visible(rect) {
+        return response;
+    }
+    let enabled = ui.is_enabled();
+    let share = match (enabled, on, response.hovered()) {
+        (false, _, _) => 0.0,
+        (true, true, _) => 0.34,
+        (true, false, true) => 0.22,
+        (true, false, false) => 0.12,
+    };
+    let fill = super::theme::mix(hue, colour::PANEL, share);
+    let edge = if enabled { hue } else { colour::STRONG_LINE };
+    let ink = if enabled {
+        super::theme::mix(hue, colour::TEXT_EMPHASIS, 0.45)
+    } else {
+        colour::TEXT_FAINT
+    };
+    let radius = CornerRadius::same(size::radius::TAB);
+    ui.painter().rect_filled(rect, radius, fill);
+    ui.painter().rect_stroke(
+        rect,
+        radius,
+        Stroke::new(size::LINE, edge),
+        StrokeKind::Inside,
+    );
+    let left = rect.left() + size::PAGE_BUTTON_PAD;
+    words(
+        ui,
+        Rect::from_min_max(pos2(left, rect.top()), pos2(left + label_w, rect.bottom())),
+        Align2::LEFT_CENTER,
+        label,
+        font,
+        ink,
+    );
+    if !key.is_empty() {
+        let at = left + label_w + size::GAP;
+        words(
+            ui,
+            Rect::from_min_max(pos2(at, rect.top()), pos2(rect.right(), rect.bottom())),
+            Align2::LEFT_CENTER,
+            key,
+            text::small(),
+            if enabled {
+                super::theme::mix(hue, colour::TEXT_META, 0.4)
+            } else {
+                colour::TEXT_FAINT
+            },
+        );
+    }
+    focus_ring(ui, rect, &response, radius);
+    response
+}
+
 /// The accent ring round `rect` while the keyboard is on `response`
 /// (moved there with Tab), so it's clear what Enter or Space will press.
 pub(crate) fn focus_ring(ui: &Ui, rect: Rect, response: &Response, radius: CornerRadius) {
