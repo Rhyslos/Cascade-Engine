@@ -129,6 +129,7 @@ pub(super) fn tiles_from_pieces(
         .iter()
         .filter(|p| p.w == w && p.h == h && p.x % w == 0 && p.y % h == 0)
         .map(|p| Tile {
+            part: None,
             outline: Vec::new(),
             random: Vec::new(),
             weight: 1,
@@ -177,6 +178,7 @@ pub(super) fn add_cells(
                 continue;
             }
             tiles.push(Tile {
+                part: None,
                 outline: Vec::new(),
                 random: Vec::new(),
                 weight: 1,
@@ -896,7 +898,7 @@ impl Editor {
             .id_salt("tile settings")
             .auto_shrink([false, false])
             .show(&mut outer, |right| {
-                tile_settings(right, page, &names, &tags)
+                tile_settings(right, page, &names, &tags, false)
             });
         self.trace_asked_outline();
         self.keep_tile_map(ui, before);
@@ -1189,31 +1191,37 @@ fn code_card(ui: &mut Ui, page: &mut OpenTileMap, modules: &[String]) {
 
 /// The Tile map tab's settings for the picked tile on its page: its name,
 /// renamed in place, where it's from, Solid, its Tag and its joining.
-fn tile_settings(
+pub(super) fn tile_settings(
     right: &mut Ui,
     page: &mut OpenTileMap,
     names: &std::collections::HashMap<String, String>,
     tags: &[String],
+    in_sheet: bool,
 ) {
-    widgets::label(
-        right,
-        "Tile settings",
-        text::card_name(),
-        colour::TEXT_EMPHASIS,
-    );
+    // A sprite sheet's card has its own title, and names its pieces
+    // itself.
+    if !in_sheet {
+        widgets::label(
+            right,
+            "Tile settings",
+            text::card_name(),
+            colour::TEXT_EMPHASIS,
+        );
+    }
     let Some(n) = page.tile.filter(|n| *n < page.map.tiles.len()) else {
         widgets::sentence(right, "Pick a tile to see its settings.");
         return;
     };
     let current = page.map.tiles[n].name.clone();
     let (mut typed, mut why) = page.typed.take().unwrap_or_else(|| (current.clone(), None));
-    let done = fields::row(right, "Name", |ui| {
-        let field = fields::text_box(ui, "Tile's name", &mut typed, "Grass1", f32::INFINITY);
-        if field.changed() {
-            why = None;
-        }
-        field.lost_focus()
-    });
+    let done = !in_sheet
+        && fields::row(right, "Name", |ui| {
+            let field = fields::text_box(ui, "Tile's name", &mut typed, "Grass1", f32::INFINITY);
+            if field.changed() {
+                why = None;
+            }
+            field.lost_focus()
+        });
     if let Some(why) = &why {
         fields::tip_line_in(right, why, colour::ERROR);
     }
@@ -1222,12 +1230,11 @@ fn tile_settings(
         let from = names
             .get(&tile.picture)
             .map_or("A missing picture", String::as_str);
-        widgets::label(
-            ui,
-            &format!("{from}, cell {}, {}", tile.at[0], tile.at[1]),
-            text::row(),
-            colour::TEXT_PRIMARY,
-        );
+        let words = match tile.part {
+            Some([x, y, w, h]) => format!("{from}, x {x}, y {y} · {w} × {h} px"),
+            None => format!("{from}, cell {}, {}", tile.at[0], tile.at[1]),
+        };
+        widgets::label(ui, &words, text::row(), colour::TEXT_PRIMARY);
     });
     fields::tip_line(right, "Game code paints it as Tile.<name>.");
     let mut solid = tile.solid;
@@ -1552,21 +1559,19 @@ const OUTLINE_REACH: f32 = 8.0;
 impl Editor {
     /// Traces the outline of the tile asked for from its picture's seen
     /// pixels, saying so when there's nothing to trace.
-    fn trace_asked_outline(&mut self) {
-        let Some(n) = self
-            .tile_map_page
-            .as_mut()
-            .and_then(|p| p.trace_asked.take())
-        else {
+    pub(super) fn trace_asked_outline(&mut self) {
+        let Some(n) = self.tiles_editing_mut().and_then(|p| p.trace_asked.take()) else {
             return;
         };
-        let Some(page) = &self.tile_map_page else {
+        let Some(page) = self.tiles_editing() else {
             return;
         };
         let Some(tile) = page.map.tiles.get(n).cloned() else {
             return;
         };
-        let cell = page.map.cell;
+        // Its own part of the picture: a map's cell, or a sheet's piece.
+        let [x0, y0, cw, ch] = page.map.part_of(&tile);
+        let cell = [cw, ch];
         let picture = self.library.as_ref().and_then(|library| {
             let entry = library.get(&AssetId::parse(&tile.picture)?)?;
             super::library_panel::read_picture(&library.full_path(entry)).ok()
@@ -1578,7 +1583,6 @@ impl Editor {
             ));
             return;
         };
-        let [x0, y0] = [tile.at[0] * cell[0], tile.at[1] * cell[1]];
         let alpha: Vec<u8> = (0..cell[1])
             .flat_map(|y| (0..cell[0]).map(move |x| (x, y)))
             .map(|(x, y)| {
@@ -1588,20 +1592,23 @@ impl Editor {
             })
             .collect();
         let outline = game::tiles::trace_outline(&alpha, cell);
-        let Some(page) = &mut self.tile_map_page else {
-            return;
-        };
-        if outline.is_empty() {
-            self.message = Some(format!(
+        let said = if outline.is_empty() {
+            format!(
                 "{} fills its whole cell, or shows nothing: it blocks its whole cell",
                 tile.name
-            ));
+            )
         } else {
-            self.message = Some(format!(
+            format!(
                 "Traced {}: {} points, to change in the middle",
                 tile.name,
                 outline.len()
-            ));
+            )
+        };
+        self.message = Some(said);
+        let Some(page) = self.tiles_editing_mut() else {
+            return;
+        };
+        if !outline.is_empty() {
             page.outline = Some(OutlineEdit {
                 tile: n,
                 picked: None,
@@ -1618,23 +1625,24 @@ impl Editor {
     /// pixels, inside the cell), a click on an edge adds one there, Delete
     /// takes the picked one away (never below three), Esc is done. A move
     /// that would make the outline cross itself isn't made.
-    fn outline_centre(&mut self, ui: &mut Ui, view: Rect) {
-        let Some(page) = &self.tile_map_page else {
+    pub(super) fn outline_centre(&mut self, ui: &mut Ui, view: Rect) {
+        let Some(page) = self.tiles_editing() else {
             return;
         };
         let Some(edit) = page.outline else {
             return;
         };
         let Some(tile) = page.map.tiles.get(edit.tile).cloned() else {
-            if let Some(page) = &mut self.tile_map_page {
+            if let Some(page) = self.tiles_editing_mut() {
                 page.outline = None;
             }
             return;
         };
-        let cell = [page.map.cell[0].max(1), page.map.cell[1].max(1)];
+        let [_, _, cw, ch] = page.map.part_of(&tile);
+        let cell = [cw.max(1), ch.max(1)];
         let texture =
             AssetId::parse(&tile.picture).and_then(|key| self.full_texture(ui.ctx(), &key));
-        let Some(page) = &mut self.tile_map_page else {
+        let Some(page) = self.tiles_editing_mut() else {
             return;
         };
         let before = page.map.clone();
@@ -1747,7 +1755,7 @@ impl Editor {
                 );
             }
         }
-        let Some(page) = &mut self.tile_map_page else {
+        let Some(page) = self.tiles_editing_mut() else {
             return;
         };
         // The outline, its body and walked-on tops as they'll collide.
@@ -1785,7 +1793,29 @@ impl Editor {
             page.map.tiles = Arc::new(kept);
         }
         page.outline = (!escape).then_some(edit);
-        self.keep_tile_map(ui, before);
+        // A sheet's pieces are kept with the sheet, each frame.
+        if !self.sheet_in_front() {
+            self.keep_tile_map(ui, before);
+        }
+    }
+
+    /// The tiles whose settings are being changed: an open sprite sheet's
+    /// pieces while it's in front, otherwise the tile map page's.
+    pub(super) fn tiles_editing(&self) -> Option<&OpenTileMap> {
+        if self.sheet_in_front() {
+            self.sheet_page.as_ref()?.tiles.as_ref()
+        } else {
+            self.tile_map_page.as_ref()
+        }
+    }
+
+    /// [`Editor::tiles_editing`], to change.
+    pub(super) fn tiles_editing_mut(&mut self) -> Option<&mut OpenTileMap> {
+        if self.sheet_in_front() {
+            self.sheet_page.as_mut()?.tiles.as_mut()
+        } else {
+            self.tile_map_page.as_mut()
+        }
     }
 }
 
