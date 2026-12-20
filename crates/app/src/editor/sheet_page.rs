@@ -148,6 +148,7 @@ fn sheet_of(cutting: &Cutting, picture: &str, tiles: Option<&OpenTileMap>) -> Sh
 /// A piece as a tile with no settings of its own: solid, untagged, still.
 pub(super) fn plain_tile(name: &str, picture: &str, part: Option<[u32; 4]>) -> Tile {
     Tile {
+        labels: Vec::new(),
         asset: None,
         name: name.to_string(),
         picture: picture.to_string(),

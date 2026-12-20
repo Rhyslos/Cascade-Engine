@@ -599,6 +599,7 @@ fn it_walks_up_a_tile_s_outlined_slope_onto_a_half_block() {
     use crate::tiles::Tile;
     let mut world = ground();
     let tile = |name: &str, outline: Vec<[f32; 2]>| Tile {
+        labels: Vec::new(),
         asset: None,
         part: None,
         outline,

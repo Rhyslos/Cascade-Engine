@@ -111,6 +111,13 @@ pub(super) fn fill_from_sheets(library: &Library, map: &mut TileMap) {
                 });
             tile.picture.clone_from(&sheet.picture);
             tile.part = Some(piece.rect());
+            // The sheet's tags, to find it by while painting.
+            tile.labels = sheet
+                .tags
+                .iter()
+                .filter(|t| t.pieces.contains(&piece.rect()))
+                .map(|t| t.name.clone())
+                .collect();
             if span == [1, 1] {
                 tiles.push(tile);
                 continue;

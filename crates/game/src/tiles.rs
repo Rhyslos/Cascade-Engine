@@ -248,6 +248,11 @@ pub struct Tile {
     /// only hold their cell. Filled in by the editor, never written.
     #[serde(skip)]
     pub asset: Option<AssetPart>,
+    /// The tags its sprite sheet sorts it under (the sheet's own, not the
+    /// project's): only for finding it while painting. Filled in by the
+    /// editor, never written.
+    #[serde(skip)]
+    pub labels: Vec<String>,
     /// Whether it blocks: a tile that isn't is walked over, a floor.
     #[serde(default = "solid", skip_serializing_if = "is_solid")]
     pub solid: bool,

@@ -20,10 +20,10 @@ use crate::ui::widgets;
 use eframe::egui::{self, Align2, Id, Rect, Sense, Ui, pos2, vec2};
 
 /// A piece's tile: its picture's square and its name under it.
-const PICTURE: f32 = 44.0;
-const NAME_H: f32 = 16.0;
-const TILE_W: f32 = 56.0;
-const TILE_H: f32 = PICTURE + NAME_H + 4.0;
+pub(super) const PICTURE: f32 = 44.0;
+pub(super) const NAME_H: f32 = 16.0;
+pub(super) const TILE_W: f32 = 56.0;
+pub(super) const TILE_H: f32 = PICTURE + NAME_H + 4.0;
 
 /// What the panel is doing between frames.
 #[derive(Debug, Default)]
