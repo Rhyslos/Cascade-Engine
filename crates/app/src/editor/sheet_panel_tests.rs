@@ -416,12 +416,19 @@ fn a_collision_point_moves_when_the_drag_counts_only_once_the_mouse_has_left_it(
 fn the_sheet_keeps_its_size_when_a_panel_grows_over_it_until_f_fits_it_again() {
     let mut c = cutting(64, 32);
     let ctx = egui::Context::default();
+    // The picture's texture belongs to the context it's drawn in.
+    c.texture = ctx.load_texture(
+        "board",
+        egui::ColorImage::filled([1, 1], egui::Color32::WHITE),
+        egui::TextureOptions::NEAREST,
+    );
     let zoom_in = |c: &mut Cutting, height: f32| {
         let mut zoom = 0.0;
-        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             let board = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(600.0, height));
             zoom = crate::editor::cut_picture::draw_board(ui, board, c, &pieces_of(c)).1;
         });
+        out.textures_delta.clear();
         zoom
     };
     let first = zoom_in(&mut c, 400.0);
