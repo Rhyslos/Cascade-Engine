@@ -374,6 +374,7 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
     map.pictures = vec!["aaaaaaaaaaaaaaaa".into(), "bbbbbbbbbbbbbbbb".into()];
     map.tiles = std::sync::Arc::new(vec![
         Tile {
+            round: None,
             labels: Vec::new(),
             asset: None,
             part: None,
@@ -391,6 +392,7 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
             at: [2, 1],
         },
         Tile {
+            round: None,
             labels: Vec::new(),
             asset: None,
             part: None,
@@ -468,6 +470,7 @@ fn cell_values_are_kept_only_when_set_and_their_kinds_written_to_the_file() {
 /// for each way, straight pieces, and a lone one.
 fn path_map(corners: bool) -> TileMap {
     let tile = |name: &str, sides: u8| Tile {
+        round: None,
         labels: Vec::new(),
         asset: None,
         part: None,
@@ -568,6 +571,7 @@ fn a_file_s_sets_and_each_tile_s_joining_are_written_and_read_back() {
 #[test]
 fn an_animated_tile_shows_its_frames_in_turn_at_its_speed() {
     let mut water = Tile {
+        round: None,
         labels: Vec::new(),
         asset: None,
         part: None,
@@ -604,6 +608,7 @@ fn an_animated_tile_shows_its_frames_in_turn_at_its_speed() {
 fn a_tile_with_random_looks_picks_by_the_cells_place_as_its_weights_say() {
     use crate::tiles::RandomLook;
     let mut grass = Tile {
+        round: None,
         labels: Vec::new(),
         asset: None,
         part: None,
@@ -702,6 +707,7 @@ fn a_map_painting_with_sheets_names_them_and_writes_none_of_their_tiles() {
     let mut map = TileMap::new("", [16, 16]);
     map.sheets = vec!["a1b2c3d4e5f60718".into()];
     map.tiles = Arc::new(vec![Tile {
+        round: None,
         labels: Vec::new(),
         asset: None,
         name: "Grass".into(),
@@ -731,6 +737,7 @@ fn a_map_painting_with_sheets_names_them_and_writes_none_of_their_tiles() {
 /// fills one in from a sprite sheet.
 fn map_with_a_house() -> TileMap {
     let tile = |name: &str, asset: Option<AssetPart>| Tile {
+        round: None,
         labels: Vec::new(),
         name: name.into(),
         picture: "pic".into(),
@@ -808,4 +815,89 @@ fn an_asset_renamed_is_renamed_in_all_its_cells() {
     assert!(map.rename_tiles(&renames));
     assert_eq!(map.get((0, 0)), Some("Home"));
     assert_eq!(map.get((1, 1)), Some("Home#1_1"));
+}
+
+#[test]
+fn a_round_shape_s_outline_is_round_and_its_size() {
+    let circle = RoundShape::circle([8.0, 8.0], 16.0);
+    let points = circle.outline();
+    assert!(points.len() >= 16 && points.len() <= MOST_OUTLINE_POINTS);
+    for [x, y] in &points {
+        let d = ((x - 8.0).powi(2) + (y - 8.0).powi(2)).sqrt();
+        assert!((d - 8.0).abs() < 1e-3, "{x}, {y} is {d} from the middle");
+    }
+    let bounds = |points: &[[f32; 2]]| {
+        points
+            .iter()
+            .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| {
+                [
+                    b[0].min(p[0]),
+                    b[1].min(p[1]),
+                    b[2].max(p[0]),
+                    b[3].max(p[1]),
+                ]
+            })
+    };
+    // An upright capsule 6 wide and 14 high round 8, 8.
+    let upright = RoundShape {
+        capsule: true,
+        centre: [8.0, 8.0],
+        size: [6.0, 14.0],
+    };
+    let [l, t, r, b] = bounds(&upright.outline());
+    assert!((l - 5.0).abs() < 1e-3 && (r - 11.0).abs() < 1e-3, "{l} {r}");
+    assert!((t - 1.0).abs() < 1e-3 && (b - 15.0).abs() < 1e-3, "{t} {b}");
+    // Sideways, it's as long across.
+    let sideways = RoundShape {
+        size: [14.0, 6.0],
+        ..upright
+    };
+    let [l, t, r, b] = bounds(&sideways.outline());
+    assert!((l - 1.0).abs() < 1e-3 && (r - 15.0).abs() < 1e-3, "{l} {r}");
+    assert!((t - 5.0).abs() < 1e-3 && (b - 11.0).abs() < 1e-3, "{t} {b}");
+}
+
+#[test]
+fn a_round_shape_is_kept_inside_its_cell() {
+    let big = RoundShape::circle([1.0, 15.0], 40.0).fitted([16.0, 16.0]);
+    assert_eq!(big.size, [16.0, 16.0]);
+    assert_eq!(big.centre, [8.0, 8.0]);
+    let tiny = RoundShape {
+        capsule: true,
+        centre: [0.0, 0.0],
+        size: [0.0, 4.0],
+    }
+    .fitted([16.0, 8.0]);
+    assert_eq!(tiny.size, [1.0, 4.0]);
+    assert_eq!(tiny.centre, [0.5, 2.0]);
+}
+
+#[test]
+fn a_round_shape_is_kept_with_its_tile_and_read_back() {
+    let mut tile = Tile {
+        round: Some(RoundShape::circle([8.0, 8.0], 10.0)),
+        labels: Vec::new(),
+        asset: None,
+        part: None,
+        outline: Vec::new(),
+        random: Vec::new(),
+        weight: 1,
+        frames: Vec::new(),
+        speed: crate::tiles::FRAME_SPEED,
+        joins: String::new(),
+        sides: 0,
+        solid: true,
+        tag: String::new(),
+        name: "Ball".into(),
+        picture: "aaaaaaaaaaaaaaaa".into(),
+        at: [0, 0],
+    };
+    tile.outline = tile.round.unwrap().outline();
+    let text = toml::to_string(&tile).unwrap();
+    let back: Tile = toml::from_str(&text).unwrap();
+    assert_eq!(back, tile);
+    assert!(
+        !text.contains("capsule"),
+        "a circle writes no capsule flag:\n{text}"
+    );
 }

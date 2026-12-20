@@ -148,6 +148,7 @@ fn sheet_of(cutting: &Cutting, picture: &str, tiles: Option<&OpenTileMap>) -> Sh
 /// A piece as a tile with no settings of its own: solid, untagged, still.
 pub(super) fn plain_tile(name: &str, picture: &str, part: Option<[u32; 4]>) -> Tile {
     Tile {
+        round: None,
         labels: Vec::new(),
         asset: None,
         name: name.to_string(),
@@ -780,8 +781,17 @@ impl Editor {
         // Collision mode: the blue over what collides, and the picture only
         // marks pieces, its other setup set aside.
         let collision = page.collision_mode;
+        let mut moving_shape = false;
         if collision {
             cutting.new_cell = false;
+            moving_shape = super::sheet_collision::drag_round(
+                ui,
+                &response,
+                shown,
+                zoom,
+                cutting,
+                page.tiles.as_mut(),
+            );
             super::sheet_collision::draw_collision(
                 ui,
                 board,
@@ -793,14 +803,17 @@ impl Editor {
         } else {
             drag_grid(ui, &response, shown, zoom, cutting);
         }
-        mark_on_grid(
-            ui,
-            &response,
-            shown,
-            zoom,
-            cutting,
-            board_keys && !collision,
-        );
+        // A drag holding a round shape moves it, and marks nothing.
+        if !moving_shape {
+            mark_on_grid(
+                ui,
+                &response,
+                shown,
+                zoom,
+                cutting,
+                board_keys && !collision,
+            );
+        }
         let words = format!(
             "{}% · {} · the wheel zooms, the middle button drags, F fits it again",
             (zoom * 100.0).round(),
