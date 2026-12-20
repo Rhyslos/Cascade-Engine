@@ -597,6 +597,12 @@ impl TileMap {
             if let Some(now) = renames.get(name.as_str()) {
                 name.clone_from(now);
                 changed = true;
+            } else if let Some((asset, cell)) = name.split_once('#')
+                && let Some(now) = renames.get(asset)
+            {
+                // An Asset's other cells follow it.
+                *name = format!("{now}#{cell}");
+                changed = true;
             }
         }
         changed

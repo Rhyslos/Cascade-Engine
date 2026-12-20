@@ -345,3 +345,71 @@ fn a_sheet_s_picture_grown_keeps_its_pieces_names_and_adds_new_cells_with_free_o
     assert!(page.unsaved, "the new cells are a change to keep");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_piece_renamed_on_its_sheet_is_renamed_where_levels_painted_it() {
+    let folder = std::env::temp_dir().join(format!("cas-sheet-rename-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("town.png"), png(32, 16)).unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(Library::open(&folder));
+    editor.new_sheet_of("town.png");
+    let ctx = egui::Context::default();
+    crate::ui::theme::apply(&ctx);
+    let draw = |editor: &mut Editor| {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            editor.sheet_centre(ui, ui.max_rect());
+        });
+        out.textures_delta.clear();
+    };
+    draw(&mut editor);
+    assert!(editor.save_sheet());
+    let sheet = editor
+        .library
+        .as_ref()
+        .unwrap()
+        .at("TownSheet.csheet")
+        .and_then(|e| e.id)
+        .unwrap();
+    let first = editor.sheet_page.as_ref().unwrap().sheet_for_tests().pieces[0]
+        .name
+        .clone();
+    // A map painting with the sheet, and a level painting with the map.
+    let mut map = game::tiles::TileMap::new("", [16, 16]);
+    map.sheets = vec![sheet.as_str().to_string()];
+    std::fs::write(folder.join("Ground.cmap"), game::tiles::write(&map)).unwrap();
+    editor.library.as_mut().unwrap().rescan();
+    let map_id = editor
+        .library
+        .as_ref()
+        .unwrap()
+        .at("Ground.cmap")
+        .and_then(|e| e.id)
+        .unwrap();
+    let mut world = game::World::default();
+    let id = world.spawn("Ground", game::world::Transform::default());
+    let mut painted = game::tiles::TileMap::new("", [16, 16]);
+    painted.file = map_id.as_str().to_string();
+    painted.set((0, 0), Some(&first));
+    world.get_mut(id).unwrap().tiles = Some(Box::new(painted));
+    crate::level_file::save(&folder.join("town.clevel"), &world).unwrap();
+    editor.library.as_mut().unwrap().rescan();
+    // Renamed on the sheet and saved: the level's cell follows.
+    {
+        let cutting = editor
+            .sheet_page
+            .as_mut()
+            .unwrap()
+            .cutting
+            .as_mut()
+            .unwrap();
+        crate::editor::cut_picture::set_name(cutting, [0, 0, 16, 16], "Meadow".into());
+    }
+    draw(&mut editor);
+    assert!(editor.save_sheet());
+    let level = crate::level_file::read(&folder.join("town.clevel")).unwrap();
+    let (_, ground) = level.iter().next().unwrap();
+    assert_eq!(ground.tiles.as_ref().unwrap().get((0, 0)), Some("Meadow"));
+    let _ = std::fs::remove_dir_all(&folder);
+}
