@@ -43,7 +43,7 @@ Naming is fine only where it's a technical fact Cascade needs: the licence of co
 10. **One small feature per pull request** (a big one split into a few), asked for by the project lead.
 11. **Light by default.** Every change takes the light path for now: the smallest checks and docs that do the job.
 12. **A fresh chat for each feature or few,** so long conversations aren't re-read on every step.
-13. **One line of work.** One builder at a time, never several agents building parts in parallel. A helper may take one bounded job, such as a review or a search, and hand its result back.
+13. **One line of work.** One builder at a time, never several agents building parts in parallel. A helper may take one bounded job, such as a review or a search, and hand its result back. Writing the manual in a batch is the exception: several helpers may write it together (the project lead, 2026-12-20).
 
 ## 5. Every change meets these
 
@@ -57,7 +57,7 @@ Most of what two usability checks found came from a few repeated slips. Each pul
 6. **Keys behave alike.** Esc closes what's open (a menu, then a field) and nothing more; Enter keeps; Ctrl + S saves what's in front; typing in a field never reaches the game or the editor's own keys.
 7. **One way to save.** A change is kept the same way on every page.
 8. **Mistakes say how to fix them,** in words, naming the place, with a fix that can actually be done where the mistake is.
-9. **The guide matches.** What the docs say code can do, it can do.
+9. **The guide matches.** What the docs say code can do, it can do. The manual and `docs/game-code.md` are written in batches, only when the project lead asks (2026-12-20), not with every change; until a batch, a change never makes them say something wrong, but needn't add what's new. The folders' `description.md` files stay current with every change, as section 2 says.
 
 ## 6. Tests and usability checks
 
