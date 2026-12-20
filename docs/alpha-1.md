@@ -68,7 +68,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 **Ends with:** the sample played through, a scale check (a town of talking villagers), and a review.
 
-## Milestone 4: the farming and life game (about 20 features, in four slices)
+## Milestone 4: the farming and life game (about 21 features, in four slices)
 
 **The game:** single player, crops through the seasons, a town of villagers to get to know, and mines below. **Why last:** the biggest, using particles and bone clips (1), the ready-made character, paths and hitboxes (2), and dialogue with its screens, pointer input and saved settings (3). Its calendar, crops, inventory, shops, friendships and schedules are game code, each a recipe in the manual.
 
@@ -87,35 +87,36 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
    10. ✅ (pull request 374) Collision outlines: a tile's shape as points following its pixel art, traced from the picture and moved by hand; a tile without one blocks its whole cell.
    11. ✅ (this pull request) Merging neighbouring tiles: whole solid cells side by side in a row collide as one box, and drawing finds the map's pieces in view by where they are, so a huge map draws as fast as a small one.
    *Why:* setting up and painting tiles is spread over several places now; the farm's ground is painted more than anything else in the game.
-1. ⬜ **Values on a tile map's cells** (tilled, watered, what's planted), read and set by game code and saved. *Why:* crops live on the ground's cells.
-2. ⬜ **The ready-made character, top-down:** eight directions, facing, a clip for each way. *Why:* the farmer.
-3. ⬜ **Depth by height:** in a top-down level, whatever stands lower on screen is drawn in front, tiles and Assets included, each by its pivot. *Why:* the farmer walks behind trees and houses and in front of them.
-4. ⬜ **Flipped and turned tiles:** a tile painted mirrored or turned a quarter, its collision turned with it. *Why:* a fence's corners and a path's bends from one drawing each, not four.
-5. ⬜ **Patterns:** a painted area copied and stamped elsewhere as one. *Why:* a field's rows, a flower bed or a house's yard repeated without painting each again.
-6. ⬜ **The light of the day:** the picture tinted by a colour game code moves through the day. *Why:* mornings, evenings and night.
-7. ⬜ **Save slots** with a name, a date and a small picture. *Why:* a farm is played over weeks. Grows step 48's saving.
-8. ⬜ **The farm played through a few days.** *Why:* the slice's proof.
+1. ⬜ **Game code written in Ledger with no false mistakes:** Cascade writes its library (every engine call `game-code.md` lists, with its types and words for hover) and the fields every module gets (`entity`) into the project as a file, and Ledger checks, completes and explains game code with it, as Cascade's own code page does. Needs Cas's command to take a host's library (today only the Rust library can, `cas::info::gather_hosted`; the `cas` command says so), then Ledger to pass Cascade's along. *Why:* writing a game's code in Ledger now shows every engine call as a mistake.
+2. ⬜ **Values on a tile map's cells** (tilled, watered, what's planted), read and set by game code and saved. *Why:* crops live on the ground's cells.
+3. ⬜ **The ready-made character, top-down:** eight directions, facing, a clip for each way. *Why:* the farmer.
+4. ⬜ **Depth by height:** in a top-down level, whatever stands lower on screen is drawn in front, tiles and Assets included, each by its pivot. *Why:* the farmer walks behind trees and houses and in front of them.
+5. ⬜ **Flipped and turned tiles:** a tile painted mirrored or turned a quarter, its collision turned with it. *Why:* a fence's corners and a path's bends from one drawing each, not four.
+6. ⬜ **Patterns:** a painted area copied and stamped elsewhere as one. *Why:* a field's rows, a flower bed or a house's yard repeated without painting each again.
+7. ⬜ **The light of the day:** the picture tinted by a colour game code moves through the day. *Why:* mornings, evenings and night.
+8. ⬜ **Save slots** with a name, a date and a small picture. *Why:* a farm is played over weeks. Grows step 48's saving.
+9. ⬜ **The farm played through a few days.** *Why:* the slice's proof.
 
 ### 4b. The town
 
-9. ⬜ **Rooms:** houses and shops as levels of their own, through doors, with what's outside kept as it was. *Why:* a town is mostly insides. Grows changing levels.
-10. ⬜ **Walking routes:** a way round what blocks, on a tile map's grid, as a path to follow, with each piece of a sprite sheet saying whether it can be walked on (set beside its collision). *Why:* villagers walk where their day takes them.
-11. ⬜ **Music between places,** one piece fading into the next. *Why:* each place sounds its own. Grows the level's music.
-12. ⬜ **The town played through a week.** *Why:* the slice's proof.
+10. ⬜ **Rooms:** houses and shops as levels of their own, through doors, with what's outside kept as it was. *Why:* a town is mostly insides. Grows changing levels.
+11. ⬜ **Walking routes:** a way round what blocks, on a tile map's grid, as a path to follow, with each piece of a sprite sheet saying whether it can be walked on (set beside its collision). *Why:* villagers walk where their day takes them.
+12. ⬜ **Music between places,** one piece fading into the next. *Why:* each place sounds its own. Grows the level's music.
+13. ⬜ **The town played through a week.** *Why:* the slice's proof.
 
 ### 4c. The mines
 
-13. ⬜ **Levels made by game code:** a tile map filled from code, from the seed. *Why:* a fresh mine floor every visit.
-14. ⬜ **Lights in the dark:** a level darkened, with lights shining through, and each piece of a sprite sheet saying whether it blocks light (set beside its collision), so walls cast shadows. *Why:* the mines are dark.
-15. ⬜ **The mines played through ten floors.** *Why:* the slice's proof.
+14. ⬜ **Levels made by game code:** a tile map filled from code, from the seed. *Why:* a fresh mine floor every visit.
+15. ⬜ **Lights in the dark:** a level darkened, with lights shining through, and each piece of a sprite sheet saying whether it blocks light (set beside its collision), so walls cast shadows. *Why:* the mines are dark.
+16. ⬜ **The mines played through ten floors.** *Why:* the slice's proof.
 
 ### 4d. The seasons
 
-16. ⬜ **Weather:** rain and snow from particles, over the whole view. *Why:* rainy days, and winter.
-17. ⬜ **A look for each season,** switched as one. *Why:* trees and grass change without four copies of every level.
-18. ⬜ **The engine at the farm's size:** a year's save and a walking town, timed and kept fast. *Why:* a long game shouldn't slow down.
-19. ⬜ **Recipes in the manual:** the calendar, crops, inventory, shops, friendships and schedules.
-20. ⬜ **The farming game played through a year.** *Why:* Alpha 1's proof.
+17. ⬜ **Weather:** rain and snow from particles, over the whole view. *Why:* rainy days, and winter.
+18. ⬜ **A look for each season,** switched as one. *Why:* trees and grass change without four copies of every level.
+19. ⬜ **The engine at the farm's size:** a year's save and a walking town, timed and kept fast. *Why:* a long game shouldn't slow down.
+20. ⬜ **Recipes in the manual:** the calendar, crops, inventory, shops, friendships and schedules.
+21. ⬜ **The farming game played through a year.** *Why:* Alpha 1's proof.
 
 **Ends with:** the farming and life game played through, a scale check, and a review. Alpha 1 is done.
 
