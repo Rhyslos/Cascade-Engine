@@ -944,20 +944,24 @@ impl Editor {
                     );
                 });
                 fields::card(ui, "Snapping", |ui| {
+                    fields::tip_line(
+                        ui,
+                        "Where a piece's edges stop while you draw one with New cell, or drag a piece or its edges.",
+                    );
                     fields::row(ui, "Pixels", |ui| {
-                        widgets::label(ui, "Always", text::row(), colour::TEXT_BODY);
+                        widgets::label(ui, "Always whole pixels", text::row(), colour::TEXT_BODY);
                     });
-                    fields::row(ui, "To the grid", |ui| {
+                    fields::row(ui, "Grid", |ui| {
                         fields::checkbox_words(
                             ui,
-                            "Boxes snap to the grid's cells",
-                            "Boxes snap to its cells",
+                            "Edges stop on the grid's lines",
+                            "Edges stop on the grid's lines",
                             &mut cutting.snap_to_grid,
                         );
                     });
                     fields::tip_line(
                         ui,
-                        "Pieces always land on whole pixels. Drawn with New cell, they can also snap to the grid's cells, so each covers whole cells.",
+                        "With Grid ticked, a house or tree drawn by hand covers exactly whole cells, so it lines up with the tiles painted beside it.",
                     );
                 });
                 fields::card(ui, "Pieces", |ui| {
