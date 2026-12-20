@@ -127,6 +127,73 @@ pub(super) fn marked_tiles(cutting: &Cutting, open: &OpenTileMap) -> Vec<usize> 
         .collect()
 }
 
+/// Moves the round shape (a circle or capsule) of the one piece marked
+/// alone by a drag that began over it on the board drawn at `shown`,
+/// `zoom` screen points a pixel, kept inside its piece. Whether a drag is
+/// holding it, so the board's marking leaves that drag alone.
+pub(super) fn drag_round(
+    ui: &Ui,
+    response: &egui::Response,
+    shown: Rect,
+    zoom: f32,
+    cutting: &Cutting,
+    open: Option<&mut OpenTileMap>,
+) -> bool {
+    let held_id = ui.id().with("round shape held");
+    let Some(open) = open else {
+        return false;
+    };
+    let [n] = marked_tiles(cutting, open)[..] else {
+        return false;
+    };
+    let Some(tile) = open.map.tiles.get(n) else {
+        return false;
+    };
+    let (Some(round), Some([x, y, w, h])) = (tile.round, tile.part) else {
+        return false;
+    };
+    let corner = shown.min + vec2(x as f32, y as f32) * zoom;
+    let spot = Rect::from_center_size(
+        corner + vec2(round.centre[0], round.centre[1]) * zoom,
+        vec2(round.size[0], round.size[1]) * zoom,
+    );
+    if spot.contains(
+        ui.input(|i| i.pointer.hover_pos())
+            .unwrap_or(egui::Pos2::NAN),
+    ) || ui.data(|d| d.get_temp::<bool>(held_id)).unwrap_or(false)
+    {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+    }
+    if response.drag_started()
+        && ui
+            .input(|i| i.pointer.press_origin())
+            .is_some_and(|at| spot.contains(at))
+    {
+        ui.data_mut(|d| d.insert_temp(held_id, true));
+    }
+    let held = ui.data(|d| d.get_temp::<bool>(held_id)).unwrap_or(false);
+    if !held {
+        return false;
+    }
+    if let Some(at) = ui.input(|i| i.pointer.latest_pos()) {
+        // Its middle under the pointer, on whole or half pixels.
+        let local = (at - corner) / zoom.max(f32::EPSILON);
+        let mut moved = round;
+        moved.centre = [(local.x * 2.0).round() / 2.0, (local.y * 2.0).round() / 2.0];
+        let moved = moved.fitted([w as f32, h as f32]);
+        if moved != round {
+            let mut kept = open.map.tiles.to_vec();
+            kept[n].round = Some(moved);
+            kept[n].outline = moved.outline();
+            open.map.tiles = Arc::new(kept);
+        }
+    }
+    if !response.dragged() || response.drag_stopped() {
+        ui.data_mut(|d| d.remove::<bool>(held_id));
+    }
+    true
+}
+
 /// The Collision card, its switch turning editing on and off (`editing`);
 /// while editing, the marked pieces' collision, set for all of them at
 /// once: Solid, and Trace from picture or Whole cell for each;
@@ -189,6 +256,7 @@ pub(super) fn collision_card(
                 let mut kept = open.map.tiles.to_vec();
                 for n in &marked {
                     kept[*n].outline.clear();
+                    kept[*n].round = None;
                 }
                 open.map.tiles = Arc::new(kept);
             }

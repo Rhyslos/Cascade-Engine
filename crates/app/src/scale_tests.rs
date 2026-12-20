@@ -352,6 +352,7 @@ fn scale_a_tile_map_of_assets() {
                 game::tiles::asset_cell_name("House", [i, j])
             };
             tiles.push(game::tiles::Tile {
+                round: None,
                 labels: Vec::new(),
                 name,
                 picture: "tiles".into(),

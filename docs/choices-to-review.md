@@ -901,3 +901,5 @@ The project lead signed off the mock-up and asked for the work to start; these w
 63. **A new project's game keeps bars on screens of another shape, and the editor's view fills while editing.** *Alternative:* the game showing more of the world by default.
 64. **The previews show six screens:** 16:9 (1920 × 1080), 21:9 ultrawide (3440 × 1440), 16:10 (2560 × 1600), 4:3 (1024 × 768), 32:9 (5120 × 1440) and a handheld (1280 × 800). *Alternative:* letting the developer add screens of their own.
 65. **Crop to fill with Pixel-perfect goes up to the next whole step that covers the screen,** so pixels stay square but more is cut. *Alternative:* any size, pixels then uneven.
+66. **The collision Shape switch reads Whole cell, Circle, Capsule, Points** (the mock-up's "Box" named for what it does), on a line of its own under its name, since four choices need the width. *Alternative:* "Box" in the card's row.
+67. **A round shape's outline has 24 points** (12 round each end, the tips included), and its middle moves on half pixels. *Alternative:* more points, or whole pixels only.

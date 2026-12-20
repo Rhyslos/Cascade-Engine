@@ -146,6 +146,7 @@ pub(super) fn tiles_from_pieces(
         .iter()
         .filter(|p| p.w == w && p.h == h && p.x % w == 0 && p.y % h == 0)
         .map(|p| Tile {
+            round: None,
             labels: Vec::new(),
             asset: None,
             part: None,
@@ -197,6 +198,7 @@ pub(super) fn add_cells(
                 continue;
             }
             tiles.push(Tile {
+                round: None,
                 labels: Vec::new(),
                 asset: None,
                 part: None,
@@ -1402,65 +1404,165 @@ pub(super) fn collision_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) 
     let Some(tile) = page.map.tiles.get(n).cloned() else {
         return;
     };
-    widgets::label(ui, "Collision", text::row(), colour::TEXT_LABEL);
     let editing = page.outline.is_some_and(|e| e.tile == n);
     let has = tile.outline.len() >= 3;
-    ui.horizontal_wrapped(|ui| {
-        ui.add_space(size::FIELD_LABEL_W + size::GAP);
-        if widgets::dashed_button(ui, "Create collision")
-            .on_hover_text("Drag a box over the tile in the middle; then add and move its points")
-            .clicked()
-        {
-            page.outline = Some(OutlineEdit {
-                tile: n,
-                picked: None,
-                dragging: None,
-                boxing: true,
-                boxed_from: None,
-            });
+    let [_, _, cw, ch] = page.map.part_of(&tile);
+    let cell = [cw.max(1) as f32, ch.max(1) as f32];
+    let kind = match tile.round {
+        Some(r) if r.capsule => ShapeKind::Capsule,
+        Some(_) => ShapeKind::Circle,
+        None if has => ShapeKind::Points,
+        None => ShapeKind::WholeCell,
+    };
+    let mut chosen = kind;
+    // On a line of its own under its name: four choices need the width.
+    widgets::label(ui, "Shape", text::row(), colour::TEXT_LABEL);
+    widgets::segmented(ui, "Collision shape", &mut chosen, &SHAPE_KINDS);
+    // A shape kept as the tile's: its round shape, if any, and its points.
+    let keep = |page: &mut OpenTileMap, round: Option<game::tiles::RoundShape>| {
+        let mut kept = page.map.tiles.to_vec();
+        if let Some(r) = round {
+            kept[n].outline = r.outline();
         }
-        if widgets::dashed_button(
-            ui,
-            if has {
-                "Trace again"
-            } else {
-                "Trace from picture"
-            },
-        )
-        .clicked()
-        {
-            page.trace_asked = vec![n];
-        }
-        if has {
-            let label = if editing { "Done" } else { "Change points" };
-            if widgets::dashed_button(ui, label).clicked() {
-                page.outline = (!editing).then_some(OutlineEdit::of(n));
-            }
-            if widgets::dashed_button(ui, "Whole cell").clicked() {
+        kept[n].round = round;
+        page.map.tiles = Arc::new(kept);
+    };
+    if chosen != kind {
+        page.outline = None;
+        let middle = [cell[0] / 2.0, cell[1] / 2.0];
+        match chosen {
+            ShapeKind::WholeCell => {
                 let mut kept = page.map.tiles.to_vec();
                 kept[n].outline.clear();
+                kept[n].round = None;
                 page.map.tiles = Arc::new(kept);
-                page.outline = None;
+            }
+            ShapeKind::Circle => {
+                let round = game::tiles::RoundShape::circle(middle, cell[0].min(cell[1]));
+                keep(page, Some(round.fitted(cell)));
+            }
+            ShapeKind::Capsule => {
+                let round = game::tiles::RoundShape {
+                    capsule: true,
+                    centre: middle,
+                    size: [(cell[0] / 2.0).round().max(1.0), cell[1]],
+                };
+                keep(page, Some(round.fitted(cell)));
+            }
+            ShapeKind::Points => {
+                // From a round shape its points stay; from nothing, a box
+                // is dragged out.
+                keep(page, None);
+                if !has {
+                    page.outline = Some(OutlineEdit {
+                        boxing: true,
+                        ..OutlineEdit::of(n)
+                    });
+                }
             }
         }
-    });
+    }
+    let tile = page.map.tiles.get(n).cloned().unwrap_or(tile);
+    let has = tile.outline.len() >= 3;
+    if let Some(round) = tile.round {
+        let mut changed = round;
+        if round.capsule {
+            let mut w = f64::from(round.size[0]);
+            let mut h = f64::from(round.size[1]);
+            fields::row(ui, "Width", |ui| {
+                fields::slider(ui, "Width", &mut w, 1.0, f64::from(cell[0]));
+            });
+            fields::row(ui, "Height", |ui| {
+                fields::slider(ui, "Height", &mut h, 1.0, f64::from(cell[1]));
+            });
+            changed.size = [w.round() as f32, h.round() as f32];
+        } else {
+            let mut radius = f64::from(round.size[0] / 2.0);
+            let most = f64::from(cell[0].min(cell[1]) / 2.0);
+            fields::row(ui, "Radius", |ui| {
+                fields::slider(ui, "Radius", &mut radius, 0.5, most.max(0.5));
+            });
+            let d = ((radius * 2.0).round() as f32).max(1.0);
+            changed.size = [d, d];
+        }
+        let changed = changed.fitted(cell);
+        if changed != round {
+            keep(page, Some(changed));
+        }
+    }
+    if matches!(chosen, ShapeKind::WholeCell | ShapeKind::Points) {
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(size::FIELD_LABEL_W + size::GAP);
+            if has
+                && widgets::dashed_button(ui, "Create collision")
+                    .on_hover_text(
+                        "Drag a box over the tile in the middle; then add and move its points",
+                    )
+                    .clicked()
+            {
+                page.outline = Some(OutlineEdit {
+                    boxing: true,
+                    ..OutlineEdit::of(n)
+                });
+            }
+            if widgets::dashed_button(
+                ui,
+                if has {
+                    "Trace again"
+                } else {
+                    "Trace from picture"
+                },
+            )
+            .clicked()
+            {
+                page.trace_asked = vec![n];
+            }
+            if has {
+                let label = if editing { "Done" } else { "Change points" };
+                if widgets::dashed_button(ui, label).clicked() {
+                    page.outline = (!editing).then_some(OutlineEdit::of(n));
+                }
+            }
+        });
+    }
     fields::tip_line(
         ui,
-        match (has, tile.solid) {
+        match (chosen, tile.solid) {
             (_, false) => "Not solid: walked over, whatever its shape.",
+            (ShapeKind::Circle | ShapeKind::Capsule, true) => {
+                "Drag the shape over its piece to move it. A capsule is upright when taller than wide, sideways when wider."
+            }
             _ if editing && page.outline.is_some_and(|e| e.boxing) => {
                 "Drag a box over the tile in the middle: its corners become the shape's points."
             }
-            (false, true) => {
-                "Blocks its whole cell. Create collision drags a box to shape from; Trace from picture follows its pixels."
+            (ShapeKind::WholeCell, true) => {
+                "Blocks its whole cell. Points draws a box to shape from; Trace from picture follows its pixels."
             }
-            (true, true) if editing => {
+            (_, true) if editing => {
                 "Drag a point to move it, click an edge to add one, Delete takes the picked one away, Esc is done."
             }
-            (true, true) => "Its body blocks; its slopes and tops are walked on, from above.",
+            (_, true) => "Its body blocks; its slopes and tops are walked on, from above.",
         },
     );
 }
+
+/// The kinds of collision shape a tile can have, as its Shape switch
+/// offers them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ShapeKind {
+    WholeCell,
+    Circle,
+    Capsule,
+    Points,
+}
+
+/// The Shape switch's choices, in its order.
+const SHAPE_KINDS: [(ShapeKind, &str); 4] = [
+    (ShapeKind::WholeCell, "Whole cell"),
+    (ShapeKind::Circle, "Circle"),
+    (ShapeKind::Capsule, "Capsule"),
+    (ShapeKind::Points, "Points"),
+];
 
 /// Where a tile's outline is drawn in the middle: the cell, as big as fits.
 pub(super) fn outline_view(view: Rect, cell: [u32; 2]) -> (Rect, f32) {
@@ -1539,6 +1641,7 @@ impl Editor {
         }
         let mut kept = page.map.tiles.to_vec();
         kept[n].outline = outline;
+        kept[n].round = None;
         page.map.tiles = Arc::new(kept);
     }
 
@@ -1754,6 +1857,8 @@ impl Editor {
         if points != tile.outline {
             let mut kept = page.map.tiles.to_vec();
             kept[edit.tile].outline = points;
+            // Its points moved by hand: no longer a round shape.
+            kept[edit.tile].round = None;
             page.map.tiles = Arc::new(kept);
         }
         page.outline = (!escape).then_some(edit);

@@ -291,6 +291,91 @@ pub struct Tile {
     /// whole cell.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outline: Vec<[f32; 2]>,
+    /// A round shape its outline was made from (a circle or a capsule),
+    /// kept so its size and place can be changed again; the outline is
+    /// what collides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub round: Option<RoundShape>,
+}
+
+/// A round collision shape, in a cell's pixels from its top left: a
+/// circle (`size` its width and height, the same) or a capsule (upright
+/// when taller than wide, sideways when wider), round its `centre`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RoundShape {
+    /// A capsule, rather than a circle.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub capsule: bool,
+    /// Its middle, in the cell's pixels.
+    pub centre: [f32; 2],
+    /// Its width and height, in pixels.
+    pub size: [f32; 2],
+}
+
+/// How many points each half of a round shape's outline has.
+const ROUND_HALF: usize = 13;
+
+impl RoundShape {
+    /// A circle `diameter` pixels across round `centre`.
+    pub fn circle(centre: [f32; 2], diameter: f32) -> Self {
+        Self {
+            capsule: false,
+            centre,
+            size: [diameter, diameter],
+        }
+    }
+
+    /// Kept inside a cell `cell` pixels: no bigger than it, its middle
+    /// moved so it fits, at least a pixel each way.
+    pub fn fitted(mut self, cell: [f32; 2]) -> Self {
+        for ((size, centre), most) in self.size.iter_mut().zip(&mut self.centre).zip(cell) {
+            let most = most.max(1.0);
+            *size = size.clamp(1.0, most);
+            *centre = centre.clamp(*size / 2.0, most - *size / 2.0);
+        }
+        if !self.capsule {
+            let d = self.size[0].min(self.size[1]);
+            self.size = [d, d];
+        }
+        self
+    }
+
+    /// The points round it, clockwise as drawn (y down): what collides.
+    pub fn outline(&self) -> Vec<[f32; 2]> {
+        let [cx, cy] = self.centre;
+        let [w, h] = self.size;
+        let r = w.min(h) / 2.0;
+        // The two ends' middles: apart along the long side, or together.
+        let (a, b) = if w >= h {
+            let reach = w / 2.0 - r;
+            ([cx + reach, cy], [cx - reach, cy])
+        } else {
+            let reach = h / 2.0 - r;
+            ([cx, cy + reach], [cx, cy - reach])
+        };
+        // Half a turn round each end, starting where the long side
+        // leaves it.
+        let start = if w >= h {
+            -std::f32::consts::FRAC_PI_2
+        } else {
+            0.0
+        };
+        let mut points = Vec::with_capacity(ROUND_HALF * 2);
+        for (end, from) in [(a, start), (b, start + std::f32::consts::PI)] {
+            for k in 0..ROUND_HALF {
+                let turn = from + std::f32::consts::PI * k as f32 / (ROUND_HALF - 1) as f32;
+                points.push([end[0] + r * turn.cos(), end[1] + r * turn.sin()]);
+            }
+        }
+        let same =
+            |p: &[f32; 2], q: &[f32; 2]| (p[0] - q[0]).abs() < 1e-4 && (p[1] - q[1]).abs() < 1e-4;
+        points.dedup_by(|p, q| same(p, q));
+        if points.len() > 1 && same(&points[0], &points[points.len() - 1]) {
+            points.pop();
+        }
+        points
+    }
 }
 
 /// One cell of an Asset, a piece covering several cells: the Asset's
@@ -1536,4 +1621,9 @@ pub struct OutlineParts {
     pub body: Option<[[f32; 2]; 2]>,
     /// The pieces of its top walked on, each from one end to the other.
     pub lines: Vec<[[f32; 2]; 2]>,
+}
+
+/// Whether `b` is false, so a capsule's flag is only written when set.
+fn is_false(b: &bool) -> bool {
+    !*b
 }

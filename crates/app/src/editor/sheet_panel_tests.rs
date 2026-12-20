@@ -439,3 +439,76 @@ fn the_sheet_keeps_its_size_when_a_panel_grows_over_it_until_f_fits_it_again() {
     c.settled_fit = None;
     assert_eq!(zoom_in(&mut c, 100.0), 2.0);
 }
+
+#[test]
+fn a_circle_is_moved_by_dragging_it_over_its_piece_kept_inside_it() {
+    use crate::ui::test_window::Window;
+    let folder = std::env::temp_dir().join(format!("cas-sheet-round-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    image::RgbaImage::from_pixel(32, 16, image::Rgba([1, 2, 3, 255]))
+        .save(folder.join("town.png"))
+        .unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(crate::library::Library::open(&folder));
+    editor.new_sheet_of("town.png");
+    let mut window = Window::new();
+    let mut room = egui::Rect::NOTHING;
+    window.frame(vec![], |ui| {
+        room = ui.max_rect();
+        editor.sheet_centre(ui, room);
+    });
+    {
+        let page = editor.sheet_page.as_mut().unwrap();
+        page.collision_mode = true;
+        let cutting = page.cutting.as_mut().unwrap();
+        cutting.marked = [[0, 0, 16, 16]].into_iter().collect();
+        let open = page.tiles.as_mut().unwrap();
+        let mut tiles = open.map.tiles.to_vec();
+        let round = game::tiles::RoundShape::circle([8.0, 8.0], 6.0);
+        tiles[0].outline = round.outline();
+        tiles[0].round = Some(round);
+        open.map.tiles = std::sync::Arc::new(tiles);
+    }
+    window.frame(vec![], |ui| editor.sheet_centre(ui, room));
+    let (fit, offset) = editor
+        .sheet_page
+        .as_ref()
+        .unwrap()
+        .cutting
+        .as_ref()
+        .unwrap()
+        .settled_fit
+        .unwrap();
+    let board = room.shrink(crate::ui::theme::size::GAP * 2.0);
+    let at = |x: f32, y: f32| board.min + offset + egui::vec2(x, y) * fit;
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    // Dragged from its middle to the piece's top left corner.
+    let events = [
+        vec![egui::Event::PointerMoved(at(8.0, 8.0))],
+        vec![button(at(8.0, 8.0), true)],
+        vec![egui::Event::PointerMoved(at(4.0, 4.0))],
+        vec![egui::Event::PointerMoved(at(0.0, 0.0))],
+        vec![button(at(0.0, 0.0), false)],
+        vec![],
+    ];
+    for frame in events {
+        window.frame(frame, |ui| editor.sheet_centre(ui, room));
+    }
+    let page = editor.sheet_page.as_ref().unwrap();
+    let tile = &page.tiles.as_ref().unwrap().map.tiles[0];
+    let round = tile.round.unwrap();
+    assert_eq!(round.centre, [3.0, 3.0], "as far as it fits");
+    assert_eq!(tile.outline, round.outline(), "its outline follows");
+    assert_eq!(
+        page.cutting.as_ref().unwrap().marked.len(),
+        1,
+        "the drag marked nothing else"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
