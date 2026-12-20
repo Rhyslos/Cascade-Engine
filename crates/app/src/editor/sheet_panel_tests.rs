@@ -242,3 +242,172 @@ fn a_right_click_on_a_marked_piece_is_for_every_marked_piece() {
         "one not marked is for itself"
     );
 }
+
+#[test]
+fn undo_and_redo_on_the_sheet_page_step_through_its_changes() {
+    let folder = std::env::temp_dir().join(format!("cas-sheet-undo-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    image::RgbaImage::from_pixel(32, 16, image::Rgba([1, 2, 3, 255]))
+        .save(folder.join("town.png"))
+        .unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(crate::library::Library::open(&folder));
+    editor.new_sheet_of("town.png");
+    let ctx = egui::Context::default();
+    crate::ui::theme::apply(&ctx);
+    let draw = |editor: &mut Editor| {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let room = ui.max_rect();
+            editor.sheet_centre(ui, room);
+            editor.sheet_properties(ui, room);
+        });
+        out.textures_delta.clear();
+    };
+    draw(&mut editor);
+    draw(&mut editor);
+    editor
+        .sheet_page
+        .as_mut()
+        .unwrap()
+        .cutting
+        .as_mut()
+        .unwrap()
+        .tags
+        .push(PieceTag {
+            name: "Ground".into(),
+            pieces: vec![[0, 0, 16, 16]],
+        });
+    draw(&mut editor);
+    draw(&mut editor);
+    let tags = |e: &Editor| e.sheet_page.as_ref().unwrap().sheet_for_tests().tags.len();
+    assert_eq!(tags(&editor), 1);
+    editor.carry_out(crate::editor::Command::Undo);
+    draw(&mut editor);
+    draw(&mut editor);
+    assert_eq!(tags(&editor), 0, "undone");
+    editor.carry_out(crate::editor::Command::Redo);
+    draw(&mut editor);
+    assert_eq!(tags(&editor), 1, "redone");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn undo_takes_back_a_collision_change_on_the_sheet_page() {
+    let folder = std::env::temp_dir().join(format!("cas-sheet-undo-col-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    image::RgbaImage::from_pixel(32, 16, image::Rgba([1, 2, 3, 255]))
+        .save(folder.join("town.png"))
+        .unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(crate::library::Library::open(&folder));
+    editor.new_sheet_of("town.png");
+    editor.sheet_page.as_mut().unwrap().collision_mode = true;
+    let ctx = egui::Context::default();
+    crate::ui::theme::apply(&ctx);
+    let draw = |editor: &mut Editor| {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let room = ui.max_rect();
+            editor.sheet_centre(ui, room);
+            editor.sheet_properties(ui, room);
+        });
+        out.textures_delta.clear();
+    };
+    draw(&mut editor);
+    draw(&mut editor);
+    let change = |editor: &mut Editor, f: &dyn Fn(&mut game::tiles::Tile)| {
+        let open = editor.sheet_page.as_mut().unwrap().tiles.as_mut().unwrap();
+        let mut tiles = open.map.tiles.to_vec();
+        f(&mut tiles[0]);
+        open.map.tiles = std::sync::Arc::new(tiles);
+    };
+    let tile = |e: &Editor| {
+        e.sheet_page
+            .as_ref()
+            .unwrap()
+            .tiles
+            .as_ref()
+            .unwrap()
+            .map
+            .tiles[0]
+            .clone()
+    };
+    change(&mut editor, &|t| {
+        t.outline = vec![[0.0, 0.0], [16.0, 0.0], [8.0, 16.0]]
+    });
+    draw(&mut editor);
+    change(&mut editor, &|t| t.outline[2] = [8.0, 8.0]);
+    draw(&mut editor);
+    change(&mut editor, &|t| t.solid = false);
+    draw(&mut editor);
+    editor.carry_out(crate::editor::Command::Undo);
+    draw(&mut editor);
+    assert!(tile(&editor).solid, "solid again");
+    editor.carry_out(crate::editor::Command::Undo);
+    draw(&mut editor);
+    assert_eq!(tile(&editor).outline[2], [8.0, 16.0], "the point back");
+    editor.carry_out(crate::editor::Command::Undo);
+    draw(&mut editor);
+    assert!(tile(&editor).outline.is_empty(), "no outline");
+    editor.carry_out(crate::editor::Command::Redo);
+    draw(&mut editor);
+    assert_eq!(tile(&editor).outline.len(), 3, "redone");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_collision_point_moves_when_the_drag_counts_only_once_the_mouse_has_left_it() {
+    use crate::ui::test_window::Window;
+    let folder = std::env::temp_dir().join(format!("cas-sheet-point-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    image::RgbaImage::from_pixel(32, 16, image::Rgba([1, 2, 3, 255]))
+        .save(folder.join("town.png"))
+        .unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(crate::library::Library::open(&folder));
+    editor.new_sheet_of("town.png");
+    let mut window = Window::new();
+    window.frame(vec![], |ui| editor.sheet_centre(ui, ui.max_rect()));
+    {
+        let open = editor.sheet_page.as_mut().unwrap().tiles.as_mut().unwrap();
+        let mut tiles = open.map.tiles.to_vec();
+        tiles[0].outline = vec![[2.0, 2.0], [14.0, 2.0], [14.0, 14.0], [2.0, 14.0]];
+        open.map.tiles = std::sync::Arc::new(tiles);
+        open.tile = Some(0);
+        open.outline = Some(crate::editor::tile_map_page::OutlineEdit::of(0));
+    }
+    let mut room = egui::Rect::NOTHING;
+    window.frame(vec![], |ui| {
+        room = ui.max_rect();
+        editor.sheet_centre(ui, room);
+    });
+    let (shown, zoom) = crate::editor::tile_map_page::outline_view(room, [16, 16]);
+    let corner = shown.min + egui::vec2(2.0, 2.0) * zoom;
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    // The press is on the point; the drag only counts some way off it.
+    let far = corner + egui::vec2(-zoom * 2.0, -zoom * 2.0);
+    let events = [
+        vec![egui::Event::PointerMoved(corner)],
+        vec![button(corner, true)],
+        vec![egui::Event::PointerMoved(far)],
+        vec![egui::Event::PointerMoved(far)],
+        vec![button(far, false)],
+    ];
+    for frame in events {
+        window.frame(frame, |ui| editor.sheet_centre(ui, room));
+    }
+    let open = editor.sheet_page.as_ref().unwrap().tiles.as_ref().unwrap();
+    assert_eq!(
+        open.map.tiles[0].outline[0],
+        [0.0, 0.0],
+        "moved to the cell's corner"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
