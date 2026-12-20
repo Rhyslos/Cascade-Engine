@@ -278,6 +278,7 @@ fn a_tile_that_isn_t_solid_is_walked_over() {
     let mut map = TileMap::new("tiles", [16, 16]);
     map.tiles = std::sync::Arc::new(vec![
         Tile {
+            pivot: None,
             round: None,
             labels: Vec::new(),
             asset: None,
@@ -296,6 +297,7 @@ fn a_tile_that_isn_t_solid_is_walked_over() {
             tag: String::new(),
         },
         Tile {
+            pivot: None,
             round: None,
             labels: Vec::new(),
             asset: None,
@@ -327,4 +329,51 @@ fn a_tile_that_isn_t_solid_is_walked_over() {
     };
     assert!(blocks(0.0), "the wall blocks");
     assert!(!blocks(1.0), "the floor is walked over");
+}
+
+#[test]
+fn a_tile_s_outline_moves_with_its_pivot() {
+    use crate::tiles::{Tile, TileMap};
+    let mut world = World::default();
+    let ground = world.spawn("Ground", Transform::default());
+    let mut map = TileMap::new("tiles", [16, 16]);
+    // A post: its left half of the cell, its art drawn from x 0 to 8.
+    let post = |pivot| Tile {
+        pivot,
+        round: None,
+        labels: Vec::new(),
+        asset: None,
+        part: None,
+        outline: vec![[0.0, 0.0], [8.0, 0.0], [8.0, 16.0], [0.0, 16.0]],
+        random: Vec::new(),
+        weight: 1,
+        frames: Vec::new(),
+        speed: crate::tiles::FRAME_SPEED,
+        joins: String::new(),
+        sides: 0,
+        name: "Post".into(),
+        picture: "tiles".into(),
+        at: [0, 0],
+        solid: true,
+        tag: String::new(),
+    };
+    map.tiles = std::sync::Arc::new(vec![post(None)]);
+    map.set((0, 0), Some("Post"));
+    let entity = world.get_mut(ground).unwrap();
+    entity.tiles = Some(Box::new(map));
+    entity.collider = Some(Collider::solid(Shape::Tiles));
+    let blocks = |world: &mut World, x: f32| {
+        !world
+            .blocks_in([[x, 0.25], [x + 0.1, 0.5]], 16.0)
+            .is_empty()
+    };
+    assert!(
+        blocks(&mut world, 0.2) && !blocks(&mut world, 0.7),
+        "the left half"
+    );
+    // Its pivot on its art's middle (4, 16): moved 4 pixels right, a
+    // quarter of the cell, as its picture is.
+    let map = world.get_mut(ground).unwrap().tiles.as_mut().unwrap();
+    map.tiles = std::sync::Arc::new(vec![post(Some([4.0, 16.0]))]);
+    assert!(!blocks(&mut world, 0.1) && blocks(&mut world, 0.4) && blocks(&mut world, 0.65));
 }

@@ -148,6 +148,7 @@ fn sheet_of(cutting: &Cutting, picture: &str, tiles: Option<&OpenTileMap>) -> Sh
 /// A piece as a tile with no settings of its own: solid, untagged, still.
 pub(super) fn plain_tile(name: &str, picture: &str, part: Option<[u32; 4]>) -> Tile {
     Tile {
+        pivot: None,
         round: None,
         labels: Vec::new(),
         asset: None,
@@ -801,9 +802,11 @@ impl Editor {
                 page.tiles.as_ref(),
             );
         } else {
-            // The marked piece's edges first: the grid's lines under them
-            // stay put while a piece is resized.
-            if !super::cut_picture::resize_marked(ui, &response, shown, zoom, cutting) {
+            // The picked piece's pivot, then its edges: the grid's lines
+            // under them stay put while either is dragged.
+            let held = drag_pivot(ui, &response, shown, zoom, cutting, page.tiles.as_mut())
+                || super::cut_picture::resize_marked(ui, &response, shown, zoom, cutting);
+            if !held {
                 drag_grid(ui, &response, shown, zoom, cutting);
             }
         }
@@ -975,6 +978,7 @@ impl Editor {
                 if let Some(open) = tiles.as_mut().filter(|t| t.tile.is_some()) {
                     fields::card(ui, "Piece settings", |ui| {
                         super::tile_map_page::tile_settings(ui, open, &names, &tags, true);
+                        pivot_rows(ui, open);
                     });
                 }
                 // Collision: off, or editing, the other cards kept.
@@ -991,6 +995,125 @@ impl Editor {
         keep(page, now, settled);
     }
 }
+
+/// The picked piece's pivot, where it stands on its cell when painted:
+/// its X and Y in the piece's pixels, typed or dragged across (the dot in
+/// the sheet drags it too); its bottom middle unless moved.
+fn pivot_rows(ui: &mut Ui, open: &mut OpenTileMap) {
+    let Some(n) = open.tile else {
+        return;
+    };
+    let Some(tile) = open.map.tiles.get(n) else {
+        return;
+    };
+    let [_, _, w, h] = open.map.part_of(tile);
+    let plain = [w as f32 / 2.0, h as f32];
+    let before = tile.pivot.unwrap_or(plain);
+    let mut at = before.map(f64::from);
+    fields::row(ui, "Pivot", |ui| {
+        let width = fields::share_of(ui, 2);
+        let across = fields::Number::whole(0.0, f64::from(w)).unit(" px");
+        let down = fields::Number::whole(0.0, f64::from(h)).unit(" px");
+        fields::number_box(
+            ui,
+            "Pivot X",
+            &mut at[0],
+            &across.on(fields::Axis::X),
+            width,
+        );
+        fields::number_box(ui, "Pivot Y", &mut at[1], &down.on(fields::Axis::Y), width);
+    });
+    let now = at.map(|v| v as f32);
+    if now != before {
+        set_pivot(open, n, now, plain);
+    }
+    fields::tip_line(
+        ui,
+        "Where it stands on its cell when painted: drag the yellow dot in the sheet to line up art that isn't in the middle of its piece. Its collision moves with it.",
+    );
+}
+
+/// Sets tile `n`'s pivot to `at`, none when that's its `plain` one.
+fn set_pivot(open: &mut OpenTileMap, n: usize, at: [f32; 2], plain: [f32; 2]) {
+    let mut kept = open.map.tiles.to_vec();
+    kept[n].pivot = (at != plain).then_some(at);
+    open.map.tiles = std::sync::Arc::new(kept);
+}
+
+/// Draws the picked piece's pivot on the board (a yellow ring and cross)
+/// and moves it by a drag that began on it, on whole pixels inside the
+/// piece. Whether a drag is holding it.
+fn drag_pivot(
+    ui: &Ui,
+    response: &egui::Response,
+    shown: Rect,
+    zoom: f32,
+    cutting: &Cutting,
+    open: Option<&mut OpenTileMap>,
+) -> bool {
+    let held_id = ui.id().with("pivot held");
+    let Some(open) = open else {
+        return false;
+    };
+    let Some(n) = open.tile.filter(|_| cutting.marked.len() <= 1) else {
+        return false;
+    };
+    let Some(tile) = open.map.tiles.get(n) else {
+        return false;
+    };
+    let [x, y, w, h] = open.map.part_of(tile);
+    let plain = [w as f32 / 2.0, h as f32];
+    let [px, py] = tile.pivot.unwrap_or(plain);
+    let corner = shown.min + vec2(x as f32, y as f32) * zoom;
+    let dot = corner + vec2(px, py) * zoom;
+    let painter = ui.painter().with_clip_rect(response.rect);
+    let ink = Stroke::new(2.0, colour::PIVOT);
+    painter.circle_stroke(dot, PIVOT_R, ink);
+    painter.line_segment(
+        [
+            dot - vec2(PIVOT_R * 1.6, 0.0),
+            dot + vec2(PIVOT_R * 1.6, 0.0),
+        ],
+        ink,
+    );
+    painter.line_segment(
+        [
+            dot - vec2(0.0, PIVOT_R * 1.6),
+            dot + vec2(0.0, PIVOT_R * 1.6),
+        ],
+        ink,
+    );
+    let near = |at: egui::Pos2| at.distance(dot) <= PIVOT_R + 4.0;
+    if response.hover_pos().is_some_and(near) {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+    }
+    if response.drag_started_by(egui::PointerButton::Primary)
+        && ui.input(|i| i.pointer.press_origin()).is_some_and(near)
+    {
+        ui.data_mut(|d| d.insert_temp(held_id, true));
+    }
+    if !ui.data(|d| d.get_temp::<bool>(held_id)).unwrap_or(false) {
+        return false;
+    }
+    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    if let Some(now) = ui.input(|i| i.pointer.latest_pos()) {
+        let local = (now - corner) / zoom.max(f32::EPSILON);
+        let at = [
+            local.x.round().clamp(0.0, w as f32),
+            local.y.round().clamp(0.0, h as f32),
+        ];
+        if at != [px, py] {
+            set_pivot(open, n, at, plain);
+        }
+    }
+    if !response.dragged() {
+        ui.data_mut(|d| d.remove::<bool>(held_id));
+    }
+    true
+}
+
+/// How big the pivot's ring is, in board points.
+const PIVOT_R: f32 = 6.0;
 
 /// Cut by grid, with pieces marked: whether they're kept with the Cells or
 /// the Assets (neither lifted while they differ), set for every marked
