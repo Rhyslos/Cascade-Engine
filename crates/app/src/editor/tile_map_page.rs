@@ -1111,7 +1111,7 @@ pub(super) fn tile_settings(
     if in_sheet {
         fields::tip_line(
             right,
-            "Its collision is set in Collision mode: the blue Collision toggle over the picture.",
+            "Its collision is set in the Collision card below: Edit shows it in blue.",
         );
     } else {
         right.horizontal(|ui| {

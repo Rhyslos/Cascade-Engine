@@ -1,10 +1,10 @@
-//! A sprite sheet's Collision mode: a toggle over its picture that lays a
-//! see-through blue over every piece that collides, in its shape (its
-//! whole box, or its outline), so what collides and what doesn't is seen
-//! at a glance. While it's on, the sheet's other setup steps aside: the
-//! picture only marks pieces (a click, Ctrl + click, a drag), and
-//! Properties shows only their collision, set for every marked piece at
-//! once.
+//! A sprite sheet's collision: the Collision card in Properties, whose
+//! Off / Edit switch lays a see-through blue over every piece that
+//! collides, in its shape (its whole box, or its outline), so what
+//! collides and what doesn't is seen at a glance. While editing, the
+//! picture only marks pieces (a click, Ctrl + click, a drag), and the
+//! card sets their collision for every marked piece at once; the other
+//! cards stay.
 
 use super::cut_picture::{Cutting, piece_rect};
 use super::tile_map_page::OpenTileMap;
@@ -127,12 +127,26 @@ pub(super) fn marked_tiles(cutting: &Cutting, open: &OpenTileMap) -> Vec<usize> 
         .collect()
 }
 
-/// Properties in Collision mode: the marked pieces' collision, set for all
-/// of them at once: Solid, and Trace from picture or Whole cell for each;
+/// The Collision card, its switch turning editing on and off (`editing`);
+/// while editing, the marked pieces' collision, set for all of them at
+/// once: Solid, and Trace from picture or Whole cell for each;
 /// one marked alone also has its shape's own settings.
-pub(super) fn collision_card(ui: &mut Ui, cutting: &Cutting, open: &mut OpenTileMap) {
+pub(super) fn collision_card(
+    ui: &mut Ui,
+    cutting: &Cutting,
+    open: &mut OpenTileMap,
+    editing: &mut bool,
+) {
     let marked = marked_tiles(cutting, open);
-    fields::card(ui, "Collision", |ui| {
+    let on = *editing;
+    fields::card_with_switch(ui, "Collision", editing, ["Off", "Edit"], |ui| {
+        if !on {
+            fields::tip_line(
+                ui,
+                "Edit shows what collides in blue over the sheet; click pieces to set theirs.",
+            );
+            return;
+        }
         if marked.is_empty() {
             fields::tip_line(
                 ui,
