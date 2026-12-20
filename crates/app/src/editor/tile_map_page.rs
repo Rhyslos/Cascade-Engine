@@ -75,6 +75,19 @@ pub(super) struct OutlineEdit {
     boxed_from: Option<[f32; 2]>,
 }
 
+impl OutlineEdit {
+    /// Changing tile `tile`'s outline, nothing picked or held.
+    pub(super) fn of(tile: usize) -> Self {
+        Self {
+            tile,
+            picked: None,
+            dragging: None,
+            boxing: false,
+            boxed_from: None,
+        }
+    }
+}
+
 impl OpenTileMap {
     /// The tile map file at `path`, with ID `id`, holding `map`.
     pub(super) fn new(path: &str, id: &str, map: TileMap) -> Self {
@@ -1421,13 +1434,7 @@ pub(super) fn collision_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) 
         if has {
             let label = if editing { "Done" } else { "Change points" };
             if widgets::dashed_button(ui, label).clicked() {
-                page.outline = (!editing).then_some(OutlineEdit {
-                    tile: n,
-                    picked: None,
-                    dragging: None,
-                    boxing: false,
-                    boxed_from: None,
-                });
+                page.outline = (!editing).then_some(OutlineEdit::of(n));
             }
             if widgets::dashed_button(ui, "Whole cell").clicked() {
                 let mut kept = page.map.tiles.to_vec();
@@ -1456,7 +1463,7 @@ pub(super) fn collision_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) 
 }
 
 /// Where a tile's outline is drawn in the middle: the cell, as big as fits.
-fn outline_view(view: Rect, cell: [u32; 2]) -> (Rect, f32) {
+pub(super) fn outline_view(view: Rect, cell: [u32; 2]) -> (Rect, f32) {
     let room = view.shrink(size::GAP * 8.0);
     let zoom = (room.width() / cell[0] as f32)
         .min(room.height() / cell[1] as f32)
@@ -1528,13 +1535,7 @@ impl Editor {
             return;
         };
         if !outline.is_empty() {
-            page.outline = Some(OutlineEdit {
-                tile: n,
-                picked: None,
-                dragging: None,
-                boxing: false,
-                boxed_from: None,
-            });
+            page.outline = Some(OutlineEdit::of(n));
         }
         let mut kept = page.map.tiles.to_vec();
         kept[n].outline = outline;
@@ -1639,8 +1640,10 @@ impl Editor {
                 }
             }
         } else if response.drag_started()
-            && let Some(at) = pointer
+            && let Some(at) = ui.input(|i| i.pointer.press_origin()).or(pointer)
         {
+            // Where the press began: by the time a drag counts, the
+            // pointer may have left the point's reach.
             edit.dragging = near_point(at, &points);
             edit.picked = edit.dragging.or(edit.picked);
         }
