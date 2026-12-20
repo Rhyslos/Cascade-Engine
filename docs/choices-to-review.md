@@ -884,7 +884,7 @@ The project lead signed off the mock-up and asked for the work to start; these w
 46. **A piece keeps its settings when renamed or moved,** found by its box first, then its name; a piece joined or split starts plain. *Alternative:* keeping a joined piece's first cell's settings.
 47. **A new tile map paints with sprite sheets;** a map with pictures of its own keeps the old page, as you chose (Start fresh). A map that names no sheets and has no pictures or tiles yet counts as new. *Alternative:* a choice in the New tile map window.
 48. **A map's tiles are its sheets' pieces exactly the map's cell size;** other sizes (Assets) come in the next pull request. *Alternative:* the sheet's own Cells and Assets sorting deciding.
-49. **When two sheets of one map have a piece of the same name, the first sheet's is used.** *Alternative:* a warning in Problems naming both (to add with the Problems checks for sheets).
+49. **When two sheets of one map have a piece of the same name, the first sheet's is used,** and Problems warns, naming both (pull request 397). *Alternative:* refusing to add the second sheet.
 50. **Cell values renamed on a sheet are renamed in levels when the sheet is saved,** as a tile map's are (done in pull request 396).
 51. **Layers are tile maps placed over each other;** New layer above adds an empty copy of a picked map one draw order higher. You'd prefer a layer manager inside one map, kept for later. *Alternative:* named layers inside one map.
 52. **An Asset stands on its bottom-left cell and covers the cells its size reaches,** rounded up; a piece within one cell is an ordinary tile drawn at its own size. *Alternative:* anchoring at its bottom middle.

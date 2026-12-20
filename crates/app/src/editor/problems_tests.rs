@@ -479,3 +479,64 @@ fn problems_copy_as_a_line_each() {
         "Error: Its picture is missing (Hero)\nWarning: Nothing hears it (code/coin.cas)\n"
     );
 }
+
+#[test]
+fn a_map_s_sheets_sharing_a_piece_name_or_gone_are_said() {
+    let folder = Folder::new("sheet-clash");
+    image::RgbaImage::from_pixel(32, 16, image::Rgba([1, 2, 3, 255]))
+        .save(folder.0.join("town.png"))
+        .unwrap();
+    let mut library = Library::open(&folder.0);
+    let picture = library.at("town.png").and_then(|e| e.id).unwrap();
+    let sheet_with = |names: &[&str]| {
+        let mut sheet = crate::sheet::Sheet::of(picture.as_str());
+        sheet.pieces = names
+            .iter()
+            .enumerate()
+            .map(|(n, name)| crate::library::Piece {
+                name: (*name).into(),
+                x: n as u32 * 16,
+                y: 0,
+                w: 16,
+                h: 16,
+            })
+            .collect();
+        crate::sheet::write(&sheet)
+    };
+    std::fs::write(folder.0.join("Town.csheet"), sheet_with(&["Grass", "Path"])).unwrap();
+    std::fs::write(folder.0.join("Farm.csheet"), sheet_with(&["Grass", "Soil"])).unwrap();
+    library.rescan();
+    let id = |path: &str| {
+        library
+            .at(path)
+            .and_then(|e| e.id)
+            .unwrap()
+            .as_str()
+            .to_string()
+    };
+    let mut map = game::tiles::TileMap::new("", [16, 16]);
+    map.sheets = vec![
+        id("Town.csheet"),
+        id("Farm.csheet"),
+        "0000000000000000".into(),
+    ];
+    std::fs::write(folder.0.join("Ground.cmap"), game::tiles::write(&map)).unwrap();
+    library.rescan();
+    let mut read = ReadFiles::default();
+    let found =
+        CheckedFiles::default().find(&library, None, &mut |entry| read.text(&library, entry));
+    let said: Vec<&str> = found
+        .iter()
+        .filter(|p| matches!(&p.cause, Cause::File(f) if f == "Ground.cmap"))
+        .map(|p| p.words.as_str())
+        .collect();
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(
+        said.iter()
+            .any(|w| w.contains("both have a piece called Grass: it uses Town's"))
+    );
+    assert!(
+        said.iter()
+            .any(|w| w.contains("a sprite sheet that's gone"))
+    );
+}
