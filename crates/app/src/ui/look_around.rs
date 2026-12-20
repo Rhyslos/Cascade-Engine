@@ -129,6 +129,12 @@ impl Look {
     }
 }
 
+/// Whether F was pressed this frame over `response`'s view, no words
+/// being typed: the drawing asked to be fitted again.
+pub(crate) fn fit_asked(ui: &Ui, response: &Response) -> bool {
+    response.hovered() && !ui.ctx().text_edit_focused() && ui.input(|i| i.key_pressed(egui::Key::F))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

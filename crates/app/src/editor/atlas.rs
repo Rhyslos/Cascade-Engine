@@ -126,6 +126,10 @@ impl Editor {
                     Sense::click_and_drag(),
                 );
                 cutting.look.steer(ui, &response, board, true);
+        if crate::ui::look_around::fit_asked(ui, &response) {
+            // F: fitted to the board as it is now.
+            cutting.settled_fit = None;
+        }
                 let pieces = pieces_of(cutting);
                 let (shown, zoom) = draw_board(ui, board, cutting, &pieces);
                 draw_by_hand(ui, &response, shown, zoom, cutting, true);
