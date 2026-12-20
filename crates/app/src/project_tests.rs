@@ -77,6 +77,7 @@ fn the_game_s_pixels_are_kept_and_read_back_within_limits() {
     let folder = Folder::new("pixels");
     let mut made = create(&folder.0, "Farm").unwrap();
     let pixels = PixelSettings {
+        shapes: render::Shapes::Crop,
         resolution: [480, 270],
         per_unit: 32.0,
         scaling: Scaling::Smooth,
@@ -510,4 +511,35 @@ fn the_view_s_grid_is_kept_in_the_project_file_and_left_out_when_as_new() {
     assert_eq!(back.grid.cell, 32);
     assert_eq!(back.grid.snap, SnapTo::Grid);
     assert_eq!(back.grid.strong_every, 4);
+}
+
+#[test]
+fn screens_of_other_shapes_are_kept_bars_and_a_filled_editor_when_not_written() {
+    let older = read(
+        "name = \"A\"\n[game]\nresolution = [320, 180]\nper_unit = 16.0\nscaling = \"smooth\"",
+    )
+    .unwrap();
+    assert_eq!(older.game.pixels().shapes, render::Shapes::Bars);
+    assert!(older.game.fill_editor_view);
+    let folder = Folder::new("shapes");
+    let mut made = create(&folder.0, "Farm").unwrap();
+    for shapes in [
+        render::Shapes::Bars,
+        render::Shapes::ShowMore,
+        render::Shapes::Crop,
+        render::Shapes::Stretch,
+    ] {
+        let mut pixels = made.file.game.pixels();
+        pixels.shapes = shapes;
+        made.file.game = made.file.game.with_pixels(&pixels);
+        made.file.game.fill_editor_view = shapes != render::Shapes::Stretch;
+        made.save().unwrap();
+        let back = open(&made.root).unwrap().file.game;
+        assert_eq!(back.pixels().shapes, shapes);
+        assert_eq!(back.fill_editor_view, shapes != render::Shapes::Stretch);
+    }
+    let wrong = read(
+        "name = \"A\"\n[game]\nresolution = [320, 180]\nper_unit = 16.0\nscaling = \"smooth\"\nshapes = \"wobble\"",
+    );
+    assert!(wrong.is_err(), "an unknown way is a mistake, not a guess");
 }

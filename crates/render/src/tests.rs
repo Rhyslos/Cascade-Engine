@@ -681,3 +681,43 @@ fn order_counts_before_depth_and_a_layer_kept_in_order_ignores_feet() {
     sprites.sort_by(Sprite::order);
     assert_eq!(sprites, [first, second]);
 }
+
+#[test]
+fn each_way_of_fitting_another_shape_of_screen() {
+    let settings = PixelSettings::default(); // 320 × 180, pixel-perfect
+    let ultrawide = [3440.0, 1440.0];
+    // Bars: 8× (2560 × 1440), bars at the sides.
+    let bars = settings.fit_shape(ultrawide, Shapes::Bars);
+    assert_eq!(bars.size, [2560.0, 1440.0]);
+    assert_eq!(bars.offset, [440.0, 0.0]);
+    assert_eq!(bars.resolution, [320, 180]);
+    // Show more: the same 8×, drawn wider to fill.
+    let more = settings.fit_shape(ultrawide, Shapes::ShowMore);
+    assert_eq!(more.scale, [8.0, 8.0]);
+    assert_eq!(more.resolution, [430, 180]);
+    assert_eq!(more.size, [3440.0, 1440.0]);
+    // Crop: whole steps up to cover it all, the top and bottom cut.
+    let crop = settings.fit_shape(ultrawide, Shapes::Crop);
+    assert_eq!(crop.scale, [11.0, 11.0]);
+    assert_eq!(crop.size, [3520.0, 1980.0]);
+    assert!(
+        crop.offset[0] < 0.0 && crop.offset[1] < 0.0,
+        "cut at the edges"
+    );
+    // Stretch: the screen exactly, wider than tall.
+    let stretch = settings.fit_shape(ultrawide, Shapes::Stretch);
+    assert_eq!(stretch.size, ultrawide);
+    assert!(stretch.scale[0] > stretch.scale[1]);
+    // On a screen the game's own shape, every way is the same picture.
+    let screen = [1920.0, 1080.0];
+    for shapes in [
+        Shapes::Bars,
+        Shapes::ShowMore,
+        Shapes::Crop,
+        Shapes::Stretch,
+    ] {
+        let fit = settings.fit_shape(screen, shapes);
+        assert_eq!(fit.size, screen, "{shapes:?}");
+        assert_eq!(fit.resolution, [320, 180], "{shapes:?}");
+    }
+}

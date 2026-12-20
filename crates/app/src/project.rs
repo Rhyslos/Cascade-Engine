@@ -352,6 +352,13 @@ pub(crate) struct Game {
     /// bigger (high-resolution art); pixel art, the default, stays sharp.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) smooth_pictures: bool,
+    /// What the game does on a screen of another shape.
+    #[serde(default, skip_serializing_if = "is_bars")]
+    pub(crate) shapes: SavedShapes,
+    /// Whether the editor's view fills its space while editing, the game's
+    /// frame outlined, rather than showing bars round the game's picture.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub(crate) fill_editor_view: bool,
     /// The seed game code's random numbers start from: 1 unless set.
     #[serde(default = "first_seed", skip_serializing_if = "is_first_seed")]
     pub(crate) seed: u64,
@@ -461,6 +468,43 @@ impl Default for PlayRules {
     }
 }
 
+/// What the game does on a screen of another shape, as written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum SavedShapes {
+    #[default]
+    Bars,
+    ShowMore,
+    Crop,
+    Stretch,
+}
+
+fn is_bars(shapes: &SavedShapes) -> bool {
+    *shapes == SavedShapes::Bars
+}
+
+impl From<render::Shapes> for SavedShapes {
+    fn from(shapes: render::Shapes) -> Self {
+        match shapes {
+            render::Shapes::Bars => Self::Bars,
+            render::Shapes::ShowMore => Self::ShowMore,
+            render::Shapes::Crop => Self::Crop,
+            render::Shapes::Stretch => Self::Stretch,
+        }
+    }
+}
+
+impl From<SavedShapes> for render::Shapes {
+    fn from(shapes: SavedShapes) -> Self {
+        match shapes {
+            SavedShapes::Bars => Self::Bars,
+            SavedShapes::ShowMore => Self::ShowMore,
+            SavedShapes::Crop => Self::Crop,
+            SavedShapes::Stretch => Self::Stretch,
+        }
+    }
+}
+
 /// How the game's picture fills the view, as written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -486,6 +530,8 @@ impl From<&PixelSettings> for Game {
             },
             ticks_per_second: game::TICKS_PER_SECOND,
             smooth_pictures: pixels.smooth_pictures,
+            shapes: pixels.shapes.into(),
+            fill_editor_view: true,
             seed: first_seed(),
             new_seed_each_play: true,
             steepest_slope: steepest_slope(),
@@ -523,6 +569,7 @@ impl Game {
             per_unit: picture.per_unit,
             scaling: picture.scaling,
             smooth_pictures: picture.smooth_pictures,
+            shapes: picture.shapes,
             ..self
         }
     }
@@ -559,6 +606,7 @@ impl Game {
             16.0
         };
         PixelSettings {
+            shapes: self.shapes.into(),
             resolution: self.resolution.map(clamp),
             per_unit,
             scaling: match self.scaling {

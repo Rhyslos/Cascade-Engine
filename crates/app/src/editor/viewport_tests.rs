@@ -29,7 +29,7 @@ fn the_game_hears_a_quick_click_where_it_was_made_and_never_one_outside_its_pict
     let picture = egui::Rect::from_min_size(egui::pos2(100.0, 100.0), egui::vec2(320.0, 180.0));
     let view = View {
         picture,
-        scale: 1.0,
+        scale: egui::vec2(1.0, 1.0),
         camera: render::Camera::default(),
         size: [320, 180],
     };
@@ -98,4 +98,22 @@ fn typing_in_a_field_never_reaches_the_game() {
     });
     let frame = editor.devices.sample(&game::input::Actions::default());
     assert!(!frame.get("Jump").held, "the game didn't hear it");
+}
+
+#[test]
+fn a_stretched_view_finds_the_world_where_it_draws_it() {
+    let view = View {
+        picture: egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(640.0, 180.0)),
+        scale: egui::vec2(2.0, 1.0),
+        camera: render::Camera::default(),
+        size: [320, 180],
+    };
+    for at in [
+        egui::pos2(10.0, 10.0),
+        egui::pos2(320.0, 90.0),
+        egui::pos2(630.0, 170.0),
+    ] {
+        let back = view.screen_of(view.world_at(at));
+        assert!((back - at).length() < 0.01, "{at:?} came back as {back:?}");
+    }
 }

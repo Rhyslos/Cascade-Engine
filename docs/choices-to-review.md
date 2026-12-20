@@ -898,3 +898,6 @@ The project lead signed off the mock-up and asked for the work to start; these w
 60. **A broken collision shape (crossing itself) is shown in red, never refused;** the game uses it as it is until it's fixed. *Alternative:* the game falling back to the whole cell while it's broken.
 61. **While painting, the bottom drawer is the same Sheet drawer** (tags, Cells, Assets) for the map's sheets, and its tab is named Sheet; Ctrl + click makes a random mix. *Alternative:* the drawer's tab keeping the name Library.
 62. **The oldest maps, kept in a level without a file, still paint from Properties' palette.** *Alternative:* giving them the drawer too, sorted by their picture.
+63. **A new project's game keeps bars on screens of another shape, and the editor's view fills while editing.** *Alternative:* the game showing more of the world by default.
+64. **The previews show six screens:** 16:9 (1920 × 1080), 21:9 ultrawide (3440 × 1440), 16:10 (2560 × 1600), 4:3 (1024 × 768), 32:9 (5120 × 1440) and a handheld (1280 × 800). *Alternative:* letting the developer add screens of their own.
+65. **Crop to fill with Pixel-perfect goes up to the next whole step that covers the screen,** so pixels stay square but more is cut. *Alternative:* any size, pixels then uneven.
