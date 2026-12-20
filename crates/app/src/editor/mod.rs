@@ -38,6 +38,7 @@ mod level_panel;
 mod library_panel;
 mod links_tab;
 mod live_cards;
+mod paint_drawer;
 pub(crate) mod particles;
 mod picture_view;
 mod piece_names;
@@ -2045,6 +2046,9 @@ impl Editor {
             // front or picked in the level.
             if sheet_tab {
                 (BottomTab::Library, Icon::TileMap, "Sheet", String::new())
+            } else if picked_map.is_some() {
+                // Painting: the same drawer as a sprite sheet's.
+                (BottomTab::Library, Icon::TileMap, "Sheet", String::new())
             } else if tiles_tab {
                 (BottomTab::Library, Icon::TileMap, "Tile map", String::new())
             } else {
@@ -2105,7 +2109,7 @@ impl Editor {
             BottomTab::Library if sheet_tab => self.sheet_pieces_panel(ui, under),
             BottomTab::Library if tile_map => self.tile_map_tiles_panel(ui, under),
             BottomTab::Library => match picked_map {
-                Some(id) => self.level_tiles_panel(ui, under, id),
+                Some(id) => self.paint_drawer(ui, under, id),
                 None => self.library_panel(ui, under),
             },
             BottomTab::Problems => self.problems_panel(ui, under),

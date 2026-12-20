@@ -133,6 +133,7 @@ pub(super) fn tiles_from_pieces(
         .iter()
         .filter(|p| p.w == w && p.h == h && p.x % w == 0 && p.y % h == 0)
         .map(|p| Tile {
+            labels: Vec::new(),
             asset: None,
             part: None,
             outline: Vec::new(),
@@ -183,6 +184,7 @@ pub(super) fn add_cells(
                 continue;
             }
             tiles.push(Tile {
+                labels: Vec::new(),
                 asset: None,
                 part: None,
                 outline: Vec::new(),
@@ -982,264 +984,6 @@ impl Editor {
             [map.cell[0] as f32 / per_unit, map.cell[1] as f32 / per_unit],
         ))
     }
-
-    /// The bottom panel's Tile map tab while a level's tile map is picked:
-    /// its tiles, a click (or a drag over several) choosing what to paint
-    /// with, and the chosen tile's settings, changed on the map's page.
-    pub(super) fn level_tiles_panel(&mut self, ui: &mut Ui, area: Rect, id: game::world::EntityId) {
-        let Some(map) = self.world.get(id).and_then(|e| e.tiles.clone()) else {
-            return;
-        };
-        let mut pictures: Vec<String> = Vec::new();
-        for tile in map.tiles.iter() {
-            if !pictures.contains(&tile.picture) {
-                pictures.push(tile.picture.clone());
-            }
-        }
-        let mut textures = std::collections::HashMap::new();
-        for picture in &pictures {
-            if let Some(found) =
-                AssetId::parse(picture).and_then(|key| self.full_texture(ui.ctx(), &key))
-            {
-                textures.insert(picture.clone(), found);
-            }
-        }
-        let (names, file): (
-            std::collections::HashMap<String, String>,
-            Option<(String, String)>,
-        ) = match &self.library {
-            Some(l) => (
-                pictures
-                    .iter()
-                    .filter_map(|p| {
-                        Some((p.clone(), l.get(&AssetId::parse(p)?)?.stem().to_string()))
-                    })
-                    .collect(),
-                AssetId::parse(&map.file)
-                    .and_then(|k| l.get(&k))
-                    .map(|e| (e.path.clone(), e.stem().to_string())),
-            ),
-            None => (std::collections::HashMap::new(), None),
-        };
-        // An Asset's other cells are never painted with by hand.
-        let paintable = |t: &&Tile| t.asset.as_ref().is_none_or(|a| a.at == [0, 0]);
-        if !map
-            .tiles
-            .iter()
-            .filter(paintable)
-            .any(|t| self.painting.with.as_deref() == Some(t.name.as_str()))
-        {
-            self.painting.with = map.tiles.iter().find(paintable).map(|t| t.name.clone());
-        }
-        let settings_w = 360.0_f32.min(area.width() / 2.0);
-        let list = Rect::from_min_max(area.min, pos2(area.right() - settings_w, area.bottom()));
-        let settings = Rect::from_min_max(pos2(list.right(), area.top()), area.max);
-        ui.painter().vline(
-            list.right(),
-            area.y_range(),
-            egui::Stroke::new(size::LINE, colour::LINE),
-        );
-        let mut left = ui.new_child(egui::UiBuilder::new().max_rect(list.shrink(size::GAP * 1.5)));
-        left.set_clip_rect(list);
-        let mut chosen = None;
-        let mut mode = self.painting.values;
-        let mut value = self.painting.value.clone();
-        let with = self.painting.with.clone();
-        let mut random = self.painting.random;
-        let mut mix = self.painting.mix.clone();
-        egui::ScrollArea::vertical()
-            .id_salt("level tiles")
-            .auto_shrink([false, false])
-            .show(&mut left, |ui| {
-                widgets::segmented(
-                    ui,
-                    "paint tiles or values",
-                    &mut mode,
-                    &[(false, "Tiles"), (true, "Values")],
-                );
-                ui.add_space(size::GAP);
-                if mode {
-                    values_to_paint(ui, &map, &mut value);
-                    return;
-                }
-                widgets::segmented(
-                    ui,
-                    "paint one tile or a random mix",
-                    &mut random,
-                    &[(false, "One tile"), (true, "Random mix")],
-                );
-                ui.add_space(size::GAP);
-                ui.horizontal(|ui| {
-                    widgets::label(ui, "Tiles", text::card_name(), colour::TEXT_EMPHASIS);
-                    let said = if random {
-                        match mix.len() {
-                            0 => "click tiles to add them to the mix".to_string(),
-                            n => format!("painting with a mix of {n}"),
-                        }
-                    } else {
-                        format!("painting with {}", with.as_deref().unwrap_or("nothing"))
-                    };
-                    widgets::label(ui, &said, text::small(), colour::TEXT_META);
-                });
-                if random {
-                    mix_rows(ui, &mut mix);
-                }
-                for picture in &pictures {
-                    widgets::label(
-                        ui,
-                        names
-                            .get(picture)
-                            .map_or("A missing picture", String::as_str),
-                        text::small(),
-                        colour::TEXT_META,
-                    );
-                    // Cells, then Assets (pieces covering several cells,
-                    // shown by their first cell's tile alone).
-                    let of_picture = |assets: bool| {
-                        map.tiles
-                            .iter()
-                            .filter(move |t| &t.picture == picture)
-                            .filter(move |t| match &t.asset {
-                                None => !assets,
-                                Some(a) => assets && a.at == [0, 0],
-                            })
-                    };
-                    for (assets, title) in [(false, "Cells"), (true, "Assets")] {
-                        if of_picture(assets).next().is_none() {
-                            continue;
-                        }
-                        widgets::label(ui, title, text::small(), colour::TEXT_FAINT);
-                        ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing = vec2(size::GAP / 2.0, size::GAP / 2.0);
-                            for tile in of_picture(assets) {
-                                let side = if assets {
-                                    size::PALETTE_TILE * 1.5
-                                } else {
-                                    size::PALETTE_TILE
-                                };
-                                let (rect, response) =
-                                    ui.allocate_exact_size(vec2(side, side), Sense::click());
-                                let on = if random {
-                                    mix.iter().any(|(n, _)| *n == tile.name)
-                                } else {
-                                    with.as_deref() == Some(tile.name.as_str())
-                                };
-                                widgets::tile_back(ui, rect, on, response.hovered());
-                                if let Some((texture, size)) = textures.get(picture) {
-                                    widgets::paint_piece(
-                                        ui,
-                                        rect.shrink(2.0),
-                                        *texture,
-                                        *size,
-                                        map.part_of(tile),
-                                        !assets,
-                                        false,
-                                    );
-                                }
-                                if response.on_hover_text(&tile.name).clicked() {
-                                    // In a random mix, a click adds the tile
-                                    // to it or takes it out.
-                                    if random {
-                                        match mix.iter().position(|(n, _)| *n == tile.name) {
-                                            Some(k) => {
-                                                mix.remove(k);
-                                            }
-                                            None => mix.push((tile.name.clone(), 1)),
-                                        }
-                                    } else {
-                                        chosen = Some(tile.name.clone());
-                                    }
-                                }
-                            }
-                        });
-                    }
-                }
-            });
-        if random != self.painting.random || mix != self.painting.mix {
-            self.painting.random = random;
-            self.painting.mix = mix;
-            // The tools paint once they have something: the mix's first.
-            if random && let Some((first, _)) = self.painting.mix.first() {
-                self.painting.with = Some(first.clone());
-                if self.painting.tool.is_none()
-                    || self.painting.tool == Some(super::tile_paint::PaintTool::Pick)
-                {
-                    self.painting.tool = Some(super::tile_paint::PaintTool::Brush);
-                }
-            }
-        }
-        if mode != self.painting.values || value != self.painting.value {
-            self.painting.values = mode;
-            self.painting.value = value;
-            if self.painting.tool.is_none() {
-                self.painting.tool = Some(super::tile_paint::PaintTool::Brush);
-            }
-        }
-        if let Some(name) = chosen {
-            self.painting.with = Some(name);
-            if self.painting.tool.is_none()
-                || self.painting.tool == Some(super::tile_paint::PaintTool::Pick)
-            {
-                self.painting.tool = Some(super::tile_paint::PaintTool::Brush);
-            }
-        }
-        let mut right =
-            ui.new_child(egui::UiBuilder::new().max_rect(settings.shrink(size::GAP * 1.5)));
-        right.set_clip_rect(settings);
-        widgets::label(
-            &mut right,
-            "Tile settings",
-            text::card_name(),
-            colour::TEXT_EMPHASIS,
-        );
-        if let Some(tile) = self
-            .painting
-            .with
-            .as_deref()
-            .and_then(|n| map.tile(n))
-            .cloned()
-        {
-            fields::row(&mut right, "Name", |ui| {
-                widgets::label(ui, &tile.name, text::row(), colour::TEXT_PRIMARY);
-            });
-            fields::row(&mut right, "From", |ui| {
-                let from = names
-                    .get(&tile.picture)
-                    .map_or("A missing picture", String::as_str);
-                widgets::label(
-                    ui,
-                    &format!("{from}, cell {}, {}", tile.at[0], tile.at[1]),
-                    text::row(),
-                    colour::TEXT_PRIMARY,
-                );
-            });
-            fields::row(&mut right, "Solid", |ui| {
-                let words = if tile.solid {
-                    "Yes: it blocks"
-                } else {
-                    "No: walked over"
-                };
-                widgets::label(ui, words, text::row(), colour::TEXT_PRIMARY);
-            });
-            fields::row(&mut right, "Tag", |ui| {
-                let words = if tile.tag.is_empty() {
-                    "None"
-                } else {
-                    tile.tag.as_str()
-                };
-                widgets::label(ui, words, text::row(), colour::TEXT_PRIMARY);
-            });
-        }
-        widgets::sentence(
-            &mut right,
-            "A tile is changed on its tile map's page, everywhere it's painted at once.",
-        );
-        if let Some((path, stem)) = file
-            && right.link(format!("Open {stem}")).clicked()
-        {
-            self.open_tile_map(&path);
-        }
-    }
 }
 
 /// Properties' Code card: the game code's modules put on every entity
@@ -1452,7 +1196,7 @@ pub(super) fn tile_settings(
 
 /// A random mix's tiles, each with how often it's picked (a number from 1
 /// to 100, against the others') and a × taking it out.
-fn mix_rows(ui: &mut Ui, mix: &mut Vec<(String, u32)>) {
+pub(super) fn mix_rows(ui: &mut Ui, mix: &mut Vec<(String, u32)>) {
     let mut gone = None;
     for (k, (name, weight)) in mix.iter_mut().enumerate() {
         fields::row(ui, name, |ui| {
@@ -2286,7 +2030,7 @@ pub(super) fn cell_values_card(ui: &mut Ui, page: &mut OpenTileMap) {
 /// The Tile map tab's Values side in a level: the map's cell values, a
 /// click choosing the one to paint, and what it's painted as. The right
 /// button, or Erase, unsets it.
-fn values_to_paint(
+pub(super) fn values_to_paint(
     ui: &mut Ui,
     map: &TileMap,
     value: &mut Option<(String, game::tiles::CellValue)>,

@@ -79,6 +79,8 @@ pub(super) struct Painting {
     /// the mix: tiles by name, each with how often it's picked.
     pub(super) random: bool,
     pub(super) mix: Vec<(String, u32)>,
+    /// The drawer's tag whose tiles alone are shown, if one is chosen.
+    pub(super) drawer_filter: Option<String>,
     /// A number new each stroke, so painting the same cells again gives a
     /// new mix.
     seed: u64,
@@ -661,12 +663,17 @@ impl Editor {
             .as_ref()
             .and_then(|l| l.get(&AssetId::parse(&map.file)?))
             .map(|e| (e.path.clone(), e.stem().to_string()));
+        // An Asset's other cells are never painted with by hand.
+        let paintable = |t: &&game::tiles::Tile| t.asset.as_ref().is_none_or(|a| a.at == [0, 0]);
         if !map
             .tiles
             .iter()
+            .filter(paintable)
             .any(|t| self.painting.with.as_deref() == Some(t.name.as_str()))
         {
-            self.painting.with = map.tiles.first().map(|t| t.name.clone());
+            self.painting.with = map.tiles.iter().find(paintable).map(|t| t.name.clone());
+            self.painting.mix.clear();
+            self.painting.random = false;
         }
         let mut open = None;
         let mut layer = false;
@@ -698,7 +705,7 @@ impl Editor {
             );
             widgets::sentence(
                 ui,
-                "Paint with its tiles from the Tile map tab below, in the Library's place while it's picked.",
+                "Paint with its tiles from the Sheet drawer below; the brush is set in Brush.",
             );
             if widgets::plain(ui, "New layer above")
                 .on_hover_text(
@@ -709,6 +716,7 @@ impl Editor {
                 layer = true;
             }
         });
+        self.brush_card(ui, map);
         if layer {
             self.new_tile_layer(id);
         }
@@ -764,6 +772,68 @@ impl Editor {
         self.commit(&step);
         self.selection.only(new);
         self.message = Some(step);
+    }
+}
+
+impl Editor {
+    /// The Brush card while a map painting with tiles from a file is
+    /// picked: tiles or cell values, and for tiles what's painted with,
+    /// several picked in the drawer making a random mix, each with how
+    /// often it's picked.
+    fn brush_card(&mut self, ui: &mut egui::Ui, map: &game::tiles::TileMap) {
+        let mut values = self.painting.values;
+        let mut value = self.painting.value.clone();
+        let mut mix = self.painting.mix.clone();
+        let random = self.painting.random;
+        let with = self.painting.with.clone();
+        fields::card(ui, "Brush", |ui| {
+            fields::row(ui, "Paints", |ui| {
+                widgets::segmented(
+                    ui,
+                    "paint tiles or values",
+                    &mut values,
+                    &[(false, "Tiles"), (true, "Cell values")],
+                );
+            });
+            if values {
+                super::tile_map_page::values_to_paint(ui, map, &mut value);
+                return;
+            }
+            if random {
+                widgets::label(ui, "Random mix", text::row(), colour::TEXT_LABEL);
+                super::tile_map_page::mix_rows(ui, &mut mix);
+                fields::tip_line(
+                    ui,
+                    "Ctrl + click tiles in the drawer to add or take them out; a plain click paints with one again.",
+                );
+            } else {
+                fields::row(ui, "Tile", |ui| {
+                    widgets::label(
+                        ui,
+                        with.as_deref().unwrap_or("None picked"),
+                        text::row(),
+                        colour::TEXT_PRIMARY,
+                    );
+                });
+                fields::tip_line(
+                    ui,
+                    "Click a tile in the drawer below to paint with it; Ctrl + click several to paint a random mix of them.",
+                );
+            }
+        });
+        if values != self.painting.values || value != self.painting.value {
+            self.painting.values = values;
+            self.painting.value = value;
+            if self.painting.tool.is_none() {
+                self.painting.tool = Some(PaintTool::Brush);
+            }
+        }
+        if mix != self.painting.mix {
+            // Taken out to one: painting with that one alone again.
+            self.painting.random = mix.len() > 1;
+            self.painting.with = mix.first().map(|(n, _)| n.clone()).or(with);
+            self.painting.mix = mix;
+        }
     }
 }
 
