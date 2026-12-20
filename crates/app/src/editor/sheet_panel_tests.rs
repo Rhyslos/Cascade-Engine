@@ -512,3 +512,65 @@ fn a_circle_is_moved_by_dragging_it_over_its_piece_kept_inside_it() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_marked_cell_dragged_by_its_edge_grows_into_an_asset_keeping_its_name_and_tags() {
+    use crate::ui::test_window::Window;
+    let mut c = cutting(64, 16);
+    let mut window = Window::new();
+    c.texture = window.ctx().load_texture(
+        "board",
+        egui::ColorImage::filled([1, 1], egui::Color32::WHITE),
+        egui::TextureOptions::NEAREST,
+    );
+    let first = [0, 0, 16, 16];
+    c.marked = [first].into_iter().collect();
+    c.picked_cell = Some(first);
+    c.tags.push(PieceTag {
+        name: "Ground".into(),
+        pieces: vec![first],
+    });
+    let name = pieces_of(&c)[0].name.clone();
+    let board = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(560.0, 300.0));
+    let frame = |c: &mut Cutting, events: Vec<egui::Event>, window: &mut Window| {
+        window.frame(events, |ui| {
+            let response = ui.interact(board, ui.id().with("board"), egui::Sense::click_and_drag());
+            let (shown, zoom) = crate::editor::cut_picture::draw_board(ui, board, c, &pieces_of(c));
+            crate::editor::cut_picture::resize_marked(ui, &response, shown, zoom, c);
+        });
+    };
+    frame(&mut c, vec![], &mut window);
+    let (fit, offset) = c.settled_fit.unwrap();
+    let at = |x: f32, y: f32| board.min + offset + egui::vec2(x, y) * fit;
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    // The right edge, dragged half a cell to the right.
+    for events in [
+        vec![egui::Event::PointerMoved(at(16.0, 8.0))],
+        vec![button(at(16.0, 8.0), true)],
+        vec![egui::Event::PointerMoved(at(20.0, 8.0))],
+        vec![egui::Event::PointerMoved(at(24.0, 8.0))],
+        vec![button(at(24.0, 8.0), false)],
+        vec![],
+    ] {
+        frame(&mut c, events, &mut window);
+    }
+    let grown = [0, 0, 24, 16];
+    let pieces = pieces_of(&c);
+    let piece = pieces.iter().find(|p| p.rect() == grown).expect("grown");
+    assert_eq!(piece.name, name, "its name kept");
+    assert!(!is_cell(&c, piece), "an Asset now");
+    assert!(
+        !pieces.iter().any(|p| p.rect() == [16, 0, 16, 16]),
+        "the cell it grew over is covered"
+    );
+    assert_eq!(c.tags[0].pieces, vec![grown], "its tag followed");
+    assert_eq!(c.marked.iter().copied().collect::<Vec<_>>(), vec![grown]);
+    // Kept as a Cell after all.
+    move_to(&mut c, grown, true);
+    assert!(is_cell(&c, piece));
+}

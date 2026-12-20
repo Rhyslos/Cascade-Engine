@@ -33,6 +33,11 @@ impl Window {
         window
     }
 
+    /// Its context, to make textures drawn in it.
+    pub(crate) fn ctx(&self) -> &Context {
+        &self.ctx
+    }
+
     /// Runs one frame of `draw` with `events`.
     pub(crate) fn frame(&mut self, events: Vec<Event>, mut draw: impl FnMut(&mut Ui)) {
         self.time += 0.1;
