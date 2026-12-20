@@ -741,6 +741,10 @@ impl Editor {
         let board = view.shrink(size::GAP * 2.0);
         let response = ui.interact(board, ui.id().with("sheet board"), Sense::click_and_drag());
         cutting.look.steer(ui, &response, board, true);
+        if crate::ui::look_around::fit_asked(ui, &response) {
+            // F: fitted to the board as it is now.
+            cutting.settled_fit = None;
+        }
         let (shown, zoom) = draw_board(ui, board, cutting, &pieces);
         // Its warnings, worked out again once a drag or typing ends, each
         // area outlined in amber, the one taken to more strongly.

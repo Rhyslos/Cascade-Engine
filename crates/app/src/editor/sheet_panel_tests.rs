@@ -411,3 +411,24 @@ fn a_collision_point_moves_when_the_drag_counts_only_once_the_mouse_has_left_it(
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn the_sheet_keeps_its_size_when_a_panel_grows_over_it_until_f_fits_it_again() {
+    let mut c = cutting(64, 32);
+    let ctx = egui::Context::default();
+    let zoom_in = |c: &mut Cutting, height: f32| {
+        let mut zoom = 0.0;
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let board = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(600.0, height));
+            zoom = crate::editor::cut_picture::draw_board(ui, board, c, &pieces_of(c)).1;
+        });
+        zoom
+    };
+    let first = zoom_in(&mut c, 400.0);
+    assert_eq!(first, 9.0, "fitted in whole steps");
+    // The drawer dragged up: the board is a quarter as high.
+    assert_eq!(zoom_in(&mut c, 100.0), first, "never zoomed by the panel");
+    // F fits it to the board as it is now.
+    c.settled_fit = None;
+    assert_eq!(zoom_in(&mut c, 100.0), 2.0);
+}

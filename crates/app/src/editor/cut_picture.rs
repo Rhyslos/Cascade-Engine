@@ -69,6 +69,11 @@ pub(super) struct Cutting {
     held: Option<Held>,
     /// How the picture is looked at over its fit: moved and zoomed.
     pub(super) look: crate::ui::look_around::Look,
+    /// The picture's size on screen (screen points a pixel) and where its
+    /// fitted box starts from the board's top left, chosen once as it
+    /// first shows and again only when F fits it: so a panel growing or
+    /// shrinking round the board never zooms the picture.
+    pub(super) settled_fit: Option<(f32, egui::Vec2)>,
     /// Whether boxes drawn by hand snap to the grid's cells.
     pub(super) snap_to_grid: bool,
     /// Cut by grid: pieces of their own beside the grid's cells, drawn
@@ -134,6 +139,7 @@ impl Cutting {
             drawing: None,
             held: None,
             look: crate::ui::look_around::Look::default(),
+            settled_fit: None,
             snap_to_grid: false,
             extra: Vec::new(),
             removed: std::collections::BTreeSet::new(),
@@ -191,9 +197,16 @@ pub(super) fn draw_board(
         cutting.picture.width() as f32,
         cutting.picture.height() as f32,
     );
-    let fit = ((board.width() - 16.0) / w).min((board.height() - 16.0) / h);
-    let fit = if fit >= 1.0 { fit.floor() } else { fit };
-    let fitted = Rect::from_center_size(board.center(), vec2(w, h) * fit);
+    let (fit, offset) = *cutting.settled_fit.get_or_insert_with(|| {
+        let fit = ((board.width() - 16.0) / w).min((board.height() - 16.0) / h);
+        let fit = if fit >= 1.0 {
+            fit.floor()
+        } else {
+            fit.max(f32::EPSILON)
+        };
+        (fit, (board.size() - vec2(w, h) * fit) / 2.0)
+    });
+    let fitted = Rect::from_min_size(board.min + offset, vec2(w, h) * fit);
     if let Some(area) = cutting.go_to.take() {
         cutting.look = look_at(board, fitted, fit, area);
         cutting.shown_area = Some(area);
