@@ -61,7 +61,7 @@ pub(crate) struct OpenTileMap {
 }
 
 /// Changing a tile's collision outline in the middle of the page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct OutlineEdit {
     /// The tile, by its place.
     pub(super) tile: usize,
@@ -69,6 +69,10 @@ pub(super) struct OutlineEdit {
     pub(super) picked: Option<usize>,
     /// The point being dragged.
     dragging: Option<usize>,
+    /// Create collision: the next drag in the middle draws a box, which
+    /// becomes the outline; where that drag started, once it has.
+    pub(super) boxing: bool,
+    boxed_from: Option<[f32; 2]>,
 }
 
 impl OpenTileMap {
@@ -1644,8 +1648,20 @@ pub(super) fn collision_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) 
     widgets::label(ui, "Collision", text::row(), colour::TEXT_LABEL);
     let editing = page.outline.is_some_and(|e| e.tile == n);
     let has = tile.outline.len() >= 3;
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.add_space(size::FIELD_LABEL_W + size::GAP);
+        if widgets::dashed_button(ui, "Create collision")
+            .on_hover_text("Drag a box over the tile in the middle; then add and move its points")
+            .clicked()
+        {
+            page.outline = Some(OutlineEdit {
+                tile: n,
+                picked: None,
+                dragging: None,
+                boxing: true,
+                boxed_from: None,
+            });
+        }
         if widgets::dashed_button(
             ui,
             if has {
@@ -1665,6 +1681,8 @@ pub(super) fn collision_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) 
                     tile: n,
                     picked: None,
                     dragging: None,
+                    boxing: false,
+                    boxed_from: None,
                 });
             }
             if widgets::dashed_button(ui, "Whole cell").clicked() {
@@ -1679,7 +1697,12 @@ pub(super) fn collision_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) 
         ui,
         match (has, tile.solid) {
             (_, false) => "Not solid: walked over, whatever its shape.",
-            (false, true) => "Blocks its whole cell. Trace an outline for a slope or a half block.",
+            _ if editing && page.outline.is_some_and(|e| e.boxing) => {
+                "Drag a box over the tile in the middle: its corners become the shape's points."
+            }
+            (false, true) => {
+                "Blocks its whole cell. Create collision drags a box to shape from; Trace from picture follows its pixels."
+            }
             (true, true) if editing => {
                 "Drag a point to move it, click an edge to add one, Delete takes the picked one away, Esc is done."
             }
@@ -1765,6 +1788,8 @@ impl Editor {
                 tile: n,
                 picked: None,
                 dragging: None,
+                boxing: false,
+                boxed_from: None,
             });
         }
         let mut kept = page.map.tiles.to_vec();
@@ -1832,13 +1857,44 @@ impl Editor {
         let mut points = tile.outline.clone();
         let response = ui.interact(view, ui.id().with("tile outline"), Sense::click_and_drag());
         let pointer = ui.input(|i| i.pointer.interact_pos());
+        // The nearest point within reach, so close points are each held.
         let near_point = |at: egui::Pos2, points: &[[f32; 2]]| {
             points
                 .iter()
-                .position(|p| to_screen(*p).distance(at) <= OUTLINE_REACH)
+                .enumerate()
+                .map(|(k, p)| (k, to_screen(*p).distance(at)))
+                .filter(|(_, d)| *d <= OUTLINE_REACH)
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(k, _)| k)
         };
         let mut edit = edit;
-        if response.drag_started()
+        // Create collision: a box dragged out becomes the shape.
+        if edit.boxing {
+            if response.drag_started()
+                && let Some(at) = ui.input(|i| i.pointer.press_origin())
+            {
+                edit.boxed_from = Some(to_pixels(at));
+            }
+            if let (Some(from), Some(at)) = (edit.boxed_from, pointer) {
+                let to = to_pixels(at);
+                let ghost = Rect::from_two_pos(to_screen(from), to_screen(to));
+                painter.rect_stroke(
+                    ghost,
+                    0.0,
+                    egui::Stroke::new(2.0, colour::ACCENT),
+                    egui::StrokeKind::Middle,
+                );
+                if response.drag_stopped() {
+                    let [x0, y0] = [from[0].min(to[0]), from[1].min(to[1])];
+                    let [x1, y1] = [from[0].max(to[0]), from[1].max(to[1])];
+                    if x1 > x0 && y1 > y0 {
+                        points = vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+                    }
+                    edit.boxing = false;
+                    edit.boxed_from = None;
+                }
+            }
+        } else if response.drag_started()
             && let Some(at) = pointer
         {
             edit.dragging = near_point(at, &points);
@@ -1847,11 +1903,9 @@ impl Editor {
         if let (Some(k), Some(at)) = (edit.dragging, pointer)
             && response.dragged()
         {
-            let mut moved = points.clone();
-            moved[k] = to_pixels(at);
-            if outline_fits(&moved, cell) {
-                points = moved;
-            }
+            // A point goes where it's dragged, whatever's under it: a
+            // shape that crosses itself is shown in red, never refused.
+            points[k] = to_pixels(at);
         }
         if response.drag_stopped() {
             edit.dragging = None;
@@ -1872,12 +1926,8 @@ impl Editor {
                     });
                     match edge {
                         Some(k) if points.len() < game::tiles::MOST_OUTLINE_POINTS => {
-                            let mut added = points.clone();
-                            added.insert(k + 1, to_pixels(at));
-                            if outline_fits(&added, cell) {
-                                points = added;
-                                edit.picked = Some(k + 1);
-                            }
+                            points.insert(k + 1, to_pixels(at));
+                            edit.picked = Some(k + 1);
                         }
                         _ => edit.picked = None,
                     }
@@ -1895,12 +1945,8 @@ impl Editor {
         });
         if delete && let Some(k) = edit.picked {
             if points.len() > 3 {
-                let mut fewer = points.clone();
-                fewer.remove(k);
-                if outline_fits(&fewer, cell) {
-                    points = fewer;
-                    edit.picked = None;
-                }
+                points.remove(k);
+                edit.picked = None;
             } else {
                 self.message = Some(
                     "An outline keeps at least three points; Whole cell takes it away".to_string(),
@@ -1910,23 +1956,42 @@ impl Editor {
         let Some(page) = self.tiles_editing_mut() else {
             return;
         };
-        // The outline, its body and walked-on tops as they'll collide.
+        // The outline, red while it crosses itself or folds back.
+        let trouble = (!points.is_empty() && !outline_fits(&points, cell)).then(|| {
+            let scaled: Vec<[f32; 2]> = points
+                .iter()
+                .map(|p| [p[0] / cell[0] as f32, p[1] / cell[1] as f32])
+                .collect();
+            game::zones::outline_problem(&scaled).unwrap_or_default()
+        });
+        let ink = if trouble.is_some() {
+            colour::ERROR
+        } else {
+            colour::ACCENT
+        };
         let screen: Vec<egui::Pos2> = points.iter().map(|p| to_screen(*p)).collect();
         painter.add(egui::Shape::closed_line(
             screen.clone(),
-            egui::Stroke::new(2.0, colour::ACCENT),
+            egui::Stroke::new(2.0, ink),
         ));
+        if let Some(why) = &trouble {
+            painter.text(
+                pos2(view.left() + size::GAP * 2.0, view.top() + size::GAP * 2.0),
+                egui::Align2::LEFT_TOP,
+                format!(
+                    "This shape doesn't work yet: {why}. Move its points until it's blue again."
+                ),
+                text::small(),
+                colour::ERROR,
+            );
+        }
         for (k, at) in screen.iter().enumerate() {
             let picked = edit.picked == Some(k);
             painter.circle(
                 *at,
                 if picked { 5.0 } else { 4.0 },
-                if picked {
-                    colour::ACCENT
-                } else {
-                    colour::PANEL
-                },
-                egui::Stroke::new(1.5, colour::ACCENT),
+                if picked { ink } else { colour::PANEL },
+                egui::Stroke::new(1.5, ink),
             );
         }
         painter.text(
