@@ -20,7 +20,7 @@ use super::sheet_folders::{
     delete_folder, folder_of, new_folder, put_in_folder, rename_folder, subfolders,
 };
 use crate::library::Piece;
-use crate::sheet::{LONGEST_TAG, MOST_TAGS, PieceTag};
+use crate::sheet::{ANIMATION_TAG, LONGEST_TAG, MOST_TAGS, PieceTag, SheetAnimation};
 use crate::ui::fields::{self, Renamed};
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
@@ -55,6 +55,13 @@ pub(super) struct PanelState {
     folder_naming: Option<(String, String, bool, Half)>,
 }
 
+impl PanelState {
+    /// The folder open in the drawer, by its path ("" the top).
+    pub(super) fn folder(&self) -> &str {
+        &self.folder
+    }
+}
+
 /// Which half a piece is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Half {
@@ -86,6 +93,10 @@ enum Asked {
     DeleteFolder(String),
     /// Put a piece (and the others marked with it) in a folder.
     ToFolder([u32; 4], String),
+    /// Change animation `n` (open it in Properties).
+    EditAnimation(usize),
+    AnimationToFolder(usize, String),
+    DeleteAnimation(usize),
 }
 
 /// What a half shows, in order: the way back up, its folders, its pieces.
@@ -93,6 +104,7 @@ enum Item<'a> {
     Up,
     Folder(&'a crate::sheet::PieceFolder),
     Piece(&'a Piece),
+    Animation(usize, &'a SheetAnimation),
 }
 
 /// Puts the piece with box `rect` in `half`, sorted by hand only where its
@@ -148,6 +160,7 @@ impl Editor {
         let Some(page) = &mut self.sheet_page else {
             return;
         };
+        let making = &mut page.making;
         let (Some(cutting), state) = (&mut page.cutting, &mut page.panel) else {
             widgets::words(
                 ui,
@@ -182,8 +195,27 @@ impl Editor {
                     .is_some_and(|t| t.pieces.contains(&p.rect())),
             })
             .collect();
+        let only_animations = state.filter.as_deref() == Some(ANIMATION_TAG)
+            && !cutting.tags.iter().any(|t| t.name == ANIMATION_TAG);
+        let shown: Vec<&Piece> = if only_animations { Vec::new() } else { shown };
         let (cells, assets): (Vec<&Piece>, Vec<&Piece>) =
             shown.into_iter().partition(|p| is_cell(cutting, p));
+        // The animations in the folder, in the half of their first frame.
+        let animations: Vec<(usize, &SheetAnimation, bool)> = cutting
+            .animations
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.folder == open)
+            .filter(|_| state.filter.is_none() || state.filter.as_deref() == Some(ANIMATION_TAG))
+            .map(|(n, a)| {
+                let cell = a
+                    .frames
+                    .first()
+                    .and_then(|r| pieces.iter().find(|p| p.rect() == *r))
+                    .is_none_or(|p| is_cell(cutting, p));
+                (n, a, cell)
+            })
+            .collect();
         let middle = below.center().x;
         let left = Rect::from_min_max(below.min, pos2(middle - size::GAP, below.bottom()));
         let right = Rect::from_min_max(pos2(middle + size::GAP, below.top()), below.max);
@@ -221,6 +253,12 @@ impl Editor {
             }
             items.extend(folders.iter().map(|f| Item::Folder(f)));
             items.extend(list.iter().map(|p| Item::Piece(p)));
+            items.extend(
+                animations
+                    .iter()
+                    .filter(|(_, _, cell)| *cell == (half == Half::Cells))
+                    .map(|(n, a, _)| Item::Animation(*n, a)),
+            );
             let (more, drop) = half_tiles(ui, room, half, &items, &title, cutting, state);
             asked.extend(more);
             targets.extend(drop);
@@ -325,6 +363,22 @@ impl Editor {
                         put_in_folder(cutting, rect, &path);
                     }
                 }
+                Asked::EditAnimation(n) => {
+                    if let Some(animation) = cutting.animations.get(n) {
+                        *making = Some(super::sheet_animation::Making::of(n, animation));
+                    }
+                }
+                Asked::AnimationToFolder(n, path) => {
+                    if let Some(animation) = cutting.animations.get_mut(n) {
+                        animation.folder = path;
+                    }
+                }
+                Asked::DeleteAnimation(n) => {
+                    if n < cutting.animations.len() {
+                        cutting.animations.remove(n);
+                        *making = None;
+                    }
+                }
             }
         }
         if let Some(why) = &state.said {
@@ -404,6 +458,15 @@ fn tag_chips(ui: &mut Ui, room: Rect, cutting: &mut Cutting, state: &mut PanelSt
         let gone = cutting.tags.remove(n);
         if state.filter.as_ref() == Some(&gone.name) {
             state.filter = None;
+        }
+    }
+    // Animations are found by a tag of their own, while there are any.
+    if !cutting.animations.is_empty() && !cutting.tags.iter().any(|t| t.name == ANIMATION_TAG) {
+        let (chip, _) = widgets::tag_chip(&mut row, ANIMATION_TAG, false);
+        let chosen = state.filter.as_deref() == Some(ANIMATION_TAG);
+        paint_chosen(&row, chip.rect, chosen);
+        if chip.on_hover_text("The sheet's animations").clicked() {
+            state.filter = (!chosen).then(|| ANIMATION_TAG.to_string());
         }
     }
     if cutting.tags.len() < MOST_TAGS
@@ -502,6 +565,11 @@ fn half_tiles(
                             Item::Piece(piece) => {
                                 asked.push(piece_tile(ui, piece, texture, size, cutting, state));
                             }
+                            Item::Animation(n, animation) => {
+                                asked.push(animation_tile(
+                                    ui, *n, animation, texture, size, cutting,
+                                ));
+                            }
                             Item::Up => {
                                 let up = crate::sheet::parent_of(&state.folder).to_string();
                                 let (tile, a) = folder_tile(ui, None, half, state);
@@ -519,6 +587,96 @@ fn half_tiles(
             }
         });
     (asked, targets)
+}
+
+/// An animation's tile: its frames playing, a small film mark, and its
+/// name; a click opens it in Properties to change, a right-click offers
+/// Edit, Move to folder and Delete.
+fn animation_tile(
+    ui: &mut Ui,
+    n: usize,
+    animation: &SheetAnimation,
+    texture: egui::TextureId,
+    size: [u32; 2],
+    cutting: &Cutting,
+) -> Asked {
+    let (tile, response) = ui.allocate_exact_size(vec2(TILE_W, TILE_H), Sense::click());
+    let picture = Rect::from_center_size(
+        pos2(tile.center().x, tile.top() + 2.0 + PICTURE / 2.0),
+        vec2(PICTURE, PICTURE),
+    );
+    widgets::tile_back(ui, picture, false, response.hovered());
+    let count = animation.frames.len();
+    if count > 0 {
+        let now = ui.input(|i| i.time);
+        let step = (now * f64::from(animation.speed)).floor().max(0.0) as usize;
+        let at = animation.plays.frame(step, count);
+        widgets::paint_piece(
+            ui,
+            picture.shrink(3.0),
+            texture,
+            size,
+            animation.frames[at],
+            false,
+            false,
+        );
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(50));
+    }
+    let mark = Rect::from_min_size(
+        pos2(picture.right() - 15.0, picture.bottom() - 13.0),
+        vec2(12.0, 10.0),
+    );
+    ui.painter().rect_filled(mark, 2.0, colour::ANIMATION);
+    widgets::words_cut(
+        ui,
+        Rect::from_min_size(
+            pos2(tile.left() + 2.0, picture.bottom() + 2.0),
+            vec2(TILE_W - 4.0, NAME_H),
+        ),
+        Align2::CENTER_CENTER,
+        &animation.name,
+        text::small(),
+        colour::TEXT_LABEL,
+    );
+    let mut asked = Asked::Nothing;
+    let response =
+        response.on_hover_text(format!("{} · animation of {count} frames", animation.name));
+    if response.clicked() {
+        asked = Asked::EditAnimation(n);
+    }
+    response.context_menu(|ui| {
+        ui.set_width(size::FILE_MENU_W);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        if widgets::menu_row(ui, "Edit animation", "").clicked() {
+            asked = Asked::EditAnimation(n);
+            ui.close();
+        }
+        if !cutting.folders.is_empty() {
+            widgets::menu_line(ui);
+            widgets::menu_heading(ui, "Move to folder");
+            for path in std::iter::once("").chain(cutting.folders.iter().map(|f| f.path.as_str())) {
+                let label = if path.is_empty() {
+                    "The top".to_string()
+                } else {
+                    path.replace('/', " › ")
+                };
+                let row = ui.add_enabled_ui(path != animation.folder, |ui| {
+                    widgets::menu_row(ui, &label, "")
+                });
+                if row.inner.clicked() {
+                    asked = Asked::AnimationToFolder(n, path.to_string());
+                    ui.close();
+                }
+            }
+        }
+        widgets::menu_line(ui);
+        if widgets::menu_row(ui, "Delete", "").clicked() {
+            asked = Asked::DeleteAnimation(n);
+            ui.close();
+        }
+    });
+    asked
 }
 
 /// A folder's tile (or, for none, the way back up): a folder's picture and

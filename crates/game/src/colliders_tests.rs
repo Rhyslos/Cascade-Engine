@@ -278,6 +278,8 @@ fn a_tile_that_isn_t_solid_is_walked_over() {
     let mut map = TileMap::new("tiles", [16, 16]);
     map.tiles = std::sync::Arc::new(vec![
         Tile {
+            plays: crate::tiles::Plays::Loop,
+            random_start: false,
             folder: String::new(),
             pivot: None,
             round: None,
@@ -298,6 +300,8 @@ fn a_tile_that_isn_t_solid_is_walked_over() {
             tag: String::new(),
         },
         Tile {
+            plays: crate::tiles::Plays::Loop,
+            random_start: false,
             folder: String::new(),
             pivot: None,
             round: None,
@@ -341,6 +345,8 @@ fn a_tile_s_outline_moves_with_its_pivot() {
     let mut map = TileMap::new("tiles", [16, 16]);
     // A post: its left half of the cell, its art drawn from x 0 to 8.
     let post = |pivot| Tile {
+        plays: crate::tiles::Plays::Loop,
+        random_start: false,
         folder: String::new(),
         pivot,
         round: None,

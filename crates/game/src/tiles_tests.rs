@@ -374,6 +374,8 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
     map.pictures = vec!["aaaaaaaaaaaaaaaa".into(), "bbbbbbbbbbbbbbbb".into()];
     map.tiles = std::sync::Arc::new(vec![
         Tile {
+            plays: crate::tiles::Plays::Loop,
+            random_start: false,
             folder: String::new(),
             pivot: None,
             round: None,
@@ -394,6 +396,8 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
             at: [2, 1],
         },
         Tile {
+            plays: crate::tiles::Plays::Loop,
+            random_start: false,
             folder: String::new(),
             pivot: None,
             round: None,
@@ -474,6 +478,8 @@ fn cell_values_are_kept_only_when_set_and_their_kinds_written_to_the_file() {
 /// for each way, straight pieces, and a lone one.
 fn path_map(corners: bool) -> TileMap {
     let tile = |name: &str, sides: u8| Tile {
+        plays: crate::tiles::Plays::Loop,
+        random_start: false,
         folder: String::new(),
         pivot: None,
         round: None,
@@ -577,6 +583,8 @@ fn a_file_s_sets_and_each_tile_s_joining_are_written_and_read_back() {
 #[test]
 fn an_animated_tile_shows_its_frames_in_turn_at_its_speed() {
     let mut water = Tile {
+        plays: crate::tiles::Plays::Loop,
+        random_start: false,
         folder: String::new(),
         pivot: None,
         round: None,
@@ -616,6 +624,8 @@ fn an_animated_tile_shows_its_frames_in_turn_at_its_speed() {
 fn a_tile_with_random_looks_picks_by_the_cells_place_as_its_weights_say() {
     use crate::tiles::RandomLook;
     let mut grass = Tile {
+        plays: crate::tiles::Plays::Loop,
+        random_start: false,
         folder: String::new(),
         pivot: None,
         round: None,
@@ -717,6 +727,8 @@ fn a_map_painting_with_sheets_names_them_and_writes_none_of_their_tiles() {
     let mut map = TileMap::new("", [16, 16]);
     map.sheets = vec!["a1b2c3d4e5f60718".into()];
     map.tiles = Arc::new(vec![Tile {
+        plays: crate::tiles::Plays::Loop,
+        random_start: false,
         folder: String::new(),
         pivot: None,
         round: None,
@@ -749,6 +761,8 @@ fn a_map_painting_with_sheets_names_them_and_writes_none_of_their_tiles() {
 /// fills one in from a sprite sheet.
 fn map_with_a_house() -> TileMap {
     let tile = |name: &str, asset: Option<AssetPart>| Tile {
+        plays: crate::tiles::Plays::Loop,
+        random_start: false,
         folder: String::new(),
         pivot: None,
         round: None,
@@ -889,6 +903,8 @@ fn a_round_shape_is_kept_inside_its_cell() {
 #[test]
 fn a_round_shape_is_kept_with_its_tile_and_read_back() {
     let mut tile = Tile {
+        plays: crate::tiles::Plays::Loop,
+        random_start: false,
         folder: String::new(),
         pivot: None,
         round: Some(RoundShape::circle([8.0, 8.0], 10.0)),
@@ -923,6 +939,8 @@ fn a_pivot_moves_a_tile_from_standing_on_its_cell_s_bottom_middle() {
     let mut map = TileMap::new("aaaaaaaaaaaaaaaa", [16, 16]);
     let mut tiles = map.tiles.to_vec();
     tiles.push(Tile {
+        plays: crate::tiles::Plays::Loop,
+        random_start: false,
         folder: String::new(),
         round: None,
         pivot: None,
@@ -954,5 +972,54 @@ fn a_pivot_moves_a_tile_from_standing_on_its_cell_s_bottom_middle() {
         map.nudge(&moved),
         [2.0, 3.0],
         "moved right and down to line up"
+    );
+}
+
+#[test]
+fn frames_play_over_and_over_back_and_forth_or_once() {
+    let steps = |plays: Plays| (0..9).map(|s| plays.frame(s, 4)).collect::<Vec<_>>();
+    assert_eq!(steps(Plays::Loop), [0, 1, 2, 3, 0, 1, 2, 3, 0]);
+    assert_eq!(steps(Plays::BackAndForth), [0, 1, 2, 3, 2, 1, 0, 1, 2]);
+    assert_eq!(steps(Plays::Once), [0, 1, 2, 3, 3, 3, 3, 3, 3]);
+    assert_eq!(Plays::BackAndForth.frame(5, 1), 0, "one frame stays");
+}
+
+#[test]
+fn a_tile_starting_at_random_starts_each_cell_somewhere_of_its_own() {
+    let mut map = TileMap::new("aaaaaaaaaaaaaaaa", [16, 16]);
+    let water = |random_start| Tile {
+        plays: Plays::Loop,
+        random_start,
+        folder: String::new(),
+        pivot: None,
+        round: None,
+        labels: Vec::new(),
+        asset: None,
+        part: None,
+        outline: Vec::new(),
+        random: Vec::new(),
+        weight: 1,
+        frames: vec!["Water2".into(), "Water3".into(), "Water4".into()],
+        speed: 4.0,
+        joins: String::new(),
+        sides: 0,
+        solid: false,
+        tag: String::new(),
+        name: "Water".into(),
+        picture: "aaaaaaaaaaaaaaaa".into(),
+        at: [0, 0],
+    };
+    map.tiles = std::sync::Arc::new(vec![water(false)]);
+    let together = water(false);
+    let cells: Vec<(i32, i32)> = (0..40).map(|n| (n, n * 3)).collect();
+    assert!(cells.iter().all(|c| together.shown_in(0.0, *c) == "Water"));
+    let apart = water(true);
+    let shown: std::collections::HashSet<&str> =
+        cells.iter().map(|c| apart.shown_in(0.0, *c)).collect();
+    assert!(shown.len() >= 3, "cells start apart: {shown:?}");
+    assert_eq!(
+        apart.shown_in(1.0, (2, 6)),
+        apart.shown_in(1.0, (2, 6)),
+        "always the same"
     );
 }

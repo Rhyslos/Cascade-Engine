@@ -352,6 +352,8 @@ fn scale_a_tile_map_of_assets() {
                 game::tiles::asset_cell_name("House", [i, j])
             };
             tiles.push(game::tiles::Tile {
+                plays: game::tiles::Plays::Loop,
+                random_start: false,
                 folder: String::new(),
                 pivot: None,
                 round: None,

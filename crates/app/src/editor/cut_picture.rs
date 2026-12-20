@@ -105,6 +105,8 @@ pub(super) struct Cutting {
     pub(super) tags: Vec<crate::sheet::PieceTag>,
     /// The sheet's folders, each with the pieces in it, by their boxes.
     pub(super) folders: Vec<crate::sheet::PieceFolder>,
+    /// The sheet's animations, their frames by the pieces' boxes.
+    pub(super) animations: Vec<crate::sheet::SheetAnimation>,
     /// An area to bring into view next time the board is drawn (a
     /// warning's Take me there), and the area shown so, outlined.
     pub(super) go_to: Option<[u32; 4]>,
@@ -155,6 +157,7 @@ impl Cutting {
             as_assets: std::collections::BTreeSet::new(),
             tags: Vec::new(),
             folders: Vec::new(),
+            animations: Vec::new(),
             go_to: None,
             shown_area: None,
             grid_cache: std::cell::RefCell::new(None),
@@ -719,6 +722,12 @@ fn follow_box(cutting: &mut Cutting, before: [u32; 4], after: [u32; 4]) {
         .iter_mut()
         .flat_map(|t| t.pieces.iter_mut())
         .chain(cutting.folders.iter_mut().flat_map(|f| f.pieces.iter_mut()))
+        .chain(
+            cutting
+                .animations
+                .iter_mut()
+                .flat_map(|a| a.frames.iter_mut()),
+        )
     {
         if *rect == before {
             *rect = after;
