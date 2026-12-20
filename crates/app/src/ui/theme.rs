@@ -150,6 +150,8 @@ pub(crate) mod colour {
     /// A sprite sheet's collision being edited: the see-through blue laid
     /// over every piece that collides, in its shape.
     pub(crate) const COLLISION_VIEW: Color32 = Color32::from_rgb(0x4a, 0x9c, 0xf0);
+    /// A sprite sheet piece's pivot, the dot it stands on its cell by.
+    pub(crate) const PIVOT: Color32 = Color32::from_rgb(0xff, 0xcf, 0x4d);
     /// The logo's light tile.
     pub(crate) const LOGO_TILE: Color32 = grey(0xe6);
     /// A picked row of a list: the accent mixed into the column.

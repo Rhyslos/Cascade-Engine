@@ -296,6 +296,11 @@ pub struct Tile {
     /// what collides.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub round: Option<RoundShape>,
+    /// The point of its picture, in its pixels from the top left, that
+    /// sits on its cell's bottom middle when painted: for art not drawn
+    /// quite in the middle of its piece. None: its own bottom middle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pivot: Option<[f32; 2]>,
 }
 
 /// A round collision shape, in a cell's pixels from its top left: a
@@ -721,6 +726,17 @@ impl TileMap {
     /// The tile called `name`, if its file has one.
     pub fn tile(&self, name: &str) -> Option<&Tile> {
         self.tiles.iter().find(|t| t.name == name)
+    }
+
+    /// How far `tile`'s picture is moved from standing on its cell's
+    /// bottom middle by its pivot, in pixels right and down: its collision
+    /// outline moves with it.
+    pub fn nudge(&self, tile: &Tile) -> [f32; 2] {
+        let Some([px, py]) = tile.pivot else {
+            return [0.0, 0.0];
+        };
+        let [_, _, w, h] = self.part_of(tile);
+        [w as f32 / 2.0 - px, h as f32 - py]
     }
 
     /// The part of its picture tile `tile` shows, in the picture's pixels:

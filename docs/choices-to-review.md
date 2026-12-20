@@ -903,3 +903,5 @@ The project lead signed off the mock-up and asked for the work to start; these w
 65. **Crop to fill with Pixel-perfect goes up to the next whole step that covers the screen,** so pixels stay square but more is cut. *Alternative:* any size, pixels then uneven.
 66. **The collision Shape switch reads Whole cell, Circle, Capsule, Points** (the mock-up's "Box" named for what it does), on a line of its own under its name, since four choices need the width. *Alternative:* "Box" in the card's row.
 67. **A round shape's outline has 24 points** (12 round each end, the tips included), and its middle moves on half pixels. *Alternative:* more points, or whole pixels only.
+68. **A piece's collision outline moves with its pivot,** so collision stays on the art; a piece with no outline still blocks its whole cell. *Alternative:* collision staying with the cell.
+69. **The pivot sits at a piece's bottom middle unless moved, on whole pixels inside the piece;** a marked piece's handles skip its bottom middle, where the pivot is. *Alternative:* a centre pivot, or handles on every edge.

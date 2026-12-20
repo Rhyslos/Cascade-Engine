@@ -902,6 +902,25 @@ const TILE_REACH: f32 = 4.0;
 /// darkened.
 const MISSING_TILE: [f32; 4] = [0.5, 0.5, 0.5, 1.0];
 
+/// How each tile looks is worked out once, not for every cell: a
+/// missing picture or piece shows the placeholder, darkened so ground
+/// stands back from what walks on it. A tile of its file is a cell of
+/// one of its pictures; a map without tiles of its own names its
+/// picture's pieces. An animated tile shows its frame at this moment.
+/// A tile with random looks keeps each, with its weight, and the cell's
+/// place picks one.
+type TileLook = (PictureId, Option<[u32; 4]>, [f32; 4]);
+
+/// How one of a map's tiles is drawn: its look, the tile when it has
+/// random looks, those looks, and how far its pivot moves it, in cells
+/// right and down.
+type PaletteLook<'a> = (
+    TileLook,
+    Option<&'a game::tiles::Tile>,
+    Vec<TileLook>,
+    [f32; 2],
+);
+
 /// The sprites showing `map`'s painted cells in the chunks within `seen`
 /// (all, for none), each a piece of its picture, or the `placeholder`,
 /// darkened, for one that's missing, placed and turned with the entity
@@ -974,14 +993,6 @@ fn tile_sprites(
             origin.position[1] + x * across[1] + y * up[1],
         ]
     };
-    // How each tile looks is worked out once, not for every cell: a
-    // missing picture or piece shows the placeholder, darkened so ground
-    // stands back from what walks on it. A tile of its file is a cell of
-    // one of its pictures; a map without tiles of its own names its
-    // picture's pieces. An animated tile shows its frame at this moment.
-    // A tile with random looks keeps each, with its weight, and the cell's
-    // place picks one.
-    type TileLook = (PictureId, Option<[u32; 4]>, [f32; 4]);
     let look_of = |name: &str| -> TileLook {
         let found = match map
             .tile(name)
@@ -997,7 +1008,10 @@ fn tile_sprites(
             None => (placeholder, None, MISSING_TILE),
         }
     };
-    let looks: Vec<(TileLook, Option<&game::tiles::Tile>, Vec<TileLook>)> = map
+    // Each tile's picture moved by its pivot, in cells right and down.
+    let [cw, ch] = [map.cell[0].max(1) as f32, map.cell[1].max(1) as f32];
+    let nudge_of = |name: &str| map.tile(name).map_or([0.0, 0.0], |t| map.nudge(t));
+    let looks: Vec<PaletteLook> = map
         .palette()
         .iter()
         .map(|name| {
@@ -1005,11 +1019,12 @@ fn tile_sprites(
             let others = kind.map_or_else(Vec::new, |k| {
                 k.random.iter().map(|r| look_of(&r.tile)).collect()
             });
-            (look_of(name), kind, others)
+            let [nx, ny] = nudge_of(name);
+            (look_of(name), kind, others, [nx / cw, ny / ch])
         })
         .collect();
     let mut draw_cell = |((x, y), n): ((i32, i32), usize)| {
-        let Some((own, kind, others)) = looks.get(n) else {
+        let Some((own, kind, others, nudge)) = looks.get(n) else {
             return;
         };
         // An Asset is drawn whole from its first cell, across the cells it
@@ -1030,7 +1045,7 @@ fn tile_sprites(
                     .unwrap_or(*own)
             }
         };
-        let at = place_of(x as f32 + across / 2.0, y as f32);
+        let at = place_of(x as f32 + across / 2.0 + nudge[0], y as f32 - nudge[1]);
         sprites.push((
             id,
             Sprite {

@@ -374,6 +374,7 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
     map.pictures = vec!["aaaaaaaaaaaaaaaa".into(), "bbbbbbbbbbbbbbbb".into()];
     map.tiles = std::sync::Arc::new(vec![
         Tile {
+            pivot: None,
             round: None,
             labels: Vec::new(),
             asset: None,
@@ -392,6 +393,7 @@ fn a_file_s_pictures_and_tiles_are_written_and_read_back() {
             at: [2, 1],
         },
         Tile {
+            pivot: None,
             round: None,
             labels: Vec::new(),
             asset: None,
@@ -470,6 +472,7 @@ fn cell_values_are_kept_only_when_set_and_their_kinds_written_to_the_file() {
 /// for each way, straight pieces, and a lone one.
 fn path_map(corners: bool) -> TileMap {
     let tile = |name: &str, sides: u8| Tile {
+        pivot: None,
         round: None,
         labels: Vec::new(),
         asset: None,
@@ -571,6 +574,7 @@ fn a_file_s_sets_and_each_tile_s_joining_are_written_and_read_back() {
 #[test]
 fn an_animated_tile_shows_its_frames_in_turn_at_its_speed() {
     let mut water = Tile {
+        pivot: None,
         round: None,
         labels: Vec::new(),
         asset: None,
@@ -608,6 +612,7 @@ fn an_animated_tile_shows_its_frames_in_turn_at_its_speed() {
 fn a_tile_with_random_looks_picks_by_the_cells_place_as_its_weights_say() {
     use crate::tiles::RandomLook;
     let mut grass = Tile {
+        pivot: None,
         round: None,
         labels: Vec::new(),
         asset: None,
@@ -707,6 +712,7 @@ fn a_map_painting_with_sheets_names_them_and_writes_none_of_their_tiles() {
     let mut map = TileMap::new("", [16, 16]);
     map.sheets = vec!["a1b2c3d4e5f60718".into()];
     map.tiles = Arc::new(vec![Tile {
+        pivot: None,
         round: None,
         labels: Vec::new(),
         asset: None,
@@ -737,6 +743,7 @@ fn a_map_painting_with_sheets_names_them_and_writes_none_of_their_tiles() {
 /// fills one in from a sprite sheet.
 fn map_with_a_house() -> TileMap {
     let tile = |name: &str, asset: Option<AssetPart>| Tile {
+        pivot: None,
         round: None,
         labels: Vec::new(),
         name: name.into(),
@@ -875,6 +882,7 @@ fn a_round_shape_is_kept_inside_its_cell() {
 #[test]
 fn a_round_shape_is_kept_with_its_tile_and_read_back() {
     let mut tile = Tile {
+        pivot: None,
         round: Some(RoundShape::circle([8.0, 8.0], 10.0)),
         labels: Vec::new(),
         asset: None,
@@ -899,5 +907,43 @@ fn a_round_shape_is_kept_with_its_tile_and_read_back() {
     assert!(
         !text.contains("capsule"),
         "a circle writes no capsule flag:\n{text}"
+    );
+}
+
+#[test]
+fn a_pivot_moves_a_tile_from_standing_on_its_cell_s_bottom_middle() {
+    let mut map = TileMap::new("aaaaaaaaaaaaaaaa", [16, 16]);
+    let mut tiles = map.tiles.to_vec();
+    tiles.push(Tile {
+        round: None,
+        pivot: None,
+        labels: Vec::new(),
+        asset: None,
+        part: Some([16, 0, 16, 16]),
+        outline: Vec::new(),
+        random: Vec::new(),
+        weight: 1,
+        frames: Vec::new(),
+        speed: crate::tiles::FRAME_SPEED,
+        joins: String::new(),
+        sides: 0,
+        solid: true,
+        tag: String::new(),
+        name: "Lamp".into(),
+        picture: "aaaaaaaaaaaaaaaa".into(),
+        at: [0, 0],
+    });
+    map.tiles = std::sync::Arc::new(tiles);
+    let lamp = map.tile("Lamp").unwrap().clone();
+    assert_eq!(map.nudge(&lamp), [0.0, 0.0], "none: its bottom middle");
+    // Its art two pixels left of the middle and three up from the bottom.
+    let moved = Tile {
+        pivot: Some([6.0, 13.0]),
+        ..lamp
+    };
+    assert_eq!(
+        map.nudge(&moved),
+        [2.0, 3.0],
+        "moved right and down to line up"
     );
 }

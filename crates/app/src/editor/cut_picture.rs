@@ -606,15 +606,20 @@ pub(super) fn resize_marked(
         .flatten();
     let pieces = pieces_of(cutting);
     let piece = marked.and_then(|rect| pieces.iter().find(|p| p.rect() == rect).cloned());
-    // Its handles: a small square in the middle of each edge.
+    // Its handles: a small square at each corner and in the middle of its
+    // sides and top. Its bottom middle is left to its pivot's dot; the
+    // bottom edge drags anywhere else along it.
     if let Some(piece) = &piece {
         let rect = piece_rect(shown, zoom, piece);
         let painter = ui.painter().with_clip_rect(response.rect);
         for spot in [
+            rect.left_top(),
+            rect.right_top(),
+            rect.left_bottom(),
+            rect.right_bottom(),
             rect.left_center(),
             rect.right_center(),
             rect.center_top(),
-            rect.center_bottom(),
         ] {
             let handle = Rect::from_center_size(spot, vec2(HANDLE, HANDLE));
             painter.rect_filled(handle, 1.0, colour::ACCENT);

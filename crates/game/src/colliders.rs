@@ -308,7 +308,14 @@ pub(crate) fn blocks(
                 if let Some(tile) = map.get(at).and_then(|name| map.tile(name))
                     && tile.outline.len() >= 3
                 {
-                    let parts = crate::tiles::outline_collision(&tile.outline, map.cell);
+                    // Moved with its picture by its pivot.
+                    let [nx, ny] = map.nudge(tile);
+                    let outline: Vec<[f32; 2]> = tile
+                        .outline
+                        .iter()
+                        .map(|p| [p[0] + nx, p[1] + ny])
+                        .collect();
+                    let parts = crate::tiles::outline_collision(&outline, map.cell);
                     let in_map = |p: [f32; 2]| [(at.0 as f32 + p[0]) * w, (at.1 as f32 + p[1]) * h];
                     if let Some([low, high]) = parts.body {
                         let own = around(placed, [in_map(low), in_map(high)]);
