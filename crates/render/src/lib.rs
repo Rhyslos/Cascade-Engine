@@ -271,6 +271,11 @@ pub struct Renderer {
     smooth_sampler: wgpu::Sampler,
     /// Whether pictures are drawn smooth.
     smooth: bool,
+    /// How many of the target's pixels each of a picture's pixels takes
+    /// at zoom 1: more than 1 when the picture is drawn finer than the
+    /// game's pixels (zoomed out in the editor). Sizes stay the same in
+    /// the world; only the detail changes.
+    detail: f32,
     camera: wgpu::Buffer,
     camera_group: wgpu::BindGroup,
     instances: wgpu::Buffer,
@@ -408,6 +413,7 @@ impl Renderer {
             sampler,
             smooth_sampler,
             smooth: false,
+            detail: 1.0,
             camera,
             camera_group,
             instances: instance_buffer(device, capacity),
@@ -591,6 +597,17 @@ impl Renderer {
         self.smooth = smooth;
     }
 
+    /// Draws `detail` target pixels for each of a picture's pixels at zoom
+    /// 1, the camera's pixels a unit counting that many times as many:
+    /// pictures keep their size in the world (1 is the game's own).
+    pub fn set_detail(&mut self, detail: f32) {
+        self.detail = if detail.is_finite() && detail >= 1.0 {
+            detail
+        } else {
+            1.0
+        };
+    }
+
     /// A picture's size in pixels, if it's one of this renderer's.
     pub fn picture_size(&self, id: PictureId) -> Option<[u32; 2]> {
         self.pictures.get(id.0).map(|p| p.size)
@@ -615,7 +632,7 @@ impl Renderer {
         ordered.sort_by(|a, b| a.order(b));
         let instances: Vec<Instance> = ordered
             .iter()
-            .map(|s| self.instance(s, camera.pixels_per_unit))
+            .map(|s| self.instance(s, camera.pixels_per_unit / self.detail))
             .collect();
         if instances.len() > self.capacity {
             self.capacity = instances.len().next_power_of_two();
