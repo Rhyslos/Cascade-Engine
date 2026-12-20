@@ -721,3 +721,39 @@ fn each_way_of_fitting_another_shape_of_screen() {
         assert_eq!(fit.resolution, [320, 180], "{shapes:?}");
     }
 }
+
+#[test]
+fn drawn_finer_a_sprite_keeps_its_size_in_the_world() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    let red = [255, 0, 0, 255].repeat(4);
+    let picture = renderer.add_picture(&device, &queue, [2, 2], &red).unwrap();
+    // The same view as one pixel a unit in 8 by 8, drawn twice as fine.
+    let target = Target::new(&device, [16, 16]);
+    let camera = Camera {
+        pixels_per_unit: 2.0,
+        ..Camera::default()
+    };
+    renderer.set_detail(2.0);
+    let sprite = Sprite::new(picture, [0.0, 0.0]);
+    renderer.draw(
+        &device,
+        &queue,
+        &target,
+        &camera,
+        &[sprite],
+        [0.0, 0.0, 0.0, 1.0],
+    );
+    let pixels = read(&device, &queue, &target);
+    let at = |x: u32, y: u32| &pixels[((y * 16 + x) * 4) as usize..((y * 16 + x) * 4 + 3) as usize];
+    // Two units wide and high: four of the finer pixels each way.
+    for (x, y) in [(6, 4), (9, 4), (6, 7), (9, 7)] {
+        assert_eq!(at(x, y), [255, 0, 0], "inside, at {x}, {y}");
+    }
+    for (x, y) in [(5, 6), (10, 6), (7, 8), (7, 3)] {
+        assert_eq!(at(x, y), [0, 0, 0], "outside, at {x}, {y}");
+    }
+}

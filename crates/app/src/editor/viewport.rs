@@ -218,6 +218,7 @@ impl Editor {
             ));
         }
         renderer.set_smooth_pictures(self.pixels.smooth_pictures);
+        renderer.set_detail(detail as f32);
         renderer.draw(
             &gpu.device,
             &gpu.queue,
