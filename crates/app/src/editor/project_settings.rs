@@ -26,6 +26,137 @@ const SCALINGS: [(Scaling, &str); 2] = [
     (Scaling::Smooth, "Smooth"),
 ];
 
+/// What the game does on a screen of another shape: each choice, its
+/// name, and what it does, in the menu's order.
+const SHAPES: [(render::Shapes, &str, &str); 4] = [
+    (
+        render::Shapes::Bars,
+        "Bars",
+        "The game's shape kept, with bars where the screen's shape differs.",
+    ),
+    (
+        render::Shapes::ShowMore,
+        "Show more",
+        "A wider or taller screen sees more of the world: nothing cut or stretched, but players see different amounts.",
+    ),
+    (
+        render::Shapes::Crop,
+        "Crop to fill",
+        "Fills the screen keeping its shape: what doesn't fit is cut off at the edges.",
+    ),
+    (
+        render::Shapes::Stretch,
+        "Stretch to fill",
+        "Fills the screen, the picture stretched out of shape (pixels no longer square).",
+    ),
+];
+
+/// Screens the previews show: a name and size in pixels each.
+const SCREENS: [(&str, [f32; 2]); 6] = [
+    ("16:9 · 1920 × 1080", [1920.0, 1080.0]),
+    ("21:9 ultrawide · 3440 × 1440", [3440.0, 1440.0]),
+    ("16:10 · 2560 × 1600", [2560.0, 1600.0]),
+    ("4:3 · 1024 × 768", [1024.0, 768.0]),
+    ("32:9 · 5120 × 1440", [5120.0, 1440.0]),
+    ("Handheld · 1280 × 800", [1280.0, 800.0]),
+];
+
+/// How the game's picture would sit on each of [`SCREENS`] with these
+/// pixel settings: a small drawing of each screen, the picture green on it
+/// (bars black, a picture cut off past the screen's edges, the game's own
+/// view dashed when it shows more), and what it means in a line.
+fn screen_previews(ui: &mut Ui, pixels: &PixelSettings) {
+    use crate::ui::theme::{colour, size, text};
+    const ACROSS: usize = 3;
+    let gap = size::GAP * 2.0;
+    let room_w = ui.available_width() - size::SETTING_INDENT * 2.0;
+    let wide = ((room_w - gap * (ACROSS as f32 - 1.0)) / ACROSS as f32).clamp(60.0, 220.0);
+    let ground = egui::Color32::from_rgb(0x3b, 0x6d, 0x11);
+    if let Some((_, _, about)) = SHAPES.iter().find(|(s, _, _)| *s == pixels.shapes) {
+        ui.horizontal(|ui| {
+            ui.add_space(size::SETTING_INDENT);
+            widgets::label(ui, about, text::small(), colour::TEXT_META);
+        });
+        ui.add_space(size::GAP);
+    }
+    for row in SCREENS.chunks(ACROSS) {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            ui.add_space(size::SETTING_INDENT);
+            for &(name, screen) in row {
+                ui.vertical(|ui| {
+                    ui.set_width(wide);
+                    let k = wide / screen[0];
+                    let (room, _) = ui
+                        .allocate_exact_size(egui::vec2(wide, screen[1] * k), egui::Sense::hover());
+                    let fit = pixels.fit_shape(screen, pixels.shapes);
+                    let painter = ui.painter_at(room);
+                    let show_more = pixels.shapes == render::Shapes::ShowMore;
+                    painter.rect_filled(room, 0.0, egui::Color32::BLACK);
+                    let picture = egui::Rect::from_min_size(
+                        room.min + egui::vec2(fit.offset[0], fit.offset[1]) * k,
+                        egui::vec2(fit.size[0], fit.size[1]) * k,
+                    );
+                    painter.rect_filled(picture, 0.0, ground);
+                    let own = [
+                        pixels.resolution[0] as f32 * fit.scale[0],
+                        pixels.resolution[1] as f32 * fit.scale[1],
+                    ];
+                    if show_more {
+                        let frame = egui::Rect::from_center_size(
+                            room.center(),
+                            egui::vec2(own[0], own[1]) * k,
+                        );
+                        painter.add(egui::Shape::dashed_line(
+                            &[
+                                frame.left_top(),
+                                frame.right_top(),
+                                frame.right_bottom(),
+                                frame.left_bottom(),
+                                frame.left_top(),
+                            ],
+                            egui::Stroke::new(1.0, colour::WARNING),
+                            3.0,
+                            3.0,
+                        ));
+                    }
+                    painter.rect_stroke(
+                        room,
+                        2.0,
+                        egui::Stroke::new(2.0, colour::STRONG_LINE),
+                        egui::StrokeKind::Inside,
+                    );
+                    let screen_area = screen[0] * screen[1];
+                    let said = match pixels.shapes {
+                        render::Shapes::Bars => format!(
+                            "{}% of the screen used",
+                            (fit.size[0] * fit.size[1] / screen_area * 100.0).round()
+                        ),
+                        render::Shapes::ShowMore => format!(
+                            "sees {}% of the game's own view",
+                            (fit.size[0] * fit.size[1] / (own[0] * own[1]).max(1.0) * 100.0)
+                                .round()
+                        ),
+                        render::Shapes::Crop => format!(
+                            "{}% of the picture seen",
+                            (screen_area / (fit.size[0] * fit.size[1]).max(1.0) * 100.0)
+                                .min(100.0)
+                                .round()
+                        ),
+                        render::Shapes::Stretch => format!(
+                            "stretched {:.2}× across",
+                            fit.scale[0] / fit.scale[1].max(f32::EPSILON)
+                        ),
+                    };
+                    widgets::label(ui, name, text::small(), colour::TEXT_BODY);
+                    widgets::label(ui, &said, text::small(), colour::TEXT_META);
+                });
+            }
+        });
+        ui.add_space(gap);
+    }
+}
+
 /// A page of Project settings, picked in the left panel's list of
 /// categories while Project settings is in front.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -481,6 +612,52 @@ impl Editor {
                     },
                 ) {
                     pixels.scaling = new.scaling;
+                }
+                fields::section_caps(ui, "Screens");
+                let changed = pixels.shapes != new.shapes;
+                if fields::setting_row(
+                    ui,
+                    "Other shapes",
+                    "What the game does on a screen whose shape differs from its picture's: an ultrawide monitor, an old 4:3 one, a handheld.",
+                    changed,
+                    |ui| {
+                        let mut chosen = SHAPES
+                            .iter()
+                            .position(|(s, _, _)| *s == pixels.shapes)
+                            .unwrap_or(0);
+                        let names = SHAPES.map(|(_, name, _)| name);
+                        if fields::dropdown(ui, "Other shapes", &mut chosen, &names, f32::INFINITY)
+                            && let Some((shapes, _, _)) = SHAPES.get(chosen)
+                        {
+                            pixels.shapes = *shapes;
+                        }
+                    },
+                ) {
+                    pixels.shapes = new.shapes;
+                }
+                screen_previews(ui, pixels);
+                if let Some(project) = &mut self.project {
+                    let fill = &mut project.file.game.fill_editor_view;
+                    let was = *fill;
+                    fields::setting_row(
+                        ui,
+                        "Editor view",
+                        "While editing, the view fills its space, the game's frame outlined by its cameras; untick for bars round the game's picture, as Play shows it with Bars.",
+                        !*fill,
+                        |ui| {
+                            fields::checkbox_words(
+                                ui,
+                                "Fill while editing",
+                                "Fill while editing",
+                                fill,
+                            );
+                        },
+                    );
+                    if *fill != was
+                        && let Err(why) = project.save()
+                    {
+                        self.message = Some(format!("Couldn't keep the setting: {why}"));
+                    }
                 }
             }
             SettingsPage::Time => {

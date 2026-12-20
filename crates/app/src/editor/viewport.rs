@@ -23,8 +23,9 @@ use render::{Camera, Scaling, Target};
 pub(super) struct View {
     /// The picture's place in the window.
     pub(super) picture: egui::Rect,
-    /// How many points a game pixel takes.
-    scale: f32,
+    /// How many points a game pixel takes, across and up (the same both
+    /// ways but for a game stretched to fill a screen).
+    scale: egui::Vec2,
     /// The camera it's drawn through.
     camera: Camera,
     /// The game's resolution.
@@ -49,7 +50,7 @@ impl View {
     /// The window point over a world point.
     pub(super) fn screen_of(&self, world: [f32; 2]) -> egui::Pos2 {
         let [x, y] = self.camera.to_pixel(world, self.size);
-        self.picture.min + egui::vec2(x, y) * self.scale
+        self.picture.min + egui::vec2(x * self.scale.x, y * self.scale.y)
     }
 }
 
@@ -94,12 +95,30 @@ impl Editor {
     /// The level's view, or the game alone (`game`).
     fn draw_view(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState, game: bool) {
         let area = ui.max_rect();
+        // Cropped, the picture is bigger than the view: nothing drawn
+        // past the view's edges.
+        ui.set_clip_rect(area.intersect(ui.clip_rect()));
         self.claim_keys(ui, area, super::KeysOn::Level);
         ui.painter().rect_filled(area, 0.0, colour::APP);
         let per_point = ui.ctx().pixels_per_point();
-        let fit = self
-            .pixels
-            .fit([area.width() * per_point, area.height() * per_point]);
+        // Playing, the game fits the view as the project says for screens
+        // of another shape; editing, the view is filled (the game's frame
+        // outlined by its cameras), unless the project asks for bars.
+        let fill_editing = self
+            .project
+            .as_ref()
+            .is_none_or(|p| p.file.game.fill_editor_view);
+        let shapes = if game {
+            self.pixels.shapes
+        } else if fill_editing {
+            render::Shapes::ShowMore
+        } else {
+            render::Shapes::Bars
+        };
+        let fit = self.pixels.fit_shape(
+            [area.width() * per_point, area.height() * per_point],
+            shapes,
+        );
         let picture = egui::Rect::from_min_size(
             area.min + egui::vec2(fit.offset[0], fit.offset[1]) / per_point,
             egui::vec2(fit.size[0], fit.size[1]) / per_point,
@@ -108,13 +127,14 @@ impl Editor {
         // as fine as the screen shows it: things then get smaller rather
         // than losing rows of their pixels. At 1× and closer it's drawn at
         // the game's own resolution, exactly as the game looks.
-        let detail = detail(self.camera.zoom, fit.scale);
-        let [w, h] = self.pixels.resolution;
+        let detail = detail(self.camera.zoom, fit.scale[0].min(fit.scale[1]));
+        let [w, h] = fit.resolution;
         let size = [w * detail, h * detail];
         self.camera.pixels_per_unit = self.pixels.per_unit * detail as f32;
+        let each = |s: f32| (s / detail as f32 / per_point).max(f32::EPSILON);
         let view = View {
             picture,
-            scale: (fit.scale / detail as f32 / per_point).max(f32::EPSILON),
+            scale: egui::vec2(each(fit.scale[0]), each(fit.scale[1])),
             camera: self.seen_through(),
             size,
         };

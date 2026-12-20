@@ -20,7 +20,7 @@ mod camera;
 mod pixels;
 
 pub use camera::{Camera, ZOOMS};
-pub use pixels::{Fit, PixelSettings, Scaling};
+pub use pixels::{Fit, PixelSettings, Scaling, ShapeFit, Shapes};
 
 use bytemuck::{Pod, Zeroable};
 
