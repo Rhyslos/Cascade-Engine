@@ -422,12 +422,51 @@ pub(crate) fn file_problems(
                     }
                 }
             },
+            // A map painting with sprite sheets: each sheet there, and no
+            // piece name two of them share.
+            Kind::TileMap => {
+                let map = read(entry).and_then(|text| game::tiles::read(&text));
+                let Ok(map) = map else {
+                    return found;
+                };
+                let mut first: Vec<(String, String)> = Vec::new();
+                for id in &map.sheets {
+                    let sheet = crate::library::AssetId::parse(id).and_then(|k| library.get(&k));
+                    let Some(sheet) = sheet else {
+                        problem(
+                            Weight::Error,
+                            format!(
+                                "{} paints with a sprite sheet that's gone: open it and take it off, or bring the sheet back",
+                                entry.name()
+                            ),
+                        );
+                        continue;
+                    };
+                    let Ok(pieces) = read(sheet).and_then(|t| crate::sheet::read(&t)) else {
+                        continue;
+                    };
+                    for piece in pieces.pieces {
+                        match first.iter().find(|(n, _)| *n == piece.name) {
+                            Some((_, other)) if *other != sheet.stem() => problem(
+                                Weight::Warning,
+                                format!(
+                                    "{} paints with {other} and {}, which both have a piece called {}: it uses {other}'s. Rename one of them on its sheet.",
+                                    entry.name(),
+                                    sheet.stem(),
+                                    piece.name
+                                ),
+                            ),
+                            Some(_) => {}
+                            None => first.push((piece.name, sheet.stem().to_string())),
+                        }
+                    }
+                }
+            }
             // Game code's mistakes are found with the whole program
             // (`code_cards.rs`), not file by file.
             Kind::Code
             | Kind::Folder
             | Kind::Picture
-            | Kind::TileMap
             | Kind::Sound
             | Kind::Project
             | Kind::Font
