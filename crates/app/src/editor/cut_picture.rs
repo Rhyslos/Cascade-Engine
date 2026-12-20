@@ -503,10 +503,22 @@ enum Held {
     },
     /// The grid, by one of its lines or its start point.
     Grid(GridHold),
+    /// Cut by grid: the piece marked alone, by the `edges` it's held at,
+    /// with its box and the board point as the drag began; once moved,
+    /// it's the piece of its own `extra[n]`.
+    Piece {
+        edges: [i8; 2],
+        before: [u32; 4],
+        from: egui::Pos2,
+        extra: Option<usize>,
+    },
 }
 
 /// How near the pointer must be to an edge or line, in board points.
 const REACH: f32 = 5.0;
+
+/// How big a marked piece's edge handles are, in board points.
+const HANDLE: f32 = 7.0;
 
 /// Which edges of a box drawn at `rect` are within reach of `at`: across
 /// (-1 left, 1 right, 0 neither) and down (-1 top, 1 bottom); none when
@@ -573,6 +585,141 @@ fn box_moved(before: [u32; 4], edges: [i8; 2], moved: [i64; 2], size: [u32; 2]) 
         out[way + 2] = length as u32;
     }
     out
+}
+
+/// Cut by grid: resizes the piece marked alone by a drag on one of its
+/// edges or corners (shown with the pointer's resize look), the grid's
+/// lines and marking leaving that drag alone. A grid cell dragged so
+/// becomes a piece of its own, keeping its name, and an Asset unless
+/// kept as a Cell; its tags and sorting follow its new box once let go.
+/// Whether a drag is holding it.
+pub(super) fn resize_marked(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    shown: Rect,
+    zoom: f32,
+    cutting: &mut Cutting,
+) -> bool {
+    let size = [cutting.picture.width(), cutting.picture.height()];
+    let marked = (cutting.marked.len() == 1)
+        .then(|| cutting.marked.first().copied())
+        .flatten();
+    let pieces = pieces_of(cutting);
+    let piece = marked.and_then(|rect| pieces.iter().find(|p| p.rect() == rect).cloned());
+    // Its handles: a small square in the middle of each edge.
+    if let Some(piece) = &piece {
+        let rect = piece_rect(shown, zoom, piece);
+        let painter = ui.painter().with_clip_rect(response.rect);
+        for spot in [
+            rect.left_center(),
+            rect.right_center(),
+            rect.center_top(),
+            rect.center_bottom(),
+        ] {
+            let handle = Rect::from_center_size(spot, vec2(HANDLE, HANDLE));
+            painter.rect_filled(handle, 1.0, colour::ACCENT);
+            painter.rect_stroke(
+                handle,
+                1.0,
+                Stroke::new(1.0, colour::VIEWPORT),
+                egui::StrokeKind::Outside,
+            );
+        }
+    }
+    if let (Some(piece), None, Some(at)) = (&piece, &cutting.held, response.hover_pos())
+        && let Some(edges) = edges_at(piece_rect(shown, zoom, piece), at)
+    {
+        ui.ctx().set_cursor_icon(edges_cursor(edges));
+    }
+    if response.drag_started_by(egui::PointerButton::Primary)
+        && cutting.held.is_none()
+        && !cutting.new_cell
+        && let Some(piece) = &piece
+        && let Some(at) = ui.input(|i| i.pointer.press_origin())
+        && let Some(edges) = edges_at(piece_rect(shown, zoom, piece), at)
+    {
+        cutting.held = Some(Held::Piece {
+            edges,
+            before: piece.rect(),
+            from: at,
+            extra: cutting.extra.iter().position(|e| e.rect() == piece.rect()),
+        });
+    }
+    let Some(Held::Piece {
+        edges,
+        before,
+        from,
+        mut extra,
+    }) = cutting.held
+    else {
+        return false;
+    };
+    ui.ctx().set_cursor_icon(edges_cursor(edges));
+    if let Some(now) = ui.input(|i| i.pointer.latest_pos()) {
+        let moved = (now - from) / zoom.max(f32::EPSILON);
+        let moved = [moved.x.round() as i64, moved.y.round() as i64];
+        let rect = box_moved(before, edges, moved, size);
+        let rect = if cutting.snap_to_grid {
+            snapped(rect, &cutting.grid, size)
+        } else {
+            rect
+        };
+        let now_rect = extra
+            .and_then(|n| cutting.extra.get(n))
+            .map_or(before, Piece::rect);
+        if rect != now_rect {
+            let name = pieces
+                .iter()
+                .find(|p| p.rect() == now_rect)
+                .map_or_else(|| cutting.prefix.clone(), |p| p.name.clone());
+            let [x, y, w, h] = rect;
+            let made = Piece { name, x, y, w, h };
+            match extra.and_then(|n| cutting.extra.get_mut(n)) {
+                Some(own) => *own = made,
+                None => {
+                    cutting.extra.push(made);
+                    extra = Some(cutting.extra.len() - 1);
+                }
+            }
+            cutting.marked = [rect].into_iter().collect();
+            cutting.picked_cell = Some(rect);
+            cutting.held = Some(Held::Piece {
+                edges,
+                before,
+                from,
+                extra,
+            });
+        }
+    }
+    if !response.dragged() {
+        // Let go: what was kept about its old box follows it.
+        if let Some(after) = extra.and_then(|n| cutting.extra.get(n)).map(Piece::rect)
+            && after != before
+        {
+            follow_box(cutting, before, after);
+        }
+        cutting.held = None;
+    }
+    true
+}
+
+/// What's kept about a piece by its box (tags, a name of its own, being
+/// kept as a Cell or an Asset) moved from box `before` to `after`.
+fn follow_box(cutting: &mut Cutting, before: [u32; 4], after: [u32; 4]) {
+    for tag in &mut cutting.tags {
+        for rect in &mut tag.pieces {
+            if *rect == before {
+                *rect = after;
+            }
+        }
+    }
+    if cutting.as_cells.remove(&before) {
+        cutting.as_cells.insert(after);
+    }
+    cutting.as_assets.remove(&before);
+    if let Some(name) = cutting.renamed.remove(&before) {
+        cutting.renamed.insert(after, name);
+    }
 }
 
 /// What of the grid is held: its start point, or a line across or down,

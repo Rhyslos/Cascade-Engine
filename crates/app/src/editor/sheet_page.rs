@@ -801,7 +801,11 @@ impl Editor {
                 page.tiles.as_ref(),
             );
         } else {
-            drag_grid(ui, &response, shown, zoom, cutting);
+            // The marked piece's edges first: the grid's lines under them
+            // stay put while a piece is resized.
+            if !super::cut_picture::resize_marked(ui, &response, shown, zoom, cutting) {
+                drag_grid(ui, &response, shown, zoom, cutting);
+            }
         }
         // A drag holding a round shape moves it, and marks nothing.
         if !moving_shape {
@@ -954,6 +958,7 @@ impl Editor {
                 fields::card(ui, "Pieces", |ui| {
                     grid_piece_tools(ui, cutting);
                     name_rows(ui, cutting, &pieces);
+                    kept_as_rows(ui, cutting, &pieces);
                     if pieces.len() > MOST_PIECES {
                         fields::tip_line_in(
                             ui,
@@ -985,6 +990,63 @@ impl Editor {
         let now = sheet_of(cutting, &page.sheet.picture, page.tiles.as_ref());
         keep(page, now, settled);
     }
+}
+
+/// Cut by grid, with pieces marked: whether they're kept with the Cells or
+/// the Assets (neither lifted while they differ), set for every marked
+/// piece at once; one marked alone also shows its size.
+fn kept_as_rows(ui: &mut Ui, cutting: &mut Cutting, pieces: &[Piece]) {
+    if cutting.by_hand {
+        return;
+    }
+    let marked: Vec<Piece> = pieces
+        .iter()
+        .filter(|p| cutting.marked.contains(&p.rect()))
+        .cloned()
+        .collect();
+    if marked.is_empty() {
+        return;
+    }
+    let cells = marked
+        .iter()
+        .filter(|p| super::cut_picture::is_cell(cutting, p))
+        .count();
+    let mut kept = match cells {
+        0 => Some(false),
+        n if n == marked.len() => Some(true),
+        _ => None,
+    };
+    let before = kept;
+    fields::row(ui, "Kept as", |ui| {
+        widgets::segmented(
+            ui,
+            "Kept as",
+            &mut kept,
+            &[(Some(true), "Cell"), (Some(false), "Asset")],
+        );
+    });
+    if kept != before
+        && let Some(cell) = kept
+    {
+        for piece in &marked {
+            super::sheet_panel::move_to(cutting, piece.rect(), cell);
+        }
+    }
+    if let [piece] = &marked[..] {
+        fields::row(ui, "Size", |ui| {
+            let words = format!("{} × {} px", piece.w, piece.h);
+            widgets::label(ui, &words, text::row(), colour::TEXT_BODY);
+        });
+    }
+    fields::tip_line(
+        ui,
+        match marked.len() {
+            1 => {
+                "Drag its edges in the sheet to make it bigger or smaller: it becomes an Asset unless kept as a Cell."
+            }
+            _ => "Each marked piece is kept so on its own.",
+        },
+    );
 }
 
 /// Notes the sheet as it is now: unsaved if it changed, one undo step once
