@@ -81,6 +81,8 @@ pub(super) struct Painting {
     pub(super) mix: Vec<(String, u32)>,
     /// The drawer's tag whose tiles alone are shown, if one is chosen.
     pub(super) drawer_filter: Option<String>,
+    /// The sheet folder open in the drawer, by its path ("" the top).
+    pub(super) drawer_folder: String,
     /// A number new each stroke, so painting the same cells again gives a
     /// new mix.
     seed: u64,

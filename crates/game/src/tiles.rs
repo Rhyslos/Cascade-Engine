@@ -301,6 +301,11 @@ pub struct Tile {
     /// quite in the middle of its piece. None: its own bottom middle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pivot: Option<[f32; 2]>,
+    /// The sprite sheet folder its piece is in (`Town/Paths`), "" for
+    /// none: given from its sheet as a map takes its tiles, never written
+    /// with the map.
+    #[serde(skip)]
+    pub folder: String,
 }
 
 /// A round collision shape, in a cell's pixels from its top left: a

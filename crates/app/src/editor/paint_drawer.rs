@@ -3,8 +3,9 @@
 //! as chips over two halves, Cells on the left and Assets on the right,
 //! for every sheet the map paints with. A click picks the tile to paint
 //! with; Ctrl + click picks several, painted as a random mix (how often
-//! each is set in Properties' Brush card). Only the rows in view are
-//! drawn.
+//! each is set in Properties' Brush card). The sheets' folders show
+//! first in each half, a click opening one and ↑ going back up. Only the
+//! rows in view are drawn.
 
 use super::Editor;
 use super::sheet_panel::{NAME_H, PICTURE, TILE_H, TILE_W};
@@ -15,6 +16,29 @@ use crate::ui::widgets;
 use eframe::egui::{self, Align2, Rect, Sense, Ui, pos2, vec2};
 use game::tiles::Tile;
 use game::world::EntityId;
+
+/// The folders `tiles` are in, each with the folders round it, in order.
+fn folders_of(tiles: &[Tile]) -> Vec<String> {
+    let mut folders: Vec<String> = Vec::new();
+    for tile in tiles {
+        let mut path = tile.folder.as_str();
+        while !path.is_empty() {
+            if !folders.iter().any(|f| f == path) {
+                folders.push(path.to_string());
+            }
+            path = crate::sheet::parent_of(path);
+        }
+    }
+    folders.sort();
+    folders
+}
+
+/// A thing a half of the drawer shows: the way up, a folder, a tile.
+enum Item<'a> {
+    Up,
+    Folder(String),
+    Tile(&'a Tile),
+}
 
 /// Whether `tile` is painted with by hand: not an Asset's other cells.
 fn paintable(tile: &Tile) -> bool {
@@ -108,10 +132,21 @@ impl Editor {
         if filter.as_ref().is_some_and(|f| !labels.contains(f)) {
             filter = None;
         }
+        let folders = folders_of(&map.tiles);
+        let mut open = self.painting.drawer_folder.clone();
+        if !open.is_empty() && !folders.contains(&open) {
+            open.clear();
+        }
         let shown: Vec<&Tile> = tiles
             .iter()
             .copied()
+            .filter(|t| t.folder == open)
             .filter(|t| filter.as_ref().is_none_or(|f| t.labels.contains(f)))
+            .collect();
+        let inside: Vec<String> = folders
+            .iter()
+            .filter(|f| crate::sheet::parent_of(f) == open)
+            .cloned()
             .collect();
         let (assets, cells): (Vec<&Tile>, Vec<&Tile>) =
             shown.into_iter().partition(|t| t.asset.is_some());
@@ -131,17 +166,34 @@ impl Editor {
             self.painting.with.iter().cloned().collect()
         };
         let mut clicked: Option<(String, bool)> = None;
-        for (room, list, title, assets_half) in [
+        let mut opened: Option<String> = None;
+        let place = if open.is_empty() {
+            String::new()
+        } else {
+            format!(" · {}", open.replace('/', " › "))
+        };
+        for (room, half_tiles, title, assets_half) in [
             (
                 left,
                 &cells,
-                format!("Cells · {cw} × {ch}  ({})", cells.len()),
+                format!("Cells · {cw} × {ch}{place}  ({})", cells.len()),
                 false,
             ),
-            (right, &assets, format!("Assets  ({})", assets.len()), true),
+            (
+                right,
+                &assets,
+                format!("Assets{place}  ({})", assets.len()),
+                true,
+            ),
         ] {
+            let mut list: Vec<Item> = Vec::new();
+            if !open.is_empty() {
+                list.push(Item::Up);
+            }
+            list.extend(inside.iter().map(|f| Item::Folder(f.clone())));
+            list.extend(half_tiles.iter().map(|t| Item::Tile(t)));
             let title_h = 18.0;
-            widgets::words(
+            widgets::words_cut(
                 ui,
                 Rect::from_min_size(room.min, vec2(room.width(), title_h)),
                 Align2::LEFT_CENTER,
@@ -177,7 +229,57 @@ impl Editor {
                     for row in seen {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 0.0;
-                            for tile in list.iter().skip(row * across).take(across) {
+                            for item in list.iter().skip(row * across).take(across) {
+                                let tile = match item {
+                                    Item::Tile(tile) => *tile,
+                                    Item::Up | Item::Folder(_) => {
+                                        let (rect, response) = ui.allocate_exact_size(
+                                            vec2(TILE_W, TILE_H),
+                                            Sense::click(),
+                                        );
+                                        let picture = Rect::from_center_size(
+                                            pos2(rect.center().x, rect.top() + 2.0 + PICTURE / 2.0),
+                                            vec2(PICTURE, PICTURE),
+                                        );
+                                        widgets::tile_back(ui, picture, false, response.hovered());
+                                        let (icon, name, to) = match item {
+                                            Item::Folder(path) => (
+                                                crate::ui::icons::Icon::Library,
+                                                path.rsplit('/').next().unwrap_or(path).to_string(),
+                                                path.clone(),
+                                            ),
+                                            _ => (
+                                                crate::ui::icons::Icon::ChevronUp,
+                                                "Up".to_string(),
+                                                crate::sheet::parent_of(&open).to_string(),
+                                            ),
+                                        };
+                                        crate::ui::icons::icon(
+                                            ui.painter(),
+                                            Rect::from_center_size(
+                                                picture.center(),
+                                                vec2(PICTURE * 0.5, PICTURE * 0.5),
+                                            ),
+                                            icon,
+                                            colour::KIND_FOLDER,
+                                        );
+                                        widgets::words_cut(
+                                            ui,
+                                            Rect::from_min_size(
+                                                pos2(rect.left() + 2.0, picture.bottom() + 2.0),
+                                                vec2(TILE_W - 4.0, NAME_H),
+                                            ),
+                                            Align2::CENTER_CENTER,
+                                            &name,
+                                            text::small(),
+                                            colour::TEXT_LABEL,
+                                        );
+                                        if response.clicked() {
+                                            opened = Some(to);
+                                        }
+                                        continue;
+                                    }
+                                };
                                 let (rect, response) =
                                     ui.allocate_exact_size(vec2(TILE_W, TILE_H), Sense::click());
                                 let picture = Rect::from_center_size(
@@ -222,6 +324,7 @@ impl Editor {
                 });
         }
         self.painting.drawer_filter = filter;
+        self.painting.drawer_folder = opened.unwrap_or(open);
         if let Some((name, add)) = clicked {
             self.pick_to_paint(&name, add);
         }

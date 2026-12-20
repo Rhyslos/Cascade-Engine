@@ -16,8 +16,9 @@ pub(crate) const MAX_BYTES: usize = 4 * 1024 * 1024;
 /// areas whose warnings were confirmed (`confirmed`), 4 the pieces sorted
 /// by hand and the tags (`as_cells`, `as_assets`, `tags`), 5 the pieces'
 /// settings as tiles (`settings`, `sets`), 6 the values every cell of a
-/// map using it keeps and the code put on such maps (`values`, `code`).
-const FORMAT: u32 = 6;
+/// map using it keeps and the code put on such maps (`values`, `code`), 7
+/// the folders its pieces are sorted into (`folders`).
+const FORMAT: u32 = 7;
 
 /// A sprite sheet: its picture, how it's cut, and the pieces.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -66,6 +67,11 @@ pub(crate) struct Sheet {
     /// piece may have several.
     #[serde(default, rename = "tag", skip_serializing_if = "Vec::is_empty")]
     pub(crate) tags: Vec<PieceTag>,
+    /// The folders its pieces are sorted into, shared by Cells and
+    /// Assets: each its path (`Town/Paths`) and its pieces, by their
+    /// boxes; a piece is in one folder at most.
+    #[serde(default, rename = "folder", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) folders: Vec<PieceFolder>,
     /// The settings of the pieces that have any (solid or not, tag,
     /// joining, animation, random looks, collision outline), each as the
     /// tile it is in a tile map using the sheet, found by its name.
@@ -94,6 +100,36 @@ pub(crate) struct PieceTag {
     pub(crate) pieces: Vec<[u32; 4]>,
 }
 
+/// One of a sheet's folders: its path, folder names joined by `/`, and
+/// the pieces in it, by their boxes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PieceFolder {
+    pub(crate) path: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) pieces: Vec<[u32; 4]>,
+}
+
+impl PieceFolder {
+    /// The folder it's in: its path up to its last `/`, or the top's "".
+    pub(crate) fn parent(&self) -> &str {
+        parent_of(&self.path)
+    }
+
+    /// Its own name: its path after its last `/`.
+    pub(crate) fn name(&self) -> &str {
+        self.path.rsplit('/').next().unwrap_or(&self.path)
+    }
+}
+
+/// The folder path `path` is in: up to its last `/`, or the top's "".
+pub(crate) fn parent_of(path: &str) -> &str {
+    path.rfind('/').map_or("", |at| &path[..at])
+}
+
+/// The most folders a sheet has.
+pub(crate) const MOST_FOLDERS: usize = 256;
+
 /// The most tags a sheet has, and the longest a tag's name is.
 pub(crate) const MOST_TAGS: usize = 64;
 pub(crate) const LONGEST_TAG: usize = 32;
@@ -110,6 +146,7 @@ impl Sheet {
     /// A sheet of the picture `picture` (by its ID), not cut yet.
     pub(crate) fn of(picture: &str) -> Self {
         Self {
+            folders: Vec::new(),
             format: FORMAT,
             picture: picture.to_string(),
             by_hand: false,
@@ -147,6 +184,11 @@ pub(crate) fn read(text: &str) -> Result<Sheet, String> {
     for tag in &mut sheet.tags {
         tag.pieces.truncate(MOST_PIECES);
     }
+    sheet.folders.truncate(MOST_FOLDERS);
+    sheet.folders.retain(|f| !f.path.is_empty());
+    for folder in &mut sheet.folders {
+        folder.pieces.truncate(MOST_PIECES);
+    }
     if let Some(grid) = &mut sheet.grid {
         grid.cell = [grid.cell[0].max(1), grid.cell[1].max(1)];
     }
@@ -164,6 +206,28 @@ pub(crate) fn write(sheet: &Sheet) -> String {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn folders_are_kept_and_read_back_and_one_with_no_path_is_dropped() {
+        let mut sheet = Sheet::of("aaaaaaaaaaaaaaaa");
+        sheet.folders = vec![
+            PieceFolder {
+                path: "Town".into(),
+                pieces: vec![[0, 0, 16, 16]],
+            },
+            PieceFolder {
+                path: "Town/Paths".into(),
+                pieces: Vec::new(),
+            },
+        ];
+        let text = write(&sheet);
+        let back = read(&text).unwrap();
+        assert_eq!(back.folders, sheet.folders, "{text}");
+        assert_eq!(PieceFolder::name(&back.folders[1]), "Paths");
+        assert_eq!(back.folders[1].parent(), "Town");
+        let broken = text.replace("path = \"Town/Paths\"", "path = \"\"");
+        assert_eq!(read(&broken).unwrap().folders.len(), 1);
+    }
 
     #[test]
     fn a_sheet_keeps_its_picture_grid_and_pieces() {
@@ -189,7 +253,7 @@ mod tests {
         let mut sheet = Sheet::of("0123456789abcdef");
         sheet.taken = Some(vec![[16, 16, 16, 16]]);
         let text = write(&sheet);
-        assert!(text.contains("format = 6"));
+        assert!(text.contains("format = 7"));
         assert_eq!(read(&text).unwrap().taken, Some(vec![[16, 16, 16, 16]]));
         let older = read("format = 1\npicture = \"x\"\n").unwrap();
         assert_eq!(

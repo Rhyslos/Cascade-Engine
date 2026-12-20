@@ -118,6 +118,13 @@ pub(super) fn fill_from_sheets(library: &Library, map: &mut TileMap) {
                 .filter(|t| t.pieces.contains(&piece.rect()))
                 .map(|t| t.name.clone())
                 .collect();
+            // Its folder, to find it in while painting.
+            tile.folder = sheet
+                .folders
+                .iter()
+                .find(|f| f.pieces.contains(&piece.rect()))
+                .map(|f| f.path.clone())
+                .unwrap_or_default();
             if span == [1, 1] {
                 tiles.push(tile);
                 continue;

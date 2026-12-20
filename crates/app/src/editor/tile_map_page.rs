@@ -146,6 +146,7 @@ pub(super) fn tiles_from_pieces(
         .iter()
         .filter(|p| p.w == w && p.h == h && p.x % w == 0 && p.y % h == 0)
         .map(|p| Tile {
+            folder: String::new(),
             pivot: None,
             round: None,
             labels: Vec::new(),
@@ -199,6 +200,7 @@ pub(super) fn add_cells(
                 continue;
             }
             tiles.push(Tile {
+                folder: String::new(),
                 pivot: None,
                 round: None,
                 labels: Vec::new(),

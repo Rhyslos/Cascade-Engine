@@ -6,12 +6,19 @@
 //! or takes off), a double-click on its name renames it in place, a
 //! double-click on its picture brings it into view, and a right-click
 //! offers Rename, its tags, moving it to the other half and Take away. A
-//! piece dragged onto the other half moves there. Only the rows in view
-//! are drawn, however many pieces the sheet has.
+//! piece dragged onto the other half moves there. Folders, shared by both
+//! halves (`sheet_folders.rs`), show first in each: a click opens one,
+//! the ↑ tile goes back up, a right-click on one offers Rename and Delete
+//! and on a half's empty room New folder, and a piece dragged onto a
+//! folder goes in it. Only the rows in view are drawn, however many
+//! pieces the sheet has.
 
 use super::Editor;
 use super::cut_picture::{Cutting, is_cell, pieces_of, set_name, take_marked};
 use super::piece_names;
+use super::sheet_folders::{
+    delete_folder, folder_of, new_folder, put_in_folder, rename_folder, subfolders,
+};
 use crate::library::Piece;
 use crate::sheet::{LONGEST_TAG, MOST_TAGS, PieceTag};
 use crate::ui::fields::{self, Renamed};
@@ -40,6 +47,12 @@ pub(super) struct PanelState {
     dragging: Option<[u32; 4]>,
     /// Why the last rename wasn't kept.
     said: Option<String>,
+    /// The folder open in both halves, by its path ("" the top).
+    folder: String,
+    /// A folder being renamed in place: its path, the name typed,
+    /// whether it started this frame, and the half it's typed in (each
+    /// half shows the folder).
+    folder_naming: Option<(String, String, bool, Half)>,
 }
 
 /// Which half a piece is in.
@@ -65,6 +78,21 @@ enum Asked {
     },
     Move([u32; 4], Half),
     TakeAway([u32; 4]),
+    /// Open the folder at this path ("" the top).
+    Open(String),
+    /// A new folder, named in the half asked from.
+    NewFolder(Half),
+    RenameFolder(String, String),
+    DeleteFolder(String),
+    /// Put a piece (and the others marked with it) in a folder.
+    ToFolder([u32; 4], String),
+}
+
+/// What a half shows, in order: the way back up, its folders, its pieces.
+enum Item<'a> {
+    Up,
+    Folder(&'a crate::sheet::PieceFolder),
+    Piece(&'a Piece),
 }
 
 /// Puts the piece with box `rect` in `half`, sorted by hand only where its
@@ -137,8 +165,14 @@ impl Editor {
         tag_chips(ui, chips, cutting, state);
         let below = Rect::from_min_max(pos2(inner.left(), chips.bottom() + size::GAP), inner.max);
         let pieces = pieces_of(cutting);
+        // A folder open that's gone (renamed, deleted, undone): the top.
+        if !state.folder.is_empty() && !cutting.folders.iter().any(|f| f.path == state.folder) {
+            state.folder.clear();
+        }
+        let open = state.folder.clone();
         let shown: Vec<&Piece> = pieces
             .iter()
+            .filter(|p| folder_of(cutting, p.rect()) == open)
             .filter(|p| match &state.filter {
                 None => true,
                 Some(name) => cutting
@@ -159,22 +193,46 @@ impl Editor {
             egui::Stroke::new(size::LINE, colour::LINE),
         );
         let [cw, ch] = cutting.grid.cell;
+        let place = if open.is_empty() {
+            String::new()
+        } else {
+            format!(" · {}", open.replace('/', " › "))
+        };
         let mut asked = Vec::new();
+        let mut targets = Vec::new();
+        let folders = subfolders(cutting, &open);
         for (half, room, list, title) in [
             (
                 Half::Cells,
                 left,
                 &cells,
-                format!("Cells · {cw} × {ch}  ({})", cells.len()),
+                format!("Cells · {cw} × {ch}{place}  ({})", cells.len()),
             ),
             (
                 Half::Assets,
                 right,
                 &assets,
-                format!("Assets  ({})", assets.len()),
+                format!("Assets{place}  ({})", assets.len()),
             ),
         ] {
-            asked.extend(half_tiles(ui, room, half, list, &title, cutting, state));
+            let mut items: Vec<Item> = Vec::new();
+            if !open.is_empty() {
+                items.push(Item::Up);
+            }
+            items.extend(folders.iter().map(|f| Item::Folder(f)));
+            items.extend(list.iter().map(|p| Item::Piece(p)));
+            let (more, drop) = half_tiles(ui, room, half, &items, &title, cutting, state);
+            asked.extend(more);
+            targets.extend(drop);
+        }
+        // A piece dropped on a folder goes in it.
+        if let Some(rect) = state.dragging
+            && ui.input(|i| i.pointer.any_released())
+            && let Some(at) = ui.input(|i| i.pointer.latest_pos())
+            && let Some((_, path)) = targets.iter().find(|(r, _)| r.contains(at))
+        {
+            asked.push(Asked::ToFolder(rect, path.clone()));
+            state.dragging = None;
         }
         // A piece dropped on the other half moves there.
         if let Some(rect) = state.dragging {
@@ -245,6 +303,27 @@ impl Editor {
                         cutting.marked = std::iter::once(rect).collect();
                     }
                     take_marked(cutting);
+                }
+                Asked::Open(path) => {
+                    state.folder = path;
+                    state.folder_naming = None;
+                }
+                Asked::NewFolder(half) => match new_folder(cutting, &open) {
+                    Some(path) => {
+                        let name = path.rsplit('/').next().unwrap_or(&path).to_string();
+                        state.folder_naming = Some((path, name, true, half));
+                    }
+                    None => state.said = Some("A sheet holds at most 256 folders".to_string()),
+                },
+                Asked::RenameFolder(path, name) => match rename_folder(cutting, &path, &name) {
+                    Ok(_) => state.said = None,
+                    Err(why) => state.said = Some(why),
+                },
+                Asked::DeleteFolder(path) => delete_folder(cutting, &path),
+                Asked::ToFolder(rect, path) => {
+                    for rect in with_marked(cutting, rect) {
+                        put_in_folder(cutting, rect, &path);
+                    }
                 }
             }
         }
@@ -353,19 +432,20 @@ fn paint_chosen(ui: &Ui, rect: Rect, chosen: bool) {
     }
 }
 
-/// One half's title and its pieces' tiles in rows, only the rows in view
-/// drawn; what they asked for.
+/// One half's title and its items' tiles in rows (the way up, its
+/// folders, its pieces), only the rows in view drawn; what they asked for,
+/// and where a dragged piece can be dropped into a folder.
 fn half_tiles(
     ui: &mut Ui,
     room: Rect,
     half: Half,
-    pieces: &[&Piece],
+    items: &[Item],
     title: &str,
     cutting: &Cutting,
     state: &mut PanelState,
-) -> Vec<Asked> {
+) -> (Vec<Asked>, Vec<(Rect, String)>) {
     let title_h = 18.0;
-    widgets::words(
+    widgets::words_cut(
         ui,
         Rect::from_min_size(room.min, vec2(room.width(), title_h)),
         Align2::LEFT_CENTER,
@@ -375,10 +455,24 @@ fn half_tiles(
     );
     let list = Rect::from_min_max(pos2(room.left(), room.top() + title_h), room.max);
     let mut asked = Vec::new();
-    if pieces.is_empty() {
+    let mut targets = Vec::new();
+    // A right-click on the half's empty room makes a folder.
+    let room_click = ui.interact(
+        list,
+        Id::new(("sheet half room", half == Half::Cells)),
+        Sense::click(),
+    );
+    room_click.context_menu(|ui| {
+        ui.set_width(size::FILE_MENU_W);
+        if widgets::menu_row(ui, "New folder", "").clicked() {
+            asked.push(Asked::NewFolder(half));
+            ui.close();
+        }
+    });
+    if items.is_empty() {
         let none = match half {
-            Half::Cells => "No pieces the grid's cell size.",
-            Half::Assets => "None: New cell draws a piece of any size.",
+            Half::Cells => "No pieces the grid's cell size here.",
+            Half::Assets => "None here: New cell draws a piece of any size.",
         };
         widgets::words(
             ui,
@@ -388,10 +482,10 @@ fn half_tiles(
             text::small(),
             colour::TEXT_FAINT,
         );
-        return asked;
+        return (asked, targets);
     }
     let across = ((list.width() / TILE_W).floor() as usize).max(1);
-    let rows = pieces.len().div_ceil(across);
+    let rows = items.len().div_ceil(across);
     let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(list));
     inside.set_clip_rect(list);
     let size = [cutting.picture.width(), cutting.picture.height()];
@@ -403,13 +497,127 @@ fn half_tiles(
             for row in seen {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
-                    for piece in pieces.iter().skip(row * across).take(across) {
-                        asked.push(piece_tile(ui, piece, texture, size, cutting, state));
+                    for item in items.iter().skip(row * across).take(across) {
+                        match item {
+                            Item::Piece(piece) => {
+                                asked.push(piece_tile(ui, piece, texture, size, cutting, state));
+                            }
+                            Item::Up => {
+                                let up = crate::sheet::parent_of(&state.folder).to_string();
+                                let (tile, a) = folder_tile(ui, None, half, state);
+                                asked.push(a);
+                                targets.push((tile, up));
+                            }
+                            Item::Folder(folder) => {
+                                let (tile, a) = folder_tile(ui, Some(folder), half, state);
+                                asked.push(a);
+                                targets.push((tile, folder.path.clone()));
+                            }
+                        }
                     }
                 });
             }
         });
-    asked
+    (asked, targets)
+}
+
+/// A folder's tile (or, for none, the way back up): a folder's picture and
+/// its name, renamed in place; a click opens it, a right-click offers
+/// Rename and Delete. Its place, and what it asked for.
+fn folder_tile(
+    ui: &mut Ui,
+    folder: Option<&crate::sheet::PieceFolder>,
+    half: Half,
+    state: &mut PanelState,
+) -> (Rect, Asked) {
+    let (tile, response) = ui.allocate_exact_size(vec2(TILE_W, TILE_H), Sense::click());
+    let picture = Rect::from_center_size(
+        pos2(tile.center().x, tile.top() + 2.0 + PICTURE / 2.0),
+        vec2(PICTURE, PICTURE),
+    );
+    let dropping = state.dragging.is_some() && response.contains_pointer();
+    widgets::tile_back(ui, picture, dropping, response.hovered());
+    let icon = if folder.is_some() {
+        crate::ui::icons::Icon::Library
+    } else {
+        crate::ui::icons::Icon::ChevronUp
+    };
+    crate::ui::icons::icon(
+        ui.painter(),
+        Rect::from_center_size(picture.center(), vec2(PICTURE * 0.5, PICTURE * 0.5)),
+        icon,
+        colour::KIND_FOLDER,
+    );
+    let name_at = Rect::from_min_size(
+        pos2(tile.left() + 2.0, picture.bottom() + 2.0),
+        vec2(TILE_W - 4.0, NAME_H),
+    );
+    let Some(folder) = folder else {
+        widgets::words_cut(
+            ui,
+            name_at,
+            Align2::CENTER_CENTER,
+            "Up",
+            text::small(),
+            colour::TEXT_LABEL,
+        );
+        let up = crate::sheet::parent_of(&state.folder).to_string();
+        let asked = if response.on_hover_text("Back up a folder").clicked() {
+            Asked::Open(up)
+        } else {
+            Asked::Nothing
+        };
+        return (tile, asked);
+    };
+    let mut asked = Asked::Nothing;
+    if let Some((at, typed, first, typed_in)) = &mut state.folder_naming
+        && *at == folder.path
+        && *typed_in == half
+    {
+        let id = Id::new(("sheet folder name", &folder.path, half == Half::Cells));
+        match fields::rename_in(ui, name_at, id, folder.name(), typed, *first) {
+            Renamed::Typing => *first = false,
+            Renamed::Keep(name) => {
+                state.folder_naming = None;
+                return (tile, Asked::RenameFolder(folder.path.clone(), name));
+            }
+            Renamed::Leave => state.folder_naming = None,
+        }
+    } else {
+        widgets::words_cut(
+            ui,
+            name_at,
+            Align2::CENTER_CENTER,
+            folder.name(),
+            text::small(),
+            colour::TEXT_LABEL,
+        );
+    }
+    let count = folder.pieces.len();
+    let response = response.on_hover_text(format!("{} · {count} pieces", folder.name()));
+    if response.clicked() {
+        asked = Asked::Open(folder.path.clone());
+    }
+    response.context_menu(|ui| {
+        ui.set_width(size::FILE_MENU_W);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        if widgets::menu_row(ui, "Open", "").clicked() {
+            asked = Asked::Open(folder.path.clone());
+            ui.close();
+        }
+        if widgets::menu_row(ui, "Rename", "").clicked() {
+            state.folder_naming =
+                Some((folder.path.clone(), folder.name().to_string(), true, half));
+            ui.close();
+        }
+        widgets::menu_line(ui);
+        if widgets::menu_row(ui, "Delete", "").clicked() {
+            asked = Asked::DeleteFolder(folder.path.clone());
+            ui.close();
+        }
+        widgets::sentence(ui, "Deleting keeps its pieces: they move up a folder.");
+    });
+    (tile, asked)
 }
 
 /// One piece's tile: its picture, marked as the board marks it, and its
@@ -536,6 +744,31 @@ fn piece_tile(
                         tag: *n,
                         on: now,
                     };
+                }
+            }
+            widgets::menu_line(ui);
+            widgets::menu_heading(ui, "Move to folder");
+            let here = folder_of(cutting, rect);
+            if cutting.folders.is_empty() {
+                widgets::sentence(
+                    ui,
+                    "None yet: right-click a half's empty room for New folder.",
+                );
+            } else {
+                for path in
+                    std::iter::once("").chain(cutting.folders.iter().map(|f| f.path.as_str()))
+                {
+                    let label = if path.is_empty() {
+                        "The top".to_string()
+                    } else {
+                        path.replace('/', " › ")
+                    };
+                    let row =
+                        ui.add_enabled_ui(path != here, |ui| widgets::menu_row(ui, &label, ""));
+                    if row.inner.clicked() {
+                        asked = Asked::ToFolder(rect, path.to_string());
+                        ui.close();
+                    }
                 }
             }
             widgets::menu_line(ui);

@@ -104,6 +104,10 @@ fn sheet_of(cutting: &Cutting, picture: &str, tiles: Option<&OpenTileMap>) -> Sh
     for tag in &mut tags {
         tag.pieces.retain(|r| there.contains(r));
     }
+    let mut folders = cutting.folders.clone();
+    for folder in &mut folders {
+        folder.pieces.retain(|r| there.contains(r));
+    }
     Sheet {
         format: 4,
         picture: picture.to_string(),
@@ -129,6 +133,7 @@ fn sheet_of(cutting: &Cutting, picture: &str, tiles: Option<&OpenTileMap>) -> Sh
             .filter(|r| there.contains(r))
             .collect(),
         tags,
+        folders,
         // Only pieces with settings of their own are written.
         settings: tiles.map_or_else(Vec::new, |open| {
             open.map
@@ -148,6 +153,7 @@ fn sheet_of(cutting: &Cutting, picture: &str, tiles: Option<&OpenTileMap>) -> Sh
 /// A piece as a tile with no settings of its own: solid, untagged, still.
 pub(super) fn plain_tile(name: &str, picture: &str, part: Option<[u32; 4]>) -> Tile {
     Tile {
+        folder: String::new(),
         pivot: None,
         round: None,
         labels: Vec::new(),
@@ -263,6 +269,7 @@ fn put_sheet(cutting: &mut Cutting, sheet: &Sheet) {
     cutting.as_cells = sheet.as_cells.iter().copied().collect();
     cutting.as_assets = sheet.as_assets.iter().copied().collect();
     cutting.tags.clone_from(&sheet.tags);
+    cutting.folders.clone_from(&sheet.folders);
     if !sheet.names.is_empty() {
         cutting.prefix.clone_from(&sheet.names);
     }
