@@ -52,6 +52,7 @@ mod search;
 mod selection;
 mod sheet_checks;
 mod sheet_collision;
+mod sheet_folders;
 mod sheet_page;
 mod sheet_panel;
 mod skeleton_page;

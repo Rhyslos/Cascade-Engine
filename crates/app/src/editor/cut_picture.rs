@@ -103,6 +103,8 @@ pub(super) struct Cutting {
     pub(super) as_assets: std::collections::BTreeSet<[u32; 4]>,
     /// The sheet's tags, each with the pieces it's on, by their boxes.
     pub(super) tags: Vec<crate::sheet::PieceTag>,
+    /// The sheet's folders, each with the pieces in it, by their boxes.
+    pub(super) folders: Vec<crate::sheet::PieceFolder>,
     /// An area to bring into view next time the board is drawn (a
     /// warning's Take me there), and the area shown so, outlined.
     pub(super) go_to: Option<[u32; 4]>,
@@ -152,6 +154,7 @@ impl Cutting {
             as_cells: std::collections::BTreeSet::new(),
             as_assets: std::collections::BTreeSet::new(),
             tags: Vec::new(),
+            folders: Vec::new(),
             go_to: None,
             shown_area: None,
             grid_cache: std::cell::RefCell::new(None),
@@ -711,11 +714,14 @@ pub(super) fn resize_marked(
 /// What's kept about a piece by its box (tags, a name of its own, being
 /// kept as a Cell or an Asset) moved from box `before` to `after`.
 fn follow_box(cutting: &mut Cutting, before: [u32; 4], after: [u32; 4]) {
-    for tag in &mut cutting.tags {
-        for rect in &mut tag.pieces {
-            if *rect == before {
-                *rect = after;
-            }
+    for rect in cutting
+        .tags
+        .iter_mut()
+        .flat_map(|t| t.pieces.iter_mut())
+        .chain(cutting.folders.iter_mut().flat_map(|f| f.pieces.iter_mut()))
+    {
+        if *rect == before {
+            *rect = after;
         }
     }
     if cutting.as_cells.remove(&before) {

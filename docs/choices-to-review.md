@@ -905,3 +905,6 @@ The project lead signed off the mock-up and asked for the work to start; these w
 67. **A round shape's outline has 24 points** (12 round each end, the tips included), and its middle moves on half pixels. *Alternative:* more points, or whole pixels only.
 68. **A piece's collision outline moves with its pivot,** so collision stays on the art; a piece with no outline still blocks its whole cell. *Alternative:* collision staying with the cell.
 69. **The pivot sits at a piece's bottom middle unless moved, on whole pixels inside the piece;** a marked piece's handles skip its bottom middle, where the pivot is. *Alternative:* a centre pivot, or handles on every edge.
+70. **A folder's name is letters and digits starting with a letter,** like a piece's, though game code never uses it. *Alternative:* any name, spaces allowed.
+71. **A click on a folder opens it** (not a double-click), and a folder is renamed from its right-click menu; deleting one keeps its pieces, moving them up. *Alternative:* double-click to open, F2 to rename.
+72. **The painting drawer shows only folders that hold tiles;** empty folders show on the sheet's page alone. *Alternative:* empty folders in the painting drawer too.
