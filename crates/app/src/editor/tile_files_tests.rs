@@ -56,6 +56,8 @@ fn tiled_file(library: &mut Library, name: &str) -> String {
     map.pictures = vec!["0123456789abcdef".to_string()];
     map.tiles = std::sync::Arc::new(vec![
         tiles::Tile {
+            plays: game::tiles::Plays::Loop,
+            random_start: false,
             folder: String::new(),
             pivot: None,
             round: None,
@@ -76,6 +78,8 @@ fn tiled_file(library: &mut Library, name: &str) -> String {
             at: [0, 0],
         },
         tiles::Tile {
+            plays: game::tiles::Plays::Loop,
+            random_start: false,
             folder: String::new(),
             pivot: None,
             round: None,
@@ -312,4 +316,33 @@ fn a_piece_bigger_than_a_cell_is_an_asset_taking_the_cells_it_covers() {
     map.paint((0, 0), Some("House"));
     assert_eq!(map.len(), 6);
     assert_eq!(map.shown_name((2, 1)), Some("House"));
+}
+
+#[test]
+fn a_sheet_s_animation_is_a_tile_that_plays_its_frames_in_its_folder_and_tag() {
+    let folder = Folder::new("sheet-animation");
+    let (library, sheet, _) = sheet_project(&folder);
+    let path = folder.0.join("Town.csheet");
+    let mut kept = crate::sheet::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    kept.animations = vec![crate::sheet::SheetAnimation {
+        name: "Shimmer".into(),
+        frames: vec![[0, 0, 16, 16], [16, 0, 16, 16], [0, 0, 16, 16]],
+        speed: 4.0,
+        plays: game::tiles::Plays::BackAndForth,
+        random_start: true,
+        folder: "Water".into(),
+    }];
+    std::fs::write(&path, crate::sheet::write(&kept)).unwrap();
+    let mut map = TileMap::new("", [16, 16]);
+    map.sheets = vec![sheet];
+    fill_from_sheets(&library, &mut map);
+    let shimmer = map.tile("Shimmer").expect("the animation is a tile");
+    assert_eq!(shimmer.part, Some([0, 0, 16, 16]), "its first frame");
+    assert_eq!(shimmer.frames, ["Path", "Grass"]);
+    assert_eq!(shimmer.speed, 4.0);
+    assert_eq!(shimmer.plays, game::tiles::Plays::BackAndForth);
+    assert!(shimmer.random_start);
+    assert_eq!(shimmer.folder, "Water");
+    assert_eq!(shimmer.labels, [crate::sheet::ANIMATION_TAG]);
+    assert!(!shimmer.solid, "its first frame's settings");
 }

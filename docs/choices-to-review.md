@@ -908,3 +908,6 @@ The project lead signed off the mock-up and asked for the work to start; these w
 70. **A folder's name is letters and digits starting with a letter,** like a piece's, though game code never uses it. *Alternative:* any name, spaces allowed.
 71. **A click on a folder opens it** (not a double-click), and a folder is renamed from its right-click menu; deleting one keeps its pieces, moving them up. *Alternative:* double-click to open, F2 to rename.
 72. **The painting drawer shows only folders that hold tiles;** empty folders show on the sheet's page alone. *Alternative:* empty folders in the painting drawer too.
+73. **While making an animation, a click always adds a frame** (a piece may come twice); a right-click on a numbered piece or Backspace takes a frame out, rather than a second click. *Alternative:* a second click taking it out, with repeats added another way.
+74. **An animation's collision and other settings are its first frame's,** and one whose first frame is bigger than a cell is drawn whole from its cell, blocking that cell. *Alternative:* settings of its own.
+75. **The New animation card sits under the Pieces card,** so the button that started it stays where it is. *Alternative:* the card at the top of Properties.

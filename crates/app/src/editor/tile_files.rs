@@ -160,6 +160,36 @@ pub(super) fn fill_from_sheets(library: &Library, map: &mut TileMap) {
             });
             tiles.push(tile);
         }
+        // Each animation: a tile showing its first frame's piece, with
+        // that piece's settings, then its other frames in turn.
+        for animation in &sheet.animations {
+            let names: Vec<String> = animation
+                .frames
+                .iter()
+                .filter_map(|r| sheet.pieces.iter().find(|p| p.rect() == *r))
+                .map(|p| p.name.clone())
+                .collect();
+            let Some(first) = names.first() else {
+                continue;
+            };
+            if tiles.iter().any(|t| t.name == animation.name) {
+                continue;
+            }
+            let Some(mut tile) = tiles.iter().find(|t| t.name == *first).cloned() else {
+                continue;
+            };
+            tile.name.clone_from(&animation.name);
+            tile.frames = names[1..].to_vec();
+            tile.speed = animation.speed;
+            tile.plays = animation.plays;
+            tile.random_start = animation.random_start;
+            tile.labels = vec![crate::sheet::ANIMATION_TAG.to_string()];
+            tile.folder.clone_from(&animation.folder);
+            // Bigger than a cell, it's drawn whole from its cell and
+            // blocks that cell.
+            tile.asset = None;
+            tiles.push(tile);
+        }
         for set in sheet.sets {
             if !sets.iter().any(|s| s.name == set.name) {
                 sets.push(set);

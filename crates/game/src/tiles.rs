@@ -276,6 +276,13 @@ pub struct Tile {
     /// How many of its frames it shows a second, while it has some.
     #[serde(default = "frame_speed", skip_serializing_if = "is_frame_speed")]
     pub speed: f32,
+    /// How its frames play: over and over, back and forth, or once.
+    #[serde(default, skip_serializing_if = "Plays::is_loop")]
+    pub plays: Plays,
+    /// Whether each cell painted with it starts at a frame of its own, so
+    /// a pond's water doesn't all ripple in step.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub random_start: bool,
     /// Other tiles of the map a cell painted with it may show instead,
     /// each as often as its weight says: grass with a flower now and then.
     /// The cell's place picks, so a map looks the same every time it's
@@ -487,10 +494,71 @@ impl Tile {
             return &self.name;
         }
         let count = self.frames.len() + 1;
-        let step = (time * f64::from(self.speed)).floor().max(0.0) as usize % count;
-        match step {
+        let step = (time * f64::from(self.speed)).floor().max(0.0) as usize;
+        match self.plays.frame(step, count) {
             0 => &self.name,
             n => &self.frames[n - 1],
+        }
+    }
+}
+
+impl Tile {
+    /// The tile shown at game time `time` in the cell at `at`, by name: as
+    /// [`Tile::shown_at`], each cell starting at a frame of its own when
+    /// it starts at random.
+    pub fn shown_in(&self, time: f64, at: (i32, i32)) -> &str {
+        if !self.random_start || self.speed <= 0.0 || !self.speed.is_finite() {
+            return self.shown_at(time);
+        }
+        let count = (self.frames.len() + 1) as f64;
+        let offset = f64::from(cell_scatter(at)) * count / f64::from(self.speed);
+        self.shown_at(time + offset)
+    }
+}
+
+/// A number from 0 to 1 that looks random but is always the same for the
+/// cell at `at`.
+fn cell_scatter(at: (i32, i32)) -> f32 {
+    let mut x = (at.0 as u32)
+        .wrapping_mul(0x9e37_79b9)
+        .wrapping_add((at.1 as u32).wrapping_mul(0x85eb_ca6b));
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x2c1b_3c6d);
+    x ^= x >> 12;
+    (x % 10_000) as f32 / 10_000.0
+}
+
+/// How an animated tile's frames play.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Plays {
+    /// First to last, over and over.
+    #[default]
+    Loop,
+    /// First to last and back again, over and over.
+    BackAndForth,
+    /// First to last once, then staying on the last.
+    Once,
+}
+
+impl Plays {
+    /// Whether it plays over and over, as made.
+    fn is_loop(&self) -> bool {
+        *self == Self::Loop
+    }
+
+    /// Which of `count` frames step `step` shows (0 the first).
+    pub fn frame(self, step: usize, count: usize) -> usize {
+        let count = count.max(1);
+        match self {
+            Self::Loop => step % count,
+            Self::Once => step.min(count - 1),
+            Self::BackAndForth if count < 2 => 0,
+            Self::BackAndForth => {
+                let round = 2 * (count - 1);
+                let at = step % round;
+                if at < count { at } else { round - at }
+            }
         }
     }
 }

@@ -17,8 +17,9 @@ pub(crate) const MAX_BYTES: usize = 4 * 1024 * 1024;
 /// by hand and the tags (`as_cells`, `as_assets`, `tags`), 5 the pieces'
 /// settings as tiles (`settings`, `sets`), 6 the values every cell of a
 /// map using it keeps and the code put on such maps (`values`, `code`), 7
-/// the folders its pieces are sorted into (`folders`).
-const FORMAT: u32 = 7;
+/// the folders its pieces are sorted into (`folders`), 8 its animations
+/// (`animations`).
+const FORMAT: u32 = 8;
 
 /// A sprite sheet: its picture, how it's cut, and the pieces.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -72,6 +73,10 @@ pub(crate) struct Sheet {
     /// boxes; a piece is in one folder at most.
     #[serde(default, rename = "folder", skip_serializing_if = "Vec::is_empty")]
     pub(crate) folders: Vec<PieceFolder>,
+    /// Its animations: pieces shown one after another, painted as one
+    /// tile that plays them.
+    #[serde(default, rename = "animation", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) animations: Vec<SheetAnimation>,
     /// The settings of the pieces that have any (solid or not, tag,
     /// joining, animation, random looks, collision outline), each as the
     /// tile it is in a tile map using the sheet, found by its name.
@@ -122,6 +127,40 @@ impl PieceFolder {
     }
 }
 
+/// One of a sheet's animations: a name game code can use, its frames (the
+/// pieces it shows in turn, by their boxes, a piece may come twice), how
+/// many it shows a second, how they play, whether each painted cell
+/// starts at a frame of its own, and the folder it's in.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SheetAnimation {
+    pub(crate) name: String,
+    #[serde(default)]
+    pub(crate) frames: Vec<[u32; 4]>,
+    #[serde(default = "animation_speed")]
+    pub(crate) speed: f32,
+    #[serde(default)]
+    pub(crate) plays: game::tiles::Plays,
+    #[serde(default)]
+    pub(crate) random_start: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) folder: String,
+}
+
+/// A new animation's frames a second: each frame a fifth of a second.
+pub(crate) const ANIMATION_SPEED: f32 = 5.0;
+
+fn animation_speed() -> f32 {
+    ANIMATION_SPEED
+}
+
+/// The most animations a sheet has, and frames an animation has.
+pub(crate) const MOST_ANIMATIONS: usize = 256;
+pub(crate) const MOST_FRAMES: usize = 64;
+
+/// The tag every animation is found by, in the drawers.
+pub(crate) const ANIMATION_TAG: &str = "Animation";
+
 /// The folder path `path` is in: up to its last `/`, or the top's "".
 pub(crate) fn parent_of(path: &str) -> &str {
     path.rfind('/').map_or("", |at| &path[..at])
@@ -146,6 +185,7 @@ impl Sheet {
     /// A sheet of the picture `picture` (by its ID), not cut yet.
     pub(crate) fn of(picture: &str) -> Self {
         Self {
+            animations: Vec::new(),
             folders: Vec::new(),
             format: FORMAT,
             picture: picture.to_string(),
@@ -183,6 +223,13 @@ pub(crate) fn read(text: &str) -> Result<Sheet, String> {
     sheet.settings.truncate(MOST_PIECES);
     for tag in &mut sheet.tags {
         tag.pieces.truncate(MOST_PIECES);
+    }
+    sheet.animations.truncate(MOST_ANIMATIONS);
+    for animation in &mut sheet.animations {
+        animation.frames.truncate(MOST_FRAMES);
+        if !animation.speed.is_finite() || animation.speed <= 0.0 {
+            animation.speed = ANIMATION_SPEED;
+        }
     }
     sheet.folders.truncate(MOST_FOLDERS);
     sheet.folders.retain(|f| !f.path.is_empty());
@@ -253,7 +300,7 @@ mod tests {
         let mut sheet = Sheet::of("0123456789abcdef");
         sheet.taken = Some(vec![[16, 16, 16, 16]]);
         let text = write(&sheet);
-        assert!(text.contains("format = 7"));
+        assert!(text.contains("format = 8"));
         assert_eq!(read(&text).unwrap().taken, Some(vec![[16, 16, 16, 16]]));
         let older = read("format = 1\npicture = \"x\"\n").unwrap();
         assert_eq!(

@@ -912,13 +912,15 @@ const MISSING_TILE: [f32; 4] = [0.5, 0.5, 0.5, 1.0];
 type TileLook = (PictureId, Option<[u32; 4]>, [f32; 4]);
 
 /// How one of a map's tiles is drawn: its look, the tile when it has
-/// random looks, those looks, and how far its pivot moves it, in cells
-/// right and down.
+/// random looks, those looks, how far its pivot moves it, in cells right
+/// and down, and the tile when it's animated with each cell starting at a
+/// frame of its own.
 type PaletteLook<'a> = (
     TileLook,
     Option<&'a game::tiles::Tile>,
     Vec<TileLook>,
     [f32; 2],
+    Option<&'a game::tiles::Tile>,
 );
 
 /// The sprites showing `map`'s painted cells in the chunks within `seen`
@@ -993,6 +995,13 @@ fn tile_sprites(
             origin.position[1] + x * across[1] + y * up[1],
         ]
     };
+    // A tile's look as it stands, its frame worked out already.
+    let still_look = |kind: &game::tiles::Tile| -> TileLook {
+        match picture_of(&kind.picture, None) {
+            Some((picture, _)) => (picture, Some(map.part_of(kind)), [1.0; 4]),
+            None => (placeholder, None, MISSING_TILE),
+        }
+    };
     let look_of = |name: &str| -> TileLook {
         let found = match map
             .tile(name)
@@ -1020,11 +1029,14 @@ fn tile_sprites(
                 k.random.iter().map(|r| look_of(&r.tile)).collect()
             });
             let [nx, ny] = nudge_of(name);
-            (look_of(name), kind, others, [nx / cw, ny / ch])
+            let apart = map
+                .tile(name)
+                .filter(|t| t.random_start && !t.frames.is_empty());
+            (look_of(name), kind, others, [nx / cw, ny / ch], apart)
         })
         .collect();
     let mut draw_cell = |((x, y), n): ((i32, i32), usize)| {
-        let Some((own, kind, others, nudge)) = looks.get(n) else {
+        let Some((own, kind, others, nudge, apart)) = looks.get(n) else {
             return;
         };
         // An Asset is drawn whole from its first cell, across the cells it
@@ -1044,6 +1056,14 @@ fn tile_sprites(
                     .and_then(|k| others.get(k).copied())
                     .unwrap_or(*own)
             }
+        };
+        // Animated, starting at a frame of its own in each cell.
+        let (picture, part, tint) = match apart {
+            Some(tile) => {
+                let shown = tile.shown_in(time, (x, y));
+                map.tile(shown).map_or((picture, part, tint), still_look)
+            }
+            None => (picture, part, tint),
         };
         let at = place_of(x as f32 + across / 2.0 + nudge[0], y as f32 - nudge[1]);
         sprites.push((

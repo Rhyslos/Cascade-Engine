@@ -56,6 +56,8 @@ pub(super) struct OpenSheet {
     /// Whether collision is being edited (the Collision card's switch):
     /// the blue over what collides (`sheet_collision.rs`).
     pub(super) collision_mode: bool,
+    /// An animation being made or changed (`sheet_animation.rs`).
+    pub(super) making: Option<super::sheet_animation::Making>,
 }
 
 impl OpenSheet {
@@ -108,7 +110,12 @@ fn sheet_of(cutting: &Cutting, picture: &str, tiles: Option<&OpenTileMap>) -> Sh
     for folder in &mut folders {
         folder.pieces.retain(|r| there.contains(r));
     }
+    let mut animations = cutting.animations.clone();
+    for animation in &mut animations {
+        animation.frames.retain(|r| there.contains(r));
+    }
     Sheet {
+        animations,
         format: 4,
         picture: picture.to_string(),
         // Every sheet is its grid's cells and pieces of its own now: one
@@ -153,6 +160,8 @@ fn sheet_of(cutting: &Cutting, picture: &str, tiles: Option<&OpenTileMap>) -> Sh
 /// A piece as a tile with no settings of its own: solid, untagged, still.
 pub(super) fn plain_tile(name: &str, picture: &str, part: Option<[u32; 4]>) -> Tile {
     Tile {
+        plays: game::tiles::Plays::Loop,
+        random_start: false,
         folder: String::new(),
         pivot: None,
         round: None,
@@ -270,6 +279,7 @@ fn put_sheet(cutting: &mut Cutting, sheet: &Sheet) {
     cutting.as_assets = sheet.as_assets.iter().copied().collect();
     cutting.tags.clone_from(&sheet.tags);
     cutting.folders.clone_from(&sheet.folders);
+    cutting.animations.clone_from(&sheet.animations);
     if !sheet.names.is_empty() {
         cutting.prefix.clone_from(&sheet.names);
     }
@@ -375,6 +385,7 @@ impl Editor {
             panel: super::sheet_panel::PanelState::default(),
             tiles: None,
             collision_mode: false,
+            making: None,
         });
         self.bring_sheet_forward();
     }
@@ -790,7 +801,17 @@ impl Editor {
         // marks pieces, its other setup set aside.
         let collision = page.collision_mode;
         let mut moving_shape = false;
-        if collision {
+        // Making an animation: clicks number the pieces as its frames,
+        // and nothing else on the board answers.
+        if let Some(making) = page.making.as_mut() {
+            cutting.new_cell = false;
+            let stop = super::sheet_animation::pick_on_board(
+                ui, &response, shown, zoom, &pieces, making, board_keys,
+            );
+            if stop {
+                page.making = None;
+            }
+        } else if collision {
             cutting.new_cell = false;
             moving_shape = super::sheet_collision::drag_round(
                 ui,
@@ -818,7 +839,7 @@ impl Editor {
             }
         }
         // A drag holding a round shape moves it, and marks nothing.
-        if !moving_shape {
+        if !moving_shape && page.making.is_none() {
             mark_on_grid(
                 ui,
                 &response,
@@ -887,8 +908,10 @@ impl Editor {
         sync_tiles(page, None);
         let names: std::collections::HashMap<String, String> =
             std::iter::once((page.sheet.picture.clone(), picture_name.clone())).collect();
+        let open_folder = page.panel.folder().to_string();
         let checked = &page.checked;
         let tiles = &mut page.tiles;
+        let making = &mut page.making;
         let Some(cutting) = &mut page.cutting else {
             return;
         };
@@ -967,6 +990,28 @@ impl Editor {
                 });
                 fields::card(ui, "Pieces", |ui| {
                     grid_piece_tools(ui, cutting);
+                    let picking = making.is_some();
+                    let label = if picking {
+                        "New animation · on"
+                    } else {
+                        "New animation"
+                    };
+                    let asked = widgets::hue_button(ui, label, "", colour::ANIMATION, picking)
+                        .on_hover_text(
+                            "Click pieces on the sheet in the order they play, then make it in the card under this one. Click again to stop.",
+                        )
+                        .clicked();
+                    if asked && picking {
+                        *making = None;
+                    } else if asked {
+                        let taken: Vec<String> = pieces
+                            .iter()
+                            .map(|p| p.name.clone())
+                            .chain(cutting.animations.iter().map(|a| a.name.clone()))
+                            .collect();
+                        *making = Some(super::sheet_animation::Making::new(&open_folder, &taken));
+                        cutting.marked.clear();
+                    }
                     name_rows(ui, cutting, &pieces);
                     kept_as_rows(ui, cutting, &pieces);
                     if pieces.len() > MOST_PIECES {
@@ -980,6 +1025,18 @@ impl Editor {
                         );
                     }
                 });
+                // An animation being made, under the button that started it.
+                if let Some(made) = making.as_mut() {
+                    match super::sheet_animation::making_card(ui, made, cutting) {
+                        Some(super::sheet_animation::Done::Keep) => {
+                            if super::sheet_animation::keep_made(made, cutting, &pieces) {
+                                *making = None;
+                            }
+                        }
+                        Some(super::sheet_animation::Done::Cancel) => *making = None,
+                        None => {}
+                    }
+                }
                 // The picked piece's settings, as the tile it is in any
                 // tile map using the sheet.
                 if let Some(open) = tiles.as_mut().filter(|t| t.tile.is_some()) {

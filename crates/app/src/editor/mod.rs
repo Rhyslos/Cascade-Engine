@@ -50,6 +50,7 @@ mod screen_fonts;
 mod screen_page;
 mod search;
 mod selection;
+mod sheet_animation;
 mod sheet_checks;
 mod sheet_collision;
 mod sheet_folders;

@@ -152,6 +152,8 @@ pub(crate) mod colour {
     pub(crate) const COLLISION_VIEW: Color32 = Color32::from_rgb(0x4a, 0x9c, 0xf0);
     /// A sprite sheet piece's pivot, the dot it stands on its cell by.
     pub(crate) const PIVOT: Color32 = Color32::from_rgb(0xff, 0xcf, 0x4d);
+    /// A sprite sheet's animation: its frames' numbers, and its button.
+    pub(crate) const ANIMATION: Color32 = Color32::from_rgb(0xaf, 0xa9, 0xec);
     /// The logo's light tile.
     pub(crate) const LOGO_TILE: Color32 = grey(0xe6);
     /// A picked row of a list: the accent mixed into the column.
