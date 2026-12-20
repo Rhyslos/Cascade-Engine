@@ -1274,6 +1274,47 @@ pub(crate) fn card_with_note<R>(
         .inner
 }
 
+/// A card with an off/on switch at its title's right (`words`: the off
+/// and on choices), outlined in the accent while on: a card that turns a
+/// way of working on and off (editing collision, say) with its own rows
+/// under it. Whether the switch was flipped, and its insides' answer.
+pub(crate) fn card_with_switch<R>(
+    ui: &mut Ui,
+    title: &str,
+    on: &mut bool,
+    words: [&str; 2],
+    add: impl FnOnce(&mut Ui) -> R,
+) -> (bool, R) {
+    let border = if *on {
+        colour::ACCENT
+    } else {
+        colour::CARD_BORDER
+    };
+    Frame::new()
+        .fill(colour::CARD)
+        .stroke(Stroke::new(size::LINE, border))
+        .corner_radius(CornerRadius::same(size::radius::CARD))
+        .inner_margin(Margin::same(size::PANEL_CARD_PAD as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = size::ROW_GAP;
+            let mut flipped = false;
+            ui.horizontal(|ui| {
+                super::widgets::label(ui, title, text::card_title(), colour::TEXT_PRIMARY);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    flipped = super::widgets::segmented(
+                        ui,
+                        title,
+                        on,
+                        &[(false, words[0]), (true, words[1])],
+                    );
+                });
+            });
+            (flipped, add(ui))
+        })
+        .inner
+}
+
 /// A card with a ⋯ at its title's right, as Solis's: `menu` fills the menu
 /// it opens (a card's rare actions, such as Remove), so the card itself
 /// shows values, not buttons.

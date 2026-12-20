@@ -147,8 +147,8 @@ pub(crate) mod colour {
     pub(crate) const TOOL_JOIN: Color32 = Color32::from_rgb(0xa0, 0x98, 0xf0);
     pub(crate) const TOOL_SPLIT: Color32 = Color32::from_rgb(0xef, 0x9f, 0x27);
     pub(crate) const TOOL_TAKE: Color32 = Color32::from_rgb(0xf0, 0x80, 0x60);
-    /// A sprite sheet's Collision mode: its button, and the see-through
-    /// blue laid over every piece that collides, in its shape.
+    /// A sprite sheet's collision being edited: the see-through blue laid
+    /// over every piece that collides, in its shape.
     pub(crate) const COLLISION_VIEW: Color32 = Color32::from_rgb(0x4a, 0x9c, 0xf0);
     /// The logo's light tile.
     pub(crate) const LOGO_TILE: Color32 = grey(0xe6);
