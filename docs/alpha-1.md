@@ -135,4 +135,5 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 - **The card battler,** rebuilding the project lead's Felor: dialogue's pieces will stand; it adds shapes drawn by game code, glowing particles, fast copies for its AI, right-click and long press.
 - **Networking,** and everything not purely 2D, built once for 2D and 3D. Felor's online play is its first user.
 - **Big worlds** and **strategy games with 1,000 units**, as the plan's direction.
+- **Visual scripting,** a milestone of its own once 2D is finished and before 3D (the project lead, 2026-12-21): game code made by joining nodes on a graph instead of typing it, each graph turned into Cas behind the scenes, so Cas's checks, mistakes, reloading and every engine call work for it as they are, and the engine's calls become nodes by themselves. After it, it's brought up to date in batches as new features come in, not with each one.
 - **3D.**
