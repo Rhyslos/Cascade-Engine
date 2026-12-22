@@ -31,11 +31,13 @@ pub enum Kind {
     CameraArea,
     /// A ready-made character.
     Character,
+    /// A parallax layer.
+    Parallax,
 }
 
 impl Kind {
     /// Every kind, in order.
-    const ALL: [Kind; 7] = [
+    const ALL: [Kind; 8] = [
         Kind::Clips,
         Kind::Zone,
         Kind::Projectile,
@@ -43,6 +45,7 @@ impl Kind {
         Kind::Follows,
         Kind::CameraArea,
         Kind::Character,
+        Kind::Parallax,
     ];
 
     /// Whether `entity` has this kind of part.
@@ -55,6 +58,7 @@ impl Kind {
             Kind::Follows => entity.follows.is_some(),
             Kind::CameraArea => entity.camera_area.is_some(),
             Kind::Character => entity.character.is_some(),
+            Kind::Parallax => entity.parallax.is_some(),
         }
     }
 }
@@ -74,7 +78,7 @@ pub(crate) struct Kinds {
 /// when last looked at, so a slot whose tags change leaves the old ones.
 #[derive(Debug, Clone, Default)]
 struct Lists {
-    kinds: [BTreeSet<u32>; 7],
+    kinds: [BTreeSet<u32>; 8],
     tags: BTreeMap<String, BTreeSet<u32>>,
     tags_of: BTreeMap<u32, Vec<String>>,
 }
@@ -185,6 +189,49 @@ impl Kinds {
             .get(tag)
             .map(|list| list.iter().copied().collect())
             .unwrap_or_default()
+    }
+}
+
+/// The slots changed since they were last taken ([`crate::world::World::take_changed`]);
+/// every one until the first time, and in a copy of the world.
+#[derive(Debug, Default)]
+pub(crate) struct Changed {
+    known: bool,
+    slots: Vec<u32>,
+    marked: Vec<bool>,
+}
+
+impl Clone for Changed {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+impl Changed {
+    /// The entity in `slot` may have changed.
+    pub(crate) fn mark(&mut self, slot: usize) {
+        if !self.known {
+            return;
+        }
+        if self.marked.len() <= slot {
+            self.marked.resize(slot + 1, false);
+        }
+        if !self.marked[slot] {
+            self.marked[slot] = true;
+            self.slots.push(slot as u32);
+        }
+    }
+
+    /// Those marked, letting them go; none when every slot counts.
+    pub(crate) fn take(&mut self) -> Option<Vec<u32>> {
+        if !std::mem::replace(&mut self.known, true) {
+            return None;
+        }
+        let slots = std::mem::take(&mut self.slots);
+        for slot in &slots {
+            self.marked[*slot as usize] = false;
+        }
+        Some(slots)
     }
 }
 

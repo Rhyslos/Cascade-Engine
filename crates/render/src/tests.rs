@@ -617,6 +617,37 @@ fn many_pictures_fill_sheets_that_grow_and_each_draws_its_own_colour() {
 }
 
 #[test]
+fn a_picture_given_back_leaves_its_room_to_the_next() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    let add = |renderer: &mut Renderer, side: u32, shade: u8| {
+        let pixels = vec![shade; (side * side * 4) as usize];
+        renderer
+            .add_picture(&device, &queue, [side, side], &pixels)
+            .unwrap()
+    };
+    let still = add(&mut renderer, 40, 1);
+    let mut changing = add(&mut renderer, 500, 2);
+    let sheets: Vec<u32> = renderer.sheets.iter().map(|s| s.side).collect();
+    // Changed again and again, smaller each time, it takes no more room.
+    for n in 0..200 {
+        renderer.forget(changing);
+        changing = add(&mut renderer, 500 - n, 3);
+        let (a, b) = (renderer.pictures[still.0], renderer.pictures[changing.0]);
+        let apart = |axis: usize| {
+            a.at[axis] + a.size[axis] + BORDER <= b.at[axis] - BORDER
+                || b.at[axis] + b.size[axis] + BORDER <= a.at[axis] - BORDER
+        };
+        assert!(a.sheet != b.sheet || apart(0) || apart(1));
+    }
+    let now: Vec<u32> = renderer.sheets.iter().map(|s| s.side).collect();
+    assert_eq!(now, sheets);
+}
+
+#[test]
 fn smooth_pictures_never_take_colour_from_their_neighbours_in_the_sheet() {
     let Some((device, queue)) = gpu() else {
         eprintln!("no GPU here: the drawing test didn't run");
