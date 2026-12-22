@@ -220,6 +220,17 @@ The first two are the time found and written down at the end of Milestone 1: eve
 
 **Where the times couldn't say, instructions were counted** (`valgrind --tool=callgrind`), which gives the same answer every run. Characters run 0.8% more, a wide box over solid ground 0.1% fewer. Bullets ran 22% more after their fix for what walks onto them; a bullet now asks the colliders once for its whole stretch, and they run 6% fewer than before the review.
 
+### After the core review's part two (2026-12-23)
+
+Run at pull request 431 and again after 432 and 433, eight times each in turn on the same machine. Nothing got slower: the middle times match, and the cases whose times differed run the same instructions to within 0.2%. Two new cases:
+
+| What | Time |
+| --- | --- |
+| Looking for effects among 100,000 entities, a tick | under 0.01 ms (every entity was walked before, about 2 ms) |
+| Saving a level of 10,000 entities and 90,000 tiles, sure that it opens again | 54 ms, where writing it alone is 45 ms |
+
+The second is new work, once a save: a level or saved game that couldn't be opened again is refused instead of replacing one that could.
+
 ### The transform study (2026-12-11)
 
 The project lead's idea, tested: a tree where moving a node moves its branch, so only what changed is worked out again; with three other ways of not redoing work, timed against today's. Asked for: a way 100 times faster than today's. In `crates/game/src/transform_study.rs` (test-only):
