@@ -101,7 +101,9 @@ impl Editor {
         let written = path
             .parent()
             .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&path, super::translations::write_lines(lines)));
+            .and_then(|()| {
+                crate::files::write_whole(&path, super::translations::write_lines(lines))
+            });
         if let Err(why) = written {
             self.message = Some(format!(
                 "Couldn't keep the {} lines: {why}",
@@ -382,7 +384,7 @@ impl Editor {
         };
         let path = library.root().join(SPREADSHEET);
         let csv = self.read_lines().to_csv();
-        self.message = Some(match std::fs::write(&path, csv) {
+        self.message = Some(match crate::files::write_whole(&path, csv) {
             Ok(()) => format!("Wrote every line to {SPREADSHEET}."),
             Err(why) => format!("Couldn't write {SPREADSHEET}: {why}"),
         });

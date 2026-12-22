@@ -74,9 +74,8 @@ impl Settings {
 
     /// Written to the saves folder `folder`, made if it isn't there.
     pub(super) fn save(&self, folder: &Path) -> std::io::Result<()> {
-        std::fs::create_dir_all(folder)?;
         let text = toml::to_string(self).map_err(std::io::Error::other)?;
-        std::fs::write(folder.join(FILE), text)
+        crate::files::write_whole(&folder.join(FILE), text)
     }
 }
 

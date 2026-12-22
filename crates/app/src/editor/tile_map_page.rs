@@ -328,7 +328,9 @@ impl Editor {
         };
         let name = format!("{stem}.{}", tiles::EXTENSION);
         let full = library.root().join(&folder).join(&name);
-        if let Err(why) = std::fs::write(&full, tiles::write(&TileMap::new("", [16, 16]))) {
+        if let Err(why) =
+            crate::files::write_whole(&full, tiles::write(&TileMap::new("", [16, 16])))
+        {
             self.message = Some(format!("Couldn't make {name}: {why}"));
             return;
         }
@@ -356,13 +358,8 @@ impl Editor {
             return false;
         };
         let full = library.full_path(entry);
-        let mut beside = full.as_os_str().to_owned();
-        beside.push(".saving");
-        let beside = std::path::PathBuf::from(beside);
-        let written = std::fs::write(&beside, tiles::write(&page.map))
-            .and_then(|()| std::fs::rename(&beside, &full));
+        let written = crate::files::write_whole(&full, tiles::write(&page.map));
         if let Err(why) = written {
-            let _ = std::fs::remove_file(&beside);
             self.message = Some(format!("Couldn't save {}: {why}", page.name));
             return false;
         }

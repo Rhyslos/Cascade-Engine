@@ -364,3 +364,18 @@ fn the_level_s_own_code_is_undone_and_redone() {
     history.redo(&mut world);
     assert_eq!(world.level_code.len(), 1);
 }
+
+#[test]
+fn undoing_past_the_steps_kept_never_says_its_saved() {
+    let mut world = World::default();
+    let id = world.spawn("A", Transform::default());
+    let mut history = History::new(&world);
+    for n in 0..=MOST_STEPS {
+        world.place_mut(id).unwrap().position[0] = n as f32 + 1.0;
+        history.commit(&world, "Move");
+    }
+    while history.undo(&mut world).is_some() {}
+    assert!(!history.is_saved());
+    history.mark_saved();
+    assert!(history.is_saved());
+}

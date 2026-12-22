@@ -251,7 +251,7 @@ impl Editor {
         let extension = effects::EXTENSION;
         let name = format!("{stem}.{extension}");
         let full = library.root().join(&folder).join(&name);
-        if let Err(why) = std::fs::write(&full, effects::write(&Effect::default())) {
+        if let Err(why) = crate::files::write_whole(&full, effects::write(&Effect::default())) {
             self.message = Some(format!("Couldn't make {name}: {why}"));
             return;
         }
@@ -292,7 +292,7 @@ impl Editor {
             return false;
         };
         let full = library.root().join(&open.path);
-        match std::fs::write(&full, effects::write(&open.effect)) {
+        match crate::files::write_whole(&full, effects::write(&open.effect)) {
             Ok(()) => {
                 open.unsaved = false;
                 true

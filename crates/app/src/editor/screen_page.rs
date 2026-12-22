@@ -1145,7 +1145,7 @@ impl Editor {
             stays: false,
             elements: vec![Element::text("Title")],
         };
-        if let Err(why) = std::fs::write(&full, screens::write(&screen)) {
+        if let Err(why) = crate::files::write_whole(&full, screens::write(&screen)) {
             self.message = Some(format!("Couldn't make {name}: {why}"));
             return;
         }
@@ -1180,7 +1180,7 @@ impl Editor {
         };
         let full = library.root().join(&page.path);
         let text = screens::write(&page.screen);
-        match std::fs::write(&full, &text) {
+        match crate::files::write_whole(&full, &text) {
             Ok(()) => {
                 page.written = text;
                 page.unsaved = false;

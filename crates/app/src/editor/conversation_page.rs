@@ -1253,7 +1253,7 @@ impl Editor {
         let extension = talk::EXTENSION;
         let name = format!("{stem}.{extension}");
         let full = library.root().join(&folder).join(&name);
-        if let Err(why) = std::fs::write(&full, talk::write(&starter())) {
+        if let Err(why) = crate::files::write_whole(&full, talk::write(&starter())) {
             self.message = Some(format!("Couldn't make {name}: {why}"));
             return;
         }
@@ -1287,7 +1287,7 @@ impl Editor {
             return false;
         };
         let full = library.root().join(&page.path);
-        match std::fs::write(&full, talk::write(&page.conversation)) {
+        match crate::files::write_whole(&full, talk::write(&page.conversation)) {
             Ok(()) => {
                 page.unsaved = false;
                 true
@@ -1326,7 +1326,7 @@ impl Editor {
                     changed = true;
                 }
             }
-            if changed && std::fs::write(&full, talk::write(&conversation)).is_err() {
+            if changed && crate::files::write_whole(&full, talk::write(&conversation)).is_err() {
                 trouble.push(name);
             }
         }

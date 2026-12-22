@@ -162,14 +162,7 @@ pub(crate) fn save_with_built_in(
     built_in: Option<&str>,
 ) -> Result<(), String> {
     let text = game::level::write_with_built_in(world, built_in);
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(".saving");
-    let temporary = PathBuf::from(temporary);
-    std::fs::write(&temporary, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&temporary, path).map_err(|e| {
-        let _ = std::fs::remove_file(&temporary);
-        e.to_string()
-    })
+    crate::files::write_whole(path, text).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

@@ -208,7 +208,9 @@ impl Editor {
         };
         let full = library.root().join(&page.file);
         if !page.built_in() {
-            page.why = write_whole(&full, &page.text).err();
+            page.why = crate::files::write_whole(&full, &page.text)
+                .err()
+                .map(|e| e.to_string());
             library.rescan();
             return;
         }
@@ -308,18 +310,6 @@ impl Editor {
 
 /// The biggest `.cas` file the code page opens.
 const MOST_CODE: usize = 4 << 20;
-
-/// Writes `text` as the whole of the file at `path`, by way of a file
-/// beside it, so a file half written is never left.
-fn write_whole(path: &std::path::Path, text: &str) -> Result<(), String> {
-    let beside = path.with_extension("cas.saving");
-    std::fs::write(&beside, text)
-        .and_then(|()| std::fs::rename(&beside, path))
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&beside);
-            e.to_string()
-        })
-}
 
 /// Puts the code box's cursor at the start of line `line` (counted from 1).
 fn put_cursor_on_line(ctx: &egui::Context, typed: &egui::Response, text: &str, line: usize) {

@@ -318,15 +318,17 @@ impl Editor {
                 })
                 .collect(),
         };
-        let written = file
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&file, game::saves::write(&save)));
-        let said = match written {
-            Ok(()) => format!("Saved the game as {name}"),
-            Err(why) => format!("Couldn't save the game as {name}: {why}"),
+        let (level, said) = match crate::files::write_whole(&file, game::saves::write(&save)) {
+            Ok(()) => (
+                super::console::Level::Info,
+                format!("Saved the game as {name}"),
+            ),
+            Err(why) => (
+                super::console::Level::Error,
+                format!("Couldn't save the game as {name}: {why}"),
+            ),
         };
-        self.console.add(super::console::Level::Info, &said);
+        self.console.add(level, &said);
     }
 
     /// Game code asked to load the saved game `name`: its level, as it was

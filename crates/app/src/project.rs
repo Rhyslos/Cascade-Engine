@@ -839,14 +839,7 @@ pub(crate) fn delete(root: &Path) -> Result<(), String> {
 
 /// Writes `text` to `path`: beside it first, then swapped in.
 fn write_file(path: &Path, text: &str) -> Result<(), String> {
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(".saving");
-    let temporary = PathBuf::from(temporary);
-    std::fs::write(&temporary, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&temporary, path).map_err(|e| {
-        let _ = std::fs::remove_file(&temporary);
-        e.to_string()
-    })
+    crate::files::write_whole(path, text).map_err(|e| e.to_string())
 }
 
 /// The projects opened last, newest first, as the launcher remembers
