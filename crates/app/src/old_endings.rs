@@ -113,7 +113,7 @@ fn follow_in_project_file(root: &Path) -> Result<(), String> {
             changed = changed.replace(&format!(".{old}\""), &format!(".{new}\""));
         }
         if changed != text {
-            std::fs::write(&path, changed)
+            crate::files::write_whole(&path, changed)
                 .map_err(|why| format!("its project file couldn't be updated: {why}"))?;
         }
     }

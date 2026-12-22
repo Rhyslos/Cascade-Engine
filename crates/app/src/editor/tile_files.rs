@@ -36,7 +36,8 @@ pub(super) fn new_file(
         n += 1;
     }
     let path = place(n);
-    std::fs::write(library.root().join(&path), tiles::write(map)).map_err(|e| e.to_string())?;
+    crate::files::write_whole(&library.root().join(&path), tiles::write(map))
+        .map_err(|e| e.to_string())?;
     library.rescan();
     library
         .at(&path)

@@ -751,7 +751,7 @@ impl Editor {
         let mut table = Table::starting("rows");
         table.row_name = "Row".to_string();
         Arc::make_mut(&mut table.rows[0]).id = "Row".to_string();
-        if let Err(why) = std::fs::write(&full, tables::write(&table)) {
+        if let Err(why) = crate::files::write_whole(&full, tables::write(&table)) {
             self.message = Some(format!("Couldn't make {name}: {why}"));
             return;
         }
@@ -874,11 +874,7 @@ impl Editor {
         };
         let text = tables::write(&open.table);
         let full = library.root().join(&open.path);
-        let mut temporary = full.as_os_str().to_owned();
-        temporary.push(".saving");
-        let temporary = std::path::PathBuf::from(temporary);
-        let saved =
-            std::fs::write(&temporary, &text).and_then(|()| std::fs::rename(&temporary, &full));
+        let saved = crate::files::write_whole(&full, &text);
         match saved {
             Ok(()) => {
                 open.written = text;
@@ -886,7 +882,6 @@ impl Editor {
                 true
             }
             Err(why) => {
-                let _ = std::fs::remove_file(&temporary);
                 self.message = Some(format!("Couldn't save {}: {why}", open.name()));
                 false
             }
@@ -1030,10 +1025,12 @@ impl Editor {
         };
         let csv = csv_path(path);
         let text = sheet::to_csv(&self.tables[at].table);
-        self.message = Some(match std::fs::write(library.root().join(&csv), text) {
-            Ok(()) => format!("Exported {csv}"),
-            Err(why) => format!("Couldn't export {csv}: {why}"),
-        });
+        self.message = Some(
+            match crate::files::write_whole(&library.root().join(&csv), text) {
+                Ok(()) => format!("Exported {csv}"),
+                Err(why) => format!("Couldn't export {csv}: {why}"),
+            },
+        );
     }
 
     /// Reads the CSV beside the table in front into it, as one undo step,

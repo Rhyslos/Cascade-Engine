@@ -163,15 +163,7 @@ fn rewrite<T, E: std::fmt::Display>(
     if !change(&mut thing) {
         return Ok(false);
     }
-    let mut beside = full.as_os_str().to_owned();
-    beside.push(".saving");
-    let beside = std::path::PathBuf::from(beside);
-    std::fs::write(&beside, write(&thing))
-        .and_then(|()| std::fs::rename(&beside, full))
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&beside);
-            e.to_string()
-        })?;
+    crate::files::write_whole(full, write(&thing)).map_err(|e| e.to_string())?;
     Ok(true)
 }
 

@@ -181,7 +181,7 @@ impl Editor {
         let mut made = Clips::new(id.as_str());
         made.clips.push(Clip::new("Idle", frames));
         let full = library.root().join(&folder).join(&name);
-        if let Err(why) = std::fs::write(&full, clips::write(&made)) {
+        if let Err(why) = crate::files::write_whole(&full, clips::write(&made)) {
             self.message = Some(format!("Couldn't make {name}: {why}"));
             return;
         }
@@ -251,11 +251,7 @@ impl Editor {
         };
         let text = clips::write(&page.clips);
         let full = library.full_path(entry);
-        let mut temporary = full.as_os_str().to_owned();
-        temporary.push(".saving");
-        let temporary = std::path::PathBuf::from(temporary);
-        let saved =
-            std::fs::write(&temporary, &text).and_then(|()| std::fs::rename(&temporary, &full));
+        let saved = crate::files::write_whole(&full, &text);
         match saved {
             Ok(()) => {
                 page.written = text;
@@ -263,7 +259,6 @@ impl Editor {
                 true
             }
             Err(why) => {
-                let _ = std::fs::remove_file(&temporary);
                 self.message = Some(format!("Couldn't save {}: {why}", page.name()));
                 false
             }

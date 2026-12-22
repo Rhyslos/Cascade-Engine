@@ -21,6 +21,8 @@ pub struct History {
     count: u64,
     /// The number of the last step when the world was saved (0: none).
     saved: u64,
+    /// The last step let go for being past the most kept.
+    trimmed: u64,
 }
 
 /// A slot as it was or is: its entity, if any, and its place.
@@ -65,6 +67,7 @@ impl History {
             redo: Vec::new(),
             count: 0,
             saved: 0,
+            trimmed: 0,
         }
     }
 
@@ -87,7 +90,7 @@ impl History {
 
     /// The last step's number: 0 if there's none.
     fn top(&self) -> u64 {
-        self.undo.last().map_or(0, |s| s.id)
+        self.undo.last().map_or(self.trimmed, |s| s.id)
     }
 
     /// Records what changed in `world` since the last step as one step
@@ -170,7 +173,7 @@ impl History {
             level_code,
         });
         if self.undo.len() > MOST_STEPS {
-            self.undo.remove(0);
+            self.trimmed = self.undo.remove(0).id;
         }
     }
 

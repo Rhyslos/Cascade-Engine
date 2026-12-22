@@ -391,7 +391,7 @@ impl Editor {
         } else {
             crate::code::starter(&module, self.library_panel.code_example)
         };
-        if let Err(why) = std::fs::write(&full, text) {
+        if let Err(why) = crate::files::write_whole(&full, text) {
             self.message = Some(format!("Couldn't make {name}: {why}"));
             return None;
         }

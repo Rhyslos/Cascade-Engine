@@ -213,7 +213,7 @@ pub(crate) fn check_project(path: &Path, smoke: Option<u64>) -> i32 {
         let written = kept
             .parent()
             .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&kept, &text));
+            .and_then(|()| crate::files::write_whole(&kept, &text));
         if let Err(why) = written {
             eprintln!("The report couldn't be kept in {}: {why}.", kept.display());
         }

@@ -511,7 +511,7 @@ impl Editor {
             .find(|name| !taken(name))
             .unwrap_or_default();
         let full = library.root().join(&folder).join(&name);
-        if let Err(why) = std::fs::write(&full, sheet::write(&sheet)) {
+        if let Err(why) = crate::files::write_whole(&full, sheet::write(&sheet)) {
             self.message = Some(format!("Couldn't make {name}: {why}"));
             return;
         }
@@ -543,13 +543,8 @@ impl Editor {
         };
         let full = library.full_path(entry);
         let sheet_id = entry.id;
-        let mut beside = full.as_os_str().to_owned();
-        beside.push(".saving");
-        let beside = std::path::PathBuf::from(beside);
-        let written = std::fs::write(&beside, sheet::write(&page.sheet))
-            .and_then(|()| std::fs::rename(&beside, &full));
+        let written = crate::files::write_whole(&full, sheet::write(&page.sheet));
         if let Err(why) = written {
-            let _ = std::fs::remove_file(&beside);
             self.message = Some(format!("Couldn't save {}: {why}", page.name));
             return false;
         }

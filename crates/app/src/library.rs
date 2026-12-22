@@ -1037,17 +1037,7 @@ fn write_sidecar(path: &Path, sidecar: &Sidecar) -> bool {
     let Ok(text) = toml::to_string(sidecar) else {
         return false;
     };
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(".writing");
-    let temporary = PathBuf::from(temporary);
-    if std::fs::write(&temporary, text).is_err() {
-        return false;
-    }
-    if std::fs::rename(&temporary, path).is_err() {
-        let _ = std::fs::remove_file(&temporary);
-        return false;
-    }
-    true
+    crate::files::write_whole(path, text).is_ok()
 }
 
 /// The hash of the file at `path`'s content, as hexadecimal; none for a

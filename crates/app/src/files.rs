@@ -1,7 +1,8 @@
-//! Reading files from disk with a limit, so a huge or wrong file never
-//! fills the memory before it's refused. Every file Cascade reads goes
-//! through here.
+//! Reading and writing files. Every file Cascade reads goes through here,
+//! with a limit, so a huge or wrong one never fills the memory before it's
+//! refused; every one it writes goes through [`write_whole`].
 
+pub(crate) use game::files::write_whole;
 use std::io::Read;
 use std::path::Path;
 

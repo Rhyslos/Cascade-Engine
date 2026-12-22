@@ -227,7 +227,7 @@ impl Editor {
             clips: Vec::new(),
             bones: vec![Bone::new("Body", None)],
         };
-        if let Err(why) = std::fs::write(&full, skeletons::write(&skeleton)) {
+        if let Err(why) = crate::files::write_whole(&full, skeletons::write(&skeleton)) {
             self.message = Some(format!("Couldn't make {name}: {why}"));
             return;
         }
@@ -261,7 +261,7 @@ impl Editor {
             return false;
         };
         let full = library.root().join(&page.path);
-        match std::fs::write(&full, skeletons::write(&page.skeleton)) {
+        match crate::files::write_whole(&full, skeletons::write(&page.skeleton)) {
             Ok(()) => {
                 page.unsaved = false;
                 true
