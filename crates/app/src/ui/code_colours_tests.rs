@@ -51,3 +51,17 @@ proptest! {
         prop_assert_eq!(at, code.len());
     }
 }
+
+#[test]
+fn the_game_s_input_actions_are_purple_with_their_state_s_name() {
+    let code = "Vector2 way: Input.vector(Action.Left, Action.Right);";
+    let input: Vec<&str> = pieces(code)
+        .into_iter()
+        .filter(|(_, p)| *p == Piece::Input)
+        .map(|(r, _)| &code[r])
+        .collect();
+    assert_eq!(input, ["Action.Left", "Action.Right"]);
+    // `Action` alone, or as part of another name, is a name as before.
+    let plain = pieces("state Action = [Jump]; Actions.x");
+    assert!(plain.iter().all(|(_, p)| *p != Piece::Input));
+}

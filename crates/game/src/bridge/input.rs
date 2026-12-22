@@ -1,4 +1,5 @@
-//! Input actions: held, pressed, released, and an axis's two numbers. In
+//! Input actions: held, pressed, released, an axis's two numbers, and a
+//! direction from four actions (`Input.vector`). In
 //! game code, `Input`, and the game's actions as the state `Action`.
 
 use super::context::context;
@@ -20,6 +21,7 @@ export single module Input {{
     method bool isHeld(Action action) {{ return false; }}
     method bool isReleased(Action action) {{ return false; }}
     method Vector2 axis(Action action) {{ return [0, 0]; }}
+    method Vector2 vector(Action left, Action right, Action up, Action down) {{ return [0, 0]; }}
     method Vector2 pointer() {{ return [0, 0]; }}
 }}
 ",
@@ -48,6 +50,27 @@ return {
 			end,
 			axis = function(_, action)
 				local x, y = engine.axis(named(action, "Input.axis( … )", LIKE))
+				return E.v2(x, y)
+			end,
+			vector = function(_, left, right, up, down)
+				-- How far each action is pushed: an axis by its length,
+				-- a button all the way while held.
+				local function push(action)
+					local name = named(action, "Input.vector( … )", LIKE)
+					local x, y = engine.axis(name)
+					local length = math.sqrt(x * x + y * y)
+					if length > 0 then
+						return math.min(length, 1)
+					end
+					return engine.held(name) and 1 or 0
+				end
+				local x = push(right) - push(left)
+				local y = push(up) - push(down)
+				-- Never faster on a slant; a stick's small tilt kept.
+				local length = math.sqrt(x * x + y * y)
+				if length > 1 then
+					x, y = x / length, y / length
+				end
 				return E.v2(x, y)
 			end,
 			pointer = function(_)
