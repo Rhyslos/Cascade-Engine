@@ -143,10 +143,13 @@ fn highest(lines: &[Block], x: f32, low: f32, high: f32) -> Option<(f32, Block)>
 
 /// What a block is, for remembering it: its entity, and its tile map's
 /// cell or its line's piece.
-type Piece = (EntityId, Option<(i32, i32)>, Option<usize>);
+type Piece = (EntityId, Option<i32>, Option<usize>);
 
 fn piece(b: &Block) -> Piece {
-    (b.entity, b.cell, b.line.map(|(n, _)| n))
+    match b.cell {
+        Some((_, row)) => (b.entity, Some(row), None),
+        None => (b.entity, None, b.line.map(|(n, _)| n)),
+    }
 }
 
 impl World {

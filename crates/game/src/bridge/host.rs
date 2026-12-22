@@ -76,6 +76,7 @@ pub(super) struct Calls {
     pub(super) owned: Function,
     pub(super) tell_wide: Function,
     pub(super) tell_game: Function,
+    pub(super) everyone: Function,
 }
 
 /// Loads the engine's side of game code's library into `lua`, given Cas's
@@ -103,9 +104,10 @@ pub(super) fn load(lua: &Lua, helpers: mlua::Table) -> mlua::Result<Calls> {
             Function,
             Function,
             Function,
+            Function,
         )>((helpers, parts))
         .map(
-            |(entity, tell, own, forget, owned, tell_wide, tell_game)| Calls {
+            |(entity, tell, own, forget, owned, tell_wide, tell_game, everyone)| Calls {
                 entity,
                 tell,
                 own,
@@ -113,6 +115,7 @@ pub(super) fn load(lua: &Lua, helpers: mlua::Table) -> mlua::Result<Calls> {
                 owned,
                 tell_wide,
                 tell_game,
+                everyone,
             },
         )
 }
@@ -198,6 +201,13 @@ local function forget(id: number)
 	owned[id] = nil
 	for _, m in on or {} do
 		V.destroy(m)
+	end
+	-- Its stand-in is let go, and stays `nothing` for code still holding it:
+	-- another level gives its number to something else.
+	local e = made[id]
+	if e ~= nil then
+		ids[e] = -1
+		made[id] = nil
 	end
 end
 
@@ -315,6 +325,15 @@ local function owned_of(id: number)
 	return owned[id] or {}
 end
 
+-- Every entity with modules on it, as its number and those modules.
+local function everyone()
+	local all = {}
+	for id, on in owned do
+		table.insert(all, { id, on })
+	end
+	return all
+end
+
 -- A game-wide event from the engine, heard by every link to it at once, as one sent at the top
 -- of a file is: a screen's button pressed (its item and words), or with `part`, a screen's part
 -- (`TypingFinished`, carrying the part as a `ScreenPart`).
@@ -346,5 +365,5 @@ local function tell_game(event: string, state, name, words)
 	end)
 end
 
-return entity, tell, own, forget, owned_of, tell_wide, tell_game
+return entity, tell, own, forget, owned_of, tell_wide, tell_game, everyone
 "#;

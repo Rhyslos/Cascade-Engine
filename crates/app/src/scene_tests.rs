@@ -1341,3 +1341,44 @@ fn a_cut_look_draws_only_its_part_of_the_shared_picture_before_any_piece() {
     );
     assert_eq!(seen[1][1] - seen[0][1], 5.0, "80 pixels up");
 }
+
+#[test]
+fn a_repeated_stretched_layer_covers_the_view_however_far_away_it_is() {
+    let mut world = World::default();
+    let layer = world.spawn("Sky", game::world::Transform::default());
+    if let Some(entity) = world.get_mut(layer) {
+        entity.look = Some(game::world::Look {
+            stretch: [2.0, 1.0],
+            ..game::world::Look::new(game::world::NO_PICTURE)
+        });
+        entity.parallax = Some(game::parallax::Parallax::default());
+    }
+    for x in [0.0f32, 1_000.0, -20_000.0] {
+        // A picture a unit wide drawn two wide, the view 6 across.
+        let xs: Vec<f32> = sprites(
+            &world,
+            false,
+            0.0,
+            16.0,
+            Some(([[x - 3.0, 0.0], [x + 3.0, 1.0]], &[])),
+            [0.0, 0.0],
+            PictureId::nth(0),
+            |_, _| Some((PictureId::nth(0), None)),
+            |_| Some([16, 16]),
+            |_| None,
+            |_| None,
+        )
+        .into_iter()
+        .map(|(_, sprite)| {
+            assert_eq!(sprite.stretch, [2.0, 1.0]);
+            sprite.position[0]
+        })
+        .collect();
+        assert!(
+            xs.first().is_some_and(|first| first - 1.0 <= x - 3.0)
+                && xs.last().is_some_and(|last| last + 1.0 >= x + 3.0)
+                && xs.windows(2).all(|w| w[1] - w[0] == 2.0),
+            "at {x}: {xs:?}"
+        );
+    }
+}
