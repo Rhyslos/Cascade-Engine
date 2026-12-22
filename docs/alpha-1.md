@@ -135,7 +135,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 - The no-UI list kept current ([no-ui-yet.md](no-ui-yet.md)).
 - A scale check and a review at each milestone's end.
 - The manual is brought up to date in batches, when the project lead asks (2026-12-20), not with every change.
-- The Cas language changes only when the project lead says so.
+- The Cas language changes only when the project lead says so. Whoever builds the engine may make the change in Cas too, once the project lead has said yes to that change (2026-12-22).
 
 ## After Alpha 1, not planned yet
 
