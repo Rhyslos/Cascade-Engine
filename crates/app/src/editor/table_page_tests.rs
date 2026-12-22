@@ -1,4 +1,5 @@
 use super::*;
+use crate::editor::doc_tabs::Front;
 use crate::ui::test_window::{self, Window};
 use eframe::egui::Event;
 
@@ -414,7 +415,7 @@ fn a_table_s_settings_are_in_properties_its_column_renamed_there() {
     let mut open = items();
     open.pick((0, 2));
     editor.tables.push(open);
-    editor.front_table = Some(0);
+    editor.in_front = Front::Table(0);
     let mut window = Window::high(600.0);
     let slot = Rect::from_min_size(Pos2::ZERO, vec2(320.0, 580.0));
     let mut draw = |ui: &mut Ui| editor.table_properties(ui, slot);

@@ -10,6 +10,7 @@
 use super::Editor;
 use super::library_panel::read_picture;
 use super::steps::Steps;
+use crate::editor::doc_tabs::Front;
 use crate::library::{AssetId, Kind, Piece};
 use crate::ui::fields::{self, Number, Renamed};
 use crate::ui::frame;
@@ -130,13 +131,7 @@ impl Editor {
         match opened {
             Ok((clips, text)) => {
                 self.clips_page = Some(OpenClips::new(path, id, clips, text));
-                self.front_clips = true;
-                self.front_game = false;
-                self.front_skeleton = false;
-                self.front_settings = false;
-                self.front_table = None;
-                self.front_code = false;
-                self.front_effect = false;
+                self.in_front = Front::Clips;
             }
             Err(why) => self.message = Some(format!("Couldn't open {}: {why}", entry.name())),
         }
@@ -204,10 +199,7 @@ impl Editor {
         let Some(entry) = library.get(&page.id) else {
             self.message = Some(format!("{} is gone", page.name()));
             self.clips_page = None;
-            self.front_clips = false;
-            self.front_game = false;
-            self.front_skeleton = false;
-            self.front_settings = false;
+            self.in_front = Front::Level;
             return;
         };
         page.path.clone_from(&entry.path);

@@ -11,6 +11,7 @@
 use super::Editor;
 use super::properties::{chosen_piece, piece_names};
 use super::steps::Steps;
+use crate::editor::doc_tabs::Front;
 use crate::library::AssetId;
 use crate::ui::fields::{self, Axis, Number};
 use crate::ui::theme::{colour, size};
@@ -977,7 +978,7 @@ impl Editor {
         let pointer = ui
             .ctx()
             .pointer_latest_pos()
-            .filter(|p| game.contains(*p) && self.front_game);
+            .filter(|p| game.contains(*p) && self.front() == Front::Game);
         let mut on = None;
         for (name, screen) in &screens {
             let drawn = draw(ui, game, resolution, name, screen, &pictures, &values);
@@ -1072,8 +1073,7 @@ impl Editor {
     pub(super) fn open_screen(&mut self, path: &str) {
         // Open already in front: brought forward as it is.
         if self.screen_page.as_ref().is_some_and(|p| p.path == path) {
-            self.all_pages_behind();
-            self.front_screen = true;
+            self.in_front = Front::Screen;
             return;
         }
         // The one in front goes behind, on its own tab, changes and undo
@@ -1120,14 +1120,7 @@ impl Editor {
 
     /// Puts the screen's tab in front.
     fn screen_in_front(&mut self) {
-        self.front_screen = true;
-        self.front_clips = false;
-        self.front_game = false;
-        self.front_skeleton = false;
-        self.front_settings = false;
-        self.front_table = None;
-        self.front_code = false;
-        self.front_effect = false;
+        self.in_front = Front::Screen;
     }
 
     /// Makes a new screen in the folder asked for, "Screen" (or

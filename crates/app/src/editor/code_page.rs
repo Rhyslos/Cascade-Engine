@@ -9,6 +9,7 @@
 //! for anyone who'd rather write code there.
 
 use super::Editor;
+use crate::editor::doc_tabs::Front;
 use crate::ui::fields;
 use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size};
@@ -110,15 +111,7 @@ impl Editor {
 
     /// Puts the code page in front of every other page.
     pub(super) fn bring_code_forward(&mut self) {
-        self.front_clips = false;
-        self.front_game = false;
-        self.front_skeleton = false;
-        self.front_settings = false;
-        self.front_screen = false;
-        self.front_translations = false;
-        self.front_conversation = false;
-        self.front_table = None;
-        self.front_code = true;
+        self.in_front = Front::Code;
     }
 
     /// Gives the saved entity open in front built-in code, for + Code on

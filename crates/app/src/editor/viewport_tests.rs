@@ -1,4 +1,5 @@
 use super::*;
+use crate::editor::doc_tabs::Front;
 
 #[test]
 fn at_one_times_and_closer_the_view_is_the_game_s_own_pixels() {
@@ -25,7 +26,7 @@ fn the_game_hears_a_quick_click_where_it_was_made_and_never_one_outside_its_pict
     let mut editor = Editor::headless();
     editor.world = game::world::World::default();
     editor.play();
-    editor.front_game = true;
+    editor.in_front = Front::Game;
     let picture = egui::Rect::from_min_size(egui::pos2(100.0, 100.0), egui::vec2(320.0, 180.0));
     let view = View {
         picture,
@@ -77,7 +78,7 @@ fn typing_in_a_field_never_reaches_the_game() {
     let mut editor = Editor::headless();
     editor.world = game::world::World::default();
     editor.play();
-    editor.front_game = true;
+    editor.in_front = Front::Game;
     let mut window = Window::new();
     let space = |pressed| egui::Event::Key {
         key: egui::Key::Space,

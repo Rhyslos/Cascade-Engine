@@ -1,4 +1,5 @@
 use super::*;
+use crate::editor::doc_tabs::Front;
 use game::world::{Transform, World};
 
 /// A throwaway project folder with `Slime.centity` (one entity) saved in
@@ -33,7 +34,7 @@ fn built_in_code_is_written_into_the_saved_entity_put_on_it_and_opened() {
         "its entity kept"
     );
     assert_eq!(editor.world.get(id).unwrap().code[0].module, "Slime");
-    assert!(editor.front_code);
+    assert!(editor.front() == Front::Code);
     assert_eq!(editor.code_page.as_ref().unwrap().text, code);
     // Asking again opens what's there, and puts nothing on twice.
     editor.make_built_in(id);
@@ -93,7 +94,7 @@ fn a_cas_file_opens_on_the_code_page_and_typing_writes_it_whole() {
     editor.library.as_mut().unwrap().rescan();
     editor.open_code("code/Walker.cas");
     let page = editor.code_page.as_ref().expect("opened in the editor");
-    assert!(editor.front_code && !page.built_in());
+    assert!(editor.front() == Front::Code && !page.built_in());
     assert_eq!(page.name(), "Walker.cas");
     assert_eq!(page.text, "module Walker {\n}\nend\n");
     let typed = "module Walker {\n    float speed: 5;\n}\nend\n";

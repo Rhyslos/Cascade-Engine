@@ -12,6 +12,7 @@
 
 use super::Editor;
 use super::steps::Steps;
+use crate::editor::doc_tabs::Front;
 use crate::library::{AssetId, Kind};
 use crate::ui::fields::{self, Number};
 use crate::ui::icons::Icon;
@@ -513,7 +514,7 @@ impl Editor {
                 None => None,
             };
             if self.effects.front.is_none() {
-                self.front_effect = false;
+                self.put_behind(Front::Effect);
             }
         }
     }
@@ -522,27 +523,14 @@ impl Editor {
     /// one in front's preview and its emitter's cards.
     /// Whether an effect's tab is in front.
     pub(super) fn effect_in_front(&self) -> bool {
-        self.front_effect
-            && self
-                .effects
-                .front
-                .is_some_and(|at| at < self.effects.open.len())
+        self.front() == Front::Effect
     }
 
     /// Brings the open effect `at` to the front, on its tab, every other
     /// page going behind.
     pub(super) fn bring_effect_forward(&mut self, at: usize) {
         self.effects.front = Some(at);
-        self.front_clips = false;
-        self.front_game = false;
-        self.front_skeleton = false;
-        self.front_settings = false;
-        self.front_screen = false;
-        self.front_translations = false;
-        self.front_conversation = false;
-        self.front_table = None;
-        self.front_code = false;
-        self.front_effect = true;
+        self.in_front = Front::Effect;
     }
 
     /// The middle while an effect's tab is in front: its preview and its
@@ -1569,7 +1557,7 @@ mod tests {
         editor.show_project_settings();
         assert!(!editor.effect_in_front());
         editor.bring_effect_forward(0);
-        assert!(editor.effect_in_front() && !editor.front_settings);
+        assert!(editor.effect_in_front() && editor.front() != Front::Settings);
         // Opening the level brings it in front.
         editor.open_in_tab(main);
         assert!(!editor.effect_in_front());

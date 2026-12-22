@@ -91,6 +91,7 @@ use crate::ui::frame::{self, Places, Sizes};
 use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::{fields, ribbon, widgets};
+use doc_tabs::Front;
 use eframe::egui::{self, Align2, Rect, pos2, vec2};
 use eframe::{egui_wgpu, wgpu};
 use game::Clock;
@@ -121,6 +122,9 @@ const UNSAVED_ENTITY: &str = "New entity";
 /// The editor: the level being edited, its history, the view onto it,
 /// and the frame round them.
 pub(crate) struct Editor {
+    /// What was last brought forward; [`Editor::front`] says what's in
+    /// front now.
+    in_front: Front,
     /// What draws the level, and the test sprite's picture, the one shown
     /// for a picture that's missing: none when the editor runs with no
     /// window (`headless`), checking or playing from the command line.
@@ -182,7 +186,6 @@ pub(crate) struct Editor {
     /// Whether the Game tab is open (while playing), and whether it's in
     /// front, with the mouse and keys.
     game_tab: bool,
-    front_game: bool,
     /// Where the view looked when Play was pressed, put back on Stop: while
     /// playing it looks through the level's active camera, if it has one.
     looked_before_play: Option<[f32; 2]>,
@@ -277,7 +280,6 @@ pub(crate) struct Editor {
     /// A clips file open on its page, and whether its tab is in front of
     /// the level's.
     clips_page: Option<clips_page::OpenClips>,
-    front_clips: bool,
     /// The screen open on its tab, and whether its tab is in front.
     screen_page: Option<screen_page::OpenScreen>,
     /// Other screens open on tabs behind it, kept as they are, undo and
@@ -285,11 +287,6 @@ pub(crate) struct Editor {
     screens_behind: Vec<screen_page::OpenScreen>,
     /// The project's fonts the window has, for screens' words.
     screen_fonts: screen_fonts::ScreenFonts,
-    front_screen: bool,
-    /// Whether the Translations page is in front.
-    front_translations: bool,
-    /// Whether the Conversation page is in front.
-    front_conversation: bool,
     /// The conversation open on its page, if one is.
     conversation_page: Option<conversation_page::OpenConversation>,
     /// Other conversations open on tabs behind it, as [`Editor::screens_behind`].
@@ -300,30 +297,19 @@ pub(crate) struct Editor {
     languages_tab: translations_page::LanguagesTab,
     /// The skeleton open on its tab, and whether it's in front.
     skeleton_page: Option<skeleton_page::OpenSkeleton>,
-    front_skeleton: bool,
     /// The tile map open on its page, and whether its tab is in front.
     tile_map_page: Option<tile_map_page::OpenTileMap>,
-    front_tile_map: bool,
     /// The picture shown large on its tab, and whether it's in front.
     picture_view: Option<picture_view::OpenPicture>,
-    front_picture: bool,
     /// The sprite sheet open on its page, and whether it's in front.
     sheet_page: Option<sheet_page::OpenSheet>,
-    front_sheet: bool,
-    /// Which top tab is in front: Home or Effects.
-    /// Whether an effect's tab is in front (`effects.front` says which).
-    front_effect: bool,
     /// The Effects tab: the effects open and how the preview plays.
     effects: effects_tab::EffectsTab,
     /// Whether File › Project settings is open on its tab, and in front.
     settings_open: bool,
-    front_settings: bool,
     /// The data tables open, each on a tab of its own, and which is in
     /// front of the level's, if one is.
     tables: Vec<table_page::OpenTable>,
-    front_table: Option<usize>,
-    /// Whether the code page (a saved entity's built-in code) is in front.
-    front_code: bool,
     /// The built-in code open on the code page, if any.
     code_page: Option<code_page::CodePage>,
     /// The sound card and the sound files read.
@@ -462,6 +448,7 @@ impl Editor {
     /// would.
     pub(crate) fn headless() -> Self {
         let mut editor = Self {
+            in_front: Front::Level,
             renderer: None,
             slime: None,
             square: None,
@@ -486,7 +473,6 @@ impl Editor {
             camera: Camera::default(),
             game_camera: Camera::default(),
             game_tab: false,
-            front_game: false,
             looked_before_play: None,
             entity_file: false,
             atlas: None,
@@ -533,32 +519,20 @@ impl Editor {
             library: None,
             library_panel: library_panel::LibraryPanel::default(),
             clips_page: None,
-            front_clips: false,
             screen_page: None,
             screens_behind: Vec::new(),
             screen_fonts: screen_fonts::ScreenFonts::default(),
-            front_screen: false,
-            front_translations: false,
-            front_conversation: false,
             conversation_page: None,
             conversations_behind: Vec::new(),
             translations_page: None,
             languages_tab: translations_page::LanguagesTab::default(),
             skeleton_page: None,
-            front_skeleton: false,
             tile_map_page: None,
-            front_tile_map: false,
             picture_view: None,
-            front_picture: false,
             sheet_page: None,
-            front_sheet: false,
-            front_effect: false,
             effects: effects_tab::EffectsTab::default(),
             settings_open: false,
-            front_settings: false,
             tables: Vec::new(),
-            front_table: None,
-            front_code: false,
             code_page: None,
             sounds: sounds::Sounds::default(),
             painting: tile_paint::Painting::default(),
@@ -618,41 +592,19 @@ impl Editor {
     /// With a page in front other than a level's, whether it has a change
     /// to undo and to redo.
     fn page_steps(&self) -> Option<[bool; 2]> {
-        let both = |can: &dyn Fn(bool) -> bool| [can(true), can(false)];
-        if self.effect_in_front() {
-            return Some(both(&|back| self.effects.can_step(back)));
-        }
-        if let Some(open) = self.front_table.and_then(|at| self.tables.get(at)) {
-            Some(both(&|back| open.can_step(back)))
-        } else if self.front_clips
-            && let Some(page) = &self.clips_page
-        {
-            Some(both(&|back| page.can_step(back)))
-        } else if self.front_screen
-            && let Some(page) = &self.screen_page
-        {
-            Some(both(&|back| page.can_step(back)))
-        } else if self.tile_map_in_front()
-            && let Some(page) = &self.tile_map_page
-        {
-            Some(both(&|back| page.can_step(back)))
-        } else if self.sheet_in_front()
-            && let Some(page) = &self.sheet_page
-        {
-            Some(both(&|back| page.can_step(back)))
-        } else if self.front_skeleton
-            && let Some(page) = &self.skeleton_page
-        {
-            Some(both(&|back| page.can_step(back)))
-        } else if self.front_conversation
-            && let Some(page) = &self.conversation_page
-        {
-            Some(both(&|back| page.can_step(back)))
-        } else if self.front_settings || self.front_translations {
-            Some([false, false])
-        } else {
-            None
-        }
+        let can = |back: bool| match self.front() {
+            Front::Effect => Some(self.effects.can_step(back)),
+            Front::Table(at) => Some(self.tables.get(at)?.can_step(back)),
+            Front::Clips => Some(self.clips_page.as_ref()?.can_step(back)),
+            Front::Screen => Some(self.screen_page.as_ref()?.can_step(back)),
+            Front::TileMap => Some(self.tile_map_page.as_ref()?.can_step(back)),
+            Front::Sheet => Some(self.sheet_page.as_ref()?.can_step(back)),
+            Front::Skeleton => Some(self.skeleton_page.as_ref()?.can_step(back)),
+            Front::Conversation => Some(self.conversation_page.as_ref()?.can_step(back)),
+            Front::Settings | Front::Translations => Some(false),
+            Front::Level | Front::Game | Front::Picture | Front::Code => None,
+        };
+        Some([can(true)?, can(false)?])
     }
 
     /// Lets go of every drag in the view and on the Clips page, as an undo
@@ -670,47 +622,33 @@ impl Editor {
     /// Undoes or redoes the last step, saying which.
     fn step(&mut self, back: bool) {
         self.let_go_of_drags();
-        if self.effect_in_front() {
-            self.message = Some(self.step_effect(back));
-            return;
-        }
-        if self.front_table.is_some() {
-            self.message = Some(self.step_table(back));
-            return;
-        }
-        if self.front_clips
-            && let Some(page) = &mut self.clips_page
-        {
-            let done = page.step(back);
-            self.message = Some(steps::said(done, back, page.name()));
-            if done {
-                page.unsaved = true;
+        let said = match self.front() {
+            Front::Effect => self.step_effect(back),
+            Front::Table(_) => self.step_table(back),
+            Front::Clips => match &mut self.clips_page {
+                Some(page) => {
+                    let done = page.step(back);
+                    page.unsaved |= done;
+                    steps::said(done, back, page.name())
+                }
+                None => String::new(),
+            },
+            Front::Screen => self.step_screen(back),
+            Front::Skeleton => self.step_skeleton(back),
+            Front::TileMap => self.step_tile_map(back),
+            Front::Sheet => self.step_sheet(back),
+            Front::Conversation => self.step_conversation(back),
+            Front::Settings | Front::Translations => return,
+            Front::Level | Front::Game | Front::Picture | Front::Code => {
+                self.step_level(back);
+                return;
             }
-            return;
-        }
-        if self.front_screen && self.screen_page.is_some() {
-            self.message = Some(self.step_screen(back));
-            return;
-        }
-        if self.front_skeleton && self.skeleton_page.is_some() {
-            self.message = Some(self.step_skeleton(back));
-            return;
-        }
-        if self.tile_map_in_front() {
-            self.message = Some(self.step_tile_map(back));
-            return;
-        }
-        if self.sheet_in_front() {
-            self.message = Some(self.step_sheet(back));
-            return;
-        }
-        if self.front_conversation && self.conversation_page.is_some() {
-            self.message = Some(self.step_conversation(back));
-            return;
-        }
-        if self.front_settings || self.front_translations {
-            return;
-        }
+        };
+        self.message = Some(said);
+    }
+
+    /// Undoes (`back`) or redoes a change to the level.
+    fn step_level(&mut self, back: bool) {
         if back && let Some(name) = self.review.bring_back(self.history.steps_made()) {
             self.bottom_tab = BottomTab::Changes;
             self.message = Some(format!("Brought back: {name}"));
@@ -918,7 +856,7 @@ impl Editor {
     /// brings its tab to the front if it's open already.
     fn open_in_tab(&mut self, path: PathBuf) {
         // A level opened comes in front of an effect's tab.
-        self.front_effect = false;
+        self.put_behind(Front::Effect);
         match self.tab_of(&path) {
             Some(tab) => {
                 self.switch_to(tab);
@@ -1197,18 +1135,9 @@ impl Editor {
     /// fields shown are others.
     fn shown_now(&self) -> String {
         format!(
-            "{:?} {} {} {} {} {} {} {} {} {} {:?} {} {:?} {:?} {:?} {:?} {:?}",
+            "{:?} {:?} {} {:?} {:?} {:?} {:?} {:?}",
             self.selection.ids(),
-            self.tile_map_in_front(),
-            self.front_clips,
-            self.front_screen,
-            self.front_skeleton,
-            self.front_settings,
-            self.front_conversation,
-            self.front_translations,
-            self.front_code,
-            self.front_effect,
-            self.front_table,
+            self.front(),
             self.tabs_front(),
             self.screen_page.as_ref().and_then(|p| p.picked()),
             self.skeleton_page.as_ref().and_then(|p| p.picked()),
@@ -1340,7 +1269,7 @@ impl Editor {
         }
         // The Game tab in front has the keys: the editor's are quiet, but
         // Shift + Esc, which lets go of them and brings the level forward.
-        if self.front_game
+        if self.front() == Front::Game
             && ui.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, egui::Key::Escape))
         {
             self.let_go_of_game();
@@ -1349,19 +1278,7 @@ impl Editor {
         let typing = ui.ctx().text_edit_focused()
             || self.typing_last
             || egui::Popup::is_any_open(ui.ctx())
-            || self.front_game
-            || self.front_settings
-            || self.front_clips
-            || self.front_screen
-            || self.front_translations
-            || self.front_conversation
-            || self.front_skeleton
-            || self.tile_map_in_front()
-            || self.picture_in_front()
-            || self.sheet_in_front()
-            || self.effect_in_front()
-            || self.front_table.is_some()
-            || self.front_code;
+            || self.front() != Front::Level;
         let painted = !typing
             && ui.input(|input| {
                 self.path_keys(input)
@@ -1388,140 +1305,38 @@ impl Editor {
         );
         let places = frame::place_folding(room, &self.sizes, open);
         self.ribbon(ui, places.ribbon, places.right.x_range(), &mut command);
-        if self.tile_map_in_front() {
-            self.tile_map_pictures(ui, places.left);
-            self.slots(ui, &places);
-            let view = self.document_strip(ui, places.centre);
-            let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(view));
-            inside.set_clip_rect(view);
-            self.tile_map_centre(&mut inside, view);
-            self.finish_frame(ui, &places, command);
-            return;
-        }
-        if self.sheet_in_front() {
-            self.sheet_list(ui, places.left);
-            self.slots(ui, &places);
-            let view = self.document_strip(ui, places.centre);
-            let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(view));
-            inside.set_clip_rect(view);
-            self.sheet_centre(&mut inside, view);
-            self.finish_frame(ui, &places, command);
-            return;
-        }
-        if self.picture_in_front() {
-            self.picture_list(ui, places.left);
-            self.slots(ui, &places);
-            let view = self.document_strip(ui, places.centre);
-            let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(view));
-            inside.set_clip_rect(view);
-            self.picture_centre(&mut inside, view);
-            self.finish_frame(ui, &places, command);
-            return;
-        }
-        if self.effect_in_front() {
-            self.effects_list(ui, places.left);
-            self.slots(ui, &places);
-            let view = self.document_strip(ui, places.centre);
-            let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(view));
-            inside.set_clip_rect(view);
-            self.effects_centre(&mut inside, view);
-            self.finish_frame(ui, &places, command);
-            return;
-        }
-        // The Conversation page takes the left and right slots too.
-        if self.front_settings && self.settings_open && self.project.is_some() {
-            self.settings_list(ui, places.left);
-        } else if !(self.front_conversation && self.conversation_page.is_some()) {
-            self.level_panel(ui, places.left, &mut command);
+        match self.front() {
+            Front::TileMap => self.tile_map_pictures(ui, places.left),
+            Front::Sheet => self.sheet_list(ui, places.left),
+            Front::Picture => self.picture_list(ui, places.left),
+            Front::Effect => self.effects_list(ui, places.left),
+            Front::Settings => self.settings_list(ui, places.left),
+            // The Conversation page takes the left and right slots itself.
+            Front::Conversation => {}
+            _ => self.level_panel(ui, places.left, &mut command),
         }
         self.slots(ui, &places);
         let view = self.document_strip(ui, places.centre);
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(view));
         inside.set_clip_rect(view);
-        if self.front_settings && self.settings_open && self.project.is_some() {
-            self.front_clips = false;
-            self.front_game = false;
-            self.front_skeleton = false;
-            self.front_screen = false;
-            self.front_translations = false;
-            self.front_conversation = false;
-            self.front_table = None;
-            self.front_code = false;
-            self.settings_page(&mut inside, view);
-        } else if self.front_table.is_some_and(|at| at < self.tables.len()) {
-            self.front_clips = false;
-            self.front_game = false;
-            self.front_skeleton = false;
-            self.front_settings = false;
-            self.front_screen = false;
-            self.front_translations = false;
-            self.front_conversation = false;
-            self.table_page(&mut inside, view);
-        } else if self.front_clips && self.clips_page.is_some() {
-            self.front_table = None;
-            self.front_code = false;
-            self.front_screen = false;
-            self.front_translations = false;
-            self.front_conversation = false;
-            self.clips_page(&mut inside, view);
-        } else if self.front_screen && self.screen_page.is_some() {
-            self.front_table = None;
-            self.front_code = false;
-            self.front_clips = false;
-            self.front_game = false;
-            self.front_skeleton = false;
-            self.front_settings = false;
-            self.screen_page(&mut inside, view);
-        } else if self.front_translations && self.translations_page.is_some() {
-            self.front_table = None;
-            self.front_code = false;
-            self.front_clips = false;
-            self.front_game = false;
-            self.front_skeleton = false;
-            self.front_settings = false;
-            self.front_screen = false;
-            self.translations_view(&mut inside, view);
-        } else if self.front_conversation && self.conversation_page.is_some() {
-            self.front_table = None;
-            self.front_code = false;
-            self.front_clips = false;
-            self.front_game = false;
-            self.front_skeleton = false;
-            self.front_settings = false;
-            self.front_screen = false;
-            self.front_translations = false;
-            self.conversation_view(ui, places.left, view, places.right);
-        } else if self.front_skeleton && self.skeleton_page.is_some() {
-            self.front_table = None;
-            self.front_code = false;
-            self.front_screen = false;
-            self.front_translations = false;
-            self.front_conversation = false;
-            self.front_settings = false;
-            self.skeleton_page(&mut inside, view);
-        } else if self.front_code && self.code_page.is_some() {
-            self.code_page_view(&mut inside, view);
-        } else if self.front_game && self.game_tab && self.running() {
-            self.front_table = None;
-            self.front_code = false;
-            self.front_clips = false;
-            self.front_screen = false;
-            self.front_translations = false;
-            self.front_conversation = false;
-            self.front_skeleton = false;
-            self.front_settings = false;
-            self.game_view(&mut inside, gpu);
-        } else {
-            self.front_clips = false;
-            self.front_game = false;
-            self.front_skeleton = false;
-            self.front_settings = false;
-            self.front_table = None;
-            self.front_code = false;
-            self.front_screen = false;
-            self.front_translations = false;
-            self.front_conversation = false;
-            self.viewport(&mut inside, gpu);
+        // Asked again, as a tab may have been clicked in the strip.
+        match self.front() {
+            Front::Level => self.viewport(&mut inside, gpu),
+            Front::Game => self.game_view(&mut inside, gpu),
+            Front::Clips => self.clips_page(&mut inside, view),
+            Front::Screen => self.screen_page(&mut inside, view),
+            Front::Translations => self.translations_view(&mut inside, view),
+            Front::Conversation => {
+                self.conversation_view(ui, places.left, view, places.right);
+            }
+            Front::Skeleton => self.skeleton_page(&mut inside, view),
+            Front::TileMap => self.tile_map_centre(&mut inside, view),
+            Front::Picture => self.picture_centre(&mut inside, view),
+            Front::Sheet => self.sheet_centre(&mut inside, view),
+            Front::Code => self.code_page_view(&mut inside, view),
+            Front::Table(_) => self.table_page(&mut inside, view),
+            Front::Settings => self.settings_page(&mut inside, view),
+            Front::Effect => self.effects_centre(&mut inside, view),
         }
         self.finish_frame(ui, &places, command);
     }
@@ -1998,29 +1813,15 @@ impl Editor {
         // A sprite sheet's pieces take the Library's place while it's in
         // front.
         let sheet_tab = self.sheet_in_front();
-        if tile_map {
-            self.tile_map_properties(ui, places.right);
-        } else if self.picture_in_front() {
-            self.picture_properties(ui, places.right);
-        } else if self.sheet_in_front() {
-            self.sheet_properties(ui, places.right);
-        } else if self.effect_in_front() {
-            self.effects_properties(ui, places.right);
-        } else if self.front_conversation && self.conversation_page.is_some() {
-            // Drawn by the Conversation page.
-        } else if self.front_screen
-            && self.screen_page.is_some()
-            && !(self.front_settings && self.settings_open && self.project.is_some())
-            && !self.front_table.is_some_and(|at| at < self.tables.len())
-            && !(self.front_clips && self.clips_page.is_some())
-        {
-            self.screen_properties(ui, places.right);
-        } else if !(self.front_settings && self.settings_open && self.project.is_some())
-            && self.front_table.is_some_and(|at| at < self.tables.len())
-        {
-            self.table_properties(ui, places.right);
-        } else {
-            self.properties(ui, places.right);
+        match self.front() {
+            Front::TileMap => self.tile_map_properties(ui, places.right),
+            Front::Picture => self.picture_properties(ui, places.right),
+            Front::Sheet => self.sheet_properties(ui, places.right),
+            Front::Effect => self.effects_properties(ui, places.right),
+            Front::Conversation => {}
+            Front::Screen => self.screen_properties(ui, places.right),
+            Front::Table(_) => self.table_properties(ui, places.right),
+            _ => self.properties(ui, places.right),
         }
         ui.painter().rect_filled(places.bottom, 0.0, colour::PANEL);
         let bar = Rect::from_min_size(

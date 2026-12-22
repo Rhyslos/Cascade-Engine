@@ -9,6 +9,7 @@
 
 use super::selection;
 use super::{Editor, KeysOn};
+use crate::editor::doc_tabs::Front;
 use crate::library::{AssetId, Entry, Kind, Library};
 use crate::ui::fields::{self, Renamed};
 use crate::ui::icons::{self, Icon};
@@ -168,15 +169,9 @@ impl Editor {
         self.tile_map_page = None;
         // Another project's effects aren't this one's.
         self.effects = super::effects_tab::EffectsTab::default();
-        self.front_effect = false;
-        self.front_clips = false;
-        self.front_game = false;
-        self.front_skeleton = false;
-        self.front_settings = false;
+        self.in_front = Front::Level;
         self.tables.clear();
-        self.front_table = None;
-        self.front_code = false;
-        self.front_effect = false;
+        self.in_front = Front::Level;
     }
 
     /// Draws the Library over `area`, under the bottom panel's bar.

@@ -14,6 +14,7 @@
 use super::Editor;
 use super::properties::{chosen_piece, piece_names};
 use super::steps::Steps;
+use crate::editor::doc_tabs::Front;
 use crate::library::AssetId;
 use crate::ui::fields::{self, Axis, Number};
 use crate::ui::icons::Icon;
@@ -199,15 +200,7 @@ impl Editor {
                     renaming: None,
                     dragged: None,
                 });
-                self.front_table = None;
-                self.front_code = false;
-                self.front_effect = false;
-                self.front_clips = false;
-                self.front_game = false;
-                self.front_skeleton = false;
-                self.front_screen = false;
-                self.front_settings = false;
-                self.front_skeleton = true;
+                self.in_front = Front::Skeleton;
             }
             Err(why) => self.message = Some(format!("Couldn't open {}: {why}", entry.name())),
         }

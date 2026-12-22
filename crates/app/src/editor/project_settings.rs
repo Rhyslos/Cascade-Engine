@@ -8,6 +8,7 @@
 //! has it.
 
 use super::Editor;
+use crate::editor::doc_tabs::Front;
 use crate::ui::fields::{self, Axis, Number};
 use crate::ui::frame;
 use crate::ui::icons::Icon;
@@ -277,14 +278,7 @@ impl Editor {
     /// Opens Project settings on its tab and brings it in front.
     pub(super) fn show_project_settings(&mut self) {
         self.settings_open = true;
-        self.front_settings = true;
-        self.front_clips = false;
-        self.front_game = false;
-        self.front_skeleton = false;
-        self.front_screen = false;
-        self.front_table = None;
-        self.front_code = false;
-        self.front_effect = false;
+        self.in_front = Front::Settings;
     }
 
     /// Draws the Project settings tab over `area`, padded like a page.

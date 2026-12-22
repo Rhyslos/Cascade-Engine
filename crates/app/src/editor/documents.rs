@@ -14,6 +14,7 @@
 //! last one leaves a new entity in its place, so one is always open.
 
 use super::{Drag, Editor, level_panel, play, properties, review, selection};
+use crate::editor::doc_tabs::Front;
 use game::Clock;
 use game::history::History;
 use game::world::{EntityId, World};
@@ -173,13 +174,7 @@ impl Editor {
         self.swap_front(&mut doc);
         self.tabs.docs[front] = Some(doc);
         self.tabs.front = index;
-        self.front_clips = false;
-        self.front_game = false;
-        self.front_skeleton = false;
-        self.front_settings = false;
-        self.front_table = None;
-        self.front_code = false;
-        self.front_effect = false;
+        self.in_front = Front::Level;
         self.message = None;
         self.sights_stamp += 1;
         // Tile map files changed since this one last looked give their

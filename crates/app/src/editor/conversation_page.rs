@@ -11,6 +11,7 @@
 
 use super::Editor;
 use super::steps::Steps;
+use crate::editor::doc_tabs::Front;
 use crate::ui::graph::{self, Dragging, GraphView, Out};
 use crate::ui::theme::{colour, size};
 use crate::ui::{fields, frame, widgets};
@@ -1231,16 +1232,7 @@ impl Editor {
 
     /// Puts the conversation's tab in front.
     pub(super) fn bring_conversation_forward(&mut self) {
-        self.front_conversation = true;
-        self.front_screen = false;
-        self.front_clips = false;
-        self.front_game = false;
-        self.front_skeleton = false;
-        self.front_settings = false;
-        self.front_translations = false;
-        self.front_table = None;
-        self.front_code = false;
-        self.front_effect = false;
+        self.in_front = Front::Conversation;
     }
 
     /// Makes a new conversation in the folder asked for, "Talk" (or

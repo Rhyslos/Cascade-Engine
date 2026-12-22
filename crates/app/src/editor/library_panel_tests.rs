@@ -146,7 +146,7 @@ fn a_double_clicked_picture_opens_large_on_its_own_tab() {
             .contains(&crate::editor::doc_tabs::DocTab::Picture)
     );
     // Another page in front puts it behind; its tab brings it back.
-    editor.all_pages_behind();
+    editor.in_front = crate::editor::doc_tabs::Front::Level;
     assert!(!editor.picture_in_front());
     editor.doc_tab_forward(crate::editor::doc_tabs::DocTab::Picture);
     assert!(editor.picture_in_front());

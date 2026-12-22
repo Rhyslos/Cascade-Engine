@@ -14,6 +14,7 @@
 
 use super::Editor;
 use super::doc_tabs::DocTab;
+use crate::editor::doc_tabs::Front;
 use crate::level_file::Purpose;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
@@ -175,19 +176,19 @@ impl Editor {
             self.save_tile_map()
         } else if self.sheet_in_front() {
             self.save_sheet()
-        } else if self.front_screen {
+        } else if self.front() == Front::Screen {
             self.save_screen()
-        } else if self.front_clips {
+        } else if self.front() == Front::Clips {
             self.save_clips()
-        } else if self.front_table.is_some() {
+        } else if self.front_table().is_some() {
             self.save_front_table()
-        } else if self.front_skeleton {
+        } else if self.front() == Front::Skeleton {
             self.save_skeleton()
-        } else if self.front_conversation {
+        } else if self.front() == Front::Conversation {
             self.save_conversation()
         } else if self.effect_in_front() {
             self.save_effect()
-        } else if self.front_code {
+        } else if self.front() == Front::Code {
             self.save_code()
         } else {
             return None;

@@ -1,4 +1,5 @@
 use super::*;
+use crate::editor::doc_tabs::Front;
 use crate::ui::test_window::{Window, click, key};
 use eframe::egui::{self, Event};
 use game::world::Transform;
@@ -50,14 +51,14 @@ fn a_tag_s_count_picks_every_entity_with_it() {
     let (world, a, b) = tagged();
     let mut editor = Editor::headless();
     editor.world = world;
-    editor.front_settings = true;
+    editor.in_front = Front::Settings;
     editor.pick_tagged("Enemy");
     let mut picked = editor.selection.ids().to_vec();
     picked.sort();
     let mut both = vec![a, b];
     both.sort();
     assert_eq!(picked, both);
-    assert!(!editor.front_settings, "the level comes forward");
+    assert!(editor.front() != Front::Settings, "the level comes forward");
     editor.pick_tagged("Flying");
     assert_eq!(editor.selection.ids(), [b]);
 }
