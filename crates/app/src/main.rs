@@ -9,6 +9,8 @@
 mod branding;
 mod code;
 mod command_line;
+#[cfg(test)]
+mod descriptions_tests;
 mod editor;
 mod editor_window;
 mod files;
