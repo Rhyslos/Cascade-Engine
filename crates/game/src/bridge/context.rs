@@ -42,6 +42,8 @@ pub(super) struct Context {
     pub(super) per_unit: f32,
     /// The project's saved entities game code can make, by name.
     pub(super) things: super::things::Things,
+    /// The links of entities game code made, to make at the next tick.
+    pub(super) made_links: Vec<(EntityId, crate::links::Link)>,
     /// Projectiles done this tick, taken away once their events are heard.
     pub(super) spent: Vec<EntityId>,
     /// The level game code asked to go to this tick, by name, if any.
@@ -266,7 +268,8 @@ pub(super) fn change_entity(
 /// 0/0 or an endless number is told so, by the call's name, rather than
 /// leaving a level that can't be drawn or opened again.
 pub(super) fn real<const N: usize>(call: &str, numbers: [f64; N]) -> mlua::Result<[f64; N]> {
-    if numbers.iter().all(|n| n.is_finite()) {
+    // As the engine keeps them: past the biggest `f32`, one is endless.
+    if numbers.iter().all(|n| (*n as f32).is_finite()) {
         Ok(numbers)
     } else {
         Err(mlua::Error::runtime(format!(

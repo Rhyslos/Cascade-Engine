@@ -158,3 +158,45 @@ fn a_copy_and_its_file_s_children_take_tags_and_code_too() {
     assert_eq!(entity.tags, ["Player"]);
     assert!(entity.link.as_ref().unwrap().own.contains(&Part::Tags));
 }
+
+#[test]
+fn links_and_paths_inside_a_file_are_the_copy_s_own() {
+    use crate::links::Link;
+    let link = |to, method: &str| Link {
+        from: "Button".into(),
+        event: "Pressed".into(),
+        to,
+        module: "Door".into(),
+        method: method.into(),
+    };
+    let mut file = World::default();
+    let top = file.spawn("Button", Transform::default());
+    let door = file.spawn_child(top, "Door", Transform::default());
+    let outside = file.spawn("Outside", Transform::default());
+    file.get_mut(top).unwrap().links = vec![link(door, "open"), link(outside, "open")];
+    file.get_mut(door).unwrap().links = vec![link(top, "press")];
+    file.get_mut(top).unwrap().follows = Some(Box::new(crate::paths::Follows {
+        path: Some(door),
+        ..Default::default()
+    }));
+    let mut level = World::default();
+    // Its numbers aren't the file's.
+    level.spawn("First", Transform::default());
+    let copy = level.spawn("Copy", Transform::default());
+    level.get_mut(copy).unwrap().link = Some(crate::copies::Link {
+        file: "f".into(),
+        own: vec![Part::Follows],
+    });
+    level.get_mut(copy).unwrap().follows = Some(Box::default());
+    for _ in 0..2 {
+        level.ungraft(copy);
+        let made = level.graft(&file, top, copy);
+        let entity = level.get(copy).unwrap();
+        // The file's, once, to the copy's own door.
+        assert_eq!(entity.links, [link(made[&door], "open")]);
+        let follows = entity.follows.as_ref().unwrap();
+        assert_eq!(follows.path, Some(made[&door]));
+        let there = level.get(made[&door]).unwrap();
+        assert_eq!(there.links, [link(copy, "press")]);
+    }
+}

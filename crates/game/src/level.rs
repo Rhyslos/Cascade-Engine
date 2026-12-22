@@ -331,6 +331,14 @@ struct SavedSkeleton {
     file: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     clip: Option<String>,
+    // In a saved game: how long its clip has played, in seconds, and the
+    // turns and pieces game code gave its bones ("" for a whole picture).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    played: Option<f64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    turns: BTreeMap<String, f64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pieces: BTreeMap<String, String>,
 }
 
 /// Text in the world as written: its words, its size (10 left out) and
@@ -385,6 +393,11 @@ struct SavedProjectile {
     hits_layers: Option<Vec<i64>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     one_way: Option<String>,
+    // Its flight so far, in a saved game: how far, and what it has met.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    gone: Option<f64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    met: Vec<usize>,
 }
 
 /// How a projectile meets one-way platforms, as written: left out for as
@@ -447,6 +460,13 @@ struct SavedCharacter {
     on: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     top_down: bool,
+    // How it's moving, in a saved game.
+    #[serde(default, skip_serializing_if = "is_origin")]
+    moving: [f64; 2],
+    #[serde(default, skip_serializing_if = "is_origin")]
+    pushed: [f64; 2],
+    #[serde(default, skip_serializing_if = "is_false")]
+    rising: bool,
 }
 
 /// A camera area as written.
@@ -548,8 +568,7 @@ fn is_unstretched(stretch: &[f64; 2]) -> bool {
     *stretch == [1.0, 1.0]
 }
 
-/// The clips a look plays, as written: when it started isn't kept, since
-/// a level always starts at the game's start.
+/// The clips a look plays, as written.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SavedPlaying {
@@ -559,6 +578,10 @@ struct SavedPlaying {
     look: Option<String>,
     #[serde(default = "right", skip_serializing_if = "is_right")]
     facing: Facing,
+    // How long it has played, in seconds, in a saved game: a level starts
+    // its clips itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    played: Option<f64>,
 }
 
 fn right() -> Facing {
@@ -608,6 +631,12 @@ fn read_number(v: f64, what: &str, n: usize) -> Result<f32, LevelError> {
     }
 }
 
+/// When a clip that had `played` for so many seconds started, from the
+/// moment it's read.
+fn read_played(played: Option<f64>) -> f64 {
+    0.0 - played.filter(|p| p.is_finite()).unwrap_or(0.0).max(0.0)
+}
+
 /// `world` as a level file's text. Parents come before their children.
 pub fn write(world: &World) -> String {
     write_numbered(world).0
@@ -616,11 +645,61 @@ pub fn write(world: &World) -> String {
 /// The most bytes a saved entity's built-in code may have.
 pub const MOST_BUILT_IN: usize = 1 << 20;
 
-/// As [`write`], for a saved entity file with built-in code: game code kept
-/// inside the file (`built_in = "…"`), run as one of the game's files and
-/// shared by every copy.
-pub fn write_with_built_in(world: &World, built_in: Option<&str>) -> String {
-    write_file(world, built_in.map(str::to_string)).0
+/// As [`write`], for keeping in a file, with a saved entity file's built-in
+/// code: game code kept inside the file (`built_in = "…"`), run as one of
+/// the game's files and shared by every copy. Refused, saying which entity
+/// and why, when the text couldn't be read again.
+pub fn write_with_built_in(world: &World, built_in: Option<&str>) -> Result<String, LevelError> {
+    let (file, order) = file_of(world, built_in.map(str::to_string), None);
+    text_to_keep(world, &file, &order)
+}
+
+/// A world as a saved game keeps it, at the game's time `now`, with its
+/// entities in the order written: copies whole, as the game's own entities,
+/// and what moves and plays where it has got to. Refused as
+/// [`write_with_built_in`] is.
+pub fn write_played(world: &World, now: f64) -> Result<(String, Vec<EntityId>), LevelError> {
+    let (file, order) = file_of(world, None, Some(now));
+    Ok((text_to_keep(world, &file, &order)?, order))
+}
+
+/// `file`'s text, once it's sure to read back; `order` is `world`'s
+/// entities by their numbers in it, for naming one that wouldn't.
+fn text_to_keep(world: &World, file: &File, order: &[EntityId]) -> Result<String, LevelError> {
+    made(file).map_err(|why| LevelError(by_name(&why.0, world, order)))?;
+    let text = toml::to_string(file).map_err(|why| LevelError(why.to_string()))?;
+    if text.len() > MAX_BYTES {
+        return Err(LevelError(format!(
+            "it would be bigger than {} MB, the most a level may be",
+            MAX_BYTES >> 20
+        )));
+    }
+    Ok(text)
+}
+
+/// `words` with each `entity 3` as that entity's name.
+fn by_name(words: &str, world: &World, order: &[EntityId]) -> String {
+    let mut parts = words.split("entity ");
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let digits = part.len() - part.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        let name = part[..digits]
+            .parse::<usize>()
+            .ok()
+            .and_then(|n| world.get(*order.get(n)?))
+            .map(|e| e.name.as_str());
+        match name {
+            Some(name) => {
+                out.push_str(name);
+                out.push_str(&part[digits..]);
+            }
+            None => {
+                out.push_str("entity ");
+                out.push_str(part);
+            }
+        }
+    }
+    out
 }
 
 /// The built-in code a saved entity file's text keeps, if any, or why the
@@ -645,10 +724,14 @@ pub fn built_in(text: &str) -> Result<Option<String>, LevelError> {
 /// As [`write`], with the entities in the order written: the `n`th is the
 /// one [`read_numbered`] gives back `n`th.
 pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
-    write_file(world, None)
+    let (file, order) = file_of(world, None, None);
+    (toml::to_string(&file).unwrap_or_default(), order)
 }
 
-fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>) {
+/// `world` as a level file holds it, with its entities in the order
+/// written; `played` is the game's time when it's for a saved game.
+fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (File, Vec<EntityId>) {
+    let since = |started: f64| played.map(|now| (now - started).max(0.0));
     let mut order: Vec<EntityId> = Vec::with_capacity(world.len());
     let mut stack: Vec<EntityId> = world
         .iter()
@@ -665,7 +748,7 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
                     .children()
                     .iter()
                     .rev()
-                    .filter(|c| !world.get(**c).is_some_and(|e| e.in_copy)),
+                    .filter(|c| played.is_some() || !world.get(**c).is_some_and(|e| e.in_copy)),
             );
         }
     }
@@ -673,12 +756,24 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
         order.iter().enumerate().map(|(n, id)| (*id, n)).collect();
     let entities = order
         .iter()
-        .filter_map(|id| Some((world.get(*id).map(as_saved)?, world.local(*id)?)))
+        .filter_map(|id| {
+            let entity = world.get(*id)?;
+            let entity = if played.is_some() {
+                std::borrow::Cow::Borrowed(entity)
+            } else {
+                as_saved(entity)
+            };
+            Some((entity, world.local(*id)?))
+        })
         .map(|(entity, local)| Saved {
-            link: entity.link.as_ref().map(|link| SavedLink {
-                file: link.file.clone(),
-                own: link.own.iter().map(|p| p.word().to_string()).collect(),
-            }),
+            link: entity
+                .link
+                .as_ref()
+                .filter(|_| played.is_none())
+                .map(|link| SavedLink {
+                    file: link.file.clone(),
+                    own: link.own.iter().map(|p| p.word().to_string()).collect(),
+                }),
             name: entity.name.clone(),
             category: entity
                 .category
@@ -703,6 +798,7 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
                     clip: playing.clip.clone(),
                     look: playing.look.clone(),
                     facing: playing.facing,
+                    played: since(playing.started),
                 }),
                 stretch: look.stretch.map(written),
             }),
@@ -795,10 +891,30 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
                     hits_layers: (projectile.layers != u16::MAX)
                         .then(|| saved_layers(projectile.layers).unwrap_or_else(|| vec![1])),
                     one_way: saved_one_way(projectile.one_way),
+                    gone: (played.is_some() && projectile.started)
+                        .then(|| written(projectile.gone)),
+                    met: played.map_or_else(Vec::new, |_| {
+                        let met = projectile.met.iter();
+                        met.filter_map(|id| number.get(id).copied()).collect()
+                    }),
                 }),
-            skeleton: entity.skeleton.as_deref().map(|skeleton| SavedSkeleton {
-                file: skeleton.file.clone(),
-                clip: skeleton.clip.clone(),
+            skeleton: entity.skeleton.as_deref().map(|skeleton| {
+                let mut saved = SavedSkeleton {
+                    file: skeleton.file.clone(),
+                    clip: skeleton.clip.clone(),
+                    played: since(skeleton.started),
+                    turns: BTreeMap::new(),
+                    pieces: BTreeMap::new(),
+                };
+                if played.is_some() {
+                    let turns = skeleton.turns.iter();
+                    saved.turns = turns.map(|(bone, t)| (bone.clone(), written(*t))).collect();
+                    let pieces = skeleton.pieces.iter();
+                    saved.pieces = pieces
+                        .map(|(bone, piece)| (bone.clone(), piece.clone().unwrap_or_default()))
+                        .collect();
+                }
+                saved
             }),
             effect: entity
                 .effect
@@ -855,6 +971,9 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
                 jump: c.jump.clone(),
                 on: c.on,
                 top_down: c.top_down,
+                moving: played.map_or([0.0; 2], |_| c.moving.map(written)),
+                pushed: played.map_or([0.0; 2], |_| c.pushed.map(written)),
+                rising: played.is_some() && c.rising,
             }),
             camera_area: entity.camera_area.map(|area| SavedCameraArea {
                 size: area.size.map(written),
@@ -894,7 +1013,7 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
             }),
         })
         .collect();
-    let text = toml::to_string(&File {
+    let file = File {
         format: FORMAT,
         categories: world.categories.clone(),
         screens: world.screens.clone(),
@@ -905,9 +1024,8 @@ fn write_file(world: &World, built_in: Option<String>) -> (String, Vec<EntityId>
         level_code: world.level_code.iter().map(saved_component).collect(),
         built_in,
         entities,
-    })
-    .unwrap_or_default();
-    (text, order)
+    };
+    (file, order)
 }
 
 /// The world a level file's text holds, or why it can't be read.
@@ -924,6 +1042,11 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
         )));
     }
     let file: File = toml::from_str(text).map_err(|e| LevelError(e.message().to_string()))?;
+    made(&file)
+}
+
+/// The world `file` holds, with its entities in the file's order.
+fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
     if file.format > FORMAT {
         return Err(LevelError(format!(
             "it was saved by a newer Cascade Engine (format {}; this one reads up to {FORMAT})",
@@ -1070,6 +1193,9 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
                 clips: look.clips.as_ref().map(|saved| Playing {
                     look: saved.look.clone(),
                     facing: saved.facing,
+                    // Before the game's start: starting the saved game
+                    // counts it from there.
+                    started: read_played(saved.played),
                     ..Playing::new(&saved.file, &saved.clip)
                 }),
                 stretch,
@@ -1285,7 +1411,13 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
                 stops_on_things: projectile.stops_on_things,
                 layers,
                 one_way,
-                ..crate::projectiles::Projectile::default()
+                gone: read_number(projectile.gone.unwrap_or(0.0), "projectile's flight", n)?,
+                started: projectile.gone.is_some(),
+                met: projectile
+                    .met
+                    .iter()
+                    .filter_map(|m| ids.get(*m).copied())
+                    .collect(),
             }));
         }
     }
@@ -1356,10 +1488,20 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
         if let Some(skeleton) = &saved.skeleton
             && let Some(entity) = world.get_mut(ids[n])
         {
+            let mut turns = HashMap::new();
+            for (bone, turn) in &skeleton.turns {
+                turns.insert(bone.clone(), read_number(*turn, "bones' turn", n)?);
+            }
             entity.skeleton = Some(Box::new(crate::skeletons::OnEntity {
                 file: skeleton.file.clone(),
                 clip: skeleton.clip.clone(),
-                ..crate::skeletons::OnEntity::default()
+                started: read_played(skeleton.played),
+                turns,
+                pieces: skeleton
+                    .pieces
+                    .iter()
+                    .map(|(bone, piece)| (bone.clone(), (!piece.is_empty()).then(|| piece.clone())))
+                    .collect(),
             }));
         }
     }
@@ -1390,6 +1532,15 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             jump: c.jump.clone(),
             on: c.on,
             top_down: c.top_down,
+            moving: [
+                read_number(c.moving[0], "character's speed", n)?,
+                read_number(c.moving[1], "character's speed", n)?,
+            ],
+            pushed: [
+                read_number(c.pushed[0], "character's push", n)?,
+                read_number(c.pushed[1], "character's push", n)?,
+            ],
+            rising: c.rising,
             ..crate::character::Character::default()
         };
         if let Some(why) = crate::character::character_problem(&read) {

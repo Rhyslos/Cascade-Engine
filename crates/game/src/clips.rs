@@ -419,23 +419,43 @@ pub struct Playing {
 }
 
 /// Starts the clips of the entities `ids` in `world` (their looks' and
-/// their skeletons') at the game's time `now`: they arrive mid-game (made by game code, in a level gone to,
-/// from a saved game), so a clip played once plays from its first frame
+/// their skeletons') at the game's time `now`: they arrive mid-game (made by game code, or in a level gone
+/// to), so a clip played once plays from its first frame
 /// and its end is heard, instead of counting from the game's start.
 pub fn start_clips_now(
     world: &mut crate::world::World,
     ids: impl IntoIterator<Item = crate::world::EntityId>,
     now: f64,
 ) {
+    set_started(world, ids, |_| now);
+}
+
+/// Carries on the clips of the entities `ids`, read from a saved game, at
+/// the game's time `now`: each had played for as long as it started before
+/// the game's start.
+pub fn carry_clips_on(
+    world: &mut crate::world::World,
+    ids: impl IntoIterator<Item = crate::world::EntityId>,
+    now: f64,
+) {
+    set_started(world, ids, |started| now + started.min(0.0));
+}
+
+/// Sets when each clip of the entities `ids` started, from when it did.
+fn set_started(
+    world: &mut crate::world::World,
+    ids: impl IntoIterator<Item = crate::world::EntityId>,
+    started: impl Fn(f64) -> f64,
+) {
     for id in ids {
         let Some(entity) = world.get_mut(id) else {
             continue;
         };
         if let Some(playing) = entity.look.as_mut().and_then(|l| l.clips.as_mut()) {
-            playing.started = now;
+            playing.started = started(playing.started);
         }
         if let Some(on) = &mut entity.skeleton {
-            on.started = now;
+            on.started = started(on.started);
         }
     }
 }

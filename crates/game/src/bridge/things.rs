@@ -392,6 +392,9 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                     .collect();
                 for id in family(&c.world, top) {
                     c.changed.insert(id);
+                    let links = c.world.get(id).map(|e| e.links.clone());
+                    let links = links.unwrap_or_default().into_iter();
+                    c.made_links.extend(links.map(|link| (id, link)));
                 }
                 Some((to_number(top), parts))
             })?;

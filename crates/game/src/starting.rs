@@ -16,23 +16,31 @@ pub struct Rules {
 
 impl World {
     /// Starts the level at game time `now`: its own code and its tile
-    /// maps' code put on entities, and all [`World::start_saved`] does.
+    /// maps' code put on entities, the project's settings, its clips from
+    /// their first frames and where its camera is.
     pub fn start_level(&mut self, rules: &Rules, now: f64) {
         self.hold_level_code();
         self.put_tile_map_code();
-        let start = self.camera_place();
-        self.start_saved(rules, now, start);
+        self.camera_start = self.camera_place();
+        self.follow_rules(rules);
+        let ids: Vec<EntityId> = self.iter().map(|(id, _)| id).collect();
+        crate::clips::start_clips_now(self, ids, now);
+    }
+
+    fn follow_rules(&mut self, rules: &Rules) {
+        self.set_steepest_slope(rules.steepest_slope);
+        self.set_drawing(rules.drawing.clone());
     }
 
     /// Starts a level from a saved game, whose code is on its entities
-    /// already: the project's settings, the clips playing from `now`, and
-    /// where the camera was as the level first started.
+    /// already: the project's settings, its clips carrying on from where
+    /// they were at game time `now`, and where the camera was as the level
+    /// first started.
     pub fn start_saved(&mut self, rules: &Rules, now: f64, camera: Option<[f32; 2]>) {
-        self.set_steepest_slope(rules.steepest_slope);
-        self.set_drawing(rules.drawing.clone());
+        self.follow_rules(rules);
         self.camera_start = camera;
         let ids: Vec<EntityId> = self.iter().map(|(id, _)| id).collect();
-        crate::clips::start_clips_now(self, ids, now);
+        crate::clips::carry_clips_on(self, ids, now);
     }
 
     /// Where the camera was as the level started, if it had one.

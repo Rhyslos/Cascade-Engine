@@ -305,3 +305,26 @@ fn a_copy_follows_its_file_changing_and_a_save_never_takes_the_old_values_as_its
     assert_eq!(entity.look.as_ref().unwrap().tint, [1.0, 0.0, 0.0, 1.0]);
     assert_eq!(editor.history.next_undo(), Some("Follow Slime's changes"));
 }
+
+#[test]
+fn a_copy_s_own_camera_and_skeleton_clip_are_kept() {
+    let mut theirs = World::default();
+    let top = theirs.spawn("Hero", Transform::default());
+    let entity = theirs.get_mut(top).unwrap();
+    entity.camera = Some(Box::default());
+    entity.skeleton = Some(Box::default());
+    entity.follows = Some(Box::new(game::paths::Follows {
+        path: Some(top),
+        ..Default::default()
+    }));
+    let mut mine = theirs.clone();
+    let other = mine.spawn("Path", Transform::default());
+    let own = |mine: &World| differing(mine.get(top).unwrap(), theirs.get(top).unwrap());
+    // The path is the copy's own entity, not a change.
+    mine.get_mut(top).unwrap().follows.as_mut().unwrap().path = Some(other);
+    assert_eq!(own(&mine), []);
+    let entity = mine.get_mut(top).unwrap();
+    entity.camera.as_mut().unwrap().offset = [3.0, 0.0];
+    entity.skeleton.as_mut().unwrap().clip = Some("Walk".into());
+    assert_eq!(own(&mine), [Part::Camera, Part::Skeleton]);
+}

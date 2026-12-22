@@ -274,11 +274,19 @@ impl Editor {
         let Some(file) = self.save_file(name) else {
             return;
         };
+        let couldnt = |why: &str| format!("Couldn't save the game as {name}: {why}");
         let Some(bridge) = &self.game else {
             return;
         };
-        let (world, order) = game::level::write_numbered(&self.world);
-        let modules = match bridge.modules_on(&self.world) {
+        let (world, order) = match game::level::write_played(&self.world, self.clock.time()) {
+            Ok(written) => written,
+            Err(why) => {
+                self.console
+                    .add(super::console::Level::Error, &couldnt(&why.0));
+                return;
+            }
+        };
+        let modules = match bridge.saved_modules(&mut self.world, &order) {
             Ok(modules) => modules,
             Err(error) => {
                 self.game_code_failed(&error);
@@ -301,25 +309,17 @@ impl Editor {
             level,
             world,
             camera_start: self.world.camera_start(),
-            modules: modules
-                .iter()
-                .filter_map(|(id, on)| {
-                    Some(game::saves::SavedEntity {
-                        entity: order.iter().position(|o| o == id)?,
-                        modules: on.iter().map(game::saves::SavedModule::of).collect(),
-                    })
-                })
-                .collect(),
+            modules,
         };
-        let (level, said) = match crate::files::write_whole(&file, game::saves::write(&save)) {
+        let kept = game::saves::write(&save)
+            .map_err(|why| why.0)
+            .and_then(|text| crate::files::write_whole(&file, text).map_err(|why| why.to_string()));
+        let (level, said) = match kept {
             Ok(()) => (
                 super::console::Level::Info,
                 format!("Saved the game as {name}"),
             ),
-            Err(why) => (
-                super::console::Level::Error,
-                format!("Couldn't save the game as {name}: {why}"),
-            ),
+            Err(why) => (super::console::Level::Error, couldnt(&why)),
         };
         self.console.add(level, &said);
     }
@@ -356,29 +356,15 @@ impl Editor {
                 self.console.add(super::console::Level::Warning, &why);
             }
         }
-        let modules: Vec<(game::world::EntityId, Vec<game::saves::Snapshot>)> = save
-            .modules
-            .iter()
-            .filter_map(|saved| {
-                Some((
-                    *ids.get(saved.entity)?,
-                    saved
-                        .modules
-                        .iter()
-                        .map(game::saves::SavedModule::snapshot)
-                        .collect(),
-                ))
-            })
-            .collect();
         let rules = self.level_rules();
         let Some(bridge) = &mut self.game else {
             return;
         };
-        if let Err(error) = bridge.load_game(&self.world, &modules) {
+        if let Err(error) = bridge.load_game(&self.world, &mut world, &ids, &save.modules) {
             self.game_code_failed(&error);
             return;
         }
-        bridge.show_screens(&world.screens);
+        bridge.screens_for_new_level(&world.screens);
         bridge.start_music(world.music.as_ref());
         world.start_saved(&rules, self.clock.time(), save.camera_start);
         self.world = world;

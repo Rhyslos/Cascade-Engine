@@ -2810,38 +2810,15 @@ end
     assert_eq!(bridge.take_printed(), ["has a save: false", "hp 10, Calm"]);
     assert_eq!(bridge.take_save_wanted().as_deref(), Some("Slot 1"));
     // Hurt it, then keep the game as the editor does.
-    let modules = bridge.modules_on(&world).unwrap();
-    assert_eq!(modules.len(), 1);
-    assert_eq!(modules[0].1[0].module, "Goblin");
-    let (text, order) = crate::level::write_numbered(&world);
-    let saved: Vec<(usize, Vec<crate::saves::SavedModule>)> = modules
-        .iter()
-        .map(|(id, on)| {
-            (
-                order.iter().position(|o| o == id).unwrap(),
-                on.iter()
-                    .map(|s| {
-                        let mut kept = crate::saves::SavedModule::of(s);
-                        kept.fields[0].1 = crate::saves::Saved::Int(4);
-                        kept
-                    })
-                    .collect(),
-            )
-        })
-        .collect();
+    let (text, order) = crate::level::write_played(&world, 0.0).unwrap();
+    let mut saved = bridge.saved_modules(&mut world, &order).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].modules[0].module, "Goblin");
+    saved[0].modules[0].fields[0].1 = crate::saves::Saved::Int(4);
     world.parts_mut(goblin).unwrap().1.position = [9.0, 9.0];
     // Load it back: the level as saved, the goblin with its saved values.
     let (mut loaded, ids) = crate::level::read_numbered(&text).unwrap();
-    let back: Vec<(EntityId, Vec<crate::saves::Snapshot>)> = saved
-        .iter()
-        .map(|(n, on)| {
-            (
-                ids[*n],
-                on.iter().map(crate::saves::SavedModule::snapshot).collect(),
-            )
-        })
-        .collect();
-    bridge.load_game(&world, &back).unwrap();
+    bridge.load_game(&world, &mut loaded, &ids, &saved).unwrap();
     bridge.tick(&mut loaded, &Frame::default(), 2).unwrap();
     let printed = bridge.take_printed();
     assert_eq!(printed, ["hp 4, Calm"]);
