@@ -8,6 +8,7 @@
 
 use super::Editor;
 use super::translations::{KNOWN, Row, Working, language_name};
+use crate::editor::doc_tabs::Front;
 use crate::ui::fields::{self, Renamed};
 use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
@@ -154,15 +155,7 @@ impl Editor {
                 });
             }
         }
-        self.front_translations = true;
-        self.front_settings = false;
-        self.front_clips = false;
-        self.front_game = false;
-        self.front_skeleton = false;
-        self.front_screen = false;
-        self.front_table = None;
-        self.front_code = false;
-        self.front_effect = false;
+        self.in_front = Front::Translations;
     }
 
     /// Project settings › Languages.

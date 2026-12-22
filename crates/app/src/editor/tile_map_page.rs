@@ -11,6 +11,7 @@
 use super::Editor;
 use super::piece_names::{self, Renames};
 use super::steps::Steps;
+use crate::editor::doc_tabs::Front;
 use crate::library::{AssetId, Kind};
 use crate::ui::fields::{self, Number};
 use crate::ui::icons::Icon;
@@ -257,26 +258,12 @@ pub(super) fn rename_painted(
 impl Editor {
     /// Whether the tile map's tab is in front.
     pub(super) fn tile_map_in_front(&self) -> bool {
-        self.front_tile_map
-            && self.tile_map_page.is_some()
-            && !(self.front_clips
-                || self.front_picture
-                || self.front_sheet
-                || self.front_screen
-                || self.front_skeleton
-                || self.front_conversation
-                || self.front_translations
-                || self.front_settings
-                || self.front_code
-                || self.front_game
-                || self.front_effect
-                || self.front_table.is_some())
+        self.front() == Front::TileMap
     }
 
     /// Puts the tile map's tab in front.
     pub(super) fn bring_tile_map_forward(&mut self) {
-        self.all_pages_behind();
-        self.front_tile_map = true;
+        self.in_front = Front::TileMap;
     }
 
     /// Opens the tile map file at `path` (in the project) on its page. An

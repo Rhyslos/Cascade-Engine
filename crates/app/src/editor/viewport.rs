@@ -9,6 +9,7 @@ use super::input_page::mouse_name;
 use super::selection::{self, Quad};
 use super::transform_tools::Tool;
 use super::{BACKGROUND, Command, Drag, Editor, Shown};
+use crate::editor::doc_tabs::Front;
 use crate::scene;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{colour, size, text};
@@ -366,7 +367,7 @@ impl Editor {
         if !self.running()
             || self.clock.paused
             || !focused
-            || !self.front_game
+            || self.front() != Front::Game
             || ui.ctx().text_edit_focused()
         {
             self.devices.release_all();

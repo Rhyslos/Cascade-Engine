@@ -4,6 +4,7 @@
 //! lists them, a click on one going to its cause, and the status bar
 //! counts them.
 
+use crate::editor::doc_tabs::Front;
 use crate::library::{AssetId, Kind, Library, Piece};
 use game::clips::Clips;
 use game::world::{EntityId, World};
@@ -912,13 +913,7 @@ impl super::Editor {
         match cause {
             Cause::Entity(id) => {
                 if self.world.get(*id).is_some() {
-                    self.front_clips = false;
-                    self.front_game = false;
-                    self.front_skeleton = false;
-                    self.front_settings = false;
-                    self.front_table = None;
-                    self.front_code = false;
-                    self.front_effect = false;
+                    self.in_front = Front::Level;
                     self.selection.only(*id);
                     self.frame_selection();
                 }
@@ -943,13 +938,7 @@ impl super::Editor {
                 }
             }
             Cause::Level => {
-                self.front_clips = false;
-                self.front_game = false;
-                self.front_skeleton = false;
-                self.front_settings = false;
-                self.front_table = None;
-                self.front_code = false;
-                self.front_effect = false;
+                self.in_front = Front::Level;
                 self.selection.clear();
             }
         }

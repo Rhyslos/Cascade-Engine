@@ -81,3 +81,22 @@ fn the_level_s_own_code_runs_on_an_entity_of_its_own_and_stop_gives_it_back() {
     assert_eq!(editor.world.len(), 0);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn play_brings_the_game_forward_from_any_page() {
+    use crate::editor::doc_tabs::Front;
+    for page in [
+        Front::Clips,
+        Front::Conversation,
+        Front::Translations,
+        Front::Sheet,
+        Front::Table(0),
+    ] {
+        let mut editor = Editor::headless();
+        editor.in_front = page;
+        editor.play();
+        assert_eq!(editor.front(), Front::Game, "from {page:?}");
+        editor.stop();
+        assert_eq!(editor.front(), Front::Level);
+    }
+}

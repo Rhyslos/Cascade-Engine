@@ -39,6 +39,27 @@ pub(super) enum DocTab {
     Effect(usize),
 }
 
+/// What's in front in the centre. An effect and a table are one of those
+/// open: `effects.front` says which effect.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Front {
+    /// The level or saved entity of the tab in front.
+    Level,
+    Game,
+    Clips,
+    Screen,
+    Translations,
+    Conversation,
+    Skeleton,
+    TileMap,
+    Picture,
+    Sheet,
+    Code,
+    Table(usize),
+    Settings,
+    Effect,
+}
+
 /// What a tab's menu asks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TabAct {
@@ -158,19 +179,7 @@ impl Editor {
         tab: DocTab,
         looks: &[super::documents::TabLook],
     ) -> (Icon, String, bool) {
-        let level_front = !self.front_clips
-            && !self.front_screen
-            && !self.front_translations
-            && !self.front_conversation
-            && !self.front_skeleton
-            && !self.tile_map_in_front()
-            && !self.picture_in_front()
-            && !self.sheet_in_front()
-            && !self.front_game
-            && !self.front_settings
-            && !self.front_code
-            && !self.front_effect
-            && self.front_table.is_none();
+        let level_front = self.front() == Front::Level;
         match tab {
             DocTab::Level(at) => {
                 let Some(look) = looks.get(at) else {
@@ -193,7 +202,7 @@ impl Editor {
                     .as_ref()
                     .map(|p| p.name().to_string())
                     .unwrap_or_default(),
-                self.front_clips,
+                self.front() == Front::Clips,
             ),
             DocTab::Screen => (
                 Icon::Rectangle,
@@ -201,7 +210,7 @@ impl Editor {
                     .as_ref()
                     .map(|p| p.name().to_string())
                     .unwrap_or_default(),
-                self.front_screen,
+                self.front() == Front::Screen,
             ),
             DocTab::ScreenBehind(at) => (
                 Icon::Rectangle,
@@ -225,14 +234,14 @@ impl Editor {
                     .as_ref()
                     .map(|p| p.name().to_string())
                     .unwrap_or_default(),
-                self.front_conversation,
+                self.front() == Front::Conversation,
             ),
             DocTab::Translations => (
                 Icon::Table,
                 "Translations".to_string(),
-                self.front_translations,
+                self.front() == Front::Translations,
             ),
-            DocTab::Game => (Icon::Play, "Game".to_string(), self.front_game),
+            DocTab::Game => (Icon::Play, "Game".to_string(), self.front() == Front::Game),
             DocTab::TileMap => (
                 Icon::TileMap,
                 self.tile_map_page
@@ -260,7 +269,7 @@ impl Editor {
                     .as_ref()
                     .map(|p| p.name().to_string())
                     .unwrap_or_default(),
-                self.front_skeleton,
+                self.front() == Front::Skeleton,
             ),
             DocTab::Code => (
                 Icon::CodeFile,
@@ -268,42 +277,63 @@ impl Editor {
                     .as_ref()
                     .map(|p| p.name())
                     .unwrap_or_default(),
-                self.front_code,
+                self.front() == Front::Code,
             ),
             DocTab::Table(at) => (
                 Icon::Table,
                 self.tables[at].name().to_string(),
-                self.front_table == Some(at),
+                self.front_table() == Some(at),
             ),
             DocTab::Settings => (
                 Icon::Gear,
                 "Project settings".to_string(),
-                self.front_settings,
+                self.front() == Front::Settings,
             ),
             DocTab::Effect(at) => (
                 Icon::Sparkle,
                 self.effect_name(at).unwrap_or_default(),
-                self.front_effect && self.effect_front() == Some(at),
+                self.front() == Front::Effect && self.effect_front() == Some(at),
             ),
         }
     }
 
-    /// Puts every page behind, so the one brought forward is alone in
-    /// front.
-    pub(super) fn all_pages_behind(&mut self) {
-        self.front_clips = false;
-        self.front_game = false;
-        self.front_skeleton = false;
-        self.front_settings = false;
-        self.front_screen = false;
-        self.front_translations = false;
-        self.front_conversation = false;
-        self.front_table = None;
-        self.front_code = false;
-        self.front_effect = false;
-        self.front_tile_map = false;
-        self.front_picture = false;
-        self.front_sheet = false;
+    /// What's in front: what was last brought forward, or the level once
+    /// that's closed.
+    pub(super) fn front(&self) -> Front {
+        let open = match self.in_front {
+            Front::Level => true,
+            Front::Game => self.game_tab && self.running(),
+            Front::Clips => self.clips_page.is_some(),
+            Front::Screen => self.screen_page.is_some(),
+            Front::Translations => self.translations_page.is_some(),
+            Front::Conversation => self.conversation_page.is_some(),
+            Front::Skeleton => self.skeleton_page.is_some(),
+            Front::TileMap => self.tile_map_page.is_some(),
+            Front::Picture => self.picture_view.is_some(),
+            Front::Sheet => self.sheet_page.is_some(),
+            Front::Code => self.code_page.is_some(),
+            Front::Table(at) => at < self.tables.len(),
+            Front::Settings => self.settings_open && self.project.is_some(),
+            Front::Effect => self
+                .effect_front()
+                .is_some_and(|at| at < self.effects_open()),
+        };
+        if open { self.in_front } else { Front::Level }
+    }
+
+    /// The table in front, by its place among those open.
+    pub(super) fn front_table(&self) -> Option<usize> {
+        match self.front() {
+            Front::Table(at) => Some(at),
+            _ => None,
+        }
+    }
+
+    /// Brings the level forward if `page` was in front, as `page` closes.
+    pub(super) fn put_behind(&mut self, page: Front) {
+        if self.in_front == page {
+            self.in_front = Front::Level;
+        }
     }
 
     /// Brings a tab forward, as a click on it does.
@@ -311,15 +341,13 @@ impl Editor {
         match tab {
             DocTab::Level(at) => {
                 self.switch_to(at);
-                self.all_pages_behind();
+                self.in_front = Front::Level;
             }
             DocTab::Clips => {
-                self.all_pages_behind();
-                self.front_clips = true;
+                self.in_front = Front::Clips;
             }
             DocTab::Screen => {
-                self.all_pages_behind();
-                self.front_screen = true;
+                self.in_front = Front::Screen;
             }
             DocTab::Conversation => self.bring_conversation_forward(),
             DocTab::TileMap => self.bring_tile_map_forward(),
@@ -336,18 +364,15 @@ impl Editor {
                 }
             }
             DocTab::Translations => {
-                self.all_pages_behind();
-                self.front_translations = true;
+                self.in_front = Front::Translations;
             }
             DocTab::Game => self.show_game(),
             DocTab::Skeleton => {
-                self.all_pages_behind();
-                self.front_skeleton = true;
+                self.in_front = Front::Skeleton;
             }
             DocTab::Code => self.bring_code_forward(),
             DocTab::Table(at) => {
-                self.all_pages_behind();
-                self.front_table = Some(at);
+                self.in_front = Front::Table(at);
             }
             DocTab::Settings => self.show_project_settings(),
             DocTab::Effect(at) => self.bring_effect_forward(at),
@@ -362,11 +387,11 @@ impl Editor {
             DocTab::Level(at) => self.close_tab(at),
             DocTab::Clips => {
                 self.clips_page = None;
-                self.front_clips = false;
+                self.put_behind(Front::Clips);
             }
             DocTab::Screen => {
                 self.screen_page = None;
-                self.front_screen = false;
+                self.put_behind(Front::Screen);
             }
             DocTab::ScreenBehind(at) => {
                 if at < self.screens_behind.len() {
@@ -375,7 +400,7 @@ impl Editor {
             }
             DocTab::Conversation => {
                 self.conversation_page = None;
-                self.front_conversation = false;
+                self.put_behind(Front::Conversation);
             }
             DocTab::ConversationBehind(at) => {
                 if at < self.conversations_behind.len() {
@@ -384,33 +409,33 @@ impl Editor {
             }
             DocTab::Translations => {
                 self.translations_page = None;
-                self.front_translations = false;
+                self.put_behind(Front::Translations);
             }
             DocTab::Game => self.stop(),
             DocTab::TileMap => {
                 self.tile_map_page = None;
-                self.front_tile_map = false;
+                self.put_behind(Front::TileMap);
             }
             DocTab::Picture => {
                 self.picture_view = None;
-                self.front_picture = false;
+                self.put_behind(Front::Picture);
             }
             DocTab::Sheet => {
                 self.sheet_page = None;
-                self.front_sheet = false;
+                self.put_behind(Front::Sheet);
             }
             DocTab::Skeleton => {
                 self.skeleton_page = None;
-                self.front_skeleton = false;
+                self.put_behind(Front::Skeleton);
             }
             DocTab::Code => {
                 self.code_page = None;
-                self.front_code = false;
+                self.put_behind(Front::Code);
             }
             DocTab::Table(at) => self.close_table(at),
             DocTab::Settings => {
                 self.settings_open = false;
-                self.front_settings = false;
+                self.put_behind(Front::Settings);
             }
             DocTab::Effect(at) => {
                 if let Some(path) = self.effect_path(at) {

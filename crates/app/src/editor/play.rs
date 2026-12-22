@@ -11,6 +11,7 @@
 //! the whole game kept, and nothing done there is kept.
 
 use super::Editor;
+use crate::editor::doc_tabs::Front;
 use game::bridge::ScriptError;
 use game::world::{EntityId, World};
 use render::Camera;
@@ -93,14 +94,6 @@ impl Editor {
                 &format!("Saved {} before playing", saved.join(", ")),
             );
         }
-        // The game is seen on its own tab, which comes forward.
-        self.front_table = None;
-        self.front_code = false;
-        self.front_effect = false;
-        self.front_clips = false;
-        self.front_game = false;
-        self.front_skeleton = false;
-        self.front_settings = false;
         self.play.start(&self.world);
         let rules = self.level_rules();
         self.world.start_level(&rules, 0.0);
@@ -451,7 +444,7 @@ impl Editor {
         self.particles.stop();
         self.traces.clear();
         self.game_tab = false;
-        self.front_game = false;
+        self.put_behind(Front::Game);
         if let Some(centre) = self.looked_before_play.take() {
             self.camera.centre = centre;
         }
@@ -606,20 +599,13 @@ impl Editor {
 
     /// Brings the Game tab forward, with the mouse and keys.
     pub(super) fn show_game(&mut self) {
-        self.front_table = None;
-        self.front_code = false;
-        self.front_effect = false;
-        self.front_clips = false;
-        self.front_screen = false;
-        self.front_skeleton = false;
-        self.front_settings = false;
-        self.front_game = true;
+        self.in_front = Front::Game;
     }
 
     /// Lets go of the mouse and keys (Shift + Esc): the game runs on, and
     /// the level comes forward to edit while it does.
     pub(super) fn let_go_of_game(&mut self) {
-        self.front_game = false;
+        self.put_behind(Front::Game);
         self.devices.release_all();
         self.message = Some(
             "The game runs on: edit the level while it does, or click the Game tab to play"

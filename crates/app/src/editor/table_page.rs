@@ -20,6 +20,7 @@
 use super::Editor;
 use super::console::Level;
 use super::steps::Steps;
+use crate::editor::doc_tabs::Front;
 use crate::ui::fields;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{colour, mix, size, text};
@@ -698,18 +699,15 @@ pub(super) fn csv_path(path: &str) -> String {
 impl Editor {
     /// The table in front, if a table's tab is.
     pub(super) fn front_table_mut(&mut self) -> Option<&mut OpenTable> {
-        self.tables.get_mut(self.front_table?)
+        let at = self.front_table()?;
+        self.tables.get_mut(at)
     }
 
     /// Opens the table at `path` on a tab of its own, in front, or brings
     /// its tab forward if it's open.
     pub(super) fn open_table(&mut self, path: &str) {
         if let Some(at) = self.tables.iter().position(|t| t.path == path) {
-            self.front_table = Some(at);
-            self.front_clips = false;
-            self.front_game = false;
-            self.front_skeleton = false;
-            self.front_settings = false;
+            self.in_front = Front::Table(at);
             return;
         }
         let Some(library) = &self.library else {
@@ -727,11 +725,7 @@ impl Editor {
         match opened {
             Ok((table, text)) => {
                 self.tables.push(OpenTable::new(path, table, text));
-                self.front_table = Some(self.tables.len() - 1);
-                self.front_clips = false;
-                self.front_game = false;
-                self.front_skeleton = false;
-                self.front_settings = false;
+                self.in_front = Front::Table(self.tables.len() - 1);
             }
             Err(why) => self.message = Some(format!("Couldn't open {}: {why}", entry.name())),
         }
@@ -843,11 +837,11 @@ impl Editor {
             return;
         }
         self.tables.remove(at);
-        self.front_table = match self.front_table {
-            Some(front) if front == at => None,
-            Some(front) if front > at => Some(front - 1),
-            other => other,
-        };
+        match self.in_front {
+            Front::Table(front) if front == at => self.in_front = Front::Level,
+            Front::Table(front) if front > at => self.in_front = Front::Table(front - 1),
+            _ => {}
+        }
     }
 
     /// Undoes (`back`) or redoes a change to the table in front, saving
@@ -866,7 +860,7 @@ impl Editor {
 
     /// Saves the table in front as it is now; whether it's saved.
     pub(super) fn save_front_table(&mut self) -> bool {
-        let (Some(at), Some(library)) = (self.front_table, &self.library) else {
+        let (Some(at), Some(library)) = (self.front_table(), &self.library) else {
             return false;
         };
         let Some(open) = self.tables.get_mut(at) else {
@@ -1020,7 +1014,7 @@ impl Editor {
 
     /// Writes the table in front as CSV beside it, saying where.
     fn export_csv(&mut self, path: &str) {
-        let (Some(library), Some(at)) = (&self.library, self.front_table) else {
+        let (Some(library), Some(at)) = (&self.library, self.front_table()) else {
             return;
         };
         let csv = csv_path(path);
@@ -1036,7 +1030,7 @@ impl Editor {
     /// Reads the CSV beside the table in front into it, as one undo step,
     /// saying what it did.
     fn import_csv(&mut self, path: &str) {
-        let (Some(library), Some(at)) = (&self.library, self.front_table) else {
+        let (Some(library), Some(at)) = (&self.library, self.front_table()) else {
             return;
         };
         let csv = csv_path(path);

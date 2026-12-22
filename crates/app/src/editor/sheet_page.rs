@@ -16,6 +16,7 @@ use super::library_panel::read_picture;
 use super::piece_names;
 use super::steps::Steps;
 use super::tile_map_page::OpenTileMap;
+use crate::editor::doc_tabs::Front;
 use crate::library::{AssetId, Kind, MOST_PIECES, Piece};
 use crate::sheet::{self, Sheet};
 use crate::ui::fields::{self, Axis, Number};
@@ -465,13 +466,12 @@ impl Editor {
 
     /// Brings the sheet's page forward.
     pub(super) fn bring_sheet_forward(&mut self) {
-        self.all_pages_behind();
-        self.front_sheet = true;
+        self.in_front = Front::Sheet;
     }
 
     /// Whether the sheet's page is in front.
     pub(super) fn sheet_in_front(&self) -> bool {
-        self.front_sheet && self.sheet_page.is_some()
+        self.front() == Front::Sheet
     }
 
     /// Makes a sprite sheet of the picture at `picture` beside it, named
@@ -702,7 +702,7 @@ impl Editor {
             Some((path, FileAct::Delete)) => {
                 if open.as_deref() == Some(path.as_str()) {
                     self.sheet_page = None;
-                    self.front_sheet = false;
+                    self.put_behind(Front::Sheet);
                 }
                 self.delete_file(&path);
             }

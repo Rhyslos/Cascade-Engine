@@ -1,4 +1,5 @@
 use super::*;
+use crate::editor::doc_tabs::Front;
 
 #[test]
 fn a_dragged_tab_lands_before_the_one_it_was_dropped_on_and_keeps_its_place() {
@@ -57,7 +58,7 @@ fn a_second_screen_opens_on_a_tab_of_its_own_and_the_first_waits_behind() {
     editor.doc_tab_forward(DocTab::ScreenBehind(0));
     assert_eq!(editor.screen_page.as_ref().unwrap().name(), "Hud");
     assert_eq!(editor.screens_behind[0].file(), "Shop.cscreen");
-    assert!(editor.front_screen);
+    assert!(editor.front() == Front::Screen);
     // Opening one already in front opens nothing more.
     editor.open_screen("Hud.cscreen");
     assert_eq!(editor.screens_behind.len(), 1);

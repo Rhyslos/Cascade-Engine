@@ -5,6 +5,7 @@
 
 use super::Editor;
 use super::effects_tab::{FileAct, file_menu};
+use crate::editor::doc_tabs::Front;
 use crate::library::{AssetId, Kind};
 use crate::ui::frame;
 use crate::ui::icons::Icon;
@@ -43,13 +44,12 @@ impl Editor {
 
     /// Brings the picture's tab forward.
     pub(super) fn bring_picture_forward(&mut self) {
-        self.all_pages_behind();
-        self.front_picture = true;
+        self.in_front = Front::Picture;
     }
 
     /// Whether the picture's tab is in front.
     pub(super) fn picture_in_front(&self) -> bool {
-        self.front_picture && self.picture_view.is_some() && !self.front_sheet
+        self.front() == Front::Picture
     }
 
     /// The picture tab's name: its file's name without its extension.
@@ -137,7 +137,7 @@ impl Editor {
             Some((path, FileAct::Delete)) => {
                 if shown.as_deref() == Some(path.as_str()) {
                     self.picture_view = None;
-                    self.front_picture = false;
+                    self.put_behind(Front::Picture);
                 }
                 self.delete_file(&path);
             }
