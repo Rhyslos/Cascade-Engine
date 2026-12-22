@@ -39,7 +39,6 @@ mod context;
 mod dialogue;
 mod drawing;
 mod entity;
-mod given;
 mod guard;
 mod holding;
 mod host;
@@ -49,7 +48,6 @@ mod library;
 mod looks;
 mod particles;
 mod paths;
-mod pointer;
 mod projectiles;
 mod screens;
 mod settings;
@@ -1123,7 +1121,7 @@ impl Bridge {
         if let Some(cas) = &mut self.cas {
             let given = values
                 .into_iter()
-                .filter_map(|(name, ty, saved)| Some((name, given::value(&ty, saved)?)))
+                .filter_map(|(name, ty, saved)| Some((name, things::given(&ty, saved)?)))
                 .collect();
             cas.waiting.push((entity, module.to_string(), given));
         }

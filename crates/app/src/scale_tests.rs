@@ -3,7 +3,7 @@
 //! in release, and kept in docs/scale.md:
 //! `cargo test --release -p app scale -- --ignored --nocapture --test-threads 1`.
 
-use crate::scene;
+use crate::level_sprites;
 use game::history::History;
 use game::tiles::TileMap;
 use game::world::{Look, Transform, World};
@@ -48,7 +48,7 @@ fn world(units: usize, side: i32) -> World {
 
 /// What the game's picture shows at 1× (320 by 180 pixels, 16 to a unit)
 /// with the camera on `centre`.
-fn view(centre: [f32; 2]) -> scene::Seen {
+fn view(centre: [f32; 2]) -> level_sprites::Seen {
     [
         [centre[0] - 10.0, centre[1] - 5.625],
         [centre[0] + 10.0, centre[1] + 5.625],
@@ -58,9 +58,9 @@ fn view(centre: [f32; 2]) -> scene::Seen {
 /// One frame's drawing work: the sprites built (a tile map's only in the
 /// camera's view), then sorted as the renderer sorts them before
 /// uploading.
-fn frame(world: &mut World, seen: Option<scene::Seen>) -> usize {
+fn frame(world: &mut World, seen: Option<level_sprites::Seen>) -> usize {
     let found = seen.map(|view| (view, in_view(world, view)));
-    let mut sprites: Vec<Sprite> = scene::sprites(
+    let mut sprites: Vec<Sprite> = level_sprites::sprites(
         world,
         false,
         1.0,
@@ -82,9 +82,9 @@ fn frame(world: &mut World, seen: Option<scene::Seen>) -> usize {
 
 /// The entities within `view`, found through the world's grid of what's
 /// where, every picture 16 pixels square.
-fn in_view(world: &mut World, view: scene::Seen) -> Vec<game::world::EntityId> {
-    world.seen_in(scene::looked_for(view), 0, |_, entity, placed| {
-        scene::area_of(
+fn in_view(world: &mut World, view: level_sprites::Seen) -> Vec<game::world::EntityId> {
+    world.seen_in(level_sprites::looked_for(view), 0, |_, entity, placed| {
+        level_sprites::area_of(
             entity,
             placed,
             16.0,
@@ -778,7 +778,7 @@ fn scale_posing_1000_skeletons() {
             tick += 1.0 / 60.0;
             let mut sprites = 0;
             for _ in 0..1_000 {
-                sprites += scene::skeleton_sprites(
+                sprites += level_sprites::skeleton_sprites(
                     &skeleton,
                     &on,
                     &placed,
@@ -848,7 +848,9 @@ fn scale_boxing_1000_aiming_skeletons() {
         time(30, || {
             (0..1_000)
                 .filter_map(|_| {
-                    scene::skeleton_area(&skeleton, &on, &placed, 16.0, |_| Some([8.0, 8.0]))
+                    level_sprites::skeleton_area(&skeleton, &on, &placed, 16.0, |_| {
+                        Some([8.0, 8.0])
+                    })
                 })
                 .count()
         }),

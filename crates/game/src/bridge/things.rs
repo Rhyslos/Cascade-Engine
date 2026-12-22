@@ -459,3 +459,27 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
 
 /// The project's saved entities, by name, as given to the bridge.
 pub type Things = BTreeMap<String, Thing>;
+
+/// A value chosen in the editor for a field of type `ty`, as Cas holds
+/// it, or `None` for a type the editor doesn't set or a value that doesn't
+/// fit it ([`Type::fits`] is asked first).
+pub(super) fn given(ty: &Type, saved: Saved) -> Option<cas::host::Value> {
+    use cas::host::Value;
+    if !ty.fits(&saved) {
+        return None;
+    }
+    Some(match (ty, saved) {
+        (Type::Int, Saved::Int(n)) => Value::Int(n),
+        (Type::Float, Saved::Int(n)) => Value::Float(n as f64),
+        (Type::Float, Saved::Float(x)) => Value::Float(x),
+        (Type::Bool, Saved::Bool(b)) => Value::Bool(b),
+        (Type::Text, Saved::Text(t)) => Value::Text(t),
+        (Type::Vector2, Saved::Numbers(n)) => Value::Vector2([n[0], n[1]]),
+        (Type::Colour, Saved::Numbers(n)) => Value::Colour([n[0], n[1], n[2], n[3]]),
+        (Type::Option { state, .. }, Saved::Text(path)) => Value::Option {
+            state: state.clone(),
+            option: path,
+        },
+        _ => return None,
+    })
+}

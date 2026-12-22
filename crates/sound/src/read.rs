@@ -185,9 +185,9 @@ impl From<io::Error> for ReadError {
 /// Opens the sound file at `path`, the one way this crate opens a file:
 /// only an ordinary file (a project can hold a link to a device, which
 /// never ends, or a pipe, which waits for ever, named like a sound; see
-/// `ordinary_file`) of at most [`MAX_FILE_BYTES`].
+/// [`open_ordinary`]) of at most [`MAX_FILE_BYTES`].
 pub(crate) fn open(path: &Path) -> Result<BufReader<File>, ReadError> {
-    let file = crate::ordinary_file::open(path).map_err(|why| ReadError::Io(why.to_string()))?;
+    let file = open_ordinary(path).map_err(|why| ReadError::Io(why.to_string()))?;
     let size = file.metadata()?.len();
     if size > MAX_FILE_BYTES {
         return Err(ReadError::TooBig(size));
@@ -546,4 +546,22 @@ fn wav_error(e: hound::Error) -> ReadError {
         hound::Error::Unsupported => ReadError::Encoding("in a form WAV readers rarely use".into()),
         other => ReadError::Damaged(other.to_string()),
     }
+}
+
+/// Opens the ordinary file at `path` for reading. A folder, a device or a
+/// pipe, or a link to one, is refused at once, in plain words.
+pub(crate) fn open_ordinary(path: &Path) -> std::io::Result<File> {
+    let refused =
+        || std::io::Error::new(std::io::ErrorKind::InvalidData, "it isn't an ordinary file");
+    // Checked before opening: opening a pipe waits for a writer.
+    if !std::fs::metadata(path)?.is_file() {
+        return Err(refused());
+    }
+    let file = File::open(path)?;
+    // And once it's open: the name may have been pointed somewhere else in
+    // between.
+    if !file.metadata()?.is_file() {
+        return Err(refused());
+    }
+    Ok(file)
 }

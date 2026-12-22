@@ -4,7 +4,6 @@
 | --- | --- |
 | `lib.rs` | The crate's front door: what it offers (`SoundDevice`, reading, `game`). |
 | `read.rs` | Reading sound files: WAV and Ogg by their first bytes, not their names; files up to 256 MB, 8,000 to 192,000 samples a second, up to 8 channels (more mixed down to one); sounds up to 10 minutes (and 128 MB of samples) decoded into memory, longer ones measured once and streamed from their file as they play. Damage never crashes: a cut-off WAV keeps its whole frames, samples that aren't numbers are silence, and everything else is a plain reason (`ReadError`). |
-| `ordinary_file.rs` | The one way a sound file is opened: only an ordinary file, never a link to a device (which never ends) or a pipe (which waits for ever) named like a sound. |
 | `overview.rs` | Each sound's loudness over its length, made as it's decoded; it also counts the frames. |
 | `vorbis_check.rs` | Checks an Ogg's headers before `lewton` reads them, refusing counts that can't fit in the file (which would ask for far more memory than there is), chained Oggs and stray bytes between pages. |
 | `vorbis_stream.rs` | Reads an Ogg's pages and packets itself and hands `lewton` one packet at a time, from the one stream checked; moving in a file opens it afresh through the check. |
