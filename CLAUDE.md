@@ -10,11 +10,23 @@ Naming is fine only where it's a technical fact Cascade needs: the licence of co
 
 ## 2. Descriptive files, always current
 
-- **Every folder has a `description.md`** saying what's in it: what each file and subfolder is for, and how they fit together.
+They're there so nothing is built twice: whoever works here next finds what already exists and uses it. They only do that while they're short enough to be read whole.
+
+- **Every folder has a `description.md`**, in this shape:
+  - **"Already here, use it"** at the top: the shared parts in this folder, each as the job and what does it ("Writing a file safely: …"). Left out when there are none.
+  - **A row for each file and subfolder:** one or two sentences on what it's for and when to open it.
+  - **Never** history, pull request numbers, lists of what a test file checks, or how the code works inside. That's for git and for the code's own comments.
 - **Read before working.** Before working on a file, read the `description.md` of its folder and the folders around it, so you know what already exists. Never make a file or a part that duplicates one already there.
 - **Update after working.** When you add something, add it to the `description.md`. When you change, move, rename or remove something, change that part of the `description.md` in the same pull request.
 - **Descriptions are never out of date.** A `description.md` that doesn't match what's in its folder is a bug.
+- **Older descriptions are longer than this.** They're rewritten together as the core review's last step, with a test that fails when a file isn't listed. Until then, what you add follows the shape above.
 - **Tools without a UI are listed in [docs/no-ui-yet.md](docs/no-ui-yet.md).** Before building a UI, check there: the tool may exist already, so build on it instead of making it again. A change that adds a tool with no way to use it in the editor adds it there; a change that gives one a UI takes it off.
+
+### Comments in the code
+
+- **One line above a function, type, field or file saying what it does.** The build asks for one on everything public; on the rest, only when the name doesn't already say it. A second or third line only when whoever uses it needs to know more.
+- **A short note where the code looks wrong but isn't,** saying why, so nobody "fixes" it and brings the old bug back.
+- **Nothing else:** no discussion, no history, no pull request numbers, no dates, and nothing that repeats what the code says. Older comments are cut down when the code they're on is worked on.
 
 ## 3. The interface grows with the features
 
