@@ -19,8 +19,8 @@
 
 use super::Editor;
 use super::console::Level;
+use super::doc_tabs::Front;
 use super::steps::Steps;
-use crate::editor::doc_tabs::Front;
 use crate::ui::fields;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{colour, mix, size, text};

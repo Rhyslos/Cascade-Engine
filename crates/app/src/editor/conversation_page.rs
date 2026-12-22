@@ -10,8 +10,8 @@
 //! leads. Every change is saved at once and is one undo step.
 
 use super::Editor;
+use super::doc_tabs::Front;
 use super::steps::Steps;
-use crate::editor::doc_tabs::Front;
 use crate::ui::graph::{self, Dragging, GraphView, Out};
 use crate::ui::theme::{colour, size};
 use crate::ui::{fields, frame, widgets};
@@ -1419,7 +1419,7 @@ impl Editor {
                 continue;
             }
             if response.clicked() {
-                claimed = Some(super::KeysOn::Conversations);
+                claimed = Some(super::commands::KeysOn::Conversations);
                 if *path == page.path {
                     page.speaker = None;
                 } else {
@@ -1435,7 +1435,7 @@ impl Editor {
                 }
             });
         }
-        if delete && keys_on == super::KeysOn::Conversations && page.speaker.is_none() {
+        if delete && keys_on == super::commands::KeysOn::Conversations && page.speaker.is_none() {
             file_act = Some((page.path.clone(), super::effects_tab::FileAct::Delete));
         }
         side.add_space(size::GAP);
@@ -1476,7 +1476,7 @@ impl Editor {
                 continue;
             }
             if response.clicked() || response.secondary_clicked() {
-                claimed = Some(super::KeysOn::Speakers);
+                claimed = Some(super::commands::KeysOn::Speakers);
                 page.speaker = Some(s);
                 page.speaker_typed = None;
                 page.picked = None;
@@ -1502,7 +1502,7 @@ impl Editor {
             });
         }
         if delete
-            && keys_on == super::KeysOn::Speakers
+            && keys_on == super::commands::KeysOn::Speakers
             && let Some(s) = page.speaker
         {
             speaker_act = Some((s, SpeakerAct::Delete));
@@ -1565,11 +1565,11 @@ impl Editor {
             &mut page.view,
             &mut page.dragging,
         );
-        if super::pressed_in(ui, graph_area) {
-            claimed = Some(super::KeysOn::Nodes);
+        if super::commands::pressed_in(ui, graph_area) {
+            claimed = Some(super::commands::KeysOn::Nodes);
         }
         // The graph's Delete only while it was clicked in last.
-        if claimed.unwrap_or(keys_on) != super::KeysOn::Nodes {
+        if claimed.unwrap_or(keys_on) != super::commands::KeysOn::Nodes {
             done.delete = None;
         }
         if let Some(picked) = done.picked {

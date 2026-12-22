@@ -1,4 +1,7 @@
+use super::commands::{framing, free_name, not_one_entity, under_the_top};
+use super::top_bar::hint;
 use super::*;
+use game::world::Transform;
 
 #[test]
 fn a_ribbon_hint_names_the_step_and_its_key() {

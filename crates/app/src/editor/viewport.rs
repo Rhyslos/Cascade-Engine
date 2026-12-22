@@ -5,12 +5,13 @@
 //! what's picked or draws a box that picks. While the game plays, the
 //! keys, mouse and gamepad are handed to it.
 
+use super::commands::Command;
+use super::doc_tabs::Front;
 use super::input_page::mouse_name;
 use super::selection::{self, Quad};
 use super::transform_tools::Tool;
-use super::{BACKGROUND, Command, Drag, Editor, Shown};
-use crate::editor::doc_tabs::Front;
-use crate::scene;
+use super::{BACKGROUND, Drag, Editor, Shown};
+use crate::level_sprites;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{colour, size, text};
 use eframe::{egui, egui_wgpu, wgpu};
@@ -41,7 +42,7 @@ impl View {
     }
 
     /// The box of the world the picture shows, in units.
-    pub(super) fn seen(&self) -> scene::Seen {
+    pub(super) fn seen(&self) -> level_sprites::Seen {
         let [w, h] = self.size.map(|n| n as f32);
         let [left, top] = self.camera.to_world([0.0, 0.0], self.size);
         let [right, bottom] = self.camera.to_world([w, h], self.size);
@@ -99,7 +100,7 @@ impl Editor {
         // Cropped, the picture is bigger than the view: nothing drawn
         // past the view's edges.
         ui.set_clip_rect(area.intersect(ui.clip_rect()));
-        self.claim_keys(ui, area, super::KeysOn::Level);
+        self.claim_keys(ui, area, super::commands::KeysOn::Level);
         ui.painter().rect_filled(area, 0.0, colour::APP);
         let per_point = ui.ctx().pixels_per_point();
         // Playing, the game fits the view as the project says for screens
@@ -146,7 +147,7 @@ impl Editor {
         let seen = view.seen();
         let found = self.seen_in(seen);
         let pictures = &self.pictures;
-        let shown = scene::sprites(
+        let shown = level_sprites::sprites(
             &self.world,
             self.game.is_none(),
             self.clock.time(),
@@ -261,7 +262,7 @@ impl Editor {
 
     /// The entities seen within `seen`, found through the level's grid of
     /// what's where, each with the box its look and tile map take.
-    fn seen_in(&mut self, seen: scene::Seen) -> Vec<EntityId> {
+    fn seen_in(&mut self, seen: level_sprites::Seen) -> Vec<EntityId> {
         let (pictures, renderer, library) = (&self.pictures, &self.renderer, &self.library);
         let clips_files = &self.clips_files;
         let per_unit = self.pixels.per_unit;
@@ -288,10 +289,10 @@ impl Editor {
         let skeleton_files = &self.skeleton_files;
         let skeleton_of = |key: &str| skeleton_files.get(key)?.0.as_ref();
         self.world.seen_in(
-            scene::looked_for(seen),
+            level_sprites::looked_for(seen),
             self.sights_stamp,
             |_, entity, placed| {
-                scene::area_of(
+                level_sprites::area_of(
                     entity,
                     placed,
                     per_unit,
@@ -316,7 +317,7 @@ impl Editor {
         let reach = size::MARKER / 2.0 * per_point;
         found
             .iter()
-            .filter(|id| self.world.get(**id).is_some_and(scene::is_empty))
+            .filter(|id| self.world.get(**id).is_some_and(level_sprites::is_empty))
             .filter_map(|id| {
                 let [x, y] = self.world.world_transform(*id)?.position;
                 let quad = [

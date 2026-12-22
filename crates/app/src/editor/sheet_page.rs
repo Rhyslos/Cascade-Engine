@@ -6,17 +6,16 @@
 //! the left, the project's sprite sheets. Saved with Ctrl + S, undone a
 //! change at a time.
 
-use super::Editor;
 use super::cut_picture::{
     Cutting, all_bordering, drag_grid, draw_board, first_grid, join_marked, mark_on_grid,
     name_rows, piece_rect, pieces_of, renames_between, split_marked, take_marked,
 };
+use super::doc_tabs::Front;
 use super::effects_tab::{FileAct, file_menu};
 use super::library_panel::read_picture;
-use super::piece_names;
 use super::steps::Steps;
 use super::tile_map_page::OpenTileMap;
-use crate::editor::doc_tabs::Front;
+use super::{Editor, piece_names};
 use crate::library::{AssetId, Kind, MOST_PIECES, Piece};
 use crate::sheet::{self, Sheet};
 use crate::ui::fields::{self, Axis, Number};
@@ -658,9 +657,9 @@ impl Editor {
             ui.new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(size::GAP, size::GAP))));
         inside.spacing_mut().item_spacing.y = 0.0;
         let open = self.sheet_page.as_ref().map(|p| p.path.clone());
-        self.claim_keys(ui, area, super::KeysOn::Sheets);
+        self.claim_keys(ui, area, super::commands::KeysOn::Sheets);
         let mut act: Option<(String, FileAct)> = None;
-        if self.delete_key_on(ui, super::KeysOn::Sheets)
+        if self.delete_key_on(ui, super::commands::KeysOn::Sheets)
             && let Some(path) = &open
         {
             act = Some((path.clone(), FileAct::Delete));
@@ -718,8 +717,8 @@ impl Editor {
     pub(super) fn sheet_centre(&mut self, ui: &mut Ui, view: Rect) {
         ui.painter().rect_filled(view, 0.0, colour::VIEWPORT);
         self.ready_sheet(ui.ctx());
-        self.claim_keys(ui, view, super::KeysOn::SheetBoard);
-        let board_keys = self.keys_on == super::KeysOn::SheetBoard;
+        self.claim_keys(ui, view, super::commands::KeysOn::SheetBoard);
+        let board_keys = self.keys_on == super::commands::KeysOn::SheetBoard;
         let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
         // A piece's collision outline is changed in the middle, alone.
         if self

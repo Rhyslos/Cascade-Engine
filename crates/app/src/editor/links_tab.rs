@@ -536,14 +536,14 @@ impl Editor {
                     && self.world.get(id).is_some()
                 {
                     self.selection.only(id);
-                    self.asked_command = Some(super::Command::Frame);
+                    self.asked_command = Some(super::commands::Command::Frame);
                 }
                 // A "Points at" row clicked: its entity framed, or its file
                 // shown in the Library.
                 match pointed {
                     Some(Goes::Entity(id)) if self.world.get(id).is_some() => {
                         self.selection.only(id);
-                        self.asked_command = Some(super::Command::Frame);
+                        self.asked_command = Some(super::commands::Command::Frame);
                     }
                     Some(Goes::File(key)) => {
                         let path = self.library.as_ref().and_then(|l| {

@@ -9,9 +9,9 @@
 //! level paints them as it saves.
 
 use super::Editor;
+use super::doc_tabs::Front;
 use super::piece_names::{self, Renames};
 use super::steps::Steps;
-use crate::editor::doc_tabs::Front;
 use crate::library::{AssetId, Kind};
 use crate::ui::fields::{self, Number};
 use crate::ui::icons::Icon;
@@ -619,8 +619,8 @@ impl Editor {
         }
         // Clicked in, the picture has the Delete key: it removes the
         // picked tile, as its menu's Remove the tile does.
-        self.claim_keys(ui, view, super::KeysOn::Tiles);
-        let delete_tile = self.delete_key_on(ui, super::KeysOn::Tiles);
+        self.claim_keys(ui, view, super::commands::KeysOn::Tiles);
+        let delete_tile = self.delete_key_on(ui, super::commands::KeysOn::Tiles);
         let Some(page) = &mut self.tile_map_page else {
             return;
         };

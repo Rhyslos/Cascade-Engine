@@ -1,8 +1,10 @@
 //! Input actions: held, pressed, released, an axis's two numbers, and a
 //! direction from four actions (`Input.vector`). In
-//! game code, `Input`, and the game's actions as the state `Action`.
+//! game code, `Input`, and the game's actions as the state `Action`; and the
+//! mouse on game things: an entity's `PointerEntered`, `Clicked` and the
+//! rest, told at the start of a tick after the zones' events.
 
-use super::context::context;
+use super::context::{Carried, Context, Told, context};
 use super::library::options;
 use cas::mlua::{self, Lua};
 
@@ -107,4 +109,38 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         })
     });
     Ok(())
+}
+
+/// Its events in game code's `Entity`.
+pub(super) const ENTITY_EVENTS: &str = "    event PointerEntered();
+    event PointerLeft();
+    event Clicked();
+    event DragStarted();
+    event DragEnded();
+";
+
+impl Context {
+    /// What the mouse did to game things since the last tick, added to
+    /// the events told this tick (after the zones'). The mouse on a
+    /// screen's part points at nothing in the world.
+    pub(super) fn point(&mut self) {
+        let at = self.frame.pointer;
+        let over = match at {
+            Some(at) if !self.frame.on_screen => self.world.pointed_at(at, self.per_unit),
+            _ => None,
+        };
+        let pixel = 1.0 / self.per_unit.max(1.0);
+        let button = self.frame.button;
+        for (id, event) in self.pointing.step(at, over, button, pixel) {
+            if self.world.get(id).is_some() {
+                self.told.push((
+                    id,
+                    Told {
+                        event: event.name(),
+                        carries: Carried::Nothing,
+                    },
+                ));
+            }
+        }
+    }
 }

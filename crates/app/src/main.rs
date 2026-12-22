@@ -15,6 +15,7 @@ mod files;
 mod gamepad;
 mod launcher;
 mod level_file;
+mod level_sprites;
 mod library;
 mod old_endings;
 mod project;

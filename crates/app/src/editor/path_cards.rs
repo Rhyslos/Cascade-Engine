@@ -185,7 +185,7 @@ pub(super) fn follows_card(
                     }
                 },
                 |ui| {
-                    if super::properties::pick_from_world(
+                    if super::entity_picker::pick_from_world(
                         ui,
                         "Path",
                         &mut shown.path,

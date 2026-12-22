@@ -4,8 +4,8 @@
 //! project's pictures, a click showing another; Properties says what it is.
 
 use super::Editor;
+use super::doc_tabs::Front;
 use super::effects_tab::{FileAct, file_menu};
-use crate::editor::doc_tabs::Front;
 use crate::library::{AssetId, Kind};
 use crate::ui::frame;
 use crate::ui::icons::Icon;
@@ -85,9 +85,9 @@ impl Editor {
             ui.new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(size::GAP, size::GAP))));
         inside.spacing_mut().item_spacing.y = 0.0;
         let shown = self.picture_view.as_ref().map(|p| p.path.clone());
-        self.claim_keys(ui, area, super::KeysOn::Pictures);
+        self.claim_keys(ui, area, super::commands::KeysOn::Pictures);
         let mut act: Option<(String, FileAct)> = None;
-        if self.delete_key_on(ui, super::KeysOn::Pictures)
+        if self.delete_key_on(ui, super::commands::KeysOn::Pictures)
             && let Some(path) = &shown
         {
             act = Some((path.clone(), FileAct::Delete));

@@ -1,5 +1,8 @@
 use super::*;
+use crate::level_sprites::*;
 use game::input::{Actions, Devices};
+use game::world::EntityId;
+use render::{PictureId, Sprite};
 
 /// The game's ready-made actions, by name.
 fn action_names() -> Vec<String> {

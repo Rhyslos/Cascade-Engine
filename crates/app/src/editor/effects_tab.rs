@@ -11,8 +11,8 @@
 //! and undone a field at a time. Effects are made with no game running.
 
 use super::Editor;
+use super::doc_tabs::Front;
 use super::steps::Steps;
-use crate::editor::doc_tabs::Front;
 use crate::library::{AssetId, Kind};
 use crate::ui::fields::{self, Number};
 use crate::ui::icons::Icon;
@@ -366,8 +366,8 @@ impl Editor {
             .map(|o| o.path.clone());
         let mut opened = None;
         let mut act: Option<(String, FileAct)> = None;
-        self.claim_keys(ui, area, super::KeysOn::Effects);
-        if self.delete_key_on(ui, super::KeysOn::Effects)
+        self.claim_keys(ui, area, super::commands::KeysOn::Effects);
+        if self.delete_key_on(ui, super::commands::KeysOn::Effects)
             && let Some(front) = &front
         {
             act = Some((front.clone(), FileAct::Delete));

@@ -10,7 +10,6 @@
 
 mod device;
 pub mod game;
-mod ordinary_file;
 mod overview;
 pub mod read;
 #[cfg(test)]

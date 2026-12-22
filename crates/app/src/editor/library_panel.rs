@@ -7,9 +7,9 @@
 //! dragged into the view is placed there, picked, as one undo step. Changes
 //! made outside the editor show within a second.
 
-use super::selection;
-use super::{Editor, KeysOn};
-use crate::editor::doc_tabs::Front;
+use super::commands::KeysOn;
+use super::doc_tabs::Front;
+use super::{Editor, selection};
 use crate::library::{AssetId, Entry, Kind, Library};
 use crate::ui::fields::{self, Renamed};
 use crate::ui::icons::{self, Icon};

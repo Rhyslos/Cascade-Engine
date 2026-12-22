@@ -8,7 +8,7 @@
 //! has it.
 
 use super::Editor;
-use crate::editor::doc_tabs::Front;
+use super::doc_tabs::Front;
 use crate::ui::fields::{self, Axis, Number};
 use crate::ui::frame;
 use crate::ui::icons::Icon;

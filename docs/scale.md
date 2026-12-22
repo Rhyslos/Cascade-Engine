@@ -207,9 +207,7 @@ What game code asks of the engine (what blocks under 1,000 units, 0.45 ms; movin
 
 The project lead's idea, tested: a tree where moving a node moves its branch, so only what changed is worked out again; with three other ways of not redoing work, timed against today's. Asked for: a way 100 times faster than today's. In `crates/game/src/transform_study.rs` (test-only):
 
-```
-cargo test --release -p game transform_study -- --ignored --nocapture --test-threads 1
-```
+(Its code was taken out once the engine had the way it chose; it's in git, `crates/game/src/transform_study.rs`, up to pull request 426.)
 
 **What a tick does:** move what moves, then ask what's in the camera's view, as the editor asks each frame. Every method's answer is checked against today's, entity for entity, for 90 ticks (`every_method_sees_what_today_sees`). **Today's way:** a moved entity is marked; asking what's in view first places every marked entity and all its children in the grid again, each one's place worked out by walking up to its root (a sine and cosine at every step), and its box by turning four corners.
 

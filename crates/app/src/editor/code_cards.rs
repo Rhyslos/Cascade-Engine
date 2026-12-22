@@ -556,7 +556,7 @@ impl Editor {
         let checked = self.code.last.clone();
         let running = self.running();
         let offers = level_offers(checked.as_ref(), &self.world.level_code);
-        let mut asked_code = super::properties::CodeAsk::Nothing;
+        let mut asked_code = super::component_menu::CodeAsk::Nothing;
         fields::card(ui, "Code in this level", |ui| {
             let words = if running {
                 "While playing, it runs on the Level code entity: pick it in the Level list to see its values."
@@ -567,13 +567,15 @@ impl Editor {
             if !running {
                 ui.add_space(size::ROW_GAP);
                 asked_code =
-                    super::properties::code_button(ui, &offers, None, "+ Code for the level");
+                    super::component_menu::code_button(ui, &offers, None, "+ Code for the level");
             }
         });
         match asked_code {
-            super::properties::CodeAsk::Nothing | super::properties::CodeAsk::BuiltIn => {}
-            super::properties::CodeAsk::Put(module) => self.add_level_code(&module),
-            super::properties::CodeAsk::New => self.ask_code_for(super::new_files::CodeFor::Level),
+            super::component_menu::CodeAsk::Nothing | super::component_menu::CodeAsk::BuiltIn => {}
+            super::component_menu::CodeAsk::Put(module) => self.add_level_code(&module),
+            super::component_menu::CodeAsk::New => {
+                self.ask_code_for(super::new_files::CodeFor::Level)
+            }
         }
         if running || self.world.level_code.is_empty() {
             return;

@@ -9,7 +9,7 @@
 //! for anyone who'd rather write code there.
 
 use super::Editor;
-use crate::editor::doc_tabs::Front;
+use super::doc_tabs::Front;
 use crate::ui::fields;
 use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size};

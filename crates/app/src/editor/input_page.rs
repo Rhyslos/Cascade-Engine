@@ -106,8 +106,8 @@ impl Editor {
         let side = whole.with_min_x(whole.right() - side_w);
         // Clicked in, the table has the Delete key: it deletes the picked
         // action, done next frame as a row menu's Delete is.
-        self.claim_keys(ui, table, super::KeysOn::Input);
-        if self.delete_key_on(ui, super::KeysOn::Input)
+        self.claim_keys(ui, table, super::commands::KeysOn::Input);
+        if self.delete_key_on(ui, super::commands::KeysOn::Input)
             && let Some(picked) = page.picked.clone()
         {
             page.asked = Some((picked, RowAct::Delete));

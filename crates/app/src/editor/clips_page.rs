@@ -8,9 +8,9 @@
 //! is in front; a change made to the file outside the editor is taken in.
 
 use super::Editor;
+use super::doc_tabs::Front;
 use super::library_panel::read_picture;
 use super::steps::Steps;
-use crate::editor::doc_tabs::Front;
 use crate::library::{AssetId, Kind, Piece};
 use crate::ui::fields::{self, Number, Renamed};
 use crate::ui::frame;

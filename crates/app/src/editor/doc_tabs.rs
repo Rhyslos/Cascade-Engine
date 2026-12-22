@@ -3,7 +3,8 @@
 //! brings one forward, its × closes it, and a right-click offers Close,
 //! Close others, Show in Library and, for a level or entity, Save.
 
-use super::{Command, Editor};
+use super::Editor;
+use super::commands::Command;
 use crate::ui::frame;
 use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size};

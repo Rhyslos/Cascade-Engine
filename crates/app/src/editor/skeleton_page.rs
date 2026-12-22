@@ -12,9 +12,9 @@
 //! a drag at a time.
 
 use super::Editor;
-use super::properties::{chosen_piece, piece_names};
+use super::doc_tabs::Front;
+use super::look_card::{chosen_piece, piece_names};
 use super::steps::Steps;
-use crate::editor::doc_tabs::Front;
 use crate::library::AssetId;
 use crate::ui::fields::{self, Axis, Number};
 use crate::ui::icons::Icon;
