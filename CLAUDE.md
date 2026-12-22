@@ -19,7 +19,7 @@ They're there so nothing is built twice: whoever works here next finds what alre
 - **Read before working.** Before working on a file, read the `description.md` of its folder and the folders around it, so you know what already exists. Never make a file or a part that duplicates one already there.
 - **Update after working.** When you add something, add it to the `description.md`. When you change, move, rename or remove something, change that part of the `description.md` in the same pull request.
 - **Descriptions are never out of date.** A `description.md` that doesn't match what's in its folder is a bug.
-- **Older descriptions are longer than this.** They're rewritten together as the core review's last step, with a test that fails when a file isn't listed. Until then, what you add follows the shape above.
+- **A test checks them** (`crates/app/src/descriptions_tests.rs`): every file and folder listed, nothing listed that's gone, no row over 400 letters, and every shared part named still in the code. A `_tests.rs` file named after the file it tests needs no row.
 - **Tools without a UI are listed in [docs/no-ui-yet.md](docs/no-ui-yet.md).** Before building a UI, check there: the tool may exist already, so build on it instead of making it again. A change that adds a tool with no way to use it in the editor adds it there; a change that gives one a UI takes it off.
 
 ### Comments in the code
