@@ -308,6 +308,8 @@ pub struct World {
     /// The entities with each kind of part the engine's steps work on,
     /// kept current as entities change ([`World::having`]).
     kinds: crate::kinds::Shared,
+    /// The entities changed since [`World::take_changed`] last gave them.
+    changed: crate::kinds::Changed,
     /// What moving remembers about each entity between its moves (the
     /// one-way platforms it's dropping through), while the game runs;
     /// never saved.
@@ -630,6 +632,7 @@ impl World {
             kept.mark(slot);
         }
         self.kinds_mut().mark(slot);
+        self.changed.mark(slot);
     }
 
     fn kinds_mut(&mut self) -> &mut crate::kinds::Kinds {
@@ -650,6 +653,19 @@ impl World {
             .into_iter()
             .filter_map(|slot| self.at_slot(slot as usize))
             .collect()
+    }
+
+    /// The entities changed in any way but their place since this was last
+    /// asked: every one the first time, and in a copy of the world. For one
+    /// asker, as asking lets them go.
+    pub fn take_changed(&mut self) -> Vec<EntityId> {
+        match self.changed.take() {
+            None => self.iter().map(|(id, _)| id).collect(),
+            Some(slots) => slots
+                .into_iter()
+                .filter_map(|slot| self.at_slot(slot as usize))
+                .collect(),
+        }
     }
 
     /// The entities tagged `tag`, in the order the whole level gives them,

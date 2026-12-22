@@ -13,6 +13,7 @@ fn slow(world: &World, kind: Kind) -> Vec<crate::world::EntityId> {
             Kind::Follows => e.follows.is_some(),
             Kind::CameraArea => e.camera_area.is_some(),
             Kind::Character => e.character.is_some(),
+            Kind::Parallax => e.parallax.is_some(),
         })
         .map(|(id, _)| id)
         .collect()
@@ -98,4 +99,21 @@ fn the_tag_lists_follow_tags_added_removed_and_entities_taken_away() {
         .map(|(id, _)| id)
         .collect();
     assert_eq!(world.tagged("Boss"), slow);
+}
+
+#[test]
+fn changed_entities_are_given_once_to_who_asks() {
+    let mut world = World::default();
+    let a = world.spawn("A", Transform::default());
+    let b = world.spawn("B", Transform::default());
+    assert_eq!(world.take_changed(), [a, b], "every one, the first time");
+    assert!(world.take_changed().is_empty());
+    world.get_mut(b).unwrap().hidden = true;
+    world.get_mut(b).unwrap().hidden = false;
+    // A move isn't a change of what it is.
+    world.place_mut(a).unwrap().position[0] = 1.0;
+    assert_eq!(world.take_changed(), [b]);
+    world.despawn(b);
+    assert!(world.take_changed().is_empty());
+    assert_eq!(world.clone().take_changed(), [a], "every one in a copy");
 }

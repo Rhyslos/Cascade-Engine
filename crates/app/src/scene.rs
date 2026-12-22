@@ -815,8 +815,11 @@ fn layer_sprites<'a>(
 ) -> Vec<(EntityId, Sprite)> {
     let mut sprites = Vec::new();
     let per_unit = per_unit.max(f32::EPSILON);
-    for (id, entity) in world.iter() {
-        let (Some(layer), Some(look)) = (entity.parallax, &entity.look) else {
+    for id in world.having(game::kinds::Kind::Parallax) {
+        let Some((layer, look)) = world
+            .get(id)
+            .and_then(|e| Some((e.parallax?, e.look.as_ref()?)))
+        else {
             continue;
         };
         if !faint_hidden && world.hidden(id) {

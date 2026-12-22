@@ -120,7 +120,11 @@ impl Editor {
             self.sights_stamp += 1;
         }
         for id in &changes.changed {
-            self.pictures.remove(id.as_str());
+            if let (Some((Some(old), _)), Some(renderer)) =
+                (self.pictures.remove(id.as_str()), &mut self.renderer)
+            {
+                renderer.forget(old);
+            }
             self.clips_files.remove(id.as_str());
             self.skeleton_files.remove(id.as_str());
             self.library_panel.thumbnails.remove(id);
@@ -160,7 +164,11 @@ impl Editor {
         self.library = Some(Library::open(root));
         self.library_panel = LibraryPanel::default();
         self.library_panel.looked = Some(Instant::now());
-        self.pictures.clear();
+        for (old, _) in std::mem::take(&mut self.pictures).into_values() {
+            if let (Some(old), Some(renderer)) = (old, &mut self.renderer) {
+                renderer.forget(old);
+            }
+        }
         self.clips_files.clear();
         self.skeleton_files.clear();
         self.sights_stamp += 1;

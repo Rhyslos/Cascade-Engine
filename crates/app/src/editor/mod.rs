@@ -365,6 +365,9 @@ pub(crate) struct Editor {
     /// grid of what's where works out every entity's box again
     /// ([`game::world::World::seen_in`]).
     sights_stamp: u64,
+    /// The stamp when what the level shows was last looked for
+    /// ([`Editor::load_pictures`]).
+    loaded_stamp: Option<u64>,
     /// The project's tile map files, read as the Library was at a folder
     /// and revision.
     tile_maps_read: Option<((PathBuf, u64), Vec<game::tiles::TileMap>)>,
@@ -555,6 +558,7 @@ impl Editor {
             clips_files: rustc_hash::FxHashMap::default(),
             skeleton_files: rustc_hash::FxHashMap::default(),
             sights_stamp: 0,
+            loaded_stamp: None,
             tile_maps_read: None,
             tabs: documents::Tabs::default(),
         };
@@ -2175,7 +2179,7 @@ impl Editor {
     /// Looks of `ids` that have just been given a clips file start on its
     /// first clip.
     fn first_clips(&mut self, ids: &[EntityId]) {
-        self.load_clips();
+        self.load_clips(ids);
         for id in ids {
             let file = match self
                 .world
@@ -2214,13 +2218,23 @@ impl Editor {
     /// Reads the project's clips files that the level's looks play and
     /// that aren't read yet, or changed since. One that can't be read
     /// shows the placeholder; Problems says why.
-    fn load_clips(&mut self) {
+    fn load_clips(&mut self, ids: &[EntityId]) {
         // Only the files not read yet are copied out, so a frame with
         // nothing new costs a look at each entity, not a copy of its names.
-        let wanted: std::collections::BTreeSet<String> = self
-            .world
+        let wanted: std::collections::BTreeSet<String> = ids
             .iter()
-            .filter_map(|(_, e)| Some(e.look.as_ref()?.clips.as_ref()?.file.as_str()))
+            .filter_map(|id| {
+                Some(
+                    self.world
+                        .get(*id)?
+                        .look
+                        .as_ref()?
+                        .clips
+                        .as_ref()?
+                        .file
+                        .as_str(),
+                )
+            })
             .filter(|key| !self.clips_files.contains_key(*key))
             .map(str::to_string)
             .collect();
@@ -2252,11 +2266,10 @@ impl Editor {
     /// Reads the skeleton files the level's entities use that aren't read
     /// yet, or changed since. One that can't be read isn't drawn; Problems
     /// says why.
-    fn load_skeletons(&mut self) {
-        let wanted: std::collections::BTreeSet<String> = self
-            .world
+    fn load_skeletons(&mut self, ids: &[EntityId]) {
+        let wanted: std::collections::BTreeSet<String> = ids
             .iter()
-            .filter_map(|(_, e)| Some(e.skeleton.as_deref()?.file.as_str()))
+            .filter_map(|id| Some(self.world.get(*id)?.skeleton.as_deref()?.file.as_str()))
             .filter(|key| !self.skeleton_files.contains_key(*key))
             .map(str::to_string)
             .collect();
@@ -2465,14 +2478,19 @@ impl Editor {
     /// yet, or changed since. One that can't be read is said once in the
     /// status bar.
     fn load_pictures(&mut self, gpu: &egui_wgpu::RenderState) {
-        self.load_clips();
-        self.load_skeletons();
+        // Only what changed can show something new, unless a file did.
+        let changed = self.world.take_changed();
+        let ids: Vec<EntityId> = if self.loaded_stamp == Some(self.sights_stamp) {
+            changed
+        } else {
+            self.world.iter().map(|(id, _)| id).collect()
+        };
+        self.loaded_stamp = Some(self.sights_stamp);
+        self.load_clips(&ids);
+        self.load_skeletons(&ids);
         let Some(library) = &self.library else {
             return;
         };
-        // Each entity's pictures are looked at where they are, and only
-        // those not shown yet are copied out: a frame with nothing new costs
-        // a look at each entity, not a copy of every picture's name.
         // Many entities show the same picture one after another: a key the
         // same as the last is passed over without looking it up.
         let mut wanted: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -2487,7 +2505,7 @@ impl Editor {
                 wanted.insert(key.to_string());
             }
         };
-        for (_, e) in self.world.iter() {
+        for e in ids.iter().filter_map(|id| self.world.get(*id)) {
             if let Some(look) = &e.look {
                 want(&look.picture);
                 if let Some(clips) = look.clips.as_ref().and_then(|c| self.clips_of(&c.file)) {
@@ -2525,12 +2543,16 @@ impl Editor {
             let full = library.pixels_path(entry);
             let uploaded = match library_panel::read_picture(&full) {
                 Ok(picture) => self.renderer.as_mut().and_then(|r| {
-                    r.add_picture(
-                        &gpu.device,
-                        &gpu.queue,
-                        [picture.width(), picture.height()],
-                        picture.as_raw(),
-                    )
+                    let size = [picture.width(), picture.height()];
+                    let added = r.add_picture(&gpu.device, &gpu.queue, size, picture.as_raw());
+                    if added.is_none() {
+                        self.message = Some(format!(
+                            "Couldn't show {}: a picture drawn in a level can be up to {} pixels a side",
+                            entry.name(),
+                            r.most_picture()
+                        ));
+                    }
+                    added
                 }),
                 Err(why) => {
                     self.message = Some(format!("Couldn't show {}: {why}", entry.name()));

@@ -149,6 +149,14 @@ impl Instance {
 }
 
 /// A picture on the GPU: where it sits in which sheet.
+/// A place in a sheet given back: its corner and size, borders and all.
+#[derive(Debug, Clone, Copy)]
+struct Free {
+    sheet: usize,
+    at: [u32; 2],
+    size: [u32; 2],
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Picture {
     size: [u32; 2],
@@ -282,6 +290,8 @@ pub struct Renderer {
     capacity: usize,
     pictures: Vec<Picture>,
     sheets: Vec<Sheet>,
+    /// Places in the sheets given back, to use again.
+    free: Vec<Free>,
     /// The largest sheet this GPU allows, up to [`MOST_SHEET`].
     most_sheet: u32,
     /// The last frame drawn: how long getting its sprites ready took (in
@@ -420,6 +430,7 @@ impl Renderer {
             capacity,
             pictures: Vec::new(),
             sheets: Vec::new(),
+            free: Vec::new(),
             most_sheet: MOST_SHEET.min(device.limits().max_texture_dimension_2d),
             last: Last::default(),
         }
@@ -447,7 +458,10 @@ impl Renderer {
             return None;
         }
         let need = [size[0] + 2 * BORDER, size[1] + 2 * BORDER];
-        let (sheet, corner) = self.room_for(device, queue, need)?;
+        let (sheet, corner) = match self.given_back(need) {
+            Some(place) => place,
+            None => self.room_for(device, queue, need)?,
+        };
         let padded = with_border(size, pixels);
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
@@ -478,6 +492,38 @@ impl Renderer {
             at: [corner[0] + BORDER, corner[1] + BORDER],
         });
         Some(PictureId(self.pictures.len() - 1))
+    }
+
+    /// Gives back the room of the picture `id`, which must not be drawn
+    /// again: a picture of its size or smaller takes it.
+    pub fn forget(&mut self, id: PictureId) {
+        let Some(picture) = self.pictures.get(id.0) else {
+            return;
+        };
+        self.free.push(Free {
+            sheet: picture.sheet,
+            at: picture.at.map(|v| v - BORDER),
+            size: picture.size.map(|v| v + 2 * BORDER),
+        });
+    }
+
+    /// The smallest place given back that `need` fits in, taken; what's
+    /// left beside and under it can be taken too.
+    fn given_back(&mut self, need: [u32; 2]) -> Option<(usize, [u32; 2])> {
+        let best = (0..self.free.len())
+            .filter(|n| self.free[*n].size[0] >= need[0] && self.free[*n].size[1] >= need[1])
+            .min_by_key(|n| u64::from(self.free[*n].size[0]) * u64::from(self.free[*n].size[1]))?;
+        let Free { sheet, at, size } = self.free.swap_remove(best);
+        let left = [
+            ([at[0] + need[0], at[1]], [size[0] - need[0], need[1]]),
+            ([at[0], at[1] + need[1]], [size[0], size[1] - need[1]]),
+        ];
+        for (at, size) in left {
+            if size.iter().all(|v| *v > 2 * BORDER) {
+                self.free.push(Free { sheet, at, size });
+            }
+        }
+        Some((sheet, at))
     }
 
     /// A place for a box `need` pixels: in the last sheet, doubling it if
@@ -582,6 +628,11 @@ impl Renderer {
         grown.row_along = old.row_along;
         grown.row_height = old.row_height;
         self.sheets[n] = grown;
+    }
+
+    /// The widest and tallest a picture can be, in pixels.
+    pub fn most_picture(&self) -> u32 {
+        self.most_sheet - 2 * BORDER
     }
 
     /// How many shared sheets the pictures are in (for tests and the

@@ -911,3 +911,9 @@ The project lead signed off the mock-up and asked for the work to start; these w
 73. **While making an animation, a click always adds a frame** (a piece may come twice); a right-click on a numbered piece or Backspace takes a frame out, rather than a second click. *Alternative:* a second click taking it out, with repeats added another way.
 74. **An animation's collision and other settings are its first frame's,** and one whose first frame is bigger than a cell is drawn whole from its cell, blocking that cell. *Alternative:* settings of its own.
 75. **The New animation card sits under the Pieces card,** so the button that started it stays where it is. *Alternative:* the card at the top of Properties.
+
+## The core review (2026-12-22)
+
+- **Left alone: the same game may play differently on two different computers.** Turning things uses the system's sine and cosine, whose last digit can differ between systems. It matters only once two computers play one game together, so it's settled with networking. *Alternative:* the engine's own sine and cosine now, a little slower.
+- **Dropping through a one-way tile platform drops through its whole row,** however far it reaches, so running never lands back on it. *Alternative:* only the tiles underfoot.
+- **A projectile is hit by what walks onto it,** even one standing still, so a mine is a projectile with no speed. *Alternative:* only a flying one.
