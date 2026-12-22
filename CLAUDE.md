@@ -57,6 +57,7 @@ They're there so nothing is built twice: whoever works here next finds what alre
 12. **A fresh chat for each feature or few,** so long conversations aren't re-read on every step.
 13. **One line of work.** One builder at a time, never several agents building parts in parallel. A helper may take one bounded job, such as a review or a search, and hand its result back. Writing the manual in a batch is the exception: several helpers may write it together (the project lead, 2026-12-20).
 14. **The Cas language changes only when the project lead says so.** When something is better solved in Cas, show the project lead the problem and the choices, and wait for a yes to that change. After that yes, whoever builds the engine may make it in Cas too.
+15. **Documentation work merges at once,** without waiting for GitHub's checks. When it changes a `description.md`, run the test that checks them first (`cargo test -p app every_description`). A change that touches code waits for the checks.
 
 ## 5. Every change meets these
 
