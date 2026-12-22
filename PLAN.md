@@ -80,7 +80,7 @@ Sound is played from recordings: synthesizing sound in the engine isn't planned.
 ## Not now
 
 - **3D** and **networking** are built later (see "Where it's headed"); only their ground is laid now.
-- **Visual scripting** comes once 2D is finished, before 3D, as a milestone of its own: nodes on a graph that are turned into Cas. After it, it's brought up to date in batches as features come in (the project lead, 2026-12-21).
+- **Visual scripting** is Alpha 1's last milestone, once 2D's pieces are in place and before 3D: nodes on a graph that are turned into Cas. After it, it's brought up to date in batches as features come in (the project lead, 2026-12-21 and 22).
 - **Game code on several cores:** game code runs on one core, which also keeps it the same on every machine. The engine's own heavy work (drawing, loading, finding paths) may use more cores later.
 - **Game code in Rust or Lua:** Cas is the only game language.
 

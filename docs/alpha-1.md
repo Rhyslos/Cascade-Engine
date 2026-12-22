@@ -1,4 +1,4 @@
-# Alpha 1: from Firefight to the farming and life game
+# Alpha 1: from Firefight to the farming and life game, and visual scripting
 
 The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, all the way to the farming and life game. Everything built before it is [rebuild.md](rebuild.md), "Roadmap alpha", kept as it was. The live copy is the project lead's roadmap doc, updated after every merge.
 
@@ -6,7 +6,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 ## How Alpha 1 works
 
-- **Four milestones** (Firefight, the platformer with a sword, dialogue, and the farming game), in that order. Each ends with its game made with Cascade and played from start to end, so every feature is tried in a real game as soon as it's done.
+- **Five milestones** (Firefight, the platformer with a sword, dialogue, the farming game, and visual scripting), in that order. Each ends with its game made with Cascade and played from start to end, so every feature is tried in a real game as soon as it's done.
 - **Every feature says why it's there:** the moment in a game that needs it. A feature no game on the way needs isn't on the list; it waits until one does.
 - **Cheapest game first,** so a finished game comes as early as possible.
 - **Each feature is built in its smallest useful version,** and grows when a later game needs more. A later milestone says when it grows something an earlier one built.
@@ -18,7 +18,8 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 1. **Firefight first:** it's nearly made already, and finishing it proves the base.
 2. **The platformer next:** the cheapest next game, since moving, jumping, one-way platforms, slopes, moving platforms and the camera are built. The done list's sword fighting joins it, since it needs the same ground (the project lead, 2026-12-10).
 3. **Dialogue, in full,** as the farming game's town needs it. It first builds the interface pieces it stands on (screens as a whole system, pointer input, tweens, text that fits), which it was checked too early for on 2026-12-10. The farming game's menus are built from the same pieces.
-4. **The farming game last:** the biggest, using something from every milestone before it, in four playable slices.
+4. **The farming game:** the biggest, using something from every milestone before it, in four playable slices.
+5. **Visual scripting last** (the project lead, 2026-12-21 and 22): once the 2D games' pieces are in place, so every engine call they added becomes a node, and before anything 3D.
 
 **Left out of Alpha 1** (the project lead, 2026-12-10): the card battler, and making a game playable outside the editor. Both come after it.
 
@@ -35,7 +36,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 **Ends with:** Firefight played through in the editor, a scale check, and a review.
 
-## Milestone 2: the platformer, with sword fighting (about 7 features)
+## Milestone 2: the platformer, with sword fighting (about 7 features) ✅
 
 **The game:** a platformer with a sword: running and jumping through rooms, moving platforms, hazards and enemies to cut down. **Why next:** the cheapest next game; this milestone adds what every platformer writes for itself.
 
@@ -119,7 +120,13 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 21. ⬜ **Recipes in the manual:** the calendar, crops, inventory, shops, friendships and schedules.
 22. ⬜ **The farming game played through a year.** *Why:* Alpha 1's proof.
 
-**Ends with:** the farming and life game played through, a scale check, and a review. Alpha 1 is done.
+**Ends with:** the farming and life game played through, a scale check, and a review.
+
+## Milestone 5: visual scripting
+
+**What it is:** game code made by joining nodes on a graph instead of typing it. Each graph is turned into Cas behind the scenes, so Cas's checks, its mistakes in plain words, reloading while the game runs and every engine call work for it as they are, and the engine's calls become nodes by themselves. **Why here:** the 2D games' pieces are all in place, so the nodes cover them; it comes before 3D, which will add its own calls as nodes. Planned in detail when it's next, mock-ups first; after it, it's brought up to date in batches as new features come in, not with each one.
+
+**Ends with:** a sample game's code made as graphs and played through, a scale check, and a review. Alpha 1 is done.
 
 ## Every milestone, along the way
 
@@ -135,5 +142,4 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 - **The card battler,** rebuilding the project lead's Felor: dialogue's pieces will stand; it adds shapes drawn by game code, glowing particles, fast copies for its AI, right-click and long press.
 - **Networking,** and everything not purely 2D, built once for 2D and 3D. Felor's online play is its first user.
 - **Big worlds** and **strategy games with 1,000 units**, as the plan's direction.
-- **Visual scripting,** a milestone of its own once 2D is finished and before 3D (the project lead, 2026-12-21): game code made by joining nodes on a graph instead of typing it, each graph turned into Cas behind the scenes, so Cas's checks, mistakes, reloading and every engine call work for it as they are, and the engine's calls become nodes by themselves. After it, it's brought up to date in batches as new features come in, not with each one.
 - **3D.**
