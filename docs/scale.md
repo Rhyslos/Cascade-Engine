@@ -203,6 +203,23 @@ The engine moved from Cas 0.26 to 0.32, whose last three versions run game code 
 
 What game code asks of the engine (what blocks under 1,000 units, 0.45 ms; moving 1,000 units, 0.31 ms) is the same: there the time is the engine's own, not Cas's.
 
+### After the core review (2026-12-22)
+
+Run at pull request 420 and again after pull requests 421 to 429, in turn on the same machine (the quickest runs; the machine was about half as fast as on earlier days, so only the two columns compare). Nothing got slower.
+
+| What | Before | After |
+| --- | --- | --- |
+| Drawing a view of 100,000 units, a frame | 1.50 ms | **0.01 ms** |
+| 1,000 of the 100,000 moving, the grid kept current and the view drawn, a frame | 3.32 ms | **0.46 ms** |
+| 500 bullets flying, a tick | 0.08 ms | 0.07 ms |
+| 1,000 ready-made characters running and jumping, a tick | 0.69 ms | 0.71 ms |
+| What's inside each of 1,000 zones, a tick | 1.52 ms | 1.52 ms |
+| Cas modules moving 1,000 units, a tick | 5.01 ms | 4.91 ms |
+
+The first two are the time found and written down at the end of Milestone 1: every frame walked every entity to look for parallax layers and for new pictures, clips and skeletons.
+
+**Where the times couldn't say, instructions were counted** (`valgrind --tool=callgrind`), which gives the same answer every run. Characters run 0.8% more, a wide box over solid ground 0.1% fewer. Bullets ran 22% more after their fix for what walks onto them; a bullet now asks the colliders once for its whole stretch, and they run 6% fewer than before the review.
+
 ### The transform study (2026-12-11)
 
 The project lead's idea, tested: a tree where moving a node moves its branch, so only what changed is worked out again; with three other ways of not redoing work, timed against today's. Asked for: a way 100 times faster than today's. In `crates/game/src/transform_study.rs` (test-only):

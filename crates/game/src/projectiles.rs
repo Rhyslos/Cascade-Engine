@@ -94,13 +94,18 @@ fn is_wall(world: &World, entity: EntityId) -> bool {
     })
 }
 
+/// What a stretch from `from` to `to` may meet, and a hair round it.
+fn along(world: &mut World, from: [f32; 2], to: [f32; 2], per_unit: f32) -> Vec<Block> {
+    let area = [
+        [from[0].min(to[0]) - 0.001, from[1].min(to[1]) - 0.001],
+        [from[0].max(to[0]) + 0.001, from[1].max(to[1]) + 0.001],
+    ];
+    world.blocks_in(area, per_unit)
+}
+
 /// The things (not tiles or lines) whose colliders hold the point `at`.
 fn inside_at(world: &mut World, at: [f32; 2], per_unit: f32) -> Vec<Block> {
-    let area = [
-        [at[0] - 0.001, at[1] - 0.001],
-        [at[0] + 0.001, at[1] + 0.001],
-    ];
-    let mut found = world.blocks_in(area, per_unit);
+    let mut found = along(world, at, at, per_unit);
     found.retain(|b| b.cell.is_none() && b.line.is_none());
     found
 }
@@ -152,9 +157,18 @@ fn fly_one(world: &mut World, id: EntityId, seconds: f32, per_unit: f32) -> Flig
     let mut flight = Flight::default();
     let mut start = from;
     let mut reached = to;
+    // Asked once for the whole stretch, since most ticks nothing is near.
+    let near = along(world, from, to, per_unit)
+        .iter()
+        .any(|b| b.entity != id);
     // What walked onto it since its last tick is hit where it is: a ray
     // starting inside a collider never meets it.
-    for block in inside_at(world, from, per_unit) {
+    let inside = if near {
+        inside_at(world, from, per_unit)
+    } else {
+        Vec::new()
+    };
+    for block in inside {
         if projectile.met.contains(&block.entity)
             || block.layers & projectile.layers == 0
             || (block.one_way && projectile.one_way != OneWay::Always)
@@ -171,7 +185,7 @@ fn fly_one(world: &mut World, id: EntityId, seconds: f32, per_unit: f32) -> Flig
         }
     }
     for _ in 0..MOST_A_TICK {
-        if flight.done {
+        if flight.done || !near {
             break;
         }
         let ray = Ray {
