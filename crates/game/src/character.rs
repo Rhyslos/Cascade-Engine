@@ -71,6 +71,9 @@ pub struct Character {
     pub rising: bool,
     /// What its last move touched; none before it has moved.
     pub touched: Option<Touched>,
+    /// The speed its times are counted from: its run speed, or the speed
+    /// it had when its run speed was set below that.
+    pub from_speed: f32,
     /// A push from game code (`entity.push`), in units a second, slowing
     /// by [`PUSH_FADE`] on top of its own moving: knock-back. Side-view,
     /// only its part across: a push up goes into its fall at once.
@@ -105,6 +108,7 @@ impl Default for Character {
             since_press: f32::INFINITY,
             rising: false,
             touched: None,
+            from_speed: 0.0,
             pushed: [0.0, 0.0],
         }
     }
@@ -153,6 +157,30 @@ impl Character {
             }
         }
         true
+    }
+
+    /// How much its speed changes a second, to change by all of it in
+    /// `time` seconds.
+    fn rate(&self, time: f32) -> f32 {
+        if time <= 0.0 {
+            f32::INFINITY
+        } else {
+            self.from_speed / time
+        }
+    }
+
+    /// Notes the speed its times are counted from, before it changes speed.
+    fn note_speed(&mut self) {
+        let now = self.moving[0].abs().max(if self.top_down {
+            self.moving[1].abs()
+        } else {
+            0.0
+        });
+        self.from_speed = if now > self.run_speed {
+            self.from_speed.max(now)
+        } else {
+            self.run_speed
+        };
     }
 
     /// The push left after `seconds` more, fading to nothing.
@@ -249,15 +277,12 @@ impl World {
 
             // Across: up to speed, or down to a stop, over the times set.
             let target = across * c.run_speed;
+            c.note_speed();
             let faster = target.abs() > c.moving[0].abs()
                 && target.signum() == c.moving[0].signum()
                 || c.moving[0] == 0.0;
             let time = if faster { c.speed_up } else { c.slow_down };
-            let rate = if time <= 0.0 {
-                f32::INFINITY
-            } else {
-                c.run_speed / time
-            };
+            let rate = c.rate(time);
             c.moving[0] = toward(c.moving[0], target, rate, seconds);
 
             // Dropping through, or jumping.
@@ -341,17 +366,14 @@ impl World {
         if length > 1.0 {
             way = way.map(|v| v / length);
         }
+        c.note_speed();
         for (n, way) in way.into_iter().enumerate() {
             let target = way * c.run_speed;
             let faster = target.abs() > c.moving[n].abs()
                 && target.signum() == c.moving[n].signum()
                 || c.moving[n] == 0.0;
             let time = if faster { c.speed_up } else { c.slow_down };
-            let rate = if time <= 0.0 {
-                f32::INFINITY
-            } else {
-                c.run_speed / time
-            };
+            let rate = c.rate(time);
             c.moving[n] = toward(c.moving[n], target, rate, seconds);
         }
         c.rising = false;

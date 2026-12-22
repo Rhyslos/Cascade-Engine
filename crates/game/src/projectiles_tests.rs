@@ -223,3 +223,24 @@ fn a_projectile_can_pass_up_through_one_way_platforms() {
     }
     assert_eq!(hits, [girder]);
 }
+
+#[test]
+fn a_projectile_hits_whatever_walks_onto_it() {
+    for start in 0..50 {
+        let mut world = World::default();
+        let bullet = world.spawn("Bullet", Transform::at([0.0, 0.5]));
+        world.get_mut(bullet).unwrap().projectile = Some(Box::default());
+        let walker = world.spawn("Walker", Transform::at([5.0 + start as f32 * 0.006, 0.0]));
+        world.get_mut(walker).unwrap().collider = Some(Collider::solid(crate::colliders::NEW_BOX));
+        let mut hits = Vec::new();
+        for _ in 0..60 {
+            hits.extend(
+                fly(&mut world, TICK, 16.0)
+                    .into_iter()
+                    .flat_map(|(_, f)| f.hits),
+            );
+            world.place_mut(walker).unwrap().position[0] -= 6.0 * TICK;
+        }
+        assert_eq!(hits, [walker], "starting {start}");
+    }
+}

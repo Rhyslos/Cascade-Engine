@@ -837,8 +837,8 @@ fn layer_sprites<'a>(
         // One copy's size in the world, for repeating.
         let [_, _, w, h] = render::shown_part(part, size_of(picture).unwrap_or([16, 16]));
         let size = [
-            (w as f32 / per_unit * placed.scale.abs()).max(f32::EPSILON),
-            (h as f32 / per_unit * placed.scale.abs()).max(f32::EPSILON),
+            (w as f32 / per_unit * placed.scale.abs() * look.stretch[0]).max(f32::EPSILON),
+            (h as f32 / per_unit * placed.scale.abs() * look.stretch[1]).max(f32::EPSILON),
         ];
         // The copies needed to cover what's seen, each way repeated.
         let span = |axis: usize, low_side: f32, high_side: f32| -> (i64, i64) {
@@ -846,7 +846,7 @@ fn layer_sprites<'a>(
                 Some(seen) => {
                     let from = ((seen[0][axis] - at[axis] - high_side) / size[axis]).floor() as i64;
                     let to = ((seen[1][axis] - at[axis] + low_side) / size[axis]).ceil() as i64;
-                    (from.max(-MOST_COPIES), to.min(MOST_COPIES))
+                    (from, to.min(from.saturating_add(MOST_COPIES)))
                 }
                 None => (0, 0),
             }
@@ -876,6 +876,7 @@ fn layer_sprites<'a>(
                     drawn.on(Sprite {
                         rotation: placed.rotation,
                         scale: placed.scale,
+                        stretch: look.stretch,
                         flip_x: placed.flip_x,
                         tint: look.tint,
                         flash: look.flash,

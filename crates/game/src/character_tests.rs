@@ -537,3 +537,48 @@ fn from_above_a_push_fades_both_ways() {
     assert!((moved - 1.25).abs() < 0.2, "{moved}");
     assert_eq!(state(&world, hero).pushed, [0.0, 0.0]);
 }
+
+#[test]
+fn a_run_speed_of_nothing_stops_it() {
+    for top_down in [false, true] {
+        let (mut world, hero) = level(
+            [-8.0, 0.0],
+            Character {
+                top_down,
+                ..Character::default()
+            },
+        );
+        let mut keys = Keys::new();
+        play(&mut world, &mut keys, &["D"], 30);
+        let entity = world.get_mut(hero).unwrap();
+        entity.character.as_mut().unwrap().run_speed = 0.0;
+        // Its slowing down takes 0.05 seconds: 3 ticks.
+        play(&mut world, &mut keys, &["D"], 4);
+        assert_eq!(state(&world, hero).moving[0], 0.0);
+    }
+}
+
+#[test]
+fn running_never_stops_it_dropping_through_tiles() {
+    for (way, start) in ["A", "D"]
+        .into_iter()
+        .flat_map(|w| (0..100).map(move |n| (w, n)))
+    {
+        let (mut world, hero) = level([start as f32 * 0.01, 3.0], Character::default());
+        let shelf = world.spawn("Shelf", Transform::default());
+        let mut map = TileMap::new("tiles", [16, 16]);
+        for x in -10..=10 {
+            map.set((x, 2), Some("Shelf"));
+        }
+        let entity = world.get_mut(shelf).unwrap();
+        entity.tiles = Some(Box::new(map));
+        entity.collider = Some(Collider {
+            one_way: true,
+            ..Collider::solid(Shape::Tiles)
+        });
+        let mut keys = Keys::new();
+        play(&mut world, &mut keys, &[way], 20);
+        play(&mut world, &mut keys, &[way, "S", "Space"], 10);
+        assert!(at(&world, hero)[1] < 2.9, "running {way} from {start}");
+    }
+}

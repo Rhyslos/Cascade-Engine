@@ -10,6 +10,7 @@
 //! and one-way platforms as its `one_way` says: as solid (the first way),
 //! only coming down onto them, or never.
 
+use crate::colliders::Block;
 use crate::rays::{OneWay, Ray};
 use crate::world::{EntityId, World};
 
@@ -93,20 +94,14 @@ fn is_wall(world: &World, entity: EntityId) -> bool {
     })
 }
 
-/// The entities whose colliders hold `at`: what a projectile starts inside.
-fn inside_at(world: &mut World, at: [f32; 2], per_unit: f32, me: EntityId) -> Vec<EntityId> {
+/// The things (not tiles or lines) whose colliders hold the point `at`.
+fn inside_at(world: &mut World, at: [f32; 2], per_unit: f32) -> Vec<Block> {
     let area = [
         [at[0] - 0.001, at[1] - 0.001],
         [at[0] + 0.001, at[1] + 0.001],
     ];
-    let mut found: Vec<EntityId> = world
-        .blocks_in(area, per_unit)
-        .into_iter()
-        .filter(|b| b.cell.is_none() && b.line.is_none())
-        .map(|b| b.entity)
-        .filter(|e| *e != me)
-        .collect();
-    found.dedup();
+    let mut found = world.blocks_in(area, per_unit);
+    found.retain(|b| b.cell.is_none() && b.line.is_none());
     found
 }
 
@@ -137,7 +132,10 @@ fn fly_one(world: &mut World, id: EntityId, seconds: f32, per_unit: f32) -> Flig
     let from = place.position;
     if !projectile.started {
         projectile.started = true;
-        projectile.met = inside_at(world, from, per_unit, id);
+        projectile.met = inside_at(world, from, per_unit)
+            .iter()
+            .map(|b| b.entity)
+            .collect();
     }
     let speed = if projectile.speed.is_finite() {
         projectile.speed.clamp(0.0, FASTEST)
@@ -154,7 +152,28 @@ fn fly_one(world: &mut World, id: EntityId, seconds: f32, per_unit: f32) -> Flig
     let mut flight = Flight::default();
     let mut start = from;
     let mut reached = to;
+    // What walked onto it since its last tick is hit where it is: a ray
+    // starting inside a collider never meets it.
+    for block in inside_at(world, from, per_unit) {
+        if projectile.met.contains(&block.entity)
+            || block.layers & projectile.layers == 0
+            || (block.one_way && projectile.one_way != OneWay::Always)
+            || world.is_family(id, block.entity)
+        {
+            continue;
+        }
+        projectile.met.push(block.entity);
+        flight.hits.push(block.entity);
+        if projectile.stops_on_things {
+            reached = from;
+            flight.done = true;
+            break;
+        }
+    }
     for _ in 0..MOST_A_TICK {
+        if flight.done {
+            break;
+        }
         let ray = Ray {
             from: start,
             to,

@@ -376,12 +376,13 @@ struct Cas {
     tell_wide: Function,
     /// Sends a conversation's game-wide event (`host.rs`).
     tell_game: Function,
+    /// Every entity with modules on it, and those modules.
+    everyone: Function,
     /// Modules waiting to be put on entities, at the next tick, with the
     /// values chosen for their fields, as Cas's own.
     waiting: Vec<(EntityId, String, Vec<Chosen>)>,
-    /// The modules on entities held still now (`holding.rs`), by entity and
-    /// module.
-    held: std::collections::HashSet<(EntityId, String)>,
+    /// Whether any module was held still as the last tick began.
+    holding: bool,
     /// Links made in the editor waiting to be made, at the next tick, once
     /// the modules waiting are on their entities.
     linking: Vec<(EntityId, crate::links::Link)>,
@@ -642,6 +643,7 @@ impl Bridge {
             owned,
             tell_wide,
             tell_game,
+            everyone,
         } = bridge.timed(|lua| host::load(lua, game.helpers().clone()))?;
         // The top of the file, within the time limit.
         bridge.guard.start();
@@ -661,8 +663,9 @@ impl Bridge {
             owned,
             tell_wide,
             tell_game,
+            everyone,
             waiting: Vec::new(),
-            held: std::collections::HashSet::new(),
+            holding: false,
             linking: Vec::new(),
             on: HashMap::new(),
         });
@@ -695,7 +698,9 @@ impl Bridge {
             }
         };
         swap(world);
+        self.guard.start();
         let answer = read(self);
+        self.guard.end();
         swap(world);
         answer
     }
@@ -876,7 +881,10 @@ impl Bridge {
                         continue;
                     }
                 };
-                if let Err(why) = cas.game.fields().restore(&module, snapshot) {
+                self.guard.start();
+                let restored = cas.game.fields().restore(&module, snapshot);
+                self.guard.end();
+                if let Err(why) = restored {
                     self.printed.borrow_mut().push_str(&format!(
                         "A saved {}'s values weren't all put back: {why:?}\n",
                         snapshot.module
@@ -1424,35 +1432,36 @@ impl Bridge {
         Ok(changed)
     }
 
-    /// Holds still the modules on entities that don't run now (the game held
-    /// and neither they nor a parent keeping running), and lets go of the
-    /// others, through Cas's `Hosted::hold`: their `update`, timers, waits
-    /// and tweens stand still while held, and carry on as if no time had
-    /// passed once let go. Code for the whole game is never held. Looks
-    /// only while something is held or was.
-    fn hold_modules(&mut self) {
+    /// Holds still every module on what doesn't run now, and lets the rest
+    /// go, before game code's frame.
+    fn hold_modules(&mut self) -> Result<(), ScriptError> {
         let Some(cas) = &mut self.cas else {
-            return;
+            return Ok(());
         };
         let Some(context) = self.lua.app_data_ref::<Context>() else {
-            return;
+            return Ok(());
         };
-        if !context.world.held && cas.held.is_empty() {
-            return;
+        if !context.world.held && !cas.holding {
+            return Ok(());
         }
-        for (key, module) in &cas.on {
-            let hold = !context.world.runs(key.0) && context.world.get(key.0).is_some();
-            let was = cas.held.contains(key);
-            if hold != was && cas.game.hold(module.table(), hold).is_ok() {
-                if hold {
-                    cas.held.insert(key.clone());
-                } else {
-                    cas.held.remove(key);
-                }
+        cas.holding = context.world.held;
+        let everyone: Vec<(f64, Vec<Table>)> = cas
+            .everyone
+            .call::<Vec<Table>>(())?
+            .into_iter()
+            .map(|one| Ok((one.get(1)?, one.get(2)?)))
+            .collect::<mlua::Result<_>>()?;
+        for (number, modules) in everyone {
+            let Some(id) = context::from_number(&context.world, number) else {
+                continue;
+            };
+            let hold = !context.world.runs(id);
+            for module in modules {
+                // One its own code destroyed has nothing to hold.
+                let _ = cas.game.hold(&module, hold);
             }
         }
-        // Those gone from the list are gone with their entity.
-        cas.held.retain(|key| cas.on.contains_key(key));
+        Ok(())
     }
 
     /// Whether game code holds the game still (`World.hold`).
@@ -1581,16 +1590,19 @@ impl Bridge {
                         family
                     })
                     .unwrap_or_default();
-                for id in gone {
-                    cas.forget.call::<()>(to_number(id))?;
-                }
+                self.guard.start();
+                let forgot = gone
+                    .into_iter()
+                    .try_for_each(|id| cas.forget.call::<()>(to_number(id)));
+                self.guard.end();
+                forgot?;
             }
         }
         let delta = self
             .lua
             .app_data_ref::<Context>()
             .map_or(1.0 / f64::from(TICKS_PER_SECOND), |c| c.delta());
-        self.hold_modules();
+        self.hold_modules()?;
         if let Some(cas) = &mut self.cas {
             self.guard.start();
             let ran = cas.game.frame(delta);

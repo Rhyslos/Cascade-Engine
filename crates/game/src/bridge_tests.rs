@@ -5449,3 +5449,179 @@ end
         "a misspelt action is a mistake"
     );
 }
+
+/// A game whose gun, `source`'s `Gun`, can make bullets.
+fn gun_game(source: &str, bullet: crate::bridge::Thing) -> (Bridge, World) {
+    let mut world = World::default();
+    let gun = world.spawn("Gun", Transform::default());
+    let names = Names {
+        things: vec!["Bullet".into()],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::cas_with_tables(
+        source,
+        "gun.cas",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.set_things(crate::bridge::Things::from([("Bullet".into(), bullet)]));
+    bridge.put_on(gun, "Gun");
+    (bridge, world)
+}
+
+/// A bullet with nothing on it but its module.
+fn plain_bullet() -> crate::bridge::Thing {
+    let mut world = World::default();
+    let top = world.spawn("Bullet", Transform::default());
+    crate::bridge::Thing {
+        world,
+        top: Some(top),
+        parts: vec![(top, "Bullet".into(), Vec::new())],
+    }
+}
+
+#[test]
+fn holding_the_game_stills_what_code_made() {
+    let source = r#"
+import EntityFile, World from "game";
+
+module Bullet {
+    int n: 0;
+    update {
+        n +: 1;
+        print("bullet {n}");
+    }
+}
+
+module Gun {
+    init {
+        World.make(EntityFile.Bullet, [0, 0]);
+    }
+}
+
+single module Talk {
+    int ticks: 0;
+    update {
+        ticks +: 1;
+        is ticks == 3? then { World.hold("Talk"); }
+        is ticks == 6? then { World.release("Talk"); }
+    }
+}
+end
+"#;
+    let (mut bridge, mut world) = gun_game(source, plain_bullet());
+    let mut said = Vec::new();
+    for tick in 1..=8 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+        said.push(bridge.take_printed().len());
+    }
+    // Held on ticks 4 to 6, and on again from 7.
+    assert_eq!(said[3..], [0, 0, 0, 1, 1], "{said:?}");
+}
+
+#[test]
+fn a_spent_projectile_whose_exit_never_ends_is_stopped() {
+    let source = r#"
+import EntityFile, World from "game";
+
+state Light = [On];
+
+module Bullet {
+    int n: 0;
+    state: Light.On;
+    exit On {
+        loop { n +: 1; }
+    }
+}
+
+module Gun {
+    init {
+        World.make(EntityFile.Bullet, [0, 0]);
+    }
+}
+end
+"#;
+    let mut bullet = plain_bullet();
+    let top = bullet.top.unwrap();
+    bullet.world.get_mut(top).unwrap().projectile =
+        Some(Box::new(crate::projectiles::Projectile {
+            speed: 60.0,
+            range: 1.0,
+            ..Default::default()
+        }));
+    let (mut bridge, mut world) = gun_game(source, bullet);
+    let mut said = String::new();
+    for tick in 1..=4 {
+        if let Err(why) = bridge.tick(&mut world, &Frame::default(), tick) {
+            said.push_str(&why.to_string());
+        }
+        said.push_str(&bridge.take_printed().join(" "));
+    }
+    assert!(said.contains("does a loop never end?"), "{said}");
+}
+
+#[test]
+fn entities_made_and_removed_give_their_memory_back() {
+    let source = r#"
+import Entity, EntityFile, World from "game";
+
+module Bullet { int n: 0; }
+
+module Gun {
+    update {
+        loop (int i in 1..50) {
+            Entity made: World.make(EntityFile.Bullet, [0, 0]);
+            made.remove();
+        }
+    }
+}
+end
+"#;
+    let (mut bridge, mut world) = gun_game(source, plain_bullet());
+    let mut used = |ticks: std::ops::Range<u64>| {
+        for tick in ticks {
+            bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+        }
+        bridge.lua.gc_collect().unwrap();
+        bridge.lua.gc_collect().unwrap();
+        bridge.lua.used_memory()
+    };
+    let before = used(1..50);
+    let after = used(50..250);
+    assert!(after < before + 200_000, "{before} grew to {after}");
+}
+
+#[test]
+fn an_entity_kept_from_the_last_level_is_never_one_of_the_new() {
+    let source = r#"
+import Entity, World from "game";
+
+module Hero {
+    init { Keeper.kept: entity; }
+}
+
+single module Keeper {
+    Entity kept: nothing;
+    update { print("gone {kept == nothing}"); }
+}
+end
+"#;
+    let mut world = World::default();
+    let hero = world.spawn("Hero", Transform::default());
+    let mut bridge = Bridge::cas(source, "hero.cas", 1, &[]).unwrap();
+    bridge.put_on(hero, "Hero");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert_eq!(bridge.take_printed(), ["gone false"]);
+    // The new level's first entity has the same number the hero had.
+    bridge.leave_level(&world).unwrap();
+    let mut next = World::default();
+    assert_eq!(next.spawn("Door", Transform::default()), hero);
+    bridge.tick(&mut next, &Frame::default(), 2).unwrap();
+    assert_eq!(bridge.take_printed(), ["gone true"]);
+}
