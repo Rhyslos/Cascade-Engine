@@ -5,6 +5,7 @@ fn sample() -> GameSave {
         format: FORMAT,
         level: "Cave".to_string(),
         world: "format = 1\n".to_string(),
+        camera_start: Some([3.0, -4.5]),
         modules: vec![SavedEntity {
             entity: 2,
             modules: vec![SavedModule {

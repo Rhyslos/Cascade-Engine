@@ -379,6 +379,9 @@ pub(crate) struct Editor {
     /// grid of what's where works out every entity's box again
     /// ([`game::world::World::seen_in`]).
     sights_stamp: u64,
+    /// The project's tile map files, read as the Library was at a folder
+    /// and revision.
+    tile_maps_read: Option<((PathBuf, u64), Vec<game::tiles::TileMap>)>,
 }
 
 /// A drag with the left button in the view.
@@ -578,6 +581,7 @@ impl Editor {
             clips_files: rustc_hash::FxHashMap::default(),
             skeleton_files: rustc_hash::FxHashMap::default(),
             sights_stamp: 0,
+            tile_maps_read: None,
             tabs: documents::Tabs::default(),
         };
         editor.show_level(scene::test_level());
@@ -1527,11 +1531,7 @@ impl Editor {
     /// Gives the level the project's draw layers, when they changed or
     /// another level opened.
     pub(super) fn keep_drawing(&mut self) {
-        let drawing = self
-            .project
-            .as_ref()
-            .map(|p| p.file.drawing())
-            .unwrap_or_default();
+        let drawing = self.project_drawing();
         if *self.world.drawing() != drawing {
             self.world.set_drawing(drawing);
         }
@@ -2527,16 +2527,46 @@ impl Editor {
             .collect()
     }
 
-    /// The game's tiles, each name once, sorted: every tile of the level's
-    /// tile maps' files, and the pieces of the picture of each map without
-    /// tiles of its own, so game code can paint any of them, not just those
-    /// already painted.
-    pub(super) fn level_tiles(&self) -> Vec<String> {
-        let maps: Vec<&game::tiles::TileMap> = self
-            .world
+    /// Reads the project's tile map files again when the Library changed,
+    /// for [`Editor::game_tiles`] and [`Editor::game_cell_values`].
+    fn read_tile_names(&mut self) {
+        let Some(library) = &self.library else {
+            self.tile_maps_read = None;
+            return;
+        };
+        let now = (library.root().to_path_buf(), library.revision());
+        if self
+            .tile_maps_read
+            .as_ref()
+            .is_some_and(|(at, _)| *at == now)
+        {
+            return;
+        }
+        let maps = library
+            .entries()
+            .iter()
+            .filter(|e| e.kind == crate::library::Kind::TileMap)
+            .filter_map(|e| tile_files::read_file(library, e.id.as_ref()?.as_str()))
+            .collect();
+        self.tile_maps_read = Some((now, maps));
+    }
+
+    /// The level's tile maps, then the project's tile map files, so game
+    /// code knows every level's tiles whichever is open.
+    fn game_tile_maps(&self) -> impl Iterator<Item = &game::tiles::TileMap> {
+        self.world
             .iter()
             .filter_map(|(_, e)| e.tiles.as_deref())
-            .collect();
+            .chain(self.tile_maps_read.iter().flat_map(|(_, maps)| maps))
+    }
+
+    /// The game's tiles, each name once, sorted: every tile of its tile
+    /// maps, and the pieces of the picture of each map without tiles of its
+    /// own, so game code can paint any of them, not just those already
+    /// painted.
+    pub(super) fn game_tiles(&mut self) -> Vec<String> {
+        self.read_tile_names();
+        let maps: Vec<&game::tiles::TileMap> = self.game_tile_maps().collect();
         let mut names: std::collections::BTreeSet<String> = maps
             .iter()
             .flat_map(|map| {
@@ -2560,15 +2590,13 @@ impl Editor {
         names.into_iter().collect()
     }
 
-    /// The values the level's tile maps' cells keep, each name once, by
-    /// kind, from their files.
-    pub(super) fn level_cell_values(&self) -> Vec<(String, game::tiles::ValueKind)> {
+    /// The values the game's tile maps' cells keep, each name once, by
+    /// kind.
+    pub(super) fn game_cell_values(&self) -> Vec<(String, game::tiles::ValueKind)> {
         let mut found: Vec<(String, game::tiles::ValueKind)> = Vec::new();
-        for (_, entity) in self.world.iter() {
-            for value in entity.tiles.as_deref().iter().flat_map(|m| m.values.iter()) {
-                if !found.iter().any(|(n, _)| *n == value.name) {
-                    found.push((value.name.clone(), value.kind));
-                }
+        for value in self.game_tile_maps().flat_map(|m| m.values.iter()) {
+            if !found.iter().any(|(n, _)| *n == value.name) {
+                found.push((value.name.clone(), value.kind));
             }
         }
         found.sort();

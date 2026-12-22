@@ -492,4 +492,86 @@ mod tests {
             "{said:?}"
         );
     }
+
+    /// A project whose code goes from its first level, holding `first`, to
+    /// `Cave`, holding `second`, on its second tick, and `modules` with it.
+    fn two_levels(first: &game::World, second: &game::World, modules: &str) -> Editor {
+        let code = format!(
+            "import World, LevelFile, Tile from \"game\";\n\
+             export single module Going {{\n    int n: 0;\n    update {{\n        n +: 1;\n\
+             is n == 2? then {{ World.changeLevel(LevelFile.Cave); }}\n    }}\n}}\n{modules}end\n"
+        );
+        let root = project(&game::level::write(first), &code);
+        std::fs::write(root.join("Cave.clevel"), game::level::write(second)).expect("a level");
+        let mut editor = Editor::headless();
+        editor.open_project(&root).expect("it opens");
+        editor.console.echo();
+        editor
+    }
+
+    /// A level with a camera at `x`.
+    fn with_camera(x: f32) -> game::World {
+        let mut world = game::World::default();
+        let camera = world.spawn("Camera", game::world::Transform::at([x, 0.0]));
+        world.get_mut(camera).expect("made").camera = Some(Box::default());
+        world
+    }
+
+    fn play_ticks(editor: &mut Editor, ticks: std::ops::RangeInclusive<u64>) {
+        for tick in ticks {
+            assert!(editor.run_tick(tick), "{:?}", editor.message);
+        }
+    }
+
+    #[test]
+    fn another_level_starts_as_the_first_does() {
+        let mut editor = two_levels(&with_camera(0.0), &with_camera(100.0), "");
+        editor.rules.steepest_slope = 20.0;
+        editor.play();
+        play_ticks(&mut editor, 1..=4);
+        assert_eq!(editor.play.elsewhere(), Some("Cave"));
+        assert_eq!(editor.world.steepest_slope(), 20.0);
+        // Its parallax layers are where they were put: its own camera
+        // hasn't moved.
+        assert_eq!(editor.camera_moved(), [0.0, 0.0]);
+
+        // Loaded after its camera moved, it's seen as it was saved.
+        let camera = editor.world.active_camera().expect("a camera");
+        editor.world.place_mut(camera).expect("there").position = [130.0, 0.0];
+        editor.save_game("Slot 1");
+        editor.load_game("Slot 1");
+        assert_eq!(editor.camera_moved(), [30.0, 0.0]);
+        assert_eq!(editor.world.steepest_slope(), 20.0);
+    }
+
+    #[test]
+    fn code_knows_every_level_s_tiles_and_runs_a_tile_map_s_code_in_each() {
+        let mut map = game::tiles::TileMap::new("", [16, 16]);
+        map.tiles =
+            vec![toml::from_str("name = \"Soil\"\npicture = \"\"\nat = [0, 0]").expect("a tile")]
+                .into();
+        map.code = vec!["Crops".to_string()];
+        let mut editor = two_levels(
+            &game::World::default(),
+            &game::World::default(),
+            "module Crops {\n    init { print(\"growing {Tile.Soil}\"); }\n}\n",
+        );
+        let library = editor.library.as_mut().expect("a project");
+        let file = super::super::tile_files::new_file(library, "", &map, "Field").expect("made");
+        let mut cave = game::World::default();
+        let field = cave.spawn("Field", game::world::Transform::default());
+        map.file = file;
+        cave.get_mut(field).expect("made").tiles = Some(Box::new(map));
+        let root = library.root().to_path_buf();
+        std::fs::write(root.join("Cave.clevel"), game::level::write(&cave)).expect("a level");
+        editor.play();
+        assert!(editor.game.is_some(), "{:?}", editor.message);
+        play_ticks(&mut editor, 1..=4);
+        editor.take_printed();
+        let heard = editor.console.take_heard();
+        assert!(
+            heard.iter().any(|(_, words)| words.contains("growing")),
+            "{heard:?}"
+        );
+    }
 }
