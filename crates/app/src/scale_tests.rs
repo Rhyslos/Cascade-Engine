@@ -427,12 +427,30 @@ fn scale_an_undo_step_in_a_big_world() {
 
 #[test]
 #[ignore = "the scale check, run at a stage's end"]
+fn scale_effects_in_a_big_level() {
+    let world = wide_world(100_000);
+    let mut particles = crate::editor::particles::Particles::default();
+    within(
+        "looking for effects among 100,000 entities, a tick",
+        time(30, || particles.step(&world, Vec::new(), 1.0 / 60.0).len()),
+        0.1,
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
 fn scale_saving_and_opening_a_big_level() {
     let world = world(10_000, 300);
     let mut text = String::new();
     report(
         "saving a level of 10,000 entities and 90,000 tiles",
         time(5, || text = black_box(game::level::write(&world))),
+    );
+    report(
+        "the same, sure to open again, as the editor and a saved game write it",
+        time(5, || {
+            black_box(game::level::write_with_built_in(&world, None).unwrap()).len()
+        }),
     );
     report(
         "opening it",
