@@ -69,7 +69,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 **Ends with:** the sample played through, a scale check (a town of talking villagers), and a review.
 
-## Milestone 4: the farming and life game (about 22 features, in four slices)
+## Milestone 4: the farming and life game (about 23 features, in four slices)
 
 **The game:** single player, crops through the seasons, a town of villagers to get to know, and mines below. **Why last:** the biggest, using particles and bone clips (1), the ready-made character, paths and hitboxes (2), and dialogue with its screens, pointer input and saved settings (3). Its calendar, crops, inventory, shops, friendships and schedules are game code, each a recipe in the manual.
 
@@ -88,37 +88,38 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
    10. ✅ (pull request 374) Collision outlines: a tile's shape as points following its pixel art, traced from the picture and moved by hand; a tile without one blocks its whole cell.
    11. ✅ (this pull request) Merging neighbouring tiles: whole solid cells side by side in a row collide as one box, and drawing finds the map's pieces in view by where they are, so a huge map draws as fast as a small one.
    *Why:* setting up and painting tiles is spread over several places now; the farm's ground is painted more than anything else in the game.
-1. ⬜ **The engine's manual, written in one go** (the project lead, 2026-12-20): next session, several helpers write it together, covering Cascade as it is and Cas as it is then: getting started by making a small level (a player that moves, an enemy that patrols and hurts, something to collect, a door to the next level), a page for each part of the editor, and how-tos (moving a player, making enemies, paths, tile maps, screens, saving), with `game-code.md` kept as the reference to look things up in. After that it's brought up to date in batches when the project lead asks, not with every change. *Why:* the project lead can't start making games without knowing how the engine and its code work.
-2. ⬜ **Game code written in Ledger with no false mistakes:** Cascade writes its library (every engine call `game-code.md` lists, with its types and words for hover) and the fields every module gets (`entity`) into the project as a file, and Ledger checks, completes and explains game code with it, as Cascade's own code page does. Needs Cas's command to take a host's library (today only the Rust library can, `cas::info::gather_hosted`; the `cas` command says so), then Ledger to pass Cascade's along. *Why:* writing a game's code in Ledger now shows every engine call as a mistake.
-3. ⬜ **Values on a tile map's cells** (tilled, watered, what's planted), read and set by game code and saved. *Why:* crops live on the ground's cells.
-4. ⬜ **The ready-made character, top-down:** eight directions, facing, a clip for each way. *Why:* the farmer.
-5. ⬜ **Depth by height:** in a top-down level, whatever stands lower on screen is drawn in front, tiles and Assets included, each by its pivot. *Why:* the farmer walks behind trees and houses and in front of them.
-6. ⬜ **Flipped and turned tiles:** a tile painted mirrored or turned a quarter, its collision turned with it. *Why:* a fence's corners and a path's bends from one drawing each, not four.
-7. ⬜ **Patterns:** a painted area copied and stamped elsewhere as one. *Why:* a field's rows, a flower bed or a house's yard repeated without painting each again.
-8. ⬜ **The light of the day:** the picture tinted by a colour game code moves through the day. *Why:* mornings, evenings and night.
-9. ⬜ **Save slots** with a name, a date and a small picture. *Why:* a farm is played over weeks. Grows step 48's saving.
-10. ⬜ **The farm played through a few days.** *Why:* the slice's proof.
+1. ⬜ **The core review** (the project lead, 2026-12-22): time spent going over the engine's core code before the manual describes it: finding bugs and weak spots, and restructuring where it helps. Files are cut where the code's parts are, not by habit: small files whose code belongs with another's joined into it (about 25 files are under 120 lines), and the few very long ones (the editor's `mod.rs` and `properties.rs`, over 3,000 lines each) split by what they do, so each file is one whole part that's quick to read. Found in batches, fixed in pull requests grouped by kind, with the scale check run after. *Why:* a sound core is cheaper to build on, and the manual shouldn't describe code that's about to move.
+2. ⬜ **The engine's manual, written in one go** (the project lead, 2026-12-20): next session, several helpers write it together, covering Cascade as it is and Cas as it is then: getting started by making a small level (a player that moves, an enemy that patrols and hurts, something to collect, a door to the next level), a page for each part of the editor, and how-tos (moving a player, making enemies, paths, tile maps, screens, saving), with `game-code.md` kept as the reference to look things up in. After that it's brought up to date in batches when the project lead asks, not with every change. *Why:* the project lead can't start making games without knowing how the engine and its code work.
+3. ⬜ **Game code written in Ledger with no false mistakes:** Cascade writes its library (every engine call `game-code.md` lists, with its types and words for hover) and the fields every module gets (`entity`) into the project as a file, and Ledger checks, completes and explains game code with it, as Cascade's own code page does. Needs Cas's command to take a host's library (today only the Rust library can, `cas::info::gather_hosted`; the `cas` command says so), then Ledger to pass Cascade's along. *Why:* writing a game's code in Ledger now shows every engine call as a mistake.
+4. ⬜ **Values on a tile map's cells** (tilled, watered, what's planted), read and set by game code and saved. *Why:* crops live on the ground's cells.
+5. ⬜ **The ready-made character, top-down:** eight directions, facing, a clip for each way. *Why:* the farmer.
+6. ⬜ **Depth by height:** in a top-down level, whatever stands lower on screen is drawn in front, tiles and Assets included, each by its pivot. *Why:* the farmer walks behind trees and houses and in front of them.
+7. ⬜ **Flipped and turned tiles:** a tile painted mirrored or turned a quarter, its collision turned with it. *Why:* a fence's corners and a path's bends from one drawing each, not four.
+8. ⬜ **Patterns:** a painted area copied and stamped elsewhere as one. *Why:* a field's rows, a flower bed or a house's yard repeated without painting each again.
+9. ⬜ **The light of the day:** the picture tinted by a colour game code moves through the day. *Why:* mornings, evenings and night.
+10. ⬜ **Save slots** with a name, a date and a small picture. *Why:* a farm is played over weeks. Grows step 48's saving.
+11. ⬜ **The farm played through a few days.** *Why:* the slice's proof.
 
 ### 4b. The town
 
-11. ⬜ **Rooms:** houses and shops as levels of their own, through doors, with what's outside kept as it was. *Why:* a town is mostly insides. Grows changing levels.
-12. ⬜ **Walking routes:** a way round what blocks, on a tile map's grid, as a path to follow, with each piece of a sprite sheet saying whether it can be walked on (set beside its collision). *Why:* villagers walk where their day takes them.
-13. ⬜ **Music between places,** one piece fading into the next. *Why:* each place sounds its own. Grows the level's music.
-14. ⬜ **The town played through a week.** *Why:* the slice's proof.
+12. ⬜ **Rooms:** houses and shops as levels of their own, through doors, with what's outside kept as it was. *Why:* a town is mostly insides. Grows changing levels.
+13. ⬜ **Walking routes:** a way round what blocks, on a tile map's grid, as a path to follow, with each piece of a sprite sheet saying whether it can be walked on (set beside its collision). *Why:* villagers walk where their day takes them.
+14. ⬜ **Music between places,** one piece fading into the next. *Why:* each place sounds its own. Grows the level's music.
+15. ⬜ **The town played through a week.** *Why:* the slice's proof.
 
 ### 4c. The mines
 
-15. ⬜ **Levels made by game code:** a tile map filled from code, from the seed. *Why:* a fresh mine floor every visit.
-16. ⬜ **Lights in the dark:** a level darkened, with lights shining through, and each piece of a sprite sheet saying whether it blocks light (set beside its collision), so walls cast shadows. *Why:* the mines are dark.
-17. ⬜ **The mines played through ten floors.** *Why:* the slice's proof.
+16. ⬜ **Levels made by game code:** a tile map filled from code, from the seed. *Why:* a fresh mine floor every visit.
+17. ⬜ **Lights in the dark:** a level darkened, with lights shining through, and each piece of a sprite sheet saying whether it blocks light (set beside its collision), so walls cast shadows. *Why:* the mines are dark.
+18. ⬜ **The mines played through ten floors.** *Why:* the slice's proof.
 
 ### 4d. The seasons
 
-18. ⬜ **Weather:** rain and snow from particles, over the whole view. *Why:* rainy days, and winter.
-19. ⬜ **A look for each season,** switched as one. *Why:* trees and grass change without four copies of every level.
-20. ⬜ **The engine at the farm's size:** a year's save and a walking town, timed and kept fast. *Why:* a long game shouldn't slow down.
-21. ⬜ **Recipes in the manual:** the calendar, crops, inventory, shops, friendships and schedules.
-22. ⬜ **The farming game played through a year.** *Why:* Alpha 1's proof.
+19. ⬜ **Weather:** rain and snow from particles, over the whole view. *Why:* rainy days, and winter.
+20. ⬜ **A look for each season,** switched as one. *Why:* trees and grass change without four copies of every level.
+21. ⬜ **The engine at the farm's size:** a year's save and a walking town, timed and kept fast. *Why:* a long game shouldn't slow down.
+22. ⬜ **Recipes in the manual:** the calendar, crops, inventory, shops, friendships and schedules.
+23. ⬜ **The farming game played through a year.** *Why:* Alpha 1's proof.
 
 **Ends with:** the farming and life game played through, a scale check, and a review.
 
