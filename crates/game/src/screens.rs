@@ -1228,11 +1228,34 @@ pub fn code(screens: &[(String, Screen)]) -> (String, Vec<(usize, String, String
 fn cas_text(words: &str) -> String {
     // Its line breaks kept as Cas's `\n`, so the game shows them as the
     // screen page does, the code still one line.
-    words
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('\r', "")
-        .replace('\n', "\\n")
+    let mut out = String::with_capacity(words.len());
+    // How deep in `{…}` it is: game code there is kept as written, its
+    // quotes its own.
+    let mut deep = 0usize;
+    let mut quoted = false;
+    for c in words.chars().filter(|c| *c != '\r') {
+        if deep > 0 {
+            match c {
+                '"' => quoted = !quoted,
+                '{' if !quoted => deep += 1,
+                '}' if !quoted => deep -= 1,
+                _ => {}
+            }
+            out.push(if c == '\n' { ' ' } else { c });
+            continue;
+        }
+        match c {
+            '\\' | '"' => out.extend(['\\', c]),
+            '\n' => out.push_str("\\n"),
+            '{' => {
+                deep = 1;
+                quoted = false;
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 /// `words` on one line.

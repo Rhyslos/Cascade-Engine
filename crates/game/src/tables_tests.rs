@@ -538,3 +538,58 @@ fn a_table_as_made_is_replaced_by_what_is_imported_and_a_renamed_heading_is_said
     assert_eq!(kept.rows.len(), 3);
     assert_eq!(kept.columns[0].name, "name");
 }
+
+#[test]
+fn csv_split_by_semicolons_is_read_with_its_commas_as_points() {
+    let mut table = Table::starting("items");
+    let csv = "id;name;price;note\nIronSword;Iron, sharp;12,5;a\nApple;Apple;3;1,2,3\n";
+    let done = tables_text::import_csv(&mut table, csv).unwrap();
+    assert_eq!((done.added, done.columns, done.notes.len()), (2, 3, 0));
+    let kinds: Vec<Kind> = table.columns.iter().map(|c| c.kind).collect();
+    assert_eq!(kinds, [Kind::Words, Kind::Number, Kind::Words]);
+    let sword = table.find("IronSword").unwrap().1;
+    assert_eq!(sword.cells[0], Cell::Words("Iron, sharp".into()));
+    assert_eq!(sword.cells[1], Cell::Number(12.5));
+    // A column kept as words keeps its commas; in one of numbers, `1,234`
+    // here is one and a bit.
+    let csv = "id;name;price\nApple;1,5;1,234\n";
+    tables_text::import_csv(&mut table, csv).unwrap();
+    let apple = table.find("Apple").unwrap().1;
+    assert_eq!(apple.cells[0], Cell::Words("1,5".into()));
+    assert_eq!(apple.cells[1], Cell::Number(1.234));
+    // Commas split a file whose words have semicolons.
+    let mut table = Table::starting("items");
+    tables_text::import_csv(&mut table, "id,name,note\nA,b;c;d,\"e;f\"\n").unwrap();
+    assert_eq!(table.columns.len(), 2);
+}
+
+#[test]
+fn numbers_are_typed_with_a_comma_and_whole_ones_fit_cas() {
+    use tables_text::parse_cell;
+    assert_eq!(parse_cell(Kind::Number, "-12,5"), Ok(Cell::Number(-12.5)));
+    for text in ["1,234", "1,2,3", ",5", "1,", "a,5"] {
+        assert!(parse_cell(Kind::Number, text).is_err(), "{text}");
+    }
+    let least = i64::MIN.to_string();
+    assert!(parse_cell(Kind::Whole, &least).is_err());
+    let text = format!(
+        "format = 1\nrow = \"Item\"\ncolumns = [{{ name = \"n\", kind = \"whole\" }}]\nrows = [[\"A\", {least}]]\n"
+    );
+    assert!(crate::tables::read(&text).is_err());
+}
+
+#[test]
+fn a_big_paste_gives_each_new_row_an_id_of_its_own() {
+    let mut table = Table::new("Item");
+    table.columns.push(Column::new("n", Kind::Whole));
+    let (notes, added) =
+        tables_text::paste(&mut table, 0, 1, &"1\n".repeat(crate::tables::MAX_ROWS));
+    assert_eq!((notes.len(), added), (0, crate::tables::MAX_ROWS));
+    let ids: Vec<&str> = table.rows[..3].iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(ids, ["Item", "Item2", "Item3"]);
+    // Every ID its own, by reading it back.
+    assert_eq!(
+        crate::tables::read(&crate::tables::write(&table)).unwrap(),
+        table
+    );
+}

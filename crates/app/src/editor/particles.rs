@@ -84,11 +84,14 @@ impl Particles {
             }
         }
         let wearing: Vec<(EntityId, String)> = world
-            .iter()
-            .filter_map(|(id, e)| Some((id, e.effect.clone()?)))
+            .having(game::kinds::Kind::Effect)
+            .into_iter()
+            .filter_map(|id| Some((id, world.get(id)?.effect.clone()?)))
             .collect();
-        self.on_entities
-            .retain(|id, (key, _)| wearing.iter().any(|(w, k)| w == id && k == key));
+        self.on_entities.retain(|id, (key, _)| {
+            let now = world.get(*id).and_then(|e| e.effect.as_ref());
+            now == Some(key)
+        });
         for (id, key) in wearing {
             if !self.files.contains_key(&key) {
                 continue;
@@ -175,26 +178,24 @@ impl Particles {
                         effect: &Effect,
                         playing: &Playing| {
             for (emitter, particles) in effect.emitters.iter().zip(&playing.particles) {
-                let (picture, across) = match emitter.look.shape {
-                    Shape::Square => (square, 1.0),
+                // The picture, how many of its pixels are a particle's size
+                // across, and how tall it is.
+                let (picture, across, tall) = match emitter.look.shape {
+                    Shape::Square => (square, 1.0, 1.0),
                     // The dot's soft edge reaches past the particle's size.
-                    Shape::Dot => (dot, DOT as f32 / 2.0),
+                    Shape::Dot => (dot, DOT as f32 / 2.0, DOT as f32),
                     Shape::Picture => match picture_of(&emitter.look.picture) {
-                        Some((picture, [w, _])) => (picture, w.max(1) as f32),
+                        Some((picture, [w, h])) => (picture, w.max(1) as f32, h as f32),
                         None => continue,
                     },
                 };
                 for p in particles {
                     let scale = p.size / across;
-                    let tall = match emitter.look.shape {
-                        Shape::Square => p.size,
-                        _ => p.size * DOT as f32 / 2.0 / across.max(1.0),
-                    };
                     let centre = [
                         origin[0] + p.at[0] / per_unit,
                         origin[1] + p.at[1] / per_unit,
                     ];
-                    let feet = [centre[0], centre[1] - tall / 2.0 / per_unit];
+                    let feet = [centre[0], centre[1] - tall * scale / 2.0 / per_unit];
                     sprites.push(drawn.on(Sprite {
                         scale,
                         tint: emitter.colour.at(p.share()),
@@ -305,6 +306,35 @@ mod tests {
         });
         assert_eq!(baked[0], baked[1], "baked: the same each round");
         assert_eq!(baked[1], baked[2]);
+    }
+
+    #[test]
+    fn every_shape_of_particle_is_drawn_about_its_middle() {
+        // Each shape, its picture's height in pixels.
+        for (shape, tall) in [
+            (Shape::Square, 1.0),
+            (Shape::Dot, DOT as f32),
+            (Shape::Picture, 30.0),
+        ] {
+            let mut effect = Effect::default();
+            let emitter = &mut effect.emitters[0];
+            emitter.look.shape = shape;
+            emitter.particle.size = [16.0, 16.0];
+            emitter.particle.speed = [0.0, 0.0];
+            emitter.gravity.pull = 0.0;
+            let mut particles = Particles::default();
+            particles.start(vec![("Puff".into(), "k1".into(), effect)]);
+            let world = World::default();
+            let ask = game::bridge::EffectAsk {
+                effect: "Puff".into(),
+                at: [2.0, 3.0],
+            };
+            particles.step(&world, vec![ask], 0.01);
+            let any = PictureId::nth(0);
+            let sprites = particles.sprites(&world, 16.0, any, any, |_| Some((any, [20, 30])));
+            let middle = sprites[0].position[1] + tall * sprites[0].scale / 2.0 / 16.0;
+            assert!((middle - 3.0).abs() < 1e-5, "{shape:?} at {middle}");
+        }
     }
 
     #[test]
