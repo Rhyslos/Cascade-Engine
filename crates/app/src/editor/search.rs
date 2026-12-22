@@ -6,8 +6,9 @@
 //! Enter does it, Esc or a click elsewhere closes it. The Console's
 //! command line runs the same commands by name.
 
+use super::Editor;
+use super::commands::Command;
 use super::new_files::NewFile;
-use super::{Command, Editor};
 use crate::library::Kind as FileKind;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{colour, size, text};

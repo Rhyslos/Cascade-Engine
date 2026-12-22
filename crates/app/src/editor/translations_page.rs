@@ -7,8 +7,8 @@
 //! language's lines file at once (`text/<code>.ctext`).
 
 use super::Editor;
+use super::doc_tabs::Front;
 use super::translations::{KNOWN, Row, Working, language_name};
-use crate::editor::doc_tabs::Front;
 use crate::ui::fields::{self, Renamed};
 use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};

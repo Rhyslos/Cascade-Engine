@@ -6,8 +6,8 @@
 //! an entity's tags in its level.
 
 use super::Editor;
+use super::doc_tabs::Front;
 use super::problems::{Cause, Problem, Weight};
-use crate::editor::doc_tabs::Front;
 use crate::ui::fields::{self, Renamed};
 use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
@@ -191,7 +191,7 @@ impl Editor {
         let count = tagged.len();
         self.selection.set(tagged);
         self.put_behind(Front::Settings);
-        self.asked_command = Some(super::Command::Frame);
+        self.asked_command = Some(super::commands::Command::Frame);
         self.message = Some(format!("Picked {count} tagged {tag}"));
     }
 

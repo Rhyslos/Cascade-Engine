@@ -13,8 +13,7 @@
 //! the same question, and leaving every tab asks about each page too.
 
 use super::Editor;
-use super::doc_tabs::DocTab;
-use crate::editor::doc_tabs::Front;
+use super::doc_tabs::{DocTab, Front};
 use crate::level_file::Purpose;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;

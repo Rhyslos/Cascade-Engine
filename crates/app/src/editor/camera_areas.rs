@@ -197,9 +197,13 @@ fn camera_under(
     let before = *entity.camera.as_deref()?;
     let mut camera = before;
     fields::card_with_note(ui, "Camera", &format!("on “{name}”"), |ui| {
-        if super::properties::pick_from_world(ui, "Follows", &mut camera.follows, world, |o, _| {
-            o != id
-        }) {
+        if super::entity_picker::pick_from_world(
+            ui,
+            "Follows",
+            &mut camera.follows,
+            world,
+            |o, _| o != id,
+        ) {
             pending.step = Some(format!("Change {name}'s camera's target"));
         }
         let r = fields::checkbox_row(ui, "Stays inside its camera areas", &mut camera.areas);

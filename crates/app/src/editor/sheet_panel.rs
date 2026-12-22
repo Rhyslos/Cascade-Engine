@@ -13,12 +13,11 @@
 //! folder goes in it. Only the rows in view are drawn, however many
 //! pieces the sheet has.
 
-use super::Editor;
 use super::cut_picture::{Cutting, is_cell, pieces_of, set_name, take_marked};
-use super::piece_names;
 use super::sheet_folders::{
     delete_folder, folder_of, new_folder, put_in_folder, rename_folder, subfolders,
 };
+use super::{Editor, piece_names};
 use crate::library::Piece;
 use crate::sheet::{ANIMATION_TAG, LONGEST_TAG, MOST_TAGS, PieceTag, SheetAnimation};
 use crate::ui::fields::{self, Renamed};
@@ -156,7 +155,7 @@ fn free_tag_name(tags: &[PieceTag]) -> String {
 impl Editor {
     /// The open sheet's pieces, over `area` of the bottom panel.
     pub(super) fn sheet_pieces_panel(&mut self, ui: &mut Ui, area: Rect) {
-        self.claim_keys(ui, area, super::KeysOn::SheetBoard);
+        self.claim_keys(ui, area, super::commands::KeysOn::SheetBoard);
         let Some(page) = &mut self.sheet_page else {
             return;
         };

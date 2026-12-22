@@ -13,8 +13,8 @@
 //! × closes it, asking first if it has changes not saved; closing the
 //! last one leaves a new entity in its place, so one is always open.
 
+use super::doc_tabs::Front;
 use super::{Drag, Editor, level_panel, play, properties, review, selection};
-use crate::editor::doc_tabs::Front;
 use game::Clock;
 use game::history::History;
 use game::world::{EntityId, World};

@@ -36,7 +36,7 @@ impl Editor {
             }
             widgets::menu_line(ui);
             if widgets::menu_row(ui, "Frame what's picked", "F").clicked() {
-                self.asked_command = Some(super::Command::Frame);
+                self.asked_command = Some(super::commands::Command::Frame);
                 ui.close();
             }
         });

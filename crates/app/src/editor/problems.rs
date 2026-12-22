@@ -4,7 +4,7 @@
 //! lists them, a click on one going to its cause, and the status bar
 //! counts them.
 
-use crate::editor::doc_tabs::Front;
+use super::doc_tabs::Front;
 use crate::library::{AssetId, Kind, Library, Piece};
 use game::clips::Clips;
 use game::world::{EntityId, World};

@@ -1,4 +1,7 @@
 use super::*;
+use crate::editor::collider_card::fitted_box;
+use crate::editor::component_menu::{CodeAsk, Lacking, code_menu};
+use crate::editor::look_card::{chosen_piece, picture_key, picture_names, piece_names};
 use crate::ui::test_window::{Window, click, key, press, release};
 use eframe::egui::{Event, vec2};
 use game::history::History;

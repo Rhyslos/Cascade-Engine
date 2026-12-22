@@ -12,8 +12,8 @@
 //! or deletes it (its entities stay). Dragging entities onto a category
 //! puts them in it. They play no part in the game.
 
-use super::selection;
-use super::{Command, Editor};
+use super::commands::Command;
+use super::{Editor, selection};
 use crate::ui::fields::{self, Renamed};
 use crate::ui::frame;
 use crate::ui::icons::Icon;
@@ -304,7 +304,7 @@ impl Editor {
         slot: Rect,
         command: &mut Option<Command>,
     ) {
-        self.claim_keys(ui, slot, super::KeysOn::Level);
+        self.claim_keys(ui, slot, super::commands::KeysOn::Level);
         // A saved entity holds an entity's parts, not a level's things.
         let title = if self.entity_file {
             "Hierarchy"

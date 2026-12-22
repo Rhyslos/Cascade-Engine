@@ -5,11 +5,12 @@
 //! what's picked or draws a box that picks. While the game plays, the
 //! keys, mouse and gamepad are handed to it.
 
+use super::commands::Command;
+use super::doc_tabs::Front;
 use super::input_page::mouse_name;
 use super::selection::{self, Quad};
 use super::transform_tools::Tool;
-use super::{BACKGROUND, Command, Drag, Editor, Shown};
-use crate::editor::doc_tabs::Front;
+use super::{BACKGROUND, Drag, Editor, Shown};
 use crate::scene;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{colour, size, text};
@@ -99,7 +100,7 @@ impl Editor {
         // Cropped, the picture is bigger than the view: nothing drawn
         // past the view's edges.
         ui.set_clip_rect(area.intersect(ui.clip_rect()));
-        self.claim_keys(ui, area, super::KeysOn::Level);
+        self.claim_keys(ui, area, super::commands::KeysOn::Level);
         ui.painter().rect_filled(area, 0.0, colour::APP);
         let per_point = ui.ctx().pixels_per_point();
         // Playing, the game fits the view as the project says for screens

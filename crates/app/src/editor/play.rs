@@ -11,7 +11,7 @@
 //! the whole game kept, and nothing done there is kept.
 
 use super::Editor;
-use crate::editor::doc_tabs::Front;
+use super::doc_tabs::Front;
 use game::bridge::ScriptError;
 use game::world::{EntityId, World};
 use render::Camera;
