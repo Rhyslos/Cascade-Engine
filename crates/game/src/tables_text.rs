@@ -10,7 +10,7 @@
 
 use crate::tables::{
     Cell, Column, Kind, MAX_CELLS, MAX_COLUMNS, MAX_ROWS, MAX_WORDS_CHARS, MOST_WHOLE, Table,
-    field_suggestion, option_problem, suggestion,
+    field_suggestion, option_problem, suggestion, whole_fits,
 };
 use std::sync::Arc;
 
@@ -43,12 +43,18 @@ pub fn parse_cell(kind: Kind, text: &str) -> Result<Cell, String> {
                     .filter(|x| x.fract() == 0.0 && x.abs() <= MOST_WHOLE as f64)
                     .map(|x| x as i64)
             })
-            .filter(|n| n.abs() <= MOST_WHOLE)
+            .filter(|n| whole_fits(*n))
             .map(Cell::Whole)
             .ok_or_else(|| "isn't a whole number".into()),
         Kind::Number => match trimmed.parse::<f64>() {
             Ok(x) if x.is_finite() => Ok(Cell::Number(x)),
-            _ => Err("isn't a number".into()),
+            // `12,5`, but not `1,234`, which is as likely to be 1234.
+            _ => match trimmed.split_once(',') {
+                Some((_, after)) if after.len() != 3 => with_comma(trimmed),
+                _ => None,
+            }
+            .map(Cell::Number)
+            .ok_or_else(|| "isn't a number".into()),
         },
         Kind::Words => {
             if text.chars().count() > MAX_WORDS_CHARS {
@@ -70,6 +76,35 @@ pub fn parse_cell(kind: Kind, text: &str) -> Result<Cell, String> {
             }
         }
     }
+}
+
+/// The number `text` is with a comma for its point (`12,5`).
+fn with_comma(text: &str) -> Option<f64> {
+    let digits = |t: &str| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit());
+    let (before, after) = text.trim().split_once(',')?;
+    let whole = before.strip_prefix(['-', '+']).unwrap_or(before);
+    if !digits(whole) || !digits(after) {
+        return None;
+    }
+    format!("{before}.{after}").parse().ok()
+}
+
+/// What separates the fields of the CSV `text`: a comma, or the semicolon
+/// spreadsheets write where numbers have a comma for their point; whichever
+/// its first line has more of, outside quotes.
+fn separator_of(text: &str) -> char {
+    let mut quoted = false;
+    let (mut commas, mut semicolons) = (0usize, 0usize);
+    for c in text.chars() {
+        match c {
+            '"' => quoted = !quoted,
+            '\n' | '\r' if !quoted => break,
+            ',' if !quoted => commas += 1,
+            ';' if !quoted => semicolons += 1,
+            _ => {}
+        }
+    }
+    if semicolons > commas { ';' } else { ',' }
 }
 
 /// Spreadsheet text read into rows of fields, split by `separator`
@@ -198,7 +233,7 @@ pub fn guess_kind<'a>(fields: impl Iterator<Item = &'a str> + Clone) -> Kind {
     let filled = || fields.clone().map(str::trim).filter(|f| !f.is_empty());
     if filled().next().is_none() {
         Kind::Words
-    } else if filled().all(|f| f.parse::<i64>().is_ok_and(|n| n.abs() <= MOST_WHOLE)) {
+    } else if filled().all(|f| f.parse::<i64>().is_ok_and(whole_fits)) {
         Kind::Whole
     } else if filled().all(|f| f.parse::<f64>().is_ok_and(f64::is_finite)) {
         Kind::Number
@@ -234,16 +269,21 @@ fn note(notes: &mut Vec<String>, said: &mut usize, text: impl FnOnce() -> String
 /// first is the rows' IDs), matched to the table's by name or heading; a
 /// column the table lacks is added, its kind guessed from its fields. A
 /// row whose ID the table has gets its cells set; any other is added at
-/// the end. An ID that can't be one is made one (`iron sword` is
+/// the end. Fields split by semicolons are read as such, their numbers with
+/// a comma for their point. An ID that can't be one is made one (`iron sword` is
 /// `IronSword`), and a heading a column's name (`max hp` is `maxHp`, with
 /// a note); a field that can't be its column's kind is left as it was,
 /// with a note. A table still as made is replaced by what's imported.
 pub fn import_csv(table: &mut Table, text: &str) -> Result<Imported, String> {
-    let mut lines = parse(text, ',')?;
+    let separator = separator_of(text);
+    let mut lines = parse(text, separator)?;
     if lines.is_empty() {
         return Err("it's empty".into());
     }
     let header = lines.remove(0);
+    if separator == ';' {
+        points_for_commas(table, &header, &mut lines);
+    }
     let mut done = Imported::default();
     let mut said = 0usize;
     // A table still as made (its one empty row and its name column) is
@@ -316,7 +356,11 @@ pub fn import_csv(table: &mut Table, text: &str) -> Result<Imported, String> {
                     note(&mut done.notes, &mut said, || why.clone());
                     break;
                 }
-                let id = table.free_id(&id);
+                // Not one the table has, so free unless it can't be an ID.
+                let id = match option_problem(&id, "") {
+                    None => id,
+                    Some(_) => table.free_id(&id),
+                };
                 index.insert(id.to_ascii_lowercase(), table.rows.len());
                 table.rows.push(Arc::new(table.new_row(id)));
                 done.added += 1;
@@ -337,6 +381,30 @@ pub fn import_csv(table: &mut Table, text: &str) -> Result<Imported, String> {
             .push(format!("…and {} more like these.", said - done.notes.len()));
     }
     Ok(done)
+}
+
+/// Gives numbers with a comma for their point (`12,5`) a point, in each of
+/// `lines`' columns that holds only numbers, unless `table` keeps it as
+/// words.
+fn points_for_commas(table: &Table, header: &[String], lines: &mut [Vec<String>]) {
+    for (at, name) in header.iter().enumerate().skip(1) {
+        let words = |c: &Column| {
+            let same = c.name.eq_ignore_ascii_case(name.trim())
+                || c.label().eq_ignore_ascii_case(name.trim());
+            same && matches!(c.kind, Kind::Words | Kind::Clip)
+        };
+        if !as_made(table) && table.columns.iter().any(words) {
+            continue;
+        }
+        let number = |f: &str| with_comma(f).or_else(|| f.trim().parse().ok());
+        let mut fields = lines.iter().filter_map(|l| l.get(at));
+        if !fields.all(|f| f.trim().is_empty() || number(f).is_some()) {
+            continue;
+        }
+        for field in lines.iter_mut().filter_map(|l| l.get_mut(at)) {
+            *field = field.replace(',', ".");
+        }
+    }
 }
 
 /// Whether `table` is as [`Table::starting`] makes it: one words column
@@ -427,6 +495,12 @@ pub fn paste(table: &mut Table, row: usize, place: usize, text: &str) -> (Vec<St
         Err(why) => return (vec![format!("Couldn't paste: {why}.")], 0),
     };
     let mut added = 0;
+    // The IDs there are, in small letters, and the last number tried for a
+    // new one, so each new row's isn't looked for from the start.
+    let small = |id: &str| id.to_ascii_lowercase();
+    let mut taken: std::collections::HashSet<String> =
+        table.rows.iter().map(|r| small(&r.id)).collect();
+    let mut tried = 1u32;
     for (n, line) in block.iter().enumerate() {
         let at = row + n;
         if at >= table.rows.len() {
@@ -434,7 +508,11 @@ pub fn paste(table: &mut Table, row: usize, place: usize, text: &str) -> (Vec<St
                 notes.push(why);
                 break;
             }
-            let id = table.free_id(&table.row_name.clone());
+            let mut id = table.row_name.clone();
+            while option_problem(&id, "").is_some() || !taken.insert(small(&id)) {
+                tried += 1;
+                id = format!("{}{tried}", table.row_name);
+            }
             table.rows.push(Arc::new(table.new_row(id)));
             added += 1;
         }
@@ -444,7 +522,10 @@ pub fn paste(table: &mut Table, row: usize, place: usize, text: &str) -> (Vec<St
             && table.rows[at].id != id
         {
             match table.id_problem(id, Some(at)) {
-                None => Arc::make_mut(&mut table.rows[at]).id = id.to_string(),
+                None => {
+                    taken.insert(small(id));
+                    Arc::make_mut(&mut table.rows[at]).id = id.to_string();
+                }
                 Some(why) => note(&mut notes, &mut said, || why),
             }
         }

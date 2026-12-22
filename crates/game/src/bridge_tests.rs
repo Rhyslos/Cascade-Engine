@@ -5602,3 +5602,54 @@ end
     bridge.tick(&mut next, &Frame::default(), 2).unwrap();
     assert_eq!(bridge.take_printed(), ["gone true"]);
 }
+
+#[test]
+fn a_text_in_a_hidden_pop_up_waits_for_it_to_type() {
+    use crate::screens::{Element, Screen, Shows};
+    let source = r#"
+import Screens, ScreenPart from "game";
+
+single module Talk {
+    int ticks: 0;
+    update {
+        ticks +: 1;
+        is ticks == 20? then { Screens.showPart(ScreenPart.Talk.Pop); }
+    }
+}
+end
+"#;
+    let mut line = Element::text("Line");
+    line.parent = Some("Pop".into());
+    if let Shows::Text { typing, .. } = &mut line.shows {
+        *typing = 20.0;
+    }
+    let screen = Screen {
+        elements: vec![Element::popup("Pop"), line],
+        ..Screen::default()
+    };
+    let names = Names {
+        screens: vec![("Talk".into(), vec!["Pop".into(), "Line".into()])],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::cas_with_tables(
+        source,
+        "talk.cas",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.set_screens(&[("Talk".to_string(), screen)]);
+    bridge.show_screens(&["Talk".to_string()]);
+    let mut world = World::default();
+    for tick in 1..=20 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+        assert!(bridge.screen_state().typing.is_empty(), "tick {tick}");
+    }
+    bridge.tick(&mut world, &Frame::default(), 21).unwrap();
+    assert_eq!(bridge.screen_state().typing["Talk.Line"].shown, 1);
+}

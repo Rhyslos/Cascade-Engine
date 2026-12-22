@@ -36,6 +36,12 @@ pub const MAX_NAME_CHARS: usize = 60;
 /// Cas's `int` holds.
 pub const MOST_WHOLE: i64 = 9_007_199_254_740_991;
 
+/// Whether a cell may hold the whole number `n`: within [`MOST_WHOLE`]
+/// either way.
+pub fn whole_fits(n: i64) -> bool {
+    (-MOST_WHOLE..=MOST_WHOLE).contains(&n)
+}
+
 /// Why a table file can't be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TableError(pub String);
@@ -632,6 +638,9 @@ pub fn read(text: &str) -> Result<Table, TableError> {
             "it has more than {MAX_ROWS} rows or {MAX_CELLS} cells"
         ));
     }
+    // The IDs so far, in small letters, so each is checked at once and not
+    // against every other.
+    let mut seen = std::collections::HashSet::with_capacity(rows.len());
     for (at, row) in rows.iter().enumerate() {
         let Some(fields) = row.as_array() else {
             return fail(format!("its row {} isn't a list", at + 1));
@@ -639,7 +648,12 @@ pub fn read(text: &str) -> Result<Table, TableError> {
         let Some(id) = fields.first().and_then(toml::Value::as_str) else {
             return fail(format!("its row {} has no ID", at + 1));
         };
-        if let Some(why) = table.id_problem(id, None) {
+        let problem = if seen.insert(id.to_ascii_lowercase()) {
+            option_problem(id, "A row's ID")
+        } else {
+            table.id_problem(id, None)
+        };
+        if let Some(why) = problem {
             return fail(format!("its row {id}: {why}"));
         }
         if fields.len() != table.columns.len() + 1 {
@@ -652,11 +666,9 @@ pub fn read(text: &str) -> Result<Table, TableError> {
         let mut cells = Vec::with_capacity(table.columns.len());
         for (field, column) in fields[1..].iter().zip(&table.columns) {
             let cell = match (column.kind, field) {
-                (Kind::Whole, toml::Value::Integer(n)) if n.abs() <= MOST_WHOLE => {
-                    Some(Cell::Whole(*n))
-                }
+                (Kind::Whole, toml::Value::Integer(n)) if whole_fits(*n) => Some(Cell::Whole(*n)),
                 (Kind::Number, toml::Value::Float(x)) if x.is_finite() => Some(Cell::Number(*x)),
-                (Kind::Number, toml::Value::Integer(n)) if n.abs() <= MOST_WHOLE => {
+                (Kind::Number, toml::Value::Integer(n)) if whole_fits(*n) => {
                     Some(Cell::Number(*n as f64))
                 }
                 (Kind::Words, toml::Value::String(t)) => {

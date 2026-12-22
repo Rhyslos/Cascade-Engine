@@ -6,6 +6,7 @@
 //! editor to draw over the game ([`ScreenState`]).
 
 use super::context::{context, real};
+use crate::screens::{Element, Screen};
 use cas::mlua::{self, Lua};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -436,13 +437,11 @@ impl super::context::Context {
                     continue;
                 }
                 let path = format!("{name}.{}", element.name);
-                let shown = self
-                    .screens
-                    .parts
-                    .get(&path)
-                    .copied()
-                    .unwrap_or(!element.hidden);
-                if !shown {
+                if !on_view(screen, element, |part| {
+                    let path = format!("{name}.{}", part.name);
+                    let set = self.screens.parts.get(&path).copied();
+                    set.unwrap_or(!part.hidden)
+                }) {
                     continue;
                 }
                 let words = self.screens.texts.get(&path).unwrap_or(words);
@@ -483,19 +482,24 @@ impl super::context::Context {
     }
 }
 
+/// What `element` sits in, in `screen`: its parent, that one's, and so on.
+fn above<'a>(screen: &'a Screen, element: &Element) -> impl Iterator<Item = &'a Element> {
+    let named = |name: &Option<String>| {
+        let name = name.as_ref()?;
+        screen.elements.iter().find(|e| e.name == *name)
+    };
+    std::iter::successors(named(&element.parent), move |e| named(&e.parent))
+        .take(screen.elements.len())
+}
+
 /// Whether `element` is in a list, which repeats it, in `screen`.
-fn in_list(screen: &crate::screens::Screen, element: &crate::screens::Element) -> bool {
-    let mut up = element.parent.as_deref();
-    for _ in 0..screen.elements.len() {
-        let Some(parent) = screen.elements.iter().find(|e| Some(e.name.as_str()) == up) else {
-            return false;
-        };
-        if matches!(parent.shows, crate::screens::Shows::List { .. }) {
-            return true;
-        }
-        up = parent.parent.as_deref();
-    }
-    false
+fn in_list(screen: &Screen, element: &Element) -> bool {
+    above(screen, element).any(|e| matches!(e.shows, crate::screens::Shows::List { .. }))
+}
+
+/// Whether `element` is on view in `screen`: it and all it sits in `shown`.
+fn on_view(screen: &Screen, element: &Element, shown: impl Fn(&Element) -> bool) -> bool {
+    shown(element) && above(screen, element).all(shown)
 }
 
 #[cfg(test)]

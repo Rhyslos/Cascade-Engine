@@ -540,3 +540,18 @@ fn a_screen_set_to_stay_keeps_it_through_its_file() {
     assert!(read(&text).unwrap().stays);
     assert!(!write(&Screen::default()).contains("stays"));
 }
+
+#[test]
+fn game_code_in_words_keeps_its_own_quotes() {
+    let mut line = Element::text("Line");
+    if let Shows::Text { words, .. } = &mut line.shows {
+        *words = "Say \"hi\", {Score.name(\"a}b\")}\nand \"bye\"".to_string();
+    }
+    let screen = Screen {
+        elements: vec![line],
+        ..Screen::default()
+    };
+    let (text, _) = code(&[("Talk".to_string(), screen)]);
+    let wanted = r#""Say \"hi\", {Score.name("a}b")}\nand \"bye\"""#;
+    assert!(text.contains(wanted), "{text}");
+}
