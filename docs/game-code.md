@@ -173,6 +173,7 @@ module Gun {
 - **`Input.isHeld(action)`**: `true` on every tick it's down (charging, running, full-auto fire).
 - **`Input.isReleased(action)`**: `true` on the one tick it's let go (letting a charged jump go).
 - **`Input.axis(action)`**: a `Vector2`, each part from -1 to 1 (a stick, or keys for moving).
+- **`Input.vector(left, right, up, down)`**: a `Vector2` made from four actions, as moving with four keys or buttons is set up: `Input.vector(Action.Left, Action.Right, Action.Up, Action.Down)`. Up and right are positive. Each action counts all the way while it's held (an axis action by how far it's pushed), and the direction is never longer than 1, so walking on a slant is no faster, and a stick's small tilt still walks slowly. Cascade's code page shows the game's actions in purple.
 - **`Input.pointer()`**: where the mouse points in the world, a `Vector2`, through the game's camera: for aiming (`entity.aimBone(Bone.Soldier.Gun, Input.pointer())`). It keeps the last place the mouse was over the game, and is `[0, 0]` until then. Playing from the command line, a script's `point` lines move it (docs/command-line.md).
 - **`Input.pointer()` and the left button make clicking and dragging:** see "The mouse on game things" below, and a screen's buttons under Screens.
 - **One key can be in two actions,** such as W in both Move and Jump: pressing it sets off both, the same tick. The Input page notes it under the table, in case it's a slip, but it's never a mistake.

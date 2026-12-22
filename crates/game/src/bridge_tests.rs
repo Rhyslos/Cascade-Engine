@@ -5398,3 +5398,54 @@ fn game_code_reads_and_sets_a_cell_s_values() {
     );
     assert_eq!(map.value((0, 0), "Tilled"), Some(&CellValue::Yes(true)));
 }
+
+#[test]
+fn input_vector_makes_a_direction_from_four_actions_never_faster_on_a_slant() {
+    let source = r#"
+import Input, Action from "game";
+
+module Walker {
+    update {
+        Vector2 way: Input.vector(Action.Left, Action.Right, Action.Up, Action.Down);
+        print(way.length() > 0.999 && way.length() < 1.001, way.x > 0, way.y > 0);
+    }
+}
+end
+"#;
+    let words = |list: &[&str]| list.iter().map(|s| (*s).to_string()).collect();
+    let mut actions = Actions::default();
+    for (name, key) in [("Left", "A"), ("Right", "D"), ("Up", "W"), ("Down", "S")] {
+        actions.0.insert(
+            name.to_string(),
+            crate::input::Action::Button(words(&[key])),
+        );
+    }
+    let names: Vec<String> = actions.0.keys().cloned().collect();
+    let mut world = world_with(&["Hero"]);
+    let hero = world.iter().next().unwrap().0;
+    let mut bridge = Bridge::cas(source, "walker.cas", 1, &names).unwrap();
+    bridge.put_on(hero, "Walker");
+    let mut devices = Devices::default();
+    devices.set("D", true);
+    devices.set("W", true);
+    let frame = devices.sample(&actions);
+    bridge.tick(&mut world, &frame, 1).unwrap();
+    assert_eq!(
+        bridge.take_printed(),
+        vec!["true true true"],
+        "up and right, length 1"
+    );
+    devices.set("W", false);
+    let frame = devices.sample(&actions);
+    bridge.tick(&mut world, &frame, 2).unwrap();
+    assert_eq!(
+        bridge.take_printed(),
+        vec!["true true false"],
+        "right alone"
+    );
+    let misspelt = "import Input, Action from \"game\";\nVector2 v: Input.vector(Action.Lfet, Action.Right, Action.Up, Action.Down);\nend\n";
+    assert!(
+        Bridge::cas(misspelt, "m.cas", 1, &names).is_err(),
+        "a misspelt action is a mistake"
+    );
+}

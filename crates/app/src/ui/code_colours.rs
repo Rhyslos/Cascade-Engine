@@ -3,7 +3,9 @@
 //! softer green for questions and loops (`is`, `loop`), blue for values
 //! (words in quotes, numbers, `true`, `nothing`, `self`), teal for names
 //! with a capital (modules, states), a lighter blue for types, a quiet
-//! blue-grey for comments, and grey for punctuation. Words Cas keeps only
+//! blue-grey for comments, grey for punctuation, and purple for the
+//! game's input actions (`Action.Jump`), so they stand out where input is
+//! read. Words Cas keeps only
 //! in one place (`from`, `then`) are plain, as they're names elsewhere.
 
 use super::theme::text;
@@ -48,6 +50,7 @@ const COMMENT: Color32 = Color32::from_rgb(0x7f, 0x9a, 0xa8);
 const TYPE: Color32 = Color32::from_rgb(0x7f, 0xb8, 0xdc);
 const NAMED: Color32 = Color32::from_rgb(0x5c, 0xc8, 0xcc);
 const PUNCTUATION: Color32 = Color32::from_rgb(0x7c, 0x7f, 0x83);
+const INPUT: Color32 = Color32::from_rgb(0xb8, 0x9c, 0xf5);
 
 /// What a piece of Cas code is, for its colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +63,8 @@ pub(crate) enum Piece {
     Named,
     Punctuation,
     Plain,
+    /// One of the game's input actions, `Action.` and its name.
+    Input,
 }
 
 /// `code` cut into its pieces, each a byte range and what it is, in
@@ -104,7 +109,25 @@ pub(crate) fn pieces(code: &str) -> Vec<(std::ops::Range<usize>, Piece)> {
                 }
                 at += d.len_utf8();
             }
-            word(&code[start..at])
+            let action = &code[start..at] == "Action"
+                && code[at..].starts_with('.')
+                && code[at + 1..]
+                    .chars()
+                    .next()
+                    .is_some_and(char::is_alphabetic);
+            if action {
+                at += 1;
+                while at < bytes.len() {
+                    let d = code[at..].chars().next().unwrap_or(' ');
+                    if !(d.is_alphanumeric() || d == '_') {
+                        break;
+                    }
+                    at += d.len_utf8();
+                }
+                Piece::Input
+            } else {
+                word(&code[start..at])
+            }
         } else if c.is_whitespace() {
             at += c.len_utf8();
             Piece::Plain
@@ -152,6 +175,7 @@ pub(crate) fn job(code: &str, plain: Color32, width: f32) -> LayoutJob {
             Piece::Named => NAMED,
             Piece::Punctuation => PUNCTUATION,
             Piece::Plain => plain,
+            Piece::Input => INPUT,
         };
         job.append(
             &code[range],
