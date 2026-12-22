@@ -203,7 +203,7 @@ impl Editor {
     pub(super) fn code_input(&mut self) -> crate::code::Input {
         let actions: Vec<String> = self.actions.0.keys().cloned().collect();
         let clips = game::bridge::ClipNames::of(self.project_clips().values());
-        let tiles = self.level_tiles();
+        let tiles = self.game_tiles();
         let Some(library) = &self.library else {
             return crate::scene::code_input(&actions, clips, &tiles);
         };
@@ -274,7 +274,7 @@ impl Editor {
                     .as_ref()
                     .map(|p| p.file.speakers.iter().map(|s| s.name.clone()).collect())
                     .unwrap_or_default(),
-                cell_values: self.level_cell_values(),
+                cell_values: self.game_cell_values(),
             },
             skeleton_files: skeleton_files(library)
                 .into_iter()

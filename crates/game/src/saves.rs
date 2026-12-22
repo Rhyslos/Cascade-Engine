@@ -42,6 +42,9 @@ pub struct GameSave {
     pub level: String,
     /// The level's entities, as a level file's text.
     pub world: String,
+    /// Where the camera was as the level started, if it had one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera_start: Option<[f32; 2]>,
     /// The modules on its entities: each entity by its place in `world`'s
     /// file, with the modules on it in the order they were put on.
     #[serde(default)]

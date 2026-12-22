@@ -323,6 +323,8 @@ pub struct World {
     /// one; [`crate::moving::STEEPEST`] otherwise. Never saved: the game's
     /// settings give it at each Play.
     pub(crate) steepest_slope: Option<f32>,
+    /// Where the camera was as the level started; never saved with a level.
+    pub(crate) camera_start: Option<[f32; 2]>,
     /// The project's draw layers ([`World::set_drawing`]). Never saved
     /// with a level: the project's settings give them.
     pub(crate) drawing: crate::drawing::Drawing,

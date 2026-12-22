@@ -36,11 +36,6 @@ impl PlayState {
 }
 
 impl PlayState {
-    /// The level as it was when Play was pressed, while the game runs.
-    pub(super) fn level_before(&self) -> Option<&World> {
-        self.before.as_ref()
-    }
-
     /// Whether the game is running (playing or paused).
     pub(super) fn running(&self) -> bool {
         self.before.is_some()
@@ -107,12 +102,8 @@ impl Editor {
         self.front_skeleton = false;
         self.front_settings = false;
         self.play.start(&self.world);
-        // The level's own code runs on an entity of its own while playing;
-        // Stop brings the level back as it was, with its code its own.
-        self.world.hold_level_code();
-        // A tile map's code goes on every entity showing it, as Stop's copy
-        // of the level is already kept.
-        put_on_tile_map_code(&mut self.world);
+        let rules = self.level_rules();
+        self.world.start_level(&rules, 0.0);
         self.review.start(&self.world);
         // The game is seen on its own tab, through its own camera.
         self.game_camera = Camera {
@@ -173,8 +164,6 @@ impl Editor {
         } else {
             self.rules.seed
         };
-        self.world.set_steepest_slope(self.rules.steepest_slope);
-        self.keep_drawing();
         match crate::code::ready(
             &checked,
             seed,
@@ -197,6 +186,14 @@ impl Editor {
                 self.game = Some(bridge);
             }
             Err(error) => self.game_code_failed(&error),
+        }
+    }
+
+    /// The project's settings its levels are played with.
+    fn level_rules(&self) -> game::starting::Rules {
+        game::starting::Rules {
+            steepest_slope: self.rules.steepest_slope,
+            drawing: self.project_drawing(),
         }
     }
 
@@ -235,6 +232,7 @@ impl Editor {
         for why in super::copies::expand(&mut world, library, &mut Vec::new()) {
             self.console.add(super::console::Level::Warning, &why);
         }
+        let rules = self.level_rules();
         let (Some(bridge), Some(checked)) = (&mut self.game, &self.play.checked) else {
             return;
         };
@@ -242,13 +240,10 @@ impl Editor {
             self.game_code_failed(&error);
             return;
         }
-        world.hold_level_code();
+        world.start_level(&rules, self.clock.time());
         crate::code::put_components(bridge, checked, &world);
         bridge.screens_for_new_level(&world.screens);
         bridge.start_music(world.music.as_ref());
-        // Its clips start now, not at the game's start.
-        let ids: Vec<_> = world.iter().map(|(id, _)| id).collect();
-        game::clips::start_clips_now(&mut world, ids, self.clock.time());
         self.world = world;
         self.particles.left_level();
         self.selection.keep_in(&self.world);
@@ -282,7 +277,7 @@ impl Editor {
     /// Game code asked to save the game as `name`: the level as it is now
     /// and every module on its entities, written in the project's saves
     /// folder. Said in the Console.
-    fn save_game(&mut self, name: &str) {
+    pub(super) fn save_game(&mut self, name: &str) {
         let Some(file) = self.save_file(name) else {
             return;
         };
@@ -312,6 +307,7 @@ impl Editor {
             format: game::saves::FORMAT,
             level,
             world,
+            camera_start: self.world.camera_start(),
             modules: modules
                 .iter()
                 .filter_map(|(id, on)| {
@@ -338,7 +334,7 @@ impl Editor {
     /// back with its values; code for the whole game stays as it is (it
     /// loads its own with Cas's `Save`). Nothing done there is kept, as
     /// with going to another level.
-    fn load_game(&mut self, name: &str) {
+    pub(super) fn load_game(&mut self, name: &str) {
         let Some(file) = self.save_file(name) else {
             return;
         };
@@ -379,6 +375,7 @@ impl Editor {
                 ))
             })
             .collect();
+        let rules = self.level_rules();
         let Some(bridge) = &mut self.game else {
             return;
         };
@@ -388,8 +385,7 @@ impl Editor {
         }
         bridge.show_screens(&world.screens);
         bridge.start_music(world.music.as_ref());
-        let ids: Vec<_> = world.iter().map(|(id, _)| id).collect();
-        game::clips::start_clips_now(&mut world, ids, self.clock.time());
+        world.start_saved(&rules, self.clock.time(), save.camera_start);
         self.world = world;
         self.particles.left_level();
         self.selection.keep_in(&self.world);
@@ -412,7 +408,8 @@ impl Editor {
         };
         for (name, id) in super::code_cards::thing_files(library) {
             match super::copies::file_world(library, &id, &mut Vec::new()) {
-                Ok((world, top)) => {
+                Ok((mut world, top)) => {
+                    world.put_tile_map_code();
                     things.insert(name, crate::code::thing(checked, world, top));
                 }
                 Err(why) => self.console.add(
@@ -571,17 +568,7 @@ impl Editor {
     /// and all, for parallax layers: nothing while stopped, or with no
     /// active camera.
     pub(super) fn camera_moved(&self) -> [f32; 2] {
-        let Some(before) = self.play.level_before() else {
-            return [0.0, 0.0];
-        };
-        let start = before
-            .active_camera()
-            .and_then(|c| before.world_transform(c))
-            .map(|t| t.position);
-        match (start, self.world.looking_at(self.clock.ticks())) {
-            (Some(start), Some(now)) => [now[0] - start[0], now[1] - start[1]],
-            _ => [0.0, 0.0],
-        }
+        self.world.camera_moved(self.clock.ticks())
     }
 
     /// While playing, the view looks where the game does: through the
@@ -694,25 +681,6 @@ pub(super) fn stopped_clock() -> game::Clock {
     let mut clock = game::Clock::default();
     clock.paused = true;
     clock
-}
-
-/// Puts each module a tile map's file names on every entity showing it
-/// that doesn't have it already, its fields as its code starts them.
-pub(super) fn put_on_tile_map_code(world: &mut game::World) {
-    let ids: Vec<game::world::EntityId> = world.iter().map(|(id, _)| id).collect();
-    for id in ids {
-        let Some(entity) = world.get_mut(id) else {
-            continue;
-        };
-        let Some(code) = entity.tiles.as_deref().map(|m| m.code.clone()) else {
-            continue;
-        };
-        for module in code {
-            if !entity.code.iter().any(|c| c.module == module) {
-                entity.code.push(game::code::Component::new(&module));
-            }
-        }
-    }
 }
 
 #[cfg(test)]

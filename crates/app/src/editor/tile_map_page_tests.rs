@@ -202,7 +202,7 @@ fn a_tile_map_s_code_goes_on_every_entity_showing_it_once_as_the_game_starts() {
         .unwrap()
         .code
         .push(game::code::Component::new("Crops"));
-    super::super::play::put_on_tile_map_code(&mut world);
+    world.put_tile_map_code();
     let modules = |id| -> Vec<String> {
         world
             .get(id)

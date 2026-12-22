@@ -39,6 +39,7 @@ pub mod rays;
 pub mod saves;
 pub mod screens;
 pub mod skeletons;
+pub mod starting;
 pub mod tables;
 pub mod tables_text;
 pub mod texts;
