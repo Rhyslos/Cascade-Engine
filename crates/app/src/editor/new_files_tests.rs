@@ -228,7 +228,7 @@ fn a_new_level_opens_on_its_tab_and_save_as_makes_a_level_of_its_own() {
     let map_owner = editor
         .world
         .spawn("Floor", game::world::Transform::default());
-    let mut map = game::tiles::TileMap::default();
+    let mut map = game::tiles::TileMap::new("", [16, 16]);
     map.file = "some-map-file".to_string();
     editor.world.get_mut(map_owner).unwrap().tiles = Some(Box::new(map));
     // Save as: a new file in the Library's folder, the editor on it, and

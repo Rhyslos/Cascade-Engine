@@ -117,8 +117,10 @@ impl World {
     /// Makes `onto` a copy of the entity `root` of `from` (a saved entity
     /// file's world): each part it doesn't have as its own is the file's,
     /// and `root`'s children are grafted under it, marked as from its file.
-    /// A camera or anything else in the file pointing at the file's own
-    /// entities points at the copy's. The file's entities, by the copy's.
+    /// The file's links its top entity sends are added to `onto`'s own. A
+    /// camera, a link or anything else in the file pointing at the file's
+    /// own entities points at the copy's. The copy's entities, by the
+    /// file's.
     pub fn graft(
         &mut self,
         from: &World,
@@ -212,17 +214,72 @@ impl World {
             made.insert(child, id);
             waiting.extend(entity.children().iter().rev().map(|c| (*c, id)));
         }
+        let mapped = |links: &[crate::links::Link]| -> Vec<crate::links::Link> {
+            let inside = links.iter().filter_map(|link| {
+                let to = *made.get(&link.to)?;
+                Some(crate::links::Link { to, ..link.clone() })
+            });
+            inside.collect()
+        };
+        let sent = mapped(&top.links);
         // What pointed inside the file points inside the copy.
-        for id in made.values() {
-            if let Some(camera) = self.get_mut(*id).and_then(|e| e.camera.as_deref_mut()) {
-                camera.follows = camera.follows.and_then(|f| made.get(&f).copied());
-                camera.stay_inside = camera.stay_inside.and_then(|m| made.get(&m).copied());
-            }
-            if let Some(follows) = self.get_mut(*id).and_then(|e| e.follows.as_deref_mut()) {
-                follows.path = follows.path.and_then(|p| made.get(&p).copied());
+        for id in made.values().filter(|id| **id != onto) {
+            if let Some(entity) = self.get_mut(*id) {
+                entity.links = mapped(&entity.links);
             }
         }
+        if let Some(copy) = self.get_mut(onto) {
+            for link in sent {
+                if !copy.links.contains(&link) {
+                    copy.links.push(link);
+                }
+            }
+        }
+        for id in made.values() {
+            // What the copy has as its own points into its own world already.
+            let theirs = |part| *id != onto || !own.contains(&part);
+            let (camera, follows) = (theirs(Part::Camera), theirs(Part::Follows));
+            let Some(entity) = self.get_mut(*id) else {
+                continue;
+            };
+            if let Some(kept) = entity.camera.as_deref_mut().filter(|_| camera) {
+                kept.follows = kept.follows.and_then(|f| made.get(&f).copied());
+                kept.stay_inside = kept.stay_inside.and_then(|m| made.get(&m).copied());
+            }
+            if let Some(kept) = entity.follows.as_deref_mut().filter(|_| follows) {
+                kept.path = kept.path.and_then(|p| made.get(&p).copied());
+            }
+        }
+        // A path inside the copy isn't written with it, so one of its own
+        // following none, or one taken away, follows the file's.
+        let there = |id: &EntityId| self.get(*id).is_some();
+        let path = self.get(onto).and_then(|e| e.follows.as_ref()?.path);
+        let path = path.filter(there).or_else(|| {
+            let theirs = top.follows.as_ref()?.path?;
+            made.get(&theirs).copied()
+        });
+        if let Some(follows) = self.get_mut(onto).and_then(|e| e.follows.as_deref_mut()) {
+            follows.path = path;
+        }
         made
+    }
+
+    /// Takes away what [`World::graft`] put under `copy`, with the links it
+    /// sends there, to graft its file again.
+    pub fn ungraft(&mut self, copy: EntityId) {
+        let children = self.get(copy).map(|e| e.children().to_vec());
+        for child in children.unwrap_or_default() {
+            if self.get(child).is_some_and(|e| e.in_copy) {
+                self.despawn(child);
+            }
+        }
+        let kept = self.get(copy).map(|e| {
+            let there = e.links.iter().filter(|l| self.get(l.to).is_some());
+            there.cloned().collect()
+        });
+        if let (Some(kept), Some(entity)) = (kept, self.get_mut(copy)) {
+            entity.links = kept;
+        }
     }
 
     /// The copies in the world, by their links: each entity with a link

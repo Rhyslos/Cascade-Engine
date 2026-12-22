@@ -161,7 +161,7 @@ pub(crate) fn save_with_built_in(
     world: &World,
     built_in: Option<&str>,
 ) -> Result<(), String> {
-    let text = game::level::write_with_built_in(world, built_in);
+    let text = game::level::write_with_built_in(world, built_in).map_err(|e| e.0)?;
     crate::files::write_whole(path, text).map_err(|e| e.to_string())
 }
 

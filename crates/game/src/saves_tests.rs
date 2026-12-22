@@ -42,16 +42,16 @@ fn sample() -> GameSave {
 #[test]
 fn a_saved_game_reads_back_as_it_was_written() {
     let save = sample();
-    let text = write(&save);
+    let text = write(&save).unwrap();
     assert_eq!(read(&text).unwrap(), save);
 }
 
 #[test]
 fn values_go_to_cas_s_and_back_and_modules_held_are_nothing() {
     let module = &sample().modules[0].modules[0];
-    let snapshot = module.snapshot();
+    let snapshot = module.snapshot(&|_| Value::Nothing);
     assert_eq!(snapshot.fields[0].1, Value::Int(7));
-    assert_eq!(SavedModule::of(&snapshot), *module);
+    assert_eq!(SavedModule::of(&snapshot, &|_| None), *module);
 }
 
 #[test]

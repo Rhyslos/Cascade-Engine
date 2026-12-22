@@ -3,8 +3,8 @@
 //! holds the level's entities as a level file holds them (their places
 //! and parts, as they are now), and every module on each entity as Cas
 //! keeps one ([`cas::host::Snapshot`]): its state's option and every
-//! field. A field holding another module is saved as `nothing`, as Cas's
-//! own `Save` does. Code for the whole game (single modules) saves itself
+//! field. A field holding an entity is saved as that entity; one holding
+//! another module as `nothing`, as Cas's own `Save` does. Code for the whole game (single modules) saves itself
 //! with Cas's `Save`, kept in the same folder.
 
 pub use cas::host::Snapshot;
@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 /// A saved game's extension.
 pub const EXTENSION: &str = "csave";
 /// The file's format: a newer one is refused.
-pub const FORMAT: u32 = 1;
+pub const FORMAT: u32 = 2;
 /// The most bytes a saved game may have.
 pub const MAX_BYTES: usize = 64 << 20;
 /// The longest a save's name may be.
@@ -78,8 +78,8 @@ pub struct SavedModule {
     pub parts: Vec<(String, SavedModule)>,
 }
 
-/// A value as saved: Cas's own, a module held by reference saved as
-/// nothing.
+/// A value as saved: Cas's own, an entity by its number, any other module
+/// held by reference as nothing.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "is", content = "of", rename_all = "kebab-case")]
 #[allow(missing_docs)] // Each is Cas's own value of that name.
@@ -109,11 +109,14 @@ pub enum Saved {
         squares: Vec<Saved>,
     },
     Blueprint(String),
+    /// An entity, by its place in the level file's entities.
+    Entity(usize),
 }
 
 impl Saved {
-    /// `value` as saved.
-    pub fn of(value: &Value) -> Self {
+    /// `value` as saved, an entity's number in the level file given by
+    /// `entity` (none for what isn't one saved with it).
+    pub fn of(value: &Value, entity: &dyn Fn(&Value) -> Option<usize>) -> Self {
         match value {
             Value::Int(n) => Saved::Int(*n),
             Value::BigInt(digits) => Saved::BigInt(digits.clone()),
@@ -132,13 +135,13 @@ impl Saved {
                 name: name.clone(),
                 values: values
                     .iter()
-                    .map(|(n, v)| (n.clone(), Saved::of(v)))
+                    .map(|(n, v)| (n.clone(), Saved::of(v, entity)))
                     .collect(),
             },
             Value::Array(items) => Saved::Array(
                 items
                     .iter()
-                    .map(|(k, v)| (Saved::of(k), Saved::of(v)))
+                    .map(|(k, v)| (Saved::of(k, entity), Saved::of(v, entity)))
                     .collect(),
             ),
             Value::Grid {
@@ -148,17 +151,16 @@ impl Saved {
             } => Saved::Grid {
                 width: *width,
                 height: *height,
-                squares: squares.iter().map(Saved::of).collect(),
+                squares: squares.iter().map(|v| Saved::of(v, entity)).collect(),
             },
             Value::Blueprint(name) => Saved::Blueprint(name.clone()),
-            Value::Nothing | Value::Module(_) | Value::StandIn { .. } | Value::Other { .. } => {
-                Saved::Nothing
-            }
+            Value::StandIn { .. } => entity(value).map_or(Saved::Nothing, Saved::Entity),
+            Value::Nothing | Value::Module(_) | Value::Other { .. } => Saved::Nothing,
         }
     }
 
-    /// The value as Cas's own.
-    pub fn value(&self) -> Value {
+    /// The value as Cas's own, an entity by its number given by `entity`.
+    pub fn value(&self, entity: &dyn Fn(usize) -> Value) -> Value {
         match self {
             Saved::Nothing => Value::Nothing,
             Saved::Int(n) => Value::Int(*n),
@@ -176,11 +178,17 @@ impl Saved {
             },
             Saved::Data { name, values } => Value::Data {
                 name: name.clone(),
-                values: values.iter().map(|(n, v)| (n.clone(), v.value())).collect(),
+                values: values
+                    .iter()
+                    .map(|(n, v)| (n.clone(), v.value(entity)))
+                    .collect(),
             },
-            Saved::Array(items) => {
-                Value::Array(items.iter().map(|(k, v)| (k.value(), v.value())).collect())
-            }
+            Saved::Array(items) => Value::Array(
+                items
+                    .iter()
+                    .map(|(k, v)| (k.value(entity), v.value(entity)))
+                    .collect(),
+            ),
             Saved::Grid {
                 width,
                 height,
@@ -188,46 +196,47 @@ impl Saved {
             } => Value::Grid {
                 width: *width,
                 height: *height,
-                squares: squares.iter().map(Saved::value).collect(),
+                squares: squares.iter().map(|v| v.value(entity)).collect(),
             },
             Saved::Blueprint(name) => Value::Blueprint(name.clone()),
+            Saved::Entity(n) => entity(*n),
         }
     }
 }
 
 impl SavedModule {
     /// A module as Cas keeps it, saved.
-    pub fn of(snapshot: &Snapshot) -> Self {
+    pub fn of(snapshot: &Snapshot, entity: &dyn Fn(&Value) -> Option<usize>) -> Self {
         Self {
             module: snapshot.module.clone(),
-            state: snapshot.state.as_ref().map(Saved::of),
+            state: snapshot.state.as_ref().map(|v| Saved::of(v, entity)),
             fields: snapshot
                 .fields
                 .iter()
-                .map(|(n, v)| (n.clone(), Saved::of(v)))
+                .map(|(n, v)| (n.clone(), Saved::of(v, entity)))
                 .collect(),
             parts: snapshot
                 .parts
                 .iter()
-                .map(|(n, p)| (n.clone(), SavedModule::of(p)))
+                .map(|(n, p)| (n.clone(), SavedModule::of(p, entity)))
                 .collect(),
         }
     }
 
     /// The module as Cas keeps it, to put back.
-    pub fn snapshot(&self) -> Snapshot {
+    pub fn snapshot(&self, entity: &dyn Fn(usize) -> Value) -> Snapshot {
         Snapshot {
             module: self.module.clone(),
-            state: self.state.as_ref().map(Saved::value),
+            state: self.state.as_ref().map(|v| v.value(entity)),
             fields: self
                 .fields
                 .iter()
-                .map(|(n, v)| (n.clone(), v.value()))
+                .map(|(n, v)| (n.clone(), v.value(entity)))
                 .collect(),
             parts: self
                 .parts
                 .iter()
-                .map(|(n, p)| (n.clone(), p.snapshot()))
+                .map(|(n, p)| (n.clone(), p.snapshot(entity)))
                 .collect(),
         }
     }
@@ -242,9 +251,17 @@ pub fn usable_name(name: &str) -> bool {
             .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '_' | '-'))
 }
 
-/// A saved game's text.
-pub fn write(save: &GameSave) -> String {
-    toml::to_string(save).unwrap_or_default()
+/// A saved game's text, or why it can't be kept: it couldn't be written,
+/// or would be too big to load.
+pub fn write(save: &GameSave) -> Result<String, SaveError> {
+    let text = toml::to_string(save).map_err(|why| SaveError(why.to_string()))?;
+    if text.len() > MAX_BYTES {
+        return Err(SaveError(format!(
+            "it would be bigger than {} MB, the most a saved game may be",
+            MAX_BYTES >> 20
+        )));
+    }
+    Ok(text)
 }
 
 /// A saved game's text read, or why it can't be: too big, damaged, newer.

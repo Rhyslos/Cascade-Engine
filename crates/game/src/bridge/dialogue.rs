@@ -273,6 +273,14 @@ impl super::context::Context {
         }
     }
 
+    /// Ends the conversation running and lets go of every hold: a saved
+    /// game starts with neither.
+    pub(super) fn let_go(&mut self) {
+        self.end_talk();
+        self.holds.clear();
+        self.world.held = false;
+    }
+
     /// The words of `key` in the player's language, or `own` where the
     /// translations have none.
     pub(super) fn talk_words(&self, key: &str, own: &str) -> String {

@@ -139,14 +139,16 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
             Part::Look => mine.look != theirs.look,
             Part::Tiles => mine.tiles != theirs.tiles,
             Part::Collider => mine.collider != theirs.collider,
+            // What it follows and stays inside are other entities in each
+            // world, so only whether it has them can be compared.
             Part::Camera => {
-                mine.camera
-                    .as_deref()
-                    .map(|c| (c.active, c.dead_zone, c.smoothing))
-                    != theirs
-                        .camera
-                        .as_deref()
-                        .map(|c| (c.active, c.dead_zone, c.smoothing))
+                let settings = |c: &game::cameras::Camera| {
+                    (
+                        (c.active, c.dead_zone, c.smoothing, c.areas, c.offset),
+                        (c.follows.is_some(), c.stay_inside.is_some()),
+                    )
+                };
+                mine.camera.as_deref().map(settings) != theirs.camera.as_deref().map(settings)
             }
             Part::Parallax => mine.parallax != theirs.parallax,
             Part::Zone => mine.zone != theirs.zone,
@@ -165,8 +167,8 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
                     != theirs.projectile.as_deref().map(settings)
             }
             Part::Skeleton => {
-                mine.skeleton.as_deref().map(|s| &s.file)
-                    != theirs.skeleton.as_deref().map(|s| &s.file)
+                mine.skeleton.as_deref().map(|s| (&s.file, &s.clip))
+                    != theirs.skeleton.as_deref().map(|s| (&s.file, &s.clip))
             }
             Part::Effect => mine.effect != theirs.effect,
             Part::Path => mine.path != theirs.path,
@@ -181,11 +183,15 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
                         .map(game::character::Character::settings)
             }
             Part::Follows => {
-                mine.follows.as_deref().map(game::paths::Follows::settings)
-                    != theirs
-                        .follows
-                        .as_deref()
-                        .map(game::paths::Follows::settings)
+                let settings = |f: &game::paths::Follows| {
+                    let has = f.path.is_some();
+                    let plain = game::paths::Follows {
+                        path: None,
+                        ..f.settings()
+                    };
+                    (has, plain)
+                };
+                mine.follows.as_deref().map(settings) != theirs.follows.as_deref().map(settings)
             }
             Part::Text => mine.text != theirs.text,
             Part::Code => mine.code != theirs.code,
@@ -290,17 +296,7 @@ impl Editor {
                 {
                     link.own = own;
                 }
-                let from_file: Vec<EntityId> = self
-                    .world
-                    .get(copy)
-                    .map(|e| e.children().to_vec())
-                    .unwrap_or_default()
-                    .into_iter()
-                    .filter(|c| self.world.get(*c).is_some_and(|e| e.in_copy))
-                    .collect();
-                for child in from_file {
-                    self.world.despawn(child);
-                }
+                self.world.ungraft(copy);
                 self.world.graft(&fresh.0, fresh.1, copy);
             }
             let name = library
@@ -506,17 +502,7 @@ impl Editor {
         {
             link.own = own;
         }
-        let from_file: Vec<EntityId> = self
-            .world
-            .get(id)
-            .map(|e| e.children().to_vec())
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|c| self.world.get(*c).is_some_and(|e| e.in_copy))
-            .collect();
-        for child in from_file {
-            self.world.despawn(child);
-        }
+        self.world.ungraft(id);
         self.world.graft(&fresh.0, fresh.1, id);
         self.copy_files.insert(file, fresh);
         let step = format!("Update {name} from its file");

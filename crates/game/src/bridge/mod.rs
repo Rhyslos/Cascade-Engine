@@ -690,17 +690,19 @@ impl Bridge {
     /// tick does: Cas asks whether an entity is still there whenever a
     /// field holding one is read, and only the world can say.
     fn lending<T>(&self, world: &mut World, read: impl FnOnce(&Self) -> T) -> T {
-        let swap = |world: &mut World| {
-            if let Some(mut context) = self.lua.app_data_mut::<Context>() {
-                std::mem::swap(&mut context.world, world);
-            }
-        };
-        swap(world);
+        self.lend(world);
         self.guard.start();
         let answer = read(self);
         self.guard.end();
-        swap(world);
+        self.lend(world);
         answer
+    }
+
+    /// Swaps `world` with the one game code works on.
+    fn lend(&self, world: &mut World) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            std::mem::swap(&mut context.world, world);
+        }
     }
 
     /// The modules on entity `id` while the game runs, in the order they
@@ -816,83 +818,161 @@ impl Bridge {
         self.lua.app_data_ref::<Context>().map_or(0, |c| c.tick)
     }
 
-    /// Every module on each of `world`'s entities, as Cas keeps one, in
-    /// the order they were put on: what a saved game holds. Entities with
-    /// none are left out.
-    pub fn modules_on(
+    /// Every module on `world`'s entities, for a saved game: `order` is the
+    /// entities as the level file numbers them, which a field holding one is
+    /// saved by.
+    pub fn saved_modules(
         &self,
-        world: &World,
-    ) -> Result<Vec<(EntityId, Vec<cas::host::Snapshot>)>, ScriptError> {
-        let Some(cas) = &self.cas else {
-            return Ok(Vec::new());
+        world: &mut World,
+        order: &[EntityId],
+    ) -> Result<Vec<crate::saves::SavedEntity>, ScriptError> {
+        use cas::host::Value as V;
+        let numbers: HashMap<EntityId, usize> =
+            order.iter().enumerate().map(|(n, id)| (*id, n)).collect();
+        // The world's lent below, so what a handle names is found by it.
+        let known: HashMap<u64, usize> = numbers
+            .iter()
+            .map(|(id, n)| (to_number(*id).to_bits(), *n))
+            .collect();
+        let number = |value: &V| match value {
+            V::StandIn { module, handle, .. } if module == "Entity" => {
+                let handle = match handle {
+                    Some(cas::host::Handle::Int(n)) => *n as f64,
+                    Some(cas::host::Handle::Float(n)) => *n,
+                    _ => return None,
+                };
+                known.get(&handle.to_bits()).copied()
+            }
+            _ => None,
         };
-        let fields = cas.game.fields();
-        let mut kept = Vec::new();
-        for (id, _) in world.iter() {
-            let on: Vec<mlua::Table> = cas.owned.call(to_number(id))?;
-            let mut snapshots = Vec::new();
-            for table in on {
-                let module = cas::host::Module(table);
-                match fields.snapshot(&module) {
-                    Ok(snapshot) => snapshots.push(snapshot),
-                    // A module destroyed by its own code is gone: nothing
-                    // to keep.
-                    Err(_) => continue,
+        self.lending(world, |bridge| {
+            let Some(cas) = &bridge.cas else {
+                return Ok(Vec::new());
+            };
+            let fields = cas.game.fields();
+            let mut kept = Vec::new();
+            for (entity, id) in order.iter().enumerate() {
+                let on: Vec<mlua::Table> = cas.owned.call(to_number(*id))?;
+                let modules: Vec<_> = on
+                    .into_iter()
+                    // One destroyed by its own code is gone: nothing to keep.
+                    .filter_map(|table| fields.snapshot(&cas::host::Module(table)).ok())
+                    .map(|snapshot| crate::saves::SavedModule::of(&snapshot, &number))
+                    .collect();
+                if !modules.is_empty() {
+                    kept.push(crate::saves::SavedEntity { entity, modules });
                 }
             }
-            if !snapshots.is_empty() {
-                kept.push((id, snapshots));
-            }
-        }
-        Ok(kept)
+            Ok(kept)
+        })
     }
 
-    /// Loads a saved game: the level `world` was in is left (its modules
-    /// destroyed, code for the whole game kept), and each of `modules` is
-    /// put on its entity of the loaded level at once, its `init` run, then
-    /// its saved fields and state put back as Cas keeps them. What doesn't
-    /// fit the game's code now is said, and passed over.
+    /// Loads a saved game: the level `left` is left (its modules destroyed,
+    /// code for the whole game kept), with whatever was holding the game and
+    /// the conversation running, and each of `modules` is put on its entity
+    /// of `world` (`ids`, by their numbers in the level file) at once, its
+    /// `init` run, then its saved fields and state put back as Cas keeps
+    /// them. What doesn't fit the game's code now is said, and passed over.
+    /// The links made in the editor are made at the next tick.
     pub fn load_game(
         &mut self,
-        world: &World,
-        modules: &[(EntityId, Vec<cas::host::Snapshot>)],
+        left: &World,
+        world: &mut World,
+        ids: &[EntityId],
+        modules: &[crate::saves::SavedEntity],
     ) -> Result<(), ScriptError> {
-        self.leave_level(world)?;
+        self.leave_level(left)?;
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.let_go();
+        }
+        // What an `init` does to entities is done to a copy: the saved ones
+        // are as they were saved.
+        let mut scratch = world.clone();
+        self.lend(&mut scratch);
+        let put = self.put_saved(ids, modules);
+        self.lend(&mut scratch);
         let Some(cas) = &mut self.cas else {
             return Ok(());
         };
-        for (entity, snapshots) in modules {
-            for snapshot in snapshots {
+        self.guard.start();
+        let forgot = scratch
+            .iter()
+            .filter(|(id, _)| world.get(*id).is_none())
+            .try_for_each(|(id, _)| cas.forget.call::<()>(to_number(id)));
+        self.guard.end();
+        forgot?;
+        let put = put?;
+        for (id, entity) in world.iter() {
+            let links = entity.links.iter().map(|link| (id, link.clone()));
+            cas.linking.extend(links);
+        }
+        let printed = &self.printed;
+        self.lending(world, |bridge| {
+            let Some(cas) = &bridge.cas else {
+                return;
+            };
+            let entity = |n: usize| {
+                let there = ids.get(n).map(|id| cas.entity.call(to_number(*id)));
+                match there {
+                    Some(Ok(thing)) => cas::host::Value::StandIn {
+                        module: "Entity".to_string(),
+                        handle: None,
+                        thing: cas::host::Module(thing),
+                    },
+                    _ => cas::host::Value::Nothing,
+                }
+            };
+            for (module, saved) in &put {
+                let snapshot = saved.snapshot(&entity);
+                if let Err(why) = cas.game.fields().restore(module, &snapshot) {
+                    printed.borrow_mut().push_str(&format!(
+                        "A saved {}'s values weren't all put back: {why:?}\n",
+                        saved.module
+                    ));
+                }
+            }
+        });
+        Ok(())
+    }
+
+    /// Puts each of `modules` on its entity, its `init` run: each made, with
+    /// what was saved of it.
+    fn put_saved<'a>(
+        &mut self,
+        ids: &[EntityId],
+        modules: &'a [crate::saves::SavedEntity],
+    ) -> Result<Vec<(cas::host::Module, &'a crate::saves::SavedModule)>, ScriptError> {
+        let mut made = Vec::new();
+        let Some(cas) = &mut self.cas else {
+            return Ok(made);
+        };
+        for on in modules {
+            let Some(id) = ids.get(on.entity) else {
+                continue;
+            };
+            for saved in &on.modules {
                 let fields = self.lua.create_table()?;
-                fields.set("entity", cas.entity.call::<Value>(to_number(*entity))?)?;
+                fields.set("entity", cas.entity.call::<Value>(to_number(*id))?)?;
                 self.guard.start();
-                let put = cas.game.attach_with(&snapshot.module, fields, &[]);
+                let put = cas.game.attach_with(&saved.module, fields, &[]);
                 self.guard.end();
                 let module = match put {
                     Ok(module) => module,
                     Err(stop) => {
                         self.printed.borrow_mut().push_str(&format!(
                             "A saved {} wasn't put back: {}\n",
-                            snapshot.module,
+                            saved.module,
                             stopped(&stop, &cas.names, "")
                         ));
                         continue;
                     }
                 };
-                self.guard.start();
-                let restored = cas.game.fields().restore(&module, snapshot);
-                self.guard.end();
-                if let Err(why) = restored {
-                    self.printed.borrow_mut().push_str(&format!(
-                        "A saved {}'s values weren't all put back: {why:?}\n",
-                        snapshot.module
-                    ));
-                }
-                cas.own.call::<()>((to_number(*entity), module.0.clone()))?;
-                cas.on.insert((*entity, snapshot.module.clone()), module);
+                cas.own.call::<()>((to_number(*id), module.0.clone()))?;
+                cas.on.insert((*id, saved.module.clone()), module.clone());
+                made.push((module, saved));
             }
         }
-        Ok(())
+        Ok(made)
     }
 
     /// Shows the screens `names` (as a level starts with them), as
@@ -1089,6 +1169,7 @@ impl Bridge {
             context.inside.clear();
             context.told.clear();
             context.swings.clear();
+            context.made_links.clear();
         }
         Ok(())
     }
@@ -1270,6 +1351,7 @@ impl Bridge {
             told: Vec::new(),
             inside: BTreeSet::new(),
             per_unit: PIXELS_PER_UNIT,
+            made_links: Vec::new(),
             things: BTreeMap::new(),
             spent: Vec::new(),
             level_wanted: None,
@@ -1491,6 +1573,10 @@ impl Bridge {
                 cas.own.call::<()>((to_number(entity), put.0.clone()))?;
                 cas.on.insert((entity, module), put);
             }
+            // And those of what game code made since the last tick.
+            if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+                cas.linking.append(&mut context.made_links);
+            }
             for (sender, link) in std::mem::take(&mut cas.linking) {
                 if let Err(why) = make_link(cas, sender, &link) {
                     self.printed.borrow_mut().push_str(&format!(
@@ -1695,19 +1781,30 @@ mod settings_tests;
 
 /// Makes one link made in the editor ([`Bridge::link_from`]) with Cas's
 /// `Hosted::link`, or says why it can't be.
+/// The component `module` on the entity `id`: one the engine put there, or
+/// one on an entity game code made.
+fn component(cas: &Cas, id: EntityId, module: &str) -> Option<cas::host::Module> {
+    if let Some(found) = cas.on.get(&(id, module.to_string())) {
+        return Some(found.clone());
+    }
+    let on: Vec<Table> = cas.owned.call(to_number(id)).ok()?;
+    on.into_iter()
+        .map(cas::host::Module)
+        .find(|m| m.name().as_deref() == Some(module))
+}
+
 fn make_link(cas: &Cas, sender: EntityId, link: &crate::links::Link) -> Result<(), String> {
     let from: Table = if link.from == crate::links::ENTITY {
         cas.entity
             .call::<Table>(to_number(sender))
             .map_err(|e| e.to_string())?
     } else {
-        cas.on
-            .get(&(sender, link.from.clone()))
+        component(cas, sender, &link.from)
             .ok_or_else(|| format!("the entity sending it has no {} component", link.from))?
             .table()
             .clone()
     };
-    let to = cas.on.get(&(link.to, link.module.clone())).ok_or_else(|| {
+    let to = component(cas, link.to, &link.module).ok_or_else(|| {
         format!(
             "the entity it goes to has no {} component, or isn't in the level",
             link.module

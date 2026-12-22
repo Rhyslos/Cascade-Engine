@@ -868,11 +868,11 @@ fn a_saved_entity_keeps_its_built_in_code_beside_its_entities() {
     let mut world = World::default();
     world.spawn("Slime", Transform::default());
     let code = "module Slime {\n    int hp: 3;\n}\nend\n";
-    let text = write_with_built_in(&world, Some(code));
+    let text = write_with_built_in(&world, Some(code)).unwrap();
     assert_eq!(built_in(&text).unwrap().as_deref(), Some(code));
     assert_eq!(read(&text).unwrap().len(), 1, "its entities read as ever");
     assert_eq!(built_in(&write(&world)).unwrap(), None);
-    let huge = write_with_built_in(&world, Some(&"x".repeat(MOST_BUILT_IN + 1)));
+    let huge = write_with_built_in(&world, Some(&"x".repeat(MOST_BUILT_IN + 1))).unwrap();
     assert!(built_in(&huge).is_err());
     assert!(built_in("not = [ toml").is_err());
 }
@@ -973,4 +973,75 @@ fn a_look_s_cut_reads_back_and_one_nothing_wide_is_refused() {
     assert!(read(&written.replace("cut = [96, 32, 64, 80]", "cut = [0, 0, 99999, 8]")).is_err());
     // Uncut, nothing is written.
     assert!(!write(&sample()).contains("cut"));
+}
+
+#[test]
+fn a_saved_game_keeps_copies_whole_and_what_moves_where_it_was() {
+    use crate::clips::Playing;
+    let mut world = World::default();
+    let top = world.spawn("Enemy", Transform::default());
+    let arm = world.spawn_child(top, "Arm", Transform::at([1.0, 0.0]));
+    world.get_mut(arm).unwrap().in_copy = true;
+    let entity = world.get_mut(top).unwrap();
+    entity.link = Some(crate::copies::Link::default());
+    let mut look = Look::new("enemy");
+    look.tint = [1.0, 0.0, 0.0, 1.0];
+    look.clips = Some(Playing {
+        started: 3.0,
+        ..Playing::new("clips", "Die")
+    });
+    entity.look = Some(look);
+    entity.projectile = Some(Box::new(crate::projectiles::Projectile {
+        gone: 7.0,
+        started: true,
+        met: vec![arm],
+        ..Default::default()
+    }));
+    entity.character = Some(Box::new(crate::character::Character {
+        moving: [6.0, 9.0],
+        rising: true,
+        ..Default::default()
+    }));
+    entity.skeleton = Some(Box::new(crate::skeletons::OnEntity {
+        file: "bones".into(),
+        started: 4.0,
+        turns: [("Gun".to_string(), 30.0)].into(),
+        pieces: [("Gun".to_string(), None)].into(),
+        ..Default::default()
+    }));
+    // The level's own file has none of it: the copy is its file's.
+    let level = read(&write(&world)).unwrap();
+    assert_eq!(level.iter().count(), 1);
+
+    let (text, order) = write_played(&world, 5.0).unwrap();
+    let (mut back, ids) = read_numbered(&text).unwrap();
+    assert_eq!((order.len(), ids.len()), (2, 2));
+    let rules = crate::starting::Rules {
+        steepest_slope: 50.0,
+        drawing: Default::default(),
+    };
+    back.start_saved(&rules, 100.0, None);
+    let (was, now) = (world.get(top).unwrap(), back.get(ids[0]).unwrap());
+    assert!(now.link.is_none());
+    assert_eq!(now.look.as_ref().unwrap().tint, [1.0, 0.0, 0.0, 1.0]);
+    let clip = now.look.as_ref().unwrap().clips.as_ref().unwrap();
+    assert_eq!(clip.started, 98.0, "two seconds in, still");
+    assert_eq!(now.character, was.character);
+    let flight = now.projectile.as_ref().unwrap();
+    assert!((flight.gone, flight.started) == (7.0, true));
+    assert_eq!(flight.met, [ids[1]]);
+    let bones = now.skeleton.as_ref().unwrap();
+    assert_eq!((bones.started, bones.turns["Gun"]), (99.0, 30.0));
+    assert_eq!(bones.pieces["Gun"], None);
+}
+
+#[test]
+fn what_couldn_t_be_opened_again_isn_t_written() {
+    let mut world = World::default();
+    let door = world.spawn("Door", Transform::at([f32::INFINITY, 0.0]));
+    let why = write_with_built_in(&world, None).unwrap_err().0;
+    assert_eq!(why, "Door's position isn't a number that fits");
+    assert_eq!(write_played(&world, 0.0).unwrap_err().0, why);
+    world.place_mut(door).unwrap().position = [0.0, 0.0];
+    assert!(write_with_built_in(&world, None).is_ok());
 }

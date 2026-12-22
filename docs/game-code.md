@@ -929,7 +929,7 @@ module Soldier {
     }
 }
 ```
-- Turns and pieces set by code last until the game stops; they aren't kept in saved games yet.
+- Turns and pieces set by code last until the game stops, and are kept in saved games.
 
 ## Screens
 

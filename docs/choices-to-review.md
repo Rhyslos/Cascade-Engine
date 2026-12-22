@@ -917,3 +917,6 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **Left alone: the same game may play differently on two different computers.** Turning things uses the system's sine and cosine, whose last digit can differ between systems. It matters only once two computers play one game together, so it's settled with networking. *Alternative:* the engine's own sine and cosine now, a little slower.
 - **Dropping through a one-way tile platform drops through its whole row,** however far it reaches, so running never lands back on it. *Alternative:* only the tiles underfoot.
 - **A projectile is hit by what walks onto it,** even one standing still, so a mine is a projectile with no speed. *Alternative:* only a flying one.
+- **A saved game keeps copies as the game's own entities,** not linked to their files, so everything that happened to them is kept. Changing a file afterwards doesn't change them in a game saved before. *Alternative:* keep the link, and note only what differs.
+- **What an `init` does to entities isn't done again on loading,** so nothing saved is moved or made twice; its fields are put back after it. *Alternative:* `init` doesn't run at all.
+- **A file's own links come back on its copies:** taking one off a copy lasts until the level is opened again. *Alternative:* links as a part a copy can have as its own.

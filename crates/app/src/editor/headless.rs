@@ -574,4 +574,202 @@ mod tests {
             "{heard:?}"
         );
     }
+
+    fn named(editor: &Editor, name: &str) -> game::world::EntityId {
+        let found = editor.world.iter().find(|(_, e)| e.name == name);
+        found.map(|(id, _)| id).expect(name)
+    }
+
+    /// What was said since it was last asked, in order.
+    fn heard(editor: &mut Editor) -> Vec<String> {
+        editor.take_printed();
+        let heard = editor.console.take_heard();
+        heard.into_iter().map(|(_, words)| words).collect()
+    }
+
+    #[test]
+    fn a_loaded_game_goes_on_as_it_was_saved() {
+        use game::code::Component;
+        use game::world::Transform;
+        let mut level = game::World::default();
+        let enemy = level.spawn("Enemy", Transform::at([5.0, 0.0]));
+        let arm = level.spawn_child(enemy, "Arm", Transform::at([1.0, 0.0]));
+        let bell = level.spawn("Bell", Transform::default());
+        let door = level.spawn("Door", Transform::at([0.0, 5.0]));
+        for (id, module) in [
+            (enemy, "Enemy"),
+            (arm, "Arm"),
+            (bell, "Bell"),
+            (door, "Door"),
+        ] {
+            level.get_mut(id).expect("made").code = vec![Component::new(module)];
+        }
+        level.get_mut(enemy).expect("made").look = Some(game::world::Look::new("x"));
+        level.get_mut(bell).expect("made").links = vec![game::links::Link {
+            from: "Bell".into(),
+            event: "Rang".into(),
+            to: door,
+            module: "Door".into(),
+            method: "open".into(),
+        }];
+        let code = r#"import World, Entity from "game";
+module Enemy {
+    int hp: 10;
+    Entity held: nothing;
+    init { entity.position: [9, 9]; }
+    update {
+        hp -: 1;
+        is hp == 7? then {
+            entity.position: [20, 0];
+            entity.tint: [1, 0, 0];
+            held: entity.children()[0];
+        }
+        is hp == 4? then { print("holds {held == entity.children()[0]}"); }
+    }
+}
+module Arm {
+    int n: 0;
+    update {
+        n +: 1;
+        is n == 3? then { entity.position: [50, 50]; }
+        is n == 6? then { print("arm {n}"); }
+    }
+}
+module Bell {
+    event Rang();
+    int n: 0;
+    update { n +: 1; is n == 6? then { send Rang(); } }
+}
+module Door { method open() { print("opened"); } }
+end
+"#;
+        let root = project(&game::level::write(&level), code);
+        let mut editor = Editor::headless();
+        editor.open_project(&root).expect("it opens");
+        editor.console.echo();
+        // The enemy and its arm are a copy of a saved entity.
+        let enemy = named(&editor, "Enemy");
+        editor.save_as_entity_file(enemy);
+        editor.play();
+        play_ticks(&mut editor, 1..=4);
+        editor.save_game("One");
+        heard(&mut editor);
+        editor.load_game("One");
+        assert_eq!(heard(&mut editor), ["Loaded the saved game One"]);
+        let place = |editor: &Editor, name: &str| {
+            let place = editor.world.world_transform(named(editor, name));
+            place.expect("there").position
+        };
+        assert_eq!(
+            place(&editor, "Enemy"),
+            [20.0, 0.0],
+            "not where init puts it"
+        );
+        assert_eq!(place(&editor, "Arm"), [70.0, 50.0]);
+        let enemy = editor.world.get(named(&editor, "Enemy")).expect("there");
+        assert_eq!(
+            enemy.look.as_ref().expect("a look").tint,
+            [1.0, 0.0, 0.0, 1.0]
+        );
+        play_ticks(&mut editor, 5..=7);
+        let mut said = heard(&mut editor);
+        said.sort();
+        assert_eq!(said, ["arm 6", "holds true", "opened"]);
+
+        // One that couldn't be loaded again isn't said to be saved.
+        let door = named(&editor, "Door");
+        editor.world.place_mut(door).expect("there").position = [f32::INFINITY, 0.0];
+        editor.save_game("One");
+        assert_eq!(
+            heard(&mut editor),
+            ["Couldn't save the game as One: Door's position isn't a number that fits"]
+        );
+        editor.load_game("One");
+        assert_eq!(heard(&mut editor), ["Loaded the saved game One"]);
+    }
+
+    #[test]
+    fn loading_lets_go_of_what_was_going_on() {
+        let root = project(
+            &game::level::write(&with_camera(0.0)),
+            r#"import World, Screens, ScreenFile, Dialogue, Conversation from "game";
+single module Menu {
+    int n: 0;
+    update {
+        n +: 1;
+        is n == 2? then {
+            Screens.show(ScreenFile.Menu);
+            Dialogue.start(Conversation.Chat);
+            World.hold("Menu");
+        }
+    }
+}
+end
+"#,
+        );
+        let mut screen = game::screens::Screen::default();
+        screen.elements.push(game::screens::Element::panel("Box"));
+        std::fs::write(root.join("Menu.cscreen"), game::screens::write(&screen)).expect("a screen");
+        std::fs::write(
+            root.join("Chat.cconv"),
+            "format = 1\nstart = \"a\"\n[[node]]\nid = \"a\"\nkind = \"line\"\ntext = \"Hi\"\n",
+        )
+        .expect("a conversation");
+        let mut editor = Editor::headless();
+        editor.open_project(&root).expect("it opens");
+        editor.console.echo();
+        editor.play();
+        editor.save_game("One");
+        play_ticks(&mut editor, 1..=3);
+        assert!(editor.game.as_ref().expect("playing").is_held());
+        editor.load_game("One");
+        play_ticks(&mut editor, 4..=5);
+        let game = editor.game.as_ref().expect("playing");
+        assert_eq!(game.screen_state().shown.iter().count(), 0);
+        assert!(!game.is_held() && game.dialogue().is_none());
+    }
+
+    #[test]
+    fn a_link_inside_a_saved_entity_works_in_one_game_code_makes() {
+        use game::code::Component;
+        use game::world::Transform;
+        let mut level = game::World::default();
+        let chest = level.spawn("Chest", Transform::default());
+        let lid = level.spawn_child(chest, "Lid", Transform::default());
+        level.get_mut(chest).expect("made").code = vec![Component::new("Chest")];
+        level.get_mut(lid).expect("made").code = vec![Component::new("Lid")];
+        level.get_mut(chest).expect("made").links = vec![game::links::Link {
+            from: "Chest".into(),
+            event: "Opened".into(),
+            to: lid,
+            module: "Lid".into(),
+            method: "lift".into(),
+        }];
+        let root = project(
+            &game::level::write(&level),
+            r#"import World, EntityFile from "game";
+module Chest {
+    event Opened();
+    int n: 0;
+    update { n +: 1; is n == 3? then { send Opened(); } }
+}
+module Lid { method lift() { print("lifted"); } }
+single module Maker {
+    int n: 0;
+    update { n +: 1; is n == 2? then { World.make(EntityFile.Chest, [3, 3]); } }
+}
+end
+"#,
+        );
+        let mut editor = Editor::headless();
+        editor.open_project(&root).expect("it opens");
+        editor.console.echo();
+        let chest = named(&editor, "Chest");
+        editor.save_as_entity_file(chest);
+        editor.play();
+        heard(&mut editor);
+        play_ticks(&mut editor, 1..=8);
+        // The level's own, and the one made.
+        assert_eq!(heard(&mut editor), ["lifted", "lifted"]);
+    }
 }
