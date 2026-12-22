@@ -1,6 +1,6 @@
 # Alpha 1: from Firefight to the farming and life game, and visual scripting
 
-The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, all the way to the farming and life game. Everything built before it is [rebuild.md](rebuild.md), "Roadmap alpha", kept as it was. The live copy is the project lead's roadmap doc, updated after every merge.
+The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, all the way to the farming and life game. Everything built before it is [rebuild.md](rebuild.md), "Roadmap alpha", kept as it was. **The source of truth is the project lead's roadmap doc** (Cascade Engine: the roadmap, its Alpha 1 tab), updated after every merge; this copy follows it and may lag. Alpha 1 works towards Cascade 1.0, a complete 2D engine.
 
 ✅ done · 🔨 being built · ⬜ to do · ➡️ moved
 
