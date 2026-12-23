@@ -49,6 +49,7 @@ mod looks;
 mod particles;
 mod paths;
 mod projectiles;
+mod routes;
 mod screens;
 mod settings;
 mod sounds;
@@ -250,6 +251,10 @@ pub const CALLS: &[&str] = &[
     "path_speed",
     "set_path_speed",
     "path_length",
+    // Walking to a place, round what blocks.
+    "walk_to",
+    "stop_walking",
+    "is_walking",
     // Text in the world: its words, size and colour.
     "text_words",
     "text_size",
@@ -1568,6 +1573,7 @@ impl Bridge {
             context.point();
             context.fly();
             context.travel();
+            context.walk_ways();
             context.walk();
             context.rooms();
         }
