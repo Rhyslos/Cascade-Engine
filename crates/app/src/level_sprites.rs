@@ -625,13 +625,14 @@ type TileLook = (PictureId, Option<[u32; 4]>, [f32; 4]);
 
 /// How one of a map's tiles is drawn: its look, the tile when it has
 /// random looks, those looks, how far its pivot moves it, in cells right
-/// and down, and the tile when it's animated with each cell starting at a
-/// frame of its own.
+/// and down, the tile when it's animated with each cell starting at a
+/// frame of its own, and the tile itself, if its file has it.
 type PaletteLook<'a> = (
     TileLook,
     Option<&'a game::tiles::Tile>,
     Vec<TileLook>,
     [f32; 2],
+    Option<&'a game::tiles::Tile>,
     Option<&'a game::tiles::Tile>,
 );
 
@@ -641,7 +642,8 @@ type PaletteLook<'a> = (
 /// `id` it belongs to, drawn at `place`: each cell on a layer sorting by
 /// feet by where it stands (plus the sort point), so a wall's cell is in
 /// front of what stands above it. A map that didn't say its draw layer is
-/// drawn behind the rest of its layer, as ground.
+/// drawn behind the rest of its layer, as ground, but for its tiles that
+/// stand up, which sort among what stands on it.
 #[allow(clippy::too_many_arguments)]
 fn tile_sprites(
     world: &World,
@@ -744,16 +746,23 @@ fn tile_sprites(
             let apart = map
                 .tile(name)
                 .filter(|t| t.random_start && !t.frames.is_empty());
-            (look_of(name), kind, others, [nx / cw, ny / ch], apart)
+            (
+                look_of(name),
+                kind,
+                others,
+                [nx / cw, ny / ch],
+                apart,
+                map.tile(name),
+            )
         })
         .collect();
     let mut draw_cell = |((x, y), n): ((i32, i32), usize)| {
-        let Some((own, kind, others, nudge, apart)) = looks.get(n) else {
+        let Some((own, kind, others, nudge, apart, tile)) = looks.get(n) else {
             return;
         };
         // An Asset is drawn whole from its first cell, across the cells it
         // covers; its other cells draw nothing.
-        let asset = kind.and_then(|k| k.asset.as_ref());
+        let asset = tile.and_then(|t| t.asset.as_ref());
         if asset.is_some_and(|a| a.at != [0, 0]) {
             return;
         }
@@ -777,7 +786,11 @@ fn tile_sprites(
             }
             None => (picture, part, tint),
         };
-        let at = place_of(x as f32 + across / 2.0 + nudge[0], y as f32 - nudge[1]);
+        let middle = x as f32 + across / 2.0;
+        let at = place_of(middle + nudge[0], y as f32 - nudge[1]);
+        let stands = tile.is_some_and(|t| t.stands > 0);
+        // Its pivot sits on its cell's foot, wherever its picture ends.
+        let foot = place_of(middle, y as f32)[1];
         sprites.push((
             id,
             Sprite {
@@ -786,10 +799,10 @@ fn tile_sprites(
                 flip_x: origin.flip_x,
                 part,
                 tint,
-                layer: layer_number(place.layer, !place.chosen),
+                layer: layer_number(place.layer, !place.chosen && !stands),
                 order: place.order,
                 depth: if place.by_feet {
-                    -(at[1] + place.sort_point)
+                    -(foot + place.sort_point)
                 } else {
                     0.0
                 },

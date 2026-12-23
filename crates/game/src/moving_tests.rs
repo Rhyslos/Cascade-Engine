@@ -610,6 +610,7 @@ fn it_walks_up_a_tile_s_outlined_slope_onto_a_half_block() {
         outline,
         random: Vec::new(),
         weight: 1,
+        stands: 0,
         frames: Vec::new(),
         speed: crate::tiles::FRAME_SPEED,
         joins: String::new(),

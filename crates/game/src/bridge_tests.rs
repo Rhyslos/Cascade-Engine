@@ -5285,6 +5285,7 @@ fn game_code_asks_a_cell_s_tile_about_its_tag() {
         outline: Vec::new(),
         random: Vec::new(),
         weight: 1,
+        stands: 0,
         frames: Vec::new(),
         speed: crate::tiles::FRAME_SPEED,
         joins: String::new(),

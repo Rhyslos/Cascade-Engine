@@ -308,6 +308,13 @@ pub struct Tile {
     /// quite in the middle of its piece. None: its own bottom middle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pivot: Option<[f32; 2]>,
+    /// Whether it stands up on the ground (a tree, a house) rather than
+    /// lying as part of it: 0 lying. Standing, it's drawn among the
+    /// level's entities, by where its pivot is, and of an Asset only this
+    /// many rows of cells from its foot block, so people walk behind the
+    /// rest.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub stands: u8,
     /// The sprite sheet folder its piece is in (`Town/Paths`), "" for
     /// none: given from its sheet as a map takes its tiles, never written
     /// with the map.

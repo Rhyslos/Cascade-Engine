@@ -158,6 +158,7 @@ pub(super) fn tiles_from_pieces(
             outline: Vec::new(),
             random: Vec::new(),
             weight: 1,
+            stands: 0,
             frames: Vec::new(),
             speed: game::tiles::FRAME_SPEED,
             joins: String::new(),
@@ -214,6 +215,7 @@ pub(super) fn add_cells(
                 outline: Vec::new(),
                 random: Vec::new(),
                 weight: 1,
+                stands: 0,
                 frames: Vec::new(),
                 speed: game::tiles::FRAME_SPEED,
                 joins: String::new(),
@@ -1148,6 +1150,9 @@ pub(super) fn tile_settings(
             .unwrap_or_default();
         page.map.tiles = Arc::new(kept);
     }
+    if !in_sheet {
+        standing_settings(right, page, &[n]);
+    }
     joining_settings(right, page, n);
     animation_settings(right, page, n);
     // A sheet's pieces are mixed at random when a map is painted (the
@@ -1386,6 +1391,68 @@ fn random_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) {
         let mut kept = page.map.tiles.to_vec();
         kept[n].random = random;
         kept[n].weight = own;
+        page.map.tiles = Arc::new(kept);
+    }
+}
+
+/// Whether the tiles `marked` stand up on the ground, drawn among the
+/// level's entities and walked behind, and for ones taller than a cell,
+/// how many rows of cells from the foot block.
+pub(super) fn standing_settings(ui: &mut Ui, page: &mut OpenTileMap, marked: &[usize]) {
+    let cell = page.map.cell[1].max(1);
+    let shown: Vec<&Tile> = marked
+        .iter()
+        .filter_map(|n| page.map.tiles.get(*n))
+        .collect();
+    let Some(first) = shown.first() else {
+        return;
+    };
+    let standing = shown.iter().filter(|t| t.stands > 0).count();
+    let mut on = standing == shown.len();
+    let mixed = standing != 0 && !on;
+    let was = first.stands.max(1);
+    let mut rows = f64::from(was);
+    let tallest = shown
+        .iter()
+        .map(|t| page.map.part_of(t)[3].div_ceil(cell))
+        .max()
+        .unwrap_or(1)
+        .min(game::tiles::MOST_ASSET_SPAN);
+    let words = match shown.len() {
+        1 => "On the ground, walked behind".to_string(),
+        n => format!("All {n}, walked behind"),
+    };
+    let changed = fields::row(ui, "Stands up", |ui| {
+        let changed = fields::checkbox_of(ui, "Stands up", &mut on, mixed).changed();
+        widgets::label(ui, &words, text::row(), colour::TEXT_BODY);
+        changed
+    });
+    if standing > 0 && tallest > 1 {
+        fields::row(ui, "Blocks", |ui| {
+            let number = fields::Number::whole(1.0, f64::from(tallest)).unit(" cell(s) up");
+            fields::number_box(ui, "Rows that block", &mut rows, &number, f32::INFINITY);
+        });
+    }
+    fields::tip_line(
+        ui,
+        if standing == 0 {
+            "Lying: ground, under everything that stands on it. A tree, a house or a fence stands up."
+        } else {
+            "Whoever is higher up than its pivot is behind it, whoever is lower is in front. Taller than a cell, it blocks only at its foot."
+        },
+    );
+    let rows = rows.round().clamp(1.0, f64::from(tallest)) as u8;
+    if changed || rows != was {
+        let mut kept = page.map.tiles.to_vec();
+        for n in marked {
+            if let Some(tile) = kept.get_mut(*n) {
+                if changed {
+                    tile.stands = if on { tile.stands.max(1) } else { 0 };
+                } else if tile.stands > 0 {
+                    tile.stands = rows;
+                }
+            }
+        }
         page.map.tiles = Arc::new(kept);
     }
 }

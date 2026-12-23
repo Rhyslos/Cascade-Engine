@@ -375,6 +375,7 @@ fn scale_a_tile_map_of_assets() {
                 speed: game::tiles::FRAME_SPEED,
                 random: Vec::new(),
                 weight: 1,
+                stands: 0,
                 outline: Vec::new(),
             });
         }

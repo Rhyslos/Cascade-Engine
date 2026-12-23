@@ -67,6 +67,7 @@ fn tiled_file(library: &mut Library, name: &str) -> String {
             outline: Vec::new(),
             random: Vec::new(),
             weight: 1,
+            stands: 0,
             frames: Vec::new(),
             speed: game::tiles::FRAME_SPEED,
             joins: String::new(),
@@ -89,6 +90,7 @@ fn tiled_file(library: &mut Library, name: &str) -> String {
             outline: Vec::new(),
             random: Vec::new(),
             weight: 1,
+            stands: 0,
             frames: Vec::new(),
             speed: game::tiles::FRAME_SPEED,
             joins: String::new(),
@@ -316,6 +318,23 @@ fn a_piece_bigger_than_a_cell_is_an_asset_taking_the_cells_it_covers() {
     map.paint((0, 0), Some("House"));
     assert_eq!(map.len(), 6);
     assert_eq!(map.shown_name((2, 1)), Some("House"));
+    // Lying, all of it blocks; standing, only its foot, as set, its top
+    // walked behind.
+    let solid = |library: &Library, stands: u8| {
+        let mut sheet = sheet.clone();
+        let mut house = crate::editor::sheet_page::plain_tile("House", picture.as_str(), None);
+        house.stands = stands;
+        sheet.settings = vec![house];
+        std::fs::write(folder.0.join("Town.csheet"), crate::sheet::write(&sheet)).unwrap();
+        let mut map = TileMap::new("", [16, 16]);
+        map.sheets = vec![id.as_str().to_string()];
+        fill_from_sheets(library, &mut map);
+        map.paint((0, 0), Some("House"));
+        [(0, 0), (2, 0), (0, 1), (2, 1)].map(|at| map.tile(map.get(at).unwrap()).unwrap().solid)
+    };
+    assert_eq!(solid(&library, 0), [true; 4]);
+    assert_eq!(solid(&library, 1), [true, true, false, false]);
+    assert_eq!(solid(&library, 2), [true; 4]);
 }
 
 #[test]

@@ -91,6 +91,14 @@ pub(super) fn draw_collision(
             continue;
         }
         if tile.outline.len() < 3 {
+            // Of one standing up, only its foot blocks.
+            let rect = match tile.stands {
+                0 => rect,
+                rows => {
+                    let foot = f32::from(rows) * tiles.map.cell[1] as f32 * zoom;
+                    rect.with_min_y(rect.top().max(rect.bottom() - foot))
+                }
+            };
             painter.rect_filled(rect, 0.0, fill);
             painter.rect_stroke(rect, 0.0, edge, egui::StrokeKind::Inside);
             continue;
