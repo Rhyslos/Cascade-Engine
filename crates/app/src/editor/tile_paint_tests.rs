@@ -222,7 +222,7 @@ fn a_fill_with_a_mix_gives_each_cell_one_of_it() {
         }
     }
     let mix = vec![("Grass".to_string(), 1), ("Flowers".to_string(), 1)];
-    let filled = map.fill_mixed((0, 0), |cell| {
+    let filled = map.fill_mixed((0, 0), Default::default(), |cell| {
         super::pick_from_mix(&mix, cell, 3).map(str::to_string)
     });
     assert_eq!(filled, 100);
@@ -231,4 +231,82 @@ fn a_fill_with_a_mix_gives_each_cell_one_of_it() {
         .filter_map(|c| map.get(c))
         .collect();
     assert_eq!(names, ["Flowers", "Grass"].into_iter().collect());
+}
+
+#[test]
+fn a_house_turned_any_way_is_drawn_on_the_cells_it_holds() {
+    use crate::level_sprites::sprites;
+    use game::tiles::{AssetPart, Tile, asset_cell_name};
+    use game::turns::Turn;
+    // 2 cells across, 3 up, on a mirrored map standing off the middle.
+    let span = [2, 3];
+    let tiles: Vec<Tile> = (0..span[1])
+        .flat_map(|j| (0..span[0]).map(move |i| [i, j]))
+        .map(|at| {
+            let name = match at {
+                [0, 0] => "House".to_string(),
+                _ => asset_cell_name("House", at),
+            };
+            let whole = Some([0, 0, 32, 48]);
+            let mut tile = crate::editor::sheet_page::plain_tile(&name, "tiles", whole);
+            tile.asset = Some(AssetPart {
+                name: "House".into(),
+                at,
+                span,
+            });
+            tile
+        })
+        .collect();
+    for (n, flip_x) in (0..8).flat_map(|n| [(n, false), (n, true)]) {
+        let turn = Turn::numbered(n).unwrap();
+        let mut map = TileMap::new("tiles", [16, 16]);
+        map.tiles = std::sync::Arc::new(tiles.clone());
+        map.paint_turned((4, -5), Some("House"), turn);
+        let held = game::tiles::painted_area(
+            &map,
+            &Transform {
+                flip_x,
+                ..Transform::at([3.0, 1.0])
+            },
+            16.0,
+        )
+        .unwrap();
+        let mut world = game::world::World::default();
+        let ground = world.spawn("Ground", Transform::at([3.0, 1.0]));
+        world.parts_mut(ground).unwrap().1.flip_x = flip_x;
+        world.get_mut(ground).unwrap().tiles = Some(Box::new(map));
+        let picture = render::PictureId::nth(0);
+        let drawn = sprites(
+            &world,
+            false,
+            0.0,
+            16.0,
+            None,
+            [0.0, 0.0],
+            picture,
+            |_, _| Some((picture, None)),
+            |_| None,
+            |_| None,
+            |_| None,
+        );
+        assert_eq!(drawn.len(), 1, "drawn once, whole");
+        let sprite = &drawn[0].1;
+        let (sin, cos) = sprite.rotation.sin_cos();
+        let corners = [[-1.0, 0.0], [1.0, 0.0], [-1.0, 3.0], [1.0, 3.0]].map(|[x, y]| {
+            [
+                sprite.position[0] + x * cos - y * sin,
+                sprite.position[1] + x * sin + y * cos,
+            ]
+        });
+        for axis in 0..2 {
+            let least = corners.iter().map(|c| c[axis]).fold(f32::MAX, f32::min);
+            let most = corners.iter().map(|c| c[axis]).fold(f32::MIN, f32::max);
+            let [low, high] = [held[0][axis], held[1][axis]];
+            let right = (least - low).abs() < 1e-3 && (most - high).abs() < 1e-3;
+            assert!(
+                right,
+                "{turn:?} {flip_x}: {least} to {most}, holds {low} to {high}"
+            );
+        }
+    }
 }

@@ -315,6 +315,7 @@ pub(crate) fn blocks(
                         .iter()
                         .map(|p| [p[0] + nx, p[1] + ny])
                         .collect();
+                    let outline = map.turn(at).outline(outline, map.cell);
                     let parts = crate::tiles::outline_collision(&outline, map.cell);
                     let in_map = |p: [f32; 2]| [(at.0 as f32 + p[0]) * w, (at.1 as f32 + p[1]) * h];
                     if let Some([low, high]) = parts.body {

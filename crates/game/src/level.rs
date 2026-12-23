@@ -538,6 +538,9 @@ struct SavedTiles {
     cell: Option<[u32; 2]>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     names: Vec<String>,
+    /// How each of `names` is turned, when any is.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    turns: Vec<u8>,
     /// Each painted cell: across, up, and its tile's place in `names`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     cells: Vec<[i32; 3]>,
@@ -995,7 +998,11 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                 slide: written(area.slide),
             }),
             tiles: entity.tiles.as_deref().map(|map| {
-                let (names, cells) = map.packed();
+                let crate::tiles::Packed {
+                    names,
+                    turns,
+                    cells,
+                } = map.packed();
                 let values: Vec<SavedCellValue> = map
                     .valued_cells()
                     .flat_map(|((x, y), set)| {
@@ -1012,6 +1019,7 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                         picture: String::new(),
                         cell: None,
                         names,
+                        turns,
                         cells,
                         values,
                     };
@@ -1021,6 +1029,7 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                     picture: map.picture.clone(),
                     cell: Some(map.cell),
                     names,
+                    turns,
                     cells,
                     values,
                 }
@@ -1217,29 +1226,24 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
             });
         }
         if let (Some(tiles), Some(entity)) = (&saved.tiles, world.get_mut(id)) {
+            let packed = crate::tiles::Packed {
+                names: tiles.names.clone(),
+                turns: tiles.turns.clone(),
+                cells: tiles.cells.clone(),
+            };
             let map = if tiles.file.is_empty() {
                 let cell = tiles.cell.ok_or_else(|| {
                     LevelError(format!(
                         "entity {n}'s tile map has neither a file nor cells"
                     ))
                 })?;
-                crate::tiles::TileMap::unpacked(
-                    &tiles.picture,
-                    cell,
-                    tiles.names.clone(),
-                    &tiles.cells,
-                )
-                .map_err(|why| LevelError(format!("entity {n}'s tile map: {why}")))?
+                crate::tiles::TileMap::unpacked(&tiles.picture, cell, &packed)
+                    .map_err(|why| LevelError(format!("entity {n}'s tile map: {why}")))?
             } else {
                 // Its tiles are in its file, which the editor reads; an
                 // older level kept its cells there too.
-                let mut map = crate::tiles::TileMap::unpacked(
-                    "",
-                    [16, 16],
-                    tiles.names.clone(),
-                    &tiles.cells,
-                )
-                .map_err(|why| LevelError(format!("entity {n}'s tile map: {why}")))?;
+                let mut map = crate::tiles::TileMap::unpacked("", [16, 16], &packed)
+                    .map_err(|why| LevelError(format!("entity {n}'s tile map: {why}")))?;
                 map.file = tiles.file.clone();
                 map.cells_in_file = file.format < 2;
                 map

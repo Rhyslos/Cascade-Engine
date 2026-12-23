@@ -54,6 +54,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `skeletons.rs` | Skeleton files: bones, their pictures, reaching and clips. |
 | `effects.rs` | Effect files and their particles. |
 | `tiles.rs` | Tile maps: tiles, painted cells, joining and collision outlines. |
+| `turns.rs` | How a painted tile is turned: mirrored, or by quarters, with its cells and collision outline. |
 | `tables.rs` | Data tables. |
 | `tables_text.rs` | Data tables as files and as CSV. |
 | `texts.rs` | Text in the world. |

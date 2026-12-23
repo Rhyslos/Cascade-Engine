@@ -6,6 +6,7 @@ use crate::scene::{PLAYER, scatter};
 use game::clips::Clips;
 use game::drawing::DrawPlace;
 use game::skeletons::Skeleton;
+use game::turns::Turn;
 use game::world::{Entity, EntityId, NO_PICTURE, Transform, World};
 use render::{PictureId, Sprite};
 
@@ -643,7 +644,8 @@ type TileLook = (PictureId, Option<[u32; 4]>, [f32; 4]);
 /// How one of a map's tiles is drawn: its look, the tile when it has
 /// random looks, those looks, how far its pivot moves it, in cells right
 /// and down, the tile when it's animated with each cell starting at a
-/// frame of its own, and the tile itself, if its file has it.
+/// frame of its own, the tile itself, if its file has it, and how it's
+/// turned.
 type PaletteLook<'a> = (
     TileLook,
     Option<&'a game::tiles::Tile>,
@@ -651,6 +653,7 @@ type PaletteLook<'a> = (
     [f32; 2],
     Option<&'a game::tiles::Tile>,
     Option<&'a game::tiles::Tile>,
+    Turn,
 );
 
 /// The sprites showing `map`'s painted cells in the chunks within `seen`
@@ -754,7 +757,8 @@ fn tile_sprites(
     let looks: Vec<PaletteLook> = map
         .palette()
         .iter()
-        .map(|name| {
+        .map(|painted| {
+            let name = &painted.tile;
             let kind = map.tile(name).filter(|k| !k.random.is_empty());
             let others = kind.map_or_else(Vec::new, |k| {
                 k.random.iter().map(|r| look_of(&r.tile)).collect()
@@ -770,11 +774,12 @@ fn tile_sprites(
                 [nx / cw, ny / ch],
                 apart,
                 map.tile(name),
+                painted.turn,
             )
         })
         .collect();
     let mut draw_cell = |((x, y), n): ((i32, i32), usize)| {
-        let Some((own, kind, others, nudge, apart, tile)) = looks.get(n) else {
+        let Some((own, kind, others, nudge, apart, tile, turn)) = looks.get(n) else {
             return;
         };
         // An Asset is drawn whole from its first cell, across the cells it
@@ -783,7 +788,7 @@ fn tile_sprites(
         if asset.is_some_and(|a| a.at != [0, 0]) {
             return;
         }
-        let across = asset.map_or(1.0, |a| a.span[0] as f32);
+        let span = asset.map_or([1, 1], |a| a.span);
         let (picture, part, tint) = match kind {
             None => *own,
             Some(kind) => {
@@ -803,17 +808,32 @@ fn tile_sprites(
             }
             None => (picture, part, tint),
         };
+        // An Asset's first cell is where its bottom left went; the cells it
+        // covers start from the bottom left of what's seen.
+        let [first_x, first_y] = turn.cell([0, 0], span);
+        let (x, y) = (x - first_x as i32, y - first_y as i32);
+        let [across, up] = turn.span(span).map(|v| v as f32);
         let middle = x as f32 + across / 2.0;
-        let at = place_of(middle + nudge[0], y as f32 - nudge[1]);
+        // Where its feet go: turned, round the middle of its cells.
+        let at = if turn.is_none() {
+            place_of(middle + nudge[0], y as f32 - nudge[1])
+        } else {
+            let feet = [nudge[0] * cw, -(nudge[1] + span[1] as f32 / 2.0) * ch];
+            let [right, over] = turn.point(feet);
+            place_of(middle + right / cw, y as f32 + up / 2.0 + over / ch)
+        };
+        // Clockwise as the map is seen, so the other way on a mirrored one.
+        let quarters = f32::from(turn.quarters()) * std::f32::consts::FRAC_PI_2;
+        let rotation = if origin.flip_x { quarters } else { -quarters };
         let stands = tile.is_some_and(|t| t.stands > 0);
         // Its pivot sits on its cell's foot, wherever its picture ends.
         let foot = place_of(middle, y as f32)[1];
         sprites.push((
             id,
             Sprite {
-                rotation: origin.rotation,
+                rotation: origin.rotation + rotation,
                 scale: origin.scale,
-                flip_x: origin.flip_x,
+                flip_x: origin.flip_x != turn.mirrored(),
                 part,
                 tint,
                 layer: layer_number(place.layer, !place.chosen && !stands),

@@ -1,4 +1,5 @@
 use super::*;
+use crate::turns::Turn;
 use proptest::prelude::*;
 
 fn map() -> TileMap {
@@ -54,12 +55,17 @@ fn only_the_cells_painted_since_a_copy_are_told() {
     now.set((-5, 2), Some("stone"));
     now.set((7, 0), Some("soil"));
     now.set((7, 0), Some("grass"));
+    let changed = now.cells_changed_since(&before);
+    let named: Vec<_> = changed
+        .iter()
+        .map(|(at, look)| (*at, look.as_ref().map(|l| l.tile.as_str())))
+        .collect();
     assert_eq!(
-        now.cells_changed_since(&before),
-        vec![
-            ((3, 0), Some("soil".to_string())),
+        named,
+        [
+            ((3, 0), Some("soil")),
             ((39, 0), None),
-            ((-5, 2), Some("stone".to_string())),
+            ((-5, 2), Some("stone")),
         ],
         "by row then across; a cell painted back as it was isn't told"
     );
@@ -102,27 +108,64 @@ fn a_map_packs_and_unpacks_whole() {
     map.set((2, 0), Some("a"));
     map.set((3, 0), Some("c"));
     map.set((3, 0), None);
-    let (names, cells) = map.packed();
+    let packed = map.packed();
     assert_eq!(
-        names,
+        packed.names,
         vec!["a".to_string(), "b".to_string()],
         "unused names left out"
     );
-    assert_eq!(cells.len(), 3);
-    let back = TileMap::unpacked(&map.picture, map.cell, names, &cells).unwrap();
+    assert_eq!(packed.cells.len(), 3);
+    assert!(packed.turns.is_empty(), "all as drawn");
+    let back = TileMap::unpacked(&map.picture, map.cell, &packed).unwrap();
     assert_eq!(
         back.cells().collect::<Vec<_>>(),
         map.cells().collect::<Vec<_>>()
     );
 }
 
+/// A map unpacked from `names` and `cells`, its cells `cell` pixels.
+fn unpack<const N: usize>(
+    cell: [u32; 2],
+    names: Vec<String>,
+    cells: [[i32; 3]; N],
+) -> Result<TileMap, String> {
+    let packed = Packed {
+        names,
+        turns: Vec::new(),
+        cells: cells.to_vec(),
+    };
+    TileMap::unpacked("p", cell, &packed)
+}
+
+#[test]
+fn turned_tiles_are_kept_and_filled_with_and_told_apart() {
+    let quarter = Turn::default().then_turned();
+    let mut map = map();
+    assert!(map.set_turned((0, 0), Some("a"), quarter));
+    assert!(!map.set_turned((0, 0), Some("a"), quarter), "the same");
+    map.set((1, 0), Some("a"));
+    let mut same = map.clone();
+    assert_eq!(read(&write(&map)).unwrap(), map);
+    assert!(same.set((0, 0), Some("a")), "as drawn again");
+    assert_ne!(same, map);
+    assert_eq!(map.cells_changed_since(&same).len(), 1);
+    assert_eq!(map.fill_turned((1, 0), Some("a"), quarter), 1);
+    assert_eq!(map.turn((1, 0)), quarter);
+    let packed = Packed {
+        names: vec!["a".into()],
+        turns: vec![8],
+        cells: vec![[0, 0, 0]],
+    };
+    assert!(TileMap::unpacked("p", [16, 16], &packed).is_err());
+}
+
 #[test]
 fn a_damaged_map_is_refused_saying_why() {
-    assert!(TileMap::unpacked("p", [16, 16], vec![], &[[0, 0, 0]]).is_err());
-    assert!(TileMap::unpacked("p", [16, 16], vec!["a".into()], &[[0, 0, -1]]).is_err());
-    assert!(TileMap::unpacked("p", [0, 16], vec![], &[]).is_err());
-    assert!(TileMap::unpacked("p", [16, 16], vec!["a".into()], &[[FARTHEST + 1, 0, 0]]).is_err());
-    assert!(TileMap::unpacked("p", [16, 16], vec!["a".into()], &[[1, 2, 0]]).is_ok());
+    assert!(unpack([16, 16], vec![], [[0, 0, 0]]).is_err());
+    assert!(unpack([16, 16], vec!["a".into()], [[0, 0, -1]]).is_err());
+    assert!(unpack([0, 16], vec![], []).is_err());
+    assert!(unpack([16, 16], vec!["a".into()], [[FARTHEST + 1, 0, 0]]).is_err());
+    assert!(unpack([16, 16], vec!["a".into()], [[1, 2, 0]]).is_ok());
 }
 
 #[test]
@@ -211,8 +254,8 @@ proptest! {
             let name = tile.map(|t| format!("tile {t}"));
             map.set((x, y), name.as_deref());
         }
-        let (names, cells) = map.packed();
-        let back = TileMap::unpacked(&map.picture, map.cell, names, &cells).unwrap();
+        let packed = map.packed();
+        let back = TileMap::unpacked(&map.picture, map.cell, &packed).unwrap();
         prop_assert_eq!(back.cells().collect::<Vec<_>>(), map.cells().collect::<Vec<_>>());
     }
 
@@ -1032,4 +1075,27 @@ fn a_tile_starting_at_random_starts_each_cell_somewhere_of_its_own() {
         apart.shown_in(1.0, (2, 6)),
         "always the same"
     );
+}
+
+#[test]
+fn a_mirrored_house_fills_the_same_cells_and_goes_whole() {
+    let mirrored = Turn::default().then_mirrored();
+    let mut map = map_with_a_house();
+    map.paint_turned((0, 0), Some("House"), mirrored);
+    assert_eq!(map.len(), 4);
+    assert_eq!(map.get((1, 0)), Some("House"), "its first cell, mirrored");
+    assert!((0..2).all(|x| (0..2).all(|y| map.shown_name((x, y)) == Some("House"))));
+    // Another beside it, as drawn: each is taken whole, on its own.
+    map.paint((2, 0), Some("House"));
+    map.paint((0, 1), Some("Grass"));
+    assert_eq!(map.len(), 5);
+    assert_eq!(map.shown_name((2, 1)), Some("House"));
+    // What stands up is mirrored, never laid on its side.
+    let mut tiles = map.tiles.to_vec();
+    for tile in tiles.iter_mut().filter(|t| t.name == "House") {
+        tile.stands = 1;
+    }
+    map.tiles = Arc::new(tiles);
+    map.paint_turned((8, 8), Some("House"), mirrored.then_turned());
+    assert_eq!(map.turn((8, 8)), mirrored);
 }

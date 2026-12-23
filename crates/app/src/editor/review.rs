@@ -44,7 +44,7 @@ pub(super) enum Field {
     /// Cells of its tile map painted (or emptied, with none), the map
     /// otherwise the same: only those, so painting by hand while playing
     /// never keeps the cells the game painted.
-    Cells(Vec<((i32, i32), Option<String>)>),
+    Cells(Vec<((i32, i32), Option<game::tiles::Painted>)>),
     Collider(Option<Collider>),
     /// Its camera given, taken away or changed, whole.
     Camera(Option<Camera>),
@@ -452,7 +452,9 @@ impl Review {
                             Field::Cells(cells) => {
                                 if let Some(map) = &mut entity.tiles {
                                     for (at, tile) in cells {
-                                        map.set(*at, tile.as_deref());
+                                        let name = tile.as_ref().map(|p| p.tile.as_str());
+                                        let turn = tile.as_ref().map(|p| p.turn);
+                                        map.set_turned(*at, name, turn.unwrap_or_default());
                                     }
                                 }
                             }
