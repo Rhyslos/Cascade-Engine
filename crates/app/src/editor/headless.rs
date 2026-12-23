@@ -594,6 +594,32 @@ mod tests {
     }
 
     #[test]
+    fn the_light_of_the_day_stays_from_level_to_level_and_is_saved() {
+        let code = r#"single module Day {
+    int n: 0;
+    update {
+        n +: 1;
+        is n == 1? then { World.setLight([0.5, 0.25, 1]); }
+        is n == 5? then { World.setLight([1, 1, 1]); }
+    }
+}
+"#;
+        let mut editor = two_levels(&with_camera(0.0), &with_camera(5.0), code);
+        editor.play();
+        assert!(editor.game.is_some(), "{:?}", editor.message);
+        let light = |editor: &Editor| editor.game.as_ref().expect("playing").light();
+        assert_eq!(light(&editor), [1.0; 3]);
+        play_ticks(&mut editor, 1..=4);
+        assert_eq!(editor.play.elsewhere(), Some("Cave"));
+        assert_eq!(light(&editor), [0.5, 0.25, 1.0]);
+        editor.save_game("Dusk");
+        play_ticks(&mut editor, 5..=6);
+        assert_eq!(light(&editor), [1.0; 3]);
+        editor.load_game("Dusk");
+        assert_eq!(light(&editor), [0.5, 0.25, 1.0]);
+    }
+
+    #[test]
     fn code_knows_every_level_s_tiles_and_runs_a_tile_map_s_code_in_each() {
         let mut map = game::tiles::TileMap::new("", [16, 16]);
         map.tiles =

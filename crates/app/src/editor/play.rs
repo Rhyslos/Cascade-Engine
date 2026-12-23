@@ -309,6 +309,7 @@ impl Editor {
             level,
             world,
             camera_start: self.world.camera_start(),
+            light: bridge.light(),
             modules,
         };
         let kept = game::saves::write(&save)
@@ -360,7 +361,9 @@ impl Editor {
         let Some(bridge) = &mut self.game else {
             return;
         };
-        if let Err(error) = bridge.load_game(&self.world, &mut world, &ids, &save.modules) {
+        if let Err(error) =
+            bridge.load_game(&self.world, &mut world, &ids, &save.modules, save.light)
+        {
             self.game_code_failed(&error);
             return;
         }

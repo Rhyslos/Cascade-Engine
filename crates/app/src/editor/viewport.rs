@@ -220,6 +220,10 @@ impl Editor {
                 },
             ));
         }
+        // The light of the day, over everything in the level; the words and
+        // screens drawn after it stay as bright as they are.
+        let light = self.game.as_ref().map_or([1.0; 3], |game| game.light());
+        level_sprites::light(&mut sprites, light);
         renderer.set_smooth_pictures(self.pixels.smooth_pictures);
         renderer.set_detail(detail as f32);
         renderer.draw(
@@ -228,7 +232,7 @@ impl Editor {
             &target.target,
             &looking,
             &sprites,
-            BACKGROUND,
+            level_sprites::lit(BACKGROUND, light),
         );
         let texture = target.texture;
         egui::Image::new((texture, picture.size())).paint_at(ui, picture);

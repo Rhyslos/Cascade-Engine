@@ -2819,7 +2819,9 @@ end
     world.parts_mut(goblin).unwrap().1.position = [9.0, 9.0];
     // Load it back: the level as saved, the goblin with its saved values.
     let (mut loaded, ids) = crate::level::read_numbered(&text).unwrap();
-    bridge.load_game(&world, &mut loaded, &ids, &saved).unwrap();
+    bridge
+        .load_game(&world, &mut loaded, &ids, &saved, [1.0; 3])
+        .unwrap();
     bridge.tick(&mut loaded, &Frame::default(), 2).unwrap();
     let printed = bridge.take_printed();
     assert_eq!(printed, ["hp 4, Calm"]);

@@ -94,6 +94,10 @@ export single module World {{
     method Array(Entity) within(Vector2 at, float distance, Tag tag) {{ return []; }}
     -- The nearest entity with this tag, or nothing.
     method Entity nearest(Vector2 at, Tag tag) {{ return nothing; }}
+    -- Tints the whole picture with a colour: the light of the day. White is daylight.
+    method setLight(Colour colour) {{ }}
+    -- The colour the whole picture is tinted with.
+    method Colour light() {{ return [1, 1, 1]; }}
     -- Holds the game still, for a reason named here.
     method hold(string why) {{ }}
     -- Lets go of the hold with this reason.
@@ -222,6 +226,16 @@ return {
 			end,
 			changeLevel = function(_, level)
 				engine.change_level(named(level, "World.changeLevel( … )", LEVELS))
+			end,
+			setLight = function(_, light)
+				if light == nil then
+					V.stop("World.setLight( … ) was given nothing: give it a colour, like `World.setLight([0.4, 0.4, 0.7])`, or white for daylight.")
+				end
+				engine.set_light(light.r, light.g, light.b)
+			end,
+			light = function(_)
+				local r, g, b = engine.light()
+				return V.colour(r, g, b, 1)
 			end,
 			saveGame = function(_, name)
 				engine.save_game(name)
@@ -441,6 +455,21 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     // The level the game goes to once this tick's code has run.
     call!(lua, engine, "change_level", |lua, name: String| {
         context(lua, |c| c.level_wanted = Some(name))
+    });
+    // The light of the day, which the view tints the whole picture with.
+    call!(
+        lua,
+        engine,
+        "set_light",
+        |lua, (r, g, b): (f64, f64, f64)| {
+            let [r, g, b] = super::context::real("World.setLight", [r, g, b])?;
+            context(lua, |c| {
+                c.light = [r, g, b].map(|v| v.clamp(0.0, 1.0) as f32)
+            })
+        }
+    );
+    call!(lua, engine, "light", |lua, (): ()| {
+        context(lua, |c| c.light.map(super::context::wide)).map(|[r, g, b]: [f64; 3]| (r, g, b))
     });
     // Saved games, made and loaded once the tick's code has run.
     call!(lua, engine, "save_game", |lua, name: Option<String>| {

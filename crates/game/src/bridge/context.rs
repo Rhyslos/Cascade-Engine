@@ -69,6 +69,9 @@ pub(super) struct Context {
     pub(super) swings: std::collections::BTreeMap<super::looks::Swing, BTreeSet<EntityId>>,
     /// What the mouse is doing to game things, from tick to tick.
     pub(super) pointing: crate::pointing::Pointing,
+    /// The colour the whole picture is tinted with (`World.setLight`), from
+    /// level to level.
+    pub(super) light: [f32; 3],
     /// Why the game is held still, if it is (`World.hold`).
     pub(super) holds: BTreeSet<String>,
     /// The game's screens, by name, as their files have them.
