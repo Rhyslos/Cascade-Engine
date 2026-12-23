@@ -205,6 +205,9 @@ pub const CALLS: &[&str] = &[
     "text_speed",
     "set_text_speed",
     "is_typing",
+    // The light of the day.
+    "set_light",
+    "light",
     // Holding the game still.
     "hold",
     "release",
@@ -882,10 +885,18 @@ impl Bridge {
         world: &mut World,
         ids: &[EntityId],
         modules: &[crate::saves::SavedEntity],
+        light: [f32; 3],
     ) -> Result<(), ScriptError> {
         self.leave_level(left)?;
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
             context.let_go();
+            context.light = light.map(|v| {
+                if v.is_finite() {
+                    v.clamp(0.0, 1.0)
+                } else {
+                    1.0
+                }
+            });
         }
         // What an `init` does to entities is done to a copy: the saved ones
         // are as they were saved.
@@ -1359,6 +1370,7 @@ impl Bridge {
             level_wanted: None,
             screens: ScreenState::default(),
             pointing: crate::pointing::Pointing::default(),
+            light: [1.0; 3],
             holds: std::collections::BTreeSet::new(),
             screen_files: Vec::new(),
             translations: crate::lines::Translations::default(),
@@ -1544,6 +1556,14 @@ impl Bridge {
             }
         }
         Ok(())
+    }
+
+    /// The colour the whole picture is tinted with (`World.setLight`):
+    /// white unless game code set it.
+    pub fn light(&self) -> [f32; 3] {
+        self.lua
+            .app_data_ref::<Context>()
+            .map_or([1.0; 3], |c| c.light)
     }
 
     /// Whether game code holds the game still (`World.hold`).

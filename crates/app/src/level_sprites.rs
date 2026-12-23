@@ -484,6 +484,23 @@ pub(crate) fn recolour(
     }
 }
 
+/// `colour` (red, green, blue, see-through) in the light `light`.
+pub(crate) fn lit([r, g, b, a]: [f32; 4], light: [f32; 3]) -> [f32; 4] {
+    [r * light[0], g * light[1], b * light[2], a]
+}
+
+/// Puts every sprite in the light `light`: the same as tinting the finished
+/// picture with it.
+pub(crate) fn light(sprites: &mut [Sprite], light: [f32; 3]) {
+    if light == [1.0; 3] {
+        return;
+    }
+    for sprite in sprites {
+        sprite.tint = lit(sprite.tint, light);
+        sprite.flash = lit(sprite.flash, light);
+    }
+}
+
 /// How much of its see-through a hidden entity keeps in the editor,
 /// stopped: faint, but there to pick and move.
 pub(crate) const HIDDEN_SHOWN: f32 = 0.3;

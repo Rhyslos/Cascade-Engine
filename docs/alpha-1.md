@@ -103,7 +103,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 1. ✅ (pull requests 366 and 367) **Values on a tile map's cells** (tilled, watered, what's planted), read and set by game code and saved. *Why:* crops live on the ground's cells.
 2. ✅ (pull requests 337 and 444) **The ready-made character, top-down:** walking eight ways, its look facing the way it walks, and its walking and standing clips chosen on its card, a clip of four or eight ways showing the frames for that way. *Why:* the farmer.
-3. ⬜ **The light of the day:** the picture tinted by a colour game code moves through the day. *Why:* mornings, evenings and night.
+3. ✅ (this pull request) **The light of the day:** the whole picture tinted by a colour game code moves through the day (`World.setLight`), kept from level to level and in a saved game; screens and words stay as bright as they are. *Why:* mornings, evenings and night.
 4. ⬜ **Save slots** with a name, a date and a small picture. *Why:* a farm is played over weeks. Grows step 48's saving.
 5. ✅ (pull request 445) **Depth by height:** in a top-down level, whatever stands lower on screen is drawn in front, tiles and Assets included, each by its pivot: a sprite sheet's piece set to stand up is walked behind and in front of, blocking only at its foot. *Why:* the farmer walks behind trees and houses and in front of them.
 6. ⬜ **Flipped and turned tiles:** a tile painted mirrored or turned a quarter, its collision turned with it. *Why:* a fence's corners and a path's bends from one drawing each, not four.

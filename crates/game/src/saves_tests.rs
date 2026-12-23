@@ -2,6 +2,7 @@ use super::*;
 
 fn sample() -> GameSave {
     GameSave {
+        light: [0.5, 0.25, 1.0],
         format: FORMAT,
         level: "Cave".to_string(),
         world: "format = 1\n".to_string(),
