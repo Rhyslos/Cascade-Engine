@@ -95,7 +95,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 **The toolbox** ✅ (pull requests 437 to 441; the project lead, 2026-12-23): palettes (a sprite drawn in other colours, chosen on its Look card or by game code), a scatter brush, aligning and spreading what's picked, and drawing on a sprite sheet's picture (pencil, fill, picking a colour, eraser). Hit-stop, a white flash and squash on landing aren't built in: game code makes them ([recipes.md](recipes.md), "Hits and landings that feel strong"). *Why:* tools every game uses, before the farm needs them.
 
-## Milestone 5: the farming and life game (about 20 features, in four slices)
+## Milestone 5: the farming and life game ✅ (20 features, in four slices)
 
 **The game:** single player, crops through the seasons, a town of villagers to get to know, and mines below. **Why last:** the biggest, using particles and bone clips (1), the ready-made character, paths and hitboxes (2), and dialogue with its screens, pointer input and saved settings (3). Its calendar, crops, inventory, shops, friendships and schedules are game code, each a recipe in the manual.
 
@@ -131,7 +131,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 19. ✅ (pull request 463) **Recipes in the manual:** the calendar, crops, inventory, shops, friendships and schedules.
 20. ✅ (pull request 464) **The farming game played through a year.** *Why:* Alpha 1's proof.
 
-**Ends with:** the farming and life game played through, a scale check, and a review.
+**Ends with:** the farming and life game played through, a scale check ([scale.md](scale.md)), and a review (pull request 465).
 
 ## Milestone 6: visual scripting
 
