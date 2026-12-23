@@ -47,6 +47,11 @@ impl<T: Clone + PartialEq> Steps<T> {
         }
     }
 
+    /// Whether a change is still going on.
+    pub(super) fn going_on(&self) -> bool {
+        self.settling.is_some()
+    }
+
     /// Notes the change still going on, if any, as one step: for a page
     /// that only watches when something changed.
     pub(super) fn settle_now(&mut self, now: &T) {

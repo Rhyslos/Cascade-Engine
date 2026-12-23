@@ -164,6 +164,11 @@ impl Cutting {
         }
     }
 
+    /// Finds the empty cells again, the picture having been drawn on.
+    pub(super) fn forget_cells(&self) {
+        *self.grid_cache.borrow_mut() = None;
+    }
+
     /// The grid's own pieces, every cell named in reading order, empty
     /// ones left out when asked: worked out again only when the grid, the
     /// names' start or that choice changes.

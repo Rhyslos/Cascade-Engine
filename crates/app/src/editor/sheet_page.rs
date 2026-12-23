@@ -40,12 +40,17 @@ pub(super) struct OpenSheet {
     /// The sheet's pieces when it was opened or last saved, to rename
     /// renamed pieces wherever they're shown.
     saved_pieces: Vec<Piece>,
-    steps: Steps<Sheet>,
+    /// The sheet's steps, each with how many strokes were on its picture,
+    /// and how many the sheet as it is now was noted with.
+    steps: Steps<(Sheet, usize)>,
+    noted: usize,
+    /// Drawing on its picture (`sheet_drawing.rs`).
+    pub(super) drawing: super::sheet_drawing::Drawing,
     /// Whether it has changes not saved.
     pub(super) unsaved: bool,
     /// When its picture last changed, as it was cut: a change after it
     /// (the artist's new version) cuts the new picture again.
-    picture_changed: Option<std::time::SystemTime>,
+    pub(super) picture_changed: Option<std::time::SystemTime>,
     /// Its warnings, worked out when its pieces change.
     checked: super::sheet_checks::Checked,
     /// Its pieces' panel, in the Library's place (`sheet_panel.rs`).
@@ -379,6 +384,8 @@ impl Editor {
             tried: false,
             saved_pieces,
             steps: Steps::default(),
+            noted: 0,
+            drawing: super::sheet_drawing::Drawing::default(),
             unsaved: false,
             picture_changed: None,
             checked: super::sheet_checks::Checked::default(),
@@ -404,10 +411,23 @@ impl Editor {
         if page.tried && changed == page.picture_changed {
             return;
         }
+        if page.tried && page.drawing.unsaved() {
+            // What's drawn here isn't lost to a change made outside.
+            if let Some(page) = &mut self.sheet_page {
+                page.picture_changed = changed;
+            }
+            self.message = Some(
+                "The picture was changed outside too: saving here writes over that".to_string(),
+            );
+            return;
+        }
         let made = self.cutting_of(ctx, &page.path, &page.sheet);
         let Some(page) = &mut self.sheet_page else {
             return;
         };
+        if let Some(cutting) = &made {
+            page.drawing.start_on(&cutting.picture);
+        }
         page.tried = true;
         page.picture_changed = changed;
         page.tiles = None;
@@ -542,6 +562,22 @@ impl Editor {
         };
         let full = library.full_path(entry);
         let sheet_id = entry.id;
+        let picture = AssetId::parse(&page.sheet.picture).filter(|_| page.drawing.unsaved());
+        if let (Some(id), Some(cutting)) = (&picture, &page.cutting) {
+            let written = library
+                .get(id)
+                .ok_or_else(|| "its file has gone".to_string())
+                .and_then(|entry| {
+                    let bytes = super::sheet_drawing::png_of(&cutting.picture)?;
+                    crate::files::write_whole(&library.full_path(entry), bytes)
+                        .map_err(|e| e.to_string())
+                });
+            if let Err(why) = written {
+                self.message = Some(format!("Couldn't save {}'s picture: {why}", page.name));
+                return false;
+            }
+            page.drawing.saved();
+        }
         let written = crate::files::write_whole(&full, sheet::write(&page.sheet));
         if let Err(why) = written {
             self.message = Some(format!("Couldn't save {}: {why}", page.name));
@@ -558,7 +594,12 @@ impl Editor {
         let path = page.path.clone();
         let count = page.sheet.pieces.len();
         let name = page.name.clone();
-        library.rescan();
+        let changes = library.rescan();
+        if let Some(entry) = picture.and_then(|id| library.get(&id)) {
+            // Its own change: the page has it already.
+            page.picture_changed = library.pixels_modified(entry);
+        }
+        self.show_files_anew(&changes.changed);
         self.sights_stamp += 1;
         // Maps painting with it take its pieces and settings again.
         if let Some(id) = sheet_id {
@@ -617,10 +658,21 @@ impl Editor {
         let Some(page) = &mut self.sheet_page else {
             return String::new();
         };
-        let done = page.steps.step(back, &mut page.sheet);
+        if let Some(cutting) = &page.cutting
+            && page.drawing.end_stroke(cutting)
+        {
+            let now = page.sheet.clone();
+            keep(page, now, true);
+        }
+        let mut now = (page.sheet.clone(), page.noted);
+        let done = page.steps.step(back, &mut now);
         if done {
             page.unsaved = true;
+            page.sheet = now.0;
             if let Some(cutting) = &mut page.cutting {
+                page.drawing.go_to(now.1, cutting);
+                page.noted = page.drawing.drawn();
+                cutting.forget_cells();
                 put_sheet(cutting, &page.sheet);
             }
             let settings = page.sheet.settings.clone();
@@ -754,7 +806,8 @@ impl Editor {
         let pieces = pieces_of(cutting);
         let board = view.shrink(size::GAP * 2.0);
         let response = ui.interact(board, ui.id().with("sheet board"), Sense::click_and_drag());
-        cutting.look.steer(ui, &response, board, true);
+        let drawing = page.drawing.on;
+        cutting.look.steer(ui, &response, board, !drawing);
         if crate::ui::look_around::fit_asked(ui, &response) {
             // F: fitted to the board as it is now.
             cutting.settled_fit = None;
@@ -797,7 +850,17 @@ impl Editor {
         let mut moving_shape = false;
         // Making an animation: clicks number the pieces as its frames,
         // and nothing else on the board answers.
-        if let Some(making) = page.making.as_mut() {
+        if drawing {
+            let ended = page
+                .drawing
+                .on_board(ui, &response, (shown, zoom), cutting, &pieces);
+            if ended {
+                // A cell drawn in for the first time is a piece now.
+                cutting.forget_cells();
+                put_sheet(cutting, &page.sheet);
+                page.checked = super::sheet_checks::Checked::default();
+            }
+        } else if let Some(making) = page.making.as_mut() {
             cutting.new_cell = false;
             let stop = super::sheet_animation::pick_on_board(
                 ui, &response, shown, zoom, &pieces, making, board_keys,
@@ -833,7 +896,7 @@ impl Editor {
             }
         }
         // A drag holding a round shape moves it, and marks nothing.
-        if !moving_shape && page.making.is_none() {
+        if !moving_shape && page.making.is_none() && !drawing {
             mark_on_grid(
                 ui,
                 &response,
@@ -906,6 +969,7 @@ impl Editor {
         let checked = &page.checked;
         let tiles = &mut page.tiles;
         let making = &mut page.making;
+        let drawing = &mut page.drawing;
         let Some(cutting) = &mut page.cutting else {
             return;
         };
@@ -926,6 +990,14 @@ impl Editor {
                         "Each cell of the grid is a piece, named in reading order (Knight1, Knight2…); New cell draws a piece of any size on top. Drag the start point or a line in the middle to fit the grid.",
                     );
                 });
+                if drawing.card(ui) {
+                    // One way of working on the picture at a time.
+                    *collision = false;
+                    *making = None;
+                    cutting.marked.clear();
+                    cutting.picked_cell = None;
+                    cutting.new_cell = false;
+                }
                 fields::card(ui, "Checks", |ui| {
                     check_rows(ui, cutting, checked);
                 });
@@ -1042,6 +1114,9 @@ impl Editor {
                 // Collision: off, or editing, the other cards kept.
                 if let Some(open) = tiles.as_mut() {
                     super::sheet_collision::collision_card(ui, cutting, open, collision);
+                }
+                if *collision || making.is_some() || cutting.new_cell {
+                    drawing.on = false;
                 }
                 // What every tile map painting with the sheet gets.
                 if let Some(open) = tiles.as_mut() {
@@ -1230,15 +1305,18 @@ fn kept_as_rows(ui: &mut Ui, cutting: &mut Cutting, pieces: &[Piece]) {
     );
 }
 
-/// Notes the sheet as it is now: unsaved if it changed, one undo step once
+/// Notes the sheet and what's drawn on its picture as they are now: unsaved if it changed, one undo step once
 /// a drag or typing ends. Nothing is copied while nothing changes.
 fn keep(page: &mut OpenSheet, now: Sheet, settled: bool) {
-    if now != page.sheet {
+    let drawn = page.drawing.drawn();
+    if now != page.sheet || drawn != page.noted {
         page.unsaved = true;
-        let before = std::mem::replace(&mut page.sheet, now);
-        page.steps.watch(before, &page.sheet, settled);
-    } else if settled {
-        page.steps.settle_now(&page.sheet);
+        let sheet = std::mem::replace(&mut page.sheet, now);
+        let before = (sheet, std::mem::replace(&mut page.noted, drawn));
+        let now = (page.sheet.clone(), drawn);
+        page.steps.watch(before, &now, settled);
+    } else if settled && page.steps.going_on() {
+        page.steps.settle_now(&(page.sheet.clone(), drawn));
     }
 }
 
