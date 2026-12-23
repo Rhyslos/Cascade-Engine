@@ -120,3 +120,37 @@ fn a_tile_villagers_keep_off_is_gone_round_and_never_walked_to() {
     let to_it = world.find_way(mira, [3.5, 1.5], 16.0).unwrap();
     assert_eq!(to_it.last(), Some(&[2.5, 1.5]), "up to it");
 }
+
+#[test]
+fn what_one_found_is_used_by_the_next_and_forgotten_as_something_changes() {
+    let (mut world, mira) = town(4);
+    let walls = world.iter().find(|(_, e)| e.name == "Walls").unwrap().0;
+    let character = Some(Box::new(crate::character::Character::default()));
+    world.get_mut(mira).unwrap().character = character.clone();
+    let tom = world.spawn("Tom", Transform::at([2.5, 1.5]));
+    let collider = world.get(mira).unwrap().collider.clone();
+    let one = world.get_mut(tom).unwrap();
+    (one.character, one.collider) = (character, collider);
+    let to = [9.5, 1.5];
+    let round = world.find_way(mira, to, 16.0).unwrap();
+    assert!(round.len() > 1 && world.known_cells.is_some());
+    // Setting off herself, she isn't in the way: it's still known.
+    world.get_mut(mira).unwrap().walk = None;
+    assert!(world.known_cells.is_some());
+    assert!(world.find_way(tom, to, 16.0).unwrap().len() > 1);
+    // A gap in the wall is gone through at once, and closed, not.
+    let gap = |world: &mut World, tile: Option<&str>| {
+        let map = world.get_mut(walls).unwrap().tiles.as_mut().unwrap();
+        map.set((5, 1), tile);
+        world.find_way(tom, to, 16.0).unwrap().len()
+    };
+    assert_eq!(gap(&mut world, None), 1);
+    assert!(gap(&mut world, Some("Wall")) > 1);
+    // Nor through the wall moved, or gone.
+    world.place_mut(walls).unwrap().position = [0.0, 20.0];
+    assert_eq!(world.find_way(mira, to, 16.0).unwrap().len(), 1);
+    world.place_mut(walls).unwrap().position = [0.0, 0.0];
+    assert!(world.find_way(mira, to, 16.0).unwrap().len() > 1);
+    world.despawn(walls);
+    assert_eq!(world.find_way(mira, to, 16.0).unwrap().len(), 1);
+}

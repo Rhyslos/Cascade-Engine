@@ -315,7 +315,10 @@ pub struct World {
     sights: Option<Box<crate::grid::Kept>>,
     /// Where each collider is, kept current the same way: what blocks is
     /// found through it ([`World::blocks_in`]).
-    colliders: Option<Box<crate::grid::Kept>>,
+    pub(crate) colliders: Option<Box<crate::grid::Kept>>,
+    /// The cells found free or not by those who set off since anything that
+    /// may block last changed, for the next to set off.
+    pub(crate) known_cells: Option<Box<crate::routes::Known>>,
     /// The entities with each kind of part the engine's steps work on,
     /// kept current as entities change ([`World::having`]).
     kinds: crate::kinds::Shared,
@@ -560,6 +563,7 @@ impl World {
         if !self.lives(id) {
             return None;
         }
+        self.unsettle(id.index as usize);
         if let Some(kept) = self.sights.as_mut() {
             kept.mark_moved(id.index as usize);
         }
@@ -639,6 +643,7 @@ impl World {
     /// Marks the entity in `slot` as changed, for the grids of what's
     /// where: one changed without [`World::get_mut`], as undo does.
     pub(crate) fn mark(&mut self, slot: usize) {
+        self.unsettle(slot);
         if let Some(kept) = self.sights.as_mut() {
             kept.mark(slot);
         }
@@ -647,6 +652,18 @@ impl World {
         }
         self.kinds_mut().mark(slot);
         self.changed.mark(slot);
+    }
+
+    /// Forgets the cells known free or not, as the entity in `slot` is about
+    /// to change: but for a character alone, who never counts as in the way.
+    fn unsettle(&mut self, slot: usize) {
+        if self.known_cells.is_none() {
+            return;
+        }
+        let entity = self.slots.get(slot).and_then(|s| s.entity.as_ref());
+        if !entity.is_some_and(crate::routes::walks_alone) {
+            self.known_cells = None;
+        }
     }
 
     fn kinds_mut(&mut self) -> &mut crate::kinds::Kinds {
@@ -804,12 +821,32 @@ impl World {
         per_unit: f32,
         found: &mut Vec<crate::colliders::Block>,
     ) {
-        found.clear();
+        let mut colliders = self.lend_colliders(per_unit);
+        self.blocks_with(&mut colliders, area, per_unit, found);
+        self.colliders = Some(colliders);
+    }
+
+    /// The grid of colliders, up to date, out of the world to look much up
+    /// in it at once: given back by setting `colliders`.
+    pub(crate) fn lend_colliders(&mut self, per_unit: f32) -> Box<crate::grid::Kept> {
         let mut colliders = self.colliders.take().unwrap_or_default();
         let area_of = |_: EntityId, entity: &Entity, placed: &Transform| {
             crate::colliders::area_of(entity, placed, per_unit)
         };
         colliders.update(self, u64::from(per_unit.to_bits()), area_of);
+        colliders
+    }
+
+    /// What blocks in `area`, as [`World::blocks_into`], found through
+    /// `colliders` lent by the world.
+    pub(crate) fn blocks_with(
+        &self,
+        colliders: &mut crate::grid::Kept,
+        area: crate::grid::Area,
+        per_unit: f32,
+        found: &mut Vec<crate::colliders::Block>,
+    ) {
+        found.clear();
         // Each part near is checked exactly by `blocks`, once.
         let parts = colliders.parts_near(self, area);
         for (id, placed) in &parts {
@@ -818,7 +855,6 @@ impl World {
             }
         }
         colliders.give_back(parts);
-        self.colliders = Some(colliders);
     }
 
     /// For each of `areas` in turn, the box colliders meeting it, as
@@ -907,6 +943,7 @@ impl World {
     /// numbers then find nothing.
     pub fn despawn(&mut self, id: EntityId) {
         let _ = self.set_parent(id, None);
+        self.known_cells = None;
         let mut going = vec![id];
         while let Some(at) = going.pop() {
             let Some(slot) = self.slots.get_mut(at.index as usize) else {
