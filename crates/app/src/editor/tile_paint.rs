@@ -8,7 +8,9 @@
 //! (`N`) paint every cell of the rectangle or line dragged out (the right
 //! button empties them), and Erase empties cells. With a tool in hand,
 //! `X` mirrors the tile painted with and `Z` turns it a quarter; it shows
-//! under the pointer as it'll be painted. `Esc` puts the tool down. A
+//! under the pointer as it'll be painted. An area dragged over with Pick
+//! is a pattern: Brush stamps it whole, Rectangle fills with it, over and
+//! over, and `Esc` puts it down. `Esc` puts the tool down. A
 //! stroke is one undo step.
 
 use super::Editor;
@@ -19,9 +21,11 @@ use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Sense, vec2};
+use game::patterns::Pattern;
 use game::tiles::TileMap;
 use game::turns::Turn;
 use game::world::{EntityId, Transform};
+use std::collections::HashMap;
 
 /// A painting tool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,7 +50,12 @@ impl PaintTool {
             Some(egui::Key::U),
         ),
         (Self::Line, Icon::Line, "Line", Some(egui::Key::N)),
-        (Self::Pick, Icon::Eyedropper, "Pick", Some(egui::Key::I)),
+        (
+            Self::Pick,
+            Icon::Eyedropper,
+            "Pick: click a tile, or drag over an area to stamp",
+            Some(egui::Key::I),
+        ),
         (
             Self::Erase,
             Icon::Eraser,
@@ -70,6 +79,66 @@ struct Ghost {
     corners: [egui::Pos2; 4],
 }
 
+/// How a tile is drawn as it is: its picture and the part of it shown (0
+/// to 1), that part's size in pixels, the cells it covers, and how far its
+/// pivot moves it, in pixels right and down.
+#[derive(Debug, Clone, Copy)]
+struct Face {
+    texture: egui::TextureId,
+    part: egui::Rect,
+    size: [f32; 2],
+    span: [u32; 2],
+    nudge: [f32; 2],
+}
+
+impl Face {
+    /// It turned, its bottom left cell at `at` of a map standing as
+    /// `seen`, with cells `cell` units each.
+    fn ghost(
+        &self,
+        view: &View,
+        seen: &Transform,
+        cell: [f32; 2],
+        turn: Turn,
+        at: (i32, i32),
+        per_unit: f32,
+    ) -> Ghost {
+        let per_unit = per_unit.max(f32::EPSILON);
+        let [w, h] = self.size.map(|v| v / per_unit);
+        let [nudge_x, nudge_y] = self.nudge.map(|v| v / per_unit);
+        // Its corners from the middle of the cells it covers, turned, then
+        // from the map's corner.
+        let [across, up] = turn.span(self.span).map(|v| v as f32 / 2.0);
+        let foot = -(self.span[1] as f32) * cell[1] / 2.0 - nudge_y;
+        let [left, right] = [nudge_x - w / 2.0, nudge_x + w / 2.0];
+        let corner = |p: [f32; 2]| {
+            let [right, over] = turn.point(p);
+            let local = [
+                (at.0 as f32 + across) * cell[0] + right,
+                (at.1 as f32 + up) * cell[1] + over,
+            ];
+            view.screen_of(seen.then(&Transform::at(local)).position)
+        };
+        Ghost {
+            texture: self.texture,
+            part: self.part,
+            corners: [
+                corner([left, foot + h]),
+                corner([right, foot + h]),
+                corner([right, foot]),
+                corner([left, foot]),
+            ],
+        }
+    }
+}
+
+/// Where `pattern`'s bottom left cell goes with the pointer on cell `at`:
+/// the pointer is on its middle.
+fn pattern_base(pattern: &Pattern, at: (i32, i32)) -> (i32, i32) {
+    let [w, h] = pattern.size.map(|v| v as i32);
+    (at.0 - (w - 1) / 2, at.1 - (h - 1) / 2)
+}
+
 /// What painting remembers between frames.
 #[derive(Debug, Default)]
 pub(super) struct Painting {
@@ -79,8 +148,14 @@ pub(super) struct Painting {
     pub(super) with: Option<String>,
     /// How the tile is turned as it's painted.
     pub(super) turn: Turn,
-    /// The tile shown under the pointer, if one is.
-    ghost: Option<Ghost>,
+    /// The area picked to stamp with, in place of one tile, if one is, and
+    /// the file and picture of the map it's from.
+    pattern: Option<(Pattern, String, String)>,
+    /// Where the pattern was last stamped in this stroke: the first and
+    /// the last, by its bottom left cell.
+    stamped: Option<((i32, i32), (i32, i32))>,
+    /// The tiles shown under the pointer, as they'll be painted.
+    ghosts: Vec<Ghost>,
     /// Whether the tools paint a cell value instead of tiles, and the
     /// value they paint: its name and what it's set to.
     pub(super) values: bool,
@@ -107,6 +182,13 @@ pub(super) struct Painting {
     /// A number new each stroke, so painting the same cells again gives a
     /// new mix.
     seed: u64,
+}
+
+impl Painting {
+    /// Paints with one tile, or the mix, again.
+    pub(super) fn put_pattern_down(&mut self) {
+        self.pattern = None;
+    }
 }
 
 /// The most weight a tile in a random mix has.
@@ -227,6 +309,10 @@ impl Editor {
     /// picked; `Esc` puts the tool down. Whether a key was used.
     pub(super) fn paint_keys(&mut self, input: &egui::InputState) -> bool {
         if self.painting.tool.is_some() && input.key_pressed(egui::Key::Escape) {
+            if self.painting.pattern.take().is_some() {
+                self.message = Some("Painting with one tile again".to_string());
+                return true;
+            }
             self.painting.tool = None;
             return true;
         }
@@ -240,12 +326,9 @@ impl Editor {
             }
         }
         if self.painting.tool.is_some() {
-            for (key, turned) in [
-                (MIRROR, self.painting.turn.then_mirrored()),
-                (TURN, self.painting.turn.then_turned()),
-            ] {
+            for (key, mirrored) in [(MIRROR, true), (TURN, false)] {
                 if crate::ui::widgets::pressed_alone(input, key) {
-                    self.turn_brush(turned);
+                    self.turn_brush(mirrored);
                     return true;
                 }
             }
@@ -267,7 +350,11 @@ impl Editor {
             self.painting.tool = None;
             return None;
         }
-        let turn = self.painting.turn;
+        // A pattern is turned itself, so there's no turn to show for it.
+        let turn = match self.painting.pattern {
+            Some(_) => Turn::default(),
+            None => self.painting.turn,
+        };
         let button = |icon, name, key, on| crate::ui::tool_bar::ToolButton {
             icon,
             name,
@@ -296,11 +383,7 @@ impl Editor {
             crate::ui::tool_bar::tool_bar(ui, area, above - size::GAP, "paint", &buttons);
         if let Some(n) = clicked {
             let Some((tool, ..)) = PaintTool::ALL.get(n).copied() else {
-                self.turn_brush(if n == PaintTool::ALL.len() {
-                    turn.then_mirrored()
-                } else {
-                    turn.then_turned()
-                });
+                self.turn_brush(n == PaintTool::ALL.len());
                 return Some(bar);
             };
             self.painting.tool = if self.painting.tool == Some(tool) {
@@ -312,33 +395,160 @@ impl Editor {
         Some(bar)
     }
 
-    /// Turns the tile painted with to `turn`, saying how it now is.
-    fn turn_brush(&mut self, turn: Turn) {
+    /// Mirrors what's painted with, or turns it a quarter, saying so.
+    fn turn_brush(&mut self, mirror: bool) {
+        if let Some((pattern, ..)) = &mut self.painting.pattern {
+            let now = pattern.clone();
+            *pattern = if mirror { now.mirrored() } else { now.turned() };
+            let done = if mirror { "mirrored" } else { "turned" };
+            self.message = Some(format!("The pattern {done}"));
+            return;
+        }
+        let turn = if mirror {
+            self.painting.turn.then_mirrored()
+        } else {
+            self.painting.turn.then_turned()
+        };
         self.painting.turn = turn;
         self.message = Some(format!("The tile painted with: {}", turn.words()));
     }
 
-    /// The tile painted with as it'll look from cell `at` of `id`'s map
-    /// standing as `seen`: none for a mix, a value or a missing picture.
-    fn ghost(
+    /// The pattern in hand, when the tool in hand paints with it.
+    fn pattern_in_hand(&self) -> Option<&Pattern> {
+        let stamps = matches!(
+            self.painting.tool,
+            Some(PaintTool::Brush | PaintTool::Rectangle)
+        );
+        let (pattern, ..) = self.painting.pattern.as_ref()?;
+        (stamps && !self.painting.values).then_some(pattern)
+    }
+
+    /// Picks the tile in cell `at` of `id`'s map to paint with, turned as it
+    /// is there, and the cell for Properties to show.
+    fn pick_cell(&mut self, id: EntityId, at: (i32, i32)) {
+        self.painting.picked_cell = Some((id, at));
+        let picked = self
+            .world
+            .get(id)
+            .and_then(|e| e.tiles.as_deref())
+            .and_then(|m| Some((m.shown_name(at)?.to_string(), m.turn(at))));
+        if let Some((tile, turn)) = picked
+            && !self.painting.values
+        {
+            self.painting.with = Some(tile);
+            self.painting.turn = turn;
+            self.painting.pattern = None;
+            self.painting.tool = Some(PaintTool::Brush);
+        }
+    }
+
+    /// Picks the area of `id`'s map with corner cells `a` and `b` to stamp
+    /// with, or says why it can't be.
+    fn pick_pattern(&mut self, id: EntityId, a: (i32, i32), b: (i32, i32)) {
+        let Some(map) = self.world.get(id).and_then(|e| e.tiles.as_deref()) else {
+            return;
+        };
+        let cells = u64::from(a.0.abs_diff(b.0) + 1) * u64::from(a.1.abs_diff(b.1) + 1);
+        self.message = Some(match Pattern::of(map, a, b) {
+            Some(pattern) => {
+                let [across, up] = pattern.size;
+                self.painting.pattern = Some((pattern, map.file.clone(), map.picture.clone()));
+                self.painting.tool = Some(PaintTool::Brush);
+                format!("Stamping with {across} × {up} cells: Esc for one tile again")
+            }
+            None if cells > game::patterns::MOST_CELLS as u64 => format!(
+                "That's more than {} cells: drag over a smaller area",
+                game::patterns::MOST_CELLS
+            ),
+            None => "Nothing whole is painted there to pick".to_string(),
+        });
+    }
+
+    /// Stamps the pattern where the pointer is, at cell `at`, and on
+    /// `id`'s map along the way from cell `from`: beside where it was
+    /// stamped first in this stroke, never overlapping itself.
+    fn stamp_along(&mut self, id: EntityId, from: (i32, i32), at: (i32, i32)) -> bool {
+        let Some(pattern) = self.pattern_in_hand().cloned() else {
+            return false;
+        };
+        let Some(map) = self.world.get_mut(id).and_then(|e| e.tiles.as_deref_mut()) else {
+            return false;
+        };
+        let [w, h] = pattern.size.map(|v| v as i32);
+        let mut changed = false;
+        for cell in cells_between(from, at) {
+            let base = pattern_base(&pattern, cell);
+            let (first, last) = match self.painting.stamped {
+                None => (base, None),
+                Some((first, last)) => (first, Some(last)),
+            };
+            let spot = (
+                first.0 + (base.0 - first.0).div_euclid(w) * w,
+                first.1 + (base.1 - first.1).div_euclid(h) * h,
+            );
+            if last != Some(spot) {
+                changed |= pattern.stamp(map, spot);
+                self.painting.stamped = Some((first, spot));
+            }
+        }
+        changed
+    }
+
+    /// What's painted with as it'll look with the pointer on cell `at` of
+    /// `id`'s map standing as `seen`: nothing for a mix or a value, and a
+    /// tile with a missing picture left out.
+    fn ghosts(
         &mut self,
         ctx: &egui::Context,
         view: &View,
         id: EntityId,
         seen: &Transform,
         at: (i32, i32),
-    ) -> Option<Ghost> {
+    ) -> Vec<Ghost> {
         let paints = matches!(
             self.painting.tool,
             Some(PaintTool::Brush | PaintTool::Fill | PaintTool::Rectangle | PaintTool::Line)
         );
-        if !paints || self.painting.values || self.painting.random {
-            return None;
+        if !paints || self.painting.values {
+            return Vec::new();
         }
-        let name = self.painting.with.clone()?;
+        let shown: Vec<(String, Turn, (i32, i32))> = match self.pattern_in_hand() {
+            Some(pattern) => {
+                let base = pattern_base(pattern, at);
+                let stamps = pattern.stamps.iter().take(PREVIEW_MOST);
+                stamps
+                    .map(|s| (s.tile.clone(), s.turn, (base.0 + s.at.0, base.1 + s.at.1)))
+                    .collect()
+            }
+            None if self.painting.random => return Vec::new(),
+            None => (self.painting.with.iter())
+                .map(|name| (name.clone(), self.painting.turn, at))
+                .collect(),
+        };
+        let mut faces: HashMap<String, Option<Face>> = HashMap::new();
+        shown
+            .into_iter()
+            .filter_map(|(name, turn, at)| {
+                let face = match faces.get(&name) {
+                    Some(face) => *face,
+                    None => {
+                        let face = self.face(ctx, id, &name);
+                        faces.insert(name.clone(), face);
+                        face
+                    }
+                }?;
+                let map = self.world.get(id)?.tiles.as_deref()?;
+                let turn = map.turn_painted(&name, turn);
+                let per_unit = self.pixels.per_unit;
+                Some(face.ghost(view, seen, cell_units(map, per_unit), turn, at, per_unit))
+            })
+            .collect()
+    }
+
+    /// How the tile `name` of `id`'s map is drawn, if its picture is there.
+    fn face(&mut self, ctx: &egui::Context, id: EntityId, name: &str) -> Option<Face> {
         let map = self.world.get(id)?.tiles.as_deref()?;
-        let tile = map.tile(&name);
-        let turn = map.turn_painted(&name, self.painting.turn);
+        let tile = map.tile(name);
         let span = tile
             .and_then(|t| t.asset.as_ref())
             .map_or([1, 1], |a| a.span);
@@ -351,36 +561,18 @@ impl Editor {
                 (map.picture.clone(), piece.rect())
             }
         };
-        let cell = map.cell.map(|v| v as f32);
         let (texture, size) = self.full_texture(ctx, &AssetId::parse(&picture)?)?;
         let [x, y, w, h] = part.map(|v| v as f32);
         let [whole_w, whole_h] = size.map(|v| v.max(1) as f32);
-        // Its corners from the middle of the cells it covers, in pixels
-        // right and up, turned, then from the map's corner.
-        let [across, up] = turn.span(span).map(|v| v as f32 / 2.0);
-        let foot = -(span[1] as f32) * cell[1] / 2.0 - nudge[1];
-        let [left, right] = [nudge[0] - w / 2.0, nudge[0] + w / 2.0];
-        let per_unit = self.pixels.per_unit.max(f32::EPSILON);
-        let corner = |p: [f32; 2]| {
-            let [right, over] = turn.point(p);
-            let local = [
-                ((at.0 as f32 + across) * cell[0] + right) / per_unit,
-                ((at.1 as f32 + up) * cell[1] + over) / per_unit,
-            ];
-            view.screen_of(seen.then(&Transform::at(local)).position)
-        };
-        Some(Ghost {
+        Some(Face {
             texture,
             part: egui::Rect::from_min_size(
                 egui::pos2(x / whole_w, y / whole_h),
                 vec2(w / whole_w, h / whole_h),
             ),
-            corners: [
-                corner([left, foot + h]),
-                corner([right, foot + h]),
-                corner([right, foot]),
-                corner([left, foot]),
-            ],
+            size: [w, h],
+            span,
+            nudge,
         })
     }
 
@@ -403,14 +595,20 @@ impl Editor {
             return false;
         };
         let cell = cell_units(map, self.pixels.per_unit);
+        // A pattern is of one map's tiles: another's, and it's put down.
+        let other =
+            |(_, file, picture): &(_, String, String)| *file != map.file || *picture != map.picture;
+        if self.painting.pattern.as_ref().is_some_and(other) {
+            self.painting.pattern = None;
+        }
         let pointer = ui
             .input(|i| i.pointer.latest_pos())
             .filter(|p| view.picture.contains(*p));
         self.painting.hover = pointer.map(|p| cell_at(&seen, cell, view.world_at(p)));
-        self.painting.ghost = self
-            .painting
-            .hover
-            .and_then(|at| self.ghost(ui.ctx(), view, id, &seen, at));
+        self.painting.ghosts = match self.painting.hover {
+            Some(at) => self.ghosts(ui.ctx(), view, id, &seen, at),
+            None => Vec::new(),
+        };
         let (left, right, shift) = ui.input(|i| {
             (
                 i.pointer.primary_down(),
@@ -431,6 +629,9 @@ impl Editor {
             };
             let changed = match tool {
                 PaintTool::Brush if right => line(self, None),
+                PaintTool::Brush if left && self.pattern_in_hand().is_some() => {
+                    self.stamp_along(id, from, at)
+                }
                 PaintTool::Brush if left && self.painting.values => line(self, Some("")),
                 PaintTool::Brush if left => tile.as_deref().is_some_and(|t| line(self, Some(t))),
                 // With Shift, a rectangle dragged out and cleared.
@@ -471,19 +672,10 @@ impl Editor {
                     }
                     false
                 }
-                PaintTool::Pick if response.clicked() => {
-                    self.painting.picked_cell = Some((id, at));
-                    let picked = self
-                        .world
-                        .get(id)
-                        .and_then(|e| e.tiles.as_deref())
-                        .and_then(|m| Some((m.shown_name(at)?.to_string(), m.turn(at))));
-                    if let Some((tile, turn)) = picked
-                        && !self.painting.values
-                    {
-                        self.painting.with = Some(tile);
-                        self.painting.turn = turn;
-                        self.painting.tool = Some(PaintTool::Brush);
+                PaintTool::Pick => {
+                    // An area dragged out, picked on letting go.
+                    if left && self.painting.anchor.is_none() {
+                        self.painting.anchor = Some((at, false));
                     }
                     false
                 }
@@ -497,7 +689,20 @@ impl Editor {
             && let Some((from, empties)) = self.painting.anchor.take()
             && let Some(to) = self.painting.hover
         {
-            let tile = if empties {
+            if tool == PaintTool::Pick {
+                if from == to || self.painting.values {
+                    self.pick_cell(id, to);
+                } else {
+                    self.pick_pattern(id, from, to);
+                }
+                return true;
+            }
+            let pattern = self.pattern_in_hand().filter(|_| !empties).cloned();
+            if let Some(pattern) = pattern {
+                let map = self.world.get_mut(id).and_then(|e| e.tiles.as_deref_mut());
+                self.painting.stroke |= map.is_some_and(|m| pattern.fill_area(m, from, to));
+            }
+            let tile = if empties || self.pattern_in_hand().is_some() {
                 None
             } else if self.painting.values {
                 Some(String::new())
@@ -513,6 +718,7 @@ impl Editor {
             }
         }
         if !left && !right {
+            self.painting.stamped = None;
             self.painting.last = None;
         }
         if !left && !right && self.painting.stroke {
@@ -633,7 +839,7 @@ impl Editor {
             let points: Vec<egui::Pos2> = corners.iter().map(|p| view.screen_of(*p)).collect();
             painter.add(egui::Shape::closed_line(points, stroke));
         };
-        if let Some(ghost) = &self.painting.ghost {
+        for ghost in &self.painting.ghosts {
             let [least, most] = [ghost.part.min, ghost.part.max];
             let mut mesh = egui::Mesh::with_texture(ghost.texture);
             let uvs = [
@@ -655,7 +861,10 @@ impl Editor {
         // A rectangle or line being dragged out shows where it will paint.
         if let (Some((from, _)), Some(tool)) = (self.painting.anchor, self.painting.tool) {
             let stroke = egui::Stroke::new(1.0, colour::TEXT_EMPHASIS);
-            if tool == PaintTool::Rectangle {
+            if matches!(
+                tool,
+                PaintTool::Rectangle | PaintTool::Erase | PaintTool::Pick
+            ) {
                 let (min, max) = (
                     (from.0.min(at.0), from.1.min(at.1)),
                     (from.0.max(at.0), from.1.max(at.1)),
@@ -788,6 +997,7 @@ impl Editor {
                     }
                     if response.on_hover_text(&piece.name).clicked() {
                         self.painting.with = Some(piece.name.clone());
+                        self.painting.pattern = None;
                         if self.painting.tool.is_none()
                             || self.painting.tool == Some(PaintTool::Pick)
                         {
@@ -940,6 +1150,7 @@ impl Editor {
         let mut values = self.painting.values;
         let mut value = self.painting.value.clone();
         let mut mix = self.painting.mix.clone();
+        let pattern = self.painting.pattern.as_ref().map(|(p, ..)| p.size);
         let random = self.painting.random;
         let with = self.painting.with.clone();
         fields::card(ui, "Brush", |ui| {
@@ -955,7 +1166,16 @@ impl Editor {
                 super::tile_map_page::values_to_paint(ui, map, &mut value);
                 return;
             }
-            if random {
+            if let Some([across, up]) = pattern {
+                fields::row(ui, "Pattern", |ui| {
+                    let words = format!("{across} × {up} cells");
+                    widgets::label(ui, &words, text::row(), colour::TEXT_PRIMARY);
+                });
+                fields::tip_line(
+                    ui,
+                    "Brush stamps it, Rectangle fills with it. Click a tile in the drawer to paint with one again.",
+                );
+            } else if random {
                 widgets::label(ui, "Random mix", text::row(), colour::TEXT_LABEL);
                 super::tile_map_page::mix_rows(ui, &mut mix);
                 fields::tip_line(
@@ -973,7 +1193,7 @@ impl Editor {
                 });
                 fields::tip_line(
                     ui,
-                    "Click a tile in the drawer below to paint with it; Ctrl + click several to paint a random mix of them.",
+                    "Click a tile in the drawer below to paint with it; Ctrl + click several to paint a random mix of them. Drag over an area with Pick to stamp it elsewhere.",
                 );
             }
         });

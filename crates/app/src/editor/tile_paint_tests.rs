@@ -310,3 +310,34 @@ fn a_house_turned_any_way_is_drawn_on_the_cells_it_holds() {
         }
     }
 }
+
+#[test]
+fn a_pattern_dragged_is_stamped_side_by_side_and_esc_puts_it_down_first() {
+    let mut editor = Editor::headless();
+    let id = editor.world.spawn("Ground", Transform::default());
+    let mut map = TileMap::new("p", [16, 16]);
+    map.set((0, 9), Some("a"));
+    map.set((1, 9), Some("b"));
+    editor.world.get_mut(id).unwrap().tiles = Some(Box::new(map));
+    editor.pick_pattern(id, (0, 9), (1, 9));
+    assert_eq!(editor.painting.tool, Some(PaintTool::Brush));
+    // Dragged right in two goes, then back left past where it began.
+    editor.stamp_along(id, (4, 0), (4, 0));
+    editor.stamp_along(id, (4, 0), (7, 0));
+    editor.stamp_along(id, (7, 0), (2, 0));
+    let map = editor.world.get(id).unwrap().tiles.as_deref().unwrap();
+    let row: Vec<&str> = (2..8).filter_map(|x| map.get((x, 0))).collect();
+    assert_eq!(row, ["a", "b", "a", "b", "a", "b"]);
+    assert_eq!(map.len(), 8, "nothing past either end");
+    let mut esc = egui::InputState::default();
+    esc.events.push(egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    assert!(editor.paint_keys(&esc));
+    assert!(editor.painting.pattern.is_none());
+    assert_eq!(editor.painting.tool, Some(PaintTool::Brush));
+}

@@ -34,6 +34,7 @@ pub mod moving;
 pub mod palettes;
 pub mod parallax;
 pub mod paths;
+pub mod patterns;
 pub mod pointing;
 pub mod projectiles;
 pub mod random;

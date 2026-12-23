@@ -335,6 +335,7 @@ impl Editor {
     /// are painted as a random mix.
     pub(super) fn pick_to_paint(&mut self, name: &str, add: bool) {
         let painting = &mut self.painting;
+        painting.put_pattern_down();
         if add {
             if painting.mix.is_empty()
                 && let Some(with) = &painting.with
