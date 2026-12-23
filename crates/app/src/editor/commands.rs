@@ -69,6 +69,8 @@ pub(super) enum Command {
     Step,
     Delete,
     Duplicate,
+    /// Lines up what's picked.
+    Align(super::aligning::Align),
     Frame,
     Deselect,
     Rename,
@@ -365,6 +367,7 @@ impl Editor {
             (Command::Delete, _) if self.keys_on == KeysOn::Level => self.delete_selection(),
             (Command::Delete, _) => {}
             (Command::Duplicate, _) => self.duplicate_selection(),
+            (Command::Align(align), _) => self.align(align),
             (Command::Frame, _) => self.frame_selection(),
             (Command::Deselect, _) => self.selection.clear(),
             (Command::Rename, _) => {

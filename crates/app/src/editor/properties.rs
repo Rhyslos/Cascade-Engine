@@ -141,6 +141,9 @@ impl Editor {
             self.commit(&step);
             self.message = Some(step);
         }
+        if let Some(align) = adding.align {
+            self.align(align);
+        }
         if adding.palette {
             let now = self
                 .world
@@ -632,7 +635,8 @@ pub(super) fn entity_cards(
     }
     let before = world.local(first_id)?;
     let mut local = before;
-    let (mut holding, dragged) = transform_card(ui, world, &picked, &mut local, pending);
+    let (mut holding, dragged) =
+        transform_card(ui, world, &picked, &mut local, pending, &mut adding.align);
     let mut change = LookChange::None;
     match before_look.clone() {
         Some(mut shown) => {
@@ -694,13 +698,14 @@ impl Picked {
 }
 
 /// Where they stand, relative to their parents. Whether a field is held,
-/// and whether it's dragged.
+/// and whether it's dragged. `align` is told when they're to be lined up.
 fn transform_card(
     ui: &mut egui::Ui,
     world: &World,
     picked: &Picked,
     local: &mut Transform,
     pending: &mut Pending,
+    align: &mut Option<super::aligning::Align>,
 ) -> (bool, bool) {
     let differ = |value: &dyn Fn(&Transform) -> f32| {
         let mut all = picked
@@ -758,6 +763,9 @@ fn transform_card(
             let r = fields::checkbox_of(ui, "Mirrored", &mut local.flip_x, mixed_flip);
             pending.note(&r, || picked.change("mirroring"));
         });
+        if picked.many() {
+            *align = super::aligning::align_rows(ui, picked.ids.len());
+        }
     });
     (holding, dragged)
 }

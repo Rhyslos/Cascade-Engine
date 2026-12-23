@@ -35,6 +35,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `view_pills.rs` | The pills along the view's top: the zoom, Show, and the game's state. |
 | `selection.rs` | What's picked, and picking, moving, duplicating and deleting. |
 | `transform_tools.rs` | Moving, turning and sizing what's picked with handles in the view. |
+| `aligning.rs` | Lining up what's picked, or spreading it evenly. |
 | `snapping.rs` | The view's grid and snapping to it. |
 | `level_panel.rs` | The Level list: the level's entities as a tree. |
 | `properties.rs` | Properties: which cards show for what's picked, and the Transform card. |
