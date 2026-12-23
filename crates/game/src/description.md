@@ -46,6 +46,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `hitboxes.rs` | What a clip's hitboxes strike. |
 | `paths.rs` | Paths, and following one. |
 | `cameras.rs` | Cameras: following, areas and shaking. |
+| `palettes.rs` | Palettes: the colours a look is drawn in instead of its picture's own. |
 | `parallax.rs` | Layers that move at their own speed. |
 | `drawing.rs` | Draw layers and order. |
 | `clips.rs` | Clips files: frames, facings, events and hitboxes. |

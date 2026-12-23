@@ -559,6 +559,8 @@ struct SavedLook {
     clips: Option<SavedPlaying>,
     #[serde(default = "unstretched", skip_serializing_if = "is_unstretched")]
     stretch: [f64; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    palette: Option<Box<str>>,
 }
 
 fn unstretched() -> [f64; 2] {
@@ -801,6 +803,7 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                     played: since(playing.started),
                 }),
                 stretch: look.stretch.map(written),
+                palette: look.palette.clone(),
             }),
             collider: entity
                 .collider
@@ -1199,6 +1202,7 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
                     ..Playing::new(&saved.file, &saved.clip)
                 }),
                 stretch,
+                palette: look.palette.clone(),
             });
         }
         if let (Some(tiles), Some(entity)) = (&saved.tiles, world.get_mut(id)) {

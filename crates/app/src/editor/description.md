@@ -48,6 +48,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `camera_areas.rs` | The Camera area card, and the areas in the view. |
 | `draw_layers.rs` | The project's draw layers, and an entity's Draw order card. |
 | `tags.rs` | The project's tags, and an entity's as chips. |
+| `palettes.rs` | The project's palettes: their list, the pop-up that changes one, and the pictures drawn in them. |
 | `level_card.rs` | The Level card, while nothing is picked. |
 | `entity_picker.rs` | Choosing another entity in a card, from a list or by a click in the view. |
 | `code_cards.rs` | Components written in code: their cards, New code and Open code, checking the game's code, and the project's files by name for game code. |

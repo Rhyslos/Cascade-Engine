@@ -117,6 +117,10 @@ impl Editor {
                 .map(|p| p.file.tags.clone()),
             ..Adding::default()
         };
+        let palettes: Option<Vec<String>> = self.project.as_ref().map(|p| {
+            let palettes = &p.file.palettes;
+            palettes.iter().map(|p| p.name.clone()).collect()
+        });
         let kept = entity_cards(
             ui,
             &mut self.world,
@@ -128,6 +132,7 @@ impl Editor {
                 pieces: &pieces,
                 clips_files: &clips_files,
                 clips: clips.as_ref(),
+                palettes: palettes.as_deref(),
             },
             &mut adding,
         );
@@ -135,6 +140,18 @@ impl Editor {
             self.first_clips(&ids);
             self.commit(&step);
             self.message = Some(step);
+        }
+        if adding.palette {
+            let now = self
+                .world
+                .get(id)
+                .and_then(|e| e.look.as_ref()?.palette.clone());
+            self.palette_asked = Some(
+                match now.filter(|n| self.project_palettes().iter().any(|p| p.name == **n)) {
+                    Some(name) => super::palettes::Asked::Edit(name.into(), Some(id)),
+                    None => super::palettes::Asked::New(ids.clone()),
+                },
+            );
         }
         if adding.atlas {
             self.atlas_asked = Some(id);

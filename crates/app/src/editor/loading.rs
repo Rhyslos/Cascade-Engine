@@ -435,5 +435,6 @@ impl Editor {
             self.pictures.insert(key, (uploaded, when));
             self.sights_stamp += 1;
         }
+        self.load_palettes(gpu, &ids);
     }
 }

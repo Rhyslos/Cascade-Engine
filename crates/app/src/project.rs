@@ -16,7 +16,7 @@ pub(crate) const EXTENSION: &str = "cge";
 /// The format it's written in: a newer one is refused.
 pub(crate) const FORMAT: u32 = 1;
 /// A project file's most bytes.
-pub(crate) const MAX_BYTES: usize = 64 * 1024;
+pub(crate) const MAX_BYTES: usize = 1024 * 1024;
 /// How many recent projects are remembered.
 pub(crate) const MOST_RECENT: usize = 12;
 
@@ -52,6 +52,9 @@ pub(crate) struct ProjectFile {
     /// called Default, or the first, when none is written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) default_draw_layer: Option<String>,
+    /// The game's palettes: colours looks are drawn in.
+    #[serde(default, rename = "palette", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) palettes: Vec<game::palettes::Palette>,
     /// The game's input actions; none written means the ready-made Move
     /// and Jump.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -795,6 +798,7 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
             draw_layers: Vec::new(),
             default_draw_layer: None,
             layers: Vec::new(),
+            palettes: Vec::new(),
             actions: None,
             languages: Vec::new(),
             speakers: Vec::new(),

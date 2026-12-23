@@ -102,6 +102,7 @@ fn load(code: &str, all: &str) -> Result<(), String> {
         bones: pairs("Bone"),
         bone_clips: pairs("BoneClip"),
         pieces: list("Piece"),
+        palettes: list("Palette"),
         clips_files: list("ClipsFile")
             .into_iter()
             .map(|n| (n, String::new()))

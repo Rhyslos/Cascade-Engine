@@ -144,6 +144,9 @@ pub struct Look {
     /// middle of its feet: `[1, 1]` as made; a bar half full is `[0.5, 1]`.
     /// Only the picture: colliders and children keep the entity's size.
     pub stretch: [f32; 2],
+    /// The project's palette it's drawn in, by name; its picture's own
+    /// colours if none.
+    pub palette: Option<Box<str>>,
 }
 
 /// The most a look is stretched either way.
@@ -160,6 +163,7 @@ impl Look {
             cut: None,
             clips: None,
             stretch: [1.0, 1.0],
+            palette: None,
         }
     }
 
@@ -1020,6 +1024,7 @@ mod record_size {
         let size = std::mem::size_of::<super::Entity>();
         // 640 grew to 648 with a look's cut (step: sprites), which most
         // sprites have, so it's kept in the look rather than apart.
-        assert!(size <= 648, "an entity's record is {size} bytes");
+        // And to 664 with a look's palette, kept there for the same reason.
+        assert!(size <= 664, "an entity's record is {size} bytes");
     }
 }

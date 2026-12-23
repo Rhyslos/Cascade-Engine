@@ -7,6 +7,7 @@ fn sample() -> World {
     let knight = world.spawn("Knight", Transform::at([2.0, -0.5]));
     world.get_mut(knight).unwrap().look = Some(Look {
         tint: [1.0, 0.5, 0.25, 1.0],
+        palette: Some("Frozen".into()),
         ..Look::new("knight")
     });
     world.spawn_child(

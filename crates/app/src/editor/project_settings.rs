@@ -170,6 +170,7 @@ pub(super) enum SettingsPage {
     Pictures,
     Display,
     DrawLayers,
+    Palettes,
     Slopes,
     Layers,
     Actions,
@@ -198,6 +199,7 @@ pub(super) const CATEGORIES: [(&str, &[SettingsPage]); 7] = [
             SettingsPage::Pictures,
             SettingsPage::Display,
             SettingsPage::DrawLayers,
+            SettingsPage::Palettes,
         ],
     ),
     (
@@ -221,6 +223,7 @@ impl SettingsPage {
             Self::Pictures => "Pictures",
             Self::Display => "Display",
             Self::DrawLayers => "Draw layers",
+            Self::Palettes => "Palettes",
             Self::Gamepad => "Gamepad",
             Self::Slopes => "Slopes",
             Self::Layers => "Layers",
@@ -252,6 +255,7 @@ impl SettingsPage {
             Self::DrawLayers => {
                 "draw layers order depth z front back behind sort feet background foreground"
             }
+            Self::Palettes => "palettes colours recolour swap",
             Self::Slopes => "steepest slope walk wall",
             Self::Layers => "collision layers names",
             Self::Actions => "input actions keys gamepad mouse buttons axis",
@@ -464,6 +468,7 @@ impl Editor {
             }
             SettingsPage::Layers => self.layers_tab(ui),
             SettingsPage::DrawLayers => self.draw_layers_tab(ui),
+            SettingsPage::Palettes => self.palettes_tab(ui),
             SettingsPage::Actions => self.input_tab(ui),
             SettingsPage::Tags => self.tags_tab(ui),
             SettingsPage::Languages => self.languages_tab(ui),

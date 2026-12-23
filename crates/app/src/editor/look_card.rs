@@ -189,6 +189,29 @@ pub(super) fn look_card(
                 }
                 holding |= open;
             });
+            if let Some(palettes) = choices.palettes {
+                fields::row(ui, "Palette", |ui| {
+                    let mixed = differ(&|l| l.palette == shown.palette);
+                    let known = palette_row(ui, palettes, mixed, shown, &mut look_change);
+                    if matches!(look_change, LookChange::Palette(_)) {
+                        pending.step = Some(picked.change("palette"));
+                    }
+                    let (label, tip) = if known {
+                        (
+                            "Edit…",
+                            "Change this palette's colours, everywhere it's used",
+                        )
+                    } else {
+                        ("New…", "Make a palette from this picture's colours")
+                    };
+                    if widgets::dashed_button(ui, label)
+                        .on_hover_text(tip)
+                        .clicked()
+                    {
+                        adding.palette = true;
+                    }
+                });
+            }
             // Stretched across and up: a bar, a stretched platform.
             fields::row(ui, "Stretch", |ui| {
                 let width = fields::share_of(ui, 2);
@@ -230,6 +253,46 @@ pub(super) fn look_card(
     (look_change, holding)
 }
 
+/// The Palette dropdown: the picture's own colours, then `palettes`.
+/// Whether one the project has is chosen, for what's beside it.
+fn palette_row(
+    ui: &mut egui::Ui,
+    palettes: &[String],
+    mixed: bool,
+    shown: &mut Look,
+    change: &mut LookChange,
+) -> bool {
+    let mut names = vec!["Own colours"];
+    names.extend(palettes.iter().map(String::as_str));
+    let now = if mixed {
+        None
+    } else {
+        Some(shown.palette.as_deref().unwrap_or("Own colours"))
+    };
+    let missing = if mixed {
+        "Several palettes"
+    } else {
+        "A missing palette"
+    };
+    let (rows, at) = named_choice(&names, now, missing);
+    let mut chosen = at;
+    // Room for the wider button, so the dropdown keeps its size.
+    let button = widgets::plain_width(ui, "New…") + ui.spacing().item_spacing.x;
+    let width = (ui.available_width() - button).max(0.0);
+    if fields::dropdown(ui, "Palette", &mut chosen, &rows, width)
+        && chosen != at
+        && let Some(Some(name)) = chosen_named(&names, now, chosen)
+    {
+        shown.palette = (name != "Own colours").then(|| name.into());
+        *change = LookChange::Palette(shown.palette.clone());
+    }
+    !mixed
+        && shown.palette.is_some()
+        && palettes
+            .iter()
+            .any(|p| Some(&**p) == shown.palette.as_deref())
+}
+
 /// What was done to the looks of what's picked.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum LookChange {
@@ -237,6 +300,8 @@ pub(super) enum LookChange {
     Picture(String),
     Piece(Option<String>),
     Tint([f32; 4]),
+    /// Drawn in a palette, or in its own colours.
+    Palette(Option<Box<str>>),
     Stretch([f32; 2]),
     /// Shown, or hidden, as the game starts.
     Visible(bool),
@@ -278,6 +343,11 @@ impl LookChange {
             LookChange::Tint(tint) => {
                 if let Some(look) = &mut entity.look {
                     look.tint = *tint;
+                }
+            }
+            LookChange::Palette(palette) => {
+                if let Some(look) = &mut entity.look {
+                    look.palette.clone_from(palette);
                 }
             }
             LookChange::Stretch(stretch) => {
@@ -333,6 +403,8 @@ pub(super) struct Choices<'a> {
     pub(super) pieces: &'a [String],
     pub(super) clips_files: &'a [(String, String)],
     pub(super) clips: Option<&'a game::clips::Clips>,
+    /// The project's palettes, by name; none with no project.
+    pub(super) palettes: Option<&'a [String]>,
 }
 
 /// A look's rows for the clips it plays: which clip, the clips file's
