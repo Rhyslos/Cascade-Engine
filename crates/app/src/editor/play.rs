@@ -258,13 +258,13 @@ impl Editor {
 
     /// The file a saved game called `name` is kept in, if there's a project.
     fn save_file(&self, name: &str) -> Option<std::path::PathBuf> {
+        Some(game::saves::file(&self.saves_folder()?, name))
+    }
+
+    /// The folder the game's saves are kept in, if there's a project.
+    pub(super) fn saves_folder(&self) -> Option<std::path::PathBuf> {
         let library = self.library.as_ref()?;
-        Some(
-            library
-                .root()
-                .join(super::code_cards::SAVES)
-                .join(format!("{name}.{}", game::saves::EXTENSION)),
-        )
+        Some(library.root().join(super::code_cards::SAVES))
     }
 
     /// Game code asked to save the game as `name`: the level as it is now
@@ -316,10 +316,13 @@ impl Editor {
             .map_err(|why| why.0)
             .and_then(|text| crate::files::write_whole(&file, text).map_err(|why| why.to_string()));
         let (level, said) = match kept {
-            Ok(()) => (
-                super::console::Level::Info,
-                format!("Saved the game as {name}"),
-            ),
+            Ok(()) => {
+                self.save_pictures.want(&file, name);
+                (
+                    super::console::Level::Info,
+                    format!("Saved the game as {name}"),
+                )
+            }
             Err(why) => (super::console::Level::Error, couldnt(&why)),
         };
         self.console.add(level, &said);
@@ -427,6 +430,7 @@ impl Editor {
         let Some(before) = self.play.stop() else {
             return;
         };
+        self.save_pictures.forget_wanted();
         self.world = before;
         self.game = None;
         self.stop_game_sounds();

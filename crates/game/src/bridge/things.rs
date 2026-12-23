@@ -3,7 +3,7 @@
 //! game code, the state `EntityFile` (the project's saved entity files),
 //! `World.make(file, at)`, `entity.remove()`, `entity.get(Health)`,
 //! `has` and `all`, `World.having(Health)`, `World.changeLevel`, and
-//! `World.saveGame`, `loadGame` and `hasSave`; and
+//! `World.saveGame`, `loadGame`, `hasSave` and the saved games' list; and
 //! `World`'s questions by tag (`tags.rs`'s calls).
 //!
 //! A made entity is a copy of its file, its children too, at the place
@@ -86,6 +86,12 @@ export single module World {{
     method loadGame(string name) {{ }}
     -- Whether there's a game saved under this name.
     method bool hasSave(string name) {{ return false; }}
+    -- The names of the games saved, the latest first.
+    method Array(string) savedGames() {{ return []; }}
+    -- When the game under this name was saved, like 2026-05-31 14:05: empty if there's none.
+    method string savedOn(string name) {{ return \"\"; }}
+    -- Deletes the game saved under a name.
+    method deleteSave(string name) {{ }}
     -- Every entity with a component of this module.
     method Array(Entity) having(Blueprint K) {{ return []; }}
     -- Every entity with this tag.
@@ -242,6 +248,15 @@ return {
 			end,
 			loadGame = function(_, name)
 				engine.load_game(name)
+			end,
+			savedGames = function(_)
+				return V.list(engine.saved_games(), "string")
+			end,
+			savedOn = function(_, name)
+				return engine.saved_on(name)
+			end,
+			deleteSave = function(_, name)
+				engine.delete_save(name)
 			end,
 			hasSave = function(_, name)
 				return engine.has_save(name)
@@ -483,12 +498,42 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "has_save", |lua, name: Option<String>| {
         let name = usable_save(name, "World.hasSave")?;
         context(lua, |c| {
-            c.saves.as_ref().is_some_and(|folder| {
-                folder
-                    .join(format!("{name}.{}", crate::saves::EXTENSION))
-                    .is_file()
-            })
+            c.saves
+                .as_ref()
+                .is_some_and(|folder| crate::saves::file(folder, &name).is_file())
         })
+    });
+    call!(lua, engine, "saved_games", |lua, (): ()| {
+        context(lua, |c| {
+            c.saves
+                .as_ref()
+                .map(|folder| crate::saves::saved_in(folder))
+                .unwrap_or_default()
+        })
+    });
+    call!(lua, engine, "saved_on", |lua, name: Option<String>| {
+        let name = usable_save(name, "World.savedOn")?;
+        context(lua, |c| {
+            c.saves
+                .as_ref()
+                .and_then(|folder| crate::saves::saved_on(folder, &name))
+                .unwrap_or_default()
+        })
+    });
+    call!(lua, engine, "delete_save", |lua, name: Option<String>| {
+        let name = usable_save(name, "World.deleteSave")?;
+        context(lua, |c| {
+            // One asked for earlier this tick isn't made after all.
+            c.save_wanted.take_if(|wanted| *wanted == name);
+            let Some(folder) = &c.saves else {
+                return Ok(());
+            };
+            crate::saves::delete(folder, &name).map_err(|why| {
+                mlua::Error::runtime(format!(
+                    "World.deleteSave( … ) couldn't delete \"{name}\": {why}. Another program may have the file open: close it and try again."
+                ))
+            })
+        })?
     });
     call!(lua, engine, "remove", |lua, id: f64| {
         context(lua, |c| {

@@ -174,6 +174,9 @@ pub const CALLS: &[&str] = &[
     "save_game",
     "load_game",
     "has_save",
+    "saved_games",
+    "saved_on",
+    "delete_save",
     // Screens: shown and hidden, and their texts and bars set.
     "show_screen",
     "screen_shown",
@@ -181,6 +184,7 @@ pub const CALLS: &[&str] = &[
     "set_bar",
     "show_part",
     "set_items",
+    "set_save_pictures",
     "finish_typing",
     // Translations.
     "line",

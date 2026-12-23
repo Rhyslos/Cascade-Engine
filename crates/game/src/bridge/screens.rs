@@ -79,6 +79,9 @@ pub struct ScreenState {
     /// Pictures shown in place of a part's own, by path: a picture's ID
     /// (the dialogue box's portrait).
     pub pictures: BTreeMap<String, String>,
+    /// Picture parts showing saved games' pictures, by path: the saves'
+    /// names, one for each item in a list, the first elsewhere.
+    pub save_pictures: BTreeMap<String, Vec<String>>,
 }
 
 impl ScreenState {
@@ -95,6 +98,7 @@ impl ScreenState {
         self.looks.retain(|path, _| !its(path));
         self.typing.retain(|path, _| !its(path));
         self.pictures.retain(|path, _| !its(path));
+        self.save_pictures.retain(|path, _| !its(path));
     }
 }
 
@@ -180,6 +184,10 @@ export single module Screens {{
     method hidePart(ScreenPart part) {{ }}
     -- Gives a list its items, as words.
     method setItems(ScreenPart list, Array(string) items) {{ }}
+    -- Shows a saved game's picture in a picture part, by the save's name.
+    method setSavePicture(ScreenPart part, string name) {{ }}
+    -- Shows saved games' pictures in a list's picture part, one for each of its items.
+    method setSavePictures(ScreenPart part, Array(string) names) {{ }}
     -- A part's look, to move, fade or scale it.
     method ScreenLook look(ScreenPart part) {{ return nothing; }}
     -- Shows the rest of a text's words at once.
@@ -230,6 +238,17 @@ local function set_look(l, offset, fade, scale)
 	engine.set_part_look(paths[l], x, y, fade or f, scale or s)
 end
 
+-- A list's items, each as words.
+local function words_of(items)
+	local words = {}
+	if items ~= nil then
+		for _, item in V.each(items) do
+			words[#words + 1] = tostring(item)
+		end
+	end
+	return words
+end
+
 return {
 	hosted = {
 		Screens = {
@@ -260,6 +279,12 @@ return {
 			isTyping = function(_, part)
 				return engine.is_typing(named(part, "Screens.isTyping( … )", PARTS))
 			end,
+			setSavePicture = function(_, part, name)
+				engine.set_save_pictures(named(part, "Screens.setSavePicture( … )", PARTS), { name or "" })
+			end,
+			setSavePictures = function(_, part, names)
+				engine.set_save_pictures(named(part, "Screens.setSavePictures( … )", PARTS), words_of(names))
+			end,
 			look = function(_, part)
 				local path = named(part, "Screens.look( … )", PARTS)
 				local found = looks[path]
@@ -273,13 +298,7 @@ return {
 				return found
 			end,
 			setItems = function(_, list, items)
-				local words = {}
-				if items ~= nil then
-					for _, item in V.each(items) do
-						words[#words + 1] = tostring(item)
-					end
-				end
-				engine.set_items(named(list, "Screens.setItems( … )", PARTS), words)
+				engine.set_items(named(list, "Screens.setItems( … )", PARTS), words_of(items))
 			end,
 		},
 		ScreenLook = {
@@ -344,6 +363,16 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         let words: String = words.chars().take(LONGEST).collect();
         context(lua, |c| {
             c.screens.texts.insert(part, words);
+        })
+    });
+    call!(lua, engine, "set_save_pictures", |lua,
+                                             (part, mut names): (
+        String,
+        Vec<String>
+    )| {
+        names.truncate(MOST_ITEMS);
+        context(lua, |c| {
+            c.screens.save_pictures.insert(part, names);
         })
     });
     call!(lua, engine, "set_bar", |lua,
