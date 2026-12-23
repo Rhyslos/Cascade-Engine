@@ -1474,3 +1474,44 @@ fn a_house_painted_standing_up_is_walked_behind_and_in_front_of_on_the_ground_ma
     let (flat, _) = grass_and_a_house(0, None);
     assert_eq!(hero_by_the_house(&flat, 0.5), (true, 1));
 }
+
+#[test]
+fn facing_left_a_mirrored_animation_is_drawn_flipped() {
+    use game::clips::{Clip, Clips, Facing, Playing, Ways};
+    let mut clips = Clips::new("hero");
+    let mut walk = Clip::new("Walk", vec!["w1".to_string()]);
+    walk.set_ways(Ways::Eight);
+    clips.clips.push(walk);
+    let mut world = World::default();
+    for facing in [Facing::Right, Facing::Left] {
+        let id = world.spawn("Hero", Transform::default());
+        world.get_mut(id).unwrap().look = Some(Look {
+            clips: Some(Playing {
+                facing,
+                ..Playing::new("walker", "Walk")
+            }),
+            ..Look::new(NO_PICTURE)
+        });
+    }
+    let flips = |clips: &Clips| -> Vec<bool> {
+        sprites(
+            &world,
+            false,
+            0.0,
+            16.0,
+            None,
+            [0.0, 0.0],
+            PictureId::nth(9),
+            |_, _| Some((PictureId::nth(1), None)),
+            |_| None,
+            |file| (file == "walker").then_some(clips),
+            |_| None,
+        )
+        .into_iter()
+        .map(|(_, s)| s.flip_x)
+        .collect()
+    };
+    assert_eq!(flips(&clips), [false, false], "off unless it's asked for");
+    clips.clips[0].mirrors = true;
+    assert_eq!(flips(&clips), [false, true]);
+}

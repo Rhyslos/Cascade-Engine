@@ -99,6 +99,24 @@ impl Facing {
         )
     }
 
+    /// Whether it's to the left, straight or slanting.
+    pub fn is_left(self) -> bool {
+        matches!(self, Self::Left | Self::DownLeft | Self::UpLeft)
+    }
+
+    /// The same way to the other side: right for left, and back.
+    pub fn across(self) -> Self {
+        match self {
+            Self::Right => Self::Left,
+            Self::DownRight => Self::DownLeft,
+            Self::UpRight => Self::UpLeft,
+            Self::Left => Self::Right,
+            Self::DownLeft => Self::DownRight,
+            Self::UpLeft => Self::UpRight,
+            straight => straight,
+        }
+    }
+
     /// Its name, as people see it.
     pub fn word(self) -> &'static str {
         match self {
@@ -164,6 +182,10 @@ pub struct Clip {
     /// How many ways it faces.
     #[serde(default)]
     pub ways: Ways,
+    /// Facing left it shows its frames for right, mirrored: for a character
+    /// drawn the same on both sides. Its own frames for left are kept.
+    #[serde(default, rename = "mirror", skip_serializing_if = "is_off")]
+    pub mirrors: bool,
     /// Its frames for each way it faces.
     #[serde(default, rename = "direction")]
     pub directions: Vec<Direction>,
@@ -214,6 +236,10 @@ fn yes() -> bool {
     true
 }
 
+fn is_off(on: &bool) -> bool {
+    !*on
+}
+
 impl Clip {
     /// A clip named `name` facing one way with `frames`, at eight frames a
     /// second, looping.
@@ -223,6 +249,7 @@ impl Clip {
             fps: eight(),
             looping: true,
             ways: Ways::One,
+            mirrors: false,
             directions: vec![Direction {
                 facing: Facing::Right,
                 frames,
@@ -234,14 +261,9 @@ impl Clip {
     }
 
     /// Faces `ways`: a direction for each of its facings, keeping the
-    /// frames of those it had, a new one starting with the first
-    /// direction's frames.
+    /// frames of those it had, a new one starting with none: until it has
+    /// some, the nearest way's are shown.
     pub fn set_ways(&mut self, ways: Ways) {
-        let first = self
-            .directions
-            .first()
-            .map(|d| d.frames.clone())
-            .unwrap_or_default();
         let old = std::mem::take(&mut self.directions);
         self.directions = Facing::of(ways)
             .iter()
@@ -251,21 +273,72 @@ impl Clip {
                     .cloned()
                     .unwrap_or_else(|| Direction {
                         facing: *facing,
-                        frames: first.clone(),
+                        frames: Vec::new(),
                     })
             })
             .collect();
         self.ways = ways;
     }
 
-    /// The frames shown facing `facing`: its own direction's, or the
-    /// nearest one it has (a slant, in a clip of four ways, shows its side:
-    /// right or left).
-    pub fn frames(&self, facing: Facing) -> &[String] {
-        let order = Facing::of(Ways::Eight);
-        let at = order.iter().position(|f| *f == facing).unwrap_or(0) as i32;
+    /// The way whose frames are shown facing `facing`: right's for left in
+    /// a clip that mirrors, else its own.
+    pub fn drawn_way(&self, facing: Facing) -> Facing {
+        if self.flips(facing) {
+            facing.across()
+        } else {
+            facing
+        }
+    }
+
+    /// Whether facing `facing` it's drawn mirrored.
+    pub fn flips(&self, facing: Facing) -> bool {
+        self.mirrors && self.ways != Ways::One && facing.is_left()
+    }
+
+    /// The frames kept for `facing` itself, none if it has none.
+    pub fn own_frames(&self, facing: Facing) -> &[String] {
+        let way = self.drawn_way(facing);
         self.directions
             .iter()
+            .find(|d| d.facing == way)
+            .map_or(&[], |d| d.frames.as_slice())
+    }
+
+    /// Adds `parts` (each a way and frames for it) after the frames each
+    /// of those ways has, or in place of them with `replace`, facing `ways`
+    /// or more.
+    pub fn add_frames(&mut self, ways: Ways, parts: Vec<(Facing, Vec<String>)>, replace: bool) {
+        if replace {
+            self.holds.clear();
+        }
+        let most = if (self.ways as u8) < ways as u8 {
+            ways
+        } else {
+            self.ways
+        };
+        self.set_ways(most);
+        for (facing, frames) in parts {
+            if let Some(way) = self.directions.iter_mut().find(|d| d.facing == facing) {
+                if replace {
+                    way.frames.clear();
+                }
+                way.frames.extend(frames);
+                way.frames.truncate(MOST_FRAMES);
+            }
+        }
+    }
+
+    /// The frames shown facing `facing`: its own direction's, or the
+    /// nearest one's that has any (a slant, in a clip of four ways, shows
+    /// its side: right or left).
+    pub fn frames(&self, facing: Facing) -> &[String] {
+        let facing = self.drawn_way(facing);
+        let order = Facing::of(Ways::Eight);
+        let at = order.iter().position(|f| *f == facing).unwrap_or(0) as i32;
+        let mirrors = self.mirrors && self.ways != Ways::One;
+        self.directions
+            .iter()
+            .filter(|d| !d.frames.is_empty() && !(mirrors && d.facing.is_left()))
             .min_by_key(|d| {
                 let there = order.iter().position(|f| *f == d.facing).unwrap_or(0) as i32;
                 let apart = (there - at).rem_euclid(8);
@@ -569,14 +642,20 @@ impl Clips {
         Some((picture, piece))
     }
 
+    /// Whether `playing` is drawn mirrored, facing the way it does.
+    pub fn flips(&self, playing: &Playing) -> bool {
+        self.clip(&playing.clip)
+            .is_some_and(|clip| clip.flips(playing.facing))
+    }
+
     /// The first name made from `stem` that no clip has: `stem`, then
-    /// `stem 2`, `stem 3`…
+    /// `stem2`, `stem3`…
     pub fn free_name(&self, stem: &str) -> String {
         if self.clip(stem).is_none() {
             return stem.to_string();
         }
         (2..)
-            .map(|n| format!("{stem} {n}"))
+            .map(|n| format!("{stem}{n}"))
             .find(|name| self.clip(name).is_none())
             .unwrap_or_else(|| stem.to_string())
     }

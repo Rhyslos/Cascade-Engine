@@ -92,7 +92,9 @@ fn changing_ways_keeps_the_frames_of_directions_it_had() {
     let mut clip = Clip::new("Walk", frames("k", 2));
     clip.set_ways(Ways::Eight);
     assert_eq!(clip.directions.len(), 8);
-    assert!(clip.directions.iter().all(|d| d.frames == frames("k", 2)));
+    // Until it has frames of its own, a way shows the nearest that has.
+    assert!(clip.directions[1..].iter().all(|d| d.frames.is_empty()));
+    assert_eq!(clip.frames(Facing::Up), frames("k", 2).as_slice());
     clip.directions[4].frames = frames("left", 2);
     clip.set_ways(Ways::Four);
     assert_eq!(clip.directions.len(), 4);
@@ -106,7 +108,7 @@ fn changing_ways_keeps_the_frames_of_directions_it_had() {
 fn free_names_count_up() {
     let clips = sample();
     assert_eq!(clips.free_name("Jump"), "Jump");
-    assert_eq!(clips.free_name("Walk"), "Walk 2");
+    assert_eq!(clips.free_name("Walk"), "Walk2");
 }
 
 #[test]
@@ -258,4 +260,47 @@ fn a_held_frame_shows_for_its_steps_and_comes_once() {
     assert_eq!(read(&text).unwrap(), clips);
     let wrong = text.replace("holds = [1, 1, 4]", "holds = [1, 99]");
     assert!(read(&wrong).is_err(), "{text}");
+}
+
+#[test]
+fn mirroring_shows_right_s_frames_facing_left_and_is_off_at_first() {
+    let mut clip = Clip::new("Walk", Vec::new());
+    clip.add_frames(
+        Ways::Eight,
+        vec![
+            (Facing::Right, frames("right", 2)),
+            (Facing::DownRight, frames("slant", 2)),
+            (Facing::Left, frames("left", 2)),
+        ],
+        true,
+    );
+    assert_eq!(clip.frames(Facing::Left), frames("left", 2).as_slice());
+    assert!(!clip.mirrors && !clip.flips(Facing::Left));
+    clip.mirrors = true;
+    assert_eq!(clip.frames(Facing::Left), frames("right", 2).as_slice());
+    assert_eq!(clip.frames(Facing::DownLeft), frames("slant", 2).as_slice());
+    assert!(clip.flips(Facing::Left) && !clip.flips(Facing::Right));
+    // Its own frames for left are kept for when it's turned off.
+    clip.mirrors = false;
+    assert_eq!(clip.frames(Facing::Left), frames("left", 2).as_slice());
+}
+
+#[test]
+fn frames_are_added_after_those_there_or_in_their_place() {
+    let mut clip = Clip::new("Walk", frames("k", 1));
+    clip.set_hold(0, 3);
+    let more = vec![
+        (Facing::Right, frames("r", 1)),
+        (Facing::Up, frames("u", 1)),
+    ];
+    clip.add_frames(Ways::Four, more.clone(), false);
+    assert_eq!(clip.own_frames(Facing::Right).len(), 2);
+    assert_eq!(clip.own_frames(Facing::Up), frames("u", 1).as_slice());
+    assert!(clip.own_frames(Facing::Down).is_empty());
+    clip.add_frames(Ways::Four, more, true);
+    assert_eq!(clip.own_frames(Facing::Right), frames("r", 1).as_slice());
+    assert!(clip.holds.is_empty());
+    // Fewer ways added to never takes any away.
+    clip.add_frames(Ways::One, vec![(Facing::Right, frames("x", 1))], false);
+    assert_eq!(clip.ways, Ways::Four);
 }

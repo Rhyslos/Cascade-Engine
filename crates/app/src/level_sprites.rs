@@ -402,6 +402,10 @@ pub(crate) fn sprites<'a>(
                 .and_then(|clips| clips.shown(playing, time))
                 .and_then(|(picture, piece)| picture_of(picture, Some(piece))),
         };
+        let flips = look
+            .clips
+            .as_ref()
+            .is_some_and(|p| clips_of(&p.file).is_some_and(|clips| clips.flips(p)));
         let (picture, part) = found.unwrap_or((placeholder, None));
         let Some(mut seen) = world.world_transform(id) else {
             continue;
@@ -434,7 +438,7 @@ pub(crate) fn sprites<'a>(
                 rotation: seen.rotation,
                 scale: seen.scale,
                 stretch: look.stretch,
-                flip_x: seen.flip_x,
+                flip_x: seen.flip_x != flips,
                 tint: look.tint,
                 flash: look.flash,
                 part,
@@ -560,6 +564,10 @@ fn layer_sprites<'a>(
                 .and_then(|clips| clips.shown(playing, time))
                 .and_then(|(picture, piece)| picture_of(picture, Some(piece))),
         };
+        let flips = look
+            .clips
+            .as_ref()
+            .is_some_and(|p| clips_of(&p.file).is_some_and(|clips| clips.flips(p)));
         let (picture, part) = found.unwrap_or((placeholder, None));
         let shift = layer.shift(camera_moved);
         let at = [placed.position[0] + shift[0], placed.position[1] + shift[1]];
@@ -606,7 +614,7 @@ fn layer_sprites<'a>(
                         rotation: placed.rotation,
                         scale: placed.scale,
                         stretch: look.stretch,
-                        flip_x: placed.flip_x,
+                        flip_x: placed.flip_x != flips,
                         tint: look.tint,
                         flash: look.flash,
                         part,

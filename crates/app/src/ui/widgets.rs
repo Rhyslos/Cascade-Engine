@@ -1051,6 +1051,21 @@ pub(crate) fn paint_piece(
     fill: bool,
     whole_steps: bool,
 ) -> (Rect, f32) {
+    paint_piece_facing(ui, room, texture, size, part, fill, whole_steps, false)
+}
+
+/// As [`paint_piece`], mirrored when `flipped`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn paint_piece_facing(
+    ui: &Ui,
+    room: Rect,
+    texture: egui::TextureId,
+    size: [u32; 2],
+    part: [u32; 4],
+    fill: bool,
+    whole_steps: bool,
+    flipped: bool,
+) -> (Rect, f32) {
     let [x, y, w, h] = render::shown_part(Some(part), size);
     let (shown, fit) = if fill {
         (room, room.width() / w.max(1) as f32)
@@ -1059,10 +1074,13 @@ pub(crate) fn paint_piece(
     };
     let (w, h) = (w.max(1) as f32, h.max(1) as f32);
     let (across, down) = (size[0].max(1) as f32, size[1].max(1) as f32);
-    let uv = Rect::from_min_max(
+    let mut uv = Rect::from_min_max(
         pos2(x as f32 / across, y as f32 / down),
         pos2((x as f32 + w) / across, (y as f32 + h) / down),
     );
+    if flipped {
+        std::mem::swap(&mut uv.min.x, &mut uv.max.x);
+    }
     egui::Image::new((texture, shown.size()))
         .uv(uv)
         .paint_at(ui, shown);

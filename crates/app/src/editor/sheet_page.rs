@@ -502,15 +502,16 @@ impl Editor {
     /// after it (`KnightSheet`), starting from its pieces if it's cut
     /// already, and opens it.
     pub(super) fn new_sheet_of(&mut self, picture: &str) {
-        let Some(library) = &mut self.library else {
-            return;
-        };
-        let Some(entry) = library.at(picture).cloned() else {
-            return;
-        };
-        let Some(id) = entry.id else {
-            return;
-        };
+        if let Some(path) = self.write_sheet_of(picture) {
+            self.open_sheet(&path);
+        }
+    }
+
+    /// Makes that sheet without opening it: its place in the Library.
+    pub(super) fn write_sheet_of(&mut self, picture: &str) -> Option<String> {
+        let library = self.library.as_mut()?;
+        let entry = library.at(picture).cloned()?;
+        let id = entry.id?;
         let mut sheet = Sheet::of(id.as_str());
         if !entry.pieces.is_empty() {
             sheet.by_hand = entry.grid.is_none();
@@ -537,7 +538,7 @@ impl Editor {
         let full = library.root().join(&folder).join(&name);
         if let Err(why) = crate::files::write_whole(&full, sheet::write(&sheet)) {
             self.message = Some(format!("Couldn't make {name}: {why}"));
-            return;
+            return None;
         }
         library.rescan();
         let path = if folder.is_empty() {
@@ -548,7 +549,7 @@ impl Editor {
         self.message = Some(format!(
             "Made {name}: set its grid or draw its pieces, then Ctrl + S"
         ));
-        self.open_sheet(&path);
+        Some(path)
     }
 
     /// Saves the open sheet, and renames its renamed pieces wherever

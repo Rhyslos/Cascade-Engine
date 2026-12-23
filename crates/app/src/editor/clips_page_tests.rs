@@ -12,6 +12,15 @@ fn page() -> OpenClips {
     )
 }
 
+/// Adds the piece `name` after the picked clip's frames, facing the way
+/// shown.
+fn add_frame(page: &mut OpenClips, name: &str) {
+    let facing = page.drawn_facing();
+    if let Some(clip) = page.clips.clips.get_mut(page.picked) {
+        clip.add_frames(clip.ways, vec![(facing, vec![name.to_string()])], false);
+    }
+}
+
 #[test]
 fn a_frame_is_added_facing_the_way_shown() {
     let mut page = page();
@@ -20,11 +29,12 @@ fn a_frame_is_added_facing_the_way_shown() {
     page.clips.clips[0].set_ways(Ways::Four);
     page.facing = Facing::Left;
     add_frame(&mut page, "k 3");
-    assert_eq!(
-        page.clips.clips[0].frames(Facing::Left),
-        ["k 1", "k 2", "k 3"]
-    );
+    assert_eq!(page.clips.clips[0].frames(Facing::Left), ["k 3"]);
     assert_eq!(page.clips.clips[0].frames(Facing::Right), ["k 1", "k 2"]);
+    // Mirrored, left's strip is right's.
+    page.clips.clips[0].mirrors = true;
+    add_frame(&mut page, "k 5");
+    assert_eq!(page.clips.clips[0].own_frames(Facing::Right).len(), 3);
     page.picked = 9;
     add_frame(&mut page, "k 4");
 }
@@ -127,37 +137,41 @@ fn stepping_goes_round_the_frames() {
 }
 
 #[test]
-fn make_clips_on_a_picture_not_cut_yet_makes_a_sprite_sheet_to_cut_and_no_clips() {
+fn a_picture_not_cut_yet_is_cut_as_its_frames_are_picked() {
     let folder = std::env::temp_dir().join(format!("cas-make-clips-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
-    image::RgbaImage::new(32, 16)
-        .save(folder.join("knight sheet.png"))
+    image::RgbaImage::from_pixel(32, 16, image::Rgba([9, 9, 9, 255]))
+        .save(folder.join("knight.png"))
         .unwrap();
     let mut editor = Editor::headless();
     editor.library = Some(crate::library::Library::open(&folder));
-    editor.make_clips("knight sheet.png");
-    let made = std::fs::read_dir(&folder)
-        .unwrap()
-        .filter_map(Result::ok)
-        .any(|e| {
-            e.path()
-                .extension()
-                .is_some_and(|x| x == game::clips::EXTENSION)
-        });
-    assert!(!made, "no clips file of no frames");
-    let said = editor.message.clone().unwrap_or_default();
-    assert!(said.contains("cut it here"), "{said}");
-    let sheet = std::fs::read_dir(&folder)
-        .unwrap()
-        .filter_map(Result::ok)
-        .any(|e| {
-            e.path()
-                .extension()
-                .is_some_and(|x| x == crate::sheet::EXTENSION)
-        });
-    assert!(sheet, "a sheet to cut");
-    assert!(editor.sheet_in_front());
+    editor.make_clips("knight.png");
+    let page = editor.clips_page.as_ref().unwrap();
+    assert!(page.pick_frames, "it opens at picking frames");
+    assert!(page.clips.clips[0].own_frames(Facing::Right).is_empty());
+    editor.open_picker();
+    let page = editor.clips_page.as_mut().unwrap();
+    let picker = page.picker.as_mut().unwrap();
+    let cut = picker.cut.as_mut().unwrap();
+    (cut.columns, cut.rows) = (2, 1);
+    let rects: Vec<_> = cut.pieces().iter().map(Piece::rect).collect();
+    picker.pick_all(rects);
+    editor.picker_asked(Asked::Add { replace: false });
+    let page = editor.clips_page.as_ref().unwrap();
+    assert!(page.picker.is_none() && page.unsaved && page.can_step(true));
+    let frames = page.clips.clips[0].own_frames(Facing::Right);
+    assert_eq!(frames, ["Knight1", "Knight2"]);
+    // The sheet is cut and saved, and the next animations use it as it is.
+    let sheet = page.clips.picture.clone();
+    assert_eq!(editor.pieces_of(&sheet).len(), 2);
+    assert!(editor.save_clips());
+    editor.make_clips("knight.png");
+    let page = editor.clips_page.as_ref().unwrap();
+    assert_eq!(page.clips.picture, sheet);
+    editor.open_picker();
+    let picker = editor.clips_page.as_ref().unwrap().picker.as_ref();
+    assert!(picker.unwrap().cut.is_none());
     let _ = std::fs::remove_dir_all(&folder);
 }
 
@@ -219,33 +233,4 @@ fn a_frame_s_hold_goes_with_it_when_moved_or_others_are_taken_out() {
     assert_eq!(page.clips.clips[0].holds, [3]);
     take_frames_out(&mut page, &[0]);
     assert!(page.clips.clips[0].holds.is_empty());
-}
-
-#[test]
-fn a_cut_sheet_becomes_animations() {
-    let folder = std::env::temp_dir().join(format!("cas-sheet-clips-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
-    std::fs::create_dir_all(&folder).unwrap();
-    image::RgbaImage::new(32, 16)
-        .save(folder.join("knight.png"))
-        .unwrap();
-    let mut editor = Editor::headless();
-    editor.library = Some(crate::library::Library::open(&folder));
-    editor.make_clips("knight.png");
-    let path = editor.sheet_page.as_ref().unwrap().file().to_string();
-    let text = std::fs::read_to_string(folder.join(&path)).unwrap();
-    let mut sheet = crate::sheet::read(&text).unwrap();
-    sheet.pieces.push(crate::library::Piece {
-        name: "Knight1".into(),
-        x: 8,
-        y: 8,
-        w: 8,
-        h: 8,
-    });
-    std::fs::write(folder.join(&path), crate::sheet::write(&sheet)).unwrap();
-    editor.library.as_mut().unwrap().rescan();
-    editor.make_clips(&path);
-    let page = editor.clips_page.as_ref().unwrap();
-    assert_eq!(page.clips.clips[0].directions[0].frames, ["Knight1"]);
-    let _ = std::fs::remove_dir_all(&folder);
 }

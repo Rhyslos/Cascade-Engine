@@ -50,9 +50,10 @@ impl World {
             }
             let count = clip.frames(playing.facing).len();
             let frame = clip.frame_at(now - playing.started, count) as u32 + 1;
-            let Some(placed) = self.world_transform(id) else {
+            let Some(mut placed) = self.world_transform(id) else {
                 continue;
             };
+            placed.flip_x ^= clip.flips(playing.facing);
             for hitbox in &clip.hitboxes {
                 if hitbox.frames.contains(&frame) {
                     let area = crate::colliders::box_area(&placed, hitbox.size, hitbox.offset);

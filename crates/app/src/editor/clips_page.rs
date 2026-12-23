@@ -1,14 +1,15 @@
 //! The Clips page: a clips file open in the centre, as a document tab
 //! beside the level's. Its clips down the left (picked, added, renamed,
-//! duplicated, deleted); the picked clip playing in the middle, facing the
-//! way chosen, over a strip of its frames (added from the picture's
-//! pieces, picked, taken out); and on the right its settings (speed,
-//! looping, how many ways it faces), its frame events, and the file's
-//! looks. Each change is saved at once and can be undone while the page
-//! is in front; a change made to the file outside the editor is taken in.
+//! duplicated, deleted), the picked one's speed and looping under them; it
+//! playing in the middle, facing the way chosen, over a strip of its
+//! frames (picked from its sheet by `frame_picker.rs`, moved, taken out);
+//! and on the right the ways it faces, its frame events, and the file's
+//! looks. A change can be undone while the page is in front; a change made
+//! to the file outside the editor is taken in.
 
 use super::Editor;
 use super::doc_tabs::Front;
+use super::frame_picker::{self, Asked, Cut, Picker};
 use super::library_panel::read_picture;
 use super::steps::Steps;
 use crate::library::{AssetId, Kind, Piece};
@@ -55,6 +56,10 @@ pub(super) struct OpenClips {
     look: crate::ui::look_around::Look,
     /// Whether it has changes not saved yet (Ctrl + S saves them).
     pub(super) unsaved: bool,
+    /// Frames being picked from its sheet, in the clip's place.
+    pub(super) picker: Option<Picker>,
+    /// Whether the picker was asked for: opened as the page is next drawn.
+    pick_frames: bool,
 }
 
 impl OpenClips {
@@ -78,7 +83,16 @@ impl OpenClips {
             hitboxes: super::clip_hitboxes::HitboxPicking::default(),
             look: crate::ui::look_around::Look::default(),
             unsaved: false,
+            picker: None,
+            pick_frames: false,
         }
+    }
+
+    /// The way whose frames the strip shows: right's for left in a clip
+    /// that mirrors.
+    fn drawn_facing(&self) -> Facing {
+        let clip = self.clips.clips.get(self.picked);
+        clip.map_or(self.facing, |c| c.drawn_way(self.facing))
     }
 
     /// Its name, for its tab.
@@ -137,31 +151,31 @@ impl Editor {
         }
     }
 
-    /// Makes a clips file beside the picture at `path`, with one clip of
-    /// all its pieces, and opens it.
+    /// Makes a clips file beside the picture or sheet at `path`, with one
+    /// clip to name, and opens it at picking the clip's frames: from the
+    /// picture's sheet, made when it has none, which is cut there.
     pub(super) fn make_clips(&mut self, path: &str) {
-        let Some(library) = &mut self.library else {
+        let Some(library) = &self.library else {
             return;
         };
         let Some(entry) = library.at(path).cloned() else {
             return;
         };
-        let Some(id) = entry.id else {
+        let cut = entry.kind == Kind::Sheet || !entry.pieces.is_empty();
+        let from = if cut {
+            Some(path.to_string())
+        } else {
+            entry.id.and_then(|id| self.sheet_of_picture(&id))
+        };
+        let Some(from) = from.or_else(|| self.write_sheet_of(path)) else {
             return;
         };
-        // A clip's frames are a picture's pieces: one not cut yet gets a
-        // sprite sheet first, which opens to be cut.
-        if entry.pieces.is_empty() {
-            let kept = entry.kind == Kind::Picture;
-            if kept {
-                self.new_sheet_of(path);
-            }
-            self.message = Some(format!(
-                "{} isn't cut into pieces yet, and an animation's frames are pieces: cut it here, save, then Make animations on the sheet",
-                entry.name()
-            ));
+        let Some(library) = &mut self.library else {
             return;
-        }
+        };
+        let Some(id) = library.at(&from).and_then(|e| e.id) else {
+            return;
+        };
         let folder = entry.folder().to_string();
         // Named after the picture as game code can use it (`Knight`,
         // `Knight2`).
@@ -172,9 +186,8 @@ impl Editor {
             name = format!("{stem}{n}.{}", clips::EXTENSION);
             n += 1;
         }
-        let frames: Vec<String> = entry.pieces.iter().map(|p| p.name.clone()).collect();
         let mut made = Clips::new(id.as_str());
-        made.clips.push(Clip::new("Idle", frames));
+        made.clips.push(Clip::new("Idle", Vec::new()));
         let full = library.root().join(&folder).join(&name);
         if let Err(why) = crate::files::write_whole(&full, clips::write(&made)) {
             self.message = Some(format!("Couldn't make {name}: {why}"));
@@ -188,6 +201,148 @@ impl Editor {
         };
         self.message = Some(format!("Made {name}"));
         self.open_clips(&made_path);
+        if let Some(page) = &mut self.clips_page
+            && page.path == made_path
+        {
+            page.pick_frames = true;
+        }
+    }
+
+    /// The sprite sheet of the picture with ID `picture`, if it has one:
+    /// one that's cut before one that isn't.
+    fn sheet_of_picture(&self, picture: &AssetId) -> Option<String> {
+        let library = self.library.as_ref()?;
+        let mut sheets: Vec<_> = library
+            .entries()
+            .iter()
+            .filter(|e| e.kind == Kind::Sheet)
+            .filter(|e| {
+                crate::files::read_text(&library.full_path(e), crate::sheet::MAX_BYTES)
+                    .ok()
+                    .and_then(|text| crate::sheet::read(&text).ok())
+                    .is_some_and(|sheet| sheet.picture == picture.as_str())
+            })
+            .collect();
+        sheets.sort_by_key(|e| e.pieces.is_empty());
+        sheets.first().map(|e| e.path.clone())
+    }
+
+    /// Opens the picker for the open clips' sheet: to cut it first, when it
+    /// isn't cut.
+    fn open_picker(&mut self) {
+        let (Some(page), Some(library)) = (&mut self.clips_page, &self.library) else {
+            return;
+        };
+        let entry = AssetId::parse(&page.clips.picture).and_then(|id| library.get(&id));
+        let cut = entry
+            .filter(|e| e.kind == Kind::Sheet && e.pieces.is_empty())
+            .and_then(|e| {
+                let picture = read_picture(&library.pixels_path(e)).ok()?;
+                let stem = e.stem();
+                let stem = stem.strip_suffix("Sheet").unwrap_or(stem);
+                let names = super::piece_names::code_name(stem);
+                Some(Cut::new(picture, names))
+            });
+        page.picker = Some(Picker::new(cut));
+    }
+
+    /// Does what the picker asked for.
+    fn picker_asked(&mut self, asked: Asked) {
+        let Some(page) = &mut self.clips_page else {
+            return;
+        };
+        let Some(mut picker) = page.picker.take() else {
+            return;
+        };
+        match asked {
+            Asked::Leave => {}
+            Asked::OpenSheet => {
+                let path = self.library.as_ref().and_then(|l| {
+                    let entry = l.get(&AssetId::parse(&page.clips.picture)?)?;
+                    (entry.kind == Kind::Sheet).then(|| entry.path.clone())
+                });
+                if let Some(path) = path {
+                    self.open_sheet(&path);
+                }
+            }
+            Asked::Add { replace } => {
+                let sheet = page.clips.picture.clone();
+                let pieces = match &mut picker.cut {
+                    Some(cut) => {
+                        let pieces = cut.pieces().to_vec();
+                        let (grid, names) = (cut.grid(), cut.names.clone());
+                        if let Err(why) = self.cut_sheet(&sheet, grid, &names, &pieces) {
+                            self.message = Some(why);
+                            if let Some(page) = &mut self.clips_page {
+                                page.picker = Some(picker);
+                            }
+                            return;
+                        }
+                        pieces
+                    }
+                    None => self.pieces_of(&sheet).to_vec(),
+                };
+                let Some(page) = &mut self.clips_page else {
+                    return;
+                };
+                let was = page.clips.clone();
+                let facing = page.facing;
+                if let Some(clip) = page.clips.clips.get_mut(page.picked) {
+                    picker.add_to(clip, facing, &pieces, replace);
+                }
+                page.before_change(was);
+                page.unsaved = true;
+                page.paused_at = None;
+                page.frames_picked.clear();
+            }
+        }
+    }
+
+    /// Keeps the sheet with ID `id` as cut by `grid` into `pieces`; why it
+    /// couldn't be.
+    fn cut_sheet(
+        &mut self,
+        id: &str,
+        grid: crate::library::Grid,
+        names: &str,
+        pieces: &[Piece],
+    ) -> Result<(), String> {
+        if let Some(why) = crate::library::pieces_trouble(pieces) {
+            return Err(format!("It can't be cut that way: {why}"));
+        }
+        let library = self.library.as_mut().ok_or("There's no project open")?;
+        let entry = AssetId::parse(id)
+            .and_then(|id| library.get(&id))
+            .ok_or("The sprite sheet has gone")?;
+        let (path, full) = (entry.path.clone(), library.full_path(entry));
+        if self
+            .sheet_page
+            .as_ref()
+            .is_some_and(|p| p.file() == path && p.unsaved)
+        {
+            return Err(format!(
+                "{path} is open with changes not saved: save them first."
+            ));
+        }
+        let mut sheet = crate::files::read_text(&full, crate::sheet::MAX_BYTES)
+            .and_then(|text| crate::sheet::read(&text))
+            .map_err(|why| format!("Couldn't read {path}: {why}"))?;
+        sheet.by_hand = false;
+        sheet.grid = Some(grid);
+        sheet.names = names.to_string();
+        sheet.skip_empty = true;
+        sheet.taken = Some(Vec::new());
+        sheet.pieces = pieces.to_vec();
+        crate::files::write_whole(&full, crate::sheet::write(&sheet))
+            .map_err(|why| format!("Couldn't save {path}: {why}"))?;
+        let changes = library.rescan();
+        self.show_files_anew(&changes.changed);
+        self.sights_stamp += 1;
+        // Read again when it's next opened.
+        if self.sheet_page.as_ref().is_some_and(|p| p.file() == path) {
+            self.sheet_page = None;
+        }
+        Ok(())
     }
 
     /// Takes in a change made to the open clips file outside the editor,
@@ -261,6 +416,13 @@ impl Editor {
     pub(super) fn clips_page(&mut self, ui: &mut egui::Ui, area: Rect) {
         let now = ui.input(|i| i.time);
         self.picture_for_clips(ui.ctx());
+        if self
+            .clips_page
+            .as_mut()
+            .is_some_and(|p| std::mem::take(&mut p.pick_frames))
+        {
+            self.open_picker();
+        }
         let picture_names = self.picture_choices();
         let layer_names = self.layer_names();
         let per_unit = self.pixels.per_unit;
@@ -298,14 +460,38 @@ impl Editor {
             .unwrap_or_default();
         let picture = page.picture.as_ref().map(|(_, t, size, _)| (t.id(), *size));
         page.hitboxes.follow(page.picked);
-        playing(ui, middle, page, &pieces, picture, now, per_unit);
-        clip_settings(ui, settings, page, &picture_names, &layer_names);
+        let mut asked = None;
+        let facing = page.facing;
+        match (&mut page.picker, page.clips.clips.get_mut(page.picked)) {
+            (Some(picker), Some(clip)) => {
+                let cut = picker.cut.as_mut().map(|cut| cut.pieces().to_vec());
+                let pieces = cut.as_deref().unwrap_or(&pieces);
+                let areas = (middle, settings);
+                asked = frame_picker::picker(ui, areas, picker, clip, facing, pieces, picture);
+            }
+            _ => {
+                page.picker = None;
+                playing(ui, middle, page, &pieces, picture, now, per_unit);
+                clip_settings(
+                    ui,
+                    settings,
+                    page,
+                    &pieces,
+                    picture,
+                    &picture_names,
+                    &layer_names,
+                );
+            }
+        }
         // A drag or a field being typed in is one step, noted as it ends.
         let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
         if page.clips != before {
             page.unsaved = true;
         }
         page.steps.watch(before, &page.clips, settled);
+        if let Some(asked) = asked {
+            self.picker_asked(asked);
+        }
     }
 
     /// Loads the clips file's picture for drawing its pieces, again when
@@ -381,7 +567,15 @@ fn clip_list(ui: &mut egui::Ui, rect: Rect, page: &mut OpenClips) {
         let renaming = matches!(&page.renaming, Some((at, ..)) if *at == n);
         // While it's renamed, the field is drawn over the row.
         let shown = if renaming { "" } else { name.as_str() };
-        let (row, response) = crate::ui::frame::list_row(&mut inside, None, shown, "", 0, picked);
+        let (row, response) = {
+            let ways = match page.clips.clips[n].ways {
+                Ways::One => "",
+                Ways::Four => "4 ways",
+                Ways::Eight => "8 ways",
+            };
+            let quiet = if renaming { "" } else { ways };
+            crate::ui::frame::list_row(&mut inside, None, shown, quiet, 0, picked)
+        };
         let words_at = row.shrink2(vec2(size::ROW_PAD, 0.0));
         if renaming && let Some((_, typed, first)) = &mut page.renaming {
             let answer = fields::rename_in(
@@ -429,9 +623,11 @@ fn clip_list(ui: &mut egui::Ui, rect: Rect, page: &mut OpenClips) {
             }
         });
     }
+    clip_speed(&mut inside, page);
     // Delete takes the picked clip, unless a hitbox is picked (its card
-    // takes that).
+    // takes that), or its frames are being picked.
     if page.hitboxes.picked.is_none()
+        && page.picker.is_none()
         && page.frames_picked.is_empty()
         && widgets::delete_pressed(ui)
     {
@@ -448,6 +644,35 @@ fn clip_list(ui: &mut egui::Ui, rect: Rect, page: &mut OpenClips) {
         page.clips.clips.remove(n);
         page.picked = page.picked.min(page.clips.clips.len().saturating_sub(1));
     }
+}
+
+/// The picked clip's speed and looping, under the list.
+fn clip_speed(ui: &mut egui::Ui, page: &mut OpenClips) {
+    let Some(clip) = page.clips.clips.get_mut(page.picked) else {
+        return;
+    };
+    ui.add_space(size::CARD_PAD);
+    egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(size::ROW_PAD as i8, 0))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = size::ROW_GAP;
+            widgets::label(ui, &clip.name, text::card_title(), colour::TEXT_PRIMARY);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = size::GAP;
+                let (label, _) = ui.allocate_exact_size(vec2(38.0, size::FIELD_H), Sense::hover());
+                let ink = colour::TEXT_LABEL;
+                widgets::words(ui, label, Align2::LEFT_CENTER, "Speed", text::row(), ink);
+                let number = Number {
+                    speed: 0.1,
+                    range: f64::from(clips::FPS_RANGE.0)..=f64::from(clips::FPS_RANGE.1),
+                    decimals: 1,
+                    ..Number::default()
+                }
+                .unit(" a second");
+                fields::number_box(ui, "Speed", &mut clip.fps, &number, f32::INFINITY);
+            });
+            fields::checkbox_row(ui, "Loops", &mut clip.looping);
+        });
 }
 
 /// The picked clip playing over its frames.
@@ -491,13 +716,13 @@ fn playing(
         page.paused_at = if paused {
             None
         } else {
-            Some(clip.frame_at(now - page.started, clip.frames(page.facing).len()))
+            Some(clip.frame_at(now - page.started, clip.own_frames(page.facing).len()))
         };
         page.started = now;
     }
     // A frame back or on, pausing it: the buttons, or the arrow keys
     // while nothing's being typed in.
-    let count = clip.frames(page.facing).len();
+    let count = clip.own_frames(page.facing).len();
     let showing = page
         .paused_at
         .unwrap_or_else(|| clip.frame_at(now - page.started, count));
@@ -521,14 +746,6 @@ fn playing(
     if let Some(by) = step.filter(|_| count > 0) {
         page.paused_at = Some(stepped(showing, by, count));
     }
-    if facings.len() > 1 {
-        let words: Vec<&str> = facings.iter().map(|f| f.word()).collect();
-        let mut chosen = facings.iter().position(|f| *f == page.facing).unwrap_or(0);
-        widgets::label(&mut top, "Facing", text::row(), colour::TEXT_LABEL);
-        if fields::dropdown(&mut top, "Facing", &mut chosen, &words, 140.0) {
-            page.facing = facings[chosen];
-        }
-    }
     // + Hitbox, at the bar's right end.
     let add_hitbox = top
         .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -539,7 +756,7 @@ fn playing(
                 .clicked()
         })
         .inner;
-    let frames = clip.frames(page.facing).to_vec();
+    let frames = clip.own_frames(page.facing).to_vec();
     let shown = page
         .paused_at
         .unwrap_or_else(|| clip.frame_at(now - page.started, frames.len()));
@@ -597,7 +814,7 @@ fn playing(
                 );
                 let mut clipped = ui.new_child(egui::UiBuilder::new().max_rect(stage));
                 clipped.set_clip_rect(stage.intersect(ui.clip_rect()));
-                let (shown_at, _) = widgets::paint_piece(
+                let (shown_at, _) = widgets::paint_piece_facing(
                     &clipped,
                     page.look.rect(stage, fitted),
                     texture,
@@ -605,6 +822,7 @@ fn playing(
                     piece.rect(),
                     true,
                     false,
+                    clip.flips(page.facing),
                 );
                 let fit = fit * page.look.zoom;
                 // Its entity stands at the middle of the picture's bottom.
@@ -624,14 +842,25 @@ fn playing(
             ),
         }
     } else if frames.is_empty() {
-        widgets::words(
-            ui,
-            stage,
-            Align2::CENTER_CENTER,
-            "No frames yet: add them with + under here",
-            text::row(),
-            colour::TEXT_META,
-        );
+        let elsewhere = clip.directions.iter().any(|d| !d.frames.is_empty());
+        let words = if elsewhere {
+            format!(
+                "No frames facing {} yet: the nearest way that has some is shown.",
+                page.facing.word().to_lowercase()
+            )
+        } else {
+            "No frames yet.".to_string()
+        };
+        let above = stage.translate(vec2(0.0, -size::PAGE_BUTTON_H));
+        let ink = colour::TEXT_META;
+        widgets::words_cut(ui, above, Align2::CENTER_CENTER, &words, text::row(), ink);
+        let button = "Pick frames from the sheet";
+        let wide = widgets::plain_width(ui, button);
+        let spot = Rect::from_center_size(stage.center(), vec2(wide, size::PAGE_BUTTON_H));
+        let mut at = ui.new_child(egui::UiBuilder::new().max_rect(spot));
+        if widgets::primary(&mut at, button).clicked() {
+            page.pick_frames = true;
+        }
     } else if picture.is_none() {
         widgets::words(
             ui,
@@ -786,7 +1015,7 @@ fn playing(
                         egui::Stroke::new(2.0, colour::ACCENT),
                     );
                 }
-                let response = widgets::add_tile(ui, size::CLIP_FRAME, "Add a frame");
+                let response = widgets::add_tile(ui, size::CLIP_FRAME, "Add frames from the sheet");
                 let tile = response.rect;
                 if let Some(editing) = page.clips.clips.get(page.picked) {
                     let at = pos2(
@@ -795,32 +1024,12 @@ fn playing(
                     );
                     hitboxes::names_after(ui, at, editing);
                 }
-                // The pieces as pictures, each named when pointed at: a
-                // click adds it as the last frame, and the list stays open
-                // to add more.
-                egui::Popup::menu(&response)
-                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                    .show(|ui| {
-                        ui.set_width(PICKER_W);
-                        if pieces.is_empty() {
-                            widgets::label(
-                                ui,
-                                "Cut the picture in a sprite sheet first",
-                                text::row(),
-                                colour::TEXT_META,
-                            );
-                        }
-                        widgets::popup_list(size::MENU_ROW_H * 12.0).show(ui, |ui| {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.spacing_mut().item_spacing = vec2(size::GAP, size::GAP);
-                                for piece in pieces {
-                                    if piece_tile(ui, piece, picture).clicked() {
-                                        add_frame(page, &piece.name);
-                                    }
-                                }
-                            });
-                        });
-                    });
+                if response
+                    .on_hover_text("Add frames from the sheet")
+                    .clicked()
+                {
+                    page.pick_frames = true;
+                }
             });
         });
     if let Some((from, x)) = dropped {
@@ -843,39 +1052,6 @@ fn playing(
     {
         clip.set_hold(n, steps);
     }
-}
-
-/// How wide the frame picker is: room for a few pieces across.
-const PICKER_W: f32 = 6.0 * (PICKER_TILE + size::GAP);
-
-/// A piece's side in the frame picker.
-const PICKER_TILE: f32 = 44.0;
-
-/// A piece of the clip's picture as a tile to click in the frame picker,
-/// named when pointed at.
-fn piece_tile(
-    ui: &mut egui::Ui,
-    piece: &Piece,
-    picture: Option<(egui::TextureId, [u32; 2])>,
-) -> egui::Response {
-    let (square, response) = ui.allocate_exact_size(vec2(PICKER_TILE, PICKER_TILE), Sense::click());
-    widgets::tile_back(ui, square, false, response.hovered());
-    if let Some((texture, size)) = picture {
-        widgets::paint_piece(
-            ui,
-            square.shrink(size::GAP),
-            texture,
-            size,
-            piece.rect(),
-            false,
-            false,
-        );
-    }
-    #[cfg(test)]
-    crate::ui::test_window::note(&response, &format!("Frame {}", piece.name));
-    response
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(&piece.name)
 }
 
 /// The frames picked after a click on frame `n`: it alone; with Ctrl, it
@@ -904,7 +1080,7 @@ fn picked_frames(was: &[usize], n: usize, ctrl: bool, shift: bool) -> Vec<usize>
 /// Takes the frames `gone` (their places in the strip) out of the picked
 /// clip facing the way shown, all at once; nothing is left picked.
 fn take_frames_out(page: &mut OpenClips, gone: &[usize]) {
-    let facing = page.facing;
+    let facing = page.drawn_facing();
     if let Some(direction) = page
         .clips
         .clips
@@ -954,7 +1130,7 @@ fn drop_place(tiles: &[Rect], x: f32) -> usize {
 /// Moves frame `from` to before `to` (counted as the strip was) in the
 /// picked clip facing the way shown; whether it moved.
 fn move_frame(page: &mut OpenClips, from: usize, to: usize) -> bool {
-    let facing = page.facing;
+    let facing = page.drawn_facing();
     let Some(direction) = page
         .clips
         .clips
@@ -983,33 +1159,13 @@ fn move_frame(page: &mut OpenClips, from: usize, to: usize) -> bool {
     true
 }
 
-/// Adds the piece `name` as the picked clip's last frame facing the way
-/// shown.
-fn add_frame(page: &mut OpenClips, name: &str) {
-    let facing = page.facing;
-    let Some(clip) = page.clips.clips.get_mut(page.picked) else {
-        return;
-    };
-    if clip.directions.is_empty() {
-        clip.set_ways(clip.ways);
-    }
-    let direction: usize = clip
-        .directions
-        .iter()
-        .position(|d| d.facing == facing)
-        .unwrap_or_default();
-    if let Some(direction) = clip.directions.get_mut(direction)
-        && direction.frames.len() < clips::MOST_FRAMES
-    {
-        direction.frames.push(name.to_string());
-    }
-}
-
 /// The picked clip's settings, its events and the file's looks.
 fn clip_settings(
     ui: &mut egui::Ui,
     rect: Rect,
     page: &mut OpenClips,
+    pieces: &[Piece],
+    picture: frame_picker::Drawn,
     pictures: &[(String, String)],
     layer_names: &[String],
 ) {
@@ -1031,20 +1187,8 @@ fn clip_settings(
         .show(&mut inside, |ui| {
             ui.spacing_mut().item_spacing.y = size::CARD_GAP;
             if let Some(clip) = page.clips.clips.get_mut(page.picked) {
-                fields::card(ui, "Playing", |ui| {
-                    fields::row(ui, "Speed", |ui| {
-                        let number = Number {
-                            speed: 0.1,
-                            range: f64::from(clips::FPS_RANGE.0)..=f64::from(clips::FPS_RANGE.1),
-                            decimals: 1,
-                            ..Number::default()
-                        }
-                        .unit(" a second");
-                        fields::number_box(ui, "Speed", &mut clip.fps, &number, f32::INFINITY);
-                    });
-                    fields::row(ui, "Loops", |ui| {
-                        fields::checkbox(ui, "Loops", &mut clip.looping);
-                    });
+                let mut facing = None;
+                fields::card(ui, "Directions", |ui| {
                     fields::row(ui, "Faces", |ui| {
                         let ways = [
                             (Ways::One, "One way"),
@@ -1058,7 +1202,16 @@ fn clip_settings(
                             clip.set_ways(ways[chosen].0);
                         }
                     });
+                    if clip.ways != Ways::One {
+                        fields::checkbox_row(ui, "Mirror right for left", &mut clip.mirrors)
+                            .on_hover_text(frame_picker::MIRRORS);
+                        facing = frame_picker::ways_ring(ui, clip, page.facing, pieces, picture);
+                    }
                 });
+                if let Some(facing) = facing {
+                    page.facing = facing;
+                    page.frames_picked.clear();
+                }
                 fields::card(ui, "Frame events", |ui| {
                     let mut remove = None;
                     for (n, event) in clip.events.iter().enumerate() {
