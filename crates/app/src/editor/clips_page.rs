@@ -804,18 +804,16 @@ fn playing(
                                 colour::TEXT_META,
                             );
                         }
-                        egui::ScrollArea::vertical()
-                            .max_height(size::MENU_ROW_H * 12.0)
-                            .show(ui, |ui| {
-                                ui.horizontal_wrapped(|ui| {
-                                    ui.spacing_mut().item_spacing = vec2(size::GAP, size::GAP);
-                                    for piece in pieces {
-                                        if piece_tile(ui, piece, picture).clicked() {
-                                            add_frame(page, &piece.name);
-                                        }
+                        widgets::popup_list(size::MENU_ROW_H * 12.0).show(ui, |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing = vec2(size::GAP, size::GAP);
+                                for piece in pieces {
+                                    if piece_tile(ui, piece, picture).clicked() {
+                                        add_frame(page, &piece.name);
                                     }
-                                });
+                                }
                             });
+                        });
                     });
             });
         });

@@ -1240,6 +1240,15 @@ pub(crate) struct Result<'a> {
     pub(crate) right: &'a str,
 }
 
+/// A pop-up's list that scrolls once it's higher than `most_high`. A pop-up
+/// keeps the room it last needed, so without this one that got small never
+/// grew back.
+pub(crate) fn popup_list(most_high: f32) -> egui::ScrollArea {
+    egui::ScrollArea::vertical()
+        .max_height(most_high)
+        .min_scrolled_height(most_high)
+}
+
 /// A search's results under its box, `most_high` at most before it
 /// scrolls: a [`result_row`] each, the `chosen` one lit; the pointer
 /// chooses only as it moves, so one resting over the list leaves the
@@ -1258,27 +1267,25 @@ pub(crate) fn result_list(
         return None;
     }
     let mut clicked = None;
-    egui::ScrollArea::vertical()
-        .max_height(most_high)
-        .show(ui, |ui| {
-            for (n, found) in results.iter().enumerate() {
-                let response = result_row(
-                    ui,
-                    found.icon,
-                    found.name,
-                    found.detail,
-                    found.right,
-                    n == *chosen,
-                );
-                let moved = ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO);
-                if response.hovered() && moved {
-                    *chosen = n;
-                }
-                if response.clicked() {
-                    clicked = Some(n);
-                }
+    popup_list(most_high).show(ui, |ui| {
+        for (n, found) in results.iter().enumerate() {
+            let response = result_row(
+                ui,
+                found.icon,
+                found.name,
+                found.detail,
+                found.right,
+                n == *chosen,
+            );
+            let moved = ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO);
+            if response.hovered() && moved {
+                *chosen = n;
             }
-        });
+            if response.clicked() {
+                clicked = Some(n);
+            }
+        }
+    });
     clicked
 }
 

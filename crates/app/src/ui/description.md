@@ -11,7 +11,7 @@ The interface's look and its shared parts. Every window is built from these, nev
 - **Cards and rows in a panel:** `fields::card`, `card_folding`, `card_with_menu`, `card_with_switch`, `row`, `heading_with_remove`, `alert_bar`; `setting_row` on a settings page
 - **Lists:** `frame::list_row`, `tree_row` (folding, dragging, renaming), `folder_row`, `table_row`, `column_head` with its +; `fields::rename_in` for renaming in place, `fields::drag_handle` for reordering
 - **Menus:** `widgets::menu_row`, `menu_row_icon`, `menu_line`, `menu_heading`
-- **Pop-ups:** `widgets::name_dialog` and `name_dialog_with` for asking a name, `dialog_frame` for any other, `result_list` for a list searched as you type
+- **Pop-ups:** `widgets::name_dialog` and `name_dialog_with` for asking a name, `dialog_frame` for any other, `result_list` for a list searched as you type, `popup_list` for any other that scrolls
 - **Small parts:** `widgets::label`, `sentence`, `shortened`, `tag_chip`, `filter_chip`, `pill`, `keycap`, `badge`, `progress_bar`, `clickable_words`; `frame::empty_note`, `status_dot`, `message_row`
 - **Pieces of pictures:** `widgets::fitted_piece`, `paint_piece`, `tile_back`
 - **Moving and zooming a drawing:** `look_around::Look`

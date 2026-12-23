@@ -17,7 +17,7 @@ pub(crate) struct Searching {
     pub(crate) typed: String,
     pub(crate) chosen: usize,
     /// The group whose nodes are listed.
-    group: Option<String>,
+    pub(super) group: Option<String>,
     /// The box takes the keyboard on the frame it opens.
     focus: bool,
 }
@@ -171,9 +171,8 @@ pub(crate) fn menu(
                     widgets::label(ui, says, text::small(), colour::TEXT_META);
                     ui.add_space(4.0);
                 }
-                egui::ScrollArea::vertical()
+                widgets::popup_list(size::SEARCH_LIST_H)
                     .id_salt(("graph menu rows", &searching.group, typing))
-                    .max_height(size::SEARCH_LIST_H)
                     .show(ui, |ui| {
                         if rows.is_empty() {
                             widgets::label(ui, "Nothing fits.", text::row(), colour::TEXT_META);
@@ -225,6 +224,8 @@ pub(crate) fn menu(
                     });
             });
         });
+    #[cfg(test)]
+    super::test_window::note(&popup.response, "graph menu");
     let mut pick = None;
     match taken.and_then(|n| rows.get(n)) {
         Some(Row::Offer(n)) if !right => pick = Some(*n),
@@ -577,42 +578,37 @@ fn choose(
                     ui.add_space(size::GAP);
                 }
                 ui.spacing_mut().item_spacing.y = 0.0;
-                egui::ScrollArea::vertical()
-                    .max_height(size::SEARCH_LIST_H)
-                    .show(ui, |ui| {
-                        if shown.is_empty() {
-                            let words = if choices.is_empty() {
-                                "There are none in this game yet."
-                            } else {
-                                "Nothing matches."
-                            };
-                            widgets::label(ui, words, text::row(), colour::TEXT_META);
+                widgets::popup_list(size::SEARCH_LIST_H).show(ui, |ui| {
+                    if shown.is_empty() {
+                        let words = if choices.is_empty() {
+                            "There are none in this game yet."
+                        } else {
+                            "Nothing matches."
+                        };
+                        widgets::label(ui, words, text::row(), colour::TEXT_META);
+                    }
+                    for (row, &n) in shown.iter().enumerate() {
+                        let choice = &choices[n];
+                        let offer = Offer {
+                            label: choice.label.clone(),
+                            tint: choice.dot,
+                            ..Offer::default()
+                        };
+                        let on = row == editing.chosen;
+                        let response = offer_row(ui, &offer, &choice.detail, on);
+                        #[cfg(test)]
+                        super::test_window::note(&response, &format!("choice {}", choice.label));
+                        if on && (up || down) {
+                            response.scroll_to_me(None);
                         }
-                        for (row, &n) in shown.iter().enumerate() {
-                            let choice = &choices[n];
-                            let offer = Offer {
-                                label: choice.label.clone(),
-                                tint: choice.dot,
-                                ..Offer::default()
-                            };
-                            let on = row == editing.chosen;
-                            let response = offer_row(ui, &offer, &choice.detail, on);
-                            #[cfg(test)]
-                            super::test_window::note(
-                                &response,
-                                &format!("choice {}", choice.label),
-                            );
-                            if on && (up || down) {
-                                response.scroll_to_me(None);
-                            }
-                            if response.hovered() && ui.input(|i| i.pointer.delta() != Vec2::ZERO) {
-                                editing.chosen = row;
-                            }
-                            if response.clicked() {
-                                taken = Some(n);
-                            }
+                        if response.hovered() && ui.input(|i| i.pointer.delta() != Vec2::ZERO) {
+                            editing.chosen = row;
                         }
-                    });
+                        if response.clicked() {
+                            taken = Some(n);
+                        }
+                    }
+                });
             });
         });
     if let Some(n) = taken {

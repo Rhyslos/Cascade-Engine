@@ -593,38 +593,31 @@ fn dropdown_of(
                 return;
             }
             let mut any = false;
-            egui::ScrollArea::vertical()
-                .max_height(size::MENU_ROW_H * 12.0)
-                .show(ui, |ui| {
-                    for (index, choice) in choices.iter().enumerate() {
-                        if !matches(choice, &typed) {
-                            continue;
-                        }
-                        any = true;
-                        let after = if index == *chosen { "✓" } else { "" };
-                        let row = match pictures {
-                            Some(pictures) => super::widgets::menu_row_picture(
-                                ui,
-                                pictures.get(index).copied().flatten(),
-                                choice,
-                                after,
-                            ),
-                            None => super::widgets::menu_row(ui, choice, after),
-                        };
-                        if row.clicked() {
-                            *chosen = index;
-                            ui.close();
-                        }
+            super::widgets::popup_list(size::MENU_ROW_H * 12.0).show(ui, |ui| {
+                for (index, choice) in choices.iter().enumerate() {
+                    if !matches(choice, &typed) {
+                        continue;
                     }
-                    if !any {
-                        super::widgets::label(
+                    any = true;
+                    let after = if index == *chosen { "✓" } else { "" };
+                    let row = match pictures {
+                        Some(pictures) => super::widgets::menu_row_picture(
                             ui,
-                            "Nothing matches",
-                            text::row(),
-                            colour::TEXT_META,
-                        );
+                            pictures.get(index).copied().flatten(),
+                            choice,
+                            after,
+                        ),
+                        None => super::widgets::menu_row(ui, choice, after),
+                    };
+                    if row.clicked() {
+                        *chosen = index;
+                        ui.close();
                     }
-                });
+                }
+                if !any {
+                    super::widgets::label(ui, "Nothing matches", text::row(), colour::TEXT_META);
+                }
+            });
         });
     if !egui::Popup::is_id_open(ui.ctx(), popup_id) {
         ui.data_mut(|d| {
