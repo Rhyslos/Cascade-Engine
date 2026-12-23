@@ -16,7 +16,7 @@ use std::time::SystemTime;
 /// A saved game's extension.
 pub const EXTENSION: &str = "csave";
 /// The file's format: a newer one is refused.
-pub const FORMAT: u32 = 3;
+pub const FORMAT: u32 = 4;
 /// The most bytes a saved game may have.
 pub const MAX_BYTES: usize = 64 << 20;
 /// The longest a save's name may be.
@@ -55,6 +55,27 @@ pub struct GameSave {
     pub light: [f32; 3],
     /// The modules on its entities: each entity by its place in `world`'s
     /// file, with the modules on it in the order they were put on.
+    #[serde(default)]
+    pub modules: Vec<SavedEntity>,
+    /// The levels left by `World.visit`, each as it was.
+    #[serde(default, rename = "left", skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<KeptLevel>,
+}
+
+/// A level left to be come back to, as it was.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeptLevel {
+    /// Which, by name.
+    pub level: String,
+    /// Its entities, as a level file's text: whoever left is still among
+    /// them, holding their place until they come back.
+    pub world: String,
+    /// Where its camera was as it started, if it had one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera_start: Option<[f32; 2]>,
+    /// The modules on its entities, as [`GameSave::modules`], but for those
+    /// of whoever left.
     #[serde(default)]
     pub modules: Vec<SavedEntity>,
 }

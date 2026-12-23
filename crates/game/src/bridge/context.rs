@@ -48,6 +48,8 @@ pub(super) struct Context {
     pub(super) spent: Vec<EntityId>,
     /// The level game code asked to go to this tick, by name, if any.
     pub(super) level_wanted: Option<String>,
+    /// The visit to another level asked for this tick, if one was.
+    pub(super) visit_wanted: Option<super::Visit>,
     /// The screens shown, and what game code set on them.
     pub(super) screens: super::screens::ScreenState,
     /// The project's skeletons, by their files' IDs, each with its name.

@@ -48,6 +48,7 @@ pub mod tables_text;
 pub mod texts;
 pub mod tiles;
 pub mod turns;
+pub mod visiting;
 pub mod world;
 pub mod zones;
 

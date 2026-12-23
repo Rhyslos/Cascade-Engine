@@ -21,6 +21,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | File | What it's for |
 | --- | --- |
 | `lib.rs` | What the crate offers. |
+| `visiting.rs` | Someone going from one level to another, taking the place that's kept for them there. |
 | `world.rs` | Entities, their places and families. Open it to give entities a new part. |
 | `starting.rs` | What a level is given as the game begins in it. |
 | `grid.rs` | The grid of what's where, kept current as things move. |

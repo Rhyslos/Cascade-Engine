@@ -26,6 +26,8 @@ pub(super) struct PlayState {
     /// The level the game has gone to, by name, when game code changed
     /// level: changes made there aren't kept.
     elsewhere: Option<String>,
+    /// The levels left by `World.visit`, by name, to come back to.
+    kept: std::collections::BTreeMap<String, game::saves::KeptLevel>,
 }
 
 impl PlayState {
@@ -52,7 +54,13 @@ impl PlayState {
     pub(super) fn stop(&mut self) -> Option<World> {
         self.checked = None;
         self.elsewhere = None;
+        self.kept.clear();
         self.before.take()
+    }
+
+    /// Forgets the levels kept to come back to.
+    pub(super) fn forget_kept(&mut self) {
+        self.kept.clear();
     }
 
     /// The level the game has gone to, if game code changed level.
@@ -197,34 +205,9 @@ impl Editor {
     /// made there, by the game or by hand, aren't kept; Stop comes back to
     /// the level Play was pressed in, as it was.
     fn go_to_level(&mut self, name: &str) {
-        let Some(library) = &self.library else {
+        let Some(mut world) = self.read_level(name) else {
             return;
         };
-        let Some((_, path)) = super::code_cards::level_files(library)
-            .into_iter()
-            .find(|(n, _)| n == name)
-        else {
-            self.console.add(
-                super::console::Level::Warning,
-                &format!("LevelFile.{name} isn't in the project: the game stays where it is."),
-            );
-            return;
-        };
-        let full = library.root().join(&path);
-        let mut world = match crate::level_file::read(&full) {
-            Ok(world) => world,
-            Err(why) => {
-                self.console.add(
-                    super::console::Level::Warning,
-                    &format!("LevelFile.{name} can't be read ({why}): the game stays where it is."),
-                );
-                return;
-            }
-        };
-        super::tile_files::fill(&mut world, library);
-        for why in super::copies::expand(&mut world, library, &mut Vec::new()) {
-            self.console.add(super::console::Level::Warning, &why);
-        }
         let rules = self.level_rules();
         let (Some(bridge), Some(checked)) = (&mut self.game, &self.play.checked) else {
             return;
@@ -234,9 +217,18 @@ impl Editor {
             return;
         }
         world.start_level(&rules, self.clock.time());
-        crate::code::put_components(bridge, checked, &world);
-        bridge.screens_for_new_level(&world.screens);
-        bridge.start_music(world.music.as_ref());
+        crate::code::put_components(bridge, checked, &world, &Default::default());
+        self.play.forget_kept();
+        self.start_in(world, name);
+    }
+
+    /// The game goes on in `world`, the level `name`: its screens and music
+    /// start, and what was seen and picked in the last one goes.
+    fn start_in(&mut self, world: World, name: &str) {
+        if let Some(bridge) = &mut self.game {
+            bridge.screens_for_new_level(&world.screens);
+            bridge.start_music(world.music.as_ref());
+        }
         self.world = world;
         self.particles.left_level();
         self.selection.keep_in(&self.world);
@@ -244,6 +236,188 @@ impl Editor {
         self.message = Some(format!(
             "Playing {name}: changes made here aren't kept; Stop comes back to the level you played from"
         ));
+    }
+
+    /// The project's level `name`, read from its file with its copies and
+    /// tile maps filled in; or none, said in the Console with why.
+    fn read_level(&mut self, name: &str) -> Option<World> {
+        let library = self.library.as_ref()?;
+        let Some((_, path)) = super::code_cards::level_files(library)
+            .into_iter()
+            .find(|(n, _)| n == name)
+        else {
+            self.console.add(
+                super::console::Level::Warning,
+                &format!("LevelFile.{name} isn't in the project: the game stays where it is."),
+            );
+            return None;
+        };
+        let full = library.root().join(&path);
+        let mut world = match crate::level_file::read(&full) {
+            Ok(world) => world,
+            Err(why) => {
+                self.console.add(
+                    super::console::Level::Warning,
+                    &format!("LevelFile.{name} can't be read ({why}): the game stays where it is."),
+                );
+                return None;
+            }
+        };
+        super::tile_files::fill(&mut world, library);
+        for why in super::copies::expand(&mut world, library, &mut Vec::new()) {
+            self.console.add(super::console::Level::Warning, &why);
+        }
+        Some(world)
+    }
+
+    /// A level as a saved game keeps it, its tile maps and copies filled in
+    /// from the project, with its entities by their numbers.
+    fn read_kept(&mut self, text: &str) -> Result<(World, Vec<EntityId>), String> {
+        let (mut world, ids) = game::level::read_numbered(text).map_err(|e| e.to_string())?;
+        if let Some(library) = &self.library {
+            super::tile_files::fill(&mut world, library);
+            for why in super::copies::expand(&mut world, library, &mut Vec::new()) {
+                self.console.add(super::console::Level::Warning, &why);
+            }
+        }
+        Ok((world, ids))
+    }
+
+    /// The level the game is in, as `LevelFile` names it (the file's own
+    /// name, for one game code can't name).
+    pub(super) fn level_now(&self) -> String {
+        if let Some(name) = self.play.elsewhere() {
+            return name.to_string();
+        }
+        let path = self.path.as_deref();
+        let named = self.library.as_ref().and_then(|library| {
+            super::code_cards::level_files(library)
+                .into_iter()
+                .find(|(_, at)| Some(library.root().join(at).as_path()) == path)
+        });
+        let stem = || path.and_then(|p| Some(p.file_stem()?.to_string_lossy().into_owned()));
+        named
+            .map(|(name, _)| name)
+            .or_else(stem)
+            .unwrap_or_default()
+    }
+
+    /// Game code asked to take an entity to another level: the level it's
+    /// in is kept as it is, and the other is come back to as it was left,
+    /// or started afresh the first time.
+    fn visit_level(&mut self, visit: &game::bridge::Visit) {
+        let who = visit.who;
+        let Some(name) = self.world.get(who).map(|e| e.name.clone()) else {
+            return;
+        };
+        let stays = |editor: &mut Self, why: &str| {
+            let said = format!("World.visit couldn't go to {}: {why}", visit.level);
+            editor.console.add(super::console::Level::Warning, &said);
+        };
+        let now = self.clock.time();
+        let (world, order) = match game::level::write_played(&self.world, now) {
+            Ok(written) => written,
+            Err(why) => return stays(self, &why.0),
+        };
+        let modules = match &self.game {
+            Some(bridge) => bridge.saved_modules(&mut self.world, &order),
+            None => return,
+        };
+        let modules = match modules {
+            Ok(modules) => modules,
+            Err(error) => return self.game_code_failed(&error),
+        };
+        let level = self.level_now();
+        let left = game::saves::KeptLevel {
+            level: level.clone(),
+            world,
+            camera_start: self.world.camera_start(),
+            modules: Vec::new(),
+        };
+        // The level gone to, as it was left or from its file.
+        let known = if level == visit.level {
+            Some(left.clone())
+        } else {
+            self.play.kept.get(&visit.level).cloned()
+        };
+        let rules = self.level_rules();
+        let (mut world, ids) = match &known {
+            Some(kept) => match self.read_kept(&kept.world) {
+                Ok((mut world, ids)) => {
+                    world.start_saved(&rules, now, kept.camera_start);
+                    (world, ids)
+                }
+                Err(why) => return stays(self, &why),
+            },
+            None => {
+                let Some(mut world) = self.read_level(&visit.level) else {
+                    return;
+                };
+                world.start_level(&rules, now);
+                (world, Vec::new())
+            }
+        };
+        let place = visit.at.as_ref().map(|tag| {
+            let found = world.tagged(tag).into_iter().next();
+            found
+                .and_then(|id| world.world_transform(id))
+                .map(|t| t.position)
+                .ok_or(tag)
+        });
+        let made = world.arrive(&self.world, who);
+        let Some(&here) = made.get(&who) else {
+            return;
+        };
+        match place {
+            Some(Ok(at)) => {
+                if let Some(place) = world.place_mut(here) {
+                    place.position = at;
+                }
+            }
+            Some(Err(tag)) => {
+                let said = format!(
+                    "World.visit found nothing tagged {tag} in {}, so {name} stands where it would without: tag what it should stand on there.",
+                    visit.level
+                );
+                self.console.add(super::console::Level::Warning, &said);
+            }
+            None => {}
+        }
+        // Whoever goes takes their modules along; the rest stay.
+        let (theirs, rest): (Vec<_>, Vec<_>) = modules
+            .into_iter()
+            .partition(|on| order.get(on.entity).is_some_and(|id| made.contains_key(id)));
+        let going: Vec<Option<EntityId>> = order.iter().map(|id| made.get(id).copied()).collect();
+        let there: Vec<Option<EntityId>> = ids.into_iter().map(Some).collect();
+        let known_modules = match &known {
+            Some(_) if level == visit.level => rest.as_slice(),
+            Some(kept) => kept.modules.as_slice(),
+            None => &[],
+        };
+        let groups = [
+            (there.as_slice(), known_modules),
+            (going.as_slice(), theirs.as_slice()),
+        ];
+        let arrived: std::collections::BTreeSet<EntityId> = made.values().copied().collect();
+        let (Some(bridge), Some(checked)) = (&mut self.game, &self.play.checked) else {
+            return;
+        };
+        let kept = known.is_some();
+        if let Err(error) = bridge.visit(&self.world, &mut world, &groups, &arrived, kept) {
+            return self.game_code_failed(&error);
+        }
+        if !kept {
+            crate::code::put_components(bridge, checked, &world, &arrived);
+        }
+        self.play.kept.remove(&visit.level);
+        if level != visit.level {
+            let left = game::saves::KeptLevel {
+                modules: rest,
+                ..left
+            };
+            self.play.kept.insert(level, left);
+        }
+        self.start_in(world, &visit.level);
     }
 
     /// Each speaker's portrait, by name, for the dialogue box.
@@ -293,17 +467,7 @@ impl Editor {
                 return;
             }
         };
-        let level = self
-            .play
-            .elsewhere()
-            .map(str::to_string)
-            .unwrap_or_else(|| {
-                self.path
-                    .as_ref()
-                    .and_then(|p| p.file_stem())
-                    .map(|s| s.to_string_lossy().into_owned())
-                    .unwrap_or_default()
-            });
+        let level = self.level_now();
         let save = game::saves::GameSave {
             format: game::saves::FORMAT,
             level,
@@ -311,6 +475,7 @@ impl Editor {
             camera_start: self.world.camera_start(),
             light: bridge.light(),
             modules,
+            kept: self.play.kept.values().cloned().collect(),
         };
         let kept = game::saves::write(&save)
             .map_err(|why| why.0)
@@ -340,9 +505,8 @@ impl Editor {
         let read = crate::files::read_text(&file, game::saves::MAX_BYTES)
             .and_then(|text| game::saves::read(&text).map_err(|e| e.0))
             .and_then(|save| {
-                game::level::read_numbered(&save.world)
-                    .map(|(world, ids)| (save, world, ids))
-                    .map_err(|e| e.to_string())
+                let (world, ids) = self.read_kept(&save.world)?;
+                Ok((save, world, ids))
             });
         let (save, mut world, ids) = match read {
             Ok(read) => read,
@@ -354,12 +518,6 @@ impl Editor {
                 return;
             }
         };
-        if let Some(library) = &self.library {
-            super::tile_files::fill(&mut world, library);
-            for why in super::copies::expand(&mut world, library, &mut Vec::new()) {
-                self.console.add(super::console::Level::Warning, &why);
-            }
-        }
         let rules = self.level_rules();
         let Some(bridge) = &mut self.game else {
             return;
@@ -370,13 +528,10 @@ impl Editor {
             self.game_code_failed(&error);
             return;
         }
-        bridge.screens_for_new_level(&world.screens);
-        bridge.start_music(world.music.as_ref());
         world.start_saved(&rules, self.clock.time(), save.camera_start);
-        self.world = world;
-        self.particles.left_level();
-        self.selection.keep_in(&self.world);
-        self.play.elsewhere = Some(save.level.clone());
+        self.start_in(world, &save.level);
+        let kept = save.kept.into_iter().map(|k| (k.level.clone(), k));
+        self.play.kept = kept.collect();
         self.console.add(
             super::console::Level::Info,
             &format!("Loaded the saved game {name}"),
@@ -534,6 +689,9 @@ impl Editor {
                     }
                     if let Some(level) = self.game.as_mut().and_then(|b| b.take_level_wanted()) {
                         self.go_to_level(&level);
+                    }
+                    if let Some(visit) = self.game.as_mut().and_then(|b| b.take_visit_wanted()) {
+                        self.visit_level(&visit);
                     }
                     if let Some(name) = self.game.as_mut().and_then(|b| b.take_save_wanted()) {
                         self.save_game(&name);
