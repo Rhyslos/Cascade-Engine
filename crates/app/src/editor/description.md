@@ -97,6 +97,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `sheet_folders.rs` | A sprite sheet's folders. |
 | `sheet_animation.rs` | Making a sprite sheet's animations. |
 | `sheet_checks.rs` | A sprite sheet's checks: stray pixels and overlapping pieces. |
+| `sheet_drawing.rs` | Drawing on a sprite sheet's picture: pencil, fill, picking a colour, eraser. |
 | `sheet_collision.rs` | A sprite sheet's collision shapes. |
 | `tile_map_page.rs` | A tile map's page: its tiles and their settings. |
 | `tile_map_sheets.rs` | A tile map's page when it paints with sprite sheets. |

@@ -66,6 +66,7 @@ mod selection;
 mod sheet_animation;
 mod sheet_checks;
 mod sheet_collision;
+mod sheet_drawing;
 mod sheet_folders;
 mod sheet_page;
 mod sheet_panel;

@@ -119,17 +119,10 @@ impl Editor {
             // A picture may have changed size, or been cut again.
             self.sights_stamp += 1;
         }
-        for id in &changes.changed {
-            if let (Some((Some(old), _)), Some(renderer)) =
-                (self.pictures.remove(id.as_str()), &mut self.renderer)
-            {
-                super::palettes::forget_picture(renderer, &mut self.recoloured, old);
-            }
-            self.clips_files.remove(id.as_str());
-            self.skeleton_files.remove(id.as_str());
-            self.library_panel.thumbnails.remove(id);
-            self.library_panel.whole.remove(id);
-        }
+        self.show_files_anew(&changes.changed);
+        let Some(library) = &self.library else {
+            return;
+        };
         // A clips file gone or back: read them again as they're needed.
         if !changes.removed.is_empty() || !changes.added.is_empty() {
             self.clips_files.clear();
@@ -153,6 +146,22 @@ impl Editor {
             let changed = changes.changed.clone();
             self.follow_tile_files(&changed);
             self.follow_copy_files(&changed);
+        }
+    }
+
+    /// Lets go of what was read from the files `changed`, so they're read
+    /// again as they're shown.
+    pub(super) fn show_files_anew(&mut self, changed: &[AssetId]) {
+        for id in changed {
+            if let (Some((Some(old), _)), Some(renderer)) =
+                (self.pictures.remove(id.as_str()), &mut self.renderer)
+            {
+                super::palettes::forget_picture(renderer, &mut self.recoloured, old);
+            }
+            self.clips_files.remove(id.as_str());
+            self.skeleton_files.remove(id.as_str());
+            self.library_panel.thumbnails.remove(id);
+            self.library_panel.whole.remove(id);
         }
     }
 
