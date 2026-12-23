@@ -1,0 +1,69 @@
+format = 1
+
+[[element]]
+name = "Box"
+pin = "middle"
+offset = [0.0, 0.0]
+size = [220.0, 160.0]
+kind = "panel"
+fill = [0.12, 0.09, 0.08, 0.85]
+edge = [0.0, 0.0, 0.0, 0.0]
+edge_width = 0.0
+corners = 3.0
+
+[[element]]
+name = "Title"
+parent = "Box"
+pin = "top-left"
+offset = [10.0, 6.0]
+size = [120.0, 10.0]
+kind = "text"
+words = "Load a morning"
+text_size = 11.0
+colour = [1.0, 1.0, 1.0, 1.0]
+
+[[element]]
+name = "None"
+parent = "Box"
+pin = "middle"
+offset = [0.0, 0.0]
+size = [120.0, 10.0]
+kind = "text"
+words = "Sleep first: each morning is saved."
+text_size = 9.0
+colour = [1.0, 1.0, 1.0, 1.0]
+hidden = true
+
+[[element]]
+name = "Mornings"
+parent = "Box"
+pin = "top-left"
+offset = [10.0, 24.0]
+size = [200.0, 126.0]
+kind = "list"
+gap = 4.0
+across = false
+
+[[element]]
+name = "Picture"
+parent = "Mornings"
+pin = "top-left"
+offset = [0.0, 0.0]
+size = [64.0, 36.0]
+kind = "picture"
+picture = ""
+
+[[element]]
+name = "Load"
+parent = "Mornings"
+pin = "top-left"
+offset = [68.0, 8.0]
+size = [128.0, 20.0]
+kind = "button"
+words = "{item}"
+text_size = 8.0
+colour = [1.0, 1.0, 1.0, 1.0]
+fill = [0.35, 0.5, 0.3, 1.0]
+pointed = [0.45, 0.62, 0.38, 1.0]
+corners = 3.0
+heard = "MorningPicked"

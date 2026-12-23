@@ -1,0 +1,55 @@
+format = 1
+
+[[element]]
+name = "Clock"
+pin = "top-left"
+offset = [4.0, 4.0]
+size = [78.0, 16.0]
+kind = "panel"
+fill = [0.12, 0.09, 0.08, 0.85]
+edge = [0.0, 0.0, 0.0, 0.0]
+edge_width = 0.0
+corners = 3.0
+
+[[element]]
+name = "Time"
+parent = "Clock"
+pin = "top-left"
+offset = [6.0, 2.0]
+size = [68.0, 10.0]
+kind = "text"
+words = "Day 1"
+text_size = 9.0
+colour = [1.0, 1.0, 1.0, 1.0]
+
+[[element]]
+name = "Bag"
+pin = "bottom-left"
+offset = [4.0, 4.0]
+size = [180.0, 16.0]
+kind = "panel"
+fill = [0.12, 0.09, 0.08, 0.85]
+edge = [0.0, 0.0, 0.0, 0.0]
+edge_width = 0.0
+corners = 3.0
+
+[[element]]
+name = "Holding"
+parent = "Bag"
+pin = "top-left"
+offset = [6.0, 2.0]
+size = [168.0, 10.0]
+kind = "text"
+words = "Hoe"
+text_size = 9.0
+colour = [1.0, 1.0, 1.0, 1.0]
+
+[[element]]
+name = "Keys"
+pin = "top-right"
+offset = [6.0, 6.0]
+size = [150.0, 8.0]
+kind = "text"
+words = "E use   Q swap   M saves"
+text_size = 7.0
+colour = [1.0, 1.0, 1.0, 1.0]

@@ -1,0 +1,38 @@
+format = 1
+name = "Farm"
+main = "level.clevel"
+tags = ["Player", "Farmable", "Crops", "Marker"]
+
+[game]
+resolution = [320, 180]
+per_unit = 16.0
+scaling = "pixel-perfect"
+ticks_per_second = 60
+
+[[actions]]
+name = "Move"
+kind = "axis"
+left = ["A", "Left"]
+right = ["D", "Right"]
+down = ["S", "Down"]
+up = ["W", "Up"]
+
+[[actions]]
+name = "Use"
+kind = "button"
+inputs = ["E", "Space"]
+
+[[actions]]
+name = "Swap"
+kind = "button"
+inputs = ["Q"]
+
+[[actions]]
+name = "Saves"
+kind = "button"
+inputs = ["M"]
+
+[[actions]]
+name = "LoadLast"
+kind = "button"
+inputs = ["L"]

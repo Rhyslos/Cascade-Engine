@@ -1,0 +1,124 @@
+# The sample farm played through four days: run with
+#   cascade-engine --play samples/farm --inputs samples/farm/playthrough.txt
+# Three turnips are planted and watered three days running, then picked on
+# the fourth morning; that morning is loaded, and they're picked again.
+
+# Day 1: from the door to the grass.
+1 press D
+46 release D
+# Dig, plant and water the first cell.
+56 press E
+58 release E
+60 press Q
+62 release Q
+64 press E
+66 release E
+68 press Q
+70 release Q
+72 press E
+74 release E
+76 press Q
+78 release Q
+# On to the second.
+80 press D
+95 release D
+105 press E
+107 release E
+109 press Q
+111 release Q
+113 press E
+115 release E
+117 press Q
+119 release Q
+121 press E
+123 release E
+125 press Q
+127 release Q
+# And the third.
+129 press D
+144 release D
+154 press E
+156 release E
+158 press Q
+160 release Q
+162 press E
+164 release E
+166 press Q
+168 release Q
+170 press E
+172 release E
+174 press Q
+176 release Q
+# Back to the door, and to bed.
+178 press A
+268 release A
+278 press E
+280 release E
+# Day 2: water all three.
+372 press D
+432 release D
+442 press Q
+444 release Q
+446 press Q
+448 release Q
+450 press E
+452 release E
+454 press D
+469 release D
+479 press E
+481 release E
+483 press D
+498 release D
+508 press E
+510 release E
+# Back to the door, and to bed.
+512 press A
+602 release A
+612 press E
+614 release E
+# Day 3: water all three.
+706 press D
+766 release D
+776 press E
+778 release E
+780 press D
+795 release D
+805 press E
+807 release E
+809 press D
+824 release D
+834 press E
+836 release E
+# Back to the door, and to bed.
+838 press A
+928 release A
+938 press E
+940 release E
+# Day 4: pick them.
+1032 press D
+1092 release D
+1102 press E
+1104 release E
+1106 press D
+1121 release D
+1131 press E
+1133 release E
+1135 press D
+1150 release D
+1160 press E
+1162 release E
+# The same morning loaded: they're ripe again.
+1164 press L
+1166 release L
+1173 press D
+1233 release D
+1243 press E
+1245 release E
+1247 press D
+1262 release D
+1272 press E
+1274 release E
+1276 press D
+1291 release D
+1301 press E
+1303 release E

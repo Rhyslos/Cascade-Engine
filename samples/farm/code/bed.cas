@@ -1,0 +1,55 @@
+-- Going to bed: at the house's door with Use, or when the day runs out. The
+-- game holds still while the screen goes dark and light again.
+
+import Entity, World, Input, Action, Tag, Screens, ScreenFile, ScreenPart, ScreenLook from "game";
+import Day from "code/day";
+
+module Bed {
+    private bool near: false;
+    link entity.Entered: came;
+    link entity.Exited: went;
+    method came(Entity who) {
+        is who.hasTag(Tag.Player)? then {
+            near: true;
+        }
+    }
+    method went(Entity who) {
+        is who.hasTag(Tag.Player)? then {
+            near: false;
+        }
+    }
+    update {
+        is near && Input.isPressed(Action.Use)? then {
+            Bedtime.sleep();
+        }
+    }
+}
+
+export single module Bedtime {
+    private bool asleep: false;
+    private ScreenLook dark: nothing;
+
+    method sleep() {
+        is asleep? then {
+            return;
+        }
+        asleep: true;
+        World.hold("Bedtime");
+        Screens.show(ScreenFile.Night);
+        dark: Screens.look(ScreenPart.Night.Dark);
+        dark.fade: 0;
+        tween dark.fade: 1 over 0.5;
+        after 0.75 {
+            loop (Entity one in World.having(Day)) {
+                one.get(Day).nextMorning();
+            }
+            tween dark.fade: 0 over 0.5;
+        }
+        after 1.25 {
+            Screens.hide(ScreenFile.Night);
+            World.release("Bedtime");
+            asleep: false;
+        }
+    }
+}
+end

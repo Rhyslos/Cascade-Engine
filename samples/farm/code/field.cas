@@ -1,0 +1,85 @@
+-- The ground: what's tilled, planted and watered, each cell keeping its own
+-- values, so a saved game keeps the field as it is.
+
+import Entity, World, Tag, Tile, CellFlag, CellNumber, CellWord from "game";
+
+export module Field {
+    int daysToGrow: 3 (1..10, "Watered days from seeds to ripe");
+
+    -- Digs a cell of grass into soil: whether it could.
+    method bool till(Vector2 cell) {
+        is not entity.tileHasTag(cell, Tag.Farmable)? then {
+            return false;
+        }
+        entity.setCellFlag(cell, CellFlag.Tilled, true);
+        entity.setTile(cell, Tile.Soil);
+        return true;
+    }
+
+    -- Plants seeds in a tilled cell with nothing in it: whether it could.
+    method bool plant(Vector2 cell) {
+        is not entity.cellFlag(cell, CellFlag.Tilled) || entity.cellWord(cell, CellWord.Crop) != ""? then {
+            return false;
+        }
+        entity.setCellWord(cell, CellWord.Crop, "Turnip");
+        entity.setCellNumber(cell, CellNumber.Days, 0);
+        showCrop(cell);
+        return true;
+    }
+
+    -- Waters a tilled cell until the night: whether it was dry.
+    method bool water(Vector2 cell) {
+        is not entity.cellFlag(cell, CellFlag.Tilled) || entity.cellFlag(cell, CellFlag.Watered)? then {
+            return false;
+        }
+        entity.setCellFlag(cell, CellFlag.Watered, true);
+        entity.setTile(cell, Tile.WetSoil);
+        return true;
+    }
+
+    -- Takes up a ripe crop, leaving the soil tilled: whether there was one.
+    method bool harvest(Vector2 cell) {
+        is entity.cellWord(cell, CellWord.Crop) == "" || not isRipe(cell)? then {
+            return false;
+        }
+        entity.setCellWord(cell, CellWord.Crop, "");
+        showCrop(cell);
+        return true;
+    }
+
+    -- The night: what was watered grows a day, and the soil dries.
+    method night() {
+        loop (Vector2 cell in entity.paintedCells()) {
+            is entity.cellFlag(cell, CellFlag.Watered)? then {
+                entity.setCellFlag(cell, CellFlag.Watered, false);
+                entity.setTile(cell, Tile.Soil);
+                is entity.cellWord(cell, CellWord.Crop) != ""? then {
+                    entity.setCellNumber(cell, CellNumber.Days, entity.cellNumber(cell, CellNumber.Days) + 1);
+                    showCrop(cell);
+                }
+            }
+        }
+    }
+
+    private method bool isRipe(Vector2 cell) {
+        return entity.cellNumber(cell, CellNumber.Days) >= daysToGrow;
+    }
+
+    -- Shows a cell's crop as grown as it is, on the crops' own tile map.
+    private method showCrop(Vector2 cell) {
+        Entity crops: World.nearest(entity.position, Tag.Crops);
+        float grown: entity.cellNumber(cell, CellNumber.Days) / daysToGrow;
+        is entity.cellWord(cell, CellWord.Crop) == ""? then {
+            crops.setTile(cell, nothing);
+        } or is grown >= 1? then {
+            crops.setTile(cell, Tile.TurnipRipe);
+        } or is grown >= 0.5? then {
+            crops.setTile(cell, Tile.TurnipLeaves);
+        } or is grown > 0? then {
+            crops.setTile(cell, Tile.TurnipSprout);
+        } or {
+            crops.setTile(cell, Tile.TurnipSeeds);
+        }
+    }
+}
+end
