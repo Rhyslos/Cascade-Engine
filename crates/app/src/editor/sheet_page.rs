@@ -184,6 +184,7 @@ pub(super) fn plain_tile(name: &str, picture: &str, part: Option<[u32; 4]>) -> T
         speed: game::tiles::FRAME_SPEED,
         random: Vec::new(),
         weight: 1,
+        stands: 0,
         outline: Vec::new(),
     }
 }
@@ -1109,6 +1110,16 @@ impl Editor {
                     fields::card(ui, "Piece settings", |ui| {
                         super::tile_map_page::tile_settings(ui, open, &names, &tags, true);
                         pivot_rows(ui, open);
+                        let marked = super::sheet_collision::marked_tiles(cutting, open);
+                        super::tile_map_page::standing_settings(ui, open, &marked);
+                    });
+                } else if let Some(open) = tiles.as_mut()
+                    && cutting.marked.len() > 1
+                {
+                    // Several marked: what's set for all of them at once.
+                    let marked = super::sheet_collision::marked_tiles(cutting, open);
+                    fields::card(ui, "Piece settings", |ui| {
+                        super::tile_map_page::standing_settings(ui, open, &marked);
                     });
                 }
                 // Collision: off, or editing, the other cards kept.

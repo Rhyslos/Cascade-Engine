@@ -24,7 +24,7 @@ Right-click an entity for **Bring to front**, **Bring forward**, **Send backward
 
 Add, rename and move the layers in **File › Project settings › Draw layers**.
 
-A tile map that doesn't choose a layer is ground: behind everything else. One on a layer that's sorted is sorted cell by cell, so painted walls hide what's behind them.
+A tile map that doesn't choose a layer is ground: behind everything else. One on a layer that's sorted is sorted cell by cell, so painted walls hide what's behind them. A painted tree or house needs no layer: on its [sprite sheet](sprite-sheets.md#settings-of-a-piece), tick **Stands up**, and people walk behind it and in front of it.
 
 ## Tips and common problems
 - **Problem:** a character walks in front of a tree when it should be behind it. **Why:** the tree is sorted by its lowest pixel. **Fix:** raise its **Sort point** to where the trunk meets the ground.

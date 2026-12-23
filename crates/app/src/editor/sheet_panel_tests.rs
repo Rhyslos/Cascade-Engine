@@ -574,3 +574,31 @@ fn a_marked_cell_dragged_by_its_edge_grows_into_an_asset_keeping_its_name_and_ta
     move_to(&mut c, grown, true);
     assert!(is_cell(&c, piece));
 }
+
+#[test]
+fn marked_pieces_are_made_to_stand_up_together_and_kept_in_the_sheet() {
+    use crate::ui::test_window::{Window, click};
+    let mut map = game::tiles::TileMap::new("", [16, 16]);
+    map.tiles = std::sync::Arc::new(vec![
+        crate::editor::sheet_page::plain_tile("Fence", "town", Some([0, 0, 16, 16])),
+        crate::editor::sheet_page::plain_tile("Tree", "town", Some([16, 0, 32, 48])),
+    ]);
+    let mut open = crate::editor::tile_map_page::OpenTileMap::new("Town.csheet", "town", map);
+    let mut window = Window::high(400.0);
+    let mut draw = |ui: &mut egui::Ui| {
+        crate::editor::tile_map_page::standing_settings(ui, &mut open, &[0, 1]);
+    };
+    window.frame(vec![], &mut draw);
+    let at = window.find("Stands up").center();
+    click(&mut window, at, &mut draw);
+    window.frame(vec![], &mut draw);
+    window.find("Rows that block");
+    assert_eq!(
+        open.map.tiles.iter().map(|t| t.stands).collect::<Vec<_>>(),
+        [1, 1]
+    );
+    let mut sheet = crate::sheet::Sheet::of("town");
+    sheet.settings = open.map.tiles.to_vec();
+    let back = crate::sheet::read(&crate::sheet::write(&sheet)).unwrap();
+    assert_eq!(back.settings, sheet.settings);
+}

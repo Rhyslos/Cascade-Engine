@@ -37,6 +37,7 @@ Mark one or more pieces for these:
 | Setting | What it does |
 |---|---|
 | **Pivot** | The point it stands on. Drag the yellow dot. |
+| **Stands up** | For trees, houses and fences: people walk behind it and in front of it. Taller than a cell, it blocks only at its foot, as many cells up as **Blocks** says. |
 | **Collision** | What part of it blocks: the whole cell, a circle, a capsule, or points you place. **Trace from picture** follows its outline. |
 | **Solid** | Untick it for tiles that are walked over, such as flowers. |
 | **Tag** | A label game code can ask a cell about. |

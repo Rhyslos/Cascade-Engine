@@ -1385,3 +1385,92 @@ fn a_repeated_stretched_layer_covers_the_view_however_far_away_it_is() {
         );
     }
 }
+
+/// A ground map of grass round a `House` 2 cells across and 2 up at the
+/// origin, its other cells named as an Asset's are.
+fn grass_and_a_house(stands: u8, pivot: Option<[f32; 2]>) -> (World, EntityId) {
+    let tile = |name: &str| -> game::tiles::Tile {
+        toml::from_str(&format!(
+            "name = \"{name}\"\npicture = \"town\"\nat = [0, 0]"
+        ))
+        .unwrap()
+    };
+    let mut tiles = vec![tile("Grass")];
+    for j in 0..2 {
+        for i in 0..2 {
+            let mut cell = tile(&if [i, j] == [0, 0] {
+                "House".to_string()
+            } else {
+                game::tiles::asset_cell_name("House", [i, j])
+            });
+            cell.part = Some([16, 0, 32, 32]);
+            cell.asset = Some(game::tiles::AssetPart {
+                name: "House".into(),
+                at: [i, j],
+                span: [2, 2],
+            });
+            if [i, j] == [0, 0] {
+                (cell.stands, cell.pivot) = (stands, pivot);
+            }
+            tiles.push(cell);
+        }
+    }
+    let mut map = game::tiles::TileMap::new("", [16, 16]);
+    map.tiles = std::sync::Arc::new(tiles);
+    map.paint((0, 0), Some("House"));
+    for x in -2..4 {
+        map.paint((x, -1), Some("Grass"));
+    }
+    let mut world = World::default();
+    let ground = world.spawn("Ground", Transform::default());
+    world.get_mut(ground).unwrap().tiles = Some(Box::new(map));
+    (world, ground)
+}
+
+/// How the house and the hero, whose feet are at `y`, are drawn: whether
+/// the hero is in front, and how many times the house is drawn.
+fn hero_by_the_house(world: &World, y: f32) -> (bool, usize) {
+    let mut world = world.clone();
+    let hero = drawn(&mut world, "Hero", [1.0, y], None);
+    let mut shown = sprites(
+        &world,
+        false,
+        0.0,
+        16.0,
+        None,
+        [0.0, 0.0],
+        PictureId::nth(7),
+        |_, _| Some((PictureId::nth(1), None)),
+        |_| None,
+        |_| None,
+        |_| None,
+    );
+    shown.sort_by(|a, b| a.1.order(&b.1));
+    let house = |s: &Sprite| s.part == Some([16, 0, 32, 32]);
+    let at = |which: &dyn Fn(&(EntityId, Sprite)) -> bool| shown.iter().position(which).unwrap();
+    let grass = shown.iter().rposition(|(id, s)| *id != hero && !house(s));
+    assert!(grass < Some(at(&|(id, _)| *id == hero)), "grass is ground");
+    (
+        at(&|(id, _)| *id == hero) > at(&|(_, s)| house(s)),
+        shown.iter().filter(|(_, s)| house(s)).count(),
+    )
+}
+
+#[test]
+fn a_house_painted_standing_up_is_walked_behind_and_in_front_of_on_the_ground_map() {
+    let (world, ground) = grass_and_a_house(1, None);
+    assert_eq!(hero_by_the_house(&world, 0.5), (false, 1), "behind it");
+    assert_eq!(hero_by_the_house(&world, -0.5), (true, 1), "in front");
+    // Its pivot 8 pixels up its picture still sits on its cell's foot, and
+    // that's where it's sorted.
+    let (lowered, _) = grass_and_a_house(1, Some([16.0, 24.0]));
+    assert!(!hero_by_the_house(&lowered, 0.25).0);
+    assert!(hero_by_the_house(&lowered, -0.25).0);
+    // Moved with its map.
+    let mut moved = world.clone();
+    moved.place_mut(ground).unwrap().position[1] = 2.0;
+    assert!(hero_by_the_house(&moved, 1.5).0);
+    // Lying, it's ground.
+    let (flat, _) = grass_and_a_house(0, None);
+    assert_eq!(hero_by_the_house(&flat, 0.5), (true, 1));
+}
