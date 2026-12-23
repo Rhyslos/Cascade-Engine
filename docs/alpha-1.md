@@ -107,7 +107,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 4. ✅ (pull request 448) **Save slots** with a name, a date and a small picture. *Why:* a farm is played over weeks. Grows step 48's saving.
 5. ✅ (pull request 445) **Depth by height:** in a top-down level, whatever stands lower on screen is drawn in front, tiles and Assets included, each by its pivot: a sprite sheet's piece set to stand up is walked behind and in front of, blocking only at its foot. *Why:* the farmer walks behind trees and houses and in front of them.
 6. ✅ (pull request 449) **Flipped and turned tiles:** a tile painted mirrored or turned a quarter, its collision turned with it. *Why:* a fence's corners and a path's bends from one drawing each, not four.
-7. ⬜ **Patterns:** a painted area copied and stamped elsewhere as one. *Why:* a field's rows, a flower bed or a house's yard repeated without painting each again.
+7. ✅ (pull request 450) **Patterns:** a painted area copied and stamped elsewhere as one. *Why:* a field's rows, a flower bed or a house's yard repeated without painting each again.
 8. ⬜ **The farm played through a few days.** *Why:* the slice's proof.
 
 ### 5b. The town
