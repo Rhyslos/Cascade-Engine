@@ -47,9 +47,9 @@ struct Brush {
     random: Random,
     /// Where this stroke's pointer was last looked at.
     last: Option<[f32; 2]>,
-    /// Where copies were dropped since the brush was taken up, so going
+    /// The copies dropped since the brush was taken up, and where, so going
     /// over a place again doesn't pile more on it.
-    taken: Vec<[f32; 2]>,
+    taken: Vec<(EntityId, [f32; 2])>,
     /// This stroke's copies: one undo step.
     dropped: Vec<EntityId>,
 }
@@ -187,6 +187,11 @@ impl Editor {
         let Some(brush) = &mut self.scattering.brush else {
             return;
         };
+        if brush.last.is_none() {
+            // An undone stroke's places are free again.
+            let world = &self.world;
+            brush.taken.retain(|(id, _)| world.get(*id).is_some());
+        }
         let places = match brush.last.replace(to) {
             Some(from) => along(from, to, how.apart / 4.0),
             None => vec![to],
@@ -197,7 +202,7 @@ impl Editor {
             let room = brush
                 .taken
                 .iter()
-                .all(|[x, y]| (x - place[0]).hypot(y - place[1]) >= how.apart * 0.999);
+                .all(|(_, [x, y])| (x - place[0]).hypot(y - place[1]) >= how.apart * 0.999);
             if !room || brush.dropped.len() >= MOST_DROPPED {
                 continue;
             }
@@ -222,7 +227,7 @@ impl Editor {
                 at.scale = (at.scale * sized).clamp(0.01, 100.0);
                 at.flip_x ^= mirrored;
             }
-            brush.taken.push(place);
+            brush.taken.push((copy, place));
             brush.dropped.push(copy);
         }
     }

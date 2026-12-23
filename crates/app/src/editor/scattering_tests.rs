@@ -44,6 +44,8 @@ fn a_stroke_drops_copies_apart_in_one_step_and_going_over_it_adds_none() {
     assert_eq!(dropped(&editor, forest).len(), 7, "no room left there");
     editor.step(true);
     assert_eq!(dropped(&editor, forest).len(), 0, "one step");
+    editor.scatter_to([3.0, 5.0]);
+    assert_eq!(dropped(&editor, forest).len(), 1, "room again");
 }
 
 #[test]
