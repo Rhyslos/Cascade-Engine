@@ -52,12 +52,12 @@ pub(super) fn look_card(
             }
         },
         |ui| {
-            fields::row(ui, "Clips", |ui| {
+            fields::row(ui, "Animations", |ui| {
                 let files = choices.clips_files;
                 let now = shown.clips.as_ref().map(|c| c.file.as_str());
                 let (names, at) = clips_names(files, now, mixed_clips);
                 let mut chosen = at;
-                if fields::dropdown(ui, "Clips", &mut chosen, &names, f32::INFINITY)
+                if fields::dropdown(ui, "Animations", &mut chosen, &names, f32::INFINITY)
                     && chosen != at
                     && let Some(file) = chosen_clips(files, now, mixed_clips, chosen)
                 {
@@ -65,7 +65,7 @@ pub(super) fn look_card(
                         .as_deref()
                         .map(|key| game::clips::Playing::new(key, ""));
                     look_change = LookChange::ClipsFile(file);
-                    pending.step = Some(picked.change("clips"));
+                    pending.step = Some(picked.change("animations"));
                 }
             });
             if let (Some(playing), false, Some(clips)) =
@@ -419,16 +419,16 @@ pub(super) fn clip_rows(
     step: &mut dyn FnMut(&str),
 ) {
     let clip_names: Vec<&str> = clips.clips.iter().map(|c| c.name.as_str()).collect();
-    fields::row(ui, "Clip", |ui| {
-        let (names, at) = named_choice(&clip_names, Some(&playing.clip), "A missing clip");
+    fields::row(ui, "Plays", |ui| {
+        let (names, at) = named_choice(&clip_names, Some(&playing.clip), "A missing animation");
         let mut chosen = at;
-        if fields::dropdown(ui, "Clip", &mut chosen, &names, f32::INFINITY)
+        if fields::dropdown(ui, "Plays", &mut chosen, &names, f32::INFINITY)
             && chosen != at
             && let Some(Some(clip)) = chosen_named(&clip_names, Some(&playing.clip), chosen)
         {
             playing.clip = clip.clone();
             *change = LookChange::Clip(clip);
-            step("clip");
+            step("animation");
         }
     });
     let look_names: Vec<&str> = clips.looks.iter().map(|l| l.name.as_str()).collect();
@@ -446,7 +446,7 @@ pub(super) fn clip_rows(
                 let look = (name != "Its own picture").then_some(name);
                 playing.look.clone_from(&look);
                 *change = LookChange::ClipLook(look);
-                step("clips' look");
+                step("animations' look");
             }
         });
     }
@@ -522,11 +522,11 @@ pub(super) fn clips_names<'a>(
     match (mixed, at) {
         (false, Some(at)) => (names, at),
         (true, _) => {
-            names.insert(0, "Several clips");
+            names.insert(0, "Several animations");
             (names, 0)
         }
         (false, None) => {
-            names.insert(0, "Missing clips");
+            names.insert(0, "Missing animations");
             (names, 0)
         }
     }

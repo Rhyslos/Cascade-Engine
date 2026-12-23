@@ -191,7 +191,7 @@ fn a_new_clip_starts_with_no_frames() {
     let mut window = Window::new();
     let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 300.0));
     window.frame(vec![], |ui| clip_list(ui, rect, &mut page));
-    let add = window.find("Add a clip");
+    let add = window.find("Add an animation");
     click(&mut window, add.center(), &mut |ui: &mut egui::Ui| {
         clip_list(ui, rect, &mut page)
     });
@@ -219,4 +219,33 @@ fn a_frame_s_hold_goes_with_it_when_moved_or_others_are_taken_out() {
     assert_eq!(page.clips.clips[0].holds, [3]);
     take_frames_out(&mut page, &[0]);
     assert!(page.clips.clips[0].holds.is_empty());
+}
+
+#[test]
+fn a_cut_sheet_becomes_animations() {
+    let folder = std::env::temp_dir().join(format!("cas-sheet-clips-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    image::RgbaImage::new(32, 16)
+        .save(folder.join("knight.png"))
+        .unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(crate::library::Library::open(&folder));
+    editor.make_clips("knight.png");
+    let path = editor.sheet_page.as_ref().unwrap().file().to_string();
+    let text = std::fs::read_to_string(folder.join(&path)).unwrap();
+    let mut sheet = crate::sheet::read(&text).unwrap();
+    sheet.pieces.push(crate::library::Piece {
+        name: "Knight1".into(),
+        x: 8,
+        y: 8,
+        w: 8,
+        h: 8,
+    });
+    std::fs::write(folder.join(&path), crate::sheet::write(&sheet)).unwrap();
+    editor.library.as_mut().unwrap().rescan();
+    editor.make_clips(&path);
+    let page = editor.clips_page.as_ref().unwrap();
+    assert_eq!(page.clips.clips[0].directions[0].frames, ["Knight1"]);
+    let _ = std::fs::remove_dir_all(&folder);
 }

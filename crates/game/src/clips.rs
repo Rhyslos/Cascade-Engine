@@ -609,13 +609,18 @@ pub fn read(text: &str) -> Result<Clips, ClipsError> {
         ));
     }
     if clips.clips.len() > MOST_CLIPS || clips.looks.len() > MOST_LOOKS {
-        return Err(ClipsError("it has too many clips or looks".to_string()));
+        return Err(ClipsError(
+            "it has too many animations or looks".to_string(),
+        ));
     }
     let mut names = std::collections::HashSet::new();
     for clip in &clips.clips {
-        named(&clip.name, "a clip")?;
+        named(&clip.name, "an animation")?;
         if !names.insert(clip.name.as_str()) {
-            return Err(ClipsError(format!("two clips are called {}", clip.name)));
+            return Err(ClipsError(format!(
+                "two animations are called {}",
+                clip.name
+            )));
         }
         if !clip.fps.is_finite() || clip.fps < FPS_RANGE.0 || clip.fps > FPS_RANGE.1 {
             return Err(ClipsError(format!(

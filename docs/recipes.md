@@ -186,7 +186,7 @@ module Door {
 end
 ```
 
-The door has a box Collider, which stops the player, and a **Zone a little wider** than it: the player only ever touches the collider, and a zone notices what overlaps it by more than touching. Its picture can be its own Look or a child's. A door that opens with a clip instead of going: play the clip, then set `entity.layers: []` so it blocks nothing.
+The door has a box Collider, which stops the player, and a **Zone a little wider** than it: the player only ever touches the collider, and a zone notices what overlaps it by more than touching. Its picture can be its own Look or a child's. A door that opens with an animation instead of going: play the animation, then set `entity.layers: []` so it blocks nothing.
 
 ## Platforms that crumble
 

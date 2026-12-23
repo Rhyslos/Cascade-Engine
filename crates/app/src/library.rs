@@ -210,7 +210,7 @@ impl Kind {
             Self::Level => "Level",
             Self::Entity => "Entity",
             Self::Sprite => "Sprite",
-            Self::Clips => "Clips",
+            Self::Clips => "Animations",
             Self::TileMap => "Tile map",
             Self::Table => "Table",
             Self::Code => "Code",

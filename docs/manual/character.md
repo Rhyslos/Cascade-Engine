@@ -55,4 +55,4 @@ end
 
 ## Related
 - [Moving a player](moving-a-player.md)
-- [Clips](clips.md), for the walk itself
+- [Animations](clips.md), for the walk itself

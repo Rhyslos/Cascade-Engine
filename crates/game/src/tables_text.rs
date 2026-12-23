@@ -72,7 +72,7 @@ pub fn parse_cell(kind: Kind, text: &str) -> Result<Cell, String> {
             if name.is_empty() || fits {
                 Ok(Cell::Clip(name.to_string()))
             } else {
-                Err("isn't a clip's name as game code names it".into())
+                Err("isn't an animation's name as game code names it".into())
             }
         }
     }

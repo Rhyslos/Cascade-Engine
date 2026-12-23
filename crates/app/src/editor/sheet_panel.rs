@@ -464,7 +464,7 @@ fn tag_chips(ui: &mut Ui, room: Rect, cutting: &mut Cutting, state: &mut PanelSt
         let (chip, _) = widgets::tag_chip(&mut row, ANIMATION_TAG, false);
         let chosen = state.filter.as_deref() == Some(ANIMATION_TAG);
         paint_chosen(&row, chip.rect, chosen);
-        if chip.on_hover_text("The sheet's animations").clicked() {
+        if chip.on_hover_text("The sheet's tile animations").clicked() {
             state.filter = (!chosen).then(|| ANIMATION_TAG.to_string());
         }
     }
@@ -639,15 +639,17 @@ fn animation_tile(
         colour::TEXT_LABEL,
     );
     let mut asked = Asked::Nothing;
-    let response =
-        response.on_hover_text(format!("{} · animation of {count} frames", animation.name));
+    let response = response.on_hover_text(format!(
+        "{} · tile animation of {count} frames",
+        animation.name
+    ));
     if response.clicked() {
         asked = Asked::EditAnimation(n);
     }
     response.context_menu(|ui| {
         ui.set_width(size::FILE_MENU_W);
         ui.spacing_mut().item_spacing.y = 0.0;
-        if widgets::menu_row(ui, "Edit animation", "").clicked() {
+        if widgets::menu_row(ui, "Edit tile animation", "").clicked() {
             asked = Asked::EditAnimation(n);
             ui.close();
         }

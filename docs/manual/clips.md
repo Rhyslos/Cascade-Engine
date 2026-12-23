@@ -1,4 +1,4 @@
-# Clips and hitboxes
+# Animations and hitboxes
 
 > Animate a picture frame by frame: walking, jumping, a sword's swing, and the moment it hits.
 
@@ -7,14 +7,14 @@ For characters and anything else drawn as a row of pictures that play one after 
 
 ## How to use it
 1. Make a [sprite sheet](sprite-sheets.md) of the frames, and save it.
-2. In the Library, right-click the sheet and choose **Make clips**. The clips open on a tab.
-3. Name the first clip: `Idle`.
+2. In the Library, right-click the sheet and choose **Make animations**. The animations open on a tab.
+3. Name the first animation: `Idle`.
 4. Under the picture, click **+** and choose its frames in order.
-5. Click **+** over **Clips** for the next: `Run`, `Jump`.
+5. Click **+** over **Animations** for the next: `Run`, `Jump`.
 6. Press `Ctrl + S`.
-7. In the level, pick the entity. On its **Look** card, choose the file under **Clips**, and the clip it starts with.
+7. In the level, pick the entity. On its **Look** card, choose the file under **Animations**, and the animation it starts with.
 
-![The Clips page](pictures/clips.png)
+![The Animations page](pictures/clips.png)
 A swing in four frames. The red box is its hitbox, on for frames 2 and 3.
 
 `←` and `→` step through the frames. Right-click a frame to take it out, or to have it **show for** more steps, such as the moment before a big swing.
@@ -29,7 +29,7 @@ A swing in four frames. The red box is its hitbox, on for frames 2 and 3.
 | **Looks** | Other pictures with the same pieces, such as the same knight in red, each with a name code can use. |
 
 ## Playing them in code
-Setting the clip that's playing already changes nothing, so it can be said every tick:
+Setting the animation that's playing already changes nothing, so it can be said every tick:
 
 ```cas
 import Action, Clip, Input from "game";
@@ -61,12 +61,12 @@ module Animate {
 end
 ```
 
-`entity.ClipEnded` is heard when a clip that doesn't loop comes to its end.
+`entity.ClipEnded` is heard when an animation that doesn't loop comes to its end.
 
 ## Hitboxes
 A hitbox is a box that's only there on the frames you choose, so a sword hits when it looks as if it does.
 
-1. On the clip, click **+ Hitbox**.
+1. On the animation, click **+ Hitbox**.
 2. Drag its edges on the frame.
 3. Click its strip under the frames to turn it on or off for each.
 4. On its card, name it, and tick the **layers** it hits.
@@ -96,5 +96,5 @@ end
 - **Problem:** a hitbox hits nothing. **Why:** it hits box colliders, on the layers ticked on its card. **Fix:** give the enemy a box collider, on one of those layers.
 
 ## Related
-- [Clips in game code](../game-code.md#clips)
+- [Animations in game code](../game-code.md#animations)
 - [Enemies](enemies.md)

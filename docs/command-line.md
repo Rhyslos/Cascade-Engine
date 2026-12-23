@@ -10,7 +10,7 @@ cascade-engine --check-project "C:\Games\Meadow"
 
 This opens the project as the editor would and looks for every problem the editor's **Problems** tab would show, then says whether the project checks out:
 
-- every level, entity file, clips file and screen that can't be read, or has mistakes;
+- every level, entity file, animations file and screen that can't be read, or has mistakes;
 - mistakes in the game's code (each with its file and line), and links to methods that aren't there;
 - tags that aren't in Project settings.
 

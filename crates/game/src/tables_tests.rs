@@ -149,7 +149,7 @@ fn damaged_files_are_refused_saying_why() {
         ),
         (
             "row = \"Item\"\ncolumns = [{ name = \"icon\", kind = \"clip\" }]\nrows = [[\"Apple\", \"two words\"]]",
-            "a clip's name",
+            "an animation's name",
         ),
     ] {
         let error = tables::read(text).unwrap_err();
@@ -432,7 +432,7 @@ fn a_clip_no_clips_file_has_reads_as_nothing_with_a_note() {
     );
     let printed = printed.join("\n");
     assert!(
-        printed.contains("row Apple's icon names the clip Jump, which no clips file has"),
+        printed.contains("row Apple's icon names the animation Jump, which no animations file has"),
         "{printed}"
     );
     assert!(printed.ends_with("nothing"), "{printed}");
@@ -505,7 +505,7 @@ fn missing_clips_names_each_cell_naming_an_unknown_clip_and_skips_empty_ones() {
     let only_idle = vec!["Idle".to_string()];
     assert_eq!(
         tables::missing_clips(&table, &only_idle),
-        vec!["row IronSword's icon names the clip Walk, which no clips file has"]
+        vec!["row IronSword's icon names the animation Walk, which no animations file has"]
     );
     assert_eq!(tables::missing_clips(&table, &[]).len(), 2);
     assert!(tables::missing_clips(&Table::new("Item"), &[]).is_empty());

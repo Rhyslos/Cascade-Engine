@@ -338,7 +338,7 @@ You've made a level with everything a platformer is built from. Some small next 
 
 - **Make it feel different:** change **Run speed** and **Jump height** on the player's [Character](character.md) card.
 - **Show the hearts:** keep them in a `single module`, as `CoinCount` does, and add a **Bar** to the Hud ([Health, coins and a HUD](health-coins-hud.md)).
-- **Give the hero a walk:** draw a few pictures of it walking, and make them into [clips](clips.md).
+- **Give the hero a walk:** draw a few pictures of it walking, and make them into [animations](clips.md).
 - **Add a moving platform:** it's a template too ([Paths](paths.md)).
 - **Add sounds:** a jump, a coin, some music ([Sound and music](sound.md)).
 - **Make a level that's yours:** the best way to learn is to need something, and find out how.

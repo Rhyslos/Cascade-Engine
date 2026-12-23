@@ -562,14 +562,14 @@ impl Skeleton {
         self.clips.iter().position(|c| c.name == name)
     }
 
-    /// A name for a new clip, `Clip` or `Clip2` and so on, not yet used.
+    /// A name for a new clip, `Animation` or `Animation2` and so on, not yet used.
     pub fn free_clip_name(&self) -> String {
         (1..)
             .map(|n| {
                 if n == 1 {
-                    "Clip".to_string()
+                    "Animation".to_string()
                 } else {
-                    format!("Clip{n}")
+                    format!("Animation{n}")
                 }
             })
             .find(|name| self.find_clip(name).is_none())
@@ -668,7 +668,7 @@ pub fn read(text: &str) -> Result<Skeleton, SkeletonError> {
         return fail(format!("it has more than {MOST_BONES} bones"));
     }
     if file.clips.len() > MOST_CLIPS {
-        return fail(format!("it has more than {MOST_CLIPS} clips"));
+        return fail(format!("it has more than {MOST_CLIPS} animations"));
     }
     let skeleton = Skeleton {
         bones: file.bones,
@@ -678,37 +678,41 @@ pub fn read(text: &str) -> Result<Skeleton, SkeletonError> {
         let name = clip.name.as_str();
         if !crate::bridge::usable_action(name) {
             return fail(format!(
-                "the clip `{name}` has a name game code can't use: letters and digits, starting with a letter"
+                "the animation `{name}` has a name game code can't use: letters and digits, starting with a letter"
             ));
         }
         if skeleton.find_clip(name) != Some(at) {
-            return fail(format!("two clips are called `{name}`"));
+            return fail(format!("two animations are called `{name}`"));
         }
         if !clip.length.is_finite() || !(SHORTEST..=LONGEST).contains(&clip.length) {
             return fail(format!(
-                "the clip `{name}` is {} seconds long: it can be {SHORTEST} to {LONGEST}",
+                "the animation `{name}` is {} seconds long: it can be {SHORTEST} to {LONGEST}",
                 clip.length
             ));
         }
         if clip.poses.len() > MOST_POSES {
             return fail(format!(
-                "the clip `{name}` has more than {MOST_POSES} poses"
+                "the animation `{name}` has more than {MOST_POSES} poses"
             ));
         }
         let mut before = f32::NEG_INFINITY;
         for pose in &clip.poses {
             if !pose.at.is_finite() || pose.at < 0.0 || pose.at > clip.length {
                 return fail(format!(
-                    "the clip `{name}` has a pose at {} seconds, outside its length",
+                    "the animation `{name}` has a pose at {} seconds, outside its length",
                     pose.at
                 ));
             }
             if pose.at <= before {
-                return fail(format!("the clip `{name}` has its poses out of time order"));
+                return fail(format!(
+                    "the animation `{name}` has its poses out of time order"
+                ));
             }
             before = pose.at;
             if pose.turns.values().any(|t| !t.is_finite()) {
-                return fail(format!("the clip `{name}` has a turn that's not a number"));
+                return fail(format!(
+                    "the animation `{name}` has a turn that's not a number"
+                ));
             }
         }
     }

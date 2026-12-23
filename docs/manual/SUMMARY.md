@@ -39,7 +39,7 @@ It opens from **File › Documentation** in the editor, or with `F1`, and needs 
 
 ## Movement and sound
 
-- [Clips and hitboxes: animation, frame by frame](clips.md)
+- [Animations and hitboxes: frame by frame](clips.md)
 - [Skeletons: pictures on bones](skeletons.md)
 - [Effects: sparks, smoke and dust](effects.md)
 - [Sound and music](sound.md)

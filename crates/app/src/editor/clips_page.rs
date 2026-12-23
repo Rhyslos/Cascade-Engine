@@ -157,7 +157,7 @@ impl Editor {
                 self.new_sheet_of(path);
             }
             self.message = Some(format!(
-                "{} isn't cut into pieces yet, and a clip's frames are pieces: cut it here, save, then Make clips on the sheet",
+                "{} isn't cut into pieces yet, and an animation's frames are pieces: cut it here, save, then Make animations on the sheet",
                 entry.name()
             ));
             return;
@@ -335,7 +335,7 @@ impl Editor {
             .map(|picture| {
                 let size = [picture.width(), picture.height()];
                 let texture = ctx.load_texture(
-                    format!("clips picture {}", id.as_str()),
+                    format!("animations picture {}", id.as_str()),
                     egui::ColorImage::from_rgba_unmultiplied(
                         [size[0] as usize, size[1] as usize],
                         picture.as_raw(),
@@ -349,16 +349,22 @@ impl Editor {
 
 /// The list of clips down the left.
 fn clip_list(ui: &mut egui::Ui, rect: Rect, page: &mut OpenClips) {
-    let under = frame::column_head(ui, rect, "Clips", "", &page.clips.clips.len().to_string());
+    let under = frame::column_head(
+        ui,
+        rect,
+        "Animations",
+        "",
+        &page.clips.clips.len().to_string(),
+    );
     let head = Rect::from_min_max(rect.min, pos2(rect.right(), under.top()));
     let mut tools = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(head.shrink2(vec2(size::GAP + 22.0, 2.0)))
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
-    if fields::icon_button(&mut tools, Icon::Plus, "Add a clip").clicked() {
+    if fields::icon_button(&mut tools, Icon::Plus, "Add an animation").clicked() {
         // A new clip starts with no frames: + under the strip adds them.
-        let name = page.clips.free_name("Clip");
+        let name = page.clips.free_name("Animation");
         page.clips.clips.push(Clip::new(&name, Vec::new()));
         page.frames_picked.clear();
         page.picked = page.clips.clips.len() - 1;
@@ -459,7 +465,7 @@ fn playing(
         frame::empty_note(
             ui,
             rect,
-            "No clips yet: add one with + at the top of the list.",
+            "No animations yet: add one with + at the top of the list.",
         );
         return;
     };
@@ -477,9 +483,9 @@ fn playing(
     }
     let paused = page.paused_at.is_some();
     let (icon, says) = if paused {
-        (Icon::Play, "Play the clip")
+        (Icon::Play, "Play the animation")
     } else {
-        (Icon::Pause, "Pause the clip")
+        (Icon::Pause, "Pause the animation")
     };
     if fields::icon_button(&mut top, icon, says).clicked() {
         page.paused_at = if paused {
@@ -1010,7 +1016,7 @@ fn clip_settings(
     let under = frame::column_head(
         ui,
         rect,
-        "Clip",
+        "Animation",
         page.clips
             .clips
             .get(page.picked)
@@ -1127,7 +1133,7 @@ fn clip_settings(
                     &mut page.clips.looks,
                     &page.clips.picture,
                     pictures,
-                    "Other pictures with the same pieces, any of which these clips can be shown in: one entity's by entity.look in game code, or every one's at once by World.setLook.",
+                    "Other pictures with the same pieces, any of which these animations can be shown in: one entity's by entity.look in game code, or every one's at once by World.setLook.",
                 );
             });
         });

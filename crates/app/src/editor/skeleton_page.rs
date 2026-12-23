@@ -916,12 +916,17 @@ fn clip_strip(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton) {
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
     top.spacing_mut().item_spacing.x = size::GAP;
-    widgets::label(&mut top, "Clip", text::column_title(), colour::TEXT_PRIMARY);
+    widgets::label(
+        &mut top,
+        "Animation",
+        text::column_title(),
+        colour::TEXT_PRIMARY,
+    );
     let mut words: Vec<&str> = vec!["Own pose"];
     words.extend(page.skeleton.clips.iter().map(|c| c.name.as_str()));
     let now = page.clip.map_or(0, |at| at + 1);
     let mut chosen = now;
-    if fields::dropdown(&mut top, "Clip", &mut chosen, &words, 140.0) && chosen != now {
+    if fields::dropdown(&mut top, "Animation", &mut chosen, &words, 140.0) && chosen != now {
         page.clip = chosen.checked_sub(1);
         page.playing = false;
         page.go_to(0.0);
@@ -931,7 +936,7 @@ fn clip_strip(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton) {
         clip_menu(&mut top, page, at);
     }
     let full = page.skeleton.clips.len() >= skeletons::MOST_CLIPS;
-    if widgets::plain(&mut top, "+ Clip").clicked() && !full {
+    if widgets::plain(&mut top, "+ Animation").clicked() && !full {
         let name = page.skeleton.free_clip_name();
         let mut clip = BoneClip::new(&name);
         // It starts from the pose shown.
@@ -952,7 +957,7 @@ fn clip_strip(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton) {
         )));
         fields::tip_line(
             &mut words,
-            "A clip is poses at moments, a walk or a reload: + Clip makes one from the pose shown. Between poses, every bone turns smoothly.",
+            "An animation is poses at moments, a walk or a reload: + Animation makes one from the pose shown. Between poses, every bone turns smoothly.",
         );
         return;
     };
@@ -965,7 +970,15 @@ fn clip_strip(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton) {
         ..Number::default()
     }
     .unit(" s");
-    if fields::number_box(&mut top, "Clip length", &mut clip.length, &length, 80.0).changed() {
+    if fields::number_box(
+        &mut top,
+        "Animation length",
+        &mut clip.length,
+        &length,
+        80.0,
+    )
+    .changed()
+    {
         // Poses past the new end go.
         let end = clip.length;
         clip.poses.retain(|p| p.at <= end);
@@ -980,9 +993,9 @@ fn clip_strip(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton) {
             page.key();
         }
         let (icon, says) = if page.playing {
-            (Icon::Pause, "Pause the clip")
+            (Icon::Pause, "Pause the animation")
         } else {
-            (Icon::Play, "Play the clip")
+            (Icon::Play, "Play the animation")
         };
         // Space plays or pauses it too, while nothing's being typed in.
         let space = !ui.ctx().text_edit_focused()
@@ -1147,7 +1160,7 @@ fn clip_strip(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton) {
 
 /// The clip's ⋯ menu: its name, typed in, and removing it.
 fn clip_menu(ui: &mut Ui, page: &mut OpenSkeleton, at: usize) {
-    let button = fields::icon_button(ui, Icon::More, "The clip's menu");
+    let button = fields::icon_button(ui, Icon::More, "The animation's menu");
     let was = page.skeleton.clips[at].name.clone();
     let mut remove = false;
     egui::Popup::menu(&button)
@@ -1155,12 +1168,12 @@ fn clip_menu(ui: &mut Ui, page: &mut OpenSkeleton, at: usize) {
         .show(|ui| {
             ui.set_min_width(220.0);
             let typed = page.clip_typed.get_or_insert_with(|| was.clone());
-            let field = fields::text_box(ui, "Clip's name", typed, "Walk", f32::INFINITY);
+            let field = fields::text_box(ui, "Animation's name", typed, "Walk", f32::INFINITY);
             let wanted = typed.trim().to_string();
             let why = if wanted == was {
                 None
             } else if page.skeleton.find_clip(&wanted).is_some() {
-                Some(format!("There's a clip called {wanted} already."))
+                Some(format!("There's an animation called {wanted} already."))
             } else if !game::bridge::usable_action(&wanted) {
                 Some("Use letters, digits and _, starting with a letter.".to_string())
             } else {
@@ -1176,7 +1189,7 @@ fn clip_menu(ui: &mut Ui, page: &mut OpenSkeleton, at: usize) {
                 page.clip_typed = None;
             }
             widgets::menu_line(ui);
-            if widgets::menu_row(ui, "Remove the clip", "").clicked() {
+            if widgets::menu_row(ui, "Remove the animation", "").clicked() {
                 remove = true;
                 ui.close();
             }

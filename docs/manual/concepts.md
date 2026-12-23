@@ -29,7 +29,7 @@ Ticks are why a game plays the same on a fast computer and a slow one. In code, 
 ## Files and copies
 A **saved entity** (`.centity`) is an entity kept in a file of its own. What you place in a level is **a copy**, tied to its file. Change the file, and every copy in every level follows. Change something on one copy, and that part is the copy's own from then on. [Saved entities](saved-entities.md) has the rest.
 
-Everything else has a file too: levels, sprite sheets, tile maps, clips, screens, sounds. They're all in the project's folder, and the [Library](library.md) shows them.
+Everything else has a file too: levels, sprite sheets, tile maps, animations, screens, sounds. They're all in the project's folder, and the [Library](library.md) shows them.
 
 ## Tags and layers
 Three things sort entities, and they're easy to mix up:

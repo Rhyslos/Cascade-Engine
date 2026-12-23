@@ -786,7 +786,7 @@ impl Editor {
                 Kind::Sprite => Some("Open the sprite"),
                 Kind::Picture => Some("Open the picture"),
                 Kind::Sheet => Some("Open the sprite sheet"),
-                Kind::Clips => Some("Open the clips"),
+                Kind::Clips => Some("Open the animations"),
                 Kind::Table => Some("Open the table"),
                 Kind::Screen => Some("Open the screen"),
                 Kind::Code => Some("Open code"),
@@ -814,7 +814,9 @@ impl Editor {
                 outcome = TileOutcome::Sheet;
                 ui.close();
             }
-            if entry.kind == Kind::Picture && widgets::menu_row(ui, "Make clips", "").clicked() {
+            // A cut picture's pieces, which are a clip's frames, are its sheet's.
+            let has_frames = matches!(entry.kind, Kind::Picture | Kind::Sheet);
+            if has_frames && widgets::menu_row(ui, "Make animations", "").clicked() {
                 outcome = TileOutcome::MakeClips;
                 ui.close();
             }

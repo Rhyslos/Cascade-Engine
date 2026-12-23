@@ -3,7 +3,7 @@
 > Hang pictures on bones that turn, for arms that aim and legs that walk without drawing every frame.
 
 ## When to use it
-For a character put together from parts: a soldier whose gun points at the mouse, a big boss. A small pixel character is usually easier as [clips](clips.md).
+For a character put together from parts: a soldier whose gun points at the mouse, a big boss. A small pixel character is usually easier as [animations](clips.md).
 
 ## How to use it
 **Build it**
@@ -18,13 +18,13 @@ For a character put together from parts: a soldier whose gun points at the mouse
 A body, a head, an arm in two parts, and two legs.
 
 **Make it move**
-1. Click **+ Clip**, name it `Walk`, and set how long it is.
+1. Click **+ Animation**, name it `Walk`, and set how long it is.
 2. Turn the bones into a pose, and click **◆ Key** (or press `Space`).
 3. Drag along the timeline to a later moment, turn them again, and key again.
 
 Between the poses, every bone turns smoothly.
 
-**Put it on an entity:** **+ Component › Skeleton**, then choose the file and the clip it starts with.
+**Put it on an entity:** **+ Component › Skeleton**, then choose the file and the animation it starts with.
 
 ## Settings of a bone
 | Setting | What it does |
@@ -46,7 +46,7 @@ module Aim {
 end
 ```
 
-The clip moves the legs, and the gun follows the mouse. A bone that code turns stays where code put it, until `entity.releaseBone(…)` gives it back to the clip.
+The animation moves the legs, and the gun follows the mouse. A bone that code turns stays where code put it, until `entity.releaseBone(…)` gives it back to the animation.
 
 ## Tips and common problems
 - **Problem:** a pose you made is gone. **Why:** you went to another moment without keying it. **Fix:** press `Space` after each pose.

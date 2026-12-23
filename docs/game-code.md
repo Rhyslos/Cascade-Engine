@@ -101,10 +101,10 @@ end
 
 | Event | Sent when | Where |
 | --- | --- | --- |
-| `entity.Frame(FrameEvent frameEvent)` | a frame with a frame event comes to show | Clips |
-| `entity.ClipEnded(Clip clip)` | a clip played once comes to its end | Clips |
-| `entity.Struck(Entity what, Hitbox with)` | one of its hitboxes strikes something | Clips |
-| `entity.StruckBy(Entity attacker, Hitbox with)` | another's hitbox strikes it | Clips |
+| `entity.Frame(FrameEvent frameEvent)` | a frame with a frame event comes to show | Animations |
+| `entity.ClipEnded(Clip clip)` | an animation played once comes to its end | Animations |
+| `entity.Struck(Entity what, Hitbox with)` | one of its hitboxes strikes something | Animations |
+| `entity.StruckBy(Entity attacker, Hitbox with)` | another's hitbox strikes it | Animations |
 | `entity.Landed()` | a `move` comes down onto the ground after one in the air | Moving against colliders |
 | `entity.HitWall()` | a `move` starts touching a wall going across | Moving against colliders |
 | `entity.Jumped()` | its ready-made character jumps | The ready-made character |
@@ -119,7 +119,7 @@ end
 | `entity.PathEnded()` | a follower going once comes to the end | Paths |
 | `entity.Hit(Entity what)`, `HitBy(Entity projectile)` | a projectile hits something, and what it hit | Projectiles |
 
-A clip's events, the zones' and the mouse's are heard at the start of a tick, before `update` (the clips' first, entity by entity, then the zones', then the mouse's); a move's are heard when the code that moved ends.
+An animation's events, the zones' and the mouse's are heard at the start of a tick, before `update` (the animations' first, entity by entity, then the zones', then the mouse's); a move's are heard when the code that moved ends.
 
 **The game's own events** are Cas's, as its rulebook has them:
 - **A game-wide event** (`event Scored(int points);` at the top of a file, `export`ed to share it) is sent by anyone (`send Scored(5);`) and heard by every link to it, whichever entity the module is on: a coin sends it, the score and the crowd hear it.
@@ -246,7 +246,7 @@ end
 
 - **`entity.tint`** (a `Colour`) is multiplied with each pixel: it colours or darkens a picture (`[1, 0.5, 0]` for orange, `[1, 1, 1, 0.5]` for half see-through), but can't make one lighter. `nothing` is untinted.
 - **`entity.flash`** (a `Colour`) is laid over each pixel after the tint, by its own see-through: `[1, 1, 1, 0.8]` turns a picture nearly white, as a hit's flash does, keeping its outline. `[1, 1, 1, 0]` or `nothing` is no flash.
-- **`entity.piece`** is the piece of its picture it shows, from the state `Piece`: every piece the project's pictures are cut into, by name (brought in with `import Piece from "game";`). `nothing` shows the whole picture. Setting it also takes away a shape cut out in the sprite's Atlas, so the piece is what shows. A piece its picture doesn't have shows the placeholder slime, as a missing picture does. A look that plays clips shows its clip's frames instead, whatever its piece.
+- **`entity.piece`** is the piece of its picture it shows, from the state `Piece`: every piece the project's pictures are cut into, by name (brought in with `import Piece from "game";`). `nothing` shows the whole picture. Setting it also takes away a shape cut out in the sprite's Atlas, so the piece is what shows. A piece its picture doesn't have shows the placeholder slime, as a missing picture does. A look that plays animations shows its animation's frames instead, whatever its piece.
 - **`entity.stretch`** (a `Vector2`) stretches its picture across and up from the middle of its feet, on top of its size: `[1, 1]` as made, set on the Look card's Stretch row too. Only the picture stretches: its collider and children keep the entity's size. **A bar in the world** (a crop growing, a health bar over an enemy) is a child with a plain picture, its stretch set from code as it fills: `bar.stretch: [grown / ripe, 1];`. Stretched 0 to 1000 times either way.
 - **`entity.visible`** (`true` as made, unless Visible is unticked on its Look card, for something hidden as the game starts, such as a secret door): `false` hides the entity and all its children. They're still there: they move, block and hear events as before, and only aren't drawn. Reading it gives the entity's own setting, not its parent's.
 - An entity with no picture (no look) has no tint, flash or piece: reading gives `nothing`, and setting changes nothing.
@@ -287,9 +287,9 @@ end
 - **`entity.drawOrder`** (an `int`, -9999 to 9999) and **`entity.sortPoint`** (a `float`, in units, up to 1000 either way).
 - A layer an entity names that the project hasn't is drawn as the default one, and Problems says so.
 
-## Clips
+## Animations
 
-An entity whose look plays clips (chosen in Properties) is steered by its own clips' names, brought in with `import Clip, Look, FrameEvent, Facing from "game";`:
+An entity whose look plays animations (chosen in Properties) is steered by its own animations' names, brought in with `import Clip, Look, FrameEvent, Facing from "game";`:
 
 ```cas
 import Input, Action, Clip, FrameEvent from "game";
@@ -313,13 +313,13 @@ module Walker {
 end
 ```
 
-- **`entity.clip`**: the clip its look plays. Setting another starts it from its first frame; setting the one playing carries on, so it can be set every tick.
-- **`entity.look`**: the clips' look it's shown in (`Look.Red`); `nothing` for the clips' own picture.
-- **`entity.clips`**: the clips file its look plays, from the state `ClipsFile` (the project's clips files, by name). Setting another swaps every clip at once, such as a soldier changing class as they respawn: `entity.clips: ClipsFile.Medic;`. The clip, look and way it faces carry on by their names, so give each class's file the same clip names (`Run`, `Idle`). On an entity whose look plays no clips, it stops the code saying to choose its clips in Properties first.
-- **`entity.facing`**: the way it faces (`Facing.Right`, `Facing.Down`, `Facing.UpLeft` and the rest), for clips made to face four or eight ways; the nearest way the clip has is shown.
+- **`entity.clip`**: the animation its look plays. Setting another starts it from its first frame; setting the one playing carries on, so it can be set every tick.
+- **`entity.look`**: the animations' look it's shown in (`Look.Red`); `nothing` for the animations' own picture.
+- **`entity.clips`**: the animations file its look plays, from the state `ClipsFile` (the project's animations files, by name). Setting another swaps every animation at once, such as a soldier changing class as they respawn: `entity.clips: ClipsFile.Medic;`. The animation, look and way it faces carry on by their names, so give each class's file the same animation names (`Run`, `Idle`). On an entity whose look plays no animations, it stops the code saying to choose its animations in Properties first.
+- **`entity.facing`**: the way it faces (`Facing.Right`, `Facing.Down`, `Facing.UpLeft` and the rest), for animations made to face four or eight ways; the nearest way the animation has is shown.
 - **`entity.Frame`**: an event the entity sends as a frame with a frame event comes to show (a foot landing, a sword's swing hitting), once each time, carrying which (`FrameEvent which`). Hear it with Cas's own `link`, written in the module (`link entity.Frame: onFrame;`), to a method taking a `FrameEvent`. It's heard at the start of the tick the frame comes in, before `update`, so `update` sees what it changed. A frame event whose name Cas can't use isn't sent.
-- **`entity.ClipEnded`**: an event the entity sends as a clip played once (not looping) comes to its end, its last frame's time up, carrying which clip (`Clip clip`): a swing done, back to standing. Heard like `Frame`, at the start of that tick, after the clip's last frame events. A clip that loops never ends; setting a clip again starts it over, so it ends again.
-- **A frame held longer:** on the Clips page, a frame's right-click menu sets how long it shows, 1 to 4 steps of the clip's speed (a wind-up held for 3, say). The strip shows it as `2 ×3`. Its frame event comes once, as it starts, and a clip played once ends when its last frame's time is up.
+- **`entity.ClipEnded`**: an event the entity sends as an animation played once (not looping) comes to its end, its last frame's time up, carrying which animation (`Clip clip`): a swing done, back to standing. Heard like `Frame`, at the start of that tick, after the animation's last frame events. An animation that loops never ends; setting an animation again starts it over, so it ends again.
+- **A frame held longer:** on the Animations page, a frame's right-click menu sets how long it shows, 1 to 4 steps of the animation's speed (a wind-up held for 3, say). The strip shows it as `2 ×3`. Its frame event comes once, as it starts, and an animation played once ends when its last frame's time is up.
 
 ```cas part
 link entity.ClipEnded: swung;
@@ -327,13 +327,13 @@ method swung(Clip clip) {
     entity.clip: Clip.Idle;               -- the swing is done
 }
 ```
-- `Clip`, `Look` and `FrameEvent` hold the names in the game's own clips files, so a misspelt one is a mistake before the game runs, as with `Action`. A name Cas can't use is left out, with a note saying so.
-- An entity whose look plays no clips has no clip: reading gives `nothing`, and setting changes nothing. A clip that isn't in the entity's own clips file shows the placeholder slime.
+- `Clip`, `Look` and `FrameEvent` hold the names in the game's own animations files, so a misspelt one is a mistake before the game runs, as with `Action`. A name Cas can't use is left out, with a note saying so.
+- An entity whose look plays no animations has no animation: reading gives `nothing`, and setting changes nothing. An animation that isn't in the entity's own animations file shows the placeholder slime.
 
 
 ### Hitboxes
 
-A clip can have **hitboxes**: boxes on chosen frames that strike what they overlap, so a sword's hit lands on the right frame. Each has a name (game code's `Hitbox` state), a size and offset (upright, mirroring with the entity), the frames it's on, and the layers whose colliders it strikes.
+An animation can have **hitboxes**: boxes on chosen frames that strike what they overlap, so a sword's hit lands on the right frame. Each has a name (game code's `Hitbox` state), a size and offset (upright, mirroring with the entity), the frames it's on, and the layers whose colliders it strikes.
 
 ```cas
 import Entity, Hitbox from "game";
@@ -350,9 +350,9 @@ end
 ```
 
 - **`entity.Struck(Entity what, Hitbox with)`**: sent by the one whose hitbox struck, carrying what it struck and the hitbox; **`entity.StruckBy(Entity attacker, Hitbox with)`**: sent by what was struck.
-- **Once a swing:** a hitbox strikes each thing once from when it comes on until it goes off, however many frames it's on; on again (the clip looping), it's a new swing.
-- It strikes box colliders on its layers overlapping it by more than touching, never its own family's (its parents and children, as zones). Heard at the start of a tick with the clips' frame events.
-- **Making one:** on the Clips page, **+ Hitbox** adds one to the clip shown, on the frame shown. Drag its edges on the frame (it's placed from where its entity stands, the middle of the picture's bottom), and click its strip under the frames to turn it on or off for each. Its card sets its name, size, offset and the layers it hits. A clips file keeps them as `[[clip.hitbox]]`.
+- **Once a swing:** a hitbox strikes each thing once from when it comes on until it goes off, however many frames it's on; on again (the animation looping), it's a new swing.
+- It strikes box colliders on its layers overlapping it by more than touching, never its own family's (its parents and children, as zones). Heard at the start of a tick with the animations' frame events.
+- **Making one:** on the Animations page, **+ Hitbox** adds one to the animation shown, on the frame shown. Drag its edges on the frame (it's placed from where its entity stands, the middle of the picture's bottom), and click its strip under the frames to turn it on or off for each. Its card sets its name, size, offset and the layers it hits. An animations file keeps them as `[[clip.hitbox]]`.
 ## Tiles
 
 An entity with a tile map reads and paints its cells by the game's own tile names, brought in with `import Tile from "game";`:
@@ -386,7 +386,7 @@ end
 - **`entity.tileHasTag(cell, tag)`**: whether the tile a cell shows has the tag its tile map's page gave it (`entity.tileHasTag(cell, Tag.Farmable)`), `false` for an empty cell or one with no tag. The tags are the project's own (File › Project settings › Tags).
 - **`entity.paintedCells()`**: every painted cell, row by row from the bottom, as an `Array(Vector2)`: a tile map's size, or every cell to water at once. A map of over 100,000 painted cells is too big to list: ask by cell instead.
 - **What's at a cell:** `World.within(entity.cellMiddle(cell), 0.5, Tag.Crop)` finds what stands on it (Other entities).
-- `Tile` holds the names of the tiles of the level's tile maps, as their pages name them (an older map's are its picture's pieces), so a game can paint a tile no cell shows yet. A misspelt one is a mistake before the game runs, and a name Cas can't use is left out, with a note saying so, as with `Clip`. The Atlas window (right-click a picture › Atlas…) names a picture's pieces so game code can use them (`Grass1`, `Grass2`…, starting with what Names start with says), and a click on a piece renames it; a picture cut before that, whose names game code can't use, has Rename them for code there. A renamed piece is renamed wherever it's shown: looks, tile maps, clips and bones, in every level and file. A tile renamed on its tile map's page is renamed wherever a level paints it, as the tile map is saved.
+- `Tile` holds the names of the tiles of the level's tile maps, as their pages name them (an older map's are its picture's pieces), so a game can paint a tile no cell shows yet. A misspelt one is a mistake before the game runs, and a name Cas can't use is left out, with a note saying so, as with `Clip`. The Atlas window (right-click a picture › Atlas…) names a picture's pieces so game code can use them (`Grass1`, `Grass2`…, starting with what Names start with says), and a click on a piece renames it; a picture cut before that, whose names game code can't use, has Rename them for code there. A renamed piece is renamed wherever it's shown: looks, tile maps, animations and bones, in every level and file. A tile renamed on its tile map's page is renamed wherever a level paints it, as the tile map is saved.
 - An entity with no tile map has no tiles: `tileAt` gives `nothing`, and `setTile` changes nothing. What the game paints is put back when it stops, as everything it does is.
 
 ## Colliders
@@ -668,7 +668,7 @@ end
 - **The rows' IDs are a state** named after what each row is (the table's "Each row is a", `Item`), so a row can be kept in a variable or a field (`Item stock: Item.Apple;`), compared, gone through with `check`, and every row is gone through in the table's order with `loop (Item item in Item)`.
 - **The columns are a data block attached to that state** (`ItemRow`), Cas's own `attach` (its rulebook's section 13), so a misspelt row (`Item.IronSwrod`) or column (`.prise`) is a mistake before the game runs.
 - **Tables are fixed while the game plays:** `Item.IronSword.price: 3;` is a mistake. They're the game's design, not what happens in it: what changes (the player's gold, what's in their bag) lives in modules. A value copied out (`int price: Item.Apple.price;`) can be changed like any copy.
-- **What each column gives:** a whole number an `int`, a number a `float`, words a `string`, and a clip a `Clip` (`Item.Apple.icon == Clip.Walk`), or `nothing` for a clip cell left empty or naming a clip no clips file has (the Console says which).
+- **What each column gives:** a whole number an `int`, a number a `float`, words a `string`, and an animation a `Clip` (`Item.Apple.icon == Clip.Walk`), or `nothing` for an animation cell left empty or naming an animation no animations file has (the Console says which).
 - **A table with no rows** still has its state, with one option standing in (`Item.NoItemsYet`), so code naming it still reads.
 - **Every table in the project is there,** each named by what its rows are. One whose name another table, or the engine's library (`Clip`, `Entity`, `Input` and the rest), already has is left out, and the Console says so before the game runs, as it does for a table file that can't be read.
 
@@ -944,9 +944,9 @@ end
 - **`entity.setBonePiece(bone, piece)`** changes the piece of its picture a bone shows, from the state `Piece` (every piece the project's pictures are cut into): cut the guns into one picture, hang it on the gun bone, and swap guns with `entity.setBonePiece(Bone.Soldier.Gun, Piece.Rifle);`. `nothing` shows the whole picture. **`entity.bonePiece(bone)`** reads it (the Skeleton page's piece until code sets one). A piece the bone's picture doesn't have isn't drawn, as on the Skeleton page.
 - **A bone of another skeleton is a mistake** that names the skeleton the entity wears, with one of its bones; so is a bone on an entity with no skeleton. A skeleton whose name Cas can't use is left out of `Bone`, as is a bone's.
 - **Arms that reach follow on their own.** A bone set on the Skeleton page to reach for another (a hand for the gun's grip) turns with its parent to hold the grip after code's turns: aim the gun, and the arms follow. Turning a reaching bone or its parent from code changes nothing; turn what it holds.
-- **`entity.boneClip`**: the skeleton's clip it plays, from the state `BoneClip` (each skeleton's clips, by the skeleton's file's name, `BoneClip.Soldier.Walk`). Setting another starts it from its start; setting the one playing carries on, so it can be set every tick; `nothing` stops it, the bones standing as the file has them. The Skeleton card in Properties chooses the clip it starts with.
-- A bone clip played once stays on its last pose. There's no event yet as it ends (as `ClipEnded` is for a look's clips): it comes when a game needs one.
-- **A bone code turns stays where code put it** while the clip moves the rest: a soldier walks with the walk clip while `aimBone` points the gun. **`entity.releaseBone(bone)`** hands it back: the clip moves it again (or, with no clip, it stands as the skeleton file has it). Put the gun down when the soldier stops aiming:
+- **`entity.boneClip`**: the skeleton's animation it plays, from the state `BoneClip` (each skeleton's animations, by the skeleton's file's name, `BoneClip.Soldier.Walk`). Setting another starts it from its start; setting the one playing carries on, so it can be set every tick; `nothing` stops it, the bones standing as the file has them. The Skeleton card in Properties chooses the animation it starts with.
+- A bone animation played once stays on its last pose. There's no event yet as it ends (as `ClipEnded` is for a look's animations): it comes when a game needs one.
+- **A bone code turns stays where code put it** while the animation moves the rest: a soldier walks with the walk animation while `aimBone` points the gun. **`entity.releaseBone(bone)`** hands it back: the animation moves it again (or, with no animation, it stands as the skeleton file has it). Put the gun down when the soldier stops aiming:
 
 ```cas
 import Bone, BoneClip, Input, Action from "game";
@@ -1152,8 +1152,8 @@ end
 ```
 
 - **`World.hold(why)`** holds the game still; **`World.release(why)`** lets go of that hold; **`World.isHeld()`** says whether anything holds it. Each hold has its reason, so a conversation and a pause menu each hold and let go without undoing the other's: the game runs again once every reason has let go.
-- **What stands still:** every entity that doesn't keep running. Its modules' `update` doesn't run, and their timers (`after`, `every`), `wait`s and tweens stand still; its clips stay on their frame; it doesn't move by its ready-made character, its path or as a projectile. Let go, each carries on from exactly where it stopped, as if no time had passed for it.
-- **What goes on:** code for the whole game (`single module`s), the screens and their tweens, sound and effects, and every entity whose **`entity.keepsRunning`** is `true` (and its children): the person talking, say, so their clip and code carry on. Held modules still hear events and their methods still run when called.
+- **What stands still:** every entity that doesn't keep running. Its modules' `update` doesn't run, and their timers (`after`, `every`), `wait`s and tweens stand still; its animations stay on their frame; it doesn't move by its ready-made character, its path or as a projectile. Let go, each carries on from exactly where it stopped, as if no time had passed for it.
+- **What goes on:** code for the whole game (`single module`s), the screens and their tweens, sound and effects, and every entity whose **`entity.keepsRunning`** is `true` (and its children): the person talking, say, so their animation and code carry on. Held modules still hear events and their methods still run when called.
 - **A hold starts on the next tick:** code that holds the game in its `update` finishes that tick as it is.
 - Cas's cooldowns count the game's own clock, which goes on, so a held module's cooldown can be ready when it's let go. A saved game doesn't keep holds: hold again after loading, as your code knows why.
 

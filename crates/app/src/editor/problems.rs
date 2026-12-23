@@ -106,12 +106,12 @@ pub(crate) fn in_level<'c>(
             match (file, clips_of(&playing.file)) {
                 (None, _) => problem(
                     Weight::Error,
-                    format!("{}'s clips are missing", entity.name),
+                    format!("{}'s animations are missing", entity.name),
                 ),
                 (Some(file), Some(clips)) if clips.clip(&playing.clip).is_none() => problem(
                     Weight::Error,
                     format!(
-                        "{}'s clip, {}, isn't in {}",
+                        "{}'s animation, {}, isn't in {}",
                         entity.name,
                         playing.clip,
                         file.name()
@@ -141,7 +141,7 @@ pub(crate) fn in_level<'c>(
                                 problem(
                                     Weight::Error,
                                     format!(
-                                        "{}'s {does} clip, {clip}, isn't in {}: choose another on its Character card",
+                                        "{}'s {does} animation, {clip}, isn't in {}: choose another on its Character card",
                                         entity.name,
                                         file.name()
                                     ),
@@ -615,7 +615,7 @@ fn clip_problems(clips: &Clips, library: &Library) -> Vec<(Weight, String)> {
         if frames.is_empty() {
             found.push((
                 Weight::Warning,
-                format!("The clip {} has no frames", clip.name),
+                format!("The animation {} has no frames", clip.name),
             ));
         }
         let mut gone: Vec<&str> = frames
@@ -629,7 +629,7 @@ fn clip_problems(clips: &Clips, library: &Library) -> Vec<(Weight, String)> {
             found.push((
                 Weight::Error,
                 format!(
-                    "The clip {} shows pieces that aren't in {}: {}",
+                    "The animation {} shows pieces that aren't in {}: {}",
                     clip.name,
                     picture.name(),
                     gone.join(", ")
