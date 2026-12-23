@@ -4,6 +4,7 @@
 import Entity, World, LevelFile, Tag, Screens, ScreenPart from "game";
 import Field from "code/field";
 import Bedtime from "code/bed";
+import Miner from "code/miner";
 
 lock Array(string) names: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -14,7 +15,7 @@ export module Day {
 
     update {
         hour +: hoursASecond * delta;
-        World.setLight(light());
+        shine();
         Screens.setText(ScreenPart.Hud.Time, "{today()} {day}   {hour.floor():00}:{((hour % 1) * 6).floor()}0");
         is hour >= 24? then {
             Bedtime.sleep();
@@ -36,12 +37,20 @@ export module Day {
     method nextMorning() {
         day +: 1;
         hour: 6;
-        World.setLight(light());
+        entity.get(Miner).rest();
+        shine();
         is World.having(Field).count() == 0? then {
             World.visit(LevelFile.Farm, entity, Tag.Home);
         }
         World.saveGame("Day {day}");
         print("day {day} begins, a {today()}");
+    }
+
+    -- The light of the hour, or the mine's own dark; the lantern in both darks.
+    private method shine() {
+        bool below: entity.get(Miner).isBelow();
+        World.setLight(either below? [0.1, 0.11, 0.2] or light());
+        entity.lightOn: below || hour >= 19.5;
     }
 
     -- A pink dawn, white noon, orange evening and blue night.

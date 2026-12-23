@@ -5,7 +5,7 @@ start = "hello"
 id = "hello"
 kind = "line"
 speaker = "Tom"
-text = "Morning! I buy turnips at 20 gold, and seeds are 3 for 15."
+text = "Morning! I buy turnips at 20 gold and gems at 30, and seeds are 3 for 15."
 next = "menu"
 x = 0.0
 y = 0.0
@@ -16,10 +16,10 @@ kind = "choice"
 x = 0.0
 y = 0.0
 [[node.option]]
-text = "Sell my turnips."
-condition = "Me.farmer().turnips > 0"
+text = "Sell what I have."
+condition = "Me.farmer().turnips > 0 || Me.farmer().gems > 0"
 locked = true
-effects = ["Me.farmer().sell(20);"]
+effects = ["Me.farmer().sell(20, 30);"]
 to = "sold"
 [[node.option]]
 text = "Buy 3 seeds."

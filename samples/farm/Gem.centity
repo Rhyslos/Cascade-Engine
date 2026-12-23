@@ -1,0 +1,16 @@
+format = 2
+
+[[entity]]
+name = "Gem"
+position = [0.0, 0.0]
+look = { picture = "abc1a23c4a0ccaf6" }
+draw = { order = 1 }
+[entity.light]
+reach = 1.8
+colour = [0.3, 0.7, 0.8]
+[entity.zone]
+size = [0.5, 0.5]
+offset = [0.0, 0.5]
+layers = [1]
+[[entity.code]]
+module = "Gem"

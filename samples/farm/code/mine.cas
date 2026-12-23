@@ -1,0 +1,195 @@
+-- The mine: one level, dug out afresh for every floor, from the day and how
+-- deep it is: the same floor all day, another tomorrow. Ladders lead on down
+-- and back to the town; gems shine in the rock, and slimes hop after light.
+
+import Entity, World, LevelFile, EntityFile, Tag, Tile, Clip from "game";
+import Me from "code/me";
+import Miner from "code/miner";
+
+lock int bottom: 10;                      -- the last floor
+
+export module Floor {
+    int across: 24;
+    int up: 16;
+    int startX: 3;                        -- the foot of the ladder up
+    int startY: 11;
+    int steps: 170 (20..1000, "How far the cave winds");
+    private bool made: false;
+
+    update {
+        is not made? then {
+            made: true;
+            wind();
+        }
+    }
+
+    -- Digs a cell of rock out: whether it could.
+    method bool dig(Vector2 at) {
+        Vector2 cell: entity.cellAt(at);
+        Tile what: entity.tileAt(cell);
+        is what != Rock && what != Ore? then {
+            return false;
+        }
+        entity.setTile(cell, nothing);
+        return true;
+    }
+
+    -- Rock all over, and a cave winding through it from the ladder up: what's
+    -- furthest along is the ladder down, or on the last floor, a hoard.
+    private method wind() {
+        int floor: Me.miner().floor;
+        Random dice: Me.day().day * 100 + floor;
+        entity.fillTiles([0, 0], [across - 1, up - 1], Tile.Rock);
+        Vector2 start: [startX, startY];
+        Vector2 at: start;
+        Vector2 far: start;
+        entity.setTile(start, nothing);
+        entity.setTile(start + [0, 1], nothing);
+        Array(Vector2) open: [];
+        Array(Vector2) ways: [[1, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0, -1]];
+        int left: steps;
+        loop (left > 0) {
+            left -: 1;
+            Vector2 next: at + dice.pick(ways);
+            is next.x >= 1 && next.x < across - 1 && next.y >= 1 && next.y < startY + 1? then {
+                at: next;
+                is entity.tileAt(at) != nothing? then {
+                    entity.setTile(at, nothing);
+                    open.add(at);
+                }
+                is at.distanceTo(start) > far.distanceTo(start)? then {
+                    far: at;
+                }
+            }
+        }
+        -- Gems in the rock, more of them further down.
+        loop (int n in 1..3 + (floor / 2).floor()) {
+            Vector2 cell: [dice.int(1, across - 2), dice.int(1, up - 2)];
+            is entity.tileAt(cell) == Rock? then {
+                entity.setTile(cell, Tile.Ore);
+                World.make(EntityFile.Gem, entity.cellMiddle(cell) - [0, 0.5]);
+            }
+        }
+        loop (int n in 1..1 + (floor / 3).floor()) {
+            Vector2 cell: dice.pick(open);
+            is cell.distanceTo(start) > 5 && cell != far? then {
+                World.make(EntityFile.Slime, entity.cellMiddle(cell) - [0, 0.3]);
+            }
+        }
+        is floor == bottom? then {
+            Array(Vector2) heap: [[0, 0], [0.4, 0.3], [-0.4, 0.3]];
+            loop (Vector2 off in heap) {
+                World.make(EntityFile.Gem, entity.cellMiddle(far) + off - [0, 0.5]);
+            }
+            print("the bottom of the mine");
+            return;
+        }
+        loop (Entity one in World.having(Ladder)) {
+            is one.get(Ladder).down? then {
+                one.position: entity.cellMiddle(far);
+            }
+        }
+    }
+}
+
+-- The way in, from the town: to the first floor, or by rope to the last fifth
+-- one reached.
+module MineDoor {
+    link entity.Entered: through;
+    method through(Entity who) {
+        is who.hasTag(Tag.Player)? then {
+            Miner miner: Me.miner();
+            miner.floor: Maths.max((miner.deepest / 5).floor() * 5, 1);
+            print("into the mine, to floor {miner.floor}");
+            World.visit(LevelFile.Mine, who, Tag.Foot, true);
+        }
+    }
+}
+
+-- A ladder, down to the next floor or up to the town.
+module Ladder {
+    bool down: false;
+    link entity.Entered: climb;
+    method climb(Entity who) {
+        is not who.hasTag(Tag.Player)? then {
+            return;
+        }
+        is not down? then {
+            print("back in the daylight");
+            World.visit(LevelFile.Town, who);
+            return;
+        }
+        Me.miner().descend();
+        print("down to floor {Me.miner().floor}");
+        World.visit(LevelFile.Mine, who, Tag.Foot, true);
+    }
+}
+
+-- A gem: in the rock until it's dug out, then taken by walking over it.
+module Gem {
+    link entity.Entered: taken;
+    method taken(Entity who) {
+        is who.hasTag(Tag.Player)? then {
+            Me.farmer().gems +: 1;
+            print("found a gem: {Me.farmer().gems} now");
+            entity.remove();
+        }
+    }
+}
+
+-- A slime: hops after the farmer once they're near, by a way it finds, and
+-- leaps beside them: the leap's hitbox is what hurts.
+export module Slime {
+    int health: 2 (1..20, "Strikes of the pick it takes");
+    float sees: 5 (1..30, "How near it wakes, in units");
+
+    private bool leaping: false;
+    private float tired: 0;               -- seconds until it can leap again
+    link entity.ClipEnded: landed;
+
+    update {
+        tired: Maths.max(tired - delta, 0);
+        is leaping || tired > 0? then {
+            return;
+        }
+        Vector2 to: Me.farmer().entity.position;
+        float far: entity.position.distanceTo(to);
+        is far < 1.1? then {
+            leaping: true;
+            entity.stopWalking();
+            entity.characterOn: false;
+            entity.clip: Clip.Leap;
+        } or is far < sees && not entity.isWalking()? then {
+            entity.walkTo(to);
+            after 0.4 {
+                entity.stopWalking();     -- and looks again where they are
+            }
+        }
+    }
+
+    private method landed(Clip clip) {
+        leaping: false;
+        tired: 0.8;
+        entity.characterOn: true;
+    }
+
+    -- Struck from a place, it's knocked back.
+    method hurt(Vector2 from) {
+        health -: 1;
+        entity.flash: [1, 1, 1, 0.8];
+        after 0.1 {
+            entity.flash: nothing;
+        }
+        is health <= 0? then {
+            print("a slime is gone");
+            entity.remove();
+            return;
+        }
+        leaping: false;
+        tired: 0.6;
+        entity.stopWalking();
+        entity.characterOn: true;
+        entity.push((entity.position - from).normalized() * 9);
+    }
+}
+end

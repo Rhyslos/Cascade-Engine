@@ -56,6 +56,42 @@ at = [0, 0]
 solid = false
 
 [[setting]]
+name = "CaveFloor"
+picture = ""
+at = [0, 0]
+solid = false
+
+[[setting]]
+name = "LadderDown"
+picture = ""
+at = [0, 0]
+solid = false
+
+[[setting]]
+name = "LadderUp"
+picture = ""
+at = [0, 0]
+solid = false
+
+[[setting]]
+name = "Rock"
+picture = ""
+at = [0, 0]
+stops_light = true
+
+[[setting]]
+name = "Ore"
+picture = ""
+at = [0, 0]
+stops_light = true
+
+[[setting]]
+name = "OldRock"
+picture = ""
+at = [0, 0]
+stops_light = true
+
+[[setting]]
 name = "Tree"
 picture = ""
 at = [0, 0]
@@ -81,6 +117,12 @@ stands = 1
 
 [[setting]]
 name = "Bench"
+picture = ""
+at = [0, 0]
+stands = 1
+
+[[setting]]
+name = "MineMouth"
 picture = ""
 at = [0, 0]
 stands = 1
@@ -296,3 +338,52 @@ x = 503
 y = 0
 w = 16
 h = 16
+
+[[piece]]
+name = "CaveFloor"
+x = 520
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Rock"
+x = 537
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Ore"
+x = 554
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "OldRock"
+x = 571
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "LadderDown"
+x = 588
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "LadderUp"
+x = 605
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "MineMouth"
+x = 622
+y = 0
+w = 48
+h = 32

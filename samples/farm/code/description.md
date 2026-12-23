@@ -10,6 +10,8 @@ The sample farm's game code.
 | `day.cas` | The clock, the week, the light of the day, and the next morning. |
 | `bed.cas` | Going to bed, the screen going dark over it. |
 | `door.cas` | A way to another level. |
+| `miner.cas` | The farmer down the mine: health, the pick, and the floor they're on. |
+| `mine.cas` | The mine: each floor made, its way in and ladders, the gems and the slimes. |
 | `shop.cas` | The shop's hours, and Tom behind the counter in them. |
 | `villager.cas` | Someone of the town, where the timetable has them, and the places they go. |
 | `talker.cas` | Someone to talk to. |

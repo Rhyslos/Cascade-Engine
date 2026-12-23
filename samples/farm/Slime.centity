@@ -1,0 +1,28 @@
+format = 2
+
+[[entity]]
+name = "Slime"
+position = [0.0, 0.0]
+look = { picture = "0482e3fcbb08da07", clips = { file = "a034b559b501f529", clip = "Sit", facing = "Right" } }
+[entity.collider]
+size = [0.6, 0.4]
+offset = [0.0, 0.2]
+layers = [3]
+[entity.character]
+run_speed = 2.0
+speed_up = 0.05
+slow_down = 0.05
+jump_height = 3.0
+time_up = 0.35
+lower_jump = true
+grace = 0.1
+early_press = 0.1
+fastest_fall = 20.0
+moves = ""
+jump = ""
+top_down = true
+turns = true
+walk_clip = "Hop"
+stand_clip = "Sit"
+[[entity.code]]
+module = "Slime"

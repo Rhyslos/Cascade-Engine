@@ -540,6 +540,40 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_sample_farms_mine_plays_through_ten_floors() {
+        let root = sample("farm");
+        let text = std::fs::read_to_string(root.join("mine.txt")).expect("its script");
+        let playing = Playing {
+            script: Script::read(&text).expect("a script"),
+            ..Playing::default()
+        };
+        let (played, said) = play(&root, &playing);
+        assert_eq!(
+            (played.errors, played.warnings, played.stopped),
+            (0, 0, false),
+            "{said:?}"
+        );
+        // Down through the floors, home asleep, and back by the rope.
+        let mut order = vec!["into the mine, to floor 1".to_string()];
+        order.push("a slime is gone".to_string());
+        order.extend((2..=10).map(|floor| format!("down to floor {floor}")));
+        order.extend(
+            [
+                "the bottom of the mine",
+                "found a gem: 4 now",
+                "day 2 begins, a Tuesday",
+                "sold 4 gems for 120",
+                "into the mine, to floor 10",
+            ]
+            .map(String::from),
+        );
+        let first = |words: &String| said.iter().position(|l| l.ends_with(words.as_str()));
+        let places: Vec<_> = order.iter().map(first).collect();
+        assert!(places.iter().all(Option::is_some), "{places:?} {said:?}");
+        assert!(places.is_sorted(), "{places:?} {said:?}");
+    }
+
     /// The first level, with code that says where its player is and how
     /// many coins it has, every tenth tick, played on `script`.
     fn first_level(script: &str) -> (Played, Vec<String>) {

@@ -69,8 +69,15 @@ top_down = true
 turns = true
 walk_clip = "Walk"
 stand_clip = "Stand"
+[entity.light]
+reach = 5.0
+colour = [1.0, 0.8, 0.5]
+flickers = true
+on = false
 [[entity.code]]
 module = "Farmer"
+[[entity.code]]
+module = "Miner"
 [[entity.code]]
 module = "Day"
 
