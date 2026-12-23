@@ -541,6 +541,43 @@ mod tests {
     }
 
     #[test]
+    fn the_sample_farm_plays_through_a_year() {
+        let root = sample("farm");
+        let text = std::fs::read_to_string(root.join("year.txt")).expect("its script");
+        let playing = Playing {
+            script: Script::read(&text).expect("a script"),
+            ..Playing::default()
+        };
+        let (played, said) = play(&root, &playing);
+        assert_eq!(
+            (played.errors, played.warnings, played.stopped),
+            (0, 0, false),
+            "{said:?}"
+        );
+        let order = [
+            "Mira's hearts: 1",
+            "Summer comes, year 1",
+            "Autumn comes, year 1",
+            "Mira's hearts: 5",
+            "bought 3 seeds: 125 gold left",
+            "Winter comes, year 1",
+            "found a gem: 1 now",
+            "sold 1 gem for 30",
+            "Springtime comes, year 2",
+        ];
+        let first = |words: &&str| said.iter().position(|l| l.ends_with(*words));
+        let places: Vec<_> = order.iter().map(first).collect();
+        assert!(places.iter().all(Option::is_some), "{places:?} {said:?}");
+        assert!(places.is_sorted(), "{places:?} {said:?}");
+        // Five crops picked before the winter, none in it, and one after.
+        let picked = |l: &&String| l.ends_with("harvested a turnip: 3 now");
+        let [winter, spring] = [places[5], places[8]].map(Option::unwrap_or_default);
+        assert_eq!(said[..winter].iter().filter(picked).count(), 5);
+        assert_eq!(said[winter..spring].iter().filter(picked).count(), 0);
+        assert_eq!(said[spring..].iter().filter(picked).count(), 1);
+    }
+
+    #[test]
     fn the_sample_farms_mine_plays_through_ten_floors() {
         let root = sample("farm");
         let text = std::fs::read_to_string(root.join("mine.txt")).expect("its script");

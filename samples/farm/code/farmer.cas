@@ -41,7 +41,7 @@ export module Farmer {
             print("sold {turnips} for {turnips * each}");
         }
         is gems > 0? then {
-            print("sold {gems} gems for {gems * eachGem}");
+            print("sold {gems} {either gems == 1? "gem" or "gems"} for {gems * eachGem}");
         }
         gold +: turnips * each + gems * eachGem;
         turnips: 0;

@@ -22,7 +22,7 @@ export module Day {
         hour +: hoursASecond * delta;
         shine();
         World.setLook(look());
-        Screens.setText(ScreenPart.Hud.Time, "{today()} {day}   {hour.floor():00}:{((hour % 1) * 6).floor()}0");
+        Screens.setText(ScreenPart.Hud.Time, "{season(day)}, {today()} {day}   {hour.floor():00}:{((hour % 1) * 6).floor()}0");
         is hour >= 24? then {
             Bedtime.sleep();
         }
@@ -56,6 +56,10 @@ export module Day {
         }
     }
 
+    method int year() {
+        return ((day - 1) / (daysASeason * 4)).floor() + 1;
+    }
+
     -- A day's weather, the same however often it's asked.
     method Sky sky(int of) {
         Random dice: of * 37;
@@ -82,6 +86,9 @@ export module Day {
         }
         World.saveGame("Day {day}");
         print("day {day} begins, a {today()}");
+        is season(day) != season(day - 1)? then {
+            print("{season(day)} comes, year {year()}");
+        }
     }
 
     -- The light of the hour, or the mine's own dark; the lantern in both darks.
