@@ -12,7 +12,8 @@ use super::context::{Context, context};
 use cas::mlua::{self, Lua};
 
 /// Its field in game code's `Entity`.
-pub(super) const ENTITY_FIELDS: &str = "        bool keepsRunning: false;
+pub(super) const ENTITY_FIELDS: &str = "        -- Whether it goes on while the game is held still.
+        bool keepsRunning: false;
 ";
 
 /// The longest reason for a hold, in characters.

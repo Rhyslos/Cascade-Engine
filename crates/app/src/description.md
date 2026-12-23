@@ -25,6 +25,7 @@ The program: the launcher, the editor's window, and what both stand on.
 | `editor` | The editor itself. |
 | `ui` | The look and the shared interface parts. |
 | `code.rs` | The game's code read and checked, the modules it offers as components, and putting them on entities as a game starts. |
+| `outside.rs` | Leaves the engine's library in a project's hidden `.cas-host` folder, so Ledger checks its code as the engine does. |
 | `project.rs` | The project file (`.cge`): its settings, making, opening, renaming and deleting a project, and the recent ones. |
 | `library.rs` | A project's folder: every file with its kind and an ID that survives renames, and what changed since the last look. |
 | `level_file.rs` | Level and saved entity files on disk, and the computer's Open and Save windows. |

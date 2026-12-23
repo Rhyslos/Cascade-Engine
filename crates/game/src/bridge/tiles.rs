@@ -34,9 +34,11 @@ pub(super) fn library(tiles: &[String], values: &[(String, crate::tiles::ValueKi
     format!(
         "-- The game's tiles, by name.
 export state Tile = [{}];
--- The values its tile maps' cells keep: yes or no, numbers and words.
+-- The yes or no values the game's tile maps' cells keep.
 export state CellFlag = [{}];
+-- The numbers the game's tile maps' cells keep.
 export state CellNumber = [{}];
+-- The words the game's tile maps' cells keep.
 export state CellWord = [{}];
 ",
         options(tiles, NO_TILES),
@@ -47,18 +49,31 @@ export state CellWord = [{}];
 }
 
 /// Its methods in game code's `Entity`, stand-ins for the engine's own.
-pub(super) const ENTITY_METHODS: &str = "    method Tile tileAt(Vector2 cell) { return nothing; }
+pub(super) const ENTITY_METHODS: &str = "    -- The tile a cell of its tile map shows, or nothing.
+    method Tile tileAt(Vector2 cell) { return nothing; }
+    -- Paints a cell with a tile, or empties it with nothing.
     method setTile(Vector2 cell, Tile tile) { }
+    -- The cell a point in the world is in.
     method Vector2 cellAt(Vector2 point) { return [0, 0]; }
+    -- The middle of a cell, in the world.
     method Vector2 cellMiddle(Vector2 cell) { return [0, 0]; }
+    -- A cell's size, across and up, in units.
     method Vector2 cellSize() { return [0, 0]; }
+    -- Every painted cell, row by row from the bottom.
     method Array(Vector2) paintedCells() { return []; }
+    -- Whether the tile a cell shows has this tag.
     method bool tileHasTag(Vector2 cell, Tag tag) { return false; }
+    -- A cell's yes or no value: false until set.
     method bool cellFlag(Vector2 cell, CellFlag flag) { return false; }
+    -- Sets a cell's yes or no value.
     method setCellFlag(Vector2 cell, CellFlag flag, bool on) { }
+    -- A cell's number: 0 until set.
     method float cellNumber(Vector2 cell, CellNumber number) { return 0; }
+    -- Sets a cell's number.
     method setCellNumber(Vector2 cell, CellNumber number, float value) { }
+    -- A cell's words: none until set.
     method string cellWord(Vector2 cell, CellWord word) { return \"\"; }
+    -- Sets a cell's words.
     method setCellWord(Vector2 cell, CellWord word, string value) { }
 ";
 

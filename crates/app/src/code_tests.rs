@@ -22,6 +22,7 @@ fn project(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Input) {
     }
     let input = Input {
         whose: Whose::Project(listed),
+        folder: None,
         actions: vec!["Move".to_string(), "Jump".to_string()],
         clips: game::bridge::ClipNames::default(),
         tiles: Vec::new(),

@@ -9,14 +9,19 @@ use cas::mlua::{self, Lua};
 /// Its events in game code's `Entity`: a zone's `Entered` and `Exited`,
 /// carrying what came in or went out, and `EnteredZone` and `LeftZone`,
 /// sent by what came in or went out, carrying the zone.
-pub(super) const ENTITY_EVENTS: &str = "    event Entered(Entity who);
+pub(super) const ENTITY_EVENTS: &str = "    -- Sent by a zone as something comes into it.
+    event Entered(Entity who);
+    -- Sent by a zone as something goes out of it.
     event Exited(Entity who);
+    -- Sent as it comes into a zone.
     event EnteredZone(Entity zone);
+    -- Sent as it goes out of a zone.
     event LeftZone(Entity zone);
 ";
 
 /// Its methods in game code's `Entity`, stand-ins for the engine's own.
-pub(super) const ENTITY_METHODS: &str = "    method Array(Entity) inside() { return []; }
+pub(super) const ENTITY_METHODS: &str = "    -- What's inside its zone.
+    method Array(Entity) inside() { return []; }
 ";
 
 /// Its side of game code's library in Luau: `entity.inside()`, what's

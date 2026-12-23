@@ -6,8 +6,11 @@ use super::context::{change_entity, on_entity, real, wide};
 use cas::mlua::{self, Lua};
 
 /// Its fields in game code's `Entity`.
-pub(super) const ENTITY_FIELDS: &str = "        string text: \"\";
+pub(super) const ENTITY_FIELDS: &str = "        -- The words it shows.
+        string text: \"\";
+        -- How big its words are.
         float textSize: 10;
+        -- Its words' colour.
         Colour textColour: [1, 1, 1];
 ";
 

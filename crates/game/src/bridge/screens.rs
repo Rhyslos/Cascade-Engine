@@ -148,25 +148,43 @@ pub(super) fn library(screens: &[(String, Vec<String>)], heard: &[String]) -> St
     let heard: BTreeSet<&String> = heard.iter().filter(|n| usable(n)).collect();
     let events: String = heard
         .iter()
-        .map(|n| format!("export event {n}(int item, string words);\n"))
+        .map(|n| {
+            format!(
+                "-- Sent as the button {n} is heard from is pressed: its list's item (0 for one
+-- not in a list) and its words.
+export event {n}(int item, string words);\n"
+            )
+        })
         .collect();
     format!(
-        "-- The game's screens and their elements, as made in the Screen page.
+        "-- The game's screens, as named in the Library.
 export state ScreenFile = [{files}];
+-- The parts of the game's screens, by screen.
 export state ScreenPart = [{parts}];
 
 -- Showing screens over the game, and setting what they say.
 export single module Screens {{
+    -- Shows a screen over the game.
     method show(ScreenFile screen) {{ }}
+    -- Hides a screen.
     method hide(ScreenFile screen) {{ }}
+    -- Whether a screen is shown.
     method bool isShown(ScreenFile screen) {{ return false; }}
+    -- Sets a text's words.
     method setText(ScreenPart part, string words) {{ }}
+    -- Sets how full a bar is: a value, out of the most.
     method setBar(ScreenPart part, float value, float most) {{ }}
+    -- Shows one part of a screen, and all it holds.
     method showPart(ScreenPart part) {{ }}
+    -- Hides one part of a screen, and all it holds.
     method hidePart(ScreenPart part) {{ }}
+    -- Gives a list its items, as words.
     method setItems(ScreenPart list, Array(string) items) {{ }}
+    -- A part's look, to move, fade or scale it.
     method ScreenLook look(ScreenPart part) {{ return nothing; }}
+    -- Shows the rest of a text's words at once.
     method finishTyping(ScreenPart part) {{ }}
+    -- Whether a text is still typing its words out.
     method bool isTyping(ScreenPart part) {{ return false; }}
 }}
 
@@ -177,13 +195,14 @@ export event TypingFinished(ScreenPart part);
 -- A part's look while the game runs: set, or slid with `tween`, it moves,
 -- fades and scales the part and all it holds.
 export module ScreenLook {{
+    -- How far it's moved, in pixels, across and down.
     Vector2 offset: [0, 0];
+    -- How solid it is: 1 is solid, 0 can't be seen.
     float fade: 1;
+    -- How big it is, about its middle: 1 as made.
     float scale: 1;
 }}
 
--- What the screens' buttons are heard as: the item of the button's list
--- (0 for one not in a list) and its words.
 {events}"
     )
 }

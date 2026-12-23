@@ -123,11 +123,14 @@ pub(super) fn library(clips: &ClipNames) -> String {
         .map(|f| facing_word(*f))
         .collect();
     format!(
-        "-- The game's clips, their looks and their frame events, as named in
--- its clips files, and the ways a clip can face.
-export {}export state Look = [{}];
+        "-- The game's clips, as named in its clips files.
+export {}-- The looks the game's clips are shown in.
+export state Look = [{}];
+-- What the game's clips' frame events are called.
 export state FrameEvent = [{}];
+-- What the game's clips' hitboxes are called.
 export state Hitbox = [{}];
+-- The ways a clip can face.
 export state Facing = [{}];
 ",
         clip_state(clips),
@@ -139,24 +142,38 @@ export state Facing = [{}];
 }
 
 /// Its fields in game code's `Entity`.
-pub(super) const ENTITY_FIELDS: &str = "        Clip clip: nothing;
+pub(super) const ENTITY_FIELDS: &str = "        -- The clip its look plays. Setting the one playing carries on, so it can be set every tick.
+        Clip clip: nothing;
+        -- The clips file its look plays: setting another swaps every clip at once.
         ClipsFile clips: nothing;
+        -- The clips' look it's shown in, or nothing for the clips' own picture.
         Look look: nothing;
+        -- The way it faces, for clips made to face several ways.
         Facing facing: Facing.Right;
+        -- A colour its picture is multiplied by: it colours or darkens.
         Colour tint: [1, 1, 1];
+        -- A colour laid over its picture, by its see-through: [1, 1, 1, 0.8] is a hit's white flash.
         Colour flash: [1, 1, 1, 0];
+        -- How far its picture is stretched, across and up, from the middle of its feet.
         Vector2 stretch: [1, 1];
+        -- The piece of its picture it shows, or nothing for the whole picture.
         Piece piece: nothing;
+        -- The palette its picture is shown in, or nothing for its own colours.
         Palette palette: nothing;
+        -- Whether it and its children are drawn. Hidden, they still move and block.
         bool visible: true;
 ";
 
 /// Its events in game code's `Entity`, sent by the engine: `Frame`, as a
 /// frame with a frame event comes to show, and `ClipEnded`, as a clip
 /// played once comes to its end.
-pub(super) const ENTITY_EVENTS: &str = "    event Frame(FrameEvent frameEvent);
+pub(super) const ENTITY_EVENTS: &str = "    -- Sent as a frame with a frame event comes to show.
+    event Frame(FrameEvent frameEvent);
+    -- Sent as a clip played once comes to its end.
     event ClipEnded(Clip clip);
+    -- Sent as one of its hitboxes strikes something.
     event Struck(Entity what, Hitbox with);
+    -- Sent as another entity's hitbox strikes it.
     event StruckBy(Entity attacker, Hitbox with);
 ";
 

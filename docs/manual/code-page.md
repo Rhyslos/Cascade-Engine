@@ -27,7 +27,7 @@ Use it for code that only makes sense on that one thing. Use a file of its own f
 ## Another code editor
 **Open elsewhere** opens the file in the program your computer uses for `.cas` files. Cascade notices when you save there, and reads the code again. **Ledger** is made for Cas: it colours it, and suggests what to write.
 
-> **Careful:** Ledger checks a file with what Cas itself knows. It doesn't know Cascade's own names yet, such as `entity`, so it may mark lines that are fine. Trust what Cascade's own code page and Problems say.
+Ledger knows Cascade's own names too, such as `entity` and everything in `"game"`: it checks them, suggests them, and says what each is for when the mouse rests on it. Open the game in Cascade once first, so that Cascade can leave its library there for Ledger. When you add something to the game, such as a sound or a tag, Ledger knows it as soon as Cascade has it open.
 
 ## Colours
 | Colour | What it is |

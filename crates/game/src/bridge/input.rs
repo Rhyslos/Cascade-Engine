@@ -18,12 +18,19 @@ pub(super) fn library(actions: &[String]) -> String {
         "-- The game's actions, as named in the editor.
 export state Action = [{}];
 
+-- What the player presses, pushes and points at.
 export single module Input {{
+    -- Whether the action starts on this very tick: a jump.
     method bool isPressed(Action action) {{ return false; }}
+    -- Whether the action is held down now.
     method bool isHeld(Action action) {{ return false; }}
+    -- Whether the action is let go on this very tick.
     method bool isReleased(Action action) {{ return false; }}
+    -- Which way the action is pushed, each part from -1 to 1.
     method Vector2 axis(Action action) {{ return [0, 0]; }}
+    -- A direction from four actions, never longer than 1.
     method Vector2 vector(Action left, Action right, Action up, Action down) {{ return [0, 0]; }}
+    -- Where the mouse points, in the world.
     method Vector2 pointer() {{ return [0, 0]; }}
 }}
 ",
@@ -112,10 +119,15 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
 }
 
 /// Its events in game code's `Entity`.
-pub(super) const ENTITY_EVENTS: &str = "    event PointerEntered();
+pub(super) const ENTITY_EVENTS: &str = "    -- Sent as the mouse comes onto it.
+    event PointerEntered();
+    -- Sent as the mouse goes off it.
     event PointerLeft();
+    -- Sent as it's clicked.
     event Clicked();
+    -- Sent as it starts being dragged with the mouse.
     event DragStarted();
+    -- Sent as the mouse lets go of it after a drag.
     event DragEnded();
 ";
 

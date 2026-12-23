@@ -15,8 +15,11 @@ use cas::mlua::{self, Lua};
 const NO_TAGS: &str = "NoTagsYet";
 
 /// Its methods in game code's `Entity`.
-pub(super) const ENTITY_METHODS: &str = "    method bool hasTag(Tag tag) { return false; }
+pub(super) const ENTITY_METHODS: &str = "    -- Whether it has this tag.
+    method bool hasTag(Tag tag) { return false; }
+    -- Gives it a tag.
     method addTag(Tag tag) { }
+    -- Takes a tag off it.
     method removeTag(Tag tag) { }
 ";
 

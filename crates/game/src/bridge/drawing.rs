@@ -14,8 +14,11 @@ use cas::mlua::{self, Lua};
 const NO_LAYERS: &str = "NoDrawLayersYet";
 
 /// Its fields in game code's `Entity`.
-pub(super) const ENTITY_FIELDS: &str = "        DrawLayer drawLayer: nothing;
+pub(super) const ENTITY_FIELDS: &str = "        -- Its draw layer, or nothing for its parent's.
+        DrawLayer drawLayer: nothing;
+        -- Its order in its draw layer: higher is in front.
         int drawOrder: 0;
+        -- Where it's sorted from, up or down from its place, in units.
         float sortPoint: 0;
 ";
 
