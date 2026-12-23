@@ -7,11 +7,12 @@
 use std::path::Path;
 
 /// Each old ending and the one that took its place.
-const ENDINGS: [(&str, &str); 13] = [
+const ENDINGS: [(&str, &str); 14] = [
     ("vlevel", "clevel"),
     ("vge", "cge"),
     ("vmeta", "cmeta"),
-    ("vclips", "cclips"),
+    ("vclips", "canim"),
+    ("cclips", "canim"),
     ("vconv", "cconv"),
     ("vscreen", "cscreen"),
     ("veffect", "ceffect"),

@@ -434,7 +434,7 @@ def clips(name, picks=False, **looks):
         text += '\n[[clip.direction]]\nfacing = "Right"\nframes = [%s]\n' % ", ".join('"Swing%s%d"' % (way, n) for n in range(3))
         text += '\n[[clip.event]]\nframe = 3\nname = "Strike"\n'
         text += '\n[[clip.hitbox]]\nname = "Pick"\nsize = [1.5, 1.5]\noffset = [%.2f, %.2f]\nframes = [2, 3]\nlayers = 4\n' % PICK[way]
-    return of, write("art/%s.cclips" % name, text)
+    return of, write("art/%s.canim" % name, text)
 
 
 def slime_clips():
@@ -446,7 +446,7 @@ def slime_clips():
         text += '\n[[clip]]\nname = "%s"\nfps = %.1f\nloop = %s\n' % (clip, fps, "false" if clip == "Leap" else "true")
         text += '\n[[clip.direction]]\nfacing = "Right"\nframes = [%s]\n' % frames
     text += '\n[[clip.hitbox]]\nname = "Slime"\nsize = [1.8, 1.4]\noffset = [0.0, 0.3]\nframes = [3]\nlayers = 1\n'
-    return of, write("art/slime.cclips", text)
+    return of, write("art/slime.canim", text)
 
 
 # A tune is a melody over a bass, a letter and an octave a beat; . holds.

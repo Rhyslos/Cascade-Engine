@@ -78,6 +78,13 @@ impl Type {
         };
         let (name, of) = text.split_once(':').unwrap_or((text, ""));
         let kind = NAMES.iter().find(|(_, n)| *n == name)?.0;
+        // The engine's lists from before their names changed.
+        let of = match of {
+            "Clip" => "Animation",
+            "ClipsFile" => "AnimationsFile",
+            "BoneClip" => "BoneAnimation",
+            of => of,
+        };
         Some(Self {
             kind,
             of: of.to_string(),

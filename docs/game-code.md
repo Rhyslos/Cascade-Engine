@@ -47,7 +47,7 @@ end
 A plain `module` in any of the game's `.cas` files is a **component**: + Code in Properties puts it on the entity picked, as does dragging its file from the Library onto an entity or onto Properties. + Code's New code file… asks a name, makes the file with a module of that name and puts it on the entity at once. Its fields are its settings there, chosen for each entity and saved with it, in the level or the `.centity` file. The file is named after the entity (`Knight.cas`, or `Game.cas` for the whole game's code) and goes in the project's `code` folder if it has one, otherwise its top folder; the window says where. Code opens on the editor's own code page, on a tab of its own: `Ctrl + S` saves it, and then its mistakes are listed under it (a click goes to the line). Open elsewhere, at its top, opens the file in the computer's own program for `.cas` files instead.
 
 ```cas
-import Clip from "game";
+import Animation from "game";
 
 module Walker {
     group "Moving";
@@ -55,7 +55,7 @@ module Walker {
     int lives: 3;
     group "Looks";
     Colour tint: "#59A1E0";
-    Clip idle: Clip.Idle;
+    Animation idle: Animation.Idle;
     private float rising: 0;          -- not a setting: the walker's own
     init {
         print("{speed}");                 -- the value chosen for this entity
@@ -66,7 +66,7 @@ end
 
 - **Every `.cas` file in the project's folder is the game's code,** loaded together, so a component needn't be exported. Two files exporting the same name can't be loaded together: Problems says so, and taking `export` off one is the fix.
 - **The values chosen are given before `init` runs,** so `init` sees them. A field no value was chosen for starts as its code says.
-- **What Properties shows:** a whole number or a number as a box (with a slider for a range), `bool` as a check box, `string` as words, `Vector2` as X and Y, `Colour` as a colour, and one of a state's options (the game's own, or `Clip`, `Look`, `Action` and the rest) as a dropdown. Other types (arrays, modules, entities…) are set in code, and Properties says so.
+- **What Properties shows:** a whole number or a number as a box (with a slider for a range), `bool` as a check box, `string` as words, `Vector2` as X and Y, `Colour` as a colour, and one of a state's options (the game's own, or `Animation`, `Look`, `Action` and the rest) as a dropdown. Other types (arrays, modules, entities…) are set in code, and Properties says so.
 - **Hints** (Cas's own, its rulebook's section 13): a range keeps the slider (and what's typed) inside it, though code may set any value; a tip is written under the field, with the range; `group "…";` puts the fields after it under a heading. Private fields aren't settings.
 - **A field renamed, removed or changed in code keeps the value saved for it,** unused, until it comes back or is forgotten on the card (Forget it); Problems says which. A component whose module is gone from the code is kept too, and isn't put on its entity while playing.
 - **An entity has one of each module.** The game's mistakes show in Problems before Play, and Play doesn't start while there are any.
@@ -80,7 +80,7 @@ end
 Game code hears what happened through Cas's own events (its rulebook's section 14, "Events"), never by asking every tick. A module links an event to one of its methods with `link`, and the method runs when the event is sent:
 
 ```cas
-import Camera, Clip, FrameEvent from "game";
+import Camera, Animation, FrameEvent from "game";
 
 module Fighter {
     link entity.Landed: landed;           -- its own entity's events
@@ -102,7 +102,7 @@ end
 | Event | Sent when | Where |
 | --- | --- | --- |
 | `entity.Frame(FrameEvent frameEvent)` | a frame with a frame event comes to show | Animations |
-| `entity.ClipEnded(Clip clip)` | an animation played once comes to its end | Animations |
+| `entity.AnimationEnded(Animation animation)` | an animation played once comes to its end | Animations |
 | `entity.Struck(Entity what, Hitbox with)` | one of its hitboxes strikes something | Animations |
 | `entity.StruckBy(Entity attacker, Hitbox with)` | another's hitbox strikes it | Animations |
 | `entity.Landed()` | a `move` comes down onto the ground after one in the air | Moving against colliders |
@@ -289,19 +289,19 @@ end
 
 ## Animations
 
-An entity whose look plays animations (chosen in Properties) is steered by its own animations' names, brought in with `import Clip, Look, FrameEvent, Facing from "game";`:
+An entity whose look plays animations (chosen in Properties) is steered by its own animations' names, brought in with `import Animation, Look, FrameEvent, Facing from "game";`:
 
 ```cas
-import Input, Action, Clip, FrameEvent from "game";
+import Input, Action, Animation, FrameEvent from "game";
 
 module Walker {
     link entity.Frame: onFrame;           -- hears its own entity's frame events
     update {
         Vector2 move: Input.axis(Action.Move);
         is move == [0, 0]? then {
-            entity.clip: Clip.Idle;
+            entity.animation: Animation.Idle;
         } or {
-            entity.clip: Clip.Walk;
+            entity.animation: Animation.Walk;
         }
     }
     method onFrame(FrameEvent which) {
@@ -313,21 +313,21 @@ module Walker {
 end
 ```
 
-- **`entity.clip`**: the animation its look plays. Setting another starts it from its first frame; setting the one playing carries on, so it can be set every tick.
+- **`entity.animation`**: the animation its look plays. Setting another starts it from its first frame; setting the one playing carries on, so it can be set every tick.
 - **`entity.look`**: the animations' look it's shown in (`Look.Red`); `nothing` for the animations' own picture.
-- **`entity.clips`**: the animations file its look plays, from the state `ClipsFile` (the project's animations files, by name). Setting another swaps every animation at once, such as a soldier changing class as they respawn: `entity.clips: ClipsFile.Medic;`. The animation, look and way it faces carry on by their names, so give each class's file the same animation names (`Run`, `Idle`). On an entity whose look plays no animations, it stops the code saying to choose its animations in Properties first.
+- **`entity.animations`**: the animations file its look plays, from the state `AnimationsFile` (the project's animations files, by name). Setting another swaps every animation at once, such as a soldier changing class as they respawn: `entity.animations: AnimationsFile.Medic;`. The animation, look and way it faces carry on by their names, so give each class's file the same animation names (`Run`, `Idle`). On an entity whose look plays no animations, it stops the code saying to choose its animations in Properties first.
 - **`entity.facing`**: the way it faces (`Facing.Right`, `Facing.Down`, `Facing.UpLeft` and the rest), for animations made to face four or eight ways; the nearest way the animation has is shown.
 - **`entity.Frame`**: an event the entity sends as a frame with a frame event comes to show (a foot landing, a sword's swing hitting), once each time, carrying which (`FrameEvent which`). Hear it with Cas's own `link`, written in the module (`link entity.Frame: onFrame;`), to a method taking a `FrameEvent`. It's heard at the start of the tick the frame comes in, before `update`, so `update` sees what it changed. A frame event whose name Cas can't use isn't sent.
-- **`entity.ClipEnded`**: an event the entity sends as an animation played once (not looping) comes to its end, its last frame's time up, carrying which animation (`Clip clip`): a swing done, back to standing. Heard like `Frame`, at the start of that tick, after the animation's last frame events. An animation that loops never ends; setting an animation again starts it over, so it ends again.
+- **`entity.AnimationEnded`**: an event the entity sends as an animation played once (not looping) comes to its end, its last frame's time up, carrying which animation (`Animation animation`): a swing done, back to standing. Heard like `Frame`, at the start of that tick, after the animation's last frame events. An animation that loops never ends; setting an animation again starts it over, so it ends again.
 - **A frame held longer:** on the Animations page, a frame's right-click menu sets how long it shows, 1 to 4 steps of the animation's speed (a wind-up held for 3, say). The strip shows it as `2 ×3`. Its frame event comes once, as it starts, and an animation played once ends when its last frame's time is up.
 
 ```cas part
-link entity.ClipEnded: swung;
-method swung(Clip clip) {
-    entity.clip: Clip.Idle;               -- the swing is done
+link entity.AnimationEnded: swung;
+method swung(Animation animation) {
+    entity.animation: Animation.Idle;               -- the swing is done
 }
 ```
-- `Clip`, `Look` and `FrameEvent` hold the names in the game's own animations files, so a misspelt one is a mistake before the game runs, as with `Action`. A name Cas can't use is left out, with a note saying so.
+- `Animation`, `Look` and `FrameEvent` hold the names in the game's own animations files, so a misspelt one is a mistake before the game runs, as with `Action`. A name Cas can't use is left out, with a note saying so.
 - An entity whose look plays no animations has no animation: reading gives `nothing`, and setting changes nothing. An animation that isn't in the entity's own animations file shows the placeholder slime.
 
 
@@ -386,7 +386,7 @@ end
 - **`entity.tileHasTag(cell, tag)`**: whether the tile a cell shows has the tag its tile map's page gave it (`entity.tileHasTag(cell, Tag.Farmable)`), `false` for an empty cell or one with no tag. The tags are the project's own (File › Project settings › Tags).
 - **`entity.paintedCells()`**: every painted cell, row by row from the bottom, as an `Array(Vector2)`: a tile map's size, or every cell to water at once. A map of over 100,000 painted cells is too big to list: ask by cell instead.
 - **What's at a cell:** `World.within(entity.cellMiddle(cell), 0.5, Tag.Crop)` finds what stands on it (Other entities).
-- `Tile` holds the names of the tiles of the level's tile maps, as their pages name them (an older map's are its picture's pieces), so a game can paint a tile no cell shows yet. A misspelt one is a mistake before the game runs, and a name Cas can't use is left out, with a note saying so, as with `Clip`. The Atlas window (right-click a picture › Atlas…) names a picture's pieces so game code can use them (`Grass1`, `Grass2`…, starting with what Names start with says), and a click on a piece renames it; a picture cut before that, whose names game code can't use, has Rename them for code there. A renamed piece is renamed wherever it's shown: looks, tile maps, animations and bones, in every level and file. A tile renamed on its tile map's page is renamed wherever a level paints it, as the tile map is saved.
+- `Tile` holds the names of the tiles of the level's tile maps, as their pages name them (an older map's are its picture's pieces), so a game can paint a tile no cell shows yet. A misspelt one is a mistake before the game runs, and a name Cas can't use is left out, with a note saying so, as with `Animation`. The Atlas window (right-click a picture › Atlas…) names a picture's pieces so game code can use them (`Grass1`, `Grass2`…, starting with what Names start with says), and a click on a piece renames it; a picture cut before that, whose names game code can't use, has Rename them for code there. A renamed piece is renamed wherever it's shown: looks, tile maps, animations and bones, in every level and file. A tile renamed on its tile map's page is renamed wherever a level paints it, as the tile map is saved.
 - An entity with no tile map has no tiles: `tileAt` gives `nothing`, and `setTile` changes nothing. What the game paints is put back when it stops, as everything it does is.
 
 ## Colliders
@@ -642,7 +642,7 @@ end
 A game's data (items with their prices, crops with their days to grow, enemies with their health) is kept in data tables: rows and typed columns in a table file (`items.ctable`), made with the Library's right-click › New table and edited on its own tab like a spreadsheet. Game code reads a row's value by name, brought in with `import Item from "game";`, where `Item` is what each row of the table is:
 
 ```cas
-import Item, Clip from "game";
+import Item, Animation from "game";
 
 export single module Shopkeeper {
     int gold: 200;
@@ -668,9 +668,9 @@ end
 - **The rows' IDs are a state** named after what each row is (the table's "Each row is a", `Item`), so a row can be kept in a variable or a field (`Item stock: Item.Apple;`), compared, gone through with `check`, and every row is gone through in the table's order with `loop (Item item in Item)`.
 - **The columns are a data block attached to that state** (`ItemRow`), Cas's own `attach` (its rulebook's section 13), so a misspelt row (`Item.IronSwrod`) or column (`.prise`) is a mistake before the game runs.
 - **Tables are fixed while the game plays:** `Item.IronSword.price: 3;` is a mistake. They're the game's design, not what happens in it: what changes (the player's gold, what's in their bag) lives in modules. A value copied out (`int price: Item.Apple.price;`) can be changed like any copy.
-- **What each column gives:** a whole number an `int`, a number a `float`, words a `string`, and an animation a `Clip` (`Item.Apple.icon == Clip.Walk`), or `nothing` for an animation cell left empty or naming an animation no animations file has (the Console says which).
+- **What each column gives:** a whole number an `int`, a number a `float`, words a `string`, and an animation an `Animation` (`Item.Apple.icon == Animation.Walk`), or `nothing` for an animation cell left empty or naming an animation no animations file has (the Console says which).
 - **A table with no rows** still has its state, with one option standing in (`Item.NoItemsYet`), so code naming it still reads.
-- **Every table in the project is there,** each named by what its rows are. One whose name another table, or the engine's library (`Clip`, `Entity`, `Input` and the rest), already has is left out, and the Console says so before the game runs, as it does for a table file that can't be read.
+- **Every table in the project is there,** each named by what its rows are. One whose name another table, or the engine's library (`Animation`, `Entity`, `Input` and the rest), already has is left out, and the Console says so before the game runs, as it does for a table file that can't be read.
 
 ## Ticks
 
@@ -913,7 +913,7 @@ module Exit {
 end
 ```
 
-- **File names start with a capital in game code,** whatever the file is called: `cave.clevel` is `LevelFile.Cave`, as `bullet.centity` is `EntityFile.Bullet` and `medic.cclips` is `ClipsFile.Medic`. Two files of a kind that come out the same (`arena.clevel` and `Arena.clevel` in another folder) are a warning in Problems: code reaches only the first, so rename one. A file whose name Cas can't use (`2nd level.clevel`) is left out.
+- **File names start with a capital in game code,** whatever the file is called: `cave.clevel` is `LevelFile.Cave`, as `bullet.centity` is `EntityFile.Bullet` and `medic.canim` is `AnimationsFile.Medic`. Two files of a kind that come out the same (`arena.clevel` and `Arena.clevel` in another folder) are a warning in Problems: code reaches only the first, so rename one. A file whose name Cas can't use (`2nd level.clevel`) is left out.
 - **The level changes once this tick's code has run.** Every module on the level left ends as Cas's `destroy` ends it (`exit` runs); the new level's entities get their components, `init` and links, as at Play.
 - **A `single module` is code for the whole game:** it isn't on an entity, so it's kept, with its values, from one level to the next. Keep the score, the player's health between levels and the like there. With nothing picked, Properties lists them under **Code for the whole game**, a click opening one; **+ Code for the whole game** asks a name and makes a file with a new `export single module`, its comment giving the `import` line other files use.
 - **Built-in code** is code kept inside a saved entity's own file (`Slime.centity`) instead of a `.cas` file of its own, so it goes wherever the entity goes and every copy of it runs it. With the entity open on its tab and its top entity picked, + Code › Built-in code writes a module named after the file into it, puts it on the entity and opens it on its own code page, where `Ctrl + S` saves it into the file and its mistakes are listed under it (a click goes to the line). It's one of the game's files like any other, named after its entity file (`Slime.centity.cas` in Problems), and a component card's Open code opens it on the code page. Unlike a `.cas` file, it has no Open elsewhere: it lives inside the entity's file.
@@ -944,16 +944,16 @@ end
 - **`entity.setBonePiece(bone, piece)`** changes the piece of its picture a bone shows, from the state `Piece` (every piece the project's pictures are cut into): cut the guns into one picture, hang it on the gun bone, and swap guns with `entity.setBonePiece(Bone.Soldier.Gun, Piece.Rifle);`. `nothing` shows the whole picture. **`entity.bonePiece(bone)`** reads it (the Skeleton page's piece until code sets one). A piece the bone's picture doesn't have isn't drawn, as on the Skeleton page.
 - **A bone of another skeleton is a mistake** that names the skeleton the entity wears, with one of its bones; so is a bone on an entity with no skeleton. A skeleton whose name Cas can't use is left out of `Bone`, as is a bone's.
 - **Arms that reach follow on their own.** A bone set on the Skeleton page to reach for another (a hand for the gun's grip) turns with its parent to hold the grip after code's turns: aim the gun, and the arms follow. Turning a reaching bone or its parent from code changes nothing; turn what it holds.
-- **`entity.boneClip`**: the skeleton's animation it plays, from the state `BoneClip` (each skeleton's animations, by the skeleton's file's name, `BoneClip.Soldier.Walk`). Setting another starts it from its start; setting the one playing carries on, so it can be set every tick; `nothing` stops it, the bones standing as the file has them. The Skeleton card in Properties chooses the animation it starts with.
-- A bone animation played once stays on its last pose. There's no event yet as it ends (as `ClipEnded` is for a look's animations): it comes when a game needs one.
+- **`entity.boneAnimation`**: the skeleton's animation it plays, from the state `BoneAnimation` (each skeleton's animations, by the skeleton's file's name, `BoneAnimation.Soldier.Walk`). Setting another starts it from its start; setting the one playing carries on, so it can be set every tick; `nothing` stops it, the bones standing as the file has them. The Skeleton card in Properties chooses the animation it starts with.
+- A bone animation played once stays on its last pose. There's no event yet as it ends (as `AnimationEnded` is for a look's animations): it comes when a game needs one.
 - **A bone code turns stays where code put it** while the animation moves the rest: a soldier walks with the walk animation while `aimBone` points the gun. **`entity.releaseBone(bone)`** hands it back: the animation moves it again (or, with no animation, it stands as the skeleton file has it). Put the gun down when the soldier stops aiming:
 
 ```cas
-import Bone, BoneClip, Input, Action from "game";
+import Bone, BoneAnimation, Input, Action from "game";
 
 module Soldier {
     update {
-        entity.boneClip: BoneClip.Soldier.Walk;
+        entity.boneAnimation: BoneAnimation.Soldier.Walk;
         is Input.isHeld(Action.Aim)? then {
             entity.aimBone(Bone.Soldier.Gun, Input.pointer());
         } or {

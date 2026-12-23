@@ -628,12 +628,47 @@ pub(crate) const LIBRARY_FIXES: &[(&str, &str)] = &[
     ),
 ];
 
+/// The library's names that were changed, each with what it's called now.
+const RENAMED: &[(&str, &str)] = &[
+    ("Clip", "Animation"),
+    ("ClipsFile", "AnimationsFile"),
+    ("ClipEnded", "AnimationEnded"),
+    ("BoneClip", "BoneAnimation"),
+    ("clip", "animation"),
+    ("clips", "animations"),
+    ("boneClip", "boneAnimation"),
+];
+
+/// A mistake about a name of the library's that was changed, saying what
+/// it's called now.
+fn renamed_words(words: &str) -> Option<String> {
+    let (before, rest) = [
+        "game.cas has nothing called `",
+        "`Entity` has no",
+        "know the type `",
+    ]
+    .into_iter()
+    .find_map(|start| words.split_once(start))?;
+    let rest = match before {
+        "An " => rest.split_once(" called `")?.1,
+        _ => rest,
+    };
+    let (was, _) = rest.split_once('`')?;
+    let (_, now) = RENAMED.iter().find(|(old, _)| *old == was)?;
+    Some(format!(
+        "`{was}` is called `{now}` now. Write `{now}` here instead."
+    ))
+}
+
 /// Cas's words for a mistake, said for Cascade: the library imported from
 /// `"game"` is no file of the project (`game.cas` isn't there to add to),
 /// and an option missing from one of the library's states of the game's
 /// own things says where to add it, never listing the stand-in a state
 /// has while there are none (`NoScreenFilesYet`).
 pub(crate) fn library_words(words: &str) -> String {
+    if let Some(renamed) = renamed_words(words) {
+        return renamed;
+    }
     if let Some(rest) = words.strip_prefix("game.cas has nothing called `")
         && let Some((name, _)) = rest.split_once('`')
     {

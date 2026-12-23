@@ -3,8 +3,8 @@
 //! and read: `entity.turnBone`, `boneTurn`, `aimBone`, `boneAt` and
 //! `boneEnd`, and the piece of its picture a bone shows, `setBonePiece`
 //! and `bonePiece` (a gun swapped on an aiming arm); and the skeleton's
-//! clip it plays, `entity.boneClip`, from the state `BoneClip` (each
-//! skeleton's clips, `BoneClip.Soldier.Walk`). A bone code turns stays
+//! clip it plays, `entity.boneAnimation`, from the state `BoneAnimation` (each
+//! skeleton's clips, `BoneAnimation.Soldier.Walk`). A bone code turns stays
 //! where code put it while the clip moves the rest, until
 //! `entity.releaseBone` hands it back. A bone's turn is from its parent's way, as on the Skeleton
 //! page; places are in the world, its entity's move, turn, size and
@@ -20,13 +20,13 @@ use cas::mlua::{self, Lua};
 const NO_BONES: &str = "NoBonesYet";
 
 /// An option standing in when the game has no skeletons with clips, so
-/// `BoneClip` is always there to import.
-const NO_CLIPS: &str = "NoBoneClipsYet";
+/// `BoneAnimation` is always there to import.
+const NO_CLIPS: &str = "NoBoneAnimationsYet";
 
 /// Its fields in game code's `Entity`.
 pub(super) const ENTITY_FIELDS: &str =
     "        -- The skeleton's animation it plays, or nothing to stop it.
-        BoneClip boneClip: nothing;
+        BoneAnimation boneAnimation: nothing;
 ";
 
 /// Its methods in game code's `Entity`.
@@ -58,7 +58,7 @@ pub(super) fn library(
         "-- The bones of the game's skeletons, by skeleton, as made on the Skeleton page.
 export state Bone = [{}];
 -- The clips of the game's skeletons, by skeleton, as made on the Skeleton page.
-export state BoneClip = [{}];
+export state BoneAnimation = [{}];
 ",
         groups(skeletons, NO_BONES),
         groups(clips, NO_CLIPS)
@@ -100,18 +100,18 @@ local function check(problem)
 	end
 end
 
-local CLIP_LIKE = "a skeleton's animations, like `BoneClip.Soldier.Walk`"
+local CLIP_LIKE = "a skeleton's animations, like `BoneAnimation.Soldier.Walk`"
 
 return {
 	get = {
-		boneClip = function(id)
-			return option("BoneClip", engine.bone_clip(id))
+		boneAnimation = function(id)
+			return option("BoneAnimation", engine.bone_clip(id))
 		end,
 	},
 	set = {
 		-- `nothing` stops the clip: the bones stand as the file has them.
-		boneClip = function(id, value)
-			local path = if value == nil then nil else named(value, "entity.boneClip", CLIP_LIKE)
+		boneAnimation = function(id, value)
+			local path = if value == nil then nil else named(value, "entity.boneAnimation", CLIP_LIKE)
 			check(engine.set_bone_clip(id, path))
 		end,
 	},
@@ -238,10 +238,10 @@ fn clip_found(c: &Context, id: EntityId, path: &str) -> Result<String, String> {
         let example = skeleton
             .clips
             .first()
-            .map(|b| format!(", such as `BoneClip.{worn}.{}`", b.name))
+            .map(|b| format!(", such as `BoneAnimation.{worn}.{}`", b.name))
             .unwrap_or_else(|| format!(": {worn} has none yet, made under its Skeleton page"));
         return Err(format!(
-            "{name} wears the skeleton {worn}, and `BoneClip.{path}` is one of {group}'s animations. Use one of {worn}'s{example}."
+            "{name} wears the skeleton {worn}, and `BoneAnimation.{path}` is one of {group}'s animations. Use one of {worn}'s{example}."
         ));
     }
     skeleton
@@ -254,7 +254,7 @@ fn clip_found(c: &Context, id: EntityId, path: &str) -> Result<String, String> {
 
 /// Adds this area's calls to the `engine` table.
 pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
-    // The skeleton's clip an entity plays, as `BoneClip`'s path.
+    // The skeleton's clip an entity plays, as `BoneAnimation`'s path.
     call!(lua, engine, "bone_clip", |lua, id: f64| {
         context(lua, |c| {
             let id = from_number(&c.world, id)?;

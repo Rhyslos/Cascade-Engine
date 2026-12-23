@@ -145,7 +145,7 @@ local V, parts = ...
 -- A `Vector2`.
 local v2 = V.vector2
 
--- The option of the library's state `state` (`Clip`, `Look`, `Facing`) named `name`, or
+-- The option of the library's state `state` (`Animation`, `Look`, `Facing`) named `name`, or
 -- nothing when there's no name, or it's one Cas can't use (left out of the state).
 local function option(state: string, name)
 	if name == nil then

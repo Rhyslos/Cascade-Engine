@@ -2,7 +2,7 @@
 -- deep it is: the same floor all day, another tomorrow. Ladders lead on down
 -- and back to the town; gems shine in the rock, and slimes hop after light.
 
-import Entity, World, LevelFile, EntityFile, Tag, Tile, Clip from "game";
+import Entity, World, LevelFile, EntityFile, Tag, Tile, Animation from "game";
 import Me from "code/me";
 import Miner from "code/miner";
 
@@ -145,7 +145,7 @@ export module Slime {
 
     private bool leaping: false;
     private float tired: 0;               -- seconds until it can leap again
-    link entity.ClipEnded: landed;
+    link entity.AnimationEnded: landed;
 
     update {
         tired: Maths.max(tired - delta, 0);
@@ -158,7 +158,7 @@ export module Slime {
             leaping: true;
             entity.stopWalking();
             entity.characterOn: false;
-            entity.clip: Clip.Leap;
+            entity.animation: Animation.Leap;
         } or is far < sees && not entity.isWalking()? then {
             entity.walkTo(to);
             after 0.4 {
@@ -167,7 +167,7 @@ export module Slime {
         }
     }
 
-    private method landed(Clip clip) {
+    private method landed(Animation animation) {
         leaping: false;
         tired: 0.8;
         entity.characterOn: true;

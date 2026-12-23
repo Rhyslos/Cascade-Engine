@@ -194,7 +194,7 @@ part_platformer() {
     find_ "Lift path"; zoom_ 169; shot path 250 74 1190 560 1000
     find_ "Room 1"; zoom_ 169; shot camera-area 250 74 1190 560 1000
     find_ "Spikes"; zoom_ 193; shot zone 250 74 1190 560 1000
-    find_ "hero.cclips"; c 262 187; sleep .5; c 476 99; sleep .4; shot clips 250 44 870 590
+    find_ "hero.canim"; c 262 187; sleep .5; c 476 99; sleep .4; shot clips 250 44 870 590
     c 295 59; c 36 22; c 75 408; sleep 1; shot project-settings 0 0 1440 640 1100
     c 75 404; sleep .6; shot input-page 0 44 1120 590 1000
     c 295 59; k Escape; c 1174 22; sleep 2.5; f; xdotool keydown d; sleep .9; xdotool keyup d; sleep .3; c 88 181; sleep .5; k shift+Escape; sleep .5; c 88 181; sleep .5; shot playing 0 0 1440 900 1100; down 40; sleep .5; shot live-card 1120 330 320 546; up; c 75 541; sleep .4; num 1290 200 34; c 75 565; sleep .4; num 1290 200 38; sleep .5; c 380 649; sleep .5; shot console 250 632 870 245; c 1174 22; sleep 2; shot changes 250 632 870 245

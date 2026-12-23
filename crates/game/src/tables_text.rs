@@ -64,8 +64,8 @@ pub fn parse_cell(kind: Kind, text: &str) -> Result<Cell, String> {
             }
         }
         Kind::Clip => {
-            // `Clip.Walk` as written in game code, or the name after it.
-            let name = trimmed.strip_prefix("Clip.").unwrap_or(trimmed);
+            // `Animation.Walk` as written in game code, or the name after it.
+            let name = trimmed.strip_prefix("Animation.").unwrap_or(trimmed);
             let fits = name.starts_with(|c: char| c.is_ascii_alphabetic())
                 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
                 && name.len() <= 100;

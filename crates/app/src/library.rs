@@ -95,7 +95,7 @@ pub(crate) enum Kind {
     /// A sprite (`.csprite`): a saved entity made to show one picture, or
     /// one shape cut from it; placed and opened as any saved entity.
     Sprite,
-    /// A sprite's clips (`.cclips`).
+    /// A sprite's clips (`.canim`).
     Clips,
     /// A tile map (`.cmap`).
     TileMap,

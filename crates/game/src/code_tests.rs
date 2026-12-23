@@ -13,7 +13,7 @@ fn lib() -> String {
 }
 
 const WALKER: &str = r##"
-import Clip from "game";
+import Animation from "game";
 
 state Mood = [Calm, Angry, Combat [Melee, Ranged]];
 
@@ -24,7 +24,7 @@ module Walker {
     group "Looks";
     Colour tint: "#59A1E0";
     Vector2 home: [1, 2];
-    Clip idle: Clip.Idle;
+    Animation idle: Animation.Idle;
     Mood mood: Mood.Combat.Melee;
     bool climbs: true;
     string label: "Hero";
@@ -99,7 +99,7 @@ fn a_project_s_modules_and_their_fields_come_from_cas_info() {
     assert_eq!(
         idle.ty,
         Type::Option {
-            state: "Clip".to_string(),
+            state: "Animation".to_string(),
             options: vec!["Idle".to_string(), "Walk".to_string()]
         }
     );
@@ -180,7 +180,7 @@ fn values_are_checked_against_their_field_s_type() {
     assert!(!Type::Vector2.fits(&Saved::Numbers(vec![1.0])));
     assert!(!Type::Colour.fits(&Saved::Numbers(vec![1.0, 2.0, 0.0, 1.0])));
     let clip = Type::Option {
-        state: "Clip".to_string(),
+        state: "Animation".to_string(),
         options: vec!["Idle".to_string()],
     };
     assert!(clip.fits(&Saved::Text("Idle".to_string())));
@@ -225,7 +225,7 @@ fn a_value_kept_for_a_field_gone_or_changed_is_a_trouble_and_never_given() {
 #[test]
 fn values_chosen_reach_the_module_before_its_init_runs() {
     let main = r#"
-import Clip from "game";
+import Animation from "game";
 state Mood = [Calm, Angry, Combat [Melee, Ranged]];
 module Walker {
     float speed: 5;
@@ -234,7 +234,7 @@ module Walker {
     string label: "";
     Vector2 home: [0, 0];
     Colour tint: [1, 1, 1];
-    Clip idle: Clip.Idle;
+    Animation idle: Animation.Idle;
     Mood mood: Mood.Calm;
     init {
         print("{speed} {lives} {climbs} {label} {home} {tint} {idle} {mood}");
@@ -279,7 +279,7 @@ end
             ),
             (
                 "idle".to_string(),
-                option("Clip", &["Idle", "Walk"]),
+                option("Animation", &["Idle", "Walk"]),
                 Saved::Text("Walk".to_string()),
             ),
             (
@@ -375,7 +375,7 @@ fn a_module_s_methods_and_events_and_an_entity_s_own_events_come_from_cas_info()
     assert_eq!(shown(&door.methods), ["open(Entity)", "knock(int, string)"]);
     assert_eq!(shown(&door.events), ["Opened(int)", "Shut()"]);
     let names: Vec<&str> = entity_events.iter().map(|e| e.name.as_str()).collect();
-    for event in ["Frame", "Landed", "HitWall", "ClipEnded", "Entered"] {
+    for event in ["Frame", "Landed", "HitWall", "AnimationEnded", "Entered"] {
         assert!(names.contains(&event), "{names:?}");
     }
 }

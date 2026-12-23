@@ -63,7 +63,7 @@ pub enum Kind {
     Number,
     /// Words (Cas's `string`).
     Words,
-    /// One of the game's clips, by name (Cas's `Clip`), or none.
+    /// One of the game's clips, by name (game code's `Animation`), or none.
     Clip,
 }
 
@@ -92,7 +92,7 @@ impl Kind {
             Self::Whole => "whole number",
             Self::Number => "number",
             Self::Words => "words",
-            Self::Clip => "clip",
+            Self::Clip => "animation",
         }
     }
 
@@ -102,7 +102,7 @@ impl Kind {
             Self::Whole => "int",
             Self::Number => "float",
             Self::Words => "string",
-            Self::Clip => "Clip",
+            Self::Clip => "Animation",
         }
     }
 
@@ -707,7 +707,7 @@ pub fn read(text: &str) -> Result<Table, TableError> {
 /// `attach ItemRow: Item { … }`), all exported, so `Item.IronSword.price`
 /// and `loop (Item i in Item)` read it, checked before the game runs and
 /// fixed while it plays. A table with no rows has one option standing in
-/// (`NoItemsYet`). `clips` are the clips game code's `Clip` holds: a clip
+/// (`NoItemsYet`). `clips` are the clips game code's `Animation` holds: a clip
 /// cell naming any other is `nothing` in game code, with a note saying so.
 /// Gives the code and its notes.
 pub fn code(file: &str, table: &Table, clips: &[String]) -> (String, Vec<String>) {
@@ -758,7 +758,9 @@ pub fn code(file: &str, table: &Table, clips: &[String]) -> (String, Vec<String>
                     Cell::Number(x) => float_text(*x),
                     Cell::Words(t) => cas_text(t),
                     Cell::Clip(c) if c.is_empty() => "nothing".to_string(),
-                    Cell::Clip(c) if clips.iter().any(|known| known == c) => format!("Clip.{c}"),
+                    Cell::Clip(c) if clips.iter().any(|known| known == c) => {
+                        format!("Animation.{c}")
+                    }
                     Cell::Clip(c) => {
                         notes.push(format!(
                             "{file}: {}; game code reads it as nothing.",
