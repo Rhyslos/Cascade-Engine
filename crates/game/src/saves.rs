@@ -10,6 +10,8 @@
 pub use cas::host::Snapshot;
 use cas::host::Value;
 use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 /// A saved game's extension.
 pub const EXTENSION: &str = "csave";
@@ -19,6 +21,9 @@ pub const FORMAT: u32 = 3;
 pub const MAX_BYTES: usize = 64 << 20;
 /// The longest a save's name may be.
 pub const LONGEST_NAME: usize = 60;
+
+/// A save's picture's extension, beside its file.
+pub const PICTURE_EXTENSION: &str = "png";
 
 /// Why a saved game can't be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -260,6 +265,58 @@ pub fn usable_name(name: &str) -> bool {
         && name
             .chars()
             .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '_' | '-'))
+}
+
+/// The file the game saved as `name` is kept in, in `folder`.
+pub fn file(folder: &Path, name: &str) -> PathBuf {
+    folder.join(format!("{name}.{EXTENSION}"))
+}
+
+/// The file its picture is kept in.
+pub fn picture_file(folder: &Path, name: &str) -> PathBuf {
+    folder.join(format!("{name}.{PICTURE_EXTENSION}"))
+}
+
+/// The games saved in `folder`, by name, the latest first.
+pub fn saved_in(folder: &Path) -> Vec<String> {
+    let mut found: Vec<(SystemTime, String)> = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            let name = path.file_stem()?.to_str()?.to_string();
+            let is_save = path.extension()?.to_str()? == EXTENSION && usable_name(&name);
+            let when = entry.metadata().ok().filter(|m| is_save && m.is_file())?;
+            Some((when.modified().ok()?, name))
+        })
+        .collect();
+    found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    found.into_iter().map(|(_, name)| name).collect()
+}
+
+/// When the game was saved as `name` in `folder`, in the computer's own
+/// time zone, like `2026-05-31 14:05`: `None` when there's none.
+pub fn saved_on(folder: &Path, name: &str) -> Option<String> {
+    let when = std::fs::metadata(file(folder, name))
+        .ok()?
+        .modified()
+        .ok()?;
+    let when = jiff::Timestamp::try_from(when).ok()?;
+    let local = when.to_zoned_datetime(jiff::tz::TimeZone::system());
+    Some(local.strftime("%Y-%m-%d %H:%M").to_string())
+}
+
+/// Deletes the game saved as `name` in `folder`, and its picture. None
+/// there is fine.
+pub fn delete(folder: &Path, name: &str) -> std::io::Result<()> {
+    for path in [file(folder, name), picture_file(folder, name)] {
+        match std::fs::remove_file(path) {
+            Err(why) if why.kind() != std::io::ErrorKind::NotFound => return Err(why),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// A saved game's text, or why it can't be kept: it couldn't be written,

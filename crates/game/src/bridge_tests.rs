@@ -2830,6 +2830,71 @@ end
     let _ = std::fs::remove_dir_all(folder);
 }
 
+#[test]
+fn the_saved_games_are_listed_the_latest_first_with_their_dates_and_deleted() {
+    let source = r#"
+import World from "game";
+
+single module Slots {
+    int ticks: 0;
+    update {
+        ticks +: 1;
+        loop (string name in World.savedGames()) {
+            print("{name}, {World.savedOn(name)}");
+        }
+        print("none: '{World.savedOn("Slot 9")}'");
+        World.deleteSave("Slot 2");
+        World.deleteSave("Slot 9");
+        World.saveGame("Slot 1");
+        World.deleteSave("Slot 1");
+    }
+}
+end
+"#;
+    let folder = std::env::temp_dir().join(format!("cas-slots-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let day =
+        |days: u64| std::time::UNIX_EPOCH + std::time::Duration::from_secs(days * 86_400 + 43_200);
+    for (name, days) in [("Slot 1", 20_000), ("Slot 2", 20_001)] {
+        let file = std::fs::File::create(crate::saves::file(&folder, name)).unwrap();
+        file.set_modified(day(days)).unwrap();
+    }
+    std::fs::write(crate::saves::picture_file(&folder, "Slot 2"), "x").unwrap();
+    std::fs::write(folder.join("Player.save"), "x").unwrap();
+    let names = Names {
+        saves: Some(folder.clone()),
+        ..Names::default()
+    };
+    let mut world = World::default();
+    let mut bridge = Bridge::cas_with_tables(
+        source,
+        "main.cas",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    let printed = bridge.take_printed();
+    assert_eq!(printed.len(), 3, "{printed:?}");
+    assert!(printed[0].starts_with("Slot 2, 2024-10-0"), "{printed:?}");
+    assert!(printed[1].starts_with("Slot 1, 2024-10-0"), "{printed:?}");
+    assert_eq!(printed[2], "none: ''");
+    assert_eq!(
+        bridge.take_save_wanted(),
+        None,
+        "deleted after it was asked for"
+    );
+    let left = std::fs::read_dir(&folder).unwrap().count();
+    assert_eq!(left, 1, "only the file that isn't a save");
+    let _ = std::fs::remove_dir_all(folder);
+}
+
 /// A soldier's skeleton: a body standing up 16 pixels, and an arm on its
 /// top pointing right, 8 long.
 fn soldier_skeleton() -> crate::skeletons::Skeleton {

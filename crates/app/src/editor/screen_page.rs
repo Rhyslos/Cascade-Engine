@@ -300,6 +300,8 @@ pub(super) struct Values<'a> {
     pub(super) looks: Option<&'a std::collections::BTreeMap<String, screens::PartLook>>,
     /// Texts typing out, by path.
     pub(super) typing: Option<&'a std::collections::BTreeMap<String, game::bridge::Typing>>,
+    /// Saved games' pictures shown in picture parts, by path.
+    pub(super) saves: Option<&'a std::collections::BTreeMap<String, Vec<String>>>,
     /// The project's fonts the window has.
     pub(super) fonts: Option<&'a super::screen_fonts::ScreenFonts>,
     /// In the Screen page, the part picked: a hidden part is drawn while
@@ -482,7 +484,18 @@ pub(super) fn draw(
                 waving |= draw_extras(&painter, ui, origin, &galley, &words, &lettering, pictures);
             }
             Shows::Picture { picture, piece } => {
-                match pictures.get(&(picture.clone(), piece.clone())) {
+                let save = values.saves.and_then(|s| s.get(&path(element)));
+                let key = match save {
+                    Some(names) => {
+                        let name = names.get(at.item.unwrap_or(0));
+                        (
+                            super::save_pictures::key(name.map_or("", String::as_str)),
+                            None,
+                        )
+                    }
+                    None => (picture.clone(), piece.clone()),
+                };
+                match pictures.get(&key) {
                     Some((texture, part)) => {
                         egui::Image::new((*texture, rect.size()))
                             .uv(*part)
@@ -490,6 +503,8 @@ pub(super) fn draw(
                             .texture_options(egui::TextureOptions::NEAREST)
                             .paint_at(ui, rect);
                     }
+                    // A slot with no save, or one with no picture, is left bare.
+                    None if save.is_some() => {}
                     None => {
                         painter.rect_stroke(
                             rect,
@@ -953,7 +968,8 @@ impl Editor {
             self.devices.set_on_screen(None);
             return;
         }
-        let pictures = self.screen_pictures(ui.ctx(), screens.iter().map(|(_, s)| s));
+        let mut pictures = self.screen_pictures(ui.ctx(), screens.iter().map(|(_, s)| s));
+        self.add_save_pictures(ui.ctx(), &state, &mut pictures);
         let per_unit = self.pixels.per_unit.max(1.0);
         let resolution = self.pixels.resolution;
         let half = [
@@ -972,6 +988,7 @@ impl Editor {
             items: Some(&state.items),
             looks: Some(&state.looks),
             typing: Some(&state.typing),
+            saves: Some(&state.save_pictures),
             fonts: Some(&self.screen_fonts),
             picked: None,
         };

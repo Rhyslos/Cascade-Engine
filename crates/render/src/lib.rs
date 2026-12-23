@@ -262,9 +262,51 @@ impl Target {
         &self.view
     }
 
-    /// The picture itself, for reading it back in tests.
+    /// The picture itself.
     pub fn texture(&self) -> &wgpu::Texture {
         &self.texture
+    }
+
+    /// Its pixels as drawn, four bytes each (red, green, blue, see-through),
+    /// row by row. Waits for the graphics card, so it's for a small picture
+    /// now and then. `None` when the card can't give them.
+    pub fn pixels(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> Option<Vec<u8>> {
+        let [w, h] = self.size;
+        // A row read back is a whole number of 256 bytes.
+        let row = (w * 4).div_ceil(256) * 256;
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("picture read back"),
+            size: u64::from(row) * u64::from(h),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            self.texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row),
+                    rows_per_image: Some(h),
+                },
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
+        queue.submit([encoder.finish()]);
+        buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+        let data = buffer.slice(..).get_mapped_range().ok()?;
+        Some(
+            data.chunks_exact(row as usize)
+                .flat_map(|line| &line[..(w * 4) as usize])
+                .copied()
+                .collect(),
+        )
     }
 }
 

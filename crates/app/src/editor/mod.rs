@@ -58,6 +58,7 @@ mod play;
 mod problems;
 mod properties;
 mod review;
+mod save_pictures;
 mod scattering;
 mod screen_fonts;
 mod screen_page;
@@ -355,6 +356,8 @@ pub(crate) struct Editor {
     collider_shaping: collider_shaping::ColliderShaping,
     /// The level as it was when Play was pressed, while the game runs.
     play: play::PlayState,
+    /// The small pictures of saved games.
+    save_pictures: save_pictures::SavePictures,
     /// The project open, if one is: its folder is the Library's.
     project: Option<crate::project::Project>,
     /// The question asked before changes would be lost.
@@ -492,6 +495,7 @@ impl Editor {
             file_window: FileWindow::default(),
             message: None,
             clock: play::stopped_clock(),
+            save_pictures: save_pictures::SavePictures::default(),
             devices: Devices::default(),
             gamepads: Gamepads::default(),
             actions: Actions::default(),

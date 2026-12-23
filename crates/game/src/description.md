@@ -11,6 +11,7 @@ The running game, apart from the editor and from drawing: everything a game need
 - **Moving against what blocks:** `World::move_by`
 - **Boxes and points as something stands:** `Transform::then` and `into_local`; `grid::around`, `grid::meet`, `colliders::box_area`
 - **Starting a level:** `World::start_level`, `World::start_saved`
+- **The games saved in a folder:** `saves::saved_in`, `saves::saved_on`, `saves::delete`
 - **Undo:** `History`
 - **Writing a file:** `files::write_whole`
 - **Random numbers:** `Random`: seeded, never the computer's
@@ -28,7 +29,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `random.rs` | Seeded random numbers. |
 | `history.rs` | Undo and redo of a level. |
 | `level.rs` | Levels as text: writing and reading every part of an entity. |
-| `saves.rs` | Saved games as text. |
+| `saves.rs` | Saved games as text, and the saves folder: which are there, when each was saved, deleting one. |
 | `files.rs` | Writing a file so it's never left half written. |
 | `code.rs` | Components written in code: a project's modules and the values chosen for their fields. |
 | `links.rs` | Events linked to methods in the editor. |

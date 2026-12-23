@@ -1421,6 +1421,7 @@ name = "game"
 version = "0.0.1"
 dependencies = [
  "cas",
+ "jiff",
  "proptest",
  "serde",
  "toml",

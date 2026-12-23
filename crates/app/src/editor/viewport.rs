@@ -234,6 +234,15 @@ impl Editor {
             &sprites,
             level_sprites::lit(BACKGROUND, light),
         );
+        self.save_pictures.take(
+            gpu,
+            renderer,
+            &looking,
+            self.pixels.resolution,
+            self.pixels.per_unit,
+            &sprites,
+            level_sprites::lit(BACKGROUND, light),
+        );
         let texture = target.texture;
         egui::Image::new((texture, picture.size())).paint_at(ui, picture);
         self.world_texts(ui, &view);
