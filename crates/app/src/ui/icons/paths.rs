@@ -248,6 +248,10 @@ icons! {
     /// A cross of four arrows: the Move tool.
     Move = "move", Line,
         lines: ["M8 1.5v13M1.5 8h13M8 1.5L6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2"];
+    /// Two triangles either side of a line: mirroring a tile. Drawn for
+    /// Cascade.
+    Mirror = "mirror", Line,
+        lines: ["M8 2v2.5M8 6.8v2.4M8 11.5v2.5", "M5.8 4.5v7H1.8z", "M10.2 4.5v7h4z"];
     /// Most of a ring, ending in an arrow: the Turn tool.
     Rotate = "rotate", Line,
         lines: ["M13 8a5 5 0 11-1.5-3.6M13 2.5v3h-3"];

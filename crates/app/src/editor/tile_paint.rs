@@ -6,8 +6,10 @@
 //! cell joined to the one clicked that shows the same, Pick (`I`) takes
 //! the tile under the pointer to paint with, Rectangle (`U`) and Line
 //! (`N`) paint every cell of the rectangle or line dragged out (the right
-//! button empties them), and Erase empties cells. `Esc` puts the tool
-//! down. A stroke is one undo step.
+//! button empties them), and Erase empties cells. With a tool in hand,
+//! `X` mirrors the tile painted with and `Z` turns it a quarter; it shows
+//! under the pointer as it'll be painted. `Esc` puts the tool down. A
+//! stroke is one undo step.
 
 use super::Editor;
 use super::viewport::View;
@@ -18,6 +20,7 @@ use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Sense, vec2};
 use game::tiles::TileMap;
+use game::turns::Turn;
 use game::world::{EntityId, Transform};
 
 /// A painting tool.
@@ -53,6 +56,20 @@ impl PaintTool {
     ];
 }
 
+/// The keys that mirror and turn the tile painted with.
+const MIRROR: egui::Key = egui::Key::X;
+const TURN: egui::Key = egui::Key::Z;
+
+/// The tile painted with, as it'll look in the cell under the pointer: its
+/// picture, the part of it shown (0 to 1), and its corners in the view,
+/// round from the picture's top left.
+#[derive(Debug, Clone, Copy)]
+struct Ghost {
+    texture: egui::TextureId,
+    part: egui::Rect,
+    corners: [egui::Pos2; 4],
+}
+
 /// What painting remembers between frames.
 #[derive(Debug, Default)]
 pub(super) struct Painting {
@@ -60,6 +77,10 @@ pub(super) struct Painting {
     pub(super) tool: Option<PaintTool>,
     /// The tile painted with, by its piece's name.
     pub(super) with: Option<String>,
+    /// How the tile is turned as it's painted.
+    pub(super) turn: Turn,
+    /// The tile shown under the pointer, if one is.
+    ghost: Option<Ghost>,
     /// Whether the tools paint a cell value instead of tiles, and the
     /// value they paint: its name and what it's set to.
     pub(super) values: bool,
@@ -218,6 +239,17 @@ impl Editor {
                 return true;
             }
         }
+        if self.painting.tool.is_some() {
+            for (key, turned) in [
+                (MIRROR, self.painting.turn.then_mirrored()),
+                (TURN, self.painting.turn.then_turned()),
+            ] {
+                if crate::ui::widgets::pressed_alone(input, key) {
+                    self.turn_brush(turned);
+                    return true;
+                }
+            }
+        }
         false
     }
 
@@ -235,6 +267,13 @@ impl Editor {
             self.painting.tool = None;
             return None;
         }
+        let turn = self.painting.turn;
+        let button = |icon, name, key, on| crate::ui::tool_bar::ToolButton {
+            icon,
+            name,
+            key: Some(key),
+            on,
+        };
         let buttons: Vec<_> = PaintTool::ALL
             .iter()
             .map(|(tool, icon, word, key)| crate::ui::tool_bar::ToolButton {
@@ -243,11 +282,27 @@ impl Editor {
                 key: *key,
                 on: self.painting.tool == Some(*tool),
             })
+            .chain([
+                button(Icon::Mirror, "Mirror the tile", MIRROR, turn.mirrored()),
+                button(
+                    Icon::Rotate,
+                    "Turn the tile a quarter",
+                    TURN,
+                    turn.quarters() > 0,
+                ),
+            ])
             .collect();
         let (bar, clicked, _) =
             crate::ui::tool_bar::tool_bar(ui, area, above - size::GAP, "paint", &buttons);
         if let Some(n) = clicked {
-            let tool = PaintTool::ALL[n].0;
+            let Some((tool, ..)) = PaintTool::ALL.get(n).copied() else {
+                self.turn_brush(if n == PaintTool::ALL.len() {
+                    turn.then_mirrored()
+                } else {
+                    turn.then_turned()
+                });
+                return Some(bar);
+            };
             self.painting.tool = if self.painting.tool == Some(tool) {
                 None
             } else {
@@ -255,6 +310,78 @@ impl Editor {
             };
         }
         Some(bar)
+    }
+
+    /// Turns the tile painted with to `turn`, saying how it now is.
+    fn turn_brush(&mut self, turn: Turn) {
+        self.painting.turn = turn;
+        self.message = Some(format!("The tile painted with: {}", turn.words()));
+    }
+
+    /// The tile painted with as it'll look from cell `at` of `id`'s map
+    /// standing as `seen`: none for a mix, a value or a missing picture.
+    fn ghost(
+        &mut self,
+        ctx: &egui::Context,
+        view: &View,
+        id: EntityId,
+        seen: &Transform,
+        at: (i32, i32),
+    ) -> Option<Ghost> {
+        let paints = matches!(
+            self.painting.tool,
+            Some(PaintTool::Brush | PaintTool::Fill | PaintTool::Rectangle | PaintTool::Line)
+        );
+        if !paints || self.painting.values || self.painting.random {
+            return None;
+        }
+        let name = self.painting.with.clone()?;
+        let map = self.world.get(id)?.tiles.as_deref()?;
+        let tile = map.tile(&name);
+        let turn = map.turn_painted(&name, self.painting.turn);
+        let span = tile
+            .and_then(|t| t.asset.as_ref())
+            .map_or([1, 1], |a| a.span);
+        let nudge = tile.map_or([0.0, 0.0], |t| map.nudge(t));
+        let (picture, part) = match tile {
+            Some(tile) => (tile.picture.clone(), map.part_of(tile)),
+            None => {
+                let pieces = self.pieces_of(&map.picture);
+                let piece = pieces.iter().find(|p| p.name == name)?;
+                (map.picture.clone(), piece.rect())
+            }
+        };
+        let cell = map.cell.map(|v| v as f32);
+        let (texture, size) = self.full_texture(ctx, &AssetId::parse(&picture)?)?;
+        let [x, y, w, h] = part.map(|v| v as f32);
+        let [whole_w, whole_h] = size.map(|v| v.max(1) as f32);
+        // Its corners from the middle of the cells it covers, in pixels
+        // right and up, turned, then from the map's corner.
+        let [across, up] = turn.span(span).map(|v| v as f32 / 2.0);
+        let foot = -(span[1] as f32) * cell[1] / 2.0 - nudge[1];
+        let [left, right] = [nudge[0] - w / 2.0, nudge[0] + w / 2.0];
+        let per_unit = self.pixels.per_unit.max(f32::EPSILON);
+        let corner = |p: [f32; 2]| {
+            let [right, over] = turn.point(p);
+            let local = [
+                ((at.0 as f32 + across) * cell[0] + right) / per_unit,
+                ((at.1 as f32 + up) * cell[1] + over) / per_unit,
+            ];
+            view.screen_of(seen.then(&Transform::at(local)).position)
+        };
+        Some(Ghost {
+            texture,
+            part: egui::Rect::from_min_size(
+                egui::pos2(x / whole_w, y / whole_h),
+                vec2(w / whole_w, h / whole_h),
+            ),
+            corners: [
+                corner([left, foot + h]),
+                corner([right, foot + h]),
+                corner([right, foot]),
+                corner([left, foot]),
+            ],
+        })
     }
 
     /// Paints with the tool in hand where the view is pressed or dragged.
@@ -280,6 +407,10 @@ impl Editor {
             .input(|i| i.pointer.latest_pos())
             .filter(|p| view.picture.contains(*p));
         self.painting.hover = pointer.map(|p| cell_at(&seen, cell, view.world_at(p)));
+        self.painting.ghost = self
+            .painting
+            .hover
+            .and_then(|at| self.ghost(ui.ctx(), view, id, &seen, at));
         let (left, right, shift) = ui.input(|i| {
             (
                 i.pointer.primary_down(),
@@ -315,17 +446,18 @@ impl Editor {
                 PaintTool::Fill if response.clicked() => {
                     let (random, seed) = (self.painting.random, self.painting.seed);
                     let mix = self.painting.mix.clone();
+                    let turn = self.painting.turn;
                     let filled = self
                         .world
                         .get_mut(id)
                         .and_then(|e| e.tiles.as_deref_mut())
                         .map_or(0, |m| {
                             if random && !mix.is_empty() {
-                                m.fill_mixed(at, |cell| {
+                                m.fill_mixed(at, turn, |cell| {
                                     pick_from_mix(&mix, cell, seed).map(str::to_string)
                                 })
                             } else {
-                                m.fill(at, tile.as_deref())
+                                m.fill_turned(at, tile.as_deref(), turn)
                             }
                         });
                     self.painting.seed = self.painting.seed.wrapping_add(1);
@@ -345,10 +477,12 @@ impl Editor {
                         .world
                         .get(id)
                         .and_then(|e| e.tiles.as_deref())
-                        .and_then(|m| m.shown_name(at))
-                        .map(str::to_string);
-                    if picked.is_some() && !self.painting.values {
-                        self.painting.with = picked;
+                        .and_then(|m| Some((m.shown_name(at)?.to_string(), m.turn(at))));
+                    if let Some((tile, turn)) = picked
+                        && !self.painting.values
+                    {
+                        self.painting.with = Some(tile);
+                        self.painting.turn = turn;
                         self.painting.tool = Some(PaintTool::Brush);
                     }
                     false
@@ -410,11 +544,12 @@ impl Editor {
             .then(|| pick_from_mix(&self.painting.mix, at, self.painting.seed).map(str::to_string))
             .flatten();
         let tile = mixed.as_deref().or(tile);
+        let turn = self.painting.turn;
         let Some(map) = self.world.get_mut(id).and_then(|e| e.tiles.as_deref_mut()) else {
             return false;
         };
         match value {
-            None => map.paint(at, tile),
+            None => map.paint_turned(at, tile, turn),
             Some(None) => false,
             Some(Some((name, value))) => map.set_value(at, &name, tile.is_some().then_some(value)),
         }
@@ -498,6 +633,25 @@ impl Editor {
             let points: Vec<egui::Pos2> = corners.iter().map(|p| view.screen_of(*p)).collect();
             painter.add(egui::Shape::closed_line(points, stroke));
         };
+        if let Some(ghost) = &self.painting.ghost {
+            let [least, most] = [ghost.part.min, ghost.part.max];
+            let mut mesh = egui::Mesh::with_texture(ghost.texture);
+            let uvs = [
+                least,
+                egui::pos2(most.x, least.y),
+                most,
+                egui::pos2(least.x, most.y),
+            ];
+            for (pos, uv) in ghost.corners.into_iter().zip(uvs) {
+                mesh.vertices.push(egui::epaint::Vertex {
+                    pos,
+                    uv,
+                    color: egui::Color32::WHITE.gamma_multiply(0.6),
+                });
+            }
+            mesh.indices.extend([0, 1, 2, 0, 2, 3]);
+            painter.add(egui::Shape::mesh(mesh));
+        }
         // A rectangle or line being dragged out shows where it will paint.
         if let (Some((from, _)), Some(tool)) = (self.painting.anchor, self.painting.tool) {
             let stroke = egui::Stroke::new(1.0, colour::TEXT_EMPHASIS);
@@ -857,7 +1011,11 @@ impl Editor {
             fields::row(ui, "Tile", |ui| {
                 widgets::label(
                     ui,
-                    map.get(at).unwrap_or("Empty"),
+                    &match map.look(at) {
+                        None => "Empty".to_string(),
+                        Some(look) if look.turn.is_none() => look.tile.clone(),
+                        Some(look) => format!("{} · {}", look.tile, look.turn.words()),
+                    },
                     text::row(),
                     colour::TEXT_PRIMARY,
                 );

@@ -15,6 +15,7 @@
 //! and after each change, so a stroke costs only the chunks it touched,
 //! however big the map.
 
+use crate::turns::Turn;
 use crate::world::Transform;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -692,6 +693,27 @@ impl CellValue {
 /// The most cells keeping values of their own in one map.
 pub const MOST_VALUED: usize = 1_000_000;
 
+/// A tile as painted: by name, and how it's turned.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Painted {
+    /// The tile's name.
+    pub tile: String,
+    /// How it's turned.
+    pub turn: Turn,
+}
+
+/// A map's painted cells as a file keeps them (see [`TileMap::packed`]).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Packed {
+    /// The tiles painted, each once for each way it's turned.
+    pub names: Vec<String>,
+    /// How each of `names` is turned, by [`Turn::number`]: empty when all
+    /// are as drawn.
+    pub turns: Vec<u8>,
+    /// Each painted cell: across, up, and its tile's place in `names`.
+    pub cells: Vec<[i32; 3]>,
+}
+
 /// A tile map.
 #[derive(Debug, Clone, Default)]
 pub struct TileMap {
@@ -724,7 +746,7 @@ pub struct TileMap {
     pub sheets: Vec<String>,
     /// Each cell's values set, by the value's name: none kept as unset.
     cell_values: BTreeMap<(i32, i32), BTreeMap<String, CellValue>>,
-    palette: Vec<String>,
+    palette: Vec<Painted>,
     /// The painted cells, chunk by chunk; no chunk is ever empty.
     chunks: BTreeMap<(i32, i32), Arc<Chunk>>,
     /// How many cells are painted.
@@ -759,7 +781,7 @@ impl PartialEq for TileMap {
                     .zip(&other.chunks)
                     .all(|((a, x), (b, y))| a == b && (Arc::ptr_eq(x, y) || x == y));
         }
-        self.cells().eq(other.cells())
+        self.painted().eq(other.painted())
     }
 }
 
@@ -768,7 +790,7 @@ impl TileMap {
     /// changed.
     pub fn rename_tiles(&mut self, renames: &std::collections::BTreeMap<String, String>) -> bool {
         let mut changed = false;
-        for name in &mut self.palette {
+        for Painted { tile: name, .. } in &mut self.palette {
             if let Some(now) = renames.get(name.as_str()) {
                 name.clone_from(now);
                 changed = true;
@@ -847,6 +869,15 @@ impl TileMap {
     /// the tile of its set whose sides match its neighbours. Whether
     /// anything changed.
     pub fn paint(&mut self, at: (i32, i32), tile: Option<&str>) -> bool {
+        self.paint_turned(at, tile, Turn::default())
+    }
+
+    /// As [`Self::paint`], the tile turned: one that stands up on the
+    /// ground is only mirrored, and one of a joining set (which has a tile
+    /// for every way round) is as drawn. An Asset's bottom left cell, as it
+    /// then looks, is at `at`.
+    pub fn paint_turned(&mut self, at: (i32, i32), tile: Option<&str>, turn: Turn) -> bool {
+        let turn = tile.map_or(turn, |name| self.turn_painted(name, turn));
         // An Asset takes every cell it covers; whatever stood in a cell
         // painted (an Asset there) goes whole.
         let span = tile
@@ -854,11 +885,12 @@ impl TileMap {
             .and_then(|t| t.asset.as_ref())
             .filter(|a| a.at == [0, 0])
             .map(|a| a.span);
-        let Some([across, up]) = span.filter(|s| *s != [1, 1]) else {
+        let Some(span) = span.filter(|s| *s != [1, 1]) else {
             let mut changed = self.take_asset_at(at);
-            changed |= self.paint_one(at, tile);
+            changed |= self.paint_one(at, tile, turn);
             return changed;
         };
+        let [across, up] = turn.span(span);
         let name = tile.unwrap_or_default().to_string();
         let mut changed = false;
         for j in 0..up as i32 {
@@ -866,18 +898,29 @@ impl TileMap {
                 changed |= self.take_asset_at((at.0 + i, at.1 + j));
             }
         }
-        for j in 0..up {
-            for i in 0..across {
-                let cell = (at.0 + i as i32, at.1 + j as i32);
+        for j in 0..span[1] {
+            for i in 0..span[0] {
+                let [x, y] = turn.cell([i, j], span);
+                let cell = (at.0 + x as i32, at.1 + y as i32);
                 let shown = if [i, j] == [0, 0] {
                     name.clone()
                 } else {
                     asset_cell_name(&name, [i, j])
                 };
-                changed |= self.paint_one(cell, Some(&shown));
+                changed |= self.paint_one(cell, Some(&shown), turn);
             }
         }
         changed
+    }
+
+    /// How a tile painted with `turn` ends up turned (see
+    /// [`Self::paint_turned`]).
+    pub fn turn_painted(&self, tile: &str, turn: Turn) -> Turn {
+        match self.tile(tile) {
+            Some(t) if !t.joins.is_empty() => Turn::default(),
+            Some(t) if t.stands > 0 => turn.upright(),
+            _ => turn,
+        }
     }
 
     /// Empties every cell of the Asset standing in cell `at`, if one does:
@@ -890,13 +933,17 @@ impl TileMap {
         else {
             return false;
         };
-        let first = (at.0 - part.at[0] as i32, at.1 - part.at[1] as i32);
+        let turn = self.turn(at);
+        let [x, y] = turn.cell(part.at, part.span);
+        let first = (at.0 - x as i32, at.1 - y as i32);
         let mut changed = false;
         for j in 0..part.span[1] {
             for i in 0..part.span[0] {
-                let cell = (first.0 + i as i32, first.1 + j as i32);
+                let [x, y] = turn.cell([i, j], part.span);
+                let cell = (first.0 + x as i32, first.1 + y as i32);
                 let ours = self
                     .get(cell)
+                    .filter(|_| self.turn(cell) == turn)
                     .and_then(|n| self.tile(n))
                     .and_then(|t| t.asset.as_ref())
                     .is_some_and(|a| a.name == part.name && a.at == [i, j]);
@@ -920,13 +967,13 @@ impl TileMap {
     }
 
     /// Paints one cell, its joined neighbours following.
-    fn paint_one(&mut self, at: (i32, i32), tile: Option<&str>) -> bool {
+    fn paint_one(&mut self, at: (i32, i32), tile: Option<&str>, turn: Turn) -> bool {
         let joins = |map: &Self, name: Option<&str>| {
             name.and_then(|n| map.tile(n))
                 .is_some_and(|t| !t.joins.is_empty())
         };
         let was_joined = joins(self, self.get(at));
-        let mut changed = self.set(at, tile);
+        let mut changed = self.set_turned(at, tile, turn);
         if changed && (was_joined || joins(self, tile)) {
             changed |= self.rejoin_around(at);
         }
@@ -1093,13 +1140,28 @@ impl TileMap {
 
     /// The tile at cell `at`, if it isn't empty.
     pub fn get(&self, at: (i32, i32)) -> Option<&str> {
-        let n = self.chunks.get(&chunk_of(at))?.get(in_chunk(at))?;
-        self.palette.get(n as usize).map(String::as_str)
+        self.look(at).map(|p| p.tile.as_str())
     }
 
-    /// Paints `tile` at cell `at`, or empties it with none. Whether it
-    /// changed: never past the farthest cell or the most cells.
+    /// The tile at cell `at` and how it's turned, if it isn't empty.
+    pub fn look(&self, at: (i32, i32)) -> Option<&Painted> {
+        let n = self.chunks.get(&chunk_of(at))?.get(in_chunk(at))?;
+        self.palette.get(n as usize)
+    }
+
+    /// How the tile at cell `at` is turned: as drawn for an empty one.
+    pub fn turn(&self, at: (i32, i32)) -> Turn {
+        self.look(at).map(|p| p.turn).unwrap_or_default()
+    }
+
+    /// Paints `tile` as drawn at cell `at`, or empties it with none.
+    /// Whether it changed: never past the farthest cell or the most cells.
     pub fn set(&mut self, at: (i32, i32), tile: Option<&str>) -> bool {
+        self.set_turned(at, tile, Turn::default())
+    }
+
+    /// As [`Self::set`], the tile turned.
+    pub fn set_turned(&mut self, at: (i32, i32), tile: Option<&str>, turn: Turn) -> bool {
         if at.0.abs() > FARTHEST || at.1.abs() > FARTHEST {
             return false;
         }
@@ -1120,17 +1182,21 @@ impl TileMap {
                 true
             }
             Some(name) => {
-                let was = self.get(at);
-                if was == Some(name) {
+                let same = |p: &Painted| p.tile == name && p.turn == turn;
+                let was = self.look(at);
+                if was.is_some_and(same) {
                     return false;
                 }
                 if was.is_none() && self.count >= MOST_CELLS {
                     return false;
                 }
-                let n = match self.palette.iter().position(|p| p == name) {
+                let n = match self.palette.iter().position(same) {
                     Some(n) => n,
                     None => {
-                        self.palette.push(name.to_string());
+                        self.palette.push(Painted {
+                            tile: name.to_string(),
+                            turn,
+                        });
                         self.palette.len() - 1
                     }
                 };
@@ -1159,6 +1225,13 @@ impl TileMap {
         self.cells_in_chunks(|_, _| true)
     }
 
+    /// Every painted cell with its tile and how it's turned, in the same
+    /// order as [`Self::cells`].
+    fn painted(&self) -> impl Iterator<Item = ((i32, i32), &Painted)> {
+        self.numbered_cells_in_chunks(|_, _| true)
+            .filter_map(|(at, n)| Some((at, self.palette.get(n)?)))
+    }
+
     /// The painted cells of the chunks `keep` keeps, given each chunk's
     /// least and most cells, so a chunk out of sight is passed over whole
     /// without looking at its cells. In the same order as [`Self::cells`].
@@ -1173,7 +1246,7 @@ impl TileMap {
                 keep(least, (least.0 + CHUNK - 1, least.1 + CHUNK - 1))
             })
             .flat_map(|(place, chunk)| chunk.iter().map(move |(n, t)| (cell_of(*place, n), t)))
-            .filter_map(|(at, n)| Some((at, self.palette.get(n as usize)?.as_str())))
+            .filter_map(|(at, n)| Some((at, self.palette.get(n as usize)?.tile.as_str())))
     }
 
     /// As [`Self::cells_in_chunks`], each cell's tile given by its place in
@@ -1220,9 +1293,9 @@ impl TileMap {
             })
     }
 
-    /// The names of the tiles painted, each once: what
+    /// The tiles painted, each once for each way it's turned: what
     /// [`Self::numbered_cells_in_chunks`] numbers its cells by.
-    pub fn palette(&self) -> &[String] {
+    pub fn palette(&self) -> &[Painted] {
         &self.palette
     }
 
@@ -1245,7 +1318,7 @@ impl TileMap {
     /// with what it shows now (none for emptied), by row then across.
     /// Chunks the two still share are passed over without looking inside,
     /// so it costs what was painted since the copy, not the whole map.
-    pub fn cells_changed_since(&self, before: &TileMap) -> Vec<((i32, i32), Option<String>)> {
+    pub fn cells_changed_since(&self, before: &TileMap) -> Vec<((i32, i32), Option<Painted>)> {
         let mut places: Vec<(i32, i32)> = self.chunks.keys().copied().collect();
         places.extend(before.chunks.keys().copied());
         places.sort_unstable();
@@ -1266,9 +1339,9 @@ impl TileMap {
             cells.sort_unstable();
             cells.dedup();
             for at in cells {
-                let tile = self.get(at);
-                if tile != before.get(at) {
-                    changed.push((at, tile.map(str::to_string)));
+                let tile = self.look(at);
+                if tile != before.look(at) {
+                    changed.push((at, tile.cloned()));
                 }
             }
         }
@@ -1301,48 +1374,23 @@ impl TileMap {
     /// An empty `from` fills only within the painted cells' bounds, so a
     /// fill never runs off forever. How many cells changed.
     pub fn fill(&mut self, from: (i32, i32), tile: Option<&str>) -> usize {
-        let was = self.get(from).map(str::to_string);
-        if was.as_deref() == tile {
+        self.fill_turned(from, tile, Turn::default())
+    }
+
+    /// As [`Self::fill`], the tile turned.
+    pub fn fill_turned(&mut self, from: (i32, i32), tile: Option<&str>, turn: Turn) -> usize {
+        if self.get(from) == tile && (tile.is_none() || self.turn(from) == turn) {
             return 0;
         }
-        let Some((min, max)) = self.bounds().or_else(|| was.as_ref().map(|_| (from, from))) else {
-            return 0;
-        };
-        let inside =
-            |at: (i32, i32)| at.0 >= min.0 && at.0 <= max.0 && at.1 >= min.1 && at.1 <= max.1;
-        if !inside(from) {
-            return 0;
-        }
-        let mut seen = std::collections::HashSet::new();
-        let mut going = vec![from];
-        let mut changed = 0;
-        while let Some(at) = going.pop() {
-            if changed >= MOST_FILLED || !inside(at) || !seen.insert(at) {
-                continue;
-            }
-            if self.get(at).map(str::to_string) != was {
-                continue;
-            }
-            if self.set(at, tile) {
-                changed += 1;
-            }
-            for next in [
-                (at.0 + 1, at.1),
-                (at.0 - 1, at.1),
-                (at.0, at.1 + 1),
-                (at.0, at.1 - 1),
-            ] {
-                going.push(next);
-            }
-        }
-        changed
+        self.fill_mixed(from, turn, |_| tile.map(str::to_string))
     }
 
     /// Fills as [`TileMap::fill`] does, each cell filled with the tile
-    /// `pick` gives for it (a random mix): how many cells changed.
+    /// `pick` gives for it (a random mix), turned: how many cells changed.
     pub fn fill_mixed(
         &mut self,
         from: (i32, i32),
+        turn: Turn,
         mut pick: impl FnMut((i32, i32)) -> Option<String>,
     ) -> usize {
         let was = self.get(from).map(str::to_string);
@@ -1365,7 +1413,7 @@ impl TileMap {
                 continue;
             }
             let tile = pick(at);
-            if self.set(at, tile.as_deref()) {
+            if self.set_turned(at, tile.as_deref(), turn) {
                 changed += 1;
             }
             for next in [
@@ -1380,47 +1428,55 @@ impl TileMap {
         changed
     }
 
-    /// The names of the tiles used, each once, and every cell as its place
-    /// and its tile's place among them: what a level file keeps.
-    pub fn packed(&self) -> (Vec<String>, Vec<[i32; 3]>) {
-        let mut used: Vec<String> = Vec::new();
-        let mut cells = Vec::with_capacity(self.count);
-        for (at, name) in self.cells() {
-            let n = match used.iter().position(|u| u == name) {
-                Some(n) => n,
-                None => {
-                    used.push(name.to_string());
-                    used.len() - 1
-                }
+    /// The tiles used, each once, and every cell as its place and its
+    /// tile's place among them: what a level file keeps.
+    pub fn packed(&self) -> Packed {
+        let mut packed = Packed::default();
+        packed.cells.reserve(self.count);
+        // Each tile's place among those used, by its place in the palette.
+        let mut places: Vec<Option<i32>> = vec![None; self.palette.len()];
+        let mut used: Vec<&Painted> = Vec::new();
+        for (at, n) in self.numbered_cells_in_chunks(|_, _| true) {
+            let Some(look) = self.palette.get(n) else {
+                continue;
             };
-            cells.push([at.0, at.1, n as i32]);
+            let place = *places[n].get_or_insert_with(|| {
+                let known = used.iter().position(|u| *u == look);
+                known.unwrap_or_else(|| {
+                    used.push(look);
+                    used.len() - 1
+                }) as i32
+            });
+            packed.cells.push([at.0, at.1, place]);
         }
-        (used, cells)
+        packed.names = used.iter().map(|u| u.tile.clone()).collect();
+        if used.iter().any(|u| !u.turn.is_none()) {
+            packed.turns = used.iter().map(|u| u.turn.number()).collect();
+        }
+        packed
     }
 
     /// A map from what [`Self::packed`] gives, or why it can't be one.
-    pub fn unpacked(
-        picture: &str,
-        cell: [u32; 2],
-        palette: Vec<String>,
-        cells: &[[i32; 3]],
-    ) -> Result<Self, String> {
-        if cells.len() > MOST_CELLS {
+    pub fn unpacked(picture: &str, cell: [u32; 2], packed: &Packed) -> Result<Self, String> {
+        if packed.cells.len() > MOST_CELLS {
             return Err(format!("it has more than {MOST_CELLS} tiles"));
         }
         if cell[0] == 0 || cell[1] == 0 || cell[0] > 8192 || cell[1] > 8192 {
             return Err("its cells' size isn't from 1 to 8192 pixels".to_string());
         }
         let mut map = Self::new(picture, cell);
-        for [x, y, n] in cells {
-            let name = usize::try_from(*n)
-                .ok()
-                .and_then(|n| palette.get(n))
+        for [x, y, n] in &packed.cells {
+            let n = usize::try_from(*n).ok();
+            let name = n
+                .and_then(|n| packed.names.get(n))
                 .ok_or("a tile names no tile in its list")?;
+            let turn = n.and_then(|n| packed.turns.get(n)).copied();
+            let turn =
+                Turn::numbered(turn.unwrap_or(0)).ok_or("a tile is turned in a way there isn't")?;
             if x.abs() > FARTHEST || y.abs() > FARTHEST {
                 return Err("a tile is too far from its map".to_string());
             }
-            map.set((*x, *y), Some(name));
+            map.set_turned((*x, *y), Some(name), turn);
         }
         Ok(map)
     }
@@ -1452,6 +1508,9 @@ struct Saved {
     /// has taken them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     names: Vec<String>,
+    /// How each of `names` is turned, when any is.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    turns: Vec<u8>,
     /// Each painted cell: across, up, and its tile's place in `names`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     cells: Vec<[i32; 3]>,
@@ -1460,7 +1519,11 @@ struct Saved {
 /// A tile map file's text for `map` (its file's ID isn't written: the
 /// Library knows it).
 pub fn write(map: &TileMap) -> String {
-    let (names, cells) = map.packed();
+    let Packed {
+        names,
+        turns,
+        cells,
+    } = map.packed();
     // A map painting with sprite sheets has its tiles from them.
     let own = map.sheets.is_empty();
     let saved = Saved {
@@ -1474,6 +1537,7 @@ pub fn write(map: &TileMap) -> String {
         sets: if own { map.sets.to_vec() } else { Vec::new() },
         sheets: map.sheets.clone(),
         names,
+        turns,
         cells,
     };
     // Plain strings and numbers always make TOML.
@@ -1493,7 +1557,12 @@ pub fn read(text: &str) -> Result<TileMap, String> {
     if saved.tiles.len() > MOST_TILE_NAMES || saved.pictures.len() > MOST_TILE_NAMES {
         return Err("it has too many tiles".to_string());
     }
-    let mut map = TileMap::unpacked(&saved.picture, saved.cell, saved.names, &saved.cells)?;
+    let packed = Packed {
+        names: saved.names,
+        turns: saved.turns,
+        cells: saved.cells,
+    };
+    let mut map = TileMap::unpacked(&saved.picture, saved.cell, &packed)?;
     map.pictures = saved.pictures;
     if map.picture.is_empty() {
         map.picture = map.pictures.first().cloned().unwrap_or_default();
