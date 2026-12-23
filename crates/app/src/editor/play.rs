@@ -125,6 +125,7 @@ impl Editor {
             .map(super::particles::project_effects)
             .unwrap_or_default();
         self.particles.start(effects);
+        self.show_particles_the_view();
         self.message = Some(
             "Playing: changes you make now wait in Changes, to keep or throw away".to_string(),
         );
@@ -748,6 +749,15 @@ impl Editor {
         if let Some(at) = self.world.looking_at(self.clock.ticks()) {
             self.game_camera.centre = at;
         }
+        self.show_particles_the_view();
+    }
+
+    /// Tells the particles what the game's camera sees, for effects over
+    /// the whole view.
+    fn show_particles_the_view(&mut self) {
+        let zoom = self.game_camera.zoom.max(f32::EPSILON);
+        let size = self.pixels.resolution.map(|v| v as f32 / zoom);
+        self.particles.seen_by_camera(self.game_camera.centre, size);
     }
 
     /// Brings the Game tab forward, with the mouse and keys.

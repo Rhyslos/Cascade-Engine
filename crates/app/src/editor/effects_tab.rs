@@ -5,8 +5,8 @@
 //! its speed, what's behind it), the left column lists the project's
 //! effects, and the middle has its preview playing over a grid (with
 //! Restart, Pause and how far through a round it is), and its emitter as a
-//! column of five cards in a
-//! fixed order (Burst, Particle, Gravity, Colour over life, Look); the
+//! column of cards in a fixed order (Burst, Where, Particle, Gravity, Sway,
+//! Colour over life, Look); the
 //! picked card's settings are in Properties. Every change is saved at once
 //! and undone a field at a time. Effects are made with no game running.
 
@@ -19,7 +19,7 @@ use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::{frame, ribbon, widgets};
 use eframe::egui::{self, Align2, Color32, Rect, Sense, Ui, pos2, vec2};
-use game::effects::{self, Blend, ColourStop, Effect, Playing, Shape};
+use game::effects::{self, Blend, ColourStop, Effect, Playing, Shape, Where};
 
 /// The emitter column's width, in screen pixels.
 const COLUMN_W: f32 = 270.0;
@@ -53,10 +53,14 @@ pub(crate) enum Card {
     /// How many particles start, and when.
     #[default]
     Burst,
+    /// Where they start.
+    Where,
     /// How each particle starts.
     Particle,
     /// The pull on them.
     Gravity,
+    /// How they go from side to side.
+    Sway,
     /// Their colour through their life.
     Colour,
     /// How they're drawn.
@@ -65,10 +69,12 @@ pub(crate) enum Card {
 
 impl Card {
     /// Every card, in the column's order, with the stage it's under.
-    const ALL: [(Card, &'static str); 5] = [
+    const ALL: [(Card, &'static str); 7] = [
         (Card::Burst, "SPAWN"),
+        (Card::Where, "SPAWN"),
         (Card::Particle, "START"),
         (Card::Gravity, "UPDATE"),
+        (Card::Sway, "UPDATE"),
         (Card::Colour, "UPDATE"),
         (Card::Look, "DRAW"),
     ];
@@ -77,8 +83,10 @@ impl Card {
     fn name(self) -> &'static str {
         match self {
             Card::Burst => "Burst",
+            Card::Where => "Where",
             Card::Particle => "Particle",
             Card::Gravity => "Gravity",
+            Card::Sway => "Sway",
             Card::Colour => "Colour over life",
             Card::Look => "Look",
         }
@@ -575,6 +583,7 @@ impl Editor {
             self.effects.background,
         );
         let open = &mut self.effects.open[at];
+        open.playing.view = self.pixels.resolution.map(|v| v as f32);
         preview(ui, preview_room, open, looping, speed, background, picture);
         emitter_column(ui, column, open, &mut self.effects.card);
         self.keep_effect(ui, before);
@@ -667,10 +676,20 @@ fn preview(
     // Looked around as every view is: middle or right drag, the wheel, F.
     let stage_click = ui.interact(stage, ui.id().with("effect stage"), Sense::click_and_drag());
     open.look.steer(ui, &stage_click, stage, true);
-    let zoom = (stage.height() / 140.0).floor().clamp(1.0, 8.0) * open.look.zoom;
+    // An effect over the whole view shows all of it, round the middle.
+    let view = open.playing.view;
+    let over_view = open.effect.emitters.iter().any(|e| e.place == Where::View);
+    let (zoom, low) = match over_view {
+        true => (
+            (stage.width() / view[0]).min(stage.height() / view[1]) * 0.9,
+            0.5,
+        ),
+        false => ((stage.height() / 140.0).floor().clamp(1.0, 8.0), 0.62),
+    };
+    let zoom = zoom * open.look.zoom;
     let middle = open.look.place(
         stage,
-        pos2(stage.center().x, stage.top() + stage.height() * 0.62),
+        pos2(stage.center().x, stage.top() + stage.height() * low),
     );
     let origin = middle + vec2(open.start[0], -open.start[1]) * zoom;
     if let Some(ink) = lines {
@@ -733,7 +752,20 @@ fn preview(
         stage_click
             .on_hover_text("Click to play it again; drag the ring to play it from somewhere else");
     }
-    {}
+    // Where particles start: a box round the start point, or the view.
+    for emitter in &open.effect.emitters {
+        let edge = match emitter.place {
+            Where::Point => continue,
+            Where::Box { size: [w, h] } => Rect::from_center_size(origin, vec2(w, h) * zoom),
+            Where::View => Rect::from_center_size(middle, vec2(view[0], view[1]) * zoom),
+        };
+        painter.rect_stroke(
+            edge,
+            0.0,
+            egui::Stroke::new(size::LINE, colour::TEXT_META),
+            egui::StrokeKind::Outside,
+        );
+    }
     // Play on, then draw.
     if !open.paused {
         let step = ui.input(|i| i.stable_dt).min(0.1) * speed;
@@ -757,8 +789,42 @@ fn preview(
                     Color32::from_rgba_premultiplied(byte(r * a), byte(g * a), byte(b * a), 0)
                 }
             };
-            let spot = origin + vec2(p.at[0], -p.at[1]) * zoom;
+            let at = p.seen(emitter);
+            let spot = match emitter.place {
+                Where::View => {
+                    let [x, y] = effects::over_view(at, [0.0, 0.0], view);
+                    // Past the view's edges, they're out of sight.
+                    if x.abs() > view[0] / 2.0 || y.abs() > view[1] / 2.0 {
+                        continue;
+                    }
+                    middle + vec2(x, -y) * zoom
+                }
+                _ => origin + vec2(at[0], -at[1]) * zoom,
+            };
             let side = (p.size * zoom).max(1.0);
+            // Long, it's drawn along the way it goes.
+            let way = p.way().filter(|_| emitter.look.long > 1.0);
+            if let Some([x, y]) = way {
+                let half = vec2(x, -y) * side * emitter.look.long / 2.0;
+                match (emitter.look.shape, picture) {
+                    (Shape::Picture, Some((texture, [w, h]))) => {
+                        let tall = side * h.max(1) as f32 / w.max(1) as f32 * emitter.look.long;
+                        let mut mesh = egui::Mesh::with_texture(texture);
+                        mesh.add_rect_with_uv(
+                            Rect::from_center_size(spot, vec2(side, tall)),
+                            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                            ink,
+                        );
+                        mesh.rotate(egui::emath::Rot2::from_angle(x.atan2(y)), spot);
+                        painter.add(mesh);
+                    }
+                    _ => {
+                        painter
+                            .line_segment([spot - half, spot + half], egui::Stroke::new(side, ink));
+                    }
+                }
+                continue;
+            }
             match (emitter.look.shape, picture) {
                 (Shape::Square, _) => {
                     // Square pixels land on the game's pixels.
@@ -911,8 +977,8 @@ fn preview(
     );
 }
 
-/// The emitter's column: its name and whether it plays, then its five
-/// cards under their stages, each with its settings in short; a click
+/// The emitter's column: its name and whether it plays, then its cards
+/// under their stages, each with its settings in short; a click
 /// picks one, and Properties shows its settings.
 fn emitter_column(ui: &mut Ui, area: Rect, open: &mut OpenEffect, picked: &mut Card) {
     let count = open.effect.emitters.len().to_string();
@@ -973,29 +1039,34 @@ fn emitter_column(ui: &mut Ui, area: Rect, open: &mut OpenEffect, picked: &mut C
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
     fields::checkbox(&mut toggle, "Plays", &mut emitter.on);
-    let mut stage = "";
-    for (card, under) in Card::ALL {
-        if under != stage {
-            stage = under;
-            inside.add_space(size::GAP);
-            widgets::label(&mut inside, under, text::small(), colour::TEXT_FAINT);
-        }
-        let rows = summary(card, emitter);
-        let shown: Vec<(&str, &str)> = rows.iter().map(|(l, v)| (*l, v.as_str())).collect();
-        let (response, room) =
-            widgets::summary_card(&mut inside, card.name(), &shown, *picked == card);
-        if card == Card::Colour {
-            let strip = Rect::from_min_size(
-                pos2(room.left(), room.top() + size::FIELD_H - 2.0),
-                vec2(room.width(), 10.0),
-            );
-            gradient(inside.painter(), strip, &emitter.colour.stops);
-        }
-        if response.clicked() {
-            *picked = card;
-        }
-        inside.add_space(size::GAP / 2.0);
-    }
+    egui::ScrollArea::vertical()
+        .id_salt("emitter cards")
+        .auto_shrink([false, false])
+        .show(&mut inside, |ui| {
+            let mut stage = "";
+            for (card, under) in Card::ALL {
+                if under != stage {
+                    stage = under;
+                    ui.add_space(size::GAP);
+                    widgets::label(ui, under, text::small(), colour::TEXT_FAINT);
+                }
+                let rows = summary(card, emitter);
+                let shown: Vec<(&str, &str)> = rows.iter().map(|(l, v)| (*l, v.as_str())).collect();
+                let (response, room) =
+                    widgets::summary_card(ui, card.name(), &shown, *picked == card);
+                if card == Card::Colour {
+                    let strip = Rect::from_min_size(
+                        pos2(room.left(), room.top() + size::FIELD_H - 2.0),
+                        vec2(room.width(), 10.0),
+                    );
+                    gradient(ui.painter(), strip, &emitter.colour.stops);
+                }
+                if response.clicked() {
+                    *picked = card;
+                }
+                ui.add_space(size::GAP / 2.0);
+            }
+        });
 }
 
 /// A card's settings in short, as its card in the column shows them.
@@ -1019,6 +1090,14 @@ fn summary(card: Card, emitter: &effects::Emitter) -> Vec<(&'static str, String)
                     .map_or("once".to_string(), |e| format!("{} s", short(e))),
             ),
         ],
+        Card::Where => vec![(
+            "From",
+            match emitter.place {
+                Where::Point => "a point".to_string(),
+                Where::Box { size: [w, h] } => format!("a box, {} × {} px", short(w), short(h)),
+                Where::View => "the whole view".to_string(),
+            },
+        )],
         Card::Particle => vec![
             ("Lifetime", two(start.lifetime, " s")),
             ("Speed", two(start.speed, " px/s")),
@@ -1033,15 +1112,27 @@ fn summary(card: Card, emitter: &effects::Emitter) -> Vec<(&'static str, String)
             ("Size", two(start.size, " px")),
         ],
         Card::Gravity => vec![("Pull", short(emitter.gravity.pull))],
+        Card::Sway => vec![(
+            "Side to side",
+            match emitter.sway.far {
+                0.0 => "none".to_string(),
+                far => format!("{} px, {} s", short(far), short(emitter.sway.every)),
+            },
+        )],
         Card::Colour => vec![("", String::new())],
         Card::Look => vec![
             (
                 "Picture",
                 match emitter.look.shape {
-                    Shape::Square => "Square".to_string(),
-                    Shape::Dot => "Soft dot".to_string(),
-                    Shape::Picture => "A picture".to_string(),
-                },
+                    Shape::Square => "Square",
+                    Shape::Dot => "Soft dot",
+                    Shape::Picture => "A picture",
+                }
+                .to_string()
+                    + &match emitter.look.long {
+                        1.0 => String::new(),
+                        long => format!(", {}× long", short(long)),
+                    },
             ),
             (
                 "Blend",
@@ -1303,6 +1394,70 @@ fn card_settings(
                 "How many particles start at once: as the effect starts, or again every so many seconds.",
             );
         }),
+        Card::Where => fields::card(ui, "Where", |ui| {
+            fields::row(ui, "From", |ui| {
+                let words = ["A point", "A box", "The whole view"];
+                let mut chosen = match emitter.place {
+                    Where::Point => 0,
+                    Where::Box { .. } => 1,
+                    Where::View => 2,
+                };
+                if fields::dropdown(ui, "From", &mut chosen, &words, f32::INFINITY) {
+                    emitter.place = match chosen {
+                        0 => Where::Point,
+                        1 => Where::Box { size: [32.0, 16.0] },
+                        _ => Where::View,
+                    };
+                }
+            });
+            if let Where::Box { size } = &mut emitter.place {
+                fields::row(ui, "Size", |ui| {
+                    let width = fields::share_of(ui, 2);
+                    let number = Number::whole(0.0, f64::from(effects::BIGGEST_BOX)).unit(" px");
+                    fields::number_box(ui, "Box across", &mut size[0], &number, width);
+                    fields::number_box(ui, "Box up", &mut size[1], &number, width);
+                });
+            }
+            fields::tip_line(
+                ui,
+                match emitter.place {
+                    Where::Point => "All start where the effect is.",
+                    Where::Box { .. } => "Each starts anywhere in a box, the effect at its middle.",
+                    Where::View => {
+                        "Each starts anywhere the game's camera sees, wherever the effect is, and the view stays as full as the camera moves: rain and snow."
+                    }
+                },
+            );
+        }),
+        Card::Sway => fields::card(ui, "Sway", |ui| {
+            fields::row(ui, "Far", |ui| {
+                let number = Number::whole(0.0, f64::from(effects::BIGGEST_BOX)).unit(" px");
+                fields::number_box(
+                    ui,
+                    "Sway far",
+                    &mut emitter.sway.far,
+                    &number,
+                    f32::INFINITY,
+                );
+            });
+            fields::row(ui, "Every", |ui| {
+                let number = Number {
+                    range: f64::from(effects::SHORTEST_WAIT)..=f64::from(effects::LONGEST),
+                    ..seconds.clone()
+                };
+                fields::number_box(
+                    ui,
+                    "Sway every",
+                    &mut emitter.sway.every,
+                    &number,
+                    f32::INFINITY,
+                );
+            });
+            fields::tip_line(
+                ui,
+                "How far to each side they drift, and how long there and back takes: snow and falling leaves. 0 px for none.",
+            );
+        }),
         Card::Particle => fields::card(ui, "Particle", |ui| {
             let start = &mut emitter.particle;
             let pair = |ui: &mut Ui, name: &str, ends: &mut [f32; 2], number: &Number| {
@@ -1447,6 +1602,16 @@ fn card_settings(
                     }
                 });
             }
+            fields::row(ui, "Long", |ui| {
+                let number = Number {
+                    range: 1.0..=f64::from(effects::MOST_LONG),
+                    decimals: 1,
+                    speed: 0.1,
+                    ..Number::default()
+                }
+                .unit("×");
+                fields::number_box(ui, "Long", &mut look.long, &number, f32::INFINITY);
+            });
             fields::row(ui, "Blend", |ui| {
                 let words = ["Normal", "Adds light"];
                 let mut chosen = usize::from(look.blend == Blend::Add);
@@ -1460,7 +1625,7 @@ fn card_settings(
             });
             fields::tip_line(
                 ui,
-                "Square pixels stay crisp, for pixel art. Adds light makes sparks and fire glow over what's behind.",
+                "Square pixels stay crisp, for pixel art. Long stretches each along the way it goes: rain, or a spark's streak. Adds light makes sparks and fire glow over what's behind.",
             );
         }),
     }

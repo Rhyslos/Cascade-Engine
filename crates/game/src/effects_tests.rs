@@ -115,6 +115,7 @@ fn an_effect_is_saved_and_read_back() {
         shape: Shape::Picture,
         picture: "a1b2".to_string(),
         blend: Blend::Add,
+        long: 3.0,
     };
     effect.emitters[0].burst.every = Some(0.5);
     let text = write(&effect);
@@ -186,4 +187,91 @@ fn a_baked_effect_keeps_its_seed_in_its_file_and_plays_from_it() {
     };
     assert_eq!(play(1234), play(1234));
     assert_ne!(play(1234), play(99));
+}
+
+/// Rain over the whole view, or in a box: ten drops a tenth of a second.
+fn rain(place: Where) -> Effect {
+    let mut effect = Effect::default();
+    let emitter = &mut effect.emitters[0];
+    emitter.place = place;
+    emitter.burst = Burst {
+        count: 10,
+        every: Some(0.1),
+    };
+    emitter.particle.lifetime = [1.0, 1.0];
+    effect
+}
+
+#[test]
+fn particles_start_anywhere_in_their_box_or_over_the_view() {
+    let mut playing = Playing::new(3);
+    playing.step(&rain(Where::Box { size: [40.0, 10.0] }), 0.0);
+    let ats: Vec<[f32; 2]> = playing.particles[0].iter().map(|p| p.at).collect();
+    assert!(ats.iter().all(|a| a[0].abs() <= 20.0 && a[1].abs() <= 5.0));
+    assert!(ats.iter().any(|a| a[0].abs() > 5.0), "{ats:?}");
+    let effect = rain(Where::View);
+    let mut playing = Playing::new(3);
+    playing.view = [100.0, 100.0];
+    playing.been_going(&effect);
+    let alive = playing.alive();
+    assert!((90..=110).contains(&alive), "a full view at once: {alive}");
+    // Wherever the camera looks, each is seen within its view.
+    for p in &playing.particles[0] {
+        let [x, y] = over_view(p.at, [5_000.0, -300.0], playing.view);
+        let edge = 50.0 + PAST_VIEW;
+        assert!((x - 5_000.0).abs() <= edge && (y + 300.0).abs() <= edge);
+    }
+}
+
+#[test]
+fn an_effect_ending_starts_no_more_and_goes_on_as_if_it_had() {
+    let effect = rain(Where::Point);
+    let mut playing = Playing::new(1);
+    playing.step(&effect, 0.5);
+    let alive = playing.alive();
+    playing.step_ending(&effect, 0.4);
+    assert!(playing.alive() <= alive);
+    playing.step_ending(&effect, 0.7);
+    assert_eq!(playing.alive(), 0);
+    playing.step(&effect, 0.1);
+    assert_eq!(playing.alive(), 10, "only the burst due now");
+}
+
+#[test]
+fn swaying_goes_side_to_side_and_an_older_effect_plays_as_it_did() {
+    let mut effect = rain(Where::Point);
+    let mut playing = Playing::new(1);
+    playing.step(&effect, 0.05);
+    let p = playing.particles[0][0];
+    assert_eq!(p.seen(&effect.emitters[0]), p.at);
+    effect.emitters[0].sway = Sway {
+        far: 6.0,
+        every: 1.0,
+    };
+    let at = |age: f32| Particle { age, ..p }.seen(&effect.emitters[0])[0] - p.at[0];
+    assert!((at(0.25) - 6.0).abs() < 1e-3 && (at(0.75) + 6.0).abs() < 1e-3);
+    let text = write(&effect);
+    assert_eq!(read(&text), Ok(effect));
+    let plain = write(&Effect::default());
+    assert!(!plain.contains("sway") && !plain.contains("where") && !plain.contains("long"));
+}
+
+#[test]
+fn a_box_a_sway_or_a_length_out_of_range_is_refused() {
+    for (from, to) in [
+        (
+            "[emitter.burst]",
+            "[emitter.where]\nfrom = \"box\"\nsize = [-1.0, 4.0]\n[emitter.burst]",
+        ),
+        (
+            "[emitter.burst]",
+            "[emitter.sway]\nfar = 4.0\nevery = 0.0\n[emitter.burst]",
+        ),
+        ("shape = \"square\"", "shape = \"square\"\nlong = 0.5"),
+    ] {
+        let text = write(&Effect::default()).replace(from, to);
+        assert!(text.contains(to), "{text}");
+        let why = read(&text).expect_err(to).0;
+        assert!(why.contains("the emitter `Sparks`"), "{why}");
+    }
 }

@@ -1,0 +1,41 @@
+format = 1
+
+[[emitter]]
+name = "Rain"
+on = true
+
+[emitter.burst]
+count = 8
+every = 0.02
+
+[emitter.where]
+from = "view"
+
+[emitter.particle]
+lifetime = [0.25, 0.45]
+speed = [260.0, 320.0]
+direction = 255.0
+spread = 4.0
+size = [1.0, 1.0]
+
+[emitter.gravity]
+pull = 0.0
+
+[emitter.sway]
+far = 0.0
+every = 2.0
+
+[emitter.colour]
+
+[[emitter.colour.stop]]
+at = 0.00
+colour = [0.72, 0.84, 1.0, 0.7]
+
+[[emitter.colour.stop]]
+at = 1.00
+colour = [0.72, 0.84, 1.0, 0.5]
+
+[emitter.look]
+shape = "square"
+long = 9.0
+blend = "normal"

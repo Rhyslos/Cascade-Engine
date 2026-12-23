@@ -5872,3 +5872,36 @@ end
     let kept = back.iter().find(|(_, e)| e.name == "Lamp").unwrap().1;
     assert_eq!(kept.light.as_deref(), Some(&light));
 }
+
+#[test]
+fn game_code_turns_an_effect_off_and_on_and_a_level_keeps_it() {
+    let source = r#"
+module Weather {
+    update {
+        print("{entity.effectOn}");
+        entity.effectOn: not entity.effectOn;
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let rain = world.spawn("Rain", Transform::default());
+    world.get_mut(rain).unwrap().effect = Some("e1".to_string());
+    let mut bridge = Bridge::cas(source, "main.cas", 1, &[]).unwrap();
+    bridge.put_on(rain, "Weather");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert!(world.get(rain).unwrap().effect_off);
+    let back = crate::level::read(&crate::level::write(&world)).unwrap();
+    assert!(back.iter().next().unwrap().1.effect_off);
+    bridge.tick(&mut world, &Frame::default(), 2).unwrap();
+    assert!(!world.get(rain).unwrap().effect_off);
+    assert_eq!(bridge.take_printed(), ["true", "false"]);
+    world.get_mut(rain).unwrap().effect = None;
+    let _ = bridge.tick(&mut world, &Frame::default(), 3);
+    assert!(
+        bridge
+            .take_printed()
+            .iter()
+            .any(|l| l.contains("+ Component › Effect")),
+    );
+}

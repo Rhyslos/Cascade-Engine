@@ -170,7 +170,7 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
                 mine.skeleton.as_deref().map(|s| (&s.file, &s.clip))
                     != theirs.skeleton.as_deref().map(|s| (&s.file, &s.clip))
             }
-            Part::Effect => mine.effect != theirs.effect,
+            Part::Effect => (&mine.effect, mine.effect_off) != (&theirs.effect, theirs.effect_off),
             Part::Light => mine.light != theirs.light,
             Part::Path => mine.path != theirs.path,
             Part::CameraArea => mine.camera_area != theirs.camera_area,
@@ -433,7 +433,10 @@ impl Editor {
                     Part::Zone => mine.zone.clone_from(&theirs.zone),
                     Part::Projectile => mine.projectile.clone_from(&theirs.projectile),
                     Part::Skeleton => mine.skeleton.clone_from(&theirs.skeleton),
-                    Part::Effect => mine.effect.clone_from(&theirs.effect),
+                    Part::Effect => {
+                        mine.effect.clone_from(&theirs.effect);
+                        mine.effect_off = theirs.effect_off;
+                    }
                     Part::Light => mine.light.clone_from(&theirs.light),
                     Part::Path => mine.path.clone_from(&theirs.path),
                     // The path it follows stays one of its own entities.

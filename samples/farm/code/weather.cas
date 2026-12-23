@@ -1,0 +1,13 @@
+-- What falls from the sky: an effect over the whole view, on while the
+-- day's weather is its own.
+
+import Me from "code/me";
+import Sky from "code/day";
+
+module Weather {
+    Sky falls: Sky.Rain;
+    update {
+        entity.effectOn: Me.day().sky(Me.day().day) == falls;
+    }
+}
+end

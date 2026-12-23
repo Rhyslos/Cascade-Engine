@@ -7,7 +7,8 @@ The sample farm's game code.
 | `me.cas` | The farmer, wherever they are: how conversations and other code ask about the player. |
 | `farmer.cas` | What the farmer carries and whom they know, and using what's held on the cell in front. |
 | `field.cas` | The ground: digging, planting, watering, picking, and each night since it was last seen. |
-| `day.cas` | The clock, the week, the light of the day, and the next morning. |
+| `day.cas` | The clock, the week, the season and weather of each day, its light, and the next morning. |
+| `weather.cas` | Rain or snow, falling while it's the day's weather. |
 | `bed.cas` | Going to bed, the screen going dark over it. |
 | `door.cas` | A way to another level. |
 | `miner.cas` | The farmer down the mine: health, the pick, and the floor they're on. |
