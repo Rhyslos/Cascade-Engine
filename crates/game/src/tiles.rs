@@ -917,6 +917,49 @@ impl TileMap {
         changed
     }
 
+    /// Paints `tile` (or empties, with none) in every cell from corner `a`
+    /// to corner `b`, as painting each does, an Asset side by side where
+    /// it fits whole: whether anything changed. Nothing for an area of
+    /// more than [`MOST_CELLS`].
+    pub fn paint_area(&mut self, a: (i32, i32), b: (i32, i32), tile: Option<&str>) -> bool {
+        let far = |v: i32| v.clamp(-FARTHEST, FARTHEST);
+        let (x0, x1) = (far(a.0.min(b.0)), far(a.0.max(b.0)));
+        let (y0, y1) = (far(a.1.min(b.1)), far(a.1.max(b.1)));
+        let cells = i64::from(x1 - x0 + 1) * i64::from(y1 - y0 + 1);
+        if cells > MOST_CELLS as i64 {
+            return false;
+        }
+        let span = tile
+            .and_then(|n| self.tile(n))
+            .and_then(|t| t.asset.as_ref())
+            .map_or([1, 1], |asset| asset.span)
+            .map(|v| v as i32);
+        let has_assets = self.tiles.iter().any(|t| t.asset.is_some());
+        let has_joins = self.tiles.iter().any(|t| !t.joins.is_empty());
+        let mut changed = false;
+        for y in (y0..=y1 - span[1] + 1).step_by(span[1] as usize) {
+            for x in (x0..=x1 - span[0] + 1).step_by(span[0] as usize) {
+                if span != [1, 1] {
+                    changed |= self.paint((x, y), tile);
+                    continue;
+                }
+                if has_assets {
+                    changed |= self.take_asset_at((x, y));
+                }
+                changed |= self.set((x, y), tile);
+            }
+        }
+        // Joined once all are there, not over and over as each is.
+        if changed && has_joins {
+            for y in y0 - 1..=y1 + 1 {
+                for x in x0 - 1..=x1 + 1 {
+                    self.rejoin((x, y));
+                }
+            }
+        }
+        changed
+    }
+
     /// How a tile painted with `turn` ends up turned (see
     /// [`Self::paint_turned`]).
     pub fn turn_painted(&self, tile: &str, turn: Turn) -> Turn {

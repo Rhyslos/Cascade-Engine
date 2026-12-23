@@ -81,8 +81,9 @@ export single module World {{
     -- Goes to another level, started afresh. Levels kept by `visit` are forgotten.
     method changeLevel(LevelFile level) {{ }}
     -- Takes an entity to another level, keeping this one as it is to come back to. It
-    -- stands where it last stood there, or on the entity with a tag.
-    method visit(LevelFile level, Entity who, Tag at: nothing) {{ }}
+    -- stands where it last stood there, or on the entity with a tag. Fresh, the level
+    -- starts over: the same one again too, for the next floor of a mine.
+    method visit(LevelFile level, Entity who, Tag at: nothing, bool fresh: false) {{ }}
     -- Saves the game under a name: the level, its entities and their code's values.
     method saveGame(string name) {{ }}
     -- Loads the game saved under a name.
@@ -236,12 +237,12 @@ return {
 			changeLevel = function(_, level)
 				engine.change_level(named(level, "World.changeLevel( … )", LEVELS))
 			end,
-			visit = function(_, level, who, at)
+			visit = function(_, level, who, at, fresh)
 				if who == nil then
 					V.stop("World.visit( … ) was given nothing for who goes: give it an entity, like `World.visit(LevelFile.House, entity)`.")
 				end
 				local place = if at == nil then nil else named(at, "World.visit( … )", "tags, like `Tag.FrontDoor`")
-				engine.visit(named(level, "World.visit( … )", LEVELS), E.ids[who], place)
+				engine.visit(named(level, "World.visit( … )", LEVELS), E.ids[who], place, fresh == true)
 			end,
 			setLight = function(_, light)
 				if light == nil then
@@ -483,10 +484,11 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     });
     // The visit made once this tick's code has run.
     call!(lua, engine, "visit", |lua,
-                                 (level, who, at): (
+                                 (level, who, at, fresh): (
         String,
         f64,
-        Option<String>
+        Option<String>,
+        bool
     )| {
         context(lua, |c| {
             let Some(who) = from_number(&c.world, who) else {
@@ -494,7 +496,12 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                     "World.visit( … ) was given an entity that isn't there any more.",
                 ));
             };
-            c.visit_wanted = Some(super::Visit { level, who, at });
+            c.visit_wanted = Some(super::Visit {
+                level,
+                who,
+                at,
+                fresh,
+            });
             Ok(())
         })?
     });

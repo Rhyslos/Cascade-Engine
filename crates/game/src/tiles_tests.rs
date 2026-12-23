@@ -1109,3 +1109,21 @@ fn a_mirrored_house_fills_the_same_cells_and_goes_whole() {
     map.paint_turned((8, 8), Some("House"), mirrored.then_turned());
     assert_eq!(map.turn((8, 8)), mirrored);
 }
+
+#[test]
+fn an_area_painted_at_once_is_as_each_cell_painted() {
+    let mut at_once = map_with_a_house();
+    at_once.paint((2, 2), Some("House"));
+    let mut each = at_once.clone();
+    assert!(at_once.paint_area((3, 3), (0, 0), Some("Grass")));
+    for (x, y) in (0..4).flat_map(|x| (0..4).map(move |y| (x, y))) {
+        each.paint((x, y), Some("Grass"));
+    }
+    assert!(at_once.cells().eq(each.cells()));
+    assert!(at_once.paint_area((0, 0), (4, 2), Some("House")));
+    let houses = at_once.cells().filter(|(_, n)| *n == "House").count();
+    assert_eq!(houses, 2, "side by side where they fit whole");
+    assert!(at_once.paint_area((-9, -9), (9, 9), None));
+    assert!(at_once.is_empty());
+    assert!(!at_once.paint_area((-FARTHEST, 0), (FARTHEST, 9), Some("Grass")));
+}

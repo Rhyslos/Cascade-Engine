@@ -135,6 +135,7 @@ pub const CALLS: &[&str] = &[
     // point is in.
     "tile",
     "set_tile",
+    "fill_tiles",
     "tile_has_tag",
     "cell_value",
     "set_cell_value",
@@ -437,6 +438,8 @@ pub struct Visit {
     pub who: EntityId,
     /// The tag of the entity to stand on, if not where it stood.
     pub at: Option<String>,
+    /// Whether it's started afresh, whatever was kept of it.
+    pub fresh: bool,
 }
 
 /// Game code, read and ready to run.

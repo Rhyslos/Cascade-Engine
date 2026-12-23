@@ -53,6 +53,8 @@ pub(super) const ENTITY_METHODS: &str = "    -- The tile a cell of its tile map 
     method Tile tileAt(Vector2 cell) { return nothing; }
     -- Paints a cell with a tile, or empties it with nothing.
     method setTile(Vector2 cell, Tile tile) { }
+    -- Paints every cell from one corner to the other with a tile, or empties them.
+    method fillTiles(Vector2 from, Vector2 to, Tile tile) { }
     -- The cell a point in the world is in.
     method Vector2 cellAt(Vector2 point) { return [0, 0]; }
     -- The middle of a cell, in the world.
@@ -121,6 +123,17 @@ return {
 				V.stop("entity.setTile( … ) was given nothing for its cell: give it one, like `[3, 0]`.")
 			end
 			engine.set_tile(ids[e], cell.x, cell.y, if tile == nil then nil else V.option_path(tile))
+		end,
+		-- `entity.fillTiles(from, to, tile)`: paints a whole rectangle of cells at once.
+		fillTiles = function(e, from, to, tile)
+			if from == nil or to == nil then
+				V.stop("entity.fillTiles( … ) was given nothing for a corner: give it two cells, like `[0, 0], [20, 10]`.")
+			end
+			local many = (math.abs(to.x - from.x) + 1) * (math.abs(to.y - from.y) + 1)
+			if many > 1000000 then
+				V.stop("entity.fillTiles( … ) was given more than 1,000,000 cells, the most a tile map has.")
+			end
+			engine.fill_tiles(ids[e], from.x, from.y, to.x, to.y, if tile == nil then nil else V.option_path(tile))
 		end,
 		-- `entity.cellAt(point)`: the cell of its tile map a point in the world is in.
 		cellAt = function(e, point)
@@ -289,6 +302,25 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                     .is_some_and(|m| m.get(at) != tile.as_deref())
                 && let Some(map) = c.world.get_mut(id).and_then(|e| e.tiles.as_deref_mut())
                 && map.paint(at, tile.as_deref())
+            {
+                c.changed.insert(id);
+            }
+        })
+    });
+    call!(lua, engine, "fill_tiles", |lua,
+                                      (id, x0, y0, x1, y1, tile): (
+        f64,
+        f64,
+        f64,
+        f64,
+        f64,
+        Option<String>
+    )| {
+        let (from, to) = (cell("fill_tiles", [x0, y0])?, cell("fill_tiles", [x1, y1])?);
+        context(lua, |c| {
+            if let Some(id) = from_number(&c.world, id)
+                && let Some(map) = c.world.get_mut(id).and_then(|e| e.tiles.as_deref_mut())
+                && map.paint_area(from, to, tile.as_deref())
             {
                 c.changed.insert(id);
             }
