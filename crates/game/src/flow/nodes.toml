@@ -1,0 +1,2024 @@
+# Every node Cascade Flow has, once: the menu, the page, Properties and the
+# Cas a flow becomes all read this list (list.rs says what each line means).
+#
+# A slot is "key|Label|type|start|flags". Types: whole, number, bool, choice:State, entity, words, place,
+# colour, any, and [] after one for a list. Flags: rare (in Properties until it's wanted), needed (a line has
+# to be joined), typed (no line can be joined), optional (may be left empty).
+
+# ---------------------------------------------------------------- Starts it
+[[node]]
+key = "begin"
+name = "Begin play"
+job = "starts"
+menu = "The basics"
+icon = "play"
+says = "Runs once, as the game starts or the entity is made."
+[[node]]
+key = "input"
+name = "Input"
+job = "starts"
+menu = "The basics"
+icon = "key"
+says = "Runs when the player uses one of the game's actions."
+in = ["action|Action|choice:Action||typed", "when|When|choice:FlowPress|Pressed|typed", "while|While|choice:FlowState||typed,rare,optional"]
+[[node]]
+key = "update"
+name = "Update"
+job = "starts"
+menu = "The basics"
+icon = "upd"
+says = "Runs again and again for as long as the game does. Its delta is the seconds since the last time."
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+out = ["delta|delta|number"]
+[[node]]
+key = "every"
+name = "Every"
+job = "starts"
+menu = "The basics"
+icon = "time"
+says = "Runs again and again, with some seconds between."
+in = ["seconds|Seconds|number|1.0|typed", "while|While|choice:FlowState||typed,rare,optional"]
+
+[[node]]
+key = "entered"
+name = "Entered"
+job = "starts"
+menu = "Zones"
+icon = "zone"
+says = "Runs when something comes into the zone."
+link = "entity.Entered"
+in = ["only|Only|choice:FlowOnly||typed,optional", "often|How often|choice:FlowOften|Every time|typed,rare", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["who|who|entity", "where|where|place|{who}.position|rare", "side|side|choice:FlowSide|flowSide({who})|rare", "inside|inside|whole|entity.inside().count()|rare", "zone|zone|entity|entity|rare"]
+[[node]]
+key = "exited"
+name = "Exited"
+job = "starts"
+menu = "Zones"
+icon = "zone"
+says = "Runs when something goes out of the zone."
+link = "entity.Exited"
+in = ["only|Only|choice:FlowOnly||typed,optional", "often|How often|choice:FlowOftenOut|Every time|typed,rare", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["who|who|entity", "where|where|place|{who}.position|rare", "side|side|choice:FlowSide|flowSide({who})|rare", "inside|inside|whole|entity.inside().count()|rare", "zone|zone|entity|entity|rare"]
+[[node]]
+key = "wentInto"
+name = "Went into a zone"
+job = "starts"
+menu = "Zones"
+icon = "zone"
+says = "Runs when it comes into someone else's zone."
+link = "entity.EnteredZone"
+in = ["only|Only|choice:FlowOnly||typed,optional", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["who|zone|entity"]
+[[node]]
+key = "leftZone"
+name = "Left a zone"
+job = "starts"
+menu = "Zones"
+icon = "zone"
+says = "Runs when it goes out of someone else's zone."
+link = "entity.LeftZone"
+in = ["only|Only|choice:FlowOnly||typed,optional", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["who|zone|entity"]
+[[node]]
+key = "struck"
+name = "Struck"
+job = "starts"
+menu = "Fighting"
+icon = "hit"
+says = "Runs when one of its hitboxes strikes something."
+link = "entity.Struck"
+in = ["only|Only|choice:FlowOnly||typed,optional", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["who|who|entity", "hitbox|hitbox|choice:Hitbox"]
+[[node]]
+key = "struckBy"
+name = "Struck by"
+job = "starts"
+menu = "Fighting"
+icon = "hit"
+says = "Runs when someone else's hitbox strikes it."
+link = "entity.StruckBy"
+in = ["only|Only|choice:FlowOnly||typed,optional", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["who|who|entity", "hitbox|hitbox|choice:Hitbox"]
+[[node]]
+key = "projectileHit"
+name = "Projectile hit"
+job = "starts"
+menu = "Fighting"
+icon = "hit"
+says = "Runs when it's a projectile, and it hits something."
+link = "entity.Hit"
+in = ["only|Only|choice:FlowOnly||typed,optional", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["who|who|entity"]
+[[node]]
+key = "hitByProjectile"
+name = "Hit by projectile"
+job = "starts"
+menu = "Fighting"
+icon = "hit"
+says = "Runs when a projectile hits it."
+link = "entity.HitBy"
+in = ["only|Only|choice:FlowOnly||typed,optional,rare", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["who|projectile|entity"]
+[[node]]
+key = "landed"
+name = "Landed"
+job = "starts"
+menu = "Moving"
+icon = "land"
+says = "Runs when it comes down onto the ground."
+link = "entity.Landed"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+[[node]]
+key = "hitAWall"
+name = "Hit a wall"
+job = "starts"
+menu = "Moving"
+icon = "wall"
+says = "Runs when it starts touching a wall."
+link = "entity.HitWall"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+[[node]]
+key = "jumped"
+name = "Jumped"
+job = "starts"
+menu = "Moving"
+icon = "jump"
+says = "Runs when its ready-made character jumps."
+link = "entity.Jumped"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+[[node]]
+key = "arrived"
+name = "Arrived"
+job = "starts"
+menu = "Moving"
+icon = "flag"
+says = "Runs when it gets to where Walk to sent it."
+link = "entity.Arrived"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+[[node]]
+key = "pathEnded"
+name = "Path ended"
+job = "starts"
+menu = "Moving"
+icon = "path"
+says = "Runs when it comes to the end of its path."
+link = "entity.PathEnded"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+[[node]]
+key = "clicked"
+name = "Clicked"
+job = "starts"
+menu = "The mouse"
+icon = "click"
+says = "Runs when it's clicked."
+link = "entity.Clicked"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+[[node]]
+key = "mouseOn"
+name = "Mouse on"
+job = "starts"
+menu = "The mouse"
+icon = "click"
+says = "Runs when the mouse comes onto it."
+link = "entity.PointerEntered"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+[[node]]
+key = "mouseOff"
+name = "Mouse off"
+job = "starts"
+menu = "The mouse"
+icon = "click"
+says = "Runs when the mouse goes off it."
+link = "entity.PointerLeft"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+[[node]]
+key = "dragStarted"
+name = "Drag started"
+job = "starts"
+menu = "The mouse"
+icon = "click"
+says = "Runs when the player starts dragging it."
+link = "entity.DragStarted"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+[[node]]
+key = "dragEnded"
+name = "Drag ended"
+job = "starts"
+menu = "The mouse"
+icon = "click"
+says = "Runs when the player lets go of it."
+link = "entity.DragEnded"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+[[node]]
+key = "clipEnded"
+name = "Clip ended"
+job = "starts"
+menu = "Clips and the camera"
+icon = "clip"
+says = "Runs when a clip played once comes to its end."
+link = "entity.ClipEnded"
+in = ["match|Only|choice:Clip||typed,optional", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["what|clip|choice:Clip"]
+[[node]]
+key = "frameEvent"
+name = "Frame event"
+job = "starts"
+menu = "Clips and the camera"
+icon = "clip"
+says = "Runs when a frame with an event on it comes to show."
+link = "entity.Frame"
+in = ["match|Only|choice:FrameEvent||typed,optional", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["what|event|choice:FrameEvent"]
+[[node]]
+key = "cameraArea"
+name = "New camera area"
+job = "starts"
+menu = "Clips and the camera"
+icon = "cam"
+says = "Runs on a camera, when it comes into another area."
+link = "entity.CameraAreaChanged"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+out = ["area|area|entity"]
+[[node]]
+key = "buttonPressed"
+name = "Button pressed"
+job = "starts"
+menu = "Screens and talking"
+icon = "screen"
+says = "Runs when a button on a screen is pressed. The button is known by what it's heard as."
+link = "{button}"
+in = ["button|Button|choice:FlowButton||typed", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["item|item|whole", "words|words|words"]
+[[node]]
+key = "typingFinished"
+name = "Typing finished"
+job = "starts"
+menu = "Screens and talking"
+icon = "screen"
+says = "Runs when a text has typed all its words out."
+link = "TypingFinished"
+in = ["match|Only|choice:ScreenPart||typed,optional", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["what|part|choice:ScreenPart"]
+[[node]]
+key = "talkStarted"
+name = "Talk started"
+job = "starts"
+menu = "Screens and talking"
+icon = "talk"
+says = "Runs when a conversation starts."
+link = "DialogueStarted"
+in = ["match|Only|choice:Conversation||typed,optional", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["what|talk|choice:Conversation"]
+[[node]]
+key = "lineShown"
+name = "Line shown"
+job = "starts"
+menu = "Screens and talking"
+icon = "talk"
+says = "Runs when someone says a line."
+link = "LineShown"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+out = ["speaker|speaker|choice:Speaker", "words|words|words"]
+[[node]]
+key = "choicesShown"
+name = "Choices shown"
+job = "starts"
+menu = "Screens and talking"
+icon = "talk"
+says = "Runs when the player gets choices to pick from."
+link = "ChoicesShown"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+[[node]]
+key = "talkEnded"
+name = "Talk ended"
+job = "starts"
+menu = "Screens and talking"
+icon = "talk"
+says = "Runs when a conversation ends."
+link = "DialogueEnded"
+in = ["match|Only|choice:Conversation||typed,optional", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["what|talk|choice:Conversation"]
+[[node]]
+key = "hear"
+name = "Hear"
+job = "starts"
+menu = "Your own events"
+icon = "bell"
+says = "Runs when this event is sent."
+hidden = true
+in = ["from|From|entity|itself", "while|While|choice:FlowState||typed,rare,optional"]
+[[node]]
+key = "send"
+name = "Send"
+job = "starts"
+menu = "Your own events"
+icon = "send"
+says = "Tells everyone who listens that this happened."
+hidden = true
+[[node]]
+key = "ownStart"
+name = "Start"
+job = "starts"
+menu = "Your nodes"
+icon = "own"
+says = "Where your node starts. It hands on what the node takes in."
+hidden = true
+[[node]]
+key = "end"
+name = "End"
+job = "starts"
+menu = "The end"
+icon = "stop"
+says = "The end of the line. In a node of your own, this is where it gives its answers back."
+next = false
+
+# ---------------------------------------------------------------- Chooses the way
+[[node]]
+key = "when"
+name = "When"
+job = "chooses"
+menu = "Asking"
+icon = "ask"
+says = "Goes one way if it's true, another if it's false."
+in = ["value|Value|bool|"]
+ways = ["true|true", "false|false"]
+[[node]]
+key = "is"
+name = "Is"
+job = "chooses"
+menu = "Asking"
+icon = "ask"
+says = "Compares two things. The first question that says yes is the way it goes."
+in = ["a|First|any|", "sign|How|choice:FlowSign|<|typed", "b|Second|any|0"]
+ways = ["then|then", "or|or"]
+[[node]]
+key = "check"
+name = "Check"
+job = "chooses"
+menu = "Asking"
+icon = "ask"
+says = "Goes a way of its own for each choice there is."
+in = ["value|Value|choice|"]
+[[node]]
+key = "forEach"
+name = "For each"
+job = "chooses"
+menu = "Repeating"
+icon = "loop"
+says = "Goes through a list, one thing at a time. After runs once, when they've all been done."
+in = ["list|list|any[]||needed"]
+ways = ["each|each", "after|after"]
+out = ["item|thing|any", "count|count|whole"]
+[[node]]
+key = "repeat"
+name = "Repeat"
+job = "chooses"
+menu = "Repeating"
+icon = "loop"
+says = "Does it a number of times. After runs once, when it's done them all."
+in = ["times|Times|whole|5"]
+ways = ["each|each", "after|after"]
+out = ["count|count|whole"]
+[[node]]
+key = "stopRepeating"
+name = "Stop repeating"
+job = "chooses"
+menu = "Repeating"
+icon = "loop"
+says = "Leaves the For each or Repeat it's in. After runs next."
+next = false
+[[node]]
+key = "wait"
+name = "Wait"
+job = "chooses"
+menu = "Waiting"
+icon = "time"
+says = "Pauses this line for some seconds. The rest of the game carries on."
+in = ["seconds|Seconds|number|1.0", "again|If it starts again|choice:FlowAgain|Run both|typed,rare"]
+[[node]]
+key = "waitUntil"
+name = "Wait until"
+job = "chooses"
+menu = "Waiting"
+icon = "time"
+says = "Pauses this line until something is true, or some seconds have gone. 0 seconds is no limit."
+in = ["value|True|bool|", "limit|Or after|number|0.0", "again|If it starts again|choice:FlowAgain|Run both|typed,rare"]
+[[node]]
+key = "cooldown"
+name = "Cooldown"
+job = "chooses"
+menu = "Waiting"
+icon = "cool"
+says = "Lets a line through, and then not again until some seconds have gone."
+in = ["seconds|Seconds|number|0.5|typed"]
+ways = ["ready|ready", "notYet|not yet"]
+
+[[node]]
+key = "state"
+name = "State"
+job = "states"
+menu = "States"
+icon = "state"
+says = "A line going in changes to this state. Begins runs once as it starts, during runs again and again while it lasts, and ends runs once as it stops."
+hidden = true
+ways = ["begins|begins", "during|during", "ends|ends"]
+
+# ---------------------------------------------------------------- Entities
+[[node]]
+key = "makeCopy"
+name = "Make a copy"
+job = "entities"
+menu = "Making and removing"
+icon = "ent"
+says = "Makes a saved entity at a place in the level."
+in = ["of|Of|choice:EntityFile|", "where|Where|place|its place"]
+out = ["copy|copy|entity"]
+cas = "World.make({of}, {where})"
+[[node]]
+key = "remove"
+name = "Remove"
+job = "entities"
+menu = "Making and removing"
+icon = "ent"
+says = "Takes it out of the game, with its children."
+who = true
+cas = "{who}.remove()"
+[[node]]
+key = "move"
+name = "Move"
+job = "entities"
+menu = "Moving"
+icon = "move"
+says = "Moves it a little, stopping at walls. Join it to something that keeps running, like Update or a state's during."
+who = true
+in = ["direction|Direction|place||needed", "speed|Speed|number|3.0"]
+cas = "{who}.move({direction} * {speed} * delta)"
+[[node]]
+key = "walkTo"
+name = "Walk to"
+job = "entities"
+menu = "Moving"
+icon = "flag"
+says = "Walks there, round what's in the way, on the tile map it stands on. Speed 0 is its character's own."
+who = true
+in = ["where|Where|place||needed", "speed|Speed|number|0.0|rare"]
+out = ["way|found a way|bool"]
+cas = "{who}.walkTo({where}, {speed})"
+[[node]]
+key = "stopWalking"
+name = "Stop walking"
+job = "entities"
+menu = "Moving"
+icon = "flag"
+says = "Stops it where it is."
+who = true
+cas = "{who}.stopWalking()"
+[[node]]
+key = "push"
+name = "Push"
+job = "entities"
+menu = "Moving"
+icon = "push"
+says = "Pushes its ready-made character, as a hit knocks it back: units a second, across and up."
+who = true
+in = ["speed|Speed|place|0, 0"]
+cas = "{who}.push({speed})"
+[[node]]
+key = "dropDown"
+name = "Drop down"
+job = "entities"
+menu = "Moving"
+icon = "land"
+says = "Falls through the one-way platform it stands on."
+who = true
+cas = "{who}.dropDown()"
+[[node]]
+key = "setCharacterOn"
+name = "Set character on"
+twin = "Character on"
+job = "entities"
+menu = "Moving"
+icon = "jump"
+says = "Turns its ready-made character on or off. Off, it stops where it is."
+who = true
+in = ["to|To|bool|true"]
+set = ["{who}.characterOn=to"]
+[[node]]
+key = "setPosition"
+name = "Set position"
+twin = "Position"
+job = "entities"
+menu = "Its place and shape"
+icon = "ent"
+says = "Puts it somewhere at once, through walls too."
+who = true
+in = ["to|To|place|0, 0"]
+set = ["{who}.position=to"]
+[[node]]
+key = "setTurn"
+name = "Set turn"
+twin = "Turn"
+job = "entities"
+menu = "Its place and shape"
+icon = "ent"
+says = "How far it's turned, in degrees, anticlockwise."
+who = true
+in = ["to|To|number|0.0"]
+set = ["{who}.turn=to"]
+[[node]]
+key = "setSize"
+name = "Set size"
+twin = "Size"
+job = "entities"
+menu = "Its place and shape"
+icon = "ent"
+says = "How big it is: 1 is as made."
+who = true
+in = ["to|To|number|1.0"]
+set = ["{who}.size=to"]
+[[node]]
+key = "setMirrored"
+name = "Set mirrored"
+twin = "Mirrored"
+job = "entities"
+menu = "Its place and shape"
+icon = "ent"
+says = "Whether it's flipped left to right."
+who = true
+in = ["to|To|bool|true"]
+set = ["{who}.mirrored=to"]
+[[node]]
+key = "setParent"
+name = "Set parent"
+twin = "Parent"
+job = "entities"
+menu = "Its place and shape"
+icon = "ent"
+says = "Whose child it is: it moves along with its parent."
+who = true
+in = ["to|To|entity|nothing"]
+set = ["{who}.parent=to"]
+[[node]]
+key = "followPath"
+name = "Follow path"
+job = "entities"
+menu = "Paths"
+icon = "path"
+says = "Gives it a path to go along: the entity the path is on."
+who = true
+in = ["path|Path|entity||needed"]
+cas = "{who}.follow({path})"
+[[node]]
+key = "setPathPaused"
+name = "Set path paused"
+twin = "Path paused"
+job = "entities"
+menu = "Paths"
+icon = "path"
+says = "Stops it on its path, or lets it go on."
+who = true
+in = ["to|To|bool|true"]
+set = ["{who}.pathPaused=to"]
+[[node]]
+key = "setPathSpeed"
+name = "Set path speed"
+twin = "Path speed"
+job = "entities"
+menu = "Paths"
+icon = "path"
+says = "How fast it goes along its path, in units a second."
+who = true
+in = ["to|To|number|2.0"]
+set = ["{who}.pathSpeed=to"]
+[[node]]
+key = "setPathPlace"
+name = "Set path place"
+twin = "Path place"
+job = "entities"
+menu = "Paths"
+icon = "path"
+says = "How far along its path it is, from 0 (the start) to 1 (the end)."
+who = true
+in = ["to|To|number|0.0"]
+set = ["{who}.pathAt=to"]
+[[node]]
+key = "addTag"
+name = "Add tag"
+job = "entities"
+menu = "Tags and colliders"
+icon = "tag"
+says = "Gives it a tag."
+who = true
+in = ["tag|Tag|choice:Tag|"]
+cas = "{who}.addTag({tag})"
+[[node]]
+key = "removeTag"
+name = "Remove tag"
+job = "entities"
+menu = "Tags and colliders"
+icon = "tag"
+says = "Takes a tag off it."
+who = true
+in = ["tag|Tag|choice:Tag|"]
+cas = "{who}.removeTag({tag})"
+[[node]]
+key = "setColliderSize"
+name = "Set collider size"
+twin = "Collider size"
+job = "entities"
+menu = "Tags and colliders"
+icon = "col"
+says = "How big its box collider is, across and up."
+who = true
+in = ["to|To|place|1, 1"]
+set = ["{who}.colliderSize=to"]
+[[node]]
+key = "setColliderOffset"
+name = "Set collider offset"
+twin = "Collider offset"
+job = "entities"
+menu = "Tags and colliders"
+icon = "col"
+says = "Where the middle of its collider is, from its place."
+who = true
+in = ["to|To|place|0, 0.5"]
+set = ["{who}.colliderOffset=to"]
+[[node]]
+key = "setLayers"
+name = "Set layers"
+twin = "Layers"
+job = "entities"
+menu = "Tags and colliders"
+icon = "col"
+says = "The layers its collider is on. It only meets what shares one of them."
+who = true
+in = ["to|To|whole[]|1"]
+set = ["{who}.layers=to"]
+[[node]]
+key = "setHitsLayers"
+name = "Set hits layers"
+twin = "Hits layers"
+job = "entities"
+menu = "Tags and colliders"
+icon = "col"
+says = "The layers its projectile hits."
+who = true
+in = ["to|To|whole[]|1"]
+set = ["{who}.hitsLayers=to"]
+[[node]]
+key = "setKeepsRunning"
+name = "Set keeps running"
+twin = "Keeps running"
+job = "entities"
+menu = "Tags and colliders"
+icon = "time"
+says = "Whether it goes on while the game is held still."
+who = true
+in = ["to|To|bool|true"]
+set = ["{who}.keepsRunning=to"]
+
+# ---------------------------------------------------------------- What you see
+[[node]]
+key = "setClip"
+name = "Set clip"
+twin = "Clip"
+job = "see"
+menu = "Clips and looks"
+icon = "clip"
+says = "The clip it plays. Setting the one already playing changes nothing."
+who = true
+in = ["to|To|choice:Clip|"]
+set = ["{who}.clip=to"]
+[[node]]
+key = "setClipsFile"
+name = "Set clips file"
+twin = "Clips file"
+job = "see"
+menu = "Clips and looks"
+icon = "clip"
+says = "Swaps all its clips at once for another clips file's."
+who = true
+in = ["to|To|choice:ClipsFile|"]
+set = ["{who}.clips=to"]
+[[node]]
+key = "setLook"
+name = "Set look"
+twin = "Look"
+job = "see"
+menu = "Clips and looks"
+icon = "see"
+says = "The look it's shown in. Empty is its own picture."
+who = true
+in = ["to|To|choice:Look||optional"]
+set = ["{who}.look=to"]
+[[node]]
+key = "setFacing"
+name = "Set facing"
+twin = "Facing"
+job = "see"
+menu = "Clips and looks"
+icon = "see"
+says = "The way it faces, for clips made to face several ways."
+who = true
+in = ["to|To|choice:Facing|Right"]
+set = ["{who}.facing=to"]
+[[node]]
+key = "setPiece"
+name = "Set piece"
+twin = "Piece"
+job = "see"
+menu = "Clips and looks"
+icon = "see"
+says = "The piece of its picture it shows. Empty is the whole picture."
+who = true
+in = ["to|To|choice:Piece||optional"]
+set = ["{who}.piece=to"]
+[[node]]
+key = "setVisible"
+name = "Set visible"
+twin = "Visible"
+job = "see"
+menu = "Clips and looks"
+icon = "see"
+says = "Shows or hides it and its children. Hidden, it still moves and blocks."
+who = true
+in = ["to|To|bool|true"]
+set = ["{who}.visible=to"]
+[[node]]
+key = "setStretch"
+name = "Set stretch"
+twin = "Stretch"
+job = "see"
+menu = "Clips and looks"
+icon = "see"
+says = "Squashes or stretches its picture, across and up. 1, 1 is as made."
+who = true
+in = ["to|To|place|1, 1"]
+set = ["{who}.stretch=to"]
+[[node]]
+key = "setTint"
+name = "Set tint"
+twin = "Tint"
+job = "see"
+menu = "Colours"
+icon = "see"
+says = "Colours or darkens its picture. White is as made."
+who = true
+in = ["to|To|colour|1, 1, 1, 1"]
+set = ["{who}.tint=to"]
+[[node]]
+key = "setFlash"
+name = "Set flash"
+twin = "Flash"
+job = "see"
+menu = "Colours"
+icon = "see"
+says = "Lays a colour over its picture, by how solid the colour is. Slid back to see-through, it's the flash of a hit."
+who = true
+in = ["to|To|colour|1, 1, 1, 0"]
+set = ["{who}.flash=to"]
+[[node]]
+key = "setPalette"
+name = "Set palette"
+twin = "Palette"
+job = "see"
+menu = "Colours"
+icon = "see"
+says = "Swaps its colours for a palette's. Empty is its own colours."
+who = true
+in = ["to|To|choice:Palette||optional"]
+set = ["{who}.palette=to"]
+[[node]]
+key = "setDrawLayer"
+name = "Set draw layer"
+twin = "Draw layer"
+job = "see"
+menu = "In front and behind"
+icon = "lay"
+says = "The draw layer it's on. Empty is its parent's."
+who = true
+in = ["to|To|choice:DrawLayer||optional"]
+set = ["{who}.drawLayer=to"]
+[[node]]
+key = "setDrawOrder"
+name = "Set draw order"
+twin = "Draw order"
+job = "see"
+menu = "In front and behind"
+icon = "lay"
+says = "Its order in its draw layer: higher is in front."
+who = true
+in = ["to|To|whole|0"]
+set = ["{who}.drawOrder=to"]
+[[node]]
+key = "setSortPoint"
+name = "Set sort point"
+twin = "Sort point"
+job = "see"
+menu = "In front and behind"
+icon = "lay"
+says = "Where it's sorted from, up or down from its place, in units."
+who = true
+in = ["to|To|number|0.0"]
+set = ["{who}.sortPoint=to"]
+[[node]]
+key = "playEffect"
+name = "Play effect"
+job = "see"
+menu = "Light and effects"
+icon = "fx"
+says = "Plays an effect once, at a place in the level."
+in = ["effect|Effect|choice:EffectFile|", "where|Where|place|its place"]
+cas = "Effects.play({effect}, {where})"
+[[node]]
+key = "setEffectOn"
+name = "Set effect on"
+twin = "Effect on"
+job = "see"
+menu = "Light and effects"
+icon = "fx"
+says = "Turns its own effect on or off."
+who = true
+in = ["to|To|bool|true"]
+set = ["{who}.effectOn=to"]
+[[node]]
+key = "setLightOn"
+name = "Set light on"
+twin = "Light on"
+job = "see"
+menu = "Light and effects"
+icon = "sun"
+says = "Lights its light, or puts it out."
+who = true
+in = ["to|To|bool|true"]
+set = ["{who}.lightOn=to"]
+[[node]]
+key = "setLightReach"
+name = "Set light reach"
+twin = "Light reach"
+job = "see"
+menu = "Light and effects"
+icon = "sun"
+says = "How far its light reaches, in units."
+who = true
+in = ["to|To|number|5.0"]
+set = ["{who}.lightReach=to"]
+[[node]]
+key = "setLightColour"
+name = "Set light colour"
+twin = "Light colour"
+job = "see"
+menu = "Light and effects"
+icon = "sun"
+says = "Its light's colour."
+who = true
+in = ["to|To|colour|1, 1, 1, 1"]
+set = ["{who}.lightColour=to"]
+[[node]]
+key = "setLightOfDay"
+name = "Set light of day"
+twin = "Light of day"
+job = "see"
+menu = "Light and effects"
+icon = "sun"
+says = "Tints the whole game: morning, evening, night. White is daylight."
+in = ["to|To|colour|1, 1, 1, 1"]
+cas = "World.setLight({to})"
+read = "World.light()"
+[[node]]
+key = "setSeason"
+name = "Set season"
+twin = "Season"
+job = "see"
+menu = "Light and effects"
+icon = "see"
+says = "Shows everything that has a look by this name in it. Empty is each one's own picture."
+in = ["to|To|choice:Look||optional"]
+cas = "World.setLook({to})"
+read = "World.look()"
+[[node]]
+key = "setText"
+name = "Set text"
+twin = "Text"
+job = "see"
+menu = "Words and the camera"
+icon = "txt"
+says = "The words it shows in the level."
+who = true
+in = ["to|To|words|Hello"]
+set = ["{who}.text=to"]
+[[node]]
+key = "setTextSize"
+name = "Set text size"
+twin = "Text size"
+job = "see"
+menu = "Words and the camera"
+icon = "txt"
+says = "How big its words are."
+who = true
+in = ["to|To|number|10.0"]
+set = ["{who}.textSize=to"]
+[[node]]
+key = "setTextColour"
+name = "Set text colour"
+twin = "Text colour"
+job = "see"
+menu = "Words and the camera"
+icon = "txt"
+says = "Its words' colour."
+who = true
+in = ["to|To|colour|1, 1, 1, 1"]
+set = ["{who}.textColour=to"]
+[[node]]
+key = "shakeCamera"
+name = "Shake camera"
+job = "see"
+menu = "Words and the camera"
+icon = "cam"
+says = "Shakes the camera by up to this many units, dying away over the seconds."
+in = ["strength|Strength|number|0.2", "seconds|Seconds|number|0.3", "camera|Camera|entity|nothing|rare"]
+cas = "Camera.shake({strength}, {seconds}, {camera})"
+[[node]]
+key = "setBoneClip"
+name = "Set bone clip"
+twin = "Bone clip"
+job = "see"
+menu = "Bones"
+icon = "bone"
+says = "The skeleton's clip it plays. Empty stops it."
+who = true
+in = ["to|To|choice:BoneClip||optional"]
+set = ["{who}.boneClip=to"]
+[[node]]
+key = "turnBone"
+name = "Turn bone"
+job = "see"
+menu = "Bones"
+icon = "bone"
+says = "Turns a bone, in degrees from its parent's way."
+who = true
+in = ["bone|Bone|choice:Bone|", "degrees|Degrees|number|0.0"]
+cas = "{who}.turnBone({bone}, {degrees})"
+[[node]]
+key = "aimBone"
+name = "Aim bone"
+job = "see"
+menu = "Bones"
+icon = "bone"
+says = "Points a bone at a place in the level."
+who = true
+in = ["bone|Bone|choice:Bone|", "at|At|place||needed"]
+cas = "{who}.aimBone({bone}, {at})"
+[[node]]
+key = "releaseBone"
+name = "Release bone"
+job = "see"
+menu = "Bones"
+icon = "bone"
+says = "Hands a bone back to its clip."
+who = true
+in = ["bone|Bone|choice:Bone|"]
+cas = "{who}.releaseBone({bone})"
+[[node]]
+key = "setBonePiece"
+name = "Set bone piece"
+job = "see"
+menu = "Bones"
+icon = "bone"
+says = "Changes the piece of its picture a bone shows."
+who = true
+in = ["bone|Bone|choice:Bone|", "to|To|choice:Piece|"]
+cas = "{who}.setBonePiece({bone}, {to})"
+[[node]]
+key = "showScreen"
+name = "Show screen"
+job = "see"
+menu = "Screens"
+icon = "screen"
+says = "Shows a screen over the game."
+in = ["screen|Screen|choice:ScreenFile|"]
+cas = "Screens.show({screen})"
+[[node]]
+key = "hideScreen"
+name = "Hide screen"
+job = "see"
+menu = "Screens"
+icon = "screen"
+says = "Hides a screen."
+in = ["screen|Screen|choice:ScreenFile|"]
+cas = "Screens.hide({screen})"
+[[node]]
+key = "setScreenText"
+name = "Set screen text"
+job = "see"
+menu = "Screens"
+icon = "screen"
+says = "Changes the words of a text on a screen."
+in = ["part|Part|choice:ScreenPart|", "to|To|words|"]
+cas = "Screens.setText({part}, {to})"
+[[node]]
+key = "setBar"
+name = "Set bar"
+job = "see"
+menu = "Screens"
+icon = "screen"
+says = "How full a bar on a screen is: a value, out of the most."
+in = ["part|Part|choice:ScreenPart|", "value|Value|number|1.0", "most|Out of|number|1.0"]
+cas = "Screens.setBar({part}, {value}, {most})"
+[[node]]
+key = "showPart"
+name = "Show part"
+job = "see"
+menu = "Screens"
+icon = "screen"
+says = "Shows one part of a screen, and all it holds."
+in = ["part|Part|choice:ScreenPart|"]
+cas = "Screens.showPart({part})"
+[[node]]
+key = "hidePart"
+name = "Hide part"
+job = "see"
+menu = "Screens"
+icon = "screen"
+says = "Hides one part of a screen, and all it holds."
+in = ["part|Part|choice:ScreenPart|"]
+cas = "Screens.hidePart({part})"
+[[node]]
+key = "setListItems"
+name = "Set list items"
+job = "see"
+menu = "Screens"
+icon = "screen"
+says = "Fills a list on a screen."
+in = ["part|Part|choice:ScreenPart|", "items|Items|words[]||needed"]
+cas = "Screens.setItems({part}, {items})"
+[[node]]
+key = "setPartLook"
+name = "Set part's look"
+job = "see"
+menu = "Screens"
+icon = "screen"
+says = "Moves (in pixels, across and down), fades (0 can't be seen) and scales a part of a screen."
+in = ["part|Part|choice:ScreenPart|", "move|Move|place|0, 0", "fade|Fade|number|1.0", "scale|Scale|number|1.0"]
+set = ["Screens.look({part}).offset=move", "Screens.look({part}).fade=fade", "Screens.look({part}).scale=scale"]
+[[node]]
+key = "finishTyping"
+name = "Finish typing"
+job = "see"
+menu = "Screens"
+icon = "screen"
+says = "Shows the rest of a text's words at once."
+in = ["part|Part|choice:ScreenPart|"]
+cas = "Screens.finishTyping({part})"
+[[node]]
+key = "setSavePicture"
+name = "Set save picture"
+job = "see"
+menu = "Screens"
+icon = "screen"
+says = "Shows a saved game's picture in a part of a screen."
+in = ["part|Part|choice:ScreenPart|", "save|Save|words|"]
+cas = "Screens.setSavePicture({part}, {save})"
+[[node]]
+key = "setSavePictures"
+name = "Set save pictures"
+job = "see"
+menu = "Screens"
+icon = "screen"
+says = "Shows a saved game's picture for each thing in a list on a screen."
+in = ["part|Part|choice:ScreenPart|", "saves|Saves|words[]||needed"]
+cas = "Screens.setSavePictures({part}, {saves})"
+[[node]]
+key = "startTalk"
+name = "Start talk"
+job = "see"
+menu = "Talking"
+icon = "talk"
+says = "Starts a conversation, ending the one that's running."
+in = ["talk|Talk|choice:Conversation|"]
+cas = "Dialogue.start({talk})"
+[[node]]
+key = "nextLine"
+name = "Next line"
+job = "see"
+menu = "Talking"
+icon = "talk"
+says = "Moves on from the line that's shown."
+cas = "Dialogue.next()"
+[[node]]
+key = "pickChoice"
+name = "Pick choice"
+job = "see"
+menu = "Talking"
+icon = "talk"
+says = "Takes one of the choices shown, counted from 1."
+in = ["number|Number|whole|1"]
+cas = "Dialogue.choose({number})"
+[[node]]
+key = "endTalk"
+name = "End talk"
+job = "see"
+menu = "Talking"
+icon = "talk"
+says = "Ends the conversation."
+cas = "Dialogue.close()"
+[[node]]
+key = "useTalkBox"
+name = "Use talk box"
+job = "see"
+menu = "Talking"
+icon = "talk"
+says = "Whether the engine's own box shows what's said."
+in = ["to|To|bool|true"]
+cas = "Dialogue.useBox({to})"
+[[node]]
+key = "setLanguage"
+name = "Set language"
+twin = "Language"
+job = "see"
+menu = "Talking"
+icon = "talk"
+says = "The language the game is shown in."
+in = ["to|To|choice:Lang|"]
+cas = "Language.use({to})"
+read = "Language.current()"
+[[node]]
+key = "setTextSpeed"
+name = "Set text speed"
+twin = "Text speed"
+job = "see"
+menu = "Talking"
+icon = "talk"
+says = "How fast words type out: 1 is as made."
+in = ["to|To|number|1.0"]
+cas = "Settings.setTextSpeed({to})"
+read = "Settings.textSpeed()"
+
+# ---------------------------------------------------------------- The world
+[[node]]
+key = "setTile"
+name = "Set tile"
+job = "world"
+menu = "Tiles"
+icon = "tiles"
+says = "Paints one cell of the tile map. With no tile chosen, it empties the cell."
+map = true
+in = ["cell|Cell|place||needed", "tile|Tile|choice:Tile||optional"]
+cas = "{map}.setTile({cell}, {tile})"
+[[node]]
+key = "fillTiles"
+name = "Fill tiles"
+job = "world"
+menu = "Tiles"
+icon = "tiles"
+says = "Paints every cell from one corner to the other. With no tile chosen, it empties them."
+map = true
+in = ["from|From|place||needed", "to|To|place||needed", "tile|Tile|choice:Tile||optional"]
+cas = "{map}.fillTiles({from}, {to}, {tile})"
+[[node]]
+key = "setCell"
+name = "Set cell value"
+job = "world"
+menu = "Tiles"
+icon = "tiles"
+says = "Remembers something about a cell, such as whether it's watered. The values are made on the tile map's page."
+map = true
+in = ["cell|Cell|place||needed", "value|Value|choice:FlowCell||typed", "to|To|any|true"]
+[[node]]
+key = "goToLevel"
+name = "Go to level"
+job = "world"
+menu = "Levels"
+icon = "door"
+says = "Leaves for another level, started afresh."
+in = ["level|Level|choice:LevelFile|"]
+cas = "World.changeLevel({level})"
+[[node]]
+key = "visitLevel"
+name = "Visit level"
+job = "world"
+menu = "Levels"
+icon = "door"
+says = "Takes it to another level, and keeps this one as it is to come back to."
+who = true
+in = ["level|Level|choice:LevelFile|", "at|Arrive at|choice:Tag||rare,optional", "fresh|Start over|bool|false|rare"]
+cas = "World.visit({level}, {who}, {at}, {fresh})"
+[[node]]
+key = "saveGame"
+name = "Save game"
+job = "world"
+menu = "Saving and holding still"
+icon = "save"
+says = "Saves the game under a name."
+in = ["name|Name|words|Save 1"]
+cas = "World.saveGame({name})"
+[[node]]
+key = "loadGame"
+name = "Load game"
+job = "world"
+menu = "Saving and holding still"
+icon = "save"
+says = "Loads the game saved under a name."
+in = ["name|Name|words|Save 1"]
+cas = "World.loadGame({name})"
+[[node]]
+key = "deleteSave"
+name = "Delete save"
+job = "world"
+menu = "Saving and holding still"
+icon = "save"
+says = "Deletes the game saved under a name."
+in = ["name|Name|words|Save 1"]
+cas = "World.deleteSave({name})"
+[[node]]
+key = "holdGame"
+name = "Hold game"
+job = "world"
+menu = "Saving and holding still"
+icon = "pause"
+says = "Holds the game still, for a reason you name. It goes on when every reason is let go of."
+in = ["why|Why|words|menu"]
+cas = "World.hold({why})"
+[[node]]
+key = "letGameGoOn"
+name = "Let game go on"
+job = "world"
+menu = "Saving and holding still"
+icon = "pause"
+says = "Lets go of the hold with this reason."
+in = ["why|Why|words|menu"]
+cas = "World.release({why})"
+[[node]]
+key = "quitGame"
+name = "Quit game"
+job = "world"
+menu = "Saving and holding still"
+icon = "stop"
+says = "Closes the game."
+next = false
+cas = "quit"
+
+# ---------------------------------------------------------------- Sound
+[[node]]
+key = "playSound"
+name = "Play sound"
+job = "sound"
+menu = "Sound"
+icon = "sound"
+says = "Plays a sound once. The next node runs straight away, without waiting for the sound to end."
+in = ["sound|Sound|choice:SoundFile|", "volume|Volume|number|1.0|rare", "where|Where|place||rare,optional"]
+cas = "Sound.play({sound}, {volume})"
+cas_with = ["where", "Sound.playAt({sound}, {where}, {volume})"]
+[[node]]
+key = "playMusic"
+name = "Play music"
+job = "sound"
+menu = "Sound"
+icon = "sound"
+says = "Loops a sound as the game's music. The music before it fades out as this one fades in."
+in = ["music|Music|choice:SoundFile|", "volume|Volume|number|1.0|rare", "fade|Fade|number|0.5|rare"]
+cas = "Sound.playMusic({music}, {volume}, {fade})"
+[[node]]
+key = "stopMusic"
+name = "Stop music"
+job = "sound"
+menu = "Sound"
+icon = "sound"
+says = "Fades the music out."
+in = ["fade|Fade|number|0.5|rare"]
+cas = "Sound.stopMusic({fade})"
+[[node]]
+key = "setMusicVolume"
+name = "Set music volume"
+job = "sound"
+menu = "Sound"
+icon = "sound"
+says = "How loud the music is: 1 is as the file is."
+in = ["to|To|number|1.0"]
+cas = "Sound.setMusicVolume({to})"
+[[node]]
+key = "setVolume"
+name = "Set volume"
+twin = "Volume"
+job = "sound"
+menu = "Sound"
+icon = "sound"
+says = "How loud the whole game is, from 0 to 1."
+in = ["to|To|number|1.0"]
+cas = "Settings.setVolume({to})"
+read = "Settings.volume()"
+
+# ---------------------------------------------------------------- Variables and values
+[[node]]
+key = "get"
+name = "Get"
+job = "values"
+menu = "Variables"
+says = "Gives what the variable is now."
+hidden = true
+[[node]]
+key = "set"
+name = "Set"
+job = "values"
+menu = "Variables"
+says = "Gives the variable a new value, or adds to it, takes away, multiplies or divides."
+hidden = true
+in = ["sign|How|choice:FlowSet|:|typed", "to|To|any|0", "over|Over seconds|number|0.0|rare", "ease|Ease|choice:Ease|Linear|typed,rare"]
+[[node]]
+key = "module"
+name = "Module"
+job = "values"
+menu = "Other modules"
+says = "Another module's variables, from the entity it's on."
+hidden = true
+in = ["who|Who|entity|the first one"]
+[[node]]
+key = "setModule"
+name = "Set"
+job = "values"
+menu = "Other modules"
+says = "Gives another module's variable a new value."
+hidden = true
+in = ["who|Who|entity|the first one", "sign|How|choice:FlowSet|:|typed", "to|To|any|0", "over|Over seconds|number|0.0|rare", "ease|Ease|choice:Ease|Linear|typed,rare"]
+[[node]]
+key = "tableRow"
+name = "Table row"
+job = "values"
+menu = "Other modules"
+says = "A row of a data table, with its columns."
+hidden = true
+in = ["row|Row|choice|"]
+[[node]]
+key = "stateNow"
+name = "State now"
+job = "values"
+menu = "States"
+says = "The state it's in."
+value = ["value||choice:FlowState|state"]
+[[node]]
+key = "timeInState"
+name = "Time in state"
+job = "values"
+menu = "States"
+says = "Seconds since it came into the state it's in."
+value = ["value||number|stateTime"]
+[[node]]
+key = "print"
+name = "Print"
+job = "values"
+menu = "Checking"
+says = "Writes words in the Console, to see what's going on."
+in = ["words|Words|words|Hello"]
+cas = "print({words})"
+[[node]]
+key = "onTheGround"
+name = "On the ground"
+job = "values"
+menu = "About an entity"
+says = "Whether it stood on something after its last move."
+who = true
+value = ["value||bool|{who}.isOnGround()"]
+[[node]]
+key = "atAWall"
+name = "At a wall"
+job = "values"
+menu = "About an entity"
+says = "Whether a wall stopped its last move."
+who = true
+value = ["value||bool|{who}.hitWall()"]
+[[node]]
+key = "atACeiling"
+name = "At a ceiling"
+job = "values"
+menu = "About an entity"
+says = "Whether a ceiling stopped its last move."
+who = true
+value = ["value||bool|{who}.hitCeiling()"]
+[[node]]
+key = "isWalking"
+name = "Is walking"
+job = "values"
+menu = "About an entity"
+says = "Whether it's on its way to where Walk to sent it."
+who = true
+value = ["value||bool|{who}.isWalking()"]
+[[node]]
+key = "hasTag"
+name = "Has tag"
+job = "values"
+menu = "About an entity"
+says = "Whether someone has a tag."
+in = ["who|Who|entity|itself", "tag|Tag|choice:Tag|"]
+value = ["value||bool|{who}.hasTag({tag})"]
+[[node]]
+key = "hasModule"
+name = "Has module"
+job = "values"
+menu = "About an entity"
+says = "Whether someone has a module on them."
+in = ["who|Who|entity|itself", "module|Module|choice:FlowModule||typed"]
+value = ["value||bool|{who}.has({module})"]
+[[node]]
+key = "children"
+name = "Children"
+job = "values"
+menu = "About an entity"
+says = "The entities it holds."
+who = true
+value = ["value||entity[]|{who}.children()"]
+[[node]]
+key = "inside"
+name = "Inside"
+job = "values"
+menu = "About an entity"
+says = "Everything in its zone now."
+who = true
+value = ["value||entity[]|{who}.inside()"]
+[[node]]
+key = "pathLength"
+name = "Path length"
+job = "values"
+menu = "About an entity"
+says = "How long the path it follows is, in units."
+who = true
+value = ["value||number|{who}.pathLength"]
+[[node]]
+key = "boneTurn"
+name = "Bone turn"
+job = "values"
+menu = "About an entity"
+says = "How far a bone is turned, in degrees."
+who = true
+in = ["bone|Bone|choice:Bone|"]
+value = ["value||number|{who}.boneTurn({bone})"]
+[[node]]
+key = "boneStart"
+name = "Bone start"
+job = "values"
+menu = "About an entity"
+says = "Where a bone starts, in the level."
+who = true
+in = ["bone|Bone|choice:Bone|"]
+value = ["value||place|{who}.boneAt({bone})"]
+[[node]]
+key = "boneEnd"
+name = "Bone end"
+job = "values"
+menu = "About an entity"
+says = "Where a bone ends, in the level: a sword's tip."
+who = true
+in = ["bone|Bone|choice:Bone|"]
+value = ["value||place|{who}.boneEnd({bone})"]
+[[node]]
+key = "bonePiece"
+name = "Bone piece"
+job = "values"
+menu = "About an entity"
+says = "The piece of its picture a bone shows."
+who = true
+in = ["bone|Bone|choice:Bone|"]
+value = ["value||choice:Piece|{who}.bonePiece({bone})"]
+[[node]]
+key = "allWith"
+name = "All with"
+job = "values"
+menu = "Finding things"
+says = "Everyone in the level with a module on them."
+in = ["module|Module|choice:FlowModule||typed"]
+value = ["value||entity[]|World.having({module})"]
+[[node]]
+key = "allTagged"
+name = "All tagged"
+job = "values"
+menu = "Finding things"
+says = "Everyone in the level with a tag."
+in = ["tag|Tag|choice:Tag|"]
+value = ["value||entity[]|World.tagged({tag})"]
+[[node]]
+key = "allNear"
+name = "All near"
+job = "values"
+menu = "Finding things"
+says = "Those with a tag within a distance of a place, nearest first."
+in = ["tag|Tag|choice:Tag|", "where|Where|place|its place", "within|Within|number|3.0"]
+value = ["value||entity[]|World.within({where}, {within}, {tag})"]
+[[node]]
+key = "nearest"
+name = "Nearest"
+job = "values"
+menu = "Finding things"
+says = "The nearest one with a tag, or nothing when there's none."
+in = ["tag|Tag|choice:Tag|", "where|Where|place|its place|rare"]
+value = ["value||entity|World.nearest({where}, {tag})"]
+[[node]]
+key = "whatBlocks"
+name = "What blocks"
+job = "values"
+menu = "Finding things"
+says = "What's in the way at a place: something solid, something one-way, or nothing."
+in = ["where|Where|place||needed"]
+value = ["value||choice:Collider|Colliders.at({where})"]
+[[node]]
+key = "lineTrace"
+name = "Line trace"
+job = "values"
+menu = "Finding things"
+says = "The first thing a straight line meets: whether it hit, who, where, which way the surface faces, and how far along."
+who = true
+in = ["from|From|place|its place", "to|To|place||needed", "layers|Layers|whole[]||rare,optional", "oneWay|One-way|choice:TraceOneWay|FromAbove|rare", "infinite|No end|bool|false|rare"]
+call = "{who}.lineTrace({from}, {to}, {layers}, {oneWay}, {infinite})"
+value = ["hit|hit|bool|{call} != nothing", "who|who|entity|flowHitWho({call})", "where|where|place|flowHitWhere({call})", "faces|faces|place|flowHitFaces({call})", "distance|distance|number|flowHitDistance({call})"]
+[[node]]
+key = "tileAt"
+name = "Tile at"
+job = "values"
+menu = "Tiles"
+says = "The tile a cell shows, or nothing."
+map = true
+in = ["cell|Cell|place||needed"]
+value = ["value||choice:Tile|{map}.tileAt({cell})"]
+[[node]]
+key = "cellAt"
+name = "Cell at"
+job = "values"
+menu = "Tiles"
+says = "The cell of the tile map a place is in."
+map = true
+in = ["where|Where|place|its place"]
+value = ["value||place|{map}.cellAt({where})"]
+[[node]]
+key = "middleOfCell"
+name = "Middle of cell"
+job = "values"
+menu = "Tiles"
+says = "Where the middle of a cell is, in the level."
+map = true
+in = ["cell|Cell|place||needed"]
+value = ["value||place|{map}.cellMiddle({cell})"]
+[[node]]
+key = "cellValue"
+name = "Cell value"
+job = "values"
+menu = "Tiles"
+says = "What a cell remembers. The values are made on the tile map's page."
+map = true
+in = ["cell|Cell|place||needed", "value|Value|choice:FlowCell||typed"]
+out = ["value||any"]
+[[node]]
+key = "tileHasTag"
+name = "Tile has tag"
+job = "values"
+menu = "Tiles"
+says = "Whether the tile a cell shows has a tag."
+map = true
+in = ["cell|Cell|place||needed", "tag|Tag|choice:Tag|"]
+value = ["value||bool|{map}.tileHasTag({cell}, {tag})"]
+[[node]]
+key = "paintedCells"
+name = "Painted cells"
+job = "values"
+menu = "Tiles"
+says = "Every cell with a tile, row by row from the bottom."
+map = true
+value = ["value||place[]|{map}.paintedCells()"]
+[[node]]
+key = "cellSize"
+name = "Cell size"
+job = "values"
+menu = "Tiles"
+says = "How big a cell is, across and up, in units."
+map = true
+value = ["value||place|{map}.cellSize()"]
+[[node]]
+key = "direction"
+name = "Direction"
+job = "values"
+menu = "The player"
+says = "Which way the player pushes an action, such as Move: up to 1 each way. In Properties, it can be made from four actions instead."
+in = ["action|Action|choice:Action||typed", "left|Left|choice:Action||typed,rare,optional", "right|Right|choice:Action||typed,rare,optional", "up|Up|choice:Action||typed,rare,optional", "down|Down|choice:Action||typed,rare,optional"]
+value = ["value||place|Input.axis({action})"]
+value_with = ["left", "Input.vector({left}, {right}, {up}, {down})"]
+[[node]]
+key = "isPressing"
+name = "Is pressing"
+job = "values"
+menu = "The player"
+says = "Whether the player uses an action right now."
+in = ["action|Action|choice:Action||typed", "when|When|choice:FlowPress|Held|typed"]
+value = ["value||bool|Input.{when?Pressed=isPressed;Held=isHeld;Released=isReleased}({action})"]
+[[node]]
+key = "mousePlace"
+name = "Mouse place"
+job = "values"
+menu = "The player"
+says = "Where the mouse points in the level."
+value = ["value||place|Input.pointer()"]
+[[node]]
+key = "isHeldStill"
+name = "Is held still"
+job = "values"
+menu = "The game"
+says = "Whether anything holds the game still."
+value = ["value||bool|World.isHeld()"]
+[[node]]
+key = "hasSave"
+name = "Has save"
+job = "values"
+menu = "The game"
+says = "Whether there's a game saved under a name."
+in = ["name|Name|words|Save 1"]
+value = ["value||bool|World.hasSave({name})"]
+[[node]]
+key = "savedGames"
+name = "Saved games"
+job = "values"
+menu = "The game"
+says = "The names of all the saved games, the latest first."
+value = ["value||words[]|World.savedGames()"]
+[[node]]
+key = "savedOn"
+name = "Saved on"
+job = "values"
+menu = "The game"
+says = "When a game was saved, like 2026-05-31 14:05. Empty if there's none."
+in = ["name|Name|words|Save 1"]
+value = ["value||words|World.savedOn({name})"]
+[[node]]
+key = "isShown"
+name = "Is shown"
+job = "values"
+menu = "Screens and talking"
+says = "Whether a screen is shown."
+in = ["screen|Screen|choice:ScreenFile|"]
+value = ["value||bool|Screens.isShown({screen})"]
+[[node]]
+key = "isTyping"
+name = "Is typing"
+job = "values"
+menu = "Screens and talking"
+says = "Whether a text is still typing its words out."
+in = ["part|Part|choice:ScreenPart|"]
+value = ["value||bool|Screens.isTyping({part})"]
+[[node]]
+key = "isTalking"
+name = "Is talking"
+job = "values"
+menu = "Screens and talking"
+says = "Whether a conversation is running."
+value = ["value||bool|Dialogue.isRunning()"]
+[[node]]
+key = "theTalk"
+name = "The talk"
+job = "values"
+menu = "Screens and talking"
+says = "What's being said now: the conversation, who speaks, the line and the choices."
+value = ["talk|talk|choice:Conversation|Dialogue.current()", "speaker|speaker|choice:Speaker|Dialogue.speaker()", "words|words|words|Dialogue.words()", "choices|choices|words[]|Dialogue.options()"]
+[[node]]
+key = "canPick"
+name = "Can pick"
+job = "values"
+menu = "Screens and talking"
+says = "Whether a choice shown can be taken, counted from 1."
+in = ["number|Number|whole|1"]
+value = ["value||bool|Dialogue.isOpen({number})"]
+[[node]]
+key = "translatedLine"
+name = "Translated line"
+job = "values"
+menu = "Screens and talking"
+says = "A line in the player's language."
+in = ["line|Line|choice:Text|"]
+value = ["value||words|Language.text({line})"]
+
+# ---------------------------------------------------------------- Maths, words and lists
+[[node]]
+key = "add"
+name = "Add"
+job = "ops"
+menu = "Signs"
+says = "The two added up. The small + gives it more."
+sign = "+"
+grows = true
+in = ["a||any|0", "b||any|0"]
+out = ["value||any"]
+[[node]]
+key = "takeAway"
+name = "Take away"
+job = "ops"
+menu = "Signs"
+says = "The second taken away from the first."
+sign = "-"
+in = ["a||any|0", "b||any|0"]
+out = ["value||any"]
+[[node]]
+key = "multiply"
+name = "Multiply"
+job = "ops"
+menu = "Signs"
+says = "The two multiplied. The small + gives it more."
+sign = "*"
+grows = true
+in = ["a||any|0", "b||any|0"]
+out = ["value||any"]
+[[node]]
+key = "divide"
+name = "Divide"
+job = "ops"
+menu = "Signs"
+says = "The first divided by the second: always a number that can have a fraction."
+sign = "/"
+in = ["a||any|0", "b||any|1"]
+out = ["value||any"]
+[[node]]
+key = "remainder"
+name = "Remainder"
+job = "ops"
+menu = "Signs"
+says = "What's left after dividing: 7 by 3 leaves 1."
+sign = "%"
+in = ["a||any|0", "b||any|1"]
+out = ["value||any"]
+[[node]]
+key = "same"
+name = "The same as"
+job = "ops"
+menu = "Signs"
+says = "True when both are the same."
+sign = "=="
+in = ["a||any|0", "b||any|0"]
+out = ["value||bool"]
+[[node]]
+key = "notSame"
+name = "Not the same as"
+job = "ops"
+menu = "Signs"
+says = "True when they're different."
+sign = "!="
+in = ["a||any|0", "b||any|0"]
+out = ["value||bool"]
+[[node]]
+key = "lessThan"
+name = "Less than"
+job = "ops"
+menu = "Signs"
+says = "True when the first is less than the second."
+sign = "<"
+in = ["a||any|0", "b||any|0"]
+out = ["value||bool"]
+[[node]]
+key = "moreThan"
+name = "More than"
+job = "ops"
+menu = "Signs"
+says = "True when the first is more than the second."
+sign = ">"
+in = ["a||any|0", "b||any|0"]
+out = ["value||bool"]
+[[node]]
+key = "atMost"
+name = "At most"
+job = "ops"
+menu = "Signs"
+says = "True when the first is less than the second, or the same."
+sign = "<="
+in = ["a||any|0", "b||any|0"]
+out = ["value||bool"]
+[[node]]
+key = "atLeast"
+name = "At least"
+job = "ops"
+menu = "Signs"
+says = "True when the first is more than the second, or the same."
+sign = ">="
+in = ["a||any|0", "b||any|0"]
+out = ["value||bool"]
+[[node]]
+key = "and"
+name = "And"
+job = "ops"
+menu = "Signs"
+says = "True when both are true. The small + gives it more."
+sign = "&&"
+grows = true
+in = ["a||bool||needed", "b||bool||needed"]
+out = ["value||bool"]
+[[node]]
+key = "or"
+name = "Or"
+job = "ops"
+menu = "Signs"
+says = "True when either is true. The small + gives it more."
+sign = "||"
+grows = true
+in = ["a||bool||needed", "b||bool||needed"]
+out = ["value||bool"]
+[[node]]
+key = "not"
+name = "Not"
+job = "ops"
+menu = "Signs"
+says = "True when it's false, and false when it's true."
+sign = "not"
+in = ["a||bool||needed"]
+out = ["value||bool"]
+[[node]]
+key = "round"
+name = "Round"
+job = "ops"
+menu = "More maths"
+says = "Makes a number whole: the nearest, always down or always up."
+in = ["number|Number|number|0.0", "how|How|choice:FlowRound|Nearest|typed"]
+value = ["value||whole|({number} * 1.0).{how?Nearest=round;Down=floor;Up=ceil}()"]
+[[node]]
+key = "smallest"
+name = "Smallest"
+job = "ops"
+menu = "More maths"
+says = "The smaller of the two."
+in = ["a|a|any|0", "b|b|any|0"]
+value = ["value||any|Maths.min({a}, {b})"]
+[[node]]
+key = "largest"
+name = "Largest"
+job = "ops"
+menu = "More maths"
+says = "The larger of the two."
+in = ["a|a|any|0", "b|b|any|0"]
+value = ["value||any|Maths.max({a}, {b})"]
+[[node]]
+key = "keepBetween"
+name = "Keep between"
+job = "ops"
+menu = "More maths"
+says = "The number, but never below Low and never above High."
+in = ["a|Number|any|0", "low|Low|any|0", "high|High|any|10"]
+value = ["value||any|Maths.clamp({a}, {low}, {high})"]
+[[node]]
+key = "withoutSign"
+name = "Without sign"
+job = "ops"
+menu = "More maths"
+says = "The number without its minus: -3 becomes 3."
+in = ["a|Number|any|0"]
+value = ["value||any|Maths.abs({a})"]
+[[node]]
+key = "partWay"
+name = "Part of the way"
+job = "ops"
+menu = "More maths"
+says = "Somewhere between two numbers: 0.5 is halfway, 0 the first and 1 the second."
+in = ["a|From|number|0.0", "b|To|number|1.0", "how|How far|number|0.5"]
+value = ["value||number|Maths.lerp({a}, {b}, {how})"]
+[[node]]
+key = "snap"
+name = "Snap"
+job = "ops"
+menu = "More maths"
+says = "The nearest step, for grids: 7.3 in steps of 0.5 is 7.5."
+in = ["a|Number|any|0", "step|Step|number|1.0"]
+value = ["value||any|Maths.snap({a}, {step})"]
+[[node]]
+key = "either"
+name = "Either"
+job = "ops"
+menu = "More maths"
+says = "One of two values, chosen by a question."
+in = ["question|Question|bool||needed", "a|True|any|0", "b|False|any|0"]
+value = ["value||any|(either {question}? {a} or {b})"]
+[[node]]
+key = "makePlace"
+name = "Make a place"
+job = "ops"
+menu = "Places"
+says = "A place from how far across and how far up it is."
+in = ["x|x|number|0.0", "y|y|number|0.0"]
+value = ["value||place|flowPlace({x}, {y})"]
+[[node]]
+key = "splitPlace"
+name = "Split a place"
+job = "ops"
+menu = "Places"
+says = "How far across and how far up a place is."
+in = ["place|Place|place||needed"]
+value = ["x|x|number|{place}.x", "y|y|number|{place}.y"]
+[[node]]
+key = "toward"
+name = "Toward"
+job = "ops"
+menu = "Places"
+says = "The way from it to someone, for Move."
+who = true
+in = ["to|To|entity|"]
+value = ["value||place|({to}.position - {who}.position).normalized()"]
+[[node]]
+key = "distance"
+name = "Distance"
+job = "ops"
+menu = "Places"
+says = "How far apart two places are, in units."
+in = ["from|From|place|its place", "to|To|place||needed"]
+value = ["value||number|{from}.distanceTo({to})"]
+[[node]]
+key = "randomWhole"
+name = "Random whole number"
+job = "ops"
+menu = "Chance"
+says = "Any whole number from one to the other, like a dice."
+in = ["from|From|whole|1", "to|To|whole|6"]
+value = ["value||whole|Random.int({from}, {to})"]
+[[node]]
+key = "randomNumber"
+name = "Random number"
+job = "ops"
+menu = "Chance"
+says = "Any number between the two."
+in = ["from|From|number|0.0", "to|To|number|1.0"]
+value = ["value||number|Random.range({from}, {to})"]
+[[node]]
+key = "chance"
+name = "Chance"
+job = "ops"
+menu = "Chance"
+says = "True this often, in percent: 25 is one time in four."
+in = ["percent|Percent|number|25.0"]
+value = ["value||bool|Random.chance({percent} / 100)"]
+[[node]]
+key = "randomPick"
+name = "Random pick"
+job = "ops"
+menu = "Chance"
+says = "One thing from a list, whichever."
+in = ["list|List|any[]||needed"]
+value = ["value||item|Random.pick({list})"]
+[[node]]
+key = "randomDirection"
+name = "Random direction"
+job = "ops"
+menu = "Chance"
+says = "Any way at all, for Move."
+value = ["value||place|flowDirection()"]
+[[node]]
+key = "writeWords"
+name = "Write words"
+job = "ops"
+menu = "Words and lists"
+says = "Words with values in them. Each {name} you write gets a slot."
+in = ["pattern|Words|words|Gold: {gold}|typed"]
+out = ["value||words"]
+[[node]]
+key = "howMany"
+name = "How many"
+job = "ops"
+menu = "Words and lists"
+says = "How many things are in a list."
+in = ["list|List|any[]||needed"]
+value = ["value||whole|{list}.count()"]
+[[node]]
+key = "isInList"
+name = "Is in list"
+job = "ops"
+menu = "Words and lists"
+says = "Whether a thing is in a list."
+in = ["list|List|any[]||needed", "thing|Thing|item|"]
+value = ["value||bool|{list}.has(value: {thing})"]
+[[node]]
+key = "fromList"
+name = "From list"
+job = "ops"
+menu = "Words and lists"
+says = "One thing in a list, by its number, counted from 0."
+in = ["list|List|any[]||needed", "number|Number|whole|0"]
+value = ["value||item|{list}[{number}]"]
+[[node]]
+key = "addToList"
+name = "Add to list"
+job = "ops"
+menu = "Words and lists"
+says = "Puts a thing at the end of a list."
+in = ["list|List|any[]||needed", "thing|Thing|item|"]
+cas = "{list}.add({thing})"
+[[node]]
+key = "takeFromList"
+name = "Take from list"
+job = "ops"
+menu = "Words and lists"
+says = "Takes the first thing like it out of a list."
+in = ["list|List|any[]||needed", "thing|Thing|item|"]
+cas = "{list}.remove(value: {thing})"
+[[node]]
+key = "emptyList"
+name = "Empty list"
+job = "ops"
+menu = "Words and lists"
+says = "Takes everything out of a list."
+in = ["list|List|any[]||needed"]
+cas = "{list}.clear()"
+
+[[node]]
+key = "own"
+name = "Your node"
+job = "own"
+menu = "Your nodes"
+icon = "own"
+says = "A node of your own."
+hidden = true

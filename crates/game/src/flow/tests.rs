@@ -1,0 +1,892 @@
+//! Tests of flows: the list of nodes against the engine, every node as Cas,
+//! and flows played.
+
+use super::list;
+use super::shape::{Known, KnownModule, View};
+use super::to_cas::{Made, to_cas};
+use super::types::{Kind, Type};
+use super::*;
+use crate::bridge::{Bridge, ClipNames, Names};
+use crate::input::Frame;
+use crate::world::{Transform, World};
+
+/// Engine calls that have no node, and why.
+const NO_NODE: &[(&str, &str)] = &[
+    (
+        "Entity.all",
+        "every module of one kind on one entity: very rare",
+    ),
+    ("Dialogue.when", "the editor's own"),
+    ("Dialogue.does", "the editor's own"),
+    ("Flow.ran", "the editor's own"),
+    ("World.tileMap", "every tile node's Map starts on it"),
+];
+
+fn names() -> Names {
+    Names {
+        tags: vec!["Player".into(), "Rock".into()],
+        things: vec!["Coin".into()],
+        levels: vec!["Farm".into()],
+        screens: vec![("Hud".into(), vec!["Clock".into(), "Health".into()])],
+        screen_events: vec!["Picked".into()],
+        text_keys: vec!["Welcome".into()],
+        languages: vec!["en".into()],
+        bones: vec![("Soldier".into(), vec!["Arm".into()])],
+        bone_clips: vec![("Soldier".into(), vec!["Run".into()])],
+        pieces: vec!["Ore".into()],
+        palettes: vec!["Frost".into()],
+        looks: vec!["Winter".into()],
+        clips_files: vec![("Farmer".into(), "1".into())],
+        sounds: vec!["Dig".into()],
+        effects: vec!["Splash".into()],
+        conversations: vec!["Mira".into()],
+        speakers: vec!["Mira".into()],
+        draw_layers: vec!["Default".into()],
+        cell_values: vec![
+            ("Watered".into(), crate::tiles::ValueKind::YesNo),
+            ("Days".into(), crate::tiles::ValueKind::Number),
+            ("Crop".into(), crate::tiles::ValueKind::Words),
+        ],
+        ..Names::default()
+    }
+}
+
+fn clips() -> ClipNames {
+    ClipNames {
+        clips: vec!["Walk".into()],
+        looks: vec!["Red".into()],
+        events: vec!["Hit".into()],
+        hitboxes: vec!["Sword".into()],
+    }
+}
+
+const FARMER: &str = "export module Farmer { int gold: 7; bool met: false; event Paid(); }\nend\n";
+
+fn library() -> String {
+    crate::bridge::library_with_tables(
+        &["Use".into(), "Move".into()],
+        &clips(),
+        &["Soil".into()],
+        &names(),
+        &[],
+    )
+    .0
+}
+
+fn known() -> Known {
+    Known {
+        modules: vec![KnownModule {
+            name: "Farmer".into(),
+            file: "code/farmer".into(),
+            fields: vec![
+                ("gold".into(), Type::one(Kind::Whole)),
+                ("met".into(), Type::one(Kind::Bool)),
+            ],
+            events: vec!["Paid".into()],
+        }],
+        cells: vec![
+            ("Watered".into(), Kind::Bool),
+            ("Days".into(), Kind::Number),
+            ("Crop".into(), Kind::Words),
+        ],
+        buttons: vec!["Picked".into()],
+        ..Known::from_library(&library())
+    }
+}
+
+/// The mistakes Cas finds in a flow's code.
+fn cas_says(made: &Made) -> Vec<String> {
+    let others = vec![
+        ("code/farmer".to_string(), FARMER.to_string()),
+        ("Slime".to_string(), made.text.clone()),
+    ];
+    let files: Vec<String> = others.iter().map(|(n, _)| n.clone()).collect();
+    crate::code::check(
+        &crate::code::root(&files),
+        crate::code::ROOT,
+        &others,
+        &library(),
+    )
+    .mistakes
+    .into_iter()
+    .map(|m| format!("{}:{}: {}", m.file, m.line, m.words))
+    .collect()
+}
+
+fn fine(flow: &Flow) -> Made {
+    let made = to_cas(flow, "Slime", &known(), false);
+    assert_eq!(made.mistakes, vec![], "{}", made.text);
+    let says = cas_says(&made);
+    assert!(says.is_empty(), "{says:#?}\n{}", made.text);
+    assert_eq!(made.text.lines().count(), made.lines.len());
+    // Watched, it's as sound.
+    let watched = to_cas(flow, "Slime", &known(), true);
+    assert_eq!(cas_says(&watched), Vec::<String>::new(), "{}", watched.text);
+    made
+}
+
+/// A node written short: its ID, its kind and its boxes.
+type Short<'a> = (&'a str, &'a str, &'a [(&'a str, Value)]);
+
+/// A page written short: `id kind slot=value …`, and lines `n1.next>n2`.
+fn flow(nodes: &[Short], wires: &[&str]) -> Flow {
+    Flow {
+        page: page(nodes, wires),
+        ..Flow::default()
+    }
+}
+
+fn page(nodes: &[Short], wires: &[&str]) -> Page {
+    Page {
+        nodes: nodes
+            .iter()
+            .map(|(id, kind, values)| {
+                let (kind, of) = kind.split_once(':').unwrap_or((kind, ""));
+                Node {
+                    id: id.to_string(),
+                    kind: kind.to_string(),
+                    of: of.to_string(),
+                    values: values
+                        .iter()
+                        .map(|(k, v)| (k.to_string(), v.clone()))
+                        .collect(),
+                    ..Node::default()
+                }
+            })
+            .collect(),
+        wires: wires
+            .iter()
+            .map(|w| {
+                let (from, to) = w.split_once('>').unwrap();
+                Wire {
+                    from: from.into(),
+                    to: to.into(),
+                    bends: Vec::new(),
+                }
+            })
+            .collect(),
+        frames: Vec::new(),
+    }
+}
+
+fn text(t: &str) -> Value {
+    Value::Text(t.to_string())
+}
+
+#[test]
+fn the_list_is_whole_and_each_key_is_there_once() {
+    let rows = list::rows();
+    assert!(rows.len() > 200, "{}", rows.len());
+    let mut seen = std::collections::BTreeSet::new();
+    for row in rows {
+        assert!(seen.insert(&row.key), "{} is there twice", row.key);
+        assert!(
+            !row.says.is_empty() && row.says.ends_with('.'),
+            "{}",
+            row.key
+        );
+        assert!(!row.name.is_empty());
+        for slot in &row.slots {
+            assert!(Type::read(&slot.ty.write()) == Some(slot.ty.clone()));
+        }
+    }
+}
+
+#[test]
+fn everything_the_engine_offers_has_a_node() {
+    let list = include_str!("nodes.toml");
+    let code = include_str!("to_cas.rs");
+    let mut module = String::new();
+    let mut missing = Vec::new();
+    for line in library().lines() {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        if line.starts_with("export ") && words.contains(&"module") {
+            let at = words.iter().position(|w| *w == "module").unwrap();
+            module = words[at + 1].to_string();
+            continue;
+        }
+        if line.starts_with('}') || line.trim_start().starts_with("--") {
+            continue;
+        }
+        let name = if line.starts_with("    event ") || line.starts_with("export event ") {
+            line.split('(')
+                .next()
+                .and_then(|l| l.split_whitespace().last())
+        } else if line.starts_with("    method ") {
+            line.split('(').find_map(|part| {
+                let last = part.split_whitespace().last()?;
+                (last != "Array" && last != "method" && !last.starts_with(')')).then_some(last)
+            })
+        } else if line.starts_with("    ") && line.contains(": ") && !module.is_empty() {
+            line.split(':')
+                .next()
+                .and_then(|l| l.split_whitespace().last())
+        } else {
+            None
+        };
+        let Some(name) = name else { continue };
+        let whole = format!("{module}.{name}");
+        let there = list.contains(&format!(".{name}"))
+            || list.contains(&format!("={name}"))
+            || list.contains(&format!("\"{name}\""))
+            || code.contains(&format!("hit.{name}"))
+            || (name == "Picked" && list.contains("{button}"))
+            || (name.starts_with("cell") && code.contains("cell{kind}"))
+            || (name.starts_with("setCell") && code.contains("setCell{kind}"));
+        if !there && !NO_NODE.iter().any(|(n, _)| *n == whole) {
+            missing.push(whole);
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "the engine offers these, and no node in nodes.toml does them: {missing:?}"
+    );
+}
+
+/// What a line into a slot of this type can come from.
+fn giver(ty: &Type) -> (&'static str, &'static str) {
+    if ty.many {
+        return match ty.kind {
+            Kind::Words => ("savedGames", "value"),
+            Kind::Place => ("paintedCells", "value"),
+            _ => ("allTagged", "value"),
+        };
+    }
+    match ty.kind {
+        Kind::Place => ("mousePlace", "value"),
+        Kind::Bool => ("isTalking", "value"),
+        Kind::Words => ("theTalk", "words"),
+        Kind::Number => ("timeInState", "value"),
+        Kind::Whole => ("randomWhole", "value"),
+        Kind::Any => ("randomWhole", "value"),
+        _ => ("nearest", "value"),
+    }
+}
+
+#[test]
+fn every_node_becomes_cas_that_works() {
+    let known = known();
+    let mut wrong = Vec::new();
+    for row in list::rows() {
+        if row.hidden || matches!(row.key.as_str(), "stopRepeating" | "end") {
+            continue;
+        }
+        for joined in [false, true] {
+            let mut flow = Flow {
+                states: vec!["Calm".into(), "Angry".into()],
+                variables: vec![Variable::new("alive", "bool")],
+                ..Flow::default()
+            };
+            let node = Node {
+                id: "n2".into(),
+                kind: row.key.clone(),
+                ..Node::default()
+            };
+            flow.page.nodes = vec![
+                Node {
+                    id: "n1".into(),
+                    kind: if row.is_start() {
+                        row.key.clone()
+                    } else {
+                        "begin".into()
+                    },
+                    ..Node::default()
+                },
+                node.clone(),
+            ];
+            let me = if row.is_start() { 0 } else { 1 };
+            let slots = View::new(&flow, &known).slots(&flow.page.nodes[me]);
+            for (n, slot) in slots.iter().enumerate() {
+                let ty = View::new(&flow, &known).slot_type(&flow.page.nodes[me], slot);
+                let layers = ty.many && ty.kind == Kind::Whole;
+                let joins = joined && !slot.typed && !layers;
+                if slot.needed || (joins && ty.kind != Kind::Choice && ty.kind != Kind::Colour) {
+                    let (kind, answer) = giver(&ty);
+                    let id = format!("g{n}");
+                    let mut from = Node {
+                        id: id.clone(),
+                        kind: kind.into(),
+                        ..Node::default()
+                    };
+                    from.values.insert("tag".into(), text("Rock"));
+                    flow.page.nodes.push(from);
+                    let to = format!("{}.{}", flow.page.nodes[me].id, slot.key);
+                    flow.page.join(&format!("{id}.{answer}"), &to);
+                    continue;
+                }
+                let options = View::new(&flow, &known).options(&ty);
+                let value = if ty.kind == Kind::Choice {
+                    options.last().map(|o| text(o))
+                } else if ty.kind == Kind::Bool && slot.start.text().is_empty() {
+                    Some(text("$alive"))
+                } else if ty.kind == Kind::Entity && slot.start.text().is_empty() {
+                    Some(text("itself"))
+                } else if ty.is_open() && slot.start == Value::Text(String::new()) {
+                    Some(text("$alive"))
+                } else {
+                    None
+                };
+                if ty.kind == Kind::Choice && options.is_empty() && !ty.of.is_empty() {
+                    wrong.push(format!("{}: no options for {}", row.key, ty.of));
+                }
+                if let Some(value) = value {
+                    flow.page.nodes[me].values.insert(slot.key.clone(), value);
+                }
+            }
+            if row.key == "is" {
+                flow.page.nodes[me].values.insert("sign".into(), text("=="));
+                flow.page.nodes[me]
+                    .values
+                    .insert("b".into(), Value::Bool(true));
+                flow.page.wires.retain(|w| w.to != "n2.b" && w.to != "n2.a");
+                flow.page.nodes[me]
+                    .values
+                    .insert("a".into(), text("$alive"));
+            }
+            if row.key == "check" {
+                flow.page.nodes.push(Node {
+                    id: "s".into(),
+                    kind: "stateNow".into(),
+                    ..Node::default()
+                });
+                flow.page.join("s.value", "n2.value");
+                flow.page.nodes.push(Node {
+                    id: "p".into(),
+                    kind: "print".into(),
+                    ..Node::default()
+                });
+                flow.page.join("n2.Calm", "p");
+            }
+            if row.is_value() {
+                // Each answer written in words.
+                let answers = View::new(&flow, &known).answers(&node);
+                let mut last = "n1".to_string();
+                for (n, answer) in answers.iter().enumerate() {
+                    let id = format!("p{n}");
+                    flow.page.nodes.push(Node {
+                        id: id.clone(),
+                        kind: "print".into(),
+                        ..Node::default()
+                    });
+                    let ty = View::new(&flow, &known).answer_type(&node, &answer.key);
+                    if ty.many {
+                        flow.page.nodes.push(Node {
+                            id: format!("c{n}"),
+                            kind: "howMany".into(),
+                            ..Node::default()
+                        });
+                        flow.page
+                            .join(&format!("n2.{}", answer.key), &format!("c{n}.list"));
+                        flow.page
+                            .join(&format!("c{n}.value"), &format!("{id}.words"));
+                    } else {
+                        flow.page
+                            .join(&format!("n2.{}", answer.key), &format!("{id}.words"));
+                    }
+                    flow.page.join(&format!("{last}.next"), &id);
+                    last = id;
+                }
+            } else if row.is_start() {
+                flow.page.nodes[1].kind = "print".into();
+                flow.page.join("n1.next", "n2");
+                if let Some(answer) = row.answers.first() {
+                    flow.page.join(&format!("n1.{}", answer.key), "n2.words");
+                }
+                if joined && row.answers.len() > 1 {
+                    let mut last = "n2".to_string();
+                    for (n, answer) in row.answers.iter().enumerate().skip(1) {
+                        let id = format!("p{n}");
+                        flow.page.nodes.push(Node {
+                            id: id.clone(),
+                            kind: "print".into(),
+                            ..Node::default()
+                        });
+                        flow.page
+                            .join(&format!("n1.{}", answer.key), &format!("{id}.words"));
+                        flow.page.join(&format!("{last}.next"), &id);
+                        last = id;
+                    }
+                }
+            } else {
+                flow.page.join("n1.next", "n2");
+                for (n, way) in row.ways.iter().enumerate() {
+                    let id = format!("w{n}");
+                    flow.page.nodes.push(Node {
+                        id: id.clone(),
+                        kind: "print".into(),
+                        ..Node::default()
+                    });
+                    flow.page.join(&format!("n2.{}", way.key), &id);
+                    if let Some(answer) = row.answers.first()
+                        && (row.key != "forEach" && row.key != "repeat" || way.key == "each")
+                    {
+                        flow.page
+                            .join(&format!("n2.{}", answer.key), &format!("{id}.words"));
+                    }
+                }
+            }
+            // Read back from its file, it's the same.
+            assert_eq!(read(&write(&flow)).unwrap(), flow, "{}", row.key);
+            let made = to_cas(&flow, "Slime", &known, false);
+            let mistakes: Vec<_> = made.mistakes.iter().filter(|m| !m.warning).collect();
+            if !mistakes.is_empty() {
+                wrong.push(format!("{} ({joined}): {mistakes:?}", row.key));
+            }
+            let says = cas_says(&made);
+            if !says.is_empty() {
+                wrong.push(format!("{} ({joined}): {says:?}\n{}", row.key, made.text));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} wrong:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}
+
+/// A level with one entity with the flow on it, played, and what was
+/// printed.
+fn play(flow: &Flow, ticks: u32, mut each: impl FnMut(u32, &mut World, &mut Frame)) -> Vec<String> {
+    let made = fine(flow);
+    let others = vec![
+        ("code/farmer".to_string(), FARMER.to_string()),
+        ("Slime".to_string(), made.text.clone()),
+    ];
+    let files: Vec<String> = others.iter().map(|(n, _)| n.clone()).collect();
+    let mut bridge = Bridge::cas_with_tables(
+        &crate::code::root(&files),
+        crate::code::ROOT,
+        1,
+        &["Use".into(), "Move".into()],
+        std::collections::BTreeMap::new(),
+        &["Soil".into()],
+        &names(),
+        &[],
+        &others,
+    )
+    .unwrap_or_else(|e| panic!("{e}\n{}", made.text));
+    let mut world = World::default();
+    let slime = world.spawn("Slime", Transform::default());
+    let farmer = world.spawn("Farmer", Transform::default());
+    world.get_mut(farmer).unwrap().tags.push("Player".into());
+    bridge.put_on(slime, "Slime");
+    bridge.put_on(farmer, "Farmer");
+    let mut said = Vec::new();
+    for tick in 0..ticks {
+        let mut input = Frame::default();
+        each(tick, &mut world, &mut input);
+        bridge
+            .tick(&mut world, &input, u64::from(tick) + 1)
+            .unwrap_or_else(|e| panic!("{e:?}\n{}", made.text));
+        said.extend(bridge.take_printed());
+    }
+    said
+}
+
+#[test]
+fn a_first_flow_runs() {
+    let first = flow(
+        &[
+            ("n1", "begin", &[]),
+            ("n2", "print", &[("words", text("Hello {you}"))]),
+        ],
+        &["n1.next>n2"],
+    );
+    assert_eq!(play(&first, 3, |_, _, _| {}), ["Hello {you}"]);
+}
+
+/// Whether Use is pressed, as an input frame.
+fn using(down: bool) -> Frame {
+    use crate::input::{Action, Actions, Devices};
+    let mut actions = Actions::default();
+    actions
+        .0
+        .insert("Use".into(), Action::Button(vec!["E".into()]));
+    let mut devices = Devices::default();
+    devices.set("E", down);
+    devices.sample(&actions)
+}
+
+#[test]
+fn a_slime_with_states_waits_and_repeats() {
+    let mut slime = flow(
+        &[
+            ("n1", "begin", &[]),
+            ("n2", "state:Angry", &[]),
+            ("n3", "print", &[("words", text("grr"))]),
+            ("n4", "wait", &[("seconds", Value::Float(0.1))]),
+            ("n5", "state:Calm", &[]),
+            ("n6", "print", &[("words", text("calm"))]),
+            ("n7", "repeat", &[("times", Value::Int(3))]),
+            ("n8", "print", &[]),
+            ("n9", "wait", &[("seconds", Value::Float(0.05))]),
+            ("n10", "print", &[("words", text("done"))]),
+            ("n11", "print", &[("words", text("over"))]),
+        ],
+        &[
+            "n1.next>n2",
+            "n2.begins>n3",
+            "n3.next>n4",
+            "n4.next>n5",
+            "n2.ends>n11",
+            "n5.begins>n6",
+            "n6.next>n7",
+            "n7.each>n8",
+            "n7.count>n8.words",
+            "n8.next>n9",
+            "n7.after>n10",
+        ],
+    );
+    slime.states = vec!["Asleep".into(), "Calm".into(), "Angry".into()];
+    slime.start = "Asleep".into();
+    let said = play(&slime, 60, |_, _, _| {});
+    assert_eq!(said, ["grr", "over", "calm", "1", "2", "3", "done"]);
+}
+
+#[test]
+fn check_asks_the_state_and_two_lines_go_into_one_node() {
+    let mut slime = flow(
+        &[
+            ("n1", "input", &[("action", text("Use"))]),
+            ("n2", "check", &[]),
+            ("n3", "stateNow", &[]),
+            ("n4", "state:Angry", &[]),
+            ("n5", "print", &[("words", text("growl"))]),
+            ("n6", "print", &[("words", text("struck"))]),
+        ],
+        &[
+            "n1.next>n2",
+            "n3.value>n2.value",
+            "n2.Calm>n6",
+            "n2.Asleep>n6",
+            "n6.next>n4",
+            "n2.Angry>n5",
+        ],
+    );
+    slime.states = vec!["Calm".into(), "Asleep".into(), "Angry".into()];
+    let said = play(&slime, 6, |tick, _, input| *input = using(tick % 2 == 1));
+    assert_eq!(said, ["struck", "growl", "growl"]);
+}
+
+#[test]
+fn variables_modules_and_a_node_of_its_own_work_together() {
+    let mut slime = flow(
+        &[
+            ("n1", "begin", &[]),
+            (
+                "n2",
+                "set:seeds",
+                &[("sign", text("+:")), ("to", Value::Int(2))],
+            ),
+            ("n3", "own:Pay", &[("much", text("$seeds"))]),
+            ("n4", "print", &[]),
+            ("n5", "print", &[]),
+            ("n6", "writeWords", &[("pattern", text("Gold: {gold}!"))]),
+            ("n7", "module", &[]),
+            (
+                "n8",
+                "is",
+                &[
+                    ("a", text("$seeds")),
+                    ("sign", text(">=")),
+                    ("b", Value::Int(5)),
+                ],
+            ),
+            ("n9", "print", &[("words", text("rich"))]),
+        ],
+        &[
+            "n1.next>n2",
+            "n2.next>n3",
+            "n3.next>n4",
+            "n3.twice>n4.words",
+            "n4.next>n5",
+            "n7.gold>n6.w_gold",
+            "n6.value>n5.words",
+            "n5.next>n8",
+            "n8.then>n9",
+        ],
+    );
+    slime.page.node_mut("n7").unwrap().module = "Farmer".into();
+    slime.variables = vec![Variable {
+        start: Some(Value::Int(3)),
+        range: Some([0.0, 9.0]),
+        tip: "How many it has".into(),
+        ..Variable::new("seeds", "whole")
+    }];
+    let mut pay = Own {
+        name: "Pay".into(),
+        takes: vec![Variable::new("much", "whole")],
+        gives: vec![
+            Variable::new("twice", "whole"),
+            Variable::new("paid", "bool"),
+        ],
+        page: page(
+            &[
+                ("n1", "ownStart", &[]),
+                (
+                    "n2",
+                    "setModule:gold",
+                    &[("sign", text("+:")), ("to", text("$much"))],
+                ),
+                ("n3", "wait", &[("seconds", Value::Float(0.05))]),
+                ("n4", "end", &[("paid", Value::Bool(true))]),
+                ("n5", "multiply", &[("b", Value::Int(2))]),
+            ],
+            &[
+                "n1.next>n2",
+                "n2.next>n3",
+                "n3.next>n4",
+                "n1.much>n5.a",
+                "n5.value>n4.twice",
+            ],
+        ),
+    };
+    let set = pay.page.node_mut("n2").unwrap();
+    set.module = "Farmer".into();
+    slime.own = vec![pay];
+    let said = play(&slime, 20, |_, _, _| {});
+    assert_eq!(said, ["10", "Gold: 12!", "rich"]);
+}
+
+#[test]
+fn a_flow_hears_its_own_events_and_goes_through_everyone() {
+    let mut slime = flow(
+        &[
+            ("n1", "begin", &[]),
+            ("n2", "forEach", &[]),
+            ("n3", "allWith", &[("module", text("Farmer"))]),
+            ("n4", "hasTag", &[("tag", text("Player"))]),
+            ("n5", "when", &[]),
+            ("n6", "remove", &[]),
+            ("n7", "send:Gone", &[]),
+            ("n8", "hear:Gone", &[]),
+            ("n9", "print", &[("words", text("gone"))]),
+        ],
+        &[
+            "n1.next>n2",
+            "n3.value>n2.list",
+            "n2.each>n5",
+            "n2.item>n4.who",
+            "n4.value>n5.value",
+            "n5.true>n6",
+            "n2.item>n6.who",
+            "n2.after>n7",
+            "n8.next>n9",
+        ],
+    );
+    slime.events = vec![Event {
+        name: "Gone".into(),
+    }];
+    let mut left = 0;
+    let said = play(&slime, 10, |_, world, _| left = world.iter().count());
+    assert_eq!(said, ["gone"]);
+    assert_eq!(left, 1, "the farmer was removed");
+}
+
+#[test]
+fn waiting_again_starts_over_or_is_ignored() {
+    for (again, wanted) in [("Run both", 2), ("Start over", 1), ("Ignore it", 1)] {
+        let slime = flow(
+            &[
+                ("n1", "input", &[("action", text("Use"))]),
+                (
+                    "n2",
+                    "wait",
+                    &[("seconds", Value::Float(0.1)), ("again", text(again))],
+                ),
+                ("n3", "print", &[("words", text("shut"))]),
+            ],
+            &["n1.next>n2", "n2.next>n3"],
+        );
+        let said = play(&slime, 40, |tick, _, input| {
+            *input = using(tick == 2 || tick == 5);
+        });
+        assert_eq!(said.len(), wanted, "{again}");
+    }
+}
+
+#[test]
+fn a_line_that_goes_round_with_a_pause_works_and_without_one_is_a_mistake() {
+    let nodes: &[Short] = &[
+        ("n1", "begin", &[]),
+        ("n2", "print", &[("words", text("tick"))]),
+        ("n3", "wait", &[("seconds", Value::Float(0.1))]),
+    ];
+    let round = flow(nodes, &["n1.next>n2", "n2.next>n3", "n3.next>n2"]);
+    assert_eq!(play(&round, 20, |_, _, _| {}).len(), 4);
+    let mut endless = round.clone();
+    endless.page.nodes[2].kind = "print".into();
+    let made = to_cas(&endless, "Slime", &known(), false);
+    assert_eq!(made.mistakes.len(), 1);
+    assert!(made.mistakes[0].words.contains("without a pause"));
+    assert!(cas_says(&made).is_empty(), "the rest still runs");
+}
+
+#[test]
+fn mistakes_name_the_node_and_say_what_to_do() {
+    let one = |nodes: &[Short], wires: &[&str]| {
+        let made = to_cas(&flow(nodes, wires), "Slime", &known(), false);
+        assert!(cas_says(&made).is_empty(), "{}", made.text);
+        let [m] = made.mistakes.as_slice() else {
+            panic!("{:?}", made.mistakes)
+        };
+        (m.node.clone(), m.words.clone())
+    };
+    let (node, words) = one(
+        &[("n1", "begin", &[]), ("n2", "playSound", &[])],
+        &["n1.next>n2"],
+    );
+    assert_eq!(node, "n2");
+    assert_eq!(words, "No sound chosen. Pick one in the Sound box.");
+    let (node, words) = one(
+        &[
+            ("n1", "begin", &[]),
+            ("n2", "repeat", &[]),
+            ("n3", "timeInState", &[]),
+        ],
+        &["n1.next>n2", "n3.value>n2.times"],
+    );
+    assert_eq!(node, "n2");
+    assert!(words.contains("Put a Round node between them"), "{words}");
+    // What a node gives is only there once it has run.
+    let (node, words) = one(
+        &[
+            ("n1", "entered", &[]),
+            ("n2", "begin", &[]),
+            ("n3", "remove", &[]),
+        ],
+        &["n2.next>n3", "n1.who>n3.who"],
+    );
+    assert_eq!(node, "n3");
+    assert!(words.contains("Entered hasn't run by then"), "{words}");
+    let (_, words) = one(
+        &[
+            ("n1", "clicked", &[]),
+            ("n2", "move", &[]),
+            ("n3", "mousePlace", &[]),
+        ],
+        &["n1.next>n2", "n3.value>n2.direction"],
+    );
+    assert!(words.starts_with("Move takes one small step"), "{words}");
+}
+
+#[test]
+fn a_node_turned_off_is_gone_past() {
+    let mut first = flow(
+        &[
+            ("n1", "begin", &[]),
+            ("n2", "print", &[("words", text("one"))]),
+            ("n3", "print", &[("words", text("two"))]),
+        ],
+        &["n1.next>n2", "n2.next>n3"],
+    );
+    first.page.nodes[1].off = true;
+    assert_eq!(play(&first, 3, |_, _, _| {}), ["two"]);
+}
+
+#[test]
+fn what_ran_is_known_while_it_s_watched() {
+    let first = flow(
+        &[("n1", "begin", &[]), ("n2", "print", &[])],
+        &["n1.next>n2"],
+    );
+    let made = to_cas(&first, "Slime", &known(), true);
+    let others = vec![
+        ("code/farmer".to_string(), FARMER.to_string()),
+        ("Slime".to_string(), made.text),
+    ];
+    let mut bridge = Bridge::cas_with_tables(
+        &crate::code::root(&["code/farmer".into(), "Slime".into()]),
+        crate::code::ROOT,
+        1,
+        &["Use".into(), "Move".into()],
+        std::collections::BTreeMap::new(),
+        &["Soil".into()],
+        &names(),
+        &[],
+        &others,
+    )
+    .unwrap();
+    let mut world = World::default();
+    let slime = world.spawn("Slime", Transform::default());
+    bridge.put_on(slime, "Slime");
+    bridge.watch_flows(true);
+    let mut ran = std::collections::BTreeSet::new();
+    for tick in 1..4 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+        ran.extend(bridge.take_flow_runs());
+    }
+    let ran: Vec<_> = ran.into_iter().collect();
+    assert_eq!(ran.len(), 1);
+    assert_eq!(
+        (ran[0].entity, ran[0].flow.as_str(), ran[0].wire),
+        (slime, "Slime", 0)
+    );
+}
+
+#[test]
+fn a_games_flows_know_its_code_and_each_other() {
+    use super::project::{GameFlow, cas_name, known, make};
+    assert_eq!(cas_name("code/Slime.cflow").as_deref(), Some("code/Slime"));
+    let code = vec![(
+        "code/farmer".to_string(),
+        "import Entity from \"game\";\nexport state Tool = [Hoe, Can];\nexport module Farmer { int gold: 7; Tool tool: Tool.Hoe; \
+         Entity friend: nothing; event Paid(); }\nend\n"
+            .to_string(),
+    )];
+    let mut slime = flow(
+        &[
+            ("n1", "begin", &[]),
+            ("n2", "print", &[]),
+            ("n3", "module", &[]),
+            ("n4", "module", &[]),
+            ("n5", "print", &[]),
+            ("n6", "setModule:tool", &[("to", text("Can"))]),
+        ],
+        &[
+            "n1.next>n2",
+            "n3.tool>n2.words",
+            "n2.next>n6",
+            "n6.next>n5",
+            "n4.open>n5.words",
+        ],
+    );
+    slime.page.node_mut("n3").unwrap().module = "Farmer".into();
+    slime.page.node_mut("n6").unwrap().module = "Farmer".into();
+    slime.page.node_mut("n4").unwrap().module = "Door".into();
+    let door = Flow {
+        variables: vec![Variable::new("open", "bool")],
+        ..Flow::default()
+    };
+    let game = |file: &str, flow: &Flow| GameFlow {
+        file: file.into(),
+        flow: flow.clone(),
+    };
+    let flows = vec![
+        game("code/Slime", &slime),
+        game("code/Door", &door),
+        game("old/Door", &door),
+        game("code/Farmer", &door),
+        game("World", &door),
+        game("my door", &door),
+    ];
+    let known = known(&library(), &names(), &[], &code, &flows);
+    let made = make(&flows, &known, false);
+    assert_eq!(made[0].mistakes, vec![], "{}", made[0].text);
+    assert_eq!(made[1].mistakes, vec![]);
+    for left in &made[2..] {
+        assert!(left.text.is_empty() && left.mistakes[0].words.contains("Rename"));
+    }
+    let mut others = code;
+    others.extend(made[..2].iter().map(|m| (m.file.clone(), m.text.clone())));
+    let files: Vec<String> = others.iter().map(|(n, _)| n.clone()).collect();
+    let found = crate::code::check(
+        &crate::code::root(&files),
+        crate::code::ROOT,
+        &others,
+        &library(),
+    );
+    assert_eq!(found.mistakes, vec![], "{}", made[0].text);
+}

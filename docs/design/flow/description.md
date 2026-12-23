@@ -7,7 +7,6 @@ Cascade's visual scripting: game code made by joining nodes instead of typing it
 | `page.png` | A flow's page: the top bar's own tools, a note round some nodes, and a node's right-click menu. |
 | `colours.png` | A colour for each job a node has, all in a row, and words' magenta on a slot. |
 | `nodes.html` | Every node, drawn: open it in a browser. Each has a number, its slots and what it does. |
-| `nodes.py` | The same list as data, with the engine call each node stands for. It's what the engine's own list is made from; it goes once that's built. |
 | `menu.png` | Adding a node: a line let go on the page opens a menu of only what fits. Right-click opens the same menu with everything. |
 | `set.png` | Setting a variable: the ways to change it, each with its sign in Cas. |
 | `check.png` | Check, with a way out for each state, and two lines going into one node. |

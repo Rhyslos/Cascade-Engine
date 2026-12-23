@@ -35,6 +35,7 @@ There's no button or field for these in the editor. That's often right (they hap
 | Someone walking to a place round what blocks | `entity.walkTo`, `stopWalking`, `isWalking`, `Arrived` | `routes.rs`, `bridge/routes.rs` | The way drawn in the view while playing. |
 | Saving and loading a game | `World.saveGame`, `loadGame`, `hasSave`, `savedGames`, `savedOn`, `deleteSave`; `Screens.setSavePicture`, `setSavePictures` | `bridge/things.rs`, `bridge/screens.rs`, `editor/save_pictures.rs`; `Bridge::modules_on`, `load_game` | Nothing needed: when to save, and the load screen, are the game's own. |
 | States and timers | Cas's states; a component's timers, heard as `TimerFinished` | `bridge/clock.rs` | A timer's time left shows among a component's live values while playing. |
+| Flows: game code made by joining nodes | (made on a page, not written) | `crates/game/src/flow` | The flow's page, its next step (Milestone 6, [alpha-1.md](alpha-1.md)). |
 | Making and removing entities, and reaching their components | `World.make`, `entity.remove`, `get`, `has`, `all`, `parent`, `children` | `bridge/things.rs`, `bridge/entity.rs` | Nothing needed: these happen while playing. |
 | Where the mouse points in the world | `Input.pointer()` | `bridge/bones.rs` | Nothing needed. |
 | Turning bones while playing | `entity.turnBone`, `aimBone`, `boneAt`, `boneEnd`; `Input.pointer()` | `bridge/bones.rs`; `OnEntity::turns` | Nothing needed for aiming; poses that repeat are bone clips, made on the Skeleton page. |

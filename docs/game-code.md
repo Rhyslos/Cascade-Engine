@@ -731,6 +731,7 @@ end
 - **`World.make(file, at)`** makes a copy of the saved entity with its top at `at`, its children too, every component on them put on at once with the values chosen in the editor, their `init` run. It gives the new entity, or `nothing` for a file the game can't read.
 - **`entity.remove()`** takes it away with its children: the modules on them are destroyed as Cas's `destroy` does (`exit` runs, timers stop), and everything holding it now holds `nothing`, so `is projectile != nothing?` asks whether it's still there.
 - **`entity.get(Health)`** gives its Health (or one built on Health with `like`), or `nothing`; **`has(Health)`** says whether it has one; **`all(Health)`** gives every one.
+- **`World.tileMap()`**: the level's first tile map, or `nothing` when it has none.
 - **`World.having(Health)`**: every entity with a Health, in the level's order.
 
 ## Text in the world

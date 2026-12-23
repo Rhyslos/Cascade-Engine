@@ -19,6 +19,7 @@ pub mod dialogue_box;
 pub mod drawing;
 pub mod effects;
 pub mod files;
+pub mod flow;
 pub mod grid;
 pub mod history;
 pub mod hitboxes;

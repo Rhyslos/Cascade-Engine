@@ -44,5 +44,6 @@ Between game code and the engine. Game code reaches the engine only through the 
 | `dialogue.rs` | Conversations. |
 | `language.rs` | The game's words in the player's language. |
 | `settings.rs` | The player's settings, kept between runs. |
+| `flows.rs` | Which of a flow's lines run, for its page to light up. |
 | `sounds.rs` | Sounds and music, asked for. |
 | `particles.rs` | Effects, asked for. |

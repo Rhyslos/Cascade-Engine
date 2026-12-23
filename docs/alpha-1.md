@@ -146,7 +146,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 ### 6a. A flow that runs
 
-1. ⬜ **Flows, without a page:** the `.cflow` file, the list of nodes with its first five (Begin play, Input, Update, Print, Play sound), turning a flow into Cas, and mistakes led back to their node. *Why:* everything after stands on it, and it can be tested on its own.
+1. ✅ **Flows, without a page:** the `.cflow` file, the list of every node, turning a flow into Cas, and mistakes led back to their node. *Why:* everything after stands on it, and it can be tested on its own.
 2. ⬜ **The page:** the new node look on the shared graph editor, white and coloured lines, slots with their boxes, the right-click menu, and dragging a line out to add what fits. *Why:* where flows are made.
 3. ⬜ **In the Library and on an entity:** New flow in the Library's menu and in + Code, dragging one onto an entity, and Play running it. *Why:* **the first flow the project lead can make and play.**
 4. ⬜ **Variables:** the list on the left, every type, Get and Set, and settings on each entity. *Why:* a coin counts, a slime has health.
