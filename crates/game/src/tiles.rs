@@ -257,6 +257,10 @@ pub struct Tile {
     /// Whether it blocks: a tile that isn't is walked over, a floor.
     #[serde(default = "solid", skip_serializing_if = "is_solid")]
     pub solid: bool,
+    /// Whether villagers sent somewhere keep off it, though it can be
+    /// walked over: a flower bed.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub kept_off: bool,
     /// One of the project's tags, which game code asks a cell about
     /// (`entity.tileHasTag`); empty for none.
     #[serde(default, skip_serializing_if = "String::is_empty")]

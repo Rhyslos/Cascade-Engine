@@ -3,8 +3,8 @@
 //! found once, as they set off, and walked at one speed, turning their
 //! look and playing their character's clips as its own walking does.
 //!
-//! A cell can be walked on when it's painted and nothing blocks someone
-//! their size there. Characters and others walking don't count: they'll
+//! A cell can be walked on when it's painted, not with a tile villagers
+//! keep off, and nothing blocks someone their size there. Characters and others walking don't count: they'll
 //! have moved. A way goes any of eight ways, never cutting a corner.
 
 use crate::kinds::Kind;
@@ -145,12 +145,20 @@ impl World {
         let (map, seen) = self.walked_map(feet, per_unit)?;
         let cell = units(&map, per_unit);
         let (from, goal) = (cell_at(&seen, cell, feet), cell_at(&seen, cell, to));
+        let kept_off = self.maps_kept_off();
         let mut blocks = Vec::new();
         let mut free = |at: Cell| {
             if map.get(at).is_none() {
                 return false;
             }
             let [x, y] = cell_middle(&seen, cell, at);
+            let off = |(map, seen): &(TileMap, Transform)| {
+                let there = map.get(cell_at(seen, units(map, per_unit), [x, y]));
+                there.and_then(|n| map.tile(n)).is_some_and(|t| t.kept_off)
+            };
+            if kept_off.iter().any(off) {
+                return false;
+            }
             let by = [x - feet[0], y - feet[1]];
             let there = area.map(|p| [p[0] + by[0], p[1] + by[1]]);
             self.blocks_into(there, per_unit, &mut blocks);
@@ -183,6 +191,17 @@ impl World {
             points.push(to);
         }
         Some(points)
+    }
+
+    /// The tile maps with tiles villagers keep off, with where each stands.
+    fn maps_kept_off(&self) -> Vec<(TileMap, Transform)> {
+        self.iter()
+            .filter_map(|(id, entity)| {
+                let map = entity.tiles.as_deref()?;
+                map.tiles.iter().any(|t| t.kept_off).then_some(())?;
+                Some((map.clone(), self.world_transform(id)?))
+            })
+            .collect()
     }
 
     /// Whether `id` is `who`, or one of its parents or children.

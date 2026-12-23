@@ -102,3 +102,21 @@ fn a_straight_way_is_one_point_and_the_same_every_time() {
     let here = world.find_way(mira, [1.6, 1.4], 16.0).unwrap();
     assert_eq!(here, [[1.6, 1.4]], "within its own cell");
 }
+
+#[test]
+fn a_tile_villagers_keep_off_is_gone_round_and_never_walked_to() {
+    let (mut world, mira) = town(0);
+    let ground = world.iter().find(|(_, e)| e.name == "Ground").unwrap().0;
+    let map = world.get_mut(ground).unwrap().tiles.as_mut().unwrap();
+    let mut bed: crate::tiles::Tile =
+        toml::from_str("name = \"Bed\"\npicture = \"p\"\nat = [0, 0]\nsolid = false").unwrap();
+    bed.kept_off = true;
+    map.tiles = std::sync::Arc::new(vec![bed]);
+    for y in 0..6 {
+        map.set((3, y), Some("Bed"));
+    }
+    let way = world.find_way(mira, [4.5, 1.5], 16.0).unwrap();
+    assert!(way.iter().any(|p| p[1] > 6.0), "round the top: {way:?}");
+    let to_it = world.find_way(mira, [3.5, 1.5], 16.0).unwrap();
+    assert_eq!(to_it.last(), Some(&[2.5, 1.5]), "up to it");
+}
