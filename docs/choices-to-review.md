@@ -940,3 +940,6 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **A flow can't use another flow's own nodes:** it sends an event, or sets a variable. *Alternative:* own nodes others can use, with Who.
 - **Making nodes into one is refused, saying why, when it would change what the flow does:** more than one way in or on, a state or a start among them, or a way that stops while another goes on. *Alternative:* own nodes with several ways out.
 - **The sample made with flows stands beside the first level** (`samples/flow-level`), which stays as the manual's chapter makes it. *Alternative:* the first level itself in flows.
+- **A node of your own can't be used inside itself,** straight or through another. *Alternative:* allowed with a Wait in it.
+- **A value is worked out each time it's used,** so one dice joined to two nodes is rolled twice; only a Check rolls once for all its ways. Keep it in a variable to use the same roll again. *Alternative:* each value worked out once for the whole line.
+- **A flow whose list of choices is called as another's is left out** and says so, so the rest of the game runs; a copy of a flow with its own list needs its list renamed. *Alternative:* two lists of one name, each kept to its flow.

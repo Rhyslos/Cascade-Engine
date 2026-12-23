@@ -190,6 +190,17 @@ impl Editor {
         self.in_front = Front::Level;
         self.tables.clear();
         self.flows.clear();
+        self.flow_cas = None;
+        self.watching = super::flow_watch::Watching::default();
+        // Left open, they'd be saved into this project.
+        self.screen_page = None;
+        self.screens_behind.clear();
+        self.conversation_page = None;
+        self.conversations_behind.clear();
+        self.translations_page = None;
+        self.picture_view = None;
+        self.sheet_page = None;
+        self.code_page = None;
         self.in_front = Front::Level;
     }
 

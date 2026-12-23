@@ -65,6 +65,15 @@ pub fn into_one(
     ids: &[String],
     known: &Known,
 ) -> Result<(String, String), String> {
+    super::with_room(|| gathered(flow, inside, ids, known))
+}
+
+fn gathered(
+    flow: &mut Flow,
+    inside: Option<&str>,
+    ids: &[String],
+    known: &Known,
+) -> Result<(String, String), String> {
     let name = flow.free_name(&Thing::Own(String::new()), "MyNode");
     let view = View::inside(flow, inside, known);
     let page = view.page().clone();
@@ -160,7 +169,8 @@ pub fn into_one(
         }
     }
 
-    let mut taken: BTreeSet<String> = BTreeSet::new();
+    // A name of the flow's would hide it from the nodes inside.
+    let mut taken: BTreeSet<String> = flow.variables.iter().map(|v| v.name.clone()).collect();
     let mut takes: Vec<Variable> = Vec::new();
     let mut gives: Vec<Variable> = Vec::new();
     let mut within = Page {
