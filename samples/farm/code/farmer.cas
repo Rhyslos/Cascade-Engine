@@ -1,0 +1,67 @@
+-- The farmer's hands: a hoe, seeds and a watering can, used on the cell in
+-- front. The ready-made character does the walking. A ripe crop is picked
+-- whatever is held.
+
+import Entity, World, Input, Action, Facing, Tag, Screens, ScreenPart from "game";
+import Field from "code/field";
+
+state Tool = [Hoe, Seeds, Can];
+
+module Farmer {
+    int seeds: 12 (0..99, "Seeds to start with");
+    private int turnips: 0;
+    private Tool tool: Tool.Hoe;
+
+    update {
+        Entity ground: World.having(Field)[0];
+        Vector2 cell: ground.cellAt(entity.position + [0, 0.3] + ahead() * 0.9);
+        Entity marker: World.nearest(entity.position, Tag.Marker);
+        marker.position: ground.cellMiddle(cell) - [0, 0.5];
+        is Input.isPressed(Action.Swap)? then {
+            swap();
+        }
+        is Input.isPressed(Action.Use)? then {
+            use(ground.get(Field), cell);
+        }
+        Screens.setText(ScreenPart.Hud.Holding, "[b]{tool}[/b]   Seeds {seeds}   Turnips {turnips}");
+    }
+
+    private method swap() {
+        check tool {
+            when Hoe => tool: Tool.Seeds;
+            when Seeds => tool: Tool.Can;
+            when Can => tool: Tool.Hoe;
+        }
+    }
+
+    private method use(Field field, Vector2 cell) {
+        is field.harvest(cell)? then {
+            turnips +: 1;
+            seeds +: 1;
+            print("harvested a turnip: {turnips} now");
+            return;
+        }
+        check tool {
+            when Hoe => field.till(cell);
+            when Seeds => {
+                is seeds > 0 && field.plant(cell)? then {
+                    seeds -: 1;
+                }
+            }
+            when Can => field.water(cell);
+        }
+    }
+
+    -- The way the farmer faces, one cell of it.
+    private method Vector2 ahead() {
+        is entity.facing == Left? then {
+            return [-1, 0];
+        } or is entity.facing == Right? then {
+            return [1, 0];
+        } or is entity.facing == Up? then {
+            return [0, 1];
+        }
+        return [0, -1];
+    }
+}
+end

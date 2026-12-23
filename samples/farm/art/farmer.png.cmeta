@@ -1,0 +1,86 @@
+id = "7096d4b7991cc2bc"
+hash = "1c3acc03958fa39352e5a6fd6a90fc42792cacf7d6132ec6c930bfb546acaa5b"
+
+[[piece]]
+name = "Down0"
+x = 0
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "Down1"
+x = 17
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "Down2"
+x = 34
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "Down3"
+x = 51
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "Right0"
+x = 68
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "Right1"
+x = 85
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "Right2"
+x = 102
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "Right3"
+x = 119
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "Up0"
+x = 136
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "Up1"
+x = 153
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "Up2"
+x = 170
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "Up3"
+x = 187
+y = 0
+w = 16
+h = 24

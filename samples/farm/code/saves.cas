@@ -1,0 +1,59 @@
+-- The saved mornings: the latest in a list to load one from, each with its picture, and a
+-- key for the last.
+
+import World, Input, Action, Screens, ScreenFile, ScreenPart, MorningPicked from "game";
+
+single module SavesList {
+    lock int shown: 3;                    -- as many as the list has room for
+    private Array(string) names: [];
+    link MorningPicked: picked;
+
+    update {
+        is Input.isPressed(Action.Saves)? then {
+            is Screens.isShown(ScreenFile.Saves)? then {
+                close();
+            } or {
+                open();
+            }
+        }
+        is Input.isPressed(Action.LoadLast) && World.savedGames().count() > 0? then {
+            load(World.savedGames()[0]);
+        }
+    }
+
+    private method open() {
+        names: [];
+        Array(string) lines: [];
+        loop (string name in World.savedGames()) {
+            is names.count() < shown? then {
+                names.add(name);
+                lines.add("{name}   {World.savedOn(name)}");
+            }
+        }
+        World.hold("Saves");
+        Screens.show(ScreenFile.Saves);
+        Screens.setItems(ScreenPart.Saves.Mornings, lines);
+        Screens.setSavePictures(ScreenPart.Saves.Picture, names);
+        is names.count() == 0? then {
+            Screens.showPart(ScreenPart.Saves.None);
+        } or {
+            Screens.hidePart(ScreenPart.Saves.None);
+        }
+    }
+
+    private method close() {
+        Screens.hide(ScreenFile.Saves);
+        World.release("Saves");
+    }
+
+    private method picked(int item, string words) {
+        close();
+        load(names[item]);
+    }
+
+    private method load(string name) {
+        World.loadGame(name);
+        print("loaded {name}");
+    }
+}
+end

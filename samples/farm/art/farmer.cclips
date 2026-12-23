@@ -1,0 +1,36 @@
+format = 1
+picture = "7096d4b7991cc2bc"
+
+[[clip]]
+name = "Stand"
+fps = 1.0
+loop = true
+
+[[clip.direction]]
+facing = "Down"
+frames = ["Down0"]
+
+[[clip.direction]]
+facing = "Right"
+frames = ["Right0"]
+
+[[clip.direction]]
+facing = "Up"
+frames = ["Up0"]
+
+[[clip]]
+name = "Walk"
+fps = 8.0
+loop = true
+
+[[clip.direction]]
+facing = "Down"
+frames = ["Down0", "Down1", "Down2", "Down3"]
+
+[[clip.direction]]
+facing = "Right"
+frames = ["Right0", "Right1", "Right2", "Right3"]
+
+[[clip.direction]]
+facing = "Up"
+frames = ["Up0", "Up1", "Up2", "Up3"]

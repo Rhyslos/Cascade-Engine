@@ -493,6 +493,33 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_sample_farm_checks_out_and_plays_through_four_days() {
+        let root = sample("farm");
+        let report = Editor::check_project(&root).expect("it opens");
+        assert_eq!(report.problems, [], "{}", report.text());
+        let text = std::fs::read_to_string(root.join("playthrough.txt")).expect("its script");
+        let playing = Playing {
+            script: Script::read(&text).expect("a script"),
+            ..Playing::default()
+        };
+        let (played, said) = play(&root, &playing);
+        assert_eq!(
+            (played.errors, played.warnings, played.stopped),
+            (0, 0, false),
+            "{said:?}"
+        );
+        let place = |words: &str| said.iter().rposition(|l| l.ends_with(words));
+        let first = |words: &str| said.iter().position(|l| l.ends_with(words));
+        let picked = "harvested a turnip: 3 now";
+        assert!(place("day 4 begins") < first(picked), "{said:?}");
+        assert!(first(picked) < place("loaded Day 4"), "{said:?}");
+        assert!(place("loaded Day 4") < place(picked), "{said:?}");
+        let folder = root.join(crate::editor::code_cards::SAVES);
+        let kept = game::saves::saved_in(&folder);
+        assert_eq!(kept, ["Day 4", "Day 3", "Day 2"], "the latest first");
+    }
+
     /// The first level, with code that says where its player is and how
     /// many coins it has, every tenth tick, played on `script`.
     fn first_level(script: &str) -> (Played, Vec<String>) {

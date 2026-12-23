@@ -1,0 +1,184 @@
+format = 8
+picture = "15edeb4563be2aed"
+by_hand = true
+
+[[setting]]
+name = "Grass"
+picture = ""
+at = [0, 0]
+solid = false
+tag = "Farmable"
+random = [{ tile = "Flowers", weight = 1 }]
+weight = 12
+
+[[setting]]
+name = "Flowers"
+picture = ""
+at = [0, 0]
+solid = false
+tag = "Farmable"
+
+[[setting]]
+name = "Path"
+picture = ""
+at = [0, 0]
+solid = false
+
+[[setting]]
+name = "Soil"
+picture = ""
+at = [0, 0]
+solid = false
+
+[[setting]]
+name = "WetSoil"
+picture = ""
+at = [0, 0]
+solid = false
+
+[[setting]]
+name = "Tree"
+picture = ""
+at = [0, 0]
+stands = 1
+
+[[setting]]
+name = "House"
+picture = ""
+at = [0, 0]
+stands = 1
+
+[[setting]]
+name = "TurnipSeeds"
+picture = ""
+at = [0, 0]
+solid = false
+stands = 0
+
+[[setting]]
+name = "TurnipSprout"
+picture = ""
+at = [0, 0]
+solid = false
+stands = 0
+
+[[setting]]
+name = "TurnipLeaves"
+picture = ""
+at = [0, 0]
+solid = false
+stands = 1
+
+[[setting]]
+name = "TurnipRipe"
+picture = ""
+at = [0, 0]
+solid = false
+stands = 1
+
+[[value]]
+name = "Tilled"
+kind = "yes-no"
+
+[[value]]
+name = "Watered"
+kind = "yes-no"
+
+[[value]]
+name = "Days"
+kind = "number"
+
+[[value]]
+name = "Crop"
+kind = "words"
+
+[[piece]]
+name = "Grass"
+x = 0
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Flowers"
+x = 17
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Path"
+x = 34
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Soil"
+x = 51
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "WetSoil"
+x = 68
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Fence"
+x = 85
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "FenceCorner"
+x = 102
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Tree"
+x = 119
+y = 0
+w = 16
+h = 32
+
+[[piece]]
+name = "House"
+x = 136
+y = 0
+w = 48
+h = 48
+
+[[piece]]
+name = "TurnipSeeds"
+x = 185
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "TurnipSprout"
+x = 202
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "TurnipLeaves"
+x = 219
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "TurnipRipe"
+x = 236
+y = 0
+w = 16
+h = 16
