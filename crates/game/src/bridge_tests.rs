@@ -3632,7 +3632,7 @@ fn the_sound_example_in_docs_game_code_md_runs() {
         [crate::bridge::SoundAsk::Music {
             sound: "Battle".into(),
             volume: 0.6,
-            fade: 1.5
+            fade: 0.5
         }]
     );
 }
