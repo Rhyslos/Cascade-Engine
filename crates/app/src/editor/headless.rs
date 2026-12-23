@@ -1082,4 +1082,168 @@ end
         // The level's own, and the one made.
         assert_eq!(heard(&mut editor), ["lifted", "lifted"]);
     }
+
+    /// How long each of `ticks` took, in milliseconds.
+    fn timed(editor: &mut Editor, ticks: std::ops::RangeInclusive<u64>) -> Vec<f64> {
+        ticks
+            .map(|tick| {
+                let start = std::time::Instant::now();
+                assert!(editor.run_tick(tick), "{:?}", editor.message);
+                start.elapsed().as_secs_f64() * 1000.0
+            })
+            .collect()
+    }
+
+    fn say_ticks(case: &str, mut ms: Vec<f64>) {
+        ms.sort_by(f64::total_cmp);
+        println!(
+            "scale | {case}: {:.2} ms a tick, the longest {:.2} ms",
+            ms[ms.len() / 2],
+            ms[ms.len() - 1]
+        );
+    }
+
+    /// The sample farm grown to a farm game's size: 80 by 65 cells, every
+    /// one tilled, watered and planted.
+    #[test]
+    #[ignore = "the scale check, run at a stage's end"]
+    fn scale_a_big_farm_after_a_year() {
+        use game::tiles::CellValue;
+        let root = sample("farm");
+        let day = root.join("code/day.cas");
+        let text = std::fs::read_to_string(&day).expect("its code");
+        std::fs::write(&day, text.replace("float hour: 6;", "float hour: 23.95;")).expect("code");
+        let mut editor = Editor::headless();
+        editor.open_project(&root).expect("it opens");
+        editor.play();
+        let named = |editor: &Editor, name: &str| {
+            let found = editor.world.iter().find(|(_, e)| e.name == name);
+            found.expect(name).0
+        };
+        for (name, tile) in [("Ground", "WetSoil"), ("Crops", "TurnipLeaves")] {
+            let id = named(&editor, name);
+            let map = editor.world.get_mut(id).expect("there").tiles.as_mut();
+            let map = map.expect("a tile map");
+            for cell in (0..80).flat_map(|x| (0..65).map(move |y| (x - 6, y - 8))) {
+                map.set(cell, Some(tile));
+                if name == "Ground" {
+                    map.set_value(cell, "Tilled", Some(CellValue::Yes(true)));
+                    map.set_value(cell, "Watered", Some(CellValue::Yes(true)));
+                    map.set_value(cell, "Days", Some(CellValue::Number(1.0)));
+                    map.set_value(cell, "Crop", Some(CellValue::Words("Turnip".into())));
+                }
+            }
+        }
+        say_ticks("the farm by day", timed(&mut editor, 1..=15));
+        say_ticks("the farm over a night, saved", timed(&mut editor, 16..=100));
+        let time = |what: &str, work: &mut dyn FnMut()| {
+            let start = std::time::Instant::now();
+            work();
+            let ms = start.elapsed().as_secs_f64() * 1000.0;
+            println!("scale | {what}: {ms:.2} ms");
+        };
+        let go = |editor: &mut Editor, level: &str| {
+            let who = named(editor, "Farmer");
+            editor.visit_level(&game::bridge::Visit {
+                level: level.into(),
+                who,
+                at: None,
+                fresh: false,
+            });
+        };
+        time("leaving the farm for the town", &mut || {
+            go(&mut editor, "Town")
+        });
+        time("coming back to it", &mut || go(&mut editor, "Farm"));
+        time("saving the year", &mut || editor.save_game("Year"));
+        let folder = root.join(crate::editor::code_cards::SAVES);
+        let file = game::saves::file(&folder, "Year");
+        let size = std::fs::metadata(&file).expect("saved").len();
+        println!("scale | its size: {} KB", size / 1024);
+        time("loading it", &mut || editor.load_game("Year"));
+        for n in 0..365 {
+            std::fs::copy(&file, game::saves::file(&folder, &format!("Day {n}"))).expect("one");
+        }
+        time("listing 366 of them", &mut || {
+            assert_eq!(game::saves::saved_in(&folder).len(), 366);
+        });
+    }
+
+    /// A town of 100 by 80 cells with a wall across it, and 40 villagers
+    /// all setting off for its far side in one tick.
+    #[test]
+    #[ignore = "the scale check, run at a stage's end"]
+    fn scale_a_town_of_villagers_walking() {
+        let mut world = with_camera(0.0);
+        let ground = world.spawn("Ground", game::world::Transform::default());
+        let mut map = game::tiles::TileMap::new("t", [16, 16]);
+        let walls = world.spawn("Walls", game::world::Transform::default());
+        let mut built = game::tiles::TileMap::new("t", [16, 16]);
+        for (x, y) in (0..100).flat_map(|x| (0..80).map(move |y| (x, y))) {
+            map.set((x, y), Some("Grass"));
+            // Three walls, each with one gap at its end.
+            if x % 25 == 24 && (if x % 50 == 24 { y > 1 } else { y < 78 })
+                || (x * 7 + y * 3) % 31 == 0
+            {
+                built.set((x, y), Some("Rock"));
+            }
+        }
+        world.get_mut(ground).expect("made").tiles = Some(Box::new(map));
+        let on = world.get_mut(walls).expect("made");
+        on.tiles = Some(Box::new(built));
+        let solid = |shape, layers| {
+            Some(game::colliders::Collider {
+                layers,
+                ..game::colliders::Collider::solid(shape)
+            })
+        };
+        on.collider = solid(game::colliders::Shape::Tiles, 3);
+        for n in 0..40 {
+            let at = [1.5 + (n % 8) as f32 * 2.0, 10.5 + (n / 8) as f32 * 8.0];
+            let id = world.spawn("Villager", game::world::Transform::at(at));
+            let shape = game::colliders::Shape::Box {
+                size: [0.6, 0.4],
+                offset: [0.0, 0.2],
+            };
+            // They pass each other.
+            let one = world.get_mut(id).expect("made");
+            one.collider = solid(shape, 2);
+            one.character = Some(Box::new(game::character::Character {
+                top_down: true,
+                ..Default::default()
+            }));
+        }
+        let code = "module Villager {\n    int n: 0;\n    update {\n        n +: 1;\n\
+             is n == 5? then { entity.walkTo([97.5, 40.5]); }\n    }\n}\nend\n";
+        let root = project(&game::level::write(&world), code);
+        let mut editor = Editor::headless();
+        editor.open_project(&root).expect("it opens");
+        editor.console.echo();
+        editor.play();
+        let ids: Vec<_> = editor
+            .world
+            .iter()
+            .filter(|(_, e)| e.name == "Villager")
+            .map(|(id, _)| id)
+            .collect();
+        for id in &ids {
+            editor
+                .game
+                .as_mut()
+                .expect("playing")
+                .put_on(*id, "Villager");
+        }
+        say_ticks(
+            "40 villagers setting off across the town",
+            timed(&mut editor, 1..=10),
+        );
+        let walking = |editor: &Editor| {
+            let walks = |id: &&game::world::EntityId| {
+                editor.world.get(**id).is_some_and(|e| e.walk.is_some())
+            };
+            ids.iter().filter(walks).count()
+        };
+        println!("scale | walking: {}", walking(&editor));
+        say_ticks("40 villagers walking", timed(&mut editor, 11..=600));
+    }
 }

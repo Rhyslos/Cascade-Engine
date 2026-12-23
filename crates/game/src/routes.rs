@@ -9,7 +9,7 @@
 
 use crate::kinds::Kind;
 use crate::tiles::{TileMap, cell_at, cell_middle};
-use crate::world::{EntityId, Transform, World};
+use crate::world::{Entity, EntityId, Transform, World};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 
@@ -35,6 +35,45 @@ type Cell = (i32, i32);
 const STEP: u32 = 10;
 const SLANT: u32 = 14;
 
+/// Something about each cell, kept in squares of 32 by 32 cells, made as
+/// they're come to: cells looked at together are found together.
+#[derive(Debug, Clone)]
+struct Cells<T> {
+    places: HashMap<Cell, usize>,
+    squares: Vec<Vec<Option<T>>>,
+    /// The square looked in last, and where it's kept.
+    last: Option<(Cell, usize)>,
+}
+
+impl<T: Copy> Cells<T> {
+    fn new() -> Self {
+        Self {
+            places: HashMap::new(),
+            squares: Vec::new(),
+            last: None,
+        }
+    }
+
+    /// What's kept about `at`, to read or set.
+    fn at(&mut self, at: Cell) -> &mut Option<T> {
+        let square = (at.0 >> 5, at.1 >> 5);
+        let kept = match self.last {
+            Some((last, kept)) if last == square => kept,
+            _ => {
+                let next = self.squares.len();
+                let kept = *self.places.entry(square).or_insert(next);
+                if kept == next {
+                    self.squares.push(vec![None; 32 * 32]);
+                }
+                self.last = Some((square, kept));
+                kept
+            }
+        };
+        let place = ((at.1 & 31) << 5 | (at.0 & 31)) as usize;
+        &mut self.squares[kept][place]
+    }
+}
+
 /// The least a way from `a` to `b` can cost.
 fn least(a: Cell, b: Cell) -> u32 {
     let (dx, dy) = (a.0.abs_diff(b.0), a.1.abs_diff(b.1));
@@ -47,10 +86,8 @@ fn least(a: Cell, b: Cell) -> u32 {
 fn way(from: Cell, to: Cell, mut free: impl FnMut(Cell) -> bool) -> Option<Vec<Cell>> {
     let mut open = BinaryHeap::new();
     // Each cell reached: what it cost and the cell before it.
-    let mut reached: HashMap<Cell, (u32, Cell)> = HashMap::new();
-    let mut known: HashMap<Cell, bool> = HashMap::new();
-    let mut is_free = |at: Cell| *known.entry(at).or_insert_with(|| free(at));
-    reached.insert(from, (0, from));
+    let mut reached: Cells<(u32, Cell)> = Cells::new();
+    *reached.at(from) = Some((0, from));
     // Of two as good, the one nearer the end, then by place: always the
     // same way for the same level.
     open.push(Reverse((least(from, to), least(from, to), from)));
@@ -60,13 +97,13 @@ fn way(from: Cell, to: Cell, mut free: impl FnMut(Cell) -> bool) -> Option<Vec<C
             let mut cells = vec![at];
             let mut here = at;
             while here != from {
-                here = reached.get(&here)?.1;
+                here = (*reached.at(here))?.1;
                 cells.push(here);
             }
             cells.reverse();
             return Some(cells);
         }
-        let cost = reached.get(&at)?.0;
+        let cost = (*reached.at(at))?.0;
         if guess > cost + ahead {
             continue;
         }
@@ -86,14 +123,13 @@ fn way(from: Cell, to: Cell, mut free: impl FnMut(Cell) -> bool) -> Option<Vec<C
         ] {
             let next = (at.0 + dx, at.1 + dy);
             let slant = dx != 0 && dy != 0;
-            if !is_free(next)
-                || slant && !(is_free((at.0 + dx, at.1)) && is_free((at.0, at.1 + dy)))
-            {
+            if !free(next) || slant && !(free((at.0 + dx, at.1)) && free((at.0, at.1 + dy))) {
                 continue;
             }
             let cost = cost + if slant { SLANT } else { STEP };
-            if reached.get(&next).is_none_or(|(was, _)| cost < *was) {
-                reached.insert(next, (cost, at));
+            let there = reached.at(next);
+            if there.is_none_or(|(was, _)| cost < was) {
+                *there = Some((cost, at));
                 let ahead = least(next, to);
                 open.push(Reverse((cost + ahead, ahead, next)));
             }
@@ -116,18 +152,42 @@ fn straightened(points: Vec<Cell>) -> Vec<Cell> {
     out
 }
 
+/// Cells found free or not, for someone of one size on some layers walking
+/// on one tile map.
+#[derive(Debug, Clone)]
+pub struct Known {
+    whose: Whose,
+    cells: Cells<bool>,
+}
+
+/// Whom cells were found free for: the map they walk on, the box they take
+/// round their feet (in thousandths of a unit), their layers, and the
+/// pixels a unit.
+#[derive(Debug, Clone, PartialEq)]
+struct Whose {
+    map: EntityId,
+    box_round: [[i32; 2]; 2],
+    layers: u16,
+    per_unit: u32,
+}
+
+/// Whether `entity` is a character with no parent and no children: someone
+/// who's never in the way of another's.
+pub(crate) fn walks_alone(entity: &Entity) -> bool {
+    entity.character.is_some() && entity.parent().is_none() && entity.children().is_empty()
+}
+
 impl World {
     /// The tile map `who` walks on, with where it stands: of those painted
     /// under their feet, the one with most painted.
-    fn walked_map(&self, feet: [f32; 2], per_unit: f32) -> Option<(TileMap, Transform)> {
+    fn walked_map(&self, feet: [f32; 2], per_unit: f32) -> Option<(EntityId, &TileMap, Transform)> {
         let maps = self.iter().filter_map(|(id, entity)| {
             let map = entity.tiles.as_deref()?;
             let seen = self.world_transform(id)?;
             map.get(cell_at(&seen, units(map, per_unit), feet))?;
-            Some((map, seen))
+            Some((id, map, seen))
         });
-        let (map, seen) = maps.max_by_key(|(map, _)| map.len())?;
-        Some((map.clone(), seen))
+        maps.max_by_key(|(_, map, _)| map.len())
     }
 
     /// The way for `who` to walk to `to` in the world, cells measured at
@@ -140,34 +200,75 @@ impl World {
         to: [f32; 2],
         per_unit: f32,
     ) -> Option<Vec<[f32; 2]>> {
+        let mut known = self.known_cells.take();
+        let mut colliders = self.lend_colliders(per_unit);
+        let found = self.way_through(&mut colliders, &mut known, who, to, per_unit);
+        self.colliders = Some(colliders);
+        self.known_cells = known.filter(|_| self.get(who).is_some_and(walks_alone));
+        found
+    }
+
+    fn way_through(
+        &self,
+        colliders: &mut crate::grid::Kept,
+        known: &mut Option<Box<Known>>,
+        who: EntityId,
+        to: [f32; 2],
+        per_unit: f32,
+    ) -> Option<Vec<[f32; 2]>> {
         let (placed, area, layers) = self.mover(who)?;
         let feet = placed.position;
-        let (map, seen) = self.walked_map(feet, per_unit)?;
-        let cell = units(&map, per_unit);
+        let (on, map, seen) = self.walked_map(feet, per_unit)?;
+        let cell = units(map, per_unit);
         let (from, goal) = (cell_at(&seen, cell, feet), cell_at(&seen, cell, to));
         let kept_off = self.maps_kept_off();
         let mut blocks = Vec::new();
+        // What others like them found since anything changed holds for them
+        // too, unless they've parents or children of their own.
+        let thousandths = |p: [f32; 2]| [0, 1].map(|n| ((p[n] - feet[n]) * 1000.0).round() as i32);
+        let whose = Whose {
+            map: on,
+            box_round: area.map(thousandths),
+            layers,
+            per_unit: per_unit.to_bits(),
+        };
+        let alone = self.get(who).is_some_and(walks_alone);
+        if !alone || known.as_ref().is_none_or(|k| k.whose != whose) {
+            *known = Some(Box::new(Known {
+                whose,
+                cells: Cells::new(),
+            }));
+        }
+        let cells = &mut known.as_mut()?.cells;
         let mut free = |at: Cell| {
-            if map.get(at).is_none() {
-                return false;
+            if let Some(known) = *cells.at(at) {
+                return known;
             }
-            let [x, y] = cell_middle(&seen, cell, at);
-            let off = |(map, seen): &(TileMap, Transform)| {
-                let there = map.get(cell_at(seen, units(map, per_unit), [x, y]));
-                there.and_then(|n| map.tile(n)).is_some_and(|t| t.kept_off)
+            let mut look = || {
+                if map.get(at).is_none() {
+                    return false;
+                }
+                let [x, y] = cell_middle(&seen, cell, at);
+                let off = |(map, seen): &(&TileMap, Transform)| {
+                    let there = map.get(cell_at(seen, units(map, per_unit), [x, y]));
+                    there.and_then(|n| map.tile(n)).is_some_and(|t| t.kept_off)
+                };
+                if kept_off.iter().any(off) {
+                    return false;
+                }
+                let by = [x - feet[0], y - feet[1]];
+                let there = area.map(|p| [p[0] + by[0], p[1] + by[1]]);
+                self.blocks_with(colliders, there, per_unit, &mut blocks);
+                blocks.iter().all(|b| {
+                    b.one_way
+                        || b.layers & layers == 0
+                        || self.is_with(b.entity, who)
+                        || self.walks(b.entity)
+                })
             };
-            if kept_off.iter().any(off) {
-                return false;
-            }
-            let by = [x - feet[0], y - feet[1]];
-            let there = area.map(|p| [p[0] + by[0], p[1] + by[1]]);
-            self.blocks_into(there, per_unit, &mut blocks);
-            blocks.iter().all(|b| {
-                b.one_way
-                    || b.layers & layers == 0
-                    || self.is_with(b.entity, who)
-                    || self.walks(b.entity)
-            })
+            let found = look();
+            *cells.at(at) = Some(found);
+            found
         };
         let mut goals = vec![goal];
         if !free(goal) && goal != from {
@@ -194,12 +295,12 @@ impl World {
     }
 
     /// The tile maps with tiles villagers keep off, with where each stands.
-    fn maps_kept_off(&self) -> Vec<(TileMap, Transform)> {
+    fn maps_kept_off(&self) -> Vec<(&TileMap, Transform)> {
         self.iter()
             .filter_map(|(id, entity)| {
                 let map = entity.tiles.as_deref()?;
                 map.tiles.iter().any(|t| t.kept_off).then_some(())?;
-                Some((map.clone(), self.world_transform(id)?))
+                Some((map, self.world_transform(id)?))
             })
             .collect()
     }

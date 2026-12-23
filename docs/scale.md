@@ -419,3 +419,24 @@ The whole check, run on the code before the toolbox (just after pull request 436
 | An entity's record | 648 bytes | 664 bytes |
 
 An entity's record grew by 16 bytes for the palette its look is drawn in. A picture in a palette is recoloured once and drawn like any other, so a level with no palettes pays nothing, and one with some pays for a second copy of the picture on the graphics card.
+
+### The farm's size (2026-12-23)
+
+New cases, for a long farming game: a farm of 80 by 65 cells, every one tilled, watered and planted, and a town of 100 by 80 cells with walls to go round. In a release build, on the same two-core machine:
+
+| What | Time | Goal |
+| --- | --- | --- |
+| The big farm by day, a tick | 0.11 ms | 2 ms |
+| The night: 5,200 cells grown and dried by game code, and the morning saved, in one tick | 46 ms | 100 ms |
+| Leaving the farm for the town | 19 ms | 100 ms |
+| Coming back to it | 73 ms | 100 ms |
+| Saving the game | 20 ms | 100 ms |
+| Its size | 1.2 MB | 5 MB |
+| Loading it | 65 ms | 250 ms |
+| Listing 366 saved games | 1 ms | 10 ms |
+| 40 villagers walking, a tick | 0.05 ms | 1 ms |
+| 40 villagers setting off right across the town in one tick | 210 ms before, 68 to 86 ms after | 100 ms |
+
+A save doesn't grow with the years, only with what's in the levels: the farm's size is what costs.
+
+What was slow was finding ways: each villager looked at every cell for themselves, and copied the whole tile map first. Now what one finds out about a cell holds for the next to set off, until something that could be in the way changes, and no map is copied. The case is the worst there is, each way going round three walls right across the town; a villager's usual way costs a small part of its 2 ms. The night, doors and saves are one longer frame each, at moments a game covers with a dark screen.
