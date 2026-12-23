@@ -254,6 +254,7 @@ impl Editor {
         self.outlines(ui, &view, &shapes);
         self.draw_gizmo(ui, &view, &shapes);
         self.paint_outline(ui, &view);
+        self.draw_scatter_ring(ui, &view);
         self.frame_rate(ui, &view);
         self.view_pills(ui, area);
         let tool_bar = self.tool_bar(ui, area);
@@ -441,9 +442,11 @@ impl Editor {
         // A file carried from the Library is never painted with.
         let carrying =
             egui::DragAndDrop::has_payload_of_type::<super::library_panel::Dragged>(ui.ctx());
-        let painting = !carrying && self.paint_in_view(ui, &response, view);
+        let scattering = !carrying && self.scatter_in_view(ui, &response, view);
+        let painting = !carrying && !scattering && self.paint_in_view(ui, &response, view);
         let drawing = !painting
-            && (self.path_in_view(ui, &response, view, shapes)
+            && (scattering
+                || self.path_in_view(ui, &response, view, shapes)
                 || self.camera_area_in_view(ui, &response, view, shapes)
                 || self.draw_zone_in_view(&response, view)
                 || self.shape_zone_in_view(ui, &response, view, shapes)

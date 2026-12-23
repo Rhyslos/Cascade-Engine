@@ -817,6 +817,13 @@ impl Editor {
             });
             ui.close();
         }
+        if widgets::menu_row(ui, "Scatter with a brush", "")
+            .on_hover_text("Drag across the level to drop copies, each a little different")
+            .clicked()
+        {
+            *command = Some(Command::Scatter);
+            ui.close();
+        }
         if is_copy {
             if widgets::menu_row(ui, "Open its file", "").clicked() {
                 *command = Some(Command::OpenCopyFile);

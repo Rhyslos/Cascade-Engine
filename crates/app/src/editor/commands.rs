@@ -69,6 +69,8 @@ pub(super) enum Command {
     Step,
     Delete,
     Duplicate,
+    /// Takes up the scatter brush with what's picked.
+    Scatter,
     /// Lines up what's picked.
     Align(super::aligning::Align),
     Frame,
@@ -367,6 +369,7 @@ impl Editor {
             (Command::Delete, _) if self.keys_on == KeysOn::Level => self.delete_selection(),
             (Command::Delete, _) => {}
             (Command::Duplicate, _) => self.duplicate_selection(),
+            (Command::Scatter, _) => self.take_up_scatter(),
             (Command::Align(align), _) => self.align(align),
             (Command::Frame, _) => self.frame_selection(),
             (Command::Deselect, _) => self.selection.clear(),
