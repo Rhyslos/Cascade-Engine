@@ -32,7 +32,7 @@ There's no button or field for these in the editor. That's often right (they hap
 | Flashing a look | `entity.flash` | `bridge/looks.rs` | Nothing needed: a flash is a moment while playing. |
 | Changing levels | `World.changeLevel(LevelFile.Cave)` | `bridge/things.rs`; `Bridge::take_level_wanted` | A zone's "Goes to level" option, when a game asks. |
 | Walking into a room and back, the level outside kept as it was | `World.visit` | `visiting.rs`, `editor/play.rs` | Nothing needed: a door is a zone with a line of code. |
-| Someone walking to a place round what blocks | `entity.walkTo`, `stopWalking`, `isWalking`, `Arrived` | `routes.rs`, `bridge/routes.rs` | The way drawn in the view while playing; which tiles villagers keep off, on the sprite sheet page. |
+| Someone walking to a place round what blocks | `entity.walkTo`, `stopWalking`, `isWalking`, `Arrived` | `routes.rs`, `bridge/routes.rs` | The way drawn in the view while playing. |
 | Saving and loading a game | `World.saveGame`, `loadGame`, `hasSave`, `savedGames`, `savedOn`, `deleteSave`; `Screens.setSavePicture`, `setSavePictures` | `bridge/things.rs`, `bridge/screens.rs`, `editor/save_pictures.rs`; `Bridge::modules_on`, `load_game` | Nothing needed: when to save, and the load screen, are the game's own. |
 | States and timers | Cas's states; a component's timers, heard as `TimerFinished` | `bridge/clock.rs` | A timer's time left shows among a component's live values while playing. |
 | Making and removing entities, and reaching their components | `World.make`, `entity.remove`, `get`, `has`, `all`, `parent`, `children` | `bridge/things.rs`, `bridge/entity.rs` | Nothing needed: these happen while playing. |
