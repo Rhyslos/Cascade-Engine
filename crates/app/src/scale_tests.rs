@@ -356,6 +356,7 @@ fn scale_a_tile_map_of_assets() {
                 random_start: false,
                 folder: String::new(),
                 pivot: None,
+                kept_off: false,
                 round: None,
                 labels: Vec::new(),
                 name,

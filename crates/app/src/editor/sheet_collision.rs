@@ -88,6 +88,11 @@ pub(super) fn draw_collision(
             continue;
         };
         if !tile.solid {
+            if tile.kept_off {
+                painter.rect_filled(rect, 0.0, colour::WARNING.gamma_multiply(0.4));
+                let edge = egui::Stroke::new(1.0, colour::WARNING);
+                painter.rect_stroke(rect, 0.0, edge, egui::StrokeKind::Inside);
+            }
             continue;
         }
         if tile.outline.len() < 3 {
@@ -250,6 +255,29 @@ pub(super) fn collision_card(
         }
         if !solid && !mixed {
             fields::tip_line(ui, "Walked over: a floor.");
+            let off = marked.iter().filter(|n| open.map.tiles[**n].kept_off);
+            let off = off.count();
+            let mixed = off != 0 && off != marked.len();
+            let mut walk = off == 0;
+            let changed = fields::row(ui, "Villagers", |ui| {
+                let changed = fields::checkbox_of(ui, "Walk on it", &mut walk, mixed).changed();
+                let words = crate::ui::theme::text::row();
+                widgets::label(ui, "Walk on it", words, colour::TEXT_BODY);
+                changed
+            });
+            if changed {
+                let mut kept = open.map.tiles.to_vec();
+                for n in &marked {
+                    kept[*n].kept_off = !walk;
+                }
+                open.map.tiles = Arc::new(kept);
+            }
+            if !walk && !mixed {
+                fields::tip_line(
+                    ui,
+                    "Sent somewhere, they go round it (yellow in the sheet). The player can still cross it.",
+                );
+            }
             return;
         }
         if let [n] = marked[..] {

@@ -5349,6 +5349,7 @@ fn game_code_asks_a_cell_s_tile_about_its_tag() {
         random_start: false,
         folder: String::new(),
         pivot: None,
+        kept_off: false,
         round: None,
         labels: Vec::new(),
         asset: None,
