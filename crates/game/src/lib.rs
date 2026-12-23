@@ -73,6 +73,9 @@ mod effects_tests;
 pub mod speed_test;
 
 #[cfg(test)]
+mod manual_tests;
+
+#[cfg(test)]
 mod recipes_tests;
 
 #[cfg(test)]

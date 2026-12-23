@@ -12,7 +12,7 @@ To try them, give the player the tag **Player** (Project settings › Tags) and 
 
 Health a thing can lose and get back, safe for a moment after each hit so one touch isn't many. Anything can have it: the player, an enemy, a crate. At none left it sends the game-wide `Died`, and whoever cares hears it.
 
-```
+```cas
 -- health.cas
 import Entity from "game";
 
@@ -56,7 +56,7 @@ end
 
 Spikes, lava, a saw: a zone that hurts whatever is in it with a `Health`, every tick it's there. The `Health`'s safe moment keeps standing in it from hurting every tick.
 
-```
+```cas
 -- hazard.cas
 import Entity from "game";
 import Health from "health";
@@ -81,7 +81,7 @@ Give the hazard a Zone the size of the spikes, on the player's layer. Enemies wi
 
 Where the player comes back after dying: the last checkpoint it walked through, or where it started.
 
-```
+```cas
 -- checkpoint.cas
 import Entity, Tag from "game";
 import Health, Died from "health";
@@ -120,7 +120,7 @@ A checkpoint is a Zone with nothing else: a flag's picture can be its child. To 
 
 Coins, gems, hearts: gone when the player touches them, telling the game what they were worth. Anything can listen for `Collected`: a purse counting, a sound, a screen showing the count.
 
-```
+```cas
 -- coin.cas
 import Entity, Tag from "game";
 
@@ -153,7 +153,7 @@ Show the count on a screen by reading `Purse.coins`. For a sparkle as it's taken
 
 Keys of colours the player picks up, and doors that open (go) when the player comes to them holding a key of their colour.
 
-```
+```cas
 -- door.cas
 import Entity, Tag from "game";
 
@@ -192,7 +192,7 @@ The door has a box Collider, which stops the player, and a **Zone a little wider
 
 A platform that shakes for a moment once the player lands on it, then falls away, and comes back a little later.
 
-```
+```cas
 -- crumble.cas
 import Entity, Tag from "game";
 
@@ -230,7 +230,7 @@ Give the platform a box collider and a Zone a little taller than it, so standing
 
 Falling off the level puts the player back where it last landed, rather than at a checkpoint: for short gaps that cost a moment, not a life.
 
-```
+```cas
 -- landing.cas
 import Entity from "game";
 
@@ -259,7 +259,7 @@ Put it on the player beside its character (or its own `move` code): both send `L
 
 A climbing game's camera: it follows the player across and up, but never back down, so falling leaves the player behind.
 
-```
+```cas
 -- rising.cas
 import Entity, Tag, World from "game";
 

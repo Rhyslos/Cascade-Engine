@@ -382,4 +382,7 @@ icons! {
     /// A flag on a pole: the checkpoint's template, drawn for Cascade.
     Flag = "flag", Line,
         lines: ["M4 14.5V1.5", "M4 2.5h8.5l-2 2.5 2 2.5H4"];
+    /// An open book: the user guide.
+    Book = "book", Line,
+        lines: ["M2 3.5h4.5A1.5 1.5 0 018 5v8.5a1.5 1.5 0 00-1.5-1.5H2zM14 3.5H9.5A1.5 1.5 0 008 5v8.5a1.5 1.5 0 011.5-1.5H14z"];
 }

@@ -63,6 +63,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `tests.rs` | Tests of the clock. |
 | `dialogue_tests.rs` | Tests of `bridge/dialogue.rs`. |
 | `settings_tests.rs` | Tests of `bridge/settings.rs`. |
+| `manual_tests.rs` | The Cas in the manual and in `docs/game-code.md`: every example loaded. |
 | `recipes_tests.rs` | The recipes in `docs/recipes.md`, played. |
 
 A file ending `_tests.rs` holds the tests of the file it's named after, and isn't listed.

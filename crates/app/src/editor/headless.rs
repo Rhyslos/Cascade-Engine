@@ -493,6 +493,55 @@ mod tests {
         );
     }
 
+    /// The first level, with code that says where its player is and how
+    /// many coins it has, every tenth tick, played on `script`.
+    fn first_level(script: &str) -> (Played, Vec<String>) {
+        let root = sample("first-level");
+        std::fs::write(
+            root.join("Watch.cas"),
+            "import World, Tag, Entity from \"game\";\nimport CoinCount from \"Coin.centity\";\n\
+             single module Watch {\n    int ticks: 0;\n    update {\n        ticks +: 1;\n\
+             Entity player: World.nearest([0, 0], Tag.Player);\n\
+             is ticks % 10 == 0 && player != nothing? then {\n\
+             print(\"at {player.position.x:0} with {CoinCount.total} coins\");\n        }\n    }\n}\nend\n",
+        )
+        .expect("code");
+        let playing = Playing {
+            ticks: Some(320),
+            script: Script::read(script).expect("a script"),
+            ..Playing::default()
+        };
+        play(&root, &playing)
+    }
+
+    #[test]
+    fn the_manual_s_first_level_checks_out_and_plays_from_start_to_end() {
+        let root = sample("first-level");
+        let report = Editor::check_project(&root).expect("it opens");
+        assert_eq!(report.problems, [], "{}", report.text());
+        let script = std::fs::read_to_string(root.join("playthrough.txt")).expect("its script");
+        let (played, said) = first_level(&script);
+        assert_eq!((played.errors, played.warnings), (0, 0), "{said:?}");
+        // Three in the first level, and one in the cave.
+        assert!(said.iter().any(|l| l.ends_with("with 4 coins")), "{said:?}");
+    }
+
+    #[test]
+    fn in_the_manual_s_first_level_the_slime_hurts() {
+        // Running straight into it knocks the player back.
+        let (played, said) = first_level("1 press D\n140 release D\n");
+        assert_eq!(played.errors, 0, "{said:?}");
+        let at = |line: &String| -> Option<f32> {
+            let words = line.split("at ").nth(1)?;
+            words.split(' ').next()?.parse().ok()
+        };
+        let places: Vec<f32> = said.iter().filter_map(at).collect();
+        assert!(
+            places.windows(2).any(|two| two[1] < two[0] - 0.5),
+            "nothing knocked it back: {places:?}"
+        );
+    }
+
     /// A project whose code goes from its first level, holding `first`, to
     /// `Cave`, holding `second`, on its second tick, and `modules` with it.
     fn two_levels(first: &game::World, second: &game::World, modules: &str) -> Editor {

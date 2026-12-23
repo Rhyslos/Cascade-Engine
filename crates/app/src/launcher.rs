@@ -181,6 +181,11 @@ impl Launcher {
                         self.page = page;
                     }
                 }
+                if widgets::menu_item(ui, Icon::Book, "Documentation", false).clicked()
+                    || ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F1))
+                {
+                    self.problem = crate::guide::open().err();
+                }
             });
     }
 

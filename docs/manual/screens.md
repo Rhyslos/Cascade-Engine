@@ -1,0 +1,91 @@
+# Screens
+
+> What's drawn over the game: the score, a health bar, a shop, a pause menu.
+
+## When to use it
+For everything that stays on the glass while the level moves behind it. For words that belong to a place in the level, such as a damage number, see [words in the world](#words-in-the-world).
+
+## How to use it
+1. Choose **File › New screen…** and name it: `Hud`.
+2. Under **Elements**, add parts: **+ Text**, **+ Picture**, **+ Bar**, **+ Panel**, **+ Button**, **+ List** or **+ Pop-up**.
+3. Drag a part to its place, and change its settings on the right.
+4. Press `Ctrl + S`.
+5. Go to the level, press `Esc`, and choose the screen under **+ Screen**.
+
+![A screen's page](pictures/first-screen.png)
+The middle is the game's picture. The words come from the game as it runs.
+
+**Show something from the game.** Words between `{` and `}` are read every tick: `Coins {Score.coins}`. A bar's **Value** and **Most** are read the same way: `Player.hp` out of `Player.maxHp`. What's named there must be an exported `single module` ([Levels and saving](levels-and-saving.md)).
+
+**A part inside another:** pick a panel, a list or a pop-up before you add a part, and the new part goes in it.
+
+## Settings
+| Setting | What it does |
+|---|---|
+| **Pinned to** | A corner, an edge or the middle. The part keeps its distance from there on every screen. |
+| **Offset** | How far from its pin. From an edge it counts inward. |
+| **Offset share**, **Size share** | The same, as a share of what it sits in: 100 % wide fills it. |
+| **Starts hidden** | It waits for code to show it. |
+| **Font** | One of the project's own fonts. |
+| **To fit** | What long words do: go on, wrap, get smaller, or end with "…". |
+| **Typing** | Words that appear a letter at a time, with a sound if you like. |
+
+On the screen itself, with no part picked:
+
+- **Own design size** lays it out on a size you choose, and scales it to fit. Use it when you want finer text than the game's own pixels allow.
+- **Stays when the level changes** keeps it shown in the next level.
+
+**Marks inside words:**
+
+| Mark | What it does |
+|---|---|
+| `[b]bold[/b]` | Bold. |
+| `[colour=#e05050]red[/colour]` | A colour. |
+| `[wave]wobbly[/wave]` | Letters that bob up and down. |
+| `[icon=Coin]` | A picture among the words. |
+| `[pause 0.5]` | Waits half a second, while the words type out. |
+
+## Buttons
+A button's **Pressed** is a name code hears. This pause menu has a button whose **Pressed** is `ResumePressed`:
+
+```cas
+import Action, Input, ResumePressed, ScreenFile, Screens, World from "game";
+
+export single module PauseMenu {
+    link ResumePressed: resume;
+    update {
+        is Input.isPressed(Action.Pause)? then {
+            World.hold("Pause");
+            Screens.show(ScreenFile.PauseMenu);
+        }
+    }
+    method resume(int item, string words) {
+        World.release("Pause");
+        Screens.hide(ScreenFile.PauseMenu);
+    }
+}
+end
+```
+
+`World.hold` stops the level, and the menu and this code go on.
+
+## Lists
+A list shows its parts once for each thing in it: a shop's goods, a save game each. Give a text or a button in it the words `{item}`, and code fills it:
+
+```cas part
+Screens.setItems(ScreenPart.Shop.Goods, ["Sword", "Shield", "Apple"]);
+```
+
+A button in a list says which item was pressed, counting from 0.
+
+## Words in the world
+**+ Component › Text** puts words on an entity: a name over a head, a sign. They move, turn and hide with it, and are drawn over the game's pictures. In code, `entity.text: "{damage}";` changes them.
+
+## Tips and common problems
+- **Problem:** Problems says a screen's words can't be read. **Why:** the module they name isn't exported. **Fix:** write `export` before `single module`.
+- **Problem:** a button can't be clicked. **Why:** another part is over it, or it's faded right out. **Fix:** move it down the list of elements, or hide what covers it.
+- **Problem:** the score is gone in the next level. **Fix:** tick **Stays when the level changes**.
+
+## Related
+- [Health, coins and a HUD](health-coins-hud.md)
+- [Screens in game code](../game-code.md#screens), with fading and sliding

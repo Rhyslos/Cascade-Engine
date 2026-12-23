@@ -1,0 +1,77 @@
+format = 1
+
+[[bone]]
+name = "Body"
+joint = [0.0, 0.0]
+length = 20.0
+turn = 90.0
+
+[[bone]]
+name = "Head"
+parent = "Body"
+joint = [22.0, 0.0]
+length = 9.0
+turn = 0.0
+
+[[bone]]
+name = "Arm"
+parent = "Body"
+joint = [17.0, 0.0]
+length = 10.0
+turn = -150.0
+
+[[bone]]
+name = "Hand"
+parent = "Arm"
+joint = [10.0, 0.0]
+length = 9.0
+turn = 40.0
+
+[[bone]]
+name = "LegBack"
+parent = "Body"
+joint = [0.0, 0.0]
+length = 9.0
+turn = 170.0
+
+[[bone]]
+name = "ShinBack"
+parent = "LegBack"
+joint = [9.0, 0.0]
+length = 9.0
+turn = 15.0
+
+[[bone]]
+name = "LegFront"
+parent = "Body"
+joint = [0.0, 0.0]
+length = 9.0
+turn = 190.0
+
+[[bone]]
+name = "ShinFront"
+parent = "LegFront"
+joint = [9.0, 0.0]
+length = 9.0
+turn = 15.0
+
+[[clip]]
+name = "Walk"
+length = 0.8
+loop = true
+
+[[clip.pose]]
+at = 0.0
+[clip.pose.turns]
+Body = 90.0
+LegFront = 155.0
+LegBack = 205.0
+Arm = -125.0
+
+[[clip.pose]]
+at = 0.4
+[clip.pose.turns]
+Body = 90.0
+LegFront = 205.0
+LegBack = 155.0
+Arm = -175.0

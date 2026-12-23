@@ -1,0 +1,8 @@
+# Run right through the first coin, jump the slime onto the first platform
+# and its coin, jump on to the second, and walk through the door to the cave.
+1 press D
+95 press Space
+115 release Space
+150 press Space
+172 release Space
+300 release D

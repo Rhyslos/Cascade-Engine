@@ -78,6 +78,8 @@ Name: "desktopicon"; Description: "Put a shortcut on the desktop"; Flags: unchec
 [Files]
 Source: "{#Source}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+; The guide File > Documentation opens.
+Source: "{#Source}\user-guide\index.html"; DestDir: "{app}\user-guide"; Flags: ignoreversion
 ; The libraries' copyright notices and licences.
 Source: "{#Source}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs createallsubdirs

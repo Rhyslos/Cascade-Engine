@@ -1,0 +1,93 @@
+# Keyboard shortcuts
+
+> Every key in one place.
+
+## When to use it
+Look here when you wonder whether there's a quicker way. The keys that are single letters work while a level is in front and you aren't typing in a box.
+
+## Everywhere
+| Action | Shortcut |
+|---|---|
+| Save the tab in front | `Ctrl + S` |
+| Save under a new name | `Ctrl + Shift + S` |
+| Open a level | `Ctrl + O` |
+| Undo | `Ctrl + Z` |
+| Redo | `Ctrl + Y` or `Ctrl + Shift + Z` |
+| Fold the bottom panel, or open it | `Ctrl + Space` |
+| Open this guide | `F1` |
+
+## In a level
+| Action | Shortcut |
+|---|---|
+| Search for anything | `Space` |
+| Select, Move, Turn, Size, Transform | `Q`, `W`, `R`, `S`, `T` |
+| Bring what's picked into view | `F` |
+| Pick nothing | `Esc` |
+| Rename what's picked | `F2` |
+| Make a copy of what's picked | `Ctrl + D` |
+| Delete what's picked | `Delete` |
+| Add to what's picked, or take away | `Ctrl + click` |
+| Slide the view | Drag with the middle or right button |
+| Zoom | The mouse wheel |
+
+## Painting tiles
+| Action | Shortcut |
+|---|---|
+| Brush | `B` |
+| Fill | `G` |
+| Rectangle | `U` |
+| Line | `N` |
+| Pick the tile under the pointer | `I` |
+| Erase | `E` |
+| Empty cells with any tool | The right button |
+| Several tiles, painted as a mix | `Ctrl + click` them in the drawer |
+| Put the tool down | `Esc` |
+
+## While the game plays
+| Action | Shortcut |
+|---|---|
+| Let go of the mouse and keys | `Shift + Esc` |
+
+## Drawing a path or a zone
+| Action | Shortcut |
+|---|---|
+| Place a point | Click |
+| Finish | `Enter`, or click the first point |
+| Take back the points placed | `Esc` |
+| Delete the picked point | `Delete` |
+
+## Sprite sheets
+| Action | Shortcut |
+|---|---|
+| Mark another piece | `Ctrl + click` |
+| Join the marked pieces | `J` |
+| Split them into cells again | `Backspace` |
+| Leave them out | `Delete` |
+| Fit the picture in the view | `F` |
+
+## Clips, effects and skeletons
+| Action | Shortcut |
+|---|---|
+| A frame back or on | `←` or `→` |
+| Key the pose, on a skeleton's clip | `Space` |
+
+## Conversations
+| Action | Shortcut |
+|---|---|
+| Show the whole conversation | `F` |
+| Delete the picked node | `Delete` |
+
+## Tables
+| Action | Shortcut |
+|---|---|
+| Move between cells | The arrow keys, or `Tab` |
+| Pick a block | `Shift` with the arrow keys |
+| Type in the cell | `Enter` or `F2` |
+| Keep what's typed, and move down | `Enter` |
+| Leave the cell as it was | `Esc` |
+| Copy and paste | `Ctrl + C` and `Ctrl + V` |
+| Empty the cells | `Delete` |
+
+## Related
+- [The view and its tools](view.md)
+- [The game's own keys](project-settings.md#the-games-keys)

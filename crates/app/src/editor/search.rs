@@ -54,6 +54,7 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
         "Fold or open the bottom panel",
         "Ctrl + Space",
     ),
+    (Command::Documentation, "Documentation", "F1"),
 ];
 
 /// The most results shown at once.

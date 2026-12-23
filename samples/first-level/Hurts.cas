@@ -1,0 +1,14 @@
+-- Hurts: whatever this is on hurts the hero that touches it.
+import Entity from "game";
+import Hero from "Hero";
+
+module Hurts {
+    link entity.Entered: touched;
+    method touched(Entity who) {
+        Hero hero: who.get(Hero);
+        is hero != nothing? then {
+            hero.hurt(entity.position);
+        }
+    }
+}
+end

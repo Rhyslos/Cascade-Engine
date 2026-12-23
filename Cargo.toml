@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "patches/triple_buffer"]
+members = ["crates/*", "tools/user-guide", "patches/triple_buffer"]
 
 [workspace.package]
 version = "0.0.1"

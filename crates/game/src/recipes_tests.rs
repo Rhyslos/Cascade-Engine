@@ -11,10 +11,10 @@ use std::collections::BTreeMap;
 /// Each file in docs/recipes.md: its name (from its first line) and text.
 fn recipes() -> Vec<(String, String)> {
     let docs = include_str!("../../../docs/recipes.md").replace("\r\n", "\n");
-    docs.split("```\n")
+    docs.split("```cas\n")
         .skip(1)
-        .step_by(2)
         .filter_map(|block| {
+            let block = block.split("```").next()?;
             let name = block.lines().next()?.strip_prefix("-- ")?.to_string();
             Some((name, block.to_string()))
         })

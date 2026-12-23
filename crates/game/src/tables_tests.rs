@@ -489,11 +489,8 @@ proptest! {
 #[test]
 fn the_data_tables_example_in_docs_game_code_md_runs() {
     // Windows checks the docs out with \r\n line ends.
-    let docs = include_str!("../../../docs/game-code.md").replace("\r\n", "\n");
-    let section = &docs[docs.find("## Data tables").unwrap()..];
-    let start = section.find("```\n").unwrap() + 4;
-    let example = &section[start..start + section[start..].find("```").unwrap()];
-    let printed = run(example, &[("items.ctable".into(), items())]);
+    let example = crate::manual_tests::docs_example("Data tables", "cas") + "end\n";
+    let printed = run(&example, &[("items.ctable".into(), items())]);
     assert_eq!(
         printed.join("\n"),
         "Sold: Iron \"sword\", {sharp}\nand old \\\nIron \"sword\", {sharp}\nand old \\: 120 gold"

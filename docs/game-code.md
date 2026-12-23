@@ -2,26 +2,25 @@
 
 What Cas code can use in Cascade Engine. The Cas language itself stays apart from the engine (its rulebook's section 18, "Running inside a host"): everything here is the engine's own library, added like an API, never new words in the language.
 
-Ready-made game code for what every platformer writes (health, hazards, checkpoints, things to collect, doors and keys) is in [recipes.md](recipes.md).
-
-Decided by the project lead (2026-12-02). Only what a game's first character needs so far; more is added as games ask for it, each call through the bridge's one fixed list (`crates/game/src/bridge/`).
+The manual (`docs/manual`, the program's **Documentation**) teaches these a part at a time; this is the whole list, in one place. Ready-made game code for what every platformer writes (health, hazards, checkpoints, things to collect, doors and keys) is in [recipes.md](recipes.md).
 
 ## A module's entity
 
 A module put on an entity reaches it through `entity`, a field the engine fills:
 
-```
+```cas
 module Walker {
     update {
         entity.position +: [1, 0] * delta;
     }
 }
+end
 ```
 
 - **Its parts are fields, changed with `:`** like any other value: `entity.position` (a `Vector2`), `entity.turn` (degrees, anticlockwise), `entity.size` (1 as made) and `entity.mirrored` (`true` or `false`). A child's are relative to its parent.
 - **Its family:** `entity.parent` is the entity it's a child of (`nothing` for none), and `entity.children()` an `Array(Entity)` of its children, in the order they were given it. A soldier reaches its own gun and health bar through them, rather than looking across the whole level:
 
-```
+```cas
 import Entity, Tag from "game";
 
 module Soldier {
@@ -31,18 +30,23 @@ module Soldier {
         }
     }
 }
+end
 ```
 
   Setting `entity.parent` moves it to another parent, or to none with `nothing`. It keeps its place, turn and size relative to its parent, so it jumps along with it: set its `position` after to place it in the new parent's hand. A parent can't be the entity itself or one of its own children; the code stops saying so. What the game changes is put back when it stops.
 - **Turns are in degrees,** as every rotation in Cas is; the engine keeps its own measure underneath.
-- **A module put on entities is a plain `module`,** a template: the engine makes one for each entity it's on. Code that lives on its own, with no entity (a score keeper, a shop), is a `single module`, made once as the game starts and used by its name. Others use it once it's exported (`export single module Score`): screens and conversations then use it by its name, and another `.cas` file brings it in first (`import Score from "score";`, the file's path without `.cas`); importing one that isn't exported is a mistake naming the file to add `export` to. Putting a single module on an entity stops the game with a message saying so.
-- **Written for Cas 0.40.0** (the language was called Veer until 0.35; game code is in `.cas` files), whose host tools the engine uses to give Cas code its values, its entities (Cas's stand-ins, with the engine's fields and methods) and the engine's events. A game file can't be named `game.cas`, the library's own name: Cas says so, with the fix. Since 0.21, a module names itself `self` (`send Died(self);`, `destroy self;`), so `self` can't be a name; since 0.22, `check` goes by a value or questions, a module can be a key (`loot[goblin]`), and a module can be saved and read back (`Save.write("hero", hero);`); since 0.23, `new` makes a module from a blueprint kept in a variable or an array (`Card c: new pool[n];`), and a module built on another gives its fields new starting values without their types (`cost: 7;`); since 0.24, a module's name as a value is a `Blueprint` (it was `Kind`); since 0.25, modules can take a type (`module Pool(T)`), text can show numbers in a pattern (`"{gold:000}"`), and a game can keep Cas libraries in a `libraries` folder in its project, each a folder with its own `main.cas`, used by name (`import Button from "cas-kit";`). Since 0.27, a state's option can be written without the state's name where Cascade knows the state (`mood: Busy;`); since 0.28, a module's fields are written straight in it, with no `has { }` around them (`int hp: 10;`); since 0.29, comments can run over several lines (`--[[ … ]]`) and text can be in single quotes; 0.30 to 0.32 run game code faster, and 0.33 starts and reloads big programs quicker, each doing exactly the same; 0.34 lets the engine hold some modules still (see "Holding the game still"). Since 0.36, `Json.write(value)` and `Json.read(text)` turn values into JSON text and back; `Json.read` given text that doesn't fit gives `nothing` and a **warning**: it shows in the Console as a warning, naming the file and line, and stops no code. Since 0.37, a method can be `async` and answered later (`await`); the engine has none yet. Since 0.38, game code has more everyday tools: rotations put together (`tilt * spin`), a direction turned (`facing * dir`), `rotateTowards`, `lerp`, `Rotation.around` and `Rotation.between`; vectors' `distanceSquared`, `lengthSquared`, `limitLength` and `signedAngleTo`; text's `replace`, `startsWith`, `endsWith`, `indexOf`, `slice` and `repeat`; lists' `convert`, `reverse`, `keyOf`, `slice` and `join`, and `sum`, `min` and `max` taking a rule (`enemies.min(Entity e => e.position.distanceSquared(me))` gives the nearest); and more maths (`Maths.tan`, `asin`, `acos`, `atan`, `log`, `exp`, `snap`, `infinity`). A rotation may print as another way of writing the same turn, so compare rotations with `==`, never by their printed words. Since 0.39, `slice(start, stop)` takes where to stop, the stop included (`"blåbær".slice(2, 3)` is `åb`), for text and lists; in 0.38 the second number was how many, so a `slice` written then gives something else now, with no mistake shown: `x.slice(start, count)` becomes `x.slice(start, start + count - 1)`. Since 0.40, the lower-case spellings of Cas's own words work as names (`timer`, `task`, `json`), and a method can't be called one of Cas's words (`end`), saying so on its line. While the game plays, Properties shows an entity a field holds by its name, and the Level card's Code for the whole game shows each single module's values live, to watch and to try (`Game.money`).
+- **A module put on entities is a plain `module`,** a template: the engine makes one for each entity it's on. Code that lives on its own, with no entity (a score keeper, a shop), is a `single module`, made once as the game starts and used by its name. Others use it once it's exported (`export single module Score`): screens and conversations then use it by its name, and another `.cas` file brings it in first (`import Score from "Score";`, the file's path without `.cas`); importing one that isn't exported is a mistake naming the file to add `export` to. Putting a single module on an entity stops the game with a message saying so.
+- **Written in Cas 0.40.** A game file can't be named `game.cas`, the library's own name. A module names itself `self` (`send Died(self);`, `destroy self;`). A state's option can be written without the state's name where Cas knows the state (`mood: Busy;`). A game can keep Cas libraries in a `libraries` folder in its project, each a folder with its own `main.cas`, used by name (`import Button from "cas-kit";`).
+- **`Json.write(value)` and `Json.read(text)`** turn values into JSON text and back. `Json.read` given text that doesn't fit gives `nothing` and a warning in the Console, naming the file and line; it stops no code.
+- **Turned values:** a rotation may print as another way of writing the same turn, so compare rotations with `==`, never by their printed words.
+- **Slices** take where to start and where to stop, the stop included, for text and lists: `"blåbær".slice(2, 3)` is `åb`.
+- **While the game plays,** Properties shows an entity a field holds by its name, and the Level card's Code for the whole game shows each single module's values live, to watch and to try (`Game.money`).
 
 ## Components: settings in Properties
 
-A plain `module` in any of the game's `.cas` files is a **component**: + Code in Properties puts it on the entity picked, as does dragging its file from the Library onto an entity or onto Properties. + Code's New code file… asks a name, makes the file with a module of that name and puts it on the entity at once. Its fields are its settings there, chosen for each entity and saved with it, in the level or the `.centity` file: The file is named after the entity (`Knight.cas`, or `Game.cas` for the whole game's code) and goes in the project's `code` folder if it has one, otherwise its top folder; the window says where. Code opens on the editor's own code page, on a tab of its own: every change is kept as you type, the code is checked as it changes, and its mistakes are listed under it (a click goes to the line). Open elsewhere, at its top, opens the file in the computer's own program for `.cas` files instead.
+A plain `module` in any of the game's `.cas` files is a **component**: + Code in Properties puts it on the entity picked, as does dragging its file from the Library onto an entity or onto Properties. + Code's New code file… asks a name, makes the file with a module of that name and puts it on the entity at once. Its fields are its settings there, chosen for each entity and saved with it, in the level or the `.centity` file. The file is named after the entity (`Knight.cas`, or `Game.cas` for the whole game's code) and goes in the project's `code` folder if it has one, otherwise its top folder; the window says where. Code opens on the editor's own code page, on a tab of its own: `Ctrl + S` saves it, and then its mistakes are listed under it (a click goes to the line). Open elsewhere, at its top, opens the file in the computer's own program for `.cas` files instead.
 
-```
+```cas
 import Clip from "game";
 
 module Walker {
@@ -75,7 +79,7 @@ end
 
 Game code hears what happened through Cas's own events (its rulebook's section 14, "Events"), never by asking every tick. A module links an event to one of its methods with `link`, and the method runs when the event is sent:
 
-```
+```cas
 import Camera, Clip, FrameEvent from "game";
 
 module Fighter {
@@ -122,7 +126,7 @@ A clip's events, the zones' and the mouse's are heard at the start of a tick, be
 - **A module's own event** (`event Opened();` inside it) is sent only by that module, and heard by links to that very module.
 - **Another entity's events** are linked through an `Entity` that names it, such as a line trace's `hit.entity`: `link watched.Landed: sawLanding;`, and `unlink` to stop.
 
-```
+```cas
 event Scored(int points);                 -- game-wide
 
 module Coin {
@@ -142,7 +146,7 @@ end
 ```
 
 - A `link` written in a module is made for every one of it as it's put on its entity, after its `init`.
-- Reaching another entity's modules by their kind (`other.get(Door)`, to link its own events) comes with roadmap step 44.
+- Another entity's modules are reached with `other.get(Door)` ("Other entities" below), and their own events linked through what it gives.
 
 ### Links made in the editor
 
@@ -156,7 +160,7 @@ A link can also be kept with the level instead of written in code: one entity's 
 
 Read by the game's own action names, brought in with `import Action from "game";`. A new game has two, Move (an axis) and Jump (a button); File › Project settings › Input adds more, renames them and gives them keys, mouse buttons and gamepad buttons, each set by pressing it. They're kept in the project file, and `Action` follows at once. Renaming an action leaves the code using its old name with a mistake to fix, in Problems:
 
-```
+```cas
 import Input, Action from "game";
 
 module Gun {
@@ -165,7 +169,11 @@ module Gun {
             shoot();                       -- full auto: every tick it's held
         }
     }
+    method shoot() {
+        print("bang");
+    }
 }
+end
 ```
 
 - **In the editor, the game hears the mouse and keys only while its Game tab is in front** (Play brings it forward). **Shift + Esc** lets go: the game runs on, and the level comes forward to pick and move things while it does; click the Game tab to play again. Plain Esc is the game's own.
@@ -188,7 +196,7 @@ An entity can be clicked and dragged through its trigger zone, or else its box c
 - **`Clicked`** when the left button goes down and comes up on it.
 - **`DragStarted`** when the button goes down on it and the mouse moves 3 game pixels or more, and **`DragEnded`** when it's let go, wherever that is. Between the two, follow `Input.pointer()`.
 
-```
+```cas
 import Input from "game";
 
 module Card {
@@ -211,7 +219,7 @@ end
 
 An entity's look can be coloured, flashed, cut to another piece of its picture, or hidden from game code:
 
-```
+```cas
 import Piece from "game";
 
 module Soldier {
@@ -233,6 +241,7 @@ module Soldier {
         entity.piece: Piece.Rifle;
     }
 }
+end
 ```
 
 - **`entity.tint`** (a `Colour`) is multiplied with each pixel: it colours or darkens a picture (`[1, 0.5, 0]` for orange, `[1, 1, 1, 0.5]` for half see-through), but can't make one lighter. `nothing` is untinted.
@@ -257,7 +266,7 @@ A tile map that doesn't choose a layer is ground: behind everything else on its 
 
 Game code reads and sets the same, with the project's layers in the state `DrawLayer`:
 
-```
+```cas
 import DrawLayer from "game";
 
 module Ghost {
@@ -271,6 +280,7 @@ module Ghost {
         entity.sortPoint: 0.5;                    -- sorted half a unit above its feet
     }
 }
+end
 ```
 
 - **`entity.drawLayer`** (a `DrawLayer`): `nothing` is its parent's, or the default.
@@ -281,7 +291,7 @@ module Ghost {
 
 An entity whose look plays clips (chosen in Properties) is steered by its own clips' names, brought in with `import Clip, Look, FrameEvent, Facing from "game";`:
 
-```
+```cas
 import Input, Action, Clip, FrameEvent from "game";
 
 module Walker {
@@ -300,6 +310,7 @@ module Walker {
         }
     }
 }
+end
 ```
 
 - **`entity.clip`**: the clip its look plays. Setting another starts it from its first frame; setting the one playing carries on, so it can be set every tick.
@@ -310,7 +321,7 @@ module Walker {
 - **`entity.ClipEnded`**: an event the entity sends as a clip played once (not looping) comes to its end, its last frame's time up, carrying which clip (`Clip clip`): a swing done, back to standing. Heard like `Frame`, at the start of that tick, after the clip's last frame events. A clip that loops never ends; setting a clip again starts it over, so it ends again.
 - **A frame held longer:** on the Clips page, a frame's right-click menu sets how long it shows, 1 to 4 steps of the clip's speed (a wind-up held for 3, say). The strip shows it as `2 ×3`. Its frame event comes once, as it starts, and a clip played once ends when its last frame's time is up.
 
-```
+```cas part
 link entity.ClipEnded: swung;
 method swung(Clip clip) {
     entity.clip: Clip.Idle;               -- the swing is done
@@ -324,8 +335,9 @@ method swung(Clip clip) {
 
 A clip can have **hitboxes**: boxes on chosen frames that strike what they overlap, so a sword's hit lands on the right frame. Each has a name (game code's `Hitbox` state), a size and offset (upright, mirroring with the entity), the frames it's on, and the layers whose colliders it strikes.
 
-```
+```cas
 import Entity, Hitbox from "game";
+import Health from "Health";
 
 module Knight {
     link entity.Struck: struck;
@@ -334,6 +346,7 @@ module Knight {
         is health != nothing? then { health.hurt(1); }
     }
 }
+end
 ```
 
 - **`entity.Struck(Entity what, Hitbox with)`**: sent by the one whose hitbox struck, carrying what it struck and the hitbox; **`entity.StruckBy(Entity attacker, Hitbox with)`**: sent by what was struck.
@@ -344,7 +357,7 @@ module Knight {
 
 An entity with a tile map reads and paints its cells by the game's own tile names, brought in with `import Tile from "game";`:
 
-```
+```cas
 import Input, Action, Tile from "game";
 
 module Hoe {
@@ -359,6 +372,7 @@ module Hoe {
         }
     }
 }
+end
 ```
 
 - **A cell is a `Vector2` of whole numbers,** across and up from the map's place: `[0, 0]` is the cell at its place, `[-1, 0]` the one to its left. A cell given in fractions is the one they fall in.
@@ -379,7 +393,7 @@ module Hoe {
 
 Game code asks what blocks at a point in the world, brought in with `import Collider, Colliders from "game";`:
 
-```
+```cas
 import Collider, Colliders from "game";
 
 module Patrol {
@@ -392,6 +406,7 @@ module Patrol {
         entity.position +: [way * 2, 0] * delta;
     }
 }
+end
 ```
 
 - **`Colliders.at(point)`**: `Collider.Solid` if anything solid is at that point, `Collider.OneWay` if only one-way colliders are (solid only from above, like a platform to jump up through), `nothing` if nothing blocks there. It sees colliders on every layer.
@@ -401,7 +416,7 @@ module Patrol {
 - **`Layer.Enemies`**: a layer's number by its name (`import Layer from "game";`), so names and numbers can be used alike, anywhere a layer goes: `entity.layers: [Layer.Ground, 2]`, `hitsLayers: [Layer.Enemies]`, `onLayers: [Layer.Ground]`. It's a plain number (`Layer.Enemies == 3` when layer 3 is called Enemies), so what's read back is numbers. A name game code can't use (with a space, say) or one an earlier layer has already isn't there; the Layers tab says so under it. Renaming a layer changes its name in code too, as renaming a tag does.
 - **`entity.layers`**: the layers its collider is on, as a list of layer numbers, 1 to 16, the numbers the Collider card and the level file use. Set it like its position, and read it like any list:
 
-```
+```cas part
 entity.layers: [1, 2];                    -- on layers 1 and 2
 is entity.layers.has(value: 2)? then {
     print("on layer 2");
@@ -416,7 +431,7 @@ is entity.layers.has(value: 2)? then {
 
 An entity moves by an amount and stops against what blocks it, instead of passing through:
 
-```
+```cas
 import Input, Action from "game";
 
 lock float WALK: 5;                       -- units a second
@@ -450,12 +465,14 @@ end
 - **One-way colliders block only from above:** it lands on one coming down onto it, and jumps up through it from below. Walking into its side doesn't stop it.
 - **`entity.dropDown()`**: the one-way platforms it stands on stop holding it until it has fallen clear of them, so it drops through. Solid ground under it still holds it. Which key does it is the game's choice; Down and Jump together, say:
 
-```
+```cas part
+float rising: 0;
+Vector2 move: Input.axis(Action.Move);
 is entity.isOnGround() && Input.isPressed(Action.Jump)? then {
     is move.y < 0? then {
         entity.dropDown();                -- Down and Jump: through the platform
     } or {
-        rising: JUMP;
+        rising: 9;
     }
 }
 ```
@@ -479,7 +496,7 @@ A character (+ Component › Character) walks, jumps and falls by itself, the wa
 
 It moves each tick before game code, so code sees where it got to.
 
-```
+```cas
 module Hero {
     link entity.Jumped: jumped;
     link entity.Landed: landed;
@@ -506,7 +523,7 @@ end
 
 A line trace follows a line from one point to another and gives back the first collider it meets, brought in with `import Colliders, Hit, TraceOneWay from "game";`:
 
-```
+```cas
 import Hit from "game";
 
 module Patrol {
@@ -534,8 +551,9 @@ end
   - `oneWay`: how it meets one-way platforms and lines of ground: `TraceOneWay.FromAbove` (as made: only coming down onto them, as characters do, so a projectile up passes through), `TraceOneWay.Always` (from every side) or `TraceOneWay.Never` (straight through them).
   - `infinite`: `true` to carry on past `to`, the same way, until it meets something or is past every collider in the level, so `to` only gives the way.
 
-```
-Hit projectile: entity.lineTrace(gun, gun + [1, 0], [2], TraceOneWay.Never, true);
+```cas part
+Vector2 gun: entity.position + [0, 1];
+Hit aim: entity.lineTrace(gun, gun + [1, 0], [2], TraceOneWay.Never, true);
 ```
 - **Seeing them:** while the game plays, the view's **Show › Line traces** draws every trace game code makes, for a quarter of a second each, fading: green to its end when it hit nothing, red to where it hit, with a dot there and a short orange line the way the surface faces. Ground checks, aim and sight lines can be checked by eye.
 
@@ -543,7 +561,7 @@ Hit projectile: entity.lineTrace(gun, gun + [1, 0], [2], TraceOneWay.Never, true
 
 A zone is a place that blocks nothing and only notices: an entity with a Zone (Properties' + Component › Zone), a box, a circle or a freeform outline drawn teal in the view, on one or more of the 16 layers colliders use. Whatever comes in or goes out is told as events, heard through `link`:
 
-```
+```cas
 import Entity from "game";
 
 module Door {
@@ -582,7 +600,7 @@ end
 
 The game looks through its active camera: an entity with a Camera (Create › Camera), whose place is the middle of the game's picture. Its card in Properties says what it follows, its dead zone, where what it follows sits from the middle (Player at: `-3` across keeps the player left of the middle, seeing more ahead), its smoothing, and a tile map it stays inside, so following needs no code. Game code shakes it, brought in with `import Camera from "game";`:
 
-```
+```cas
 import Camera from "game";
 
 module Crate {
@@ -604,7 +622,7 @@ end
 
 A platformer's rooms: each a **camera area** (a box on its own entity), and a camera with **stays inside them** following the player. The camera stays inside the area the player is in, and when the player crosses into another, it slides there (over the area's slide time) or cuts (a slide of 0). An area smaller than the view one way has the camera in its middle that way. A player in no area keeps the camera in the last.
 
-```
+```cas
 import Entity from "game";
 
 module RoomMusic {
@@ -613,6 +631,7 @@ module RoomMusic {
         print("into the room at {area.position}");
     }
 }
+end
 ```
 
 - **`entity.CameraAreaChanged(Entity area)`** is sent by the camera as it comes into another area, carrying it, on the tick after (cameras move after game code). The first area, as the game starts, is told too.
@@ -622,7 +641,7 @@ module RoomMusic {
 
 A game's data (items with their prices, crops with their days to grow, enemies with their health) is kept in data tables: rows and typed columns in a table file (`items.ctable`), made with the Library's right-click › New table and edited on its own tab like a spreadsheet. Game code reads a row's value by name, brought in with `import Item from "game";`, where `Item` is what each row of the table is:
 
-```
+```cas
 import Item, Clip from "game";
 
 export single module Shopkeeper {
@@ -661,7 +680,7 @@ The game moves in ticks: `update`, timers and waiting code run once a tick, not 
 
 Tags are labels on entities, such as Enemy or Pickup, made in File › Project settings › Tags, or by typing a new name in + Tag under an entity's name in Properties, which puts it on too. Game code brings them in as the state `Tag`, so a misspelt one is a mistake before the game runs:
 
-```
+```cas
 import Entity, Tag, World from "game";
 
 module Turret {
@@ -679,6 +698,7 @@ module Turret {
         }
     }
 }
+end
 ```
 
 - **`entity.hasTag(tag)`**, **`addTag(tag)`** and **`removeTag(tag)`**: tags change while playing too, and a change made while playing shows in the review list as any other.
@@ -691,7 +711,7 @@ module Turret {
 
 Game code makes entities from the project's saved entity files (`.centity`, and sprites' `.csprite` files, which are saved entities too, made with the Level list's Save as entity file, or with New entity, which can start from a template: a platformer or top-down player, a walking enemy, a coin, a trigger, a moving platform or a checkpoint, each with its code built in), brought in as the state `EntityFile`, and reads the components on any entity by their module's name:
 
-```
+```cas
 import Entity, EntityFile, World from "game";
 
 module Gun {
@@ -701,6 +721,11 @@ module Gun {
         b.speed: 12;                      -- its components are on it at once
     }
 }
+
+module Bullet {
+    float speed: 8;
+}
+end
 ```
 
 - **`World.make(file, at)`** makes a copy of the saved entity with its top at `at`, its children too, every component on them put on at once with the values chosen in the editor, their `init` run. It gives the new entity, or `nothing` for a file the game can't read.
@@ -712,7 +737,7 @@ module Gun {
 
 An entity with a Text (+ Component › Text) has words drawn in the world, centred on its place: a name over a villager, a damage number over a soldier. Its card has the same rows as a screen's text: Words, Text size (the letters' height in the game's pixels) and Colour. The text moves, turns and grows with its entity, is multiplied by its look's tint, and hides with it. It's drawn over the game's pictures, never behind them.
 
-```
+```cas
 import Entity, EntityFile, World from "game";
 
 module Hurt {
@@ -730,6 +755,7 @@ module DamageNumber {
         is age > 0.8? then { entity.remove(); }
     }
 }
+end
 ```
 
 - **`entity.text`** (`string`), **`entity.textSize`** (`float`, 1 to 1000) and **`entity.textColour`** (`Colour`) read and set its words, size and colour. An entity with no Text stops the code saying to give it one.
@@ -739,7 +765,7 @@ module DamageNumber {
 
 Game code plays the project's sound files (`.wav` and `.ogg` in the Library, where a double-click plays one) by the state `SoundFile`, and music through the same module:
 
-```
+```cas
 import Sound, SoundFile, Input, Action from "game";
 
 module Gun {
@@ -752,6 +778,7 @@ module Gun {
         }
     }
 }
+end
 ```
 
 - **`Sound.play(sound, volume)`** plays a sound once, heard the same everywhere: a menu's click, a pickup. The volume is 1 as the file is unless given, 0 silent, and up to 2, twice as loud.
@@ -766,7 +793,7 @@ module Gun {
 
 Effects (particles, each made on its own tab: New effect in the Library, or a double-click on an effect file) are decoration: they never change the game. An entity plays one where it stands with its Effect component (+ Component › Effect), starting as the game does and again as each round ends: a torch, smoke from a chimney. Game code plays one once at a place, by the state `EffectFile`:
 
-```
+```cas
 import Effects, EffectFile from "game";
 
 module Bullet {
@@ -776,6 +803,7 @@ module Bullet {
         entity.remove();
     }
 }
+end
 ```
 
 - **`Effects.play(effect, at)`** plays an effect once at a place in the world. Its particles go once they've all lived out their lives; one that bursts again and again keeps going until the game stops.
@@ -789,7 +817,7 @@ module Bullet {
 
 A path is a line of points on its own entity; another entity follows it at a speed, back and forth, round and round, or once, waiting a moment at each point if asked: a moving platform, a patrol. Following is set on the follower (+ Component › Follows a path): which path, its speed, how it goes, where it starts (0 to 1 of the way) and how long it waits at each point. It moves before game code each tick, so code sees where it's got to. A platform on a path carries what stands on it if its collider carries.
 
-```
+```cas
 import Entity from "game";
 
 module Lift {
@@ -797,7 +825,7 @@ module Lift {
     method arrived() {
         print("top floor");
     }
-    method stop() {
+    method halt() {
         entity.pathPaused: true;          -- stays where it is
     }
     method back() {
@@ -805,6 +833,7 @@ module Lift {
         entity.pathPaused: false;
     }
 }
+end
 ```
 
 - **`entity.pathPaused`** stops (`true`) or starts it where it is.
@@ -815,7 +844,7 @@ module Lift {
 - Asked of an entity following no path, any of these is a mistake that says how to give it one.
 - **`entity.follow(path)`** gives an entity a path to follow, as + Component › Follows a path does: an entity made by code (`World.make`) can follow one of the level's paths. `path` is the entity the path is on; the follower starts at its start, keeping its speed, how it goes and its wait if it followed one before (3 units a second, back and forth, if not).
 
-```
+```cas part
 Entity cart: World.make(EntityFile.Cart, [0, 0]);
 cart.follow(World.tagged(Tag.Track)[0]);
 cart.pathSpeed: 5;
@@ -830,7 +859,7 @@ cart.pathSpeed: 5;
 
 A projectile is an entity with a Projectile (+ Component › Projectile): it flies the way it faces, at its speed, every tick, and says what it hits. A gun fires one by making a saved projectile and turning it:
 
-```
+```cas
 import Entity, EntityFile, World from "game";
 
 module Gun {
@@ -848,12 +877,13 @@ module Bullet {
         what.removeTag(Tag.Alive);
     }
 }
+end
 ```
 
 - **Its card:** Speed (units a second), Goes at most (units; 0 for no limit), and Stops on walls (tile maps and lines of ground) and what it hits. One that doesn't stop on what it hits goes through, telling each thing once. **Hits layers** says which collision layers it meets (every layer as made), so a side's bullets can pass through their own side; **One-way** says how it meets one-way platforms: it stops it (as made), stops it only coming down, or lets it through, so a shot up passes a girder.
 - **`entity.hitsLayers`** (`Array(int)`) reads and sets the layers a projectile hits, as numbers from 1 to 16. Set it straight after making one, for a team:
 
-```
+```cas part
 Entity projectile: World.make(EntityFile.Bullet, entity.position);
 projectile.hitsLayers: [3];                 -- the other team's layer alone
 ```
@@ -866,7 +896,7 @@ projectile.hitsLayers: [3];                 -- the other team's layer alone
 
 Game code goes to another of the project's levels, brought in as the state `LevelFile`:
 
-```
+```cas
 import Entity, LevelFile, World from "game";
 
 export single module Score {
@@ -879,12 +909,13 @@ module Exit {
         World.changeLevel(LevelFile.Cave);
     }
 }
+end
 ```
 
 - **File names start with a capital in game code,** whatever the file is called: `cave.clevel` is `LevelFile.Cave`, as `bullet.centity` is `EntityFile.Bullet` and `medic.cclips` is `ClipsFile.Medic`. Two files of a kind that come out the same (`arena.clevel` and `Arena.clevel` in another folder) are a warning in Problems: code reaches only the first, so rename one. A file whose name Cas can't use (`2nd level.clevel`) is left out.
 - **The level changes once this tick's code has run.** Every module on the level left ends as Cas's `destroy` ends it (`exit` runs); the new level's entities get their components, `init` and links, as at Play.
 - **A `single module` is code for the whole game:** it isn't on an entity, so it's kept, with its values, from one level to the next. Keep the score, the player's health between levels and the like there. With nothing picked, Properties lists them under **Code for the whole game**, a click opening one; **+ Code for the whole game** asks a name and makes a file with a new `export single module`, its comment giving the `import` line other files use.
-- **Built-in code** is code kept inside a saved entity's own file (`Slime.centity`) instead of a `.cas` file of its own, so it goes wherever the entity goes and every copy of it runs it. With the entity open on its tab and its top entity picked, + Code › Built-in code writes a module named after the file into it, puts it on the entity and opens it on its own code page, where every change is saved into the file at once and its mistakes are listed under it (a click goes to the line). It's one of the game's files like any other, named after its entity file (`Slime.centity.cas` in Problems), and a component card's Open code opens it on the code page. Unlike a `.cas` file, it has no Open elsewhere: it lives inside the entity's file.
+- **Built-in code** is code kept inside a saved entity's own file (`Slime.centity`) instead of a `.cas` file of its own, so it goes wherever the entity goes and every copy of it runs it. With the entity open on its tab and its top entity picked, + Code › Built-in code writes a module named after the file into it, puts it on the entity and opens it on its own code page, where `Ctrl + S` saves it into the file and its mistakes are listed under it (a click goes to the line). It's one of the game's files like any other, named after its entity file (`Slime.centity.cas` in Problems), and a component card's Open code opens it on the code page. Unlike a `.cas` file, it has no Open elsewhere: it lives inside the entity's file.
 - **Code in this level** is a plain `module` put on the level itself rather than an entity: a day and night, the level's own rules. With nothing picked, Properties shows it under Code in this level, with **+ Code for the level** and a card for each, its fields set there as an entity's are; it's saved in the level file. As the level starts playing it's put on an entity of its own called *Level code*, so it runs, is saved in saved games and ends with the level like any other component; pick that entity while playing to see its values.
 - **In the editor,** the game goes on in the other level, and nothing done there is kept, by the game or by hand; the Changes tab and the status bar say so. Stop comes back to the level you pressed Play in, as it was. To change the other level, open it.
 
@@ -892,8 +923,8 @@ module Exit {
 
 An entity wearing a skeleton (+ Component › Skeleton) has bones game code can turn, by the state `Bone`: each skeleton's bones, by the skeleton's file's name, `Bone.Soldier.Gun`. A bone's turn is in degrees from its parent's way, as on the Skeleton page; turning a bone turns everything hanging from it, pictures and all. Turns are in the skeleton's own way, so a mirrored entity mirrors them with no change to the code.
 
-```
-import Bone, Input from "game";
+```cas
+import Action, Bone, EntityFile, Input, World from "game";
 
 module Soldier {
     update {
@@ -903,6 +934,7 @@ module Soldier {
         }
     }
 }
+end
 ```
 
 - **`entity.turnBone(bone, degrees)`** turns a bone, from its parent's way; **`entity.boneTurn(bone)`** reads its turn (the skeleton file's until code turns it).
@@ -915,7 +947,7 @@ module Soldier {
 - A bone clip played once stays on its last pose. There's no event yet as it ends (as `ClipEnded` is for a look's clips): it comes when a game needs one.
 - **A bone code turns stays where code put it** while the clip moves the rest: a soldier walks with the walk clip while `aimBone` points the gun. **`entity.releaseBone(bone)`** hands it back: the clip moves it again (or, with no clip, it stands as the skeleton file has it). Put the gun down when the soldier stops aiming:
 
-```
+```cas
 import Bone, BoneClip, Input, Action from "game";
 
 module Soldier {
@@ -923,11 +955,12 @@ module Soldier {
         entity.boneClip: BoneClip.Soldier.Walk;
         is Input.isHeld(Action.Aim)? then {
             entity.aimBone(Bone.Soldier.Gun, Input.pointer());
-        } else {
+        } or {
             entity.releaseBone(Bone.Soldier.Gun);     -- the walk swings it again
         }
     }
 }
+end
 ```
 - Turns and pieces set by code last until the game stops, and are kept in saved games.
 
@@ -959,7 +992,7 @@ A text's words are Cas text, and a bar's value and most are Cas numbers, read fr
 
 Game code shows, hides and sets them, by the states `ScreenFile` and `ScreenPart`:
 
-```
+```cas
 import Screens, ScreenFile, ScreenPart from "game";
 
 export single module Pause {
@@ -971,6 +1004,7 @@ export single module Pause {
         Screens.hide(ScreenFile.Paused);
     }
 }
+end
 ```
 
 - **`Screens.show(screen)`**, **`hide(screen)`** and **`isShown(screen)`**.
@@ -979,7 +1013,7 @@ export single module Pause {
 - **`Screens.showPart(part)`** and **`hidePart(part)`** show and hide one part, and everything in it: a pop-up, say.
 - **A button is heard as the event its Pressed names** (`BuyPressed`), game-wide, when the left button goes down and comes up on it. The event carries the item of the button's list (from 0; 0 for a button not in a list) and its words as shown, so one link hears every item:
 
-```
+```cas
 import BuyPressed from "game";
 
 export single module Shop {
@@ -988,11 +1022,12 @@ export single module Shop {
         print("bought item {item}: {words}");
     }
 }
+end
 ```
 
 - **`Screens.look(part)`** gives the part's `ScreenLook`: its `offset` (pixels it's moved by, across and down), `fade` (how solid, 1 down to 0) and `scale` (how big, about its middle, 1 as made). Set them, or slide them with Cas's `tween`, and the part moves, fades or grows with everything in it, on the game's clock:
 
-```
+```cas
 import Screens, ScreenPart, ScreenLook from "game";
 
 export single module Messages {
@@ -1006,6 +1041,7 @@ export single module Messages {
         tween box.offset: [0, 0] over 0.25 ease Ease.Out;  -- rising into place
     }
 }
+end
 ```
 
 - **A part faded right out takes no clicks,** though it's still shown: hide it once it has faded, if nothing should be there.
@@ -1015,7 +1051,7 @@ export single module Messages {
 
 A game's words can be in several languages. Each language has a lines file, `text/<code>.ctext` (`text/en.ctext`, `text/nb.ctext`), with a line for each key:
 
-```
+```toml
 format = 1
 
 [lines]
@@ -1027,7 +1063,7 @@ Add languages in **File › Project settings › Languages** (+ Language): each 
 
 The first of the game's languages is its **main** language, the one you write in (English as a game starts): its keys are game code's `Text`, so a misspelt key is a mistake before the game runs.
 
-```
+```cas
 import Language, Text, Lang from "game";
 
 export single module Shop {
@@ -1035,6 +1071,7 @@ export single module Shop {
         print(Language.text(Text.Shop.Welcome, ["name": who, "gold": gold]));
     }
 }
+end
 ```
 
 - **`Language.text(line, values)`** gives the line in the player's language, with each `{name}` filled from `values` (a keyed array; leave it out for a line with none). **Where the player's language has no line yet, the main language's is used**, so a game works before it's translated.
@@ -1046,7 +1083,7 @@ export single module Shop {
 
 A conversation is a file, `<name>.cconv` (`talk/Gardener.cconv`), of nodes linked by their IDs: **lines** (who says them, and the words), **choices** (options for the player, each leading somewhere), **branches** (the first route whose condition is met, a route with no condition always met, or `otherwise`) and **ends**. Each node can have **effects**, and each option effects of its own. Conditions and effects are lines of game code, checked with the rest of the game's code: a misspelt name is a mistake of the conversation's before the game runs, naming the place (`check.route1.if`). **Open it from the Library** (New › New conversation makes one) to edit it on its page: nodes on a graph, each showing all its words and growing to hold them, each way out its own labelled dot, dragged to the node it leads to (let go on nothing, a search offers a new node or one already there to join; a wire dragged back from a node's input finds what leads into it); the picked node's words, options, conditions and effects in Properties; the project's conversations and speakers down the left. The file it saves reads like this:
 
-```
+```toml
 format = 1
 start = "hello"
 
@@ -1070,7 +1107,7 @@ to = "thanks"
 
 Speakers are made on the Conversation page (+ Speaker), each with a portrait, and kept in the project file. Their names are game code's `Speaker`, and the conversations' are `Conversation`.
 
-```
+```cas
 import Dialogue, Conversation, Speaker, LineShown from "game";
 
 export single module Gardener {
@@ -1082,6 +1119,7 @@ export single module Gardener {
         print("{who}: {words}");
     }
 }
+end
 ```
 
 - **One conversation runs at a time:** `Dialogue.start` ends the one running. **While it runs, the game is held** (`World.hold("Dialogue")`), unless its file says `holds_game = false`.
@@ -1098,7 +1136,7 @@ export single module Gardener {
 
 A conversation, a shop or a menu can hold the game still while it runs: the world's things stand where they are, while code for the whole game, the screens and what you choose go on, so the box can type out and the player can answer.
 
-```
+```cas
 import World from "game";
 
 export single module Shop {
@@ -1109,6 +1147,7 @@ export single module Shop {
         World.release("Shop");
     }
 }
+end
 ```
 
 - **`World.hold(why)`** holds the game still; **`World.release(why)`** lets go of that hold; **`World.isHeld()`** says whether anything holds it. Each hold has its reason, so a conversation and a pause menu each hold and let go without undoing the other's: the game runs again once every reason has let go.
@@ -1121,7 +1160,7 @@ export single module Shop {
 
 The player's language, how fast words type out and how loud the game is are **kept between runs**, in `settings.toml` in the game's saves folder (while playing in the editor, the project's `.saves` folder). A game's options menu sets them; the next time the game starts, they're as the player left them.
 
-```
+```cas
 import Settings, Language, Lang from "game";
 
 export single module Options {
@@ -1135,6 +1174,7 @@ export single module Options {
         Language.use(Lang.Nb);
     }
 }
+end
 ```
 
 - **`Settings.volume()`** and **`setVolume(loudness)`**: how loud everything is, from 0 (silent) to 1 (as made). Every sound and the music follow it, the music at once.
@@ -1144,8 +1184,9 @@ export single module Options {
 
 ## Saving and loading
 
-```
+```cas
 import World from "game";
+import Score from "Score";
 
 export single module Menu {
     method save() {
@@ -1158,19 +1199,20 @@ export single module Menu {
         }
     }
 }
+end
 ```
 
 - **`World.saveGame(name)`** keeps the level as it is: its entities, where they are, their parts, and every module on them with its fields and state. It's written once the tick's code has run.
 - **`World.loadGame(name)`** puts it all back once the tick's code has run, as going to another level does: the modules now on entities end, and the saved ones are put on again, `init` run, then their saved values put back.
 - **`World.hasSave(name)`** says whether there's one. A name is letters, digits, spaces, `_` and `-`.
-- **Single modules aren't on entities,** so they save themselves with Cas's own `Save.write` and `Save.read`, kept in the same folder. A field holding another module is saved as `nothing`, as Cas's `Save` does.
+- **Single modules aren't on entities,** so they save themselves with Cas's own `Save.write` and `Save.read`, kept in the same folder. A field holding an entity is kept, and holds the same entity after loading. A field holding another module is saved as `nothing`, as Cas's `Save` does.
 - **While playing in the editor,** saves go in the project's `.saves` folder, hidden from the Library; loading one keeps nothing done in it, as with going to another level.
 
 ## States and timers
 
 Cas's own states and timers run on the game's ticks, so they behave the same at any frame rate and at any ticks a second:
 
-```
+```cas
 state Phase = [Patrol, Chase];
 
 module Guard {
@@ -1186,6 +1228,7 @@ module Guard {
         }
     }
 }
+end
 ```
 
 - **`stateTime`** counts the game's time in the current option. In a tick's `update` it's the time before that tick, so it's 0 in the first one and passes 0.5 in the 31st at 60 ticks a second.
@@ -1197,7 +1240,7 @@ module Guard {
 
 Cas's own tweens and springs (since Cas 0.26) work on the engine's values like any other, on the game's clock, so they pause, step and stop with the game:
 
-```
+```cas part
 tween entity.position: [4, 0] over 1 ease Ease.InOut;       -- a door sliding open
 tween entity.position.y: 0.2 over 0.8 back and forth forever; -- a pickup bobbing
 ```
