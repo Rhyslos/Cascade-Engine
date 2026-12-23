@@ -23,6 +23,8 @@ pub(super) enum DocTab {
     Conversation,
     /// Another conversation open behind, by its place among them.
     ConversationBehind(usize),
+    /// A flow, by its place among those open.
+    Flow(usize),
     Translations,
     Game,
     Skeleton,
@@ -59,6 +61,8 @@ pub(super) enum Front {
     Table(usize),
     Settings,
     Effect,
+    /// A flow: one of those open, `flow_front` says which.
+    Flow,
 }
 
 /// What a tab's menu asks.
@@ -86,6 +90,7 @@ impl Editor {
             tabs.push(DocTab::Conversation);
         }
         tabs.extend((0..self.conversations_behind.len()).map(DocTab::ConversationBehind));
+        tabs.extend((0..self.flows.len()).map(DocTab::Flow));
         if self.translations_page.is_some() {
             tabs.push(DocTab::Translations);
         }
@@ -138,7 +143,8 @@ impl Editor {
             DocTab::Screen
             | DocTab::ScreenBehind(_)
             | DocTab::Conversation
-            | DocTab::ConversationBehind(_) => {
+            | DocTab::ConversationBehind(_)
+            | DocTab::Flow(_) => {
                 format!("page {}", self.doc_tab_file(tab).unwrap_or_default())
             }
             DocTab::Effect(at) => format!("effect {}", self.effect_path(at).unwrap_or_default()),
@@ -169,6 +175,7 @@ impl Editor {
             DocTab::Code => self.code_page.as_ref().map(|p| p.file.clone()),
             DocTab::Table(at) => self.tables.get(at).map(|t| t.path.clone()),
             DocTab::Effect(at) => self.effect_path(at),
+            DocTab::Flow(at) => self.flows.get(at).map(|f| f.path.clone()),
             DocTab::Translations | DocTab::Game | DocTab::Settings => None,
         }
     }
@@ -290,6 +297,11 @@ impl Editor {
                 "Project settings".to_string(),
                 self.front() == Front::Settings,
             ),
+            DocTab::Flow(at) => (
+                Icon::Flow,
+                self.flows.get(at).map(|f| f.title()).unwrap_or_default(),
+                self.front() == Front::Flow && self.flow_front == at,
+            ),
             DocTab::Effect(at) => (
                 Icon::Sparkle,
                 self.effect_name(at).unwrap_or_default(),
@@ -314,6 +326,7 @@ impl Editor {
             Front::Sheet => self.sheet_page.is_some(),
             Front::Code => self.code_page.is_some(),
             Front::Table(at) => at < self.tables.len(),
+            Front::Flow => self.flow_front < self.flows.len(),
             Front::Settings => self.settings_open && self.project.is_some(),
             Front::Effect => self
                 .effect_front()
@@ -377,6 +390,7 @@ impl Editor {
             }
             DocTab::Settings => self.show_project_settings(),
             DocTab::Effect(at) => self.bring_effect_forward(at),
+            DocTab::Flow(at) => self.bring_flow_forward(at),
         }
     }
 
@@ -408,6 +422,7 @@ impl Editor {
                     self.conversations_behind.remove(at);
                 }
             }
+            DocTab::Flow(at) => self.close_flow(at),
             DocTab::Translations => {
                 self.translations_page = None;
                 self.put_behind(Front::Translations);

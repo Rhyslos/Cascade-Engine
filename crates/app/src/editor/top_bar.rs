@@ -369,7 +369,9 @@ impl Editor {
         }
         redo.on_hover_text(hint("Redo", self.history.next_redo(), "Ctrl + Y"));
         ribbon::divider(&mut row);
-        if self.effect_in_front() {
+        if self.front() == super::doc_tabs::Front::Flow {
+            self.flow_ribbon(&mut row);
+        } else if self.effect_in_front() {
             self.effects_ribbon(&mut row);
         } else {
             self.home_ribbon(&mut row, command);

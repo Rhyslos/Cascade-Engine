@@ -105,8 +105,10 @@ pub(super) enum KeysOn {
     Conversations,
     /// The speakers list: the picked speaker.
     Speakers,
-    /// A conversation's graph: the picked node.
+    /// A conversation's or a flow's graph: the picked node.
     Nodes,
+    /// The lists beside a flow: what's picked there.
+    FlowLists,
     /// A tile map's page: the picked tile.
     Tiles,
 }
@@ -261,6 +263,7 @@ impl Editor {
             Front::Sheet => Some(self.sheet_page.as_ref()?.can_step(back)),
             Front::Skeleton => Some(self.skeleton_page.as_ref()?.can_step(back)),
             Front::Conversation => Some(self.conversation_page.as_ref()?.can_step(back)),
+            Front::Flow => Some(self.front_flow()?.steps.can(back)),
             Front::Settings | Front::Translations => Some(false),
             Front::Level | Front::Game | Front::Picture | Front::Code => None,
         };
@@ -298,6 +301,7 @@ impl Editor {
             Front::TileMap => self.step_tile_map(back),
             Front::Sheet => self.step_sheet(back),
             Front::Conversation => self.step_conversation(back),
+            Front::Flow => self.step_flow(back),
             Front::Settings | Front::Translations => return,
             Front::Level | Front::Game | Front::Picture | Front::Code => {
                 self.step_level(back);

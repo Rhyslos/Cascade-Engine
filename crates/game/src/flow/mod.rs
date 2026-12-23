@@ -12,6 +12,7 @@
 //! - [`project`] does it for all of a game's flows at once.
 
 pub mod list;
+pub mod naming;
 pub mod project;
 pub mod shape;
 pub mod to_cas;

@@ -12,14 +12,20 @@
 use super::Editor;
 use super::doc_tabs::Front;
 use super::steps::Steps;
-use crate::ui::graph::{self, Dragging, GraphView, Out};
-use crate::ui::theme::{colour, size};
+use crate::ui::graph::{self, Dragging, GraphView};
+use crate::ui::graph_menu::{self, Offer};
+use crate::ui::icons::Icon;
+use crate::ui::theme::{colour, node, size};
 use crate::ui::{fields, frame, widgets};
 use eframe::egui::{self, Color32, Pos2, Rect, Ui, pos2, vec2};
 use game::conversations::{
     self as talk, Choosing, Conversation, Kind, Node, Route, Speaker, usable_id,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+/// About how wide a new node is, and how wide Arrange's columns are.
+const NEW_W: f32 = 192.0;
+const COLUMN_W: f32 = 240.0;
 
 /// The space between nodes Arrange leaves, across and down.
 const ARRANGE_GAP: (f32, f32) = (90.0, 36.0);
@@ -140,13 +146,21 @@ impl NodeKind {
         }
     }
 
-    /// Its colour in the graph: told apart by lightness as well as hue.
+    /// Its head's colour in the graph.
     fn tint(self) -> Color32 {
         match self {
-            Self::Line => colour::ACCENT,
-            Self::Choice => colour::SUCCESS,
-            Self::Branch => colour::WARNING,
-            Self::End => colour::TEXT_META,
+            Self::Line => node::SEEN,
+            Self::Choice | Self::Branch => node::CHOOSES,
+            Self::End => node::STARTS,
+        }
+    }
+
+    fn icon(self) -> Icon {
+        match self {
+            Self::Line => Icon::Talk,
+            Self::Choice => Icon::Pointer,
+            Self::Branch => Icon::Fork,
+            Self::End => Icon::Stop,
         }
     }
 
@@ -362,17 +376,19 @@ fn reached(conversation: &Conversation) -> BTreeSet<usize> {
 /// The graph's nodes for `conversation`, in the same order.
 pub(crate) fn graph_nodes(conversation: &Conversation, speakers: &[String]) -> Vec<graph::Node> {
     let places = places_of(conversation);
-    let troubled: BTreeSet<usize> = problems(conversation, speakers)
-        .into_iter()
-        .filter_map(|(at, _)| at)
-        .collect();
+    let mut troubled: BTreeMap<usize, String> = BTreeMap::new();
+    for (at, words) in problems(conversation, speakers) {
+        if let Some(at) = at {
+            troubled.entry(at).or_insert(words);
+        }
+    }
     conversation
         .nodes
         .iter()
         .enumerate()
         .map(|(at, node)| {
             let kind = NodeKind::of(&node.kind);
-            let to = |id: &str| places.get(id).copied();
+            let there = |id: &str| places.contains_key(id);
             let (lines, outs) = match &node.kind {
                 Kind::Line {
                     speaker,
@@ -389,13 +405,7 @@ pub(crate) fn graph_nodes(conversation: &Conversation, speakers: &[String]) -> V
                         lines.push(format!("{speaker}:"));
                     }
                     lines.extend(graph::wrap(said, graph::BODY_LETTERS));
-                    (
-                        lines,
-                        vec![Out {
-                            label: String::new(),
-                            to: to(next),
-                        }],
-                    )
+                    (lines, vec![graph::Slot::arrow(there(next))])
                 }
                 Kind::Choice { options } => (
                     vec!["The player chooses:".to_string()],
@@ -418,11 +428,7 @@ pub(crate) fn graph_nodes(conversation: &Conversation, speakers: &[String]) -> V
                                     graph::LABEL_LETTERS,
                                 ));
                             }
-                            let label = label.join("\n");
-                            Out {
-                                label,
-                                to: to(&option.to),
-                            }
+                            graph::Slot::way(&label.join("\n"), there(&option.to))
                         })
                         .collect(),
                 ),
@@ -430,18 +436,18 @@ pub(crate) fn graph_nodes(conversation: &Conversation, speakers: &[String]) -> V
                     vec!["Goes the first way met:".to_string()],
                     routes
                         .iter()
-                        .map(|r| Out {
-                            label: if r.condition.trim().is_empty() {
+                        .map(|r| {
+                            let label = if r.condition.trim().is_empty() {
                                 "(no condition)".to_string()
                             } else {
                                 graph::wrap(r.condition.trim(), graph::LABEL_LETTERS).join("\n")
-                            },
-                            to: to(&r.to),
+                            };
+                            graph::Slot::way(&label, there(&r.to))
                         })
-                        .chain(std::iter::once(Out {
-                            label: "Otherwise".to_string(),
-                            to: to(otherwise),
-                        }))
+                        .chain(std::iter::once(graph::Slot::way(
+                            "Otherwise",
+                            there(otherwise),
+                        )))
                         .collect(),
                 ),
                 Kind::End => (vec!["The conversation ends.".to_string()], Vec::new()),
@@ -455,18 +461,40 @@ pub(crate) fn graph_nodes(conversation: &Conversation, speakers: &[String]) -> V
                 ));
             }
             graph::Node {
-                at: pos2(node.x, node.y),
-                kind: kind.word().to_string(),
-                name: node.id.clone(),
-                tint: kind.tint(),
+                quiet: if node.id == conversation.start {
+                    "starts here".to_string()
+                } else {
+                    String::new()
+                },
+                icon: Some(kind.icon()),
                 lines,
-                input: true,
+                ins: vec![graph::Slot::arrow(true)],
                 outs,
-                start: node.id == conversation.start,
-                trouble: troubled.contains(&at),
+                trouble: troubled.remove(&at),
+                ..graph::Node::new(pos2(node.x, node.y), &node.id, kind.tint())
             }
         })
         .collect()
+}
+
+/// The graph's lines for `conversation`: from each way out that leads
+/// somewhere.
+pub(crate) fn graph_wires(conversation: &Conversation) -> Vec<graph::Wire> {
+    let places = places_of(conversation);
+    let mut wires = Vec::new();
+    for (at, node) in conversation.nodes.iter().enumerate() {
+        for (out, to) in ways_out(node).into_iter().enumerate() {
+            if let Some(to) = places.get(to) {
+                wires.push(graph::Wire {
+                    from: graph::End::out(at, out),
+                    to: graph::End::into(*to, 0),
+                    bends: Vec::new(),
+                    flow: graph::Flow::Still,
+                });
+            }
+        }
+    }
+    wires
 }
 
 /// Adds a node of `kind` at graph point `at`, named after its kind; its
@@ -516,10 +544,7 @@ pub(super) fn free_spot(conversation: &Conversation, at: Pos2) -> Pos2 {
     // A node's room: its width, and a line node's height with a gap; a
     // spot whose room meets another node's is taken, and the next is
     // tried below it.
-    let room = vec2(
-        graph::NODE_W,
-        graph::HEAD_H + 2.0 * graph::LINE_H + graph::PORT_H,
-    );
+    let room = vec2(NEW_W, graph::HEAD_H + 3.0 * graph::LINE_H);
     let gap = 16.0;
     let mut spot = at;
     for _ in 0..conversation.nodes.len() + 1 {
@@ -643,9 +668,10 @@ pub(super) fn arrange(conversation: &mut Conversation, speakers: &[String]) {
     let mut heights: BTreeMap<usize, f32> = BTreeMap::new();
     let mut lay = |at: usize, depth: usize, conversation: &mut Conversation| {
         let y = heights.entry(depth).or_insert(0.0);
-        conversation.nodes[at].x = depth as f32 * (graph::NODE_W + ARRANGE_GAP.0);
+        conversation.nodes[at].x = depth as f32 * (COLUMN_W + ARRANGE_GAP.0);
         conversation.nodes[at].y = *y;
-        *y += shown[at].rect().height() + ARRANGE_GAP.1;
+        let high = graph::height(&shown[at]) + ARRANGE_GAP.1;
+        *y += (high / graph::GRID).ceil() * graph::GRID;
     };
     for at in reached_order {
         lay(at, column[&at], conversation);
@@ -666,43 +692,45 @@ pub(super) enum Offered {
     Existing(usize),
 }
 
-/// What fits a wire's loose end, as the search offers it: from a way out,
-/// a new node of any kind, then every other node to lead to; back from a
-/// node's input, a new node that has a way out (not an End), then every
-/// other node with a way out that leads nowhere yet.
+/// What the menu offers: a new node of each kind, and for a line let go
+/// from a way out every other node to lead to; back from a node's arrow,
+/// the kinds with a way out, and the nodes with one that leads nowhere yet.
 pub(super) fn offers(
     conversation: &Conversation,
-    loose: graph::Loose,
-) -> Vec<(Offered, graph::Offer)> {
+    loose: Option<graph::End>,
+) -> Vec<(Offered, Offer)> {
     let mut found = Vec::new();
-    let (from, backwards) = match loose {
-        graph::Loose::Out(n, _) => (n, false),
-        graph::Loose::In(n) => (n, true),
-    };
+    let backwards = loose.is_some_and(|end| end.side == graph::Side::In);
     for kind in NodeKind::ALL {
         if backwards && kind == NodeKind::End {
             continue;
         }
         found.push((
             Offered::New(kind),
-            graph::Offer {
+            Offer {
                 label: format!("New {}", kind.word().to_lowercase()),
-                detail: kind.word().to_string(),
+                icon: Some(kind.icon()),
+                tint: Some(kind.tint()),
+                ..Offer::default()
             },
         ));
     }
+    let Some(from) = loose else {
+        return found;
+    };
     for (n, node) in conversation.nodes.iter().enumerate() {
-        if n == from {
+        if n == from.node || (backwards && !ways_out(node).contains(&"")) {
             continue;
         }
-        if backwards && !ways_out(node).contains(&"") {
-            continue;
-        }
+        let kind = NodeKind::of(&node.kind);
         found.push((
             Offered::Existing(n),
-            graph::Offer {
+            Offer {
                 label: node.id.clone(),
-                detail: NodeKind::of(&node.kind).word().to_string(),
+                detail: kind.word().to_string(),
+                icon: Some(kind.icon()),
+                tint: Some(kind.tint()),
+                ..Offer::default()
             },
         ));
     }
@@ -727,78 +755,82 @@ pub(super) fn speaker_before(conversation: &Conversation, n: usize) -> Option<St
     (!speaker.is_empty()).then(|| speaker.clone())
 }
 
-/// Joins what was picked from the search to the wire's loose end, making
-/// a new node at `at` (the graph point it was let go at) if that's what
-/// was picked; the node to pick.
+/// Makes what was picked from the menu so: a new node at `at` (a graph
+/// point), joined to the loose end if a line was let go; the node to pick.
 pub(super) fn join_offered(
     conversation: &mut Conversation,
-    loose: graph::Loose,
+    loose: Option<graph::End>,
     at: Pos2,
     offered: Offered,
 ) -> Option<usize> {
+    let head = vec2(0.0, graph::HEAD_H / 2.0);
     match (loose, offered) {
-        (graph::Loose::Out(n, o), Offered::New(kind)) => {
-            // Its input dot where the wire was let go.
-            let made = add_node(conversation, kind, at - vec2(0.0, graph::HEAD_H / 2.0));
+        (None, Offered::New(kind)) => {
+            let spot = free_spot(conversation, at);
+            Some(add_node(conversation, kind, spot))
+        }
+        (None, Offered::Existing(n)) => Some(n),
+        (Some(end), Offered::New(kind)) if end.side == graph::Side::Out => {
+            // Its arrow where the line was let go.
+            let made = add_node(conversation, kind, at - head);
             // A new line goes on in the voice of the line it follows.
-            if let Some(who) = speaker_before(conversation, n)
+            if let Some(who) = speaker_before(conversation, end.node)
                 && let Kind::Line { speaker, .. } = &mut conversation.nodes[made].kind
             {
                 *speaker = who;
             }
             let id = conversation.nodes[made].id.clone();
-            lead(conversation, n, o, &id);
+            lead(conversation, end.node, end.slot, &id);
             Some(made)
         }
-        (graph::Loose::Out(n, o), Offered::Existing(to)) => {
-            let id = conversation.nodes.get(to)?.id.clone();
-            lead(conversation, n, o, &id);
-            Some(to)
-        }
-        (graph::Loose::In(to), Offered::New(kind)) => {
-            // Its way out where the wire was let go.
-            let id = conversation.nodes.get(to)?.id.clone();
-            let made = add_node(
-                conversation,
-                kind,
-                at - vec2(
-                    graph::NODE_W,
-                    graph::HEAD_H + graph::LINE_H + 8.0 + graph::PORT_H / 2.0,
-                ),
-            );
+        (Some(end), Offered::New(kind)) => {
+            // Its way out where the line was let go.
+            let id = conversation.nodes.get(end.node)?.id.clone();
+            let made = add_node(conversation, kind, at - head - vec2(NEW_W, 0.0));
             lead(conversation, made, 0, &id);
             Some(made)
         }
-        (graph::Loose::In(to), Offered::Existing(from)) => {
-            let id = conversation.nodes.get(to)?.id.clone();
-            let free = ways_out(conversation.nodes.get(from)?)
-                .iter()
-                .position(|w| w.is_empty())?;
-            lead(conversation, from, free, &id);
-            Some(from)
+        (Some(end), Offered::Existing(n)) => {
+            onto(conversation, end, n);
+            Some(n)
         }
     }
 }
 
-/// Makes what was done in the graph so; whether anything changed.
-pub(super) fn apply(conversation: &mut Conversation, done: &graph::Done) -> bool {
+/// Joins a line from `end` to node `n`: a way out leads to it, or its first
+/// way out that leads nowhere yet leads to the node `end` is on.
+fn onto(conversation: &mut Conversation, end: graph::End, n: usize) {
+    let id = |c: &Conversation, n: usize| c.nodes.get(n).map(|n| n.id.clone());
+    if end.side == graph::Side::Out {
+        if let Some(to) = id(conversation, n) {
+            lead(conversation, end.node, end.slot, &to);
+        }
+    } else if let Some(to) = id(conversation, end.node)
+        && let Some(free) = conversation
+            .nodes
+            .get(n)
+            .and_then(|node| ways_out(node).iter().position(|w| w.is_empty()))
+    {
+        lead(conversation, n, free, &to);
+    }
+}
+
+/// Makes what was done to the lines in the graph so, `wires` being those it
+/// was given; whether anything changed.
+pub(super) fn apply(
+    conversation: &mut Conversation,
+    done: &graph::Done,
+    wires: &[graph::Wire],
+) -> bool {
     let before = conversation.clone();
-    if let Some((at, by)) = done.moved
-        && let Some(node) = conversation.nodes.get_mut(at)
-    {
-        node.x += by.x;
-        node.y += by.y;
+    if let Some(wire) = done.unjoined.and_then(|w| wires.get(w)) {
+        lead(conversation, wire.from.node, wire.from.slot, "");
     }
-    if let Some((node, out, to)) = done.joined
-        && let Some(id) = conversation.nodes.get(to).map(|n| n.id.clone())
-    {
-        lead(conversation, node, out, &id);
+    if let Some((from, to)) = done.joined {
+        onto(conversation, from, to.node);
     }
-    if let Some((node, out)) = done.unjoined {
-        lead(conversation, node, out, "");
-    }
-    if let Some(at) = done.delete {
-        remove_node(conversation, at);
+    if let Some((end, n)) = done.onto {
+        onto(conversation, end, n);
     }
     *conversation != before
 }
@@ -1079,7 +1111,7 @@ fn conversation_card(ui: &mut Ui, page: &mut OpenConversation, speakers: &[Strin
     if found.is_empty() {
         widgets::sentence(
             ui,
-            "Pick a node to change it, or add one with the tools over the graph or by right-clicking it. Drag from a dot to a node to join them.",
+            "Pick a node to change it, or add one with the tools over the graph or by right-clicking it. Drag from an arrow to a node to join them.",
         );
         return;
     }
@@ -1549,19 +1581,30 @@ impl Editor {
         }
         // The graph.
         let nodes = graph_nodes(&page.conversation, &speaker_names);
+        let wires = graph_wires(&page.conversation);
         if fit_now {
-            let boxes: Vec<Rect> = nodes.iter().map(graph::Node::rect).collect();
+            let boxes: Vec<Rect> = nodes
+                .iter()
+                .map(|n| graph::lay(ui.ctx(), n).rect)
+                .collect();
             page.view.fit(graph_area, &boxes);
             page.fitted = true;
         }
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(graph_area));
         inside.set_clip_rect(graph_area);
-        let (mut done, response) = graph::graph_with(
+        let (mut done, response) = graph::graph(
             &mut inside,
             graph_area,
-            &nodes,
-            page.picked,
-            &page.also,
+            &graph::Graph {
+                nodes: &nodes,
+                wires: &wires,
+                frames: &[],
+                picked: page.picked,
+                also: &page.also,
+                frame: None,
+                fits: &|_, _| true,
+                choices: &|_| Vec::new(),
+            },
             &mut page.view,
             &mut page.dragging,
         );
@@ -1570,7 +1613,7 @@ impl Editor {
         }
         // The graph's Delete only while it was clicked in last.
         if claimed.unwrap_or(keys_on) != super::commands::KeysOn::Nodes {
-            done.delete = None;
+            done.delete = false;
         }
         if let Some(picked) = done.picked {
             page.picked = picked;
@@ -1579,6 +1622,16 @@ impl Editor {
             if picked.is_some() {
                 page.speaker = None;
             }
+        }
+        if let Some(n) = done.toggled {
+            if page.picked == Some(n) {
+                page.picked = page.also.pop();
+            } else if let Some(at) = page.also.iter().position(|o| *o == n) {
+                page.also.remove(at);
+            } else {
+                page.also.extend(page.picked.replace(n));
+            }
+            page.typed = None;
         }
         // A box round nodes picks them all: the first's card shows.
         if let Some(boxed) = &done.boxed {
@@ -1624,51 +1677,50 @@ impl Editor {
                 page.dragging.menu = None;
             }
         }
-        if let Some(at) = done.add_at {
-            add = Some((NodeKind::Line, at));
-        }
-        // A wire let go on nothing: what fits its end, to search.
+        // The menu: every kind of node, or what fits a line let go.
         let offered = page
             .dragging
             .searching
             .as_ref()
             .map(|s| offers(&page.conversation, s.loose))
             .unwrap_or_default();
-        let shown: Vec<graph::Offer> = offered.iter().map(|(_, o)| o.clone()).collect();
-        if let Some((loose, at, n)) =
-            graph::drop_search(ui, graph_area, &page.view, &mut page.dragging, &shown)
-            && let Some((what, _)) = offered.get(n)
+        let shown: Vec<Offer> = offered.iter().map(|(_, o)| o.clone()).collect();
+        if let Some((loose, at, n)) = graph_menu::menu(
+            ui,
+            graph_area,
+            &page.view,
+            &mut page.dragging,
+            "",
+            &shown,
+        ) && let Some((what, _)) = offered.get(n)
             && let Some(made) = join_offered(&mut page.conversation, loose, at, *what)
         {
             page.picked = Some(made);
             page.speaker = None;
             page.typed = None;
         }
-        let deleted = done.delete;
         // A node moved among several picked moves them all.
-        if let Some((n, by)) = done.moved
-            && (page.picked == Some(n) || page.also.contains(&n))
-        {
-            for other in page.picked.iter().chain(&page.also) {
-                if *other != n
-                    && let Some(node) = page.conversation.nodes.get_mut(*other)
-                {
+        if let Some((n, by)) = done.moved {
+            let mut moved = vec![n];
+            if page.picked == Some(n) || page.also.contains(&n) {
+                moved.extend(page.picked.iter().chain(&page.also).filter(|o| **o != n));
+            }
+            for at in moved {
+                if let Some(node) = page.conversation.nodes.get_mut(at) {
                     node.x += by.x;
                     node.y += by.y;
                 }
             }
         }
-        apply(&mut page.conversation, &done);
-        if deleted.is_some() {
-            // The others picked with it go too, the last first so the
-            // places hold.
-            let mut also = std::mem::take(&mut page.also);
-            also.sort_unstable_by(|a, b| b.cmp(a));
-            for at in also {
-                let shifted = deleted.is_some_and(|d| d < at);
-                remove_node(&mut page.conversation, if shifted { at - 1 } else { at });
+        apply(&mut page.conversation, &done, &wires);
+        if done.delete {
+            // The last first, so the places hold.
+            let mut gone: Vec<usize> = page.picked.take().into_iter().collect();
+            gone.append(&mut page.also);
+            gone.sort_unstable_by(|a, b| b.cmp(a));
+            for at in gone {
+                remove_node(&mut page.conversation, at);
             }
-            page.picked = None;
         }
         match node_act {
             Some((n, NodeAct::Edit)) => {
