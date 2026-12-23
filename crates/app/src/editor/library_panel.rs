@@ -189,6 +189,7 @@ impl Editor {
         self.effects = super::effects_tab::EffectsTab::default();
         self.in_front = Front::Level;
         self.tables.clear();
+        self.flows.clear();
         self.in_front = Front::Level;
     }
 

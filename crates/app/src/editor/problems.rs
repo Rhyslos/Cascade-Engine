@@ -27,6 +27,9 @@ pub(crate) enum Cause {
     Entity(EntityId),
     /// A file, by its place in the Library.
     File(String),
+    /// A node of a flow: the flow's place in the Library, the own node it's
+    /// inside, if it is, and its ID.
+    Flow(String, Option<String>, String),
     /// The level itself: its own code, shown with nothing picked.
     Level,
 }
@@ -735,7 +738,11 @@ pub(crate) fn code_problems(checked: &crate::code::Checked, world: &World) -> Ve
                 },
                 words: format!("{}: {}", flow.place(mistake), mistake.words),
                 place: flow.path.clone(),
-                cause: Cause::File(flow.path.clone()),
+                cause: Cause::Flow(
+                    flow.path.clone(),
+                    mistake.inside.clone(),
+                    mistake.node.clone(),
+                ),
             });
         }
     }
@@ -930,6 +937,7 @@ impl super::Editor {
                     let place = match problem.cause {
                         Cause::Entity(_) => format!("in the level · {}", problem.place),
                         Cause::File(_) => problem.place.clone(),
+                        Cause::Flow(..) => problem.place.clone(),
                         Cause::Level => "in the level · its own code".to_string(),
                     };
                     let (_, response) = crate::ui::frame::wrapped_message_row(
@@ -1000,6 +1008,9 @@ impl super::Editor {
                 } else {
                     self.show_in_library(path);
                 }
+            }
+            Cause::Flow(path, inside, node) => {
+                self.show_flow_node(path, inside.as_deref(), node);
             }
             Cause::Level => {
                 self.in_front = Front::Level;

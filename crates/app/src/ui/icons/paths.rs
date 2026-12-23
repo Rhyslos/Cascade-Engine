@@ -420,6 +420,84 @@ icons! {
     /// A pencil: draw, or change something.
     Pencil = "pencil", Line,
         lines: ["M2.5 13.5l0.7-3.2L10.8 2.7a1 1 0 011.4 0l1.1 1.1a1 1 0 010 1.4L5.7 12.8z", "M9.3 4.2l2.5 2.5"];
+    /// A keyboard: an action used.
+    Keyboard = "keyboard", Line,
+        lines: ["M1.14 3.43h13.71v9.71h-13.71z", "M4.57 9.71h6.86"];
+    /// An arrow going round once: again and again.
+    Again = "again", Line,
+        lines: ["M13.71 8a5.71 5.71 0 1 1 -1.71 -4M13.71 1.71v2.86H10.86"];
+    /// A clock: after some seconds.
+    Clock = "clock", Line,
+        lines: ["M1.71 8a6.29 6.29 0 1 0 12.57 0a6.29 6.29 0 1 0 -12.57 0z", "M8 4.57v3.66l2.29 1.49"];
+    /// Corners round a point: a zone.
+    Zone = "zone", Line,
+        lines: ["M1.71 5.14v-3.43h3.43M10.86 1.71h3.43v3.43M14.29 10.86v3.43h-3.43M5.14 14.29h-3.43v-3.43", "M6.29 8a1.71 1.71 0 1 0 3.43 0a1.71 1.71 0 1 0 -3.43 0z"];
+    /// A burst: something struck.
+    Struck = "struck", Line,
+        lines: ["M8 1.14l1.71 4.57L14.86 6.86l-4 2.86L12 14.86L8 11.77L4 14.86l1.14 -5.14L1.14 6.86l5.14 -1.14z"];
+    /// An arrow down onto a line: landing.
+    Land = "land", Line,
+        lines: ["M8 1.71v8M4.57 6.86l3.43 3.43l3.43 -3.43M2.29 14.29h11.43"];
+    /// An arrow against a line: a wall in the way.
+    Wall = "wall", Line,
+        lines: ["M13.71 1.71v12.57M2.29 8h8M7.43 5.14L10.29 8L7.43 10.86"];
+    /// A pointer: a click.
+    Pointer = "pointer", Line,
+        lines: ["M4.57 2.29l0 10.29l2.63 -2.51l1.83 3.66l1.83 -0.91l-1.83 -3.54h3.54z"];
+    /// A bell: hearing an event.
+    Bell = "bell", Line,
+        lines: ["M2.86 12c1.14 -0.76 1.71 -2.48 1.71 -5.14a3.43 3.43 0 0 1 6.86 0c0 2.67 0.57 4.38 1.71 5.14zM6.86 14.29h2.29"];
+    /// A paper plane: sending an event.
+    Send = "send", Line,
+        lines: ["M1.71 8l12.57 -5.71l-4.57 12.57l-2.86 -5.14zM6.86 9.71l3.43 -3.43"];
+    /// A line that splits: one way or another.
+    Fork = "fork", Line,
+        lines: ["M1.14 8h4.57l3.43 -4.57h5.71M5.71 8l3.43 4.57h5.71"];
+    /// Two arrows in a circle: for each.
+    Loop = "loop", Line,
+        lines: ["M13.14 5.71A5.71 5.71 0 0 0 2.86 6.29M2.86 10.29a5.71 5.71 0 0 0 10.29 -0.57M13.71 2.29v3.43H10.29M2.29 13.71V10.29h3.43"];
+    /// An hourglass: a cooldown.
+    Hourglass = "hourglass", Line,
+        lines: ["M4 1.71h8M4 14.29h8M5.14 1.71c0 2.29 0.95 4.38 2.86 6.29c1.9 -1.9 2.86 -4 2.86 -6.29M5.14 14.29c0 -2.29 0.95 -4.38 2.86 -6.29c1.9 1.9 2.86 4 2.86 6.29"];
+    /// A ring round a dot: a state.
+    State = "state", Line,
+        lines: ["M1.71 8a6.29 6.29 0 1 0 12.57 0a6.29 6.29 0 1 0 -12.57 0z", "M5.71 8a2.29 2.29 0 1 0 4.57 0a2.29 2.29 0 1 0 -4.57 0z"];
+    /// A box in the round: an entity.
+    Cube = "cube", Line,
+        lines: ["M8 1.71l5.71 3.09v6.4l-5.71 3.09l-5.71 -3.09V4.8zM2.29 4.8l5.71 3.2l5.71 -3.2M8 8v6.29"];
+    /// A line and an arrow from it: a push.
+    Push = "push", Line,
+        lines: ["M1.71 4v8M4.57 8h9.71M10.86 4.57l3.43 3.43l-3.43 3.43"];
+    /// A luggage tag: a tag.
+    Tag = "tag", Line,
+        lines: ["M1.71 1.71h5.71l6.86 6.86l-5.71 5.71l-6.86 -6.86z", "M3.89 4.8a0.91 0.91 0 1 0 1.83 0a0.91 0.91 0 1 0 -1.83 0z"];
+    /// A dashed box: what blocks.
+    ColliderBox = "collider-box", Line,
+        dashed(2.6, 2.2): ["M2.29 2.29h11.43v11.43h-11.43z"];
+    /// An eye: seen or not.
+    Eye = "eye", Line,
+        lines: ["M1.14 8c4.57 -6.1 9.14 -6.1 13.71 0c-4.57 6.1 -9.14 6.1 -13.71 0z", "M6.06 8a1.94 1.94 0 1 0 3.89 0a1.94 1.94 0 1 0 -3.89 0z"];
+    /// Sheets on each other: the draw order.
+    Layers = "layers", Line,
+        lines: ["M8 1.71l6.29 3.43L8 8.57l-6.29 -3.43zM1.71 8L8 11.43l6.29 -3.43M1.71 10.86L8 14.29l6.29 -3.43"];
+    /// A sun: light.
+    Sun = "sun", Line,
+        lines: ["M5.14 8a2.86 2.86 0 1 0 5.71 0a2.86 2.86 0 1 0 -5.71 0z", "M8 1.14v1.71M8 13.14V14.86M1.14 8h1.71M13.14 8H14.86M3.2 3.2l1.14 1.14M11.66 11.66l1.14 1.14M12.8 3.2l-1.14 1.14M4.34 11.66l-1.14 1.14"];
+    /// A letter T: words in the world.
+    Letter = "letter", Line,
+        lines: ["M2.86 4v-1.71h10.29v1.71M8 2.29v11.43M5.71 13.71h4.57"];
+    /// A door: another level.
+    Door = "door", Line,
+        lines: ["M3.43 14.29v-12.57h9.14v12.57M1.71 14.29h12.57", "M9.26 8a0.8 0.8 0 1 0 1.6 0a0.8 0.8 0 1 0 -1.6 0z"];
+    /// A disk: a saved game.
+    Disk = "disk", Line,
+        lines: ["M1.71 1.71h9.71l2.86 2.86v9.71h-12.57zM4.57 1.71v4h5.71v-4M4.57 14.29V9.71h6.86v4.57"];
+    /// A star: a node of your own.
+    Star = "star", Line,
+        lines: ["M8 1.71l1.83 4l4.46 0.57l-3.31 2.97l0.91 4.46L8 11.43l-3.89 2.29l0.91 -4.46L1.71 6.29l4.46 -0.57z"];
+    /// Four corners: everything in view.
+    Fit = "fit", Line,
+        lines: ["M2.5 5.5V2.5h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3"];
     /// An open book: the user guide.
     Book = "book", Line,
         lines: ["M2 3.5h4.5A1.5 1.5 0 018 5v8.5a1.5 1.5 0 00-1.5-1.5H2zM14 3.5H9.5A1.5 1.5 0 008 5v8.5a1.5 1.5 0 011.5-1.5H14z"];

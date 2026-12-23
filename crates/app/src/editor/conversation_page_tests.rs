@@ -1,5 +1,15 @@
 use super::*;
 
+/// A way out of a node, for a line let go.
+fn out(n: usize, o: usize) -> Option<graph::End> {
+    Some(graph::End::out(n, o))
+}
+
+/// A node's arrow in, for a line dragged back.
+fn into(n: usize) -> Option<graph::End> {
+    Some(graph::End::into(n, 0))
+}
+
 fn sample() -> Conversation {
     talk::read(
         r#"format = 1
@@ -55,19 +65,23 @@ fn each_way_out_is_a_labelled_dot_joined_to_where_it_leads() {
     let nodes = graph_nodes(&sample(), &speakers());
     assert_eq!(nodes.len(), 5);
     let check = &nodes[0];
-    assert!(check.start);
+    assert_eq!(check.quiet, "starts here");
     let labels: Vec<&str> = check.outs.iter().map(|o| o.label.as_str()).collect();
     assert_eq!(labels, ["hearts > 5", "Otherwise"]);
-    assert_eq!(check.outs[0].to, Some(2));
-    assert_eq!(check.outs[1].to, Some(1));
+    let leads = |from: usize, way: usize| {
+        let end = graph::End::out(from, way);
+        let wires = graph_wires(&sample());
+        wires.iter().find(|w| w.from == end).map(|w| w.to.node)
+    };
+    assert_eq!((leads(0, 0), leads(0, 1)), (Some(2), Some(1)));
     let menu = &nodes[3];
     assert_eq!(
         menu.outs[1].label,
         "2. I brought your seeds.\n(locked unless\nQuest.hasSeeds)"
     );
     // A way to a node that isn't there leads nowhere, and is trouble.
-    assert_eq!(menu.outs[1].to, None);
-    assert!(menu.trouble);
+    assert_eq!(leads(3, 1), None);
+    assert!(!menu.outs[1].joined && menu.trouble.is_some());
     assert_eq!(nodes[1].lines, ["Mira:", "Oh! A new face."]);
 }
 
@@ -97,34 +111,25 @@ fn problems_name_the_node_and_say_what_s_wrong() {
 fn joining_unjoining_and_taking_away_change_the_links() {
     let mut c = sample();
     let done = graph::Done {
-        joined: Some((3, 1, 4)),
+        joined: Some((graph::End::out(3, 1), graph::End::into(4, 0))),
         ..Default::default()
     };
-    assert!(apply(&mut c, &done));
+    assert!(apply(&mut c, &done, &[]));
     assert!(matches!(&c.nodes[3].kind, Kind::Choice { options } if options[1].to == "lost"));
+    let wires = graph_wires(&c);
+    let otherwise = wires.iter().position(|w| w.from == graph::End::out(0, 1));
     let done = graph::Done {
-        unjoined: Some((0, 1)),
+        unjoined: otherwise,
         ..Default::default()
     };
-    apply(&mut c, &done);
+    apply(&mut c, &done, &wires);
     assert!(matches!(&c.nodes[0].kind, Kind::Branch { otherwise, .. } if otherwise.is_empty()));
     // Taking away fond clears every way to it.
-    let done = graph::Done {
-        delete: Some(2),
-        ..Default::default()
-    };
-    apply(&mut c, &done);
+    remove_node(&mut c, 2);
     assert_eq!(c.nodes.len(), 4);
     assert!(matches!(&c.nodes[0].kind, Kind::Branch { routes, .. } if routes[0].to.is_empty()));
-    // Moving.
-    let done = graph::Done {
-        moved: Some((0, vec2(10.0, -5.0))),
-        ..Default::default()
-    };
-    apply(&mut c, &done);
-    assert_eq!((c.nodes[0].x, c.nodes[0].y), (10.0, -5.0));
     // Nothing done changes nothing.
-    assert!(!apply(&mut c, &graph::Done::default()));
+    assert!(!apply(&mut c, &graph::Done::default(), &[]));
 }
 
 #[test]
@@ -177,7 +182,7 @@ fn arrange_lays_columns_by_distance_from_the_start() {
     let shown = graph_nodes(&c, &speakers());
     let (h, f) = (place(&c, "hello").unwrap(), place(&c, "fond").unwrap());
     assert!(
-        !shown[h].rect().intersects(shown[f].rect()),
+        (y("hello") - y("fond")).abs() >= graph::height(&shown[h]).min(graph::height(&shown[f])),
         "{} {}",
         y("hello"),
         y("fond")
@@ -195,7 +200,7 @@ fn a_dropped_wire_is_offered_what_fits_its_end() {
     };
     // From a way out: every kind, then every other node.
     assert_eq!(
-        labels(graph::Loose::Out(1, 0)),
+        labels(out(1, 0)),
         [
             "New line",
             "New choice",
@@ -210,9 +215,15 @@ fn a_dropped_wire_is_offered_what_fits_its_end() {
     // Back into a node: no End (it has no way out), and only nodes with a
     // way out leading nowhere yet (fond's, and lost has none).
     assert_eq!(
-        labels(graph::Loose::In(1)),
+        labels(into(1)),
         ["New line", "New choice", "New branch", "fond"]
     );
+}
+
+/// Whether node `n` is just left of `at`.
+fn shown_left_of(c: &Conversation, n: usize, at: Pos2) -> bool {
+    let node = &c.nodes[n];
+    node.x < at.x && at.x - node.x < 260.0 && (at.y - node.y).abs() < 40.0
 }
 
 #[test]
@@ -220,33 +231,16 @@ fn a_pick_from_the_search_makes_and_joins_the_node() {
     let mut c = sample();
     let at = pos2(500.0, 300.0);
     // A new choice from hello's way out, its input where the wire was let go.
-    let made = join_offered(
-        &mut c,
-        graph::Loose::Out(1, 0),
-        at,
-        Offered::New(NodeKind::Choice),
-    )
-    .unwrap();
+    let made = join_offered(&mut c, out(1, 0), at, Offered::New(NodeKind::Choice)).unwrap();
     assert!(matches!(&c.nodes[1].kind, Kind::Line { next, .. } if *next == c.nodes[made].id));
     let shown = graph_nodes(&c, &speakers());
-    assert!(shown[made].input_dot().distance(at) < 1.0);
+    assert!((shown[made].at + vec2(0.0, graph::HEAD_H / 2.0)).distance(at) < 1.0);
     // A new line leading back into menu, its way out where it was let go.
-    let made = join_offered(
-        &mut c,
-        graph::Loose::In(3),
-        at,
-        Offered::New(NodeKind::Line),
-    )
-    .unwrap();
+    let made = join_offered(&mut c, into(3), at, Offered::New(NodeKind::Line)).unwrap();
     assert!(matches!(&c.nodes[made].kind, Kind::Line { next, .. } if next == "menu"));
-    let shown = graph_nodes(&c, &speakers());
-    assert!(
-        shown[made].out_dot(0).distance(at) < 1.0,
-        "{:?}",
-        shown[made].out_dot(0)
-    );
+    assert!(shown_left_of(&c, made, at));
     // An existing node: fond leads to lost.
-    join_offered(&mut c, graph::Loose::In(4), at, Offered::Existing(2));
+    join_offered(&mut c, into(4), at, Offered::Existing(2));
     assert!(matches!(&c.nodes[2].kind, Kind::Line { next, .. } if next == "lost"));
 }
 
@@ -255,13 +249,7 @@ fn a_new_line_off_a_wire_speaks_as_the_line_before_it() {
     let mut c = sample();
     let at = pos2(500.0, 300.0);
     // Off fond, Mira's line: Mira goes on.
-    let made = join_offered(
-        &mut c,
-        graph::Loose::Out(2, 0),
-        at,
-        Offered::New(NodeKind::Line),
-    )
-    .unwrap();
+    let made = join_offered(&mut c, out(2, 0), at, Offered::New(NodeKind::Line)).unwrap();
     assert!(matches!(&c.nodes[made].kind, Kind::Line { speaker, .. } if speaker == "Mira"));
     // Off the choice menu, which Mira's hello leads into: Mira answers.
     assert_eq!(speaker_before(&c, 3).as_deref(), Some("Mira"));

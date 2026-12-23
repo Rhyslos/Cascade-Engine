@@ -201,7 +201,7 @@ fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
     let mut said: Vec<(String, String)> = found
         .iter()
         .map(|p| match &p.cause {
-            Cause::File(path) => (path.clone(), p.words.clone()),
+            Cause::Flow(path, ..) | Cause::File(path) => (path.clone(), p.words.clone()),
             Cause::Entity(_) | Cause::Level => panic!("a file's problem points at a file"),
         })
         .collect();

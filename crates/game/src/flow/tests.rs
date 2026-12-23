@@ -896,3 +896,70 @@ fn a_games_flows_know_its_code_and_each_other() {
     );
     assert_eq!(found.mistakes, vec![], "{}", made[0].text);
 }
+
+#[test]
+fn renaming_and_taking_away_a_flow_s_own_things_is_followed() {
+    use super::naming::Thing;
+    let mut slime = flow(
+        &[
+            ("n1", "state:Calm", &[]),
+            ("n2", "input", &[("while", text("Calm"))]),
+            ("n3", "check", &[]),
+            ("n4", "stateNow", &[]),
+            ("n5", "set:gold", &[("to", text("$gold"))]),
+            ("n6", "own:Pay", &[("much", Value::Int(2))]),
+            ("n7", "send:Paid", &[]),
+            ("n8", "print", &[]),
+        ],
+        &["n4.value>n3.value", "n3.Calm>n5", "n6.left>n8.words"],
+    );
+    slime.states = vec!["Calm".into(), "Angry".into()];
+    slime.variables = vec![Variable::new("gold", "whole")];
+    slime.events = vec![Event {
+        name: "Paid".into(),
+    }];
+    slime.own = vec![Own {
+        name: "Pay".into(),
+        takes: vec![Variable::new("much", "whole")],
+        gives: vec![Variable::new("left", "whole")],
+        page: page(
+            &[
+                ("n1", "ownStart", &[]),
+                ("n2", "end", &[]),
+                ("n3", "get:much", &[]),
+            ],
+            &["n1.much>n2.left"],
+        ),
+    }];
+    slime.rename(&Thing::State("Calm".into()), "Quiet");
+    slime.rename(&Thing::Variable("gold".into()), "coins");
+    slime.rename(&Thing::Event("Paid".into()), "Done");
+    slime.rename(&Thing::Takes("Pay".into(), "much".into()), "price");
+    slime.rename(&Thing::Gives("Pay".into(), "left".into()), "rest");
+    slime.rename(&Thing::Own("Pay".into()), "Buy");
+    let node = |id: &str| slime.page.node(id).unwrap();
+    assert_eq!(node("n1").of, "Quiet");
+    assert_eq!(node("n2").values["while"], text("Quiet"));
+    assert!(slime.page.out_of("n3", "Quiet").is_some());
+    assert_eq!(node("n5").of, "coins");
+    assert_eq!(node("n5").values["to"], text("$coins"));
+    assert_eq!(node("n6").of, "Buy");
+    assert_eq!(node("n6").values["price"], Value::Int(2));
+    assert_eq!(node("n7").of, "Done");
+    assert_eq!(slime.page.wires[2].from, "n6.rest");
+    let buy = slime.own_node("Buy").unwrap();
+    assert_eq!(buy.page.wires[0].from, "n1.price");
+    assert_eq!(buy.page.wires[0].to, "n2.rest");
+    assert_eq!(buy.page.node("n3").unwrap().of, "price");
+    // Copied, moved, and names that can't be.
+    let copy = slime.duplicate(&Thing::Variable("coins".into()));
+    assert_eq!(copy.name(), "coins2");
+    slime.reorder(&copy, Some("coins"));
+    assert_eq!(slime.variables[0].name, "coins2");
+    assert!(slime.name_trouble(&copy, "coins").is_some(), "taken");
+    assert!(slime.name_trouble(&copy, "is").is_some(), "Cas's own word");
+    assert!(slime.name_trouble(&copy, "my coins").is_some());
+    assert_eq!(slime.name_trouble(&copy, "seeds"), None);
+    slime.take_away(&copy);
+    assert_eq!(slime.variables.len(), 1);
+}

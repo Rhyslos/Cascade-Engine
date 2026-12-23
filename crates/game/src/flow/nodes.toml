@@ -1323,7 +1323,7 @@ job = "values"
 menu = "Variables"
 says = "Gives the variable a new value, or adds to it, takes away, multiplies or divides."
 hidden = true
-in = ["sign|How|choice:FlowSet|:|typed", "to|To|any|0", "over|Over seconds|number|0.0|rare", "ease|Ease|choice:Ease|Linear|typed,rare"]
+in = ["sign|How|choice:FlowSet|:|typed", "to|To|any|0", "over|Slide for|number|0.0|rare", "ease|Ease|choice:Ease|Linear|typed,rare"]
 [[node]]
 key = "module"
 name = "Module"
@@ -1339,7 +1339,7 @@ job = "values"
 menu = "Other modules"
 says = "Gives another module's variable a new value."
 hidden = true
-in = ["who|Who|entity|the first one", "sign|How|choice:FlowSet|:|typed", "to|To|any|0", "over|Over seconds|number|0.0|rare", "ease|Ease|choice:Ease|Linear|typed,rare"]
+in = ["who|Who|entity|the first one", "sign|How|choice:FlowSet|:|typed", "to|To|any|0", "over|Slide for|number|0.0|rare", "ease|Ease|choice:Ease|Linear|typed,rare"]
 [[node]]
 key = "tableRow"
 name = "Table row"

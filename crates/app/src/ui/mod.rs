@@ -7,6 +7,8 @@ pub(crate) mod colour_picker;
 pub(crate) mod fields;
 pub(crate) mod frame;
 pub(crate) mod graph;
+pub(crate) mod graph_draw;
+pub(crate) mod graph_menu;
 pub(crate) mod icons;
 pub(crate) mod look_around;
 pub(crate) mod ribbon;

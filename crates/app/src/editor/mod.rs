@@ -38,7 +38,10 @@ mod commands;
 mod component_menu;
 mod draw_layers;
 mod entity_picker;
+mod flow_cards;
 mod flow_files;
+mod flow_nodes;
+mod flow_page;
 mod headless;
 mod importing;
 mod level_card;
@@ -325,6 +328,11 @@ pub(crate) struct Editor {
     conversation_page: Option<conversation_page::OpenConversation>,
     /// Other conversations open on tabs behind it, as [`Editor::screens_behind`].
     conversations_behind: Vec<conversation_page::OpenConversation>,
+    /// The flows open, each on its tab, and which was last in front.
+    flows: Vec<flow_page::OpenFlow>,
+    flow_front: usize,
+    /// Where the flow in front was last drawn.
+    flow_area: Rect,
     /// The Translations page, while open.
     translations_page: Option<translations_page::TranslationsPage>,
     /// Project settings › Languages' own state.
@@ -578,6 +586,9 @@ impl Editor {
             screen_fonts: screen_fonts::ScreenFonts::default(),
             conversation_page: None,
             conversations_behind: Vec::new(),
+            flows: Vec::new(),
+            flow_front: 0,
+            flow_area: Rect::NOTHING,
             translations_page: None,
             languages_tab: translations_page::LanguagesTab::default(),
             skeleton_page: None,
@@ -694,7 +705,7 @@ impl Editor {
     /// fields shown are others.
     fn shown_now(&self) -> String {
         format!(
-            "{:?} {:?} {} {:?} {:?} {:?} {:?} {:?}",
+            "{:?} {:?} {} {:?} {:?} {:?} {:?} {:?} {:?}",
             self.selection.ids(),
             self.front(),
             self.tabs_front(),
@@ -704,6 +715,8 @@ impl Editor {
                 .as_ref()
                 .map(|p| (p.picked, p.speaker)),
             self.effect_front(),
+            self.front_flow()
+                .map(|f| (f.picked.last(), &f.thing, &f.inside)),
             self.tile_map_page.as_ref().and_then(|p| p.tile),
         )
     }
@@ -820,8 +833,8 @@ impl Editor {
             Front::Picture => self.picture_list(ui, places.left),
             Front::Effect => self.effects_list(ui, places.left),
             Front::Settings => self.settings_list(ui, places.left),
-            // The Conversation page takes the left and right slots itself.
-            Front::Conversation => {}
+            // The Conversation and flow pages take the left and right slots themselves.
+            Front::Conversation | Front::Flow => {}
             _ => self.level_panel(ui, places.left, &mut command),
         }
         self.slots(ui, &places);
@@ -838,6 +851,7 @@ impl Editor {
             Front::Conversation => {
                 self.conversation_view(ui, places.left, view, places.right);
             }
+            Front::Flow => self.flow_view(ui, places.left, view, places.right),
             Front::Skeleton => self.skeleton_page(&mut inside, view),
             Front::TileMap => self.tile_map_centre(&mut inside, view),
             Front::Picture => self.picture_centre(&mut inside, view),
@@ -921,7 +935,7 @@ impl Editor {
             Front::Picture => self.picture_properties(ui, places.right),
             Front::Sheet => self.sheet_properties(ui, places.right),
             Front::Effect => self.effects_properties(ui, places.right),
-            Front::Conversation => {}
+            Front::Conversation | Front::Flow => {}
             Front::Screen => self.screen_properties(ui, places.right),
             Front::Table(_) => self.table_properties(ui, places.right),
             _ => self.properties(ui, places.right),

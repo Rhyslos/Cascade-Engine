@@ -11,11 +11,6 @@ pub(super) fn is_flow(file: &str) -> bool {
 }
 
 impl Editor {
-    /// Opens the flow at `path` in the project.
-    pub(super) fn open_flow(&mut self, path: &str) {
-        self.show_in_library(path);
-    }
-
     /// Makes a flow called `stem` in the folder asked for, a Begin play
     /// waiting on its page, and opens it: the module it makes.
     pub(super) fn new_flow_file(&mut self, stem: &str) -> Option<String> {

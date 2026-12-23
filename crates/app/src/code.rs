@@ -111,7 +111,7 @@ pub(crate) struct Checked {
     /// The project's flows, each as it's read into the game.
     pub(crate) flows: Vec<CheckedFlow>,
     /// What flows know of the game: its names, its code and each other.
-    pub(crate) known: game::flow::shape::Known,
+    pub(crate) known: std::sync::Arc<game::flow::shape::Known>,
 }
 
 /// A flow as it was read and turned into Cas.
@@ -460,7 +460,7 @@ pub(crate) fn check(input: &Input) -> Checked {
         mistakes,
         notes,
         flows,
-        known,
+        known: std::sync::Arc::new(known),
     }
 }
 

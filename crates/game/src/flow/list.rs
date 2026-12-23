@@ -333,7 +333,7 @@ fn row(raw: Raw) -> Vec<Row> {
             })
         });
     if slides {
-        slots.push(slot("over|Over seconds|number|0.0|rare"));
+        slots.push(slot("over|Slide for|number|0.0|rare"));
         slots.push(slot("ease|Ease|choice:Ease|Linear|typed,rare"));
     }
     let answers: Vec<Answer> = raw

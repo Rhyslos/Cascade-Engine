@@ -283,6 +283,31 @@ impl<'a> View<'a> {
         }
         if self.flow.states.is_empty() {
             slots.retain(|s| s.key != "while");
+        } else if let Some(at) = slots.iter().position(|s| s.key == "while") {
+            // Which state it's for comes first.
+            let first = slots.remove(at);
+            slots.insert(0, first);
+        }
+        // Only some types can be added to, and only some can slide.
+        if matches!(node.kind.as_str(), "set" | "setModule") {
+            let ty = match node.kind.as_str() {
+                "set" => self.variable_type(&node.of),
+                _ => self
+                    .fields(node)
+                    .into_iter()
+                    .find(|(name, _)| *name == node.of)
+                    .map(|(_, ty)| ty),
+            };
+            let one_of = |kinds: &[Kind]| {
+                ty.as_ref()
+                    .is_none_or(|ty| !ty.many && (ty.is_number() || kinds.contains(&ty.kind)))
+            };
+            if !one_of(&[Kind::Place, Kind::Words]) {
+                slots.retain(|s| s.key != "sign");
+            }
+            if !one_of(&[Kind::Place, Kind::Colour]) {
+                slots.retain(|s| s.key != "over" && s.key != "ease");
+            }
         }
         slots
     }

@@ -419,6 +419,48 @@ pub(crate) mod size {
     }
 }
 
+/// A graph's node's head, by the job the node does.
+pub(crate) mod node {
+    use super::Color32;
+
+    /// Starts a line, and ends one.
+    pub(crate) const STARTS: Color32 = Color32::from_rgb(0x4a, 0x3d, 0x73);
+    /// Chooses which way a line goes.
+    pub(crate) const CHOOSES: Color32 = Color32::from_rgb(0x24, 0x47, 0x2c);
+    /// A state.
+    pub(crate) const STATE: Color32 = Color32::from_rgb(0x17, 0x7a, 0x68);
+    /// Does something to an entity.
+    pub(crate) const ENTITY: Color32 = Color32::from_rgb(0x2f, 0x4a, 0x70);
+    /// Changes what's seen.
+    pub(crate) const SEEN: Color32 = Color32::from_rgb(0x23, 0x80, 0x9e);
+    /// Changes the world.
+    pub(crate) const WORLD: Color32 = Color32::from_rgb(0x66, 0x48, 0x2c);
+    /// Makes a sound.
+    pub(crate) const SOUND: Color32 = Color32::from_rgb(0x7a, 0x2f, 0x36);
+    /// Gives a value, or sets a variable.
+    pub(crate) const VALUE: Color32 = Color32::from_rgb(0x33, 0x33, 0x33);
+    /// An operator.
+    pub(crate) const OPERATOR: Color32 = Color32::from_rgb(0x47, 0x47, 0x47);
+    /// One of the project's own.
+    pub(crate) const OWN: Color32 = Color32::from_rgb(0x80, 0x62, 0x1c);
+}
+
+/// A value's colour, by its type: its slots and its lines.
+pub(crate) mod value {
+    use super::Color32;
+
+    pub(crate) const WHOLE: Color32 = Color32::from_rgb(0x2f, 0x62, 0xe0);
+    pub(crate) const NUMBER: Color32 = Color32::from_rgb(0x7c, 0xc8, 0xff);
+    pub(crate) const BOOL: Color32 = Color32::from_rgb(0xe5, 0x48, 0x4d);
+    pub(crate) const CHOICE: Color32 = Color32::from_rgb(0x1f, 0xa3, 0x8c);
+    pub(crate) const ENTITY: Color32 = Color32::from_rgb(0xf2, 0x99, 0x4a);
+    pub(crate) const WORDS: Color32 = Color32::from_rgb(0xe8, 0x38, 0xc8);
+    pub(crate) const PLACE: Color32 = Color32::from_rgb(0xff, 0xd2, 0x57);
+    pub(crate) const COLOUR: Color32 = Color32::from_rgb(0xa9, 0xdd, 0x4b);
+    /// Any type, until something is joined.
+    pub(crate) const OPEN: Color32 = Color32::from_rgb(0x8f, 0x8f, 0x8f);
+}
+
 /// The type: Inter at four weights for words, and JetBrains Mono for
 /// numbers, keys and versions, as the design has them.
 pub(crate) mod text {
