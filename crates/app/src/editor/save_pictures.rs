@@ -58,7 +58,7 @@ impl SavePictures {
     }
 
     /// Takes the picture asked for, if one is: `sprites` as `looking` sees
-    /// them, a game `resolution` pixels across. One that can't be taken is
+    /// them, `shade` laid over them, a game `resolution` pixels across. One that can't be taken is
     /// left out: the save is good without it.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn take(
@@ -70,6 +70,7 @@ impl SavePictures {
         per_unit: f32,
         sprites: &[Sprite],
         background: [f32; 4],
+        shade: Option<([f32; 3], &[render::LightShape])>,
     ) {
         let Some(file) = self.wanted.take() else {
             return;
@@ -88,6 +89,9 @@ impl SavePictures {
             sprites,
             background,
         );
+        if let Some((dark, lights)) = shade {
+            renderer.shade(&gpu.device, &gpu.queue, &target, &camera, dark, lights);
+        }
         let bytes = target
             .pixels(&gpu.device, &gpu.queue)
             .and_then(|pixels| image::RgbaImage::from_raw(size[0], size[1], pixels))

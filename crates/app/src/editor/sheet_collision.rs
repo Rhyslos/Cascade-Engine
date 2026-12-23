@@ -253,6 +253,23 @@ pub(super) fn collision_card(
             }
             open.map.tiles = Arc::new(kept);
         }
+        let stopping = marked.iter().filter(|n| open.map.tiles[**n].stops_light);
+        let stopping = stopping.count();
+        let some = stopping != 0 && stopping != marked.len();
+        let mut stops = stopping == marked.len();
+        let changed = fields::row(ui, "Light", |ui| {
+            let changed = fields::checkbox_of(ui, "Stopped by it", &mut stops, some).changed();
+            let words = crate::ui::theme::text::row();
+            widgets::label(ui, "Stopped by it", words, colour::TEXT_BODY);
+            changed
+        });
+        if changed {
+            let mut kept = open.map.tiles.to_vec();
+            for n in &marked {
+                kept[*n].stops_light = stops;
+            }
+            open.map.tiles = Arc::new(kept);
+        }
         if !solid && !mixed {
             fields::tip_line(ui, "Walked over: a floor.");
             let off = marked.iter().filter(|n| open.map.tiles[**n].kept_off);

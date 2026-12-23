@@ -24,6 +24,7 @@ Between game code and the engine. Game code reaches the engine only through the 
 | `clock.rs` | The game's time, and seeded random numbers. |
 | `input.rs` | `Input` and the state `Action`, and the mouse on game things. |
 | `entity.rs` | An entity's place, turn, size, mirroring and family. |
+| `lights.rs` | A light, lit or put out: `entity.lightOn`, `lightReach`, `lightColour`. |
 | `looks.rs` | Looks and clips: tint, piece, clip, facing, frame events, and what hitboxes strike. |
 | `drawing.rs` | Draw layers and order. |
 | `tiles.rs` | A tile map's cells: tiles, tags and values. |

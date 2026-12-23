@@ -170,6 +170,7 @@ pub(super) fn plain_tile(name: &str, picture: &str, part: Option<[u32; 4]>) -> T
         folder: String::new(),
         pivot: None,
         kept_off: false,
+        stops_light: false,
         round: None,
         labels: Vec::new(),
         asset: None,

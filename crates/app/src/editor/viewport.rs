@@ -223,6 +223,24 @@ impl Editor {
         // The light of the day, over everything in the level; the words and
         // screens drawn after it stay as bright as they are.
         let light = self.game.as_ref().map_or([1.0; 3], |game| game.light());
+        // Lit by lights, the dark is laid over the picture once it's drawn,
+        // so they shine through it; without any, everything is tinted.
+        let time = self.clock.time();
+        let per_unit = self.pixels.per_unit;
+        let lights: Vec<render::LightShape> = match light {
+            [r, g, b] if self.game.is_none() || r.min(g).min(b) >= 1.0 => Vec::new(),
+            _ => self.world.lit(seen, per_unit, time),
+        }
+        .into_iter()
+        .map(|lit| render::LightShape {
+            at: lit.at,
+            reach: lit.reach,
+            colour: lit.colour,
+            edge: lit.edge,
+        })
+        .collect();
+        let shade = (!lights.is_empty()).then_some((light, lights.as_slice()));
+        let light = if shade.is_some() { [1.0; 3] } else { light };
         level_sprites::light(&mut sprites, light);
         renderer.set_smooth_pictures(self.pixels.smooth_pictures);
         renderer.set_detail(detail as f32);
@@ -234,6 +252,10 @@ impl Editor {
             &sprites,
             level_sprites::lit(BACKGROUND, light),
         );
+        if let Some((dark, lights)) = shade {
+            let target = &target.target;
+            renderer.shade(&gpu.device, &gpu.queue, target, &looking, dark, lights);
+        }
         self.save_pictures.take(
             gpu,
             renderer,
@@ -242,6 +264,7 @@ impl Editor {
             self.pixels.per_unit,
             &sprites,
             level_sprites::lit(BACKGROUND, light),
+            shade,
         );
         let texture = target.texture;
         egui::Image::new((texture, picture.size())).paint_at(ui, picture);
@@ -259,6 +282,7 @@ impl Editor {
         self.zone_outlines(ui, &view, &found);
         self.zone_drawing(ui, &view);
         self.zone_shaping(ui, &view);
+        self.light_ring(ui, &view);
         self.collider_handles(ui, &view);
         self.camera_area_boxes(ui, &view);
         self.path_lines(ui, &view);
@@ -459,6 +483,7 @@ impl Editor {
         let painting = !carrying && !scattering && self.paint_in_view(ui, &response, view);
         let drawing = !painting
             && (scattering
+                || self.light_in_view(ui, &response, view)
                 || self.path_in_view(ui, &response, view, shapes)
                 || self.camera_area_in_view(ui, &response, view, shapes)
                 || self.draw_zone_in_view(&response, view)

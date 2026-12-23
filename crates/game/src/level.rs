@@ -199,6 +199,8 @@ struct Saved {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     effect: Option<SavedEffect>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    light: Option<SavedLight>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     path: Option<SavedPath>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     follows: Option<SavedFollows>,
@@ -328,6 +330,18 @@ struct SavedWalk {
     speed: f64,
 }
 
+/// A light as written.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedLight {
+    reach: f64,
+    colour: [f64; 3],
+    #[serde(default, skip_serializing_if = "is_false")]
+    flickers: bool,
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    on: bool,
+}
+
 /// An effect as written: its file's key.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -419,6 +433,10 @@ fn saved_one_way(one_way: crate::rays::OneWay) -> Option<String> {
         crate::rays::OneWay::FromAbove => Some("from_above".to_string()),
         crate::rays::OneWay::Never => Some("never".to_string()),
     }
+}
+
+fn is_yes(on: &bool) -> bool {
+    *on
 }
 
 fn yes() -> bool {
@@ -944,6 +962,12 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                 .effect
                 .as_ref()
                 .map(|file| SavedEffect { file: file.clone() }),
+            light: entity.light.as_deref().map(|light| SavedLight {
+                reach: written(light.reach),
+                colour: light.colour.map(written),
+                flickers: light.flickers,
+                on: light.on,
+            }),
             path: entity.path.as_ref().map(|path| SavedPath {
                 points: path.points.iter().map(|p| p.map(written)).collect(),
                 closed: path.closed,
@@ -1546,6 +1570,20 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
         {
             entity.effect = Some(effect.file.clone());
         }
+        if let Some(light) = &saved.light {
+            let read = crate::lights::Light {
+                reach: light.reach as f32,
+                colour: light.colour.map(|c| c as f32),
+                flickers: light.flickers,
+                on: light.on,
+            };
+            if let Some(why) = crate::lights::light_problem(&read) {
+                return Err(LevelError(format!("entity {n}'s light: {why}")));
+            }
+            if let Some(entity) = world.get_mut(ids[n]) {
+                entity.light = Some(Box::new(read));
+            }
+        }
     }
     // Ready-made characters.
     for (n, saved) in file.entities.iter().enumerate() {
@@ -1868,6 +1906,9 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     }
     if !own(Part::Effect) {
         kept.effect = None;
+    }
+    if !own(Part::Light) {
+        kept.light = None;
     }
     if !own(Part::Character) {
         kept.character = None;

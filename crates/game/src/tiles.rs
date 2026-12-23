@@ -261,6 +261,9 @@ pub struct Tile {
     /// walked over: a flower bed.
     #[serde(default, skip_serializing_if = "is_false")]
     pub kept_off: bool,
+    /// Whether it stops light, throwing a shadow, solid or not.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub stops_light: bool,
     /// One of the project's tags, which game code asks a cell about
     /// (`entity.tileHasTag`); empty for none.
     #[serde(default, skip_serializing_if = "String::is_empty")]

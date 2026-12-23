@@ -7,6 +7,7 @@ Draws sprites seen through a camera into a picture off screen.
 - **Drawing:** `Renderer::draw` with a list of `Sprite`s
 - **A picture on the graphics card:** `Renderer::add_picture`, and `forget` once it's out of use
 - **A picture drawn, as its pixels:** `Target::pixels`
+- **The dark, and lights through it:** `Renderer::shade`
 - **World points to pixels and back:** `Camera::to_clip`, `Camera::to_world`
 
 ## The files
@@ -15,6 +16,7 @@ Draws sprites seen through a camera into a picture off screen.
 | --- | --- |
 | `lib.rs` | The renderer: pictures packed into sheets, and sprites sorted and drawn. |
 | `camera.rs` | The camera: which part of the world shows, dragged and zoomed. |
+| `lights.rs`, `lights.wgsl` | Lights added up and laid over the dark. |
 | `pixels.rs` | The game's pixels: its resolution, and how its picture fits a screen. |
 | `sprite.wgsl` | The graphics card's program for a sprite. |
 | `tests.rs` | The crate's tests, some drawing on the graphics card. |

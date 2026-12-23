@@ -754,3 +754,46 @@ fn drawn_finer_a_sprite_keeps_its_size_in_the_world() {
         assert_eq!(at(x, y), [0, 0, 0], "outside, at {x}, {y}");
     }
 }
+
+#[test]
+fn a_light_shines_through_the_dark_and_only_where_its_edge_goes() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    let target = Target::new(&device, [16, 16]);
+    let camera = Camera {
+        centre: [0.0, 0.0],
+        pixels_per_unit: 1.0,
+        zoom: 1.0,
+    };
+    renderer.draw(&device, &queue, &target, &camera, &[], [1.0; 4]);
+    // The right half of a square round the middle, red.
+    let light = LightShape {
+        at: [0.0, 0.0],
+        reach: 8.0,
+        colour: [1.0, 0.0, 0.0],
+        edge: vec![[0.0, -8.0], [8.0, -8.0], [8.0, 8.0], [0.0, 8.0]],
+    };
+    let dark = [0.2, 0.2, 0.4];
+    renderer.shade(&device, &queue, &target, &camera, dark, &[light]);
+    let pixels = read(&device, &queue, &target);
+    let at = |x: usize, y: usize| <[u8; 4]>::try_from(&pixels[(y * 16 + x) * 4..][..4]).unwrap();
+    assert_eq!(
+        at(2, 8),
+        [51, 51, 102, 255],
+        "the dark, where nothing shines"
+    );
+    let [near, g, b, _] = at(9, 8);
+    assert!(
+        near == 255 && (g, b) == (51, 102),
+        "red over the dark: {near} {g} {b}"
+    );
+    let [far, ..] = at(13, 8);
+    assert!(far > 51 && far < near, "fading out: {far}");
+    // Shaded again without lights, all of it is darker by as much.
+    renderer.shade(&device, &queue, &target, &camera, [0.5; 3], &[]);
+    let pixels = read(&device, &queue, &target);
+    assert!((25..=26).contains(&pixels[(8 * 16 + 2) * 4]));
+}
