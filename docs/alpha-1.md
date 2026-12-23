@@ -133,11 +133,48 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 **Ends with:** the farming and life game played through, a scale check ([scale.md](scale.md)), and a review (pull request 465).
 
-## Milestone 6: visual scripting
+## Milestone 6: Cascade Flow, visual scripting 🔨 (18 features, in four slices)
 
-**What it is:** game code made by joining nodes on a graph instead of typing it. Each graph is turned into Cas behind the scenes, so Cas's checks, its mistakes in plain words, reloading while the game runs and every engine call work for it as they are, and the engine's calls become nodes by themselves. **Why here:** the 2D games' pieces are all in place, so the nodes cover them; it comes before 3D, which will add its own calls as nodes. Planned in detail when it's next, mock-ups first; after it, it's brought up to date in batches as new features come in, not with each one.
+**What it is:** game code made by joining nodes on a page instead of typing it. Each flow is turned into Cas behind the scenes, so Cas's checks, its mistakes in plain words, reloading while the game runs and every engine call work for it as they are. **Why here:** the 2D games' pieces are all in place, so the nodes cover them; it comes before 3D, which will add its own calls as nodes. The design is settled and drawn ([design/flow](design/flow/description.md), the project lead, 2026-12-23), so each step follows it; anything new to the interface is drawn first.
 
-**Ends with:** a sample game's code made as graphs and played through, a scale check, and a review. Alpha 1 is done.
+**How it's built:**
+
+- **One list of nodes.** Every node is a row in one list in the engine: its name, colour, slots, settings and the Cas it becomes. The menu, the drawing, Properties, the Cas and the checks all read that list, so no node is made by hand and none can look or act differently from the rest. A test compares the list with game code's library, so an engine call with no node is found at once.
+- **A flow becomes a `.cas` file nobody sees,** loaded with the project's others, a module named after the flow. A mistake in it is shown on the node it came from.
+- **Cas doesn't change.** A flow's hardest parts (states, waiting, sliding, events, cooldowns, lists, going through the level) were written by hand as a flow would make them and played in the engine on 2026-12-23: all of it works in Cas as it is.
+- **The page stands on the shared graph editor** (`crates/app/src/ui/graph.rs`), which grows coloured lines, slots and boxes on nodes. The Conversation page gets the new look with it.
+
+### 6a. A flow that runs
+
+1. ⬜ **Flows, without a page:** the `.cflow` file, the list of nodes with its first five (Begin play, Input, Update, Print, Play sound), turning a flow into Cas, and mistakes led back to their node. *Why:* everything after stands on it, and it can be tested on its own.
+2. ⬜ **The page:** the new node look on the shared graph editor, white and coloured lines, slots with their boxes, the right-click menu, and dragging a line out to add what fits. *Why:* where flows are made.
+3. ⬜ **In the Library and on an entity:** New flow in the Library's menu and in + Code, dragging one onto an entity, and Play running it. *Why:* **the first flow the project lead can make and play.**
+4. ⬜ **Variables:** the list on the left, every type, Get and Set, and settings on each entity. *Why:* a coin counts, a slime has health.
+
+### 6b. Flows that decide
+
+5. ⬜ **Choosing and working out:** When, Is, the operators, and the maths, places and chance nodes. *Why:* "is there enough gold?"
+6. ⬜ **Choices and states:** lists of choices made in the flow, Check, states as nodes, and While on starters. *Why:* a slime that's calm, then angry.
+7. ⬜ **Lists and repeating:** For each, Repeat, and the list nodes. *Why:* every slime in the level at once.
+8. ⬜ **Waiting:** Wait, Wait until, Cooldown and Every, and what happens if it starts again. *Why:* a door that closes after two seconds.
+
+### 6c. Everything the engine does
+
+9. ⬜ **Entities:** the starters from the engine's events, making, moving, tags, colliders and paths, finding things, Who, and Set sliding over some seconds. *Why:* most of what happens in a level.
+10. ⬜ **What you see, and sound:** looks, colours, light, effects, bones, the camera, screens, talking and music. *Why:* what the player notices.
+11. ⬜ **The world:** tiles, levels, saving, holding still and data tables. *Why:* the farm.
+12. ⬜ **Other modules:** a flow or a code file dragged in, its variables read and set. *Why:* the slime asks for the farmer's gold.
+13. ⬜ **Your own events and nodes:** Send and Hear, Your nodes with what they take in and give back, and Make into one node. *Why:* a splash made once and used three times.
+
+### 6d. Good to work in
+
+14. ⬜ **Mistakes on the node,** in Problems and in Properties, with Play leaving out what's broken. *Why:* a beginner needs to be told what's wrong and how to fix it.
+15. ⬜ **Watching it run:** moving stripes, the state it's in, values on slots, and Watching. *Why:* seeing why a slime does what it does.
+16. ⬜ **The page's comforts:** notes, bends, copy and paste, turning a node off, picking several, search, and what a node does in Properties. Undo and delete come with the page (2). *Why:* pages grow.
+17. ⬜ **Show as Cas,** and turning a flow into a code file for good. *Why:* the way from nodes to code.
+18. ⬜ **A game made with flows, played through:** the first-level sample's code (its hero, its door and what hurts) made as flows. *Why:* the milestone's proof.
+
+**Ends with:** that sample played through, a scale check (a flow should cost what the same code costs), and a review. Alpha 1 is done. After it, new engine calls get their nodes in batches, not with each one.
 
 ## Every milestone, along the way
 

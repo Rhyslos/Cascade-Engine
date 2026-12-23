@@ -9,3 +9,4 @@ Mock-ups the project lead signed off, one folder each, kept so what's built foll
 | `skeleton/` | Reaching and bone clips on the Skeleton page (2026-12-10). |
 | `tile-maps/` | Tile maps rebuilt: the tile map's own page, and painting it in a level (2026-12-18). |
 | `milestone-2/` | Milestone 2's mock-ups, signed off: paths, the ready-made character, camera areas, hitboxes (2026-12-11). |
+| `flow/` | Cascade Flow, visual scripting: the page, every node, colours, states and the rest, with what was decided (2026-12-23). |
