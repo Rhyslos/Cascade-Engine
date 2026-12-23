@@ -170,6 +170,7 @@ pub const CALLS: &[&str] = &[
     "remove",
     // Going to another level once the tick's code has run.
     "change_level",
+    "visit",
     // Saved games: asked for, and whether one is there.
     "save_game",
     "load_game",
@@ -420,6 +421,17 @@ pub enum Reloaded {
         /// Each mistake, with its file and line.
         mistakes: Vec<String>,
     },
+}
+
+/// A visit game code asked for (`World.visit`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Visit {
+    /// The level, as `LevelFile` names it.
+    pub level: String,
+    /// Who goes there.
+    pub who: EntityId,
+    /// The tag of the entity to stand on, if not where it stood.
+    pub at: Option<String>,
 }
 
 /// Game code, read and ready to run.
@@ -902,11 +914,64 @@ impl Bridge {
                 }
             });
         }
+        let there: Vec<Option<EntityId>> = ids.iter().copied().map(Some).collect();
+        self.put_back(world, &[(&there, modules)])?;
+        self.link_all(world);
+        Ok(())
+    }
+
+    /// Waits to make every link `world`'s entities send, at the next tick.
+    fn link_all(&mut self, world: &World) {
+        if let Some(cas) = &mut self.cas {
+            for (id, entity) in world.iter() {
+                let links = entity.links.iter().map(|link| (id, link.clone()));
+                cas.linking.extend(links);
+            }
+        }
+    }
+
+    /// Goes from the level `left` to `world`: `modules` are put on `world`'s
+    /// entities as [`Bridge::load_game`] puts them (each group with its
+    /// entities by their numbers, none for one left behind). What `arrived`
+    /// already stands in hasn't just come in, so coming out of a door never
+    /// goes straight back through it; nor has anything in a level `kept`
+    /// as it was, whose links are made again too.
+    pub fn visit(
+        &mut self,
+        left: &World,
+        world: &mut World,
+        modules: &[(&[Option<EntityId>], &[crate::saves::SavedEntity])],
+        arrived: &BTreeSet<EntityId>,
+        kept: bool,
+    ) -> Result<(), ScriptError> {
+        self.leave_level(left)?;
+        self.put_back(world, modules)?;
+        if kept {
+            self.link_all(world);
+        }
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            let mut inside = world.inside(context.per_unit);
+            inside.retain(|(zone, who)| kept || arrived.contains(who) || arrived.contains(zone));
+            context.inside = inside;
+        }
+        Ok(())
+    }
+
+    /// Puts each group's modules on its entities of `world`, their `init`
+    /// run, then their saved values put back.
+    fn put_back(
+        &mut self,
+        world: &mut World,
+        groups: &[(&[Option<EntityId>], &[crate::saves::SavedEntity])],
+    ) -> Result<(), ScriptError> {
         // What an `init` does to entities is done to a copy: the saved ones
         // are as they were saved.
         let mut scratch = world.clone();
         self.lend(&mut scratch);
-        let put = self.put_saved(ids, modules);
+        let mut made = Vec::new();
+        for (ids, modules) in groups {
+            made.push(self.put_saved(ids, modules).map(|put| (*ids, put)));
+        }
         self.lend(&mut scratch);
         let Some(cas) = &mut self.cas else {
             return Ok(());
@@ -918,34 +983,33 @@ impl Bridge {
             .try_for_each(|(id, _)| cas.forget.call::<()>(to_number(id)));
         self.guard.end();
         forgot?;
-        let put = put?;
-        for (id, entity) in world.iter() {
-            let links = entity.links.iter().map(|link| (id, link.clone()));
-            cas.linking.extend(links);
-        }
+        let made = made.into_iter().collect::<Result<Vec<_>, _>>()?;
         let printed = &self.printed;
         self.lending(world, |bridge| {
             let Some(cas) = &bridge.cas else {
                 return;
             };
-            let entity = |n: usize| {
-                let there = ids.get(n).map(|id| cas.entity.call(to_number(*id)));
-                match there {
-                    Some(Ok(thing)) => cas::host::Value::StandIn {
-                        module: "Entity".to_string(),
-                        handle: None,
-                        thing: cas::host::Module(thing),
-                    },
-                    _ => cas::host::Value::Nothing,
-                }
-            };
-            for (module, saved) in &put {
-                let snapshot = saved.snapshot(&entity);
-                if let Err(why) = cas.game.fields().restore(module, &snapshot) {
-                    printed.borrow_mut().push_str(&format!(
-                        "A saved {}'s values weren't all put back: {why:?}\n",
-                        saved.module
-                    ));
+            for (ids, put) in &made {
+                let entity = |n: usize| {
+                    let there = ids.get(n).copied().flatten();
+                    let there = there.map(|id| cas.entity.call(to_number(id)));
+                    match there {
+                        Some(Ok(thing)) => cas::host::Value::StandIn {
+                            module: "Entity".to_string(),
+                            handle: None,
+                            thing: cas::host::Module(thing),
+                        },
+                        _ => cas::host::Value::Nothing,
+                    }
+                };
+                for (module, saved) in put {
+                    let snapshot = saved.snapshot(&entity);
+                    if let Err(why) = cas.game.fields().restore(module, &snapshot) {
+                        printed.borrow_mut().push_str(&format!(
+                            "A saved {}'s values weren't all put back: {why:?}\n",
+                            saved.module
+                        ));
+                    }
                 }
             }
         });
@@ -956,7 +1020,7 @@ impl Bridge {
     /// what was saved of it.
     fn put_saved<'a>(
         &mut self,
-        ids: &[EntityId],
+        ids: &[Option<EntityId>],
         modules: &'a [crate::saves::SavedEntity],
     ) -> Result<Vec<(cas::host::Module, &'a crate::saves::SavedModule)>, ScriptError> {
         let mut made = Vec::new();
@@ -964,7 +1028,7 @@ impl Bridge {
             return Ok(made);
         };
         for on in modules {
-            let Some(id) = ids.get(on.entity) else {
+            let Some(Some(id)) = ids.get(on.entity) else {
                 continue;
             };
             for saved in &on.modules {
@@ -1154,6 +1218,14 @@ impl Bridge {
             .app_data_mut::<Context>()
             .map(|mut c| std::mem::take(&mut c.effects))
             .unwrap_or_default()
+    }
+
+    /// The visit to another level game code asked for, once its tick has
+    /// run: the caller makes it with [`Bridge::visit`].
+    pub fn take_visit_wanted(&mut self) -> Option<Visit> {
+        self.lua
+            .app_data_mut::<Context>()
+            .and_then(|mut c| c.visit_wanted.take())
     }
 
     /// The level game code asked to go to, by name, once its tick has run:
@@ -1372,6 +1444,7 @@ impl Bridge {
             things: BTreeMap::new(),
             spent: Vec::new(),
             level_wanted: None,
+            visit_wanted: None,
             screens: ScreenState::default(),
             pointing: crate::pointing::Pointing::default(),
             light: [1.0; 3],

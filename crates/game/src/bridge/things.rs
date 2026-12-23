@@ -78,8 +78,11 @@ export state LevelFile = [{}];
 export single module World {{
     -- Makes a saved entity at a place in the world, and gives it.
     method Entity make(EntityFile file, Vector2 at) {{ return nothing; }}
-    -- Goes to another level.
+    -- Goes to another level, started afresh. Levels kept by `visit` are forgotten.
     method changeLevel(LevelFile level) {{ }}
+    -- Takes an entity to another level, keeping this one as it is to come back to. It
+    -- stands where it last stood there, or on the entity with a tag.
+    method visit(LevelFile level, Entity who, Tag at: nothing) {{ }}
     -- Saves the game under a name: the level, its entities and their code's values.
     method saveGame(string name) {{ }}
     -- Loads the game saved under a name.
@@ -232,6 +235,13 @@ return {
 			end,
 			changeLevel = function(_, level)
 				engine.change_level(named(level, "World.changeLevel( … )", LEVELS))
+			end,
+			visit = function(_, level, who, at)
+				if who == nil then
+					V.stop("World.visit( … ) was given nothing for who goes: give it an entity, like `World.visit(LevelFile.House, entity)`.")
+				end
+				local place = if at == nil then nil else named(at, "World.visit( … )", "tags, like `Tag.FrontDoor`")
+				engine.visit(named(level, "World.visit( … )", LEVELS), E.ids[who], place)
 			end,
 			setLight = function(_, light)
 				if light == nil then
@@ -470,6 +480,23 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     // The level the game goes to once this tick's code has run.
     call!(lua, engine, "change_level", |lua, name: String| {
         context(lua, |c| c.level_wanted = Some(name))
+    });
+    // The visit made once this tick's code has run.
+    call!(lua, engine, "visit", |lua,
+                                 (level, who, at): (
+        String,
+        f64,
+        Option<String>
+    )| {
+        context(lua, |c| {
+            let Some(who) = from_number(&c.world, who) else {
+                return Err(mlua::Error::runtime(
+                    "World.visit( … ) was given an entity that isn't there any more.",
+                ));
+            };
+            c.visit_wanted = Some(super::Visit { level, who, at });
+            Ok(())
+        })?
     });
     // The light of the day, which the view tints the whole picture with.
     call!(

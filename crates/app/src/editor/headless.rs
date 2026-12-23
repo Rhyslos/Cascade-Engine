@@ -621,6 +621,122 @@ mod tests {
     }
 
     #[test]
+    fn a_room_is_visited_and_what_s_outside_is_kept_as_it_was() {
+        use game::world::Transform;
+        let code = r#"import World, LevelFile, Entity, Tag from "game";
+
+module Hero {
+    int coins: 0;
+    int ticks: 0;
+    update {
+        ticks +: 1;
+        is ticks == 1? then { coins: 7; }
+        print("hero {coins} at {entity.position.x:0} on {ticks}");
+    }
+}
+
+module Door {
+    LevelFile leads: LevelFile.Cave;
+    link entity.Entered: through;
+    method through(Entity who) {
+        print("a door to {leads}");
+        World.visit(leads, who);
+    }
+}
+
+module Clock {
+    int n: 0;
+    update {
+        n +: 1;
+        entity.position: [100 + n, 0];
+        print("clock {n}");
+    }
+}
+end
+"#;
+        let named = |module: &str| game::code::Component::new(module);
+        let level = |hero: f32, door: f32, clock: bool| {
+            let mut world = with_camera(0.0);
+            let id = world.spawn("Hero", Transform::at([hero, 0.0]));
+            let made = world.get_mut(id).expect("made");
+            made.collider = Some(game::colliders::Collider::solid(
+                game::colliders::Shape::Box {
+                    size: [1.0, 1.0],
+                    offset: [0.0, 0.5],
+                },
+            ));
+            made.code.push(named("Hero"));
+            let id = world.spawn("Door", Transform::at([door, 0.0]));
+            let made = world.get_mut(id).expect("made");
+            made.zone = Some(game::zones::Zone::default());
+            made.code.push(named("Door"));
+            if clock {
+                let id = world.spawn("Clock", Transform::default());
+                world.get_mut(id).expect("made").code.push(named("Clock"));
+            }
+            world
+        };
+        let root = project(&game::level::write(&level(0.0, 20.0, true)), code);
+        let mut cave = level(50.0, 70.0, false);
+        let door = cave.iter().find(|(_, e)| e.name == "Door").expect("made").0;
+        let back = game::code::Saved::Text("Main".into());
+        cave.get_mut(door).expect("there").code[0]
+            .values
+            .insert("leads".into(), back);
+        std::fs::write(root.join("Cave.clevel"), game::level::write(&cave)).expect("a level");
+        let mut editor = Editor::headless();
+        editor.open_project(&root).expect("it opens");
+        let first = editor.level_now();
+        assert_eq!(first, "Main", "the test's names");
+        editor.play();
+        assert!(editor.game.is_some(), "{:?}", editor.message);
+        let stand = |editor: &mut Editor, x: f32| {
+            let hero = editor.world.iter().find(|(_, e)| e.name == "Hero");
+            let hero = hero.expect("there").0;
+            editor.world.place_mut(hero).expect("there").position = [x, 0.0];
+        };
+        let clock = |editor: &Editor| {
+            let mut all = editor.world.iter();
+            let id = all.find(|(_, e)| e.name == "Clock").map(|(id, _)| id);
+            id.and_then(|id| editor.world.local(id))
+                .map(|t| t.position[0])
+        };
+        play_ticks(&mut editor, 1..=3);
+        stand(&mut editor, 20.0);
+        play_ticks(&mut editor, 4..=4);
+        assert_eq!(editor.play.elsewhere(), Some("Cave"));
+        assert_eq!(clock(&editor), None);
+        let places = |editor: &Editor| {
+            let heroes = editor.world.iter().filter(|(_, e)| e.name == "Hero");
+            heroes
+                .filter_map(|(id, _)| Some(editor.world.local(id)?.position[0]))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(places(&editor), [50.0], "one hero, where the room's stood");
+        play_ticks(&mut editor, 5..=8);
+        // Saved in the room, and loaded: what's outside is still kept.
+        editor.save_game("Inside");
+        editor.play.forget_kept();
+        editor.load_game("Inside");
+        stand(&mut editor, 70.0);
+        play_ticks(&mut editor, 9..=9);
+        assert_eq!(editor.play.elsewhere(), Some("Main"));
+        assert_eq!(places(&editor), [20.0], "outside the door it went in by");
+        // Four ticks before the visit, and it goes on from there.
+        assert_eq!(clock(&editor), Some(104.0));
+        play_ticks(&mut editor, 10..=11);
+        assert_eq!(clock(&editor), Some(106.0));
+        assert_eq!(
+            editor.play.elsewhere(),
+            Some("Main"),
+            "standing in the doorway doesn't go through it again"
+        );
+        editor.take_printed();
+        let said = editor.console.copied_all();
+        assert!(said.contains("hero 7 at 20 on 11"), "{said}");
+    }
+
+    #[test]
     fn the_light_of_the_day_stays_from_level_to_level_and_is_saved() {
         let code = r#"single module Day {
     int n: 0;

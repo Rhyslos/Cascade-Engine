@@ -658,7 +658,7 @@ pub(crate) fn ready(
         &checked.others,
     )?;
     bridge.set_things(things);
-    put_components(&mut bridge, checked, world);
+    put_components(&mut bridge, checked, world, &Default::default());
     Ok(bridge)
 }
 
@@ -777,14 +777,16 @@ pub(crate) fn open_outside(path: &std::path::Path) -> Result<(), String> {
 mod tests;
 
 /// Gives every entity of `world` its components, with the values chosen
-/// for their fields (one whose module isn't in `checked` is passed over),
+/// for their fields (one whose module isn't in `checked` is passed over;
+/// those of `has` have theirs already),
 /// then the links made in the editor: all made at the next tick.
 pub(crate) fn put_components(
     bridge: &mut game::bridge::Bridge,
     checked: &Checked,
     world: &game::world::World,
+    has: &std::collections::BTreeSet<game::world::EntityId>,
 ) {
-    for (id, entity) in world.iter() {
+    for (id, entity) in world.iter().filter(|(id, _)| !has.contains(id)) {
         for component in &entity.code {
             let Some(module) = checked.module(&component.module) else {
                 continue;
