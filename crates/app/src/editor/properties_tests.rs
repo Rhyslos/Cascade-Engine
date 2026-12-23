@@ -884,7 +884,7 @@ fn the_code_menu_puts_on_code_not_there_yet_and_offers_a_new_file() {
         let mut draw = |ui: &mut egui::Ui| match code_menu(ui, &offers, None) {
             CodeAsk::Nothing => {}
             CodeAsk::Put(module) => asked = Some(module),
-            CodeAsk::New => asked = Some("new".to_string()),
+            CodeAsk::New | CodeAsk::NewFlow => asked = Some("new".to_string()),
             CodeAsk::BuiltIn => asked = Some("built in".to_string()),
         };
         window.frame(vec![], &mut draw);

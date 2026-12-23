@@ -8,6 +8,8 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 - **A change to the level, one step to undo:** change `world`, then `Editor::commit("Move Knight")`
 - **A card's change, held while a field is dragged:** `Pending` and `keep_step` (`properties.rs`)
 - **Undo for a file open on a page:** `Steps` (`steps.rs`)
+- **Whether code is a flow, and its icon:** `is_flow` (`flow_files.rs`), `code_icon` (`code_cards.rs`)
+- **Changing a kind of file wherever it is:** `rewrite` (`piece_names.rs`)
 - **A new file and its name:** `ask_name` and `NewFile` (`new_files.rs`)
 - **A name code can use:** `code_name`, `usable` and `name_trouble` (`piece_names.rs`); `free_name` (`commands.rs`) for one not taken
 - **What's picked, and moving, copying or deleting it:** `Selection` and its functions (`selection.rs`)
@@ -65,6 +67,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `atlas.rs` | The pop-up that cuts one shape from a sprite's picture. |
 | `library_panel.rs` | The Library in the bottom panel: folders and files, dragging, renaming, and following files changed outside. |
 | `new_files.rs` | Making new files, and the window that asks their names. |
+| `flow_files.rs` | Flows as files: making, opening and renaming one, what's named after it following. |
 | `templates.rs` | Ready-made entities to start a new one from. |
 | `importing.rs` | Bringing pictures, sounds and fonts into the project. |
 | `picture_view.rs` | A picture on its own tab, to see it large. |

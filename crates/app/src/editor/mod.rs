@@ -38,6 +38,7 @@ mod commands;
 mod component_menu;
 mod draw_layers;
 mod entity_picker;
+mod flow_files;
 mod headless;
 mod importing;
 mod level_card;

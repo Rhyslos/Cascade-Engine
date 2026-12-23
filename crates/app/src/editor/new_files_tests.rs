@@ -173,7 +173,7 @@ fn a_new_code_file_asked_for_by_an_entity_is_named_then_put_on_it() {
     let id = editor
         .world
         .spawn("Slime", game::world::Transform::default());
-    editor.ask_code_for(CodeFor::Entity(id));
+    editor.ask_code_for(NewFile::Code, CodeFor::Entity(id));
     let naming = editor.library_panel.naming.as_ref().unwrap();
     assert_eq!(naming.typed, "Slime", "named after the entity");
     let stem = "Slime walk";
@@ -276,7 +276,7 @@ fn a_new_file_goes_in_its_kind_s_folder_unless_the_library_chose_one() {
     let id = editor
         .world
         .spawn("Knight", game::world::Transform::default());
-    editor.ask_code_for(CodeFor::Entity(id));
+    editor.ask_code_for(NewFile::Code, CodeFor::Entity(id));
     assert_eq!(editor.library_panel.naming.as_ref().unwrap().folder, "Code");
     // A kind with no folder of its own goes in the project's top folder.
     editor.ask_name(NewFile::Screen);

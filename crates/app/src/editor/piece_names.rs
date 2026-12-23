@@ -152,7 +152,7 @@ impl Editor {
 /// Reads the file at `full` with `read`, changes it with `change`, and
 /// writes it back with `write` (by way of a file beside it) when it
 /// changed: whether it did.
-fn rewrite<T, E: std::fmt::Display>(
+pub(super) fn rewrite<T, E: std::fmt::Display>(
     full: &std::path::Path,
     read: impl Fn(&str) -> Result<T, E>,
     write: impl Fn(&T) -> String,

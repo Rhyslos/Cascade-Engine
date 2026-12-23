@@ -3,6 +3,7 @@
 
 use super::Editor;
 use super::collider_card::{collider_card, zone_card};
+use super::new_files::NewFile;
 use super::part_cards::{projectile_card, text_card};
 use super::properties::{Picked, RENAME_ASKED};
 use crate::ui::fields::{self};
@@ -140,7 +141,8 @@ pub(super) fn name_row(
                 ) {
                     CodeAsk::Nothing => {}
                     CodeAsk::Put(module) => adding.code = Some(module),
-                    CodeAsk::New => adding.new_code = true,
+                    CodeAsk::New => adding.new_code = Some(NewFile::Code),
+                    CodeAsk::NewFlow => adding.new_code = Some(NewFile::Flow),
                     CodeAsk::BuiltIn => adding.built_in = true,
                 }
             }
@@ -213,6 +215,8 @@ pub(super) enum CodeAsk {
     Put(String),
     /// A new code file, named first, then put on the entity.
     New,
+    /// A new flow, named first, then put on the entity.
+    NewFlow,
     /// The saved entity's built-in code, made if it has none, put on it
     /// and opened.
     BuiltIn,
@@ -282,7 +286,8 @@ pub(super) fn code_menu(
         };
         let row = ui
             .add_enabled_ui(!offer.on, |ui| {
-                widgets::menu_row_icon(ui, Icon::CodeFile, colour::KIND_CODE, &offer.module, after)
+                let (icon, ink) = super::code_cards::code_icon(&offer.file);
+                widgets::menu_row_icon(ui, icon, ink, &offer.module, after)
             })
             .inner;
         if row.clicked() {
@@ -291,6 +296,9 @@ pub(super) fn code_menu(
     }
     if !offered.is_empty() {
         widgets::menu_line(ui);
+    }
+    if widgets::menu_row_icon(ui, Icon::Plus, colour::KIND_FLOW, "New flow…", "").clicked() {
+        asked = CodeAsk::NewFlow;
     }
     if widgets::menu_row_icon(ui, Icon::Plus, colour::KIND_CODE, "New code file…", "").clicked() {
         asked = CodeAsk::New;
@@ -371,7 +379,7 @@ pub(super) struct Adding {
     pub(super) offered: Vec<super::code_cards::CodeOffer>,
     pub(super) can_code: bool,
     pub(super) code: Option<String>,
-    pub(super) new_code: bool,
+    pub(super) new_code: Option<NewFile>,
     /// The saved entity file open in front, when its top entity is picked:
     /// + Code offers its built-in code; whether that was asked for.
     pub(super) built_in_for: Option<String>,

@@ -435,6 +435,42 @@ impl World {
         Some(id)
     }
 
+    /// Calls the module `was` by its new name `now` in every component and
+    /// link, and in the level's own code. Whether any changed.
+    pub fn rename_module(&mut self, was: &str, now: &str) -> bool {
+        let ids: Vec<EntityId> = self.iter().map(|(id, _)| id).collect();
+        let mut changed = false;
+        let mut follow = |name: &mut String| {
+            if name == was {
+                *name = now.to_string();
+                changed = true;
+            }
+        };
+        for component in &mut self.level_code {
+            follow(&mut component.module);
+        }
+        for id in ids {
+            let has = self.get(id).is_some_and(|e| {
+                e.code.iter().any(|c| c.module == was)
+                    || e.links.iter().any(|l| l.module == was || l.from == was)
+            });
+            if !has {
+                continue;
+            }
+            let Some(entity) = self.state_mut(id) else {
+                continue;
+            };
+            for component in &mut entity.code {
+                follow(&mut component.module);
+            }
+            for link in &mut entity.links {
+                follow(&mut link.module);
+                follow(&mut link.from);
+            }
+        }
+        changed
+    }
+
     /// Renames the pieces of the picture `picture` (by key) its entities
     /// show, as `renames` says (old name to new): looks showing a piece of
     /// it, and tile maps of it. Whether any changed.

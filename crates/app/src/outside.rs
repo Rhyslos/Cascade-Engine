@@ -18,12 +18,16 @@ pub(crate) fn leave_library(folder: &Path, checked: &Checked) -> std::io::Result
         (host.library.clone(), checked.library.clone()),
         (WHOLE.to_string(), game::code::root(&names)),
     ];
-    // Code kept inside a saved entity's file has no `.cas` file of its own to import.
+    // Code kept inside a saved entity's file has no `.cas` file of its own to import,
+    // and neither has a flow.
     files.extend(
         checked
             .others
             .iter()
-            .filter(|(name, _)| game::code::built_in_file(&format!("{name}.cas")).is_some())
+            .filter(|(name, _)| {
+                game::code::built_in_file(&format!("{name}.cas")).is_some()
+                    || checked.flows.iter().any(|f| f.made.file == *name)
+            })
             .cloned(),
     );
     let left = HostFolder {

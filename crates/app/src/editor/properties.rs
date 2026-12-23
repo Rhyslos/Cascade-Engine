@@ -328,8 +328,8 @@ impl Editor {
         if let Some(module) = adding.code.take() {
             self.add_component(id, &module);
         }
-        if adding.new_code {
-            self.ask_code_for(super::new_files::CodeFor::Entity(id));
+        if let Some(new) = adding.new_code {
+            self.ask_code_for(new, super::new_files::CodeFor::Entity(id));
         }
         if adding.built_in {
             self.make_built_in(id);
@@ -395,13 +395,13 @@ impl Editor {
                 ui.close();
             }
         });
-        // A `.cas` file dropped from the Library onto Properties goes on what's
+        // A `.cas` file or a flow dropped from the Library onto Properties goes on what's
         // picked as a component.
         if let Some(id) = picked
             && ui.rect_contains_pointer(under)
             && ui.input(|i| i.pointer.any_released())
             && egui::DragAndDrop::payload::<super::library_panel::Dragged>(ui.ctx())
-                .is_some_and(|d| d.kind == crate::library::Kind::Code)
+                .is_some_and(|d| d.kind.is_code())
             && let Some(dragged) =
                 egui::DragAndDrop::take_payload::<super::library_panel::Dragged>(ui.ctx())
         {

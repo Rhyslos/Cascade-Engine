@@ -105,6 +105,9 @@ pub(crate) enum Kind {
     /// Game code (`.cas`): no ID, since game code names a module by its
     /// name, never its file.
     Code,
+    /// A flow (`.cflow`): game code made by joining nodes. No ID, as code
+    /// has none.
+    Flow,
     /// A screen (`.cscreen`): no ID, since game code and levels name a
     /// screen by its name.
     Screen,
@@ -150,6 +153,7 @@ impl Kind {
             e if e == game::skeletons::EXTENSION => Self::Skeleton,
             e if e == game::effects::EXTENSION => Self::Effect,
             "cas" => Self::Code,
+            e if e == game::flow::EXTENSION => Self::Flow,
             "wav" | "ogg" => Self::Sound,
             "ttf" | "otf" => Self::Font,
             e if e == game::lines::EXTENSION => Self::Lines,
@@ -191,6 +195,12 @@ impl Kind {
         matches!(self, Self::Entity | Self::Sprite)
     }
 
+    /// Whether files of this kind are game code, put on entities as
+    /// components: a `.cas` file or a flow.
+    pub(crate) fn is_code(self) -> bool {
+        matches!(self, Self::Code | Self::Flow)
+    }
+
     /// The kind as a word, under a tile.
     pub(crate) fn word(self) -> &'static str {
         match self {
@@ -204,6 +214,7 @@ impl Kind {
             Self::TileMap => "Tile map",
             Self::Table => "Table",
             Self::Code => "Code",
+            Self::Flow => "Flow",
             Self::Screen => "Screen",
             Self::Skeleton => "Skeleton",
             Self::Effect => "Effect",

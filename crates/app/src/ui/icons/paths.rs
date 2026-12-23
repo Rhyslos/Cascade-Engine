@@ -228,6 +228,13 @@ icons! {
             "M7 8.5L5.5 10 7 11.5",
             "M9 8.5l1.5 1.5L9 11.5",
         ];
+    /// Two boxes joined by a line: a flow, game code made of nodes.
+    Flow = "flow", Line,
+        lines: [
+            "M2.5 2.5h4.5v3.5h-4.5z",
+            "M9 10h4.5v3.5h-4.5z",
+            "M7 4.25h4.25V10",
+        ];
     /// An arrow leaving a box: opens outside the editor (Open code).
     External = "external", Line,
         lines: ["M7 3.5H3.5v9h9V9", "M9.5 2.5h4v4", "M13.5 2.5L8 8"];

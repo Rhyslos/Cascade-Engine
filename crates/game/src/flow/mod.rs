@@ -358,6 +358,28 @@ pub struct Flow {
 }
 
 impl Flow {
+    /// Calls the module `was` by its new name `now` in the nodes about it.
+    /// Whether any changed.
+    pub fn rename_module(&mut self, was: &str, now: &str) -> bool {
+        let mut changed = false;
+        let pages = std::iter::once(&mut self.page).chain(self.own.iter_mut().map(|o| &mut o.page));
+        for node in pages.flat_map(|p| &mut p.nodes) {
+            if node.module == was {
+                node.module = now.to_string();
+                changed = true;
+            }
+            for key in ["only", "module"] {
+                if let Some(Value::Text(text)) = node.values.get_mut(key)
+                    && text == was
+                {
+                    *text = now.to_string();
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+
     /// The variable called `name`.
     pub fn variable(&self, name: &str) -> Option<&Variable> {
         self.variables.iter().find(|v| v.name == name)
@@ -406,6 +428,12 @@ const FORMAT: u32 = 1;
 /// Why a flow's file couldn't be read, in plain words.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FlowError(pub String);
+
+impl std::fmt::Display for FlowError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
 
 /// Whether `id` can be a node's ID: a letter, then letters, digits and `_`.
 fn usable_id(id: &str) -> bool {

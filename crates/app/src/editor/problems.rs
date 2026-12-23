@@ -385,6 +385,8 @@ pub(crate) fn file_problems(
                     }
                 }
             },
+            // A flow's mistakes come with the game's code, which it's part of.
+            Kind::Flow => {}
             Kind::Conversation => match read(entry)
                 .and_then(|text| game::conversations::read(&text).map_err(|e| e.to_string()))
             {
@@ -723,6 +725,20 @@ pub(crate) fn code_problems(checked: &crate::code::Checked, world: &World) -> Ve
             cause: Cause::File(mistake.file.clone()),
         });
     }
+    for flow in &checked.flows {
+        for mistake in &flow.mistakes {
+            found.push(Problem {
+                weight: if mistake.warning {
+                    Weight::Warning
+                } else {
+                    Weight::Error
+                },
+                words: format!("{}: {}", flow.place(mistake), mistake.words),
+                place: flow.path.clone(),
+                cause: Cause::File(flow.path.clone()),
+            });
+        }
+    }
     for note in &checked.notes {
         found.push(Problem {
             weight: Weight::Warning,
@@ -979,6 +995,8 @@ impl super::Editor {
                     self.open_table(path);
                 } else if kind == Some(Kind::Code) {
                     self.open_code(path);
+                } else if kind == Some(Kind::Flow) {
+                    self.open_flow(path);
                 } else {
                     self.show_in_library(path);
                 }

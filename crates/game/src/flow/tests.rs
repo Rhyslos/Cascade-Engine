@@ -872,7 +872,13 @@ fn a_games_flows_know_its_code_and_each_other() {
         game("World", &door),
         game("my door", &door),
     ];
-    let known = known(&library(), &names(), &[], &code, &flows);
+    let found = crate::code::check(
+        &crate::code::root(&["code/farmer".into()]),
+        crate::code::ROOT,
+        &code,
+        &library(),
+    );
+    let known = known(&library(), &names(), &[], &found, &flows);
     let made = make(&flows, &known, false);
     assert_eq!(made[0].mistakes, vec![], "{}", made[0].text);
     assert_eq!(made[1].mistakes, vec![]);

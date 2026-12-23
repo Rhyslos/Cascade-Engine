@@ -2237,10 +2237,12 @@ impl<'a> Maker<'a> {
                 .iter()
                 .map(|(ty, name)| format!("{ty} {name}"))
                 .collect();
-            let mark = if waits.contains(&method.name) {
-                "async "
-            } else {
-                ""
+            let own = flow.own.iter().any(|o| own_method(&o.name) == method.name);
+            let mark = match (own, waits.contains(&method.name)) {
+                (true, true) => "async ",
+                (true, false) => "",
+                (false, true) => "private async ",
+                (false, false) => "private ",
             };
             let gives = method
                 .gives
@@ -2269,7 +2271,11 @@ impl<'a> Maker<'a> {
         for module in &modules {
             if body.text.contains(&format!("the{module}()")) {
                 body.line(1, &format!("-- The first {module} in the level."), None);
-                body.line(1, &format!("method {module} the{module}() {{"), None);
+                body.line(
+                    1,
+                    &format!("private method {module} the{module}() {{"),
+                    None,
+                );
                 body.line(
                     2,
                     &format!("Array(Entity) all: World.having({module});"),
@@ -2282,7 +2288,7 @@ impl<'a> Maker<'a> {
         }
         for (used, cas) in HELPERS {
             if body.text.contains(used) {
-                body.line(1, cas, None);
+                body.line(1, &format!("private {cas}"), None);
             }
         }
         body.line(0, "}", None);

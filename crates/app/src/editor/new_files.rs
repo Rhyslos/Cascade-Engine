@@ -27,6 +27,7 @@ pub(super) enum NewFile {
     Effect,
     TileMap,
     Code,
+    Flow,
     /// The level open, saved under a new name (Save as).
     LevelAs,
     /// The entity file open, saved under a new name (Save as).
@@ -37,7 +38,7 @@ pub(super) enum NewFile {
 
 impl NewFile {
     /// In the New menu's order.
-    pub(super) const ALL: [Self; 11] = [
+    pub(super) const ALL: [Self; 12] = [
         Self::Folder,
         Self::Level,
         Self::Entity,
@@ -49,6 +50,7 @@ impl NewFile {
         Self::Effect,
         Self::TileMap,
         Self::Code,
+        Self::Flow,
     ];
 
     /// What it's called, in "New …".
@@ -65,6 +67,7 @@ impl NewFile {
             Self::Effect => "effect",
             Self::TileMap => "tile map",
             Self::Code => "code file",
+            Self::Flow => "flow",
         }
     }
 
@@ -82,6 +85,7 @@ impl NewFile {
             Self::Effect => Kind::Effect,
             Self::TileMap => Kind::TileMap,
             Self::Code => Kind::Code,
+            Self::Flow => Kind::Flow,
         }
     }
 
@@ -99,6 +103,7 @@ impl NewFile {
             Self::Effect => game::effects::EXTENSION,
             Self::TileMap => game::tiles::EXTENSION,
             Self::Code => "cas",
+            Self::Flow => game::flow::EXTENSION,
         };
         format!(".{ending}")
     }
@@ -117,6 +122,7 @@ impl NewFile {
             Self::Effect => "Effect",
             Self::TileMap => "Ground",
             Self::Code => "Code",
+            Self::Flow => "Flow",
         }
     }
 }
@@ -191,6 +197,15 @@ pub(super) fn check_name(
             let module = crate::code::module_name(stem);
             Ok(format!("Makes {file}, with the module {module}."))
         }
+        NewFile::Flow => {
+            if !game::flow::usable_name(stem) {
+                return Err(
+                    "A flow's name is used by game code: start it with a letter, then letters and digits only."
+                        .to_string(),
+                );
+            }
+            Ok(format!("Makes {file}."))
+        }
         NewFile::Screen | NewFile::Conversation => {
             if !game::bridge::usable_action(stem) {
                 let state = if new == NewFile::Screen {
@@ -263,7 +278,7 @@ impl Editor {
     /// project's top folder.
     pub(super) fn home_folder(&self, kind: Kind) -> String {
         let names: &[&str] = match kind {
-            Kind::Code => &["code", "scripts"],
+            Kind::Code | Kind::Flow => &["code", "scripts"],
             Kind::Entity => &["entities", "entity"],
             Kind::Sprite => &["sprites", "entities", "entity"],
             Kind::Screen => &["screens", "ui"],
@@ -299,8 +314,10 @@ impl Editor {
     fn free_name(&self, new: NewFile, first: &str, folder: &str) -> String {
         let mut typed = first.to_string();
         let mut n = 2;
+        // A flow's name is one game code uses, so no space goes in it.
+        let gap = if new == NewFile::Flow { "" } else { " " };
         while self.name_taken(&format!("{typed}{}", new.ending()), folder) {
-            typed = format!("{first} {n}");
+            typed = format!("{first}{gap}{n}");
             n += 1;
         }
         typed
@@ -381,7 +398,8 @@ impl Editor {
     /// Asks a new code file's name, for + Code: once it's made, its module
     /// goes where `code_for` says. It's made in the code's folder, named
     /// after what it's for: the entity (`Knight`), the level, or `Game`.
-    pub(super) fn ask_code_for(&mut self, code_for: CodeFor) {
+    /// `new` is what kind of code: a code file or a flow.
+    pub(super) fn ask_code_for(&mut self, new: NewFile, code_for: CodeFor) {
         let first = match code_for {
             CodeFor::Entity(id) => self
                 .world
@@ -398,7 +416,7 @@ impl Editor {
             CodeFor::Library => "Code".to_string(),
         };
         let folder = self.home_folder(Kind::Code);
-        self.ask_name_in(NewFile::Code, folder, &first);
+        self.ask_name_in(new, folder, &first);
         if let Some(naming) = &mut self.library_panel.naming {
             naming.code_for = code_for;
         }
@@ -430,6 +448,12 @@ impl Editor {
                 naming.folder.replace('/', " › ")
             };
             note.push_str(&format!(" It goes in {place}."));
+        }
+        if naming.new == NewFile::Flow
+            && checked.is_ok()
+            && let Some(why) = self.flow_name_clash(naming.typed.trim())
+        {
+            checked = Err(why);
         }
         if naming.new == NewFile::Entity
             && checked.is_ok()
@@ -534,8 +558,12 @@ impl Editor {
             NewFile::Skeleton => self.new_skeleton_file(stem),
             NewFile::Effect => self.new_effect_file(stem),
             NewFile::TileMap => self.new_tile_map_file_named(stem),
-            NewFile::Code => {
-                let made = self.new_code_file(stem, code_for == CodeFor::Game);
+            NewFile::Code | NewFile::Flow => {
+                let made = if new == NewFile::Flow {
+                    self.new_flow_file(stem)
+                } else {
+                    self.new_code_file(stem, code_for == CodeFor::Game)
+                };
                 match (made, code_for) {
                     (Some(module), CodeFor::Entity(id)) => self.add_component(id, &module),
                     (Some(module), CodeFor::Level) => self.add_level_code(&module),
