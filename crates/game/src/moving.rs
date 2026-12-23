@@ -454,7 +454,7 @@ impl World {
     /// Where `id` stands as a mover, and the layers it's on: its
     /// collider's box upright on its place (so leaning or spinning doesn't
     /// sink it into the ground), or a point at its place on layer 1.
-    fn mover(&self, id: EntityId) -> Option<(Transform, Area, u16)> {
+    pub(crate) fn mover(&self, id: EntityId) -> Option<(Transform, Area, u16)> {
         let placed = self.world_transform(id)?;
         let entity = self.get(id)?;
         let upright = Transform {

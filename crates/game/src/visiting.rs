@@ -54,6 +54,8 @@ impl World {
             let Some(entity) = self.get_mut(*id) else {
                 continue;
             };
+            // The way it was walking is on the other level's ground.
+            entity.walk = None;
             entity.links.retain_mut(|link| match made.get(&link.to) {
                 Some(to) => {
                     link.to = *to;

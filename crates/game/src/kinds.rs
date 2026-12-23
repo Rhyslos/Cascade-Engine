@@ -35,11 +35,13 @@ pub enum Kind {
     Parallax,
     /// Something playing an effect.
     Effect,
+    /// Someone walking where they were sent.
+    Walk,
 }
 
 impl Kind {
     /// Every kind, in order.
-    const ALL: [Kind; 9] = [
+    const ALL: [Kind; 10] = [
         Kind::Clips,
         Kind::Zone,
         Kind::Projectile,
@@ -49,6 +51,7 @@ impl Kind {
         Kind::Character,
         Kind::Parallax,
         Kind::Effect,
+        Kind::Walk,
     ];
 
     /// Whether `entity` has this kind of part.
@@ -63,6 +66,7 @@ impl Kind {
             Kind::Character => entity.character.is_some(),
             Kind::Parallax => entity.parallax.is_some(),
             Kind::Effect => entity.effect.is_some(),
+            Kind::Walk => entity.walk.is_some(),
         }
     }
 }
@@ -82,7 +86,7 @@ pub(crate) struct Kinds {
 /// when last looked at, so a slot whose tags change leaves the old ones.
 #[derive(Debug, Clone, Default)]
 struct Lists {
-    kinds: [BTreeSet<u32>; 9],
+    kinds: [BTreeSet<u32>; 10],
     tags: BTreeMap<String, BTreeSet<u32>>,
     tags_of: BTreeMap<u32, Vec<String>>,
 }

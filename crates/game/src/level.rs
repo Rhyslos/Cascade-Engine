@@ -203,6 +203,8 @@ struct Saved {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     follows: Option<SavedFollows>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    walk: Option<SavedWalk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     camera_area: Option<SavedCameraArea>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     character: Option<SavedCharacter>,
@@ -315,6 +317,15 @@ struct SavedFollows {
     ended: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     last_point: Option<usize>,
+}
+
+/// The way someone's walking, in a saved game: the points still ahead, the
+/// next one last.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedWalk {
+    ahead: Vec<[f64; 2]>,
+    speed: f64,
 }
 
 /// An effect as written: its file's key.
@@ -949,6 +960,10 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                 waiting: written(f.waiting),
                 ended: f.ended,
                 last_point: f.last_point,
+            }),
+            walk: played.and(entity.walk.as_deref()).map(|walk| SavedWalk {
+                ahead: walk.ahead.iter().map(|p| p.map(written)).collect(),
+                speed: written(walk.speed),
             }),
             draw: entity.draw.as_deref().map(|draw| SavedDraw {
                 layer: draw.layer.clone(),
@@ -1614,6 +1629,18 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
             }
             if let Some(entity) = world.get_mut(ids[n]) {
                 entity.path = Some(read);
+            }
+        }
+        if let Some(walk) = &saved.walk {
+            let read = crate::routes::Walk {
+                ahead: walk.ahead.iter().map(|p| p.map(|v| v as f32)).collect(),
+                speed: walk.speed as f32,
+            };
+            if let Some(why) = crate::routes::walk_problem(&read) {
+                return Err(LevelError(format!("entity {n}: {why}")));
+            }
+            if let Some(entity) = world.get_mut(ids[n]) {
+                entity.walk = Some(Box::new(read));
             }
         }
         if let Some(follows) = &saved.follows {

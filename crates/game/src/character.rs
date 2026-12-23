@@ -266,7 +266,8 @@ impl World {
             let Some(mut c) = self.get(id).and_then(|e| e.character.clone()) else {
                 continue;
             };
-            if !c.on {
+            // Sent somewhere by game code, it walks there instead.
+            if !c.on || self.get(id).is_some_and(|e| e.walk.is_some()) {
                 continue;
             }
             let axis = frame.get(&c.moves).axis;
@@ -373,7 +374,7 @@ impl World {
     /// that's neither was played by game code (a swing), and is left until
     /// code plays one of the two again; only a character that hasn't moved
     /// yet takes over whatever its look starts with.
-    fn show_walking(&mut self, id: EntityId, c: &Character, axis: [f32; 2], now: f64) {
+    pub(crate) fn show_walking(&mut self, id: EntityId, c: &Character, axis: [f32; 2], now: f64) {
         let way = Facing::toward(axis);
         let Some(playing) = self.get(id).and_then(|e| e.look.as_ref()?.clips.as_ref()) else {
             return;

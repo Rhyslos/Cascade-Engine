@@ -5719,3 +5719,66 @@ end
     bridge.tick(&mut world, &Frame::default(), 21).unwrap();
     assert_eq!(bridge.screen_state().typing["Talk.Line"].shown, 1);
 }
+
+#[test]
+fn game_code_sends_someone_somewhere_and_hears_them_arrive() {
+    let source = r#"
+import Entity, World from "game";
+
+module Villager {
+    int ticks: 0;
+    link entity.Arrived: there;
+    method there() {
+        print("there at {entity.position.x:0.0}, walking {entity.isWalking()}");
+    }
+    update {
+        ticks +: 1;
+        is ticks == 1? then {
+            print("no way: {entity.walkTo([50, 0.5])}");
+            print("a way: {entity.walkTo([4.5, 0.5], 60)}, walking {entity.isWalking()}");
+        }
+        is ticks == 10? then {
+            entity.walkTo([0.5, 0.5]);
+            entity.stopWalking();
+            print("stopped at {entity.position.x:0.0}");
+        }
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let ground = world.spawn("Ground", Transform::default());
+    let mut map = crate::tiles::TileMap::new("p", [16, 16]);
+    for x in 0..8 {
+        map.set((x, 0), Some("Grass"));
+    }
+    world.get_mut(ground).unwrap().tiles = Some(Box::new(map));
+    let mira = world.spawn("Mira", Transform::at([0.5, 0.5]));
+    let mut bridge = Bridge::cas(source, "main.cas", 1, &[]).unwrap();
+    bridge.put_on(mira, "Villager");
+    for tick in 1..=2 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    // Kept in a saved game on the way, and never in a level saved by hand.
+    let (text, order) = crate::level::write_played(&world, 0.0).unwrap();
+    let (back, ids) = crate::level::read_numbered(&text).unwrap();
+    let place = order.iter().position(|id| *id == mira).unwrap();
+    let walk = back.get(ids[place]).unwrap().walk.as_ref().unwrap();
+    assert_eq!(
+        (walk.ahead.as_slice(), walk.speed),
+        (&[[4.5, 0.5]][..], 60.0)
+    );
+    assert!(!crate::level::write(&world).contains("walk"));
+    for tick in 3..=12 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    assert_eq!(
+        bridge.take_printed(),
+        [
+            "no way: false",
+            "a way: true, walking true",
+            "there at 4.5, walking false",
+            "stopped at 4.5",
+        ]
+    );
+}

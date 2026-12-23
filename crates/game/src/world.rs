@@ -216,6 +216,8 @@ pub struct Entity {
     pub path: Option<crate::paths::Path>,
     /// The path it follows, and how.
     pub follows: Option<Box<crate::paths::Follows>>,
+    /// The way it's walking to where game code sent it, while it is.
+    pub walk: Option<Box<crate::routes::Walk>>,
     /// Words drawn on it in the world, if any.
     pub text: Option<Box<crate::texts::Text>>,
     /// How it's drawn among the rest: its draw layer, order and sort point
@@ -481,6 +483,7 @@ impl World {
             effect: None,
             path: None,
             follows: None,
+            walk: None,
             camera_area: None,
             character: None,
             text: None,
@@ -1025,6 +1028,7 @@ mod record_size {
         // 640 grew to 648 with a look's cut (step: sprites), which most
         // sprites have, so it's kept in the look rather than apart.
         // And to 664 with a look's palette, kept there for the same reason.
-        assert!(size <= 664, "an entity's record is {size} bytes");
+        // And to 672 with the way it walks, kept apart: a pointer is the least.
+        assert!(size <= 672, "an entity's record is {size} bytes");
     }
 }

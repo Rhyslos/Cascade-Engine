@@ -39,6 +39,7 @@ pub mod pointing;
 pub mod projectiles;
 pub mod random;
 pub mod rays;
+pub mod routes;
 pub mod saves;
 pub mod screens;
 pub mod skeletons;
