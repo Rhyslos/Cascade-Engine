@@ -276,10 +276,11 @@ impl Editor {
             let Ok(fresh) = file_world(library, &file, &mut Vec::new()) else {
                 continue;
             };
+            // Its children are looked at too: a change may be only to one.
             if self
                 .copy_files
                 .get(&file)
-                .is_some_and(|(w, top)| w.get(*top) == fresh.0.get(fresh.1))
+                .is_some_and(|(w, _)| w.iter().eq(fresh.0.iter()))
             {
                 continue;
             }

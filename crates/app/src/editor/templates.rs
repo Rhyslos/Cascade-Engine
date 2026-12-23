@@ -302,7 +302,7 @@ end
 const COIN: &str = r#"-- {M}: goes when the player touches it. {M}Count.total is what's been collected.
 import Entity, Tag from "game";
 
-single module {M}Count {
+export single module {M}Count {
     int total: 0;
 }
 

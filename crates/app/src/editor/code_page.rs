@@ -2,9 +2,9 @@
 //! `.cas` file (from the Library, + Code's New code file, a card's Open
 //! code, or a problem in it), or a saved entity's built-in code, kept inside
 //! its `.centity` file and shared by every copy of it. It opens on a tab of
-//! its own, and every change is written into the file at once (for built-in
-//! code, the rest of the entity's file kept as it is); the game's code is
-//! checked again as it changes, and the mistakes in it are listed under it.
+//! its own, and Ctrl + S writes it into the file (for built-in code, the
+//! rest of the entity's file kept as it is); the game's code is checked
+//! again then, and the mistakes in it are listed under it.
 //! Open elsewhere hands a `.cas` file to the computer's own program for it,
 //! for anyone who'd rather write code there.
 
@@ -245,9 +245,9 @@ impl Editor {
             ui,
             &page.file,
             if built_in {
-                "Built-in code: kept inside the saved entity's file, shared by every copy of it"
+                "Built-in code: kept in the saved entity's file, for every copy of it. Ctrl + S saves it"
             } else {
-                "Game code: kept as you type, and checked as it changes"
+                "Game code: Ctrl + S saves it, then its mistakes are listed under it"
             },
             |ui| {
                 if !built_in

@@ -307,6 +307,34 @@ fn a_copy_follows_its_file_changing_and_a_save_never_takes_the_old_values_as_its
 }
 
 #[test]
+fn a_copy_follows_a_change_to_one_of_its_file_s_children() {
+    let hero = |inside: bool| {
+        let mut world = World::default();
+        let top = world.spawn("Hero", Transform::default());
+        let camera = world.spawn("Camera", Transform::default());
+        world.set_parent(camera, Some(top)).unwrap();
+        world.get_mut(camera).unwrap().camera = Some(Box::new(game::cameras::Camera {
+            areas: inside,
+            ..Default::default()
+        }));
+        world
+    };
+    let folder = Folder::new("follow child");
+    let (library, file) = saved(&folder, "Hero", &hero(false));
+    let mut editor = Editor::headless();
+    let mut level = World::default();
+    copy_of(&mut level, &file, vec![]);
+    expand(&mut level, &library, &mut Vec::new());
+    editor.library = Some(library);
+    editor.world = level;
+    editor.remember_copy_files();
+    crate::level_file::save(&folder.0.join("Hero.centity"), &hero(true)).unwrap();
+    editor.follow_copy_files(&[crate::library::AssetId::parse(&file).unwrap()]);
+    let camera = editor.world.iter().find_map(|(_, e)| e.camera.as_ref());
+    assert!(camera.unwrap().areas);
+}
+
+#[test]
 fn a_copy_s_own_camera_and_skeleton_clip_are_kept() {
     let mut theirs = World::default();
     let top = theirs.spawn("Hero", Transform::default());
