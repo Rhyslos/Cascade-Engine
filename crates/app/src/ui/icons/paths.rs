@@ -382,6 +382,30 @@ icons! {
     /// A flag on a pole: the checkpoint's template, drawn for Cascade.
     Flag = "flag", Line,
         lines: ["M4 14.5V1.5", "M4 2.5h8.5l-2 2.5 2 2.5H4"];
+    /// Bars against a line at their left: align left edges.
+    AlignLeft = "align-left", Line,
+        lines: ["M2.5 2v12", "M5 4h8.5v2.5H5z", "M5 9.5h5V12H5z"];
+    /// Bars about a line down their middle: align centres.
+    AlignCentre = "align-centre", Line,
+        lines: ["M8 2v2M8 6.5v3M8 12v2", "M3.5 4h9v2.5h-9z", "M5.5 9.5h5V12h-5z"];
+    /// Bars against a line at their right: align right edges.
+    AlignRight = "align-right", Line,
+        lines: ["M13.5 2v12", "M2.5 4H11v2.5H2.5z", "M6 9.5h5V12H6z"];
+    /// Bars hanging from a line: align tops.
+    AlignTop = "align-top", Line,
+        lines: ["M2 2.5h12", "M4 5h2.5v8.5H4z", "M9.5 5H12v5H9.5z"];
+    /// Bars about a line across their middle: align middles.
+    AlignMiddle = "align-middle", Line,
+        lines: ["M2 8h2M6.5 8h3M12 8h2", "M4 3.5h2.5v9H4z", "M9.5 5.5H12v5H9.5z"];
+    /// Bars standing on a line: align bottoms.
+    AlignBottom = "align-bottom", Line,
+        lines: ["M2 13.5h12", "M4 2.5h2.5V11H4z", "M9.5 6H12v5H9.5z"];
+    /// A bar midway between two lines: spread across.
+    SpreadAcross = "spread-across", Line,
+        lines: ["M2.5 2.5v11", "M13.5 2.5v11", "M6.5 4.5h3v7h-3z"];
+    /// A bar midway between two lines: spread up.
+    SpreadUp = "spread-up", Line,
+        lines: ["M2.5 2.5h11", "M2.5 13.5h11", "M4.5 6.5h7v3h-7z"];
     /// A pencil: draw, or change something.
     Pencil = "pencil", Line,
         lines: ["M2.5 13.5l0.7-3.2L10.8 2.7a1 1 0 011.4 0l1.1 1.1a1 1 0 010 1.4L5.7 12.8z", "M9.3 4.2l2.5 2.5"];

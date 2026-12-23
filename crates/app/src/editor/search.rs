@@ -7,6 +7,7 @@
 //! command line runs the same commands by name.
 
 use super::Editor;
+use super::aligning::{Align, command};
 use super::commands::Command;
 use super::new_files::NewFile;
 use crate::library::Kind as FileKind;
@@ -47,6 +48,14 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::Duplicate, "Duplicate what's picked", "Ctrl + D"),
     (Command::Delete, "Delete what's picked", "Delete"),
     (Command::Rename, "Rename what's picked", "F2"),
+    command(Align::Left),
+    command(Align::Centre),
+    command(Align::Right),
+    command(Align::Top),
+    command(Align::Middle),
+    command(Align::Bottom),
+    command(Align::SpreadAcross),
+    command(Align::SpreadUp),
     (Command::Frame, "Frame what's picked", "F"),
     (Command::Deselect, "Pick nothing", "Esc"),
     (

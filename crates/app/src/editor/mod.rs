@@ -8,6 +8,7 @@
 //! test scene, and every change can be undone and redone, or, made while
 //! playing, kept or thrown away.
 
+mod aligning;
 mod atlas;
 mod camera_areas;
 mod changes_panel;

@@ -343,6 +343,8 @@ impl Lacking {
 pub(super) struct Adding {
     /// Whether the Sprite card's Atlas… was clicked: the pop-up opens.
     pub(super) atlas: bool,
+    /// How the Transform card asked to line up what's picked.
+    pub(super) align: Option<super::aligning::Align>,
     /// Whether the Look card's New… or Edit… beside Palette was clicked.
     pub(super) palette: bool,
     pub(super) collider: bool,
