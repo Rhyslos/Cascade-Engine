@@ -104,6 +104,8 @@ export single module World {{
     method Array(Entity) within(Vector2 at, float distance, Tag tag) {{ return []; }}
     -- The nearest entity with this tag, or nothing.
     method Entity nearest(Vector2 at, Tag tag) {{ return nothing; }}
+    -- The level's first tile map, or nothing.
+    method Entity tileMap() {{ return nothing; }}
     -- Tints the whole picture with a colour: the light of the day. White is daylight.
     method setLight(Colour colour) {{ }}
     -- The colour the whole picture is tinted with.
@@ -248,6 +250,13 @@ return {
 				end
 				local place = if at == nil then nil else named(at, "World.visit( … )", "tags, like `Tag.FrontDoor`")
 				engine.visit(named(level, "World.visit( … )", LEVELS), E.ids[who], place, fresh == true)
+			end,
+			tileMap = function(_)
+				local found = engine.tile_map()
+				if found == nil then
+					return nil
+				end
+				return E.entity(found)
 			end,
 			setLight = function(_, light)
 				if light == nil then
@@ -515,6 +524,15 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             });
             Ok(())
         })?
+    });
+    // The first entity with a tile map.
+    call!(lua, engine, "tile_map", |lua, (): ()| {
+        context(lua, |c| {
+            c.world
+                .iter()
+                .find(|(_, e)| e.tiles.is_some())
+                .map(|(id, _)| to_number(id))
+        })
     });
     // The light of the day, which the view tints the whole picture with.
     call!(

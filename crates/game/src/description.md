@@ -35,6 +35,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `saves.rs` | Saved games as text, and the saves folder: which are there, when each was saved, deleting one. |
 | `files.rs` | Writing a file so it's never left half written. |
 | `code.rs` | Components written in code: a project's modules and the values chosen for their fields. |
+| `flow` | Cascade Flow: game code made by joining nodes, turned into Cas. Open it for a new node. |
 | `links.rs` | Events linked to methods in the editor. |
 | `copies.rs` | Entities that are copies of a saved entity's file. |
 | `bridge` | What game code calls the engine through. |

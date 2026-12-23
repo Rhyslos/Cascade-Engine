@@ -39,6 +39,7 @@ mod context;
 mod dialogue;
 mod drawing;
 mod entity;
+mod flows;
 mod guard;
 mod holding;
 mod host;
@@ -65,6 +66,7 @@ mod zones;
 pub use cas::host::{Field as CodeField, Value as CodeValue};
 pub use colliders::TraceSeen;
 pub use dialogue::Showing;
+pub use flows::FlowRun;
 pub use library::{
     LIBRARY, Names, host, library, library_tagged, library_with_tables, usable_action,
 };
@@ -178,6 +180,7 @@ pub const CALLS: &[&str] = &[
     "save_game",
     "load_game",
     "has_save",
+    "tile_map",
     "saved_games",
     "saved_on",
     "delete_save",
@@ -238,6 +241,8 @@ pub const CALLS: &[&str] = &[
     "play_music",
     "set_music_volume",
     "stop_music",
+    // Flows: which lines ran, for the editor.
+    "flow_ran",
     // Effects: played once at a place, by the editor.
     "play_effect",
     "effect_on",
@@ -1484,6 +1489,7 @@ impl Bridge {
             sounds: Vec::new(),
             effects: Vec::new(),
             traces: None,
+            flow_runs: None,
             swings: std::collections::BTreeMap::new(),
         });
         // Game code that never ends is stopped after `TIME_LIMIT`.

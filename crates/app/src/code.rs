@@ -338,6 +338,7 @@ pub(crate) fn check(input: &Input) -> Checked {
         singles,
         entity_events,
         links,
+        ..
     } = game::code::check(text, shown, &others, &library);
     let mistakes = found
         .into_iter()

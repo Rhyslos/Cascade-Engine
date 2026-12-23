@@ -66,6 +66,9 @@ pub(super) struct Context {
     /// The line traces game code made since the editor last took them,
     /// while it's noting them (Show › Line traces): none while it isn't.
     pub(super) traces: Option<Vec<super::colliders::TraceSeen>>,
+    /// The flows' white lines that ran since the editor last took them,
+    /// while it's watching them: none while it isn't.
+    pub(super) flow_runs: Option<BTreeSet<super::flows::FlowRun>>,
     /// What each entity's hitbox has struck in its swing so far, by the
     /// swing: struck once a swing.
     pub(super) swings: std::collections::BTreeMap<super::looks::Swing, BTreeSet<EntityId>>,

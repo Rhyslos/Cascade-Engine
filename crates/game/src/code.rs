@@ -403,6 +403,14 @@ fn field_of(def: &cas::info::Definition, defs: &[cas::info::Definition]) -> Fiel
     }
 }
 
+/// A state's options' paths, in order.
+fn options_of(state: &cas::info::Definition, defs: &[cas::info::Definition]) -> Vec<String> {
+    defs.iter()
+        .filter(|d| d.kind == "option" && d.inside == Some(state.id))
+        .filter_map(|d| d.path.clone())
+        .collect()
+}
+
 /// The type Cas writes as `ty`, for the editor.
 fn type_of(ty: &str, defs: &[cas::info::Definition]) -> Type {
     match ty {
@@ -418,11 +426,7 @@ fn type_of(ty: &str, defs: &[cas::info::Definition]) -> Type {
     match state {
         Some(state) => Type::Option {
             state: ty.to_string(),
-            options: defs
-                .iter()
-                .filter(|d| d.kind == "option" && d.inside == Some(state.id))
-                .filter_map(|d| d.path.clone())
-                .collect(),
+            options: options_of(state, defs),
         },
         None => Type::Other(ty.to_string()),
     }
@@ -504,6 +508,16 @@ pub fn check(text: &str, shown: &str, others: &[(String, String)], library: &str
         singles: singles(&info, &ours),
         entity_events: entity_events(&info),
         links: code_links(&info, &ours),
+        states: info
+            .definitions
+            .iter()
+            .filter(|d| d.kind == "state" && ours.contains(&d.at.file))
+            .map(|d| CodeState {
+                name: d.name.clone(),
+                file: info.files.get(d.at.file).cloned().unwrap_or_default(),
+                options: options_of(d, &info.definitions),
+            })
+            .collect(),
     }
 }
 
@@ -520,6 +534,19 @@ pub struct Found {
     pub entity_events: Vec<Signature>,
     /// The links written in the game's files.
     pub links: Vec<CodeLink>,
+    /// The states its files make.
+    pub states: Vec<CodeState>,
+}
+
+/// A state one of the game's files makes (`state Tool = [Hoe, Can];`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct CodeState {
+    /// Its name.
+    pub name: String,
+    /// Its file, as shown (`farmer.cas`).
+    pub file: String,
+    /// Each option's path, in order.
+    pub options: Vec<String>,
 }
 
 /// A `link` (or `unlink`) written in one of the game's files, as Cas's

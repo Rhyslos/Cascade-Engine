@@ -6,9 +6,9 @@
 
 use super::looks::ClipNames;
 use super::{
-    bones, camera, character, colliders, dialogue, drawing, entity, holding, input, language,
-    lights, looks, particles, paths, projectiles, routes, screens, settings, sounds, tags, texts,
-    things, tiles, zones,
+    bones, camera, character, colliders, dialogue, drawing, entity, flows, holding, input,
+    language, lights, looks, particles, paths, projectiles, routes, screens, settings, sounds,
+    tags, texts, things, tiles, zones,
 };
 use std::collections::BTreeSet;
 
@@ -192,7 +192,7 @@ export module Entity {{
 {}
 {}
 {}
-{}end
+{}{}end
 ",
         looks::library(clips, &names.looks),
         looks::pieces_library(&names.pieces, &names.clips_files, &names.palettes),
@@ -208,6 +208,7 @@ export module Entity {{
         language::library(&names.text_keys, &names.languages),
         dialogue::library(&names.conversations, &names.speakers),
         settings::LIBRARY,
+        flows::LIBRARY,
         sounds::library(&names.sounds),
         particles::library(&names.effects),
         drawing::library(&names.draw_layers),
@@ -256,6 +257,7 @@ const LIBRARY_NAMES: &[&str] = &[
     "Speaker",
     "Dialogue",
     "Settings",
+    "Flow",
 ];
 
 /// Game code's library ([`library`]) with the game's data `tables` (each
