@@ -407,3 +407,15 @@ New cases:
 | A 2,048 × 2,048 sheet checked for stray pixels and overlaps (only when its pieces change) | under 1.5 s |
 
 What keeps it fast: a sprite draws only its cut part of a picture loaded once and shared; an Asset is drawn once, from its first cell; the Sheet tab draws only its rows in view; a sheet's checks run only when its pieces or picture change, never every frame.
+
+### The toolbox (2026-12-23)
+
+The whole check, run on the code before the toolbox (just after pull request 436) and after it (pull request 441), turn about on the same machine. Every case stayed within its run-to-run noise; the two the toolbox could have touched:
+
+| What | Before | After |
+| --- | --- | --- |
+| The editor on the crowded platformer sample, a frame (the middle of four) | 2.74 ms | 2.60 ms |
+| The editor playing the crowded platformer sample, a frame | 5.29 ms | 5.78 ms |
+| An entity's record | 648 bytes | 664 bytes |
+
+An entity's record grew by 16 bytes for the palette its look is drawn in. A picture in a palette is recoloured once and drawn like any other, so a level with no palettes pays nothing, and one with some pays for a second copy of the picture on the graphics card.
