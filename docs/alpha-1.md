@@ -6,7 +6,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 ## How Alpha 1 works
 
-- **Five milestones** (Firefight, the platformer with a sword, dialogue, the farming game, and visual scripting), in that order. Each ends with its game made with Cascade and played from start to end, so every feature is tried in a real game as soon as it's done.
+- **Six milestones** (Firefight, the platformer with a sword, dialogue, tile maps, the farming game, and visual scripting), in that order. Each ends with its game made with Cascade and played from start to end, so every feature is tried in a real game as soon as it's done.
 - **Every feature says why it's there:** the moment in a game that needs it. A feature no game on the way needs isn't on the list; it waits until one does.
 - **Cheapest game first,** so a finished game comes as early as possible.
 - **Each feature is built in its smallest useful version,** and grows when a later game needs more. A later milestone says when it grows something an earlier one built.
@@ -18,7 +18,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 1. **Firefight first:** it's nearly made already, and finishing it proves the base.
 2. **The platformer next:** the cheapest next game, since moving, jumping, one-way platforms, slopes, moving platforms and the camera are built. The done list's sword fighting joins it, since it needs the same ground (the project lead, 2026-12-10).
 3. **Dialogue, in full,** as the farming game's town needs it. It first builds the interface pieces it stands on (screens as a whole system, pointer input, tweens, text that fits), which it was checked too early for on 2026-12-10. The farming game's menus are built from the same pieces.
-4. **The farming game:** the biggest, using something from every milestone before it, in four playable slices.
+4. **Tile maps rebuilt, then the farming game:** the biggest, using something from every milestone before it, in four playable slices.
 5. **Visual scripting last** (the project lead, 2026-12-21 and 22): once the 2D games' pieces are in place, so every engine call they added becomes a node, and before anything 3D.
 
 **Left out of Alpha 1** (the project lead, 2026-12-10): the card battler, and making a game playable outside the editor. Both come after it.
@@ -69,64 +69,71 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 **Ends with:** the sample played through, a scale check (a town of talking villagers), and a review.
 
-## Milestone 4: the farming and life game (about 23 features, in four slices)
+## Milestone 4: tile maps rebuilt ✅
 
-**The game:** single player, crops through the seasons, a town of villagers to get to know, and mines below. **Why last:** the biggest, using particles and bone clips (1), the ready-made character, paths and hitboxes (2), and dialogue with its screens, pointer input and saved settings (3). Its calendar, crops, inventory, shops, friendships and schedules are game code, each a recipe in the manual.
+**Tile maps rebuilt** ([mock-up](design/tile-maps/description.md), signed off 2026-12-18): a tile map becomes a file with a page of its own, made from the Library and opened on a tab like a level. Its page holds the pictures its tiles come from, the cell size, the tiles (cells of those pictures, each named for game code, with settings of their own), its draw layer, what it collides on, its cell values and its code. A level paints its own cells of it. Built in this order, one pull request each:
 
-### 4a. The farm
+1. ✅ (pull request 362) The tile map's file and page: its pictures, cell size and tiles cut from them, with Properties for the map. Painted cells belong to each level; an older map's painted cells move into the levels showing it, and its tiles are taken from its picture's pieces.
+2. ✅ (pull request 363) Painting in a level: the Tile map tab in the Library's place while a map is open or picked (its tiles, and the picked tile's settings), Create › Tile map gone, New tile map in the Library's menu.
+3. ✅ (pull request 364) The map's grid across the whole view while it's picked or painted, with an eye in the view to hide it.
+4. ✅ (pull request 365) Tile settings: Solid (in place of the Collider card's floor tiles) and Tag.
+5. ✅ (pull requests 366 and 367) Values on cells.
+6. ✅ (pull request 368) Code on a tile map, on every entity showing it.
+7. ✅ (pull requests 369 and 370) Tiles that join their neighbours, and animated tiles.
+8. ✅ (pull request 372) Random looks: a tile may show other tiles of its map instead, each as often as its weight says, picked by the cell's place so the map looks the same every time.
+9. ✅ (pull request 373) Duplicating a tile map's file from the Library (right-click › Duplicate): the copy, with any changes its page shows, opens on its page.
+10. ✅ (pull request 374) Collision outlines: a tile's shape as points following its pixel art, traced from the picture and moved by hand; a tile without one blocks its whole cell.
+11. ✅ (pull request 375) Merging neighbouring tiles: whole solid cells side by side in a row collide as one box, and drawing finds the map's pieces in view by where they are, so a huge map draws as fast as a small one.
 
-0. 🔨 **Tile maps rebuilt** ([mock-up](design/tile-maps/description.md), signed off 2026-12-18): a tile map becomes a file with a page of its own, made from the Library and opened on a tab like a level. Its page holds the pictures its tiles come from, the cell size, the tiles (cells of those pictures, each named for game code, with settings of their own), its draw layer, what it collides on, its cell values and its code. A level paints its own cells of it. Built in this order, one pull request each:
-   1. ✅ (pull request 362) The tile map's file and page: its pictures, cell size and tiles cut from them, with Properties for the map. Painted cells belong to each level; an older map's painted cells move into the levels showing it, and its tiles are taken from its picture's pieces.
-   2. ✅ (pull request 363) Painting in a level: the Tile map tab in the Library's place while a map is open or picked (its tiles, and the picked tile's settings), Create › Tile map gone, New tile map in the Library's menu.
-   3. ✅ (pull request 364) The map's grid across the whole view while it's picked or painted, with an eye in the view to hide it.
-   4. ✅ (pull request 365) Tile settings: Solid (in place of the Collider card's floor tiles) and Tag.
-   5. ✅ (pull requests 366 and this one) Values on cells (item 1 below).
-   6. ✅ Code on a tile map, on every entity showing it.
-   7. ✅ (pull requests 369 and 370) Tiles that join their neighbours, and animated tiles.
-   8. ✅ (pull request 372) Random looks: a tile may show other tiles of its map instead, each as often as its weight says, picked by the cell's place so the map looks the same every time.
-   9. ✅ (pull request 373) Duplicating a tile map's file from the Library (right-click › Duplicate): the copy, with any changes its page shows, opens on its page.
-   10. ✅ (pull request 374) Collision outlines: a tile's shape as points following its pixel art, traced from the picture and moved by hand; a tile without one blocks its whole cell.
-   11. ✅ (this pull request) Merging neighbouring tiles: whole solid cells side by side in a row collide as one box, and drawing finds the map's pieces in view by where they are, so a huge map draws as fast as a small one.
-   *Why:* setting up and painting tiles is spread over several places now; the farm's ground is painted more than anything else in the game.
+*Why:* setting up and painting tiles is spread over several places now; the farm's ground is painted more than anything else in the game.
+
+## Before the farm ✅
+
 1. ✅ **The core review** (pull requests 421 to 434; the project lead, 2026-12-22): the engine's core code gone over before the manual describes it. The bugs and weak spots it found fixed, the longest files split and the smallest joined, every folder's `description.md` rewritten and kept right by a test, and the scale check run before and after ([scale.md](scale.md)): nothing got slower. Its second part did the same for the rest of what runs a game (level files, screens, conversations, skeletons, clips, effects, tables and sound), most of it making a loaded game give back what was saved. *Why:* a sound core is cheaper to build on, the descriptions are how work finds what's already there, and the manual shouldn't describe code that's about to move.
-2. ✅ **The engine's manual, written in one go** (this pull request; the project lead, 2026-12-20): [docs/manual](manual/SUMMARY.md), read as one page with **Documentation** or `F1`. A first level made step by step, by following the chapter in the editor (`samples/first-level`, played by a test), a page for each part of the editor, Cas for beginners, how-tos, and [game-code.md](game-code.md) as the reference, corrected. Every example in Cas is loaded by a test. After this it's brought up to date in batches when the project lead asks, not with every change. *Why:* the project lead can't start making games without knowing how the engine and its code work.
-3. ✅ **Game code written in Ledger with no false mistakes** (this pull request, with Cas 0.41): Cascade leaves its library in the project's hidden `.cas-host` folder whenever it checks the game's code, with a line above every call saying what it's for, and Ledger checks, completes and explains game code with it, as Cascade's own code page does. *Why:* writing a game's code in Ledger showed every engine call as a mistake.
+2. ✅ **The engine's manual, written in one go** (pull requests 435 and 436; the project lead, 2026-12-20): [docs/manual](manual/SUMMARY.md), read as one page with **Documentation** or `F1`. A first level made step by step, by following the chapter in the editor (`samples/first-level`, played by a test), a page for each part of the editor, Cas for beginners, how-tos, and [game-code.md](game-code.md) as the reference, corrected. Every example in Cas is loaded by a test. After this it's brought up to date in batches when the project lead asks, not with every change. *Why:* the project lead can't start making games without knowing how the engine and its code work.
+3. ✅ **Game code written in Ledger with no false mistakes** (pull request 443, with Cas 0.41): Cascade leaves its library in the project's hidden `.cas-host` folder whenever it checks the game's code, with a line above every call saying what it's for, and Ledger checks, completes and explains game code with it, as Cascade's own code page does. *Why:* writing a game's code in Ledger showed every engine call as a mistake.
 
 **The toolbox** ✅ (pull requests 437 to 441; the project lead, 2026-12-23): palettes (a sprite drawn in other colours, chosen on its Look card or by game code), a scatter brush, aligning and spreading what's picked, and drawing on a sprite sheet's picture (pencil, fill, picking a colour, eraser). Hit-stop, a white flash and squash on landing aren't built in: game code makes them ([recipes.md](recipes.md), "Hits and landings that feel strong"). *Why:* tools every game uses, before the farm needs them.
 
-4. ✅ (pull requests 366 and 367) **Values on a tile map's cells** (tilled, watered, what's planted), read and set by game code and saved. *Why:* crops live on the ground's cells.
-5. ✅ (pull request 337 and this one) **The ready-made character, top-down:** walking eight ways, its look facing the way it walks, and its walking and standing clips chosen on its card, a clip of four or eight ways showing the frames for that way. *Why:* the farmer.
-6. ✅ (this pull request) **Depth by height:** in a top-down level, whatever stands lower on screen is drawn in front, tiles and Assets included, each by its pivot: a sprite sheet's piece set to stand up is walked behind and in front of, blocking only at its foot. *Why:* the farmer walks behind trees and houses and in front of them.
-7. ⬜ **Flipped and turned tiles:** a tile painted mirrored or turned a quarter, its collision turned with it. *Why:* a fence's corners and a path's bends from one drawing each, not four.
-8. ⬜ **Patterns:** a painted area copied and stamped elsewhere as one. *Why:* a field's rows, a flower bed or a house's yard repeated without painting each again.
-9. ⬜ **The light of the day:** the picture tinted by a colour game code moves through the day. *Why:* mornings, evenings and night.
-10. ⬜ **Save slots** with a name, a date and a small picture. *Why:* a farm is played over weeks. Grows step 48's saving.
-11. ⬜ **The farm played through a few days.** *Why:* the slice's proof.
+## Milestone 5: the farming and life game (about 20 features, in four slices)
 
-### 4b. The town
+**The game:** single player, crops through the seasons, a town of villagers to get to know, and mines below. **Why last:** the biggest, using particles and bone clips (1), the ready-made character, paths and hitboxes (2), and dialogue with its screens, pointer input and saved settings (3). Its calendar, crops, inventory, shops, friendships and schedules are game code, each a recipe in the manual.
 
-12. ⬜ **Rooms:** houses and shops as levels of their own, through doors, with what's outside kept as it was. *Why:* a town is mostly insides. Grows changing levels.
-13. ⬜ **Walking routes:** a way round what blocks, on a tile map's grid, as a path to follow, with each piece of a sprite sheet saying whether it can be walked on (set beside its collision). *Why:* villagers walk where their day takes them.
-14. ⬜ **Music between places,** one piece fading into the next. *Why:* each place sounds its own. Grows the level's music.
-15. ⬜ **The town played through a week.** *Why:* the slice's proof.
+### 5a. The farm
 
-### 4c. The mines
+1. ✅ (pull requests 366 and 367) **Values on a tile map's cells** (tilled, watered, what's planted), read and set by game code and saved. *Why:* crops live on the ground's cells.
+2. ✅ (pull requests 337 and 444) **The ready-made character, top-down:** walking eight ways, its look facing the way it walks, and its walking and standing clips chosen on its card, a clip of four or eight ways showing the frames for that way. *Why:* the farmer.
+3. ⬜ **The light of the day:** the picture tinted by a colour game code moves through the day. *Why:* mornings, evenings and night.
+4. ⬜ **Save slots** with a name, a date and a small picture. *Why:* a farm is played over weeks. Grows step 48's saving.
+5. ✅ (pull request 445) **Depth by height:** in a top-down level, whatever stands lower on screen is drawn in front, tiles and Assets included, each by its pivot: a sprite sheet's piece set to stand up is walked behind and in front of, blocking only at its foot. *Why:* the farmer walks behind trees and houses and in front of them.
+6. ⬜ **Flipped and turned tiles:** a tile painted mirrored or turned a quarter, its collision turned with it. *Why:* a fence's corners and a path's bends from one drawing each, not four.
+7. ⬜ **Patterns:** a painted area copied and stamped elsewhere as one. *Why:* a field's rows, a flower bed or a house's yard repeated without painting each again.
+8. ⬜ **The farm played through a few days.** *Why:* the slice's proof.
 
-16. ⬜ **Levels made by game code:** a tile map filled from code, from the seed. *Why:* a fresh mine floor every visit.
-17. ⬜ **Lights in the dark:** a level darkened, with lights shining through, and each piece of a sprite sheet saying whether it blocks light (set beside its collision), so walls cast shadows. *Why:* the mines are dark.
-18. ⬜ **The mines played through ten floors.** *Why:* the slice's proof.
+### 5b. The town
 
-### 4d. The seasons
+9. ⬜ **Rooms:** houses and shops as levels of their own, through doors, with what's outside kept as it was. *Why:* a town is mostly insides. Grows changing levels.
+10. ⬜ **Walking routes:** a way round what blocks, on a tile map's grid, as a path to follow, with each piece of a sprite sheet saying whether it can be walked on (set beside its collision). *Why:* villagers walk where their day takes them.
+11. ⬜ **Music between places,** one piece fading into the next. *Why:* each place sounds its own. Grows the level's music.
+12. ⬜ **The town played through a week.** *Why:* the slice's proof.
 
-19. ⬜ **Weather:** rain and snow from particles, over the whole view. *Why:* rainy days, and winter.
-20. ⬜ **A look for each season,** switched as one. *Why:* trees and grass change without four copies of every level.
-21. ⬜ **The engine at the farm's size:** a year's save and a walking town, timed and kept fast. *Why:* a long game shouldn't slow down.
-22. ⬜ **Recipes in the manual:** the calendar, crops, inventory, shops, friendships and schedules.
-23. ⬜ **The farming game played through a year.** *Why:* Alpha 1's proof.
+### 5c. The mines
+
+13. ⬜ **Levels made by game code:** a tile map filled from code, from the seed. *Why:* a fresh mine floor every visit.
+14. ⬜ **Lights in the dark:** a level darkened, with lights shining through, and each piece of a sprite sheet saying whether it blocks light (set beside its collision), so walls cast shadows. *Why:* the mines are dark.
+15. ⬜ **The mines played through ten floors.** *Why:* the slice's proof.
+
+### 5d. The seasons
+
+16. ⬜ **Weather:** rain and snow from particles, over the whole view. *Why:* rainy days, and winter.
+17. ⬜ **A look for each season,** switched as one. *Why:* trees and grass change without four copies of every level.
+18. ⬜ **The engine at the farm's size:** a year's save and a walking town, timed and kept fast. *Why:* a long game shouldn't slow down.
+19. ⬜ **Recipes in the manual:** the calendar, crops, inventory, shops, friendships and schedules.
+20. ⬜ **The farming game played through a year.** *Why:* Alpha 1's proof.
 
 **Ends with:** the farming and life game played through, a scale check, and a review.
 
-## Milestone 5: visual scripting
+## Milestone 6: visual scripting
 
 **What it is:** game code made by joining nodes on a graph instead of typing it. Each graph is turned into Cas behind the scenes, so Cas's checks, its mistakes in plain words, reloading while the game runs and every engine call work for it as they are, and the engine's calls become nodes by themselves. **Why here:** the 2D games' pieces are all in place, so the nodes cover them; it comes before 3D, which will add its own calls as nodes. Planned in detail when it's next, mock-ups first; after it, it's brought up to date in batches as new features come in, not with each one.
 
