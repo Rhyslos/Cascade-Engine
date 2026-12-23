@@ -1,6 +1,6 @@
 # Effects
 
-> Particles: sparks, smoke, dust and falling leaves.
+> Particles: sparks, smoke, dust, falling leaves, rain and snow.
 
 ## When to use it
 For small things there are many of, that only decorate. An effect never changes the game.
@@ -16,15 +16,18 @@ The cards go from how the particles start, at the top, to how they're drawn, at 
 | Card | What it says |
 |---|---|
 | **Burst** | How many, and whether it's once or again every so many seconds. |
+| **Where** | Where each starts: at a point, anywhere in a box, or anywhere the camera sees. |
 | **Particle** | How long each lives, how fast and which way it goes, and how big it is. Each picks its own between two numbers. |
 | **Gravity** | How it's pulled. Below 0 falls, above 0 rises, as smoke does. |
+| **Sway** | How far they drift to each side, and how long there and back takes. |
 | **Colour over life** | Its colour from birth to death. A see-through end makes it fade away. |
-| **Look** | A square, a soft dot, or a picture of yours. |
+| **Look** | A square, a soft dot, or a picture of yours. **Long** stretches it along the way it goes. |
 
 At the top, choose how fast the preview plays and what's behind it.
 
 **Use it**
-- **On something that burns or smokes:** **+ Component › Effect** on an entity, and choose the file. It plays where the entity stands.
+- **On something that burns or smokes:** **+ Component › Effect** on an entity, and choose the file. It plays where the entity stands. Untick **Plays from the start**, and it waits for code to say `entity.effectOn: true;`.
+- **Over the whole view:** choose **The whole view** under **Where** for rain or snow. The view stays as full wherever the camera goes, so it doesn't matter where its entity stands.
 - **When something happens:** in code.
 
 ```cas

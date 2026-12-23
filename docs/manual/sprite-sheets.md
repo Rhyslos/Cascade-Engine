@@ -46,6 +46,14 @@ Mark one or more pieces for these:
 
 **Checks** warns about pixels that belong to no piece, and pieces that overlap. **Confirmed** says one of them is meant to be so.
 
+## A look for each season
+**Looks** are other pictures cut the same way: the same tiles in the snow.
+
+1. Draw the season's picture the same size as the sheet's own, everything in the same place.
+2. In the sheet's **Looks** card, click **+ Look**, name it (`Winter`), and choose the picture.
+3. In the level, **Show › Look: Winter** shows it while you build.
+4. In game code, `World.setLook(Look.Winter);` shows everything that has a look by that name in it, and `World.setLook(nothing);` its own picture again.
+
 ## Tips and common problems
 - **Problem:** the last pieces of each row are cut wrong. **Why:** there's a space between the pieces. **Fix:** set **Gap**, often to 1 pixel.
 - **Problem:** "names game code can't use". **Why:** they have spaces, or start with a digit. **Fix:** click **Rename them for code**.

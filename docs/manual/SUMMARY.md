@@ -70,4 +70,5 @@ It opens from **File › Documentation** in the editor, or with `F1`, and needs 
 - [Keyboard shortcuts: every key in one place](shortcuts.md)
 - [Game code's library: everything code can use](../game-code.md)
 - [Recipes: whole files to copy](../recipes.md)
+- [Recipes for a farming game: a calendar, crops, a bag, a shop, friends and schedules](../farming-recipes.md)
 - [The command line: check and play without a window](../command-line.md)
