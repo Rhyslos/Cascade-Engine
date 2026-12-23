@@ -1,0 +1,71 @@
+-- Someone of the town: where the timetable has them, walking there by a way
+-- they find themselves.
+
+import Entity, World, Stop from "game";
+import Me from "code/me";
+
+-- A place in the town, by name. Indoors, whoever comes there is out of sight.
+module Place {
+    string called: "";
+    bool indoors: false;
+}
+
+module Villager {
+    string called: "";                    -- their name in the timetable
+    private string place: "";             -- where they are, or are going
+    private float seen: 0;                -- when they were last seen to
+    link entity.Arrived: there;
+
+    update {
+        float now: Me.day().now();
+        string next: wanted();
+        -- The town stands still while no one's there: what they missed of the
+        -- day is done at once.
+        is now - seen > 0.5? then {
+            place: next;
+            entity.stopWalking();
+            entity.position: spot().entity.position;
+            there();
+        } or is next != place? then {
+            place: next;
+            entity.visible: true;
+            is not entity.walkTo(spot().entity.position)? then {
+                entity.position: spot().entity.position;
+                there();
+            }
+        }
+        seen: now;
+    }
+
+    -- Where the timetable has them now: the last stop begun, on a day of its
+    -- own if it has one.
+    private method string wanted() {
+        bool special: false;
+        loop (Stop each in Stop) {
+            special: special || each.who == called && each.day == Me.day().today();
+        }
+        string day: either special? Me.day().today() or "";
+        string found: "";
+        loop (Stop each in Stop) {
+            is each.who == called && each.day == day && each.hour <= Me.day().hour? then {
+                found: each.place;
+            }
+        }
+        return found;
+    }
+
+    private method Place spot() {
+        loop (Entity one in World.having(Place)) {
+            is one.get(Place).called == place? then {
+                return one.get(Place);
+            }
+        }
+        return nothing;
+    }
+
+    private method there() {
+        entity.visible: not spot().indoors;
+        print("{called} is at {place}");
+    }
+}
+end

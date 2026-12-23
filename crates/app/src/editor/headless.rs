@@ -494,7 +494,7 @@ mod tests {
     }
 
     #[test]
-    fn the_sample_farm_checks_out_and_plays_through_four_days() {
+    fn the_sample_farm_checks_out_and_plays_through_a_week() {
         let root = sample("farm");
         let report = Editor::check_project(&root).expect("it opens");
         assert_eq!(report.problems, [], "{}", report.text());
@@ -511,13 +511,33 @@ mod tests {
         );
         let place = |words: &str| said.iter().rposition(|l| l.ends_with(words));
         let first = |words: &str| said.iter().position(|l| l.ends_with(words));
-        let picked = "harvested a turnip: 3 now";
-        assert!(place("day 4 begins") < first(picked), "{said:?}");
-        assert!(first(picked) < place("loaded Day 4"), "{said:?}");
-        assert!(place("loaded Day 4") < place(picked), "{said:?}");
+        // The week, in order.
+        let order = [
+            "day 2 begins, a Tuesday",
+            "Mira is at Flowers",
+            "day 4 begins, a Thursday",
+            "harvested a turnip: 3 now",
+            "Mira's hearts: 1",
+            "The shop opens at 9 and closes at 17.",
+            "sold 2 for 40",
+            "bought 3 seeds: 25 gold left",
+            "day 7 begins, a Sunday",
+            "The shop is closed on Sundays.",
+            "day 8 begins, a Monday",
+        ];
+        let places: Vec<_> = order.iter().map(|words| first(words)).collect();
+        assert!(places.iter().all(Option::is_some), "{places:?} {said:?}");
+        assert!(places.is_sorted(), "{places:?} {said:?}");
+        // The last morning loaded, its turnips are there to pick again.
+        let picked = place("harvested a turnip: 3 now");
+        assert!(place("loaded Day 8") < picked, "{said:?}");
         let folder = root.join(crate::editor::code_cards::SAVES);
         let kept = game::saves::saved_in(&folder);
-        assert_eq!(kept, ["Day 4", "Day 3", "Day 2"], "the latest first");
+        assert_eq!(
+            (kept.len(), kept[0].as_str()),
+            (7, "Day 8"),
+            "the latest first"
+        );
     }
 
     /// The first level, with code that says where its player is and how

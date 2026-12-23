@@ -1,0 +1,33 @@
+-- The shop's hours, and Tom behind its counter while it's open.
+
+import Screens, ScreenPart from "game";
+import Me from "code/me";
+
+export single module Hours {
+    lock int opens: 9;
+    lock int closes: 17;
+
+    method bool isOpen() {
+        return Me.day().today() != "Sunday" && Me.day().hour >= opens && Me.day().hour < closes;
+    }
+
+    method sayClosed() {
+        string why: "The shop opens at {opens} and closes at {closes}.";
+        is Me.day().today() == "Sunday"? then {
+            why: "The shop is closed on Sundays.";
+        }
+        print(why);
+        Screens.setText(ScreenPart.Hud.Note, why);
+        Screens.showPart(ScreenPart.Hud.Note);
+        after 2.5 {
+            Screens.hidePart(ScreenPart.Hud.Note);
+        }
+    }
+}
+
+module ShopKeeper {
+    update {
+        entity.visible: Hours.isOpen();
+    }
+}
+end

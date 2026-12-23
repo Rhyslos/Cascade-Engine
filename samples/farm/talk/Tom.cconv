@@ -1,0 +1,56 @@
+format = 1
+start = "hello"
+
+[[node]]
+id = "hello"
+kind = "line"
+speaker = "Tom"
+text = "Morning! I buy turnips at 20 gold, and seeds are 3 for 15."
+next = "menu"
+x = 0.0
+y = 0.0
+
+[[node]]
+id = "menu"
+kind = "choice"
+x = 0.0
+y = 0.0
+[[node.option]]
+text = "Sell my turnips."
+condition = "Me.farmer().turnips > 0"
+locked = true
+effects = ["Me.farmer().sell(20);"]
+to = "sold"
+[[node.option]]
+text = "Buy 3 seeds."
+condition = "Me.farmer().gold >= 15"
+locked = true
+effects = ["Me.farmer().buy(3, 15);"]
+to = "bought"
+[[node.option]]
+text = "Goodbye."
+to = "bye"
+
+[[node]]
+id = "sold"
+kind = "line"
+speaker = "Tom"
+text = "Fine ones. There you go."
+next = "menu"
+x = 0.0
+y = 0.0
+
+[[node]]
+id = "bought"
+kind = "line"
+speaker = "Tom"
+text = "Water them every day, mind."
+next = "menu"
+x = 0.0
+y = 0.0
+
+[[node]]
+id = "bye"
+kind = "end"
+x = 0.0
+y = 0.0

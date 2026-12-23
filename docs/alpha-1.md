@@ -115,7 +115,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 9. ✅ (pull request 452) **Rooms:** houses and shops as levels of their own, through doors, with what's outside kept as it was. *Why:* a town is mostly insides. Grows changing levels.
 10. ✅ (pull requests 454 and 455) **Walking routes:** a way round what blocks, on a tile map's grid, as a path to follow, with each piece of a sprite sheet saying whether it can be walked on (set beside its collision). *Why:* villagers walk where their day takes them.
 11. ✅ (pull request 453) **Music between places,** one piece fading into the next. *Why:* each place sounds its own. Grows the level's music.
-12. ⬜ **The town played through a week.** *Why:* the slice's proof.
+12. ✅ (pull request 456) **The town played through a week.** *Why:* the slice's proof.
 
 ### 5c. The mines
 

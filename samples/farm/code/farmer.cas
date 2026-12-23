@@ -1,29 +1,63 @@
--- The farmer's hands: a hoe, seeds and a watering can, used on the cell in
--- front. The ready-made character does the walking. A ripe crop is picked
--- whatever is held.
+-- The farmer: what they carry, whom they know, and their hands: a hoe, seeds
+-- and a watering can, used on the cell in front. The ready-made character
+-- does the walking. A ripe crop is picked whatever is held.
 
 import Entity, World, Input, Action, Facing, Tag, Screens, ScreenPart from "game";
 import Field from "code/field";
+import Me from "code/me";
 
 state Tool = [Hoe, Seeds, Can];
 
-module Farmer {
-    int seeds: 12 (0..99, "Seeds to start with");
-    private int turnips: 0;
+export module Farmer {
+    int seeds: 3 (0..99, "Seeds to start with");
+    int gold: 0 (0..9999, "Gold to start with");
+    int turnips: 0;
+    int hearts: 0;                        -- how fond Mira is
+    bool metMira: false;
+    private int gaveOn: 0;                -- the day Mira last had a turnip
     private Tool tool: Tool.Hoe;
 
     update {
-        Entity ground: World.having(Field)[0];
-        Vector2 cell: ground.cellAt(entity.position + [0, 0.3] + ahead() * 0.9);
-        Entity marker: World.nearest(entity.position, Tag.Marker);
-        marker.position: ground.cellMiddle(cell) - [0, 0.5];
         is Input.isPressed(Action.Swap)? then {
             swap();
         }
-        is Input.isPressed(Action.Use)? then {
-            use(ground.get(Field), cell);
+        -- Only the farm has a field.
+        Array(Entity) fields: World.having(Field);
+        is fields.count() > 0? then {
+            Vector2 cell: fields[0].cellAt(entity.position + [0, 0.3] + ahead() * 0.9);
+            Entity marker: World.nearest(entity.position, Tag.Marker);
+            marker.position: fields[0].cellMiddle(cell) - [0, 0.5];
+            is Input.isPressed(Action.Use)? then {
+                use(fields[0].get(Field), cell);
+            }
         }
-        Screens.setText(ScreenPart.Hud.Holding, "[b]{tool}[/b]   Seeds {seeds}   Turnips {turnips}");
+        Screens.setText(ScreenPart.Hud.Holding, "[b]{tool}[/b]   Seeds {seeds}   Turnips {turnips}   Gold {gold}");
+    }
+
+    -- Sells every turnip.
+    method sell(int each) {
+        print("sold {turnips} for {turnips * each}");
+        gold +: turnips * each;
+        turnips: 0;
+    }
+
+    -- Buys seeds, if there's gold enough.
+    method buy(int many, int cost) {
+        gold -: cost;
+        seeds +: many;
+        print("bought {many} seeds: {gold} gold left");
+    }
+
+    -- Whether there's a turnip for Mira, who takes one a day.
+    method bool canGive() {
+        return turnips > 0 && gaveOn != Me.day().day;
+    }
+
+    method give() {
+        turnips -: 1;
+        hearts +: 1;
+        gaveOn: Me.day().day;
+        print("Mira's hearts: {hearts}");
     }
 
     private method swap() {
@@ -37,7 +71,6 @@ module Farmer {
     private method use(Field field, Vector2 cell) {
         is field.harvest(cell)? then {
             turnips +: 1;
-            seeds +: 1;
             print("harvested a turnip: {turnips} now");
             return;
         }

@@ -1,34 +1,47 @@
--- The day: its clock, its light, and the night between one and the next. On
--- an entity, so a saved game keeps which day it is.
+-- The day: its clock, its light, and going from one to the next. It's on the
+-- farmer, so it goes with them from level to level and into a saved game.
 
-import Entity, World, Screens, ScreenPart from "game";
+import Entity, World, LevelFile, Tag, Screens, ScreenPart from "game";
 import Field from "code/field";
 import Bedtime from "code/bed";
 
+lock Array(string) names: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
 export module Day {
     float hoursASecond: 0.15 (0.01..5, "How fast the day goes by");
-    private int day: 1;
-    private float hour: 6;
+    int day: 1;
+    float hour: 6;
 
     update {
         hour +: hoursASecond * delta;
         World.setLight(light());
-        Screens.setText(ScreenPart.Hud.Time, "Day {day}   {hour.floor():00}:{((hour % 1) * 6).floor()}0");
+        Screens.setText(ScreenPart.Hud.Time, "{today()} {day}   {hour.floor():00}:{((hour % 1) * 6).floor()}0");
         is hour >= 24? then {
             Bedtime.sleep();
         }
     }
 
-    -- The night over: the field grows, and the morning is saved.
+    -- The day of the week.
+    method string today() {
+        return names[(day - 1) % 7];
+    }
+
+    -- Hours since the first midnight.
+    method float now() {
+        return day * 24 + hour;
+    }
+
+    -- The night over: at home, whoever fell asleep elsewhere too, and the
+    -- morning saved.
     method nextMorning() {
         day +: 1;
         hour: 6;
         World.setLight(light());
-        loop (Entity ground in World.having(Field)) {
-            ground.get(Field).night();
+        is World.having(Field).count() == 0? then {
+            World.visit(LevelFile.Farm, entity, Tag.Home);
         }
         World.saveGame("Day {day}");
-        print("day {day} begins");
+        print("day {day} begins, a {today()}");
     }
 
     -- A pink dawn, white noon, orange evening and blue night.

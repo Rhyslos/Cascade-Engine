@@ -1,0 +1,17 @@
+format = 1
+start = "hello"
+
+[[node]]
+id = "hello"
+kind = "line"
+speaker = "Tom"
+text = "The shop's shut, so I'm sitting. Best part of the day."
+next = "bye"
+x = 0.0
+y = 0.0
+
+[[node]]
+id = "bye"
+kind = "end"
+x = 0.0
+y = 0.0

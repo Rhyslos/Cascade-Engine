@@ -1,0 +1,24 @@
+format = 1
+row = "Stop"
+columns = [
+    { name = "who", kind = "words" },
+    { name = "day", kind = "words" },
+    { name = "hour", kind = "whole" },
+    { name = "place", kind = "words" },
+]
+rows = [
+    ["Mira0", "Mira", "", 0, "MiraHome"],
+    ["Mira7", "Mira", "", 7, "Flowers"],
+    ["Mira12", "Mira", "", 12, "Pond"],
+    ["Mira16", "Mira", "", 16, "ShopFront"],
+    ["Mira19", "Mira", "", 19, "MiraHome"],
+    ["MiraSunday0", "Mira", "Sunday", 0, "MiraHome"],
+    ["MiraSunday8", "Mira", "Sunday", 8, "Pond"],
+    ["MiraSunday18", "Mira", "Sunday", 18, "MiraHome"],
+    ["Tom0", "Tom", "", 0, "Shop"],
+    ["Tom17", "Tom", "", 17, "Seat"],
+    ["Tom20", "Tom", "", 20, "Shop"],
+    ["TomSunday0", "Tom", "Sunday", 0, "Shop"],
+    ["TomSunday7", "Tom", "Sunday", 7, "Seat"],
+    ["TomSunday20", "Tom", "Sunday", 20, "Shop"],
+]

@@ -1,0 +1,36 @@
+format = 1
+picture = "5bcf4bbdb34ec056"
+
+[[clip]]
+name = "Stand"
+fps = 1.0
+loop = true
+
+[[clip.direction]]
+facing = "Down"
+frames = ["TomDown0"]
+
+[[clip.direction]]
+facing = "Right"
+frames = ["TomRight0"]
+
+[[clip.direction]]
+facing = "Up"
+frames = ["TomUp0"]
+
+[[clip]]
+name = "Walk"
+fps = 8.0
+loop = true
+
+[[clip.direction]]
+facing = "Down"
+frames = ["TomDown0", "TomDown1", "TomDown2", "TomDown3"]
+
+[[clip.direction]]
+facing = "Right"
+frames = ["TomRight0", "TomRight1", "TomRight2", "TomRight3"]
+
+[[clip.direction]]
+facing = "Up"
+frames = ["TomUp0", "TomUp1", "TomUp2", "TomUp3"]

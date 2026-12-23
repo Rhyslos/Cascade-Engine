@@ -4,8 +4,13 @@ The sample farm's game code.
 
 | File | What it's for |
 | --- | --- |
-| `field.cas` | The ground: digging, planting, watering, picking, and what a night does to it, kept in each cell's values. |
-| `farmer.cas` | What the farmer holds and carries, and using it on the cell in front. |
-| `day.cas` | The clock, the light of the day, and the next morning. |
+| `me.cas` | The farmer, wherever they are: how conversations and other code ask about the player. |
+| `farmer.cas` | What the farmer carries and whom they know, and using what's held on the cell in front. |
+| `field.cas` | The ground: digging, planting, watering, picking, and each night since it was last seen. |
+| `day.cas` | The clock, the week, the light of the day, and the next morning. |
 | `bed.cas` | Going to bed, the screen going dark over it. |
+| `door.cas` | A way to another level. |
+| `shop.cas` | The shop's hours, and Tom behind the counter in them. |
+| `villager.cas` | Someone of the town, where the timetable has them, and the places they go. |
+| `talker.cas` | Someone to talk to. |
 | `saves.cas` | The list of saved mornings to load from. |

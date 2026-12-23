@@ -2,84 +2,84 @@ id = "7096d4b7991cc2bc"
 hash = "1c3acc03958fa39352e5a6fd6a90fc42792cacf7d6132ec6c930bfb546acaa5b"
 
 [[piece]]
-name = "Down0"
+name = "FarmerDown0"
 x = 0
 y = 0
 w = 16
 h = 24
 
 [[piece]]
-name = "Down1"
+name = "FarmerDown1"
 x = 17
 y = 0
 w = 16
 h = 24
 
 [[piece]]
-name = "Down2"
+name = "FarmerDown2"
 x = 34
 y = 0
 w = 16
 h = 24
 
 [[piece]]
-name = "Down3"
+name = "FarmerDown3"
 x = 51
 y = 0
 w = 16
 h = 24
 
 [[piece]]
-name = "Right0"
+name = "FarmerRight0"
 x = 68
 y = 0
 w = 16
 h = 24
 
 [[piece]]
-name = "Right1"
+name = "FarmerRight1"
 x = 85
 y = 0
 w = 16
 h = 24
 
 [[piece]]
-name = "Right2"
+name = "FarmerRight2"
 x = 102
 y = 0
 w = 16
 h = 24
 
 [[piece]]
-name = "Right3"
+name = "FarmerRight3"
 x = 119
 y = 0
 w = 16
 h = 24
 
 [[piece]]
-name = "Up0"
+name = "FarmerUp0"
 x = 136
 y = 0
 w = 16
 h = 24
 
 [[piece]]
-name = "Up1"
+name = "FarmerUp1"
 x = 153
 y = 0
 w = 16
 h = 24
 
 [[piece]]
-name = "Up2"
+name = "FarmerUp2"
 x = 170
 y = 0
 w = 16
 h = 24
 
 [[piece]]
-name = "Up3"
+name = "FarmerUp3"
 x = 187
 y = 0
 w = 16

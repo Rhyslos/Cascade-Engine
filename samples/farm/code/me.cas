@@ -1,0 +1,17 @@
+-- The farmer, wherever they are: what conversations, screens and other code
+-- ask about the player. The farmer walks from level to level and carries
+-- everything with them, the day too, so all of it is in a saved game.
+
+import Entity, World from "game";
+import Farmer from "code/farmer";
+import Day from "code/day";
+
+export single module Me {
+    method Farmer farmer() {
+        return World.having(Farmer)[0].get(Farmer);
+    }
+    method Day day() {
+        return World.having(Day)[0].get(Day);
+    }
+}
+end
