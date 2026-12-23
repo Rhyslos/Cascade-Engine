@@ -935,3 +935,5 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **A deleted variable, event, state or own node leaves its nodes on the page, marked,** so nothing is lost by surprise. *Alternative:* the nodes go with it.
 - **An entity's line dropped on a node goes to the first slot that fits, Who if none is open.** *Alternative:* only onto a slot itself.
 - **Tick boxes on nodes for true and false,** rather than a list of two. *Alternative:* a list saying True and False.
+- **The game goes on while a flow is in front,** with its keys let go, so a flow can be watched; coming to the page lights up what ran in the last four seconds. *Alternative:* the game waits, as on other pages.
+- **A node that stops its flow while playing is marked until the next Play,** and the Console names it. *Alternative:* the Console alone.

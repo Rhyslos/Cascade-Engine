@@ -42,6 +42,7 @@ mod flow_cards;
 mod flow_files;
 mod flow_nodes;
 mod flow_page;
+mod flow_watch;
 mod headless;
 mod importing;
 mod level_card;
@@ -331,6 +332,8 @@ pub(crate) struct Editor {
     /// The flows open, each on its tab, and which was last in front.
     flows: Vec<flow_page::OpenFlow>,
     flow_front: usize,
+    /// Which of the flows' lines ran, while the game plays.
+    watching: flow_watch::Watching,
     /// Where the flow in front was last drawn.
     flow_area: Rect,
     /// The Translations page, while open.
@@ -588,6 +591,7 @@ impl Editor {
             conversations_behind: Vec::new(),
             flows: Vec::new(),
             flow_front: 0,
+            watching: flow_watch::Watching::default(),
             flow_area: Rect::NOTHING,
             translations_page: None,
             languages_tab: translations_page::LanguagesTab::default(),
@@ -851,7 +855,11 @@ impl Editor {
             Front::Conversation => {
                 self.conversation_view(ui, places.left, view, places.right);
             }
-            Front::Flow => self.flow_view(ui, places.left, view, places.right),
+            Front::Flow => {
+                // Watched, its game goes on; the keys stay the page's.
+                self.run(ui);
+                self.flow_view(ui, places.left, view, places.right);
+            }
             Front::Skeleton => self.skeleton_page(&mut inside, view),
             Front::TileMap => self.tile_map_centre(&mut inside, view),
             Front::Picture => self.picture_centre(&mut inside, view),

@@ -281,10 +281,8 @@ pub(crate) enum Flow {
     /// Nothing's watched: as it is.
     Still,
     /// Watched, and not running.
-    #[allow(dead_code, reason = "watching a flow is its next step")]
     Resting,
     /// Ran just now: 1 as it runs, fading to 0.
-    #[allow(dead_code, reason = "watching a flow is its next step")]
     Running(f32),
 }
 
@@ -1111,7 +1109,7 @@ pub(crate) mod ink {
 
     pub(crate) const RUNS: Color32 = Color32::from_rgb(0xf2, 0xf2, 0xf2);
     pub(crate) const RESTING: Color32 = Color32::from_rgb(0x5a, 0x5a, 0x5a);
-    pub(crate) const STRIPE: Color32 = Color32::from_rgb(0x9a, 0x9a, 0x9a);
+    pub(crate) const STRIPE: Color32 = Color32::from_rgb(0x7c, 0x7c, 0x7c);
     pub(crate) const TROUBLE: Color32 = Color32::from_rgb(0xff, 0x5c, 0x5c);
     pub(crate) const PLAIN_EDGE: Color32 = Color32::from_rgb(0x3b, 0x3b, 0x3b);
     pub(crate) const GRID: Color32 = Color32::from_rgb(0x22, 0x22, 0x22);

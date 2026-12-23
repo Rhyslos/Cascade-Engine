@@ -21,6 +21,7 @@ fn project(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Input) {
         listed.push((path.to_string(), full));
     }
     let input = Input {
+        watch: false,
         whose: Whose::Project(listed),
         folder: None,
         actions: vec!["Move".to_string(), "Jump".to_string()],

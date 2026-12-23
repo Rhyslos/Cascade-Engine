@@ -228,6 +228,7 @@ impl Editor {
             return crate::scene::code_input(&actions, clips, &tiles);
         };
         crate::code::Input {
+            watch: self.flows_watched(),
             whose: crate::code::Whose::Project(
                 library
                     .entries()

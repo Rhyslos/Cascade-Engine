@@ -168,8 +168,8 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 ### 6d. Good to work in
 
-14. ⬜ **Mistakes on the node,** in Problems and in Properties, with Play leaving out what's broken. *Why:* a beginner needs to be told what's wrong and how to fix it.
-15. ⬜ **Watching it run:** moving stripes, the state it's in, values on slots, and Watching. *Why:* seeing why a slime does what it does.
+14. ✅ **Mistakes on the node,** in Problems and in Properties, with Play leaving out what's broken. *Why:* a beginner needs to be told what's wrong and how to fix it.
+15. ✅ **Watching it run:** moving stripes, the state it's in, values on slots, and Watching. *Why:* seeing why a slime does what it does.
 16. ⬜ **The page's comforts:** notes, bends, copy and paste, turning a node off, picking several, search, and what a node does in Properties. Undo and delete come with the page (2). *Why:* pages grow.
 17. ⬜ **Show as Cas,** and turning a flow into a code file for good. *Why:* the way from nodes to code.
 18. ⬜ **A game made with flows, played through:** the first-level sample's code (its hero, its door and what hurts) made as flows. *Why:* the milestone's proof.

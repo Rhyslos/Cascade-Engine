@@ -102,6 +102,7 @@ impl Editor {
                 &format!("Saved {} before playing", saved.join(", ")),
             );
         }
+        self.start_watching();
         self.play.start(&self.world);
         let rules = self.level_rules();
         self.world.start_level(&rules, 0.0);
@@ -185,6 +186,8 @@ impl Editor {
                 bridge.set_conversations(checked.conversations.clone());
                 bridge.show_screens(&self.world.screens);
                 bridge.start_music(self.world.music.as_ref());
+                // From the first tick, so what runs as it begins is seen.
+                bridge.watch_flows(self.flows_watched());
                 self.game = Some(bridge);
             }
             Err(error) => self.game_code_failed(&error),
@@ -635,6 +638,7 @@ impl Editor {
             }
         }
         self.take_printed();
+        self.keep_watching();
         self.play_game_sounds();
         let noting = self.traces_shown();
         if let Some(bridge) = self.game.as_mut() {
@@ -794,6 +798,10 @@ impl Editor {
         };
         let mut mistake = false;
         for (said, line) in bridge.take_said() {
+            let line = match said {
+                game::bridge::Said::Printed => line,
+                _ => self.flow_words(&line),
+            };
             match said {
                 game::bridge::Said::Problem => {
                     let words = if pause_on_mistake {
@@ -826,7 +834,7 @@ impl Editor {
         self.game = None;
         self.clock.paused = true;
         self.pause_game_sounds(true);
-        let words = format!("Game code stopped: {error}");
+        let words = self.flow_words(&format!("Game code stopped: {error}"));
         self.console.add(super::console::Level::Error, &words);
         self.console.last_said = Some(words.clone());
         self.message = Some(words);
