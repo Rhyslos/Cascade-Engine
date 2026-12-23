@@ -108,6 +108,38 @@ pub(crate) struct Checked {
     pub(crate) mistakes: Vec<Mistake>,
     /// Files and tables left out, in words.
     pub(crate) notes: Vec<String>,
+    /// The project's flows, each as it's read into the game.
+    pub(crate) flows: Vec<CheckedFlow>,
+    /// What flows know of the game: its names, its code and each other.
+    pub(crate) known: game::flow::shape::Known,
+}
+
+/// A flow as it was read and turned into Cas.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct CheckedFlow {
+    /// Its file's path in the project (`code/Slime.cflow`).
+    pub(crate) path: String,
+    /// The flow.
+    pub(crate) flow: game::flow::Flow,
+    /// Its Cas, the node each line is from, and what's wrong with it. The
+    /// Cas is empty when it's left out of the game.
+    pub(crate) made: game::flow::project::MadeFlow,
+    /// What's wrong with it.
+    pub(crate) mistakes: Vec<game::flow::to_cas::FlowMistake>,
+}
+
+impl CheckedFlow {
+    /// Where a mistake is, in words: `Slime, at Play sound`.
+    pub(crate) fn place(&self, mistake: &game::flow::to_cas::FlowMistake) -> String {
+        let name = game::flow::project::module_name(&self.made.file);
+        let page = self.flow.page_in(mistake.inside.as_deref());
+        let known = game::flow::shape::Known::default();
+        let view = game::flow::shape::View::inside(&self.flow, mistake.inside.as_deref(), &known);
+        match page.node(&mistake.node) {
+            Some(node) => format!("{name}, at {}", view.title(node)),
+            None => name.to_string(),
+        }
+    }
 }
 
 impl Checked {
@@ -244,7 +276,17 @@ pub(crate) fn check(input: &Input) -> Checked {
     let mut screen_lines = Vec::new();
     // And the conversations' conditions and effects: which each line is.
     let mut talk_lines: Vec<(usize, String, String)> = Vec::new();
-    let (mut main, others) = match &input.whose {
+    let (library, table_notes) = game::bridge::library_with_tables(
+        &input.actions,
+        &input.clips,
+        &input.tiles,
+        &names,
+        &tables,
+    );
+    notes.extend(table_notes);
+    let mut flows = Vec::new();
+    let mut known = game::flow::shape::Known::default();
+    let (mut main, mut others) = match &input.whose {
         Whose::Scene => ((SCENE.to_string(), SCENE_FILE.to_string()), Vec::new()),
         Whose::Project(files) => {
             let mut others = Vec::new();
@@ -267,6 +309,13 @@ pub(crate) fn check(input: &Input) -> Checked {
                     }
                     continue;
                 }
+                if let Some(read) = read_flow(path, full) {
+                    match read {
+                        Ok(flow) => flows.push(flow),
+                        Err(why) => notes.push(why),
+                    }
+                    continue;
+                }
                 let Some(name) = game::code::cas_name(path) else {
                     notes.push(format!(
                         "{path} is left out of game code: Cas can't import a file with that \
@@ -282,6 +331,7 @@ pub(crate) fn check(input: &Input) -> Checked {
                     }
                 }
             }
+            known = make_flows(&mut flows, &mut others, &library, &names, &tables);
             let files: Vec<String> = others.iter().map(|(n, _)| n.clone()).collect();
             let mut root = game::code::root(&files);
             if !screens.is_empty() {
@@ -310,14 +360,6 @@ pub(crate) fn check(input: &Input) -> Checked {
             ((root, game::code::ROOT.to_string()), others)
         }
     };
-    let (library, table_notes) = game::bridge::library_with_tables(
-        &input.actions,
-        &input.clips,
-        &input.tiles,
-        &names,
-        &tables,
-    );
-    notes.extend(table_notes);
     // The screens' and conversations' code uses the engine's library by
     // name, as any game code does (`Language.text(…)`, `Settings.volume`):
     // what it uses and doesn't import yet is brought in at the top of the
@@ -331,15 +373,40 @@ pub(crate) fn check(input: &Input) -> Checked {
             *at += 1;
         }
     }
-    let (text, shown) = &main;
+    let mut found = game::code::check(&main.0, &main.1, &others, &library);
+    // A flow whose Cas has a mistake is left out, its node named, and the
+    // rest checked again, so one broken flow never stops the game.
+    while flow_mistakes(&mut flows, &found.mistakes) {
+        for flow in flows.iter().filter(|f| f.made.text.is_empty()) {
+            others.retain(|(name, _)| *name != flow.made.file);
+            let import = format!("import all from \"{}\";\n", flow.made.file);
+            if main.0.contains(&import) {
+                main.0 = main.0.replacen(&import, "\n", 1);
+            }
+        }
+        found = game::code::check(&main.0, &main.1, &others, &library);
+    }
     let game::code::Found {
         mistakes: found,
-        modules,
+        mut modules,
         singles,
         entity_events,
-        links,
+        mut links,
         ..
-    } = game::code::check(text, shown, &others, &library);
+    } = found;
+    // A flow's module is in the flow, not in a file of Cas.
+    let files = modules
+        .iter_mut()
+        .map(|m| &mut m.file)
+        .chain(links.iter_mut().map(|l| &mut l.file));
+    for file in files {
+        if let Some(flow) = flows
+            .iter()
+            .find(|f| file.strip_suffix(".cas") == Some(&f.made.file))
+        {
+            file.clone_from(&flow.path);
+        }
+    }
     let mistakes = found
         .into_iter()
         .map(|m| {
@@ -392,7 +459,104 @@ pub(crate) fn check(input: &Input) -> Checked {
         links,
         mistakes,
         notes,
+        flows,
+        known,
     }
+}
+
+/// The file at `path` as a flow, if it's one; why it can't be read, when it
+/// can't.
+fn read_flow(path: &str, full: &std::path::Path) -> Option<Result<CheckedFlow, String>> {
+    if crate::library::Kind::of(std::path::Path::new(path)) != crate::library::Kind::Flow {
+        return None;
+    }
+    let Some(file) = game::flow::project::cas_name(path) else {
+        return Some(Err(format!(
+            "The flow {path} is left out of the game: game code can't use its name or its \
+             folders'. Use letters and digits."
+        )));
+    };
+    Some(
+        crate::files::read_text(full, game::flow::MAX_BYTES)
+            .and_then(|text| game::flow::read(&text).map_err(|e| e.0))
+            .map(|flow| CheckedFlow {
+                path: path.to_string(),
+                flow,
+                made: game::flow::project::MadeFlow {
+                    file,
+                    ..Default::default()
+                },
+                mistakes: Vec::new(),
+            })
+            .map_err(|why| {
+                format!("The flow {path} is left out of the game: it can't be read ({why}).")
+            }),
+    )
+}
+
+/// Turns the project's `flows` into Cas beside its code files (`others`),
+/// each knowing them and each other: what they know.
+fn make_flows(
+    flows: &mut [CheckedFlow],
+    others: &mut Vec<(String, String)>,
+    library: &str,
+    names: &game::bridge::Names,
+    tables: &[(String, game::tables::Table)],
+) -> game::flow::shape::Known {
+    use game::flow::project;
+    if flows.is_empty() {
+        return game::flow::shape::Known::from_library(library);
+    }
+    let files: Vec<String> = others.iter().map(|(n, _)| n.clone()).collect();
+    let code = game::code::check(&game::code::root(&files), game::code::ROOT, others, library);
+    let game: Vec<project::GameFlow> = flows
+        .iter()
+        .map(|f| project::GameFlow {
+            file: f.made.file.clone(),
+            flow: f.flow.clone(),
+        })
+        .collect();
+    let known = project::known(library, names, tables, &code, &game);
+    for (flow, mut made) in flows.iter_mut().zip(project::make(&game, &known, false)) {
+        flow.mistakes = std::mem::take(&mut made.mistakes);
+        if !made.text.is_empty() {
+            others.push((made.file.clone(), made.text.clone()));
+        }
+        flow.made = made;
+    }
+    known
+}
+
+/// Gives each flow the mistakes Cas `found` in it, on the nodes they're
+/// from, and leaves such a flow out; whether there were any.
+fn flow_mistakes(flows: &mut [CheckedFlow], found: &[game::code::CodeMistake]) -> bool {
+    let mut any = false;
+    for flow in flows {
+        let shown = format!("{}.cas", flow.made.file);
+        for mistake in found.iter().filter(|m| m.file == shown) {
+            if flow.made.text.is_empty() {
+                break;
+            }
+            let (inside, node) = flow
+                .made
+                .lines
+                .get(mistake.line.saturating_sub(1))
+                .cloned()
+                .flatten()
+                .unwrap_or_default();
+            flow.mistakes.push(game::flow::to_cas::FlowMistake {
+                inside,
+                node,
+                words: library_words(&mistake.words),
+                warning: false,
+            });
+            any = true;
+        }
+        if found.iter().any(|m| m.file == shown) {
+            flow.made.text.clear();
+        }
+    }
+    any
 }
 
 /// [`check`], leaving the library in the project's folder for an editor

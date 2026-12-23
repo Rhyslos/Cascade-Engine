@@ -43,13 +43,13 @@ pub fn cas_name(path: &str) -> Option<String> {
 }
 
 /// What flows know of the game: its library's text, its names, its tables,
-/// its code files (each named as Cas imports it, with its text) and the
-/// other flows.
+/// what its code files hold (`code`, as [`crate::code::check`] found it) and
+/// the other flows.
 pub fn known(
     library: &str,
     names: &Names,
     tables: &[(String, crate::tables::Table)],
-    code: &[(String, String)],
+    code: &crate::code::Found,
     flows: &[GameFlow],
 ) -> Known {
     let mut known = Known::from_library(library);
@@ -86,7 +86,7 @@ pub fn known(
             (table.row_name.clone(), columns)
         })
         .collect();
-    from_code(&mut known, library, code);
+    from_code(&mut known, code);
     for GameFlow { file, flow } in flows {
         from_flow(&mut known, file, flow);
     }
@@ -94,12 +94,7 @@ pub fn known(
 }
 
 /// Adds the game's code files' modules and states.
-fn from_code(known: &mut Known, library: &str, code: &[(String, String)]) {
-    if code.is_empty() {
-        return;
-    }
-    let files: Vec<String> = code.iter().map(|(n, _)| n.clone()).collect();
-    let found = crate::code::check(&crate::code::root(&files), crate::code::ROOT, code, library);
+fn from_code(known: &mut Known, found: &crate::code::Found) {
     let imported = |shown: &str| shown.strip_suffix(".cas").unwrap_or(shown).to_string();
     for state in &found.states {
         known
@@ -108,7 +103,7 @@ fn from_code(known: &mut Known, library: &str, code: &[(String, String)]) {
             .or_insert_with(|| state.options.clone());
     }
     for module in &found.modules {
-        if module.file.starts_with(crate::code::LIBRARIES) {
+        if module.file.starts_with(crate::code::LIBRARIES) || known.library.contains(&module.name) {
             continue;
         }
         let fields = module

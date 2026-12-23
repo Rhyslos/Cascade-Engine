@@ -130,6 +130,8 @@ pub(crate) mod colour {
     /// A sound file's dot and icon, as the earlier engine's.
     pub(crate) const KIND_SOUND: Color32 = Color32::from_rgb(0xe8, 0xb0, 0x4a);
     pub(crate) const KIND_CODE: Color32 = Color32::from_rgb(0xeb, 0x55, 0x5d);
+    /// A flow's: a mint, beside code's red.
+    pub(crate) const KIND_FLOW: Color32 = Color32::from_rgb(0x74, 0xd0, 0xb4);
     /// A conversation's colour in the Library: a light lime, apart from
     /// the level's green by its lightness.
     pub(crate) const KIND_CONVERSATION: Color32 = Color32::from_rgb(0xc4, 0xdc, 0x6a);

@@ -547,7 +547,7 @@ impl Editor {
                 }
                 // Code goes on the entity under the pointer as a
                 // component.
-                crate::library::Kind::Code => {
+                crate::library::Kind::Code | crate::library::Kind::Flow => {
                     if let Some(id) = selection::pick(&self.shapes, view.world_at(at)) {
                         self.drop_code(id, &dragged.path);
                     }

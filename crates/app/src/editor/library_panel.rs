@@ -609,6 +609,7 @@ impl Editor {
             Kind::Screen => self.open_screen(&entry.path),
             Kind::Conversation => self.open_conversation(&entry.path),
             Kind::Code => self.open_code(&entry.path),
+            Kind::Flow => self.open_flow(&entry.path),
             Kind::Skeleton => self.open_skeleton(&entry.path),
             Kind::Effect => self.open_effect(&entry.path),
             Kind::TileMap => self.open_tile_map(&entry.path),
@@ -777,6 +778,7 @@ impl Editor {
                 Kind::Table => Some("Open the table"),
                 Kind::Screen => Some("Open the screen"),
                 Kind::Code => Some("Open code"),
+                Kind::Flow => Some("Open the flow"),
                 Kind::TileMap => Some("Open its tiles, or drag it into the level to paint with it"),
                 Kind::Skeleton => Some("Open the skeleton"),
                 Kind::Effect => Some("Open the effect"),
@@ -936,6 +938,9 @@ impl Editor {
                 let to_full = library.root().join(&to);
                 self.follow_move(&from_full, &to_full);
                 self.follow_table_move(path, &to);
+                if super::flow_files::is_flow(path) {
+                    self.follow_flow_rename(path, &to);
+                }
                 if self.library_panel.picked.as_deref() == Some(path) {
                     self.library_panel.picked = Some(to.clone());
                 }
@@ -1061,6 +1066,7 @@ pub(super) fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::Effect => colour::KIND_EFFECT,
         Kind::Sound => colour::KIND_SOUND,
         Kind::Code => colour::KIND_CODE,
+        Kind::Flow => colour::KIND_FLOW,
         Kind::Project => colour::ACCENT,
         Kind::Conversation => colour::KIND_CONVERSATION,
         Kind::Font | Kind::Lines | Kind::Other => colour::TEXT_META,
@@ -1082,6 +1088,7 @@ pub(super) fn kind_icon(kind: Kind) -> Icon {
         Kind::Effect => Icon::Sparkle,
         Kind::Sound => Icon::Sound,
         Kind::Code => Icon::CodeFile,
+        Kind::Flow => Icon::Flow,
         Kind::Project => Icon::Properties,
         Kind::Conversation => Icon::Talk,
         Kind::Sheet => Icon::TileMap,

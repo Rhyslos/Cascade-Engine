@@ -7,6 +7,8 @@
 //! from before (a field renamed or removed in code) is, with Forget it.
 
 use super::Editor;
+use super::flow_files::is_flow;
+use super::new_files::NewFile;
 use super::properties::Pending;
 use crate::code::Checked;
 use crate::ui::fields::{self, Axis, Number};
@@ -196,6 +198,24 @@ pub(super) fn clips_files(library: &crate::library::Library) -> Vec<(String, Str
     })
 }
 
+/// The icon and colour of the code in `file`: a code file's or a flow's.
+pub(super) fn code_icon(file: &str) -> (Icon, egui::Color32) {
+    if is_flow(file) {
+        (Icon::Flow, colour::KIND_FLOW)
+    } else {
+        (Icon::CodeFile, colour::KIND_CODE)
+    }
+}
+
+/// What a button opening the code in `file` says.
+fn open_words(file: &str) -> &'static str {
+    if is_flow(file) {
+        "Open the flow"
+    } else {
+        "Open code"
+    }
+}
+
 impl Editor {
     /// What checking the game's code needs now: the test scene's own code
     /// while it's open (no Library), otherwise the `.cas` files in the
@@ -216,6 +236,7 @@ impl Editor {
                         matches!(
                             e.kind,
                             crate::library::Kind::Code
+                                | crate::library::Kind::Flow
                                 | crate::library::Kind::Entity
                                 | crate::library::Kind::Sprite
                         )
@@ -446,6 +467,8 @@ impl Editor {
             self.message = Some(
                 "The test scene's code is built into Cascade, so it can't be opened.".to_string(),
             );
+        } else if is_flow(file) {
+            self.open_flow(file);
         } else {
             self.open_code(file);
         }
@@ -585,7 +608,10 @@ impl Editor {
             super::component_menu::CodeAsk::Nothing | super::component_menu::CodeAsk::BuiltIn => {}
             super::component_menu::CodeAsk::Put(module) => self.add_level_code(&module),
             super::component_menu::CodeAsk::New => {
-                self.ask_code_for(super::new_files::CodeFor::Level)
+                self.ask_code_for(NewFile::Code, super::new_files::CodeFor::Level)
+            }
+            super::component_menu::CodeAsk::NewFlow => {
+                self.ask_code_for(NewFile::Flow, super::new_files::CodeFor::Level)
             }
         }
         if running || self.world.level_code.is_empty() {
@@ -670,7 +696,7 @@ impl Editor {
             self.open_code_of(&file);
         }
         if new {
-            self.ask_code_for(super::new_files::CodeFor::Game);
+            self.ask_code_for(NewFile::Code, super::new_files::CodeFor::Game);
         }
     }
 }
@@ -847,7 +873,7 @@ fn card(
                 ui.close();
             }
             if let Some(file) = &file {
-                if widgets::menu_item(ui, Icon::External, "Open code", false).clicked() {
+                if widgets::menu_item(ui, Icon::External, open_words(file), false).clicked() {
                     asked.set(Some(CardAsk::Open(file.clone())));
                     ui.close();
                 }
@@ -881,7 +907,7 @@ fn card(
             ui.horizontal(|ui| {
                 widgets::label(ui, &module.file, text::mono(), colour::TEXT_META);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if widgets::plain(ui, "Open code").clicked() {
+                    if widgets::plain(ui, open_words(&module.file)).clicked() {
                         asked.set(Some(CardAsk::Open(module.file.clone())));
                     }
                 });
