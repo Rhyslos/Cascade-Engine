@@ -200,9 +200,14 @@ pub(crate) fn menu(
                                 Row::Group(name) => {
                                     widgets::result_row(ui, None, name, "", "›", chosen)
                                 }
-                                Row::Back(name) => {
-                                    widgets::result_row(ui, None, &format!("‹  {name}"), "", "", chosen)
-                                }
+                                Row::Back(name) => widgets::result_row(
+                                    ui,
+                                    None,
+                                    &format!("‹  {name}"),
+                                    "",
+                                    "",
+                                    chosen,
+                                ),
                             };
                             if chosen && keyed {
                                 response.scroll_to_me(None);
@@ -286,6 +291,9 @@ fn offer_row(ui: &mut Ui, offer: &Offer, detail: &str, chosen: bool) -> egui::Re
                 super::icons::icon(ui.painter(), spot.shrink(3.0), icon, Color32::WHITE);
             }
             None => {
+                // A grey head's colour would hardly show as a dot.
+                let grey = tint == super::theme::node::VALUE;
+                let tint = if grey { colour::TEXT_META } else { tint };
                 ui.painter().circle_filled(spot.center(), 4.0, tint);
             }
         }
@@ -477,7 +485,11 @@ fn slot_box(
         Held::Colour(rgba) => {
             let mut now = *rgba;
             let id = ui.id().with("graph colour");
-            let at = corner(area, room.left_bottom() + vec2(0.0, 4.0), vec2(230.0, 260.0));
+            let at = corner(
+                area,
+                room.left_bottom() + vec2(0.0, 4.0),
+                vec2(230.0, 260.0),
+            );
             let popup = egui::Area::new(id)
                 .order(egui::Order::Foreground)
                 .fixed_pos(at)
@@ -536,9 +548,7 @@ fn choose(
         }
     }
     editing.chosen = editing.chosen.min(count.saturating_sub(1));
-    let mut taken = enter
-        .then(|| shown.get(editing.chosen).copied())
-        .flatten();
+    let mut taken = enter.then(|| shown.get(editing.chosen).copied()).flatten();
     let long = choices.len() > fields::HANDFUL;
     let width = room.width().max(150.0);
     let high = (count.max(1) as f32 * size::SEARCH_ROW_H).min(size::SEARCH_LIST_H)
@@ -556,13 +566,8 @@ fn choose(
             egui::Frame::menu(ui.style()).show(ui, |ui| {
                 ui.set_width(width);
                 if long {
-                    let field = fields::text_box(
-                        ui,
-                        "Find",
-                        &mut editing.typed,
-                        "Find…",
-                        f32::INFINITY,
-                    );
+                    let field =
+                        fields::text_box(ui, "Find", &mut editing.typed, "Find…", f32::INFINITY);
                     if editing.first {
                         field.request_focus();
                     }
@@ -593,13 +598,14 @@ fn choose(
                             let on = row == editing.chosen;
                             let response = offer_row(ui, &offer, &choice.detail, on);
                             #[cfg(test)]
-                            super::test_window::note(&response, &format!("choice {}", choice.label));
+                            super::test_window::note(
+                                &response,
+                                &format!("choice {}", choice.label),
+                            );
                             if on && (up || down) {
                                 response.scroll_to_me(None);
                             }
-                            if response.hovered()
-                                && ui.input(|i| i.pointer.delta() != Vec2::ZERO)
-                            {
+                            if response.hovered() && ui.input(|i| i.pointer.delta() != Vec2::ZERO) {
                                 editing.chosen = row;
                             }
                             if response.clicked() {

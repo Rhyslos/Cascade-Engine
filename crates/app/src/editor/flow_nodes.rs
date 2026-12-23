@@ -181,10 +181,7 @@ pub(super) fn shown(view: &View<'_>, mistakes: &[FlowMistake]) -> Shown {
             continue;
         };
         let (out, into) = match slot {
-            Some(slot) => (
-                Port::Value(way.to_string()),
-                Port::Value(slot.to_string()),
-            ),
+            Some(slot) => (Port::Value(way.to_string()), Port::Value(slot.to_string())),
             None => (Port::Line(way.to_string()), Port::Line(String::new())),
         };
         let ends = shown
@@ -290,7 +287,11 @@ fn one(
             .iter()
             .any(|w| !w.is_next() && w.leaves() == (node.id.as_str(), a.key.as_str()));
         graph::Slot {
-            label: if in_head { String::new() } else { a.label.clone() },
+            label: if in_head {
+                String::new()
+            } else {
+                a.label.clone()
+            },
             look: look(&ty),
             joined,
             in_head,
@@ -429,7 +430,10 @@ pub(super) fn words_of(value: &Value) -> String {
         Value::Float(f) => crate::ui::graph_draw::number(*f),
         Value::Bool(b) => if *b { "True" } else { "False" }.to_string(),
         Value::Numbers(n) => {
-            let all: Vec<String> = n.iter().map(|n| crate::ui::graph_draw::number(*n)).collect();
+            let all: Vec<String> = n
+                .iter()
+                .map(|n| crate::ui::graph_draw::number(*n))
+                .collect();
             all.join(", ")
         }
     }
@@ -643,12 +647,7 @@ pub(super) fn join(page: &mut Page, shown: &Shown, from: End, to: End) {
 /// node itself, or of a node just made: the first that fits, one nothing is
 /// joined to before one taken, and one on the node before one waiting in
 /// Properties.
-pub(super) fn port_for(
-    view: &View<'_>,
-    shown: &Shown,
-    end: End,
-    node: &Node,
-) -> Option<Port> {
+pub(super) fn port_for(view: &View<'_>, shown: &Shown, end: End, node: &Node) -> Option<Port> {
     let page = view.page();
     let other = page.nodes.get(end.node)?;
     let row = view.row(node)?;
@@ -754,11 +753,7 @@ pub(super) enum Made {
 
 /// Everything the menu offers on the page, or only what the line in hand
 /// from `loose` can join.
-pub(super) fn offers(
-    view: &View<'_>,
-    shown: &Shown,
-    loose: Option<End>,
-) -> Vec<(Made, Offer)> {
+pub(super) fn offers(view: &View<'_>, shown: &Shown, loose: Option<End>) -> Vec<(Made, Offer)> {
     let mut found: Vec<(Made, Offer)> = Vec::new();
     let mut add = |node: Node, label: String, group: &str, tint: Color32, icon: Option<Icon>| {
         if let Some(end) = loose
@@ -855,7 +850,13 @@ pub(super) fn offers(
             fields: fields_kept(&module.fields),
             ..plain("module")
         };
-        add(node, module.name.clone(), "Other modules", head::VALUE, None);
+        add(
+            node,
+            module.name.clone(),
+            "Other modules",
+            head::VALUE,
+            None,
+        );
         for (name, ty) in &module.fields {
             let node = Node {
                 of: name.clone(),
@@ -893,7 +894,13 @@ pub(super) fn offers(
             fields: fields_kept(columns),
             ..plain("tableRow")
         };
-        add(node, name.clone(), "Data tables", head::VALUE, Some(Icon::Table));
+        add(
+            node,
+            name.clone(),
+            "Data tables",
+            head::VALUE,
+            Some(Icon::Table),
+        );
     }
     let in_own = view.inside.is_some();
     for row in list::rows().iter().filter(|r| !r.hidden) {
@@ -943,11 +950,7 @@ pub(super) fn offers(
 }
 
 /// The nodes used most, listed at once: for a page, for a line, for a value.
-fn common(
-    loose: bool,
-    line: bool,
-    value: bool,
-) -> &'static [(&'static str, Option<&'static str>)] {
+fn common(loose: bool, line: bool, value: bool) -> &'static [(&'static str, Option<&'static str>)] {
     match (loose, line, value) {
         (false, ..) => &[
             ("begin", None),

@@ -281,8 +281,10 @@ pub(crate) enum Flow {
     /// Nothing's watched: as it is.
     Still,
     /// Watched, and not running.
+    #[allow(dead_code, reason = "watching a flow is its next step")]
     Resting,
     /// Ran just now: 1 as it runs, fading to 0.
+    #[allow(dead_code, reason = "watching a flow is its next step")]
     Running(f32),
 }
 
@@ -518,7 +520,11 @@ fn box_width(ctx: &Context, held: &Held, sign: bool) -> f32 {
         Held::Words(_) => 112.0,
         Held::Choice(shown, _) if sign => width(ctx, shown, text::row()) + 30.0,
         Held::Choice(shown, hint) => {
-            let words = if shown.is_empty() { hint } else { shown.as_str() };
+            let words = if shown.is_empty() {
+                hint
+            } else {
+                shown.as_str()
+            };
             (width(ctx, words, text::row()) + 32.0).clamp(80.0, 168.0)
         }
         Held::Tick(_) => 16.0,
@@ -673,8 +679,15 @@ pub(crate) fn lay(ctx: &Context, node: &Node) -> Laid {
         y += slot.row_h();
     }
     let ins_end = y;
-    let mut y = if node.side_by_side { after_lines } else { ins_end };
-    let sign = pos2(ins_right + sign_w / 2.0 + 8.0, (after_lines + ins_end) / 2.0);
+    let mut y = if node.side_by_side {
+        after_lines
+    } else {
+        ins_end
+    };
+    let sign = pos2(
+        ins_right + sign_w / 2.0 + 8.0,
+        (after_lines + ins_end) / 2.0,
+    );
     let mut outs = Vec::with_capacity(node.outs.len());
     for slot in &node.outs {
         if slot.in_head {
@@ -719,7 +732,14 @@ pub(crate) fn slot_at(nodes: &[Node], laid: &[Laid], at: Pos2, reach: f32) -> Op
                 };
                 let far = middle.distance(at);
                 if far <= reach && best.is_none_or(|(b, _)| far < b) {
-                    best = Some((far, End { node: n, side, slot }));
+                    best = Some((
+                        far,
+                        End {
+                            node: n,
+                            side,
+                            slot,
+                        },
+                    ));
                 }
             }
         }
@@ -877,12 +897,11 @@ pub(crate) fn graph(
         .interact_pointer_pos()
         .map(|at| view.in_graph(area, at));
     if response.double_clicked_by(egui::PointerButton::Primary)
-        && let Some(at) = clicked_at
+        && let Some(at) = clicked_at.filter(|at| box_at(&laid, *at).is_none())
     {
+        // Two quick clicks on boxes are only clicks.
         if let Some(n) = node_at(&laid, at) {
-            if box_at(&laid, at).is_none() {
-                done.edit = Some(n);
-            }
+            done.edit = Some(n);
         } else if let Some((w, b)) = wire_at(&paths, at, near) {
             done.bend = Some((w, b, Bend::Add(at)));
         } else if let Some(f) = frame_head_at(graph.frames, at) {

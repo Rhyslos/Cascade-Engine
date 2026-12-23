@@ -715,7 +715,8 @@ impl Editor {
                 .as_ref()
                 .map(|p| (p.picked, p.speaker)),
             self.effect_front(),
-            self.front_flow().map(|f| (f.picked.last(), &f.thing, &f.inside)),
+            self.front_flow()
+                .map(|f| (f.picked.last(), &f.thing, &f.inside)),
             self.tile_map_page.as_ref().and_then(|p| p.tile),
         )
     }

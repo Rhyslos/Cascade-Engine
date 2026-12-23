@@ -73,7 +73,7 @@ pub(crate) fn curve(from: Pos2, to: Pos2, bends: &[Pos2]) -> Vec<Pos2> {
         if across >= 0.0 {
             (across * 0.5).max((b.y - a.y).abs().min(60.0) * 0.5)
         } else {
-            (-across * 0.5).clamp(50.0, 180.0)
+            (40.0 - across * 0.75).clamp(80.0, 260.0)
         }
     };
     // Which way the line goes through each stop.
@@ -182,10 +182,11 @@ pub(crate) fn everything(
             painter.circle(at, 5.0, BACK, Stroke::new(2.0, colour::ACCENT));
         }
     }
-    let loose = hand
+    let loose = hand.dragging.wire.or(hand
         .dragging
-        .wire
-        .or(hand.dragging.searching.as_ref().and_then(|s| s.loose.zip(Some(s.at))));
+        .searching
+        .as_ref()
+        .and_then(|s| s.loose.zip(Some(s.at))));
     for (n, (node, laid)) in graph.nodes.iter().zip(laid).enumerate() {
         let picked = graph.picked == Some(n) || graph.also.contains(&n);
         draw_node(&painter, area, view, node, laid, picked);
@@ -599,7 +600,13 @@ fn draw_node(
             continue;
         }
         if !slot.in_head && !slot.beside {
-            label(&painter, at + vec2(14.0 * z, 0.0), slot, Align2::LEFT_CENTER, z);
+            label(
+                &painter,
+                at + vec2(14.0 * z, 0.0),
+                slot,
+                Align2::LEFT_CENTER,
+                z,
+            );
         }
         if let (Some(room), Some(held)) = (held, &slot.held) {
             draw_box(&painter, view.rect_on_screen(area, *room), held, z);
@@ -609,7 +616,13 @@ fn draw_node(
         let at = view.on_screen(area, *place);
         draw_end(&painter, at, slot, Side::Out, z);
         if z >= READABLE && !slot.in_head && node.sign.is_empty() {
-            label(&painter, at - vec2(22.0 * z, 0.0), slot, Align2::RIGHT_CENTER, z);
+            label(
+                &painter,
+                at - vec2(22.0 * z, 0.0),
+                slot,
+                Align2::RIGHT_CENTER,
+                z,
+            );
         }
     }
     if picked && !node.plus.is_empty() {
@@ -696,7 +709,13 @@ fn draw_end(painter: &Painter, at: Pos2, slot: &Slot, side: Side, z: f32) {
                 if slot.joined {
                     painter.rect_filled(spot, 1.0, tint);
                 } else {
-                    painter.rect(spot, 1.0, colour::CARD, Stroke::new(z, tint), StrokeKind::Inside);
+                    painter.rect(
+                        spot,
+                        1.0,
+                        colour::CARD,
+                        Stroke::new(z, tint),
+                        StrokeKind::Inside,
+                    );
                 }
             }
             return;

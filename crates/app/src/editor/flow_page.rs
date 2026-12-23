@@ -363,7 +363,10 @@ impl Editor {
         }
         // The nodes.
         page.keep_shown(&known);
-        self::middle(ui, middle, page, &known, claimed.unwrap_or(keys_on) == KeysOn::Nodes);
+        let keys = claimed.unwrap_or(keys_on) == KeysOn::Nodes;
+        if let Some(words) = self::middle(ui, middle, page, &known, keys) {
+            said = Some(words);
+        }
         if let Some(words) = dropped_in(ui, middle, page, &known, self.code.last.as_ref()) {
             said = Some(words);
         }
@@ -409,8 +412,14 @@ fn lists(ui: &mut Ui, area: Rect, page: &mut OpenFlow) -> Option<Asked> {
         .auto_shrink([false, false])
         .show(&mut side, |ui| {
             if let Some(own) = page.inside.clone() {
-                let (_, back) =
-                    frame::list_row(ui, Some((Icon::ChevronLeft, colour::TEXT_META)), &page.name, "", 0, false);
+                let (_, back) = frame::list_row(
+                    ui,
+                    Some((Icon::ChevronLeft, colour::TEXT_META)),
+                    &page.name,
+                    "",
+                    0,
+                    false,
+                );
                 if back.on_hover_text("Back to the flow").clicked() {
                     asked = Some(Asked::Back);
                 }
@@ -424,8 +433,24 @@ fn lists(ui: &mut Ui, area: Rect, page: &mut OpenFlow) -> Option<Asked> {
                         .map(|v| variable_row(v, thing(own.clone(), v.name.clone())))
                         .collect::<Vec<_>>()
                 };
-                section(ui, page, "Takes in", NewThing::Takes, "Take something more in", &rows(&takes, Thing::Takes), &mut asked);
-                section(ui, page, "Gives back", NewThing::Gives, "Give something more back", &rows(&gives, Thing::Gives), &mut asked);
+                section(
+                    ui,
+                    page,
+                    "Takes in",
+                    NewThing::Takes,
+                    "Take something more in",
+                    &rows(&takes, Thing::Takes),
+                    &mut asked,
+                );
+                section(
+                    ui,
+                    page,
+                    "Gives back",
+                    NewThing::Gives,
+                    "Give something more back",
+                    &rows(&gives, Thing::Gives),
+                    &mut asked,
+                );
             }
             let flow = &page.flow;
             let variables: Vec<ListRow> = flow
@@ -465,10 +490,42 @@ fn lists(ui: &mut Ui, area: Rect, page: &mut OpenFlow) -> Option<Asked> {
                     quiet: String::new(),
                 })
                 .collect();
-            section(ui, page, "Variables", NewThing::Variable, "New variable", &variables, &mut asked);
-            section(ui, page, "Events", NewThing::Event, "New event", &events, &mut asked);
-            section(ui, page, "States", NewThing::State, "New state", &states, &mut asked);
-            section(ui, page, "Your nodes", NewThing::Own, "New node of your own", &own, &mut asked);
+            section(
+                ui,
+                page,
+                "Variables",
+                NewThing::Variable,
+                "New variable",
+                &variables,
+                &mut asked,
+            );
+            section(
+                ui,
+                page,
+                "Events",
+                NewThing::Event,
+                "New event",
+                &events,
+                &mut asked,
+            );
+            section(
+                ui,
+                page,
+                "States",
+                NewThing::State,
+                "New state",
+                &states,
+                &mut asked,
+            );
+            section(
+                ui,
+                page,
+                "Your nodes",
+                NewThing::Own,
+                "New node of your own",
+                &own,
+                &mut asked,
+            );
             ui.add_space(size::GAP * 2.0);
         });
     asked
@@ -685,7 +742,11 @@ fn answer_list(page: &mut OpenFlow, asked: Asked, said: &mut Option<String>) {
             page.flow.take_away(&thing);
             page.thing = None;
             if used > 0 {
-                let nodes = if used == 1 { "1 node" } else { &format!("{used} nodes") };
+                let nodes = if used == 1 {
+                    "1 node"
+                } else {
+                    &format!("{used} nodes")
+                };
                 *said = Some(format!(
                     "Deleted {}. {nodes} about it are still here, marked.",
                     thing.name()
@@ -734,9 +795,7 @@ fn uses(flow: &Flow, thing: &Thing) -> usize {
     std::iter::once(&flow.page)
         .chain(flow.own.iter().map(|o| &o.page))
         .flat_map(|p| &p.nodes)
-        .filter(|n| {
-            n.module.is_empty() && kinds.contains(&n.kind.as_str()) && n.of == thing.name()
-        })
+        .filter(|n| n.module.is_empty() && kinds.contains(&n.kind.as_str()) && n.of == thing.name())
         .count()
 }
 
@@ -794,8 +853,14 @@ fn new_own(name: &str) -> Own {
     own
 }
 
-/// The page's nodes, and everything done to them.
-fn middle(ui: &mut Ui, area: Rect, page: &mut OpenFlow, known: &Arc<Known>, keys: bool) {
+/// The page's nodes, and everything done to them; what to say, if anything.
+fn middle(
+    ui: &mut Ui,
+    area: Rect,
+    page: &mut OpenFlow,
+    known: &Arc<Known>,
+    keys: bool,
+) -> Option<String> {
     let shown = std::mem::take(&mut page.shown);
     if !page.fitted {
         let mut boxes: Vec<Rect> = shown
@@ -850,7 +915,7 @@ fn middle(ui: &mut Ui, area: Rect, page: &mut OpenFlow, known: &Arc<Known>, keys
     };
     page.view = looking;
     page.dragging = dragging;
-    make_so(page, &shown, &done, known, keys);
+    let said = make_so(page, &shown, &done, known, keys);
     node_menu(page, &shown, &done, &response);
     add_from_menu(ui, area, page, &shown, known);
     if keys {
@@ -867,10 +932,18 @@ fn middle(ui: &mut Ui, area: Rect, page: &mut OpenFlow, known: &Arc<Known>, keys
         );
     }
     page.shown = shown;
+    said
 }
 
-/// Makes what was done in the graph so.
-fn make_so(page: &mut OpenFlow, shown: &Shown, done: &graph::Done, known: &Known, keys: bool) {
+/// Makes what was done in the graph so; what to say, if anything.
+fn make_so(
+    page: &mut OpenFlow,
+    shown: &Shown,
+    done: &graph::Done,
+    known: &Known,
+    keys: bool,
+) -> Option<String> {
+    let mut said = None;
     let id = |page: &OpenFlow, n: usize| page.page().nodes.get(n).map(|n| n.id.clone());
     if let Some(picked) = done.picked {
         let id = picked.and_then(|n| id(page, n));
@@ -896,7 +969,12 @@ fn make_so(page: &mut OpenFlow, shown: &Shown, done: &graph::Done, known: &Known
         if !ids.contains(&id) {
             ids = vec![id];
         }
-        for node in page.page_mut().nodes.iter_mut().filter(|n| ids.contains(&n.id)) {
+        for node in page
+            .page_mut()
+            .nodes
+            .iter_mut()
+            .filter(|n| ids.contains(&n.id))
+        {
             node.x += by.x;
             node.y += by.y;
         }
@@ -913,7 +991,10 @@ fn make_so(page: &mut OpenFlow, shown: &Shown, done: &graph::Done, known: &Known
         && let Some(id) = id(page, n)
     {
         let inside = page.inside.clone();
-        nodes::join_onto(&mut page.flow, inside.as_deref(), known, shown, end, &id);
+        if !nodes::join_onto(&mut page.flow, inside.as_deref(), known, shown, end, &id) {
+            let title = shown.nodes.get(n).map_or("", |n| n.title.as_str());
+            said = Some(format!("Nothing on {title} fits that line."));
+        }
     }
     if let Some((end, given)) = &done.given
         && let Some(Port::Value(key)) = shown.port(*end)
@@ -973,6 +1054,7 @@ fn make_so(page: &mut OpenFlow, shown: &Shown, done: &graph::Done, known: &Known
         let own = node.of.clone();
         page.go_inside(Some(&own));
     }
+    said
 }
 
 /// Takes the nodes picked, or the note picked, away.
@@ -1165,7 +1247,12 @@ fn node_menu(page: &mut OpenFlow, shown: &Shown, done: &graph::Done, response: &
         Some(NodeAct::Note) => add_note(page, pos2(0.0, 0.0)),
         Some(NodeAct::TurnOff) => {
             let ids = page.picked.clone();
-            for node in page.page_mut().nodes.iter_mut().filter(|n| ids.contains(&n.id)) {
+            for node in page
+                .page_mut()
+                .nodes
+                .iter_mut()
+                .filter(|n| ids.contains(&n.id))
+            {
                 node.off = !off;
             }
         }

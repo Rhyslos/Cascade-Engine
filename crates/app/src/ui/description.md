@@ -16,7 +16,7 @@ The interface's look and its shared parts. Every window is built from these, nev
 - **Pieces of pictures:** `widgets::fitted_piece`, `paint_piece`, `tile_back`
 - **Moving and zooming a drawing:** `look_around::Look`
 - **A floating bar of tools:** `tool_bar::tool_bar`
-- **Boxes joined by wires:** `graph::GraphView`
+- **Nodes joined by lines:** `graph::graph` with a `Graph`, and `graph_menu::menu` for its menu of nodes; colours in `theme::node` and `theme::value`
 - **Colours, sizes and type:** `theme::colour`, `size`, `text`: never a number of your own
 - **The Delete key:** `widgets::delete_pressed`
 - **Clicks and keys in a test:** `test_window::Window`
@@ -33,6 +33,8 @@ The interface's look and its shared parts. Every window is built from these, nev
 | `ribbon.rs` | The parts of the bar across the top, and its menu buttons. |
 | `tool_bar.rs` | A bar of icon buttons floating over a view. |
 | `graph.rs` | The graph editor: nodes and wires on a grid that pans and zooms, for any page that edits a graph. |
+| `graph_draw.rs` | How that graph looks: the grid, notes, lines and nodes. |
+| `graph_menu.rs` | What opens over it: the menu of nodes, and a slot's box being filled in. |
 | `look_around.rs` | One way of moving and zooming a drawing, for every view. |
 | `colour_picker.rs` | The picker a colour's box opens. |
 | `code_colours.rs` | Cas code in colour, for the code page. |

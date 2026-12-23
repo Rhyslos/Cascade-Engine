@@ -1583,10 +1583,7 @@ impl Editor {
         let nodes = graph_nodes(&page.conversation, &speaker_names);
         let wires = graph_wires(&page.conversation);
         if fit_now {
-            let boxes: Vec<Rect> = nodes
-                .iter()
-                .map(|n| graph::lay(ui.ctx(), n).rect)
-                .collect();
+            let boxes: Vec<Rect> = nodes.iter().map(|n| graph::lay(ui.ctx(), n).rect).collect();
             page.view.fit(graph_area, &boxes);
             page.fitted = true;
         }
@@ -1685,14 +1682,9 @@ impl Editor {
             .map(|s| offers(&page.conversation, s.loose))
             .unwrap_or_default();
         let shown: Vec<Offer> = offered.iter().map(|(_, o)| o.clone()).collect();
-        if let Some((loose, at, n)) = graph_menu::menu(
-            ui,
-            graph_area,
-            &page.view,
-            &mut page.dragging,
-            "",
-            &shown,
-        ) && let Some((what, _)) = offered.get(n)
+        if let Some((loose, at, n)) =
+            graph_menu::menu(ui, graph_area, &page.view, &mut page.dragging, "", &shown)
+            && let Some((what, _)) = offered.get(n)
             && let Some(made) = join_offered(&mut page.conversation, loose, at, *what)
         {
             page.picked = Some(made);

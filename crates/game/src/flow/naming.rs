@@ -192,16 +192,28 @@ impl Flow {
         let copy = thing.called(&self.free_name(thing, thing.name()));
         let name = copy.name().to_string();
         match thing {
-            Thing::Variable(was) => after(&mut self.variables, |v| v.name == *was, |v| {
-                v.name.clone_from(&name);
-            }),
-            Thing::Event(was) => after(&mut self.events, |e| e.name == *was, |e| {
-                e.name.clone_from(&name);
-            }),
+            Thing::Variable(was) => after(
+                &mut self.variables,
+                |v| v.name == *was,
+                |v| {
+                    v.name.clone_from(&name);
+                },
+            ),
+            Thing::Event(was) => after(
+                &mut self.events,
+                |e| e.name == *was,
+                |e| {
+                    e.name.clone_from(&name);
+                },
+            ),
             Thing::State(was) => after(&mut self.states, |s| s == was, |s| s.clone_from(&name)),
-            Thing::Own(was) => after(&mut self.own, |o| o.name == *was, |o| {
-                o.name.clone_from(&name);
-            }),
+            Thing::Own(was) => after(
+                &mut self.own,
+                |o| o.name == *was,
+                |o| {
+                    o.name.clone_from(&name);
+                },
+            ),
             Thing::Takes(own, was) | Thing::Gives(own, was) => {
                 if let Some(o) = self.own.iter_mut().find(|o| o.name == *own) {
                     let list = if matches!(thing, Thing::Takes(..)) {
@@ -257,10 +269,7 @@ impl Flow {
     fn nodes_about(&mut self, kinds: &[&str], was: &str, now: &str) {
         self.each_page(|page| {
             for node in &mut page.nodes {
-                if kinds.contains(&node.kind.as_str())
-                    && node.of == was
-                    && node.module.is_empty()
-                {
+                if kinds.contains(&node.kind.as_str()) && node.of == was && node.module.is_empty() {
                     node.of = now.to_string();
                 }
             }

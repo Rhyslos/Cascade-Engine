@@ -171,7 +171,13 @@ fn node_cards(ui: &mut Ui, page: &mut OpenFlow, id: &str, known: &Known) {
         }
     });
     fields::card(ui, "Note", |ui| {
-        fields::text_area(ui, "Node's note", &mut changed.note, "Shown above the node", 2);
+        fields::text_area(
+            ui,
+            "Node's note",
+            &mut changed.note,
+            "Shown above the node",
+            2,
+        );
     });
     if changed != node
         && let Some(kept) = page.page_mut().node_mut(id)
@@ -233,8 +239,10 @@ fn slot_row(
             ui.painter()
                 .circle(rect.center(), 4.0, fill, egui::Stroke::new(1.6, tint));
         }
-        let (rect, response) =
-            ui.allocate_exact_size(vec2(size::FIELD_LABEL_W - 14.0, size::FIELD_H), Sense::hover());
+        let (rect, response) = ui.allocate_exact_size(
+            vec2(size::FIELD_LABEL_W - 14.0, size::FIELD_H),
+            Sense::hover(),
+        );
         response.on_hover_text(ty.name());
         widgets::words_cut(
             ui,
@@ -276,11 +284,9 @@ fn value_field(
     let name = format!("{label} of {}", node.id);
     let given = |given: Given| nodes::value_given(view, node, slot, &given);
     match nodes::held(view, node, slot, ty) {
-        Held::Words(mut words) => {
-            fields::text_box(ui, &name, &mut words, "", f32::INFINITY)
-                .changed()
-                .then(|| Value::Text(words))
-        }
+        Held::Words(mut words) => fields::text_box(ui, &name, &mut words, "", f32::INFINITY)
+            .changed()
+            .then_some(Value::Text(words)),
         Held::Number(mut n) => {
             let whole = ty.kind == Kind::Whole;
             number(ui, &name, &mut n, whole).then(|| given(Given::Number(n)))?
@@ -348,12 +354,7 @@ fn number(ui: &mut Ui, name: &str, n: &mut f64, whole: bool) -> bool {
 }
 
 /// What's picked in the lists on the left.
-fn thing_card(
-    ui: &mut Ui,
-    page: &mut OpenFlow,
-    thing: &Thing,
-    known: &Known,
-) -> Option<CardAsked> {
+fn thing_card(ui: &mut Ui, page: &mut OpenFlow, thing: &Thing, known: &Known) -> Option<CardAsked> {
     let mut asked = None;
     let title = match thing {
         Thing::Variable(_) => "Variable",
@@ -369,9 +370,9 @@ fn thing_card(
             asked = Some(CardAsked::Say(why));
         }
         match thing {
-            Thing::Variable(name) => variable_rows(ui, page, name, known, |flow| {
-                &mut flow.variables
-            }),
+            Thing::Variable(name) => {
+                variable_rows(ui, page, name, known, |flow| &mut flow.variables)
+            }
             Thing::Takes(own, name) => variable_rows(ui, page, name, known, |flow| {
                 flow.own
                     .iter_mut()
@@ -398,8 +399,15 @@ fn thing_card(
                 ui.add_space(size::GAP);
                 let starts = page.flow.first_state() == Some(name);
                 ui.add_enabled_ui(!starts, |ui| {
-                    if widgets::plain(ui, if starts { "It starts here" } else { "Start here" })
-                        .clicked()
+                    if widgets::plain(
+                        ui,
+                        if starts {
+                            "It starts here"
+                        } else {
+                            "Start here"
+                        },
+                    )
+                    .clicked()
                     {
                         page.flow.start.clone_from(name);
                     }
@@ -471,7 +479,11 @@ fn variable_rows(
     list: impl Fn(&mut game::flow::Flow) -> &mut Vec<Variable>,
 ) {
     let own = matches!(page.thing, Some(Thing::Variable(_)));
-    let Some(was) = list(&mut page.flow).iter().find(|v| v.name == name).cloned() else {
+    let Some(was) = list(&mut page.flow)
+        .iter()
+        .find(|v| v.name == name)
+        .cloned()
+    else {
         return;
     };
     let mut now = was.clone();
@@ -480,7 +492,8 @@ fn variable_rows(
     let words: Vec<&str> = KINDS.iter().map(|(_, w)| *w).collect();
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = size::GAP;
-        let (rect, _) = ui.allocate_exact_size(vec2(size::FIELD_LABEL_W, size::FIELD_H), Sense::hover());
+        let (rect, _) =
+            ui.allocate_exact_size(vec2(size::FIELD_LABEL_W, size::FIELD_H), Sense::hover());
         widgets::words(
             ui,
             rect,
@@ -517,9 +530,18 @@ fn variable_rows(
                 range_rows(ui, &mut now);
             }
             fields::row(ui, "Tip", |ui| {
-                fields::text_box(ui, "Variable's tip", &mut now.tip, "What it's for", f32::INFINITY);
+                fields::text_box(
+                    ui,
+                    "Variable's tip",
+                    &mut now.tip,
+                    "What it's for",
+                    f32::INFINITY,
+                );
             });
-            fields::tip_line(ui, "Each entity with this flow can set its own in Properties.");
+            fields::tip_line(
+                ui,
+                "Each entity with this flow can set its own in Properties.",
+            );
         }
     }
     if now != was
@@ -535,13 +557,7 @@ fn variable_rows(
 fn choice_of(ui: &mut Ui, page: &mut OpenFlow, ty: &mut Type, now: &mut Variable, known: &Known) {
     let made: Vec<String> = page.flow.choices.iter().map(|c| c.name.clone()).collect();
     let mut lists: Vec<String> = made.clone();
-    lists.extend(
-        known
-            .options
-            .keys()
-            .filter(|k| !made.contains(k))
-            .cloned(),
-    );
+    lists.extend(known.options.keys().filter(|k| !made.contains(k)).cloned());
     let mut words: Vec<&str> = lists.iter().map(String::as_str).collect();
     words.push("New list…");
     let mut chosen = lists
@@ -559,7 +575,13 @@ fn choice_of(ui: &mut Ui, page: &mut OpenFlow, ty: &mut Type, now: &mut Variable
             };
         } else {
             let name = (1..)
-                .map(|n| if n == 1 { "Kind".to_string() } else { format!("Kind{n}") })
+                .map(|n| {
+                    if n == 1 {
+                        "Kind".to_string()
+                    } else {
+                        format!("Kind{n}")
+                    }
+                })
                 .find(|n| !lists.contains(n) && !known.library.contains(n))
                 .unwrap_or_default();
             page.flow.choices.push(Choices {
@@ -684,10 +706,7 @@ fn start_row(ui: &mut Ui, page: &OpenFlow, now: &mut Variable, ty: &Type, known:
                 let view = View::new(&page.flow, known);
                 let options = view.options(ty);
                 let words: Vec<&str> = options.iter().map(String::as_str).collect();
-                let mut chosen = options
-                    .iter()
-                    .position(|o| o == start.text())
-                    .unwrap_or(0);
+                let mut chosen = options.iter().position(|o| o == start.text()).unwrap_or(0);
                 fields::dropdown(ui, "Starts as", &mut chosen, &words, f32::INFINITY)
                     .then(|| Value::Text(options.get(chosen).cloned().unwrap_or_default()))
             }
@@ -716,7 +735,12 @@ fn start_row(ui: &mut Ui, page: &OpenFlow, now: &mut Variable, ty: &Type, known:
                 changed.then(|| Value::Numbers(rgba.iter().map(|c| f64::from(*c)).collect()))
             }
             Kind::Entity | Kind::Any | Kind::Item => {
-                widgets::label(ui, "Nothing, until it's set", text::row(), colour::TEXT_META);
+                widgets::label(
+                    ui,
+                    "Nothing, until it's set",
+                    text::row(),
+                    colour::TEXT_META,
+                );
                 None
             }
         };

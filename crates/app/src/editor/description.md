@@ -68,6 +68,9 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `library_panel.rs` | The Library in the bottom panel: folders and files, dragging, renaming, and following files changed outside. |
 | `new_files.rs` | Making new files, and the window that asks their names. |
 | `flow_files.rs` | Flows as files: making, opening and renaming one, what's named after it following. |
+| `flow_page.rs` | A flow's page: its lists on the left, its nodes in the middle, and everything done to them. |
+| `flow_nodes.rs` | A flow's nodes as the graph draws them, what the menu offers, and which slot a line goes to. Open it for how nodes look. |
+| `flow_cards.rs` | What a flow's page shows in Properties: a node, a variable, or the flow itself. |
 | `templates.rs` | Ready-made entities to start a new one from. |
 | `importing.rs` | Bringing pictures, sounds and fonts into the project. |
 | `picture_view.rs` | A picture on its own tab, to see it large. |

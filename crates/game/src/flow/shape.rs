@@ -288,24 +288,25 @@ impl<'a> View<'a> {
             let first = slots.remove(at);
             slots.insert(0, first);
         }
-        // Only a number, a place, words or a colour can be added to.
+        // Only some types can be added to, and only some can slide.
         if matches!(node.kind.as_str(), "set" | "setModule") {
-            let adds = slots.iter().find(|s| s.key == "to").is_none_or(|to| {
-                let ty = match node.kind.as_str() {
-                    "set" => self.variable_type(&node.of),
-                    _ => self
-                        .fields(node)
-                        .into_iter()
-                        .find(|(name, _)| *name == node.of)
-                        .map(|(_, ty)| ty),
-                };
-                to.ty.is_open()
-                    && ty.is_none_or(|ty| {
-                        ty.is_number() || (!ty.many && matches!(ty.kind, Kind::Place | Kind::Words))
-                    })
-            });
-            if !adds {
+            let ty = match node.kind.as_str() {
+                "set" => self.variable_type(&node.of),
+                _ => self
+                    .fields(node)
+                    .into_iter()
+                    .find(|(name, _)| *name == node.of)
+                    .map(|(_, ty)| ty),
+            };
+            let one_of = |kinds: &[Kind]| {
+                ty.as_ref()
+                    .is_none_or(|ty| !ty.many && (ty.is_number() || kinds.contains(&ty.kind)))
+            };
+            if !one_of(&[Kind::Place, Kind::Words]) {
                 slots.retain(|s| s.key != "sign");
+            }
+            if !one_of(&[Kind::Place, Kind::Colour]) {
+                slots.retain(|s| s.key != "over" && s.key != "ease");
             }
         }
         slots
