@@ -23,8 +23,17 @@ pub const LOUDEST: f32 = 2.0;
 const PAUSE_FADE: Duration = Duration::from_millis(30);
 /// How long Stop takes to fade the game's sounds out.
 const STOP_FADE: Duration = Duration::from_millis(60);
-/// How long one piece of music takes to give way to the next.
-const MUSIC_FADE: Duration = Duration::from_millis(500);
+/// How long changing the volume of the music playing takes.
+const VOLUME_FADE: Duration = Duration::from_millis(500);
+/// The longest one piece of music takes to give way to the next, in seconds.
+pub const LONGEST_FADE: f32 = 60.0;
+
+/// A fade of `seconds`, brought within reason.
+fn fade_of(seconds: f32) -> Duration {
+    // Never quite at once, so it never clicks.
+    let seconds = if seconds.is_finite() { seconds } else { 0.5 };
+    Duration::from_secs_f32(seconds.clamp(PAUSE_FADE.as_secs_f32(), LONGEST_FADE))
+}
 
 /// A volume as game code gives it (1 as the file is, 0 silent, up to
 /// [`LOUDEST`]) in decibels. Nonsense is as the file is.
@@ -168,22 +177,28 @@ impl SoundDevice {
     }
 
     /// Plays `clip` (its file's key `key`) as the game's music, looping,
-    /// `volume` loud: the music playing fades out as it fades in. The same
-    /// music again carries on, at the new volume.
-    pub fn play_music(&mut self, key: &str, clip: &Clip, volume: f32) -> Result<(), String> {
+    /// `volume` loud: the music playing fades out as it fades in, over
+    /// `seconds`. The same music again carries on, at the new volume.
+    pub fn play_music(
+        &mut self,
+        key: &str,
+        clip: &Clip,
+        volume: f32,
+        seconds: f32,
+    ) -> Result<(), String> {
         let Some(game) = self.game.as_mut() else {
             return Ok(());
         };
         if let Some((now, sound)) = game.music.as_mut()
             && now == key
         {
-            sound.set_volume(decibels(volume), MUSIC_FADE);
+            sound.set_volume(decibels(volume), VOLUME_FADE);
             return Ok(());
         }
         let mut sound = game.start(clip, 0.0, 0.0, true)?;
-        sound.set_volume(decibels(volume), MUSIC_FADE);
+        sound.fade_in(decibels(volume), fade_of(seconds));
         if let Some((_, mut old)) = game.music.replace((key.to_string(), sound)) {
-            old.stop_over(MUSIC_FADE);
+            old.fade_out(fade_of(seconds));
         }
         Ok(())
     }
@@ -195,10 +210,10 @@ impl SoundDevice {
         }
     }
 
-    /// Fades the music out.
-    pub fn stop_music(&mut self) {
+    /// Fades the music out over `seconds`.
+    pub fn stop_music(&mut self, seconds: f32) {
         if let Some((_, mut sound)) = self.game.as_mut().and_then(|g| g.music.take()) {
-            sound.stop_over(MUSIC_FADE);
+            sound.fade_out(fade_of(seconds));
         }
     }
 

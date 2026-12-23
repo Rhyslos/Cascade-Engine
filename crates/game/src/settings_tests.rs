@@ -128,7 +128,8 @@ end
     assert!(
         asked.contains(&SoundAsk::Music {
             sound: "Song".into(),
-            volume: 0.4
+            volume: 0.4,
+            fade: 0.5
         }),
         "{asked:?}"
     );

@@ -22,18 +22,24 @@ pub enum SoundAsk {
         /// Where in the world, if placed.
         at: Option<[f32; 2]>,
     },
-    /// Music, by its name, looping `volume` loud: what plays gives way.
+    /// Music, by its name, looping `volume` loud: what plays gives way over
+    /// `fade` seconds.
     Music {
         /// The music's name.
         sound: String,
         /// How loud.
         volume: f32,
+        /// How long the two take to change places.
+        fade: f32,
     },
     /// The music's volume.
     MusicVolume(f32),
-    /// The music stops.
-    StopMusic,
+    /// The music fades out over so many seconds.
+    StopMusic(f32),
 }
+
+/// How long a level's music takes to take over from the last level's.
+pub(super) const LEVEL_FADE: f32 = 1.5;
 
 /// The option standing in when the game has no sounds.
 const NO_SOUNDS: &str = "NoSoundsYet";
@@ -51,12 +57,13 @@ export single module Sound {{
     method play(SoundFile sound, float volume: 1) {{ }}
     -- Plays a sound once at a place in the world.
     method playAt(SoundFile sound, Vector2 at, float volume: 1) {{ }}
-    -- Loops a sound as the game's music, fading in.
-    method playMusic(SoundFile music, float volume: 1) {{ }}
+    -- Loops a sound as the game's music: the music before it fades out as it fades in,
+    -- over so many seconds.
+    method playMusic(SoundFile music, float volume: 1, float fade: 0.5) {{ }}
     -- Sets how loud the music is.
     method setMusicVolume(float volume) {{ }}
-    -- Ends the music.
-    method stopMusic() {{ }}
+    -- Fades the music out, over so many seconds.
+    method stopMusic(float fade: 0.5) {{ }}
 }}
 ",
         options(sounds, NO_SOUNDS)
@@ -79,6 +86,16 @@ local function loudness(volume, tool: string)
 	return volume
 end
 
+local function fading(seconds, tool: string)
+	if seconds == nil then
+		return 0.5
+	end
+	if seconds < 0 then
+		V.stop(tool .. " was given a fade of " .. tostring(seconds) .. " seconds: 0 changes at once, 2 takes two seconds.")
+	end
+	return seconds
+end
+
 return {
 	hosted = {
 		Sound = {
@@ -92,14 +109,15 @@ return {
 				end
 				engine.play_sound(named(sound, tool, SOUNDS), loudness(volume, tool), at.x, at.y)
 			end,
-			playMusic = function(_, music, volume)
-				engine.play_music(named(music, "Sound.playMusic( … )", SOUNDS), loudness(volume, "Sound.playMusic( … )"))
+			playMusic = function(_, music, volume, fade)
+				local tool = "Sound.playMusic( … )"
+				engine.play_music(named(music, tool, SOUNDS), loudness(volume, tool), fading(fade, tool))
 			end,
 			setMusicVolume = function(_, volume)
 				engine.set_music_volume(loudness(volume, "Sound.setMusicVolume( … )"))
 			end,
-			stopMusic = function(_)
-				engine.stop_music()
+			stopMusic = function(_, fade)
+				engine.stop_music(fading(fade, "Sound.stopMusic( … )"))
 			end,
 		},
 	},
@@ -132,16 +150,18 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         })
     });
     call!(lua, engine, "play_music", |lua,
-                                      (sound, volume): (
+                                      (sound, volume, fade): (
         String,
+        f64,
         f64
     )| {
-        let [volume] = real("Sound.playMusic", [volume])?;
+        let [volume, fade] = real("Sound.playMusic", [volume, fade])?;
         context(lua, |c| {
             c.music_volume = volume as f32;
             c.sounds.push(SoundAsk::Music {
                 sound,
                 volume: volume as f32 * c.settings.volume,
+                fade: fade as f32,
             });
         })
     });
@@ -153,8 +173,9 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 .push(SoundAsk::MusicVolume(volume as f32 * c.settings.volume));
         })
     });
-    call!(lua, engine, "stop_music", |lua, (): ()| {
-        context(lua, |c| c.sounds.push(SoundAsk::StopMusic))
+    call!(lua, engine, "stop_music", |lua, fade: f64| {
+        let [fade] = real("Sound.stopMusic", [fade])?;
+        context(lua, |c| c.sounds.push(SoundAsk::StopMusic(fade as f32)))
     });
     Ok(())
 }

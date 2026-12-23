@@ -1166,6 +1166,7 @@ impl Bridge {
                 SoundAsk::Music {
                     sound: music.sound.clone(),
                     volume,
+                    fade: sounds::LEVEL_FADE,
                 },
             );
         }

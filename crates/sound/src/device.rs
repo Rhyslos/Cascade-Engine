@@ -17,7 +17,7 @@ use kira::sound::PlaybackState;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle, StaticSoundSettings};
 use kira::sound::streaming::{StreamingSoundData, StreamingSoundHandle};
 use kira::track::{TrackBuilder, TrackHandle};
-use kira::{AudioManager, AudioManagerSettings, Decibels, Frame, Tween};
+use kira::{AudioManager, AudioManagerSettings, Decibels, Easing, Frame, Tween};
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
@@ -79,6 +79,33 @@ impl Preview {
         match self {
             Self::Memory(h) => h.set_volume(volume, fade),
             Self::Stream(h) => h.set_volume(volume, fade),
+        }
+    }
+
+    /// Fades it in from silence, evenly to the ear: with another fading
+    /// out as long ([`Self::fade_out`]), the two together stay as loud.
+    pub(crate) fn fade_in(&mut self, volume: Decibels, fade: Duration) {
+        let fade = Tween {
+            duration: fade,
+            easing: Easing::OutPowi(4),
+            ..Tween::default()
+        };
+        match self {
+            Self::Memory(h) => h.set_volume(volume, fade),
+            Self::Stream(h) => h.set_volume(volume, fade),
+        }
+    }
+
+    /// Fades it out as another fades in, and stops it.
+    pub(crate) fn fade_out(&mut self, fade: Duration) {
+        let fade = Tween {
+            duration: fade,
+            easing: Easing::InPowi(4),
+            ..Tween::default()
+        };
+        match self {
+            Self::Memory(h) => h.stop(fade),
+            Self::Stream(h) => h.stop(fade),
         }
     }
 

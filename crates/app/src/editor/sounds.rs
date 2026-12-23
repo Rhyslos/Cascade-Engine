@@ -163,7 +163,7 @@ impl Editor {
             use game::bridge::SoundAsk;
             let name = match &ask {
                 SoundAsk::Play { sound, .. } | SoundAsk::Music { sound, .. } => Some(sound.clone()),
-                SoundAsk::MusicVolume(_) | SoundAsk::StopMusic => None,
+                SoundAsk::MusicVolume(_) | SoundAsk::StopMusic(_) => None,
             };
             let clip = match &name {
                 None => None,
@@ -197,15 +197,15 @@ impl Editor {
                         None => Ok(()),
                     },
                 },
-                (SoundAsk::Music { volume, .. }, Some((path, clip))) => {
-                    device.play_music(&path, &clip, volume)
+                (SoundAsk::Music { volume, fade, .. }, Some((path, clip))) => {
+                    device.play_music(&path, &clip, volume, fade)
                 }
                 (SoundAsk::MusicVolume(volume), _) => {
                     device.set_music_volume(volume);
                     Ok(())
                 }
-                (SoundAsk::StopMusic, _) => {
-                    device.stop_music();
+                (SoundAsk::StopMusic(fade), _) => {
+                    device.stop_music(fade);
                     Ok(())
                 }
                 _ => Ok(()),
