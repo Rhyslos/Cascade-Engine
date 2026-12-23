@@ -283,6 +283,7 @@ fn a_tile_that_isn_t_solid_is_walked_over() {
             folder: String::new(),
             pivot: None,
             kept_off: false,
+            stops_light: false,
             round: None,
             labels: Vec::new(),
             asset: None,
@@ -307,6 +308,7 @@ fn a_tile_that_isn_t_solid_is_walked_over() {
             folder: String::new(),
             pivot: None,
             kept_off: false,
+            stops_light: false,
             round: None,
             labels: Vec::new(),
             asset: None,
@@ -350,6 +352,7 @@ fn a_tile_s_outline_moves_with_its_pivot() {
     // A post: its left half of the cell, its art drawn from x 0 to 8.
     let post = |pivot| Tile {
         kept_off: false,
+        stops_light: false,
         plays: crate::tiles::Plays::Loop,
         random_start: false,
         folder: String::new(),

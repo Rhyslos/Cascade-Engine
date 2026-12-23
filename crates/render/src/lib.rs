@@ -17,9 +17,11 @@
 //! walks behind a tree and in front of it again.
 
 mod camera;
+mod lights;
 mod pixels;
 
 pub use camera::{Camera, ZOOMS};
+pub use lights::LightShape;
 pub use pixels::{Fit, PixelSettings, Scaling, ShapeFit, Shapes};
 
 use bytemuck::{Pod, Zeroable};
@@ -340,6 +342,8 @@ pub struct Renderer {
     /// order, worked out and handed over), and how many draw commands it
     /// gave the GPU. For the speed test.
     last: Last,
+    /// What draws lights over the dark, once there are any.
+    lights: Option<lights::Lights>,
 }
 
 /// What the last frame drawn cost before the GPU (see [`Renderer::last`]).
@@ -475,6 +479,7 @@ impl Renderer {
             free: Vec::new(),
             most_sheet: MOST_SHEET.min(device.limits().max_texture_dimension_2d),
             last: Last::default(),
+            lights: None,
         }
     }
 
@@ -785,6 +790,23 @@ impl Renderer {
             }
         }
         queue.submit([encoder.finish()]);
+    }
+
+    /// Lays the dark over what [`Renderer::draw`] drew in `target` through
+    /// `camera`: `dark` is what's left of each colour where no light
+    /// shines, and `lights` shine through it.
+    pub fn shade(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        target: &Target,
+        camera: &Camera,
+        dark: [f32; 3],
+        lights: &[LightShape],
+    ) {
+        self.lights
+            .get_or_insert_with(|| lights::Lights::new(device))
+            .shade(device, queue, target, camera, dark, lights);
     }
 
     /// `sprite` as the shader reads it, its picture shown `pixels_per_unit`

@@ -65,6 +65,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `screens.rs` | Screens: their parts, and where each goes. |
 | `conversations.rs` | Conversations: their nodes, and the way through. |
 | `dialogue_box.rs` | The dialogue box, as a screen. |
+| `lights.rs` | Lights: what each shines on, past what throws shadows. |
 | `lines.rs` | The game's words in each language. |
 | `speed_test.rs` | The levels and timings behind the editor's speed test. |
 | `tests.rs` | Tests of the clock. |

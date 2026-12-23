@@ -33,6 +33,8 @@ pub enum Part {
     Skeleton,
     /// Its effect.
     Effect,
+    /// Its light.
+    Light,
     /// Its path.
     Path,
     /// The path it follows.
@@ -53,7 +55,7 @@ pub enum Part {
 
 impl Part {
     /// Every part, in order.
-    pub const ALL: [Part; 17] = [
+    pub const ALL: [Part; 18] = [
         Part::Look,
         Part::Tiles,
         Part::Collider,
@@ -63,6 +65,7 @@ impl Part {
         Part::Projectile,
         Part::Skeleton,
         Part::Effect,
+        Part::Light,
         Part::Path,
         Part::Follows,
         Part::CameraArea,
@@ -85,6 +88,7 @@ impl Part {
             Part::Projectile => "projectile",
             Part::Skeleton => "skeleton",
             Part::Effect => "effect",
+            Part::Light => "light",
             Part::Path => "path",
             Part::Follows => "follows",
             Part::CameraArea => "camera area",
@@ -164,6 +168,9 @@ impl World {
             }
             if !own.contains(&Part::Effect) {
                 copy.effect.clone_from(&top.effect);
+            }
+            if !own.contains(&Part::Light) {
+                copy.light.clone_from(&top.light);
             }
             if !own.contains(&Part::Path) {
                 copy.path.clone_from(&top.path);

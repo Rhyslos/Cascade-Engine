@@ -208,6 +208,8 @@ pub struct Entity {
     /// The effect it plays, by its file's key: particles where it stands,
     /// started as the game starts and played again as each round ends.
     pub effect: Option<String>,
+    /// Its light, shining where the level is dark.
+    pub light: Option<Box<crate::lights::Light>>,
     /// Its ready-made character: walking, jumping and falling by itself.
     pub character: Option<Box<crate::character::Character>>,
     /// Its camera area: a room the camera stays inside.
@@ -481,6 +483,7 @@ impl World {
             projectile: None,
             skeleton: None,
             effect: None,
+            light: None,
             path: None,
             follows: None,
             walk: None,
@@ -1028,7 +1031,8 @@ mod record_size {
         // 640 grew to 648 with a look's cut (step: sprites), which most
         // sprites have, so it's kept in the look rather than apart.
         // And to 664 with a look's palette, kept there for the same reason.
-        // And to 672 with the way it walks, kept apart: a pointer is the least.
-        assert!(size <= 672, "an entity's record is {size} bytes");
+        // And to 672 with the way it walks, kept apart: a pointer is the least;
+        // 680 with its light, the same.
+        assert!(size <= 680, "an entity's record is {size} bytes");
     }
 }

@@ -43,6 +43,7 @@ mod importing;
 mod level_card;
 mod level_panel;
 mod library_panel;
+mod light_card;
 mod links_tab;
 mod live_cards;
 mod loading;
@@ -350,6 +351,10 @@ pub(crate) struct Editor {
     zone_points: zone_points::ZonePoints,
     path_points: path_points::PathPoints,
     area_shaping: camera_areas::AreaShaping,
+    /// Whether the picked light's ring is held by its dot, and whether it
+    /// has moved since.
+    light_held: bool,
+    light_moved: bool,
     /// A freeform zone's shape being edited in the view: what's picked in it.
     shaping: zone_shaping::Shaping,
     /// Shaping a picked line or box collider in the view.
@@ -581,6 +586,8 @@ impl Editor {
             zone_points: zone_points::ZonePoints::default(),
             path_points: path_points::PathPoints::default(),
             area_shaping: camera_areas::AreaShaping::default(),
+            light_held: false,
+            light_moved: false,
             shaping: zone_shaping::Shaping::default(),
             collider_shaping: collider_shaping::ColliderShaping::default(),
             play: play::PlayState::default(),

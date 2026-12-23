@@ -45,6 +45,7 @@ mod host;
 mod input;
 mod language;
 mod library;
+mod lights;
 mod looks;
 mod particles;
 mod paths;
@@ -258,6 +259,9 @@ pub const CALLS: &[&str] = &[
     "is_walking",
     // Text in the world: its words, size and colour.
     "text_words",
+    // Lights: lit or not, their reach and colour.
+    "light_of",
+    "set_light_of",
     "text_size",
     "text_colour",
     "set_text_words",

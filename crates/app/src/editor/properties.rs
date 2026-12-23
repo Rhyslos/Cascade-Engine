@@ -12,6 +12,7 @@ use super::Editor;
 use super::camera_card::{camera_card, parallax_card};
 use super::collider_card::{collider_card, zone_card};
 use super::component_menu::{Adding, name_row};
+use super::light_card::light_card;
 use super::look_card::{Choices, LookChange, look_card};
 use super::part_cards::{effect_card, projectile_card, skeleton_card, text_card};
 use crate::ui::fields::{self, Axis, Number};
@@ -286,6 +287,8 @@ impl Editor {
             &effects,
             adding.effect,
         );
+        self.keep_step(kept);
+        let kept = light_card(ui, &mut self.world, &mut self.pending, id, adding.light);
         self.keep_step(kept);
         let kept = parallax_card(ui, &mut self.world, &mut self.pending, id, adding.parallax);
         self.keep_step(kept);

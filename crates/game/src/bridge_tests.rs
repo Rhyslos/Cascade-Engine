@@ -5350,6 +5350,7 @@ fn game_code_asks_a_cell_s_tile_about_its_tag() {
         folder: String::new(),
         pivot: None,
         kept_off: false,
+        stops_light: false,
         round: None,
         labels: Vec::new(),
         asset: None,
@@ -5822,4 +5823,52 @@ end
     let dug = 1200 - 20;
     assert!((dug - 20..dug).contains(&map.len()), "{}", map.len());
     assert!(floor().cells().eq(map.cells()), "the same floor");
+}
+
+#[test]
+fn game_code_puts_a_light_out_and_changes_it_and_a_level_keeps_it() {
+    let source = r#"
+module Lantern {
+    int ticks: 0;
+    update {
+        ticks +: 1;
+        is ticks == 1? then {
+            print("{entity.lightOn} {entity.lightReach}");
+            entity.lightOn: false;
+            entity.lightReach: 3;
+            entity.lightColour: [0.5, 1, 0.25];
+            print("{entity.lightOn} {entity.lightReach} {entity.lightColour.g}");
+        }
+    }
+}
+
+module Plain {
+    update { entity.lightOn: true; }
+}
+end
+"#;
+    let mut world = World::default();
+    let lamp = world.spawn("Lamp", Transform::default());
+    world.get_mut(lamp).unwrap().light = Some(Box::default());
+    let plain = world.spawn("Stone", Transform::default());
+    let mut bridge = Bridge::cas(source, "main.cas", 1, &[]).unwrap();
+    bridge.put_on(lamp, "Lantern");
+    bridge.put_on(plain, "Plain");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    let printed = bridge.take_printed();
+    assert_eq!(printed[..2], ["true 5.0", "false 3.0 1.0"], "{printed:?}");
+    assert!(
+        printed
+            .iter()
+            .any(|l| l.contains("Stone has none: give it one")),
+        "{printed:?}"
+    );
+    let light = *world.get(lamp).unwrap().light.clone().unwrap();
+    assert_eq!(
+        (light.on, light.reach, light.colour),
+        (false, 3.0, [0.5, 1.0, 0.25])
+    );
+    let back = crate::level::read(&crate::level::write(&world)).unwrap();
+    let kept = back.iter().find(|(_, e)| e.name == "Lamp").unwrap().1;
+    assert_eq!(kept.light.as_deref(), Some(&light));
 }

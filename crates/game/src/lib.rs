@@ -28,6 +28,7 @@ pub mod kinds;
 #[cfg(test)]
 mod kinds_tests;
 pub mod level;
+pub mod lights;
 pub mod lines;
 pub mod links;
 pub mod moving;

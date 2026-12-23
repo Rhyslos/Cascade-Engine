@@ -120,7 +120,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 ### 5c. The mines
 
 13. ✅ (pull request 457) **Levels made by game code:** a tile map filled from code, from the seed. *Why:* a fresh mine floor every visit.
-14. ⬜ **Lights in the dark:** a level darkened, with lights shining through, and each piece of a sprite sheet saying whether it blocks light (set beside its collision), so walls cast shadows. *Why:* the mines are dark.
+14. ✅ (pull request 458) **Lights in the dark:** a level darkened, with lights shining through, and each piece of a sprite sheet saying whether it blocks light (set beside its collision), so walls cast shadows. *Why:* the mines are dark.
 15. ⬜ **The mines played through ten floors.** *Why:* the slice's proof.
 
 ### 5d. The seasons

@@ -144,6 +144,7 @@ pub(super) fn fill_from_sheets(library: &Library, map: &mut TileMap) {
                     // Of one standing up, only its foot blocks.
                     cell.solid = tile.solid && (tile.stands == 0 || j < u32::from(tile.stands));
                     cell.kept_off = tile.kept_off;
+                    cell.stops_light = tile.stops_light;
                     cell.tag.clone_from(&tile.tag);
                     cell.asset = Some(tiles::AssetPart {
                         name: piece.name.clone(),
