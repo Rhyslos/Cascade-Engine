@@ -1,0 +1,49 @@
+format = 1
+
+[[emitter]]
+name = "Snow"
+on = true
+
+[emitter.burst]
+count = 2
+every = 0.10
+
+[emitter.where]
+from = "view"
+
+[emitter.particle]
+lifetime = [5.00, 8.00]
+speed = [10.0, 20.0]
+direction = 265.0
+spread = 20.0
+size = [1.0, 2.0]
+
+[emitter.gravity]
+pull = 0.0
+
+[emitter.sway]
+far = 6.0
+every = 3.5
+
+[emitter.colour]
+
+[[emitter.colour.stop]]
+at = 0.00
+colour = [1.0, 1.0, 1.0, 0.0]
+
+[[emitter.colour.stop]]
+at = 0.10
+colour = [1.0, 1.0, 1.0, 0.9]
+
+[[emitter.colour.stop]]
+at = 0.85
+colour = [1.0, 1.0, 1.0, 0.9]
+
+[[emitter.colour.stop]]
+at = 1.00
+colour = [1.0, 1.0, 1.0, 0.0]
+
+[emitter.look]
+shape = "square"
+long = 1.0
+blend = "normal"

@@ -131,6 +131,8 @@ pub(super) fn effect_card(
     let name = entity.name.clone();
     let before = entity.effect.clone();
     let mut effect = before.clone();
+    let waits = entity.effect_off;
+    let mut plays = !waits;
     match &mut effect {
         Some(shown) => {
             let remove_asked = std::cell::Cell::new(false);
@@ -163,9 +165,12 @@ pub(super) fn effect_card(
                             pending.step = Some(format!("Change {name}'s effect"));
                         }
                     });
+                    if fields::checkbox_row(ui, "Plays from the start", &mut plays).changed() {
+                        pending.step = Some(format!("Change {name}'s effect"));
+                    }
                     widgets::sentence(
                         ui,
-                        "It plays where the entity stands while the game runs, starting again as each round ends: a torch, smoke from a chimney. Effects are made on the Effects tab; game code plays one once with Effects.play.",
+                        "It plays where the entity stands while the game runs, starting again as each round ends: a torch, smoke from a chimney. Game code turns it on and off with entity.effectOn. Effects are made on the Effects tab; game code plays one once with Effects.play.",
                     );
                 },
             );
@@ -185,6 +190,9 @@ pub(super) fn effect_card(
                 pending.step = Some(format!("Give {name} an effect"));
             }
         }
+    }
+    if plays == waits {
+        world.get_mut(id)?.effect_off = !plays;
     }
     if effect != before {
         world.get_mut(id)?.effect = effect;

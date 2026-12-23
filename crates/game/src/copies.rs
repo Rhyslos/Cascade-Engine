@@ -168,6 +168,7 @@ impl World {
             }
             if !own.contains(&Part::Effect) {
                 copy.effect.clone_from(&top.effect);
+                copy.effect_off = top.effect_off;
             }
             if !own.contains(&Part::Light) {
                 copy.light.clone_from(&top.light);

@@ -8,6 +8,11 @@ import Miner from "code/miner";
 
 lock Array(string) names: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
+export state Sky = [Clear, Rain, Snow];
+export state Season = [Springtime, Summer, Autumn, Winter];
+
+lock int daysASeason: 7;
+
 export module Day {
     float hoursASecond: 0.15 (0.01..5, "How fast the day goes by");
     int day: 1;
@@ -25,6 +30,28 @@ export module Day {
     -- The day of the week.
     method string today() {
         return names[(day - 1) % 7];
+    }
+
+    -- The season a day is in: a week each, so a year is 28 days.
+    method Season season(int of) {
+        int n: ((of - 1) / daysASeason).floor() % 4;
+        is n == 0? then {
+            return Season.Springtime;
+        } or is n == 1? then {
+            return Season.Summer;
+        } or is n == 2? then {
+            return Season.Autumn;
+        }
+        return Season.Winter;
+    }
+
+    -- A day's weather, the same however often it's asked.
+    method Sky sky(int of) {
+        Random dice: of * 37;
+        is dice.chance(0.68)? then {
+            return Sky.Clear;
+        }
+        return either season(of) == Winter? Sky.Snow or Sky.Rain;
     }
 
     -- Hours since the first midnight.
@@ -49,7 +76,11 @@ export module Day {
     -- The light of the hour, or the mine's own dark; the lantern in both darks.
     private method shine() {
         bool below: entity.get(Miner).isBelow();
-        World.setLight(either below? [0.1, 0.11, 0.2] or light());
+        Colour shade: either below? [0.1, 0.11, 0.2] or light();
+        is not below && sky(day) != Clear? then {
+            shade: [shade.r * 0.72, shade.g * 0.78, shade.b * 0.88];
+        }
+        World.setLight(shade);
         entity.lightOn: below || hour >= 19.5;
     }
 

@@ -50,7 +50,7 @@
 //!
 //! A skeleton is `[entity.skeleton]`: its file's key, `file`, and the
 //! skeleton's clip it plays, `clip` (left out for none). An effect is
-//! `[entity.effect]`: its file's key, `file`.
+//! `[entity.effect]`: its file's key, `file`, and `off` for one that waits.
 //!
 //! A trigger zone is `[entity.zone]`: a box's `size` and `offset`, each
 //! `[across, up]`, a circle's `radius` and `offset`, or a freeform
@@ -342,11 +342,13 @@ struct SavedLight {
     on: bool,
 }
 
-/// An effect as written: its file's key.
+/// An effect as written: its file's key, and whether it waits.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SavedEffect {
     file: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    off: bool,
 }
 
 /// A skeleton as written: its file's key.
@@ -958,10 +960,10 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                 }
                 saved
             }),
-            effect: entity
-                .effect
-                .as_ref()
-                .map(|file| SavedEffect { file: file.clone() }),
+            effect: entity.effect.as_ref().map(|file| SavedEffect {
+                file: file.clone(),
+                off: entity.effect_off,
+            }),
             light: entity.light.as_deref().map(|light| SavedLight {
                 reach: written(light.reach),
                 colour: light.colour.map(written),
@@ -1569,6 +1571,7 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
             && let Some(entity) = world.get_mut(ids[n])
         {
             entity.effect = Some(effect.file.clone());
+            entity.effect_off = effect.off;
         }
         if let Some(light) = &saved.light {
             let read = crate::lights::Light {
@@ -1906,6 +1909,7 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     }
     if !own(Part::Effect) {
         kept.effect = None;
+        kept.effect_off = false;
     }
     if !own(Part::Light) {
         kept.light = None;

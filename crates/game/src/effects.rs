@@ -1,11 +1,13 @@
 //! Effects: particles, each a file of its own (`sparks.ceffect`, TOML)
 //! made on the editor's Effects tab. An effect is emitters (one, for now),
 //! each a fixed column of cards, in the order a particle goes through
-//! them: Burst (how many start, once or every so often), Particle (how
-//! long each lives, how fast and which way it starts, how big it is),
-//! Gravity (a pull up or down), Colour over life (its colour from birth to
-//! death) and Look (square pixels, soft dots or a picture of the
-//! project's, drawn normally or adding light).
+//! them: Burst (how many start, once or every so often), Where (at the
+//! effect, anywhere in a box round it, or over the whole view), Particle
+//! (how long each lives, how fast and which way it starts, how big it is),
+//! Gravity (a pull up or down), Sway (from side to side), Colour over life
+//! (its colour from birth to death) and Look (square pixels, soft dots or
+//! a picture of the project's, long along its way, drawn normally or
+//! adding light).
 //!
 //! Effects are decoration: they never change the game. Their particles
 //! come from their own random numbers, from a seed, so a preview looks the
@@ -35,6 +37,13 @@ pub const SHORTEST_WAIT: f32 = 0.01;
 pub const FASTEST: f32 = 10_000.0;
 /// The biggest a particle may be, in pixels.
 pub const BIGGEST: f32 = 512.0;
+/// The biggest box particles may start in, each way, in pixels.
+pub const BIGGEST_BOX: f32 = 10_000.0;
+/// The longest a particle may be along its way, times its size.
+pub const MOST_LONG: f32 = 100.0;
+/// How far past the view's edges an effect over the whole view reaches, in
+/// pixels, so nothing appears or goes in sight of them.
+pub const PAST_VIEW: f32 = 24.0;
 /// The most colour stops a Colour over life card may have.
 pub const MOST_STOPS: usize = 16;
 
@@ -76,7 +85,7 @@ impl Effect {
     }
 }
 
-/// An emitter: where particles start, as its five cards say.
+/// An emitter: where particles start, as its cards say.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Emitter {
@@ -88,12 +97,18 @@ pub struct Emitter {
     /// How many particles start, and when.
     #[serde(default)]
     pub burst: Burst,
+    /// Where they start.
+    #[serde(default, rename = "where", skip_serializing_if = "Where::is_point")]
+    pub place: Where,
     /// How each particle starts.
     #[serde(default)]
     pub particle: Start,
     /// The pull on every particle.
     #[serde(default)]
     pub gravity: Gravity,
+    /// Their sway from side to side.
+    #[serde(default, skip_serializing_if = "Sway::is_none")]
+    pub sway: Sway,
     /// Each particle's colour through its life.
     #[serde(default)]
     pub colour: ColourOverLife,
@@ -112,8 +127,10 @@ impl Default for Emitter {
             name: "Sparks".to_string(),
             on: true,
             burst: Burst::default(),
+            place: Where::default(),
             particle: Start::default(),
             gravity: Gravity::default(),
+            sway: Sway::default(),
             colour: ColourOverLife::default(),
             look: Look::default(),
         }
@@ -137,6 +154,55 @@ impl Default for Burst {
         Self {
             count: 20,
             every: None,
+        }
+    }
+}
+
+/// The Where card: where particles start.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "lowercase", tag = "from")]
+pub enum Where {
+    /// All at the effect.
+    #[default]
+    Point,
+    /// Anywhere in a box, the effect at its middle.
+    Box {
+        /// Across and up, in pixels.
+        size: [f32; 2],
+    },
+    /// Anywhere the game's camera sees, wherever the effect is, going with
+    /// it as it moves: rain and snow.
+    View,
+}
+
+impl Where {
+    fn is_point(&self) -> bool {
+        *self == Self::Point
+    }
+}
+
+/// The Sway card: how particles go from side to side on their way, each
+/// starting at a moment of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sway {
+    /// How far to each side, in pixels: 0 for none.
+    pub far: f32,
+    /// How long there and back takes, in seconds.
+    pub every: f32,
+}
+
+impl Sway {
+    fn is_none(&self) -> bool {
+        self.far == 0.0
+    }
+}
+
+impl Default for Sway {
+    fn default() -> Self {
+        Self {
+            far: 0.0,
+            every: 2.0,
         }
     }
 }
@@ -259,7 +325,7 @@ impl ColourOverLife {
 }
 
 /// The Look card: how each particle is drawn.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Look {
     /// Its shape.
@@ -268,9 +334,32 @@ pub struct Look {
     /// The project's picture drawn, by its key, for [`Shape::Picture`].
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub picture: String,
+    /// How long it is along the way it goes, times its size, turned that
+    /// way: 1 for as it is, upright.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub long: f32,
     /// How it's laid over what's behind.
     #[serde(default)]
     pub blend: Blend,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+fn is_one(n: &f32) -> bool {
+    *n == 1.0
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self {
+            shape: Shape::default(),
+            picture: String::new(),
+            long: 1.0,
+            blend: Blend::default(),
+        }
+    }
 }
 
 /// A particle's shape.
@@ -339,9 +428,30 @@ pub struct Particle {
     pub life: f32,
     /// How big it is, in pixels across.
     pub size: f32,
+    /// Where in its sway it started, from 0 to 1.
+    pub sway: f32,
 }
 
 impl Particle {
+    /// The way it goes, 1 long: none standing still.
+    pub fn way(&self) -> Option<[f32; 2]> {
+        let fast = self.moving[0].hypot(self.moving[1]);
+        (fast > f32::EPSILON).then(|| self.moving.map(|v| v / fast))
+    }
+
+    /// Where it's seen: where it is, swayed as `emitter` says.
+    pub fn seen(&self, emitter: &Emitter) -> [f32; 2] {
+        let Sway { far, every } = emitter.sway;
+        if far == 0.0 {
+            return self.at;
+        }
+        let turns = self.age / every.max(SHORTEST_WAIT) + self.sway;
+        [
+            self.at[0] + far * (turns * std::f32::consts::TAU).sin(),
+            self.at[1],
+        ]
+    }
+
     /// How far through its life it is, from 0 to 1.
     pub fn share(&self) -> f32 {
         (self.age / self.life.max(f32::EPSILON)).clamp(0.0, 1.0)
@@ -358,6 +468,8 @@ pub struct Playing {
     pub time: f32,
     /// Each emitter's bursts so far.
     bursts: Vec<u32>,
+    /// The size of the game's view, in pixels, for an effect over it all.
+    pub view: [f32; 2],
     seed: u64,
     random: Random,
 }
@@ -369,6 +481,7 @@ impl Playing {
             particles: Vec::new(),
             time: 0.0,
             bursts: Vec::new(),
+            view: [320.0, 180.0],
             seed,
             random: Random::new(seed),
         }
@@ -376,12 +489,15 @@ impl Playing {
 
     /// Starts it again from nothing, with the same random numbers.
     pub fn restart(&mut self) {
-        *self = Self::new(self.seed);
+        self.again(self.seed);
     }
 
     /// Starts it again from nothing, its random numbers from `seed`.
     pub fn again(&mut self, seed: u64) {
-        *self = Self::new(seed);
+        *self = Self {
+            view: self.view,
+            ..Self::new(seed)
+        };
     }
 
     /// The seed its random numbers come from.
@@ -409,6 +525,27 @@ impl Playing {
     /// Plays `effect` on by `step` seconds: particles age, move and fall,
     /// those past their life go, and bursts due start new ones.
     pub fn step(&mut self, effect: &Effect, step: f32) {
+        self.step_with(effect, step, true);
+    }
+
+    /// As [`Playing::step`], but none start: those alive live out their
+    /// lives, and what was due meanwhile is passed over.
+    pub fn step_ending(&mut self, effect: &Effect, step: f32) {
+        self.step_with(effect, step, false);
+    }
+
+    /// Plays on through the longest life of an effect over the whole view,
+    /// so it's all over it at once, as it is when it's been going a while.
+    pub fn been_going(&mut self, effect: &Effect) {
+        let over = |e: &&Emitter| e.on && e.place == Where::View && e.burst.every.is_some();
+        let lives = effect.emitters.iter().filter(over);
+        let longest = lives.fold(0.0, |most: f32, e| most.max(e.particle.lifetime[1]));
+        for _ in 0..(longest / 0.1).ceil() as usize {
+            self.step(effect, 0.1);
+        }
+    }
+
+    fn step_with(&mut self, effect: &Effect, step: f32, starting: bool) {
         let step = step.clamp(0.0, 1.0);
         let count = effect.emitters.len();
         self.particles.resize_with(count, Vec::new);
@@ -444,7 +581,9 @@ impl Playing {
                     })
                     .max(0.0);
                 self.bursts[at] += 1;
-                self.burst(emitter, at, late.min(step));
+                if starting {
+                    self.burst(emitter, at, late.min(step));
+                }
             }
         }
     }
@@ -460,23 +599,46 @@ impl Playing {
                 (start.direction + (self.random.float() as f32 - 0.5) * start.spread).to_radians();
             let size = between(&mut self.random, start.size);
             let moving = [way.cos() * speed, way.sin() * speed];
+            let mut anywhere = |[across, up]: [f32; 2]| {
+                [across, up].map(|far| (self.random.float() as f32 - 0.5) * far)
+            };
+            let from = match emitter.place {
+                Where::Point => [0.0, 0.0],
+                Where::Box { size } => anywhere(size),
+                Where::View => anywhere(self.view.map(|far| far + PAST_VIEW * 2.0)),
+            };
+            let sway = match emitter.sway.is_none() {
+                true => 0.0,
+                false => self.random.float() as f32,
+            };
             let mut particle = Particle {
-                at: [0.0, 0.0],
+                at: from,
                 moving,
                 age: 0.0,
                 life,
                 size,
+                sway,
             };
             if late > 0.0 {
                 particle.age = late;
                 particle.moving[1] += emitter.gravity.pull * late;
-                particle.at = [moving[0] * late, moving[1] * late];
+                particle.at = [from[0] + moving[0] * late, from[1] + moving[1] * late];
             }
             if particle.age < particle.life {
                 self.particles[at].push(particle);
             }
         }
     }
+}
+
+/// Where a particle at `at` of an effect over the whole view is seen, with
+/// the `view`'s middle at `middle`: one going out at an edge comes in at
+/// the other, so the view is as full wherever it goes. All in pixels.
+pub fn over_view(at: [f32; 2], middle: [f32; 2], view: [f32; 2]) -> [f32; 2] {
+    std::array::from_fn(|n| {
+        let whole = view[n] + PAST_VIEW * 2.0;
+        (at[n] - middle[n] + whole / 2.0).rem_euclid(whole) - whole / 2.0 + middle[n]
+    })
 }
 
 /// A number anywhere from `ends[0]` to `ends[1]`.
@@ -553,6 +715,19 @@ pub fn read(text: &str) -> Result<Effect, EffectError> {
             Some("its particles' way or spread isn't a number of degrees it can use".to_string())
         } else if !fine(emitter.gravity.pull, -FASTEST, FASTEST) {
             Some(format!("its Gravity pulls too hard: up to {FASTEST}"))
+        } else if matches!(emitter.place, Where::Box { size } if !size.iter().all(|n| fine(*n, 0.0, BIGGEST_BOX)))
+        {
+            Some(format!(
+                "its Where has too big a box: up to {BIGGEST_BOX} pixels each way"
+            ))
+        } else if !fine(emitter.sway.far, 0.0, BIGGEST_BOX)
+            || !fine(emitter.sway.every, SHORTEST_WAIT, LONGEST)
+        {
+            Some(format!(
+                "its Sway goes too far or takes too long or too little: up to {BIGGEST_BOX} pixels, {SHORTEST_WAIT} to {LONGEST} seconds"
+            ))
+        } else if !fine(emitter.look.long, 1.0, MOST_LONG) {
+            Some(format!("its particles are 1 to {MOST_LONG} times as long"))
         } else if emitter.colour.stops.len() > MOST_STOPS {
             Some(format!(
                 "its Colour over life has more than {MOST_STOPS} stops"

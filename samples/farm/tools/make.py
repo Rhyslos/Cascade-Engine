@@ -1,5 +1,5 @@
 """Makes the sample farm's pictures, sprite sheet, tile map, clips, tunes,
-screens, project file, timetable, saved entities and levels.
+screens, project file, timetable, effects, saved entities and levels.
 
 Run from the sample's folder: `python3 tools/make.py`, with Pillow, and
 ffmpeg for the tunes. Game code (`code/`), the conversations (`talk/`) and
@@ -634,6 +634,12 @@ class Level:
         self.add("Camera", at, "Land", ["[entity.camera]", "active = true", "follows = %d" % self.names.index("Farmer"),
                                         "dead_zone = [1.0, 1.0]", "smoothing = 0.1", "stay_inside = %d" % self.names.index("Ground")])
 
+    def under(self, sky):
+        """The weather: each effect waits until its sky's is the day's."""
+        for falls, effect_id in sky:
+            self.add("Weather", (0, 0), "Land", ["draw = { order = 100 }", '[entity.effect]', 'file = "%s"' % effect_id, "off = true"]
+                     + code("Weather") + ['values = { falls = "%s" }' % falls])
+
     def write(self):
         write(self.name + ".clevel", "\n".join(self.out))
 
@@ -687,7 +693,7 @@ def fenced(west, east, south, north):
     return built
 
 
-def farm(map_id, farmer, marker_id):
+def farm(map_id, farmer, marker_id, sky):
     ground = {(x, y): ("Grass", 0) for x in range(WEST, EAST + 1) for y in range(SOUTH, NORTH + 1)}
     for x in range(-4, 2):
         for y in (0, 1):
@@ -707,10 +713,11 @@ def farm(map_id, farmer, marker_id):
     to.farmer((-1.5, 1.0), farmer)
     to.add("Bed", (-2.5, 1.5), "People", ['tags = ["Home"]', "[entity.zone]", "size = [1.0, 1.0]", "offset = [0.0, 0.0]", "layers = [1]"] + code("Bed"))
     to.door("Gate", (15.7, 0.5), (0.6, 1.0), "Town")
+    to.under(sky)
     to.write()
 
 
-def town(map_id, farmer, mira, tom):
+def town(map_id, farmer, mira, tom, sky):
     west, east, south, north = 0, 27, 0, 15
     ground = {(x, y): ("Grass", 0) for x in range(west, east + 1) for y in range(south, north + 1)}
     for x in range(west, 25):
@@ -748,6 +755,7 @@ def town(map_id, farmer, mira, tom):
         to.add(name, at, "People", person_parts(*looks, layer=2, speed=2.5)
                + ["[entity.zone]", "size = [2.4, 2.4]", "offset = [0.0, 0.5]", "layers = [1]"]
                + code("Villager") + ['values = { called = "%s" }' % name] + code("Talker") + ['values = { talk = "%s" }' % talk])
+    to.under(sky)
     to.write()
 
 
@@ -777,6 +785,29 @@ def shop_level(map_id, farmer, tom):
     to.write()
 
 
+def effect(name, where, count, every, life, speed, way, spread, size, colours, sway=(0, 2), long=1):
+    """An effect of square pixels, `colours` through each one's life."""
+    text = 'format = 1\n\n[[emitter]]\nname = "%s"\non = true\n' % name
+    text += "\n[emitter.burst]\ncount = %d\nevery = %.2f\n" % (count, every)
+    text += '\n[emitter.where]\nfrom = "%s"\n' % where
+    text += "\n[emitter.particle]\nlifetime = [%.2f, %.2f]\nspeed = [%.1f, %.1f]\ndirection = %.1f\nspread = %.1f\nsize = [%.1f, %.1f]\n" % (*life, *speed, way, spread, *size)
+    text += "\n[emitter.gravity]\npull = 0.0\n\n[emitter.sway]\nfar = %.1f\nevery = %.1f\n\n[emitter.colour]\n" % sway
+    for at, colour in colours:
+        text += "\n[[emitter.colour.stop]]\nat = %.2f\ncolour = %s\n" % (at, colour)
+    text += '\n[emitter.look]\nshape = "square"\nlong = %.1f\nblend = "normal"\n' % long
+    return write("effects/%s.ceffect" % name, text)
+
+
+def weather():
+    """What falls over the farm and the town: each effect, and for which sky."""
+    drop, flake = "[0.72, 0.84, 1.0, %.1f]", "[1.0, 1.0, 1.0, %.1f]"
+    return [
+        ("Rain", effect("Rain", "view", 8, 0.02, (0.25, 0.45), (260, 320), 255, 4, (1, 1), [(0, drop % 0.7), (1, drop % 0.5)], long=9)),
+        ("Rain", effect("Splash", "view", 3, 0.03, (0.12, 0.25), (0, 0), 90, 0, (1, 2), [(0, drop % 0.8), (1, drop % 0)])),
+        ("Snow", effect("Snow", "view", 2, 0.1, (5, 8), (10, 20), 265, 20, (1, 2), [(0, flake % 0), (0.1, flake % 0.9), (0.85, flake % 0.9), (1, flake % 0)], sway=(6, 3.5))),
+    ]
+
+
 # The mine's size, and where the ladder up is, on every floor.
 DEEP_ACROSS, DEEP_UP, UP = 24, 16, (3, 12)
 
@@ -799,7 +830,7 @@ def mine(map_id, farmer):
 
 
 def main():
-    for folder in ("art", "screens", "sounds"):
+    for folder in ("art", "effects", "screens", "sounds"):
         os.makedirs(os.path.join(ROOT, folder), exist_ok=True)
     map_id = tiles()
     farmer = clips("farmer", picks=True)
@@ -813,8 +844,9 @@ def main():
     screens()
     project(mira_face, tom_face)
     timetable()
-    farm(map_id, farmer, marker_id)
-    town(map_id, farmer, mira, tom)
+    sky = weather()
+    farm(map_id, farmer, marker_id, sky)
+    town(map_id, farmer, mira, tom, sky)
     shop_level(map_id, farmer, tom)
     mine(map_id, farmer)
 

@@ -228,3 +228,39 @@ values = { called = "Tom" }
 [[entity.code]]
 module = "Talker"
 values = { talk = "TomOutside" }
+
+[[entity]]
+name = "Weather"
+category = "Land"
+position = [0.00, 0.00]
+draw = { order = 100 }
+[entity.effect]
+file = "733f09438d7cdd32"
+off = true
+[[entity.code]]
+module = "Weather"
+values = { falls = "Rain" }
+
+[[entity]]
+name = "Weather"
+category = "Land"
+position = [0.00, 0.00]
+draw = { order = 100 }
+[entity.effect]
+file = "e2df2f3050f18860"
+off = true
+[[entity.code]]
+module = "Weather"
+values = { falls = "Rain" }
+
+[[entity]]
+name = "Weather"
+category = "Land"
+position = [0.00, 0.00]
+draw = { order = 100 }
+[entity.effect]
+file = "6dfa2b4ea79d5ad8"
+off = true
+[[entity.code]]
+module = "Weather"
+values = { falls = "Snow" }

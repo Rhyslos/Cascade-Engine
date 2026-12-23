@@ -208,6 +208,9 @@ pub struct Entity {
     /// The effect it plays, by its file's key: particles where it stands,
     /// started as the game starts and played again as each round ends.
     pub effect: Option<String>,
+    /// Whether its effect waits, starting nothing, until game code turns it
+    /// on (`entity.effectOn`).
+    pub effect_off: bool,
     /// Its light, shining where the level is dark.
     pub light: Option<Box<crate::lights::Light>>,
     /// Its ready-made character: walking, jumping and falling by itself.
@@ -483,6 +486,7 @@ impl World {
             projectile: None,
             skeleton: None,
             effect: None,
+            effect_off: false,
             light: None,
             path: None,
             follows: None,
