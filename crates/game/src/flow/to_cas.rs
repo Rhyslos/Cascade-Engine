@@ -1668,6 +1668,7 @@ impl<'a> Maker<'a> {
             .find(|l| l.node == node.id && l.answer == "who")
             .map(|l| l.name.clone());
         let only = text("only");
+        // Whoever it was may be gone by now: a coin picked up as it's touched.
         if let (Some(who), false) = (&who, only.is_empty()) {
             if let Some(var) = only.strip_prefix('$') {
                 if ctx.view.variable_type(var).is_none() {
@@ -1676,13 +1677,13 @@ impl<'a> Maker<'a> {
                 asks.push(format!("{who} == {var}"));
             } else if let Some(module) = self.known.module(&only) {
                 self.imports.insert(only.clone(), module.file.clone());
-                asks.push(format!("{who}.has({only})"));
+                asks.push(format!("{who} != nothing && {who}.has({only})"));
             } else {
                 let tags = self.known.options.get("Tag");
                 if tags.is_some_and(|t| !t.is_empty() && !t.contains(&only)) {
                     return Err(self.gone(ctx, node, &only, "Only"));
                 }
-                asks.push(format!("{who}.hasTag(Tag.{only})"));
+                asks.push(format!("{who} != nothing && {who}.hasTag(Tag.{only})"));
             }
         }
         let wanted = text("match");

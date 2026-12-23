@@ -1,0 +1,35 @@
+id = "f493dba4cdf68184"
+hash = "051e309198768518b9d0d6b71ddc6eabc1b34bfc6091c0912e5c819ba33c2614"
+
+[grid]
+cell = [16, 16]
+offset = [0, 0]
+gap = [0, 0]
+
+[[piece]]
+name = "Tiles1"
+x = 0
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Tiles2"
+x = 16
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Tiles3"
+x = 32
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Tiles4"
+x = 48
+y = 0
+w = 16
+h = 16

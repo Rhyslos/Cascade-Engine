@@ -151,6 +151,37 @@ pub fn nth(key: &str, n: usize) -> String {
 /// How deep types are followed along lines, so a circle ends.
 const DEEPEST: usize = 24;
 
+/// Which ends of a page's nodes have lines, found once: for looking at every
+/// node of a big page.
+#[derive(Debug, Default)]
+pub struct Joined<'a> {
+    /// The line into each slot, by its place in the page's list.
+    into: std::collections::HashMap<(&'a str, &'a str), usize>,
+    /// The line out of each way or answer, and the nodes a white line goes
+    /// into.
+    out: std::collections::HashMap<(&'a str, &'a str), usize>,
+    led_to: std::collections::HashSet<&'a str>,
+}
+
+impl<'a> Joined<'a> {
+    /// The ends joined on `page`.
+    pub fn of(page: &'a Page) -> Self {
+        let mut joined = Self::default();
+        for (at, wire) in page.wires.iter().enumerate() {
+            joined.out.entry(wire.leaves()).or_insert(at);
+            match wire.goes() {
+                (node, Some(slot)) => {
+                    joined.into.entry((node, slot)).or_insert(at);
+                }
+                (node, None) => {
+                    joined.led_to.insert(node);
+                }
+            }
+        }
+        joined
+    }
+}
+
 /// A page being looked at, in its flow and its game.
 #[derive(Debug, Clone, Copy)]
 pub struct View<'a> {
@@ -160,6 +191,8 @@ pub struct View<'a> {
     pub inside: Option<&'a Own>,
     /// The game.
     pub known: &'a Known,
+    /// Its lines' ends, when they've been found once for all.
+    pub joined: Option<&'a Joined<'a>>,
 }
 
 impl<'a> View<'a> {
@@ -169,6 +202,7 @@ impl<'a> View<'a> {
             flow,
             inside: None,
             known,
+            joined: None,
         }
     }
 
@@ -178,6 +212,34 @@ impl<'a> View<'a> {
             flow,
             inside: name.and_then(|n| flow.own_node(n)),
             known,
+            joined: None,
+        }
+    }
+
+    /// The line into a node's slot, by its place in the page's list.
+    pub fn line_into(&self, node: &str, slot: &str) -> Option<usize> {
+        match self.joined {
+            Some(joined) => joined.into.get(&(node, slot)).copied(),
+            None => self.page().into_slot(node, slot),
+        }
+    }
+
+    /// Whether a line leaves a node's way or answer.
+    pub fn line_out(&self, node: &str, way: &str) -> bool {
+        match self.joined {
+            Some(joined) => joined.out.contains_key(&(node, way)),
+            None => self.page().wires.iter().any(|w| w.leaves() == (node, way)),
+        }
+    }
+
+    /// Whether a white line goes into a node.
+    pub fn led_to(&self, node: &str) -> bool {
+        match self.joined {
+            Some(joined) => joined.led_to.contains(node),
+            None => {
+                let mut wires = self.page().wires.iter();
+                wires.any(|w| w.goes() == (node, None))
+            }
         }
     }
 
@@ -328,7 +390,7 @@ impl<'a> View<'a> {
     /// The line into a slot: the node and the answer it comes from.
     pub fn joined(&self, node: &Node, slot: &str) -> Option<(&'a Node, &'a str)> {
         let page = self.page();
-        let at = page.into_slot(&node.id, slot)?;
+        let at = self.line_into(&node.id, slot)?;
         let (from, answer) = page.wires[at].leaves();
         Some((page.node(from)?, answer))
     }
@@ -336,7 +398,7 @@ impl<'a> View<'a> {
     /// Whether a slot shows on the node: always, unless it waits in
     /// Properties and nothing has been done with it.
     pub fn shows(&self, node: &Node, slot: &Slot) -> bool {
-        let joined = self.page().into_slot(&node.id, &slot.key).is_some();
+        let joined = self.line_into(&node.id, &slot.key).is_some();
         if node.folded && !joined {
             return false;
         }
@@ -353,11 +415,7 @@ impl<'a> View<'a> {
 
     /// Whether an answer shows on the node.
     pub fn shows_answer(&self, node: &Node, answer: &Answer) -> bool {
-        let joined = self
-            .page()
-            .wires
-            .iter()
-            .any(|w| !w.is_next() && w.leaves() == (&node.id, &answer.key));
+        let joined = self.line_out(&node.id, &answer.key);
         joined || (!node.folded && (!answer.rare || node.shown.contains(&answer.key)))
     }
 

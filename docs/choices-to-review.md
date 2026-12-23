@@ -937,3 +937,6 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **Tick boxes on nodes for true and false,** rather than a list of two. *Alternative:* a list saying True and False.
 - **The game goes on while a flow is in front,** with its keys let go, so a flow can be watched; coming to the page lights up what ran in the last four seconds. *Alternative:* the game waits, as on other pages.
 - **A node that stops its flow while playing is marked until the next Play,** and the Console names it. *Alternative:* the Console alone.
+- **A flow can't use another flow's own nodes:** it sends an event, or sets a variable. *Alternative:* own nodes others can use, with Who.
+- **Making nodes into one is refused, saying why, when it would change what the flow does:** more than one way in or on, a state or a start among them, or a way that stops while another goes on. *Alternative:* own nodes with several ways out.
+- **The sample made with flows stands beside the first level** (`samples/flow-level`), which stays as the manual's chapter makes it. *Alternative:* the first level itself in flows.

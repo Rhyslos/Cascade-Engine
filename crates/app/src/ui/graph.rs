@@ -413,9 +413,25 @@ pub(crate) struct Dragging {
     pub(crate) frame_menu: Option<usize>,
     /// The box being filled in.
     pub(crate) editing: Option<super::graph_menu::Editing>,
+    /// The nodes as last laid out, so only those changed are again.
+    laid: Vec<(Node, Laid)>,
 }
 
 impl Dragging {
+    /// Lays `nodes` out, those that are as they were last time as they were
+    /// laid out then.
+    fn lay_out(&mut self, ctx: &Context, nodes: &[Node]) -> Vec<Laid> {
+        self.laid.truncate(nodes.len());
+        for (n, node) in nodes.iter().enumerate() {
+            match self.laid.get_mut(n) {
+                Some((was, _)) if was == node => {}
+                Some(kept) => *kept = (node.clone(), lay(ctx, node)),
+                None => self.laid.push((node.clone(), lay(ctx, node))),
+            }
+        }
+        self.laid.iter().map(|(_, laid)| laid.clone()).collect()
+    }
+
     /// Whether anything is in hand, so a change isn't finished yet.
     pub(crate) fn holding(&self) -> bool {
         self.node.is_some()
@@ -810,7 +826,7 @@ pub(crate) fn graph(
 ) -> (Done, Response) {
     let mut done = Done::default();
     let response = ui.interact(area, ui.id().with("graph"), Sense::click_and_drag());
-    let laid: Vec<Laid> = graph.nodes.iter().map(|n| lay(ui.ctx(), n)).collect();
+    let laid = dragging.lay_out(ui.ctx(), graph.nodes);
     let pointer = ui.input(|i| i.pointer.latest_pos());
 
     // Panning and zooming.

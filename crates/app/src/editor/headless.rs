@@ -614,14 +614,19 @@ mod tests {
     /// The first level, with code that says where its player is and how
     /// many coins it has, every tenth tick, played on `script`.
     fn first_level(script: &str) -> (Played, Vec<String>) {
-        let root = sample("first-level");
+        watched("first-level", script)
+    }
+
+    /// [`first_level`] for the sample `name`, made as that level is.
+    fn watched(name: &str, script: &str) -> (Played, Vec<String>) {
+        let root = sample(name);
         std::fs::write(
             root.join("Watch.cas"),
             "import World, Tag, Entity from \"game\";\nimport CoinCount from \"Coin.centity\";\n\
              single module Watch {\n    int ticks: 0;\n    update {\n        ticks +: 1;\n\
              Entity player: World.nearest([0, 0], Tag.Player);\n\
              is ticks % 10 == 0 && player != nothing? then {\n\
-             print(\"at {player.position.x:0} with {CoinCount.total} coins\");\n        }\n    }\n}\nend\n",
+             print(\"at {player.position.x:0} exactly {player.position} {player.mirrored} with {CoinCount.total} coins\");\n        }\n    }\n}\nend\n",
         )
         .expect("code");
         let playing = Playing {
@@ -642,6 +647,31 @@ mod tests {
         assert_eq!((played.errors, played.warnings), (0, 0), "{said:?}");
         // Three in the first level, and one in the cave.
         assert!(said.iter().any(|l| l.ends_with("with 4 coins")), "{said:?}");
+    }
+
+    #[test]
+    fn the_first_level_made_with_flows_plays_the_same_as_with_code() {
+        let root = sample("flow-level");
+        let report = Editor::check_project(&root).expect("it opens");
+        assert_eq!(report.problems, [], "{}", report.text());
+        let through = std::fs::read_to_string(root.join("playthrough.txt")).expect("its script");
+        // All the way through; into the slime again and again, until every
+        // heart is gone; and walking back and forth.
+        let scripts = [
+            through.as_str(),
+            "1 press D\n",
+            "1 press D\n60 release D\n61 press A\n90 release A\n",
+        ];
+        for script in scripts {
+            let places = |(played, said): (Played, Vec<String>)| -> Vec<String> {
+                assert_eq!((played.errors, played.warnings), (0, 0), "{said:?}");
+                said.into_iter().filter(|l| l.contains("  at ")).collect()
+            };
+            let code = places(watched("first-level", script));
+            let flows = places(watched("flow-level", script));
+            assert!(code.len() > 20, "{code:?}");
+            assert_eq!(flows, code, "played with {script}");
+        }
     }
 
     #[test]

@@ -457,3 +457,14 @@ The whole check, run on the code before Milestone 5 (just after pull request 443
 A particle now has a place to start in, a sway and a length, which costs about a hundred-thousandth of a millisecond each, used or not. Its goal stays 1 ms for 10,000.
 
 Lights: 40 of them shining through a cave of loose rocks take 2.3 ms a frame, measured as they were built.
+
+### Milestone 6's end (2026-12-23)
+
+| What | Before | After | Goal |
+| --- | --- | --- | --- |
+| 1,000 entities each with a small flow, a tick (0.28 ms with the same code written by hand) | | 0.35 ms | 0.5 ms |
+| The same while its page watches it | | 1.02 ms | 2 ms |
+| A flow's page of 1,000 nodes, a frame | 56 ms | 4.6 ms | 8 ms |
+| A change to that page | 54 ms | 10.5 ms | 16 ms |
+
+The page was slow because every slot looked through every line, and every node was laid out again each frame. Now a page's lines are looked through once, and only nodes that changed are laid out.

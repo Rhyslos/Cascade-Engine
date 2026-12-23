@@ -1,0 +1,360 @@
+format = 1
+says = "Turns the player the way it walks, and keeps its hearts."
+states = ["Fine", "Hurt"]
+
+[[variable]]
+name = "hearts"
+type = "whole"
+start = 3
+range = [1.0, 10.0]
+tip = "How many hits it can take"
+
+[[variable]]
+name = "left"
+type = "whole"
+private = true
+
+[[variable]]
+name = "start"
+type = "place"
+private = true
+
+[[node]]
+id = "n1"
+kind = "begin"
+x = 0.0
+y = 0.0
+
+[[node]]
+id = "n2"
+kind = "set"
+x = 224.0
+y = 0.0
+of = "left"
+values = { to = "$hearts" }
+
+[[node]]
+id = "n3"
+kind = "set"
+x = 448.0
+y = 0.0
+of = "start"
+
+[[node]]
+id = "n4"
+kind = "position"
+x = 224.0
+y = 96.0
+
+[[wire]]
+from = "n1.next"
+to = "n2"
+
+[[wire]]
+from = "n2.next"
+to = "n3"
+
+[[wire]]
+from = "n4.value"
+to = "n3.to"
+
+[[node]]
+id = "n5"
+kind = "update"
+x = 0.0
+y = 240.0
+
+[[node]]
+id = "n6"
+kind = "direction"
+x = 0.0
+y = 336.0
+values = { action = "Move" }
+
+[[node]]
+id = "n7"
+kind = "splitPlace"
+x = 224.0
+y = 336.0
+
+[[node]]
+id = "n8"
+kind = "is"
+x = 448.0
+y = 240.0
+values = { sign = "!=", b = 0 }
+
+[[node]]
+id = "n9"
+kind = "lessThan"
+x = 448.0
+y = 352.0
+values = { b = 0 }
+
+[[node]]
+id = "n10"
+kind = "setMirrored"
+x = 672.0
+y = 240.0
+
+[[wire]]
+from = "n5.next"
+to = "n8"
+
+[[wire]]
+from = "n6.value"
+to = "n7.place"
+
+[[wire]]
+from = "n7.x"
+to = "n8.a"
+
+[[wire]]
+from = "n7.x"
+to = "n9.a"
+
+[[wire]]
+from = "n8.then"
+to = "n10"
+
+[[wire]]
+from = "n9.value"
+to = "n10.to"
+
+[[node]]
+id = "n11"
+kind = "wentInto"
+x = 0.0
+y = 560.0
+values = { while = "Fine", only = "Hurts" }
+
+[[node]]
+id = "n12"
+kind = "module"
+x = 0.0
+y = 720.0
+module = "Hurts"
+file = "Hurts"
+fields = ["damage|whole"]
+
+[[node]]
+id = "n13"
+kind = "set"
+x = 224.0
+y = 560.0
+of = "left"
+values = { sign = "-:" }
+
+[[node]]
+id = "n14"
+kind = "is"
+x = 448.0
+y = 560.0
+values = { a = "$left", sign = "<=", b = 0 }
+
+[[node]]
+id = "n15"
+kind = "set"
+x = 704.0
+y = 528.0
+of = "left"
+values = { to = "$hearts" }
+
+[[node]]
+id = "n16"
+kind = "setPosition"
+x = 928.0
+y = 528.0
+values = { to = "$start" }
+
+[[node]]
+id = "n17"
+kind = "push"
+x = 928.0
+y = 656.0
+
+[[node]]
+id = "n18"
+kind = "setFlash"
+x = 1136.0
+y = 656.0
+values = { to = [1.0, 1.0, 1.0, 0.8] }
+
+[[node]]
+id = "n19"
+kind = "position"
+x = 0.0
+y = 848.0
+
+[[node]]
+id = "n27"
+kind = "splitPlace"
+x = 224.0
+y = 848.0
+
+[[node]]
+id = "n28"
+kind = "splitPlace"
+x = 224.0
+y = 720.0
+
+[[node]]
+id = "n29"
+kind = "lessThan"
+x = 416.0
+y = 752.0
+
+[[node]]
+id = "n20"
+kind = "either"
+x = 576.0
+y = 752.0
+values = { a = -12, b = 12 }
+
+[[node]]
+id = "n21"
+kind = "makePlace"
+x = 752.0
+y = 752.0
+values = { y = 7.0 }
+
+[[node]]
+id = "n22"
+kind = "state"
+x = 1392.0
+y = 560.0
+of = "Hurt"
+
+[[node]]
+id = "n23"
+kind = "wait"
+x = 1584.0
+y = 560.0
+values = { seconds = 0.15 }
+
+[[node]]
+id = "n24"
+kind = "setFlash"
+x = 1760.0
+y = 560.0
+values = { to = [1.0, 1.0, 1.0, 0.0] }
+
+[[node]]
+id = "n25"
+kind = "wait"
+x = 1984.0
+y = 560.0
+values = { seconds = 0.85 }
+
+[[node]]
+id = "n26"
+kind = "state"
+x = 2160.0
+y = 560.0
+of = "Fine"
+
+[[wire]]
+from = "n11.next"
+to = "n13"
+
+[[wire]]
+from = "n11.who"
+to = "n12.who"
+
+[[wire]]
+from = "n12.damage"
+to = "n13.to"
+
+[[wire]]
+from = "n13.next"
+to = "n14"
+
+[[wire]]
+from = "n14.then"
+to = "n15"
+
+[[wire]]
+from = "n15.next"
+to = "n16"
+
+[[wire]]
+from = "n16.next"
+to = "n22"
+
+[[wire]]
+from = "n14.or"
+to = "n17"
+
+[[wire]]
+from = "n17.next"
+to = "n18"
+
+[[wire]]
+from = "n18.next"
+to = "n22"
+
+[[wire]]
+from = "n19.value"
+to = "n27.place"
+
+[[wire]]
+from = "n11.who"
+to = "n28.place"
+
+[[wire]]
+from = "n27.x"
+to = "n29.a"
+
+[[wire]]
+from = "n28.x"
+to = "n29.b"
+
+[[wire]]
+from = "n29.value"
+to = "n20.question"
+
+[[wire]]
+from = "n20.value"
+to = "n21.x"
+
+[[wire]]
+from = "n21.value"
+to = "n17.speed"
+
+[[wire]]
+from = "n22.begins"
+to = "n23"
+
+[[wire]]
+from = "n23.next"
+to = "n24"
+
+[[wire]]
+from = "n24.next"
+to = "n25"
+
+[[wire]]
+from = "n25.next"
+to = "n26"
+
+[[note]]
+title = "Full hearts, and where to come back to"
+x = -32.0
+y = -64.0
+w = 688.0
+h = 224.0
+
+[[note]]
+title = "Faces the way it walks"
+x = -32.0
+y = 176.0
+w = 896.0
+h = 304.0
+
+[[note]]
+title = "Something hurts it: a heart gone, knocked away, and safe for a second"
+x = -32.0
+y = 496.0
+w = 2368.0
+h = 496.0
+

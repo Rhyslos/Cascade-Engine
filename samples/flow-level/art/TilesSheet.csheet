@@ -1,0 +1,40 @@
+format = 8
+picture = "9bc79b5d4e64c1b3"
+by_hand = false
+names = "Tiles"
+skip_empty = true
+snap_to_grid = false
+taken = []
+
+[grid]
+cell = [16, 16]
+offset = [0, 0]
+gap = [0, 0]
+
+[[piece]]
+name = "Tiles1"
+x = 0
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Tiles2"
+x = 16
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Tiles3"
+x = 32
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Tiles4"
+x = 48
+y = 0
+w = 16
+h = 16

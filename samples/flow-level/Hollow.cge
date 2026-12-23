@@ -1,0 +1,11 @@
+format = 1
+name = "Hollow"
+main = "main.clevel"
+tags = ["Player"]
+
+[game]
+resolution = [320, 180]
+per_unit = 16.0
+scaling = "pixel-perfect"
+ticks_per_second = 60
+new_seed_each_play = true

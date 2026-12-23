@@ -1,0 +1,35 @@
+format = 2
+built_in = """
+-- Coin: goes when the player touches it. CoinCount.total is what's been collected.
+import Entity, Tag from "game";
+
+export single module CoinCount {
+    int total: 0;
+}
+
+module Coin {
+    int worth: 1 (1..100, "What it's worth");
+    link entity.Entered: touched;
+    method touched(Entity who) {
+        is who.hasTag(Tag.Player)? then {
+            CoinCount.total +: worth;
+            entity.remove();
+        }
+    }
+}
+end
+"""
+
+[[entity]]
+name = "Coin"
+position = [0.0, 0.0]
+
+[entity.look]
+picture = "08a0bfe976d42b39"
+
+[entity.zone]
+size = [1.0, 1.0]
+offset = [0.0, 0.5]
+
+[[entity.code]]
+module = "Coin"

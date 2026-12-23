@@ -1,0 +1,10 @@
+format = 1
+says = "Whatever this is on hurts the hero that touches it."
+
+[[variable]]
+name = "damage"
+type = "whole"
+start = 1
+range = [1.0, 10.0]
+tip = "How many hearts it takes"
+

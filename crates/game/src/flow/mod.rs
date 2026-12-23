@@ -11,6 +11,7 @@
 //! - [`to_cas`] turns a flow into Cas, saying which node each line is from.
 //! - [`project`] does it for all of a game's flows at once.
 
+pub mod gather;
 pub mod list;
 pub mod naming;
 pub mod project;

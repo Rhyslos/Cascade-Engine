@@ -215,7 +215,7 @@ impl Editor {
             let mistake = FlowMistake {
                 inside,
                 node,
-                words: plainly(said),
+                words: plainly(said, &flow.flow),
                 warning: false,
             };
             let title = flow.place(&mistake);
@@ -238,12 +238,22 @@ impl Editor {
 
 /// What Cas says of a running mistake, for someone who made nodes: a fix
 /// written in code said as one made with nodes.
-fn plainly(said: &str) -> String {
+fn plainly(said: &str, flow: &game::flow::Flow) -> String {
     match said.split_once(" is nothing, so ") {
-        Some((what, _)) if !what.contains(' ') => format!(
-            "{what} is Nothing here. Give it a value first, or ask with an Is before this node \
+        Some((what, _)) if !what.contains(' ') => {
+            // What a node gives is named after the node: say which it is.
+            let known = game::flow::shape::Known::default();
+            let from = what.split_once('_').and_then(|(id, answer)| {
+                let node = flow.page.node(id)?;
+                let title = game::flow::shape::View::new(flow, &known).title(node);
+                Some(format!("The {answer} from {title}"))
+            });
+            let what = from.as_deref().unwrap_or(what);
+            format!(
+                "{what} is Nothing here. Give it a value first, or ask with an Is before this node \
              whether it is one."
-        ),
+            )
+        }
         _ => said.to_string(),
     }
 }
