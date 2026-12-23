@@ -450,7 +450,8 @@ impl Editor {
         };
         let answer = if naming.new == NewFile::Entity {
             let head = DialogHead {
-                id: "new file name",
+                // Its own: a window keeps the height it had under its id.
+                id: "new entity name",
                 icon: kind_icon(kind),
                 ink: kind_colour(kind),
                 title: &title,
