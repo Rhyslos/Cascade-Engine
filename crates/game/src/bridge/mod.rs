@@ -216,6 +216,8 @@ pub const CALLS: &[&str] = &[
     // The light of the day.
     "set_light",
     "light",
+    "set_world_look",
+    "world_look",
     // Holding the game still.
     "hold",
     "release",
@@ -916,10 +918,12 @@ impl Bridge {
         ids: &[EntityId],
         modules: &[crate::saves::SavedEntity],
         light: [f32; 3],
+        look: Option<String>,
     ) -> Result<(), ScriptError> {
         self.leave_level(left)?;
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
             context.let_go();
+            context.look = look;
             context.light = light.map(|v| {
                 if v.is_finite() {
                     v.clamp(0.0, 1.0)
@@ -1463,6 +1467,7 @@ impl Bridge {
             screens: ScreenState::default(),
             pointing: crate::pointing::Pointing::default(),
             light: [1.0; 3],
+            look: None,
             holds: std::collections::BTreeSet::new(),
             screen_files: Vec::new(),
             translations: crate::lines::Translations::default(),
@@ -1657,6 +1662,12 @@ impl Bridge {
         self.lua
             .app_data_ref::<Context>()
             .map_or([1.0; 3], |c| c.light)
+    }
+
+    /// The look everything that has it is shown in (`World.setLook`): none
+    /// unless game code set one.
+    pub fn look(&self) -> Option<String> {
+        self.lua.app_data_ref::<Context>()?.look.clone()
     }
 
     /// Whether game code holds the game still (`World.hold`).

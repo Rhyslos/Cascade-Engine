@@ -220,6 +220,7 @@ impl Editor {
                 },
             ));
         }
+        self.worn.put_on(&mut sprites);
         // The light of the day, over everything in the level; the words and
         // screens drawn after it stay as bright as they are.
         let light = self.game.as_ref().map_or([1.0; 3], |game| game.light());

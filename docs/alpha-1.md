@@ -126,7 +126,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 ### 5d. The seasons
 
 16. ✅ (pull request 460) **Weather:** rain and snow from particles, over the whole view. *Why:* rainy days, and winter.
-17. ⬜ **A look for each season,** switched as one. *Why:* trees and grass change without four copies of every level.
+17. ✅ (pull request 461) **A look for each season,** switched as one. *Why:* trees and grass change without four copies of every level.
 18. ⬜ **The engine at the farm's size:** a year's save and a walking town, timed and kept fast. *Why:* a long game shouldn't slow down.
 19. ⬜ **Recipes in the manual:** the calendar, crops, inventory, shops, friendships and schedules.
 20. ⬜ **The farming game played through a year.** *Why:* Alpha 1's proof.

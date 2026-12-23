@@ -2213,6 +2213,7 @@ end
         &[],
         &Names {
             palettes: Vec::new(),
+            looks: Vec::new(),
             cell_values: Vec::new(),
             tags: tags.to_vec(),
             layers: Vec::new(),
@@ -2267,6 +2268,7 @@ end
             &[],
             &Names {
                 palettes: Vec::new(),
+                looks: Vec::new(),
                 cell_values: Vec::new(),
                 tags: tags.to_vec(),
                 layers: Vec::new(),
@@ -2338,6 +2340,7 @@ fn the_tags_example_in_the_docs_is_cas_the_engine_reads() {
         &[],
         &Names {
             palettes: Vec::new(),
+            looks: Vec::new(),
             cell_values: Vec::new(),
             tags: tags.to_vec(),
             layers: Vec::new(),
@@ -2436,6 +2439,7 @@ end
     let gun = world.spawn("Gun", Transform::default());
     let names = Names {
         palettes: Vec::new(),
+        looks: Vec::new(),
         cell_values: Vec::new(),
         tags: vec!["Projectile".into()],
         layers: Vec::new(),
@@ -2512,6 +2516,7 @@ end
     let gun = world.spawn("Gun", Transform::default());
     let names = Names {
         palettes: Vec::new(),
+        looks: Vec::new(),
         cell_values: Vec::new(),
         tags: Vec::new(),
         layers: Vec::new(),
@@ -2632,6 +2637,7 @@ end
 "#;
     let names = Names {
         palettes: Vec::new(),
+        looks: Vec::new(),
         cell_values: Vec::new(),
         tags: Vec::new(),
         layers: Vec::new(),
@@ -2820,7 +2826,7 @@ end
     // Load it back: the level as saved, the goblin with its saved values.
     let (mut loaded, ids) = crate::level::read_numbered(&text).unwrap();
     bridge
-        .load_game(&world, &mut loaded, &ids, &saved, [1.0; 3])
+        .load_game(&world, &mut loaded, &ids, &saved, [1.0; 3], None)
         .unwrap();
     bridge.tick(&mut loaded, &Frame::default(), 2).unwrap();
     let printed = bridge.take_printed();
@@ -3214,6 +3220,7 @@ end
     let names = Names {
         pieces: vec!["Pistol".into(), "Rifle".into()],
         palettes: vec!["Frozen".into()],
+        looks: Vec::new(),
         ..Names::default()
     };
     let mut bridge = Bridge::cas_with_tables(
@@ -5904,4 +5911,47 @@ end
             .iter()
             .any(|l| l.contains("+ Component › Effect")),
     );
+}
+
+#[test]
+fn game_code_shows_everything_in_a_look_a_sheet_has() {
+    let source = r#"
+import World, Look from "game";
+single module Seasons {
+    int ticks: 0;
+    update {
+        ticks +: 1;
+        is ticks == 1? then {
+            print("{World.look() == nothing}");
+            World.setLook(Look.Winter);
+            print("{World.look() == Look.Winter}");
+        } or {
+            World.setLook(nothing);
+        }
+    }
+}
+end
+"#;
+    let names = Names {
+        looks: vec!["Winter".to_string()],
+        ..Names::default()
+    };
+    let mut world = World::default();
+    let mut bridge = Bridge::cas_with_tables(
+        source,
+        "main.cas",
+        1,
+        &[],
+        Default::default(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert_eq!(bridge.take_printed(), ["true", "true"]);
+    assert_eq!(bridge.look().as_deref(), Some("Winter"));
+    bridge.tick(&mut world, &Frame::default(), 2).unwrap();
+    assert_eq!(bridge.look(), None);
 }

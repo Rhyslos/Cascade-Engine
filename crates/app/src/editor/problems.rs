@@ -438,6 +438,31 @@ pub(crate) fn file_problems(
                             ),
                         );
                     }
+                    let size_of = |key: &str| {
+                        let picture = library.get(&crate::library::AssetId::parse(key)?)?;
+                        image::image_dimensions(library.full_path(picture)).ok()
+                    };
+                    let own = size_of(&sheet.picture);
+                    for look in &sheet.looks {
+                        let name = &look.name;
+                        match size_of(&look.picture) {
+                            None => problem(
+                                Weight::Error,
+                                format!(
+                                    "{}'s look {name} has no picture: choose one in its Looks card",
+                                    entry.name()
+                                ),
+                            ),
+                            Some(size) if own.is_some_and(|own| own != size) => problem(
+                                Weight::Warning,
+                                format!(
+                                    "{}'s look {name} isn't the size of its own picture, so its pieces won't line up: choose one that is",
+                                    entry.name()
+                                ),
+                            ),
+                            Some(_) => {}
+                        }
+                    }
                 }
             },
             // A map painting with sprite sheets: each sheet there, and no

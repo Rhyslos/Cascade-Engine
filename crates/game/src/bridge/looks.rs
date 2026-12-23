@@ -114,17 +114,19 @@ pub(super) fn clip_state(clips: &ClipNames) -> String {
     format!("state Clip = [{}];\n", options(&clips.clips, NO_CLIPS))
 }
 
-/// Its states in game code's library: the game's clips, their looks and
-/// their frame events, as named in its clips files, and the ways a clip
+/// Its states in game code's library: the game's clips, their looks (and
+/// the `sheets`') and their frame events, as named in its clips files, and the ways a clip
 /// can face.
-pub(super) fn library(clips: &ClipNames) -> String {
+pub(super) fn library(clips: &ClipNames, sheets: &[String]) -> String {
+    let looks: BTreeSet<&String> = clips.looks.iter().chain(sheets).collect();
+    let looks: Vec<String> = looks.into_iter().cloned().collect();
     let facings: Vec<String> = Facing::of(Ways::Eight)
         .iter()
         .map(|f| facing_word(*f))
         .collect();
     format!(
         "-- The game's clips, as named in its clips files.
-export {}-- The looks the game's clips are shown in.
+export {}-- The looks the game's clips and sprite sheets have.
 export state Look = [{}];
 -- What the game's clips' frame events are called.
 export state FrameEvent = [{}];
@@ -134,7 +136,7 @@ export state Hitbox = [{}];
 export state Facing = [{}];
 ",
         clip_state(clips),
-        options(&clips.looks, NO_LOOKS),
+        options(&looks, NO_LOOKS),
         options(&clips.events, NO_EVENTS),
         options(&clips.hitboxes, NO_HITBOXES),
         facings.join(", "),

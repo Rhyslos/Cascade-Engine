@@ -48,6 +48,7 @@ mod links_tab;
 mod live_cards;
 mod loading;
 mod look_card;
+mod looks_rows;
 mod opening;
 mod paint_drawer;
 mod palettes;
@@ -64,6 +65,7 @@ mod scattering;
 mod screen_fonts;
 mod screen_page;
 mod search;
+mod seasons;
 mod selection;
 mod sheet_animation;
 mod sheet_checks;
@@ -402,6 +404,10 @@ pub(crate) struct Editor {
     /// grid of what's where works out every entity's box again
     /// ([`game::world::World::seen_in`]).
     sights_stamp: u64,
+    /// The look the level is shown in while it's edited (the Show menu).
+    look_shown: Option<String>,
+    /// What stands in for each picture in the look shown now.
+    worn: seasons::Worn,
     /// The stamp when what the level shows was last looked for
     /// ([`Editor::load_pictures`]).
     loaded_stamp: Option<u64>,
@@ -604,6 +610,8 @@ impl Editor {
             clips_files: rustc_hash::FxHashMap::default(),
             skeleton_files: rustc_hash::FxHashMap::default(),
             sights_stamp: 0,
+            look_shown: None,
+            worn: seasons::Worn::default(),
             loaded_stamp: None,
             tile_maps_read: None,
             tabs: documents::Tabs::default(),

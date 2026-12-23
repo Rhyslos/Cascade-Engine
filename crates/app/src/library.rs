@@ -264,6 +264,8 @@ pub(crate) struct Entry {
     pub(crate) pieces: Vec<Piece>,
     /// For a sprite sheet: the picture it cuts, by its ID.
     pub(crate) sheet_of: Option<AssetId>,
+    /// For a sprite sheet: its looks, each its name and its picture.
+    pub(crate) looks: Vec<game::clips::ClipLook>,
 }
 
 impl Entry {
@@ -633,6 +635,7 @@ impl Library {
                 entry.sheet_of = AssetId::parse(&sheet.picture);
                 entry.grid = if sheet.by_hand { None } else { sheet.grid };
                 entry.pieces = sheet.pieces;
+                entry.looks = sheet.looks;
             }
         }
         let without_id: HashMap<&str, &Entry> = old
@@ -973,6 +976,7 @@ fn walk(root: &Path) -> Vec<Entry> {
                     grid: None,
                     pieces: Vec::new(),
                     sheet_of: None,
+                    looks: Vec::new(),
                 });
             } else if kind.is_file() {
                 let meta = item.metadata().ok();
@@ -985,6 +989,7 @@ fn walk(root: &Path) -> Vec<Entry> {
                     grid: None,
                     pieces: Vec::new(),
                     sheet_of: None,
+                    looks: Vec::new(),
                 });
             }
         }

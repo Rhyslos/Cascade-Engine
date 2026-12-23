@@ -407,6 +407,11 @@ impl Editor {
         for key in self.particles.pictures() {
             want(key);
         }
+        // The look everything's shown in, over the pictures it has one for.
+        let stand_ins = self.stand_ins();
+        for (_, other) in &stand_ins {
+            want(other);
+        }
         for key in wanted {
             let Some(entry) = crate::library::AssetId::parse(&key).and_then(|id| library.get(&id))
             else {
@@ -435,6 +440,7 @@ impl Editor {
             self.pictures.insert(key, (uploaded, when));
             self.sights_stamp += 1;
         }
+        self.wear(&stand_ins);
         self.load_palettes(gpu, &ids);
     }
 }

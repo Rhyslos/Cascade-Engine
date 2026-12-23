@@ -18,8 +18,8 @@ pub(crate) const MAX_BYTES: usize = 4 * 1024 * 1024;
 /// settings as tiles (`settings`, `sets`), 6 the values every cell of a
 /// map using it keeps and the code put on such maps (`values`, `code`), 7
 /// the folders its pieces are sorted into (`folders`), 8 its animations
-/// (`animations`).
-const FORMAT: u32 = 8;
+/// (`animations`), 9 its looks (`looks`).
+const FORMAT: u32 = 9;
 
 /// A sprite sheet: its picture, how it's cut, and the pieces.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -30,6 +30,10 @@ pub(crate) struct Sheet {
     pub(crate) format: u32,
     /// The picture cut, by its ID.
     pub(crate) picture: String,
+    /// Other pictures cut the same way, by name, any of which game code can
+    /// show everything drawn from this one in: a season's.
+    #[serde(default, rename = "look", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) looks: Vec<game::clips::ClipLook>,
     /// Whether the pieces were drawn by hand rather than cut by the grid.
     #[serde(default)]
     pub(crate) by_hand: bool,
@@ -189,6 +193,7 @@ impl Sheet {
             folders: Vec::new(),
             format: FORMAT,
             picture: picture.to_string(),
+            looks: Vec::new(),
             by_hand: false,
             grid: None,
             names: String::new(),
@@ -220,6 +225,7 @@ pub(crate) fn read(text: &str) -> Result<Sheet, String> {
     }
     sheet.pieces.truncate(MOST_PIECES);
     sheet.tags.truncate(MOST_TAGS);
+    sheet.looks.truncate(game::clips::MOST_LOOKS);
     sheet.settings.truncate(MOST_PIECES);
     for tag in &mut sheet.tags {
         tag.pieces.truncate(MOST_PIECES);
@@ -300,13 +306,24 @@ mod tests {
         let mut sheet = Sheet::of("0123456789abcdef");
         sheet.taken = Some(vec![[16, 16, 16, 16]]);
         let text = write(&sheet);
-        assert!(text.contains("format = 8"));
+        assert!(text.contains("format = 9"));
         assert_eq!(read(&text).unwrap().taken, Some(vec![[16, 16, 16, 16]]));
         let older = read("format = 1\npicture = \"x\"\n").unwrap();
         assert_eq!(
             older.taken, None,
             "an older sheet's taken cells are worked out"
         );
+    }
+
+    #[test]
+    fn a_sheets_looks_are_kept() {
+        let mut sheet = Sheet::of("0123456789abcdef");
+        sheet.looks = vec![game::clips::ClipLook {
+            name: "Winter".into(),
+            picture: "fedcba9876543210".into(),
+        }];
+        let text = write(&sheet);
+        assert_eq!(read(&text), Ok(sheet), "{text}");
     }
 
     #[test]

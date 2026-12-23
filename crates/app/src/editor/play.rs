@@ -477,6 +477,7 @@ impl Editor {
             world,
             camera_start: self.world.camera_start(),
             light: bridge.light(),
+            look: bridge.look(),
             modules,
             kept: self.play.kept.values().cloned().collect(),
         };
@@ -525,9 +526,14 @@ impl Editor {
         let Some(bridge) = &mut self.game else {
             return;
         };
-        if let Err(error) =
-            bridge.load_game(&self.world, &mut world, &ids, &save.modules, save.light)
-        {
+        if let Err(error) = bridge.load_game(
+            &self.world,
+            &mut world,
+            &ids,
+            &save.modules,
+            save.light,
+            save.look,
+        ) {
             self.game_code_failed(&error);
             return;
         }

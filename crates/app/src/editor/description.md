@@ -82,6 +82,8 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `translations.rs` | The game's languages and lines as the editor works on them. |
 | `translations_page.rs` | Project settings › Languages, and the Translations page. |
 | `steps.rs` | Undo and redo for a file open on a page. |
+| `looks_rows.rs` | The Looks card's rows, on a sprite sheet's page and a clips file's. |
+| `seasons.rs` | Everything shown in one look at once, such as a season's. |
 | `clips_page.rs` | The Clips page. |
 | `clip_hitboxes.rs` | Hitboxes on the Clips page. |
 | `screen_page.rs` | The Screen page, and drawing a screen in the game. |

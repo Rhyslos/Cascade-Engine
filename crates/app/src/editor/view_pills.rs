@@ -61,6 +61,17 @@ impl Editor {
                         *on = !*on;
                     }
                 }
+                let looks = self.look_names();
+                if !looks.is_empty() {
+                    widgets::menu_line(ui);
+                }
+                for look in looks {
+                    let on = self.look_shown.as_ref() == Some(&look);
+                    let mark = if on { "✓" } else { "" };
+                    if widgets::menu_row(ui, &format!("Look: {look}"), mark).clicked() {
+                        self.look_shown = (!on).then_some(look);
+                    }
+                }
             });
         let left_end = spot.right();
         // A picked tile map's grid, shown in the grid's place, hidden and

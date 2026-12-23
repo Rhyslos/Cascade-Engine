@@ -16,7 +16,7 @@ use std::time::SystemTime;
 /// A saved game's extension.
 pub const EXTENSION: &str = "csave";
 /// The file's format: a newer one is refused.
-pub const FORMAT: u32 = 4;
+pub const FORMAT: u32 = 5;
 /// The most bytes a saved game may have.
 pub const MAX_BYTES: usize = 64 << 20;
 /// The longest a save's name may be.
@@ -53,6 +53,9 @@ pub struct GameSave {
     /// The colour the whole picture was tinted with (`World.setLight`).
     #[serde(default = "white", skip_serializing_if = "is_white")]
     pub light: [f32; 3],
+    /// The look everything was shown in (`World.setLook`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<String>,
     /// The modules on its entities: each entity by its place in `world`'s
     /// file, with the modules on it in the order they were put on.
     #[serde(default)]

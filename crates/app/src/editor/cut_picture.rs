@@ -103,6 +103,8 @@ pub(super) struct Cutting {
     pub(super) as_assets: std::collections::BTreeSet<[u32; 4]>,
     /// The sheet's tags, each with the pieces it's on, by their boxes.
     pub(super) tags: Vec<crate::sheet::PieceTag>,
+    /// The sheet's looks: other pictures cut the same way.
+    pub(super) looks: Vec<game::clips::ClipLook>,
     /// The sheet's folders, each with the pieces in it, by their boxes.
     pub(super) folders: Vec<crate::sheet::PieceFolder>,
     /// The sheet's animations, their frames by the pieces' boxes.
@@ -156,6 +158,7 @@ impl Cutting {
             as_cells: std::collections::BTreeSet::new(),
             as_assets: std::collections::BTreeSet::new(),
             tags: Vec::new(),
+            looks: Vec::new(),
             folders: Vec::new(),
             animations: Vec::new(),
             go_to: None,
