@@ -428,6 +428,7 @@ impl Editor {
                     id,
                     true,
                     &self.actions,
+                    None,
                 )
             };
             given += usize::from(made.is_some());

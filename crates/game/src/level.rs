@@ -460,6 +460,13 @@ struct SavedCharacter {
     on: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     top_down: bool,
+    // Seen from above: its look turned and its clips played.
+    #[serde(default, skip_serializing_if = "is_false")]
+    turns: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    walk_clip: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    stand_clip: String,
     // How it's moving, in a saved game.
     #[serde(default, skip_serializing_if = "is_origin")]
     moving: [f64; 2],
@@ -974,6 +981,10 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                 jump: c.jump.clone(),
                 on: c.on,
                 top_down: c.top_down,
+                // From the side it means nothing, so it isn't written.
+                turns: c.top_down && c.turns,
+                walk_clip: c.walk_clip.clone(),
+                stand_clip: c.stand_clip.clone(),
                 moving: played.map_or([0.0; 2], |_| c.moving.map(written)),
                 pushed: played.map_or([0.0; 2], |_| c.pushed.map(written)),
                 rising: played.is_some() && c.rising,
@@ -1536,6 +1547,9 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
             jump: c.jump.clone(),
             on: c.on,
             top_down: c.top_down,
+            turns: c.turns || !c.top_down,
+            walk_clip: c.walk_clip.clone(),
+            stand_clip: c.stand_clip.clone(),
             moving: [
                 read_number(c.moving[0], "character's speed", n)?,
                 read_number(c.moving[1], "character's speed", n)?,

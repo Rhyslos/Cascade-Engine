@@ -84,6 +84,21 @@ impl Facing {
         }
     }
 
+    /// The way `way` (across and up) points, the nearest of the eight;
+    /// none when it points nowhere.
+    pub fn toward(way: [f32; 2]) -> Option<Facing> {
+        use Facing::*;
+        if way == [0.0, 0.0] || way.iter().any(|v| !v.is_finite()) {
+            return None;
+        }
+        // Eighths of a turn from the right, anticlockwise.
+        let eighths = (way[1].atan2(way[0]) / std::f32::consts::FRAC_PI_4).round() as i32;
+        Some(
+            [Right, UpRight, Up, UpLeft, Left, DownLeft, Down, DownRight]
+                [eighths.rem_euclid(8) as usize],
+        )
+    }
+
     /// Its name, as people see it.
     pub fn word(self) -> &'static str {
         match self {
@@ -244,7 +259,8 @@ impl Clip {
     }
 
     /// The frames shown facing `facing`: its own direction's, or the
-    /// nearest one it has.
+    /// nearest one it has (a slant, in a clip of four ways, shows its side:
+    /// right or left).
     pub fn frames(&self, facing: Facing) -> &[String] {
         let order = Facing::of(Ways::Eight);
         let at = order.iter().position(|f| *f == facing).unwrap_or(0) as i32;
@@ -253,7 +269,10 @@ impl Clip {
             .min_by_key(|d| {
                 let there = order.iter().position(|f| *f == d.facing).unwrap_or(0) as i32;
                 let apart = (there - at).rem_euclid(8);
-                apart.min(8 - apart)
+                (
+                    apart.min(8 - apart),
+                    !matches!(d.facing, Facing::Right | Facing::Left),
+                )
             })
             .map_or(&[], |d| d.frames.as_slice())
     }

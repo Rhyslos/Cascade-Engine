@@ -94,8 +94,8 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 **The toolbox** ✅ (pull requests 437 to 441; the project lead, 2026-12-23): palettes (a sprite drawn in other colours, chosen on its Look card or by game code), a scatter brush, aligning and spreading what's picked, and drawing on a sprite sheet's picture (pencil, fill, picking a colour, eraser). Hit-stop, a white flash and squash on landing aren't built in: game code makes them ([recipes.md](recipes.md), "Hits and landings that feel strong"). *Why:* tools every game uses, before the farm needs them.
 
-4. ⬜ **Values on a tile map's cells** (tilled, watered, what's planted), read and set by game code and saved. *Why:* crops live on the ground's cells.
-5. ⬜ **The ready-made character, top-down:** eight directions, facing, a clip for each way. *Why:* the farmer.
+4. ✅ (pull requests 366 and 367) **Values on a tile map's cells** (tilled, watered, what's planted), read and set by game code and saved. *Why:* crops live on the ground's cells.
+5. ✅ (pull request 337 and this one) **The ready-made character, top-down:** walking eight ways, its look facing the way it walks, and its walking and standing clips chosen on its card, a clip of four or eight ways showing the frames for that way. *Why:* the farmer.
 6. ⬜ **Depth by height:** in a top-down level, whatever stands lower on screen is drawn in front, tiles and Assets included, each by its pivot. *Why:* the farmer walks behind trees and houses and in front of them.
 7. ⬜ **Flipped and turned tiles:** a tile painted mirrored or turned a quarter, its collision turned with it. *Why:* a fence's corners and a path's bends from one drawing each, not four.
 8. ⬜ **Patterns:** a painted area copied and stamped elsewhere as one. *Why:* a field's rows, a flower bed or a house's yard repeated without painting each again.

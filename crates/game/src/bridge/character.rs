@@ -118,6 +118,12 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                         character.since_ground = f32::INFINITY;
                     }
                 }
+                if !on {
+                    let now = c.time();
+                    if c.world.stop_walking(id, now) {
+                        c.changed.insert(id);
+                    }
+                }
                 None
             })
         }
@@ -170,7 +176,9 @@ impl Context {
     pub(super) fn walk(&mut self) {
         let seconds = self.delta() as f32;
         let frame = self.frame.clone();
-        let (moved, did) = self.world.run_characters(&frame, seconds, self.per_unit);
+        let (moved, did) = self
+            .world
+            .run_characters(&frame, seconds, self.per_unit, self.time());
         self.changed.extend(moved);
         for (id, what) in did {
             self.told.push((

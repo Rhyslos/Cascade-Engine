@@ -14,9 +14,13 @@
 //! It moves with an axis action (Move, as a new project has it: across to
 //! run, down with jump to drop through) and jumps with a button (Jump).
 //!
+//! Seen from above it walks every way instead, its look turned the way it
+//! walks, playing its walking and standing clips.
+//!
 //! What it touched is kept, so game code's `isOnGround` reads it, and it
 //! tells game code as it jumps and lands.
 
+use crate::clips::Facing;
 use crate::input::Frame;
 use crate::moving::Touched;
 use crate::world::{EntityId, World};
@@ -61,6 +65,13 @@ pub struct Character {
     /// falling, as in a game seen from above. Off: side-view, running
     /// across and jumping.
     pub top_down: bool,
+    /// Top-down: its look faces the way it walks.
+    pub turns: bool,
+    /// Top-down: the clip of its look shown while it walks, by name; with
+    /// one of the two empty, its clips are left to game code.
+    pub walk_clip: String,
+    /// Top-down: the clip shown while it stands.
+    pub stand_clip: String,
     /// How fast it's moving, across and up, while the game runs.
     pub moving: [f32; 2],
     /// Seconds since it last stood on the ground.
@@ -103,6 +114,9 @@ impl Default for Character {
             jump: "Jump".to_string(),
             on: true,
             top_down: false,
+            turns: true,
+            walk_clip: String::new(),
+            stand_clip: String::new(),
             moving: [0.0, 0.0],
             since_ground: f32::INFINITY,
             since_press: f32::INFINITY,
@@ -131,6 +145,9 @@ impl Character {
             jump: self.jump.clone(),
             on: self.on,
             top_down: self.top_down,
+            turns: self.turns,
+            walk_clip: self.walk_clip.clone(),
+            stand_clip: self.stand_clip.clone(),
             ..Self::default()
         }
     }
@@ -231,12 +248,14 @@ impl World {
     /// Runs every character that's on for a tick `seconds` long, on the
     /// input `frame`: moving, jumping, falling and dropping through as
     /// its card says, against colliders at `per_unit` pixels a unit.
-    /// Gives the characters moved, and what each did for game code.
+    /// Gives the characters moved, and what each did for game code. `now`
+    /// is the game's time, which a clip it starts plays from.
     pub fn run_characters(
         &mut self,
         frame: &Frame,
         seconds: f32,
         per_unit: f32,
+        now: f64,
     ) -> (Vec<EntityId>, Vec<(EntityId, Did)>) {
         let mut moved = Vec::new();
         let mut did = Vec::new();
@@ -252,6 +271,7 @@ impl World {
             }
             let axis = frame.get(&c.moves).axis;
             if c.top_down {
+                self.show_walking(id, &c, axis, now);
                 if let Some(c) = self.walk_top_down(id, *c, axis, seconds, per_unit, &mut did)
                     && let Some(entity) = self.state_mut(id)
                 {
@@ -339,7 +359,67 @@ impl World {
     }
 }
 
+impl Character {
+    /// Whether it changes its look's clip itself: its walking and standing
+    /// clips are both chosen.
+    fn plays_clips(&self) -> bool {
+        self.top_down && !self.walk_clip.is_empty() && !self.stand_clip.is_empty()
+    }
+}
+
 impl World {
+    /// Turns the look of the top-down character `c`, on entity `id`, the
+    /// way `axis` points, and plays its walking or its standing clip. A clip
+    /// that's neither was played by game code (a swing), and is left until
+    /// code plays one of the two again; only a character that hasn't moved
+    /// yet takes over whatever its look starts with.
+    fn show_walking(&mut self, id: EntityId, c: &Character, axis: [f32; 2], now: f64) {
+        let way = Facing::toward(axis);
+        let Some(playing) = self.get(id).and_then(|e| e.look.as_ref()?.clips.as_ref()) else {
+            return;
+        };
+        let facing = way.filter(|f| c.turns && *f != playing.facing);
+        let own = playing.clip == c.walk_clip || playing.clip == c.stand_clip;
+        let clip = match way {
+            Some(_) => &c.walk_clip,
+            None => &c.stand_clip,
+        };
+        let clip = (c.plays_clips() && (own || c.touched.is_none()) && playing.clip != *clip)
+            .then(|| clip.clone());
+        if facing.is_none() && clip.is_none() {
+            return;
+        }
+        if let Some(playing) = self
+            .get_mut(id)
+            .and_then(|e| e.look.as_mut()?.clips.as_mut())
+        {
+            if let Some(facing) = facing {
+                playing.facing = facing;
+            }
+            if let Some(clip) = clip {
+                playing.clip = clip;
+                playing.started = now;
+            }
+        }
+    }
+
+    /// Stands the character on entity `id` as it's turned off mid-walk, so
+    /// it isn't left walking on the spot. Whether its clip changed.
+    pub fn stop_walking(&mut self, id: EntityId, now: f64) -> bool {
+        let Some(entity) = self.get_mut(id) else {
+            return false;
+        };
+        if let Some(c) = entity.character.as_deref().filter(|c| c.plays_clips())
+            && let Some(playing) = entity.look.as_mut().and_then(|l| l.clips.as_mut())
+            && playing.clip == c.walk_clip
+        {
+            playing.clip.clone_from(&c.stand_clip);
+            playing.started = now;
+            return true;
+        }
+        false
+    }
+
     /// One tick of a top-down character `c` on entity `id`: it walks the
     /// way `axis` points (a stick part way, part speed; never faster
     /// diagonally), speeding up and slowing down over its card's times,
@@ -423,6 +503,12 @@ pub fn character_problem(c: &Character) -> Option<String> {
     }
     if [&c.moves, &c.jump].iter().any(|a| a.chars().count() > 64) {
         return Some("an action's name is too long: up to 64 letters".to_string());
+    }
+    if [&c.walk_clip, &c.stand_clip]
+        .iter()
+        .any(|a| a.chars().count() > 200)
+    {
+        return Some("a clip's name is too long: up to 200 letters".to_string());
     }
     None
 }
