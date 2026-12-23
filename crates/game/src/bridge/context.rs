@@ -74,6 +74,8 @@ pub(super) struct Context {
     /// The colour the whole picture is tinted with (`World.setLight`), from
     /// level to level.
     pub(super) light: [f32; 3],
+    /// The look everything that has it is shown in (`World.setLook`).
+    pub(super) look: Option<String>,
     /// Why the game is held still, if it is (`World.hold`).
     pub(super) holds: BTreeSet<String>,
     /// The game's screens, by name, as their files have them.

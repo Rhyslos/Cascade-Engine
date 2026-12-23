@@ -1,6 +1,18 @@
-format = 8
+format = 9
 picture = "15edeb4563be2aed"
 by_hand = true
+
+[[look]]
+name = "Summer"
+picture = "72a178a36ecc03ae"
+
+[[look]]
+name = "Autumn"
+picture = "dbb121d104f1b73a"
+
+[[look]]
+name = "Winter"
+picture = "382f9682a1afaee9"
 
 [[setting]]
 name = "Grass"

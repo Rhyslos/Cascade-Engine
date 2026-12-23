@@ -18,7 +18,7 @@ use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Align2, Id, Rect, Sense, pos2, vec2};
-use game::clips::{self, Clip, ClipLook, Clips, Event, Facing, Ways};
+use game::clips::{self, Clip, Clips, Event, Facing, Ways};
 use std::time::SystemTime;
 
 /// A clips file open on its page.
@@ -1124,48 +1124,13 @@ fn clip_settings(
             }
             super::clip_hitboxes::hitbox_card(ui, page, page.picked, layer_names);
             fields::card(ui, "Looks", |ui| {
-                widgets::sentence(
+                super::looks_rows::looks_rows(
                     ui,
-                    "Other pictures with the same pieces, any of which these clips can be shown in.",
+                    &mut page.clips.looks,
+                    &page.clips.picture,
+                    pictures,
+                    "Other pictures with the same pieces, any of which these clips can be shown in: one entity's by entity.look in game code, or every one's at once by World.setLook.",
                 );
-                let mut remove = None;
-                let names: Vec<&str> = pictures.iter().map(|(_, n)| n.as_str()).collect();
-                for (n, look) in page.clips.looks.iter_mut().enumerate() {
-                    fields::row(ui, &look.name.clone(), |ui| {
-                        let mut chosen = pictures
-                            .iter()
-                            .position(|(k, _)| *k == look.picture)
-                            .unwrap_or(0);
-                        if fields::dropdown(
-                            ui,
-                            &format!("Look {}", n + 1),
-                            &mut chosen,
-                            &names,
-                            ui.available_width() - size::ICON_BUTTON - size::GAP,
-                        ) && let Some((key, _)) = pictures.get(chosen)
-                        {
-                            look.picture.clone_from(key);
-                        }
-                        if fields::icon_button(ui, Icon::Close, "Remove the look").clicked() {
-                            remove = Some(n);
-                        }
-                    });
-                }
-                if let Some(n) = remove {
-                    page.clips.looks.remove(n);
-                }
-                if page.clips.looks.len() < clips::MOST_LOOKS
-                    && widgets::plain(ui, "Add a look").clicked()
-                {
-                    let name = (1..)
-                        .map(|n| format!("Look {n}"))
-                        .find(|n| !page.clips.looks.iter().any(|l| l.name == *n))
-                        .unwrap_or_default();
-                    page.clips.looks.push(ClipLook {
-                        name,
-                        picture: page.clips.picture.clone(),
-                    });
-                }
             });
         });
 }

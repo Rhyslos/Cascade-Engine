@@ -97,6 +97,8 @@ pub struct Names {
     pub pieces: Vec<String>,
     /// The project's palettes' names.
     pub palettes: Vec<String>,
+    /// The sprite sheets' looks' names, beside the clips files'.
+    pub looks: Vec<String>,
     /// The project's clips files, each by its name and its file's ID.
     pub clips_files: Vec<(String, String)>,
     /// The project's sound files' names.
@@ -192,7 +194,7 @@ export module Entity {{
 {}
 {}end
 ",
-        looks::library(clips),
+        looks::library(clips, &names.looks),
         looks::pieces_library(&names.pieces, &names.clips_files, &names.palettes),
         tiles::library(tiles, &names.cell_values),
         colliders::LIBRARY,

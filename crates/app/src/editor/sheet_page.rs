@@ -126,6 +126,7 @@ fn sheet_of(cutting: &Cutting, picture: &str, tiles: Option<&OpenTileMap>) -> Sh
         // Every sheet is its grid's cells and pieces of its own now: one
         // cut by hand opens as such, written so from then on.
         by_hand: false,
+        looks: cutting.looks.clone(),
         grid: Some(cutting.grid),
         names: cutting.prefix.clone(),
         skip_empty: cutting.skip_empty,
@@ -286,6 +287,7 @@ fn put_sheet(cutting: &mut Cutting, sheet: &Sheet) {
     cutting.as_cells = sheet.as_cells.iter().copied().collect();
     cutting.as_assets = sheet.as_assets.iter().copied().collect();
     cutting.tags.clone_from(&sheet.tags);
+    cutting.looks.clone_from(&sheet.looks);
     cutting.folders.clone_from(&sheet.folders);
     cutting.animations.clone_from(&sheet.animations);
     if !sheet.names.is_empty() {
@@ -940,6 +942,7 @@ impl Editor {
     pub(super) fn sheet_properties(&mut self, ui: &mut Ui, area: Rect) {
         ui.painter().rect_filled(area, 0.0, colour::PANEL);
         self.ready_sheet(ui.ctx());
+        let pictures = self.picture_choices();
         // An outline asked to be traced last frame.
         self.trace_asked_outline();
         let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
@@ -1093,6 +1096,15 @@ impl Editor {
                             colour::ERROR,
                         );
                     }
+                });
+                fields::card(ui, "Looks", |ui| {
+                    super::looks_rows::looks_rows(
+                        ui,
+                        &mut cutting.looks,
+                        &page.sheet.picture,
+                        &pictures,
+                        "Other pictures cut the same way, such as a season's. World.setLook in game code shows everything drawn from this sheet in one, and everything else that has a look by that name.",
+                    );
                 });
                 // An animation being made, under the button that started it.
                 if let Some(made) = making.as_mut() {

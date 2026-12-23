@@ -1,7 +1,7 @@
 -- The day: its clock, its light, and going from one to the next. It's on the
 -- farmer, so it goes with them from level to level and into a saved game.
 
-import Entity, World, LevelFile, Tag, Screens, ScreenPart from "game";
+import Entity, World, LevelFile, Tag, Look, Screens, ScreenPart from "game";
 import Field from "code/field";
 import Bedtime from "code/bed";
 import Miner from "code/miner";
@@ -21,6 +21,7 @@ export module Day {
     update {
         hour +: hoursASecond * delta;
         shine();
+        World.setLook(look());
         Screens.setText(ScreenPart.Hud.Time, "{today()} {day}   {hour.floor():00}:{((hour % 1) * 6).floor()}0");
         is hour >= 24? then {
             Bedtime.sleep();
@@ -43,6 +44,16 @@ export module Day {
             return Season.Autumn;
         }
         return Season.Winter;
+    }
+
+    -- The look the farm and the town are in: the spring's is their own.
+    private method Look look() {
+        check season(day) {
+            when Springtime => return nothing;
+            when Summer => return Look.Summer;
+            when Autumn => return Look.Autumn;
+            when Winter => return Look.Winter;
+        }
     }
 
     -- A day's weather, the same however often it's asked.

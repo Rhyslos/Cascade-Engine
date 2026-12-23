@@ -355,6 +355,28 @@ def setting(name, **says):
     return "\n".join(lines) + "\n"
 
 
+# The farm and the town in another season: these colours for the spring's.
+LEAF, LIGHT_LEAF, PETAL = (58, 118, 66, 255), (78, 144, 80, 255), (250, 246, 230, 255)
+ROOF, BLUE_ROOF, SHOP_ROOF = (178, 82, 66, 255), (92, 124, 170, 255), (84, 110, 150, 255)
+SNOW, SNOW_SHADE, ROOF_SNOW = (216, 226, 238, 255), (194, 206, 224, 255), (252, 252, 255, 255)
+SEASONS = {
+    "Summer": {GRASS: (134, 176, 78, 255), SPECK: (114, 154, 64, 255), PETAL: (240, 120, 90, 255), LEAF: (44, 104, 52, 255), LIGHT_LEAF: (64, 130, 64, 255)},
+    "Autumn": {GRASS: (176, 158, 84, 255), SPECK: (156, 134, 68, 255), PETAL: (176, 158, 84, 255), LEAF: (178, 88, 44, 255), LIGHT_LEAF: (214, 132, 58, 255)},
+    "Winter": {GRASS: SNOW, SPECK: SNOW_SHADE, PETAL: SNOW, (240, 190, 70, 255): SNOW, LEAF: (150, 168, 184, 255), LIGHT_LEAF: SNOW,
+               ROOF: ROOF_SNOW, BLUE_ROOF: ROOF_SNOW, SHOP_ROOF: ROOF_SNOW, (92, 150, 200, 255): (176, 206, 226, 255), (204, 178, 130, 255): (214, 204, 190, 255)},
+}
+
+
+def in_season(img, colours):
+    """`img` with these `colours` in place of its own."""
+    other = img.copy()
+    at = other.load()
+    for x in range(img.width):
+        for y in range(img.height):
+            at[x, y] = colours.get(at[x, y], at[x, y])
+    return other
+
+
 CROPS = ["TurnipSeeds", "TurnipSprout", "TurnipLeaves", "TurnipRipe"]
 
 
@@ -368,7 +390,9 @@ def tiles():
            ("CaveFloor", cave_floor()), ("Rock", rock()), ("Ore", ore()), ("OldRock", rock((52, 44, 54, 255), (64, 56, 66, 255))),
            ("LadderDown", ladder(True)), ("LadderUp", ladder(False)), ("MineMouth", mouth())])
     of = write_picture("art/farm.png", img)
-    text = 'format = 8\npicture = "%s"\nby_hand = true\n' % of
+    text = 'format = 9\npicture = "%s"\nby_hand = true\n' % of
+    for season, colours in SEASONS.items():
+        text += '\n[[look]]\nname = "%s"\npicture = "%s"\n' % (season, write_picture("art/farm-%s.png" % season.lower(), in_season(img, colours)))
     text += setting("Grass", solid=False, tag='"Farmable"', random='[{ tile = "Flowers", weight = 1 }]', weight=12)
     text += setting("Flowers", solid=False, tag='"Farmable"')
     # Villagers go round a flower bed; the farmer may trample it.

@@ -803,6 +803,32 @@ end
     }
 
     #[test]
+    fn a_look_a_sheet_has_stands_in_for_its_picture_edited_or_played() {
+        let root = sample("farm");
+        let mut editor = Editor::headless();
+        editor.open_project(&root).expect("it opens");
+        assert_eq!(editor.stand_ins(), [], "its own");
+        let id = |editor: &Editor, path: &str| {
+            let library = editor.library.as_ref().expect("a library");
+            let entry = library.at(path).expect(path);
+            entry.id.expect("an ID").as_str().to_string()
+        };
+        let sheet = id(&editor, "art/Farm.csheet");
+        let own = id(&editor, "art/farm.png");
+        let winter = id(&editor, "art/farm-winter.png");
+        assert!(editor.look_names().contains("Winter"));
+        editor.look_shown = Some("Winter".to_string());
+        assert_eq!(
+            editor.stand_ins(),
+            [(sheet, winter.clone()), (own, winter)],
+            "by the sheet and by its picture"
+        );
+        // Played, it's the game's to say: the spring has no look.
+        editor.play();
+        assert_eq!(editor.stand_ins(), []);
+    }
+
+    #[test]
     fn the_light_of_the_day_stays_from_level_to_level_and_is_saved() {
         let code = r#"single module Day {
     int n: 0;

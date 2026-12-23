@@ -108,6 +108,11 @@ export single module World {{
     method setLight(Colour colour) {{ }}
     -- The colour the whole picture is tinted with.
     method Colour light() {{ return [1, 1, 1]; }}
+    -- Shows everything whose sprite sheet or clips have a look by this name in it: a
+    -- season's. Nothing for each one's own picture.
+    method setLook(Look shown) {{ }}
+    -- The look everything is shown in, or nothing.
+    method Look look() {{ return nothing; }}
     -- Holds the game still, for a reason named here.
     method hold(string why) {{ }}
     -- Lets go of the hold with this reason.
@@ -253,6 +258,12 @@ return {
 			light = function(_)
 				local r, g, b = engine.light()
 				return V.colour(r, g, b, 1)
+			end,
+			setLook = function(_, look)
+				engine.set_world_look(if look == nil then nil else named(look, "World.setLook( … )", "looks, like `Look.Winter`"))
+			end,
+			look = function(_)
+				return E.option("Look", engine.world_look())
 			end,
 			saveGame = function(_, name)
 				engine.save_game(name)
@@ -519,6 +530,15 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     );
     call!(lua, engine, "light", |lua, (): ()| {
         context(lua, |c| c.light.map(super::context::wide)).map(|[r, g, b]: [f64; 3]| (r, g, b))
+    });
+    call!(
+        lua,
+        engine,
+        "set_world_look",
+        |lua, look: Option<String>| { context(lua, |c| c.look = look) }
+    );
+    call!(lua, engine, "world_look", |lua, (): ()| {
+        context(lua, |c| c.look.clone())
     });
     // Saved games, made and loaded once the tick's code has run.
     call!(lua, engine, "save_game", |lua, name: Option<String>| {
