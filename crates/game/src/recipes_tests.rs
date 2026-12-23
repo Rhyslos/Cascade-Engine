@@ -24,6 +24,11 @@ fn recipes() -> Vec<(String, String)> {
 /// Every recipe loaded as the editor loads a project: a hidden first file
 /// bringing in every file.
 fn loaded() -> Bridge {
+    loaded_with(&[])
+}
+
+/// The same with files of a test's own, each its name and text.
+fn loaded_with(more: &[(&str, &str)]) -> Bridge {
     let names = Names {
         tags: vec!["Player".into()],
         ..Names::default()
@@ -31,6 +36,7 @@ fn loaded() -> Bridge {
     let others: Vec<(String, String)> = recipes()
         .iter()
         .map(|(path, text)| (crate::code::cas_name(path).unwrap(), text.clone()))
+        .chain(more.iter().map(|(n, t)| (n.to_string(), t.to_string())))
         .collect();
     let imported: Vec<String> = others.iter().map(|(n, _)| n.clone()).collect();
     Bridge::cas_with_tables(
@@ -74,7 +80,8 @@ fn the_recipes_load_together_and_play() {
             "door.cas",
             "crumble.cas",
             "landing.cas",
-            "rising.cas"
+            "rising.cas",
+            "feel.cas"
         ]
     );
     let mut bridge = loaded();
@@ -183,4 +190,44 @@ fn falling_out_goes_back_to_the_last_landing_and_the_camera_only_rises() {
     world.place_mut(player).unwrap().position = [4.0, -30.0];
     bridge.tick(&mut world, &frame, 3).unwrap();
     assert_eq!(world.local(player).unwrap().position, [2.0, 5.0]);
+}
+
+#[test]
+fn a_hit_flashes_and_stops_the_game_and_a_landing_squashes() {
+    let mut bridge = loaded_with(&[(
+        "try",
+        "import Feel from \"feel\";
+module Try {
+    private int ticks: 0;
+    update {
+        ticks +: 1;
+        Feel feel: entity.get(Feel);
+        is ticks == 1? then { feel.hit(); }
+        is ticks == 30? then { feel.landed(); }
+    }
+}
+end
+",
+    )]);
+    let mut world = World::default();
+    let slime = world.spawn("Slime", Transform::at([0.0, 0.0]));
+    world.get_mut(slime).unwrap().look = Some(crate::world::Look::new("slime"));
+    bridge.put_on(slime, "Feel");
+    bridge.put_on(slime, "Try");
+    let frame = Frame::default();
+    let look = |world: &World| world.get(slime).unwrap().look.clone().unwrap();
+    bridge.tick(&mut world, &frame, 1).unwrap();
+    assert_eq!(look(&world).flash, [1.0; 4], "white at once");
+    // Stopped for its moment, white all through it and a little longer.
+    let (mut held, mut white, mut flattest) = (0, 0, 1.0_f32);
+    for tick in 2..=60 {
+        bridge.tick(&mut world, &frame, tick).unwrap();
+        held += u32::from(bridge.is_held());
+        white += u32::from(look(&world).flash[3] > 0.0);
+        flattest = flattest.min(look(&world).stretch[1]);
+    }
+    assert!((3..=5).contains(&held), "stopped for {held} ticks");
+    assert!((8..=11).contains(&white), "white for {white} ticks");
+    assert!(flattest < 0.8, "lands flat: {flattest}");
+    assert_eq!(look(&world).stretch, [1.0, 1.0], "and back");
 }

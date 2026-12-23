@@ -1,6 +1,6 @@
 # Recipes
 
-What every platformer writes for itself, written once in Cas for a game to copy: health and hazards, checkpoints, things to collect, doors with keys, platforms that crumble, going back to the last landing, and a camera that only rises. They're game code, not engine features: copy a recipe's file into the project's folder and change it to suit the game.
+What every platformer writes for itself, written once in Cas for a game to copy: health and hazards, checkpoints, things to collect, doors with keys, platforms that crumble, going back to the last landing, a camera that only rises, and hits and landings that feel strong. They're game code, not engine features: copy a recipe's file into the project's folder and change it to suit the game.
 
 The recipes use the engine's trigger zones (+ Component › Zone), tags (Project settings › Tags) and events; [game-code.md](game-code.md) says how each works. Each block is a whole file, named on its first line, and they go together: hazards hurt a `Health`, and a checkpoint is where a `Player` with a `Health` comes back. A file using another's module or event brings it in by the other file's name (`import Health, Died from "health";`), and the other file `export`s it.
 
@@ -284,3 +284,49 @@ end
 ```
 
 Put it on the active camera with Follows left empty on its card, so the code places it. To end the game when the player falls out of sight, compare its height with `highest`.
+
+## Hits and landings that feel strong
+
+A hit that flashes the thing white and stops the whole game for a moment, and a landing that squashes. `HitStop` is one for the whole game, so any code can stop it: `HitStop.holdFor(0.06);`.
+
+```cas
+-- feel.cas
+import Entity, Hitbox, World from "game";
+
+export single module HitStop {
+    private int stops: 0;
+    method holdFor(float seconds) {
+        stops +: 1;
+        int mine: stops;
+        World.hold("Hit");
+        after seconds {
+            is mine == stops? then {      -- a newer hit lets go itself
+                World.release("Hit");
+            }
+        }
+    }
+}
+
+export module Feel {
+    float stopFor: 0.06 (0..0.5, "Seconds the game stops on a hit");
+    float flashFor: 0.1 (0..1, "Seconds it's white after that");
+    float squash: 0.3 (0..0.8, "How flat it lands");
+    link entity.StruckBy: struck;
+    link entity.Landed: landed;
+    method struck(Entity attacker, Hitbox with) {
+        hit();
+    }
+    method hit() {
+        entity.flash: [1, 1, 1, 1];
+        after flashFor { entity.flash: nothing; }
+        HitStop.holdFor(stopFor);
+    }
+    method landed() {
+        entity.stretch: [1 + squash, 1 - squash];
+        tween entity.stretch: [1, 1] over 0.2 ease Ease.Out;
+    }
+}
+end
+```
+
+Put `Feel` on whatever can be hit or lands: a hitbox striking it or its character landing is enough, and other code can call its `hit()`. The game's own code, the screens and the sound go on through the stop; to keep something else moving, set its `entity.keepsRunning`. For a jump that stretches, set `entity.stretch` tall as it jumps and slide it back the same way.
