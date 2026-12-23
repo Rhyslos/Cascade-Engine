@@ -8,7 +8,7 @@ When you have many things of a kind, each with the same facts: a name, a price, 
 ## How to use it
 1. Choose **File › New table…** and name it: `Crops`.
 2. On the right, under **Each row is a**, type what one row is: `Crop`.
-3. Click **+ Column** for each fact, and choose what it holds: **words**, **whole numbers**, **numbers** or a **clip**.
+3. Click **+ Column** for each fact, and choose what it holds: **words**, **whole numbers**, **numbers** or an **animation**.
 4. Click **+ Row** for each crop. Its **ID** is the name code uses: `Parsnip`.
 5. Press `Ctrl + S`.
 

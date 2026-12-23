@@ -116,7 +116,7 @@ fn damaged_and_doubtful_files_are_refused_saying_why() {
         ("this isn't = [toml", "damaged"),
         (
             "format = 1\n[[clip]]\nname = \"A\"\n[[clip]]\nname = \"A\"",
-            "two clips",
+            "two animations",
         ),
         ("format = 1\n[[clip]]\nname = \"\"", "name"),
         ("format = 1\n[[clip]]\nname = \"A\"\nfps = 0.0", "speed"),

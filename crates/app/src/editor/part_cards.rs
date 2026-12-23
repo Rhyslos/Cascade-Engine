@@ -66,7 +66,7 @@ pub(super) fn skeleton_card(
                             pending.step = Some(format!("Change {name}'s skeleton"));
                         }
                     });
-                    fields::row(ui, "Clip", |ui| {
+                    fields::row(ui, "Animation", |ui| {
                         let mut names: Vec<&str> = vec!["None"];
                         names.extend(clips.iter().map(String::as_str));
                         let at = shown
@@ -75,16 +75,21 @@ pub(super) fn skeleton_card(
                             .and_then(|c| clips.iter().position(|n| n == c))
                             .map_or(0, |at| at + 1);
                         let mut chosen = at;
-                        if fields::dropdown(ui, "Bone clip", &mut chosen, &names, f32::INFINITY)
-                            && chosen != at
+                        if fields::dropdown(
+                            ui,
+                            "Bone animation",
+                            &mut chosen,
+                            &names,
+                            f32::INFINITY,
+                        ) && chosen != at
                         {
                             shown.clip = chosen.checked_sub(1).map(|c| clips[c].clone());
-                            pending.step = Some(format!("Change {name}'s bone clip"));
+                            pending.step = Some(format!("Change {name}'s bone animation"));
                         }
                     });
                     widgets::sentence(
                         ui,
-                        "Its bones' pictures are drawn on it, turned as the skeleton file says, or moving with its clip as the game plays. Library › New skeleton makes one; clips are made under its Skeleton page.",
+                        "Its bones' pictures are drawn on it, turned as the skeleton file says, or moving with its animation as the game plays. Library › New skeleton makes one; animations are made under its Skeleton page.",
                     );
                 },
             );

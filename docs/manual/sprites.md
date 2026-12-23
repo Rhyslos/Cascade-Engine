@@ -3,7 +3,7 @@
 > Show pictures in the level: choose one, cut a shape from it, colour it, and stretch it.
 
 ## When to use it
-For anything that's one still picture: a tree, a crate, a coin. For something that moves its arms and legs, see [Clips](clips.md). For ground and walls, see [Tile maps](tile-maps.md).
+For anything that's one still picture: a tree, a crate, a coin. For something that moves its arms and legs, see [Animations](clips.md). For ground and walls, see [Tile maps](tile-maps.md).
 
 ## How to use it
 **The quick way:** drag a picture from the Library into the view.
@@ -28,7 +28,7 @@ To name many pieces of a picture at once, make a [sprite sheet](sprite-sheets.md
 ## Settings
 | Setting | What it does |
 |---|---|
-| **Clips** | A [clips](clips.md) file to play, in place of a still picture. |
+| **Animations** | An [animations](clips.md) file to play, in place of a still picture. |
 | **Picture** | The picture it shows. |
 | **Piece** | Which piece of it, if the picture has been cut into pieces. |
 | **Visible** | Untick it for something hidden as the game starts, such as a secret door. |

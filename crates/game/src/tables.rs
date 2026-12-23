@@ -687,7 +687,7 @@ pub fn read(text: &str) -> Result<Table, TableError> {
                         Kind::Whole => "a whole number Cas can hold",
                         Kind::Number => "a number",
                         Kind::Words => "words, within the most letters a cell may have",
-                        Kind::Clip => "a clip's name",
+                        Kind::Clip => "an animation's name",
                     }
                 ));
             };
@@ -794,7 +794,7 @@ pub fn missing_clips(table: &Table, clips: &[String]) -> Vec<String> {
 }
 
 fn missing_clip_words(row: &str, column: &str, clip: &str) -> String {
-    format!("row {row}'s {column} names the clip {clip}, which no clips file has")
+    format!("row {row}'s {column} names the animation {clip}, which no animations file has")
 }
 
 /// A number as Cas writes it: always with a point, never with `e`.

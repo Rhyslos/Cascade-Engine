@@ -374,7 +374,7 @@ pub(super) fn points_at(
     }
     if let Some(look) = &entity.look {
         match &look.clips {
-            Some(clips) => to_file("Clips", &clips.file),
+            Some(clips) => to_file("Animations", &clips.file),
             None => to_file("Picture", &look.picture),
         }
     }

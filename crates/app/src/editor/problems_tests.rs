@@ -212,10 +212,10 @@ fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
             "broken.cclips can't be read: it was made by a newer Cascade Engine",
         ),
         ("broken.clevel", "broken.clevel can't be opened:"),
-        ("knight.cclips", "The clip Empty has no frames"),
+        ("knight.cclips", "The animation Empty has no frames"),
         (
             "knight.cclips",
-            "The clip Walk shows pieces that aren't in knight.png: knight 7",
+            "The animation Walk shows pieces that aren't in knight.png: knight 7",
         ),
         ("knight.cclips", "The look Gone's picture is missing"),
         (
@@ -354,8 +354,8 @@ fn a_look_s_clips_missing_or_its_clip_or_look_not_in_them_is_a_problem() {
     assert_eq!(
         found,
         vec![
-            "Lost's clips are missing",
-            "Running's clip, Run, isn't in walker.cclips",
+            "Lost's animations are missing",
+            "Running's animation, Run, isn't in walker.cclips",
             "Red's look, Red, isn't in walker.cclips",
         ]
     );
@@ -410,7 +410,7 @@ fn a_table_naming_a_clip_no_clips_file_has_is_a_warning_on_the_table() {
     assert_eq!(about_table[0].weight, Weight::Warning);
     assert_eq!(
         about_table[0].words,
-        "In items.ctable, row Sword's icon names the clip Swing, which no clips file has: \
+        "In items.ctable, row Sword's icon names the animation Swing, which no animations file has: \
          game code reads it as nothing."
     );
 }

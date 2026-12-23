@@ -327,7 +327,7 @@ impl OpenTable {
             let base = match kind {
                 Kind::Whole | Kind::Number => "amount",
                 Kind::Words => "words",
-                Kind::Clip => "clip",
+                Kind::Clip => "animation",
             };
             let name = if name.is_empty() {
                 table.free_column(base)
@@ -1735,7 +1735,7 @@ fn plural(kind: Kind) -> &'static str {
         Kind::Whole => "whole numbers",
         Kind::Number => "numbers",
         Kind::Words => "words",
-        Kind::Clip => "clips",
+        Kind::Clip => "animations",
     }
 }
 
@@ -1915,7 +1915,7 @@ fn typing_box(
                 if fits.is_empty() {
                     widgets::label(
                         ui,
-                        "No clip fits what's typed.",
+                        "No animation fits what's typed.",
                         text::row(),
                         colour::TEXT_META,
                     );

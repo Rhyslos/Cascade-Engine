@@ -185,7 +185,7 @@ pub(super) fn free_hitbox_name(clip: &Clip) -> String {
 /// in the list, or why it can't.
 pub(super) fn add_hitbox(clip: &mut Clip, shown: usize) -> Result<usize, String> {
     if clip.hitboxes.len() >= MOST_HITBOXES {
-        return Err(format!("A clip has at most {MOST_HITBOXES} hitboxes"));
+        return Err(format!("An animation has at most {MOST_HITBOXES} hitboxes"));
     }
     clip.hitboxes.push(Hitbox {
         name: free_hitbox_name(clip),

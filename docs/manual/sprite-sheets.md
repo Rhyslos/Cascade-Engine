@@ -1,6 +1,6 @@
 # Sprite sheets
 
-> Cut one picture into named pieces: tiles for a level, or frames for a clip.
+> Cut one picture into named pieces: tiles for a level, or frames for an animation.
 
 ## When to use it
 Whenever one picture holds many things. Artists usually draw tiles and frames side by side on one sheet, and downloaded art nearly always comes that way.
@@ -25,9 +25,9 @@ At the bottom, pieces the grid's size are under **Cells**, and the rest under **
 ## Moving tiles
 Water that ripples and torches that flicker are tiles with several frames:
 
-1. Click **New animation**.
+1. Click **New tile animation**.
 2. Click the pieces in the order they play.
-3. Choose how long **Each frame** shows and how it plays, name it, and click **Make animation**.
+3. Choose how long **Each frame** shows and how it plays, name it, and click **Make tile animation**.
 
 It's painted like any other tile, and plays in the game.
 
@@ -60,4 +60,4 @@ Mark one or more pieces for these:
 
 ## Related
 - [Tile maps](tile-maps.md)
-- [Clips](clips.md)
+- [Animations](clips.md)

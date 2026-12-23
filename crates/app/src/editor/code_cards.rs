@@ -60,7 +60,7 @@ fn named_files(
 const FILE_STATES: [(crate::library::Kind, &str, &str); 5] = [
     (crate::library::Kind::Entity, "EntityFile", "saved entities"),
     (crate::library::Kind::Level, "LevelFile", "levels"),
-    (crate::library::Kind::Clips, "ClipsFile", "clips files"),
+    (crate::library::Kind::Clips, "ClipsFile", "animations files"),
     (crate::library::Kind::Sound, "SoundFile", "sounds"),
     (crate::library::Kind::Effect, "EffectFile", "effects"),
 ];

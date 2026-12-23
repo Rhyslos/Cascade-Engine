@@ -244,8 +244,8 @@ pub(super) fn character_card(
                             fields::checkbox_row(ui, "Faces the way it walks", &mut shown.turns);
                         pending.note(&r, || whose("turning"));
                         for (label, value, what) in [
-                            ("Walking", &mut shown.walk_clip, "walking clip"),
-                            ("Standing", &mut shown.stand_clip, "standing clip"),
+                            ("Walking", &mut shown.walk_clip, "walking animation"),
+                            ("Standing", &mut shown.stand_clip, "standing animation"),
                         ] {
                             fields::row(ui, label, |ui| {
                                 let mut offered = vec![TO_CODE];
@@ -258,7 +258,7 @@ pub(super) fn character_card(
                                     was.as_str()
                                 };
                                 let (names, at) =
-                                    named_choice(&offered, Some(now), "A missing clip");
+                                    named_choice(&offered, Some(now), "A missing animation");
                                 let mut row = at;
                                 if fields::dropdown(ui, label, &mut row, &names, f32::INFINITY)
                                     && row != at
@@ -272,13 +272,13 @@ pub(super) fn character_card(
                     });
                     let look = match clips {
                         None => {
-                            " Its look plays no clips: choose a clips file on its Look card, and it can face the way it walks."
+                            " Its look plays no animations: choose an animations file on its Look card, and it can face the way it walks."
                         }
                         Some(_) if shown.walk_clip.is_empty() != shown.stand_clip.is_empty() => {
-                            " Choose both a walking and a standing clip, or its clips are left to game code."
+                            " Choose both a walking and a standing animation, or its animations are left to game code."
                         }
                         Some(_) => {
-                            " A clip of four or eight ways shows the frames for the way it faces. Another clip game code plays, such as a swing, is left until code plays one of these two again."
+                            " An animation of four or eight ways shows the frames for the way it faces. Another animation game code plays, such as a swing, is left until code plays one of these two again."
                         }
                     };
                     let said = if top_down {
@@ -486,7 +486,10 @@ mod tests {
         assert_eq!((c.walk_clip.as_str(), c.stand_clip.as_str()), ("Walk", ""));
         assert_eq!(
             steps,
-            ["Change Farmer's turning", "Change Farmer's walking clip"]
+            [
+                "Change Farmer's turning",
+                "Change Farmer's walking animation"
+            ]
         );
     }
 

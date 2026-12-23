@@ -548,8 +548,8 @@ fn name_before_dot(before: &str) -> &str {
         return "";
     };
     let before = before.trim_end();
-    let start = before.rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_'));
-    &before[start.map_or(0, |at| at + 1)..]
+    let ahead = before.trim_end_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
+    &before[ahead.len()..]
 }
 
 /// Whether `before` ends in a `when` naming options so far:

@@ -270,9 +270,9 @@ pub(super) fn pick_on_board(
 pub(super) fn making_card(ui: &mut Ui, making: &mut Making, cutting: &Cutting) -> Option<Done> {
     let mut done = None;
     let title = if making.editing.is_some() {
-        "Animation"
+        "Tile animation"
     } else {
-        "New animation"
+        "New tile animation"
     };
     let count = making.frames.len();
     fields::card_with_note(ui, title, &format!("{count} frames"), |ui| {
@@ -388,7 +388,7 @@ pub(super) fn making_card(ui: &mut Ui, making: &mut Making, cutting: &Cutting) -
                 let keep = if making.editing.is_some() {
                     "Keep changes"
                 } else {
-                    "Make animation"
+                    "Make tile animation"
                 };
                 if widgets::primary(ui, keep).clicked() {
                     done = Some(Done::Keep);

@@ -509,7 +509,7 @@ pub fn character_problem(c: &Character) -> Option<String> {
         .iter()
         .any(|a| a.chars().count() > 200)
     {
-        return Some("a clip's name is too long: up to 200 letters".to_string());
+        return Some("an animation's name is too long: up to 200 letters".to_string());
     }
     None
 }

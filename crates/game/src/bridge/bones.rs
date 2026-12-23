@@ -25,7 +25,7 @@ const NO_CLIPS: &str = "NoBoneClipsYet";
 
 /// Its fields in game code's `Entity`.
 pub(super) const ENTITY_FIELDS: &str =
-    "        -- The skeleton's clip it plays, or nothing to stop it.
+    "        -- The skeleton's animation it plays, or nothing to stop it.
         BoneClip boneClip: nothing;
 ";
 
@@ -100,7 +100,7 @@ local function check(problem)
 	end
 end
 
-local CLIP_LIKE = "a skeleton's clips, like `BoneClip.Soldier.Walk`"
+local CLIP_LIKE = "a skeleton's animations, like `BoneClip.Soldier.Walk`"
 
 return {
 	get = {
@@ -226,12 +226,12 @@ fn clip_found(c: &Context, id: EntityId, path: &str) -> Result<String, String> {
     let (group, clip) = path.split_once('.').unwrap_or(("", path));
     let Some(on) = &entity.skeleton else {
         return Err(format!(
-            "{name} has no skeleton, so it can't play the bone clip {clip}: give it one with + Component › Skeleton."
+            "{name} has no skeleton, so it can't play the bone animation {clip}: give it one with + Component › Skeleton."
         ));
     };
     let Some((worn, skeleton)) = c.skeletons.get(&on.file) else {
         return Err(format!(
-            "{name}'s skeleton file can't be read, so its clips can't play: see Problems."
+            "{name}'s skeleton file can't be read, so its animations can't play: see Problems."
         ));
     };
     if worn != group {
@@ -241,13 +241,15 @@ fn clip_found(c: &Context, id: EntityId, path: &str) -> Result<String, String> {
             .map(|b| format!(", such as `BoneClip.{worn}.{}`", b.name))
             .unwrap_or_else(|| format!(": {worn} has none yet, made under its Skeleton page"));
         return Err(format!(
-            "{name} wears the skeleton {worn}, and `BoneClip.{path}` is one of {group}'s clips. Use one of {worn}'s{example}."
+            "{name} wears the skeleton {worn}, and `BoneClip.{path}` is one of {group}'s animations. Use one of {worn}'s{example}."
         ));
     }
     skeleton
         .find_clip(clip)
         .map(|_| clip.to_string())
-        .ok_or_else(|| format!("{worn} has no clip {clip} any more: it was renamed or removed."))
+        .ok_or_else(|| {
+            format!("{worn} has no animation {clip} any more: it was renamed or removed.")
+        })
 }
 
 /// Adds this area's calls to the `engine` table.

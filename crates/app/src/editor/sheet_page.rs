@@ -1064,9 +1064,9 @@ impl Editor {
                     grid_piece_tools(ui, cutting);
                     let picking = making.is_some();
                     let label = if picking {
-                        "New animation · on"
+                        "New tile animation · on"
                     } else {
-                        "New animation"
+                        "New tile animation"
                     };
                     let asked = widgets::hue_button(ui, label, "", colour::ANIMATION, picking)
                         .on_hover_text(

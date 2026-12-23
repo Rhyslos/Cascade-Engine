@@ -125,7 +125,7 @@ pub(super) fn library(clips: &ClipNames, sheets: &[String]) -> String {
         .map(|f| facing_word(*f))
         .collect();
     format!(
-        "-- The game's clips, as named in its clips files.
+        "-- The game's animations, as named in its animations files.
 export {}-- The looks the game's clips and sprite sheets have.
 export state Look = [{}];
 -- What the game's clips' frame events are called.
@@ -144,7 +144,7 @@ export state Facing = [{}];
 }
 
 /// Its fields in game code's `Entity`.
-pub(super) const ENTITY_FIELDS: &str = "        -- The clip its look plays. Setting the one playing carries on, so it can be set every tick.
+pub(super) const ENTITY_FIELDS: &str = "        -- The animation its look plays. Setting the one playing carries on, so it can be set every tick.
         Clip clip: nothing;
         -- The clips file its look plays: setting another swaps every clip at once.
         ClipsFile clips: nothing;
@@ -232,7 +232,7 @@ return {
 		end,
 		clips = function(id, value)
 			if value == nil then
-				V.stop("entity.clips was given nothing: give it one of the game's clips files, like `ClipsFile.Medic`.")
+				V.stop("entity.clips was given nothing: give it one of the game's animations files, like `ClipsFile.Medic`.")
 			end
 			local problem = engine.set_clips_file(id, V.option_path(value))
 			if problem ~= nil then
@@ -459,7 +459,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             let who = entity.name.clone();
             let Some(playing) = playing_mut(entity) else {
                 return Some(format!(
-                    "entity.clips is for an entity whose look plays clips, and {who}'s doesn't: choose its clips in Properties, under Look, and code can change them from there."
+                    "entity.clips is for an entity whose look plays animations, and {who}'s doesn't: choose its animations in Properties, under Look, and code can change them from there."
                 ));
             };
             if playing.file != key {

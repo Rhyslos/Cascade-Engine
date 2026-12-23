@@ -128,7 +128,7 @@ pub(crate) fn usage() -> String {
          With nothing, opens the launcher; with a project or a level, the editor on it.\n\n  \
          --check-project <folder>\n      \
          Checks a project without a window, as the editor's Problems would: every\n      \
-         level, entity file, clips file and screen, the game's code and its tags.\n      \
+         level, entity file, animations file and screen, the game's code and its tags.\n      \
          The report is printed and kept in the project as {REPORT}.\n      \
          Exits 1 if there's an error (warnings don't fail it).\n  \
          --smoke <ticks>\n      \

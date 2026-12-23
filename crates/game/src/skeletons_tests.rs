@@ -301,7 +301,7 @@ fn clips_are_saved_and_read_back() {
         "{text}"
     );
     assert_eq!(read(&text).unwrap(), skeleton);
-    assert_eq!(skeleton.free_clip_name(), "Clip");
+    assert_eq!(skeleton.free_clip_name(), "Animation");
 }
 
 #[test]
@@ -344,7 +344,12 @@ fn a_clip_it_cant_use_says_why() {
     }
     let mut skeleton = soldier();
     skeleton.clips = vec![walk(true), walk(false)];
-    assert!(read(&write(&skeleton)).unwrap_err().0.contains("two clips"));
+    assert!(
+        read(&write(&skeleton))
+            .unwrap_err()
+            .0
+            .contains("two animations")
+    );
 }
 
 #[test]

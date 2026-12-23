@@ -17,7 +17,7 @@ The parts an entity can have.
 
 | Component | What it does | Chapter |
 |---|---|---|
-| **Look** | Shows a picture, or plays clips. | [Sprites](sprites.md) |
+| **Look** | Shows a picture, or plays animations. | [Sprites](sprites.md) |
 | **Collider** | Blocks things, or is stood on. | [Colliders](colliders.md) |
 | **Zone** | Notices what comes in and goes out. | [Zones](zones.md) |
 | **Projectile** | Flies straight and says what it hits. | [Enemies](enemies.md#shooting) |
