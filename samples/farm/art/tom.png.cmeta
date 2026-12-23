@@ -1,0 +1,86 @@
+id = "5bcf4bbdb34ec056"
+hash = "76dbd79d61370a4dc13df6a95fbd5ed26cdc270faf9126063f6998dd4af945e1"
+
+[[piece]]
+name = "TomDown0"
+x = 0
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "TomDown1"
+x = 17
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "TomDown2"
+x = 34
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "TomDown3"
+x = 51
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "TomRight0"
+x = 68
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "TomRight1"
+x = 85
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "TomRight2"
+x = 102
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "TomRight3"
+x = 119
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "TomUp0"
+x = 136
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "TomUp1"
+x = 153
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "TomUp2"
+x = 170
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "TomUp3"
+x = 187
+y = 0
+w = 16
+h = 24

@@ -19,6 +19,13 @@ solid = false
 tag = "Farmable"
 
 [[setting]]
+name = "FlowerBed"
+picture = ""
+at = [0, 0]
+solid = false
+kept_off = true
+
+[[setting]]
 name = "Path"
 picture = ""
 at = [0, 0]
@@ -37,6 +44,18 @@ at = [0, 0]
 solid = false
 
 [[setting]]
+name = "Cobbles"
+picture = ""
+at = [0, 0]
+solid = false
+
+[[setting]]
+name = "Boards"
+picture = ""
+at = [0, 0]
+solid = false
+
+[[setting]]
 name = "Tree"
 picture = ""
 at = [0, 0]
@@ -44,6 +63,24 @@ stands = 1
 
 [[setting]]
 name = "House"
+picture = ""
+at = [0, 0]
+stands = 1
+
+[[setting]]
+name = "BlueHouse"
+picture = ""
+at = [0, 0]
+stands = 1
+
+[[setting]]
+name = "Shop"
+picture = ""
+at = [0, 0]
+stands = 1
+
+[[setting]]
+name = "Bench"
 picture = ""
 at = [0, 0]
 stands = 1
@@ -179,6 +216,83 @@ h = 16
 [[piece]]
 name = "TurnipRipe"
 x = 236
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "BlueHouse"
+x = 253
+y = 0
+w = 48
+h = 48
+
+[[piece]]
+name = "Shop"
+x = 302
+y = 0
+w = 64
+h = 48
+
+[[piece]]
+name = "FlowerBed"
+x = 367
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Cobbles"
+x = 384
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Water"
+x = 401
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Boards"
+x = 418
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "InsideWall"
+x = 435
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "SideWall"
+x = 452
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Counter"
+x = 469
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Shelf"
+x = 486
+y = 0
+w = 16
+h = 32
+
+[[piece]]
+name = "Bench"
+x = 503
 y = 0
 w = 16
 h = 16

@@ -1,0 +1,73 @@
+format = 1
+start = "check"
+
+[[node]]
+id = "check"
+kind = "branch"
+otherwise = "hello"
+x = 0.0
+y = 0.0
+[[node.route]]
+condition = "Me.farmer().hearts > 0"
+to = "fond"
+[[node.route]]
+condition = "Me.farmer().metMira"
+to = "again"
+
+[[node]]
+id = "hello"
+kind = "line"
+speaker = "Mira"
+text = "So you've taken the old farm! I'm Mira. I look after the flowers here."
+next = "menu"
+effects = ["Me.farmer().metMira: true;"]
+x = 0.0
+y = 0.0
+
+[[node]]
+id = "again"
+kind = "line"
+speaker = "Mira"
+text = "Good day! Mind the flower bed. We all walk round it."
+next = "menu"
+x = 0.0
+y = 0.0
+
+[[node]]
+id = "fond"
+kind = "line"
+speaker = "Mira"
+text = "There you are! Your turnips are the talk of the town."
+next = "menu"
+x = 0.0
+y = 0.0
+
+[[node]]
+id = "menu"
+kind = "choice"
+x = 0.0
+y = 0.0
+[[node.option]]
+text = "Have a turnip."
+condition = "Me.farmer().canGive()"
+locked = true
+effects = ["Me.farmer().give();"]
+to = "thanks"
+[[node.option]]
+text = "Just passing."
+to = "bye"
+
+[[node]]
+id = "thanks"
+kind = "line"
+speaker = "Mira"
+text = "For me? You'll have me cooking all evening."
+next = "bye"
+x = 0.0
+y = 0.0
+
+[[node]]
+id = "bye"
+kind = "end"
+x = 0.0
+y = 0.0

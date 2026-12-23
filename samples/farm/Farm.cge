@@ -1,7 +1,7 @@
 format = 1
 name = "Farm"
-main = "level.clevel"
-tags = ["Player", "Farmable", "Crops", "Marker"]
+main = "Farm.clevel"
+tags = ["Player", "Farmable", "Crops", "Marker", "Home"]
 
 [game]
 resolution = [320, 180]
@@ -23,6 +23,11 @@ kind = "button"
 inputs = ["E", "Space"]
 
 [[actions]]
+name = "Accept"
+kind = "button"
+inputs = ["E", "Space", "Enter"]
+
+[[actions]]
 name = "Swap"
 kind = "button"
 inputs = ["Q"]
@@ -36,3 +41,11 @@ inputs = ["M"]
 name = "LoadLast"
 kind = "button"
 inputs = ["L"]
+
+[[speaker]]
+name = "Mira"
+portrait = "f6103ba625bf50b6"
+
+[[speaker]]
+name = "Tom"
+portrait = "c671e402d8cc8945"

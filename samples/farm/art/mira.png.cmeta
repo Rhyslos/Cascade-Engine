@@ -1,0 +1,86 @@
+id = "2a9cafd6ec112583"
+hash = "344b908e26d14f951a6a8c66425ace1a52779c3a6217759447faf407ba284f00"
+
+[[piece]]
+name = "MiraDown0"
+x = 0
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "MiraDown1"
+x = 17
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "MiraDown2"
+x = 34
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "MiraDown3"
+x = 51
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "MiraRight0"
+x = 68
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "MiraRight1"
+x = 85
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "MiraRight2"
+x = 102
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "MiraRight3"
+x = 119
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "MiraUp0"
+x = 136
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "MiraUp1"
+x = 153
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "MiraUp2"
+x = 170
+y = 0
+w = 16
+h = 24
+
+[[piece]]
+name = "MiraUp3"
+x = 187
+y = 0
+w = 16
+h = 24

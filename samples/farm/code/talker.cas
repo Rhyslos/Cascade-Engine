@@ -1,0 +1,19 @@
+-- Someone to talk to: while the farmer stands near and they're in sight, Use
+-- starts their conversation.
+
+import Entity, Input, Action, Tag, Dialogue, Conversation from "game";
+
+module Talker {
+    Conversation talk: Conversation.Mira;
+    update {
+        is entity.visible && Input.isPressed(Action.Accept) && not Dialogue.isRunning()? then {
+            loop (Entity who in entity.inside()) {
+                is who.hasTag(Tag.Player)? then {
+                    Dialogue.start(talk);
+                    return;
+                }
+            }
+        }
+    }
+}
+end

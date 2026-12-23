@@ -1,11 +1,12 @@
-"""Makes the sample farm's pictures, sprite sheet, tile map, clips, screens,
-project file and level.
+"""Makes the sample farm's pictures, sprite sheet, tile map, clips, tunes,
+screens, project file, timetable and levels.
 
-Run from the sample's folder: `python3 tools/make.py`. Game code (`code/`)
-and the play-through (`playthrough.txt`) are written by hand; everything
-this makes can be made again at any time.
+Run from the sample's folder: `python3 tools/make.py`, with Pillow, and
+ffmpeg for the tunes. Game code (`code/`), the conversations (`talk/`) and
+the play-through (`playthrough.txt`, from `tools/play.py`) aren't made here;
+everything this makes can be made again at any time.
 """
-import hashlib, os
+import hashlib, math, os, struct, subprocess, tempfile, wave
 from PIL import Image, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -97,15 +98,94 @@ def tree():
     return img
 
 
-def house():
+def house(roof=(178, 82, 66, 255)):
+    dark = tuple(int(v * 0.85) for v in roof[:3]) + (255,)
     img, d = picture(48, 48)
     d.rectangle([2, 22, 45, 47], fill=(226, 204, 170, 255))
-    d.polygon([(0, 24), (8, 2), (39, 2), (47, 24)], fill=(178, 82, 66, 255))
-    d.line([(4, 13), (43, 13)], fill=(152, 66, 54, 255), width=2)
+    d.polygon([(0, 24), (8, 2), (39, 2), (47, 24)], fill=roof)
+    d.line([(4, 13), (43, 13)], fill=dark, width=2)
     d.rectangle([19, 30, 28, 47], fill=DARK_WOOD)
     d.point((26, 39), fill=(240, 200, 90, 255))
     for x in (7, 34):
         d.rectangle([x, 30, x + 7, 37], fill=(150, 200, 220, 255))
+    return img
+
+
+def shop():
+    img, d = picture(64, 48)
+    d.rectangle([1, 12, 62, 47], fill=(214, 196, 176, 255))
+    d.rectangle([0, 2, 63, 12], fill=(84, 110, 150, 255))
+    for x in range(0, 64, 8):
+        d.rectangle([x, 20, x + 7, 27], fill=(240, 236, 224, 255) if x % 16 else (196, 84, 74, 255))
+    d.rectangle([24, 30, 39, 47], fill=DARK_WOOD)
+    d.point((36, 39), fill=(240, 200, 90, 255))
+    for x in (6, 46):
+        d.rectangle([x, 30, x + 11, 40], fill=(150, 200, 220, 255))
+    return img
+
+
+def flower_bed():
+    img, d = picture(back=(104, 74, 50, 255))
+    for x, y, c in [(3, 4, (240, 120, 140, 255)), (10, 3, (250, 230, 120, 255)), (6, 10, (230, 230, 250, 255)), (13, 11, (240, 120, 140, 255))]:
+        d.line([x, y, x, y + 4], fill=(62, 132, 60, 255))
+        d.rectangle([x - 1, y - 1, x + 1, y + 1], fill=c)
+    return img
+
+
+def cobbles():
+    img, d = picture(back=(176, 172, 166, 255))
+    for x, y in [(0, 0), (8, 0), (4, 5), (12, 5), (0, 10), (8, 10)]:
+        d.rectangle([x, y, x + 6, y + 3], outline=(150, 146, 142, 255))
+    return img
+
+
+def water():
+    img, d = picture(back=(92, 150, 200, 255))
+    d.line([2, 5, 7, 5], fill=(140, 190, 226, 255))
+    d.line([9, 11, 13, 11], fill=(140, 190, 226, 255))
+    return img
+
+
+def boards():
+    img, d = picture(back=(178, 134, 90, 255))
+    for y in (3, 7, 11, 15):
+        d.line([0, y, 15, y], fill=(150, 108, 70, 255))
+    return img
+
+
+def inside_wall():
+    img, d = picture(back=(224, 210, 186, 255))
+    d.rectangle([0, 12, 15, 15], fill=DARK_WOOD)
+    return img
+
+
+def side_wall():
+    return picture(back=(224, 210, 186, 255))[0]
+
+
+def counter():
+    img, d = picture()
+    d.rectangle([0, 0, 15, 8], fill=WOOD)
+    d.rectangle([0, 9, 15, 15], fill=DARK_WOOD)
+    return img
+
+
+def shelf():
+    img, d = picture(16, 32)
+    d.rectangle([0, 0, 15, 31], fill=DARK_WOOD)
+    for y in (3, 13, 23):
+        d.rectangle([1, y, 14, y + 6], fill=(80, 54, 36, 255))
+        for n, c in enumerate([(196, 96, 160, 255), (240, 200, 90, 255), (120, 176, 90, 255)]):
+            d.rectangle([2 + n * 4, y + 2, 4 + n * 4, y + 6], fill=c)
+    return img
+
+
+def bench():
+    img, d = picture()
+    d.rectangle([0, 4, 15, 7], fill=WOOD)
+    d.rectangle([0, 9, 15, 11], fill=WOOD)
+    d.rectangle([1, 12, 2, 15], fill=DARK_WOOD)
+    d.rectangle([13, 12, 14, 15], fill=DARK_WOOD)
     return img
 
 
@@ -129,19 +209,23 @@ def crop(stage):
     return img
 
 
-def farmer(way, step=0):
-    """The farmer, 16 by 24, facing `way`, a foot up on steps 1 and 3."""
+SKIN = (238, 196, 160, 255)
+STRAW, RED, BLUE = (232, 200, 110, 255), (196, 84, 74, 255), (70, 88, 140, 255)
+
+
+def person(way, step=0, straw=STRAW, shirt=RED, legs=BLUE, hat=True):
+    """Someone, 16 by 24, facing `way`, a foot up on steps 1 and 3."""
     img, d = picture(16, 24)
-    skin, straw, shirt, legs = (238, 196, 160, 255), (232, 200, 110, 255), (196, 84, 74, 255), (70, 88, 140, 255)
-    d.rectangle([5, 4, 10, 9], fill=skin)
+    d.rectangle([5, 4, 10, 9], fill=SKIN)
     d.rectangle([4, 2, 11, 4], fill=straw)
-    d.rectangle([3, 4, 12, 5], fill=straw)
+    if hat:
+        d.rectangle([3, 4, 12, 5], fill=straw)
     if way == "Down":
         d.point([(6, 7), (9, 7)], fill=(40, 30, 30, 255))
     elif way == "Right":
         d.point((9, 7), fill=(40, 30, 30, 255))
     else:
-        d.rectangle([5, 5, 10, 8], fill=(120, 72, 40, 255))
+        d.rectangle([5, 5, 10, 8], fill=(120, 72, 40, 255) if hat else straw)
     d.rectangle([4, 10, 11, 16], fill=shirt)
     left, right = {1: (21, 23), 3: (23, 21)}.get(step, (23, 23))
     if way == "Right" and step in (1, 3):
@@ -150,6 +234,18 @@ def farmer(way, step=0):
     else:
         d.rectangle([5, 17, 7, left], fill=legs)
         d.rectangle([8, 17, 10, right], fill=legs)
+    return img
+
+
+def portrait(hair, shirt, back):
+    """A face, 48 by 48, for the dialogue box."""
+    img, d = picture(48, 48, back)
+    d.rectangle([8, 36, 39, 47], fill=shirt)
+    d.ellipse([12, 8, 35, 37], fill=SKIN)
+    d.chord([10, 4, 37, 26], 180, 360, fill=hair)
+    d.rectangle([18, 20, 20, 22], fill=(40, 30, 30, 255))
+    d.rectangle([27, 20, 29, 22], fill=(40, 30, 30, 255))
+    d.arc([18, 24, 29, 32], 20, 160, fill=(150, 70, 70, 255), width=2)
     return img
 
 
@@ -188,14 +284,19 @@ def tiles():
     img, pieces = packed(
         [("Grass", grass()), ("Flowers", grass(True)), ("Path", path()), ("Soil", soil()), ("WetSoil", soil(True)),
          ("Fence", fence()), ("FenceCorner", corner()), ("Tree", tree()), ("House", house())]
-        + [(name, crop(n)) for n, name in enumerate(CROPS)])
+        + [(name, crop(n)) for n, name in enumerate(CROPS)]
+        + [("BlueHouse", house((92, 124, 170, 255))), ("Shop", shop()), ("FlowerBed", flower_bed()), ("Cobbles", cobbles()),
+           ("Water", water()), ("Boards", boards()), ("InsideWall", inside_wall()), ("SideWall", side_wall()), ("Counter", counter()), ("Shelf", shelf()), ("Bench", bench())])
     of = write_picture("art/farm.png", img)
     text = 'format = 8\npicture = "%s"\nby_hand = true\n' % of
     text += setting("Grass", solid=False, tag='"Farmable"', random='[{ tile = "Flowers", weight = 1 }]', weight=12)
     text += setting("Flowers", solid=False, tag='"Farmable"')
-    for name in ("Path", "Soil", "WetSoil"):
+    # Villagers go round a flower bed; the farmer may trample it.
+    text += setting("FlowerBed", solid=False, kept_off=True)
+    for name in ("Path", "Soil", "WetSoil", "Cobbles", "Boards"):
         text += setting(name, solid=False)
-    text += setting("Tree", stands=1) + setting("House", stands=1)
+    for name in ("Tree", "House", "BlueHouse", "Shop", "Bench"):
+        text += setting(name, stands=1)
     for n, name in enumerate(CROPS):
         text += setting(name, solid=False, stands=1 if n > 1 else 0)
     for name, kind in (("Tilled", "yes-no"), ("Watered", "yes-no"), ("Days", "number"), ("Crop", "words")):
@@ -204,16 +305,59 @@ def tiles():
     return write("art/Farm.cmap", 'format = 2\ncell = [16, 16]\nsheet = ["%s"]\n' % sheet)
 
 
-def clips():
+def clips(name, **looks):
+    """Someone's pictures, and their clips standing and walking."""
     ways = ["Down", "Right", "Up"]
-    img, pieces = packed([("%s%d" % (way, n), farmer(way, n)) for way in ways for n in range(4)])
-    of = write_picture("art/farmer.png", img, pieces)
+    img, pieces = packed([("%s%s%d" % (name.capitalize(), way, n), person(way, n, **looks)) for way in ways for n in range(4)])
+    of = write_picture("art/%s.png" % name, img, pieces)
     text = 'format = 1\npicture = "%s"\n' % of
-    for name, fps, frames in (("Stand", 1, [0]), ("Walk", 8, [0, 1, 2, 3])):
-        text += '\n[[clip]]\nname = "%s"\nfps = %.1f\nloop = true\n' % (name, fps)
+    for clip, fps, frames in (("Stand", 1, [0]), ("Walk", 8, [0, 1, 2, 3])):
+        text += '\n[[clip]]\nname = "%s"\nfps = %.1f\nloop = true\n' % (clip, fps)
         for way in ways:
-            text += '\n[[clip.direction]]\nfacing = "%s"\nframes = [%s]\n' % (way, ", ".join('"%s%d"' % (way, n) for n in frames))
-    return of, write("art/farmer.cclips", text)
+            text += '\n[[clip.direction]]\nfacing = "%s"\nframes = [%s]\n' % (way, ", ".join('"%s%s%d"' % (name.capitalize(), way, n) for n in frames))
+    return of, write("art/%s.cclips" % name, text)
+
+
+# A tune is a melody over a bass, a letter and an octave a beat; . holds.
+TUNES = {
+    "FarmTune": (100, "C5 E5 G5 E5 D5 F5 A5 . G5 E5 C5 E5 D5 . . . E5 G5 C6 G5 A5 F5 D5 . E5 D5 B4 D5 C5 . . .", "C3 . G3 . F3 . D3 . C3 . E3 . G3 . . . C3 . E3 . F3 . D3 . G3 . G2 . C3 . . ."),
+    "TownTune": (132, "G5 . B5 D6 B5 G5 A5 . C6 A5 F5 A5 G5 . . . E5 G5 B5 G5 A5 C6 E6 C6 D6 B5 A5 F5 G5 . . .", "G3 D3 G3 D3 F3 C3 F3 C3 F3 C3 D3 A3 G3 D3 G3 D3 E3 B3 E3 B3 A3 E3 A3 E3 D3 A3 D3 F3 G3 D3 G3 ."),
+    "ShopTune": (84, "A4 . C5 . E5 . D5 C5 B4 . D5 . G5 . . . A4 . C5 . F5 . E5 D5 C5 . B4 . A4 . . .", "A2 . E3 . A2 . E3 . G2 . D3 . G2 . D3 . F2 . C3 . F2 . C3 . E2 . E3 . A2 . . ."),
+}
+RATE = 22050
+
+
+def hertz(note):
+    step = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}[note[0]] + 12 * int(note[1])
+    return 440.0 * 2 ** ((step - 57) / 12)
+
+
+def tunes():
+    for name, (beats, melody, bass) in TUNES.items():
+        long = int(RATE * 60 / beats / 2)
+        out = [0.0] * (long * len(melody.split()))
+        for notes, loud, parts in ((melody, 0.22, (1, 0.3, 0.12)), (bass, 0.2, (1, 0.5))):
+            beat = notes.split()
+            for n, note in enumerate(beat):
+                if note == ".":
+                    continue
+                held = 1
+                while n + held < len(beat) and beat[n + held] == ".":
+                    held += 1
+                for i in range(long * held):
+                    t = i / RATE
+                    shape = min(1, i / 200) * math.exp(-2.2 * t) * min(1, (long * held - i) / 400)
+                    out[long * n + i] += loud * shape * sum(p * math.sin(2 * math.pi * hertz(note) * (k + 1) * t) for k, p in enumerate(parts))
+        with tempfile.TemporaryDirectory() as folder:
+            raw = os.path.join(folder, "tune.wav")
+            with wave.open(raw, "wb") as f:
+                f.setnchannels(1)
+                f.setsampwidth(2)
+                f.setframerate(RATE)
+                f.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, v)) * 32000)) for v in out))
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", raw, "-c:a", "libvorbis", "-q:a", "2", "-fflags", "+bitexact", "-flags:a", "+bitexact",
+                            os.path.join(ROOT, "sounds", name + ".ogg")], check=True)
+        write("sounds/%s.ogg" % name, None)
 
 
 WHITE = "[1.0, 1.0, 1.0, 1.0]"
@@ -239,10 +383,11 @@ def words(name, pin, offset, size, text, parent=None, tall=9.0, **says):
 
 def screens():
     write("screens/Hud.cscreen", "format = 1\n"
-          + panel("Clock", "top-left", (4, 4), (78, 16))
-          + words("Time", "top-left", (6, 2), (68, 10), "Day 1", "Clock")
-          + panel("Bag", "bottom-left", (4, 4), (180, 16))
-          + words("Holding", "top-left", (6, 2), (168, 10), "Hoe", "Bag")
+          + panel("Clock", "top-left", (4, 4), (104, 16))
+          + words("Time", "top-left", (6, 2), (94, 10), "Monday", "Clock")
+          + panel("Bag", "bottom-left", (4, 4), (196, 16))
+          + words("Holding", "top-left", (6, 2), (186, 10), "Hoe", "Bag")
+          + words("Note", "middle", (0, 60), (160, 10), "", hidden="true")
           + words("Keys", "top-right", (6, 6), (150, 8), "E use   Q swap   M saves", tall=7.0))
     write("screens/Saves.cscreen", "format = 1\n"
           + panel("Box", "middle", (0, 0), (220, 160))
@@ -257,11 +402,11 @@ def screens():
                  edge_width=0.0, corners=0.0))
 
 
-def project():
+def project(mira_face, tom_face):
     open(os.path.join(ROOT, "Farm.cge"), "w").write('''format = 1
 name = "Farm"
-main = "level.clevel"
-tags = ["Player", "Farmable", "Crops", "Marker"]
+main = "Farm.clevel"
+tags = ["Player", "Farmable", "Crops", "Marker", "Home"]
 
 [game]
 resolution = [320, 180]
@@ -283,6 +428,11 @@ kind = "button"
 inputs = ["E", "Space"]
 
 [[actions]]
+name = "Accept"
+kind = "button"
+inputs = ["E", "Space", "Enter"]
+
+[[actions]]
 name = "Swap"
 kind = "button"
 inputs = ["Q"]
@@ -296,7 +446,31 @@ inputs = ["M"]
 name = "LoadLast"
 kind = "button"
 inputs = ["L"]
-''')
+
+[[speaker]]
+name = "Mira"
+portrait = "%s"
+
+[[speaker]]
+name = "Tom"
+portrait = "%s"
+''' % (mira_face, tom_face))
+
+
+# Where each villager is from which hour, on every day but those with a day
+# of their own. Indoors, they're out of sight.
+TIMETABLE = [
+    ("Mira", "", 0, "MiraHome"), ("Mira", "", 7, "Flowers"), ("Mira", "", 12, "Pond"), ("Mira", "", 16, "ShopFront"), ("Mira", "", 19, "MiraHome"),
+    ("Mira", "Sunday", 0, "MiraHome"), ("Mira", "Sunday", 8, "Pond"), ("Mira", "Sunday", 18, "MiraHome"),
+    ("Tom", "", 0, "Shop"), ("Tom", "", 17, "Seat"), ("Tom", "", 20, "Shop"),
+    ("Tom", "Sunday", 0, "Shop"), ("Tom", "Sunday", 7, "Seat"), ("Tom", "Sunday", 20, "Shop"),
+]
+
+
+def timetable():
+    rows = ['    ["%s%s%d", "%s", "%s", %d, "%s"],' % (who, day, hour, who, day, hour, place) for who, day, hour, place in TIMETABLE]
+    write("Timetable.ctable", 'format = 1\nrow = "Stop"\ncolumns = [\n    { name = "who", kind = "words" },\n    { name = "day", kind = "words" },\n'
+          '    { name = "hour", kind = "whole" },\n    { name = "place", kind = "words" },\n]\nrows = [\n' + "\n".join(rows) + "\n]\n")
 
 
 # The farm's cells, each way.
@@ -322,61 +496,168 @@ def asset(cells, name, at, span):
             cells[(at[0] + i, at[1] + j)] = (name if (i, j) == (0, 0) else "%s#%d_%d" % (name, i, j), 0)
 
 
-def level(map_id, farmer_id, clips_id, marker_id):
+class Level:
+    """A level being written, entity by entity."""
+
+    def __init__(self, name, tune):
+        self.name, self.names = name, []
+        self.out = ["format = 2", 'screens = ["Hud"]', 'music = { sound = "%s", volume = 0.6 }' % tune, 'categories = ["Land", "People"]', ""]
+
+    def add(self, name, at, category, body):
+        self.names.append(name)
+        self.out += ["[[entity]]", 'name = "%s"' % name, 'category = "%s"' % category, "position = [%.2f, %.2f]" % at] + body + [""]
+
+    def door(self, name, at, size, leads, **values):
+        """A way to another level."""
+        values = ", ".join(['leads = "%s"' % leads] + ["%s = %s" % v for v in values.items()])
+        self.add(name, at, "Land", ["[entity.zone]", "size = [%.1f, %.1f]" % size, "offset = [0.0, 0.0]", "layers = [1]"]
+                 + code("Door") + ["values = { %s }" % values])
+
+    def farmer(self, at, looks):
+        """The farmer, who carries the day along, and the camera."""
+        self.add("Farmer", at, "People", ['tags = ["Player"]'] + person_parts(*looks, layer=1, speed=4.0) + code("Farmer") + code("Day"))
+        self.add("Camera", at, "Land", ["[entity.camera]", "active = true", "follows = %d" % self.names.index("Farmer"),
+                                        "dead_zone = [1.0, 1.0]", "smoothing = 0.1", "stay_inside = %d" % self.names.index("Ground")])
+
+    def write(self):
+        write(self.name + ".clevel", "\n".join(self.out))
+
+
+def code(module):
+    return ["[[entity.code]]", 'module = "%s"' % module]
+
+
+def person_parts(picture_id, clips_id, layer, speed):
+    return ['look = { picture = "%s", clips = { file = "%s", clip = "Stand", facing = "Down" } }' % (picture_id, clips_id),
+            "[entity.collider]", "size = [0.6, 0.4]", "offset = [0.0, 0.2]", "layers = [%d]" % layer,
+            "[entity.character]", "run_speed = %.1f" % speed, "speed_up = 0.05", "slow_down = 0.05", "jump_height = 3.0", "time_up = 0.35",
+            "lower_jump = true", "grace = 0.1", "early_press = 0.1", "fastest_fall = 20.0",
+            'moves = "%s"' % ("Move" if layer == 1 else ""), 'jump = ""',
+            "top_down = true", "turns = true", 'walk_clip = "Walk"', 'stand_clip = "Stand"']
+
+
+# What's built stops the farmer (layer 1) and the villagers (layer 2), who
+# pass each other.
+SOLID = ["[entity.collider]", "tiles = true", "layers = [1, 2]"]
+
+
+def fenced(west, east, south, north):
+    """One rail and one corner, turned to go all the way round."""
+    built = {}
+    for x in range(west + 1, east):
+        built[(x, north)], built[(x, south)] = ("Fence", 0), ("Fence", 2)
+    for y in range(south + 1, north):
+        built[(west, y)], built[(east, y)] = ("Fence", 3), ("Fence", 1)
+    for turn, at in enumerate([(west, north), (east, north), (east, south), (west, south)]):
+        built[at] = ("FenceCorner", turn)
+    return built
+
+
+def farm(map_id, farmer, marker_id):
     ground = {(x, y): ("Grass", 0) for x in range(WEST, EAST + 1) for y in range(SOUTH, NORTH + 1)}
     for x in range(-4, 2):
         for y in (0, 1):
             ground[(x, y)] = ("Path", 0)
-
-    # One rail and one corner, turned to go all the way round.
-    built = {}
-    for x in range(WEST + 1, EAST):
-        built[(x, NORTH)], built[(x, SOUTH)] = ("Fence", 0), ("Fence", 2)
-    for y in range(SOUTH + 1, NORTH):
-        built[(WEST, y)], built[(EAST, y)] = ("Fence", 3), ("Fence", 1)
-    for turn, at in enumerate([(WEST, NORTH), (EAST, NORTH), (EAST, SOUTH), (WEST, SOUTH)]):
-        built[at] = ("FenceCorner", turn)
+    for x in range(2, EAST + 1):
+        ground[(x, 0)] = ("Path", 0)
+    built = fenced(WEST, EAST, SOUTH, NORTH)
+    del built[(EAST, 0)]                             # the gate to the town
     asset(built, "House", HOUSE, (3, 3))
     for at in TREES:
         asset(built, "Tree", at, (1, 2))
+    to = Level("Farm", "FarmTune")
+    to.add("Ground", (0, 0), "Land", painted(map_id, ground) + code("Field"))
+    to.add("Built", (0, 0), "Land", painted(map_id, built) + SOLID)
+    to.add("Crops", (0, 0), "Land", ['tags = ["Crops"]', "[entity.tiles]", 'file = "%s"' % map_id])
+    to.add("Marker", (0, 0), "People", ['tags = ["Marker"]', 'look = { picture = "%s" }' % marker_id, "draw = { order = -1 }"])
+    to.farmer((-1.5, 1.0), farmer)
+    to.add("Bed", (-2.5, 1.5), "People", ['tags = ["Home"]', "[entity.zone]", "size = [1.0, 1.0]", "offset = [0.0, 0.0]", "layers = [1]"] + code("Bed"))
+    to.door("Gate", (15.7, 0.5), (0.6, 1.0), "Town")
+    to.write()
 
-    out = ["format = 2", 'screens = ["Hud"]', 'categories = ["Land", "People"]', ""]
-    names = []
 
-    def entity(name, at, category, body):
-        names.append(name)
-        out.extend(["[[entity]]", 'name = "%s"' % name, 'category = "%s"' % category,
-                    "position = [%.1f, %.1f]" % at] + body + [""])
+def town(map_id, farmer, mira, tom):
+    west, east, south, north = 0, 27, 0, 15
+    ground = {(x, y): ("Grass", 0) for x in range(west, east + 1) for y in range(south, north + 1)}
+    for x in range(west, 25):
+        ground[(x, 7)] = ("Path", 0)
+    for x in range(10, 17):
+        for y in range(5, 10):
+            ground[(x, y)] = ("Cobbles", 0)
+    for x in range(12, 15):
+        for y in range(6, 9):
+            ground[(x, y)] = ("FlowerBed", 0)
+    for y in (8, 9):
+        ground[(5, y)] = ground[(20, y)] = ("Path", 0)
+    built = fenced(west, east, south, north)
+    del built[(west, 7)]                             # the way back to the farm
+    asset(built, "BlueHouse", (4, 10), (3, 3))
+    asset(built, "Shop", (19, 10), (4, 3))
+    for x in range(19, 24):
+        for y in range(2, 5):
+            built[(x, y)] = ("Water", 0)
+    built[(16, 10)] = ("Bench", 0)
+    for at in [(2, 3), (7, 2), (9, 12), (13, 12), (25, 9), (15, 2), (2, 12)]:
+        asset(built, "Tree", at, (1, 2))
+    to = Level("Town", "TownTune")
+    to.add("Ground", (0, 0), "Land", painted(map_id, ground))
+    to.add("Built", (0, 0), "Land", painted(map_id, built) + SOLID)
+    to.farmer((1.5, 7.3), farmer)
+    to.door("RoadHome", (0.3, 7.5), (0.6, 1.0), "Farm")
+    to.door("ShopDoor", (21.0, 9.8), (0.8, 0.3), "Shop", shop="true")
+    for name, at, indoors in [("MiraHome", (5.5, 9.6), True), ("Flowers", (11.5, 7.5), False), ("Pond", (21.5, 5.5), False),
+                              ("ShopFront", (18.5, 9.2), False), ("Shop", (21.0, 9.4), True), ("Seat", (15.5, 9.4), False)]:
+        to.add("Place" + name, at, "Land", code("Place") + ['values = { called = "%s", indoors = %s }' % (name, str(indoors).lower())])
+    for name, looks, at, talk in [("Mira", mira, (5.5, 9.6), "Mira"), ("Tom", tom, (21.0, 9.4), "TomOutside")]:
+        to.add(name, at, "People", person_parts(*looks, layer=2, speed=2.5)
+               + ["[entity.zone]", "size = [2.4, 2.4]", "offset = [0.0, 0.5]", "layers = [1]"]
+               + code("Villager") + ['values = { called = "%s" }' % name] + code("Talker") + ['values = { talk = "%s" }' % talk])
+    to.write()
 
-    code = lambda module: ["[[entity.code]]", 'module = "%s"' % module]
-    entity("Ground", (0, 0), "Land", painted(map_id, ground) + code("Field"))
-    entity("Built", (0, 0), "Land", painted(map_id, built) + ["[entity.collider]", "tiles = true"])
-    entity("Crops", (0, 0), "Land", ['tags = ["Crops"]', "[entity.tiles]", 'file = "%s"' % map_id])
-    entity("Marker", (0, 0), "People", ['tags = ["Marker"]', 'look = { picture = "%s" }' % marker_id, "draw = { order = -1 }"])
-    entity("Farmer", (-1.5, 1.0), "People", [
-        'tags = ["Player"]',
-        'look = { picture = "%s", clips = { file = "%s", clip = "Stand" } }' % (farmer_id, clips_id),
-        "[entity.collider]", "size = [0.6, 0.4]", "offset = [0.0, 0.2]", "layers = [1]",
-        "[entity.character]", "run_speed = 4.0", "speed_up = 0.05", "slow_down = 0.05", "jump_height = 3.0", "time_up = 0.35",
-        "lower_jump = true", "grace = 0.1", "early_press = 0.1", "fastest_fall = 20.0", 'moves = "Move"', 'jump = ""',
-        "top_down = true", "turns = true", 'walk_clip = "Walk"', 'stand_clip = "Stand"',
-    ] + code("Farmer"))
-    entity("Bed", (-2.5, 1.5), "People", ["[entity.zone]", "size = [1.0, 1.0]", "offset = [0.0, 0.0]", "layers = [1]"] + code("Bed"))
-    entity("Day", (0, 0), "Land", code("Day"))
-    entity("Camera", (-1.5, 1.0), "Land", ["[entity.camera]", "active = true", "follows = %d" % names.index("Farmer"),
-                                         "dead_zone = [1.0, 1.0]", "smoothing = 0.1", "stay_inside = %d" % names.index("Ground")])
-    write("level.clevel", "\n".join(out))
+
+def shop_level(map_id, farmer, tom):
+    ground = {(x, y): ("Boards", 0) for x in range(0, 10) for y in range(0, 6)}
+    built = {}
+    for x in range(-1, 11):
+        built[(x, 6)], built[(x, 7)] = ("InsideWall", 0), ("SideWall", 0)
+        if x not in (4, 5):
+            built[(x, -1)] = ("SideWall", 0)
+        ground[(x, 6)] = ground[(x, 7)] = ground[(x, -1)] = ("Boards", 0)
+    for y in range(-1, 8):
+        built[(-1, y)] = built[(10, y)] = ("SideWall", 0)
+        ground[(-1, y)] = ground[(10, y)] = ("Boards", 0)
+    for x in range(3, 7):
+        built[(x, 3)] = ("Counter", 0)
+    for x in (0, 1, 8, 9):
+        asset(built, "Shelf", (x, 4), (1, 2))
+    to = Level("Shop", "ShopTune")
+    to.add("Ground", (0, 0), "Land", painted(map_id, ground))
+    to.add("Built", (0, 0), "Land", painted(map_id, built) + SOLID)
+    to.farmer((5.0, 0.4), farmer)
+    to.door("WayOut", (5.0, -0.7), (2.0, 0.4), "Town")
+    to.add("Tom", (5.0, 4.3), "People", person_parts(*tom, layer=2, speed=2.5)
+           + ["[entity.zone]", "size = [3.0, 3.0]", "offset = [0.0, -1.5]", "layers = [1]"]
+           + code("ShopKeeper") + code("Talker") + ['values = { talk = "Tom" }'])
+    to.write()
 
 
 def main():
-    for folder in ("art", "screens"):
+    for folder in ("art", "screens", "sounds"):
         os.makedirs(os.path.join(ROOT, folder), exist_ok=True)
     map_id = tiles()
-    farmer_id, clips_id = clips()
+    farmer = clips("farmer")
+    mira = clips("mira", straw=(200, 90, 60, 255), shirt=(214, 120, 150, 255), legs=(120, 80, 110, 255), hat=False)
+    tom = clips("tom", straw=(60, 50, 40, 255), shirt=(90, 120, 190, 255), legs=(70, 60, 50, 255), hat=False)
     marker_id = write_picture("art/marker.png", marker())
+    mira_face = write_picture("art/mira-portrait.png", portrait((200, 90, 60, 255), (214, 120, 150, 255), (250, 226, 200, 255)))
+    tom_face = write_picture("art/tom-portrait.png", portrait((60, 50, 40, 255), (90, 120, 190, 255), (210, 226, 240, 255)))
+    tunes()
     screens()
-    project()
-    level(map_id, farmer_id, clips_id, marker_id)
+    project(mira_face, tom_face)
+    timetable()
+    farm(map_id, farmer, marker_id)
+    town(map_id, farmer, mira, tom)
+    shop_level(map_id, farmer, tom)
 
 
 if __name__ == "__main__":

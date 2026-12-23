@@ -4,7 +4,7 @@ format = 1
 name = "Clock"
 pin = "top-left"
 offset = [4.0, 4.0]
-size = [78.0, 16.0]
+size = [104.0, 16.0]
 kind = "panel"
 fill = [0.12, 0.09, 0.08, 0.85]
 edge = [0.0, 0.0, 0.0, 0.0]
@@ -16,9 +16,9 @@ name = "Time"
 parent = "Clock"
 pin = "top-left"
 offset = [6.0, 2.0]
-size = [68.0, 10.0]
+size = [94.0, 10.0]
 kind = "text"
-words = "Day 1"
+words = "Monday"
 text_size = 9.0
 colour = [1.0, 1.0, 1.0, 1.0]
 
@@ -26,7 +26,7 @@ colour = [1.0, 1.0, 1.0, 1.0]
 name = "Bag"
 pin = "bottom-left"
 offset = [4.0, 4.0]
-size = [180.0, 16.0]
+size = [196.0, 16.0]
 kind = "panel"
 fill = [0.12, 0.09, 0.08, 0.85]
 edge = [0.0, 0.0, 0.0, 0.0]
@@ -38,11 +38,22 @@ name = "Holding"
 parent = "Bag"
 pin = "top-left"
 offset = [6.0, 2.0]
-size = [168.0, 10.0]
+size = [186.0, 10.0]
 kind = "text"
 words = "Hoe"
 text_size = 9.0
 colour = [1.0, 1.0, 1.0, 1.0]
+
+[[element]]
+name = "Note"
+pin = "middle"
+offset = [0.0, 60.0]
+size = [160.0, 10.0]
+kind = "text"
+words = ""
+text_size = 9.0
+colour = [1.0, 1.0, 1.0, 1.0]
+hidden = true
 
 [[element]]
 name = "Keys"

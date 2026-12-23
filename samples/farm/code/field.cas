@@ -2,9 +2,20 @@
 -- values, so a saved game keeps the field as it is.
 
 import Entity, World, Tag, Tile, CellFlag, CellNumber, CellWord from "game";
+import Me from "code/me";
 
 export module Field {
     int daysToGrow: 3 (1..10, "Watered days from seeds to ripe");
+    private int slept: 1;                 -- the last day it woke to
+
+    -- Each night since it was last seen, one after another: the farmer may
+    -- have been away for some.
+    update {
+        loop (slept < Me.day().day) {
+            night();
+            slept +: 1;
+        }
+    }
 
     -- Digs a cell of grass into soil: whether it could.
     method bool till(Vector2 cell) {
@@ -48,7 +59,7 @@ export module Field {
     }
 
     -- The night: what was watered grows a day, and the soil dries.
-    method night() {
+    private method night() {
         loop (Vector2 cell in entity.paintedCells()) {
             is entity.cellFlag(cell, CellFlag.Watered)? then {
                 entity.setCellFlag(cell, CellFlag.Watered, false);

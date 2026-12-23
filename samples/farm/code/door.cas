@@ -1,0 +1,22 @@
+-- A way to another level: whoever plays walks into it and is there, and what
+-- they left is as it was when they come back.
+
+import Entity, World, LevelFile, Tag from "game";
+import Hours from "code/shop";
+
+module Door {
+    LevelFile leads: LevelFile.Town;
+    bool shop: false;                     -- only while the shop is open
+    link entity.Entered: through;
+    method through(Entity who) {
+        is not who.hasTag(Tag.Player)? then {
+            return;
+        }
+        is shop && not Hours.isOpen()? then {
+            Hours.sayClosed();
+            return;
+        }
+        World.visit(leads, who);
+    }
+}
+end

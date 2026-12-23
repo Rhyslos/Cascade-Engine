@@ -8,15 +8,15 @@ loop = true
 
 [[clip.direction]]
 facing = "Down"
-frames = ["Down0"]
+frames = ["FarmerDown0"]
 
 [[clip.direction]]
 facing = "Right"
-frames = ["Right0"]
+frames = ["FarmerRight0"]
 
 [[clip.direction]]
 facing = "Up"
-frames = ["Up0"]
+frames = ["FarmerUp0"]
 
 [[clip]]
 name = "Walk"
@@ -25,12 +25,12 @@ loop = true
 
 [[clip.direction]]
 facing = "Down"
-frames = ["Down0", "Down1", "Down2", "Down3"]
+frames = ["FarmerDown0", "FarmerDown1", "FarmerDown2", "FarmerDown3"]
 
 [[clip.direction]]
 facing = "Right"
-frames = ["Right0", "Right1", "Right2", "Right3"]
+frames = ["FarmerRight0", "FarmerRight1", "FarmerRight2", "FarmerRight3"]
 
 [[clip.direction]]
 facing = "Up"
-frames = ["Up0", "Up1", "Up2", "Up3"]
+frames = ["FarmerUp0", "FarmerUp1", "FarmerUp2", "FarmerUp3"]
