@@ -133,7 +133,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 **Ends with:** the farming and life game played through, a scale check ([scale.md](scale.md)), and a review (pull request 465).
 
-## Milestone 6: Cascade Flow, visual scripting 🔨 (18 features, in four slices)
+## Milestone 6: Cascade Flow, visual scripting ✅ (18 features, in four slices)
 
 **What it is:** game code made by joining nodes on a page instead of typing it. Each flow is turned into Cas behind the scenes, so Cas's checks, its mistakes in plain words, reloading while the game runs and every engine call work for it as they are. **Why here:** the 2D games' pieces are all in place, so the nodes cover them; it comes before 3D, which will add its own calls as nodes. The design is settled and drawn ([design/flow](design/flow/description.md), the project lead, 2026-12-23), so each step follows it; anything new to the interface is drawn first.
 
@@ -153,26 +153,26 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 ### 6b. Flows that decide
 
-5. ⬜ **Choosing and working out:** When, Is, the operators, and the maths, places and chance nodes. *Why:* "is there enough gold?"
-6. ⬜ **Choices and states:** lists of choices made in the flow, Check, states as nodes, and While on starters. *Why:* a slime that's calm, then angry.
-7. ⬜ **Lists and repeating:** For each, Repeat, and the list nodes. *Why:* every slime in the level at once.
-8. ⬜ **Waiting:** Wait, Wait until, Cooldown and Every, and what happens if it starts again. *Why:* a door that closes after two seconds.
+5. ✅ **Choosing and working out:** When, Is, the operators, and the maths, places and chance nodes. *Why:* "is there enough gold?"
+6. ✅ **Choices and states:** lists of choices made in the flow, Check, states as nodes, and While on starters. *Why:* a slime that's calm, then angry.
+7. ✅ **Lists and repeating:** For each, Repeat, and the list nodes. *Why:* every slime in the level at once.
+8. ✅ **Waiting:** Wait, Wait until, Cooldown and Every, and what happens if it starts again. *Why:* a door that closes after two seconds.
 
 ### 6c. Everything the engine does
 
-9. ⬜ **Entities:** the starters from the engine's events, making, moving, tags, colliders and paths, finding things, Who, and Set sliding over some seconds. *Why:* most of what happens in a level.
-10. ⬜ **What you see, and sound:** looks, colours, light, effects, bones, the camera, screens, talking and music. *Why:* what the player notices.
-11. ⬜ **The world:** tiles, levels, saving, holding still and data tables. *Why:* the farm.
-12. ⬜ **Other modules:** a flow or a code file dragged in, its variables read and set. *Why:* the slime asks for the farmer's gold.
-13. ⬜ **Your own events and nodes:** Send and Hear, Your nodes with what they take in and give back, and Make into one node. *Why:* a splash made once and used three times.
+9. ✅ **Entities:** the starters from the engine's events, making, moving, tags, colliders and paths, finding things, Who, and Set sliding over some seconds. *Why:* most of what happens in a level.
+10. ✅ **What you see, and sound:** looks, colours, light, effects, bones, the camera, screens, talking and music. *Why:* what the player notices.
+11. ✅ **The world:** tiles, levels, saving, holding still and data tables. *Why:* the farm.
+12. ✅ **Other modules:** a flow or a code file dragged in, its variables read and set. *Why:* the slime asks for the farmer's gold.
+13. ✅ **Your own events and nodes:** Send and Hear, Your nodes with what they take in and give back, and Make into one node. *Why:* a splash made once and used three times.
 
 ### 6d. Good to work in
 
 14. ✅ **Mistakes on the node,** in Problems and in Properties, with Play leaving out what's broken. *Why:* a beginner needs to be told what's wrong and how to fix it.
 15. ✅ **Watching it run:** moving stripes, the state it's in, values on slots, and Watching. *Why:* seeing why a slime does what it does.
-16. ⬜ **The page's comforts:** notes, bends, copy and paste, turning a node off, picking several, search, and what a node does in Properties. Undo and delete come with the page (2). *Why:* pages grow.
-17. ⬜ **Show as Cas,** and turning a flow into a code file for good. *Why:* the way from nodes to code.
-18. ⬜ **A game made with flows, played through:** the first-level sample's code (its hero, its door and what hurts) made as flows. *Why:* the milestone's proof.
+16. ✅ **The page's comforts:** notes, bends, copy and paste, turning a node off, picking several, search, and what a node does in Properties. Undo and delete come with the page (2). *Why:* pages grow.
+17. ✅ **Show as Cas,** and turning a flow into a code file for good. *Why:* the way from nodes to code.
+18. ✅ **A game made with flows, played through:** the first-level sample's code (its hero, its door and what hurts) made as flows. *Why:* the milestone's proof.
 
 **Ends with:** that sample played through, a scale check (a flow should cost what the same code costs), and a review. Alpha 1 is done. After it, new engine calls get their nodes in batches, not with each one.
 

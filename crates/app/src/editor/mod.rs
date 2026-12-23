@@ -39,6 +39,7 @@ mod component_menu;
 mod draw_layers;
 mod entity_picker;
 mod flow_cards;
+mod flow_cas;
 mod flow_files;
 mod flow_nodes;
 mod flow_page;
@@ -332,6 +333,8 @@ pub(crate) struct Editor {
     /// The flows open, each on its tab, and which was last in front.
     flows: Vec<flow_page::OpenFlow>,
     flow_front: usize,
+    /// The window showing a flow as Cas, while it's open.
+    flow_cas: Option<flow_cas::ShownCas>,
     /// Which of the flows' lines ran, while the game plays.
     watching: flow_watch::Watching,
     /// Where the flow in front was last drawn.
@@ -591,6 +594,7 @@ impl Editor {
             conversations_behind: Vec::new(),
             flows: Vec::new(),
             flow_front: 0,
+            flow_cas: None,
             watching: flow_watch::Watching::default(),
             flow_area: Rect::NOTHING,
             translations_page: None,
@@ -920,6 +924,7 @@ impl Editor {
         self.atlas_dialog(ui.ctx());
         self.palette_dialog(ui.ctx());
         self.speed_window(ui.ctx());
+        self.flow_cas_window(ui.ctx());
         if std::mem::take(&mut self.quit_now) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }

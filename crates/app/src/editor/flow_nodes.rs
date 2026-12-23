@@ -160,6 +160,11 @@ fn is_sign(slot: &Slot) -> bool {
 /// The page `view` looks at, for the graph.
 pub(super) fn shown(view: &View<'_>, mistakes: &[FlowMistake]) -> Shown {
     let page = view.page();
+    let joined = game::flow::shape::Joined::of(page);
+    let view = &View {
+        joined: Some(&joined),
+        ..*view
+    };
     let inside = view.inside.map(|o| o.name.as_str());
     let mut shown = Shown::default();
     for node in &page.nodes {
@@ -221,7 +226,6 @@ fn one(
         .iter()
         .find(|m| m.node == node.id && m.inside.as_deref() == inside)
         .map(|m| m.words.clone());
-    let page = view.page();
     let Some(row) = view.row(node) else {
         // From a later Cascade, or by hand: kept as it is.
         let mut drawn = graph::Node::new(at, &title, head::VALUE);
@@ -251,10 +255,7 @@ fn one(
     let mut ins = Vec::new();
     let mut outs = Vec::new();
     if row.takes_line {
-        let joined = page
-            .wires
-            .iter()
-            .any(|w| w.is_next() && w.goes().0 == node.id);
+        let joined = view.led_to(&node.id);
         drawn.ins.push(graph::Slot::arrow(joined));
         ins.push(Port::Line(String::new()));
     }
@@ -274,7 +275,7 @@ fn one(
         .filter(|a| view.shows_answer(node, a))
         .collect();
     let way = |key: &str, label: &str| {
-        let joined = page.out_of(&node.id, key).is_some();
+        let joined = view.line_out(&node.id, key);
         graph::Slot {
             in_head: label.is_empty(),
             ..graph::Slot::way(label, joined)
@@ -282,10 +283,7 @@ fn one(
     };
     let answer = |a: &list::Answer, in_head: bool| {
         let ty = view.answer_type(node, &a.key);
-        let joined = page
-            .wires
-            .iter()
-            .any(|w| !w.is_next() && w.leaves() == (node.id.as_str(), a.key.as_str()));
+        let joined = view.line_out(&node.id, &a.key);
         graph::Slot {
             label: if in_head {
                 String::new()
@@ -345,7 +343,7 @@ fn tip(label: &str, ty: &Type) -> String {
 /// A slot on a node's left.
 fn slot_in(view: &View<'_>, node: &Node, slot: &Slot, row: &Row) -> graph::Slot {
     let ty = view.slot_type(node, slot);
-    let joined = view.page().into_slot(&node.id, &slot.key).is_some();
+    let joined = view.line_into(&node.id, &slot.key).is_some();
     // Some say enough by their box, or by the sign beside it.
     let bare = matches!(
         (node.kind.as_str(), slot.key.as_str()),

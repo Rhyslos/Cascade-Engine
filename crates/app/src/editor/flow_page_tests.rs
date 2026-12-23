@@ -297,3 +297,68 @@ fn an_own_node_opens_and_what_it_takes_shows_on_it() {
     let own = &bench.page().shown.nodes[1];
     assert!(own.ins.iter().any(|s| s.label == "value"));
 }
+
+#[test]
+fn several_nodes_become_one_from_their_menu() {
+    let mut flow = flow(vec![
+        node("n1", "begin", 16.0, 16.0),
+        node("n2", "print", 240.0, 16.0),
+        node("n3", "wait", 240.0, 160.0),
+    ]);
+    flow.page.join("n1.next", "n2");
+    flow.page.join("n2.next", "n3");
+    let mut bench = Bench::new(flow);
+    bench.page_mut().picked = vec!["n2".into(), "n3".into()];
+    bench.frame(vec![]);
+    bench.click(bench.at("Wait") - vec2(0.0, 12.0), PointerButton::Secondary);
+    bench.frame(vec![]);
+    bench.click(
+        bench.at("node menu Make into one node"),
+        PointerButton::Primary,
+    );
+    let page = bench.page();
+    assert_eq!(page.flow.own.len(), 1);
+    assert_eq!(page.page().nodes.len(), 2);
+    assert!(page.renaming.is_some(), "its name is asked for");
+    // With a start among them, it says why not.
+    bench.page_mut().renaming = None;
+    bench.page_mut().picked = vec!["n1".into(), page_last(&bench)];
+    let known = Known::default();
+    let why = into_one(bench.page_mut(), &known).unwrap_or_default();
+    assert!(why.contains("starts a line"), "{why}");
+}
+
+fn page_last(bench: &Bench) -> String {
+    let nodes = &bench.page().page().nodes;
+    nodes.last().map(|n| n.id.clone()).unwrap_or_default()
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_a_page_of_a_thousand_nodes() {
+    let mut nodes = vec![node("n0", "begin", 0.0, 0.0)];
+    for n in 1..1_000 {
+        let (x, y) = ((n % 40) as f32 * 240.0, (n / 40) as f32 * 128.0);
+        nodes.push(node(&format!("n{n}"), "playSound", x, y));
+    }
+    let mut flow = flow(nodes);
+    for n in 0..999 {
+        flow.page
+            .join(&format!("n{n}.next"), &format!("n{}", n + 1));
+    }
+    let mut bench = Bench::new(flow);
+    for zoom in [1.0, 0.2] {
+        bench.page_mut().view.zoom = zoom;
+        let start = std::time::Instant::now();
+        for _ in 0..30 {
+            bench.frame(vec![]);
+        }
+        let ms = start.elapsed().as_secs_f64() * 1000.0 / 30.0;
+        println!("scale | 1,000 nodes at {zoom}: {ms:.1} ms a frame");
+    }
+    let start = std::time::Instant::now();
+    bench.page_mut().page_mut().nodes[5].x += 16.0;
+    bench.frame(vec![]);
+    let ms = start.elapsed().as_secs_f64() * 1000.0;
+    println!("scale | a change to it: {ms:.1} ms");
+}

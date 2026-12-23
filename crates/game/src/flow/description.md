@@ -18,6 +18,7 @@ Cascade Flow: game code made by joining nodes on a page. A flow (`Slime.cflow`) 
 | `mod.rs` | A flow and its file: nodes, lines, variables, events, lists of choices, and its own nodes. |
 | `nodes.toml` | The one list of nodes: each one's name, colour, slots and the Cas it becomes. Open it for a new node; how a row is written is at its top. |
 | `list.rs` | Reads `nodes.toml`, and adds the Set and Get twins and the slots every sliding node has. |
+| `gather.rs` | Making several nodes into one of the flow's own, or saying why they can't be. |
 | `naming.rs` | A flow's variables, events, states and own nodes by name: free names, renaming with everything following, copying, reordering. |
 | `types.rs` | The types of values, what fits into what, and their names. |
 | `shape.rs` | One node as it looks on a page, with what follows from its variable, list or module; and what's known of the game. |

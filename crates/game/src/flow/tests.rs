@@ -963,3 +963,151 @@ fn renaming_and_taking_away_a_flow_s_own_things_is_followed() {
     slime.take_away(&copy);
     assert_eq!(slime.variables.len(), 1);
 }
+
+#[test]
+fn some_nodes_become_one_and_the_flow_does_the_same() {
+    use super::gather::into_one;
+    let mut slime = flow(
+        &[
+            ("n1", "begin", &[]),
+            ("n2", "print", &[("words", text("start"))]),
+            ("n3", "set:gold", &[("sign", text("+:"))]),
+            ("n4", "wait", &[("seconds", Value::Float(0.05))]),
+            ("n5", "print", &[]),
+            (
+                "n6",
+                "multiply",
+                &[("a", text("$gold")), ("b", Value::Int(2))],
+            ),
+            ("n7", "add", &[("a", Value::Int(2)), ("b", Value::Int(3))]),
+        ],
+        &[
+            "n1.next>n2",
+            "n2.next>n3",
+            "n3.next>n4",
+            "n4.next>n5",
+            "n7.value>n3.to",
+            "n6.value>n5.words",
+        ],
+    );
+    slime.variables = vec![Variable::new("gold", "whole")];
+    let before = play(&slime, 20, |_, _, _| {});
+    assert_eq!(before, ["start", "10"]);
+    let ids = |all: &[&str]| all.iter().map(|i| i.to_string()).collect::<Vec<_>>();
+    let mut one = slime.clone();
+    let (made, name) = into_one(&mut one, None, &ids(&["n3", "n4", "n6"]), &known()).unwrap();
+    let own = one.own_node(&name).unwrap();
+    assert_eq!((own.takes.len(), own.gives.len()), (1, 1));
+    assert_eq!(one.page.nodes.len(), 5);
+    assert_eq!(
+        one.page.wires[one.page.out_of("n2", "next").unwrap()].to,
+        made
+    );
+    assert_eq!(play(&one, 20, |_, _, _| {}), before);
+    // To the end of the line, with nothing after it.
+    let mut one = slime.clone();
+    into_one(
+        &mut one,
+        None,
+        &ids(&["n2", "n3", "n4", "n5", "n6", "n7"]),
+        &known(),
+    )
+    .unwrap();
+    assert_eq!(play(&one, 20, |_, _, _| {}), before);
+    // What can't be one says why, and changes nothing.
+    let why = |all: &[&str]| {
+        let mut one = slime.clone();
+        let why = into_one(&mut one, None, &ids(all), &known()).unwrap_err();
+        assert_eq!(one, slime);
+        why
+    };
+    assert!(why(&["n1", "n2"]).contains("starts a line"));
+    assert!(why(&["n6"]).contains("Nothing here runs"));
+    assert!(why(&["n2", "n5"]).contains("more than one place"));
+}
+
+#[test]
+fn a_way_that_stops_isn_t_made_to_go_on() {
+    use super::gather::into_one;
+    let slime = flow(
+        &[
+            ("n1", "begin", &[]),
+            ("n2", "when", &[("value", Value::Bool(false))]),
+            ("n3", "print", &[("words", text("yes"))]),
+            ("n4", "print", &[("words", text("after"))]),
+        ],
+        &["n1.next>n2", "n2.true>n3", "n3.next>n4"],
+    );
+    let ids: Vec<String> = ["n2", "n3"].map(String::from).to_vec();
+    let mut one = slime.clone();
+    let why = into_one(&mut one, None, &ids, &known()).unwrap_err();
+    assert!(why.contains("stops, at When false"), "{why}");
+}
+
+/// A flow, and the code someone would write for the same, on 1,000 entities.
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_a_flow_costs_what_its_code_costs() {
+    let mut slime = flow(
+        &[
+            ("n1", "update", &[]),
+            (
+                "n2",
+                "is",
+                &[
+                    ("a", text("$count")),
+                    ("sign", text(">")),
+                    ("b", Value::Int(100)),
+                ],
+            ),
+            ("n3", "set:count", &[("to", Value::Int(0))]),
+            (
+                "n4",
+                "set:count",
+                &[("sign", text("+:")), ("to", Value::Int(1))],
+            ),
+            ("n5", "turnBy", &[]),
+        ],
+        &["n1.next>n2", "n2.then>n3", "n2.or>n4"],
+    );
+    slime.page.nodes.pop();
+    slime.variables = vec![Variable::new("count", "whole")];
+    let by_hand = "export module Slime {\n    int count: 0;\n    update {\n        \
+                   is count > 100? then {\n            count: 0;\n        } or {\n            \
+                   count +: 1;\n        }\n    }\n}\nend\n";
+    let time = |code: String, watched: bool| {
+        let others = vec![("Slime".to_string(), code)];
+        let mut bridge = Bridge::cas_with_tables(
+            &crate::code::root(&["Slime".into()]),
+            crate::code::ROOT,
+            1,
+            &["Use".into(), "Move".into()],
+            std::collections::BTreeMap::new(),
+            &["Soil".into()],
+            &names(),
+            &[],
+            &others,
+        )
+        .unwrap();
+        bridge.watch_flows(watched);
+        let mut world = World::default();
+        for _ in 0..1_000 {
+            let id = world.spawn("Slime", Transform::default());
+            bridge.put_on(id, "Slime");
+        }
+        let input = Frame::default();
+        bridge.tick(&mut world, &input, 1).unwrap();
+        let start = std::time::Instant::now();
+        for tick in 2..=121 {
+            bridge.tick(&mut world, &input, tick).unwrap();
+            bridge.take_flow_runs();
+        }
+        start.elapsed().as_secs_f64() * 1000.0 / 120.0
+    };
+    let made = |watch| to_cas(&slime, "Slime", &known(), watch).text;
+    let (hand, flow) = (time(by_hand.to_string(), false), time(made(false), false));
+    let watched = time(made(true), true);
+    println!(
+        "scale | 1,000 by hand: {hand:.2} ms a tick, as a flow: {flow:.2} ms, watched: {watched:.2} ms"
+    );
+}

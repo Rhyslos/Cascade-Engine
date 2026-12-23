@@ -939,6 +939,7 @@ impl Editor {
                 let to_full = library.root().join(&to);
                 self.follow_move(&from_full, &to_full);
                 self.follow_table_move(path, &to);
+                self.follow_flow_path(path, &to);
                 if super::flow_files::is_flow(path) {
                     self.follow_flow_rename(path, &to);
                 }
@@ -1017,6 +1018,7 @@ impl Editor {
                 let to_full = library.root().join(&to);
                 self.follow_move(&from_full, &to_full);
                 self.follow_table_move(what, &to);
+                self.follow_flow_path(what, &to);
                 self.library_panel.picked = Some(to);
                 let place = if into.is_empty() {
                     "the top folder"

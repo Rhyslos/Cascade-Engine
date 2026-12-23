@@ -80,6 +80,14 @@ impl OpenFlow {
         }
     }
 
+    /// Its file is at `path` now, which may be another name.
+    pub(super) fn moved_to(&mut self, path: &str) {
+        let file = path.rsplit('/').next().unwrap_or(path);
+        self.name = file.split('.').next().unwrap_or(file).to_string();
+        self.path = path.to_string();
+        self.seen = None;
+    }
+
     /// Its tab's name: the own node shown after it.
     pub(super) fn title(&self) -> String {
         match &self.inside {
@@ -145,10 +153,16 @@ impl OpenFlow {
         if same {
             return;
         }
-        self.mistakes = game::flow::to_cas::to_cas(&self.flow, &self.name, known, false).mistakes;
+        // While something's in hand only places change: its mistakes are
+        // looked for once it's let go.
+        let held = self.dragging.holding();
+        if !held {
+            self.mistakes =
+                game::flow::to_cas::to_cas(&self.flow, &self.name, known, false).mistakes;
+        }
         let view = View::inside(&self.flow, self.inside.as_deref(), known);
         self.shown = nodes::shown(&view, &self.mistakes);
-        self.seen = Some((self.flow.clone(), self.inside.clone(), known.clone()));
+        self.seen = (!held).then(|| (self.flow.clone(), self.inside.clone(), known.clone()));
     }
 }
 
@@ -187,6 +201,7 @@ enum NodeAct {
     Cut,
     Copy,
     Duplicate,
+    IntoOne,
     Note,
     TurnOff,
     Open,
@@ -291,11 +306,13 @@ impl Editor {
 
     /// What flows know of the game, as last read.
     pub(super) fn flow_known(&self) -> Arc<Known> {
-        self.code
-            .last
-            .as_ref()
-            .map(|c| c.known.clone())
-            .unwrap_or_default()
+        // One and the same while nothing's been read, so a page isn't worked
+        // out again each frame.
+        static NOTHING: std::sync::OnceLock<Arc<Known>> = std::sync::OnceLock::new();
+        self.code.last.as_ref().map_or_else(
+            || NOTHING.get_or_init(Arc::default).clone(),
+            |c| c.known.clone(),
+        )
     }
 
     /// The flow page's part of the bar across the top.
@@ -928,7 +945,7 @@ fn middle(
     page.view = looking;
     page.dragging = dragging;
     let said = make_so(page, &shown, &done, known, keys);
-    node_menu(page, &shown, &done, &response);
+    let said = node_menu(page, &shown, &done, &response, known).or(said);
     add_from_menu(ui, area, page, &shown, known);
     if keys {
         clipboard(ui, area, page);
@@ -1175,8 +1192,14 @@ fn add_note(page: &mut OpenFlow, at: Pos2) {
     page.dragging.editing = Some(graph_menu::Editing::name(f, "Note"));
 }
 
-/// The right-click menu of a node, or of a note.
-fn node_menu(page: &mut OpenFlow, shown: &Shown, done: &graph::Done, response: &egui::Response) {
+/// The right-click menu of a node, or of a note; what to say, if anything.
+fn node_menu(
+    page: &mut OpenFlow,
+    shown: &Shown,
+    done: &graph::Done,
+    response: &egui::Response,
+    known: &Known,
+) -> Option<String> {
     if done.menu.is_some() {
         page.dragging.menu = done.menu;
         page.dragging.frame_menu = None;
@@ -1206,14 +1229,15 @@ fn node_menu(page: &mut OpenFlow, shown: &Shown, done: &graph::Done, response: &
             Some(false) => delete_picked(page),
             None => {}
         }
-        return;
+        return None;
     }
-    let Some(n) = page.dragging.menu else { return };
+    let n = page.dragging.menu?;
     let Some(node) = page.page().nodes.get(n) else {
         page.dragging.menu = None;
-        return;
+        return None;
     };
     let (off, own) = (node.off, node.kind == "own");
+    let several = page.picked.len() > 1;
     let mut act = None;
     let open = response.context_menu(|ui| {
         ui.set_width(size::FILE_MENU_W);
@@ -1233,6 +1257,10 @@ fn node_menu(page: &mut OpenFlow, shown: &Shown, done: &graph::Done, response: &
         row(ui, "Copy", "Ctrl + C", NodeAct::Copy);
         row(ui, "Duplicate", "Ctrl + D", NodeAct::Duplicate);
         widgets::menu_line(ui);
+        // Always there, greyed with one node, so nothing moves.
+        ui.add_enabled_ui(several, |ui| {
+            row(ui, "Make into one node", "", NodeAct::IntoOne);
+        });
         row(ui, "Put a note round it", "", NodeAct::Note);
         row(
             ui,
@@ -1256,6 +1284,7 @@ fn node_menu(page: &mut OpenFlow, shown: &Shown, done: &graph::Done, response: &
         }
         Some(NodeAct::Copy) => response.ctx.copy_text(copied(page)),
         Some(NodeAct::Duplicate) => duplicate(page),
+        Some(NodeAct::IntoOne) => return into_one(page, known),
         Some(NodeAct::Note) => add_note(page, pos2(0.0, 0.0)),
         Some(NodeAct::TurnOff) => {
             let ids = page.picked.clone();
@@ -1276,6 +1305,21 @@ fn node_menu(page: &mut OpenFlow, shown: &Shown, done: &graph::Done, response: &
         }
         Some(NodeAct::Delete) => delete_picked(page),
         None => {}
+    }
+    None
+}
+
+/// Makes the nodes picked into one of the flow's own, its name ready to
+/// type in the list; or says why they can't be.
+fn into_one(page: &mut OpenFlow, known: &Known) -> Option<String> {
+    let (ids, inside) = (page.picked.clone(), page.inside.clone());
+    match game::flow::gather::into_one(&mut page.flow, inside.as_deref(), &ids, known) {
+        Ok((id, name)) => {
+            page.pick(Some(id));
+            page.renaming = Some((Thing::Own(name.clone()), name, true));
+            None
+        }
+        Err(why) => Some(why),
     }
 }
 

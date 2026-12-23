@@ -155,3 +155,53 @@ fn a_new_flow_is_made_and_goes_on_the_entity_it_s_for() {
     );
     assert!(twice.is_err(), "game code uses its name");
 }
+
+#[test]
+fn an_open_flow_follows_its_file_to_another_name() {
+    let root = project("moved");
+    std::fs::write(root.join("code/Slime.cflow"), write(&says("hello"))).expect("a flow");
+    level(&root, &["Slime"]);
+    let mut editor = Editor::headless();
+    editor.open_project(&root).expect("it opens");
+    editor.open_flow("code/Slime.cflow");
+    editor
+        .rename_file("code/Slime.cflow", "Blob.cflow")
+        .expect("renamed");
+    assert_eq!(editor.flows[0].path, "code/Blob.cflow");
+    assert_eq!(editor.flows[0].name, "Blob");
+    editor.flows[0].flow.says = "changed".into();
+    assert!(editor.save_flow());
+    assert!(!root.join("code/Slime.cflow").exists());
+    let text = std::fs::read_to_string(root.join("code/Blob.cflow")).expect("there");
+    assert!(text.contains("changed"));
+}
+
+#[test]
+fn a_flow_turned_into_code_plays_the_same() {
+    let root = project("into code");
+    let mut slime = says("hello");
+    slime.variables = vec![game::flow::Variable::new("gold", "whole")];
+    std::fs::write(root.join("code/Slime.cflow"), write(&slime)).expect("a flow");
+    level(&root, &["Slime"]);
+    let mut editor = Editor::headless();
+    editor.open_project(&root).expect("it opens");
+    editor.open_flow("code/Slime.cflow");
+    editor.show_flow_cas();
+    assert!(editor.flow_cas.is_some());
+    // One there already isn't written over.
+    std::fs::write(root.join("code/Slime.cas"), "mine").expect("a file");
+    editor.turn_flow_into_code();
+    assert!(root.join("code/Slime.cflow").exists());
+    std::fs::remove_file(root.join("code/Slime.cas")).expect("gone");
+    editor.show_flow_cas();
+    editor.turn_flow_into_code();
+    if root.join("code/Slime.cflow").exists() {
+        // A computer with no bin to put it in: nothing's changed.
+        assert!(!root.join("code/Slime.cas").exists());
+        return;
+    }
+    assert!(editor.flows.is_empty());
+    let (played, said) = played(&root);
+    assert_eq!(played.errors, 0, "{said:?}");
+    assert!(said.iter().any(|l| l.ends_with("INFO  hello")), "{said:?}");
+}

@@ -52,6 +52,21 @@ impl Editor {
             .then(|| format!("The engine has a {stem} of its own: pick another name."))
     }
 
+    /// The flows open whose files went from `from` to `to`, or are in a folder
+    /// that did, are saved there from now on.
+    pub(super) fn follow_flow_path(&mut self, from: &str, to: &str) {
+        for page in &mut self.flows {
+            let now = if page.path == from {
+                to.to_string()
+            } else if let Some(rest) = page.path.strip_prefix(from).filter(|r| r.starts_with('/')) {
+                format!("{to}{rest}")
+            } else {
+                continue;
+            };
+            page.moved_to(&now);
+        }
+    }
+
     /// After a flow's file went from `was` to `to`: its component on every
     /// entity, the links to it and the flows about it follow its new name,
     /// in what's open (one step each) and in every other file.
@@ -63,6 +78,9 @@ impl Editor {
         let (was, now) = (stem(was), stem(to));
         if was == now {
             return;
+        }
+        for page in &mut self.flows {
+            page.flow.rename_module(&was, &now);
         }
         let step = format!("Rename {was} to {now}");
         let mut open: Vec<std::path::PathBuf> = Vec::new();

@@ -1,0 +1,44 @@
+format = 2
+built_in = """
+-- Slime: walks back and forth, turning at walls and at the edges of platforms.
+import Hit from "game";
+
+module Slime {
+    float speed: 2 (0..10, "How fast it walks, in units a second");
+    float fall: 10 (0..40, "How fast it falls, in units a second");
+    private float way: 1;
+    update {
+        Vector2 middle: entity.position + [0, 0.5];
+        Vector2 front: middle + [way * 0.6, 0];
+        Hit ground: entity.lineTrace(front, front + [0, -0.75]);
+        Hit wall: entity.lineTrace(middle, front);
+        is entity.isOnGround() && (ground == nothing || wall != nothing)? then {
+            way: -way;                    -- the edge of a platform, or a wall
+            entity.mirrored: way < 0;
+        }
+        entity.move([way * speed, -fall] * delta);
+    }
+}
+end
+"""
+
+[[entity]]
+name = "Slime"
+position = [0.0, 0.0]
+
+[entity.look]
+picture = "79b355b412799674"
+
+[entity.collider]
+size = [1.0, 1.0]
+offset = [0.0, 0.5]
+
+[entity.zone]
+size = [1.2, 1.2]
+offset = [0.0, 0.5]
+
+[[entity.code]]
+module = "Slime"
+
+[[entity.code]]
+module = "Hurts"

@@ -23,6 +23,8 @@ pub(super) enum CardAsked {
     PutOn(EntityId),
     /// Pick this entity in the level.
     GoTo(EntityId),
+    /// Show the flow as Cas.
+    ShowCas,
     /// Say this.
     Say(String),
 }
@@ -65,6 +67,7 @@ impl Editor {
                 self.selection.only(id);
                 self.frame_selection();
             }
+            CardAsked::ShowCas => self.show_flow_cas(),
             CardAsked::Say(words) => self.message = Some(words),
         }
     }
@@ -768,6 +771,9 @@ fn range_rows(ui: &mut Ui, now: &mut Variable) {
     }
 }
 
+/// The most mistakes a flow's card lists: the rest are on the page.
+const MOST_SAID: usize = 12;
+
 /// The flow itself: what it does, what's wrong, and who has it.
 fn flow_card(ui: &mut Ui, page: &mut OpenFlow, holders: &[Holder]) -> Option<CardAsked> {
     let mut asked = None;
@@ -779,12 +785,22 @@ fn flow_card(ui: &mut Ui, page: &mut OpenFlow, holders: &[Holder]) -> Option<Car
             "What it does, in a line",
             2,
         );
+        ui.add_space(size::GAP);
+        let show = widgets::plain(ui, "Show as Cas");
+        #[cfg(test)]
+        crate::ui::test_window::note(&show, "Show as Cas");
+        if show
+            .on_hover_text("The code it becomes, to read, to copy, or to go on with instead")
+            .clicked()
+        {
+            asked = Some(CardAsked::ShowCas);
+        }
     });
     if !page.mistakes.is_empty() {
         let mut to = None;
         let title = format!("Problems · {}", page.mistakes.len());
         fields::card(ui, &title, |ui| {
-            for mistake in &page.mistakes {
+            for mistake in page.mistakes.iter().take(MOST_SAID) {
                 let ink = if mistake.warning {
                     colour::WARNING
                 } else {
@@ -793,6 +809,10 @@ fn flow_card(ui: &mut Ui, page: &mut OpenFlow, holders: &[Holder]) -> Option<Car
                 if widgets::clickable_words(ui, &mistake.words, ink).clicked() {
                     to = Some(mistake.clone());
                 }
+            }
+            if page.mistakes.len() > MOST_SAID {
+                let more = page.mistakes.len() - MOST_SAID;
+                fields::tip_line(ui, &format!("And {more} more, marked on the page."));
             }
         });
         if let Some(mistake) = to {

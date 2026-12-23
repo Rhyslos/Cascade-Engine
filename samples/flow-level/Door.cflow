@@ -1,0 +1,27 @@
+format = 1
+says = "The player walking in goes to the next level."
+
+[[variable]]
+name = "leadsTo"
+type = "choice:LevelFile"
+start = "Main"
+tip = "Which level it goes to"
+
+[[node]]
+id = "n1"
+kind = "entered"
+x = 0.0
+y = 0.0
+values = { only = "Player" }
+
+[[node]]
+id = "n2"
+kind = "goToLevel"
+x = 256.0
+y = 0.0
+values = { level = "$leadsTo" }
+
+[[wire]]
+from = "n1.next"
+to = "n2"
+

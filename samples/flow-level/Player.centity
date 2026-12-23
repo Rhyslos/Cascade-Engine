@@ -1,0 +1,42 @@
+format = 2
+
+[[entity]]
+name = "Player"
+tags = ["Player"]
+position = [0.0, 0.0]
+
+[entity.look]
+picture = "332c7a43e76c9ab0"
+
+[entity.collider]
+size = [1.0, 1.0]
+offset = [0.0, 0.5]
+
+[entity.character]
+run_speed = 6.0
+speed_up = 0.08
+slow_down = 0.05
+jump_height = 3.0
+time_up = 0.35
+lower_jump = true
+grace = 0.1
+early_press = 0.1
+fastest_fall = 20.0
+moves = "Move"
+jump = "Jump"
+on = true
+
+[[entity.code]]
+module = "Hero"
+
+[[entity]]
+name = "Camera"
+parent = 0
+position = [0.0, 0.0]
+
+[entity.camera]
+active = true
+follows = 0
+dead_zone = [1.0, 0.75]
+smoothing = 0.2
+areas = true
