@@ -515,8 +515,8 @@ def words(name, pin, offset, size, text, parent=None, tall=9.0, **says):
 
 def screens():
     write("screens/Hud.cscreen", "format = 1\n"
-          + panel("Clock", "top-left", (4, 4), (104, 16))
-          + words("Time", "top-left", (6, 2), (94, 10), "Monday", "Clock")
+          + panel("Clock", "top-left", (4, 4), (154, 16))
+          + words("Time", "top-left", (6, 2), (144, 10), "Monday", "Clock")
           + panel("Bag", "bottom-left", (4, 4), (236, 16))
           + words("Holding", "top-left", (6, 2), (226, 10), "Hoe", "Bag")
           + panel("Mine", "top-left", (4, 24), (104, 16), hidden="true")

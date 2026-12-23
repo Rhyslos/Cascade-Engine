@@ -87,24 +87,9 @@ def home():
     walk("W", 0.7)
 
 
-def main():
-    say("Monday: dig, plant and water three cells, and to bed.")
-    to_field(4)
-    each_cell("EQEQEQ")
-    to_bed()
-    say("Tuesday: water them, and meet Mira in the town.")
-    to_field()
-    tap("QQ")
-    each_cell("E")
-    to_town(again=False)
-    talk([0])
-    home()
-    to_bed()
-    say("Wednesday: water them.")
-    to_field()
-    each_cell("E")
-    to_bed()
-    say("Thursday: pick them, give Mira one, sell the rest and buy seeds.")
+def pick_and_trade(first="Thursday"):
+    """Pick them, give Mira one, sell the rest and buy seeds."""
+    say("%s: pick them, give Mira one, sell the rest and buy seeds." % first)
     to_field()
     each_cell("E")
     to_town()
@@ -123,16 +108,44 @@ def main():
     walk("A", 10.5)
     home()
     to_bed()
-    say("Friday: plant again.")
+
+
+def plant(day):
+    say("%s: plant again." % day)
     to_field()
     tap("QQ")
     each_cell("EQEQQ")
     to_bed()
-    say("Saturday: water them.")
+
+
+def water(day, take="Q"):
+    say("%s: water them." % day)
     to_field()
-    tap("Q")
+    tap(take)
     each_cell("E")
     to_bed()
+
+
+def week():
+    say("Monday: dig, plant and water three cells, and to bed.")
+    to_field(4)
+    each_cell("EQEQEQ")
+    to_bed()
+    say("Tuesday: water them, and meet Mira in the town.")
+    to_field()
+    tap("QQ")
+    each_cell("E")
+    to_town(again=False)
+    talk([0])
+    home()
+    to_bed()
+    say("Wednesday: water them.")
+    to_field()
+    each_cell("E")
+    to_bed()
+    pick_and_trade()
+    plant("Friday")
+    water("Saturday")
     say("Sunday: water them. The shop is closed, and Tom sits by it.")
     to_field()
     each_cell("E")
@@ -146,6 +159,10 @@ def main():
     walk("A", 5)
     home()
     to_bed()
+
+
+def main():
+    week()
     say("Monday again: pick them, and the morning loaded, pick them again.")
     to_field()
     each_cell("E")

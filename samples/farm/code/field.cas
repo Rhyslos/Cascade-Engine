@@ -3,7 +3,7 @@
 
 import Entity, World, Tag, Tile, CellFlag, CellNumber, CellWord from "game";
 import Me from "code/me";
-import Sky from "code/day";
+import Sky, Season from "code/day";
 
 export module Field {
     int daysToGrow: 3 (1..10, "Watered days from seeds to ripe");
@@ -62,13 +62,15 @@ export module Field {
         return true;
     }
 
-    -- The night: what was watered grows a day, and the soil dries.
+    -- The night: what was watered grows a day, but in the winter, and the
+    -- soil dries.
     private method night() {
+        bool grows: Me.day().season(slept) != Season.Winter;
         loop (Vector2 cell in entity.paintedCells()) {
             is entity.cellFlag(cell, CellFlag.Watered)? then {
                 entity.setCellFlag(cell, CellFlag.Watered, false);
                 entity.setTile(cell, Tile.Soil);
-                is entity.cellWord(cell, CellWord.Crop) != ""? then {
+                is grows && entity.cellWord(cell, CellWord.Crop) != ""? then {
                     entity.setCellNumber(cell, CellNumber.Days, entity.cellNumber(cell, CellNumber.Days) + 1);
                     showCrop(cell);
                 }

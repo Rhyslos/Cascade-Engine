@@ -129,7 +129,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 17. ✅ (pull request 461) **A look for each season,** switched as one. *Why:* trees and grass change without four copies of every level.
 18. ✅ (pull request 462) **The engine at the farm's size:** a year's save and a walking town, timed and kept fast. *Why:* a long game shouldn't slow down.
 19. ✅ (pull request 463) **Recipes in the manual:** the calendar, crops, inventory, shops, friendships and schedules.
-20. ⬜ **The farming game played through a year.** *Why:* Alpha 1's proof.
+20. ✅ (pull request 464) **The farming game played through a year.** *Why:* Alpha 1's proof.
 
 **Ends with:** the farming and life game played through, a scale check, and a review.
 

@@ -2,11 +2,11 @@
 
 Milestone 5's farming game, growing slice by slice: a small farm, a town beside it, and a mine under that. Open it in the editor with File › Open (or `cascade-engine samples/farm`), and press Play: W, A, S and D walk, E (or Space) uses what's held on the cell in front and talks, or swings the pick down the mine, Q swaps between the hoe, the seeds and the watering can, M lists the saved mornings to load, and L loads the last.
 
-**The way through:** dig a cell of grass, plant it and water it, and sleep at the house's door. The night grows what was watered and saves the morning; watered three days, a turnip is ripe. Some days it rains, which waters the field, and in the winter it snows. The road east leads to the town: Mira looks after the flowers and takes a turnip a day, and Tom buys turnips and sells seeds in his shop, from 9 to 17 on every day but Sunday. Both go about their day by the timetable, finding their own way, round the flower bed.
+**The way through:** dig a cell of grass, plant it and water it, and sleep at the house's door. The night grows what was watered and saves the morning; watered three days, a turnip is ripe. Some days it rains, which waters the field, and in the winter it snows and nothing grows. A season is a week, so a year is 28 days. The road east leads to the town: Mira looks after the flowers and takes a turnip a day, and Tom buys turnips and sells seeds in his shop, from 9 to 17 on every day but Sunday. Both go about their day by the timetable, finding their own way, round the flower bed.
 
 **The mine** is at the road's east end: ten dark floors, made afresh each day. Dig through the rock, strike the slimes before they leap, take the gems shining in it (Tom buys them), and find the ladder down; the one up leads back to the town.
 
-**Played by tests:** `playthrough.txt` is a week of the farm as input, and `mine.txt` the ten floors; `crates/app/src/editor/headless.rs` plays both and checks what happened came in order. By hand: `cascade-engine --play samples/farm --inputs samples/farm/playthrough.txt`.
+**Played by tests:** `playthrough.txt` is a week of the farm as input, `year.txt` a year, and `mine.txt` the ten floors; `crates/app/src/editor/headless.rs` plays them all and checks what happened came in order. By hand: `cascade-engine --play samples/farm --inputs samples/farm/playthrough.txt`.
 
 | File or folder | What it's for |
 | --- | --- |
@@ -24,5 +24,5 @@ Milestone 5's farming game, growing slice by slice: a small farm, a town beside 
 | `sounds/` | Each place's tune. |
 | `talk/` | The conversations. |
 | `tools/` | The scripts that make the rest, and the play-through. |
-| `playthrough.txt`, `mine.txt` | The week, and the way down the mine, as input to `--play`. |
+| `playthrough.txt`, `year.txt`, `mine.txt` | The week, the year, and the way down the mine, as input to `--play`. |
 | `.gitignore` | Leaves out what the editor keeps beside a project (`.reports/`, `.saves/`) and Python's caches. |
