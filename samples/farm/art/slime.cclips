@@ -1,0 +1,36 @@
+format = 1
+picture = "0482e3fcbb08da07"
+
+[[clip]]
+name = "Sit"
+fps = 1.0
+loop = true
+
+[[clip.direction]]
+facing = "Right"
+frames = ["SlimeSit"]
+
+[[clip]]
+name = "Hop"
+fps = 6.0
+loop = true
+
+[[clip.direction]]
+facing = "Right"
+frames = ["SlimeSit", "SlimeHop"]
+
+[[clip]]
+name = "Leap"
+fps = 5.0
+loop = false
+
+[[clip.direction]]
+facing = "Right"
+frames = ["SlimeSit", "SlimeSit", "SlimeHop"]
+
+[[clip.hitbox]]
+name = "Slime"
+size = [1.8, 1.4]
+offset = [0.0, 0.3]
+frames = [3]
+layers = 1

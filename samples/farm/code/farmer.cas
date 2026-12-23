@@ -12,6 +12,7 @@ export module Farmer {
     int seeds: 3 (0..99, "Seeds to start with");
     int gold: 0 (0..9999, "Gold to start with");
     int turnips: 0;
+    int gems: 0;
     int hearts: 0;                        -- how fond Mira is
     bool metMira: false;
     private int gaveOn: 0;                -- the day Mira last had a turnip
@@ -31,14 +32,20 @@ export module Farmer {
                 use(fields[0].get(Field), cell);
             }
         }
-        Screens.setText(ScreenPart.Hud.Holding, "[b]{tool}[/b]   Seeds {seeds}   Turnips {turnips}   Gold {gold}");
+        Screens.setText(ScreenPart.Hud.Holding, "[b]{tool}[/b]   Seeds {seeds}   Turnips {turnips}   Gems {gems}   Gold {gold}");
     }
 
-    -- Sells every turnip.
-    method sell(int each) {
-        print("sold {turnips} for {turnips * each}");
-        gold +: turnips * each;
+    -- Sells every turnip and gem.
+    method sell(int each, int eachGem) {
+        is turnips > 0? then {
+            print("sold {turnips} for {turnips * each}");
+        }
+        is gems > 0? then {
+            print("sold {gems} gems for {gems * eachGem}");
+        }
+        gold +: turnips * each + gems * eachGem;
         turnips: 0;
+        gems: 0;
     }
 
     -- Buys seeds, if there's gold enough.
@@ -86,7 +93,7 @@ export module Farmer {
     }
 
     -- The way the farmer faces, one cell of it.
-    private method Vector2 ahead() {
+    method Vector2 ahead() {
         is entity.facing == Left? then {
             return [-1, 0];
         } or is entity.facing == Right? then {

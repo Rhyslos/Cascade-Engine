@@ -1,0 +1,16 @@
+id = "0482e3fcbb08da07"
+hash = "28e41e006064b7b540032be7bf29ec0b5f1db7c3a522f39d20ae7582b7550c8c"
+
+[[piece]]
+name = "SlimeSit"
+x = 0
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "SlimeHop"
+x = 17
+y = 0
+w = 16
+h = 16

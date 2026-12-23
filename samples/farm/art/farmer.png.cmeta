@@ -1,5 +1,5 @@
 id = "7096d4b7991cc2bc"
-hash = "1c3acc03958fa39352e5a6fd6a90fc42792cacf7d6132ec6c930bfb546acaa5b"
+hash = "2f951ff489b3a896f64d6afd4e6bfe9398893996ced0d62325e6f948c01b4130"
 
 [[piece]]
 name = "FarmerDown0"
@@ -84,3 +84,66 @@ x = 187
 y = 0
 w = 16
 h = 24
+
+[[piece]]
+name = "SwingDown0"
+x = 204
+y = 0
+w = 48
+h = 40
+
+[[piece]]
+name = "SwingDown1"
+x = 253
+y = 0
+w = 48
+h = 40
+
+[[piece]]
+name = "SwingDown2"
+x = 302
+y = 0
+w = 48
+h = 40
+
+[[piece]]
+name = "SwingRight0"
+x = 351
+y = 0
+w = 48
+h = 40
+
+[[piece]]
+name = "SwingRight1"
+x = 400
+y = 0
+w = 48
+h = 40
+
+[[piece]]
+name = "SwingRight2"
+x = 449
+y = 0
+w = 48
+h = 40
+
+[[piece]]
+name = "SwingUp0"
+x = 498
+y = 0
+w = 48
+h = 40
+
+[[piece]]
+name = "SwingUp1"
+x = 547
+y = 0
+w = 48
+h = 40
+
+[[piece]]
+name = "SwingUp2"
+x = 596
+y = 0
+w = 48
+h = 40

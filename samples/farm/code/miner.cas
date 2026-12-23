@@ -1,0 +1,106 @@
+-- The farmer down the mine: their health, the pick swung with Use, digging
+-- what's in front as it lands and striking slimes by its hitbox, and which
+-- floor they're on.
+
+import Entity, World, Input, Action, Clip, FrameEvent, Hitbox, Facing, Screens, ScreenPart from "game";
+import Floor, Slime from "code/mine";
+import Farmer from "code/farmer";
+import Bedtime from "code/bed";
+
+export module Miner {
+    int most: 6 (1..20, "Health when rested");
+    int health: 6;
+    int floor: 1;                         -- the one they're on, or were last
+    int deepest: 1;
+    private bool swinging: false;
+    private float safe: 0;                -- seconds left when nothing hurts again
+    link entity.Frame: landed;
+    link entity.ClipEnded: swung;
+    link entity.Struck: struck;
+    link entity.StruckBy: hurt;
+
+    update {
+        safe: Maths.max(safe - delta, 0);
+        is not isBelow()? then {
+            Screens.hidePart(ScreenPart.Hud.Mine);
+            return;
+        }
+        Screens.showPart(ScreenPart.Hud.Mine);
+        Screens.setText(ScreenPart.Hud.Health, "Floor {floor}   Health {health}/{most}");
+        is Input.isPressed(Action.Use) && not swinging && health > 0? then {
+            swing();
+        }
+    }
+
+    -- Whether the farmer is down the mine.
+    method bool isBelow() {
+        return World.having(Floor).count() > 0;
+    }
+
+    -- A floor further down.
+    method descend() {
+        floor +: 1;
+        deepest: Maths.max(deepest, floor);
+    }
+
+    -- A night's sleep.
+    method rest() {
+        health: most;
+    }
+
+    -- The ready-made character stands still while the pick swings.
+    private method swing() {
+        swinging: true;
+        entity.characterOn: false;
+        is entity.facing == Up? then {
+            entity.clip: Clip.SwingUp;
+        } or is entity.facing == Down? then {
+            entity.clip: Clip.SwingDown;
+        } or {
+            entity.mirrored: entity.facing == Left;
+            entity.clip: Clip.SwingRight;
+        }
+    }
+
+    private method landed(FrameEvent which) {
+        is which == Strike && isBelow()? then {
+            World.having(Floor)[0].get(Floor).dig(entity.position + [0, 0.3] + entity.get(Farmer).ahead() * 0.9);
+        }
+    }
+
+    private method swung(Clip clip) {
+        swinging: false;
+        entity.mirrored: false;
+        entity.characterOn: true;
+    }
+
+    private method struck(Entity what, Hitbox with) {
+        Slime slime: what.get(Slime);
+        is slime != nothing? then {
+            slime.hurt(entity.position);
+        }
+    }
+
+    -- Out of health, they come to at home, half their gems lost.
+    private method hurt(Entity by, Hitbox with) {
+        is health <= 0 || safe > 0? then {
+            return;
+        }
+        safe: 1;
+        health -: 1;
+        entity.flash: [1, 0.2, 0.2, 0.7];
+        after 0.15 {
+            entity.flash: nothing;
+        }
+        is not swinging? then {
+            entity.push((entity.position - by.position).normalized() * 6);
+        }
+        is health == 0? then {
+            Farmer farmer: entity.get(Farmer);
+            farmer.gems -: (farmer.gems / 2).ceil();
+            print("fainted on floor {floor}");
+            Bedtime.sleep();
+        }
+    }
+}
+end

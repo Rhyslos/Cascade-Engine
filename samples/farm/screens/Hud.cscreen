@@ -26,7 +26,7 @@ colour = [1.0, 1.0, 1.0, 1.0]
 name = "Bag"
 pin = "bottom-left"
 offset = [4.0, 4.0]
-size = [196.0, 16.0]
+size = [236.0, 16.0]
 kind = "panel"
 fill = [0.12, 0.09, 0.08, 0.85]
 edge = [0.0, 0.0, 0.0, 0.0]
@@ -38,9 +38,32 @@ name = "Holding"
 parent = "Bag"
 pin = "top-left"
 offset = [6.0, 2.0]
-size = [186.0, 10.0]
+size = [226.0, 10.0]
 kind = "text"
 words = "Hoe"
+text_size = 9.0
+colour = [1.0, 1.0, 1.0, 1.0]
+
+[[element]]
+name = "Mine"
+pin = "top-left"
+offset = [4.0, 24.0]
+size = [104.0, 16.0]
+kind = "panel"
+fill = [0.12, 0.09, 0.08, 0.85]
+edge = [0.0, 0.0, 0.0, 0.0]
+edge_width = 0.0
+corners = 3.0
+hidden = true
+
+[[element]]
+name = "Health"
+parent = "Mine"
+pin = "top-left"
+offset = [6.0, 2.0]
+size = [94.0, 10.0]
+kind = "text"
+words = "Floor 1"
 text_size = 9.0
 colour = [1.0, 1.0, 1.0, 1.0]
 

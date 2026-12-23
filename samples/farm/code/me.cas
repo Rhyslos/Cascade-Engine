@@ -4,11 +4,15 @@
 
 import Entity, World from "game";
 import Farmer from "code/farmer";
+import Miner from "code/miner";
 import Day from "code/day";
 
 export single module Me {
     method Farmer farmer() {
         return World.having(Farmer)[0].get(Farmer);
+    }
+    method Miner miner() {
+        return World.having(Miner)[0].get(Miner);
     }
     method Day day() {
         return World.having(Day)[0].get(Day);

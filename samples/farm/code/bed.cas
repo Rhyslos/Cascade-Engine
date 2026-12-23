@@ -29,10 +29,22 @@ export single module Bedtime {
     private bool asleep: false;
     private ScreenLook dark: nothing;
 
+    private bool tired: false;
+
     method sleep() {
-        is asleep? then {
-            return;
+        tired: true;
+    }
+
+    -- The night is begun from here, not from whoever's code asked for it:
+    -- its timers would end with that, left behind in another level.
+    update {
+        is tired && not asleep? then {
+            night();
         }
+        tired: false;
+    }
+
+    private method night() {
         asleep: true;
         World.hold("Bedtime");
         Screens.show(ScreenFile.Night);

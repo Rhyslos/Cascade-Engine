@@ -34,3 +34,63 @@ frames = ["FarmerRight0", "FarmerRight1", "FarmerRight2", "FarmerRight3"]
 [[clip.direction]]
 facing = "Up"
 frames = ["FarmerUp0", "FarmerUp1", "FarmerUp2", "FarmerUp3"]
+
+[[clip]]
+name = "SwingDown"
+fps = 12.0
+loop = false
+
+[[clip.direction]]
+facing = "Right"
+frames = ["SwingDown0", "SwingDown1", "SwingDown2"]
+
+[[clip.event]]
+frame = 3
+name = "Strike"
+
+[[clip.hitbox]]
+name = "Pick"
+size = [1.5, 1.5]
+offset = [0.00, -0.30]
+frames = [2, 3]
+layers = 4
+
+[[clip]]
+name = "SwingRight"
+fps = 12.0
+loop = false
+
+[[clip.direction]]
+facing = "Right"
+frames = ["SwingRight0", "SwingRight1", "SwingRight2"]
+
+[[clip.event]]
+frame = 3
+name = "Strike"
+
+[[clip.hitbox]]
+name = "Pick"
+size = [1.5, 1.5]
+offset = [0.70, 0.40]
+frames = [2, 3]
+layers = 4
+
+[[clip]]
+name = "SwingUp"
+fps = 12.0
+loop = false
+
+[[clip.direction]]
+facing = "Right"
+frames = ["SwingUp0", "SwingUp1", "SwingUp2"]
+
+[[clip.event]]
+frame = 3
+name = "Strike"
+
+[[clip.hitbox]]
+name = "Pick"
+size = [1.5, 1.5]
+offset = [0.00, 0.90]
+frames = [2, 3]
+layers = 4

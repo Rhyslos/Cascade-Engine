@@ -1,5 +1,5 @@
 """Makes the sample farm's pictures, sprite sheet, tile map, clips, tunes,
-screens, project file, timetable and levels.
+screens, project file, timetable, saved entities and levels.
 
 Run from the sample's folder: `python3 tools/make.py`, with Pillow, and
 ffmpeg for the tunes. Game code (`code/`), the conversations (`talk/`) and
@@ -189,6 +189,64 @@ def bench():
     return img
 
 
+def cave_floor():
+    img, d = picture(back=(120, 108, 102, 255))
+    d.point([(3, 4), (11, 9), (6, 13), (13, 2)], fill=(98, 88, 84, 255))
+    return img
+
+
+def rock(back=(92, 80, 88, 255), lump=(112, 100, 106, 255)):
+    img, d = picture(back=back)
+    for x0, y0, x1, y1 in [(1, 1, 7, 6), (9, 3, 14, 9), (3, 9, 10, 14)]:
+        d.rectangle([x0, y0, x1, y1], fill=lump)
+    return img
+
+
+def ore():
+    img = rock()
+    ImageDraw.Draw(img).point([(4, 4), (5, 3), (11, 6), (12, 7), (6, 12), (8, 11)], fill=(120, 222, 232, 255))
+    return img
+
+
+def ladder(down):
+    """A ladder: out of a hole in the floor, or up a shaft of daylight."""
+    img, d = picture(back=(26, 20, 28, 255) if down else (196, 188, 160, 255))
+    for x in (4, 10):
+        d.rectangle([x, 0, x + 1, 15], fill=WOOD)
+    for y in (2, 7, 12):
+        d.rectangle([4, y, 11, y + 1], fill=WOOD)
+    return img
+
+
+def mouth():
+    """The way into the mine: a dark arch in a heap of rock."""
+    img, d = picture(48, 32)
+    d.polygon([(0, 31), (4, 12), (14, 2), (33, 1), (44, 12), (47, 31)], fill=(92, 80, 88, 255))
+    d.polygon([(6, 20), (12, 8), (30, 5), (38, 13), (30, 10), (14, 12)], fill=(120, 108, 112, 255))
+    d.rectangle([17, 13, 30, 31], fill=(18, 14, 22, 255))
+    d.rectangle([15, 12, 17, 31], fill=WOOD)
+    d.rectangle([30, 12, 32, 31], fill=WOOD)
+    d.rectangle([14, 10, 33, 12], fill=WOOD)
+    return img
+
+
+def gem():
+    img, d = picture()
+    d.polygon([(8, 3), (12, 7), (8, 13), (4, 7)], fill=(70, 170, 200, 255))
+    d.polygon([(8, 3), (12, 7), (4, 7)], fill=(150, 236, 244, 255))
+    return img
+
+
+def slime(step):
+    """Sitting flat (0), then up on its way (1)."""
+    img, d = picture()
+    d.ellipse([1, 6, 14, 17] if step == 0 else [3, 1, 12, 13], fill=(116, 190, 92, 255))
+    d.rectangle([0, 16, 15, 16], fill=(0, 0, 0, 0))
+    y = 10 if step == 0 else 6
+    d.point([(5, y), (10, y)], fill=(30, 50, 30, 255))
+    return img
+
+
 def crop(stage):
     img, d = picture()
     leaf, light = (62, 132, 60, 255), (104, 176, 84, 255)
@@ -234,6 +292,26 @@ def person(way, step=0, straw=STRAW, shirt=RED, legs=BLUE, hat=True):
     else:
         d.rectangle([5, 17, 7, left], fill=legs)
         d.rectangle([8, 17, 10, right], fill=legs)
+    return img
+
+
+def swinging(way, step):
+    """The farmer swinging a pick, 48 by 40, standing at the middle of its
+    foot: raised, over, and struck."""
+    img = Image.new("RGBA", (48, 40), (0, 0, 0, 0))
+    img.alpha_composite(person(way), (16, 16))
+    d = ImageDraw.Draw(img)
+    hand, head = {
+        "Right": ((26, 28), [(24, 12), (37, 18), (40, 31)]),
+        "Down": ((27, 29), [(32, 14), (34, 26), (27, 38)]),
+        "Up": ((27, 26), [(36, 24), (33, 12), (25, 6)]),
+    }[way]
+    x, y = head[step]
+    d.line([hand, (x, y)], fill=WOOD, width=2)
+    across = (y - hand[1], hand[0] - x)
+    long = max(1, math.hypot(*across))
+    ox, oy = across[0] / long * 5, across[1] / long * 5
+    d.line([(x - ox, y - oy), (x + ox, y + oy)], fill=(190, 196, 206, 255), width=2)
     return img
 
 
@@ -286,16 +364,20 @@ def tiles():
          ("Fence", fence()), ("FenceCorner", corner()), ("Tree", tree()), ("House", house())]
         + [(name, crop(n)) for n, name in enumerate(CROPS)]
         + [("BlueHouse", house((92, 124, 170, 255))), ("Shop", shop()), ("FlowerBed", flower_bed()), ("Cobbles", cobbles()),
-           ("Water", water()), ("Boards", boards()), ("InsideWall", inside_wall()), ("SideWall", side_wall()), ("Counter", counter()), ("Shelf", shelf()), ("Bench", bench())])
+           ("Water", water()), ("Boards", boards()), ("InsideWall", inside_wall()), ("SideWall", side_wall()), ("Counter", counter()), ("Shelf", shelf()), ("Bench", bench()),
+           ("CaveFloor", cave_floor()), ("Rock", rock()), ("Ore", ore()), ("OldRock", rock((52, 44, 54, 255), (64, 56, 66, 255))),
+           ("LadderDown", ladder(True)), ("LadderUp", ladder(False)), ("MineMouth", mouth())])
     of = write_picture("art/farm.png", img)
     text = 'format = 8\npicture = "%s"\nby_hand = true\n' % of
     text += setting("Grass", solid=False, tag='"Farmable"', random='[{ tile = "Flowers", weight = 1 }]', weight=12)
     text += setting("Flowers", solid=False, tag='"Farmable"')
     # Villagers go round a flower bed; the farmer may trample it.
     text += setting("FlowerBed", solid=False, kept_off=True)
-    for name in ("Path", "Soil", "WetSoil", "Cobbles", "Boards"):
+    for name in ("Path", "Soil", "WetSoil", "Cobbles", "Boards", "CaveFloor", "LadderDown", "LadderUp"):
         text += setting(name, solid=False)
-    for name in ("Tree", "House", "BlueHouse", "Shop", "Bench"):
+    for name in ("Rock", "Ore", "OldRock"):
+        text += setting(name, stops_light=True)
+    for name in ("Tree", "House", "BlueHouse", "Shop", "Bench", "MineMouth"):
         text += setting(name, stands=1)
     for n, name in enumerate(CROPS):
         text += setting(name, solid=False, stands=1 if n > 1 else 0)
@@ -305,23 +387,49 @@ def tiles():
     return write("art/Farm.cmap", 'format = 2\ncell = [16, 16]\nsheet = ["%s"]\n' % sheet)
 
 
-def clips(name, **looks):
-    """Someone's pictures, and their clips standing and walking."""
+# Where the pick strikes, swung each way: the cell in front.
+PICK = {"Right": (0.7, 0.4), "Down": (0.0, -0.3), "Up": (0.0, 0.9)}
+
+
+def clips(name, picks=False, **looks):
+    """Someone's pictures, and their clips standing and walking, and
+    swinging a pick for one who `picks`."""
     ways = ["Down", "Right", "Up"]
-    img, pieces = packed([("%s%s%d" % (name.capitalize(), way, n), person(way, n, **looks)) for way in ways for n in range(4)])
+    pictures = [("%s%s%d" % (name.capitalize(), way, n), person(way, n, **looks)) for way in ways for n in range(4)]
+    if picks:
+        pictures += [("Swing%s%d" % (way, n), swinging(way, n)) for way in ways for n in range(3)]
+    img, pieces = packed(pictures)
     of = write_picture("art/%s.png" % name, img, pieces)
     text = 'format = 1\npicture = "%s"\n' % of
     for clip, fps, frames in (("Stand", 1, [0]), ("Walk", 8, [0, 1, 2, 3])):
         text += '\n[[clip]]\nname = "%s"\nfps = %.1f\nloop = true\n' % (clip, fps)
         for way in ways:
             text += '\n[[clip.direction]]\nfacing = "%s"\nframes = [%s]\n' % (way, ", ".join('"%s%s%d"' % (name.capitalize(), way, n) for n in frames))
+    for way in ways if picks else []:
+        text += '\n[[clip]]\nname = "Swing%s"\nfps = 12.0\nloop = false\n' % way
+        text += '\n[[clip.direction]]\nfacing = "Right"\nframes = [%s]\n' % ", ".join('"Swing%s%d"' % (way, n) for n in range(3))
+        text += '\n[[clip.event]]\nframe = 3\nname = "Strike"\n'
+        text += '\n[[clip.hitbox]]\nname = "Pick"\nsize = [1.5, 1.5]\noffset = [%.2f, %.2f]\nframes = [2, 3]\nlayers = 4\n' % PICK[way]
     return of, write("art/%s.cclips" % name, text)
+
+
+def slime_clips():
+    """A slime: sitting, hopping along, and leaping, which hurts."""
+    img, pieces = packed([("SlimeSit", slime(0)), ("SlimeHop", slime(1))])
+    of = write_picture("art/slime.png", img, pieces)
+    text = 'format = 1\npicture = "%s"\n' % of
+    for clip, fps, frames in (("Sit", 1, '"SlimeSit"'), ("Hop", 6, '"SlimeSit", "SlimeHop"'), ("Leap", 5, '"SlimeSit", "SlimeSit", "SlimeHop"')):
+        text += '\n[[clip]]\nname = "%s"\nfps = %.1f\nloop = %s\n' % (clip, fps, "false" if clip == "Leap" else "true")
+        text += '\n[[clip.direction]]\nfacing = "Right"\nframes = [%s]\n' % frames
+    text += '\n[[clip.hitbox]]\nname = "Slime"\nsize = [1.8, 1.4]\noffset = [0.0, 0.3]\nframes = [3]\nlayers = 1\n'
+    return of, write("art/slime.cclips", text)
 
 
 # A tune is a melody over a bass, a letter and an octave a beat; . holds.
 TUNES = {
     "FarmTune": (100, "C5 E5 G5 E5 D5 F5 A5 . G5 E5 C5 E5 D5 . . . E5 G5 C6 G5 A5 F5 D5 . E5 D5 B4 D5 C5 . . .", "C3 . G3 . F3 . D3 . C3 . E3 . G3 . . . C3 . E3 . F3 . D3 . G3 . G2 . C3 . . ."),
     "TownTune": (132, "G5 . B5 D6 B5 G5 A5 . C6 A5 F5 A5 G5 . . . E5 G5 B5 G5 A5 C6 E6 C6 D6 B5 A5 F5 G5 . . .", "G3 D3 G3 D3 F3 C3 F3 C3 F3 C3 D3 A3 G3 D3 G3 D3 E3 B3 E3 B3 A3 E3 A3 E3 D3 A3 D3 F3 G3 D3 G3 ."),
+    "MineTune": (72, "D4 . . F4 . . A4 . G4 . . . E4 . . . D4 . . F4 . . C5 . A4 . . . . . . .", "D2 . . . D2 . . . C2 . . . C2 . . . B2 . . . F2 . . . A2 . . . A2 . . ."),
     "ShopTune": (84, "A4 . C5 . E5 . D5 C5 B4 . D5 . G5 . . . A4 . C5 . F5 . E5 D5 C5 . B4 . A4 . . .", "A2 . E3 . A2 . E3 . G2 . D3 . G2 . D3 . F2 . C3 . F2 . C3 . E2 . E3 . A2 . . ."),
 }
 RATE = 22050
@@ -385,8 +493,10 @@ def screens():
     write("screens/Hud.cscreen", "format = 1\n"
           + panel("Clock", "top-left", (4, 4), (104, 16))
           + words("Time", "top-left", (6, 2), (94, 10), "Monday", "Clock")
-          + panel("Bag", "bottom-left", (4, 4), (196, 16))
-          + words("Holding", "top-left", (6, 2), (186, 10), "Hoe", "Bag")
+          + panel("Bag", "bottom-left", (4, 4), (236, 16))
+          + words("Holding", "top-left", (6, 2), (226, 10), "Hoe", "Bag")
+          + panel("Mine", "top-left", (4, 24), (104, 16), hidden="true")
+          + words("Health", "top-left", (6, 2), (94, 10), "Floor 1", "Mine")
           + words("Note", "middle", (0, 60), (160, 10), "", hidden="true")
           + words("Keys", "top-right", (6, 6), (150, 8), "E use   Q swap   M saves", tall=7.0))
     write("screens/Saves.cscreen", "format = 1\n"
@@ -406,7 +516,7 @@ def project(mira_face, tom_face):
     open(os.path.join(ROOT, "Farm.cge"), "w").write('''format = 1
 name = "Farm"
 main = "Farm.clevel"
-tags = ["Player", "Farmable", "Crops", "Marker", "Home"]
+tags = ["Player", "Farmable", "Crops", "Marker", "Home", "Foot", "Rocks"]
 
 [game]
 resolution = [320, 180]
@@ -507,6 +617,11 @@ class Level:
         self.names.append(name)
         self.out += ["[[entity]]", 'name = "%s"' % name, 'category = "%s"' % category, "position = [%.2f, %.2f]" % at] + body + [""]
 
+    def spot(self, name, at, module, **values):
+        """Somewhere code hears whoever plays walk into."""
+        self.add(name, at, "Land", ["[entity.zone]", "size = [0.6, 0.5]", "offset = [0.0, 0.0]", "layers = [1]"] + code(module)
+                 + (["values = { %s }" % ", ".join("%s = %s" % v for v in values.items())] if values else []))
+
     def door(self, name, at, size, leads, **values):
         """A way to another level."""
         values = ", ".join(['leads = "%s"' % leads] + ["%s = %s" % v for v in values.items()])
@@ -515,7 +630,7 @@ class Level:
 
     def farmer(self, at, looks):
         """The farmer, who carries the day along, and the camera."""
-        self.add("Farmer", at, "People", ['tags = ["Player"]'] + person_parts(*looks, layer=1, speed=4.0) + code("Farmer") + code("Day"))
+        self.add("Farmer", at, "People", ['tags = ["Player"]'] + person_parts(*looks, layer=1, speed=4.0) + LANTERN + code("Farmer") + code("Miner") + code("Day"))
         self.add("Camera", at, "Land", ["[entity.camera]", "active = true", "follows = %d" % self.names.index("Farmer"),
                                         "dead_zone = [1.0, 1.0]", "smoothing = 0.1", "stay_inside = %d" % self.names.index("Ground")])
 
@@ -539,6 +654,25 @@ def person_parts(picture_id, clips_id, layer, speed):
 # What's built stops the farmer (layer 1) and the villagers (layer 2), who
 # pass each other.
 SOLID = ["[entity.collider]", "tiles = true", "layers = [1, 2]"]
+# The mine's rock stops the farmer and the slimes (layer 3), whom only the
+# pick and their own hops strike.
+ROCK = ["[entity.collider]", "tiles = true", "layers = [1, 3]"]
+# What the farmer carries, lit where it's dark (code/miner.cas).
+LANTERN = ["[entity.light]", "reach = 5.0", "colour = [1.0, 0.8, 0.5]", "flickers = true", "on = false"]
+
+
+def saved_entity(name, body):
+    """An entity kept as a file, for game code to make."""
+    write(name + ".centity", "\n".join(["format = 2", "", "[[entity]]", 'name = "%s"' % name, "position = [0.0, 0.0]"] + body) + "\n")
+
+
+def things(gem_id, slime_looks):
+    """What the mine's floors are made with."""
+    saved_entity("Gem", ['look = { picture = "%s" }' % gem_id, "draw = { order = 1 }", "[entity.light]", "reach = 1.8", "colour = [0.3, 0.7, 0.8]",
+                         "[entity.zone]", "size = [0.5, 0.5]", "offset = [0.0, 0.5]", "layers = [1]"] + code("Gem"))
+    body = person_parts(*slime_looks, layer=3, speed=2.0)
+    body = [line.replace('"Stand"', '"Sit"').replace('"Walk"', '"Hop"').replace('facing = "Down"', 'facing = "Right"') for line in body]
+    saved_entity("Slime", body + code("Slime"))
 
 
 def fenced(west, east, south, north):
@@ -597,13 +731,15 @@ def town(map_id, farmer, mira, tom):
         for y in range(2, 5):
             built[(x, y)] = ("Water", 0)
     built[(16, 10)] = ("Bench", 0)
-    for at in [(2, 3), (7, 2), (9, 12), (13, 12), (25, 9), (15, 2), (2, 12)]:
+    for at in [(2, 3), (7, 2), (9, 12), (13, 12), (15, 2), (2, 12)]:
         asset(built, "Tree", at, (1, 2))
+    asset(built, "MineMouth", (23, 8), (3, 2))
     to = Level("Town", "TownTune")
     to.add("Ground", (0, 0), "Land", painted(map_id, ground))
     to.add("Built", (0, 0), "Land", painted(map_id, built) + SOLID)
     to.farmer((1.5, 7.3), farmer)
     to.door("RoadHome", (0.3, 7.5), (0.6, 1.0), "Farm")
+    to.spot("MineDoor", (24.5, 7.85), "MineDoor")
     to.door("ShopDoor", (21.0, 9.8), (0.8, 0.3), "Shop", shop="true")
     for name, at, indoors in [("MiraHome", (5.5, 9.6), True), ("Flowers", (11.5, 7.5), False), ("Pond", (21.5, 5.5), False),
                               ("ShopFront", (18.5, 9.2), False), ("Shop", (21.0, 9.4), True), ("Seat", (15.5, 9.4), False)]:
@@ -641,16 +777,38 @@ def shop_level(map_id, farmer, tom):
     to.write()
 
 
+# The mine's size, and where the ladder up is, on every floor.
+DEEP_ACROSS, DEEP_UP, UP = 24, 16, (3, 12)
+
+
+def mine(map_id, farmer):
+    """One level for every floor: game code digs it out (code/mine.cas)."""
+    cells = [(x, y) for x in range(-2, DEEP_ACROSS + 2) for y in range(-2, DEEP_UP + 2)]
+    ground = {cell: ("CaveFloor", 0) for cell in cells}
+    ground[UP] = ("LadderUp", 0)
+    edge = {(x, y): ("OldRock", 0) for x, y in cells if not (0 <= x < DEEP_ACROSS and 0 <= y < DEEP_UP)}
+    to = Level("Mine", "MineTune")
+    to.add("Ground", (0, 0), "Land", painted(map_id, ground))
+    to.add("Rocks", (0, 0), "Land", ['tags = ["Rocks"]'] + painted(map_id, edge) + ROCK + code("Floor")
+           + ["values = { across = %d, up = %d, startX = %d, startY = %d }" % (DEEP_ACROSS, DEEP_UP, UP[0], UP[1] - 1)])
+    to.farmer((UP[0] + 0.5, UP[1] - 0.8), farmer)
+    to.add("Foot", (UP[0] + 0.5, UP[1] - 0.8), "Land", ['tags = ["Foot"]'])
+    to.spot("LadderUp", (UP[0] + 0.5, UP[1] + 0.6), "Ladder")
+    to.spot("LadderDown", (-1.0, -1.0), "Ladder", down="true")
+    to.write()
+
+
 def main():
     for folder in ("art", "screens", "sounds"):
         os.makedirs(os.path.join(ROOT, folder), exist_ok=True)
     map_id = tiles()
-    farmer = clips("farmer")
+    farmer = clips("farmer", picks=True)
     mira = clips("mira", straw=(200, 90, 60, 255), shirt=(214, 120, 150, 255), legs=(120, 80, 110, 255), hat=False)
     tom = clips("tom", straw=(60, 50, 40, 255), shirt=(90, 120, 190, 255), legs=(70, 60, 50, 255), hat=False)
     marker_id = write_picture("art/marker.png", marker())
     mira_face = write_picture("art/mira-portrait.png", portrait((200, 90, 60, 255), (214, 120, 150, 255), (250, 226, 200, 255)))
     tom_face = write_picture("art/tom-portrait.png", portrait((60, 50, 40, 255), (90, 120, 190, 255), (210, 226, 240, 255)))
+    things(write_picture("art/gem.png", gem()), slime_clips())
     tunes()
     screens()
     project(mira_face, tom_face)
@@ -658,6 +816,7 @@ def main():
     farm(map_id, farmer, marker_id)
     town(map_id, farmer, mira, tom)
     shop_level(map_id, farmer, tom)
+    mine(map_id, farmer)
 
 
 if __name__ == "__main__":
