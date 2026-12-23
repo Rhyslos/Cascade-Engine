@@ -931,3 +931,7 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **A node turned off is gone past:** the line goes on to the next. *Alternative:* the line stops there.
 - **A flow named as something else already is** (another flow, a code file's module, something of the engine's) is left out of the game and says so; the rest runs. *Alternative:* no Play until it's renamed.
 - **`World.tileMap()` was added for game code:** the level's first tile map, which tile nodes use when no map is joined. *Alternative:* always joining the map.
+- **The Conversation page wears the same new look:** lines are blue, choices and branches green, ends purple; the menu on a right-click offers every kind, where it added a line before. *Alternative:* its own colours.
+- **A deleted variable, event, state or own node leaves its nodes on the page, marked,** so nothing is lost by surprise. *Alternative:* the nodes go with it.
+- **An entity's line dropped on a node goes to the first slot that fits, Who if none is open.** *Alternative:* only onto a slot itself.
+- **Tick boxes on nodes for true and false,** rather than a list of two. *Alternative:* a list saying True and False.
