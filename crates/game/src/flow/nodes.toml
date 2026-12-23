@@ -216,9 +216,9 @@ job = "starts"
 menu = "Animations and the camera"
 icon = "clip"
 says = "Runs when an animation played once comes to its end."
-link = "entity.ClipEnded"
-in = ["match|Only|choice:Clip||typed,optional", "while|While|choice:FlowState||typed,rare,optional"]
-out = ["what|animation|choice:Clip"]
+link = "entity.AnimationEnded"
+in = ["match|Only|choice:Animation||typed,optional", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["what|animation|choice:Animation"]
 [[node]]
 key = "frameEvent"
 name = "Frame event"
@@ -687,8 +687,8 @@ menu = "Animations and looks"
 icon = "clip"
 says = "The animation it plays. Setting the one already playing changes nothing."
 who = true
-in = ["to|To|choice:Clip|"]
-set = ["{who}.clip=to"]
+in = ["to|To|choice:Animation|"]
+set = ["{who}.animation=to"]
 [[node]]
 key = "setClipsFile"
 name = "Set animations file"
@@ -698,8 +698,8 @@ menu = "Animations and looks"
 icon = "clip"
 says = "Swaps all its animations at once for another animations file's."
 who = true
-in = ["to|To|choice:ClipsFile|"]
-set = ["{who}.clips=to"]
+in = ["to|To|choice:AnimationsFile|"]
+set = ["{who}.animations=to"]
 [[node]]
 key = "setLook"
 name = "Set look"
@@ -947,8 +947,8 @@ menu = "Bones"
 icon = "bone"
 says = "The skeleton's animation it plays. Empty stops it."
 who = true
-in = ["to|To|choice:BoneClip||optional"]
-set = ["{who}.boneClip=to"]
+in = ["to|To|choice:BoneAnimation||optional"]
+set = ["{who}.boneAnimation=to"]
 [[node]]
 key = "turnBone"
 name = "Turn bone"

@@ -226,7 +226,7 @@ fn cells_are_typed_as_their_column_holds() {
         Ok(Cell::Words("a\nb".into()))
     );
     assert_eq!(
-        parse_cell(Kind::Clip, "Clip.Walk"),
+        parse_cell(Kind::Clip, "Animation.Walk"),
         Ok(Cell::Clip("Walk".into()))
     );
     assert_eq!(parse_cell(Kind::Clip, ""), Ok(Cell::Clip(String::new())));
@@ -330,7 +330,7 @@ fn spreadsheet_text_is_read_within_limits() {
 #[test]
 fn game_code_reads_a_row_s_values_by_name() {
     let source = r#"
-import Item, Clip from "game";
+import Item, Animation from "game";
 
 print(Item.IronSword.price, Item.Apple.weight, Item.Apple.icon, Item.Debt.icon);
 print(Item.IronSword.name);
@@ -340,7 +340,7 @@ int total: 0;
 loop (Item i in Item) {
     total +: i.price;
 }
-print(total, Item.IronSword.icon == Clip.Walk);
+print(total, Item.IronSword.icon == Animation.Walk);
 end
 "#;
     let printed = run(source, &[("items.ctable".into(), items())]);

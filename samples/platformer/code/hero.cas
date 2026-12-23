@@ -2,13 +2,13 @@
 -- Properties); this picks its clip, mirrors it the way it runs, swings its
 -- sword (Attack), and hurts what the sword's hitbox strikes.
 
-import Entity, Input, Action, Clip, Hitbox from "game";
+import Entity, Input, Action, Animation, Hitbox from "game";
 import Health from "code/health";
 
 module Hero {
     bool swinging: false;
     link entity.Struck: struck;
-    link entity.ClipEnded: swung;
+    link entity.AnimationEnded: swung;
     link entity.Jumped: jumped;
     update {
         Vector2 move: Input.axis(Action.Move);
@@ -20,18 +20,18 @@ module Hero {
         }
         is Input.isPressed(Action.Attack) && not swinging? then {
             swinging: true;
-            entity.clip: Clip.Slash;
+            entity.animation: Animation.Slash;
         }
         is swinging? then {
             return;
         }
         is not entity.isOnGround()? then {
-            entity.clip: Clip.Jump;
+            entity.animation: Animation.Jump;
         } or {
-            entity.clip: either move.x > 0.1 || move.x < -0.1? Clip.Run or Clip.Idle;
+            entity.animation: either move.x > 0.1 || move.x < -0.1? Animation.Run or Animation.Idle;
         }
     }
-    method swung(Clip clip) {
+    method swung(Animation animation) {
         swinging: false;
     }
     method jumped() {

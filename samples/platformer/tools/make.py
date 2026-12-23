@@ -184,9 +184,9 @@ offset = [1.0, 0.75]
 frames = [2, 3]
 layers = 2
 '''
-    path = os.path.join(ART, "hero.cclips")
+    path = os.path.join(ART, "hero.canim")
     open(path, "w").write(hero_clips)
-    hero_clips_id = sidecar(path, "hero.cclips")
+    hero_clips_id = sidecar(path, "hero.canim")
     slime_clips = f'''format = 1
 picture = "{slime_id}"
 
@@ -199,9 +199,9 @@ loop = true
 facing = "Right"
 frames = ["Slime1", "Slime2"]
 '''
-    path = os.path.join(ART, "slime.cclips")
+    path = os.path.join(ART, "slime.canim")
     open(path, "w").write(slime_clips)
-    slime_clips_id = sidecar(path, "slime.cclips")
+    slime_clips_id = sidecar(path, "slime.canim")
 
     # The project.
     open(os.path.join(ROOT, "Platformer.cge"), "w").write('''format = 1

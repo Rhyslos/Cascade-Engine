@@ -219,9 +219,9 @@ export module Entity {{
 /// be named (nor its data block).
 const LIBRARY_NAMES: &[&str] = &[
     "Bone",
-    "BoneClip",
+    "BoneAnimation",
     "Hitbox",
-    "Clip",
+    "Animation",
     "Look",
     "FrameEvent",
     "Facing",
@@ -231,7 +231,7 @@ const LIBRARY_NAMES: &[&str] = &[
     "CellWord",
     "Piece",
     "Palette",
-    "ClipsFile",
+    "AnimationsFile",
     "SoundFile",
     "EffectFile",
     "Effects",

@@ -27,7 +27,7 @@ pub(super) struct Context {
     /// The project's clips files, by ID.
     pub(super) clips: BTreeMap<String, Clips>,
     /// The project's clips files' IDs, by the names game code's
-    /// `ClipsFile` has.
+    /// `AnimationsFile` has.
     pub(super) clips_files: BTreeMap<String, String>,
     /// The engine's events sent to game code at the start of this tick,
     /// each with the entity sending it, in the order they're sent: each

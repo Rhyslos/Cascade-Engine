@@ -572,7 +572,7 @@ fn cas_s_library_holds_the_game_s_clips_looks_and_frame_events() {
     assert_eq!(names.clips, vec!["Idle", "Two words", "Walk"]);
     let text = library(&action_names(), &names, &[]);
     for line in [
-        "export state Clip = [Idle, Walk];",
+        "export state Animation = [Idle, Walk];",
         "export state Look = [Red];",
         "export state FrameEvent = [Lift, Step];",
         "export state Facing = [Right, DownRight, Down, DownLeft, Left, UpLeft, Up, UpRight];",
@@ -580,13 +580,16 @@ fn cas_s_library_holds_the_game_s_clips_looks_and_frame_events() {
         assert!(text.contains(line), "{text}");
     }
     let none = library(&[], &ClipNames::default(), &[]);
-    assert!(none.contains("export state Clip = [NoClipsYet];"), "{none}");
-    let source = "import Clip from \"game\";\nClip c: Clip.Walkk;\nend\n";
+    assert!(
+        none.contains("export state Animation = [NoAnimationsYet];"),
+        "{none}"
+    );
+    let source = "import Animation from \"game\";\nAnimation c: Animation.Walkk;\nend\n";
     let error = Bridge::cas_with_clips(source, "test.cas", 1, &[], walker_clips()).unwrap_err();
     assert!(
         error
             .0
-            .contains("test.cas, line 2: `Clip` has no option called `Walkk`"),
+            .contains("test.cas, line 2: `Animation` has no option called `Walkk`"),
         "{error}"
     );
     let bridge =
@@ -604,7 +607,7 @@ fn cas_s_library_holds_the_game_s_clips_looks_and_frame_events() {
 #[test]
 fn a_module_plays_clips_shows_looks_faces_ways_and_hears_frame_events() {
     let source = r#"
-import Clip, Look, FrameEvent, Facing from "game";
+import Animation, Look, FrameEvent, Facing from "game";
 
 module Walker {
     int steps: 0;
@@ -612,7 +615,7 @@ module Walker {
     int ticks: 0;
     link entity.Frame: onFrame;
     init {
-        print("playing", entity.clip, "in", entity.look, "facing", entity.facing);
+        print("playing", entity.animation, "in", entity.look, "facing", entity.facing);
     }
     method onFrame(FrameEvent which) {
         check which {
@@ -621,12 +624,12 @@ module Walker {
         }
     }
     update {
-        entity.clip: Clip.Walk;
+        entity.animation: Animation.Walk;
         entity.look: Look.Red;
         entity.facing: Facing.Down;
         ticks +: 1;
         is ticks == 60? then {
-            print(steps, "steps", lifts, "lifts", "playing", entity.clip);
+            print(steps, "steps", lifts, "lifts", "playing", entity.animation);
         }
     }
 }
@@ -736,16 +739,16 @@ end
 
 #[test]
 fn the_clips_example_in_the_docs_is_cas_the_engine_reads() {
-    let source = r#"import Input, Action, Clip, FrameEvent from "game";
+    let source = r#"import Input, Action, Animation, FrameEvent from "game";
 
 module Walker {
     link entity.Frame: onFrame;           -- hears its own entity's frame events
     update {
         Vector2 move: Input.axis(Action.Move);
         is move == [0, 0]? then {
-            entity.clip: Clip.Idle;
+            entity.animation: Animation.Idle;
         } or {
-            entity.clip: Clip.Walk;
+            entity.animation: Animation.Walk;
         }
     }
     method onFrame(FrameEvent which) {
@@ -1353,15 +1356,15 @@ fn values_the_engine_gives_back_are_cas_s_own_through_its_stable_helpers() {
     // gives nothing rather than stopping; the others are the very options
     // Cas code names, and a position is a `Vector2` to work with.
     let source = r#"
-import Clip from "game";
+import Animation from "game";
 
 module Walker {
     update {
-        is entity.clip == nothing? then {
+        is entity.animation == nothing? then {
             print("none");
-            entity.clip: Clip.Walk;
+            entity.animation: Animation.Walk;
         } or {
-            print(entity.clip == Clip.Walk, entity.position + [1, 2]);
+            print(entity.animation == Animation.Walk, entity.position + [1, 2]);
         }
     }
 }
@@ -1511,21 +1514,21 @@ end
 #[test]
 fn a_clip_played_once_sends_clip_ended_as_it_comes_to_its_end() {
     let source = r#"
-import Clip from "game";
+import Animation from "game";
 
 module Swinger {
     int ticks: 0;
-    link entity.ClipEnded: ended;
-    method ended(Clip clip) {
-        print("{clip} ended before update {ticks + 1}");
+    link entity.AnimationEnded: ended;
+    method ended(Animation animation) {
+        print("{animation} ended before update {ticks + 1}");
         is ticks < 20? then {
-            entity.clip: Clip.Walk;        -- a clip that loops never ends
+            entity.animation: Animation.Walk;        -- a clip that loops never ends
         }
     }
     update {
         ticks +: 1;
         is ticks == 36? then {
-            entity.clip: Clip.Swing;       -- played again from its start
+            entity.animation: Animation.Swing;       -- played again from its start
         }
     }
 }
@@ -3048,11 +3051,11 @@ fn a_problem_game_code_carries_on_past_is_told_from_what_it_prints() {
 #[test]
 fn an_entity_made_mid_game_plays_its_clip_from_the_start_and_hears_it_end() {
     let source = r#"
-import Clip, EntityFile, World from "game";
+import Animation, EntityFile, World from "game";
 
 module Puff {
-    link entity.ClipEnded: ended;
-    method ended(Clip clip) {
+    link entity.AnimationEnded: ended;
+    method ended(Animation animation) {
         print("puff ended");
         entity.remove();
     }
@@ -3347,23 +3350,23 @@ end
 #[test]
 fn game_code_changes_an_entitys_clips_file_and_its_clip_carries_on() {
     let source = r#"
-import ClipsFile from "game";
+import AnimationsFile from "game";
 
 module Hero {
     int ticks: 0;
     update {
         ticks +: 1;
         is ticks == 1? then {
-            print("{entity.clips == ClipsFile.Soldier}");
-            entity.clips: ClipsFile.Medic;
-            print("{entity.clips == ClipsFile.Medic}");
+            print("{entity.animations == AnimationsFile.Soldier}");
+            entity.animations: AnimationsFile.Medic;
+            print("{entity.animations == AnimationsFile.Medic}");
         }
     }
 }
 
 module Rock {
     update {
-        entity.clips: ClipsFile.Medic;
+        entity.animations: AnimationsFile.Medic;
     }
 }
 end
@@ -3881,16 +3884,16 @@ end
 #[test]
 fn game_code_plays_a_skeletons_clip() {
     let source = r#"
-import Bone, BoneClip from "game";
+import Bone, BoneAnimation from "game";
 
 module Soldier {
     int ticks: 0;
     update {
         ticks +: 1;
         is ticks == 1? then {
-            print("none {entity.boneClip == nothing}");
-            entity.boneClip: BoneClip.Soldier.Wave;
-            print("playing {entity.boneClip == BoneClip.Soldier.Wave}");
+            print("none {entity.boneAnimation == nothing}");
+            entity.boneAnimation: BoneAnimation.Soldier.Wave;
+            print("playing {entity.boneAnimation == BoneAnimation.Soldier.Wave}");
         }
         is ticks == 2? then {
             print("arm {entity.boneTurn(Bone.Soldier.Arm)}");
@@ -3900,11 +3903,11 @@ module Soldier {
         is ticks == 3? then {
             entity.releaseBone(Bone.Soldier.Arm);
             print("let go {entity.boneTurn(Bone.Soldier.Arm)}");
-            entity.boneClip: nothing;
+            entity.boneAnimation: nothing;
             print("file's {entity.boneTurn(Bone.Soldier.Arm)}");
         }
         is ticks == 4? then {
-            entity.boneClip: BoneClip.Guard.Nod;
+            entity.boneAnimation: BoneAnimation.Guard.Nod;
         }
     }
 }
@@ -3969,7 +3972,7 @@ end
     let _ = bridge.tick(&mut world, &frame, 4);
     let why = bridge.take_printed().join("\n");
     assert!(why.contains("wears the skeleton Soldier"), "{why}");
-    assert!(why.contains("BoneClip.Soldier.Wave"), "{why}");
+    assert!(why.contains("BoneAnimation.Soldier.Wave"), "{why}");
 }
 
 #[test]

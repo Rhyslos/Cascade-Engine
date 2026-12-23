@@ -2,7 +2,7 @@
 -- what's in front as it lands and striking slimes by its hitbox, and which
 -- floor they're on.
 
-import Entity, World, Input, Action, Clip, FrameEvent, Hitbox, Facing, Screens, ScreenPart from "game";
+import Entity, World, Input, Action, Animation, FrameEvent, Hitbox, Facing, Screens, ScreenPart from "game";
 import Floor, Slime from "code/mine";
 import Farmer from "code/farmer";
 import Bedtime from "code/bed";
@@ -15,7 +15,7 @@ export module Miner {
     private bool swinging: false;
     private float safe: 0;                -- seconds left when nothing hurts again
     link entity.Frame: landed;
-    link entity.ClipEnded: swung;
+    link entity.AnimationEnded: swung;
     link entity.Struck: struck;
     link entity.StruckBy: hurt;
 
@@ -53,12 +53,12 @@ export module Miner {
         swinging: true;
         entity.characterOn: false;
         is entity.facing == Up? then {
-            entity.clip: Clip.SwingUp;
+            entity.animation: Animation.SwingUp;
         } or is entity.facing == Down? then {
-            entity.clip: Clip.SwingDown;
+            entity.animation: Animation.SwingDown;
         } or {
             entity.mirrored: entity.facing == Left;
-            entity.clip: Clip.SwingRight;
+            entity.animation: Animation.SwingRight;
         }
     }
 
@@ -68,7 +68,7 @@ export module Miner {
         }
     }
 
-    private method swung(Clip clip) {
+    private method swung(Animation animation) {
         swinging: false;
         entity.mirrored: false;
         entity.characterOn: true;

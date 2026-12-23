@@ -553,3 +553,25 @@ fn a_missing_library_name_or_option_says_where_to_make_it() {
         "`Mood` has no option called `Sad`. Its options are `Calm`."
     );
 }
+
+#[test]
+fn a_name_that_was_changed_says_what_it_s_called_now() {
+    for (words, now) in [
+        (
+            "game.cas has nothing called `Clip` to import. Check its spelling.",
+            "`Clip` is called `Animation` now. Write `Animation` here instead.",
+        ),
+        (
+            "An `Entity` has no field or method called `clips`. Its fields are `position`.",
+            "`clips` is called `animations` now. Write `animations` here instead.",
+        ),
+        (
+            "Cas doesn't know the type `BoneClip`. A type is one of Cas's own.",
+            "`BoneClip` is called `BoneAnimation` now. Write `BoneAnimation` here instead.",
+        ),
+    ] {
+        assert_eq!(library_words(words), now);
+    }
+    let other = "An `Entity` has no field or method called `clop`. Its fields are `position`.";
+    assert_eq!(library_words(other), other);
+}

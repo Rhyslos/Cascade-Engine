@@ -5,7 +5,7 @@ fn page() -> OpenClips {
     let mut clips = Clips::new("0123456789abcdef");
     clips.clips.push(Clip::new("Walk", vec!["k 1".to_string()]));
     OpenClips::new(
-        "art/k.cclips",
+        "art/k.canim",
         AssetId::parse("fedcba9876543210").unwrap(),
         clips,
         String::new(),
@@ -58,7 +58,7 @@ fn changes_undo_and_redo_in_order_and_a_new_change_clears_redo() {
 
 #[test]
 fn its_tab_is_named_after_its_file() {
-    assert_eq!(page().name(), "k.cclips");
+    assert_eq!(page().name(), "k.canim");
 }
 
 #[test]

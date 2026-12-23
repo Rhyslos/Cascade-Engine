@@ -39,7 +39,7 @@ New files find their own way: if the project's top folder has a folder called `c
 | Sprite | `.csprite` | [Sprites](sprites.md) |
 | Picture | `.png` | [Sprites](sprites.md) |
 | Sprite sheet | `.csheet` | [Sprite sheets](sprite-sheets.md) |
-| Animations | `.cclips` | [Animations](clips.md) |
+| Animations | `.canim` | [Animations](clips.md) |
 | Tile map | `.cmap` | [Tile maps](tile-maps.md) |
 | Skeleton | `.cskeleton` | [Skeletons](skeletons.md) |
 | Effect | `.ceffect` | [Effects](effects.md) |

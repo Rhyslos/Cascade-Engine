@@ -55,7 +55,7 @@ fn renaming_project(name: &str) -> (Editor, std::path::PathBuf, String) {
         "Walk",
         vec!["hero 1".into(), "hero 2".into()],
     ));
-    std::fs::write(folder.join("hero.cclips"), game::clips::write(&clips)).unwrap();
+    std::fs::write(folder.join("hero.canim"), game::clips::write(&clips)).unwrap();
     library.rescan();
     let mut editor = Editor::headless();
     editor.library = Some(library);
@@ -96,7 +96,7 @@ fn renaming_pieces_reaches_the_open_level_and_every_file_showing_them() {
         game::tiles::read(&std::fs::read_to_string(folder.join("ground.cmap")).unwrap()).unwrap();
     assert_eq!(map.get((0, 0)), Some("Hero2"));
     let clips =
-        game::clips::read(&std::fs::read_to_string(folder.join("hero.cclips")).unwrap()).unwrap();
+        game::clips::read(&std::fs::read_to_string(folder.join("hero.canim")).unwrap()).unwrap();
     assert_eq!(clips.clips[0].directions[0].frames, ["Hero1", "Hero2"]);
     assert!(
         editor.message.as_deref().unwrap().contains("3 files"),

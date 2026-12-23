@@ -41,8 +41,9 @@ fn an_old_project_is_renamed_as_it_opens_and_its_first_level_followed() {
     }
     // A file whose new name is taken is left alone.
     std::fs::write(root.join("art/Walk.vclips"), "old").unwrap();
-    std::fs::write(root.join("art/Walk.cclips"), "new").unwrap();
-    assert_eq!(bring_up_to_date(&root), Ok(6));
+    std::fs::write(root.join("art/Walk.canim"), "new").unwrap();
+    std::fs::write(root.join("art/Run.cclips"), "").unwrap();
+    assert_eq!(bring_up_to_date(&root), Ok(7));
     for file in [
         "Farm.cge",
         "level.clevel",
@@ -50,6 +51,7 @@ fn an_old_project_is_renamed_as_it_opens_and_its_first_level_followed() {
         "art/hero.png.cmeta",
         "Slime.centity",
         ".saves/one.csave",
+        "art/Run.canim",
     ] {
         assert!(root.join(file).exists(), "{file}");
     }

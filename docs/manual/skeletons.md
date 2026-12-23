@@ -35,11 +35,11 @@ Between the poses, every bone turns smoothly.
 
 ## In code
 ```cas
-import Bone, BoneClip, Input from "game";
+import Bone, BoneAnimation, Input from "game";
 
 module Aim {
     update {
-        entity.boneClip: BoneClip.Soldier.Walk;
+        entity.boneAnimation: BoneAnimation.Soldier.Walk;
         entity.aimBone(Bone.Soldier.Gun, Input.pointer());
     }
 }

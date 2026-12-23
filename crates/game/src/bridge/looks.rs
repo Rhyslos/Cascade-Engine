@@ -1,9 +1,9 @@
 //! Looks and the clips they play: a look's tint and piece, and the clip
 //! its look plays, the clips' look it's shown in and the way it faces,
 //! read and set, and the frame events heard this tick (sent to game code
-//! as `entity.Frame`). In game code, `entity.clip`, `look` and `facing`,
+//! as `entity.Frame`). In game code, `entity.animation`, `look` and `facing`,
 //! `tint`, `flash`, `piece`, `palette` and `visible`, the event `Frame`, and the
-//! game's clips', looks' and frame events' names as the states `Clip`,
+//! game's clips', looks' and frame events' names as the states `Animation`,
 //! `Look` and `FrameEvent`, with the ways to face as `Facing` and the
 //! pieces of the game's pictures as `Piece`.
 
@@ -78,13 +78,13 @@ fn playing_mut(e: &mut crate::world::Entity) -> Option<&mut crate::clips::Playin
 
 /// Options standing in for the game's clips, looks and frame events when
 /// it has none Cas can use.
-const NO_CLIPS: &str = "NoClipsYet";
+const NO_CLIPS: &str = "NoAnimationsYet";
 const NO_LOOKS: &str = "NoLooksYet";
 const NO_EVENTS: &str = "NoFrameEventsYet";
 const NO_HITBOXES: &str = "NoHitboxesYet";
 const NO_PIECES: &str = "NoPiecesYet";
 const NO_PALETTES: &str = "NoPalettesYet";
-const NO_CLIPS_FILES: &str = "NoClipsFilesYet";
+const NO_CLIPS_FILES: &str = "NoAnimationsFilesYet";
 
 /// Its states of the pieces the game's pictures are cut into, by name, each
 /// once whatever picture it's in, of the game's clips files, by name, and
@@ -98,8 +98,8 @@ pub(super) fn pieces_library(
     format!(
         "-- The pieces the game's pictures are cut into, by name.
 export state Piece = [{}];
--- The game's clips files, by name.
-export state ClipsFile = [{}];
+-- The game's animations files, by name.
+export state AnimationsFile = [{}];
 -- The game's palettes, as named in Project settings › Palettes.
 export state Palette = [{}];
 ",
@@ -111,7 +111,7 @@ export state Palette = [{}];
 
 /// The state of the game's clips, as game code's library has it.
 pub(super) fn clip_state(clips: &ClipNames) -> String {
-    format!("state Clip = [{}];\n", options(&clips.clips, NO_CLIPS))
+    format!("state Animation = [{}];\n", options(&clips.clips, NO_CLIPS))
 }
 
 /// Its states in game code's library: the game's clips, their looks (and
@@ -126,11 +126,11 @@ pub(super) fn library(clips: &ClipNames, sheets: &[String]) -> String {
         .collect();
     format!(
         "-- The game's animations, as named in its animations files.
-export {}-- The looks the game's clips and sprite sheets have.
+export {}-- The looks the game's animations and sprite sheets have.
 export state Look = [{}];
--- What the game's clips' frame events are called.
+-- What the game's animations' frame events are called.
 export state FrameEvent = [{}];
--- What the game's clips' hitboxes are called.
+-- What the game's animations' hitboxes are called.
 export state Hitbox = [{}];
 -- The ways a clip can face.
 export state Facing = [{}];
@@ -145,9 +145,9 @@ export state Facing = [{}];
 
 /// Its fields in game code's `Entity`.
 pub(super) const ENTITY_FIELDS: &str = "        -- The animation its look plays. Setting the one playing carries on, so it can be set every tick.
-        Clip clip: nothing;
+        Animation animation: nothing;
         -- The clips file its look plays: setting another swaps every clip at once.
-        ClipsFile clips: nothing;
+        AnimationsFile animations: nothing;
         -- The clips' look it's shown in, or nothing for the clips' own picture.
         Look look: nothing;
         -- The way it faces, for clips made to face several ways.
@@ -167,12 +167,12 @@ pub(super) const ENTITY_FIELDS: &str = "        -- The animation its look plays.
 ";
 
 /// Its events in game code's `Entity`, sent by the engine: `Frame`, as a
-/// frame with a frame event comes to show, and `ClipEnded`, as a clip
+/// frame with a frame event comes to show, and `AnimationEnded`, as a clip
 /// played once comes to its end.
 pub(super) const ENTITY_EVENTS: &str = "    -- Sent as a frame with a frame event comes to show.
     event Frame(FrameEvent frameEvent);
     -- Sent as a clip played once comes to its end.
-    event ClipEnded(Clip clip);
+    event AnimationEnded(Animation animation);
     -- Sent as one of its hitboxes strikes something.
     event Struck(Entity what, Hitbox with);
     -- Sent as another entity's hitbox strikes it.
@@ -188,14 +188,14 @@ local option = E.option
 
 return {
 	get = {
-		clip = function(id)
-			return option("Clip", engine.clip(id))
+		animation = function(id)
+			return option("Animation", engine.clip(id))
 		end,
 		look = function(id)
 			return option("Look", engine.clip_look(id))
 		end,
-		clips = function(id)
-			return option("ClipsFile", engine.clips_file(id))
+		animations = function(id)
+			return option("AnimationsFile", engine.clips_file(id))
 		end,
 		facing = function(id)
 			return option("Facing", engine.facing(id))
@@ -224,15 +224,15 @@ return {
 		end,
 	},
 	set = {
-		clip = function(id, value)
+		animation = function(id, value)
 			-- `nothing` changes nothing: the clip playing carries on.
 			if value ~= nil then
 				engine.set_clip(id, V.option_path(value))
 			end
 		end,
-		clips = function(id, value)
+		animations = function(id, value)
 			if value == nil then
-				V.stop("entity.clips was given nothing: give it one of the game's animations files, like `ClipsFile.Medic`.")
+				V.stop("entity.animations was given nothing: give it one of the game's animations files, like `AnimationsFile.Medic`.")
 			end
 			local problem = engine.set_clips_file(id, V.option_path(value))
 			if problem ~= nil then
@@ -433,7 +433,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             }
         })
     });
-    // A look's clips file, by the name game code's `ClipsFile` has.
+    // A look's clips file, by the name game code's `AnimationsFile` has.
     call!(lua, engine, "clips_file", |lua, id: f64| {
         context(lua, |c| {
             let key = playing(c.world.get(from_number(&c.world, id)?)?)?
@@ -459,7 +459,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             let who = entity.name.clone();
             let Some(playing) = playing_mut(entity) else {
                 return Some(format!(
-                    "entity.clips is for an entity whose look plays animations, and {who}'s doesn't: choose its animations in Properties, under Look, and code can change them from there."
+                    "entity.animations is for an entity whose look plays animations, and {who}'s doesn't: choose its animations in Properties, under Look, and code can change them from there."
                 ));
             };
             if playing.file != key {
@@ -514,7 +514,7 @@ impl Context {
     /// Finds the engine's events from clips this tick: for each look
     /// playing a clip, the frame events of the frames it came to show after
     /// the last tick, up to this one (its first frame's too, if it started
-    /// at or after the last tick), each a `Frame`, then `ClipEnded` if a
+    /// at or after the last tick), each a `Frame`, then `AnimationEnded` if a
     /// clip played once came to its end.
     pub(super) fn hear(&mut self) {
         self.told.clear();
@@ -562,9 +562,9 @@ impl Context {
             };
             if clip.ends_between(after, upto, count) {
                 told.push(Told {
-                    event: "ClipEnded",
+                    event: "AnimationEnded",
                     carries: Carried::Option {
-                        state: "Clip",
+                        state: "Animation",
                         name: clip.name.clone(),
                     },
                 });

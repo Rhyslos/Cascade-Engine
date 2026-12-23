@@ -175,7 +175,7 @@ fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
         game::level::write(&World::default()),
     )
     .unwrap();
-    std::fs::write(folder.0.join("broken.cclips"), "format = 99").unwrap();
+    std::fs::write(folder.0.join("broken.canim"), "format = 99").unwrap();
     let mut clips = game::clips::Clips::new(&knight);
     clips.clips.push(Clip::new(
         "Walk",
@@ -190,10 +190,10 @@ fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
         name: "Gone".into(),
         picture: "0000000000000000".into(),
     });
-    std::fs::write(folder.0.join("knight.cclips"), game::clips::write(&clips)).unwrap();
+    std::fs::write(folder.0.join("knight.canim"), game::clips::write(&clips)).unwrap();
     let mut orphan = game::clips::Clips::new("0000000000000000");
     orphan.clips.push(Clip::new("A", vec!["a".into()]));
-    std::fs::write(folder.0.join("orphan.cclips"), game::clips::write(&orphan)).unwrap();
+    std::fs::write(folder.0.join("orphan.canim"), game::clips::write(&orphan)).unwrap();
     let library = Library::open(&folder.0);
     let mut read = ReadFiles::default();
     let found =
@@ -208,21 +208,21 @@ fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
     said.sort();
     let expected = [
         (
-            "broken.cclips",
-            "broken.cclips can't be read: it was made by a newer Cascade Engine",
+            "broken.canim",
+            "broken.canim can't be read: it was made by a newer Cascade Engine",
         ),
         ("broken.clevel", "broken.clevel can't be opened:"),
-        ("knight.cclips", "The animation Empty has no frames"),
+        ("knight.canim", "The animation Empty has no frames"),
         (
-            "knight.cclips",
+            "knight.canim",
             "The animation Walk shows pieces that aren't in knight.png: knight 7",
         ),
-        ("knight.cclips", "The look Gone's picture is missing"),
+        ("knight.canim", "The look Gone's picture is missing"),
         (
-            "knight.cclips",
+            "knight.canim",
             "The look Plain's picture, whole.png, doesn't have the same pieces",
         ),
-        ("orphan.cclips", "Its picture is missing"),
+        ("orphan.canim", "Its picture is missing"),
     ];
     assert_eq!(said.len(), expected.len(), "{said:?}");
     for ((path, words), (want_path, want_words)) in said.iter().zip(expected) {
@@ -319,10 +319,10 @@ fn a_file_is_checked_again_only_when_it_or_the_library_changes() {
 fn a_look_s_clips_missing_or_its_clip_or_look_not_in_them_is_a_problem() {
     use game::clips::{Clips, Playing};
     let folder = Folder::new("clips");
-    std::fs::write(folder.0.join("walker.cclips"), "format = 1\n").unwrap();
+    std::fs::write(folder.0.join("walker.canim"), "format = 1\n").unwrap();
     let library = Library::open(&folder.0);
     let id = library
-        .at("walker.cclips")
+        .at("walker.canim")
         .and_then(|e| e.id)
         .unwrap()
         .as_str()
@@ -355,8 +355,8 @@ fn a_look_s_clips_missing_or_its_clip_or_look_not_in_them_is_a_problem() {
         found,
         vec![
             "Lost's animations are missing",
-            "Running's animation, Run, isn't in walker.cclips",
-            "Red's look, Red, isn't in walker.cclips",
+            "Running's animation, Run, isn't in walker.canim",
+            "Red's look, Red, isn't in walker.canim",
         ]
     );
 }
@@ -388,7 +388,7 @@ fn a_table_naming_a_clip_no_clips_file_has_is_a_warning_on_the_table() {
     let (_, knight, _) = library(&folder);
     let mut clips = game::clips::Clips::new(&knight);
     clips.clips.push(Clip::new("Walk", vec!["knight 1".into()]));
-    std::fs::write(folder.0.join("knight.cclips"), game::clips::write(&clips)).unwrap();
+    std::fs::write(folder.0.join("knight.canim"), game::clips::write(&clips)).unwrap();
     let mut table = game::tables::Table::new("Item");
     table.columns = vec![game::tables::Column::new("icon", game::tables::Kind::Clip)];
     for (id, clip) in [("Boots", "Walk"), ("Sword", "Swing"), ("Coin", "")] {

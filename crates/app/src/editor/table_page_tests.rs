@@ -59,7 +59,7 @@ fn typed_text_sets_a_cell_or_says_why_not() {
             .unwrap_err()
             .contains("already")
     );
-    open.set_text((0, 3), "Clip.Walk").unwrap();
+    open.set_text((0, 3), "Animation.Walk").unwrap();
     assert_eq!(open.table.rows[0].cells[2], Cell::Clip("Walk".into()));
 }
 

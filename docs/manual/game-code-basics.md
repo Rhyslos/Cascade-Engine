@@ -43,7 +43,7 @@ What a field is decides how it's set in Properties:
 | `string name: "Tom";` | Words. |
 | `Colour tint: "#59A1E0";` | A colour. |
 | `Vector2 place: [0, 0];` | Across and up. |
-| `Clip idle: Clip.Idle;` | A list of the game's animations. The same goes for sounds, levels, tags and your own states. |
+| `Animation idle: Animation.Idle;` | A list of the game's animations. The same goes for sounds, levels, tags and your own states. |
 | `private int left: 0;` | Nothing: it's the code's own. |
 
 `group "Moving";` puts the fields after it under a heading.
@@ -79,7 +79,7 @@ end
 |---|---|
 | `entity.Entered(Entity who)`, `Exited` | Something comes into its [zone](zones.md), or goes out. |
 | `entity.Landed()`, `Jumped()`, `HitWall()` | It lands, jumps, or walks into a wall. |
-| `entity.ClipEnded(Clip clip)` | An animation played once is over. |
+| `entity.AnimationEnded(Animation animation)` | An animation played once is over. |
 | `entity.Struck(Entity what, Hitbox with)` | Its [hitbox](clips.md#hitboxes) hits something. |
 | `entity.Clicked()` | The player clicks it. |
 

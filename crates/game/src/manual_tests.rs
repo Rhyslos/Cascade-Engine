@@ -100,11 +100,11 @@ fn load(code: &str, all: &str) -> Result<(), String> {
         text_keys: names_of(all, "Text", true).into_iter().collect(),
         languages: vec!["en".into(), "nb".into()],
         bones: pairs("Bone"),
-        bone_clips: pairs("BoneClip"),
+        bone_clips: pairs("BoneAnimation"),
         pieces: list("Piece"),
         palettes: list("Palette"),
         looks: Vec::new(),
-        clips_files: list("ClipsFile")
+        clips_files: list("AnimationsFile")
             .into_iter()
             .map(|n| (n, String::new()))
             .collect(),
@@ -122,7 +122,7 @@ fn load(code: &str, all: &str) -> Result<(), String> {
     for look in list("Look") {
         clips.push_str(&format!("[[look]]\nname = \"{look}\"\npicture = \"y\"\n"));
     }
-    for clip in list("Clip") {
+    for clip in list("Animation") {
         clips.push_str(&format!("[[clip]]\nname = \"{clip}\"\n"));
         if clip == "Idle" {
             for event in list("FrameEvent") {
@@ -176,7 +176,7 @@ fn load(code: &str, all: &str) -> Result<(), String> {
 fn every_example_in_the_manual_loads() {
     let examples = examples();
     let all: String = examples.iter().map(|(_, _, code)| code.as_str()).collect();
-    let library = "Action, Bone, BoneClip, Camera, CellFlag, Clip, Colliders, ClipsFile, Dialogue, \
+    let library = "Action, Bone, BoneAnimation, Camera, CellFlag, Animation, Colliders, AnimationsFile, Dialogue, \
                    DrawLayer, Effects, EffectFile, Entity, EntityFile, Facing, Hit, Input, Lang, \
                    Language, Layer, LevelFile, Piece, Screens, ScreenPart, ScreenFile, Settings, \
                    Sound, SoundFile, Tag, Text, Tile, TraceOneWay, World";

@@ -21,10 +21,10 @@ There's no button or field for these in the editor. That's often right (they hap
 | What blocks at a point | `Colliders.at(point)` | `World::blocks_in` | A debug readout under the mouse while playing. |
 | Switching the active camera while playing | (none yet: Active is ticked in the editor) | `World::active_camera` | A game-code call when a game needs it. |
 | Painting tiles while playing | `entity.setTile`, `tileAt`, `cellAt` | `bridge/tiles.rs` `tile`/`set_tile`/`cell_at` | Painting is in the editor already; nothing more needed. |
-| Hearing the engine's events | `link entity.Frame`, `ClipEnded`, `Landed`, `HitWall`, and a zone's `Entered`, `Exited`, `EnteredZone`, `LeftZone` | `bridge/looks.rs` `Context::hear` (a clip's), `bridge/colliders.rs` `move` (a move's), `bridge/zones.rs` `Context::notice` (a zone's), sent by `bridge/host.rs` `tell` and `send` | Frame events are made on the clips page; a "fired" flash there while playing could show them, and an events list in the Console while playing could show them all. |
+| Hearing the engine's events | `link entity.Frame`, `AnimationEnded`, `Landed`, `HitWall`, and a zone's `Entered`, `Exited`, `EnteredZone`, `LeftZone` | `bridge/looks.rs` `Context::hear` (a clip's), `bridge/colliders.rs` `move` (a move's), `bridge/zones.rs` `Context::notice` (a zone's), sent by `bridge/host.rs` `tell` and `send` | Frame events are made on the clips page; a "fired" flash there while playing could show them, and an events list in the Console while playing could show them all. |
 | The game's own events | Cas's `event`, `send`, `link` | Cas itself | An events list while playing, as above. |
 | Cas libraries | `import Button from "cas-kit";`, a library kept as a folder in the project's `libraries` folder | `game::code::root` leaves `libraries/` out; Cas finds the library by name | Copying a library's folder in is all it takes; a "New library" or "Add a library" in the Library panel when a game asks. |
-| Changing clips, looks and facing while playing | `entity.clip`, `entity.look`, `entity.facing` | `bridge/looks.rs` | Set in Properties' Look card already; nothing more needed. |
+| Changing clips, looks and facing while playing | `entity.animation`, `entity.look`, `entity.facing` | `bridge/looks.rs` | Set in Properties' Look card already; nothing more needed. |
 | Reading input | `Input.isPressed`, `isHeld`, `isReleased`, `axis` | `game::input` | An input monitor while playing (what's held); Project settings › Input's test box shows one action outside play. |
 | A component's fields the editor doesn't set: arrays, grids, data blocks, other modules, entities, `Vector3`s, `Rotation`s, `bigInt`s | Their starting values in code; Properties shows them as "set in code" | `game::code::Type::Other`; `code_cards.rs` `field_row` | While playing, a list, grid or data block opens in Properties to show what it holds (`live_cards.rs`). Still to come: an entity picker for an `Entity` field (as the Camera card's Follows), and rows to set a list's starting items, when a game needs them. |
 | Changing the music while playing | `Sound.playMusic`, `setMusicVolume`, `stopMusic` | `bridge/sounds.rs`; `editor/sounds.rs` plays it | A level's own music is on its Level card; changing it mid-level is the game's own choice. |
@@ -38,7 +38,7 @@ There's no button or field for these in the editor. That's often right (they hap
 | Making and removing entities, and reaching their components | `World.make`, `entity.remove`, `get`, `has`, `all`, `parent`, `children` | `bridge/things.rs`, `bridge/entity.rs` | Nothing needed: these happen while playing. |
 | Where the mouse points in the world | `Input.pointer()` | `bridge/bones.rs` | Nothing needed. |
 | Turning bones while playing | `entity.turnBone`, `aimBone`, `boneAt`, `boneEnd`; `Input.pointer()` | `bridge/bones.rs`; `OnEntity::turns` | Nothing needed for aiming; poses that repeat are bone clips, made on the Skeleton page. |
-| Changing a skeleton's clip while playing | `entity.boneClip` | `bridge/bones.rs`; `OnEntity::clip` | Nothing needed: the Skeleton card sets the clip it starts with. |
+| Changing a skeleton's clip while playing | `entity.boneAnimation` | `bridge/bones.rs`; `OnEntity::clip` | Nothing needed: the Skeleton card sets the clip it starts with. |
 
 ## 3. Set in the editor, but only as numbers (not seen or dragged in the view)
 

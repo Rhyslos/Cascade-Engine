@@ -32,36 +32,36 @@ A swing in four frames. The red box is its hitbox, on for frames 2 and 3.
 Setting the animation that's playing already changes nothing, so it can be said every tick:
 
 ```cas
-import Action, Clip, Input from "game";
+import Action, Animation, Input from "game";
 
 module Animate {
     bool swinging: false;
-    link entity.ClipEnded: done;
+    link entity.AnimationEnded: done;
     update {
         is Input.isPressed(Action.Attack)? then {
             swinging: true;
-            entity.clip: Clip.Slash;
+            entity.animation: Animation.Slash;
         }
         is swinging? then {
             return;
         }
         Vector2 move: Input.axis(Action.Move);
         is not entity.isOnGround()? then {
-            entity.clip: Clip.Jump;
+            entity.animation: Animation.Jump;
         } or is move.x != 0? then {
-            entity.clip: Clip.Run;
+            entity.animation: Animation.Run;
         } or {
-            entity.clip: Clip.Idle;
+            entity.animation: Animation.Idle;
         }
     }
-    method done(Clip clip) {
+    method done(Animation animation) {
         swinging: false;
     }
 }
 end
 ```
 
-`entity.ClipEnded` is heard when an animation that doesn't loop comes to its end.
+`entity.AnimationEnded` is heard when an animation that doesn't loop comes to its end.
 
 ## Hitboxes
 A hitbox is a box that's only there on the frames you choose, so a sword hits when it looks as if it does.
