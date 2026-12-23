@@ -130,6 +130,23 @@ pub(crate) fn in_level<'c>(
                         ),
                     );
                 }
+                (Some(file), Some(clips)) => {
+                    if let Some(c) = entity.character.as_deref().filter(|c| c.top_down) {
+                        for (clip, does) in [(&c.walk_clip, "walking"), (&c.stand_clip, "standing")]
+                        {
+                            if !clip.is_empty() && clips.clip(clip).is_none() {
+                                problem(
+                                    Weight::Error,
+                                    format!(
+                                        "{}'s {does} clip, {clip}, isn't in {}: choose another on its Character card",
+                                        entity.name,
+                                        file.name()
+                                    ),
+                                );
+                            }
+                        }
+                    }
+                }
                 _ => {}
             }
         } else if let Some(look) = &entity.look

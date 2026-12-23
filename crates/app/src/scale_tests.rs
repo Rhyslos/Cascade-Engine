@@ -953,7 +953,7 @@ fn scale_1000_ready_made_characters() {
         devices.set("D", true);
         devices.set("Space", tick % 30 < 10);
         let frame = devices.sample(&actions);
-        world.run_characters(&frame, 1.0 / 60.0, 16.0).0.len()
+        world.run_characters(&frame, 1.0 / 60.0, 16.0, 0.0).0.len()
     };
     for _ in 0..30 {
         play(&mut world);

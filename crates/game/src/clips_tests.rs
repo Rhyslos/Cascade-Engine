@@ -53,6 +53,23 @@ fn a_frame_goes_round_while_looping_and_holds_once_done() {
 }
 
 #[test]
+fn a_slant_in_a_clip_of_four_ways_shows_its_side() {
+    let mut walk = Clip::new("Walk", vec!["right".to_string()]);
+    walk.set_ways(Ways::Four);
+    for d in &mut walk.directions {
+        d.frames = vec![format!("{:?}", d.facing)];
+    }
+    for (slant, side) in [
+        (Facing::UpRight, "Right"),
+        (Facing::DownRight, "Right"),
+        (Facing::UpLeft, "Left"),
+        (Facing::DownLeft, "Left"),
+    ] {
+        assert_eq!(walk.frames(slant)[0], side);
+    }
+}
+
+#[test]
 fn a_facing_shows_its_own_frames_or_the_nearest_direction_s() {
     let clips = sample();
     let walk = clips.clip("Walk").unwrap();

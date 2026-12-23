@@ -43,7 +43,7 @@ impl Keys {
     }
 
     fn frame(&mut self, down: &[&str]) -> Frame {
-        for key in ["A", "D", "S", "Space"] {
+        for key in ["A", "D", "W", "S", "Space"] {
             self.devices.set(key, down.contains(&key));
         }
         self.devices.sample(&self.actions)
@@ -63,7 +63,7 @@ fn play(world: &mut World, keys: &mut Keys, down: &[&str], ticks: usize) -> Vec<
     let mut did = Vec::new();
     for tick in 0..ticks {
         let frame = keys.frame(down);
-        for (_, what) in world.run_characters(&frame, TICK, PER_UNIT).1 {
+        for (_, what) in world.run_characters(&frame, TICK, PER_UNIT, 0.0).1 {
             did.push((tick, what));
         }
     }
@@ -431,14 +431,14 @@ fn from_above_it_walks_every_way_and_never_falls() {
     keys.devices.set("W", true);
     let frame = keys.devices.sample(&keys.actions);
     for _ in 0..30 {
-        world.run_characters(&frame, TICK, PER_UNIT);
+        world.run_characters(&frame, TICK, PER_UNIT, 0.0);
     }
     let up = at(&world, hero);
     assert!(up[1] > 4.0 + 2.0, "walked up: {up:?}");
     keys.devices.set("W", false);
     let still = keys.devices.sample(&keys.actions);
     for _ in 0..30 {
-        world.run_characters(&still, TICK, PER_UNIT);
+        world.run_characters(&still, TICK, PER_UNIT, 0.0);
     }
     let after = at(&world, hero);
     assert!((after[1] - up[1]).abs() < 1e-4, "doesn't fall: {after:?}");
@@ -451,7 +451,7 @@ fn from_above_it_is_never_faster_on_a_slant() {
     keys.devices.set("A", true);
     keys.devices.set("W", true);
     let frame = keys.devices.sample(&keys.actions);
-    world.run_characters(&frame, TICK, PER_UNIT);
+    world.run_characters(&frame, TICK, PER_UNIT, 0.0);
     let speed = state(&world, hero).moving;
     let length = (speed[0] * speed[0] + speed[1] * speed[1]).sqrt();
     assert!(length <= Character::default().run_speed + 1e-3, "{speed:?}");
@@ -466,7 +466,7 @@ fn from_above_a_wall_stops_it_and_says_so() {
     let frame = keys.frame(&["D"]);
     let mut hit = 0;
     for _ in 0..60 {
-        let (_, did) = world.run_characters(&frame, TICK, PER_UNIT);
+        let (_, did) = world.run_characters(&frame, TICK, PER_UNIT, 0.0);
         hit += did.iter().filter(|(_, d)| *d == Did::HitWall).count();
     }
     assert!(at(&world, hero)[0] < 5.0, "stopped by the wall");
@@ -530,7 +530,7 @@ fn from_above_a_push_fades_both_ways() {
     let still = keys.frame(&[]);
     let start = at(&world, hero);
     for _ in 0..60 {
-        world.run_characters(&still, TICK, PER_UNIT);
+        world.run_characters(&still, TICK, PER_UNIT, 0.0);
     }
     let moved = at(&world, hero)[1] - start[1];
     // 10 units a second slowing by 40 each second: 10² / (2 × 40).
@@ -581,4 +581,109 @@ fn running_never_stops_it_dropping_through_tiles() {
         play(&mut world, &mut keys, &[way, "S", "Space"], 10);
         assert!(at(&world, hero)[1] < 2.9, "running {way} from {start}");
     }
+}
+
+/// A top-down farmer whose look plays `Idle`, walking with `Walk`.
+fn farmer(starts_with: &str) -> (World, EntityId) {
+    let (mut world, hero) = from_above([0.0, 0.0]);
+    let entity = world.get_mut(hero).unwrap();
+    let mut look = crate::world::Look::new(crate::world::NO_PICTURE);
+    look.clips = Some(crate::clips::Playing::new("farmer", starts_with));
+    entity.look = Some(look);
+    let c = entity.character.as_mut().unwrap();
+    c.walk_clip = "Walk".to_string();
+    c.stand_clip = "Idle".to_string();
+    (world, hero)
+}
+
+fn playing(world: &World, id: EntityId) -> crate::clips::Playing {
+    let look = world.get(id).unwrap().look.as_ref().unwrap();
+    look.clips.clone().unwrap()
+}
+
+/// One tick at the time `now` with `keys` held.
+fn tick(world: &mut World, held: &[&str], now: f64) {
+    let frame = Keys::new().frame(held);
+    world.run_characters(&frame, TICK, PER_UNIT, now);
+}
+
+#[test]
+fn from_above_it_faces_each_of_the_eight_ways_it_walks_and_keeps_the_last() {
+    use crate::clips::Facing;
+    let (mut world, hero) = farmer("Idle");
+    for (keys, facing) in [
+        (&["D"][..], Facing::Right),
+        (&["D", "W"], Facing::UpRight),
+        (&["W"], Facing::Up),
+        (&["A", "W"], Facing::UpLeft),
+        (&["A"], Facing::Left),
+        (&["A", "S"], Facing::DownLeft),
+        (&["S"], Facing::Down),
+        (&["D", "S"], Facing::DownRight),
+        (&[], Facing::DownRight),
+    ] {
+        tick(&mut world, keys, 0.0);
+        assert_eq!(playing(&world, hero).facing, facing, "{keys:?}");
+    }
+    // Not when it's unticked, and never from the side.
+    for (turns, top_down) in [(false, true), (true, false)] {
+        let c = world.get_mut(hero).unwrap().character.as_mut().unwrap();
+        (c.turns, c.top_down) = (turns, top_down);
+        tick(&mut world, &["A"], 0.0);
+        assert_eq!(playing(&world, hero).facing, Facing::DownRight);
+    }
+}
+
+#[test]
+fn from_above_it_plays_its_clips_from_when_it_starts_and_stops() {
+    let (mut world, hero) = farmer("Wave");
+    let seen = |world: &mut World, keys: &[&str], now: f64| {
+        tick(world, keys, now);
+        let p = playing(world, hero);
+        (p.clip, p.started)
+    };
+    // It takes over what its look starts with, once.
+    assert_eq!(seen(&mut world, &[], 1.0), ("Idle".to_string(), 1.0));
+    assert_eq!(seen(&mut world, &["A"], 2.0), ("Walk".to_string(), 2.0));
+    assert_eq!(seen(&mut world, &["W"], 3.0), ("Walk".to_string(), 2.0));
+    assert_eq!(seen(&mut world, &[], 4.0), ("Idle".to_string(), 4.0));
+    // A swing game code plays is left alone until code plays its own again.
+    let play = |world: &mut World, clip: &str| {
+        let look = world.get_mut(hero).unwrap().look.as_mut().unwrap();
+        look.clips.as_mut().unwrap().clip = clip.to_string();
+    };
+    play(&mut world, "Hoe");
+    assert_eq!(seen(&mut world, &["A"], 5.0).0, "Hoe");
+    play(&mut world, "Idle");
+    assert_eq!(seen(&mut world, &["A"], 6.0).0, "Walk");
+    // Turned off mid-walk, it stands.
+    assert!(world.stop_walking(hero, 7.0));
+    assert_eq!(playing(&world, hero).clip, "Idle");
+    assert!(!world.stop_walking(hero, 8.0));
+    // With only one chosen, clips are game code's.
+    let c = world.get_mut(hero).unwrap().character.as_mut().unwrap();
+    c.stand_clip.clear();
+    assert_eq!(seen(&mut world, &["A"], 9.0).0, "Idle");
+}
+
+#[test]
+fn from_above_its_look_is_saved_and_an_older_file_leaves_turning_to_code() {
+    let (world, _) = farmer("Idle");
+    let text = crate::level::write(&world);
+    let read = |text: &str| {
+        let back = crate::level::read(text).unwrap();
+        let c = back.iter().find_map(|(_, e)| e.character.clone()).unwrap();
+        (c.turns, c.walk_clip.clone(), c.stand_clip.clone())
+    };
+    assert_eq!(read(&text), (true, "Walk".into(), "Idle".into()));
+    let older: String = text
+        .lines()
+        .filter(|l| {
+            !["turns", "walk_clip", "stand_clip"]
+                .iter()
+                .any(|w| l.starts_with(w))
+        })
+        .map(|l| format!("{l}\n"))
+        .collect();
+    assert_eq!(read(&older), (false, String::new(), String::new()));
 }

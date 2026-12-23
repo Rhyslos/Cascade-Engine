@@ -3,6 +3,7 @@
 //! level is built to fit the jump.
 
 use super::Editor;
+use super::look_card::{chosen_named, named_choice};
 use super::properties::Pending;
 use super::viewport::View;
 use crate::ui::fields::{self, Number};
@@ -17,6 +18,9 @@ const ARC: egui::Color32 = egui::Color32::from_rgb(0xf0, 0xc0, 0x5a);
 
 /// The grace after an edge, in the view: green.
 const GRACE: egui::Color32 = egui::Color32::from_rgb(0x5a, 0xd0, 0x8a);
+
+/// Said for a clip not chosen, which game code plays instead.
+const TO_CODE: &str = "Left to game code";
 
 /// The actions a character can move with (axes) and jump with
 /// (buttons), by name, each with `now` added if the project lacks it, so
@@ -39,7 +43,9 @@ pub(super) fn action_names(actions: &Actions, axis: bool, now: &str) -> Vec<Stri
 /// and slow down), Jumping (height, time up, a lower jump when let go,
 /// the grace after an edge, an early press, the fastest fall) and its
 /// Keys (the actions it moves and jumps with, from Project settings ›
-/// Input); its ⋯ menu removes it. Gives back an undo step's name when a
+/// Input), and seen from above, its Look: whether it faces the way it
+/// walks, and which of `clips` (its look's, by name; none when its look
+/// plays none) it shows walking and standing. Its ⋯ menu removes it. Gives back an undo step's name when a
 /// change is to be kept.
 pub(super) fn character_card(
     ui: &mut egui::Ui,
@@ -48,6 +54,7 @@ pub(super) fn character_card(
     id: EntityId,
     add: bool,
     actions: &Actions,
+    clips: Option<&[String]>,
 ) -> Option<String> {
     let entity = world.get(id)?;
     let name = entity.name.clone();
@@ -229,9 +236,54 @@ pub(super) fn character_card(
                             });
                         });
                     }
+                    // Turning and clips are for a view from above: greyed
+                    // from the side, kept in their places.
+                    ui.add_enabled_ui(top_down && clips.is_some(), |ui| {
+                        fields::group_heading(ui, "Its look, seen from above");
+                        let r =
+                            fields::checkbox_row(ui, "Faces the way it walks", &mut shown.turns);
+                        pending.note(&r, || whose("turning"));
+                        for (label, value, what) in [
+                            ("Walking", &mut shown.walk_clip, "walking clip"),
+                            ("Standing", &mut shown.stand_clip, "standing clip"),
+                        ] {
+                            fields::row(ui, label, |ui| {
+                                let mut offered = vec![TO_CODE];
+                                offered
+                                    .extend(clips.unwrap_or_default().iter().map(String::as_str));
+                                let was = value.clone();
+                                let now = if was.is_empty() {
+                                    TO_CODE
+                                } else {
+                                    was.as_str()
+                                };
+                                let (names, at) =
+                                    named_choice(&offered, Some(now), "A missing clip");
+                                let mut row = at;
+                                if fields::dropdown(ui, label, &mut row, &names, f32::INFINITY)
+                                    && row != at
+                                    && let Some(Some(name)) = chosen_named(&offered, Some(now), row)
+                                {
+                                    *value = if name == TO_CODE { String::new() } else { name };
+                                    pending.step = Some(whose(what));
+                                }
+                            });
+                        }
+                    });
+                    let look = match clips {
+                        None => {
+                            " Its look plays no clips: choose a clips file on its Look card, and it can face the way it walks."
+                        }
+                        Some(_) if shown.walk_clip.is_empty() != shown.stand_clip.is_empty() => {
+                            " Choose both a walking and a standing clip, or its clips are left to game code."
+                        }
+                        Some(_) => {
+                            " A clip of four or eight ways shows the frames for the way it faces. Another clip game code plays, such as a swing, is left until code plays one of these two again."
+                        }
+                    };
                     let said = if top_down {
                         format!(
-                            "Walks every way with {moves}, never faster on a slant, with no jumping or falling. It moves against colliders itself. Game code turns it off with characterOn, and hears HitWall when it walks into something.",
+                            "Walks every way with {moves}, never faster on a slant, with no jumping or falling. It moves against colliders itself. Game code turns it off with characterOn, and hears HitWall when it walks into something.{look}",
                             moves = shown.moves,
                         )
                     } else {
@@ -380,7 +432,9 @@ mod tests {
         let mut steps = Vec::new();
         let mut draw = |ui: &mut egui::Ui| {
             pending.start_frame();
-            if let Some(step) = character_card(ui, &mut world, &mut pending, id, false, &actions) {
+            if let Some(step) =
+                character_card(ui, &mut world, &mut pending, id, false, &actions, None)
+            {
                 steps.push(step);
             }
         };
@@ -390,6 +444,50 @@ mod tests {
         window.frame(vec![], &mut draw);
         assert!(world.get(id).unwrap().character.as_ref().unwrap().top_down);
         assert_eq!(steps, ["Change Hero's view"]);
+    }
+
+    #[test]
+    fn the_card_chooses_the_walking_clip_and_turning_seen_from_above() {
+        use crate::ui::test_window::{Window, click};
+        let mut world = World::default();
+        let id = world.spawn("Farmer", game::world::Transform::default());
+        world.get_mut(id).unwrap().character = Some(Box::new(Character {
+            top_down: true,
+            ..Character::default()
+        }));
+        let clips = ["Idle".to_string(), "Walk".to_string()];
+        let mut pending = Pending::default();
+        let actions = Actions::default();
+        let mut window = Window::high(900.0);
+        let mut steps = Vec::new();
+        let mut draw = |ui: &mut egui::Ui| {
+            pending.start_frame();
+            steps.extend(character_card(
+                ui,
+                &mut world,
+                &mut pending,
+                id,
+                false,
+                &actions,
+                Some(&clips),
+            ));
+        };
+        window.frame(vec![], &mut draw);
+        let turning = window.find("Faces the way it walks").center();
+        click(&mut window, turning, &mut draw);
+        let walking = window.find("Walking").center();
+        click(&mut window, walking, &mut draw);
+        window.frame(vec![], &mut draw);
+        let walk = window.find("Walk").center();
+        click(&mut window, walk, &mut draw);
+        window.frame(vec![], &mut draw);
+        let c = world.get(id).unwrap().character.clone().unwrap();
+        assert!(!c.turns);
+        assert_eq!((c.walk_clip.as_str(), c.stand_clip.as_str()), ("Walk", ""));
+        assert_eq!(
+            steps,
+            ["Change Farmer's turning", "Change Farmer's walking clip"]
+        );
     }
 
     #[test]

@@ -224,6 +224,12 @@ impl Editor {
             &layer_names,
         );
         self.keep_step(kept);
+        let its_clips: Option<Vec<String>> = self
+            .world
+            .get(id)
+            .and_then(|e| Some(e.look.as_ref()?.clips.as_ref()?.file.clone()))
+            .and_then(|file| self.clips_of(&file))
+            .map(|c| c.clips.iter().map(|c| c.name.clone()).collect());
         let kept = super::character_card::character_card(
             ui,
             &mut self.world,
@@ -231,6 +237,7 @@ impl Editor {
             id,
             adding.character,
             &self.actions,
+            its_clips.as_deref(),
         );
         self.keep_step(kept);
         let kept = super::path_cards::follows_card(
