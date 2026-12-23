@@ -26,7 +26,7 @@ A swing in four frames. The red box is its hitbox, on for frames 2 and 3.
 | **Loops** | Untick it for something done once, such as a swing. |
 | **Faces** | **One way**, **Four ways** or **Eight ways**, each with its own frames. One way is enough for a platformer: mirror the entity. |
 | **Frame events** | A name code hears as a frame comes: a foot landing, for its sound. |
-| **Looks** | Other pictures with the same pieces, such as the same knight in red. |
+| **Looks** | Other pictures with the same pieces, such as the same knight in red, each with a name code can use. |
 
 ## Playing them in code
 Setting the clip that's playing already changes nothing, so it can be said every tick:

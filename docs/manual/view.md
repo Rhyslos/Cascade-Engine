@@ -45,6 +45,7 @@ The **Grid** settings at the top of the window say how big a cell is, in the gam
 - **Grid**: the grid's lines.
 - **Every collider**: the shape of everything solid, not only what's picked.
 - **Line traces**: the lines game code looks along, while the game plays.
+- **Look:** the level in one of its sprite sheets' [looks](sprite-sheets.md#a-look-for-each-season), such as winter.
 
 With a tile map picked there's **Tile grid** too, which hides the map's own lines so you see the painting without them.
 
