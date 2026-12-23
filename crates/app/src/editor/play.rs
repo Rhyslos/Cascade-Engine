@@ -305,7 +305,7 @@ impl Editor {
     /// Game code asked to take an entity to another level: the level it's
     /// in is kept as it is, and the other is come back to as it was left,
     /// or started afresh the first time.
-    fn visit_level(&mut self, visit: &game::bridge::Visit) {
+    pub(super) fn visit_level(&mut self, visit: &game::bridge::Visit) {
         let who = visit.who;
         let Some(name) = self.world.get(who).map(|e| e.name.clone()) else {
             return;
@@ -335,7 +335,9 @@ impl Editor {
             modules: Vec::new(),
         };
         // The level gone to, as it was left or from its file.
-        let known = if level == visit.level {
+        let known = if visit.fresh {
+            None
+        } else if level == visit.level {
             Some(left.clone())
         } else {
             self.play.kept.get(&visit.level).cloned()

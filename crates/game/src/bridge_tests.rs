@@ -5783,3 +5783,43 @@ end
         ]
     );
 }
+
+#[test]
+fn a_mine_floor_is_made_by_code_the_same_for_the_same_seed() {
+    let source = r#"
+import Entity, Tile from "game";
+
+module Floor {
+    int number: 3;
+    init {
+        Random dice: number;
+        entity.fillTiles([0, 0], [39, 29], Tile.Rock);
+        entity.fillTiles([5, 5], [1, 2], nothing);
+        loop 20 {
+            entity.setTile([dice.int(1, 38), dice.int(1, 28)], nothing);
+        }
+    }
+}
+end
+"#;
+    let floor = || {
+        let mut world = World::default();
+        let id = world.spawn("Ground", Transform::default());
+        let mut map = crate::tiles::TileMap::new("p", [16, 16]);
+        map.set((0, 0), Some("Rock"));
+        world.get_mut(id).unwrap().tiles = Some(Box::new(map));
+        let tiles = ["Rock".to_string()];
+        let mut bridge =
+            Bridge::cas_with_tiles(source, "main.cas", 1, &[], BTreeMap::new(), &tiles).unwrap();
+        bridge.put_on(id, "Floor");
+        bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+        assert!(bridge.take_printed().is_empty());
+        *world.get(id).unwrap().tiles.clone().unwrap()
+    };
+    let map = floor();
+    assert_eq!(map.get((1, 2)), None);
+    assert_eq!(map.get((39, 29)), Some("Rock"));
+    let dug = 1200 - 20;
+    assert!((dug - 20..dug).contains(&map.len()), "{}", map.len());
+    assert!(floor().cells().eq(map.cells()), "the same floor");
+}

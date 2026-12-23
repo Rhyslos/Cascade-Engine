@@ -754,6 +754,18 @@ end
         editor.take_printed();
         let said = editor.console.copied_all();
         assert!(said.contains("hero 7 at 20 on 11"), "{said}");
+        // Fresh, the cave starts over, nothing of it kept.
+        let hero = editor.world.iter().find(|(_, e)| e.name == "Hero");
+        let hero = hero.expect("there").0;
+        for _ in 0..2 {
+            editor.visit_level(&game::bridge::Visit {
+                level: "Cave".into(),
+                who: hero,
+                at: None,
+                fresh: true,
+            });
+            assert_eq!(places(&editor), [50.0], "where it stands in the file");
+        }
     }
 
     #[test]
