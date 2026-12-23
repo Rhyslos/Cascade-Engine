@@ -44,7 +44,8 @@ impl Editor {
         let name = file.split('.').next().unwrap_or(file).to_string();
         let mut close = false;
         let mut turn = false;
-        let modal = egui::Modal::new(egui::Id::new("flow as cas"))
+        // Each of its two sides keeps its own size: the question is small.
+        let modal = egui::Modal::new(egui::Id::new(("flow as cas", shown.sure)))
             .frame(widgets::dialog_frame())
             .show(ctx, |ui| {
                 let room = ctx.content_rect().size();

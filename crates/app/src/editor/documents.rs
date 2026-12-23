@@ -355,7 +355,14 @@ mod tests {
         let arena = crate::project::create(&inside, "Arena").unwrap();
         let mut editor = Editor::headless();
         editor.open_project(&farm.root).unwrap();
+        let talk = game::conversations::write(&game::conversations::Conversation::default());
+        std::fs::write(farm.root.join("Mira.cconv"), talk).unwrap();
+        editor.library.as_mut().unwrap().rescan();
+        editor.open_conversation("Mira.cconv");
+        assert!(editor.conversation_page.is_some());
         editor.leave(crate::editor::unsaved::Leaving::Project(arena.root.clone()));
+        // Its pages go with it, so nothing of it is saved into the next.
+        assert!(editor.conversation_page.is_none());
         assert_eq!(editor.project.as_ref().unwrap().file.name, "Arena");
         assert_eq!(editor.message.as_deref(), Some("Opened Arena"));
         let _ = std::fs::remove_dir_all(&inside);

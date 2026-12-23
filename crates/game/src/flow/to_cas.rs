@@ -76,6 +76,9 @@ const HELPERS: &[(&str, &str)] = &[
     ),
 ];
 
+/// The longest one value's Cas may be, in letters.
+const LONGEST_VALUE: usize = 4_000;
+
 /// The hidden value that holds the time of the last tick, for Move.
 const TICK: &str = "tickSeconds";
 
@@ -151,6 +154,9 @@ struct Maker<'a> {
     fields: Vec<String>,
     methods: Vec<Method>,
     shared: BTreeMap<At, (String, Vec<Local>)>,
+    /// The shared methods begun and not finished yet: a line to one of them
+    /// goes round.
+    writing: Vec<At>,
     mistakes: Vec<FlowMistake>,
     imports: BTreeMap<String, String>,
     tables: BTreeSet<String>,
@@ -159,6 +165,10 @@ struct Maker<'a> {
 /// A flow called `name` as Cas, in the game `known`. With `watch`, each
 /// white line says so as it runs, for the editor to light up.
 pub fn to_cas(flow: &Flow, name: &str, known: &Known, watch: bool) -> Made {
+    super::with_room(|| made(flow, name, known, watch))
+}
+
+fn made(flow: &Flow, name: &str, known: &Known, watch: bool) -> Made {
     let mut maker = Maker {
         flow,
         name,
@@ -167,6 +177,7 @@ pub fn to_cas(flow: &Flow, name: &str, known: &Known, watch: bool) -> Made {
         fields: Vec::new(),
         methods: Vec::new(),
         shared: BTreeMap::new(),
+        writing: Vec::new(),
         mistakes: Vec::new(),
         imports: BTreeMap::new(),
         tables: BTreeSet::new(),
@@ -239,8 +250,12 @@ impl<'a> Maker<'a> {
         if name == "FlowState" {
             return format!("{}State", self.name);
         }
-        if let Some(file) = ty.choices_file() {
-            self.imports.insert(name.to_string(), file.to_string());
+        if !self.flow.choices.iter().any(|c| c.name == name) {
+            // Where it is now, however the file was called when it was picked.
+            let now = self.known.lists.get(name).map(String::as_str);
+            if let Some(file) = now.or(ty.choices_file()) {
+                self.imports.insert(name.to_string(), file.to_string());
+            }
         }
         name.to_string()
     }
@@ -283,7 +298,16 @@ impl<'a> Maker<'a> {
             slot.label.clone()
         };
         if let Some((from, answer)) = ctx.view.joined(node, key) {
-            let ex = self.answer(ctx, node, from, answer, 0)?;
+            let ex = self.answer(ctx, node, from, answer)?;
+            // A value used twice is written twice, so a chain of those
+            // doubles at each step.
+            if ex.text.len() > LONGEST_VALUE {
+                return Err(self.wrong(
+                    ctx,
+                    &from.id,
+                    "Too much is worked out here at once. Keep a part of it in a variable first, with a Set, and go on from that.".to_string(),
+                ));
+            }
             return self.fit(ctx, node, ex, &ty, &label);
         }
         if slot.needed {
@@ -491,14 +515,7 @@ impl<'a> Maker<'a> {
     }
 
     /// What the answer `key` of the node `from` is, as Cas, for `user`.
-    fn answer(
-        &mut self,
-        ctx: &Ctx,
-        user: &Node,
-        from: &Node,
-        key: &str,
-        depth: usize,
-    ) -> Result<Ex, Stop> {
+    fn answer(&mut self, ctx: &Ctx, user: &Node, from: &Node, key: &str) -> Result<Ex, Stop> {
         if let Some(local) = ctx
             .locals
             .iter()
@@ -510,7 +527,8 @@ impl<'a> Maker<'a> {
         let Some(row) = ctx.view.row(from) else {
             return Err(self.wrong(ctx, &from.id, unknown(&from.kind)));
         };
-        if ctx.stack.len() + depth > 400 {
+        let mark = format!("={}", from.id);
+        if ctx.stack.contains(&mark) {
             return Err(self.wrong(
                 ctx,
                 &from.id,
@@ -518,10 +536,8 @@ impl<'a> Maker<'a> {
             ));
         }
         let ty = ctx.view.answer_type(from, key);
-        // The deeper a value is worked out, the longer the stack, so a
-        // circle is found.
         let mut ctx = ctx.clone();
-        ctx.stack.push(format!("={}", from.id));
+        ctx.stack.push(mark);
         let ctx = &ctx;
         match from.kind.as_str() {
             "get" => {
@@ -785,43 +801,46 @@ impl<'a> Maker<'a> {
         depth: usize,
     ) {
         let page = ctx.view.page();
-        let Some(at) = page.out_of(node, way) else {
-            return;
-        };
-        let Some(next) = page.node(page.wires[at].goes().0) else {
-            return;
-        };
-        if self.watch {
-            let text = format!(
-                "Flow.ran(entity, {}, {}, {at});",
-                quoted(self.name),
-                quoted(ctx.inside.as_deref().unwrap_or_default())
-            );
-            self.put(ctx, node, lines, depth, text);
-        }
-        if next.off {
-            if ctx.stack.contains(&next.id) {
+        let (mut last, mut out) = (node.to_string(), way.to_string());
+        let mut past: Vec<&str> = Vec::new();
+        let mut several = false;
+        // To the next node that's on: those turned off are gone past.
+        let next = loop {
+            let Some(at) = page.out_of(&last, &out) else {
+                return;
+            };
+            let Some(next) = page.node(page.wires[at].goes().0) else {
+                return;
+            };
+            if self.watch {
+                let text = format!(
+                    "Flow.ran(entity, {}, {}, {at});",
+                    quoted(self.name),
+                    quoted(ctx.inside.as_deref().unwrap_or_default())
+                );
+                self.put(ctx, node, lines, depth, text);
+            }
+            let into = |w: &&super::Wire| w.is_next() && w.goes().0 == next.id;
+            several |= page.wires.iter().filter(into).count() > 1;
+            if !next.off {
+                break next;
+            }
+            if past.contains(&next.id.as_str()) {
                 return;
             }
-            let mut ctx = ctx.clone();
-            ctx.stack.push(next.id.clone());
+            past.push(&next.id);
             let ways = ctx.view.ways(next);
-            let way = ways.first().map_or("next", |w| w.key.as_str()).to_string();
-            self.follow(&ctx, &next.id, &way, lines, depth);
-            return;
-        }
-        let round = ctx.stack.contains(&next.id);
-        let lines_in = page
-            .wires
-            .iter()
-            .filter(|w| w.is_next() && w.goes().0 == next.id)
-            .count();
+            out = ways.first().map_or("next", |w| w.key.as_str()).to_string();
+            last.clone_from(&next.id);
+        };
         // A state is only gone into, so it's written wherever it is.
-        if next.kind == "state" || (lines_in <= 1 && !round) {
+        if next.kind == "state" || !several {
             let _ = self.node(ctx, next, lines, depth);
             return;
         }
-        if round && !self.pauses(ctx, &next.id) {
+        let at = (ctx.inside.clone(), next.id.clone());
+        let round = ctx.stack.contains(&next.id) || self.writing.contains(&at);
+        if round && !Self::pauses(ctx, node, way, &next.id) {
             let title = ctx.view.title(next);
             let _ = self.wrong(
                 ctx,
@@ -880,14 +899,37 @@ impl<'a> Maker<'a> {
         }
     }
 
-    /// Whether a circle of white lines through `node` has a pause in it.
-    fn pauses(&self, ctx: &Ctx, node: &str) -> bool {
+    /// Whether every circle through the line from `node`'s `way` to `next`
+    /// has a pause in it.
+    fn pauses(ctx: &Ctx, node: &str, way: &str, next: &str) -> bool {
         let page = ctx.view.page();
-        let from = ctx.stack.iter().position(|n| n == node).unwrap_or(0);
-        ctx.stack[from..]
-            .iter()
-            .filter_map(|id| page.node(id))
-            .any(|n| !n.off && matches!(n.kind.as_str(), "wait" | "waitUntil" | "cooldown"))
+        // A Cooldown that isn't ready goes straight on.
+        let pause = |id: &str, way: &str| {
+            page.node(id).is_some_and(|n| match n.kind.as_str() {
+                "wait" | "waitUntil" => !n.off,
+                "cooldown" => !n.off && way == "ready",
+                _ => false,
+            })
+        };
+        if pause(node, way) {
+            return true;
+        }
+        let mut seen = BTreeSet::new();
+        let mut to_see = vec![next];
+        while let Some(id) = to_see.pop() {
+            if id == node {
+                return false;
+            }
+            if !seen.insert(id) || page.node(id).is_some_and(|n| n.kind == "state") {
+                continue;
+            }
+            let on = page.wires.iter().filter(|w| {
+                let (from, way) = w.leaves();
+                w.is_next() && from == id && !pause(id, way)
+            });
+            to_see.extend(on.map(|w| w.goes().0));
+        }
+        true
     }
 
     /// The nodes a white line from `node` can come to, itself too.
@@ -982,7 +1024,9 @@ impl<'a> Maker<'a> {
             })
             .collect();
         let name = self.free_name(&format!("then{}", capital(&ctx.view.title(node))));
-        self.shared.insert(at, (name.clone(), needs.clone()));
+        self.shared
+            .insert(at.clone(), (name.clone(), needs.clone()));
+        self.writing.push(at);
         let mut inner = Ctx {
             locals: needs.clone(),
             stack: Vec::new(),
@@ -994,6 +1038,7 @@ impl<'a> Maker<'a> {
         }
         let mut lines = Vec::new();
         let _ = self.node(&inner, node, &mut lines, 0);
+        self.writing.pop();
         let gives = self.gives(ctx);
         self.add_method(ctx, name.clone(), &node.id, &needs, gives, lines);
         (name, needs)
@@ -1004,11 +1049,22 @@ impl<'a> Maker<'a> {
             self.methods.iter().any(|m| m.name == name)
                 || self.shared.values().any(|(n, _)| n == name)
                 || self.flow.variables.iter().any(|v| v.name == name)
+                || self.flow.events.iter().any(|e| e.name == name)
         };
         (1..)
             .map(|n| nth(base, n))
             .find(|name| !taken(name))
             .unwrap_or_default()
+    }
+
+    /// A hidden field for the node `id`, called `what` and it. Nodes inside
+    /// the flow's own have the same IDs as those outside, so they say where
+    /// they are.
+    fn hidden(ctx: &Ctx, what: &str, id: &str) -> String {
+        match &ctx.inside {
+            Some(own) => format!("{what}_{own}_{id}"),
+            None => format!("{what}_{id}"),
+        }
     }
 
     fn local(&self, view: &View, node: &Node, answer: &str) -> Local {
@@ -1157,7 +1213,7 @@ impl<'a> Maker<'a> {
             "wait" | "waitUntil" => return self.wait(&ctx, node, lines, depth),
             "cooldown" => {
                 let seconds = self.slot(&ctx, node, "seconds")?;
-                let name = format!("cooldown_{id}");
+                let name = Self::hidden(&ctx, "cooldown", id);
                 let field = format!("private Cooldown {name}: {};", seconds.text);
                 if !self.fields.contains(&field) {
                     self.fields.push(field);
@@ -1209,6 +1265,14 @@ impl<'a> Maker<'a> {
                         format!("There's no variable called {} any more.", node.of),
                     ));
                 };
+                let takes = ctx.view.inside.map(|o| o.takes.as_slice());
+                if takes.is_some_and(|t| t.iter().any(|t| t.name == node.of)) {
+                    return Err(self.wrong(
+                        &ctx,
+                        id,
+                        format!("{0} is also the name of what this node of your own takes in, so the flow's {0} can't be reached in here. Give one of them another name.", node.of),
+                    ));
+                }
                 if var.fixed {
                     return Err(self.wrong(
                         &ctx,
@@ -1348,6 +1412,18 @@ impl<'a> Maker<'a> {
         }
         let list = self.choices(&value.ty);
         let options = ctx.view.options(&value.ty);
+        // One picked by chance is picked once, not again for each way.
+        let mut asked = value.text.clone();
+        if asked.contains("Random.") {
+            asked = format!("{id}_what");
+            self.put(
+                ctx,
+                id,
+                lines,
+                depth,
+                format!("{list} {asked}: {};", value.text),
+            );
+        }
         let mut open = "is";
         for way in ctx.view.ways(node) {
             if ctx.view.page().out_of(id, &way.key).is_none() {
@@ -1365,7 +1441,7 @@ impl<'a> Maker<'a> {
                 );
                 continue;
             }
-            let text = format!("{open} {} == {list}.{}? then {{", value.text, way.label);
+            let text = format!("{open} {asked} == {list}.{}? then {{", way.label);
             self.put(ctx, id, lines, depth, text);
             self.follow(ctx, id, &way.key, lines, depth + 1);
             open = "} or is";
@@ -1444,7 +1520,7 @@ impl<'a> Maker<'a> {
         match again {
             // Only the last one to start goes on past the wait.
             "Start over" => {
-                let (turn, mine) = (format!("turn_{id}"), format!("{id}_mine"));
+                let (turn, mine) = (Self::hidden(ctx, "turn", id), format!("{id}_mine"));
                 self.fields.push(format!("private int {turn}: 0;"));
                 self.put(ctx, id, lines, depth, format!("{turn} +: 1;"));
                 self.put(ctx, id, lines, depth, format!("int {mine}: {turn};"));
@@ -1461,7 +1537,7 @@ impl<'a> Maker<'a> {
             }
             // Only the first one waits; the rest stop here.
             "Ignore it" => {
-                let waiting = format!("waiting_{id}");
+                let waiting = Self::hidden(ctx, "waiting", id);
                 self.fields.push(format!("private bool {waiting}: false;"));
                 self.put(ctx, id, lines, depth, format!("is not {waiting}? then {{"));
                 self.put(ctx, id, lines, depth + 1, format!("{waiting}: true;"));
@@ -1600,11 +1676,20 @@ impl<'a> Maker<'a> {
                 format!("There's no node of your own called {} any more.", node.of),
             ));
         };
+        if let Some(inside) = &ctx.inside
+            && self.holds(&own.name, inside)
+        {
+            return Err(self.wrong(
+                ctx,
+                id,
+                format!("{0} is used inside itself here, so it would never end. Take this one away, or use Repeat round {0} where it's used.", own.name),
+            ));
+        }
         let mut given = Vec::new();
         for take in &own.takes {
             given.push(self.slot(ctx, node, &take.name)?.text);
         }
-        let name = own_method(&own.name);
+        let name = self.own_method(&own.name);
         let call = format!("{CALL}{name}{CALL}{name}({})", given.join(", "));
         if own.gives.is_empty() {
             self.put(ctx, id, lines, depth, format!("{call};"));
@@ -1645,6 +1730,51 @@ impl<'a> Maker<'a> {
             });
         }
         Ok(())
+    }
+
+    /// Whether the own node `name` is `other`, or has it somewhere inside.
+    fn holds(&self, name: &str, other: &str) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut to_see = vec![name];
+        while let Some(name) = to_see.pop() {
+            if name == other {
+                return true;
+            }
+            if seen.insert(name)
+                && let Some(own) = self.flow.own_node(name)
+            {
+                let within = own.page.nodes.iter().filter(|n| n.kind == "own");
+                to_see.extend(within.map(|n| n.of.as_str()));
+            }
+        }
+        false
+    }
+
+    /// An own node's method: its name with a small first letter, or with
+    /// Node after it when something else has that.
+    fn own_method(&self, name: &str) -> String {
+        let mut letters = name.chars();
+        let small = letters
+            .next()
+            .map(|c| c.to_lowercase().collect::<String>() + letters.as_str())
+            .unwrap_or_default();
+        let flow = self.flow;
+        let taken = |method: &str| {
+            matches!(method, "entity" | "begun" | TICK)
+                || HELPERS
+                    .iter()
+                    .any(|(h, _)| h.trim_end_matches('(') == method)
+                || flow.variables.iter().any(|v| v.name == method)
+                || flow.events.iter().any(|e| e.name == method)
+                || flow.own.iter().any(|o| o.name == method)
+        };
+        if usable_name(&small) && !taken(&small) {
+            return small;
+        }
+        (1..)
+            .map(|n| nth(&format!("{name}Node"), n))
+            .find(|method| !taken(method))
+            .unwrap_or_default()
     }
 
     // ----------------------------------------------------------- the whole
@@ -1876,6 +2006,24 @@ impl<'a> Maker<'a> {
                 ));
             }
         }
+        for list in &flow.choices {
+            let mut seen: BTreeSet<&str> = BTreeSet::new();
+            for option in &list.options {
+                let why = if option.is_empty() {
+                    "has an empty choice"
+                } else if !usable_name(option) {
+                    "has a choice that can't be used"
+                } else if !seen.insert(option) {
+                    "has the same choice twice"
+                } else {
+                    continue;
+                };
+                words.push(format!(
+                    "The list {} {why}: \"{option}\". Give it a name of its own in the list's Options: a letter first, then letters and digits.",
+                    list.name
+                ));
+            }
+        }
         for state in &flow.states {
             if !usable_name(state) {
                 words.push(format!(
@@ -1931,8 +2079,24 @@ impl<'a> Maker<'a> {
             let mut lines = Vec::new();
             let id = start.map(|s| s.id.clone()).unwrap_or_default();
             self.follow(&inner, &id, "next", &mut lines, 0);
+            for node in own.page.nodes.iter().filter(|n| !n.off) {
+                let starts = ctx.view.row(node).is_some_and(|row| {
+                    (row.is_start() && node.kind != "ownStart") || row.job == Job::States
+                });
+                let leads = |w: &super::Wire| w.is_next() && w.leaves().0 == node.id;
+                if starts && own.page.wires.iter().any(leads) {
+                    let title = inner.view.title(node);
+                    self.say(
+                        &inner,
+                        &node.id,
+                        format!("What follows {title} here never runs: nothing starts by itself inside a node of your own. Put {title} and what follows it on the flow's own page."),
+                        true,
+                    );
+                }
+            }
             let gives = self.gives(&inner);
-            self.add_method(&inner, own_method(&own.name), &id, &takes, gives, lines);
+            let name = self.own_method(&own.name);
+            self.add_method(&inner, name, &id, &takes, gives, lines);
         }
         let mut links = Vec::new();
         let mut begins = Vec::new();
@@ -2238,7 +2402,10 @@ impl<'a> Maker<'a> {
                 .iter()
                 .map(|(ty, name)| format!("{ty} {name}"))
                 .collect();
-            let own = flow.own.iter().any(|o| own_method(&o.name) == method.name);
+            let own = flow
+                .own
+                .iter()
+                .any(|o| self.own_method(&o.name) == method.name);
             let mark = match (own, waits.contains(&method.name)) {
                 (true, true) => "async ",
                 (true, false) => "",
@@ -2404,20 +2571,6 @@ fn unknown(kind: &str) -> String {
     format!(
         "This Cascade doesn't know a node called {kind}. The flow was made with another version; update Cascade, or take the node away."
     )
-}
-
-/// An own node's method: its name with a small first letter.
-fn own_method(name: &str) -> String {
-    let mut letters = name.chars();
-    let small = letters
-        .next()
-        .map(|c| c.to_lowercase().collect::<String>() + letters.as_str())
-        .unwrap_or_default();
-    if small == name || !usable_name(&small) {
-        format!("{name}Node")
-    } else {
-        small
-    }
 }
 
 /// Whether Cas `text` uses the name `word`, outside its words in quotes and

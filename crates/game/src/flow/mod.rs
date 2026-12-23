@@ -532,5 +532,25 @@ pub fn starter() -> Flow {
     }
 }
 
+/// Does `work` with room for the longest lines a page can have, which are
+/// followed node after node: more than a thread has of its own.
+#[allow(
+    clippy::expect_used,
+    reason = "without memory for a thread nothing else works either"
+)]
+fn with_room<T: Send>(work: impl FnOnce() -> T + Send) -> T {
+    const ROOM: usize = 256 * 1024 * 1024;
+    std::thread::scope(|scope| {
+        let there = std::thread::Builder::new()
+            .stack_size(ROOM)
+            .spawn_scoped(scope, work)
+            .expect("a thread to follow a flow's lines on");
+        match there.join() {
+            Ok(done) => done,
+            Err(panic) => std::panic::resume_unwind(panic),
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests;

@@ -816,6 +816,7 @@ pub(super) fn offers(view: &View<'_>, shown: &Shown, loose: Option<End>) -> Vec<
             Some(Icon::State),
         );
     }
+    let in_own = view.inside.is_some();
     for event in &view.flow.events {
         add(
             about("send", &event.name),
@@ -824,6 +825,10 @@ pub(super) fn offers(view: &View<'_>, shown: &Shown, loose: Option<End>) -> Vec<
             head::STARTS,
             Some(Icon::Send),
         );
+        // Nothing starts by itself inside a node of the flow's own.
+        if in_own {
+            continue;
+        }
         add(
             about("hear", &event.name),
             format!("Hear {}", event.name),
@@ -833,6 +838,9 @@ pub(super) fn offers(view: &View<'_>, shown: &Shown, loose: Option<End>) -> Vec<
         );
     }
     for own in &view.flow.own {
+        if view.inside.is_some_and(|i| i.name == own.name) {
+            continue;
+        }
         add(
             about("own", &own.name),
             own.name.clone(),
@@ -871,7 +879,7 @@ pub(super) fn offers(view: &View<'_>, shown: &Shown, loose: Option<End>) -> Vec<
                 None,
             );
         }
-        for event in &module.events {
+        for event in module.events.iter().filter(|_| !in_own) {
             let node = Node {
                 module: module.name.clone(),
                 file: module.file.clone(),
@@ -900,10 +908,7 @@ pub(super) fn offers(view: &View<'_>, shown: &Shown, loose: Option<End>) -> Vec<
             Some(Icon::Table),
         );
     }
-    let in_own = view.inside.is_some();
     for row in list::rows().iter().filter(|r| !r.hidden) {
-        // Only a node of its own has an end that gives something back; and
-        // nothing starts by itself inside one.
         if in_own && row.is_start() {
             continue;
         }

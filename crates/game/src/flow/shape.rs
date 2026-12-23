@@ -26,6 +26,11 @@ pub struct KnownModule {
 pub struct Known {
     /// Each list of choices' options, by its name (`Action`).
     pub options: BTreeMap<String, Vec<String>>,
+    /// The file each of the game's own lists of choices is in, as Cas
+    /// imports it, by the list's name.
+    pub lists: BTreeMap<String, String>,
+    /// Everything the game's code files make for others, by name.
+    pub code: BTreeSet<String>,
     /// The game's modules.
     pub modules: Vec<KnownModule>,
     /// The game's data tables: each one's state (`Item`), and its columns.
@@ -148,8 +153,16 @@ pub fn nth(key: &str, n: usize) -> String {
     }
 }
 
-/// How deep types are followed along lines, so a circle ends.
-const DEEPEST: usize = 24;
+/// How deep types are followed along lines.
+const DEEPEST: usize = 64;
+
+/// The types found so far while following lines, so each is worked out once
+/// however many lines come to it.
+#[derive(Default)]
+struct Followed {
+    types: BTreeMap<(String, String), Type>,
+    deep: usize,
+}
 
 /// Which ends of a page's nodes have lines, found once: for looking at every
 /// node of a big page.
@@ -556,23 +569,36 @@ impl<'a> View<'a> {
 
     /// The type an answer gives, following what's joined to the node.
     pub fn answer_type(&self, node: &Node, key: &str) -> Type {
-        self.answer_type_at(node, key, 0)
+        self.answer_type_at(node, key, &mut Followed::default())
     }
 
-    fn answer_type_at(&self, node: &Node, key: &str, depth: usize) -> Type {
+    fn answer_type_at(&self, node: &Node, key: &str, followed: &mut Followed) -> Type {
+        let at = (node.id.clone(), key.to_string());
+        if let Some(ty) = followed.types.get(&at) {
+            return ty.clone();
+        }
+        // Come back to in a circle, it says nothing.
+        followed.types.insert(at.clone(), Type::one(Kind::Any));
+        followed.deep += 1;
+        let ty = self.answer_type_now(node, key, followed);
+        followed.deep -= 1;
+        followed.types.insert(at, ty.clone());
+        ty
+    }
+
+    fn answer_type_now(&self, node: &Node, key: &str, followed: &mut Followed) -> Type {
         let any = Type::one(Kind::Any);
         let Some(answer) = self.answers(node).into_iter().find(|a| a.key == key) else {
             return any;
         };
-        if !answer.ty.is_open() || depth > DEEPEST {
+        if !answer.ty.is_open() || followed.deep > DEEPEST {
             return answer.ty;
         }
-        let of = |slot: &str| {
-            self.slot(node, slot)
-                .map_or(any.clone(), |s| self.given_type(node, &s, depth + 1))
-        };
         if node.kind == "forEach" || answer.ty.kind == Kind::Item {
-            return of("list").item();
+            let list = self.slot(node, "list");
+            return list
+                .map_or(any, |s| self.given_type(node, &s, followed))
+                .item();
         }
         if node.kind == "cellValue" {
             return self.cell_type(node);
@@ -583,7 +609,7 @@ impl<'a> View<'a> {
             .slots(node)
             .iter()
             .filter(|s| s.ty.is_open() && !s.ty.many)
-            .map(|s| self.given_type(node, s, depth + 1))
+            .map(|s| self.given_type(node, s, followed))
             .collect();
         let has = |kind: Kind| given.iter().any(|t| !t.many && t.kind == kind);
         let first = given.iter().find(|t| !t.is_open());
@@ -599,9 +625,9 @@ impl<'a> View<'a> {
     }
 
     /// The type of what's in a slot now: what's joined, picked or typed.
-    fn given_type(&self, node: &Node, slot: &Slot, depth: usize) -> Type {
+    fn given_type(&self, node: &Node, slot: &Slot, followed: &mut Followed) -> Type {
         if let Some((from, answer)) = self.joined(node, &slot.key) {
-            return self.answer_type_at(from, answer, depth);
+            return self.answer_type_at(from, answer, followed);
         }
         let value = self.value(node, slot);
         if let Some(name) = value.variable() {
@@ -627,8 +653,9 @@ impl<'a> View<'a> {
             return slot.ty.clone();
         }
         let beside = |key: &str| {
-            self.slot(node, key)
-                .map_or(any.clone(), |s| self.given_type(node, &s, 1))
+            self.slot(node, key).map_or(any.clone(), |s| {
+                self.given_type(node, &s, &mut Followed::default())
+            })
         };
         match (node.kind.as_str(), slot.key.as_str()) {
             ("set", "to") => self.variable_type(&node.of).unwrap_or(any),
@@ -639,27 +666,27 @@ impl<'a> View<'a> {
                 .map_or(any, |(_, ty)| ty),
             ("setCell", "to") => self.cell_type(node),
             (_, "thing") => beside("list").item(),
-            ("check", "value") => self.given_type(node, slot, 1),
+            ("check", "value") => self.given_type(node, slot, &mut Followed::default()),
             ("is", key) => {
                 let n = key.trim_start_matches(['a', 'b']);
                 let other = if key.starts_with('a') { "b" } else { "a" };
-                let own = self.given_type(node, slot, 1);
+                let own = self.given_type(node, slot, &mut Followed::default());
                 if own.is_open() {
                     beside(&format!("{other}{n}"))
                 } else {
                     own
                 }
             }
-            _ if slot.ty.many => self.given_type(node, slot, 1),
+            _ if slot.ty.many => self.given_type(node, slot, &mut Followed::default()),
             (_, key) => {
-                let own = self.given_type(node, slot, 1);
+                let own = self.given_type(node, slot, &mut Followed::default());
                 if !own.is_open() {
                     return own;
                 }
                 self.slots(node)
                     .iter()
                     .filter(|s| s.key != key && s.ty.is_open() && !s.ty.many)
-                    .map(|s| self.given_type(node, s, 1))
+                    .map(|s| self.given_type(node, s, &mut Followed::default()))
                     .find(|t| !t.is_open())
                     .unwrap_or(any)
             }

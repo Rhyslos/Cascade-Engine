@@ -1547,7 +1547,10 @@ fn dropped_in(
         } else {
             ("Get", "Set", ["get", "set"])
         };
-        let can_set = !matches!(thing, Thing::Takes(..));
+        // What's taken in is only read, and nothing inside a node of the
+        // flow's own starts by itself.
+        let can_set = !matches!(thing, Thing::Takes(..))
+            && (page.inside.is_none() || !matches!(thing, Thing::Event(_)));
         let mut chosen = None;
         let popup = egui::Area::new(ui.id().with("dropped on flow"))
             .order(egui::Order::Foreground)

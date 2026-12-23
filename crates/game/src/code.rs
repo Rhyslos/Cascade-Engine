@@ -516,6 +516,7 @@ pub fn check(text: &str, shown: &str, others: &[(String, String)], library: &str
                 name: d.name.clone(),
                 file: info.files.get(d.at.file).cloned().unwrap_or_default(),
                 options: options_of(d, &info.definitions),
+                exported: d.exported,
             })
             .collect(),
     }
@@ -547,6 +548,8 @@ pub struct CodeState {
     pub file: String,
     /// Each option's path, in order.
     pub options: Vec<String>,
+    /// Whether other files can use it.
+    pub exported: bool,
 }
 
 /// A `link` (or `unlink`) written in one of the game's files, as Cas's

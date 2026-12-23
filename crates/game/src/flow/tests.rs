@@ -1111,3 +1111,297 @@ fn scale_a_flow_costs_what_its_code_costs() {
         "scale | 1,000 by hand: {hand:.2} ms a tick, as a flow: {flow:.2} ms, watched: {watched:.2} ms"
     );
 }
+
+/// A node of its own called `name`, with this inside.
+fn own(name: &str, page: Page) -> Own {
+    Own {
+        name: name.into(),
+        page,
+        ..Own::default()
+    }
+}
+
+/// The words of what's wrong with a flow that Cas has nothing against.
+fn trouble(flow: &Flow) -> String {
+    let made = to_cas(flow, "Slime", &known(), false);
+    assert_eq!(cas_says(&made), Vec::<String>::new(), "{}", made.text);
+    let words: Vec<String> = made.mistakes.into_iter().map(|m| m.words).collect();
+    words.join("\n")
+}
+
+#[test]
+fn nodes_inside_and_outside_with_the_same_id_keep_their_own_time() {
+    let wait = ("n2", "wait", &[("again", text("Start over"))][..]);
+    let ignore = ("n3", "wait", &[("again", text("Ignore it"))][..]);
+    let cool = |s: f64| [("seconds", Value::Float(s))];
+    let (long, short) = (cool(9.0), cool(1.0));
+    let mut both = flow(
+        &[
+            ("n1", "begin", &[]),
+            wait,
+            ignore,
+            ("n4", "cooldown", &long),
+            ("n5", "own:Splash", &[]),
+        ],
+        &["n1.next>n2", "n2.next>n3", "n3.next>n4", "n4.ready>n5"],
+    );
+    let inside = page(
+        &[
+            ("n1", "ownStart", &[]),
+            wait,
+            ignore,
+            ("n4", "cooldown", &short),
+        ],
+        &["n1.next>n2", "n2.next>n3", "n3.next>n4"],
+    );
+    both.own.push(own("Splash", inside));
+    fine(&both);
+}
+
+#[test]
+fn a_node_after_one_turned_off_with_two_lines_in_is_made_once() {
+    let mut two = flow(
+        &[
+            ("n1", "begin", &[]),
+            ("n9", "landed", &[]),
+            ("n2", "print", &[]),
+            ("n3", "wait", &[("again", text("Start over"))]),
+            ("n4", "print", &[("words", text("once"))]),
+        ],
+        &["n1.next>n2", "n9.next>n2", "n2.next>n3", "n3.next>n4"],
+    );
+    two.page.node_mut("n2").unwrap().off = true;
+    let made = fine(&two);
+    assert_eq!(made.text.matches("\"once\"").count(), 1, "{}", made.text);
+}
+
+#[test]
+fn names_of_own_nodes_never_run_into_others() {
+    for name in ["Splash", "Entity", "Begun", "FlowPlace", "TickSeconds"] {
+        let mut named = flow(
+            &[("n1", "begin", &[]), ("n2", &format!("own:{name}"), &[])],
+            &["n1.next>n2"],
+        );
+        named.variables.push(Variable::new("splash", "whole"));
+        named.variables.push(Variable::new("SplashNode", "whole"));
+        let inside = page(
+            &[("s", "ownStart", &[]), ("p", "print", &[])],
+            &["s.next>p"],
+        );
+        named.own.push(own(name, inside));
+        fine(&named);
+    }
+}
+
+#[test]
+fn circles_through_several_nodes_are_found() {
+    // Two starts into one circle, each at another node of it.
+    let nodes: &[Short] = &[
+        ("n1", "begin", &[]),
+        ("n2", "landed", &[]),
+        ("a", "print", &[]),
+        ("b", "print", &[]),
+        ("w", "wait", &[("seconds", Value::Float(0.1))]),
+    ];
+    let round = flow(nodes, &["n1.next>a", "n2.next>b", "a.next>b", "b.next>a"]);
+    assert!(trouble(&round).contains("without a pause"));
+    let paused = flow(
+        nodes,
+        &["n1.next>a", "n2.next>b", "a.next>b", "b.next>w", "w.next>a"],
+    );
+    assert!(play(&paused, 60, |_, _, _| {}).len() > 10);
+    // A Cooldown that isn't ready goes straight on: no pause.
+    let cool = flow(
+        &[("n1", "begin", &[]), ("c", "cooldown", &[])],
+        &["n1.next>c", "c.notYet>c"],
+    );
+    assert!(trouble(&cool).contains("without a pause"));
+}
+
+#[test]
+fn an_own_node_inside_itself_is_a_mistake() {
+    let inside = |other: &str| {
+        page(
+            &[("s", "ownStart", &[]), ("o", &format!("own:{other}"), &[])],
+            &["s.next>o"],
+        )
+    };
+    let mut two = flow(
+        &[("n1", "begin", &[]), ("n2", "own:One", &[])],
+        &["n1.next>n2"],
+    );
+    two.own = vec![own("One", inside("Two")), own("Two", inside("One"))];
+    assert!(trouble(&two).contains("inside itself"));
+}
+
+#[test]
+fn what_never_runs_inside_an_own_node_is_said() {
+    let mut lost = flow(
+        &[("n1", "begin", &[]), ("n2", "own:Go", &[])],
+        &["n1.next>n2"],
+    );
+    lost.states = vec!["Calm".into(), "Mad".into()];
+    let inside = page(
+        &[
+            ("s", "ownStart", &[]),
+            ("t", "state:Mad", &[]),
+            ("u", "update", &[]),
+            ("p", "print", &[]),
+            ("q", "print", &[]),
+        ],
+        &["s.next>t", "t.begins>p", "u.next>q"],
+    );
+    lost.own.push(own("Go", inside));
+    let words = trouble(&lost);
+    assert!(
+        words.contains("What follows Mad here never runs"),
+        "{words}"
+    );
+    assert!(words.contains("What follows Update here never runs"));
+}
+
+#[test]
+fn making_one_node_never_hides_the_flow_s_variables() {
+    let mut hearts = flow(
+        &[
+            ("n1", "begin", &[]),
+            ("g", "get:hearts", &[]),
+            ("p", "print", &[]),
+            ("s", "set:hearts", &[("to", Value::Int(3))]),
+            ("q", "print", &[("words", text("$hearts"))]),
+        ],
+        &["n1.next>p", "p.next>s", "s.next>q", "g.value>p.words"],
+    );
+    hearts.variables.push(Variable::new("hearts", "whole"));
+    let before = play(&hearts, 2, |_, _, _| {});
+    assert_eq!(before, ["0", "3"]);
+    gather::into_one(&mut hearts, None, &["p".into(), "s".into()], &known()).unwrap();
+    assert_eq!(play(&hearts, 2, |_, _, _| {}), before);
+    // One made by hand that does hide it says so.
+    let was = hearts.own[0].takes[0].name.clone();
+    let take = super::naming::Thing::Takes(hearts.own[0].name.clone(), was);
+    hearts.rename(&take, "hearts");
+    assert!(trouble(&hearts).contains("can't be reached in here"));
+}
+
+#[test]
+fn a_check_of_one_picked_by_chance_picks_once() {
+    let mut pick = flow(
+        &[
+            ("n1", "begin", &[]),
+            ("g", "get:kinds", &[]),
+            ("r", "randomPick", &[]),
+            ("c", "check", &[]),
+            ("x", "print", &[]),
+            ("y", "print", &[]),
+        ],
+        &[
+            "n1.next>c",
+            "g.value>r.list",
+            "r.value>c.value",
+            "c.One>x",
+            "c.Two>y",
+        ],
+    );
+    pick.choices.push(Choices {
+        name: "Kind".into(),
+        options: vec!["One".into(), "Two".into()],
+    });
+    pick.variables.push(Variable::new("kinds", "choice:Kind[]"));
+    let made = fine(&pick);
+    assert_eq!(made.text.matches("Random.pick").count(), 1, "{}", made.text);
+    pick.choices[0].options = vec!["One".into(), String::new(), "One".into()];
+    let made = to_cas(&pick, "Slime", &known(), false);
+    assert!(
+        made.mistakes
+            .iter()
+            .any(|m| m.words.contains("empty choice"))
+    );
+}
+
+#[test]
+fn values_in_a_circle_and_long_chains_never_hang() {
+    let answer = list::find("add").unwrap().answers[0].key.clone();
+    let mut chain = flow(&[("n1", "begin", &[]), ("p", "print", &[])], &["n1.next>p"]);
+    let add = |page: &mut Page, n: usize| {
+        page.nodes.push(Node {
+            id: format!("a{n}"),
+            kind: "add".into(),
+            ..Node::default()
+        });
+    };
+    add(&mut chain.page, 0);
+    for n in 1..60 {
+        add(&mut chain.page, n);
+        for slot in ["a", "b"] {
+            let from = format!("a{}.{answer}", n - 1);
+            chain.page.join(&from, &format!("a{n}.{slot}"));
+        }
+    }
+    chain.page.join(&format!("a59.{answer}"), "p.words");
+    let started = std::time::Instant::now();
+    assert!(trouble(&chain).contains("Too much is worked out"));
+    for slot in ["a", "b"] {
+        chain
+            .page
+            .join(&format!("a59.{answer}"), &format!("a0.{slot}"));
+    }
+    assert!(trouble(&chain).contains("round in a circle"));
+    let took = started.elapsed().as_secs();
+    assert!(took < 10, "{took} s");
+}
+
+#[test]
+fn a_line_of_thousands_of_nodes_is_followed() {
+    let mut long = flow(&[("n0", "begin", &[])], &[]);
+    for n in 1..2_000 {
+        long.page.nodes.push(Node {
+            id: format!("n{n}"),
+            kind: "print".into(),
+            ..Node::default()
+        });
+        long.page.wires.push(Wire {
+            from: format!("n{}.next", n - 1),
+            to: format!("n{n}"),
+            bends: Vec::new(),
+        });
+    }
+    let made = to_cas(&long, "Slime", &known(), false);
+    assert_eq!(made.text.matches("print(").count(), 1_999);
+}
+
+#[test]
+fn lists_of_choices_are_one_flow_s_and_others_may_use_them() {
+    use super::project::{GameFlow, known, make};
+    let mut maker = flow(&[("n1", "begin", &[])], &[]);
+    maker.choices.push(Choices {
+        name: "Mood".into(),
+        options: vec!["Happy".into(), "Sad".into()],
+    });
+    let mut user = flow(&[("n1", "begin", &[])], &[]);
+    user.variables.push(Variable::new("mood", "choice:Mood"));
+    // As it was called when it was picked, before its file moved.
+    let mut moved = user.clone();
+    moved.variables[0].ty = "choice:Mood@old/Place".into();
+    let game = |file: &str, flow: &Flow| GameFlow {
+        file: file.into(),
+        flow: flow.clone(),
+    };
+    let flows = [
+        game("code/Maker", &maker),
+        game("code/User", &user),
+        game("code/Moved", &moved),
+        game("code/Copy", &maker),
+    ];
+    let known = known(&library(), &names(), &[], &Default::default(), &flows);
+    let made = make(&flows, &known, false);
+    assert!(made[3].text.is_empty() && made[3].mistakes[0].words.contains("Mood"));
+    let others: Vec<(String, String)> = made[..3]
+        .iter()
+        .map(|m| (m.file.clone(), m.text.clone()))
+        .collect();
+    let files: Vec<String> = others.iter().map(|(n, _)| n.clone()).collect();
+    let root = crate::code::root(&files);
+    let found = crate::code::check(&root, crate::code::ROOT, &others, &library());
+    assert_eq!(found.mistakes, vec![]);
+}

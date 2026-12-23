@@ -96,7 +96,30 @@ pub fn known(
 /// Adds the game's code files' modules and states.
 fn from_code(known: &mut Known, found: &crate::code::Found) {
     let imported = |shown: &str| shown.strip_suffix(".cas").unwrap_or(shown).to_string();
+    let ours = |file: &str| !file.starts_with(crate::code::LIBRARIES);
+    known.code = found
+        .modules
+        .iter()
+        .filter(|m| ours(&m.file))
+        .map(|m| m.name.clone())
+        .chain(
+            found
+                .singles
+                .iter()
+                .filter(|s| ours(&s.file))
+                .map(|s| s.name.clone()),
+        )
+        .chain(
+            found
+                .states
+                .iter()
+                .filter(|s| s.exported && ours(&s.file))
+                .map(|s| s.name.clone()),
+        )
+        .collect();
     for state in &found.states {
+        let file = imported(&state.file);
+        known.lists.entry(state.name.clone()).or_insert(file);
         known
             .options
             .entry(state.name.clone())
@@ -148,6 +171,8 @@ fn from_code(known: &mut Known, found: &crate::code::Found) {
 fn from_flow(known: &mut Known, file: &str, flow: &Flow) {
     let name = module_name(file).to_string();
     for list in &flow.choices {
+        let at = known.lists.entry(list.name.clone());
+        at.or_insert_with(|| file.to_string());
         known
             .options
             .entry(list.name.clone())
@@ -179,13 +204,6 @@ fn from_flow(known: &mut Known, file: &str, flow: &Flow) {
 pub fn make(flows: &[GameFlow], known: &Known, watch: bool) -> Vec<MadeFlow> {
     let mut taken: BTreeSet<&str> = known.library.iter().map(String::as_str).collect();
     taken.insert("Flow");
-    let ours: BTreeSet<&str> = flows.iter().map(|f| f.file.as_str()).collect();
-    let code: BTreeSet<&str> = known
-        .modules
-        .iter()
-        .filter(|m| !ours.contains(m.file.as_str()))
-        .map(|m| m.name.as_str())
-        .collect();
     let mut seen: BTreeSet<String> = BTreeSet::new();
     flows
         .iter()
@@ -201,18 +219,41 @@ pub fn make(flows: &[GameFlow], known: &Known, watch: bool) -> Vec<MadeFlow> {
                     "The engine has something called {name} already, so this flow is left out \
                      of the game. Rename its file."
                 ))
-            } else if code.contains(name) {
+            } else if known.code.contains(name) {
                 Some(format!(
-                    "A code file makes a module called {name} too, so this flow is left out of \
+                    "A code file makes something called {name} too, so this flow is left out of \
                      the game. Rename one of them."
                 ))
-            } else if !seen.insert(name.to_string()) {
+            } else if seen.contains(name) {
                 Some(format!(
                     "Another flow is called {name} too, so this one is left out of the game. \
                      Rename one of them."
                 ))
             } else {
-                None
+                // Its lists are for the whole game, as its module is.
+                let mut lists = flow.choices.iter().map(|c| c.name.as_str());
+                let states = format!("{name}State");
+                let has = |list: &str| known.code.contains(list) || seen.contains(list);
+                if let Some(list) = lists.find(|list| has(list) || taken.contains(list)) {
+                    Some(format!(
+                        "Something else in the game is called {list} too, so this flow, with its \
+                         own list {list}, is left out of the game. Rename the list, in \
+                         Properties of a variable of it."
+                    ))
+                } else if !flow.states.is_empty() && has(&states) {
+                    Some(format!(
+                        "Something else in the game is called {states}, which is what this \
+                         flow's states are called in code, so it's left out of the game. Rename \
+                         one of them."
+                    ))
+                } else {
+                    seen.insert(name.to_string());
+                    seen.extend(flow.choices.iter().map(|c| c.name.clone()));
+                    if !flow.states.is_empty() {
+                        seen.insert(states);
+                    }
+                    None
+                }
             };
             if let Some(words) = why {
                 return MadeFlow {
