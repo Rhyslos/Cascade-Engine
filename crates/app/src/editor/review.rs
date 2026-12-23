@@ -32,6 +32,8 @@ pub(super) enum Field {
     /// playing, the way it faces).
     Picture(String),
     Tint([f32; 4]),
+    Palette(Option<Box<str>>),
+    Stretch([f32; 2]),
     Piece(Option<String>),
     /// Its clips given, taken away or swapped for another file's, whole.
     Clips(Option<Playing>),
@@ -174,6 +176,12 @@ fn look_parts(was: &Look, now: &Look, fields: &mut Vec<Field>) {
     }
     if was.tint != now.tint {
         fields.push(Field::Tint(now.tint));
+    }
+    if was.palette != now.palette {
+        fields.push(Field::Palette(now.palette.clone()));
+    }
+    if was.stretch != now.stretch {
+        fields.push(Field::Stretch(now.stretch));
     }
     if was.piece != now.piece {
         fields.push(Field::Piece(now.piece.clone()));
@@ -397,6 +405,16 @@ impl Review {
                             Field::Tint(tint) => {
                                 if let Some(look) = &mut entity.look {
                                     look.tint = *tint;
+                                }
+                            }
+                            Field::Palette(palette) => {
+                                if let Some(look) = &mut entity.look {
+                                    look.palette.clone_from(palette);
+                                }
+                            }
+                            Field::Stretch(stretch) => {
+                                if let Some(look) = &mut entity.look {
+                                    look.stretch = *stretch;
                                 }
                             }
                             Field::Piece(piece) => {

@@ -123,7 +123,7 @@ impl Editor {
             if let (Some((Some(old), _)), Some(renderer)) =
                 (self.pictures.remove(id.as_str()), &mut self.renderer)
             {
-                renderer.forget(old);
+                super::palettes::forget_picture(renderer, &mut self.recoloured, old);
             }
             self.clips_files.remove(id.as_str());
             self.skeleton_files.remove(id.as_str());
@@ -166,9 +166,10 @@ impl Editor {
         self.library_panel.looked = Some(Instant::now());
         for (old, _) in std::mem::take(&mut self.pictures).into_values() {
             if let (Some(old), Some(renderer)) = (old, &mut self.renderer) {
-                renderer.forget(old);
+                super::palettes::forget_picture(renderer, &mut self.recoloured, old);
             }
         }
+        self.recoloured.clear();
         self.clips_files.clear();
         self.skeleton_files.clear();
         self.sights_stamp += 1;

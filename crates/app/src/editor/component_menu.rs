@@ -343,6 +343,8 @@ impl Lacking {
 pub(super) struct Adding {
     /// Whether the Sprite card's Atlas… was clicked: the pop-up opens.
     pub(super) atlas: bool,
+    /// Whether the Look card's New… or Edit… beside Palette was clicked.
+    pub(super) palette: bool,
     pub(super) collider: bool,
     pub(super) camera: bool,
     pub(super) parallax: bool,

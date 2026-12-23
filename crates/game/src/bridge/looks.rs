@@ -2,7 +2,7 @@
 //! its look plays, the clips' look it's shown in and the way it faces,
 //! read and set, and the frame events heard this tick (sent to game code
 //! as `entity.Frame`). In game code, `entity.clip`, `look` and `facing`,
-//! `tint`, `flash`, `piece` and `visible`, the event `Frame`, and the
+//! `tint`, `flash`, `piece`, `palette` and `visible`, the event `Frame`, and the
 //! game's clips', looks' and frame events' names as the states `Clip`,
 //! `Look` and `FrameEvent`, with the ways to face as `Facing` and the
 //! pieces of the game's pictures as `Piece`.
@@ -83,20 +83,29 @@ const NO_LOOKS: &str = "NoLooksYet";
 const NO_EVENTS: &str = "NoFrameEventsYet";
 const NO_HITBOXES: &str = "NoHitboxesYet";
 const NO_PIECES: &str = "NoPiecesYet";
+const NO_PALETTES: &str = "NoPalettesYet";
 const NO_CLIPS_FILES: &str = "NoClipsFilesYet";
 
 /// Its states of the pieces the game's pictures are cut into, by name, each
-/// once whatever picture it's in, and of the game's clips files, by name.
-pub(super) fn pieces_library(pieces: &[String], clips_files: &[(String, String)]) -> String {
+/// once whatever picture it's in, of the game's clips files, by name, and
+/// of its palettes.
+pub(super) fn pieces_library(
+    pieces: &[String],
+    clips_files: &[(String, String)],
+    palettes: &[String],
+) -> String {
     let files: Vec<String> = clips_files.iter().map(|(name, _)| name.clone()).collect();
     format!(
         "-- The pieces the game's pictures are cut into, by name.
 export state Piece = [{}];
 -- The game's clips files, by name.
 export state ClipsFile = [{}];
+-- The game's palettes, as named in Project settings › Palettes.
+export state Palette = [{}];
 ",
         options(pieces, NO_PIECES),
-        options(&files, NO_CLIPS_FILES)
+        options(&files, NO_CLIPS_FILES),
+        options(palettes, NO_PALETTES)
     )
 }
 
@@ -138,6 +147,7 @@ pub(super) const ENTITY_FIELDS: &str = "        Clip clip: nothing;
         Colour flash: [1, 1, 1, 0];
         Vector2 stretch: [1, 1];
         Piece piece: nothing;
+        Palette palette: nothing;
         bool visible: true;
 ";
 
@@ -181,6 +191,9 @@ return {
 		end,
 		piece = function(id)
 			return option("Piece", engine.piece(id))
+		end,
+		palette = function(id)
+			return option("Palette", engine.palette(id))
 		end,
 		stretch = function(id)
 			local x, y = engine.stretch(id)
@@ -243,6 +256,10 @@ return {
 		-- `nothing` is the whole picture.
 		piece = function(id, value)
 			engine.set_piece(id, if value == nil then nil else V.option_path(value))
+		end,
+		-- `nothing` is the picture's own colours.
+		palette = function(id, value)
+			engine.set_palette(id, if value == nil then nil else V.option_path(value))
 		end,
 		visible = function(id, value)
 			engine.set_hidden(id, value == false)
@@ -360,6 +377,22 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 // the editor's Atlas, as choosing one there does.
                 look.piece = piece;
                 look.cut = None;
+            }
+        })
+    });
+    call!(lua, engine, "palette", |lua, id: f64| {
+        let palette =
+            |e: &crate::world::Entity| Some(e.look.as_ref()?.palette.as_deref()?.to_string());
+        Ok(on_entity(lua, id, palette)?.flatten())
+    });
+    call!(lua, engine, "set_palette", |lua,
+                                       (id, palette): (
+        f64,
+        Option<String>
+    )| {
+        change_entity(lua, id, |e| {
+            if let Some(look) = &mut e.look {
+                look.palette = palette.map(String::into_boxed_str);
             }
         })
     });

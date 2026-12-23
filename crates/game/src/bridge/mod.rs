@@ -119,6 +119,8 @@ pub const CALLS: &[&str] = &[
     "set_hidden",
     "piece",
     "set_piece",
+    "palette",
+    "set_palette",
     // Clips a look plays.
     "clip",
     "set_clip",

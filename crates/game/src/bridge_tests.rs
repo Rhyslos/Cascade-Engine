@@ -2212,6 +2212,7 @@ end
         BTreeMap::new(),
         &[],
         &Names {
+            palettes: Vec::new(),
             cell_values: Vec::new(),
             tags: tags.to_vec(),
             layers: Vec::new(),
@@ -2265,6 +2266,7 @@ end
             BTreeMap::new(),
             &[],
             &Names {
+                palettes: Vec::new(),
                 cell_values: Vec::new(),
                 tags: tags.to_vec(),
                 layers: Vec::new(),
@@ -2335,6 +2337,7 @@ fn the_tags_example_in_the_docs_is_cas_the_engine_reads() {
         BTreeMap::new(),
         &[],
         &Names {
+            palettes: Vec::new(),
             cell_values: Vec::new(),
             tags: tags.to_vec(),
             layers: Vec::new(),
@@ -2432,6 +2435,7 @@ end
     let mut world = World::default();
     let gun = world.spawn("Gun", Transform::default());
     let names = Names {
+        palettes: Vec::new(),
         cell_values: Vec::new(),
         tags: vec!["Projectile".into()],
         layers: Vec::new(),
@@ -2507,6 +2511,7 @@ end
     let mut world = World::default();
     let gun = world.spawn("Gun", Transform::default());
     let names = Names {
+        palettes: Vec::new(),
         cell_values: Vec::new(),
         tags: Vec::new(),
         layers: Vec::new(),
@@ -2626,6 +2631,7 @@ module Bat {
 end
 "#;
     let names = Names {
+        palettes: Vec::new(),
         cell_values: Vec::new(),
         tags: Vec::new(),
         layers: Vec::new(),
@@ -3114,18 +3120,19 @@ end
 }
 
 #[test]
-fn game_code_tints_flashes_hides_and_picks_a_piece() {
+fn game_code_tints_flashes_recolours_hides_and_picks_a_piece() {
     let source = r#"
-import Piece from "game";
+import Palette, Piece from "game";
 
 module Soldier {
     update {
-        print("{entity.tint} {entity.visible} {entity.piece == nothing}");
+        print("{entity.tint} {entity.visible} {entity.piece == nothing && entity.palette == nothing}");
         entity.tint: [1, 0.5, 0];
         entity.flash: [1, 1, 1, 0.8];
         entity.piece: Piece.Rifle;
+        entity.palette: Palette.Frozen;
         entity.visible: false;
-        print("{entity.piece == Piece.Rifle} {entity.visible}");
+        print("{entity.piece == Piece.Rifle && entity.palette == Palette.Frozen} {entity.visible}");
     }
 }
 end
@@ -3139,6 +3146,7 @@ end
     });
     let names = Names {
         pieces: vec!["Pistol".into(), "Rifle".into()],
+        palettes: vec!["Frozen".into()],
         ..Names::default()
     };
     let mut bridge = Bridge::cas_with_tables(
@@ -3163,6 +3171,7 @@ end
     assert_eq!(look.tint, [1.0, 0.5, 0.0, 1.0]);
     assert_eq!(look.flash, [1.0, 1.0, 1.0, 0.8]);
     assert_eq!(look.piece.as_deref(), Some("Rifle"));
+    assert_eq!(look.palette.as_deref(), Some("Frozen"));
     assert_eq!(look.cut_part(), None);
     assert!(entity.hidden);
 }

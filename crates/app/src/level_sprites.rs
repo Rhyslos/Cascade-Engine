@@ -463,6 +463,27 @@ pub(crate) fn sprites<'a>(
     sprites
 }
 
+/// Shows each look drawn in a palette with its picture's copy in those
+/// colours, from `recoloured`.
+pub(crate) fn recolour(
+    world: &World,
+    sprites: &mut [(EntityId, Sprite)],
+    recoloured: &crate::editor::Recoloured,
+) {
+    if recoloured.is_empty() {
+        return;
+    }
+    for (id, sprite) in sprites {
+        let copy = world
+            .get(*id)
+            .and_then(|e| recoloured.get(e.look.as_ref()?.palette.as_deref()?))
+            .and_then(|made| made.get(&sprite.picture));
+        if let Some(copy) = copy {
+            sprite.picture = *copy;
+        }
+    }
+}
+
 /// How much of its see-through a hidden entity keeps in the editor,
 /// stopped: faint, but there to pick and move.
 pub(crate) const HIDDEN_SHOWN: f32 = 0.3;

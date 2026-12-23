@@ -258,6 +258,11 @@ impl Editor {
                 bones: Vec::new(),
                 bone_clips: Vec::new(),
                 pieces: picture_pieces(library),
+                palettes: self
+                    .project_palettes()
+                    .iter()
+                    .map(|p| p.name.clone())
+                    .collect(),
                 clips_files: clips_files(library),
                 effects: effect_files(library)
                     .into_iter()

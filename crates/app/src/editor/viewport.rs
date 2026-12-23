@@ -176,6 +176,7 @@ impl Editor {
         // and the renderer's own ordering then find them already in order,
         // which costs a look along the list instead of a sort.
         let mut shown = shown;
+        level_sprites::recolour(&self.world, &mut shown, &self.recoloured);
         shown.sort_by(|a, b| a.1.order(&b.1));
         let per_unit = self.pixels.per_unit;
         let markers = self.markers(&view, &found);

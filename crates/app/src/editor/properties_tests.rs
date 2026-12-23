@@ -60,6 +60,7 @@ fn a_drag_across_a_number_is_one_undo_step_kept_when_let_go() {
                 pieces: &[],
                 clips_files: &[],
                 clips: None,
+                palettes: None,
             },
         ) {
             kept.push(step);
@@ -105,6 +106,7 @@ fn a_typed_rotation_is_in_degrees_and_a_checkbox_is_a_step_at_once() {
                 pieces: &[],
                 clips_files: &[],
                 clips: None,
+                palettes: None,
             },
         ) {
             kept.push(step);
@@ -149,6 +151,7 @@ fn removing_a_look_and_adding_one_back_are_steps() {
                 pieces: &[],
                 clips_files: &[],
                 clips: None,
+                palettes: None,
             },
         );
     };
@@ -200,6 +203,7 @@ fn the_component_menu_lists_the_same_rows_in_the_same_order_greying_what_it_has(
                     pieces: &[],
                     clips_files: &[],
                     clips: None,
+                    palettes: None,
                 },
                 &mut adding,
             );
@@ -246,6 +250,7 @@ fn nothing_is_kept_for_an_entity_that_isn_t_there() {
                     pieces: &[],
                     clips_files: &[],
                     clips: None,
+                    palettes: None,
                 }
             )
             .is_none()
@@ -327,6 +332,7 @@ fn with_several_picked_a_typed_number_and_a_tick_go_to_them_all_as_one_step() {
             pieces: &[],
             clips_files: &[],
             clips: None,
+            palettes: None,
         };
         if let Some(step) = entity_cards(
             ui,
@@ -382,6 +388,7 @@ fn with_several_picked_a_drag_moves_each_by_the_same_amount() {
             pieces: &[],
             clips_files: &[],
             clips: None,
+            palettes: None,
         };
         if let Some(step) = entity_cards(
             ui,
@@ -473,6 +480,7 @@ fn with_several_picked_their_looks_are_removed_together_and_only_theirs() {
             pieces: &pieces,
             clips_files: &[],
             clips: None,
+            palettes: None,
         };
         if let Some(step) = entity_cards(
             ui,
@@ -771,6 +779,7 @@ fn a_drag_is_one_step_with_the_cards_after_it_drawn_too() {
             pieces: &[],
             clips_files: &[],
             clips: None,
+            palettes: None,
         };
         let first = entity_cards(
             ui,
@@ -816,6 +825,7 @@ fn a_drag_on_a_card_further_down_is_one_step_too() {
             pieces: &[],
             clips_files: &[],
             clips: None,
+            palettes: None,
         };
         // The first cards, drawn before the one dragged, as the editor does.
         let first = entity_cards(
@@ -928,6 +938,7 @@ fn a_hex_typed_in_the_tint_s_picker_is_kept_with_enter() {
                 pieces: &[],
                 clips_files: &[],
                 clips: None,
+                palettes: None,
             },
         );
     };

@@ -48,6 +48,7 @@ mod loading;
 mod look_card;
 mod opening;
 mod paint_drawer;
+mod palettes;
 mod part_cards;
 pub(crate) mod particles;
 mod picture_view;
@@ -87,6 +88,7 @@ mod unsaved;
 mod view_pills;
 
 pub(crate) use headless::{MOST_TICKS, Played, Playing};
+pub(crate) use palettes::Recoloured;
 #[cfg(test)]
 pub(crate) use problems::code_problems;
 pub(crate) use unsaved::Leaving;
@@ -183,6 +185,12 @@ pub(crate) struct Editor {
     /// File › Project settings › Input's own state, and the tab in front.
     input_page: input_page::InputPage,
     tags_page: tags::TagsPage,
+    palettes_page: palettes::PalettesPage,
+    /// A palette's pop-up, and one asked to open next frame.
+    palette_window: Option<palettes::PaletteWindow>,
+    palette_asked: Option<palettes::Asked>,
+    /// The pictures drawn in palettes.
+    recoloured: palettes::Recoloured,
     /// Project settings › Draw layers' own state.
     draw_layers_page: draw_layers::DrawLayersPage,
     settings_page: project_settings::SettingsPage,
@@ -482,6 +490,10 @@ impl Editor {
             actions: Actions::default(),
             input_page: input_page::InputPage::default(),
             tags_page: tags::TagsPage::default(),
+            palettes_page: palettes::PalettesPage::default(),
+            palette_window: None,
+            palette_asked: None,
+            recoloured: palettes::Recoloured::default(),
             draw_layers_page: draw_layers::DrawLayersPage::default(),
             settings_page: project_settings::SettingsPage::default(),
             settings_folded: std::collections::BTreeSet::new(),
@@ -854,6 +866,7 @@ impl Editor {
         self.naming_dialog(ui.ctx());
         self.grid_copies_dialog(ui.ctx());
         self.atlas_dialog(ui.ctx());
+        self.palette_dialog(ui.ctx());
         self.speed_window(ui.ctx());
         if std::mem::take(&mut self.quit_now) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);

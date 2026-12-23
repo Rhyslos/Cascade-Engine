@@ -95,6 +95,8 @@ pub struct Names {
     pub bone_clips: Vec<(String, Vec<String>)>,
     /// The pieces the project's pictures are cut into, by name, each once.
     pub pieces: Vec<String>,
+    /// The project's palettes' names.
+    pub palettes: Vec<String>,
     /// The project's clips files, each by its name and its file's ID.
     pub clips_files: Vec<(String, String)>,
     /// The project's sound files' names.
@@ -187,7 +189,7 @@ export module Entity {{
 {}end
 ",
         looks::library(clips),
-        looks::pieces_library(&names.pieces, &names.clips_files),
+        looks::pieces_library(&names.pieces, &names.clips_files, &names.palettes),
         tiles::library(tiles, &names.cell_values),
         colliders::LIBRARY,
         colliders::layers_library(&names.layers),
@@ -221,6 +223,7 @@ const LIBRARY_NAMES: &[&str] = &[
     "CellNumber",
     "CellWord",
     "Piece",
+    "Palette",
     "ClipsFile",
     "SoundFile",
     "EffectFile",

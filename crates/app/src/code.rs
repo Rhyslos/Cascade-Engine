@@ -397,6 +397,10 @@ const LIBRARY_FIXES: &[(&str, &str)] = &[
         "Add it in File › Project settings › Tags, or with + Tag on an entity's card.",
     ),
     (
+        "Palette",
+        "Add it in File › Project settings › Palettes, or with New… on the Look card.",
+    ),
+    (
         "DrawLayer",
         "Add it in File › Project settings › Draw layers.",
     ),
