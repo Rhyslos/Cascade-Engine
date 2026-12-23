@@ -2319,12 +2319,7 @@ fn within_and_nearest_go_by_places_in_the_world_nearest_first() {
 
 #[test]
 fn the_tags_example_in_the_docs_is_cas_the_engine_reads() {
-    let docs = include_str!("../../../docs/game-code.md");
-    let start = docs
-        .find("import Entity, Tag, World from \"game\";")
-        .unwrap();
-    let end = start + docs[start..].find("```").unwrap();
-    let source = format!("{}end\n", &docs[start..end]);
+    let source = crate::manual_tests::docs_example("Tags", "cas") + "end\n";
     let mut world = World::default();
     let turret = world.spawn("Turret", Transform::at([0.0, 0.0]));
     let goblin = world.spawn("Goblin", Transform::at([4.0, 0.0]));
@@ -3175,11 +3170,7 @@ end
 #[test]
 fn the_looks_example_in_docs_game_code_md_runs() {
     // Windows checks the docs out with \r\n line ends.
-    let page = include_str!("../../../docs/game-code.md").replace("\r\n", "\n");
-    let start = page.find("## Looks: tint").unwrap();
-    let code = &page[start..];
-    let code = &code[code.find("```\n").unwrap() + 4..];
-    let code = &code[..code.find("```").unwrap()];
+    let code = crate::manual_tests::docs_example("Looks: tint, flash, piece and hiding", "cas");
     let source = format!(
         "{code}\nmodule Tester {{\n    bool done: false;\n    update {{\n        is not done? then {{\n            Soldier s: entity.get(Soldier);\n            s.hurt();\n            done: true;\n        }}\n    }}\n}}\nend\n"
     );
@@ -3437,10 +3428,7 @@ end
 #[test]
 fn the_text_in_the_world_example_in_docs_game_code_md_runs() {
     // Windows checks the docs out with \r\n line ends.
-    let page = include_str!("../../../docs/game-code.md").replace("\r\n", "\n");
-    let section = &page[page.find("## Text in the world").unwrap()..];
-    let start = section.find("```\n").unwrap() + 4;
-    let code = &section[start..start + section[start..].find("```").unwrap()];
+    let code = crate::manual_tests::docs_example("Text in the world", "cas");
     let source = format!("{code}\nend\n");
     let mut world = World::default();
     let number = world.spawn("DamageNumber", Transform::default());
@@ -3539,10 +3527,7 @@ end
 #[test]
 fn the_sound_example_in_docs_game_code_md_runs() {
     // Windows checks the docs out with \r\n line ends.
-    let page = include_str!("../../../docs/game-code.md").replace("\r\n", "\n");
-    let section = &page[page.find("## Sound").unwrap()..];
-    let start = section.find("```\n").unwrap() + 4;
-    let code = &section[start..start + section[start..].find("```").unwrap()];
+    let code = crate::manual_tests::docs_example("Sound", "cas");
     let source = format!("{code}\nend\n");
     let names = Names {
         sounds: vec!["Battle".into(), "Shot".into()],

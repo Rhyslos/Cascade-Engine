@@ -177,9 +177,7 @@ fn a_faster_text_speed_types_words_out_faster() {
 /// The settings example in docs/game-code.md reads.
 #[test]
 fn the_docs_settings_example_reads() {
-    let docs = include_str!("../../../docs/game-code.md").replace("\r\n", "\n");
-    let section = docs.split("## The player's settings\n").nth(1).unwrap();
-    let code = section.split("```\n").nth(1).unwrap();
+    let code = crate::manual_tests::docs_example("The player's settings", "cas");
     let folder = folder("docs");
     bridge_in(&folder, &format!("{code}end\n"));
     let _ = std::fs::remove_dir_all(folder);

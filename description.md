@@ -20,4 +20,5 @@
 | `licenses/` | Licences of what Cascade ships besides its own code. |
 | `.github/` | GitHub's automatic checks and builds. |
 | `samples/` | Small games made with Cascade's own tools, each played through by a test: the proof of a roadmap milestone, and examples to learn from. |
-| `docs/` | Notes about building Cascade: the roadmap, game code's library, choices to review, tools without a UI yet, where parts come from in the earlier engine, and the scale numbers. |
+| `tools/` | Programs used while making Cascade: the user guide's builder, and the script that takes its pictures. |
+| `docs/` | The manual, and notes about building Cascade: the roadmap, game code's library, choices to review, tools without a UI yet, where parts come from in the earlier engine, and the scale numbers. |

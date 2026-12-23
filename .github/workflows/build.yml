@@ -79,6 +79,7 @@ jobs:
           mkdir dist
           cp "target/release/${{ steps.brand.outputs.id }}.exe" LICENSE dist/
           cp -r licenses dist/licenses
+          cargo run --locked -p user-guide -- --out dist/user-guide/index.html
           rm dist/licenses/third-party.hbs
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

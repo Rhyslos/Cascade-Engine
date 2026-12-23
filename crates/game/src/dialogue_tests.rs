@@ -301,12 +301,9 @@ fn starting_a_conversation_the_game_doesn_t_have_is_said() {
 /// game code runs.
 #[test]
 fn the_docs_conversation_example_reads_and_runs() {
-    let docs = include_str!("../../../docs/game-code.md").replace("\r\n", "\n");
-    let section = docs.split("## Conversations\n").nth(1).unwrap();
-    let mut blocks = section.split("```\n").skip(1).step_by(2);
-    let file = blocks.next().unwrap();
-    let code = blocks.next().unwrap();
-    let conversation = crate::conversations::read(file).unwrap();
+    let file = crate::manual_tests::docs_example("Conversations", "toml");
+    let code = crate::manual_tests::docs_example("Conversations", "cas");
+    let conversation = crate::conversations::read(&file).unwrap();
     assert_eq!(conversation.start, "hello");
     let source = format!(
         "{code}\nsingle module Quest {{ bool hasSeeds: false; }}\nsingle module Farm {{ bool met: false; }}\n{}\nend\n",

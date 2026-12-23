@@ -74,6 +74,8 @@ pub(super) enum Command {
     Rename,
     /// Fold the bottom panel, or open it again.
     FoldDrawer,
+    /// Open the user guide.
+    Documentation,
 }
 
 /// The list the Delete key works on: the one clicked in last, so a file
@@ -135,6 +137,9 @@ pub(super) fn keys(input: &mut egui::InputState, typing: bool) -> Option<Command
         if input.consume_shortcut(&DUPLICATE) {
             return Some(Command::Duplicate);
         }
+    }
+    if input.consume_key(egui::Modifiers::NONE, egui::Key::F1) {
+        return Some(Command::Documentation);
     }
     if input.consume_shortcut(&FOLD_DRAWER) {
         return Some(Command::FoldDrawer);
@@ -339,6 +344,12 @@ impl Editor {
         }
         match (command, &self.path) {
             (Command::FoldDrawer, _) => self.drawer_open = !self.drawer_open,
+            (Command::Documentation, _) => {
+                self.message = Some(match crate::guide::open() {
+                    Ok(()) => "Opened the guide in your browser".to_string(),
+                    Err(why) => why,
+                });
+            }
             (Command::Undo, _) => self.step(true),
             (Command::Redo, _) => self.step(false),
             (Command::AddEntity, _) => self.add_entity(self.camera.centre),

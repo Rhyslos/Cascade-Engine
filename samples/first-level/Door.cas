@@ -1,0 +1,13 @@
+-- Door: the player walking in goes to the next level.
+import Entity, LevelFile, Tag, World from "game";
+
+module Door {
+    LevelFile leadsTo: LevelFile.Main;
+    link entity.Entered: walkedIn;
+    method walkedIn(Entity who) {
+        is who.hasTag(Tag.Player)? then {
+            World.changeLevel(leadsTo);
+        }
+    }
+}
+end

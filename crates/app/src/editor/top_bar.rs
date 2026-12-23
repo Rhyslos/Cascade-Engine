@@ -74,6 +74,10 @@ pub(super) fn file_menu(
             *speed = true;
             ui.close();
         }
+        if widgets::menu_row(ui, "Documentation", "F1").clicked() {
+            *command = Some(Command::Documentation);
+            ui.close();
+        }
         widgets::menu_line(ui);
         if widgets::menu_row(ui, "Quit Cascade", "").clicked() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);

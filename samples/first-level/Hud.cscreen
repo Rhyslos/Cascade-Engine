@@ -1,0 +1,12 @@
+format = 1
+stays = true
+
+[[element]]
+name = "Title"
+pin = "top-left"
+offset = [8.0, 8.0]
+size = [64.0, 10.0]
+kind = "text"
+words = "Coins {CoinCount.total}"
+text_size = 10.0
+colour = [1.0, 1.0, 1.0, 1.0]

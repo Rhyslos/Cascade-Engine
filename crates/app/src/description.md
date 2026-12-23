@@ -32,6 +32,7 @@ The program: the launcher, the editor's window, and what both stand on.
 | `sheet.rs` | The sprite sheet file (`.csheet`): pieces, folders and animations. Its page is in `editor/`. |
 | `files.rs` | Reading files with a limit, and writing them safely. |
 | `gamepad.rs` | The first connected gamepad. |
+| `guide.rs` | Opens the user guide in the browser. |
 | `old_endings.rs` | Renames an old project's files to today's endings as it opens. |
 | `scene.rs` | The test scene the editor shows with no project. |
 | `scene.cas` | The test scene's game code. |
