@@ -855,19 +855,17 @@ fn flow_card(ui: &mut Ui, page: &mut OpenFlow, holders: &[Holder]) -> Option<Car
         egui::Popup::menu(&button).show(|ui| {
             ui.set_width(size::FILE_MENU_W);
             ui.spacing_mut().item_spacing.y = 0.0;
-            egui::ScrollArea::vertical()
-                .max_height(size::SEARCH_LIST_H)
-                .show(ui, |ui| {
-                    for holder in &off {
-                        let row = widgets::menu_row(ui, &holder.name, "");
-                        #[cfg(test)]
-                        crate::ui::test_window::note(&row, &format!("put on {}", holder.name));
-                        if row.clicked() {
-                            asked = Some(CardAsked::PutOn(holder.id));
-                            ui.close();
-                        }
+            widgets::popup_list(size::SEARCH_LIST_H).show(ui, |ui| {
+                for holder in &off {
+                    let row = widgets::menu_row(ui, &holder.name, "");
+                    #[cfg(test)]
+                    crate::ui::test_window::note(&row, &format!("put on {}", holder.name));
+                    if row.clicked() {
+                        asked = Some(CardAsked::PutOn(holder.id));
+                        ui.close();
                     }
-                });
+                }
+            });
         });
     });
     asked

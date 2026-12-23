@@ -306,6 +306,31 @@ fn a_line_let_go_on_nothing_opens_the_menu_of_what_fits() {
 }
 
 #[test]
+fn a_menu_that_got_small_grows_back() {
+    let mut bench = Bench::new();
+    let offer = |label: String, group: &str| Offer {
+        label,
+        group: group.to_string(),
+        ..Offer::default()
+    };
+    bench.offers = (0..20).map(|n| offer(format!("Node {n}"), "")).collect();
+    bench.offers.push(offer("Only".into(), "Few"));
+    let open = |bench: &mut Bench, group: Option<&str>| {
+        let mut searching = Searching::new(None, pos2(10.0, 10.0));
+        searching.group = group.map(ToString::to_string);
+        bench.dragging.searching = Some(searching);
+        for _ in 0..3 {
+            bench.frame(vec![]);
+        }
+        bench.window.find("graph menu").height()
+    };
+    let whole = open(&mut bench, None);
+    let few = open(&mut bench, Some("Few"));
+    assert!(few < whole / 2.0, "{few} of {whole}");
+    assert_eq!(open(&mut bench, None), whole);
+}
+
+#[test]
 fn a_right_click_opens_the_menu_or_a_node_s() {
     let mut bench = Bench::new();
     // Pressed and let go in one frame, it stays open.
