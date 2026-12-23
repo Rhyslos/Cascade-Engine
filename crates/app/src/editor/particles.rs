@@ -238,12 +238,17 @@ impl Particles {
                     // Long, its picture's up is turned the way it goes.
                     let long = emitter.look.long;
                     let half = tall * scale * long / 2.0 / per_unit;
-                    let up = p.way().filter(|_| long > 1.0).unwrap_or([0.0, 1.0]);
-                    let feet = [centre[0] - up[0] * half, centre[1] - up[1] * half];
+                    let way = if long > 1.0 { p.way() } else { None };
+                    let (feet, rotation) = match way {
+                        Some([x, y]) => {
+                            ([centre[0] - x * half, centre[1] - y * half], (-x).atan2(y))
+                        }
+                        None => ([centre[0], centre[1] - half], 0.0),
+                    };
                     sprites.push(drawn.on(Sprite {
                         scale,
                         stretch: [1.0, long],
-                        rotation: (-up[0]).atan2(up[1]),
+                        rotation,
                         tint: emitter.colour.at(p.share()),
                         ..Sprite::new(picture, feet)
                     }));

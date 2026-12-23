@@ -440,3 +440,20 @@ New cases, for a long farming game: a farm of 80 by 65 cells, every one tilled, 
 A save doesn't grow with the years, only with what's in the levels: the farm's size is what costs.
 
 What was slow was finding ways: each villager looked at every cell for themselves, and copied the whole tile map first. Now what one finds out about a cell holds for the next to set off, until something that could be in the way changes, and no map is copied. The case is the worst there is, each way going round three walls right across the town; a villager's usual way costs a small part of its 2 ms. The night, doors and saves are one longer frame each, at moments a game covers with a dark screen.
+
+### Milestone 5's end (2026-12-23)
+
+The whole check, run on the code before Milestone 5 (just after pull request 443) and after it (pull request 464), turn about on the same machine, the better of two runs. Every case but one stayed within its run-to-run noise; the main ones, and the one that didn't:
+
+| What | Before | After |
+| --- | --- | --- |
+| The editor on the crowded platformer sample, a frame | 2.56 ms | 1.84 ms |
+| The editor playing the crowded platformer sample, a frame | 6.73 ms | 5.60 ms |
+| Drawing a 300 × 300 tile map, a frame, its chunks in view | 0.10 ms | 0.10 ms |
+| Saving a level of 10,000 entities and 90,000 tiles | 25.1 ms | 26.6 ms |
+| Opening it | 96.8 ms | 106.8 ms |
+| 10,000 particles stepped and drawn, a tick | 0.11 ms | 0.21 ms |
+
+A particle now has a place to start in, a sway and a length, which costs about a hundred-thousandth of a millisecond each, used or not. Its goal stays 1 ms for 10,000.
+
+Lights: 40 of them shining through a cave of loose rocks take 2.3 ms a frame, measured as they were built.

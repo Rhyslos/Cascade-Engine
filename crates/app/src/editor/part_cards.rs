@@ -176,6 +176,7 @@ pub(super) fn effect_card(
             );
             if remove_asked.get() {
                 effect = None;
+                plays = true;
                 pending.step = Some(format!("Remove {name}'s effect"));
             }
         }
