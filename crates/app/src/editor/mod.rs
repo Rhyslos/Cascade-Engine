@@ -44,6 +44,7 @@ mod flow_files;
 mod flow_nodes;
 mod flow_page;
 mod flow_watch;
+mod frame_picker;
 mod headless;
 mod importing;
 mod level_card;

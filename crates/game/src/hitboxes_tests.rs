@@ -104,3 +104,21 @@ fn hitboxes_are_saved_with_their_clip_and_bad_ones_refused() {
         assert!(refused.0.contains(why), "{refused}");
     }
 }
+
+#[test]
+fn a_hitbox_goes_to_the_other_side_with_a_mirrored_animation() {
+    use crate::clips::{Facing, Ways};
+    let mut clips = slash_clips();
+    let slash = &mut clips.get_mut("hero").unwrap().clips[0];
+    slash.set_ways(Ways::Four);
+    let (mut world, hero, _) = duel([1.5, 0.0]);
+    let look = world.get_mut(hero).unwrap().look.as_mut().unwrap();
+    look.clips.as_mut().unwrap().facing = Facing::Left;
+    assert_eq!(
+        world.hitboxes_on(&clips, 0.15)[0].2,
+        [[0.5, 0.0], [2.5, 1.0]]
+    );
+    clips.get_mut("hero").unwrap().clips[0].mirrors = true;
+    let on = world.hitboxes_on(&clips, 0.15);
+    assert_eq!(on[0].2, [[-2.5, 0.0], [-0.5, 1.0]]);
+}
