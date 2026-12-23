@@ -21,13 +21,19 @@ export state TraceOneWay = [FromAbove, Always, Never];
 -- What a line trace hit first: where, which way the surface faces, and
 -- how far along; its `entity` is the one whose collider it hit.
 export module Hit {
+    -- Where the line met it, in the world.
     Vector2 point: [0, 0];
+    -- Which way the surface it met faces.
     Vector2 normal: [0, 0];
+    -- How far along the line it is, in units.
     float distance: 0;
 }
 
+-- What blocks, asked from anywhere in the world.
 export single module Colliders {
+    -- What blocks at this point, or nothing.
     method Collider at(Vector2 point) { return nothing; }
+    -- The first collider on the line between two points, or nothing if the way is clear.
     method Hit lineTrace(Vector2 from, Vector2 to, Array(int) onLayers: nothing, TraceOneWay oneWay: TraceOneWay.FromAbove, bool infinite: false) { return nothing; }
 }
 ";
@@ -64,22 +70,34 @@ fn game_layers() -> usize {
 /// Its events in game code's `Entity`, sent by its moves: `Landed`, as a
 /// move comes down onto the ground after being in the air, and `HitWall`,
 /// as a move starts touching a wall going across.
-pub(super) const ENTITY_EVENTS: &str = "    event Landed();
+pub(super) const ENTITY_EVENTS: &str = "    -- Sent as a move comes down onto the ground.
+    event Landed();
+    -- Sent as a move starts touching a wall.
     event HitWall();
 ";
 
 /// Its fields in game code's `Entity`.
-pub(super) const ENTITY_FIELDS: &str = "        Array(int) layers: [1];
+pub(super) const ENTITY_FIELDS: &str =
+    "        -- The layers its collider is on, as numbers from 1 to 16.
+        Array(int) layers: [1];
+        -- Its box collider's size, across and up, in units.
         Vector2 colliderSize: [1, 1];
+        -- Where its collider's middle is from its place, in units.
         Vector2 colliderOffset: [0, 0.5];
 ";
 
 /// Its methods in game code's `Entity`, stand-ins for the engine's own.
-pub(super) const ENTITY_METHODS: &str = "    method move(Vector2 distance) { }
+pub(super) const ENTITY_METHODS: &str = "    -- Moves it by this distance, as far as colliders let it. Times delta for a speed.
+    method move(Vector2 distance) { }
+    -- Whether it stood on something after its last move.
     method bool isOnGround() { return false; }
+    -- Whether something stopped its last move going across.
     method bool hitWall() { return false; }
+    -- Whether something stopped its last move going up.
     method bool hitCeiling() { return false; }
+    -- Lets it fall through the one-way platforms it stands on.
     method dropDown() { }
+    -- The first collider on the line between two points, or nothing if the way is clear.
     method Hit lineTrace(Vector2 from, Vector2 to, Array(int) onLayers: nothing, TraceOneWay oneWay: TraceOneWay.FromAbove, bool infinite: false) { return nothing; }
 ";
 

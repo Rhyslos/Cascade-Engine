@@ -9,7 +9,9 @@ use super::context::{Carried, Context, Told, change_entity, on_entity};
 use cas::mlua::{self, Lua};
 
 /// Its fields in game code's `Entity`.
-pub(super) const ENTITY_FIELDS: &str = "        Array(int) hitsLayers: [1];
+pub(super) const ENTITY_FIELDS: &str =
+    "        -- The layers its projectile hits, as numbers from 1 to 16.
+        Array(int) hitsLayers: [1];
 ";
 
 /// Its side of game code's library in Luau: `entity.hitsLayers`, a plain list of layer
@@ -84,7 +86,9 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
 }
 
 /// Its events in game code's `Entity`.
-pub(super) const ENTITY_EVENTS: &str = "    event Hit(Entity what);
+pub(super) const ENTITY_EVENTS: &str = "    -- Sent by a projectile as it hits something.
+    event Hit(Entity what);
+    -- Sent by what a projectile hit.
     event HitBy(Entity projectile);
 ";
 

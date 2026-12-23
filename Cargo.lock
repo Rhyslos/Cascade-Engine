@@ -219,6 +219,7 @@ dependencies = [
 name = "app"
 version = "0.0.1"
 dependencies = [
+ "cas",
  "eframe",
  "game",
  "gilrs",
@@ -656,8 +657,8 @@ dependencies = [
 
 [[package]]
 name = "cas"
-version = "0.40.0"
-source = "git+https://github.com/Rhyslos/Cas?tag=v0.40.0#6a654f0c9b767b5ba420ad161b4bb63ee79bc8bd"
+version = "0.41.0"
+source = "git+https://github.com/Rhyslos/Cas?rev=d70b911bbb01dfda7064136a69d03688018be56d#d70b911bbb01dfda7064136a69d03688018be56d"
 dependencies = [
  "mlua",
 ]

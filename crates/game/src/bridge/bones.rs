@@ -24,17 +24,27 @@ const NO_BONES: &str = "NoBonesYet";
 const NO_CLIPS: &str = "NoBoneClipsYet";
 
 /// Its fields in game code's `Entity`.
-pub(super) const ENTITY_FIELDS: &str = "        BoneClip boneClip: nothing;
+pub(super) const ENTITY_FIELDS: &str =
+    "        -- The skeleton's clip it plays, or nothing to stop it.
+        BoneClip boneClip: nothing;
 ";
 
 /// Its methods in game code's `Entity`.
-pub(super) const ENTITY_METHODS: &str = "    method turnBone(Bone bone, float degrees) { }
+pub(super) const ENTITY_METHODS: &str = "    -- Turns a bone, in degrees from its parent's way.
+    method turnBone(Bone bone, float degrees) { }
+    -- Hands a bone back to the clip, after code turned it.
     method releaseBone(Bone bone) { }
+    -- How far a bone is turned, in degrees.
     method float boneTurn(Bone bone) { return 0; }
+    -- Turns a bone to point at a place in the world.
     method aimBone(Bone bone, Vector2 point) { }
+    -- Where a bone starts, in the world.
     method Vector2 boneAt(Bone bone) { return [0, 0]; }
+    -- Where a bone ends, in the world.
     method Vector2 boneEnd(Bone bone) { return [0, 0]; }
+    -- Changes the piece of its picture a bone shows.
     method setBonePiece(Bone bone, Piece piece) { }
+    -- The piece of its picture a bone shows.
     method Piece bonePiece(Bone bone) { return nothing; }
 ";
 

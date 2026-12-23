@@ -54,9 +54,14 @@ pub struct Thing {
 }
 
 /// Its methods in game code's `Entity`.
-pub(super) const ENTITY_METHODS: &str = "    method K get(Blueprint K) { return nothing; }
+pub(super) const ENTITY_METHODS: &str =
+    "    -- Its component of this module, or nothing: entity.get(Health).
+    method K get(Blueprint K) { return nothing; }
+    -- Whether it has a component of this module.
     method bool has(Blueprint K) { return false; }
+    -- All its components of this module.
     method Array(K) all(Blueprint K) { return []; }
+    -- Takes it out of the game, with its children.
     method remove() { }
 ";
 
@@ -71,17 +76,29 @@ export state LevelFile = [{}];
 
 -- The game's entities: made, found by tag and place, and by what's on them.
 export single module World {{
+    -- Makes a saved entity at a place in the world, and gives it.
     method Entity make(EntityFile file, Vector2 at) {{ return nothing; }}
+    -- Goes to another level.
     method changeLevel(LevelFile level) {{ }}
+    -- Saves the game under a name: the level, its entities and their code's values.
     method saveGame(string name) {{ }}
+    -- Loads the game saved under a name.
     method loadGame(string name) {{ }}
+    -- Whether there's a game saved under this name.
     method bool hasSave(string name) {{ return false; }}
+    -- Every entity with a component of this module.
     method Array(Entity) having(Blueprint K) {{ return []; }}
+    -- Every entity with this tag.
     method Array(Entity) tagged(Tag tag) {{ return []; }}
+    -- The entities with this tag within a distance of a place, nearest first.
     method Array(Entity) within(Vector2 at, float distance, Tag tag) {{ return []; }}
+    -- The nearest entity with this tag, or nothing.
     method Entity nearest(Vector2 at, Tag tag) {{ return nothing; }}
+    -- Holds the game still, for a reason named here.
     method hold(string why) {{ }}
+    -- Lets go of the hold with this reason.
     method release(string why) {{ }}
+    -- Whether anything holds the game still.
     method bool isHeld() {{ return false; }}
 }}
 ",

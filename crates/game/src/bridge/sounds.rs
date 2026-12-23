@@ -47,10 +47,15 @@ export state SoundFile = [{}];
 
 -- Sounds and music: played once, placed in the world, or looping as music.
 export single module Sound {{
+    -- Plays a sound once, the same everywhere. Volume 1 as the file is, up to 2.
     method play(SoundFile sound, float volume: 1) {{ }}
+    -- Plays a sound once at a place in the world.
     method playAt(SoundFile sound, Vector2 at, float volume: 1) {{ }}
+    -- Loops a sound as the game's music, fading in.
     method playMusic(SoundFile music, float volume: 1) {{ }}
+    -- Sets how loud the music is.
     method setMusicVolume(float volume) {{ }}
+    -- Ends the music.
     method stopMusic() {{ }}
 }}
 ",

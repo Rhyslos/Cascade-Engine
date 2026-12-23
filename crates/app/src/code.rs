@@ -40,6 +40,9 @@ pub(crate) enum Whose {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Input {
     pub(crate) whose: Whose,
+    /// The project's folder, where the library is left for an editor outside
+    /// ([`crate::outside`]).
+    pub(crate) folder: Option<PathBuf>,
     pub(crate) actions: Vec<String>,
     pub(crate) clips: ClipNames,
     pub(crate) tiles: Vec<String>,
@@ -79,6 +82,8 @@ pub(crate) struct Checked {
     pub(crate) main: (String, String),
     /// A project's files, each named as Cas imports it, with its text.
     pub(crate) others: Vec<(String, String)>,
+    /// The library it was checked with.
+    pub(crate) library: String,
     /// The data tables, read, each with its file's name.
     pub(crate) tables: Vec<(String, game::tables::Table)>,
     /// The project's tags and saved entities it was checked with.
@@ -373,6 +378,7 @@ pub(crate) fn check(input: &Input) -> Checked {
     Checked {
         main,
         others,
+        library,
         tables,
         names,
         screens,
@@ -388,9 +394,25 @@ pub(crate) fn check(input: &Input) -> Checked {
     }
 }
 
+/// [`check`], leaving the library in the project's folder for an editor
+/// outside.
+fn check_and_leave(input: &Input) -> Checked {
+    let mut checked = check(input);
+    if let Some(folder) = &input.folder
+        && let Err(why) = crate::outside::leave_library(folder, &checked)
+    {
+        checked.notes.push(format!(
+            "An editor outside, such as Ledger, can't know the engine's names in this game: its \
+             library couldn't be written to the hidden folder `{}` ({why}).",
+            cas::project::HOST_FOLDER
+        ));
+    }
+    checked
+}
+
 /// How each of the library's states that names the game's own things is
 /// added to: a fix said after a mistake naming an option it hasn't.
-const LIBRARY_FIXES: &[(&str, &str)] = &[
+pub(crate) const LIBRARY_FIXES: &[(&str, &str)] = &[
     ("Action", "Add it in File › Project settings › Actions."),
     (
         "Tag",
@@ -569,7 +591,7 @@ impl Checker {
         let started = std::thread::Builder::new()
             .name("checking game code".to_string())
             .spawn(move || {
-                let _ = send.send(check(&input));
+                let _ = send.send(check_and_leave(&input));
             });
         if started.is_ok() {
             self.waiting = Some(receive);
@@ -580,7 +602,7 @@ impl Checker {
     /// result as if `want` had asked for it: for the command line, which
     /// can't wait on a thread.
     pub(crate) fn check_now(&mut self, input: Input, revision: u64) {
-        self.last = Some(check(&input));
+        self.last = Some(check_and_leave(&input));
         self.asked = Some((input, revision));
     }
 

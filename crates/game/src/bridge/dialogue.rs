@@ -92,22 +92,34 @@ pub(super) fn library(conversations: &[String], speakers: &[String]) -> String {
     let conversations = super::library::options(conversations, NO_CONVERSATIONS);
     let speakers = super::library::options(speakers, NO_SPEAKERS);
     format!(
-        "-- The game's conversations, and who speaks in them.
+        "-- The game's conversations.
 export state Conversation = [{conversations}];
+-- Who speaks in the game's conversations.
 export state Speaker = [{speakers}];
 
 -- Talking: one conversation at a time.
 export single module Dialogue {{
+    -- Starts a conversation, ending the one running.
     method start(Conversation conversation) {{ }}
+    -- Moves on from the line shown.
     method next() {{ }}
+    -- Takes one of the choices shown, counted from 1.
     method choose(int option) {{ }}
+    -- Ends the conversation.
     method close() {{ }}
+    -- Whether a conversation is running.
     method bool isRunning() {{ return false; }}
+    -- The conversation running, or nothing.
     method Conversation current() {{ return nothing; }}
+    -- Who says the line shown, or nothing.
     method Speaker speaker() {{ return nothing; }}
+    -- The line shown.
     method string words() {{ return \"\"; }}
+    -- The choices shown, in order.
     method Array(string) options() {{ return []; }}
+    -- Whether a choice shown can be taken, counted from 1.
     method bool isOpen(int option) {{ return false; }}
+    -- Whether the engine's own box shows what's said.
     method useBox(bool shown) {{ }}
     -- The editor's: how a conversation's conditions and effects reach the
     -- engine. Game code never needs them.
@@ -115,10 +127,13 @@ export single module Dialogue {{
     method does(string id, method() effect) {{ }}
 }}
 
--- A conversation started, showed a line, showed choices, and ended.
+-- Sent as a conversation starts.
 export event DialogueStarted(Conversation conversation);
+-- Sent as a conversation shows a line: who says it, and its words.
 export event LineShown(Speaker speaker, string words);
+-- Sent as a conversation shows choices.
 export event ChoicesShown();
+-- Sent as a conversation ends.
 export event DialogueEnded(Conversation conversation);
 
 "

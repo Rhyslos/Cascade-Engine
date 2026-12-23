@@ -8,6 +8,7 @@ use cas::mlua::{self, Lua};
 /// Its module in game code's library.
 pub(super) const LIBRARY: &str = "-- The game's camera: what it looks through.
 export single module Camera {
+    -- Shakes the camera by up to this many units, dying away over the seconds.
     method shake(float intensity, float seconds, Entity camera: nothing) { }
 }
 ";
@@ -37,7 +38,9 @@ return {
 "#;
 
 /// Its events in game code's `Entity`, sent by a camera.
-pub(super) const ENTITY_EVENTS: &str = "    event CameraAreaChanged(Entity area);
+pub(super) const ENTITY_EVENTS: &str =
+    "    -- Sent by a camera as it comes into another camera area.
+    event CameraAreaChanged(Entity area);
 ";
 
 impl Context {

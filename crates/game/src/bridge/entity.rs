@@ -9,15 +9,22 @@ use super::context::{context, from_number, move_entity, on_entity, on_place, rea
 use cas::mlua::{self, Lua};
 
 /// Its fields in game code's `Entity` (see `library.rs`).
-pub(super) const ENTITY_FIELDS: &str = "        Vector2 position: [0, 0];
+pub(super) const ENTITY_FIELDS: &str =
+    "        -- Where it is, in units; relative to its parent, if it has one.
+        Vector2 position: [0, 0];
+        -- How far it's turned, in degrees, anticlockwise.
         float turn: 0;
+        -- How big it is: 1 as made.
         float size: 1;
+        -- Whether it's flipped left to right.
         bool mirrored: false;
+        -- The entity it's a child of, or nothing.
         Entity parent: nothing;
 ";
 
 /// Its methods in game code's `Entity`.
-pub(super) const ENTITY_METHODS: &str = "    method Array(Entity) children() { return []; }
+pub(super) const ENTITY_METHODS: &str = "    -- Its children, in the order they were given to it.
+    method Array(Entity) children() { return []; }
 ";
 
 /// Its side of game code's library in Luau (see `host.rs`): an entity's

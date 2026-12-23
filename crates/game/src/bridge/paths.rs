@@ -12,18 +12,26 @@ use crate::world::EntityId;
 use cas::mlua::{self, Lua};
 
 /// Its fields in game code's `Entity`.
-pub(super) const ENTITY_FIELDS: &str = "        bool pathPaused: false;
+pub(super) const ENTITY_FIELDS: &str = "        -- Whether it's stopped on the path it follows.
+        bool pathPaused: false;
+        -- How far along its path it is, from 0 (the start) to 1 (the end).
         float pathAt: 0;
+        -- How fast it goes along its path, in units a second.
         float pathSpeed: 0;
+        -- How long its path is, in units.
         lock float pathLength: 0;
 ";
 
 /// Its methods in game code's `Entity`.
-pub(super) const ENTITY_METHODS: &str = "    method follow(Entity path) { }
+pub(super) const ENTITY_METHODS: &str =
+    "    -- Gives it a path to follow: the entity the path is on.
+    method follow(Entity path) { }
 ";
 
 /// Its events in game code's `Entity`.
-pub(super) const ENTITY_EVENTS: &str = "    event PathEnded();
+pub(super) const ENTITY_EVENTS: &str =
+    "    -- Sent as it comes to the end of a path it goes along once.
+    event PathEnded();
 ";
 
 /// Its side of game code's library in Luau.

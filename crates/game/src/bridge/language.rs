@@ -72,14 +72,18 @@ pub(super) fn library(keys: &[String], languages: &[String]) -> String {
         langs.join(", ")
     };
     format!(
-        "-- The game's lines, by key, and its languages.
+        "-- The game's lines, by key.
 export state Text = [{text}];
+-- The game's languages.
 export state Lang = [{langs}];
 
 -- The game's words in the player's language.
 export single module Language {{
+    -- A line's words in the player's language, its {{name}}s filled from the values.
     method string text(Text line, Array values: nothing) {{ return \"\"; }}
+    -- Changes the player's language.
     method use(Lang language) {{ }}
+    -- The player's language.
     method Lang current() {{ return nothing; }}
 }}
 "

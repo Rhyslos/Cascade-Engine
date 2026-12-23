@@ -11,15 +11,20 @@ use crate::world::EntityId;
 use cas::mlua::{self, Lua};
 
 /// Its fields in game code's `Entity`.
-pub(super) const ENTITY_FIELDS: &str = "        bool characterOn: true;
+pub(super) const ENTITY_FIELDS: &str =
+    "        -- Whether its ready-made character is on. Off, it stops where it is.
+        bool characterOn: true;
 ";
 
 /// Its methods in game code's `Entity`.
-pub(super) const ENTITY_METHODS: &str = "    method push(Vector2 speed) { }
+pub(super) const ENTITY_METHODS: &str =
+    "    -- Pushes its ready-made character, in units a second, as a hit knocks it back.
+    method push(Vector2 speed) { }
 ";
 
 /// Its events in game code's `Entity`.
-pub(super) const ENTITY_EVENTS: &str = "    event Jumped();
+pub(super) const ENTITY_EVENTS: &str = "    -- Sent as its ready-made character jumps.
+    event Jumped();
 ";
 
 /// Its side of game code's library in Luau.

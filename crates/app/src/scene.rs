@@ -273,6 +273,7 @@ pub(crate) fn code_input(
 ) -> crate::code::Input {
     crate::code::Input {
         whose: crate::code::Whose::Scene,
+        folder: None,
         actions: actions.to_vec(),
         clips,
         tiles: tiles.to_vec(),

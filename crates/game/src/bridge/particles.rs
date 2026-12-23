@@ -31,6 +31,7 @@ export state EffectFile = [{}];
 
 -- Effects: particles played once at a place, as made on the Effects tab.
 export single module Effects {{
+    -- Plays an effect once at a place in the world.
     method play(EffectFile effect, Vector2 at) {{ }}
 }}
 ",

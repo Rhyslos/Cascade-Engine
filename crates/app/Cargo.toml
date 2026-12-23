@@ -14,6 +14,8 @@ name = "cascade-engine"
 path = "src/main.rs"
 
 [dependencies]
+# Only for leaving the library where the `cas` command looks for it (`outside.rs`).
+cas.workspace = true
 # The computer's clock, in its own time zone: the Console's times.
 jiff = "1.1"
 eframe.workspace = true

@@ -21,6 +21,9 @@ mod level_file;
 mod level_sprites;
 mod library;
 mod old_endings;
+mod outside;
+#[cfg(test)]
+mod outside_tests;
 mod project;
 #[cfg(test)]
 mod scale_tests;

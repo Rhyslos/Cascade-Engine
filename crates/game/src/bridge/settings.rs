@@ -98,9 +98,13 @@ impl super::context::Context {
 /// Its module in game code's library.
 pub(super) const LIBRARY: &str = "-- The player's settings, kept between runs.
 export single module Settings {
+    -- How loud the game is, from 0 to 1.
     method float volume() { return 1; }
+    -- Sets how loud the game is, from 0 to 1.
     method setVolume(float loudness) { }
+    -- How fast words type out: 1 as made.
     method float textSpeed() { return 1; }
+    -- Sets how fast words type out: 1 as made.
     method setTextSpeed(float speed) { }
 }
 ";

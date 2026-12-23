@@ -223,6 +223,7 @@ impl Editor {
                     .map(|e| (e.path.clone(), library.full_path(e)))
                     .collect(),
             ),
+            folder: Some(library.root().to_path_buf()),
             actions,
             clips,
             tiles,
