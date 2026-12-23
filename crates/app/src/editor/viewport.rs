@@ -382,7 +382,7 @@ impl Editor {
 
     /// Moves the game's clock on by the time since the last frame, and
     /// runs the ticks it gives: game code runs once each.
-    fn run(&mut self, ui: &egui::Ui) {
+    pub(super) fn run(&mut self, ui: &egui::Ui) {
         let real = ui.input(|i| i.unstable_dt);
         self.feed(ui);
         // Away from the editor, a game that pauses when away doesn't move.

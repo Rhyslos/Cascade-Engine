@@ -40,6 +40,8 @@ pub(crate) enum Whose {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Input {
     pub(crate) whose: Whose,
+    /// Whether flows say which of their lines run, for a page to light up.
+    pub(crate) watch: bool,
     /// The project's folder, where the library is left for an editor outside
     /// ([`crate::outside`]).
     pub(crate) folder: Option<PathBuf>,
@@ -331,7 +333,14 @@ pub(crate) fn check(input: &Input) -> Checked {
                     }
                 }
             }
-            known = make_flows(&mut flows, &mut others, &library, &names, &tables);
+            known = make_flows(
+                &mut flows,
+                &mut others,
+                &library,
+                &names,
+                &tables,
+                input.watch,
+            );
             let files: Vec<String> = others.iter().map(|(n, _)| n.clone()).collect();
             let mut root = game::code::root(&files);
             if !screens.is_empty() {
@@ -502,6 +511,7 @@ fn make_flows(
     library: &str,
     names: &game::bridge::Names,
     tables: &[(String, game::tables::Table)],
+    watch: bool,
 ) -> game::flow::shape::Known {
     use game::flow::project;
     if flows.is_empty() {
@@ -517,7 +527,7 @@ fn make_flows(
         })
         .collect();
     let known = project::known(library, names, tables, &code, &game);
-    for (flow, mut made) in flows.iter_mut().zip(project::make(&game, &known, false)) {
+    for (flow, mut made) in flows.iter_mut().zip(project::make(&game, &known, watch)) {
         flow.mistakes = std::mem::take(&mut made.mistakes);
         if !made.text.is_empty() {
             others.push((made.file.clone(), made.text.clone()));

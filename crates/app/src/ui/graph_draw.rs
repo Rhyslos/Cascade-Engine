@@ -34,6 +34,8 @@ fn scaled(font: FontId, zoom: f32) -> FontId {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Path {
     points: Vec<Pos2>,
+    /// How many bends of its own it has.
+    bends: usize,
     thick: bool,
     tint: Color32,
 }
@@ -50,7 +52,7 @@ impl Path {
                 best = Some((far, n / PIECES));
             }
         }
-        best.map(|(_, bend)| bend)
+        best.map(|(_, bend)| bend.min(self.bends))
     }
 }
 
@@ -65,7 +67,15 @@ fn far_from(at: Pos2, a: Pos2, b: Pos2) -> f32 {
 /// flowing through each bend.
 pub(crate) fn curve(from: Pos2, to: Pos2, bends: &[Pos2]) -> Vec<Pos2> {
     let mut stops = vec![from];
-    stops.extend(bends);
+    let down = to.y - from.y;
+    if bends.is_empty() && to.x < from.x && down.abs() > 24.0 {
+        // Going back, it turns round beside each end, never to a point.
+        let turn = (down / 2.0).clamp(-44.0, 44.0);
+        stops.push(from + vec2(30.0, turn));
+        stops.push(to + vec2(-30.0, -turn));
+    } else {
+        stops.extend(bends);
+    }
     stops.push(to);
     let last = stops.len() - 1;
     let pull = |a: Pos2, b: Pos2| {
@@ -95,9 +105,12 @@ pub(crate) fn curve(from: Pos2, to: Pos2, bends: &[Pos2]) -> Vec<Pos2> {
     points.push(from);
     for n in 0..last {
         let (a, b) = (stops[n], stops[n + 1]);
-        let reach = a.distance(b) * 0.36;
-        let out = if n == 0 { pull(a, b) } else { reach };
-        let back = if n + 1 == last { pull(a, b) } else { reach };
+        let reach = a.distance(b).min(400.0) * 0.36;
+        // Beside a turn, only as far as the turn has room for.
+        let turning = bends.is_empty() && last == 3;
+        let end = |a, b| if turning { 26.0 } else { pull(a, b) };
+        let out = if n == 0 { end(a, b) } else { reach };
+        let back = if n + 1 == last { end(a, b) } else { reach };
         let (c, d) = (a + way[n] * out, b - way[n + 1] * back);
         for piece in 1..=PIECES {
             let t = piece as f32 / PIECES as f32;
@@ -131,6 +144,7 @@ pub(crate) fn paths(graph: &Graph<'_>, laid: &[Laid], _view: &GraphView) -> Vec<
             };
             Path {
                 points: curve(from, to, &wire.bends),
+                bends: wire.bends.len(),
                 thick,
                 tint,
             }
@@ -207,6 +221,7 @@ pub(crate) fn everything(
         };
         let path = Path {
             points,
+            bends: 0,
             thick,
             tint,
         };
@@ -444,7 +459,10 @@ fn line(painter: &Painter, area: Rect, view: &GraphView, path: &Path, flow: Flow
     let wide = if path.thick { THICK } else { THIN } * z.max(0.35);
     let tint = match flow {
         Flow::Resting if path.thick => ink::RESTING,
-        Flow::Running(lit) if path.thick => ink::RESTING.lerp_to_gamma(ink::RUNS, lit),
+        // Bright for a while, then fading.
+        Flow::Running(lit) if path.thick => {
+            ink::RESTING.lerp_to_gamma(ink::RUNS, (lit * 1.6).min(1.0))
+        }
         _ => path.tint,
     };
     painter.add(Shape::line(points.clone(), Stroke::new(wide, tint)));
@@ -461,43 +479,48 @@ fn line(painter: &Painter, area: Rect, view: &GraphView, path: &Path, flow: Flow
     }
 }
 
+/// The most stripes drawn on one line.
+const MOST_STRIPES: usize = 400;
+
 /// The pieces of a line `long` long with as much between them, moved on by
-/// `start`.
-fn dashes(points: &[Pos2], long: f32, start: f32) -> Vec<Vec<Pos2>> {
-    let mut pieces = Vec::new();
-    if long < 1.0 {
-        return pieces;
-    }
-    let mut piece: Vec<Pos2> = Vec::new();
-    // How far along the pattern the line's start is.
-    let mut at = (2.0 * long - start).rem_euclid(2.0 * long);
-    for pair in points.windows(2) {
-        let [a, b] = pair else { continue };
-        let (mut from, whole) = (0.0, a.distance(*b));
-        while from < whole {
-            let on = at < long;
-            let left = if on { long - at } else { 2.0 * long - at };
-            let to = (from + left).min(whole);
-            if on {
-                if piece.is_empty() {
-                    piece.push(a.lerp(*b, from / whole));
-                }
-                piece.push(a.lerp(*b, to / whole));
-            }
-            at += to - from;
-            from = to;
-            if at >= long && !piece.is_empty() {
-                pieces.push(std::mem::take(&mut piece));
-            }
-            if at >= 2.0 * long - 1e-3 {
-                at = 0.0;
-            }
+/// `start` (0 to twice `long`).
+pub(crate) fn dashes(points: &[Pos2], long: f32, start: f32) -> Vec<Vec<Pos2>> {
+    // How far along the line each of its points is.
+    let mut along = Vec::with_capacity(points.len());
+    let mut whole = 0.0;
+    for (n, at) in points.iter().enumerate() {
+        if n > 0 {
+            whole += points[n - 1].distance(*at);
         }
+        along.push(whole);
     }
-    if piece.len() > 1 {
-        pieces.push(piece);
+    if !(long.is_finite() && start.is_finite() && whole.is_finite()) || long < 1.0 || whole <= 0.0 {
+        return Vec::new();
     }
-    pieces
+    let at = |far: f32| {
+        let n = along
+            .partition_point(|a| *a < far)
+            .clamp(1, points.len() - 1);
+        let step = (along[n] - along[n - 1]).max(1e-6);
+        points[n - 1].lerp(points[n], ((far - along[n - 1]) / step).clamp(0.0, 1.0))
+    };
+    (0..MOST_STRIPES)
+        .map(|n| start - 2.0 * long + n as f32 * 2.0 * long)
+        .take_while(|from| *from < whole)
+        .filter(|from| from + long > 0.0)
+        .map(|from| {
+            let (from, to) = (from.max(0.0), (from + long).min(whole));
+            let between = points.iter().zip(&along);
+            let mut piece = vec![at(from)];
+            piece.extend(
+                between
+                    .filter(|(_, a)| **a > from && **a < to)
+                    .map(|(p, _)| *p),
+            );
+            piece.push(at(to));
+            piece
+        })
+        .collect()
 }
 
 /// One node.

@@ -210,14 +210,17 @@ fn line_text(line: &Line) -> String {
 }
 
 /// The code file a line names, if it names one: the first word ending in
-/// `.cas`, with any `:line` after it and quotes or brackets round it left
+/// `.cas` or `.cflow`, with any `:line` after it and quotes or brackets round it left
 /// off.
 pub(crate) fn code_file_in(words: &str) -> Option<String> {
     words.split_whitespace().find_map(|word| {
         let word = word.trim_matches(|c: char| "()[]{}<>\"'`,;".contains(c));
         let file = word.split(':').next().unwrap_or(word);
         let file = file.trim_end_matches(['.', ',']);
-        (file.len() > ".cas".len() && file.ends_with(".cas")).then(|| file.to_string())
+        [".cas", ".cflow"]
+            .iter()
+            .any(|end| file.len() > end.len() && file.ends_with(end))
+            .then(|| file.to_string())
     })
 }
 
@@ -423,7 +426,14 @@ impl Editor {
                 .map(|e| e.path.clone())
         });
         match found {
-            Some(path) => self.open_code_of(&path),
+            Some(path) => {
+                self.open_code_of(&path);
+                // A flow opens at the node that stopped it.
+                let stopped = self.watching.stopped.iter().rev().find(|(p, _)| *p == path);
+                if let Some((_, mistake)) = stopped.cloned() {
+                    self.show_flow_node(&path, mistake.inside.as_deref(), &mistake.node);
+                }
+            }
             None if game::code::built_in_file(file).is_some() => self.open_code_of(file),
             None => self.message = Some(format!("Couldn't find {file} in the project")),
         }

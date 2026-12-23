@@ -405,3 +405,37 @@ fn a_pop_up_opens_where_there_s_room() {
     assert_eq!(corner(100.0, 380.0), pos2(100.0, 130.0));
     assert_eq!(corner(550.0, 50.0).x, 400.0);
 }
+
+#[test]
+fn stripes_cover_half_a_line_and_always_end() {
+    let line = draw::curve(pos2(0.0, 0.0), pos2(300.0, 40.0), &[]);
+    let length = |points: &[Pos2]| -> f32 { points.windows(2).map(|p| p[0].distance(p[1])).sum() };
+    let whole = length(&line);
+    let mut start = 0.0;
+    while start < 18.0 {
+        let striped: f32 = draw::dashes(&line, 9.0, start)
+            .iter()
+            .map(|p| length(p))
+            .sum();
+        assert!((striped - whole / 2.0).abs() < 10.0, "{striped} of {whole}");
+        start += 0.037;
+    }
+    // Awkward ones: nothing to draw, one point, no length, no number.
+    assert!(draw::dashes(&[], 9.0, 0.0).is_empty());
+    assert!(draw::dashes(&line[..1], 9.0, 0.0).is_empty());
+    assert!(draw::dashes(&[line[0], line[0]], 9.0, 0.0).is_empty());
+    assert!(draw::dashes(&line, 0.0, 0.0).is_empty());
+    assert!(draw::dashes(&line, f32::NAN, 0.0).is_empty());
+}
+
+#[test]
+fn a_running_line_is_drawn_for_as_long_as_it_runs() {
+    let mut bench = Bench::new();
+    for n in 0..60 {
+        bench.wires[0].flow = Flow::Running(1.0 - n as f32 / 60.0);
+        bench.nodes[1].lit = n % 2 == 0;
+        bench.frame(vec![]);
+    }
+    bench.wires[0].flow = Flow::Resting;
+    bench.frame(vec![]);
+}

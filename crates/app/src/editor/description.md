@@ -71,6 +71,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `flow_page.rs` | A flow's page: its lists on the left, its nodes in the middle, and everything done to them. |
 | `flow_nodes.rs` | A flow's nodes as the graph draws them, what the menu offers, and which slot a line goes to. Open it for how nodes look. |
 | `flow_cards.rs` | What a flow's page shows in Properties: a node, a variable, or the flow itself. |
+| `flow_watch.rs` | A flow as it runs while the game plays: its lit lines, its state and values, and the node that stopped it. |
 | `templates.rs` | Ready-made entities to start a new one from. |
 | `importing.rs` | Bringing pictures, sounds and fonts into the project. |
 | `picture_view.rs` | A picture on its own tab, to see it large. |

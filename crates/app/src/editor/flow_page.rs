@@ -331,6 +331,7 @@ impl Editor {
             let at = self.flow_area.center();
             page.view.zoom_at(self.flow_area, at, 1.0);
         }
+        self.watching_ribbon(row);
     }
 
     /// Draws the flow in front: its lists in the `list` slot, its nodes in
@@ -339,6 +340,7 @@ impl Editor {
         self.flow_area = middle;
         let known = self.flow_known();
         let holders = self.flow_holders();
+        let live = self.live_flow();
         let keys_on = self.keys_on;
         let mut claimed = None;
         let mut said = None;
@@ -363,10 +365,20 @@ impl Editor {
         }
         // The nodes.
         page.keep_shown(&known);
+        // Watched, its lines and its state are lit; and a node that stopped
+        // it while playing stays marked until the next Play.
+        let clean = page.shown.clone();
+        let mut lit = clean.clone();
+        if let Some(live) = &live {
+            super::flow_watch::light(page, &mut lit, live);
+        }
+        super::flow_watch::mark_stopped(page, &mut lit, &self.watching.stopped);
+        page.shown = lit;
         let keys = claimed.unwrap_or(keys_on) == KeysOn::Nodes;
         if let Some(words) = self::middle(ui, middle, page, &known, keys) {
             said = Some(words);
         }
+        page.shown = clean;
         if let Some(words) = dropped_in(ui, middle, page, &known, self.code.last.as_ref()) {
             said = Some(words);
         }

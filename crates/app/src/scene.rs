@@ -272,6 +272,7 @@ pub(crate) fn code_input(
     tiles: &[String],
 ) -> crate::code::Input {
     crate::code::Input {
+        watch: false,
         whose: crate::code::Whose::Scene,
         folder: None,
         actions: actions.to_vec(),
