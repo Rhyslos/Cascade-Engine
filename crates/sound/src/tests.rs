@@ -762,16 +762,16 @@ mod game_sounds {
     fn music_loops_gives_way_to_the_next_and_carries_on_when_the_same() {
         let mut device = SoundDevice::for_tests();
         let clip = tone();
-        device.play_music("a", &clip, 1.0).unwrap();
+        device.play_music("a", &clip, 1.0, 0.5).unwrap();
         assert_eq!(device.music(), Some("a"));
-        device.play_music("a", &clip, 0.5).unwrap();
+        device.play_music("a", &clip, 0.5, 0.5).unwrap();
         assert_eq!(device.music(), Some("a"));
-        device.play_music("b", &clip, 1.0).unwrap();
+        device.play_music("b", &clip, 1.0, 0.5).unwrap();
         assert_eq!(device.music(), Some("b"));
         device.set_music_volume(0.2);
-        device.stop_music();
+        device.stop_music(0.5);
         assert_eq!(device.music(), None);
-        device.play_music("a", &clip, 1.0).unwrap();
+        device.play_music("a", &clip, 1.0, 0.5).unwrap();
         device.stop_game_sounds();
         assert_eq!(device.music(), None, "Stop ends the music too");
     }
@@ -781,7 +781,7 @@ mod game_sounds {
         let mut device = SoundDevice::silent();
         let clip = tone();
         device.play_sound(&clip, 1.0, 0.0).unwrap();
-        device.play_music("a", &clip, 1.0).unwrap();
+        device.play_music("a", &clip, 1.0, 0.5).unwrap();
         assert_eq!(device.music(), None);
         assert_eq!(device.game_sounds_playing(), 0);
         device.stop_game_sounds();

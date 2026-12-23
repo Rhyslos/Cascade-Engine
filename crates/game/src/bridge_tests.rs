@@ -3586,10 +3586,11 @@ end
             },
             SoundAsk::Music {
                 sound: "Theme".into(),
-                volume: 1.0
+                volume: 1.0,
+                fade: 0.5
             },
             SoundAsk::MusicVolume(0.25),
-            SoundAsk::StopMusic,
+            SoundAsk::StopMusic(0.5),
         ]
     );
     assert!(bridge.take_sounds().is_empty(), "taken once");
@@ -3630,7 +3631,8 @@ fn the_sound_example_in_docs_game_code_md_runs() {
         bridge.take_sounds(),
         [crate::bridge::SoundAsk::Music {
             sound: "Battle".into(),
-            volume: 0.6
+            volume: 0.6,
+            fade: 0.5
         }]
     );
 }
@@ -3679,11 +3681,13 @@ end
         [
             SoundAsk::Music {
                 sound: "Battle".into(),
-                volume: 0.6
+                volume: 0.6,
+                fade: 1.5
             },
             SoundAsk::Music {
                 sound: "Theme".into(),
-                volume: 1.0
+                volume: 1.0,
+                fade: 0.5
             },
         ]
     );
