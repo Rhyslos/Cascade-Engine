@@ -249,13 +249,19 @@ pub(crate) fn delete(world: &mut World, ids: &[EntityId]) -> usize {
     tops.len()
 }
 
+/// Copies `id` and its children where it stands, under the same parent,
+/// named the next free name.
+pub(crate) fn copy_beside(world: &mut World, id: EntityId) -> Option<EntityId> {
+    let parent = world.get(id)?.parent();
+    copy_family(world, id, parent, true)
+}
+
 /// Copies `ids` (each with its children) beside the originals, under the
 /// same parents, each named the next free name. The copies, in order.
 pub(crate) fn duplicate(world: &mut World, ids: &[EntityId]) -> Vec<EntityId> {
     let mut copies = Vec::new();
     for id in tops(world, ids) {
-        let parent = world.get(id).and_then(|e| e.parent());
-        if let Some(copy) = copy_family(world, id, parent, true) {
+        if let Some(copy) = copy_beside(world, id) {
             copies.push(copy);
         }
     }

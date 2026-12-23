@@ -67,6 +67,7 @@ impl Pending {
 impl Editor {
     /// Everything on the entity `id`, the first of what's picked.
     fn entity_properties(&mut self, ui: &mut egui::Ui, id: EntityId) {
+        self.scatter_card(ui);
         let pictures = self.picture_choices();
         let thumbs = self.picture_thumbs(ui.ctx(), &pictures);
         let key = self

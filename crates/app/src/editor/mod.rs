@@ -58,6 +58,7 @@ mod play;
 mod problems;
 mod properties;
 mod review;
+mod scattering;
 mod screen_fonts;
 mod screen_page;
 mod search;
@@ -187,6 +188,10 @@ pub(crate) struct Editor {
     input_page: input_page::InputPage,
     tags_page: tags::TagsPage,
     palettes_page: palettes::PalettesPage,
+    /// The scatter brush, and its ring to draw this frame: its middle and
+    /// how far it reaches, in the window's points.
+    scattering: scattering::Scattering,
+    scatter_ring: Option<(egui::Pos2, f32)>,
     /// A palette's pop-up, and one asked to open next frame.
     palette_window: Option<palettes::PaletteWindow>,
     palette_asked: Option<palettes::Asked>,
@@ -492,6 +497,8 @@ impl Editor {
             input_page: input_page::InputPage::default(),
             tags_page: tags::TagsPage::default(),
             palettes_page: palettes::PalettesPage::default(),
+            scattering: scattering::Scattering::default(),
+            scatter_ring: None,
             palette_window: None,
             palette_asked: None,
             recoloured: palettes::Recoloured::default(),
@@ -765,6 +772,7 @@ impl Editor {
                     || self.shape_keys(input)
                     || self.collider_keys(input)
                     || self.zone_keys(input)
+                    || self.scatter_keys(input)
                     || self.paint_keys(input)
                     || self.tool_keys(input)
             });

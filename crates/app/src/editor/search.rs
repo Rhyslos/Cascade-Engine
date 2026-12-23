@@ -48,6 +48,7 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::Duplicate, "Duplicate what's picked", "Ctrl + D"),
     (Command::Delete, "Delete what's picked", "Delete"),
     (Command::Rename, "Rename what's picked", "F2"),
+    (Command::Scatter, "Scatter what's picked with a brush", ""),
     command(Align::Left),
     command(Align::Centre),
     command(Align::Right),
