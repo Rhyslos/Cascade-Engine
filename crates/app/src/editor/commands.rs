@@ -93,6 +93,8 @@ pub(super) enum KeysOn {
     Library,
     /// The effects list: the effect in front.
     Effects,
+    /// The sounds list: the sound in front.
+    Sounds,
     /// Project settings › Input: the picked action.
     Input,
     /// The pictures list beside a picture's tab: the picture shown.
@@ -256,6 +258,7 @@ impl Editor {
     pub(super) fn page_steps(&self) -> Option<[bool; 2]> {
         let can = |back: bool| match self.front() {
             Front::Effect => Some(self.effects.can_step(back)),
+            Front::Sound => Some(self.sound_page.can_step(back)),
             Front::Table(at) => Some(self.tables.get(at)?.can_step(back)),
             Front::Clips => Some(self.clips_page.as_ref()?.can_step(back)),
             Front::Screen => Some(self.screen_page.as_ref()?.can_step(back)),
@@ -287,6 +290,7 @@ impl Editor {
         self.let_go_of_drags();
         let said = match self.front() {
             Front::Effect => self.step_effect(back),
+            Front::Sound => self.step_sound(back),
             Front::Table(_) => self.step_table(back),
             Front::Clips => match &mut self.clips_page {
                 Some(page) => {

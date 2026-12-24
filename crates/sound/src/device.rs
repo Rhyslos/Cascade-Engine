@@ -142,6 +142,8 @@ pub struct SoundDevice {
     editor: Option<TrackHandle>,
     /// The preview playing, if any.
     preview: Option<Preview>,
+    /// Sounds being tried on their page, several at once.
+    tries: Vec<Preview>,
     /// The game's sounds: its tracks, the listener and what's playing.
     pub(crate) game: Option<crate::game::GameTracks>,
 }
@@ -192,6 +194,7 @@ impl SoundDevice {
             manager: None,
             editor: None,
             preview: None,
+            tries: Vec::new(),
             game: None,
         }
     }
@@ -206,6 +209,7 @@ impl SoundDevice {
             manager: Some(manager),
             editor,
             preview: None,
+            tries: Vec::new(),
             game,
         }
     }
@@ -244,8 +248,40 @@ impl SoundDevice {
         Ok(())
     }
 
-    /// Stops the preview, with a short fade so it doesn't click.
+    /// Plays `clip` as `how` says on the Editor track, over what else is
+    /// being tried there: a sound's page trying it.
+    pub fn try_sound(&mut self, clip: &Clip, how: &crate::game::How) -> Result<(), String> {
+        self.tries.retain(|t| t.state() != PlaybackState::Stopped);
+        if let Some(track) = self.editor.as_mut()
+            && self.tries.len() < crate::game::MAX_PLAYING
+        {
+            self.tries.push(crate::game::start(track, clip, how)?);
+        }
+        Ok(())
+    }
+
+    /// Whether something is being tried.
+    pub fn trying(&self) -> bool {
+        self.tries
+            .iter()
+            .any(|t| t.state() != PlaybackState::Stopped)
+    }
+
+    /// How far the last thing tried has played, in seconds from the first
+    /// of its part that plays.
+    pub fn tried_position(&self) -> Option<f64> {
+        self.tries
+            .last()
+            .filter(|t| t.state() != PlaybackState::Stopped)
+            .map(Preview::position)
+    }
+
+    /// Stops the preview, and what's being tried, with a short fade so
+    /// they don't click.
     pub fn stop_preview(&mut self) {
+        for mut one in self.tries.drain(..) {
+            one.stop();
+        }
         if let Some(mut preview) = self.preview.take() {
             preview.stop();
         }

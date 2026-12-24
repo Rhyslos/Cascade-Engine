@@ -4,6 +4,7 @@ Sound files read safely and played.
 
 ## Already here, use it
 
+- **A sound's file and its settings:** `Recipe` (`recipe.rs`), read with `recipe::read`
 - **Opening a sound file:** `read.rs`: never past its limits, never crashing on a damaged one
 
 ## The files
@@ -17,4 +18,8 @@ Sound files read safely and played.
 | `vorbis_stream.rs` | Reading an Ogg a packet at a time. |
 | `device.rs` | The sound card, a test one or none, and the Library's preview. |
 | `game.rs` | The game's sounds and music: starting one as `How` says, which gives way when too many play, and the player's volumes. |
+| `recipe.rs` | A sound as people make one, and its `.csound` file: recordings or the numbers it's made from, and how it plays. |
+| `choosing.rs` | Which recording plays next, how loud and how high. |
+| `making.rs` | Sounds made from a few numbers: a coin, a jump, a bang. |
+| `listening.rs` | Told from samples: where a sound is heard, how loud it is beside others, a clean join for music. |
 | `tests.rs` | The crate's tests. |

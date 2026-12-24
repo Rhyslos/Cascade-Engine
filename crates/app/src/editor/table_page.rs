@@ -805,6 +805,7 @@ impl Editor {
             page.moved(from, to);
         }
         self.effects.moved(from, to);
+        self.sound_page.moved(from, to);
         if let Some(page) = &mut self.conversation_page
             && follow_path(&mut page.path, from, to)
         {

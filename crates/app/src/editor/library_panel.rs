@@ -187,6 +187,7 @@ impl Editor {
         self.tile_map_page = None;
         // Another project's effects aren't this one's.
         self.effects = super::effects_tab::EffectsTab::default();
+        self.sound_page = super::sound_page::SoundPage::default();
         self.in_front = Front::Level;
         self.tables.clear();
         self.flows.clear();
@@ -353,6 +354,7 @@ impl Editor {
         let mut make_clips: Option<String> = None;
         let mut sheet: Option<String> = None;
         let mut sprite: Option<String> = None;
+        let mut made_sound: Option<String> = None;
         let mut renamed: Option<(String, String)> = None;
         let mut deleted: Option<String> = None;
         let mut duplicated: Option<String> = None;
@@ -376,6 +378,7 @@ impl Editor {
                             TileOutcome::MakeClips => make_clips = Some(entry.path.clone()),
                             TileOutcome::Sheet => sheet = Some(entry.path.clone()),
                             TileOutcome::Sprite => sprite = Some(entry.path.clone()),
+                            TileOutcome::MadeSound => made_sound = Some(entry.path.clone()),
                             TileOutcome::Renamed(name) => {
                                 renamed = Some((entry.path.clone(), name))
                             }
@@ -440,6 +443,9 @@ impl Editor {
         }
         if let Some(path) = make_clips {
             self.make_clips(&path);
+        }
+        if let Some(path) = made_sound {
+            self.sound_from(&path);
         }
         if let Some(path) = sprite {
             self.new_sprite_of(&path);
@@ -626,6 +632,7 @@ impl Editor {
             Kind::Effect => self.open_effect(&entry.path),
             Kind::TileMap => self.open_tile_map(&entry.path),
             Kind::Sound => self.play_sound_file(&entry.path),
+            Kind::MadeSound => self.open_sound(&entry.path),
             Kind::Project | Kind::Font | Kind::Lines | Kind::Other => {
                 // Shown in the Library, picked.
                 self.library_panel.folder = entry
@@ -795,6 +802,7 @@ impl Editor {
                 Kind::Skeleton => Some("Open the skeleton"),
                 Kind::Effect => Some("Open the effect"),
                 Kind::Sound => Some("Play the sound"),
+                Kind::MadeSound => Some("Open the sound"),
                 Kind::Project | Kind::Font | Kind::Lines | Kind::Other => None,
                 Kind::Conversation => Some("Open the conversation"),
             };
@@ -802,6 +810,12 @@ impl Editor {
                 && widgets::menu_row(ui, open, "").clicked()
             {
                 outcome = TileOutcome::Open;
+                ui.close();
+            }
+            if entry.kind == Kind::Sound
+                && widgets::menu_row(ui, "Make a sound from it", "").clicked()
+            {
+                outcome = TileOutcome::MadeSound;
                 ui.close();
             }
             if entry.kind == Kind::Picture && widgets::menu_row(ui, "Create sprite", "").clicked() {
@@ -1080,7 +1094,8 @@ pub(super) fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::Screen => colour::KIND_SCREEN,
         Kind::Skeleton => colour::KIND_SKELETON,
         Kind::Effect => colour::KIND_EFFECT,
-        Kind::Sound => colour::KIND_SOUND,
+        Kind::Sound => colour::SUCCESS,
+        Kind::MadeSound => colour::KIND_SOUND,
         Kind::Code => colour::KIND_CODE,
         Kind::Flow => colour::KIND_FLOW,
         Kind::Project => colour::ACCENT,
@@ -1102,7 +1117,7 @@ pub(super) fn kind_icon(kind: Kind) -> Icon {
         Kind::Screen => Icon::Rectangle,
         Kind::Skeleton => Icon::Bones,
         Kind::Effect => Icon::Sparkle,
-        Kind::Sound => Icon::Sound,
+        Kind::Sound | Kind::MadeSound => Icon::Sound,
         Kind::Code => Icon::CodeFile,
         Kind::Flow => Icon::Flow,
         Kind::Project => Icon::Properties,
@@ -1121,6 +1136,8 @@ enum TileOutcome {
     Sheet,
     /// Make a sprite showing the picture.
     Sprite,
+    /// Make a sound from the sound file.
+    MadeSound,
     Renamed(String),
     /// Moved to the Recycle Bin.
     Delete,

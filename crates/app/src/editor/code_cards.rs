@@ -33,9 +33,13 @@ pub(crate) fn game_name(stem: &str) -> Option<String> {
 /// each once: the first in the Library keeps it) and what `value` gives
 /// for it; files with no value are left out.
 /// Whether game code names a file of kind `kind` as one of `named`'s: a
-/// sprite is an `EntityFile`, as any saved entity is.
+/// sprite is an `EntityFile`, as any saved entity is, and a sound made from
+/// recordings a `SoundFile`, as each recording is.
 fn named_as(kind: crate::library::Kind, named: crate::library::Kind) -> bool {
-    kind == named || (named == crate::library::Kind::Entity && kind.is_entity())
+    use crate::library::Kind;
+    kind == named
+        || (named == Kind::Entity && kind.is_entity())
+        || (named == Kind::Sound && kind == Kind::MadeSound)
 }
 
 fn named_files(
@@ -74,12 +78,22 @@ const FILE_STATES: [(crate::library::Kind, &str, &str); 5] = [
 /// warning, as game code can't reach it.
 pub(super) fn name_clashes(library: &crate::library::Library) -> Vec<super::problems::Problem> {
     let mut found = Vec::new();
+    let made: std::collections::HashSet<String> = library
+        .entries()
+        .iter()
+        .filter(|e| e.kind == crate::library::Kind::MadeSound)
+        .filter_map(|e| game_name(e.stem()))
+        .collect();
     for (kind, state, what) in FILE_STATES {
         let mut first: Vec<(String, String)> = Vec::new();
         for entry in library.entries().iter().filter(|e| named_as(e.kind, kind)) {
             let Some(name) = game_name(entry.stem()) else {
                 continue;
             };
+            // A sound may be named after a recording of its own.
+            if entry.kind == crate::library::Kind::Sound && made.contains(&name) {
+                continue;
+            }
             match first.iter().find(|(n, _)| *n == name) {
                 None => first.push((name, entry.name().to_string())),
                 Some((_, other)) => found.push(super::problems::Problem {
@@ -106,11 +120,21 @@ pub(super) fn thing_files(library: &crate::library::Library) -> Vec<(String, Str
 }
 
 /// The project's sounds game code can play, each by its name (as
-/// `SoundFile` names it) and its path in the project.
+/// `SoundFile` names it) and its path in the project. One made from
+/// recordings comes before a sound file by the same name, which it's most
+/// often made from.
 pub(super) fn sound_files(library: &crate::library::Library) -> Vec<(String, String)> {
-    named_files(library, crate::library::Kind::Sound, |e| {
-        Some(e.path.clone())
-    })
+    use crate::library::Kind;
+    let mut found = named_files(library, Kind::MadeSound, |e| Some(e.path.clone()));
+    let taken: std::collections::HashSet<String> = found.iter().map(|(n, _)| n.clone()).collect();
+    found.extend(
+        named_files(library, Kind::Sound, |e| {
+            (e.kind == Kind::Sound).then(|| e.path.clone())
+        })
+        .into_iter()
+        .filter(|(name, _)| !taken.contains(name)),
+    );
+    found
 }
 
 /// The project's levels game code can go to, each by its name (as

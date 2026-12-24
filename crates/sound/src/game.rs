@@ -101,6 +101,24 @@ pub struct How {
     /// Where it goes over and over, in seconds of the file, once it gets
     /// there: none for once through.
     pub over: Option<(f64, f64)>,
+    /// How many of the same sound may play at once: none for no limit of
+    /// its own.
+    pub limit: Option<Limit>,
+    /// Where in the file it begins, in seconds: none for the start of the
+    /// part that plays.
+    pub begins: Option<f64>,
+    /// Whether it follows the player's Music volume, not Sounds.
+    pub music: bool,
+}
+
+/// How many of one sound play at once: past it, its quietest gives way, the
+/// oldest first among those as loud.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limit {
+    /// Which sound it is.
+    pub of: u64,
+    /// The most of it at once.
+    pub most: usize,
 }
 
 impl Default for How {
@@ -111,6 +129,9 @@ impl Default for How {
             rate: 1.0,
             part: None,
             over: None,
+            limit: None,
+            begins: None,
+            music: false,
         }
     }
 }
@@ -124,9 +145,9 @@ impl How {
         }
     }
 
-    /// The frames of `clip` that play, and those that go over and over,
-    /// counted from the first that plays.
-    fn frames(&self, clip: &Clip) -> ((u64, u64), Option<(usize, usize)>) {
+    /// The frames of `clip` that play, those that go over and over and the
+    /// one it begins at, the last two counted from the first that plays.
+    fn frames(&self, clip: &Clip) -> ((u64, u64), Option<(usize, usize)>, usize) {
         let rate = f64::from(clip.info.sample_rate);
         let all = clip.info.frames;
         // Nonsense counts as nought.
@@ -141,7 +162,10 @@ impl How {
             let to = frame(to).clamp(part.0, part.1) - part.0;
             (to > from).then_some((from as usize, to as usize))
         });
-        (part, over)
+        let begins = self
+            .begins
+            .map_or(0, |at| frame(at).clamp(part.0, part.1 - 1) - part.0);
+        (part, over, begins as usize)
     }
 }
 
@@ -154,8 +178,10 @@ pub struct Started(u64);
 pub enum LeftOut {
     /// It's too quiet to be heard.
     Quiet,
-    /// [`MAX_PLAYING`] louder sounds were playing.
+    /// [`MAX_PLAYING`] louder sounds were playing, or the most of this one.
     TooMany,
+    /// The same sound started a moment ago.
+    TooSoon,
     /// There's no sound card.
     Silent,
     /// It couldn't be played, and why.
@@ -190,6 +216,8 @@ struct Voice {
     /// How loud it's heard, to find the quietest.
     loud: f32,
     pan: f32,
+    /// Which sound it is, for its own limit.
+    of: Option<u64>,
 }
 
 /// The game's track and what's playing on it.
@@ -209,7 +237,7 @@ pub(crate) struct GameTracks {
 }
 
 /// Starts `clip` on `track` as `how` says.
-fn start(track: &mut TrackHandle, clip: &Clip, how: &How) -> Result<Preview, String> {
+pub(crate) fn start(track: &mut TrackHandle, clip: &Clip, how: &How) -> Result<Preview, String> {
     let volume = decibels(how.volume);
     let pan = Panning(if how.pan.is_finite() {
         how.pan.clamp(-1.0, 1.0)
@@ -221,7 +249,8 @@ fn start(track: &mut TrackHandle, clip: &Clip, how: &How) -> Result<Preview, Str
     } else {
         1.0
     });
-    let (part, over) = how.frames(clip);
+    let (part, over, begins) = how.frames(clip);
+    let begins = PlaybackPosition::Samples(begins);
     let over = over.map(|(from, to)| Region {
         start: PlaybackPosition::Samples(from),
         end: kira::sound::EndPosition::Custom(PlaybackPosition::Samples(to)),
@@ -233,6 +262,7 @@ fn start(track: &mut TrackHandle, clip: &Clip, how: &How) -> Result<Preview, Str
                 .volume(volume)
                 .panning(pan)
                 .playback_rate(rate)
+                .start_position(begins)
                 .loop_region(over);
             data.slice = Some((part.0 as usize, part.1 as usize));
             Preview::Memory(track.play(data).map_err(|e| trouble(&e))?)
@@ -242,6 +272,7 @@ fn start(track: &mut TrackHandle, clip: &Clip, how: &How) -> Result<Preview, Str
                 .volume(volume)
                 .panning(pan)
                 .playback_rate(rate)
+                .start_position(begins)
                 .loop_region(over);
             Preview::Stream(track.play(data).map_err(|e| trouble(&e))?)
         }
@@ -268,7 +299,9 @@ impl GameTracks {
                     .with_effect(held_back),
             )
             .ok()?;
-        let songs = track.add_sub_track(TrackBuilder::new()).ok()?;
+        let songs = track
+            .add_sub_track(TrackBuilder::new().sound_capacity(ROOM))
+            .ok()?;
         Some(Self {
             track,
             sounds,
@@ -295,9 +328,40 @@ impl GameTracks {
         }
     }
 
-    /// Makes room for a sound `loud` as this one: true once there is, the
+    /// Makes room for a sound played as `how`: true once there is, the
     /// quietest having given way if it had to.
-    fn make_room(&mut self, loud: f32) -> bool {
+    fn make_room(&mut self, how: &How) -> bool {
+        let loud = how.volume;
+        if let Some(limit) = how.limit
+            && self
+                .playing
+                .iter()
+                .filter(|v| v.of == Some(limit.of))
+                .count()
+                >= limit.most.max(1)
+        {
+            self.tidy();
+            let mut own = self
+                .playing
+                .iter()
+                .enumerate()
+                .filter(|(_, v)| v.of == Some(limit.of));
+            if own.clone().count() >= limit.most.max(1) {
+                // The first of the quietest is the oldest of them.
+                let first = own.next();
+                let quietest = first.map(|first| {
+                    own.fold(first, |least, one| {
+                        let quieter = one.1.loud < least.1.loud
+                            || (one.1.loud == least.1.loud && one.1.id.0 < least.1.id.0);
+                        if quieter { one } else { least }
+                    })
+                });
+                match quietest.map(|(at, v)| (at, v.loud)) {
+                    Some((at, quiet)) if quiet <= loud => self.give_way(at),
+                    _ => return false,
+                }
+            }
+        }
         if self.playing.len() < MAX_PLAYING {
             return true;
         }
@@ -313,12 +377,17 @@ impl GameTracks {
             .map(|(at, voice)| (at, voice.loud));
         match quietest {
             Some((at, quiet)) if quiet < loud => {
-                let mut voice = self.playing.swap_remove(at);
-                voice.sound.stop_over(GIVE_WAY_FADE);
+                self.give_way(at);
                 true
             }
             _ => false,
         }
+    }
+
+    /// Fades the voice at `at` out quickly, for another.
+    fn give_way(&mut self, at: usize) {
+        let mut voice = self.playing.swap_remove(at);
+        voice.sound.stop_over(GIVE_WAY_FADE);
     }
 }
 
@@ -334,10 +403,15 @@ impl SoundDevice {
         if how.volume < QUIETEST {
             return Err(LeftOut::Quiet);
         }
-        if !game.make_room(how.volume) {
+        if !game.make_room(how) {
             return Err(LeftOut::TooMany);
         }
-        let sound = start(&mut game.sounds, clip, how).map_err(LeftOut::Trouble)?;
+        let track = if how.music {
+            &mut game.songs
+        } else {
+            &mut game.sounds
+        };
+        let sound = start(track, clip, how).map_err(LeftOut::Trouble)?;
         game.last_id += 1;
         let id = Started(game.last_id);
         game.playing.push(Voice {
@@ -345,6 +419,7 @@ impl SoundDevice {
             sound,
             loud: how.volume,
             pan: how.pan,
+            of: how.limit.map(|l| l.of),
         });
         Ok(id)
     }

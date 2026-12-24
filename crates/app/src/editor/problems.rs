@@ -425,6 +425,42 @@ pub(crate) fn file_problems(
                     );
                 }
             }
+            Kind::MadeSound => match read(entry).and_then(|text| sound::recipe::read(&text)) {
+                Err(why) => problem(
+                    Weight::Error,
+                    format!("{} can't be read: {why}", entry.name()),
+                ),
+                Ok(recipe) if recipe.made.is_none() => {
+                    let there = |file: &str| {
+                        crate::library::AssetId::parse(file).and_then(|id| library.get(&id))
+                    };
+                    let gone = recipe
+                        .recordings
+                        .iter()
+                        .filter(|r| there(&r.file).is_none())
+                        .count();
+                    if gone > 0 {
+                        problem(
+                            Weight::Warning,
+                            format!(
+                                "{gone} of {}'s recordings {} gone from the project: open it and remove {}.",
+                                entry.name(),
+                                if gone == 1 { "is" } else { "are" },
+                                if gone == 1 { "it" } else { "them" }
+                            ),
+                        );
+                    } else if recipe.picked().next().is_none() {
+                        problem(
+                            Weight::Warning,
+                            format!(
+                                "{} has no recording to play: open it and add one, or tick one.",
+                                entry.name()
+                            ),
+                        );
+                    }
+                }
+                Ok(_) => {}
+            },
             Kind::Sheet => match read(entry).and_then(|text| crate::sheet::read(&text)) {
                 Err(why) => problem(
                     Weight::Error,

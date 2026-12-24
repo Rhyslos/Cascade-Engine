@@ -84,6 +84,7 @@ mod sheet_page;
 mod sheet_panel;
 mod skeleton_page;
 mod snapping;
+mod sound_page;
 mod sounds;
 mod speed_window;
 mod status_bar;
@@ -355,6 +356,8 @@ pub(crate) struct Editor {
     sheet_page: Option<sheet_page::OpenSheet>,
     /// The Effects tab: the effects open and how the preview plays.
     effects: effects_tab::EffectsTab,
+    /// The sounds open on their pages.
+    sound_page: sound_page::SoundPage,
     /// Whether File › Project settings is open on its tab, and in front.
     settings_open: bool,
     /// The data tables open, each on a tab of its own, and which is in
@@ -606,6 +609,7 @@ impl Editor {
             picture_view: None,
             sheet_page: None,
             effects: effects_tab::EffectsTab::default(),
+            sound_page: sound_page::SoundPage::default(),
             settings_open: false,
             tables: Vec::new(),
             code_page: None,
@@ -715,7 +719,7 @@ impl Editor {
     /// fields shown are others.
     fn shown_now(&self) -> String {
         format!(
-            "{:?} {:?} {} {:?} {:?} {:?} {:?} {:?} {:?}",
+            "{:?} {:?} {} {:?} {:?} {:?} {:?} {:?} {:?} {:?}",
             self.selection.ids(),
             self.front(),
             self.tabs_front(),
@@ -725,6 +729,7 @@ impl Editor {
                 .as_ref()
                 .map(|p| (p.picked, p.speaker)),
             self.effect_front(),
+            self.sound_front(),
             self.front_flow()
                 .map(|f| (f.picked.last(), &f.thing, &f.inside)),
             self.tile_map_page.as_ref().and_then(|p| p.tile),
@@ -842,6 +847,7 @@ impl Editor {
             Front::Sheet => self.sheet_list(ui, places.left),
             Front::Picture => self.picture_list(ui, places.left),
             Front::Effect => self.effects_list(ui, places.left),
+            Front::Sound => self.sounds_list(ui, places.left),
             Front::Settings => self.settings_list(ui, places.left),
             // The Conversation and flow pages take the left and right slots themselves.
             Front::Conversation | Front::Flow => {}
@@ -874,6 +880,7 @@ impl Editor {
             Front::Table(_) => self.table_page(&mut inside, view),
             Front::Settings => self.settings_page(&mut inside, view),
             Front::Effect => self.effects_centre(&mut inside, view),
+            Front::Sound => self.sound_centre(&mut inside, view),
         }
         self.finish_frame(ui, &places, command);
     }
@@ -950,6 +957,7 @@ impl Editor {
             Front::Picture => self.picture_properties(ui, places.right),
             Front::Sheet => self.sheet_properties(ui, places.right),
             Front::Effect => self.effects_properties(ui, places.right),
+            Front::Sound => self.sound_properties(ui, places.right),
             Front::Conversation | Front::Flow => {}
             Front::Screen => self.screen_properties(ui, places.right),
             Front::Table(_) => self.table_properties(ui, places.right),

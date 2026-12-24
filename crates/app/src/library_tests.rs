@@ -488,18 +488,19 @@ fn a_code_or_table_file_changed_outside_is_noticed_though_it_has_no_id() {
 }
 
 #[test]
-fn wav_and_ogg_files_are_sounds_with_no_id() {
+fn sound_files_and_made_sounds_are_told_apart_and_keep_their_ids() {
     for name in ["Step.wav", "music/Theme.OGG"] {
         assert_eq!(Kind::of(Path::new(name)), Kind::Sound, "{name}");
     }
     assert_eq!(Kind::of(Path::new("Theme.mp3")), Kind::Other);
-    assert!(!Kind::Sound.has_id());
-    assert_eq!(Kind::Sound.word(), "Sound");
+    assert_eq!(Kind::of(Path::new("Step.csound")), Kind::MadeSound);
+    assert_eq!(Kind::Sound.word(), "Sound file");
     let folder = Folder::new("sounds");
     folder.write("Step.wav", b"RIFF");
     let library = Library::open(&folder.0);
     let entry = library.at("Step.wav").unwrap();
-    assert_eq!((entry.kind, entry.id), (Kind::Sound, None));
+    assert_eq!(entry.kind, Kind::Sound);
+    assert!(entry.id.is_some(), "a sound points at it by its ID");
 }
 
 #[test]
