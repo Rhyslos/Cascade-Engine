@@ -47,7 +47,8 @@ fn stroke(
     page.drawing.on = true;
     page.drawing.colour = shares(ink);
     for at in at {
-        page.drawing.press(cutting, &pieces, *at, tool, everywhere);
+        page.drawing
+            .press(cutting, &pieces, [0, 0, 32, 16], *at, tool, everywhere);
     }
     draw(editor, ctx);
 }

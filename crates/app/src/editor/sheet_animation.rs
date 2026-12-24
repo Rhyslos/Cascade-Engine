@@ -9,6 +9,7 @@
 //! (`tile_files.rs`).
 
 use super::cut_picture::{Cutting, piece_rect};
+use super::sheet_board::Board;
 use crate::library::Piece;
 use crate::sheet::{ANIMATION_SPEED, MOST_ANIMATIONS, MOST_FRAMES, SheetAnimation};
 use crate::ui::fields;
@@ -192,16 +193,17 @@ pub(super) fn keep_made(making: &mut Making, cutting: &mut Cutting, pieces: &[Pi
 pub(super) fn pick_on_board(
     ui: &Ui,
     response: &egui::Response,
-    shown: Rect,
-    zoom: f32,
+    board: &Board,
     pieces: &[Piece],
     making: &mut Making,
     has_keys: bool,
 ) -> bool {
+    let under = board.pointer();
     let hit = |at: egui::Pos2| {
         pieces
             .iter()
-            .rfind(|p| piece_rect(shown, zoom, p).contains(at))
+            .filter(|_| under.clip.contains(at))
+            .rfind(|p| piece_rect(under.shown, under.zoom, p).contains(at))
             .map(Piece::rect)
     };
     if response.clicked()
@@ -228,8 +230,11 @@ pub(super) fn pick_on_board(
         making.frames.pop();
     }
     // Each piece's numbers, in a dot at its top left.
-    let painter = ui.painter().with_clip_rect(response.rect);
-    for piece in pieces {
+    for (place, piece) in board
+        .each(pieces)
+        .flat_map(|(place, inside)| inside.map(move |piece| (place, piece)))
+    {
+        let painter = ui.painter().with_clip_rect(place.clip);
         let numbers: Vec<String> = making
             .frames
             .iter()
@@ -240,7 +245,7 @@ pub(super) fn pick_on_board(
         if numbers.is_empty() {
             continue;
         }
-        let rect = piece_rect(shown, zoom, piece);
+        let rect = piece_rect(place.shown, place.zoom, piece);
         painter.rect_stroke(
             rect,
             0.0,

@@ -7,6 +7,7 @@
 //! cards stay.
 
 use super::cut_picture::{Cutting, piece_rect};
+use super::sheet_board::Place;
 use super::tile_map_page::OpenTileMap;
 use crate::library::Piece;
 use crate::ui::fields;
@@ -58,19 +59,17 @@ pub(super) fn outline_rows(outline: &[[f32; 2]], size: [u32; 2]) -> Vec<(u32, Ve
 }
 
 /// Lays the blue over every piece of `pieces` that collides, as `tiles`
-/// says (solid, whole or outlined), on the board drawn at `shown`,
-/// `zoom` points a pixel. Pieces out of sight are passed over.
-pub(super) fn draw_collision(
+/// says (solid, whole or outlined), in `place` on the board. Pieces out of sight are passed over.
+pub(super) fn draw_collision<'a>(
     ui: &Ui,
-    board: Rect,
-    shown: Rect,
-    zoom: f32,
-    pieces: &[Piece],
+    place: &Place,
+    pieces: impl Iterator<Item = &'a Piece>,
     tiles: Option<&OpenTileMap>,
 ) {
     let Some(tiles) = tiles else {
         return;
     };
+    let (shown, zoom, board) = (place.shown, place.zoom, place.clip);
     let painter = ui.painter().with_clip_rect(board);
     let fill = blue();
     let edge = egui::Stroke::new(1.0, colour::COLLISION_VIEW);

@@ -949,3 +949,10 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **A picture not cut yet is cut as its frames are picked,** its columns and rows guessed from the gaps between frames; its sprite sheet is made beside it. *Alternative:* always cut on the sheet's own page first.
 - **A direction with no frames shows the nearest that has some,** where a new one began with a copy of the first's. *Alternative:* the copy.
 - **Which animation plays first is chosen on the entity's Look card,** not in the animations file, so two entities can begin differently. *Alternative:* a tick in the file's list.
+
+## Ripped sheets (2026-12-24)
+
+- **Every tool works on the parts pulled apart,** not only looking and picking: cutting, drawing on the picture, collision, pivots and tile animations. A drag stays in the part it began in. *Alternative:* only picking, the rest on the plain sheet.
+- **A `.rip` file isn't shown in the Library** when its picture is beside it, and is renamed, moved, copied and deleted with it. *Alternative:* a file of its own.
+- **One that doesn't fit its picture** is a warning in the Console and a line on the sheet's View card. *Alternative:* the Console alone.
+- **Ripped or Plain isn't kept with the sheet:** it opens Ripped each time. *Alternative:* remembered.

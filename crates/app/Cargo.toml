@@ -23,6 +23,7 @@ image.workspace = true
 rfd.workspace = true
 trash.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 ron.workspace = true
 sha2.workspace = true
 toml.workspace = true

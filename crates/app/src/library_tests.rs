@@ -555,3 +555,40 @@ fn files_sort_by_name_whatever_their_capitals() {
         ["Banana.png", "cherry.png", "Dates.png", "Eggs.png"]
     );
 }
+
+#[test]
+fn a_rip_file_goes_wherever_its_picture_goes() {
+    let folder = Folder::new("rip");
+    folder.write("world.png", b"world");
+    folder.write("world.rip", b"parts");
+    folder.write("alone.rip", b"no picture");
+    folder.write("art/x.txt", b"x");
+    let mut library = Library::open(&folder.0);
+    let is_there = |path: &str| folder.0.join(path).exists();
+    assert!(
+        library.at("world.rip").is_none(),
+        "it's part of its picture"
+    );
+    assert!(library.at("alone.rip").is_some());
+    let id = id_at(&library, "world.png");
+    assert!(library.at("world.png").unwrap().rip.is_some());
+    library.rename("world.png", "town.png").unwrap();
+    assert!(is_there("town.rip") && !is_there("world.rip"));
+    library.duplicate("town.png").unwrap();
+    assert!(is_there("town 2.rip") && is_there("town.rip"));
+    library.move_into("town.png", "art").unwrap();
+    assert!(is_there("art/town.rip") && !is_there("town.rip"));
+    // Never over a file that's there.
+    folder.write("art/alone.rip", b"mine");
+    library.rename("art/town.png", "alone.png").unwrap();
+    assert_eq!(
+        std::fs::read(folder.0.join("art/alone.rip")).unwrap(),
+        b"mine"
+    );
+    // A change to it alone, or its going, is a change of its picture.
+    folder.write("art/alone.rip", b"other parts");
+    assert_eq!(library.rescan().changed, vec![id]);
+    std::fs::remove_file(folder.0.join("art/alone.rip")).unwrap();
+    assert_eq!(library.rescan().changed, vec![id]);
+    assert!(library.rescan().is_empty());
+}

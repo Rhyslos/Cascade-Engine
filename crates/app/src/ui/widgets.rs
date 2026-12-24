@@ -587,6 +587,18 @@ pub(crate) fn words_cut(
     font: FontId,
     ink: Color32,
 ) {
+    words_cut_by(ui.painter(), room, align, words, font, ink);
+}
+
+/// [`words_cut`] by a `painter` that keeps to a part of the window.
+pub(crate) fn words_cut_by(
+    painter: &egui::Painter,
+    room: Rect,
+    align: Align2,
+    words: &str,
+    font: FontId,
+    ink: Color32,
+) {
     if room.width() <= 0.0 {
         return;
     }
@@ -597,9 +609,9 @@ pub(crate) fn words_cut(
         break_anywhere: true,
         overflow_character: Some('…'),
     };
-    let galley = ui.painter().layout_job(job);
+    let galley = painter.layout_job(job);
     let at = align.align_size_within_rect(galley.size(), room).min;
-    ui.painter().galley(at, galley, ink);
+    painter.galley(at, galley, ink);
 }
 
 /// A pop-up's card: the ribbon's grey, a strong line round it, rounded as

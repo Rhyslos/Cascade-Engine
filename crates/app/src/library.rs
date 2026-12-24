@@ -277,6 +277,9 @@ pub(crate) struct Entry {
     pub(crate) sheet_of: Option<AssetId>,
     /// For a sprite sheet: its looks, each its name and its picture.
     pub(crate) looks: Vec<game::clips::ClipLook>,
+    /// For a picture with a `.rip` file beside it (`rip.rs`): that file's
+    /// size and when it last changed.
+    pub(crate) rip: Option<(u64, Option<SystemTime>)>,
 }
 
 impl Entry {
@@ -439,6 +442,12 @@ impl Library {
         }
     }
 
+    /// The `.rip` file beside the picture `entry`, if it has one.
+    fn rip_path(&self, entry: &Entry) -> Option<PathBuf> {
+        entry.rip?;
+        Some(self.full_path(entry).with_extension(crate::rip::EXTENSION))
+    }
+
     /// When `entry`'s pixels last changed: its own file's, or a sprite
     /// sheet's picture's.
     pub(crate) fn pixels_modified(&self, entry: &Entry) -> Option<SystemTime> {
@@ -538,6 +547,8 @@ impl Library {
             .filter(|f| is_sidecar(&f.path))
             .map(|f| f.path.clone())
             .collect();
+        let mut found = found;
+        rips_to_pictures(&mut found);
         let mut entries: Vec<Entry> = Vec::new();
         let mut taken: HashSet<AssetId> = HashSet::new();
         let mut owners: HashMap<AssetId, String> = HashMap::new();
@@ -666,10 +677,13 @@ impl Library {
                     {
                         changes.moved.push((was.path.clone(), entry.path.clone()));
                     }
-                    if was.size != entry.size || was.modified != entry.modified {
-                        if let Some(id) = &entry.id {
-                            changes.changed.push(*id);
-                        }
+                    let same = was.size == entry.size && was.modified == entry.modified;
+                    if (!same || was.rip != entry.rip)
+                        && let Some(id) = &entry.id
+                    {
+                        changes.changed.push(*id);
+                    }
+                    if !same {
                         self.refresh_hash(entry);
                     }
                 }
@@ -803,6 +817,9 @@ impl Library {
                 self.root.join(format!("{to}.{SIDECAR}")),
             );
         }
+        if let (Some(from), Some(to)) = (self.rip_path(&entry), rip_beside(&self.root, &to)) {
+            let _ = std::fs::rename(from, to);
+        }
         self.rescan();
         Ok(to)
     }
@@ -833,6 +850,9 @@ impl Library {
             .find(|to| self.at(to).is_none() && !self.root.join(to).exists())
             .ok_or("no free name was found")?;
         std::fs::copy(self.full_path(&entry), self.root.join(&to)).map_err(|e| e.to_string())?;
+        if let (Some(from), Some(to)) = (self.rip_path(&entry), rip_beside(&self.root, &to)) {
+            let _ = std::fs::copy(from, to);
+        }
         self.rescan();
         Ok(to)
     }
@@ -866,6 +886,9 @@ impl Library {
                 self.root.join(format!("{to}.{SIDECAR}")),
             );
         }
+        if let (Some(from), Some(to)) = (self.rip_path(&entry), rip_beside(&self.root, &to)) {
+            let _ = std::fs::rename(from, to);
+        }
         self.rescan();
         Ok(to)
     }
@@ -895,6 +918,7 @@ impl Library {
         if entry.kind.has_id() && sidecar.exists() {
             items.push(sidecar);
         }
+        items.extend(self.rip_path(&entry));
         trash::delete_all(&items).map_err(|e| format!("it couldn't go to the Recycle Bin: {e}"))?;
         self.rescan();
         Ok(())
@@ -924,6 +948,44 @@ pub(crate) fn valid_name(name: &str) -> bool {
 
 fn is_sidecar(path: &str) -> bool {
     path.ends_with(&format!(".{SIDECAR}"))
+}
+
+/// Where the picture at `path` under `root` keeps its `.rip` file, if it's
+/// a picture and nothing is there yet.
+fn rip_beside(root: &Path, path: &str) -> Option<PathBuf> {
+    let full = root.join(path);
+    let to = full.with_extension(crate::rip::EXTENSION);
+    (Kind::of(&full) == Kind::Picture && !to.exists()).then_some(to)
+}
+
+/// Takes each `.rip` file with a picture beside it out of `found`, noting it
+/// on its picture instead: it goes wherever the picture goes.
+fn rips_to_pictures(found: &mut Vec<Entry>) {
+    let ending = format!(".{}", crate::rip::EXTENSION);
+    let rips: HashMap<String, (u64, Option<SystemTime>)> = found
+        .iter()
+        .filter(|e| e.kind == Kind::Other)
+        .filter_map(|e| {
+            Some((
+                e.path.strip_suffix(&ending)?.to_string(),
+                (e.size, e.modified),
+            ))
+        })
+        .collect();
+    if rips.is_empty() {
+        return;
+    }
+    for entry in found.iter_mut().filter(|e| e.kind == Kind::Picture) {
+        if let Some((stem, _)) = entry.path.rsplit_once('.') {
+            entry.rip = rips.get(stem).copied();
+        }
+    }
+    let with: HashSet<String> = found
+        .iter()
+        .filter(|e| e.rip.is_some())
+        .filter_map(|e| Some(format!("{}{ending}", e.path.rsplit_once('.')?.0)))
+        .collect();
+    found.retain(|e| !with.contains(&e.path));
 }
 
 /// Folders first, then names, ignoring case.
@@ -988,6 +1050,7 @@ fn walk(root: &Path) -> Vec<Entry> {
                     pieces: Vec::new(),
                     sheet_of: None,
                     looks: Vec::new(),
+                    rip: None,
                 });
             } else if kind.is_file() {
                 let meta = item.metadata().ok();
@@ -1001,6 +1064,7 @@ fn walk(root: &Path) -> Vec<Entry> {
                     pieces: Vec::new(),
                     sheet_of: None,
                     looks: Vec::new(),
+                    rip: None,
                 });
             }
         }

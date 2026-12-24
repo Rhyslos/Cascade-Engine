@@ -11,6 +11,7 @@
 //! picture.
 
 use super::piece_names::{self, Renames};
+use super::sheet_board::{Board, Place, draw_places, in_view, outline};
 use crate::library::{Grid, MOST_PIECES, Piece};
 use crate::ui::fields;
 use crate::ui::theme::{colour, size, text};
@@ -74,6 +75,8 @@ pub(super) struct Cutting {
     /// first shows and again only when F fits it: so a panel growing or
     /// shrinking round the board never zooms the picture.
     pub(super) settled_fit: Option<(f32, egui::Vec2)>,
+    /// Whether it's shown pulled apart, as the `.rip` file beside it says.
+    pub(super) apart: super::sheet_board::Apart,
     /// Whether boxes drawn by hand snap to the grid's cells.
     pub(super) snap_to_grid: bool,
     /// Cut by grid: pieces of their own beside the grid's cells, drawn
@@ -146,6 +149,7 @@ impl Cutting {
             held: None,
             look: crate::ui::look_around::Look::default(),
             settled_fit: None,
+            apart: super::sheet_board::Apart::default(),
             snap_to_grid: false,
             extra: Vec::new(),
             removed: std::collections::BTreeSet::new(),
@@ -165,6 +169,12 @@ impl Cutting {
             shown_area: None,
             grid_cache: std::cell::RefCell::new(None),
         }
+    }
+
+    /// Fits the view to the board again, when next drawn.
+    pub(super) fn fit_again(&mut self) {
+        self.settled_fit = None;
+        self.look = crate::ui::look_around::Look::default();
     }
 
     /// Finds the empty cells again, the picture having been drawn on.
@@ -192,25 +202,33 @@ impl Cutting {
     }
 }
 
-/// The picture, as large as fits on the board in whole steps, with the
-/// pieces outlined over it (the picked box brighter). Where the picture
-/// is drawn, and how many points a pixel takes.
+/// The picture, or its parts pulled apart, as large as fits on the board in
+/// whole steps, with the pieces outlined over it (the picked brighter).
+/// Where each part of it is drawn.
 pub(super) fn draw_board(
     ui: &egui::Ui,
     board: Rect,
     cutting: &mut Cutting,
     pieces: &[Piece],
-) -> (Rect, f32) {
+) -> Board {
     let painter = ui.painter().with_clip_rect(board);
     painter.rect_filled(
         board,
         egui::CornerRadius::same(size::radius::TAB),
         backdrop_of(cutting),
     );
-    let (w, h) = (
-        cutting.picture.width() as f32,
-        cutting.picture.height() as f32,
-    );
+    // An area to be taken to that no part shows is seen on the whole picture.
+    if let (Some(area), Some(rip)) = (cutting.go_to, cutting.apart.shown())
+        && in_view(rip, area).is_none()
+    {
+        cutting.apart.plain = true;
+        cutting.fit_again();
+    }
+    let [w, h] = match cutting.apart.shown() {
+        Some(rip) => rip.size,
+        None => [cutting.picture.width(), cutting.picture.height()],
+    }
+    .map(|v| v as f32);
     let (fit, offset) = *cutting.settled_fit.get_or_insert_with(|| {
         let fit = ((board.width() - 16.0) / w).min((board.height() - 16.0) / h);
         let fit = if fit >= 1.0 {
@@ -222,43 +240,26 @@ pub(super) fn draw_board(
     });
     let fitted = Rect::from_min_size(board.min + offset, vec2(w, h) * fit);
     if let Some(area) = cutting.go_to.take() {
-        cutting.look = look_at(board, fitted, fit, area);
+        let shown = cutting.apart.shown();
+        let there = shown.and_then(|rip| in_view(rip, area)).unwrap_or(area);
+        cutting.look = look_at(board, fitted, fit, there);
         cutting.shown_area = Some(area);
     }
-    let shown = cutting.look.rect(board, fitted);
+    let corner = cutting.look.rect(board, fitted).min;
     let zoom = fit * cutting.look.zoom;
-    // Drawn within the board, however far it's zoomed in.
-    painter.image(
-        cutting.texture.id(),
-        shown,
-        Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-        egui::Color32::WHITE,
-    );
-    let line = Stroke::new(size::LINE, colour::ACCENT);
-    for (n, piece) in pieces.iter().enumerate() {
-        let rect = piece_rect(shown, zoom, piece);
-        // Zoomed in on a big sheet, most pieces are out of sight.
-        if !rect.intersects(board) {
-            continue;
+    let drawn = Board::new(ui, board, corner, zoom, cutting, pieces);
+    draw_places(ui, board, &drawn, cutting);
+    let own = cutting.picked.and_then(|n| pieces.get(n)).map(Piece::rect);
+    for (place, inside) in drawn.each(pieces) {
+        for piece in inside {
+            let rect = piece.rect();
+            let picked = if cutting.by_hand {
+                own == Some(rect)
+            } else {
+                cutting.picked_cell == Some(rect) || cutting.marked.contains(&rect)
+            };
+            outline(ui, &place, piece, picked);
         }
-        let picked = if cutting.by_hand {
-            cutting.picked == Some(n)
-        } else {
-            cutting.picked_cell == Some(piece.rect()) || cutting.marked.contains(&piece.rect())
-        };
-        if picked {
-            painter.rect_filled(
-                rect,
-                0.0,
-                crate::ui::theme::mix(colour::ACCENT, colour::VIEWPORT, 0.25).gamma_multiply(0.6),
-            );
-        }
-        let stroke = if picked {
-            Stroke::new(2.0, colour::TEXT_EMPHASIS)
-        } else {
-            line
-        };
-        painter.rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
     }
     let count = format!(
         "{} × {} px",
@@ -274,7 +275,7 @@ pub(super) fn draw_board(
         text::small(),
         colour::TEXT_META,
     );
-    (shown, zoom)
+    drawn
 }
 
 /// Whether `piece` is one of the sheet's Cells (otherwise an Asset): as
@@ -610,10 +611,10 @@ fn box_moved(before: [u32; 4], edges: [i8; 2], moved: [i64; 2], size: [u32; 2]) 
 pub(super) fn resize_marked(
     ui: &egui::Ui,
     response: &egui::Response,
-    shown: Rect,
-    zoom: f32,
+    place: &Place,
     cutting: &mut Cutting,
 ) -> bool {
+    let (shown, zoom) = (place.shown, place.zoom);
     let size = [cutting.picture.width(), cutting.picture.height()];
     let marked = (cutting.marked.len() == 1)
         .then(|| cutting.marked.first().copied())
@@ -625,7 +626,8 @@ pub(super) fn resize_marked(
     // bottom edge drags anywhere else along it.
     if let Some(piece) = &piece {
         let rect = piece_rect(shown, zoom, piece);
-        let painter = ui.painter().with_clip_rect(response.rect);
+        let room = place.rect.expand(HANDLE).intersect(response.rect);
+        let painter = ui.painter().with_clip_rect(room);
         for spot in [
             rect.left_top(),
             rect.right_top(),
@@ -646,6 +648,7 @@ pub(super) fn resize_marked(
         }
     }
     if let (Some(piece), None, Some(at)) = (&piece, &cutting.held, response.hover_pos())
+        && place.rect.expand(REACH).contains(at)
         && let Some(edges) = edges_at(piece_rect(shown, zoom, piece), at)
     {
         ui.ctx().set_cursor_icon(edges_cursor(edges));
@@ -655,6 +658,7 @@ pub(super) fn resize_marked(
         && !cutting.new_cell
         && let Some(piece) = &piece
         && let Some(at) = ui.input(|i| i.pointer.press_origin())
+        && place.rect.expand(REACH).contains(at)
         && let Some(edges) = edges_at(piece_rect(shown, zoom, piece), at)
     {
         cutting.held = Some(Held::Piece {
@@ -675,7 +679,7 @@ pub(super) fn resize_marked(
     };
     ui.ctx().set_cursor_icon(edges_cursor(edges));
     if let Some(now) = ui.input(|i| i.pointer.latest_pos()) {
-        let moved = (now - from) / zoom.max(f32::EPSILON);
+        let moved = (place.rect.clamp(now) - from) / zoom.max(f32::EPSILON);
         let moved = [moved.x.round() as i64, moved.y.round() as i64];
         let rect = box_moved(before, edges, moved, size);
         let rect = if cutting.snap_to_grid {
@@ -836,12 +840,12 @@ fn grid_dragged(grid: Grid, hold: GridHold, to: [f32; 2]) -> Grid {
 pub(super) fn drag_grid(
     ui: &egui::Ui,
     response: &egui::Response,
-    shown: Rect,
-    zoom: f32,
+    place: &Place,
     cutting: &mut Cutting,
 ) {
     let size = [cutting.picture.width(), cutting.picture.height()];
-    let zoom = zoom.max(f32::EPSILON);
+    let shown = place.shown;
+    let zoom = place.zoom.max(f32::EPSILON);
     let pixels = |at: egui::Pos2| {
         let along = (at - shown.min) / zoom;
         [along.x, along.y]
@@ -986,23 +990,22 @@ pub(super) fn box_round(pieces: &[[u32; 4]]) -> Option<[u32; 4]> {
 pub(super) fn mark_on_grid(
     ui: &egui::Ui,
     response: &egui::Response,
-    shown: Rect,
-    zoom: f32,
+    place: &Place,
     cutting: &mut Cutting,
     has_keys: bool,
 ) {
+    let (shown, zoom) = (place.shown, place.zoom);
     let size = [cutting.picture.width(), cutting.picture.height()];
     if size[0] == 0 || size[1] == 0 {
         return;
     }
-    let last = [size[0] - 1, size[1] - 1];
     let pieces = pieces_of(cutting);
     if response.clicked()
         && let Some(at) = response.interact_pointer_pos()
     {
         let hit = pieces
             .iter()
-            .rfind(|p| piece_rect(shown, zoom, p).contains(at))
+            .rfind(|p| place.clip.contains(at) && piece_rect(shown, zoom, p).contains(at))
             .map(Piece::rect);
         if ui.input(|i| i.modifiers.command) {
             // Ctrl + click adds a piece to the marked ones, or takes it off.
@@ -1028,7 +1031,7 @@ pub(super) fn mark_on_grid(
         && cutting.held.is_none()
         && let Some(at) = ui.input(|i| i.pointer.press_origin())
     {
-        let from = pixel_at(shown, zoom, last, at, false);
+        let from = place.pixel(at);
         if cutting.new_cell {
             cutting.drawing = Some(from);
         } else {
@@ -1037,7 +1040,7 @@ pub(super) fn mark_on_grid(
     }
     let now = ui.input(|i| i.pointer.latest_pos());
     if let (Some(from), Some(now)) = (cutting.drawing, now) {
-        let rect = box_between(from, pixel_at(shown, zoom, last, now, false));
+        let rect = box_between(from, place.pixel(now));
         let [x, y, w, h] = if cutting.snap_to_grid {
             snapped(rect, &cutting.grid, size)
         } else {
@@ -1069,7 +1072,7 @@ pub(super) fn mark_on_grid(
         }
     }
     if let (Some(from), Some(now)) = (cutting.marking, now) {
-        let area = box_between(from, pixel_at(shown, zoom, last, now, false));
+        let area = box_between(from, place.pixel(now));
         let [x, y, w, h] = area;
         let ghost = piece_rect(
             shown,
