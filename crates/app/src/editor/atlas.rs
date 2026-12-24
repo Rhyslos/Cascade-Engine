@@ -131,8 +131,8 @@ impl Editor {
             cutting.settled_fit = None;
         }
                 let pieces = pieces_of(cutting);
-                let (shown, zoom) = draw_board(ui, board, cutting, &pieces);
-                draw_by_hand(ui, &response, shown, zoom, cutting, true);
+                let place = draw_board(ui, board, cutting, &pieces).pointer();
+                draw_by_hand(ui, &response, place.shown, place.zoom, cutting, true);
                 one_box(cutting);
                 let said = match cut_of(&cutting.boxes) {
                     Some([x, y, w, h]) => format!("x {x}, y {y} · {w} × {h} px"),

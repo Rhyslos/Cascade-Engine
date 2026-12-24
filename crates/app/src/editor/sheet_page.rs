@@ -8,11 +8,12 @@
 
 use super::cut_picture::{
     Cutting, all_bordering, drag_grid, draw_board, first_grid, join_marked, mark_on_grid,
-    name_rows, piece_rect, pieces_of, renames_between, split_marked, take_marked,
+    name_rows, overlap, piece_rect, pieces_of, renames_between, split_marked, take_marked,
 };
 use super::doc_tabs::Front;
 use super::effects_tab::{FileAct, file_menu};
 use super::library_panel::read_picture;
+use super::sheet_board::show_switch;
 use super::steps::Steps;
 use super::tile_map_page::OpenTileMap;
 use super::{Editor, piece_names};
@@ -51,6 +52,9 @@ pub(super) struct OpenSheet {
     /// When its picture last changed, as it was cut: a change after it
     /// (the artist's new version) cuts the new picture again.
     pub(super) picture_changed: Option<std::time::SystemTime>,
+    /// The `.rip` file beside its picture as it was read (`rip.rs`): its
+    /// size and when it changed.
+    rip_read: Option<(u64, Option<std::time::SystemTime>)>,
     /// Its warnings, worked out when its pieces change.
     checked: super::sheet_checks::Checked,
     /// Its pieces' panel, in the Library's place (`sheet_panel.rs`).
@@ -393,6 +397,7 @@ impl Editor {
             drawing: super::sheet_drawing::Drawing::default(),
             unsaved: false,
             picture_changed: None,
+            rip_read: None,
             checked: super::sheet_checks::Checked::default(),
             panel: super::sheet_panel::PanelState::default(),
             tiles: None,
@@ -409,11 +414,18 @@ impl Editor {
         let Some(page) = &self.sheet_page else {
             return;
         };
-        let changed = self.library.as_ref().and_then(|library| {
-            let id = AssetId::parse(&page.sheet.picture)?;
-            library.get(&id).and_then(|e| library.pixels_modified(e))
-        });
+        let (changed, rip) = self
+            .library
+            .as_ref()
+            .and_then(|library| {
+                let entry = library.get(&AssetId::parse(&page.sheet.picture)?)?;
+                Some((library.pixels_modified(entry), entry.rip))
+            })
+            .unwrap_or_default();
         if page.tried && changed == page.picture_changed {
+            if rip != page.rip_read {
+                self.read_rip();
+            }
             return;
         }
         if page.tried && page.drawing.unsaved() {
@@ -439,10 +451,11 @@ impl Editor {
         // A new picture is checked afresh.
         page.checked = super::sheet_checks::Checked::default();
         // The view stays where it was when the picture is cut again.
-        let look = page.cutting.as_ref().map(|c| c.look);
+        let before = page.cutting.take().map(|c| (c.look, c.apart));
         page.cutting = made;
-        if let (Some(cutting), Some(look)) = (&mut page.cutting, look) {
+        if let (Some(cutting), Some((look, apart))) = (&mut page.cutting, before) {
             cutting.look = look;
+            cutting.apart = apart;
         }
         // Its pieces' settings, as the file has them.
         let settings = page.sheet.settings.clone();
@@ -460,6 +473,43 @@ impl Editor {
                 page.unsaved = true;
             }
             page.sheet = now;
+        }
+        self.read_rip();
+    }
+
+    /// Reads the `.rip` file beside the open sheet's picture again. One that
+    /// can't be used is said in the Console, and the picture shown whole.
+    fn read_rip(&mut self) {
+        let (Some(page), Some(library)) = (&mut self.sheet_page, &self.library) else {
+            return;
+        };
+        let entry = AssetId::parse(&page.sheet.picture).and_then(|id| library.get(&id));
+        page.rip_read = entry.and_then(|e| e.rip);
+        let (Some(cutting), Some(entry)) = (&mut page.cutting, entry) else {
+            return;
+        };
+        let size = [cutting.picture.width(), cutting.picture.height()];
+        let read = entry
+            .rip
+            .map(|_| crate::rip::beside(&library.full_path(entry), size));
+        let (rip, trouble) = match read {
+            None => (None, None),
+            Some(Ok(rip)) => (Some(rip), None),
+            Some(Err(why)) => (None, Some(why)),
+        };
+        if let Some(why) = &trouble {
+            let words = format!(
+                "{}.{} isn't used, so its sheet is shown plain: {why}",
+                entry.stem(),
+                crate::rip::EXTENSION
+            );
+            self.console.add(super::console::Level::Warning, &words);
+        }
+        let was = cutting.apart.shown().map(|r| r.size);
+        cutting.apart.rip = rip;
+        cutting.apart.trouble = trouble;
+        if cutting.apart.shown().map(|r| r.size) != was {
+            cutting.fit_again();
         }
     }
 
@@ -818,19 +868,26 @@ impl Editor {
             // F: fitted to the board as it is now.
             cutting.settled_fit = None;
         }
-        let (shown, zoom) = draw_board(ui, board, cutting, &pieces);
+        let drawn = draw_board(ui, board, cutting, &pieces);
+        show_switch(ui, board, cutting);
         // Its warnings, worked out again once a drag or typing ends, each
         // area outlined in amber, the one taken to more strongly.
         if settled {
             page.checked
                 .of(&cutting.picture, &pieces, &cutting.confirmed);
         }
-        let painter = ui.painter().with_clip_rect(board);
-        for check in &page.checked.checks {
+        for (place, check) in drawn
+            .places
+            .iter()
+            .flat_map(|p| page.checked.checks.iter().map(move |c| (p, c)))
+            .filter(|(p, c)| overlap(p.area, c.area))
+        {
+            let edge = place.rect.expand(2.0).intersect(board);
+            let painter = ui.painter().with_clip_rect(edge);
             let [x, y, w, h] = check.area;
             let rect = piece_rect(
-                shown,
-                zoom,
+                place.shown,
+                place.zoom,
                 &Piece {
                     name: String::new(),
                     x,
@@ -859,7 +916,7 @@ impl Editor {
         if drawing {
             let ended = page
                 .drawing
-                .on_board(ui, &response, (shown, zoom), cutting, &pieces);
+                .on_board(ui, &response, &drawn.pointer(), cutting, &pieces);
             if ended {
                 // A cell drawn in for the first time is a piece now.
                 cutting.forget_cells();
@@ -869,36 +926,35 @@ impl Editor {
         } else if let Some(making) = page.making.as_mut() {
             cutting.new_cell = false;
             let stop = super::sheet_animation::pick_on_board(
-                ui, &response, shown, zoom, &pieces, making, board_keys,
+                ui, &response, &drawn, &pieces, making, board_keys,
             );
             if stop {
                 page.making = None;
             }
         } else if collision {
             cutting.new_cell = false;
+            let marked = drawn.marked();
             moving_shape = super::sheet_collision::drag_round(
                 ui,
                 &response,
-                shown,
-                zoom,
+                marked.shown,
+                marked.zoom,
                 cutting,
                 page.tiles.as_mut(),
             );
-            super::sheet_collision::draw_collision(
-                ui,
-                board,
-                shown,
-                zoom,
-                &pieces,
-                page.tiles.as_ref(),
-            );
+            for (place, inside) in drawn.each(&pieces) {
+                let tiles = page.tiles.as_ref();
+                super::sheet_collision::draw_collision(ui, &place, inside, tiles);
+            }
         } else {
             // The picked piece's pivot, then its edges: the grid's lines
             // under them stay put while either is dragged.
+            let marked = drawn.marked();
+            let (shown, zoom) = (marked.shown, marked.zoom);
             let held = drag_pivot(ui, &response, shown, zoom, cutting, page.tiles.as_mut())
-                || super::cut_picture::resize_marked(ui, &response, shown, zoom, cutting);
+                || super::cut_picture::resize_marked(ui, &response, &marked, cutting);
             if !held {
-                drag_grid(ui, &response, shown, zoom, cutting);
+                drag_grid(ui, &response, &drawn.grid(), cutting);
             }
         }
         // A drag holding a round shape moves it, and marks nothing.
@@ -906,18 +962,21 @@ impl Editor {
             mark_on_grid(
                 ui,
                 &response,
-                shown,
-                zoom,
+                &drawn.pointer(),
                 cutting,
                 board_keys && !collision,
             );
         }
         let words = format!(
-            "{}% · {} · the wheel zooms, the middle button drags, F fits it again",
-            (zoom * 100.0).round(),
+            "{}% · {}{} · the wheel zooms, the middle button drags, F fits it again",
+            (drawn.zoom * 100.0).round(),
             match pieces.len() {
                 1 => "1 piece".to_string(),
                 n => format!("{n} pieces"),
+            },
+            match drawn.left_out(&pieces) {
+                0 => String::new(),
+                n => format!(", {n} outside the parts (see Plain)"),
             }
         );
         widgets::words(
@@ -1013,6 +1072,15 @@ impl Editor {
                 });
                 fields::card(ui, "View", |ui| {
                     let mut ticked = false;
+                    if let Some(why) = &cutting.apart.trouble {
+                        let words = format!("Its .rip file isn't used: {why}.");
+                        fields::tip_line_in(ui, &words, colour::WARNING);
+                    } else if cutting.apart.rip.is_some() {
+                        fields::tip_line(
+                            ui,
+                            "Ripped shows the sheet pulled apart in named parts, as the .rip file beside its picture says; Plain shows the picture as it is. Pieces are cut and saved the same in both.",
+                        );
+                    }
                     fields::row(ui, "Contrast", |ui| {
                         ticked = fields::checkbox_words(
                             ui,

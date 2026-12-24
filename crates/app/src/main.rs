@@ -25,6 +25,7 @@ mod outside;
 #[cfg(test)]
 mod outside_tests;
 mod project;
+mod rip;
 #[cfg(test)]
 mod scale_tests;
 mod scene;

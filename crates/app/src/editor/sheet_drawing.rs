@@ -4,6 +4,7 @@
 //! sheet's, and the picture is written as the sheet is saved.
 
 use super::cut_picture::Cutting;
+use super::sheet_board::Place;
 use super::tile_paint::cells_between;
 use crate::library::Piece;
 use crate::ui::fields;
@@ -160,6 +161,18 @@ fn filled(
     found
 }
 
+/// Whether the box `area` (left, top, width, height) holds the pixel `at`.
+fn holds(area: [u32; 4], at: [u32; 2]) -> bool {
+    (0..2).all(|n| at[n] >= area[n] && at[n] - area[n] < area[n + 2])
+}
+
+/// The box boxes `a` and `b`, which share a pixel, have in common.
+fn both(a: [u32; 4], b: [u32; 4]) -> [u32; 4] {
+    let from = [a[0].max(b[0]), a[1].max(b[1])];
+    let to = |n: usize| (a[n] + a[n + 2]).min(b[n] + b[n + 2]);
+    [from[0], from[1], to(0) - from[0], to(1) - from[1]]
+}
+
 /// Shows `cutting`'s picture anew where its `pixels` changed.
 fn show_anew(cutting: &mut Cutting, pixels: impl Iterator<Item = [u32; 2]> + Clone) {
     let (Some(left), Some(right)) = (
@@ -279,11 +292,13 @@ impl Drawing {
     }
 
     /// Presses or drags the `tool` to pixel `at` of the picture, which may be
-    /// off it. A fill stays inside the one of `pieces` it's on.
+    /// off it. Nothing outside the box `room` changes, and a fill stays inside
+    /// the one of `pieces` it's on.
     fn press(
         &mut self,
         cutting: &mut Cutting,
         pieces: &[Piece],
+        room: [u32; 4],
         at: (i32, i32),
         tool: Tool,
         everywhere: bool,
@@ -296,10 +311,9 @@ impl Drawing {
         });
         let tool = going.tool;
         let from = going.last.replace(at).unwrap_or(at);
-        let [w, h] = [cutting.picture.width(), cutting.picture.height()];
         let on_it = |(x, y): (i32, i32)| {
-            let [x, y] = [u32::try_from(x).ok()?, u32::try_from(y).ok()?];
-            (x < w && y < h).then_some([x, y])
+            let at = [u32::try_from(x).ok()?, u32::try_from(y).ok()?];
+            holds(room, at).then_some(at)
         };
         let to = if tool == Tool::Erase {
             CLEAR
@@ -313,10 +327,8 @@ impl Drawing {
                 self.put(cutting, &pixels, to);
             }
             (Tool::Fill, Some([x, y])) if first => {
-                let inside = pieces.iter().map(Piece::rect).find(|[left, top, w, h]| {
-                    (*left..left + w).contains(&x) && (*top..top + h).contains(&y)
-                });
-                let area = inside.unwrap_or([0, 0, w, h]);
+                let inside = pieces.iter().map(Piece::rect).find(|r| holds(*r, [x, y]));
+                let area = inside.map_or(room, |r| both(r, room));
                 let pixels = filled(&cutting.picture, [x, y], area, everywhere);
                 self.put(cutting, &pixels, to);
             }
@@ -330,17 +342,17 @@ impl Drawing {
         }
     }
 
-    /// Draws on the board, where the picture is `shown` at `zoom` points a
-    /// pixel: the tool in hand with the left button, the eraser with the
+    /// Draws in `place` on the board: the tool in hand with the left button, the eraser with the
     /// right. Whether a stroke that changed the picture just ended.
     pub(super) fn on_board(
         &mut self,
         ui: &mut Ui,
         response: &egui::Response,
-        (shown, zoom): (Rect, f32),
+        place: &Place,
         cutting: &mut Cutting,
         pieces: &[Piece],
     ) -> bool {
+        let (shown, zoom) = (place.shown, place.zoom);
         self.tools(ui, response.rect);
         let (right, shift, pointer) = ui.input(|i| {
             (
@@ -357,13 +369,13 @@ impl Drawing {
         let pressed = response.is_pointer_button_down_on() && !middle;
         if pressed && let Some(at) = pixel {
             let tool = if right { Tool::Erase } else { self.tool };
-            self.press(cutting, pieces, at, tool, shift);
+            self.press(cutting, pieces, place.area, at, tool, shift);
         }
         if response.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
             if let (Some((x, y)), true) = (pixel, zoom >= OUTLINED_FROM) {
                 let corner = shown.min + vec2(x as f32, y as f32) * zoom;
-                let under = Rect::from_min_size(corner, vec2(zoom, zoom)).intersect(shown);
+                let under = Rect::from_min_size(corner, vec2(zoom, zoom)).intersect(place.rect);
                 let line = Stroke::new(1.0, colour::TEXT_EMPHASIS);
                 let painter = ui.painter().with_clip_rect(response.rect);
                 painter.rect_stroke(under, 0.0, line, StrokeKind::Outside);

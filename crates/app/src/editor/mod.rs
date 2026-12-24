@@ -75,6 +75,7 @@ mod search;
 mod seasons;
 mod selection;
 mod sheet_animation;
+mod sheet_board;
 mod sheet_checks;
 mod sheet_collision;
 mod sheet_drawing;

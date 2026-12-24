@@ -426,7 +426,7 @@ fn the_sheet_keeps_its_size_when_a_panel_grows_over_it_until_f_fits_it_again() {
         let mut zoom = 0.0;
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             let board = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(600.0, height));
-            zoom = crate::editor::cut_picture::draw_board(ui, board, c, &pieces_of(c)).1;
+            zoom = crate::editor::cut_picture::draw_board(ui, board, c, &pieces_of(c)).zoom;
         });
         out.textures_delta.clear();
         zoom
@@ -535,8 +535,9 @@ fn a_marked_cell_dragged_by_its_edge_grows_into_an_asset_keeping_its_name_and_ta
     let frame = |c: &mut Cutting, events: Vec<egui::Event>, window: &mut Window| {
         window.frame(events, |ui| {
             let response = ui.interact(board, ui.id().with("board"), egui::Sense::click_and_drag());
-            let (shown, zoom) = crate::editor::cut_picture::draw_board(ui, board, c, &pieces_of(c));
-            crate::editor::cut_picture::resize_marked(ui, &response, shown, zoom, c);
+            let place =
+                crate::editor::cut_picture::draw_board(ui, board, c, &pieces_of(c)).pointer();
+            crate::editor::cut_picture::resize_marked(ui, &response, &place, c);
         });
     };
     frame(&mut c, vec![], &mut window);

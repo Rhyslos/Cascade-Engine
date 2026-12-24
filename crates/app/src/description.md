@@ -30,6 +30,7 @@ The program: the launcher, the editor's window, and what both stand on.
 | `library.rs` | A project's folder: every file with its kind and an ID that survives renames, and what changed since the last look. |
 | `level_file.rs` | Level and saved entity files on disk, and the computer's Open and Save windows. |
 | `level_sprites.rs` | Turning a level into the sprites that draw it, and the box each entity is seen in. |
+| `rip.rs` | A picture's `.rip` file: its named parts and where to show them. |
 | `sheet.rs` | The sprite sheet file (`.csheet`): pieces, folders and animations. Its page is in `editor/`. |
 | `files.rs` | Reading files with a limit, and writing them safely. |
 | `gamepad.rs` | The first connected gamepad. |
