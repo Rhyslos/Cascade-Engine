@@ -97,6 +97,22 @@ impl Editor {
             }
         }
 
+        // Hearing the level's sounds without playing it, when it has any.
+        if !self.running() && self.has_sounds() {
+            let words = "Listen";
+            let from = if self.tile_grid().is_some() {
+                pill_at(ui, left_end + size::GAP, top, "Tile grid").right()
+            } else {
+                left_end
+            };
+            let spot = pill_at(ui, from + size::GAP, top, words);
+            let response = widgets::pill(ui, spot, words, false, self.listening, "listen pill")
+                .on_hover_text("Hear the level's sounds from the middle of the view");
+            if response.clicked() {
+                self.listening = !self.listening;
+            }
+        }
+
         self.editing_pill(ui, area);
     }
 }

@@ -59,6 +59,8 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `entity_picker.rs` | Choosing another entity in a card, from a list or by a click in the view. |
 | `code_cards.rs` | Components written in code: their cards, New code and Open code, checking the game's code, and the project's files by name for game code. |
 | `live_cards.rs` | Components' values while the game plays. |
+| `sound_card.rs` | A sound placed on an entity: its card, its rings in the view, and dropping one into the level. |
+| `placed_sounds.rs` | The level's own sounds playing, in the game and with Listen. |
 | `light_card.rs` | A light's card, and its ring in the view, dragged by its dot. |
 | `links_tab.rs` | The Links tab beside Properties: what's linked to what, and what's broken. |
 | `collider_shaping.rs` | A collider's points and edges dragged in the view. |

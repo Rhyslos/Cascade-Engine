@@ -37,6 +37,7 @@ pub mod palettes;
 pub mod parallax;
 pub mod paths;
 pub mod patterns;
+pub mod placed_sounds;
 pub mod pointing;
 pub mod projectiles;
 pub mod random;

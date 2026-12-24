@@ -4,7 +4,7 @@
 //! taken by the editor ([`super::Bridge::take_sounds`]) and played there,
 //! so a game runs the same with no sound card, or none at all.
 
-use super::context::{context, real};
+use super::context::{change_entity, context, on_entity, real};
 use super::library::options;
 use cas::mlua::{self, Lua};
 
@@ -37,6 +37,11 @@ pub enum SoundAsk {
     /// The music fades out over so many seconds.
     StopMusic(f32),
 }
+
+/// Its field in game code's `Entity`.
+pub(super) const ENTITY_FIELDS: &str = "        -- Whether the sound placed on it plays.
+        bool soundOn: true;
+";
 
 /// The option standing in when the game has no sounds.
 const NO_SOUNDS: &str = "NoSoundsYet";
@@ -93,7 +98,29 @@ local function fading(seconds, tool: string)
 	return seconds
 end
 
+local function placed(id, had)
+	if not had and engine.exists(id) then
+		V.stop(
+			"entity.soundOn is for an entity with a Sound, and "
+				.. (engine.name(id) or "This entity")
+				.. " has none: give it one in Properties, with + Component › Sound."
+		)
+	end
+end
+
 return {
+	get = {
+		soundOn = function(id)
+			local on = engine.sound_on(id)
+			placed(id, on ~= nil)
+			return on == true
+		end,
+	},
+	set = {
+		soundOn = function(id, on)
+			placed(id, engine.set_sound_on(id, on == true))
+		end,
+	},
 	hosted = {
 		Sound = {
 			play = function(_, sound, volume)
@@ -123,6 +150,19 @@ return {
 
 /// Adds this area's calls to the `engine` table.
 pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
+    call!(lua, engine, "sound_on", |lua, id: f64| {
+        Ok(on_entity(lua, id, |e| e.sound.as_ref().map(|s| s.on))?.flatten())
+    });
+    call!(lua, engine, "set_sound_on", |lua, (id, on): (f64, bool)| {
+        let mut had = false;
+        change_entity(lua, id, |e| {
+            if let Some(sound) = e.sound.as_deref_mut() {
+                had = true;
+                sound.on = on;
+            }
+        })?;
+        Ok(had)
+    });
     call!(lua, engine, "play_sound", |lua,
                                       (sound, volume, x, y): (
         String,

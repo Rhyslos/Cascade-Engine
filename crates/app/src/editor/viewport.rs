@@ -284,6 +284,7 @@ impl Editor {
         self.zone_drawing(ui, &view);
         self.zone_shaping(ui, &view);
         self.light_ring(ui, &view);
+        self.sound_rings(ui, &view);
         self.collider_handles(ui, &view);
         self.camera_area_boxes(ui, &view);
         self.path_lines(ui, &view);
@@ -485,6 +486,7 @@ impl Editor {
         let drawing = !painting
             && (scattering
                 || self.light_in_view(ui, &response, view)
+                || self.sound_in_view(ui, &response, view)
                 || self.path_in_view(ui, &response, view, shapes)
                 || self.camera_area_in_view(ui, &response, view, shapes)
                 || self.draw_zone_in_view(&response, view)
@@ -551,6 +553,12 @@ impl Editor {
                     if let Some(id) = selection::pick(&self.shapes, view.world_at(at)) {
                         self.drop_code(id, &dragged.path);
                     }
+                }
+                // A sound goes on the entity under the pointer, or on one of
+                // its own.
+                crate::library::Kind::MadeSound | crate::library::Kind::Sound => {
+                    let onto = selection::pick(&self.shapes, view.world_at(at));
+                    self.drop_sound(&dragged, onto, place);
                 }
                 // Levels, clips and folders aren't placed in a level.
                 _ => {}

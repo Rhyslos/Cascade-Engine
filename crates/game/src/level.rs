@@ -51,6 +51,9 @@
 //! A skeleton is `[entity.skeleton]`: its file's key, `file`, and the
 //! skeleton's clip it plays, `clip` (left out for none). An effect is
 //! `[entity.effect]`: its file's key, `file`, and `off` for one that waits.
+//! A sound is `[entity.sound]`: its file's key, `file`, how near it's heard
+//! in `full` and how far off it fades out, `reach`, the seconds it waits
+//! `between` plays (left out for one always playing), and `off`.
 //!
 //! A trigger zone is `[entity.zone]`: a box's `size` and `offset`, each
 //! `[across, up]`, a circle's `radius` and `offset`, or a freeform
@@ -201,6 +204,8 @@ struct Saved {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     light: Option<SavedLight>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    sound: Option<SavedSound>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     path: Option<SavedPath>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     follows: Option<SavedFollows>,
@@ -328,6 +333,19 @@ struct SavedFollows {
 struct SavedWalk {
     ahead: Vec<[f64; 2]>,
     speed: f64,
+}
+
+/// A placed sound as written.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedSound {
+    file: String,
+    full: f64,
+    reach: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    between: Option<[f64; 2]>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    off: bool,
 }
 
 /// A light as written.
@@ -964,6 +982,16 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                 file: file.clone(),
                 off: entity.effect_off,
             }),
+            sound: entity.sound.as_deref().map(|sound| SavedSound {
+                file: sound.sound.clone(),
+                full: written(sound.full),
+                reach: written(sound.reach),
+                between: match sound.plays {
+                    crate::placed_sounds::Plays::Always => None,
+                    crate::placed_sounds::Plays::NowAndThen(waits) => Some(waits.map(written)),
+                },
+                off: !sound.on,
+            }),
             light: entity.light.as_deref().map(|light| SavedLight {
                 reach: written(light.reach),
                 colour: light.colour.map(written),
@@ -1573,6 +1601,24 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
             entity.effect = Some(effect.file.clone());
             entity.effect_off = effect.off;
         }
+        if let Some(sound) = &saved.sound {
+            use crate::placed_sounds::{PlacedSound, Plays, sound_problem};
+            let read = PlacedSound {
+                sound: sound.file.clone(),
+                plays: sound.between.map_or(Plays::Always, |waits| {
+                    Plays::NowAndThen(waits.map(|w| w as f32))
+                }),
+                full: sound.full as f32,
+                reach: sound.reach as f32,
+                on: !sound.off,
+            };
+            if let Some(why) = sound_problem(&read) {
+                return Err(LevelError(format!("entity {n}'s sound: {why}")));
+            }
+            if let Some(entity) = world.get_mut(ids[n]) {
+                entity.sound = Some(Box::new(read));
+            }
+        }
         if let Some(light) = &saved.light {
             let read = crate::lights::Light {
                 reach: light.reach as f32,
@@ -1910,6 +1956,9 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     if !own(Part::Effect) {
         kept.effect = None;
         kept.effect_off = false;
+    }
+    if !own(Part::Sound) {
+        kept.sound = None;
     }
     if !own(Part::Light) {
         kept.light = None;

@@ -213,6 +213,8 @@ pub struct Entity {
     pub effect_off: bool,
     /// Its light, shining where the level is dark.
     pub light: Option<Box<crate::lights::Light>>,
+    /// The sound it makes in the level.
+    pub sound: Option<Box<crate::placed_sounds::PlacedSound>>,
     /// Its ready-made character: walking, jumping and falling by itself.
     pub character: Option<Box<crate::character::Character>>,
     /// Its camera area: a room the camera stays inside.
@@ -527,6 +529,7 @@ impl World {
             effect: None,
             effect_off: false,
             light: None,
+            sound: None,
             path: None,
             follows: None,
             walk: None,
@@ -1109,7 +1112,7 @@ mod record_size {
         // sprites have, so it's kept in the look rather than apart.
         // And to 664 with a look's palette, kept there for the same reason.
         // And to 672 with the way it walks, kept apart: a pointer is the least;
-        // 680 with its light, the same.
-        assert!(size <= 680, "an entity's record is {size} bytes");
+        // 680 with its light and 688 with its sound, the same.
+        assert!(size <= 688, "an entity's record is {size} bytes");
     }
 }

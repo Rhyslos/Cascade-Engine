@@ -250,6 +250,8 @@ pub const CALLS: &[&str] = &[
     // Effects: played once at a place, by the editor.
     "play_effect",
     "effect_on",
+    "sound_on",
+    "set_sound_on",
     "set_effect_on",
     // The ready-made character: on or off, and what it touched.
     "character_on",

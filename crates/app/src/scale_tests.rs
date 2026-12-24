@@ -12,7 +12,7 @@ use std::hint::black_box;
 use std::time::Instant;
 
 /// The median of `runs` timings of `work`, in milliseconds.
-fn time<T>(runs: usize, mut work: impl FnMut() -> T) -> f64 {
+pub(crate) fn time<T>(runs: usize, mut work: impl FnMut() -> T) -> f64 {
     let mut took: Vec<f64> = (0..runs)
         .map(|_| {
             let start = Instant::now();
@@ -104,7 +104,7 @@ fn report(case: &str, ms: f64) {
 /// milliseconds: the scale study's cases (2026-12-10) each have one, a
 /// margin over what they measured, lowered as fixes land, so a slower
 /// change is caught at a stage's end.
-fn within(case: &str, ms: f64, budget: f64) {
+pub(crate) fn within(case: &str, ms: f64, budget: f64) {
     println!("scale | {case} | {ms:.2} ms (budget {budget} ms)");
     assert!(
         ms <= budget,
