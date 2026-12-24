@@ -1,6 +1,6 @@
 //! The Console, a tab of the bottom panel: what the editor said and what
 //! game code printed, each line with its time and how serious it is.
-//! Info, Warnings and Errors each show or hide with their chip, the
+//! Info, Warnings, Errors and Sounds each show or hide with their chip, the
 //! search box keeps only the lines with its words, and the bin and the
 //! sheets clear the lines or copy those shown. The newest lines are at
 //! the foot, and the list follows them while it's scrolled to the end.
@@ -15,6 +15,8 @@ use std::collections::VecDeque;
 
 /// The most lines kept: the oldest go first.
 pub(crate) const KEEP: usize = 2_000;
+/// The most of them that are sounds.
+const KEEP_SOUNDS: usize = 200;
 
 /// How serious a line is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,17 +27,20 @@ pub(crate) enum Level {
     Warning,
     /// Something failed.
     Error,
+    /// A sound was played, or left out: kept only while its chip is on.
+    Sound,
 }
 
 impl Level {
     /// Every level, in the chips' order.
-    pub(crate) const ALL: [Self; 3] = [Self::Info, Self::Warning, Self::Error];
+    pub(crate) const ALL: [Self; 4] = [Self::Info, Self::Warning, Self::Error, Self::Sound];
 
     fn slot(self) -> usize {
         match self {
             Self::Info => 0,
             Self::Warning => 1,
             Self::Error => 2,
+            Self::Sound => 3,
         }
     }
 
@@ -45,6 +50,7 @@ impl Level {
             Self::Info => "INFO",
             Self::Warning => "WARN",
             Self::Error => "ERROR",
+            Self::Sound => "SOUND",
         }
     }
 
@@ -54,6 +60,7 @@ impl Level {
             Self::Info => "Info",
             Self::Warning => "Warnings",
             Self::Error => "Errors",
+            Self::Sound => "Sounds",
         }
     }
 
@@ -62,6 +69,7 @@ impl Level {
             Self::Info => Icon::Info,
             Self::Warning => Icon::Warning,
             Self::Error => Icon::Error,
+            Self::Sound => Icon::Sound,
         }
     }
 
@@ -70,6 +78,7 @@ impl Level {
             Self::Info => colour::TEXT_META,
             Self::Warning => colour::WARNING,
             Self::Error => colour::ERROR,
+            Self::Sound => colour::KIND_SOUND,
         }
     }
 }
@@ -88,9 +97,9 @@ pub(crate) struct Line {
 pub(crate) struct Console {
     lines: VecDeque<Line>,
     /// Each level's count among the lines kept.
-    counts: [usize; 3],
+    counts: [usize; 4],
     /// Whether each level's lines are shown.
-    pub(crate) shown: [bool; 3],
+    pub(crate) shown: [bool; 4],
     /// Words a line must hold to be shown, any case.
     pub(crate) search: String,
     /// The status bar's last words, so each is written here once.
@@ -108,8 +117,8 @@ impl Default for Console {
     fn default() -> Self {
         Self {
             lines: VecDeque::new(),
-            counts: [0; 3],
-            shown: [true; 3],
+            counts: [0; 4],
+            shown: [true, true, true, false],
             search: String::new(),
             last_said: None,
             typed: String::new(),
@@ -143,6 +152,23 @@ impl Console {
                 words: part.to_string(),
             });
         }
+    }
+
+    /// Whether sounds are listed: nothing is kept of them while they aren't.
+    pub(crate) fn lists_sounds(&self) -> bool {
+        self.shown[Level::Sound.slot()]
+    }
+
+    /// Adds a sound played or left out, the oldest one going once there are
+    /// [`KEEP_SOUNDS`].
+    pub(crate) fn add_sound(&mut self, words: &str) {
+        if self.count(Level::Sound) >= KEEP_SOUNDS
+            && let Some(at) = self.lines.iter().position(|l| l.level == Level::Sound)
+        {
+            self.lines.remove(at);
+            self.counts[Level::Sound.slot()] -= 1;
+        }
+        self.add(Level::Sound, words);
     }
 
     /// Keeps each line said from now on, to be taken (`take_heard`).
@@ -186,7 +212,7 @@ impl Console {
     /// Forgets every line.
     pub(crate) fn clear(&mut self) {
         self.lines.clear();
-        self.counts = [0; 3];
+        self.counts = [0; 4];
     }
 
     /// The lines shown, as text to paste elsewhere: `03:24:29 INFO Opened arena.`
@@ -222,6 +248,15 @@ pub(crate) fn code_file_in(words: &str) -> Option<String> {
             .any(|end| file.len() > end.len() && file.ends_with(end))
             .then(|| file.to_string())
     })
+}
+
+/// What a level's chip says: its name and how many, or how many alone.
+fn chip_words(level: Level, found: usize, short: bool) -> String {
+    if short {
+        found.to_string()
+    } else {
+        format!("{} {found}", level.name())
+    }
 }
 
 /// What a click on a Console line asks.
@@ -266,7 +301,21 @@ impl Editor {
         {
             console.clear();
         }
-        if !room(ui, size::CONSOLE_SEARCH_W) {
+        // The chips in full, or, where that's too wide, by their icons and
+        // counts alone, the search box giving way too: all of them show.
+        let founds = Level::ALL.map(|level| (level, console.count_found(level)));
+        let wide = |ui: &egui::Ui, short: bool| -> f32 {
+            founds
+                .iter()
+                .map(|(level, found)| {
+                    widgets::filter_chip_width(ui, &chip_words(*level, *found, short)) + size::GAP
+                })
+                .sum()
+        };
+        let short = !room(ui, size::CONSOLE_SEARCH_W + size::GAP + wide(ui, false));
+        let left = ui.available_width() - wide(ui, short) - size::GAP * 2.0;
+        let search_w = left.clamp(size::CONSOLE_SEARCH_W / 2.0, size::CONSOLE_SEARCH_W);
+        if !room(ui, search_w) {
             return;
         }
         fields::text_box(
@@ -274,17 +323,19 @@ impl Editor {
             "Search the Console",
             &mut console.search,
             "Search the log",
-            size::CONSOLE_SEARCH_W,
+            search_w,
         );
-        for level in Level::ALL.into_iter().rev() {
-            let found = console.count_found(level);
-            let label = format!("{} {found}", level.name());
+        for (level, found) in founds.into_iter().rev() {
+            let label = chip_words(level, found, short);
             if !room(ui, widgets::filter_chip_width(ui, &label)) {
                 return;
             }
             let quiet = found == 0;
             let on = &mut console.shown[level.slot()];
-            if chip(ui, level, &label, *on, quiet).clicked() {
+            if chip(ui, level, &label, *on, quiet)
+                .on_hover_text(level.name())
+                .clicked()
+            {
                 *on = !*on;
             }
         }
@@ -382,7 +433,7 @@ impl Editor {
                         );
                         x += word_w + size::GAP * 2.0;
                         let ink = match line.level {
-                            Level::Info => colour::TEXT_BODY,
+                            Level::Info | Level::Sound => colour::TEXT_BODY,
                             Level::Warning => colour::WARNING,
                             Level::Error => colour::ERROR_TEXT,
                         };

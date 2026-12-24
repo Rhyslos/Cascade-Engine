@@ -12,10 +12,13 @@ use crate::SoundDevice;
 use crate::device::{LaterStream, Manager, Preview, memory_sound};
 use crate::read::{Clip, Samples};
 use kira::effect::compressor::CompressorBuilder;
+use kira::effect::{Effect, EffectBuilder};
 use kira::sound::streaming::StreamingSoundData;
 use kira::sound::{PlaybackPosition, Region};
 use kira::track::{TrackBuilder, TrackHandle};
 use kira::{Decibels, Panning, PlaybackRate, Tween};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// The most game sounds playing at once: past it, a new one takes the place
@@ -197,6 +200,9 @@ pub struct Volumes {
     pub music: f32,
     /// Its sounds.
     pub sounds: f32,
+    /// How loud the music is for now under all that: quieter while someone
+    /// talks.
+    pub music_now: f32,
 }
 
 impl Default for Volumes {
@@ -205,6 +211,28 @@ impl Default for Volumes {
             everything: 1.0,
             music: 1.0,
             sounds: 1.0,
+            music_now: 1.0,
+        }
+    }
+}
+
+/// Plays both sides the same while its switch is on.
+struct Mono(Arc<AtomicBool>);
+
+impl EffectBuilder for Mono {
+    type Handle = ();
+
+    fn build(self) -> (Box<dyn Effect>, ()) {
+        (Box::new(self), ())
+    }
+}
+
+impl Effect for Mono {
+    fn process(&mut self, input: &mut [kira::Frame], _: f64, _: &kira::info::Info<'_>) {
+        if self.0.load(Ordering::Relaxed) {
+            for frame in input {
+                *frame = kira::Frame::from_mono((frame.left + frame.right) * 0.5);
+            }
         }
     }
 }
@@ -233,7 +261,11 @@ pub(crate) struct GameTracks {
     /// app last asked.
     failed: Vec<String>,
     volumes: Volumes,
+    /// Whether both sides play the same, read as each block is mixed.
+    mono: Arc<AtomicBool>,
     paused: bool,
+    /// Whether the music waits, the sounds going on.
+    music_waits: bool,
 }
 
 /// Starts `clip` on `track` as `how` says.
@@ -283,9 +315,11 @@ impl GameTracks {
     /// The game's tracks on a new manager, or none if Kira has no room (it
     /// always does on a fresh one).
     pub(crate) fn new(manager: &mut Manager) -> Option<Self> {
+        let mono = Arc::new(AtomicBool::new(false));
+        let whole = TrackBuilder::new().with_effect(Mono(mono.clone()));
         let mut track = match manager {
-            Manager::Card(m) => m.add_sub_track(TrackBuilder::new()).ok()?,
-            Manager::Test(m) => m.add_sub_track(TrackBuilder::new()).ok()?,
+            Manager::Card(m) => m.add_sub_track(whole).ok()?,
+            Manager::Test(m) => m.add_sub_track(whole).ok()?,
         };
         let held_back = CompressorBuilder::new()
             .threshold(HELD_BACK.0)
@@ -311,7 +345,9 @@ impl GameTracks {
             music: None,
             failed: Vec::new(),
             volumes: Volumes::default(),
+            mono,
             paused: false,
+            music_waits: false,
         })
     }
 
@@ -529,6 +565,7 @@ impl SoundDevice {
         if game.volumes == volumes {
             return;
         }
+        let before = game.volumes.music_now;
         game.volumes = volumes;
         let fade = Tween {
             duration: PAUSE_FADE,
@@ -538,9 +575,46 @@ impl SoundDevice {
         // loud.
         game.track
             .set_volume(decibels(volumes.everything.powi(2)), fade);
-        game.songs.set_volume(decibels(volumes.music.powi(2)), fade);
+        let gently = Tween {
+            duration: VOLUME_FADE,
+            ..Tween::default()
+        };
+        let gently = if volumes.music_now == before {
+            fade
+        } else {
+            gently
+        };
+        game.songs
+            .set_volume(decibels(volumes.music.powi(2) * volumes.music_now), gently);
         game.sounds
             .set_volume(decibels(volumes.sounds.powi(2)), fade);
+    }
+
+    /// Whether both sides play the same, for one speaker or one ear.
+    pub fn set_mono(&mut self, mono: bool) {
+        if let Some(game) = &self.game {
+            game.mono.store(mono, Ordering::Relaxed);
+        }
+    }
+
+    /// Makes the music wait where it is, or go on, whatever the sounds do.
+    pub fn hold_music(&mut self, waits: bool) {
+        let Some(game) = self.game.as_mut() else {
+            return;
+        };
+        if game.music_waits == waits {
+            return;
+        }
+        game.music_waits = waits;
+        let fade = Tween {
+            duration: VOLUME_FADE,
+            ..Tween::default()
+        };
+        if waits {
+            game.songs.pause(fade);
+        } else {
+            game.songs.resume(fade);
+        }
     }
 
     /// Pauses the game's sounds and music (the game paused), or carries
@@ -580,6 +654,10 @@ impl SoundDevice {
         }
         game.playing.clear();
         game.music = None;
+        if game.music_waits {
+            game.music_waits = false;
+            game.songs.resume(Tween::default());
+        }
         if game.paused {
             game.paused = false;
             game.track.resume(Tween::default());

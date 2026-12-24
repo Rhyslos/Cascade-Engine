@@ -971,3 +971,10 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **A made sound is heard as soon as a slider is let go.** *Alternative:* only with Play.
 - **Past a sound's own most at once its quietest gives way, the oldest first.** *Alternative:* the new one is left out.
 - **Trim the silence and Make equally loud work on recordings up to 10 seconds.** *Alternative:* long ones too, which would take a moment.
+- **Changes in Settings › Sound multiply with the player's own volumes,** so 100% for a player is as loud as the game is made. *Alternative:* the settings only as where a new player starts.
+- **Music is quieter during a conversation and goes on while the game is held,** unless Settings › Sound says otherwise. *Alternative:* never changed.
+- **Make the screen makes `Options.cscreen` and `OptionsScreen.cas`,** plain files to change, once: asked for again it opens the screen. *Alternative:* a screen built into the engine.
+- **The Console's Sounds are off at first** and nothing of them is kept until they're on; the last 200 are. *Alternative:* always kept.
+- **Where the Console's bar is narrow its chips show an icon and a count.** *Alternative:* the last ones hidden, as before.
+- **A frame has one sound,** in every direction the animation faces; it follows its frame when frames are moved or taken out. *Alternative:* several a frame.
+- **A frame's sound plays where its entity stands,** quieter further off. *Alternative:* the same everywhere.

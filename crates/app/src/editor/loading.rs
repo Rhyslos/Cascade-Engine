@@ -181,6 +181,20 @@ impl Editor {
             .collect()
     }
 
+    /// The project's sounds, as their ID and the name people see: those made
+    /// here first, then the sound files.
+    pub(super) fn sound_choices(&self) -> Vec<(String, String)> {
+        use crate::library::Kind;
+        let of = |kind: Kind| {
+            self.library
+                .iter()
+                .flat_map(|library| library.entries())
+                .filter(move |e| e.kind == kind)
+                .filter_map(|e| Some((e.id.as_ref()?.as_str().to_string(), e.stem().to_string())))
+        };
+        of(Kind::MadeSound).chain(of(Kind::Sound)).collect()
+    }
+
     /// The skeleton files an entity can use, as their ID and the name
     /// people see.
     pub(super) fn skeleton_choices(&self) -> Vec<(String, String)> {

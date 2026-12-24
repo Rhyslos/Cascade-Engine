@@ -11,7 +11,7 @@ fn lines_are_kept_counted_and_shown_by_level_and_words() {
         [1, 1, 1]
     );
     assert_eq!(console.shown_lines().len(), 3);
-    console.shown = [true, false, true];
+    console.shown = [true, false, true, false];
     assert_eq!(console.shown_lines().len(), 2);
     console.search = "ARENA".to_string();
     let shown = console.shown_lines();
@@ -73,7 +73,7 @@ fn copy_all_takes_every_line_kept_whatever_is_shown() {
     let mut console = Console::default();
     console.add_at("01:00:00", Level::Info, "Opened arena");
     console.add_at("01:00:01", Level::Error, "Game code stopped");
-    console.shown = [false, false, true];
+    console.shown = [false, false, true, false];
     assert_eq!(console.copied(), "01:00:01 ERROR Game code stopped\n");
     assert_eq!(
         console.copied_all(),

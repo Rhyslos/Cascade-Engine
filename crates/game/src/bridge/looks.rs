@@ -11,6 +11,7 @@ use super::context::{
     Carried, Context, Told, change_entity, context, from_number, on_entity, real,
 };
 use super::library::options;
+use super::sounds::SoundAsk;
 use crate::clips::{Clips, Facing, Ways};
 use cas::mlua::{self, Lua};
 use std::collections::BTreeSet;
@@ -535,16 +536,35 @@ impl Context {
             else {
                 continue;
             };
-            if clip.events.is_empty() && clip.looping {
+            if clip.events.is_empty() && clip.sounds.is_empty() && clip.looping {
                 continue; // nothing to hear, ever
             }
             let count = clip.frames(playing.facing).len();
             let after = (playing.started < before).then_some(before - playing.started);
             let upto = now - playing.started;
-            let mut told: Vec<Told> = if clip.events.is_empty() {
+            let frames = if clip.events.is_empty() && clip.sounds.is_empty() {
                 Vec::new()
             } else {
                 clip.frames_between(after, upto, count)
+            };
+            if !frames.is_empty() && !clip.sounds.is_empty() {
+                let at = self.world.world_transform(id).map(|t| t.position);
+                for sound in clip
+                    .sounds
+                    .iter()
+                    .filter(|s| frames.iter().any(|f| f + 1 == s.frame as usize))
+                {
+                    self.sounds.push(SoundAsk::Play {
+                        sound: sound.sound.clone(),
+                        volume: sound.volume,
+                        at,
+                    });
+                }
+            }
+            let mut told: Vec<Told> = if clip.events.is_empty() {
+                Vec::new()
+            } else {
+                frames
                     .iter()
                     .flat_map(|frame| {
                         clip.events

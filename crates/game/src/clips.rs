@@ -29,6 +29,8 @@ pub const MOST_CLIPS: usize = 1000;
 pub const MOST_FRAMES: usize = 1000;
 /// The most events in a clip.
 pub const MOST_EVENTS: usize = 1000;
+/// The most sounds on a clip's frames.
+pub const MOST_SOUNDS: usize = 200;
 /// The most hitboxes in a clip.
 pub const MOST_HITBOXES: usize = 16;
 /// The most looks in a file.
@@ -167,6 +169,23 @@ pub struct Event {
     pub name: String,
 }
 
+/// A sound played as a frame of a clip shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameSound {
+    /// The frame it's on, counted from 1.
+    pub frame: u32,
+    /// The sound, by its file's key.
+    pub sound: String,
+    /// How loud: 1 as the sound is.
+    #[serde(default = "one")]
+    pub volume: f32,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
 /// One clip: an animation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -192,6 +211,9 @@ pub struct Clip {
     /// What happens on its frames.
     #[serde(default, rename = "event", skip_serializing_if = "Vec::is_empty")]
     pub events: Vec<Event>,
+    /// The sounds its frames play.
+    #[serde(default, rename = "sound", skip_serializing_if = "Vec::is_empty")]
+    pub sounds: Vec<FrameSound>,
     /// Its hitboxes, each on for some of its frames.
     #[serde(default, rename = "hitbox", skip_serializing_if = "Vec::is_empty")]
     pub hitboxes: Vec<Hitbox>,
@@ -255,6 +277,7 @@ impl Clip {
                 frames,
             }],
             events: Vec::new(),
+            sounds: Vec::new(),
             hitboxes: Vec::new(),
             holds: Vec::new(),
         }
@@ -720,6 +743,19 @@ pub fn read(text: &str) -> Result<Clips, ClipsError> {
         }
         for event in &clip.events {
             named(&event.name, "an event")?;
+        }
+        if clip.sounds.len() > MOST_SOUNDS {
+            return Err(ClipsError(format!("{} has too many sounds", clip.name)));
+        }
+        if clip
+            .sounds
+            .iter()
+            .any(|s| !s.volume.is_finite() || !(0.0..=2.0).contains(&s.volume))
+        {
+            return Err(ClipsError(format!(
+                "{}'s sounds are each 0 to 2 times as loud as made",
+                clip.name
+            )));
         }
         if clip.hitboxes.len() > MOST_HITBOXES {
             return Err(ClipsError(format!(

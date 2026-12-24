@@ -654,6 +654,20 @@ fn clip_problems(clips: &Clips, library: &Library) -> Vec<(Weight, String)> {
                 format!("The animation {} has no frames", clip.name),
             ));
         }
+        for sound in &clip.sounds {
+            let there = crate::library::AssetId::parse(&sound.sound)
+                .and_then(|id| library.get(&id))
+                .is_some();
+            if !there {
+                found.push((
+                    Weight::Warning,
+                    format!(
+                        "The sound on frame {} of the animation {} is gone: choose another under the frame, or No sound",
+                        sound.frame, clip.name
+                    ),
+                ));
+            }
+        }
         let mut gone: Vec<&str> = frames
             .iter()
             .filter(|f| !has(&picture.pieces, f))

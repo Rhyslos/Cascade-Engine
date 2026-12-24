@@ -706,6 +706,41 @@ end
 }
 
 #[test]
+fn a_frames_sound_is_asked_for_where_it_stands_each_time_the_frame_comes() {
+    let (mut world, hero) = walking("Walk");
+    let mut clips = walker_clips();
+    for file in clips.values_mut() {
+        for clip in file.clips.iter_mut().filter(|c| c.name == "Walk") {
+            clip.sounds.push(crate::clips::FrameSound {
+                frame: 2,
+                sound: "step".into(),
+                volume: 0.5,
+            });
+            clip.events.clear();
+        }
+    }
+    let mut bridge = Bridge::cas_with_clips("end\n", "test.cas", 1, &[], clips).unwrap();
+    let mut heard = Vec::new();
+    for tick in 1..=30 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+        for ask in bridge.take_sounds() {
+            heard.push((tick, ask));
+        }
+    }
+    let ticks: Vec<u64> = heard.iter().map(|(tick, _)| *tick).collect();
+    assert_eq!(ticks, [6, 18, 30]);
+    let at = world.world_transform(hero).unwrap().position;
+    assert_eq!(
+        heard[0].1,
+        crate::bridge::SoundAsk::Play {
+            sound: "step".into(),
+            volume: 0.5,
+            at: Some(at),
+        }
+    );
+}
+
+#[test]
 fn a_frame_event_reaches_only_its_own_entity_s_modules_and_heard_goes() {
     let source = r#"
 import FrameEvent from "game";
@@ -3679,11 +3714,14 @@ end
     let radio = world.spawn("Radio", Transform::default());
     bridge.put_on(radio, "Radio");
     let _ = bridge.tick(&mut world, &Frame::default(), 1);
-    bridge.start_music(None);
-    bridge.start_music(Some(&crate::world::LevelMusic {
-        sound: "Battle".into(),
-        volume: 0.6,
-    }));
+    bridge.start_music(None, 1.5);
+    bridge.start_music(
+        Some(&crate::world::LevelMusic {
+            sound: "Battle".into(),
+            volume: 0.6,
+        }),
+        1.5,
+    );
     use crate::bridge::SoundAsk;
     // The level's music first, so the code's own music plays instead.
     assert_eq!(

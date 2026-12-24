@@ -66,6 +66,9 @@ pub(crate) struct ProjectFile {
     /// Who can say a conversation's lines, each with a portrait.
     #[serde(default, rename = "speaker", skip_serializing_if = "Vec::is_empty")]
     pub(crate) speakers: Vec<game::conversations::Speaker>,
+    /// How the whole game sounds.
+    #[serde(default, skip_serializing_if = "GameSound::is_new")]
+    pub(crate) sound: GameSound,
     /// What the editor shows and does while the game plays, for finding
     /// what's wrong.
     #[serde(default, skip_serializing_if = "Debugging::is_off")]
@@ -127,6 +130,76 @@ impl ProjectFile {
             })
             .collect();
         self.default_draw_layer = Some(drawing.default_name().to_string());
+    }
+}
+
+/// What the music does while something else has the player's ear.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum MusicDoes {
+    GoesOn,
+    Quieter,
+    Stops,
+}
+
+/// Project settings › Sound: how the whole game sounds.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub(crate) struct GameSound {
+    /// How loud everything, the music and the sounds are made, each 0 to 1:
+    /// the player's own volumes are under these.
+    pub(crate) everything: f32,
+    pub(crate) music: f32,
+    pub(crate) sounds: f32,
+    /// How long a level's music takes over the last one's, in seconds.
+    pub(crate) fade: f32,
+    /// What the music does during a conversation.
+    pub(crate) talking: MusicDoes,
+    /// What the music does while the game is held still, as by a menu.
+    pub(crate) held: MusicDoes,
+    /// How far a sound in the world is heard, in widths of the view.
+    pub(crate) heard: f32,
+    /// Whether both sides play the same.
+    pub(crate) mono: bool,
+}
+
+impl Default for GameSound {
+    fn default() -> Self {
+        Self {
+            everything: 1.0,
+            music: 1.0,
+            sounds: 1.0,
+            fade: 1.5,
+            talking: MusicDoes::Quieter,
+            held: MusicDoes::GoesOn,
+            heard: 1.0,
+            mono: false,
+        }
+    }
+}
+
+impl GameSound {
+    /// Whether everything is as a new project has it.
+    fn is_new(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Its numbers within reason, whatever its file says.
+    pub(crate) fn tidy(mut self) -> Self {
+        let new = Self::default();
+        let within = |value: f32, from: f32, to: f32, new: f32| {
+            if value.is_finite() {
+                value.clamp(from, to)
+            } else {
+                new
+            }
+        };
+        for volume in [&mut self.everything, &mut self.music, &mut self.sounds] {
+            *volume = within(*volume, 0.0, 1.0, 1.0);
+        }
+        self.fade = within(self.fade, 0.0, 30.0, new.fade);
+        self.heard = within(self.heard, 0.1, 10.0, new.heard);
+        self
     }
 }
 
@@ -802,6 +875,7 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
             actions: None,
             languages: Vec::new(),
             speakers: Vec::new(),
+            sound: GameSound::default(),
             debug: Debugging::default(),
             grid: ViewGrid::default(),
         },

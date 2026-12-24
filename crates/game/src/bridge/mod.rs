@@ -1162,6 +1162,13 @@ impl Bridge {
         dialogue::showing(&context)
     }
 
+    /// Whether a conversation goes on.
+    pub fn is_talking(&self) -> bool {
+        self.lua
+            .app_data_ref::<Context>()
+            .is_some_and(|c| c.dialogue.talk.is_some())
+    }
+
     /// The player's language, by its code.
     pub fn language(&self) -> String {
         self.lua
@@ -1180,8 +1187,9 @@ impl Bridge {
 
     /// Starts a level's `music`, as `Sound.playMusic` would, ahead of
     /// anything game code has asked of sound since: music its code starts
-    /// as the level does plays instead. No music leaves what plays alone.
-    pub fn start_music(&mut self, music: Option<&crate::world::LevelMusic>) {
+    /// as the level does plays instead. No music leaves what plays alone. It
+    /// takes over from what plays over `fade` seconds.
+    pub fn start_music(&mut self, music: Option<&crate::world::LevelMusic>, fade: f32) {
         let Some(music) = music else {
             return;
         };
@@ -1191,7 +1199,7 @@ impl Bridge {
                 SoundAsk::Music {
                     sound: music.sound.clone(),
                     volume: music.volume,
-                    fade: sounds::LEVEL_FADE,
+                    fade,
                 },
             );
         }
