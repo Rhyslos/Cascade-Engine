@@ -17,6 +17,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 - **Choices of a project's files:** `picture_choices`, `clips_choices` and the rest (`loading.rs`); lists by name in `code_cards.rs` (`sound_files`, `level_files`)
 - **Dropdowns of pictures, pieces and clips:** `look_card.rs`
 - **Choosing another entity:** `pick_from_world` (`entity_picker.rs`)
+- **A sound file's shape, a made sound, or one to play:** `Sounds::picture`, `made` and `clip` (`sounds.rs`)
 - **Telling the user:** `Editor::say` for the status bar; `Console::add`; a `Problem` for a mistake to fix
 - **Points on the grid:** `Snapping` (`snapping.rs`)
 
@@ -83,7 +84,8 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `search.rs` | One search for everything the editor can do. |
 | `play.rs` | Play, Pause and Stop, a tick of the game, changing level, and saved games. |
 | `particles.rs` | Effects playing in the game. |
-| `sounds.rs` | The sound card, previews and the game's sounds. |
+| `sounds.rs` | The sound card, sound files read and kept, previews, and the game's sounds worked out ahead and played. |
+| `sound_page.rs` | A sound's page: its recordings, what it's made from or its music's marks, and how it plays. |
 | `headless.rs` | The editor with no window: checking and playing a project from the command line. |
 | `project_settings.rs` | Project settings: its list of pages and most of them. |
 | `input_page.rs` | Project settings › Input: actions and their keys. |

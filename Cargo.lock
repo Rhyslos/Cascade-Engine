@@ -3775,6 +3775,8 @@ dependencies = [
  "lewton",
  "ogg",
  "proptest",
+ "serde",
+ "toml",
 ]
 
 [[package]]

@@ -775,6 +775,31 @@ mod game_sounds {
     }
 
     #[test]
+    fn past_its_own_limit_a_sounds_oldest_gives_way() {
+        let mut device = SoundDevice::for_tests();
+        let clip = tone();
+        let step = How {
+            limit: Some(crate::game::Limit { of: 7, most: 2 }),
+            ..How::default()
+        };
+        let first = device.play_sound(&clip, &step).unwrap();
+        let other = device.play_sound(&clip, &loud(0.1)).unwrap();
+        let second = device.play_sound(&clip, &step).unwrap();
+        let third = device.play_sound(&clip, &step).unwrap();
+        assert!(!device.is_playing(first));
+        assert!(
+            [other, second, third]
+                .iter()
+                .all(|id| device.is_playing(*id))
+        );
+        let quieter = How {
+            volume: 0.5,
+            ..step
+        };
+        assert_eq!(device.play_sound(&clip, &quieter), Err(LeftOut::TooMany));
+    }
+
+    #[test]
     fn a_sound_nobody_could_hear_isnt_started() {
         let mut device = SoundDevice::for_tests();
         assert_eq!(device.play_sound(&tone(), &loud(0.0)), Err(LeftOut::Quiet));

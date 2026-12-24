@@ -153,6 +153,7 @@ impl Editor {
             DocTab::Code => self.code_page.as_ref().is_some_and(|p| p.unsaved),
             DocTab::Table(at) => self.tables.get(at).is_some_and(|t| t.unsaved),
             DocTab::Effect(at) => self.effect_unsaved(at),
+            DocTab::Sound(at) => self.sound_open(at).is_some_and(|(.., unsaved)| unsaved),
             DocTab::Flow(at) => self.flow_unsaved(at),
             DocTab::Level(_)
             | DocTab::Translations
@@ -190,6 +191,8 @@ impl Editor {
             self.save_flow()
         } else if self.effect_in_front() {
             self.save_effect()
+        } else if self.front() == super::doc_tabs::Front::Sound {
+            self.save_sound()
         } else if self.front() == Front::Code {
             self.save_code()
         } else {

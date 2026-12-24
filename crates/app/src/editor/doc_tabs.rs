@@ -40,6 +40,8 @@ pub(super) enum DocTab {
     Settings,
     /// An effect, by its place among those open.
     Effect(usize),
+    /// A sound, by its place among those open.
+    Sound(usize),
 }
 
 /// What's in front in the centre. An effect and a table are one of those
@@ -61,6 +63,8 @@ pub(super) enum Front {
     Table(usize),
     Settings,
     Effect,
+    /// A sound: one of those open.
+    Sound,
     /// A flow: one of those open, `flow_front` says which.
     Flow,
 }
@@ -117,6 +121,7 @@ impl Editor {
             tabs.push(DocTab::Settings);
         }
         tabs.extend((0..self.effects_open()).map(DocTab::Effect));
+        tabs.extend((0..self.sounds_open()).map(DocTab::Sound));
         // Those dragged into place keep it; new ones go at the end.
         let place = |tab: &DocTab| {
             let key = self.doc_tab_key(*tab);
@@ -148,6 +153,7 @@ impl Editor {
                 format!("page {}", self.doc_tab_file(tab).unwrap_or_default())
             }
             DocTab::Effect(at) => format!("effect {}", self.effect_path(at).unwrap_or_default()),
+            DocTab::Sound(_) => format!("sound {}", self.doc_tab_file(tab).unwrap_or_default()),
             other => format!("{other:?}"),
         }
     }
@@ -175,6 +181,7 @@ impl Editor {
             DocTab::Code => self.code_page.as_ref().map(|p| p.file.clone()),
             DocTab::Table(at) => self.tables.get(at).map(|t| t.path.clone()),
             DocTab::Effect(at) => self.effect_path(at),
+            DocTab::Sound(at) => self.sound_open(at).map(|(path, ..)| path.to_string()),
             DocTab::Flow(at) => self.flows.get(at).map(|f| f.path.clone()),
             DocTab::Translations | DocTab::Game | DocTab::Settings => None,
         }
@@ -302,6 +309,13 @@ impl Editor {
                 self.flows.get(at).map(|f| f.title()).unwrap_or_default(),
                 self.front() == Front::Flow && self.flow_front == at,
             ),
+            DocTab::Sound(at) => (
+                Icon::Sound,
+                self.sound_open(at)
+                    .map(|(_, name, _)| name.to_string())
+                    .unwrap_or_default(),
+                self.front() == Front::Sound && self.sound_front() == Some(at),
+            ),
             DocTab::Effect(at) => (
                 Icon::Sparkle,
                 self.effect_name(at).unwrap_or_default(),
@@ -328,6 +342,7 @@ impl Editor {
             Front::Table(at) => at < self.tables.len(),
             Front::Flow => self.flow_front < self.flows.len(),
             Front::Settings => self.settings_open && self.project.is_some(),
+            Front::Sound => self.sound_front().is_some(),
             Front::Effect => self
                 .effect_front()
                 .is_some_and(|at| at < self.effects_open()),
@@ -390,6 +405,7 @@ impl Editor {
             }
             DocTab::Settings => self.show_project_settings(),
             DocTab::Effect(at) => self.bring_effect_forward(at),
+            DocTab::Sound(at) => self.bring_sound_forward(at),
             DocTab::Flow(at) => self.bring_flow_forward(at),
         }
     }
@@ -452,6 +468,11 @@ impl Editor {
             DocTab::Settings => {
                 self.settings_open = false;
                 self.put_behind(Front::Settings);
+            }
+            DocTab::Sound(at) => {
+                if let Some(path) = self.sound_open(at).map(|(path, ..)| path.to_string()) {
+                    self.close_sound_at(&path);
+                }
             }
             DocTab::Effect(at) => {
                 if let Some(path) = self.effect_path(at) {

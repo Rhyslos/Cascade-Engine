@@ -113,6 +113,22 @@ pub struct Clip {
 }
 
 impl Clip {
+    /// A sound of `frames` made here, `rate` of them a second.
+    pub(crate) fn made(rate: u32, frames: Vec<Frame>) -> Self {
+        let mut overview = Overview::new();
+        overview.add(&frames);
+        Self {
+            info: ClipInfo {
+                format: Format::Wav,
+                sample_rate: rate,
+                channels: 1,
+                frames: frames.len() as u64,
+            },
+            overview: Arc::new(overview),
+            samples: Samples::Memory(frames.into()),
+        }
+    }
+
     /// Whether it's streamed from its file rather than held in memory.
     pub fn is_streamed(&self) -> bool {
         matches!(self.samples, Samples::Streamed(_))
@@ -253,6 +269,26 @@ pub fn measure_file(path: &Path) -> Result<(ClipInfo, Overview), ReadError> {
     let mut decoder = Decoder::new(open(path)?)?;
     let (_, overview) = decode_all(&mut decoder, Keep::Nothing)?;
     Ok((decoder.info_with(overview.frames()), overview))
+}
+
+/// Reads a stretch of a sound file, however long the file is: up to
+/// `frames` from the frame `from`, fewer at its end.
+pub fn read_excerpt(path: &Path, from: u64, frames: usize) -> Result<Vec<Frame>, ReadError> {
+    let mut decoder = Decoder::new(open(path)?)?;
+    if from > 0 {
+        decoder.seek(from)?;
+    }
+    let mut out = Vec::new();
+    let mut chunk = Vec::with_capacity(CHUNK_FRAMES);
+    while out.len() < frames {
+        chunk.clear();
+        if !decoder.next_chunk(&mut chunk)? {
+            break;
+        }
+        out.extend_from_slice(&chunk);
+    }
+    out.truncate(frames);
+    Ok(out)
 }
 
 impl Clip {

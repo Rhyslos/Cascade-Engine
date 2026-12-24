@@ -964,3 +964,10 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **Sounds past 10 seconds are read from their file as they play.** *Alternative:* a setting for each sound.
 - **Past 64 sounds at once the quietest gives way,** if the new one is louder. *Alternative:* the oldest.
 - **All sounds together are held back a little when they'd crackle.** Only a crowd of loud ones is touched. *Alternative:* off, or a setting.
+- **A sound is a file of its own, `Footstep.csound`,** pointing at its recordings by their IDs, so they can be renamed and moved. *Alternative:* settings kept beside each sound file.
+- **A plain sound file still plays by its own name,** so older games are as they were; one made from it takes the name if they're the same. *Alternative:* only sounds made here.
+- **Make a sound from it takes the numbered ones beside it too** (`step_01` to `step_05`). *Alternative:* only the one clicked.
+- **New sound starts as a coin made here,** or as what its name says (a sound called Laser starts as one). *Alternative:* empty.
+- **A made sound is heard as soon as a slider is let go.** *Alternative:* only with Play.
+- **Past a sound's own most at once its quietest gives way, the oldest first.** *Alternative:* the new one is left out.
+- **Trim the silence and Make equally loud work on recordings up to 10 seconds.** *Alternative:* long ones too, which would take a moment.

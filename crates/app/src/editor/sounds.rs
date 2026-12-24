@@ -1,16 +1,22 @@
 //! Sound in the editor: the sound card, opened on a worker as the editor
 //! starts (opening one can take a moment), and sound files read on workers
-//! too, then kept, so the frame never waits. A double-click on a sound in
-//! the Library plays it ([`Editor::play_sound_file`]). With no sound card
+//! too, then kept, so the frame never waits. A double-click on a sound file
+//! in the Library plays it ([`Editor::play_sound_file`]). With no sound card
 //! the editor carries on silent.
+//!
+//! What a game can play is worked out when Play is pressed, or when a file
+//! changes, never as it plays: each sound by its name, its recipe and the
+//! files it needs.
 
 use super::Editor;
-use crate::library::{Kind, Library};
+use crate::library::{AssetId, Kind, Library};
 use game::bridge::SoundAsk;
-use sound::game::{How, LeftOut, Volumes};
-use sound::{Clip, SoundDevice};
-use std::collections::{HashMap, VecDeque};
+use sound::game::{How, LeftOut, Limit, Volumes};
+use sound::recipe::{self, Made, Recipe};
+use sound::{Chooser, Clip, ClipInfo, Overview, SoundDevice};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -23,17 +29,78 @@ const READ_AT_ONCE: usize = 2;
 /// The most memory a game's sounds should take, in bytes.
 const MEMORY: usize = 64 << 20;
 
-/// A sound file read: as it was when it last changed, and its sound or why
-/// it can't be played.
-struct Read {
-    changed: Option<SystemTime>,
-    clip: Result<Clip, String>,
+/// Something to be read or made away from the frame.
+#[derive(Debug, Clone)]
+enum Job {
+    /// Reading the sound file here.
+    Read(PathBuf),
+    /// Making a sound from its numbers.
+    Make(Made),
+    /// Reading a long sound file through, for its picture.
+    Measure(PathBuf),
 }
 
-/// A sound file being read: when it last changed, and what's read of it.
+/// What came of a [`Job`].
+enum Done {
+    Clip(Result<Clip, String>),
+    Picture(Result<Picture, String>),
+}
+
+/// A sound file's length and shape, for drawing it.
+#[derive(Debug, Clone)]
+pub(super) struct Picture {
+    pub(super) info: ClipInfo,
+    pub(super) shape: Arc<Overview>,
+}
+
+/// Something read: when its file last changed (none for a made sound), and
+/// what it held or why it can't be read.
+struct Read<T> {
+    changed: Option<SystemTime>,
+    got: Result<T, String>,
+}
+
+/// Something being read.
 struct Reading {
     changed: Option<SystemTime>,
-    done: Receiver<Result<Clip, String>>,
+    done: Receiver<Done>,
+}
+
+/// Where a recording's samples come from.
+#[derive(Debug, Clone, PartialEq)]
+enum Source {
+    /// The sound file at this place in the project.
+    File(String),
+    Made(Made),
+}
+
+impl Source {
+    /// What it's kept by.
+    fn key(&self) -> String {
+        match self {
+            Self::File(path) => path.clone(),
+            Self::Made(made) => format!("made {made:?}"),
+        }
+    }
+}
+
+/// A sound the game can play, worked out ahead.
+struct Known {
+    /// Its file's place in the project.
+    path: String,
+    recipe: Arc<Recipe>,
+    /// What each of its recordings plays, and what it's kept by: none for
+    /// one whose file is gone.
+    sources: Vec<Option<(String, Source)>>,
+    chooser: Chooser,
+    /// Its number, for its own limit.
+    number: u64,
+}
+
+/// Whether a sound's files are read.
+enum Ready {
+    Yes,
+    Waiting,
 }
 
 /// The sound card and the sound files read so far.
@@ -44,15 +111,21 @@ pub(super) struct Sounds {
     pub(super) device: Option<SoundDevice>,
     /// The device being opened.
     opening: Option<Receiver<SoundDevice>>,
-    /// Sound files read, by their place in the project.
-    read: HashMap<String, Read>,
-    /// Sound files being read, by their place.
+    /// Sounds read and made, by their [`Source::key`].
+    read: HashMap<String, Read<Clip>>,
+    /// Sound files' pictures, by their place in the project.
+    pictures: HashMap<String, Read<Picture>>,
+    /// What's being read.
     reading: HashMap<String, Reading>,
-    /// Sound files to read next, by their place.
-    queue: VecDeque<(String, PathBuf)>,
-    /// The project's sound files' places by their names in game code, as the
-    /// Library had them at `seen`.
-    known: HashMap<String, String>,
+    /// What to read next.
+    queue: VecDeque<(String, Option<SystemTime>, Job)>,
+    /// The project's sounds by their names in game code, as the Library had
+    /// them at `seen`.
+    known: HashMap<String, Known>,
+    /// Made sounds' files as last read, by their place.
+    recipes: HashMap<String, (Option<SystemTime>, Arc<Recipe>)>,
+    /// Sounds changed on their page and not saved: heard as they are there.
+    edited: HashMap<String, Arc<Recipe>>,
     /// The Library's revision when `known` was made.
     seen: Option<u64>,
     /// The sound to preview once it's read, by its place.
@@ -60,8 +133,26 @@ pub(super) struct Sounds {
     /// What game code asked for whose files aren't read yet, with when it
     /// asked: played once they are, or dropped after [`WAIT_FOR_FILES`].
     asked: Vec<(SoundAsk, Instant)>,
+    /// How loud the music playing is by its own file, under what game code
+    /// asks.
+    music_loud: f32,
     /// Whether it was said that the sounds take too much memory.
     said_too_much: bool,
+    /// Sounds whose trouble was said since Play was pressed.
+    said: HashSet<String>,
+    /// When the editor started, which sounds count their time from.
+    since: Option<Instant>,
+}
+
+/// What a play of a sound came to.
+enum Went {
+    Played,
+    /// It wasn't worth starting, or there was no room.
+    LeftOut,
+    /// Its files aren't read yet.
+    Waiting,
+    /// It can't be played, and why.
+    Trouble(String),
 }
 
 impl Sounds {
@@ -79,48 +170,131 @@ impl Sounds {
         }
     }
 
-    /// Follows the project's sound files as `library` has them: looked at
-    /// only when something in it changed. Files changed or gone are
-    /// forgotten, to be read again when they're next played.
-    fn follow(&mut self, library: &Library) {
+    /// Seconds since the editor's sound began.
+    pub(super) fn now(&mut self) -> f64 {
+        self.since
+            .get_or_insert_with(Instant::now)
+            .elapsed()
+            .as_secs_f64()
+    }
+
+    /// Follows the project's sounds as `library` has them: looked at only
+    /// when something in it changed. Files changed or gone are forgotten,
+    /// to be read again when they're next played.
+    pub(super) fn follow(&mut self, library: &Library) {
         if self.seen == Some(library.revision()) {
             return;
         }
         self.seen = Some(library.revision());
-        self.known = super::code_cards::sound_files(library)
+        let mut before = std::mem::take(&mut self.known);
+        let mut recipes = std::mem::take(&mut self.recipes);
+        for (number, (name, path)) in super::code_cards::sound_files(library)
             .into_iter()
-            .collect();
+            .enumerate()
+        {
+            let Some(entry) = library.at(&path) else {
+                continue;
+            };
+            let recipe = if entry.kind == Kind::MadeSound {
+                let kept = recipes
+                    .remove(&path)
+                    .filter(|(changed, _)| *changed == entry.modified);
+                // One that can't be read is a problem of its own; here it
+                // plays nothing.
+                let kept = kept.unwrap_or_else(|| {
+                    let read =
+                        crate::files::read_text(&library.full_path(entry), recipe::MAX_BYTES)
+                            .and_then(|text| recipe::read(&text));
+                    (entry.modified, Arc::new(read.unwrap_or_default()))
+                });
+                let recipe = self
+                    .edited
+                    .get(&path)
+                    .cloned()
+                    .unwrap_or_else(|| kept.1.clone());
+                self.recipes.insert(path.clone(), kept);
+                recipe
+            } else {
+                let key = entry.id.map(|id| id.as_str().to_string());
+                Arc::new(Recipe::plain(key.unwrap_or_default()))
+            };
+            let chooser = before
+                .remove(&name)
+                .filter(|k| k.path == path)
+                .map_or_else(|| Chooser::new(number as u32 * 2_654 + 1), |k| k.chooser);
+            let sources = sources_of(&recipe, library);
+            self.known.insert(
+                name,
+                Known {
+                    path,
+                    recipe,
+                    sources,
+                    chooser,
+                    number: number as u64,
+                },
+            );
+        }
         let now: HashMap<&str, Option<SystemTime>> = library
             .entries()
             .iter()
             .filter(|e| e.kind == Kind::Sound)
             .map(|e| (e.path.as_str(), e.modified))
             .collect();
-        self.read
+        let made: HashSet<&str> = self
+            .known
+            .values()
+            .flat_map(|k| k.sources.iter().flatten())
+            .filter(|(_, source)| matches!(source, Source::Made(_)))
+            .map(|(key, _)| key.as_str())
+            .collect();
+        self.read.retain(|key, read| {
+            made.contains(key.as_str()) || now.get(key.as_str()) == Some(&read.changed)
+        });
+        self.pictures
             .retain(|path, read| now.get(path.as_str()) == Some(&read.changed));
     }
 
-    /// The clip at `path` (its place in the project), if it's read;
-    /// otherwise it's read next, and none.
-    pub(super) fn clip(&mut self, path: &str, library: &Library) -> Option<&Result<Clip, String>> {
-        if !self.read.contains_key(path) {
-            self.queue.retain(|(p, _)| p != path);
-            self.ask_for(path, library, true);
-            self.read_next(library);
-            return None;
+    /// Hears the sound at `path` as `recipe` from now on, though its file
+    /// says otherwise: changed on its page and not saved. None goes back to
+    /// the file.
+    pub(super) fn hear(&mut self, path: &str, recipe: Option<&Recipe>, library: &Library) {
+        match recipe {
+            Some(recipe) => {
+                let recipe = Arc::new(recipe.clone());
+                self.edited.insert(path.to_string(), recipe.clone());
+                if let Some(known) = self.known.values_mut().find(|k| k.path == path) {
+                    known.sources = sources_of(&recipe, library);
+                    known.recipe = recipe;
+                }
+            }
+            None => {
+                if self.edited.remove(path).is_some() {
+                    self.seen = None;
+                }
+            }
         }
-        self.read.get(path).map(|r| &r.clip)
     }
 
-    /// Notes the sound file at `path` to be read, `first` before the others.
-    fn ask_for(&mut self, path: &str, library: &Library, first: bool) {
-        if self.read.contains_key(path)
-            || self.reading.contains_key(path)
-            || self.queue.iter().any(|(p, _)| p == path)
-        {
+    /// Asks for `source` to be read or made, `first` before what else is
+    /// waiting to be.
+    fn ask_for(&mut self, key: &str, source: &Source, library: &Library, first: bool) {
+        if self.read.contains_key(key) || self.reading.contains_key(key) {
             return;
         }
-        let one = (path.to_string(), library.root().join(path));
+        if let Some(at) = self.queue.iter().position(|(k, ..)| k == key) {
+            if first && let Some(one) = self.queue.remove(at) {
+                self.queue.push_front(one);
+            }
+            return;
+        }
+        let one = match source {
+            Source::File(path) => (
+                key.to_string(),
+                library.at(path).and_then(|e| e.modified),
+                Job::Read(library.root().join(path)),
+            ),
+            Source::Made(made) => (key.to_string(), None, Job::Make(*made)),
+        };
         if first {
             self.queue.push_front(one);
         } else {
@@ -128,38 +302,108 @@ impl Sounds {
         }
     }
 
-    /// Starts reading the next files, up to [`READ_AT_ONCE`] at a time.
-    fn read_next(&mut self, library: &Library) {
+    /// Starts the next jobs, up to [`READ_AT_ONCE`] at a time.
+    fn read_next(&mut self) {
         while self.reading.len() < READ_AT_ONCE
-            && let Some((path, full)) = self.queue.pop_front()
+            && let Some((key, changed, job)) = self.queue.pop_front()
         {
-            let changed = library.at(&path).and_then(|e| e.modified);
-            let (send, read) = channel();
+            let (send, done) = channel();
             std::thread::spawn(move || {
-                let _ = send.send(sound::read_file(&full).map_err(|why| why.to_string()));
+                let _ = send.send(match job {
+                    Job::Read(full) => {
+                        Done::Clip(sound::read_file(&full).map_err(|why| why.to_string()))
+                    }
+                    Job::Make(made) => Done::Clip(Ok(made.sound())),
+                    Job::Measure(full) => Done::Picture(
+                        sound::measure_file(&full)
+                            .map(|(info, shape)| Picture {
+                                info,
+                                shape: Arc::new(shape),
+                            })
+                            .map_err(|why| why.to_string()),
+                    ),
+                });
             });
-            self.reading.insert(
-                path,
-                Reading {
-                    changed,
-                    done: read,
-                },
-            );
+            self.reading.insert(key, Reading { changed, done });
         }
+    }
+
+    /// The sound of `source`, if it's read; otherwise it's read next, and
+    /// none.
+    fn source(&mut self, source: &Source, library: &Library) -> Option<&Result<Clip, String>> {
+        let key = source.key();
+        if !self.read.contains_key(&key) {
+            self.ask_for(&key, source, library, true);
+            self.read_next();
+            return None;
+        }
+        self.read.get(&key).map(|r| &r.got)
+    }
+
+    /// The sound file at `path` (its place in the project), if it's read;
+    /// otherwise it's read next, and none.
+    pub(super) fn clip(&mut self, path: &str, library: &Library) -> Option<&Result<Clip, String>> {
+        self.source(&Source::File(path.to_string()), library)
+    }
+
+    /// The sound made from `made`, once it is.
+    pub(super) fn made(&mut self, made: &Made, library: &Library) -> Option<Clip> {
+        self.source(&Source::Made(*made), library)?.clone().ok()
+    }
+
+    /// The length and shape of the sound file at `path`, once it's known.
+    pub(super) fn picture(
+        &mut self,
+        path: &str,
+        library: &Library,
+    ) -> Option<Result<Picture, String>> {
+        if let Some(read) = self.pictures.get(path) {
+            return Some(read.got.clone());
+        }
+        match self.clip(path, library)? {
+            Err(why) => return Some(Err(why.clone())),
+            Ok(clip) if !clip.is_streamed() => {
+                return Some(Ok(Picture {
+                    info: clip.info,
+                    shape: clip.overview.clone(),
+                }));
+            }
+            Ok(_) => {}
+        }
+        let key = format!("picture {path}");
+        if !self.reading.contains_key(&key) && !self.queue.iter().any(|(k, ..)| *k == key) {
+            let changed = library.at(path).and_then(|e| e.modified);
+            let job = Job::Measure(library.root().join(path));
+            self.queue.push_back((key, changed, job));
+            self.read_next();
+        }
+        None
+    }
+
+    /// How the sound called `name` plays now.
+    #[cfg(test)]
+    pub(super) fn recipe_of(&self, name: &str) -> Option<&Recipe> {
+        self.known.get(name).map(|k| &*k.recipe)
+    }
+
+    /// Whether anything is being read.
+    #[cfg(test)]
+    pub(super) fn busy(&self) -> bool {
+        !self.reading.is_empty() || !self.queue.is_empty()
     }
 
     /// How much memory the sounds read take, in bytes.
     fn held(&self) -> usize {
         self.read
             .values()
-            .filter_map(|r| r.clip.as_ref().ok())
+            .filter_map(|r| r.got.as_ref().ok())
             .map(Clip::held)
             .sum()
     }
 
     /// Takes in what the workers finished: the device, and files read. Any
     /// words to show (a preview's file that can't be read).
-    pub(super) fn take_in(&mut self, library: Option<&Library>) -> Option<String> {
+    pub(super) fn take_in(&mut self) -> Option<String> {
         if let Some(opening) = &self.opening {
             match opening.try_recv() {
                 Ok(device) => {
@@ -171,34 +415,167 @@ impl Sounds {
             }
         }
         if !self.reading.is_empty() {
-            let read = &mut self.read;
+            let (read, pictures) = (&mut self.read, &mut self.pictures);
             self.reading
-                .retain(|path, reading| match reading.done.try_recv() {
-                    Ok(clip) => {
+                .retain(|key, reading| match reading.done.try_recv() {
+                    Ok(done) => {
                         let changed = reading.changed;
-                        read.insert(path.clone(), Read { changed, clip });
+                        match done {
+                            Done::Clip(got) => {
+                                read.insert(key.clone(), Read { changed, got });
+                            }
+                            Done::Picture(got) => {
+                                let path = key.trim_start_matches("picture ").to_string();
+                                pictures.insert(path, Read { changed, got });
+                            }
+                        }
                         false
                     }
                     Err(TryRecvError::Disconnected) => false,
                     Err(TryRecvError::Empty) => true,
                 });
         }
-        if let Some(library) = library
-            && !self.queue.is_empty()
-        {
-            self.read_next(library);
+        if !self.queue.is_empty() {
+            self.read_next();
         }
         let waiting = self.waiting.clone()?;
         let read = self.read.get(&waiting)?;
         self.waiting = None;
         let device = self.device.as_mut()?;
         let name = waiting.rsplit('/').next().unwrap_or(&waiting);
-        match &read.clip {
+        match &read.got {
             Ok(clip) => device
                 .preview(clip)
                 .err()
                 .map(|why| format!("Couldn't play {name}: {why}")),
             Err(why) => Some(format!("Couldn't play {name}: {why}")),
+        }
+    }
+
+    /// Whether every recording the sound called `name` may pick is read:
+    /// those that aren't are read next.
+    fn ready(&mut self, name: &str, library: &Library) -> Ready {
+        let Some(known) = self.known.get(name) else {
+            return Ready::Yes;
+        };
+        let missing: Vec<(String, Source)> = known
+            .sources
+            .iter()
+            .enumerate()
+            .filter(|(n, _)| {
+                known.recipe.made.is_some() || known.recipe.recordings.get(*n).is_none_or(|r| r.on)
+            })
+            .filter_map(|(_, s)| s.as_ref())
+            .filter(|(key, _)| !self.read.contains_key(key))
+            .cloned()
+            .collect();
+        if missing.is_empty() {
+            return Ready::Yes;
+        }
+        for (key, source) in &missing {
+            self.ask_for(key, source, library, true);
+        }
+        self.read_next();
+        Ready::Waiting
+    }
+
+    /// Chooses the next play of the sound called `name` and how it goes:
+    /// its sound, how it's played, and its place. `music` for one that goes
+    /// over and over as the game's music.
+    fn next_play(
+        &mut self,
+        name: &str,
+        music: bool,
+        library: &Library,
+    ) -> Result<(Clip, How, String), Went> {
+        let now = self.now();
+        if !self.known.contains_key(name) {
+            return Err(Went::Trouble(format!("the project has no sound {name}")));
+        }
+        if let Ready::Waiting = self.ready(name, library) {
+            return Err(Went::Waiting);
+        }
+        let Some(known) = self.known.get_mut(name) else {
+            return Err(Went::Waiting);
+        };
+        if !music && known.chooser.too_soon(&known.recipe, now) {
+            return Err(Went::LeftOut);
+        }
+        let Some(choice) = known.chooser.next(&known.recipe, now) else {
+            return Err(Went::Trouble(format!(
+                "SoundFile.{name} has no recording to play: open it and add one."
+            )));
+        };
+        let Some(Some((key, _))) = known.sources.get(choice.recording) else {
+            return Err(Went::Trouble(format!(
+                "A recording of SoundFile.{name} is gone from the project: open it and remove it."
+            )));
+        };
+        let mut how = known.recipe.how(&choice, music);
+        how.limit = Some(Limit {
+            of: known.number,
+            most: known.recipe.at_once as usize,
+        });
+        match self.read.get(key).map(|r| &r.got) {
+            Some(Ok(clip)) => Ok((clip.clone(), how, known.path.clone())),
+            Some(Err(why)) => Err(Went::Trouble(format!(
+                "SoundFile.{name} can't be played: {why}"
+            ))),
+            None => Err(Went::Waiting),
+        }
+    }
+
+    /// Plays the sound called `name` for the game, `volume` loud and heard
+    /// from the side `pan`.
+    fn play_named(&mut self, name: &str, volume: f32, pan: f32, library: &Library) -> Went {
+        let (clip, how, _) = match self.next_play(name, false, library) {
+            Ok(next) => next,
+            Err(went) => return went,
+        };
+        let Some(device) = self.device.as_mut() else {
+            return Went::LeftOut;
+        };
+        let how = How {
+            volume: how.volume * volume,
+            pan,
+            ..how
+        };
+        match device.play_sound(&clip, &how) {
+            Ok(_) => Went::Played,
+            Err(LeftOut::Trouble(why)) => {
+                Went::Trouble(format!("SoundFile.{name} couldn't be played: {why}"))
+            }
+            Err(_) => Went::LeftOut,
+        }
+    }
+
+    /// Plays the sound called `name` as the game's music.
+    fn play_music(&mut self, name: &str, volume: f32, fade: f32, library: &Library) -> Went {
+        let same = self
+            .known
+            .get(name)
+            .is_some_and(|k| self.device.as_ref().and_then(|d| d.music()) == Some(k.path.as_str()));
+        if same {
+            if let Some(device) = self.device.as_mut() {
+                device.set_music_volume(volume * self.music_loud);
+            }
+            return Went::Played;
+        }
+        let (clip, how, path) = match self.next_play(name, true, library) {
+            Ok(next) => next,
+            Err(went) => return went,
+        };
+        self.music_loud = how.volume;
+        let Some(device) = self.device.as_mut() else {
+            return Went::LeftOut;
+        };
+        let how = How {
+            volume: how.volume * volume,
+            ..how
+        };
+        match device.play_music(&path, &clip, &how, fade) {
+            Ok(()) => Went::Played,
+            Err(why) => Went::Trouble(format!("SoundFile.{name} couldn't be played: {why}")),
         }
     }
 
@@ -226,6 +603,22 @@ impl Sounds {
     }
 }
 
+/// What each recording of `recipe` plays, in the project `library` is of.
+fn sources_of(recipe: &Recipe, library: &Library) -> Vec<Option<(String, Source)>> {
+    let source = match recipe.made {
+        Some(made) => return vec![Some(Source::Made(made)).map(|s| (s.key(), s))],
+        None => |file: &str| {
+            let entry = library.get(&AssetId::parse(file)?)?;
+            (entry.kind == Kind::Sound).then(|| Source::File(entry.path.clone()))
+        },
+    };
+    recipe
+        .recordings
+        .iter()
+        .map(|r| source(&r.file).map(|s| (s.key(), s)))
+        .collect()
+}
+
 impl Editor {
     /// Starts reading every sound game code can play, as Play is pressed,
     /// so they're ready when it asks.
@@ -235,12 +628,18 @@ impl Editor {
         };
         self.sounds.follow(library);
         self.sounds.said_too_much = false;
-        let mut paths: Vec<String> = self.sounds.known.values().cloned().collect();
-        paths.sort();
-        for path in paths {
-            self.sounds.ask_for(&path, library, false);
+        self.sounds.said.clear();
+        let mut all: Vec<(String, Source)> = self
+            .sounds
+            .known
+            .values()
+            .flat_map(|k| k.sources.iter().flatten().cloned())
+            .collect();
+        all.sort_by(|a, b| a.0.cmp(&b.0));
+        for (key, source) in &all {
+            self.sounds.ask_for(key, source, library, false);
         }
-        self.sounds.read_next(library);
+        self.sounds.read_next();
     }
 
     /// Plays what game code asked of sound since the last tick: sounds
@@ -289,8 +688,8 @@ impl Editor {
         }
     }
 
-    /// Plays what's been asked for and has its file read, noting what went
-    /// wrong in `problems`.
+    /// Plays what's been asked for and has its files read, noting what went
+    /// wrong in `problems`: once a play for each sound.
     fn play_asked(&mut self, now: Instant, problems: &mut Vec<String>) {
         let Some(library) = &self.library else {
             self.sounds.asked.clear();
@@ -300,12 +699,31 @@ impl Editor {
         let reach = self.pixels.resolution[0] as f32 / per_unit;
         let listener = self.world.looking_at(0).unwrap_or(self.game_camera.centre);
         for (ask, when) in std::mem::take(&mut self.sounds.asked) {
-            let (name, music) = match &ask {
-                SoundAsk::Play { sound, .. } => (sound, false),
-                SoundAsk::Music { sound, .. } => (sound, true),
+            let (went, name, music) = match &ask {
+                SoundAsk::Play { sound, volume, at } => {
+                    let heard = match at {
+                        None => Some((1.0, 0.0)),
+                        Some(at) => sound::game::placed(*at, listener, reach),
+                    };
+                    // Too far to hear: nothing of it is looked at.
+                    let Some((near, pan)) = heard else {
+                        continue;
+                    };
+                    let went = self.sounds.play_named(sound, volume * near, pan, library);
+                    (went, sound, false)
+                }
+                SoundAsk::Music {
+                    sound,
+                    volume,
+                    fade,
+                } => {
+                    let went = self.sounds.play_music(sound, *volume, *fade, library);
+                    (went, sound, true)
+                }
                 SoundAsk::MusicVolume(volume) => {
+                    let loud = volume * self.sounds.music_loud;
                     if let Some(device) = self.sounds.device.as_mut() {
-                        device.set_music_volume(*volume);
+                        device.set_music_volume(loud);
                     }
                     continue;
                 }
@@ -316,54 +734,18 @@ impl Editor {
                     continue;
                 }
             };
-            let Some(path) = self.sounds.known.get(name).cloned() else {
-                continue;
-            };
-            let clip = match self.sounds.clip(&path, library) {
-                None => {
+            match went {
+                Went::Played | Went::LeftOut => {}
+                Went::Waiting => {
                     if music || now.duration_since(when) < WAIT_FOR_FILES {
                         self.sounds.asked.push((ask, when));
                     }
-                    continue;
                 }
-                Some(Err(why)) => {
-                    problems.push(format!("SoundFile.{name} can't be played: {why}"));
-                    continue;
+                Went::Trouble(why) => {
+                    if self.sounds.said.insert(name.clone()) {
+                        problems.push(why);
+                    }
                 }
-                Some(Ok(clip)) => clip.clone(),
-            };
-            let Some(device) = self.sounds.device.as_mut() else {
-                continue;
-            };
-            let trouble = match ask {
-                SoundAsk::Play { volume, at, .. } => {
-                    let heard = match at {
-                        None => Some((1.0, 0.0)),
-                        Some(at) => sound::game::placed(at, listener, reach),
-                    };
-                    heard.and_then(|(near, pan)| {
-                        let how = How {
-                            volume: volume * near,
-                            pan,
-                            ..How::default()
-                        };
-                        match device.play_sound(&clip, &how) {
-                            Err(LeftOut::Trouble(why)) => Some(why),
-                            _ => None,
-                        }
-                    })
-                }
-                SoundAsk::Music { volume, fade, .. } => {
-                    let how = How {
-                        volume,
-                        ..How::over_and_over(&clip)
-                    };
-                    device.play_music(&path, &clip, &how, fade).err()
-                }
-                SoundAsk::MusicVolume(_) | SoundAsk::StopMusic(_) => None,
-            };
-            if let Some(why) = trouble {
-                problems.push(format!("A sound couldn't be played: {why}"));
             }
         }
     }
@@ -400,14 +782,14 @@ impl Editor {
             }
             _ => format!("Playing {name}"),
         });
-        if let Some(said) = self.sounds.take_in(self.library.as_ref()) {
+        if let Some(said) = self.sounds.take_in() {
             self.message = Some(said);
         }
     }
 
     /// Takes in what the sound workers finished, once a frame.
     pub(super) fn keep_sounds(&mut self) {
-        if let Some(said) = self.sounds.take_in(self.library.as_ref()) {
+        if let Some(said) = self.sounds.take_in() {
             self.message = Some(said);
         }
     }
@@ -415,4 +797,4 @@ impl Editor {
 
 #[cfg(test)]
 #[path = "sounds_tests.rs"]
-mod tests;
+pub(super) mod tests;
