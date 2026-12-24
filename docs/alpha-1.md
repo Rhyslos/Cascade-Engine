@@ -1,4 +1,4 @@
-# Alpha 1: from Firefight to the farming and life game, and visual scripting
+# Alpha 1: from Firefight to the farming and life game, visual scripting and sound
 
 The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, all the way to the farming and life game. Everything built before it is [rebuild.md](rebuild.md), "Roadmap alpha", kept as it was. **The source of truth is the project lead's roadmap doc** (Cascade Engine: the roadmap, its Alpha 1 tab), updated after every merge; this copy follows it and may lag. Alpha 1 works towards Cascade 1.0, a complete 2D engine.
 
@@ -6,7 +6,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 ## How Alpha 1 works
 
-- **Six milestones** (Firefight, the platformer with a sword, dialogue, tile maps, the farming game, and visual scripting), in that order. Each ends with its game made with Cascade and played from start to end, so every feature is tried in a real game as soon as it's done.
+- **Seven milestones** (Firefight, the platformer with a sword, dialogue, tile maps, the farming game, visual scripting, and the sound suite), in that order. Each ends with its game made with Cascade and played from start to end, so every feature is tried in a real game as soon as it's done.
 - **Every feature says why it's there:** the moment in a game that needs it. A feature no game on the way needs isn't on the list; it waits until one does.
 - **Cheapest game first,** so a finished game comes as early as possible.
 - **Each feature is built in its smallest useful version,** and grows when a later game needs more. A later milestone says when it grows something an earlier one built.
@@ -174,7 +174,76 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 17. ✅ **Show as Cas,** and turning a flow into a code file for good. *Why:* the way from nodes to code.
 18. ✅ **A game made with flows, played through:** the first-level sample's code (its hero, its door and what hurts) made as flows. *Why:* the milestone's proof.
 
-**Ends with:** that sample played through, a scale check (a flow should cost what the same code costs), and a review. Alpha 1 is done. After it, new engine calls get their nodes in batches, not with each one.
+**Ends with:** that sample played through, a scale check (a flow should cost what the same code costs), and a review. From here on, new engine calls get their nodes in batches, not with each one.
+
+## Milestone 7: the sound suite (15 features, in six slices)
+
+**What it is:** a page for sounds with several recordings, a maker for simple sounds, sounds on animation frames and in levels, music that loops cleanly, and volumes for the player. The look is the signed-off mock-up. **Why here:** animation, tile maps and lights have their own workflow, and sound is still "play this file". **How it's built:** the ground first (7a), so that every later feature is fast from its first day and no big speed review is needed at the end.
+
+### The speed rules for sound
+
+1. **Nothing is worked out while playing.** What can be known ahead (trims, loudness, loop marks, which recording files belong to a sound) is worked out when Play is pressed or the file changes. A tick opens no file, searches no list by name and asks for no big piece of memory.
+2. **Files are never rewritten.** Trimming, making equally loud and loop marks are numbers beside the recording, used as it plays. They cost nothing extra.
+3. **Short sounds in memory, long ones from the disk.** Past 10 seconds a sound is read as it plays.
+4. **A sound nobody can hear isn't started.** Too far away, too quiet, past its own “most at once” or inside its shortest gap: it's left out before anything is spent on it.
+5. **At most 64 sounds at once, however big the game.** A new sound takes the place of the quietest one, instead of failing.
+6. **Effects go on a group, never on each sound.** An effect on every sound costs over twice as much.
+7. **Pages draw only when something changed,** and a sound's picture is made once.
+8. **Every feature brings its own speed test.** A pull request here isn't merged until its row in the table below holds.
+
+### The budgets
+
+Measured on 2026-12-24 on the build machine (2 cores).
+
+| What | Today | Goal |
+| --- | --- | --- |
+| 64 sounds mixed, for one frame (beside the game, not in its way) | 1.1 ms | 1.5 ms, effects on groups included |
+| A three-minute song, held in memory | 69 MB | under 1 MB |
+| The same song, from asked for to heard | over 0.5 s | 0.1 s |
+| All of a game's sounds in memory | no limit | 64 MB, and a warning past it |
+| Files read at the same time as Play starts | all of them | 2 |
+| 1,000 walkers with footsteps and 1,000 sounds placed in a level, a tick | not possible yet | 0.2 ms |
+| The sound page with nothing happening | not built | draws nothing |
+| Making a sound one second long (Make one) | not built | 5 ms (a first try took 1 ms) |
+
+### 7a. The ground
+
+1. ⬜ **Loading done right:** long sounds read from the disk as they play, two files read at a time, and the memory limit. It also fixes a bug: a level's music can be left out silently when its file takes over half a second to read, and a three-minute song does. *Why:* music that always starts, and Play that stays quick with 300 sounds.
+2. ⬜ **Playing decided ahead:** each sound found once as Play is pressed, not looked up through the whole Library each time one plays; the quietest gives way at 64; Music and Sounds as two groups, so a volume is one number to change. *Why:* everything after stands on it.
+
+### 7b. The sound page
+
+3. ⬜ **A sound with several recordings:** its own small file, shuffled picks, pitch and volume a little off, in a row higher, most at once and shortest gap. A plain sound file still plays as today, and game code still says `Sound.play(SoundFile.Footstep)`. *Why:* footsteps that don't sound like a machine.
+4. ⬜ **The page:** the recordings with their pictures, ticks and volumes, the settings on the right, Used by, and changes heard while the game plays. *Why:* tuning by ear.
+5. ⬜ **Fixing recordings:** trimmed edges, Trim the silence, Make equally loud, Play 10 quickly. *Why:* recordings from different places that fit together.
+6. ⬜ **Music's marks:** Once, Over and over and Not heard, Hear the join and Find a clean join. *Why:* an intro that plays once and a loop without a click.
+7. ⬜ **Settings › Sound:** Everything, Music and Sounds, how music changes, what happens while someone talks and while the game is paused, how far sounds are heard, and stereo or mono. *Why:* one place for how the whole game sounds.
+
+### 7c. Make one
+
+8. ⬜ **The sound maker:** eight kinds (Coin, Jump, Hit, Bang, Laser, Power, Click, Splash), Another one, and six sliders. Only its numbers are saved; the sound is made from them as it loads. *Why:* a jump sound in ten seconds, without hunting for one.
+
+### 7d. Sounds on animation frames
+
+9. ⬜ **A Sounds row under the frames,** with a volume each. Looked at only when a frame changes, never every tick. *Why:* steps and sword swings that always match the picture.
+
+### 7e. Sounds in levels
+
+10. ⬜ **A sound on an entity:** always playing, or now and then, full within and heard up to. Found through the grid that already says what's where, so only those near the player cost anything. *Why:* a waterfall, a fire, a humming machine.
+11. ⬜ **Seen and heard in the level view:** rings with handles, and Listen. *Why:* placing sounds without pressing Play.
+12. ⬜ **A sound in a zone:** birds every 4 to 9 seconds, anywhere in it. One clock for each zone, asleep while the player is far away. *Why:* a forest that lives.
+
+### 7f. Finding out, and the player's say
+
+13. ⬜ **The Console's Sounds list:** what played, from where, and what was left out and why. It keeps the last 200, and costs nothing while it's off. *Why:* “why don't I hear it?” answered.
+14. ⬜ **Make the screen:** an options screen with the volumes, ready to use. *Why:* every game needs one.
+15. ⬜ **A sample played through with all of it,** and the whole budget table run again. *Why:* the milestone's proof.
+
+**When a game asks for it, not before:** music layers, footsteps by ground, walls that muffle, and sounds shown as words. The ground in 7a is made so they fit: layers share one clock and at most four play, and walls muffle through a few shared groups (rule 6).
+
+**To settle on the way, each asked before it's built:** the names game code uses for the player's Music and Sounds volumes. Nothing here changes the Cas language, and no new keys are needed.
+
+**Ends with:** that sample, the scale check, and a review of this milestone only. Alpha 1 is done: Cascade 1.0, a complete 2D engine.
 
 ## Every milestone, along the way
 
