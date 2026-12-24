@@ -1308,6 +1308,17 @@ in = ["to|To|number|1.0"]
 cas = "Settings.setVolume({to})"
 read = "Settings.volume()"
 [[node]]
+key = "setSoundOn"
+name = "Set sound on"
+twin = "Sound on"
+job = "sound"
+menu = "Sound"
+icon = "sound"
+says = "Turns the sound placed on it on or off."
+who = true
+in = ["to|To|bool|true"]
+set = ["{who}.soundOn=to"]
+[[node]]
 key = "setPlayersMusic"
 name = "Set the player's music"
 twin = "The player's music"

@@ -234,6 +234,7 @@ impl Editor {
             bridge.screens_for_new_level(&world.screens);
             bridge.start_music(world.music.as_ref(), fade);
         }
+        self.placed_sounds.leave(&mut self.sounds);
         self.world = world;
         self.particles.left_level();
         self.selection.keep_in(&self.world);

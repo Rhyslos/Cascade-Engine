@@ -15,6 +15,7 @@ use super::component_menu::{Adding, name_row};
 use super::light_card::light_card;
 use super::look_card::{Choices, LookChange, look_card};
 use super::part_cards::{effect_card, projectile_card, skeleton_card, text_card};
+use super::sound_card::sound_card;
 use crate::ui::fields::{self, Axis, Number};
 use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
@@ -290,6 +291,21 @@ impl Editor {
         self.keep_step(kept);
         let kept = light_card(ui, &mut self.world, &mut self.pending, id, adding.light);
         self.keep_step(kept);
+        let sounds = self.sound_choices();
+        let mut hear = None;
+        let kept = sound_card(
+            ui,
+            &mut self.world,
+            &mut self.pending,
+            id,
+            &sounds,
+            adding.sound,
+            &mut hear,
+        );
+        self.keep_step(kept);
+        if let Some(key) = hear {
+            self.try_sound(&key, 1.0);
+        }
         let kept = parallax_card(ui, &mut self.world, &mut self.pending, id, adding.parallax);
         self.keep_step(kept);
         // Draw order, for what draws something: every

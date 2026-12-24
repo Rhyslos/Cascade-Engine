@@ -131,6 +131,7 @@ pub fn library_tagged(
         projectiles::ENTITY_FIELDS,
         texts::ENTITY_FIELDS,
         lights::ENTITY_FIELDS,
+        sounds::ENTITY_FIELDS,
         particles::ENTITY_FIELDS,
         bones::ENTITY_FIELDS,
         paths::ENTITY_FIELDS,

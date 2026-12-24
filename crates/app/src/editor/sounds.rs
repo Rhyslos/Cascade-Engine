@@ -12,7 +12,7 @@ use super::Editor;
 use crate::library::{AssetId, Kind, Library};
 use crate::project::{GameSound, MusicDoes};
 use game::bridge::SoundAsk;
-use sound::game::{How, LeftOut, Limit, Volumes};
+use sound::game::{How, LeftOut, Limit, Started, Volumes};
 use sound::recipe::{self, Made, Recipe};
 use sound::{Chooser, Clip, ClipInfo, Overview, SoundDevice};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -498,6 +498,61 @@ impl Sounds {
         }
     }
 
+    /// How loud the sound with the key `key` is made.
+    pub(super) fn volume_of(&self, key: &str) -> f32 {
+        self.known
+            .get(self.name_of(key))
+            .map_or(1.0, |k| k.recipe.volume)
+    }
+
+    /// Plays the sound with the key `key`, placed in the level, `volume`
+    /// loud from the side `pan`: over and over from as far through as
+    /// `since` seconds take it, or once for none. Nothing while its files
+    /// are being read, or it can't be played.
+    pub(super) fn play_placed(
+        &mut self,
+        key: &str,
+        volume: f32,
+        pan: f32,
+        since: Option<f64>,
+        library: &Library,
+    ) -> Option<Started> {
+        if self.device.as_ref().is_none_or(SoundDevice::is_silent) {
+            return None;
+        }
+        let name = self.name_of(key).to_string();
+        let always = since.is_some();
+        // One always playing leaves when the sound last played as it was, so
+        // it never makes a play elsewhere too soon.
+        let before = self
+            .known
+            .get(&name)
+            .filter(|_| always)
+            .map(|k| k.chooser.clone());
+        let next = self.next_play(&name, always, library).ok();
+        if let (Some(before), Some(known)) = (before, self.known.get_mut(&name)) {
+            known.chooser = before;
+        }
+        let (clip, mut how, _) = next?;
+        how.volume *= volume;
+        how.pan = pan;
+        if let Some(since) = since {
+            how.volume = volume * self.volume_of(key);
+            how.rate = 1.0;
+            how.limit = None;
+            how.music = self
+                .known
+                .get(&name)
+                .is_some_and(|k| k.recipe.counts_as == recipe::CountsAs::Music);
+            let (from, to) = how.part.unwrap_or((0.0, clip.info.seconds()));
+            how.over = Some((from, to));
+            how.begins = Some(from + since.max(0.0) % (to - from).max(0.001));
+        } else {
+            how.over = None;
+        }
+        self.device.as_mut()?.play_sound(&clip, &how).ok()
+    }
+
     /// Whether every recording the sound called `name` may pick is read:
     /// those that aren't are read next.
     fn ready(&mut self, name: &str, library: &Library) -> Ready {
@@ -645,7 +700,7 @@ impl Sounds {
 
     /// Adds what game code just asked for to what's still waiting. Music
     /// still waiting for its file gives way to what's asked of music after.
-    fn ask(&mut self, new: Vec<SoundAsk>, now: Instant) {
+    pub(super) fn ask(&mut self, new: Vec<SoundAsk>, now: Instant) {
         for ask in new {
             let waiting_music = self
                 .asked
@@ -772,6 +827,7 @@ impl Editor {
         if !self.sounds.asked.is_empty() {
             self.play_asked(now, &mut problems);
         }
+        self.follow_placed_sounds();
         if let Some(device) = self.sounds.device.as_mut() {
             problems.extend(device.take_game_sound_failures());
         }
@@ -869,6 +925,7 @@ impl Editor {
     /// Fades the game's sounds and music out as it stops.
     pub(super) fn stop_game_sounds(&mut self) {
         self.sounds.asked.clear();
+        self.placed_sounds.leave(&mut self.sounds);
         if let Some(device) = self.sounds.device.as_mut() {
             device.stop_game_sounds();
         }

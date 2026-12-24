@@ -172,6 +172,7 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
             }
             Part::Effect => (&mine.effect, mine.effect_off) != (&theirs.effect, theirs.effect_off),
             Part::Light => mine.light != theirs.light,
+            Part::Sound => mine.sound != theirs.sound,
             Part::Path => mine.path != theirs.path,
             Part::CameraArea => mine.camera_area != theirs.camera_area,
             Part::Character => {
@@ -215,6 +216,7 @@ fn part_name(part: Part) -> &'static str {
         Part::Skeleton => "Skeleton",
         Part::Effect => "Effect",
         Part::Light => "Light",
+        Part::Sound => "Sound",
         Part::Path => "Path",
         Part::Follows => "Follows a path",
         Part::CameraArea => "Camera area",
@@ -438,6 +440,7 @@ impl Editor {
                         mine.effect_off = theirs.effect_off;
                     }
                     Part::Light => mine.light.clone_from(&theirs.light),
+                    Part::Sound => mine.sound.clone_from(&theirs.sound),
                     Part::Path => mine.path.clone_from(&theirs.path),
                     // The path it follows stays one of its own entities.
                     Part::Follows => {

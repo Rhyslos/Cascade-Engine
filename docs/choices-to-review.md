@@ -978,3 +978,9 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **Where the Console's bar is narrow its chips show an icon and a count.** *Alternative:* the last ones hidden, as before.
 - **A frame has one sound,** in every direction the animation faces; it follows its frame when frames are moved or taken out. *Alternative:* several a frame.
 - **A frame's sound plays where its entity stands,** quieter further off. *Alternative:* the same everywhere.
+- **A placed sound is heard from the middle of the game's view,** as sounds played from code are. *Alternative:* from the player.
+- **An entity with a zone has its sound heard all over the zone;** one without is heard round it. *Alternative:* a sound part of its own for zones.
+- **A sound always playing goes on as if it had played since the game began,** so coming back to a river never starts it afresh. *Alternative:* from its start each time.
+- **At most 16 sounds always playing at once, the nearest.** *Alternative:* only the 64 there are for everything.
+- **A sound dropped on something goes on it, elsewhere on an entity of its own.** *Alternative:* always its own.
+- **Listen hears from the middle of the editor's view.** *Alternative:* from the pointer.

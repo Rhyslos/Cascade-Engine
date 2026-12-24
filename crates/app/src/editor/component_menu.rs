@@ -36,6 +36,7 @@ pub(super) fn name_row(
     let has_skeleton = first.skeleton.is_some();
     let has_effect = first.effect.is_some();
     let has_light = first.light.is_some();
+    let has_sound = first.sound.is_some();
     let has_text = first.text.is_some();
     let has_path = first.path.is_some();
     let has_follows = first.follows.is_some();
@@ -90,6 +91,8 @@ pub(super) fn name_row(
             "Effect"
         } else if has_light {
             "Light"
+        } else if has_sound {
+            "Sound"
         } else if has_text {
             "Text"
         } else if has_zone {
@@ -122,6 +125,7 @@ pub(super) fn name_row(
             let can_bone = !many && !has_skeleton;
             let can_spark = !many && !has_effect;
             let can_shine = !many && !has_light;
+            let can_sound = !many && !has_sound;
             let can_write = if many { lacking.text } else { !has_text };
             let can_route = !many && !has_path;
             let can_follow = if many { lacking.follows } else { !has_follows };
@@ -194,6 +198,7 @@ pub(super) fn name_row(
                 adding.skeleton |= row(ui, can_bone, "Skeleton");
                 adding.effect |= row(ui, can_spark, "Effect");
                 adding.light |= row(ui, can_shine, "Light");
+                adding.sound |= row(ui, can_sound, "Sound");
                 adding.text |= row(ui, can_write, "Text");
                 adding.path |= row(ui, can_route, "Path");
                 adding.follows |= row(ui, can_follow, "Follows a path");
@@ -368,6 +373,7 @@ pub(super) struct Adding {
     pub(super) skeleton: bool,
     pub(super) effect: bool,
     pub(super) light: bool,
+    pub(super) sound: bool,
     pub(super) text: bool,
     pub(super) path: bool,
     pub(super) follows: bool,

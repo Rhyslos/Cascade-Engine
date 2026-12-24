@@ -64,6 +64,7 @@ mod part_cards;
 pub(crate) mod particles;
 mod picture_view;
 mod piece_names;
+mod placed_sounds;
 mod play;
 mod problems;
 mod properties;
@@ -85,6 +86,7 @@ mod sheet_page;
 mod sheet_panel;
 mod skeleton_page;
 mod snapping;
+mod sound_card;
 mod sound_page;
 mod sound_settings;
 mod sounds;
@@ -381,6 +383,13 @@ pub(crate) struct Editor {
     /// has moved since.
     light_held: bool,
     light_moved: bool,
+    /// The picked sound's ring held by its dot, and whether it moved.
+    sound_held: Option<sound_card::Ring>,
+    sound_moved: bool,
+    /// The level's sounds that are playing, and whether they're heard while
+    /// it's edited.
+    placed_sounds: placed_sounds::PlacedSounds,
+    listening: bool,
     /// A freeform zone's shape being edited in the view: what's picked in it.
     shaping: zone_shaping::Shaping,
     /// Shaping a picked line or box collider in the view.
@@ -625,6 +634,10 @@ impl Editor {
             area_shaping: camera_areas::AreaShaping::default(),
             light_held: false,
             light_moved: false,
+            sound_held: None,
+            sound_moved: false,
+            placed_sounds: placed_sounds::PlacedSounds::default(),
+            listening: false,
             shaping: zone_shaping::Shaping::default(),
             collider_shaping: collider_shaping::ColliderShaping::default(),
             play: play::PlayState::default(),
@@ -840,6 +853,7 @@ impl Editor {
         }
         self.find_problems();
         self.keep_sounds();
+        self.listen(ui);
         let open = ui.ctx().animate_bool_with_time(
             egui::Id::new("bottom panel open"),
             self.drawer_open,
