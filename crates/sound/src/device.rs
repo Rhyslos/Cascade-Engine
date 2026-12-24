@@ -17,7 +17,7 @@ use kira::sound::PlaybackState;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle, StaticSoundSettings};
 use kira::sound::streaming::{StreamingSoundData, StreamingSoundHandle};
 use kira::track::{TrackBuilder, TrackHandle};
-use kira::{AudioManager, AudioManagerSettings, Decibels, Easing, Frame, Tween};
+use kira::{AudioManager, AudioManagerSettings, Decibels, Easing, Frame, Panning, Tween};
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
@@ -79,6 +79,18 @@ impl Preview {
         match self {
             Self::Memory(h) => h.set_volume(volume, fade),
             Self::Stream(h) => h.set_volume(volume, fade),
+        }
+    }
+
+    /// Moves it this far to the left (-1) or right (1), over `fade`.
+    pub(crate) fn set_pan(&mut self, pan: f32, fade: Duration) {
+        let fade = Tween {
+            duration: fade,
+            ..Tween::default()
+        };
+        match self {
+            Self::Memory(h) => h.set_panning(Panning(pan), fade),
+            Self::Stream(h) => h.set_panning(Panning(pan), fade),
         }
     }
 
@@ -221,7 +233,9 @@ impl SoundDevice {
             Samples::Streamed(path) => Preview::Stream(
                 track
                     .play(StreamingSoundData::from_decoder(LaterStream::new(
-                        path, clip.info,
+                        path,
+                        clip.info,
+                        (0, clip.info.frames),
                     )))
                     .map_err(|e| format!("couldn't play it ({e})"))?,
             ),
@@ -342,6 +356,9 @@ impl kira::sound::streaming::Decoder for FileStream {
 pub(crate) struct LaterStream {
     path: PathBuf,
     info: ClipInfo,
+    /// The part of it that plays: its first frame, and the one after its
+    /// last. Kira counts its frames from that first one.
+    part: (u64, u64),
     state: Opening,
 }
 
@@ -355,11 +372,14 @@ enum Opening {
 }
 
 impl LaterStream {
-    /// The file at `path`, measured as `info`, to open when it plays.
-    pub(crate) fn new(path: &Path, info: ClipInfo) -> Self {
+    /// The file at `path`, measured as `info`, to open when it plays: only
+    /// the frames of `part`.
+    pub(crate) fn new(path: &Path, info: ClipInfo, part: (u64, u64)) -> Self {
+        let to = part.1.min(info.frames);
         Self {
             path: path.to_path_buf(),
             info,
+            part: (part.0.min(to), to),
             state: Opening::Waiting(0),
         }
     }
@@ -368,10 +388,16 @@ impl LaterStream {
     fn open(&self, from: u64) -> Result<FileStream, ReadError> {
         use kira::sound::streaming::Decoder as _;
         let mut stream = FileStream::open(&self.path, self.info)?;
+        let from = self.part.0 + from;
         if from > 0 {
             stream.seek(usize::try_from(from).unwrap_or(usize::MAX))?;
         }
         Ok(stream)
+    }
+
+    /// How many frames of it play.
+    fn length(&self) -> u64 {
+        self.part.1 - self.part.0
     }
 }
 
@@ -383,7 +409,7 @@ impl kira::sound::streaming::Decoder for LaterStream {
     }
 
     fn num_frames(&self) -> usize {
-        usize::try_from(self.info.frames).unwrap_or(usize::MAX)
+        usize::try_from(self.length()).unwrap_or(usize::MAX)
     }
 
     fn decode(&mut self) -> Result<Vec<Frame>, Self::Error> {
@@ -400,7 +426,7 @@ impl kira::sound::streaming::Decoder for LaterStream {
             Opening::Open(stream) => stream.decode(),
             // Up to the measured length, as Kira asks until then.
             Opening::Waiting(at) | Opening::Failed(at) => {
-                let left = self.info.frames.saturating_sub(*at).min(4096);
+                let left = (self.part.1 - self.part.0).saturating_sub(*at).min(4096);
                 *at += left;
                 Ok(vec![Frame::ZERO; usize::try_from(left).unwrap_or(4096)])
             }
@@ -409,10 +435,14 @@ impl kira::sound::streaming::Decoder for LaterStream {
 
     fn seek(&mut self, index: usize) -> Result<usize, Self::Error> {
         match &mut self.state {
-            Opening::Open(stream) => stream.seek(index),
+            Opening::Open(stream) => {
+                let first = usize::try_from(self.part.0).unwrap_or(usize::MAX);
+                let at = stream.seek(index.saturating_add(first))?;
+                Ok(at.saturating_sub(first))
+            }
             // Kira takes this as where the frames it's handed next start.
             Opening::Waiting(at) | Opening::Failed(at) => {
-                *at = (index as u64).min(self.info.frames);
+                *at = (index as u64).min(self.part.1 - self.part.0);
                 Ok(usize::try_from(*at).unwrap_or(index))
             }
         }
@@ -447,13 +477,17 @@ pub fn time_mixing(sounds: usize) -> Option<f64> {
             channels: 1,
             frames: tone.len() as u64,
         },
-        overview: crate::overview::Overview::new(),
+        overview: std::sync::Arc::default(),
         samples: crate::Samples::Memory(tone.into()),
     };
     let mut device = SoundDevice::for_tests();
     for n in 0..sounds {
-        let pan = (n % 5) as f32 * 0.5 - 1.0;
-        device.play_sound(&clip, 0.5, pan).ok()?;
+        let how = crate::game::How {
+            volume: 0.5,
+            pan: (n % 5) as f32 * 0.5 - 1.0,
+            ..crate::game::How::default()
+        };
+        device.play_sound(&clip, &how).ok()?;
     }
     let Some(Manager::Test(manager)) = &mut device.manager else {
         return None;

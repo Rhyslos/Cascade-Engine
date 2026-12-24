@@ -37,6 +37,8 @@ pub(crate) struct VorbisStream<R: Read + Seek> {
     at: Option<u64>,
     /// Samples decoded on the way to a frame, from that frame on.
     held: Vec<i16>,
+    /// The frame its last page ends on, if one says.
+    length: Option<u64>,
 }
 
 impl<R: Read + Seek> VorbisStream<R> {
@@ -52,7 +54,12 @@ impl<R: Read + Seek> VorbisStream<R> {
         // pages, which end on frame 0, nor the stream's last page: read on
         // its own, it's as long as its packets, not as its page says.
         let mut start = None;
+        let mut length = None;
         vorbis_check::check(&mut reader, |page| {
+            // A page no packet ends on says so with every bit set.
+            if page.granule != u64::MAX {
+                length = Some(page.granule);
+            }
             let starts_sound = page.whole_packets > 0 && !page.last_of_stream;
             if starts_sound && (1..=index).contains(&page.granule) {
                 start = Some(page.at);
@@ -70,6 +77,7 @@ impl<R: Read + Seek> VorbisStream<R> {
             window: PreviousWindowRight::new(),
             at: None,
             held: Vec::new(),
+            length,
         };
         // From the first frame, frames are counted. From a later page,
         // where it is isn't known until that page ends.
@@ -116,6 +124,11 @@ impl<R: Read + Seek> VorbisStream<R> {
     /// Samples a second.
     pub(crate) fn sample_rate(&self) -> u32 {
         self.ident.audio_sample_rate
+    }
+
+    /// How many frames its pages say it holds.
+    pub(crate) fn length(&self) -> Option<u64> {
+        self.length
     }
 
     /// Channels in the file.

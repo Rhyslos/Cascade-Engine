@@ -1307,6 +1307,28 @@ says = "How loud the whole game is, from 0 to 1."
 in = ["to|To|number|1.0"]
 cas = "Settings.setVolume({to})"
 read = "Settings.volume()"
+[[node]]
+key = "setPlayersMusic"
+name = "Set the player's music"
+twin = "The player's music"
+job = "sound"
+menu = "Sound"
+icon = "sound"
+says = "How loud the player has the game's music, from 0 to 1. It's kept between runs."
+in = ["to|To|number|1.0"]
+cas = "Settings.setMusicVolume({to})"
+read = "Settings.musicVolume()"
+[[node]]
+key = "setPlayersSounds"
+name = "Set the player's sounds"
+twin = "The player's sounds"
+job = "sound"
+menu = "Sound"
+icon = "sound"
+says = "How loud the player has the game's sounds, from 0 to 1. It's kept between runs."
+in = ["to|To|number|1.0"]
+cas = "Settings.setSoundsVolume({to})"
+read = "Settings.soundsVolume()"
 
 # ---------------------------------------------------------------- Variables and values
 [[node]]

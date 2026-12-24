@@ -1,32 +1,51 @@
-//! The game's sounds on the device: one-shots, sounds placed in the world
-//! (quieter the further they are from the listener, and to the left or
-//! right), and one music track that loops. They play on a track of their
-//! own, paused with the game and faded out on Stop; the Library's preview
-//! never touches it.
+//! The game's sounds on the device: sounds played once or over and over,
+//! sounds placed in the world (quieter the further they are from the
+//! listener, and to the left or right), and one piece of music. They play
+//! in two groups, **Sounds** and **Music**, each as loud as the player has
+//! it, on a track of the game's own, paused with the game and faded out on
+//! Stop; the Library's preview never touches it.
+//!
+//! At most [`MAX_PLAYING`] sounds play at once: a louder one takes the
+//! place of the quietest.
 
 use crate::SoundDevice;
 use crate::device::{LaterStream, Manager, Preview, memory_sound};
 use crate::read::{Clip, Samples};
+use kira::effect::compressor::CompressorBuilder;
 use kira::sound::streaming::StreamingSoundData;
+use kira::sound::{PlaybackPosition, Region};
 use kira::track::{TrackBuilder, TrackHandle};
-use kira::{Decibels, Panning, Tween};
+use kira::{Decibels, Panning, PlaybackRate, Tween};
 use std::time::Duration;
 
-/// The most game sounds playing at once: past it, a new one isn't
-/// started, so a game making a sound every tick can't pile up thousands.
+/// The most game sounds playing at once: past it, a new one takes the place
+/// of the quietest, so a game making a sound every tick can't pile up
+/// thousands.
 pub const MAX_PLAYING: usize = 64;
 
 /// The loudest a sound may be made: twice as loud as its file.
 pub const LOUDEST: f32 = 2.0;
 
+/// The quietest a sound is started at: under it, nobody would hear it.
+pub const QUIETEST: f32 = 0.004;
+
 /// How long pausing and carrying on take, so they never click.
 const PAUSE_FADE: Duration = Duration::from_millis(30);
 /// How long Stop takes to fade the game's sounds out.
 const STOP_FADE: Duration = Duration::from_millis(60);
+/// How long a sound that gives way takes to fade out.
+const GIVE_WAY_FADE: Duration = Duration::from_millis(20);
 /// How long changing the volume of the music playing takes.
 const VOLUME_FADE: Duration = Duration::from_millis(500);
+/// How long a sound takes to follow a change to where it's heard from.
+const FOLLOW_FADE: Duration = Duration::from_millis(50);
 /// The longest one piece of music takes to give way to the next, in seconds.
 pub const LONGEST_FADE: f32 = 60.0;
+/// Room on a group's track: its sounds, and those still fading out.
+const ROOM: usize = MAX_PLAYING * 4;
+/// How loud all sounds together may get before they're held back, in
+/// decibels, and how firmly: a crowd of them never crackles.
+const HELD_BACK: (f64, f64) = (-3.0, 6.0);
 
 /// A fade of `seconds`, brought within reason.
 fn fade_of(seconds: f32) -> Duration {
@@ -68,122 +87,319 @@ pub fn placed(at: [f32; 2], listener: [f32; 2], reach: f32) -> Option<(f32, f32)
     Some((volume, pan))
 }
 
+/// How a sound is played.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct How {
+    /// How loud: 1 as the file is.
+    pub volume: f32,
+    /// To the left (-1) or right (1).
+    pub pan: f32,
+    /// How fast, and so how high: 1 as the file is, 2 an octave up.
+    pub rate: f64,
+    /// The part of the file that plays, in seconds: all of it for none.
+    pub part: Option<(f64, f64)>,
+    /// Where it goes over and over, in seconds of the file, once it gets
+    /// there: none for once through.
+    pub over: Option<(f64, f64)>,
+}
+
+impl Default for How {
+    fn default() -> Self {
+        Self {
+            volume: 1.0,
+            pan: 0.0,
+            rate: 1.0,
+            part: None,
+            over: None,
+        }
+    }
+}
+
+impl How {
+    /// The whole of `clip`, over and over.
+    pub fn over_and_over(clip: &Clip) -> Self {
+        Self {
+            over: Some((0.0, clip.info.seconds())),
+            ..Self::default()
+        }
+    }
+
+    /// The frames of `clip` that play, and those that go over and over,
+    /// counted from the first that plays.
+    fn frames(&self, clip: &Clip) -> ((u64, u64), Option<(usize, usize)>) {
+        let rate = f64::from(clip.info.sample_rate);
+        let all = clip.info.frames;
+        // Nonsense counts as nought.
+        let frame = |seconds: f64| ((seconds * rate).round().max(0.0) as u64).min(all);
+        let part = self
+            .part
+            .map(|(from, to)| (frame(from), frame(to)))
+            .filter(|(from, to)| to > from)
+            .unwrap_or((0, all));
+        let over = self.over.and_then(|(from, to)| {
+            let from = frame(from).clamp(part.0, part.1) - part.0;
+            let to = frame(to).clamp(part.0, part.1) - part.0;
+            (to > from).then_some((from as usize, to as usize))
+        });
+        (part, over)
+    }
+}
+
+/// A sound that was started, to change or stop it later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Started(u64);
+
+/// Why a sound wasn't started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LeftOut {
+    /// It's too quiet to be heard.
+    Quiet,
+    /// [`MAX_PLAYING`] louder sounds were playing.
+    TooMany,
+    /// There's no sound card.
+    Silent,
+    /// It couldn't be played, and why.
+    Trouble(String),
+}
+
+/// The volumes the player sets, each 0 to 1.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Volumes {
+    /// Everything the game plays.
+    pub everything: f32,
+    /// Its music.
+    pub music: f32,
+    /// Its sounds.
+    pub sounds: f32,
+}
+
+impl Default for Volumes {
+    fn default() -> Self {
+        Self {
+            everything: 1.0,
+            music: 1.0,
+            sounds: 1.0,
+        }
+    }
+}
+
+/// A sound playing.
+struct Voice {
+    id: Started,
+    sound: Preview,
+    /// How loud it's heard, to find the quietest.
+    loud: f32,
+    pan: f32,
+}
+
 /// The game's track and what's playing on it.
 pub(crate) struct GameTracks {
     track: TrackHandle,
-    playing: Vec<Preview>,
+    sounds: TrackHandle,
+    songs: TrackHandle,
+    playing: Vec<Voice>,
+    last_id: u64,
     /// The music playing, by its file's key, with its sound.
     music: Option<(String, Preview)>,
     /// Why sounds streamed from their files couldn't be played, since the
     /// app last asked.
     failed: Vec<String>,
+    volumes: Volumes,
     paused: bool,
 }
 
+/// Starts `clip` on `track` as `how` says.
+fn start(track: &mut TrackHandle, clip: &Clip, how: &How) -> Result<Preview, String> {
+    let volume = decibels(how.volume);
+    let pan = Panning(if how.pan.is_finite() {
+        how.pan.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    });
+    let rate = PlaybackRate(if how.rate.is_finite() {
+        how.rate.clamp(0.1, 8.0)
+    } else {
+        1.0
+    });
+    let (part, over) = how.frames(clip);
+    let over = over.map(|(from, to)| Region {
+        start: PlaybackPosition::Samples(from),
+        end: kira::sound::EndPosition::Custom(PlaybackPosition::Samples(to)),
+    });
+    let trouble = |e: &dyn std::fmt::Display| format!("couldn't play it ({e})");
+    Ok(match &clip.samples {
+        Samples::Memory(frames) => {
+            let mut data = memory_sound(clip.info, frames.clone())
+                .volume(volume)
+                .panning(pan)
+                .playback_rate(rate)
+                .loop_region(over);
+            data.slice = Some((part.0 as usize, part.1 as usize));
+            Preview::Memory(track.play(data).map_err(|e| trouble(&e))?)
+        }
+        Samples::Streamed(path) => {
+            let data = StreamingSoundData::from_decoder(LaterStream::new(path, clip.info, part))
+                .volume(volume)
+                .panning(pan)
+                .playback_rate(rate)
+                .loop_region(over);
+            Preview::Stream(track.play(data).map_err(|e| trouble(&e))?)
+        }
+    })
+}
+
 impl GameTracks {
-    /// The game's track on a new manager, or none if Kira has no room (it
+    /// The game's tracks on a new manager, or none if Kira has no room (it
     /// always does on a fresh one).
     pub(crate) fn new(manager: &mut Manager) -> Option<Self> {
-        let track = match manager {
+        let mut track = match manager {
             Manager::Card(m) => m.add_sub_track(TrackBuilder::new()).ok()?,
             Manager::Test(m) => m.add_sub_track(TrackBuilder::new()).ok()?,
         };
+        let held_back = CompressorBuilder::new()
+            .threshold(HELD_BACK.0)
+            .ratio(HELD_BACK.1)
+            .attack_duration(Duration::from_millis(2))
+            .release_duration(Duration::from_millis(120));
+        let sounds = track
+            .add_sub_track(
+                TrackBuilder::new()
+                    .sound_capacity(ROOM)
+                    .with_effect(held_back),
+            )
+            .ok()?;
+        let songs = track.add_sub_track(TrackBuilder::new()).ok()?;
         Some(Self {
             track,
-            playing: Vec::new(),
+            sounds,
+            songs,
+            playing: Vec::with_capacity(MAX_PLAYING),
+            last_id: 0,
             music: None,
             failed: Vec::new(),
+            volumes: Volumes::default(),
             paused: false,
         })
     }
 
     fn tidy(&mut self) {
-        for playing in self
-            .playing
-            .iter_mut()
-            .chain(self.music.as_mut().map(|(_, m)| m))
-        {
-            if let Some(why) = playing.pop_error() {
-                self.failed.push(why.to_string());
+        let failed = &mut self.failed;
+        self.playing.retain_mut(|voice| {
+            if let Some(why) = voice.sound.pop_error() {
+                failed.push(why.to_string());
             }
+            voice.sound.state() != kira::sound::PlaybackState::Stopped
+        });
+        if let Some(why) = self.music.as_mut().and_then(|(_, m)| m.pop_error()) {
+            failed.push(why.to_string());
         }
-        self.playing
-            .retain(|p| p.state() != kira::sound::PlaybackState::Stopped);
     }
 
-    /// Starts `clip` on the game's track, `volume` loud, at `pan`, looping
-    /// or not.
-    fn start(
-        &mut self,
-        clip: &Clip,
-        volume: f32,
-        pan: f32,
-        looping: bool,
-    ) -> Result<Preview, String> {
-        let volume = decibels(volume);
-        let pan = Panning(if pan.is_finite() {
-            pan.clamp(-1.0, 1.0)
-        } else {
-            0.0
-        });
-        Ok(match &clip.samples {
-            Samples::Memory(frames) => {
-                let mut data = memory_sound(clip.info, frames.clone())
-                    .volume(volume)
-                    .panning(pan);
-                if looping {
-                    data = data.loop_region(..);
-                }
-                Preview::Memory(
-                    self.track
-                        .play(data)
-                        .map_err(|e| format!("couldn't play it ({e})"))?,
-                )
+    /// Makes room for a sound `loud` as this one: true once there is, the
+    /// quietest having given way if it had to.
+    fn make_room(&mut self, loud: f32) -> bool {
+        if self.playing.len() < MAX_PLAYING {
+            return true;
+        }
+        self.tidy();
+        if self.playing.len() < MAX_PLAYING {
+            return true;
+        }
+        let quietest = self
+            .playing
+            .iter()
+            .enumerate()
+            .min_by(|(_, a), (_, b)| a.loud.total_cmp(&b.loud))
+            .map(|(at, voice)| (at, voice.loud));
+        match quietest {
+            Some((at, quiet)) if quiet < loud => {
+                let mut voice = self.playing.swap_remove(at);
+                voice.sound.stop_over(GIVE_WAY_FADE);
+                true
             }
-            Samples::Streamed(path) => {
-                let mut data = StreamingSoundData::from_decoder(LaterStream::new(path, clip.info))
-                    .volume(volume)
-                    .panning(pan);
-                if looping {
-                    data = data.loop_region(..);
-                }
-                Preview::Stream(
-                    self.track
-                        .play(data)
-                        .map_err(|e| format!("couldn't play it ({e})"))?,
-                )
-            }
-        })
+            _ => false,
+        }
     }
 }
 
 impl SoundDevice {
-    /// Plays `clip` once for the game, `volume` loud (1 as the file is)
-    /// and `pan` to the left (-1) or right (1). Silent devices do nothing;
-    /// past [`MAX_PLAYING`] sounds at once, a plain reason. A long sound's
-    /// file is opened as it starts, away from the frame: one that can't be
-    /// is said by [`Self::take_game_sound_failures`].
-    pub fn play_sound(&mut self, clip: &Clip, volume: f32, pan: f32) -> Result<(), String> {
+    /// Plays `clip` for the game as `how` says, giving back what to change
+    /// or stop it by, or why it was left out. A long sound's file is opened
+    /// as it starts, away from the frame: one that can't be is said by
+    /// [`Self::take_game_sound_failures`].
+    pub fn play_sound(&mut self, clip: &Clip, how: &How) -> Result<Started, LeftOut> {
         let Some(game) = self.game.as_mut() else {
-            return Ok(());
+            return Err(LeftOut::Silent);
         };
-        game.tidy();
-        if game.playing.len() >= MAX_PLAYING {
-            return Err(format!("more than {MAX_PLAYING} sounds at once"));
+        if how.volume < QUIETEST {
+            return Err(LeftOut::Quiet);
         }
-        let sound = game.start(clip, volume, pan, false)?;
-        game.playing.push(sound);
-        Ok(())
+        if !game.make_room(how.volume) {
+            return Err(LeftOut::TooMany);
+        }
+        let sound = start(&mut game.sounds, clip, how).map_err(LeftOut::Trouble)?;
+        game.last_id += 1;
+        let id = Started(game.last_id);
+        game.playing.push(Voice {
+            id,
+            sound,
+            loud: how.volume,
+            pan: how.pan,
+        });
+        Ok(id)
     }
 
-    /// Plays `clip` (its file's key `key`) as the game's music, looping,
-    /// `volume` loud: the music playing fades out as it fades in, over
-    /// `seconds`. The same music again carries on, at the new volume.
+    /// Makes a sound that's playing this loud, from this side: false once it
+    /// has ended. A change too small to hear isn't sent.
+    pub fn change_sound(&mut self, id: Started, volume: f32, pan: f32) -> bool {
+        let Some(voice) = self
+            .game
+            .as_mut()
+            .and_then(|g| g.playing.iter_mut().find(|v| v.id == id))
+        else {
+            return false;
+        };
+        if voice.sound.state() == kira::sound::PlaybackState::Stopped {
+            return false;
+        }
+        if (voice.loud - volume).abs() > 0.01 || (volume <= 0.0 && voice.loud > 0.0) {
+            voice.loud = volume;
+            voice.sound.set_volume(decibels(volume), FOLLOW_FADE);
+        }
+        if (voice.pan - pan).abs() > 0.02 && pan.is_finite() {
+            voice.pan = pan;
+            voice.sound.set_pan(pan.clamp(-1.0, 1.0), FOLLOW_FADE);
+        }
+        true
+    }
+
+    /// Fades a sound out over `seconds`, if it's still playing.
+    pub fn stop_sound(&mut self, id: Started, seconds: f32) {
+        if let Some(game) = self.game.as_mut()
+            && let Some(at) = game.playing.iter().position(|v| v.id == id)
+        {
+            let mut voice = game.playing.swap_remove(at);
+            voice.sound.stop_over(fade_of(seconds));
+        }
+    }
+
+    /// Whether a sound is still playing.
+    pub fn is_playing(&self, id: Started) -> bool {
+        self.game.as_ref().is_some_and(|g| {
+            g.playing
+                .iter()
+                .any(|v| v.id == id && v.sound.state() != kira::sound::PlaybackState::Stopped)
+        })
+    }
+
+    /// Plays `clip` (its file's key `key`) as the game's music, as `how`
+    /// says: the music playing fades out as it fades in, over `seconds`.
+    /// The same music again carries on, at the new volume.
     pub fn play_music(
         &mut self,
         key: &str,
         clip: &Clip,
-        volume: f32,
+        how: &How,
         seconds: f32,
     ) -> Result<(), String> {
         let Some(game) = self.game.as_mut() else {
@@ -192,11 +408,15 @@ impl SoundDevice {
         if let Some((now, sound)) = game.music.as_mut()
             && now == key
         {
-            sound.set_volume(decibels(volume), VOLUME_FADE);
+            sound.set_volume(decibels(how.volume), VOLUME_FADE);
             return Ok(());
         }
-        let mut sound = game.start(clip, 0.0, 0.0, true)?;
-        sound.fade_in(decibels(volume), fade_of(seconds));
+        let silent = How {
+            volume: 0.0,
+            ..*how
+        };
+        let mut sound = start(&mut game.songs, clip, &silent)?;
+        sound.fade_in(decibels(how.volume), fade_of(seconds));
         if let Some((_, mut old)) = game.music.replace((key.to_string(), sound)) {
             old.fade_out(fade_of(seconds));
         }
@@ -224,6 +444,28 @@ impl SoundDevice {
             .music
             .as_ref()
             .map(|(key, _)| key.as_str())
+    }
+
+    /// Makes the game as loud as the player has it, what plays now too.
+    pub fn set_volumes(&mut self, volumes: Volumes) {
+        let Some(game) = self.game.as_mut() else {
+            return;
+        };
+        if game.volumes == volumes {
+            return;
+        }
+        game.volumes = volumes;
+        let fade = Tween {
+            duration: PAUSE_FADE,
+            ..Tween::default()
+        };
+        // Squared, as ears hear it: half way along a slider sounds half as
+        // loud.
+        game.track
+            .set_volume(decibels(volumes.everything.powi(2)), fade);
+        game.songs.set_volume(decibels(volumes.music.powi(2)), fade);
+        game.sounds
+            .set_volume(decibels(volumes.sounds.powi(2)), fade);
     }
 
     /// Pauses the game's sounds and music (the game paused), or carries
@@ -256,6 +498,7 @@ impl SoundDevice {
         for sound in game
             .playing
             .iter_mut()
+            .map(|v| &mut v.sound)
             .chain(game.music.as_mut().map(|(_, m)| m))
         {
             sound.stop_over(STOP_FADE);

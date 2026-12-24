@@ -1363,3 +1363,14 @@ fn scale_a_wide_box_over_solid_ground() {
         0.5,
     );
 }
+
+/// 64 sounds playing at once: mixing them for one frame, on the sound
+/// card's own thread.
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_64_sounds_mixed_a_frame() {
+    let best = (0..5)
+        .filter_map(|_| sound::time_mixing(64))
+        .fold(f64::MAX, f64::min);
+    within("64 sounds mixed, a frame (beside the game)", best, 1.5);
+}
