@@ -956,3 +956,11 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **A `.rip` file isn't shown in the Library** when its picture is beside it, and is renamed, moved, copied and deleted with it. *Alternative:* a file of its own.
 - **One that doesn't fit its picture** is a warning in the Console and a line on the sheet's View card. *Alternative:* the Console alone.
 - **Ripped or Plain isn't kept with the sheet:** it opens Ripped each time. *Alternative:* remembered.
+
+## The sound suite (2026-12-24)
+
+- **The player's volumes in game code:** `Settings.setMusicVolume( … )` and `Settings.setSoundsVolume( … )` beside `Settings.setVolume( … )`, each with one to read it. *Alternative:* one method with the group named, `Settings.setVolume(Volume.Music, 0.5)`.
+- **Half way along a volume sounds half as loud:** the player's volumes follow the ear, where they followed the sound wave. *Alternative:* as before, where most of a slider did little.
+- **Sounds past 10 seconds are read from their file as they play.** *Alternative:* a setting for each sound.
+- **Past 64 sounds at once the quietest gives way,** if the new one is louder. *Alternative:* the oldest.
+- **All sounds together are held back a little when they'd crackle.** Only a crowd of loud ones is touched. *Alternative:* off, or a setting.

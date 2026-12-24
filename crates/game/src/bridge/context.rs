@@ -93,9 +93,6 @@ pub(super) struct Context {
     pub(super) settings: super::settings::Settings,
     /// Whether they changed this tick, to be written as it ends.
     pub(super) settings_changed: bool,
-    /// The music's volume as game code or the level set it, before the
-    /// player's volume.
-    pub(super) music_volume: f32,
     /// The game's conversations, and the one running.
     pub(super) dialogue: super::dialogue::Dialogue,
 }

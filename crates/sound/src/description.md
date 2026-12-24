@@ -16,5 +16,5 @@ Sound files read safely and played.
 | `vorbis_check.rs` | Refusing damaged or greedy Ogg files before they're read. |
 | `vorbis_stream.rs` | Reading an Ogg a packet at a time. |
 | `device.rs` | The sound card, a test one or none, and the Library's preview. |
-| `game.rs` | The game's sounds and music. |
+| `game.rs` | The game's sounds and music: starting one as `How` says, which gives way when too many play, and the player's volumes. |
 | `tests.rs` | The crate's tests. |

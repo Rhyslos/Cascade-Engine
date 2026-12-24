@@ -213,6 +213,10 @@ pub const CALLS: &[&str] = &[
     // The player's settings.
     "volume",
     "set_volume",
+    "music_volume",
+    "set_the_music_volume",
+    "sounds_volume",
+    "set_sounds_volume",
     "text_speed",
     "set_text_speed",
     "is_typing",
@@ -1182,13 +1186,11 @@ impl Bridge {
             return;
         };
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
-            context.music_volume = music.volume;
-            let volume = music.volume * context.settings.volume;
             context.sounds.insert(
                 0,
                 SoundAsk::Music {
                     sound: music.sound.clone(),
-                    volume,
+                    volume: music.volume,
                     fade: sounds::LEVEL_FADE,
                 },
             );
@@ -1201,6 +1203,18 @@ impl Bridge {
             .app_data_ref::<Context>()
             .map(|c| c.screens.clone())
             .unwrap_or_default()
+    }
+
+    /// How loud the player has everything, the music and the sounds, each 0
+    /// to 1.
+    pub fn volumes(&self) -> [f32; 3] {
+        self.lua.app_data_ref::<Context>().map_or([1.0; 3], |c| {
+            [
+                c.settings.volume,
+                c.settings.music_volume,
+                c.settings.sounds_volume,
+            ]
+        })
     }
 
     /// What game code asked of sound since this was last taken, in order:
@@ -1480,7 +1494,6 @@ impl Bridge {
             dialogue: Default::default(),
             settings: Default::default(),
             settings_changed: false,
-            music_volume: 1.0,
             typed_out: Vec::new(),
             skeletons: BTreeMap::new(),
             saves: None,

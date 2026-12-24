@@ -4,11 +4,10 @@
 //! none), read as the game starts and written whenever one changes.
 //!
 //! Game code reads and sets them through `Settings` (`volume`,
-//! `setVolume`, `textSpeed`, `setTextSpeed`); the language is
+//! `setVolume`, `setMusicVolume`, `textSpeed` and the rest); the language is
 //! `Language.use`'s, kept here too.
 
 use super::context::context;
-use super::sounds::SoundAsk;
 use cas::mlua::{self, Lua};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -30,6 +29,10 @@ pub(super) struct Settings {
     pub(super) text_speed: f32,
     /// How loud everything is, 0 to 1.
     pub(super) volume: f32,
+    /// How loud its music is under that, 0 to 1.
+    pub(super) music_volume: f32,
+    /// How loud its sounds are under that, 0 to 1.
+    pub(super) sounds_volume: f32,
 }
 
 impl Default for Settings {
@@ -38,6 +41,8 @@ impl Default for Settings {
             language: String::new(),
             text_speed: 1.0,
             volume: 1.0,
+            music_volume: 1.0,
+            sounds_volume: 1.0,
         }
     }
 }
@@ -52,11 +57,13 @@ impl Settings {
         } else {
             1.0
         };
-        read.volume = if read.volume.is_finite() {
-            read.volume.clamp(0.0, 1.0)
-        } else {
-            1.0
-        };
+        for volume in [
+            &mut read.volume,
+            &mut read.music_volume,
+            &mut read.sounds_volume,
+        ] {
+            *volume = loudness(f64::from(*volume));
+        }
         read.language = read.language.chars().take(35).collect();
         read
     }
@@ -79,11 +86,30 @@ impl Settings {
     }
 }
 
+/// A volume brought within 0 to 1: nonsense is as loud as it's made.
+fn loudness(volume: f64) -> f32 {
+    if volume.is_finite() {
+        volume.clamp(0.0, 1.0) as f32
+    } else {
+        1.0
+    }
+}
+
 impl super::context::Context {
     /// Notes the settings changed: they're written as the tick ends, once
     /// however many times they changed (a volume slider dragged).
     pub(super) fn keep_settings(&mut self) {
         self.settings_changed = true;
+    }
+
+    /// Sets one of the volumes, `which`.
+    fn keep_volume(&mut self, which: fn(&mut Settings) -> &mut f32, volume: f64) {
+        let kept = which(&mut self.settings);
+        let volume = loudness(volume);
+        if *kept != volume {
+            *kept = volume;
+            self.keep_settings();
+        }
     }
 
     /// Writes the settings to the saves folder, when the game has one.
@@ -102,6 +128,14 @@ export single module Settings {
     method float volume() { return 1; }
     -- Sets how loud the game is, from 0 to 1.
     method setVolume(float loudness) { }
+    -- How loud its music is, from 0 to 1.
+    method float musicVolume() { return 1; }
+    -- Sets how loud its music is, from 0 to 1.
+    method setMusicVolume(float loudness) { }
+    -- How loud its sounds are, from 0 to 1.
+    method float soundsVolume() { return 1; }
+    -- Sets how loud its sounds are, from 0 to 1.
+    method setSoundsVolume(float loudness) { }
     -- How fast words type out: 1 as made.
     method float textSpeed() { return 1; }
     -- Sets how fast words type out: 1 as made.
@@ -122,6 +156,18 @@ return {
 			setVolume = function(_, volume)
 				engine.set_volume(tonumber(volume) or 1)
 			end,
+			musicVolume = function(_)
+				return engine.music_volume()
+			end,
+			setMusicVolume = function(_, volume)
+				engine.set_the_music_volume(tonumber(volume) or 1)
+			end,
+			soundsVolume = function(_)
+				return engine.sounds_volume()
+			end,
+			setSoundsVolume = function(_, volume)
+				engine.set_sounds_volume(tonumber(volume) or 1)
+			end,
 			textSpeed = function(_)
 				return engine.text_speed()
 			end,
@@ -138,21 +184,20 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "volume", |lua, (): ()| {
         context(lua, |c| f64::from(c.settings.volume))
     });
+    call!(lua, engine, "music_volume", |lua, (): ()| {
+        context(lua, |c| f64::from(c.settings.music_volume))
+    });
+    call!(lua, engine, "sounds_volume", |lua, (): ()| {
+        context(lua, |c| f64::from(c.settings.sounds_volume))
+    });
     call!(lua, engine, "set_volume", |lua, volume: f64| {
-        context(lua, |c| {
-            let volume = if volume.is_finite() {
-                volume.clamp(0.0, 1.0) as f32
-            } else {
-                1.0
-            };
-            if volume != c.settings.volume {
-                c.settings.volume = volume;
-                // The music playing follows at once.
-                c.sounds
-                    .push(SoundAsk::MusicVolume(c.music_volume * volume));
-                c.keep_settings();
-            }
-        })
+        context(lua, |c| c.keep_volume(|s| &mut s.volume, volume))
+    });
+    call!(lua, engine, "set_the_music_volume", |lua, volume: f64| {
+        context(lua, |c| c.keep_volume(|s| &mut s.music_volume, volume))
+    });
+    call!(lua, engine, "set_sounds_volume", |lua, volume: f64| {
+        context(lua, |c| c.keep_volume(|s| &mut s.sounds_volume, volume))
     });
     call!(lua, engine, "text_speed", |lua, (): ()| {
         context(lua, |c| f64::from(c.settings.text_speed))

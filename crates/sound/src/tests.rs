@@ -229,7 +229,7 @@ fn a_sound_too_long_for_memory_is_refused_from_bytes_and_streamed_from_a_file() 
         clip.info.frames,
         MAX_IN_MEMORY_SECONDS * u64::from(MIN_SAMPLE_RATE) + 10
     );
-    assert_eq!(clip.overview.frames(), clip.info.frames);
+    assert_eq!(clip.held(), 0, "nothing of it is held");
     assert!(clip.info.seconds() > MAX_IN_MEMORY_SECONDS as f64);
 }
 
@@ -641,7 +641,7 @@ fn measuring_matches_reading_and_the_measure_plays_streamed() {
     let (info, overview) = measure_file(&short).unwrap();
     let clip = read_file(&short).unwrap();
     assert_eq!(info, clip.info);
-    assert_eq!(overview, clip.overview);
+    assert_eq!(overview, *clip.overview);
     // The Library plays what it measured straight from the file.
     let mut device = SoundDevice::for_tests();
     device.preview(&Clip::streamed(&short, info)).unwrap();
@@ -710,7 +710,7 @@ pub(crate) fn test_dir(name: &str) -> TempFolder {
 
 mod game_sounds {
     use super::*;
-    use crate::game::{LOUDEST, MAX_PLAYING, decibels, placed};
+    use crate::game::{How, LOUDEST, LeftOut, MAX_PLAYING, Volumes, decibels, placed};
 
     fn tone() -> Clip {
         read_file(&data("tone_mono_44k.ogg")).unwrap()
@@ -742,16 +742,32 @@ mod game_sounds {
         assert_eq!(placed([1.0, 0.0], [0.0, 0.0], 0.0), None);
     }
 
+    /// As loud as `volume`, and nothing else out of the ordinary.
+    fn loud(volume: f32) -> How {
+        How {
+            volume,
+            ..How::default()
+        }
+    }
+
     #[test]
-    fn sounds_play_up_to_the_most_at_once_and_stop_with_the_game() {
+    fn past_the_most_at_once_the_quietest_gives_way() {
         let mut device = SoundDevice::for_tests();
         let clip = tone();
-        for _ in 0..MAX_PLAYING {
-            device.play_sound(&clip, 1.0, 0.0).unwrap();
+        let quiet = device.play_sound(&clip, &loud(0.2)).unwrap();
+        for _ in 1..MAX_PLAYING {
+            device.play_sound(&clip, &loud(0.5)).unwrap();
         }
         assert_eq!(device.game_sounds_playing(), MAX_PLAYING);
-        let why = device.play_sound(&clip, 1.0, 0.0).unwrap_err();
-        assert!(why.contains("sounds at once"), "{why}");
+        assert_eq!(
+            device.play_sound(&clip, &loud(0.1)),
+            Err(LeftOut::TooMany),
+            "quieter than all of them"
+        );
+        assert!(device.is_playing(quiet));
+        let louder = device.play_sound(&clip, &loud(1.0)).unwrap();
+        assert!(!device.is_playing(quiet) && device.is_playing(louder));
+        assert_eq!(device.game_sounds_playing(), MAX_PLAYING);
         device.pause_game_sounds(true);
         device.pause_game_sounds(false);
         device.stop_game_sounds();
@@ -759,19 +775,47 @@ mod game_sounds {
     }
 
     #[test]
+    fn a_sound_nobody_could_hear_isnt_started() {
+        let mut device = SoundDevice::for_tests();
+        assert_eq!(device.play_sound(&tone(), &loud(0.0)), Err(LeftOut::Quiet));
+        assert_eq!(device.game_sounds_playing(), 0);
+    }
+
+    #[test]
+    fn a_playing_sound_is_changed_and_stopped() {
+        let mut device = SoundDevice::for_tests();
+        let how = How {
+            part: Some((0.0, 0.1)),
+            over: Some((0.02, 0.08)),
+            rate: 1.5,
+            ..How::default()
+        };
+        let id = device.play_sound(&tone(), &how).unwrap();
+        assert!(device.change_sound(id, 0.3, -0.5));
+        assert!(device.is_playing(id));
+        device.stop_sound(id, 0.1);
+        assert!(!device.is_playing(id) && !device.change_sound(id, 1.0, 0.0));
+        device.set_volumes(Volumes {
+            everything: 0.5,
+            ..Volumes::default()
+        });
+    }
+
+    #[test]
     fn music_loops_gives_way_to_the_next_and_carries_on_when_the_same() {
         let mut device = SoundDevice::for_tests();
         let clip = tone();
-        device.play_music("a", &clip, 1.0, 0.5).unwrap();
+        let over = How::over_and_over(&clip);
+        device.play_music("a", &clip, &over, 0.5).unwrap();
         assert_eq!(device.music(), Some("a"));
-        device.play_music("a", &clip, 0.5, 0.5).unwrap();
+        device.play_music("a", &clip, &loud(0.5), 0.5).unwrap();
         assert_eq!(device.music(), Some("a"));
-        device.play_music("b", &clip, 1.0, 0.5).unwrap();
+        device.play_music("b", &clip, &over, 0.5).unwrap();
         assert_eq!(device.music(), Some("b"));
         device.set_music_volume(0.2);
         device.stop_music(0.5);
         assert_eq!(device.music(), None);
-        device.play_music("a", &clip, 1.0, 0.5).unwrap();
+        device.play_music("a", &clip, &over, 0.5).unwrap();
         device.stop_game_sounds();
         assert_eq!(device.music(), None, "Stop ends the music too");
     }
@@ -780,11 +824,23 @@ mod game_sounds {
     fn a_silent_device_plays_the_game_nothing_without_failing() {
         let mut device = SoundDevice::silent();
         let clip = tone();
-        device.play_sound(&clip, 1.0, 0.0).unwrap();
-        device.play_music("a", &clip, 1.0, 0.5).unwrap();
+        assert_eq!(device.play_sound(&clip, &loud(1.0)), Err(LeftOut::Silent));
+        device.play_music("a", &clip, &loud(1.0), 0.5).unwrap();
         assert_eq!(device.music(), None);
         assert_eq!(device.game_sounds_playing(), 0);
         device.stop_game_sounds();
+    }
+
+    #[test]
+    fn a_long_oggs_length_is_known_without_reading_it() {
+        let path = data("tone_many_pages.ogg");
+        let read = read_file(&path).unwrap();
+        let mut stream =
+            crate::vorbis_stream::VorbisStream::open(std::fs::File::open(&path).unwrap(), 0)
+                .unwrap()
+                .0;
+        assert_eq!(stream.length(), Some(read.info.frames));
+        assert!(stream.next_packet().is_ok());
     }
 }
 

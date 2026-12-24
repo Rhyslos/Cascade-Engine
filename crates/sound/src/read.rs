@@ -1,7 +1,7 @@
 //! Reading sound files: WAV through `hound` and Ogg Vorbis through
 //! `lewton`, within limits, never crashing on a damaged
 //! file. Short sounds are decoded into memory; long ones (past
-//! [`MAX_IN_MEMORY_SECONDS`]) are measured once and then streamed from
+//! [`MAX_IN_MEMORY_SECONDS`]) are only looked at, and then streamed from
 //! their file as they play.
 
 use crate::overview::Overview;
@@ -22,13 +22,12 @@ pub const MAX_SAMPLE_RATE: u32 = 192_000;
 /// The most channels read. Mono and stereo play as they are; more are
 /// mixed down to one.
 pub const MAX_CHANNELS: u16 = 8;
-/// Sounds up to this long (10 minutes) are held in memory; longer ones
-/// are streamed from their file.
-pub const MAX_IN_MEMORY_SECONDS: u64 = 600;
-/// ...and up to this many frames (128 MB of samples): a 192 kHz sound
-/// past about 87 seconds is streamed too, so reading one never holds
-/// gigabytes.
-pub const MAX_IN_MEMORY_FRAMES: u64 = 16 << 20;
+/// Sounds up to this long are held in memory; longer ones are streamed from
+/// their file, so a song never fills the memory.
+pub const MAX_IN_MEMORY_SECONDS: u64 = 10;
+/// The longest length a file is taken at its word for: past it (a day), the
+/// file is read through to find out.
+const LONGEST_CLAIM_SECONDS: u64 = 24 * 60 * 60;
 
 /// How many frames are decoded at a time.
 const CHUNK_FRAMES: usize = 4096;
@@ -106,8 +105,9 @@ pub enum Samples {
 pub struct Clip {
     /// What it holds.
     pub info: ClipInfo,
-    /// Loudness over its length, for its waveform.
-    pub overview: Overview,
+    /// Loudness over its length, for its waveform: empty for a streamed
+    /// sound, which isn't read through ([`measure_file`] draws one).
+    pub overview: Arc<Overview>,
     /// Its samples.
     pub samples: Samples,
 }
@@ -116,6 +116,14 @@ impl Clip {
     /// Whether it's streamed from its file rather than held in memory.
     pub fn is_streamed(&self) -> bool {
         matches!(self.samples, Samples::Streamed(_))
+    }
+
+    /// How much memory its samples take, in bytes.
+    pub fn held(&self) -> usize {
+        match &self.samples {
+            Samples::Memory(frames) => std::mem::size_of_val(&**frames),
+            Samples::Streamed(_) => 0,
+        }
     }
 }
 
@@ -196,10 +204,17 @@ pub(crate) fn open(path: &Path) -> Result<BufReader<File>, ReadError> {
 }
 
 /// Reads a sound file: held in memory if it's up to
-/// [`MAX_IN_MEMORY_SECONDS`] long, otherwise measured and streamed from
-/// the file when played.
+/// [`MAX_IN_MEMORY_SECONDS`] long, otherwise streamed from the file when
+/// played, and only its length is looked at now.
 pub fn read_file(path: &Path) -> Result<Clip, ReadError> {
-    let mut decoder = Decoder::new(open(path)?)?;
+    let file = open(path)?;
+    let bytes = file.get_ref().metadata()?.len();
+    let mut decoder = Decoder::new(file)?;
+    if let Some(frames) = decoder.length(bytes)
+        && frames > MAX_IN_MEMORY_SECONDS * u64::from(decoder.sample_rate())
+    {
+        return Ok(Clip::streamed(path, decoder.info_with(frames)));
+    }
     let (frames, overview) = decode_all(&mut decoder, Keep::OrStream)?;
     let info = decoder.info_with(overview.frames());
     let samples = match frames {
@@ -208,7 +223,7 @@ pub fn read_file(path: &Path) -> Result<Clip, ReadError> {
     };
     Ok(Clip {
         info,
-        overview,
+        overview: Arc::new(overview),
         samples,
     })
 }
@@ -225,7 +240,7 @@ pub fn read_bytes(bytes: &[u8]) -> Result<Clip, ReadError> {
     let frames = frames.ok_or(ReadError::TooLong)?;
     Ok(Clip {
         info: decoder.info_with(overview.frames()),
-        overview,
+        overview: Arc::new(overview),
         samples: Samples::Memory(frames.into()),
     })
 }
@@ -246,7 +261,7 @@ impl Clip {
     pub fn streamed(path: &Path, info: ClipInfo) -> Self {
         Self {
             info,
-            overview: Overview::new(),
+            overview: Arc::default(),
             samples: Samples::Streamed(path.to_path_buf()),
         }
     }
@@ -269,8 +284,7 @@ fn decode_all<R: Read + Seek>(
     decoder: &mut Decoder<R>,
     keep: Keep,
 ) -> Result<(Option<Vec<Frame>>, Overview), ReadError> {
-    let limit =
-        (MAX_IN_MEMORY_SECONDS * u64::from(decoder.sample_rate())).min(MAX_IN_MEMORY_FRAMES);
+    let limit = MAX_IN_MEMORY_SECONDS * u64::from(decoder.sample_rate());
     let mut kept = (keep != Keep::Nothing).then(Vec::new);
     let mut overview = Overview::new();
     let mut chunk = Vec::with_capacity(CHUNK_FRAMES);
@@ -377,6 +391,23 @@ impl<R: Read + Seek> Decoder<R> {
     /// Samples a second.
     pub(crate) fn sample_rate(&self) -> u32 {
         self.sample_rate
+    }
+
+    /// How many frames it says it holds, without reading them, for a file
+    /// of `bytes`: none when it doesn't say, or what it says can't be so.
+    fn length(&self, bytes: u64) -> Option<u64> {
+        let frames = match &self.inner {
+            Inner::Wav(wav, _) => {
+                let spec = wav.spec();
+                let frame = u64::from(spec.bits_per_sample / 8) * u64::from(spec.channels);
+                // A cut-off file holds no more than its bytes.
+                u64::from(wav.duration()).min(bytes / frame.max(1))
+            }
+            Inner::Ogg(ogg, _) => ogg.length()?,
+            Inner::Gone(_) => return None,
+        };
+        let believable = LONGEST_CLAIM_SECONDS * u64::from(self.sample_rate);
+        (1..=believable).contains(&frames).then_some(frames)
     }
 
     /// What it holds, given how many frames it turned out to have.
