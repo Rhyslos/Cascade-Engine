@@ -90,6 +90,11 @@ impl Chooser {
         })
     }
 
+    /// The recording last played, by its place.
+    pub fn last(&self) -> Option<usize> {
+        self.last
+    }
+
     /// The next recording's place.
     fn recording(&mut self, recipe: &Recipe) -> Option<usize> {
         let ready = |n: usize| recipe.recordings.get(n).is_some_and(|r| r.on);

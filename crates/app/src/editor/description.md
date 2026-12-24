@@ -14,7 +14,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 - **A name code can use:** `code_name`, `usable` and `name_trouble` (`piece_names.rs`); `free_name` (`commands.rs`) for one not taken
 - **What's picked, and moving, copying or deleting it:** `Selection` and its functions (`selection.rs`)
 - **A key or menu command:** `Command` (`commands.rs`); `KeysOn` for whose the Delete key is
-- **Choices of a project's files:** `picture_choices`, `clips_choices` and the rest (`loading.rs`); lists by name in `code_cards.rs` (`sound_files`, `level_files`)
+- **Choices of a project's files:** `picture_choices`, `clips_choices`, `sound_choices` and the rest (`loading.rs`); lists by name in `code_cards.rs` (`sound_files`, `level_files`)
 - **Dropdowns of pictures, pieces and clips:** `look_card.rs`
 - **Choosing another entity:** `pick_from_world` (`entity_picker.rs`)
 - **A sound file's shape, a made sound, or one to play:** `Sounds::picture`, `made` and `clip` (`sounds.rs`)
@@ -87,6 +87,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `sounds.rs` | The sound card, sound files read and kept, previews, and the game's sounds worked out ahead and played. |
 | `sound_page.rs` | A sound's page: its recordings, what it's made from or its music's marks, and how it plays. |
 | `headless.rs` | The editor with no window: checking and playing a project from the command line. |
+| `sound_settings.rs` | Project settings › Sound, and making a ready-to-use options screen. |
 | `project_settings.rs` | Project settings: its list of pages and most of them. |
 | `input_page.rs` | Project settings › Input: actions and their keys. |
 | `translations.rs` | The game's languages and lines as the editor works on them. |
@@ -96,6 +97,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `seasons.rs` | Everything shown in one look at once, such as a season's. |
 | `clips_page.rs` | The Animations page: an animations file's list, its frames playing, and its settings. |
 | `frame_picker.rs` | Picking an animation's frames from its sheet on that page, each row a direction, cutting a picture not cut yet; and the ring showing an animation every way it faces. |
+| `clip_sounds.rs` | Sounds on an animation's frames, on that page. |
 | `clip_hitboxes.rs` | Hitboxes on the Clips page. |
 | `screen_page.rs` | The Screen page, and drawing a screen in the game. |
 | `screen_fonts.rs` | The project's fonts, for screens' words. |

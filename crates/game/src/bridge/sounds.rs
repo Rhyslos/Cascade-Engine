@@ -38,9 +38,6 @@ pub enum SoundAsk {
     StopMusic(f32),
 }
 
-/// How long a level's music takes to take over from the last level's.
-pub(super) const LEVEL_FADE: f32 = 1.5;
-
 /// The option standing in when the game has no sounds.
 const NO_SOUNDS: &str = "NoSoundsYet";
 

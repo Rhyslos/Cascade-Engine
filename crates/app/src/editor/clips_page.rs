@@ -8,6 +8,7 @@
 //! to the file outside the editor is taken in.
 
 use super::Editor;
+use super::clip_sounds;
 use super::doc_tabs::Front;
 use super::frame_picker::{self, Asked, Cut, Picker};
 use super::library_panel::read_picture;
@@ -58,6 +59,10 @@ pub(super) struct OpenClips {
     pub(super) unsaved: bool,
     /// Frames being picked from its sheet, in the clip's place.
     pub(super) picker: Option<Picker>,
+    /// Whether its frames' sounds are heard as it plays here, and the frame
+    /// last heard.
+    hears: bool,
+    heard: Option<usize>,
     /// Whether the picker was asked for: opened as the page is next drawn.
     pick_frames: bool,
 }
@@ -84,6 +89,8 @@ impl OpenClips {
             look: crate::ui::look_around::Look::default(),
             unsaved: false,
             picker: None,
+            hears: true,
+            heard: None,
             pick_frames: false,
         }
     }
@@ -425,6 +432,8 @@ impl Editor {
         }
         let picture_names = self.picture_choices();
         let layer_names = self.layer_names();
+        let sounds = self.sound_choices();
+        let mut hear = Vec::new();
         let per_unit = self.pixels.per_unit;
         let Some(page) = &mut self.clips_page else {
             return;
@@ -471,7 +480,8 @@ impl Editor {
             }
             _ => {
                 page.picker = None;
-                playing(ui, middle, page, &pieces, picture, now, per_unit);
+                playing(ui, middle, page, &pieces, picture, now, per_unit, &sounds);
+                hear = heard_now(page, now);
                 clip_settings(
                     ui,
                     settings,
@@ -480,6 +490,7 @@ impl Editor {
                     picture,
                     &picture_names,
                     &layer_names,
+                    &sounds,
                 );
             }
         }
@@ -491,6 +502,9 @@ impl Editor {
         page.steps.watch(before, &page.clips, settled);
         if let Some(asked) = asked {
             self.picker_asked(asked);
+        }
+        for (sound, volume) in hear {
+            self.try_sound(&sound, volume);
         }
     }
 
@@ -675,7 +689,29 @@ fn clip_speed(ui: &mut egui::Ui, page: &mut OpenClips) {
         });
 }
 
+/// The sounds of the frame that has just come up, while the animation plays
+/// here and is heard: each its key and how loud.
+fn heard_now(page: &mut OpenClips, now: f64) -> Vec<(String, f32)> {
+    let Some(clip) = page.clips.clips.get(page.picked) else {
+        return Vec::new();
+    };
+    if page.paused_at.is_some() || clip.sounds.is_empty() || !page.hears {
+        page.heard = None;
+        return Vec::new();
+    }
+    let shown = clip.frame_at(now - page.started, clip.own_frames(page.facing).len());
+    if page.heard.replace(shown) == Some(shown) {
+        return Vec::new();
+    }
+    clip.sounds
+        .iter()
+        .filter(|s| s.frame as usize == shown + 1)
+        .map(|s| (s.sound.clone(), s.volume))
+        .collect()
+}
+
 /// The picked clip playing over its frames.
+#[allow(clippy::too_many_arguments)]
 fn playing(
     ui: &mut egui::Ui,
     rect: Rect,
@@ -684,6 +720,7 @@ fn playing(
     picture: Option<(egui::TextureId, [u32; 2])>,
     now: f64,
     per_unit: f32,
+    sounds: &clip_sounds::Names,
 ) {
     use super::clip_hitboxes::{self as hitboxes, BAR_ROW, OnFrame};
     let Some(clip) = page.clips.clips.get(page.picked).cloned() else {
@@ -775,8 +812,8 @@ fn playing(
     {
         page.hitboxes.picked = Some(n);
     }
-    // The strip grows a row of bars for each hitbox.
-    let strip_h = size::CLIP_STRIP_H + clip.hitboxes.len() as f32 * BAR_ROW;
+    // The strip grows a row of bars for each hitbox, over the sounds' row.
+    let strip_h = size::CLIP_STRIP_H + clip.hitboxes.len() as f32 * BAR_ROW + clip_sounds::ROW_H;
     // The frame playing, as large as fits.
     let stage = Rect::from_min_max(
         pos2(room.left(), bar.bottom() + size::GAP),
@@ -892,7 +929,10 @@ fn playing(
             ui.horizontal(|ui| {
                 for (n, name) in frames.iter().enumerate() {
                     let (whole, _) = ui.allocate_exact_size(
-                        vec2(size::CLIP_FRAME, size::CLIP_STRIP_H - 16.0 + rows),
+                        vec2(
+                            size::CLIP_FRAME,
+                            size::CLIP_STRIP_H - 16.0 + rows + clip_sounds::ROW_H,
+                        ),
                         Sense::hover(),
                     );
                     let tile = Rect::from_min_size(
@@ -910,6 +950,7 @@ fn playing(
                     }
                     if let Some(editing) = page.clips.clips.get_mut(page.picked) {
                         hitboxes::bars_under(ui, tile, n, editing, &mut page.hitboxes.picked);
+                        clip_sounds::cell(ui, clip_sounds::under(tile, rows), n, editing, sounds);
                     }
                     let square =
                         Rect::from_min_size(tile.min, vec2(size::CLIP_FRAME, size::CLIP_FRAME));
@@ -1023,6 +1064,7 @@ fn playing(
                         tile.top() + size::CLIP_STRIP_H - 16.0,
                     );
                     hitboxes::names_after(ui, at, editing);
+                    clip_sounds::row_name(ui, at + vec2(0.0, 2.0 + rows));
                 }
                 if response
                     .on_hover_text("Add frames from the sheet")
@@ -1102,6 +1144,9 @@ fn take_frames_out(page: &mut OpenClips, gone: &[usize]) {
                 .filter(|at| !gone.contains(at))
                 .map(|at| clip.hold(at) as u32)
                 .collect();
+            clip_sounds::follow_frames(clip, |n| {
+                (!gone.contains(&n)).then(|| n - gone.iter().filter(|g| **g < n).count())
+            });
             clip.holds.clear();
             for (at, steps) in kept.into_iter().enumerate() {
                 clip.set_hold(at, steps);
@@ -1149,6 +1194,14 @@ fn move_frame(page: &mut OpenClips, from: usize, to: usize) -> bool {
     // Its hold goes with it.
     if let Some(clip) = page.clips.clips.get_mut(page.picked) {
         let mut holds: Vec<u32> = (0..=from.max(to)).map(|at| clip.hold(at) as u32).collect();
+        clip_sounds::follow_frames(clip, |n| {
+            Some(match n {
+                _ if n == from => to,
+                _ if from < n && n <= to => n - 1,
+                _ if to <= n && n < from => n + 1,
+                _ => n,
+            })
+        });
         let held = holds.remove(from);
         holds.insert(to, held);
         for (at, steps) in holds.into_iter().enumerate() {
@@ -1160,6 +1213,7 @@ fn move_frame(page: &mut OpenClips, from: usize, to: usize) -> bool {
 }
 
 /// The picked clip's settings, its events and the file's looks.
+#[allow(clippy::too_many_arguments)]
 fn clip_settings(
     ui: &mut egui::Ui,
     rect: Rect,
@@ -1168,6 +1222,7 @@ fn clip_settings(
     picture: frame_picker::Drawn,
     pictures: &[(String, String)],
     layer_names: &[String],
+    sounds: &clip_sounds::Names,
 ) {
     let under = frame::column_head(
         ui,
@@ -1212,6 +1267,7 @@ fn clip_settings(
                     page.facing = facing;
                     page.frames_picked.clear();
                 }
+                clip_sounds::card(ui, clip, sounds, &mut page.hears);
                 fields::card(ui, "Frame events", |ui| {
                     let mut remove = None;
                     for (n, event) in clip.events.iter().enumerate() {

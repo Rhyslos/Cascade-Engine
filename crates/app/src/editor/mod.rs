@@ -14,6 +14,7 @@ mod camera_areas;
 mod changes_panel;
 mod character_card;
 mod clip_hitboxes;
+mod clip_sounds;
 mod clips_page;
 mod code_cards;
 mod code_page;
@@ -85,6 +86,7 @@ mod sheet_panel;
 mod skeleton_page;
 mod snapping;
 mod sound_page;
+mod sound_settings;
 mod sounds;
 mod speed_window;
 mod status_bar;
@@ -356,6 +358,8 @@ pub(crate) struct Editor {
     sheet_page: Option<sheet_page::OpenSheet>,
     /// The Effects tab: the effects open and how the preview plays.
     effects: effects_tab::EffectsTab,
+    /// Whether the sound settings changed and aren't written yet.
+    sound_unkept: bool,
     /// The sounds open on their pages.
     sound_page: sound_page::SoundPage,
     /// Whether File › Project settings is open on its tab, and in front.
@@ -609,6 +613,7 @@ impl Editor {
             picture_view: None,
             sheet_page: None,
             effects: effects_tab::EffectsTab::default(),
+            sound_unkept: false,
             sound_page: sound_page::SoundPage::default(),
             settings_open: false,
             tables: Vec::new(),

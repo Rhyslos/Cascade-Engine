@@ -126,3 +126,33 @@ fn a_long_song_is_played_from_its_file_and_a_changed_file_is_read_again() {
     assert!(editor.sounds.read.is_empty(), "forgotten once it changed");
     let _ = std::fs::remove_dir_all(inside);
 }
+
+#[test]
+fn the_console_lists_sounds_and_why_one_was_left_out_only_while_asked_to() {
+    let (mut editor, inside) = sounding("listed", &[("Shot.wav", wav(0.2))]);
+    editor.read_game_sounds();
+    until(&mut editor, |e| e.sounds.read.len() == 1);
+    let shoot = |editor: &mut Editor, at: Option<[f32; 2]>| {
+        let ask = SoundAsk::Play {
+            sound: "Shot".into(),
+            volume: 1.0,
+            at,
+        };
+        editor.sounds.ask(vec![ask], Instant::now());
+        editor.play_game_sounds();
+    };
+    shoot(&mut editor, None);
+    let sounds = |e: &Editor| e.console.count(crate::editor::console::Level::Sound);
+    assert_eq!(sounds(&editor), 0, "nothing kept while it's off");
+    editor.console.shown[3] = true;
+    shoot(&mut editor, None);
+    shoot(&mut editor, Some([9_000.0, 0.0]));
+    let said = editor.console.copied();
+    assert!(said.contains("played    Shot"), "{said}");
+    assert!(said.contains("left out  Shot: too far away"), "{said}");
+    for _ in 0..500 {
+        editor.console.add_sound("played    Shot");
+    }
+    assert_eq!(sounds(&editor), 200, "the oldest go first");
+    let _ = std::fs::remove_dir_all(inside);
+}

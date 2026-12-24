@@ -177,13 +177,14 @@ pub(super) enum SettingsPage {
     Gamepad,
     Tags,
     Languages,
+    Sound,
     WhilePlaying,
 }
 
 /// The categories down the left panel, each with its pages. A category
 /// whose one page has its own name is a page itself, with nothing to
 /// fold.
-pub(super) const CATEGORIES: [(&str, &[SettingsPage]); 7] = [
+pub(super) const CATEGORIES: [(&str, &[SettingsPage]); 8] = [
     (
         "Game",
         &[
@@ -202,6 +203,7 @@ pub(super) const CATEGORIES: [(&str, &[SettingsPage]); 7] = [
             SettingsPage::Palettes,
         ],
     ),
+    ("Sound", &[SettingsPage::Sound]),
     (
         "Moving and colliding",
         &[SettingsPage::Slopes, SettingsPage::Layers],
@@ -230,6 +232,7 @@ impl SettingsPage {
             Self::Actions => "Actions",
             Self::Tags => "Tags",
             Self::Languages => "Languages",
+            Self::Sound => "Sound",
             Self::WhilePlaying => "While playing",
         }
     }
@@ -262,6 +265,9 @@ impl SettingsPage {
             Self::Gamepad => "gamepad stick dead zone controller",
             Self::Tags => "tags labels",
             Self::Languages => "languages translations",
+            Self::Sound => {
+                "sound music volume loud quiet fade talking paused heard far stereo mono options screen"
+            }
             Self::WhilePlaying => {
                 "debugging colliders zones layers frame rate fps line traces paths camera areas pause mistake error"
             }
@@ -466,6 +472,7 @@ impl Editor {
                 });
                 self.keep_project_settings();
             }
+            SettingsPage::Sound => self.sound_settings(ui),
             SettingsPage::Layers => self.layers_tab(ui),
             SettingsPage::DrawLayers => self.draw_layers_tab(ui),
             SettingsPage::Palettes => self.palettes_tab(ui),

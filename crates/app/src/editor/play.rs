@@ -185,7 +185,7 @@ impl Editor {
                 bridge.set_translations(checked.translations.clone());
                 bridge.set_conversations(checked.conversations.clone());
                 bridge.show_screens(&self.world.screens);
-                bridge.start_music(self.world.music.as_ref());
+                bridge.start_music(self.world.music.as_ref(), self.game_sound().fade);
                 // From the first tick, so what runs as it begins is seen.
                 bridge.watch_flows(self.flows_watched());
                 self.game = Some(bridge);
@@ -229,9 +229,10 @@ impl Editor {
     /// The game goes on in `world`, the level `name`: its screens and music
     /// start, and what was seen and picked in the last one goes.
     fn start_in(&mut self, world: World, name: &str) {
+        let fade = self.game_sound().fade;
         if let Some(bridge) = &mut self.game {
             bridge.screens_for_new_level(&world.screens);
-            bridge.start_music(world.music.as_ref());
+            bridge.start_music(world.music.as_ref(), fade);
         }
         self.world = world;
         self.particles.left_level();

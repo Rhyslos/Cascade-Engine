@@ -172,7 +172,7 @@ impl Editor {
                 match level {
                     Level::Error => played.errors += 1,
                     Level::Warning => played.warnings += 1,
-                    Level::Info => {}
+                    Level::Info | Level::Sound => {}
                 }
                 if level != Level::Info {
                     played.troubles.push(line.clone());
