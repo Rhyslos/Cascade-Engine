@@ -8,7 +8,7 @@
 //! pieces of the game's pictures as `Piece`.
 
 use super::context::{
-    Carried, Context, Told, change_entity, context, from_number, on_entity, real,
+    Carried, Context, Told, change_entity, context, from_number, on_entity, real, wide,
 };
 use super::library::options;
 use super::sounds::SoundAsk;
@@ -294,12 +294,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "tint", |lua, id: f64| {
         let tint = on_entity(lua, id, |e| e.look.as_ref().map(|l| l.tint))?.flatten();
         Ok(match tint {
-            Some([r, g, b, a]) => (
-                Some(f64::from(r)),
-                Some(f64::from(g)),
-                Some(f64::from(b)),
-                Some(f64::from(a)),
-            ),
+            Some([r, g, b, a]) => (Some(wide(r)), Some(wide(g)), Some(wide(b)), Some(wide(a))),
             None => (None, None, None, None),
         })
     });
@@ -321,7 +316,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "stretch", |lua, id: f64| {
         let stretch = on_entity(lua, id, |e| e.look.as_ref().map(|l| l.stretch))?.flatten();
         Ok(match stretch {
-            Some([x, y]) => (Some(f64::from(x)), Some(f64::from(y))),
+            Some([x, y]) => (Some(wide(x)), Some(wide(y))),
             None => (None, None),
         })
     });
@@ -350,12 +345,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "flash", |lua, id: f64| {
         let flash = on_entity(lua, id, |e| e.look.as_ref().map(|l| l.flash))?.flatten();
         Ok(match flash {
-            Some([r, g, b, a]) => (
-                Some(f64::from(r)),
-                Some(f64::from(g)),
-                Some(f64::from(b)),
-                Some(f64::from(a)),
-            ),
+            Some([r, g, b, a]) => (Some(wide(r)), Some(wide(g)), Some(wide(b)), Some(wide(a))),
             None => (None, None, None, None),
         })
     });

@@ -7,7 +7,7 @@
 //! `setVolume`, `setMusicVolume`, `textSpeed` and the rest); the language is
 //! `Language.use`'s, kept here too.
 
-use super::context::context;
+use super::context::{context, wide};
 use crate::screens::SIZES;
 use cas::mlua::{self, Lua};
 use serde::{Deserialize, Serialize};
@@ -374,13 +374,13 @@ return {
 /// Adds this area's calls to the `engine` table.
 pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "volume", |lua, (): ()| {
-        context(lua, |c| f64::from(c.settings.volume))
+        context(lua, |c| wide(c.settings.volume))
     });
     call!(lua, engine, "music_volume", |lua, (): ()| {
-        context(lua, |c| f64::from(c.settings.music_volume))
+        context(lua, |c| wide(c.settings.music_volume))
     });
     call!(lua, engine, "sounds_volume", |lua, (): ()| {
-        context(lua, |c| f64::from(c.settings.sounds_volume))
+        context(lua, |c| wide(c.settings.sounds_volume))
     });
     call!(lua, engine, "set_volume", |lua, volume: f64| {
         context(lua, |c| c.keep_volume(|s| &mut s.volume, volume))
@@ -410,7 +410,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         context(lua, |c| c.keep_switch(|s| &mut s.flashes, on))
     });
     call!(lua, engine, "text_speed", |lua, (): ()| {
-        context(lua, |c| f64::from(c.settings.text_speed))
+        context(lua, |c| wide(c.settings.text_speed))
     });
     call!(lua, engine, "set_text_speed", |lua, speed: f64| {
         context(lua, |c| {
@@ -426,13 +426,13 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         })
     });
     call!(lua, engine, "words_size", |lua, (): ()| {
-        context(lua, |c| f64::from(c.settings.text_size))
+        context(lua, |c| wide(c.settings.text_size))
     });
     call!(lua, engine, "set_words_size", |lua, size: f64| {
         context(lua, |c| c.keep_size(|s| &mut s.text_size, size))
     });
     call!(lua, engine, "screen_size", |lua, (): ()| {
-        context(lua, |c| f64::from(c.settings.screen_size))
+        context(lua, |c| wide(c.settings.screen_size))
     });
     call!(lua, engine, "set_screen_size", |lua, size: f64| {
         context(lua, |c| c.keep_size(|s| &mut s.screen_size, size))

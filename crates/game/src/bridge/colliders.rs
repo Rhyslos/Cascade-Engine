@@ -509,9 +509,9 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             hit.map(|hit| {
                 (
                     to_number(hit.entity),
-                    hit.point.map(f64::from),
-                    hit.normal.map(f64::from),
-                    f64::from(hit.distance),
+                    hit.point.map(wide),
+                    hit.normal.map(wide),
+                    wide(hit.distance),
                 )
             })
         })

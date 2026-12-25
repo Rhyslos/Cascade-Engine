@@ -65,7 +65,7 @@ fn transforms_and_looks_are_read_and_set() {
     let source = "
         function tick()
             local a = engine.find('A')
-            engine.set_rotation(a, 0.5)
+            engine.set_rotation(a, 90)
             engine.set_scale(a, 1000)
             engine.set_flipped(a, not engine.flipped(a))
             engine.set_tint(a, 0.5, 2, -1)
@@ -80,7 +80,7 @@ fn transforms_and_looks_are_read_and_set() {
     let mut world = world_with(&["A"]);
     run(source, &mut world, 1).unwrap();
     let (_, place, a) = world.iter_placed().next().unwrap();
-    assert_eq!(place.rotation, 0.5);
+    assert_eq!(place.rotation, std::f32::consts::FRAC_PI_2);
     assert!(place.flip_x);
     assert_eq!(a.look.as_ref().unwrap().tint, [0.5, 1.0, 0.0, 1.0]);
 }
@@ -1819,14 +1819,15 @@ end
     // before any `update`. Then the walker, 0.1 a tick, touches the zone
     // (4 to 6) after 35 updates (its right edge, its place + 0.5, at 4),
     // which isn't coming in; it's in after 36, heard at the start of the
-    // next tick, and out after 66, the sitter still inside. Never the box
+    // next tick, and out after 65, when it only touches it again, the
+    // sitter still inside. Never the box
     // on layer 2, nor the zone's own child.
     assert_eq!(
         line("entered"),
         ["entered 0 2.0", "entered 36 1.0"],
         "{printed:?}"
     );
-    assert_eq!(line("exited"), ["exited 66 1.0 now 1"], "{printed:?}");
+    assert_eq!(line("exited"), ["exited 65 1.0 now 1"], "{printed:?}");
     assert_eq!(
         line("walker"),
         ["walker in 5.0", "walker out 5.0"],
@@ -6538,4 +6539,58 @@ end
     let why = crate::level::read(&wild).unwrap_err().to_string();
     assert!(why.contains("1 to 16 copies"), "{why}");
     assert!(matches!(Trail::copies().kind, Kind::Copies { .. }));
+}
+
+#[test]
+fn what_code_sets_reads_back_the_same() {
+    let source = r#"
+import all from "game";
+module Mover {
+    update {
+        entity.position: [7.4, -3.6];
+        entity.turn: -33.3;
+        entity.size: 1.2;
+        print("{entity.position == [7.4, -3.6]} {entity.turn == -33.3} {entity.size == 1.2}");
+        print(entity.position);
+        entity.position +: [0.1, 0.1];
+        print(entity.position);
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let hero = world.spawn("Hero", Transform::default());
+    let mut bridge = Bridge::cas(source, "main.cas", 1, &[]).unwrap();
+    bridge.put_on(hero, "Mover");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    assert_eq!(
+        bridge.take_printed(),
+        ["true true true", "[7.4, -3.6]", "[7.5, -3.5]"]
+    );
+}
+
+#[test]
+fn a_number_of_a_few_decimals_reads_as_written_and_any_goes_back_unchanged() {
+    use super::context::{degrees, radians, wide};
+    for whole in -9000..9000_i32 {
+        let written = f64::from(whole) + f64::from(whole.rem_euclid(1000)) / 1000.0;
+        let written = (written * 1000.0).round() / 1000.0;
+        assert_eq!(wide(written as f32), written);
+    }
+    let mut seed = 0x9E37_79B9_u32;
+    for _ in 0..200_000 {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        let n = f32::from_bits(seed);
+        if n.is_finite() {
+            assert_eq!(wide(n) as f32, n);
+        }
+    }
+    for tenth in -7200..7200 {
+        let written = f64::from(tenth) / 10.0;
+        assert_eq!(degrees(radians(written)), written);
+    }
+    assert!(wide(f32::NAN).is_nan());
+    assert_eq!(wide(f32::INFINITY), f64::INFINITY);
 }

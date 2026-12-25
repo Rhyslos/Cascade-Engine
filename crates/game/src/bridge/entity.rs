@@ -5,7 +5,9 @@
 //! `mirrored`, and the entity's family: `entity.parent`, read and set,
 //! and `entity.children()`.
 
-use super::context::{context, from_number, move_entity, on_entity, on_place, real, to_number};
+use super::context::{
+    context, degrees, from_number, move_entity, on_entity, on_place, radians, real, to_number, wide,
+};
 use cas::mlua::{self, Lua};
 
 /// Its fields in game code's `Entity` (see `library.rs`).
@@ -56,8 +58,7 @@ return {
 			return E.v2(x, y)
 		end,
 		turn = function(id)
-			local turn = engine.rotation(id)
-			return if turn == nil then nil else math.deg(turn)
+			return engine.rotation(id)
 		end,
 		size = function(id)
 			return engine.scale(id)
@@ -71,7 +72,7 @@ return {
 			engine.set_position(id, value.x, value.y)
 		end,
 		turn = function(id, value)
-			engine.set_rotation(id, math.rad(value))
+			engine.set_rotation(id, value)
 		end,
 		size = function(id, value)
 			engine.set_scale(id, value)
@@ -167,7 +168,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     // Transforms.
     call!(lua, engine, "position", |lua, id: f64| {
         Ok(match on_place(lua, id, |p| p.position)? {
-            Some([x, y]) => (Some(f64::from(x)), Some(f64::from(y))),
+            Some([x, y]) => (Some(wide(x)), Some(wide(y))),
             None => (None, None),
         })
     });
@@ -181,7 +182,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         move_entity(lua, id, |place| place.position = [x as f32, y as f32])
     });
     call!(lua, engine, "rotation", |lua, id: f64| {
-        on_place(lua, id, |p| f64::from(p.rotation))
+        on_place(lua, id, |p| degrees(p.rotation))
     });
     call!(
         lua,
@@ -189,11 +190,11 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         "set_rotation",
         |lua, (id, turn): (f64, f64)| {
             let [turn] = real("set_rotation", [turn])?;
-            move_entity(lua, id, |place| place.rotation = turn as f32)
+            move_entity(lua, id, |place| place.rotation = radians(turn))
         }
     );
     call!(lua, engine, "scale", |lua, id: f64| {
-        on_place(lua, id, |p| f64::from(p.scale))
+        on_place(lua, id, |p| wide(p.scale))
     });
     call!(lua, engine, "set_scale", |lua, (id, scale): (f64, f64)| {
         let [scale] = real("set_scale", [scale])?;

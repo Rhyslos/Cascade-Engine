@@ -5,7 +5,7 @@
 //! items. What's shown and set is kept for the
 //! editor to draw over the game ([`ScreenState`]).
 
-use super::context::{context, real};
+use super::context::{context, real, wide};
 use crate::screens::{Element, Screen};
 use cas::mlua::{self, Lua};
 use std::collections::{BTreeMap, BTreeSet};
@@ -445,10 +445,10 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         context(lua, |c| {
             let look = c.screens.looks.get(&part).copied().unwrap_or_default();
             (
-                f64::from(look.offset[0]),
-                f64::from(look.offset[1]),
-                f64::from(look.fade),
-                f64::from(look.scale),
+                wide(look.offset[0]),
+                wide(look.offset[1]),
+                wide(look.fade),
+                wide(look.scale),
             )
         })
     });
