@@ -79,6 +79,9 @@ pub struct KeptLevel {
     /// Its entities, as a level file's text: whoever left is still among
     /// them, holding their place until they come back.
     pub world: String,
+    /// How long it had been left when it was kept or saved, in seconds.
+    #[serde(default, skip_serializing_if = "is_none_at_all")]
+    pub away: f64,
     /// Where its camera was as it started, if it had one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camera_start: Option<[f32; 2]>,
@@ -86,6 +89,10 @@ pub struct KeptLevel {
     /// of whoever left.
     #[serde(default)]
     pub modules: Vec<SavedEntity>,
+}
+
+fn is_none_at_all(seconds: &f64) -> bool {
+    *seconds == 0.0
 }
 
 fn white() -> [f32; 3] {

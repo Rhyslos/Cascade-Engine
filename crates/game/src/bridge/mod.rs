@@ -1188,6 +1188,14 @@ impl Bridge {
         Ok(())
     }
 
+    /// Tells game code on the next tick, before anything else, that the kept
+    /// level `level` was come back to after `seconds`.
+    pub fn came_back(&mut self, level: &str, seconds: f64) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.came_back = Some((level.to_string(), seconds));
+        }
+    }
+
     /// Puts each group's modules on its entities of `world`, their `init`
     /// run, then their saved values put back.
     fn put_back(
@@ -1729,6 +1737,7 @@ impl Bridge {
             rumbles: Default::default(),
             settings_changed: false,
             typed_out: Vec::new(),
+            came_back: None,
             skeletons: BTreeMap::new(),
             saves: None,
             save_wanted: None,
@@ -2037,6 +2046,19 @@ impl Bridge {
                         link.method
                     ));
                 }
+            }
+            // A level come back to catches up before anything happens in it.
+            let back = self
+                .lua
+                .app_data_mut::<Context>()
+                .and_then(|mut c| c.came_back.take());
+            if let Some((level, seconds)) = back {
+                self.guard.start();
+                let told = cas
+                    .tell_game
+                    .call::<()>(("CameBack", "LevelFile", level, seconds));
+                self.guard.end();
+                told?;
             }
             // The engine's events at the start of the tick, heard before its
             // `update`: each entity's frame events, in the order their frames

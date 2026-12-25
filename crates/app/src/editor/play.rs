@@ -27,7 +27,24 @@ pub(super) struct PlayState {
     /// level: changes made there aren't kept.
     elsewhere: Option<String>,
     /// The levels left by `World.visit`, by name, to come back to.
-    kept: std::collections::BTreeMap<String, game::saves::KeptLevel>,
+    kept: std::collections::BTreeMap<String, Left>,
+}
+
+/// A level left to be come back to, and the game's time when its `away` was
+/// right.
+#[derive(Debug)]
+struct Left {
+    level: game::saves::KeptLevel,
+    since: f64,
+}
+
+impl Left {
+    /// The level, with how long it's been left at `now`.
+    fn at(&self, now: f64) -> game::saves::KeptLevel {
+        let mut level = self.level.clone();
+        level.away += (now - self.since).max(0.0);
+        level
+    }
 }
 
 impl PlayState {
@@ -345,6 +362,15 @@ impl Editor {
             .unwrap_or_default()
     }
 
+    /// How long game code has run, in seconds.
+    fn played(&self) -> f64 {
+        let ticks = self
+            .game
+            .as_ref()
+            .map_or(0, game::bridge::Bridge::last_tick);
+        ticks as f64 / f64::from(self.ticks_per_second.max(1))
+    }
+
     /// Game code asked to take an entity to another level: the level it's
     /// in is kept as it is, and the other is come back to as it was left,
     /// or started afresh the first time.
@@ -357,7 +383,7 @@ impl Editor {
             let said = format!("World.visit couldn't go to {}: {why}", visit.level);
             editor.console.add(super::console::Level::Warning, &said);
         };
-        let now = self.clock.time();
+        let (now, played) = (self.clock.time(), self.played());
         let (world, order) = match game::level::write_played(&self.world, now) {
             Ok(written) => written,
             Err(why) => return stays(self, &why.0),
@@ -374,6 +400,7 @@ impl Editor {
         let left = game::saves::KeptLevel {
             level: level.clone(),
             world,
+            away: 0.0,
             camera_start: self.world.camera_start(),
             modules: Vec::new(),
         };
@@ -383,7 +410,7 @@ impl Editor {
         } else if level == visit.level {
             Some(left.clone())
         } else {
-            self.play.kept.get(&visit.level).cloned()
+            self.play.kept.get(&visit.level).map(|left| left.at(played))
         };
         let rules = self.level_rules();
         let (mut world, ids) = match &known {
@@ -448,6 +475,7 @@ impl Editor {
             return;
         };
         let kept = known.is_some();
+        let away = known.as_ref().map(|kept| kept.away);
         self.sounds.leave_level();
         if let Err(error) = bridge.visit(&self.world, &mut world, &groups, &arrived, kept) {
             return self.game_code_failed(&error);
@@ -455,11 +483,18 @@ impl Editor {
         if !kept {
             crate::code::put_components(bridge, checked, &world, &arrived);
         }
+        if let Some(away) = away.filter(|_| level != visit.level) {
+            bridge.came_back(&visit.level, away);
+        }
         self.play.kept.remove(&visit.level);
         if level != visit.level {
             let left = game::saves::KeptLevel {
                 modules: rest,
                 ..left
+            };
+            let left = Left {
+                level: left,
+                since: played,
             };
             self.play.kept.insert(level, left);
         }
@@ -546,6 +581,7 @@ impl Editor {
         let singles = self.saved_singles();
         let singles = bridge.saved_singles(&singles, &mut self.world, &order);
         let level = self.level_now();
+        let played = self.played();
         let save = game::saves::GameSave {
             format: game::saves::FORMAT,
             level,
@@ -555,7 +591,12 @@ impl Editor {
             look: bridge.look(),
             modules,
             singles,
-            kept: self.play.kept.values().cloned().collect(),
+            kept: self
+                .play
+                .kept
+                .values()
+                .map(|left| left.at(played))
+                .collect(),
         };
         let kept = game::saves::write(&save)
             .map_err(|why| why.0)
@@ -625,7 +666,9 @@ impl Editor {
         }
         world.start_saved(&rules, self.clock.time(), save.camera_start);
         self.start_in(world, &save.level);
-        let kept = save.kept.into_iter().map(|k| (k.level.clone(), k));
+        let since = self.played();
+        let left = |level: game::saves::KeptLevel| (level.level.clone(), Left { level, since });
+        let kept = save.kept.into_iter().map(left);
         self.play.kept = kept.collect();
         self.console.add(
             super::console::Level::Info,
