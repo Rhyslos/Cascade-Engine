@@ -354,3 +354,27 @@ fn a_zoom_slides_and_stays_and_a_room_is_kept_to_as_zoomed() {
     world.zoom_to(1_000.0, 0.0);
     assert_eq!(world.zoom(), ZOOMS[1]);
 }
+
+#[test]
+fn a_level_s_first_look_is_where_its_camera_settles() {
+    let camera = Camera {
+        smoothing: 0.3,
+        dead_zone: [0.0, 0.0],
+        offset: [0.0, 1.0],
+        active: true,
+        ..Camera::default()
+    };
+    let (mut world, _, cam) = world([30.0, 8.0], camera);
+    let [x, y] = world.first_look(VIEW, PER_UNIT).unwrap();
+    assert_eq!(at(&world, cam), [0.0, 0.0], "only looked at");
+    for _ in 0..600 {
+        world.follow_cameras(TICK, VIEW, PER_UNIT);
+    }
+    let [there_x, there_y] = at(&world, cam);
+    assert!(
+        (x - there_x).abs() < 0.01 && (y - there_y).abs() < 0.01,
+        "{x} {y}"
+    );
+    world.get_mut(cam).unwrap().camera.as_mut().unwrap().active = false;
+    assert_eq!(world.first_look(VIEW, PER_UNIT), None);
+}

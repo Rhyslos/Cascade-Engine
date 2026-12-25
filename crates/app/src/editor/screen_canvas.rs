@@ -1,0 +1,468 @@
+//! The Screen page's middle: the game's picture with the screen drawn on
+//! it, where parts are picked, moved and resized.
+
+use super::screen_draw::{Drawn, Frame, Ground, Pictures, Values, draw};
+use super::screen_elements::{act_on, element_menu};
+use super::screen_page::{Focus, OpenScreen};
+use crate::ui::theme::{colour, size, text};
+use eframe::egui::{self, Rect, Ui, pos2, vec2};
+use game::screens::{self, Element, Pin, Shows};
+
+/// What the canvas draws a page's screen with.
+pub(super) struct Canvas<'a> {
+    /// The game's picture, over which the screen is drawn.
+    pub(super) frame: Frame,
+    /// The window: nothing of the screen is seen past its edges.
+    pub(super) glass: Rect,
+    /// The room it's all in, the window fitted into it.
+    pub(super) room: Rect,
+    /// The room's clicks and drags.
+    pub(super) response: egui::Response,
+    pub(super) pictures: &'a Pictures,
+    pub(super) fonts: &'a super::screen_fonts::ScreenFonts,
+    /// Whether what's dragged lands in line with the parts round it.
+    pub(super) snap: bool,
+}
+
+/// What's being dragged on the canvas, as it was when it was pressed.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Held {
+    /// The handle held, or none for the part itself.
+    grab: Option<Grab>,
+    offset: [f32; 2],
+    size: [f32; 2],
+    /// Its box, in the screen's pixels.
+    rect: Rect,
+}
+
+/// The screen drawn over the game's picture: a click picks a part, a drag
+/// moves it, and the picked one's handles resize it.
+pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &Canvas<'_>) {
+    let response = &on.response;
+    let ground = on.frame.ground(page.screen.design);
+    let scale = ground.scale;
+    let mut window = ui.new_child(egui::UiBuilder::new().max_rect(on.glass));
+    window.set_clip_rect(on.glass.intersect(ui.clip_rect()));
+    let boxes = draw(
+        &window,
+        &on.frame,
+        &page.name,
+        &page.screen,
+        on.pictures,
+        &Values {
+            picked: page.picked,
+            fonts: Some(on.fonts),
+            ..Values::default()
+        },
+    );
+    #[cfg(test)]
+    for drawn in &boxes {
+        let name = format!("part {}", page.screen.elements[drawn.element].name);
+        crate::ui::test_window::note_at(ui.ctx(), &name, drawn.rect);
+    }
+    // The part under the pointer: the last drawn there.
+    let under = |at: egui::Pos2| {
+        boxes
+            .iter()
+            .rev()
+            .find(|d| d.item.is_none() && d.rect.contains(at))
+            .or_else(|| boxes.iter().rev().find(|d| d.rect.contains(at)))
+            .map(|d| d.element)
+    };
+    let own_box = |at: usize| {
+        let mut all = boxes.iter().filter(|d| d.element == at);
+        let first = all.clone().next()?;
+        Some(all.find(|d| d.item.is_none()).unwrap_or(first).rect)
+    };
+    let picked_rect = page.picked.and_then(own_box);
+    // The picked part's handles, where it can be resized from.
+    let handles: Vec<(Grab, Rect)> = picked_rect
+        .filter(|_| {
+            page.picked
+                .is_some_and(|at| resizable(&page.screen.elements[at]))
+        })
+        .map(|rect| {
+            Grab::ALL
+                .iter()
+                .map(|g| {
+                    let spot = Rect::from_center_size(g.spot(rect), vec2(HANDLE, HANDLE));
+                    (*g, spot)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let pointer = response.hover_pos();
+    let on_handle = |at: egui::Pos2| {
+        handles
+            .iter()
+            .find(|(_, r)| r.expand(2.0).contains(at))
+            .map(|(g, _)| *g)
+    };
+    let painter = ui.painter();
+    let line = |rect: Rect, ink| {
+        let stroke = egui::Stroke::new(size::LINE, ink);
+        painter.rect_stroke(rect.expand(1.0), 0.0, stroke, egui::StrokeKind::Outside);
+    };
+    // The hover light: a softer line round what a click would pick.
+    if page.held.is_none()
+        && let Some(at) = pointer.filter(|p| on_handle(*p).is_none()).and_then(under)
+        && Some(at) != page.picked
+        && let Some(rect) = own_box(at)
+    {
+        line(rect, colour::ACCENT.gamma_multiply(0.5));
+    }
+    for drawn in boxes.iter().filter(|d| Some(d.element) == page.picked) {
+        line(drawn.rect, colour::ACCENT);
+    }
+    for (_, rect) in &handles {
+        painter.rect(
+            *rect,
+            1.0,
+            colour::TEXT_EMPHASIS,
+            egui::Stroke::new(size::LINE, colour::ACCENT),
+            egui::StrokeKind::Inside,
+        );
+    }
+    if let (Some(rect), Some(at)) = (picked_rect, page.picked) {
+        size_pill(ui, on.room, rect, &page.screen.elements[at], scale);
+    }
+    let held_grab = page.held.as_ref().and_then(|h| h.grab);
+    if let Some(grab) = held_grab.or_else(|| pointer.and_then(on_handle)) {
+        ui.ctx().set_cursor_icon(grab.cursor());
+    }
+    // Picked where the press began: a drag has moved on by the time it
+    // counts as one. Only the left button picks and moves, as in every
+    // view; a press on a handle resizes instead.
+    if response.drag_started_by(egui::PointerButton::Primary)
+        && let Some(at) = ui.input(|i| i.pointer.press_origin())
+    {
+        let grab = on_handle(at);
+        if grab.is_none() {
+            page.picked = under(at);
+            page.typed = None;
+        }
+        page.held = page.picked.and_then(|picked| {
+            let element = &page.screen.elements[picked];
+            let rect = own_box(picked)?;
+            let corner = ((rect.min - ground.origin) / scale).to_pos2();
+            Some(Held {
+                grab,
+                offset: element.offset,
+                size: element.size,
+                rect: Rect::from_min_size(corner, rect.size() / scale),
+            })
+        });
+    }
+    if (response.clicked() || response.secondary_clicked())
+        && let Some(at) = response.interact_pointer_pos()
+    {
+        page.picked = under(at);
+        page.typed = None;
+    }
+    if response.double_clicked()
+        && let Some(at) = page.picked
+    {
+        let words = matches!(
+            page.screen.elements[at].shows,
+            Shows::Text { .. } | Shows::Button { .. }
+        );
+        page.focus = Some(if words { Focus::Words } else { Focus::Name });
+    }
+    if page.picked.is_some() {
+        let mut acted = None;
+        response.context_menu(|ui| acted = element_menu(ui));
+        if let (Some(act), Some(at)) = (acted, page.picked) {
+            act_on(page, at, act);
+        }
+    }
+    // Measured from the press, while it's held: whole pixels, none lost.
+    let moved = ui.input(|i| Some(i.pointer.latest_pos()? - i.pointer.press_origin()?));
+    if let (Some(held), Some(moved), Some(at)) = (page.held.clone(), moved, page.picked)
+        && at < page.screen.elements.len()
+    {
+        let mut moved = moved / scale;
+        if on.snap {
+            let lines = snap_lines(page, at, &boxes, &ground);
+            let sides = held.grab.map(Grab::sides);
+            let (by, found) = snapped(held.rect, moved, sides, &lines, SNAP_REACH / scale);
+            moved = by;
+            draw_snap_lines(ui.painter(), &ground, found);
+        }
+        let element = &mut page.screen.elements[at];
+        match held.grab {
+            Some(grab) => {
+                (element.offset, element.size) =
+                    resized(element.pin, held.offset, held.size, grab, moved);
+            }
+            None => {
+                let [across, down] = pin_ways(element.pin);
+                element.offset = [
+                    (held.offset[0] + moved.x * across).round(),
+                    (held.offset[1] + moved.y * down).round(),
+                ];
+            }
+        }
+    }
+    if !response.dragged() {
+        page.held = None;
+    } else {
+        // Drawn where it now is: this frame drew it before it moved.
+        ui.ctx().request_repaint();
+    }
+}
+
+/// How big the picked part is and how far from what it's pinned to, on a
+/// pill under its box `rect` (over it, where there's no room).
+fn size_pill(ui: &Ui, room: Rect, rect: Rect, element: &Element, scale: f32) {
+    let [w, h] = [rect.width() / scale, rect.height() / scale].map(|v| v.round());
+    let [x, y] = element.offset;
+    let away = if x == y {
+        format!("{x}")
+    } else {
+        format!("{x}, {y}")
+    };
+    let words = format!(
+        "{w} × {h} · {away} from the {}",
+        element.pin.name().to_lowercase()
+    );
+    let painter = ui.painter();
+    let galley = painter.layout_no_wrap(words, text::mono(), colour::ON_ACCENT);
+    let wide = galley.size() + vec2(2.0 * size::PILL_PAD, 2.0 * size::ROW_GAP);
+    let half = wide.x / 2.0;
+    let low = room.left() + half;
+    let x = rect.center().x.clamp(low, (room.right() - half).max(low));
+    let gap = HANDLE + size::GAP;
+    let mut pill = Rect::from_min_size(pos2(x - half, rect.bottom() + gap), wide);
+    if pill.bottom() > room.bottom() {
+        pill = pill.translate(vec2(0.0, rect.top() - gap - pill.bottom()));
+    }
+    painter.rect_filled(pill, size::radius::CONTROL, colour::ACCENT);
+    painter.galley(
+        pill.min + vec2(size::PILL_PAD, size::ROW_GAP),
+        galley,
+        colour::ON_ACCENT,
+    );
+}
+
+/// How near a line something dragged lands on it, in points.
+const SNAP_REACH: f32 = 5.0;
+
+/// The lines a dragged part can land on, across (their x) and down (their
+/// y), in the screen's pixels.
+#[derive(Debug, Default)]
+struct SnapLines([Vec<f32>; 2]);
+
+/// The edges and middles of what the part at `at` sits in, and of the parts
+/// beside it there.
+fn snap_lines(page: &OpenScreen, at: usize, boxes: &[Drawn], ground: &Ground) -> SnapLines {
+    let elements = &page.screen.elements;
+    let parent = &elements[at].parent;
+    let mut lines = SnapLines::default();
+    let mut add = |rect: Rect| {
+        for (n, (low, high)) in [(rect.left(), rect.right()), (rect.top(), rect.bottom())]
+            .into_iter()
+            .enumerate()
+        {
+            lines.0[n].extend([low, (low + high) / 2.0, high]);
+        }
+    };
+    let whole = Rect::from_min_size(egui::Pos2::ZERO, ground.size.into());
+    let mut within = Some(whole);
+    for drawn in boxes.iter().filter(|d| d.element != at) {
+        let element = &elements[drawn.element];
+        let holder = Some(&element.name) == parent.as_ref();
+        if holder || (element.parent == *parent && drawn.item.is_none()) {
+            let corner = ((drawn.rect.min - ground.origin) / ground.scale).to_pos2();
+            let rect = Rect::from_min_size(corner, drawn.rect.size() / ground.scale);
+            if holder {
+                within = Some(rect);
+            } else {
+                add(rect);
+            }
+        }
+    }
+    within.into_iter().for_each(&mut add);
+    lines
+}
+
+/// `moved` changed so that `rect`, dragged that far (or with only its
+/// `sides` dragged, resizing it), lands on the nearest of `lines` within
+/// `reach`, each way on its own; and the lines landed on.
+fn snapped(
+    rect: Rect,
+    moved: egui::Vec2,
+    sides: Option<[i8; 2]>,
+    lines: &SnapLines,
+    reach: f32,
+) -> (egui::Vec2, [Option<f32>; 2]) {
+    let mut by = moved;
+    let mut found = [None; 2];
+    for way in 0..2 {
+        let (low, high) = (rect.min[way], rect.max[way]);
+        let own: &[f32] = match sides.map(|s| s[way]) {
+            None => &[low, (low + high) / 2.0, high],
+            Some(-1) => &[low],
+            Some(1) => &[high],
+            Some(_) => &[],
+        };
+        let near = own
+            .iter()
+            .flat_map(|own| lines.0[way].iter().map(move |line| (line - own, *line)))
+            .min_by(|a, b| {
+                (a.0 - moved[way])
+                    .abs()
+                    .total_cmp(&(b.0 - moved[way]).abs())
+            });
+        if let Some((to, line)) = near.filter(|(to, _)| (to - moved[way]).abs() <= reach) {
+            by[way] = to;
+            found[way] = Some(line);
+        }
+    }
+    (by, found)
+}
+
+/// Draws the lines a drag has landed on, right across the screen.
+fn draw_snap_lines(painter: &egui::Painter, ground: &Ground, found: [Option<f32>; 2]) {
+    let stroke = egui::Stroke::new(size::LINE, colour::SNAP_LINE);
+    let whole = Rect::from_min_size(ground.origin, egui::Vec2::from(ground.size) * ground.scale);
+    if let Some(x) = found[0] {
+        painter.vline(ground.origin.x + x * ground.scale, whole.y_range(), stroke);
+    }
+    if let Some(y) = found[1] {
+        painter.hline(whole.x_range(), ground.origin.y + y * ground.scale, stroke);
+    }
+}
+
+/// How big a resize handle is drawn, in points.
+pub(super) const HANDLE: f32 = 7.0;
+
+/// A handle of the picked element: a corner or the middle of a side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Grab {
+    TopLeft,
+    Top,
+    TopRight,
+    Right,
+    BottomRight,
+    Bottom,
+    BottomLeft,
+    Left,
+}
+
+impl Grab {
+    const ALL: [Grab; 8] = [
+        Grab::TopLeft,
+        Grab::Top,
+        Grab::TopRight,
+        Grab::Right,
+        Grab::BottomRight,
+        Grab::Bottom,
+        Grab::BottomLeft,
+        Grab::Left,
+    ];
+
+    /// Which sides it moves: across (-1 left, 1 right, 0 neither) and
+    /// down (-1 top, 1 bottom).
+    fn sides(self) -> [i8; 2] {
+        match self {
+            Grab::TopLeft => [-1, -1],
+            Grab::Top => [0, -1],
+            Grab::TopRight => [1, -1],
+            Grab::Right => [1, 0],
+            Grab::BottomRight => [1, 1],
+            Grab::Bottom => [0, 1],
+            Grab::BottomLeft => [-1, 1],
+            Grab::Left => [-1, 0],
+        }
+    }
+
+    /// Where it's drawn on a box.
+    fn spot(self, rect: Rect) -> egui::Pos2 {
+        let [x, y] = self.sides().map(|s| (f32::from(s) + 1.0) / 2.0);
+        rect.min + rect.size() * vec2(x, y)
+    }
+
+    /// The pointer's look over it.
+    fn cursor(self) -> egui::CursorIcon {
+        match self {
+            Grab::TopLeft | Grab::BottomRight => egui::CursorIcon::ResizeNwSe,
+            Grab::TopRight | Grab::BottomLeft => egui::CursorIcon::ResizeNeSw,
+            Grab::Top | Grab::Bottom => egui::CursorIcon::ResizeVertical,
+            Grab::Left | Grab::Right => egui::CursorIcon::ResizeHorizontal,
+        }
+    }
+}
+
+/// Whether an element's size is its own to change: a one-line text sizes
+/// itself to its words.
+pub(super) fn resizable(element: &Element) -> bool {
+    !matches!(
+        element.shows,
+        Shows::Text {
+            fit: screens::Fit::OneLine,
+            ..
+        }
+    ) || element.size_share != [0.0, 0.0]
+}
+
+/// An element's offset and size after its `grab` handle has been dragged
+/// `moved` game pixels from where it was (`offset`, `size`): the sides
+/// not dragged stay put, whatever it's pinned to. Whole pixels, at least
+/// one each way.
+pub(super) fn resized(
+    pin: Pin,
+    offset: [f32; 2],
+    size: [f32; 2],
+    grab: Grab,
+    moved: egui::Vec2,
+) -> ([f32; 2], [f32; 2]) {
+    let mut offset = offset;
+    let mut size = size;
+    let pin_at = match pin {
+        Pin::TopLeft => [0, 0],
+        Pin::Top => [1, 0],
+        Pin::TopRight => [2, 0],
+        Pin::Left => [0, 1],
+        Pin::Middle => [1, 1],
+        Pin::Right => [2, 1],
+        Pin::BottomLeft => [0, 2],
+        Pin::Bottom => [1, 2],
+        Pin::BottomRight => [2, 2],
+    };
+    for way in 0..2 {
+        let by = moved[way].round();
+        let side = grab.sides()[way];
+        // How far the start (left, top) and end (right, bottom) move,
+        // kept from turning the box inside out.
+        let (start, end) = match side {
+            -1 => (by.min(size[way] - 1.0), 0.0),
+            1 => (0.0, by.max(1.0 - size[way])),
+            _ => continue,
+        };
+        size[way] += end - start;
+        offset[way] += match pin_at[way] {
+            0 => start,
+            2 => -end,
+            _ => (start + end) / 2.0,
+        };
+    }
+    (offset, size)
+}
+
+/// Which way an offset goes for a move right and down, at `pin`: from a
+/// right or bottom edge, an offset points the other way.
+pub(super) fn pin_ways(pin: Pin) -> [f32; 2] {
+    let across = match pin {
+        Pin::TopRight | Pin::Right | Pin::BottomRight => -1.0,
+        _ => 1.0,
+    };
+    let down = match pin {
+        Pin::BottomLeft | Pin::Bottom | Pin::BottomRight => -1.0,
+        _ => 1.0,
+    };
+    [across, down]
+}
+
+#[cfg(test)]
+#[path = "screen_canvas_tests.rs"]
+mod tests;

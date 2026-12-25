@@ -254,14 +254,7 @@ impl World {
             if camera.areas {
                 at = self.keep_in_room(id, at, placed.position, camera.follows, seconds, view);
             }
-            if let Some(bounds) = camera
-                .stay_inside
-                .and_then(|m| self.get(m))
-                .and_then(|map| {
-                    let placed = self.world_transform(camera.stay_inside?)?;
-                    crate::tiles::painted_area(map.tiles.as_deref()?, &placed, per_unit)
-                })
-            {
+            if let Some(bounds) = self.map_kept_to(&camera, per_unit) {
                 at = kept_inside(at, bounds, view);
             }
             if at != placed.position && at.iter().all(|v| v.is_finite()) {
@@ -378,6 +371,43 @@ impl World {
             });
         }
         true
+    }
+
+    /// Where the game looks as the level starts, for a picture `view` units
+    /// big: its active camera on what it follows, kept in its camera area
+    /// and its map. Nothing without an active camera.
+    pub fn first_look(&self, view: [f32; 2], per_unit: f32) -> Option<[f32; 2]> {
+        let id = self.active_camera()?;
+        let camera = *self.get(id)?.camera.as_deref()?;
+        let mut at = self.world_transform(id)?.position;
+        let mut point = at;
+        if let Some(target) = camera.follows.and_then(|t| self.world_transform(t)) {
+            point = target.position;
+            at = [0, 1].map(|n| point[n] - camera.offset[n]);
+        }
+        if camera.areas {
+            let holds =
+                |b: &crate::grid::Area| (0..2).all(|n| point[n] >= b[0][n] && point[n] <= b[1][n]);
+            let area = self
+                .having(crate::kinds::Kind::CameraArea)
+                .into_iter()
+                .filter_map(|a| self.camera_area_box(a))
+                .find(holds);
+            if let Some(area) = area {
+                at = kept_inside(at, area, view);
+            }
+        }
+        if let Some(bounds) = self.map_kept_to(&camera, per_unit) {
+            at = kept_inside(at, bounds, view);
+        }
+        at.iter().all(|v| v.is_finite()).then_some(at)
+    }
+
+    /// The painted part of the map `camera` stays inside, if it does.
+    fn map_kept_to(&self, camera: &Camera, per_unit: f32) -> Option<crate::grid::Area> {
+        let map = self.get(camera.stay_inside?)?;
+        let placed = self.world_transform(camera.stay_inside?)?;
+        crate::tiles::painted_area(map.tiles.as_deref()?, &placed, per_unit)
     }
 
     /// Slides what's seen to the place `to` over `seconds`, or back to the

@@ -123,7 +123,13 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `frame_picker.rs` | Picking an animation's frames from its sheet on that page, each row a direction, cutting a picture not cut yet; and the ring showing an animation every way it faces. |
 | `clip_sounds.rs` | What an animation's frames do, on that page: their sounds, their moments, and the frames a trail is on for. |
 | `clip_hitboxes.rs` | Hitboxes on an animation's frames, on that page. |
-| `screen_page.rs` | The Screen page, and drawing a screen in the game. |
+| `screen_page.rs` | The Screen page: a screen open on its tab, its undo, its keys and saving, and the window it's shown in. |
+| `screen_elements.rs` | The Screen page's Elements, down the left: folding, dragging, adding, copying and taking away parts. |
+| `screen_canvas.rs` | The Screen page's middle: picking, moving and resizing parts, and landing in line with others. |
+| `screen_card.rs` | The Screen page's Properties: the picked part's settings, or the whole screen's. |
+| `screen_view.rs` | The Screen page's part of the bar and its pills: the window to try, the safe area, snapping, what's behind. |
+| `screen_pieces.rs` | The bottom panel's Pictures on a screen's page, whose pieces are dragged onto it. |
+| `screen_draw.rs` | Drawing a screen, on its page and over the game: `draw`, and `Frame` for where it goes on a window of any shape. |
 | `screen_fonts.rs` | The project's fonts, for screens' words. |
 | `conversation_page.rs` | The Conversation page, on the shared graph editor. |
 | `skeleton_page.rs` | The Skeleton page: bones, their pictures and clips. |

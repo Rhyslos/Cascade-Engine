@@ -371,6 +371,7 @@ impl Editor {
                     drop_here: false,
                     marks: &[],
                     count: "",
+                    count_ink: colour::TEXT_META,
                     draggable: false,
                 },
             );
@@ -409,6 +410,7 @@ impl Editor {
                         drop_here: false,
                         marks: &[],
                         count: "",
+                        count_ink: colour::TEXT_META,
                         draggable: false,
                     },
                 );

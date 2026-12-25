@@ -302,6 +302,38 @@ icons! {
     /// A speaker with a sound wave: a sound.
     Sound = "speaker", Line,
         lines: ["M3 6v4h3l4 3V3L6 6z", "M12 6a3 3 0 010 4"];
+    /// Words: a text on a screen.
+    Words = "text", Line,
+        lines: ["M3.5 5V3h9v2", "M8 3v10", "M6 13h4"];
+    /// A picture on a screen.
+    Picture = "picture", Line,
+        lines: [
+            "M3.5 2h9a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1 -1.5 1.5h-9a1.5 1.5 0 0 1 -1.5 -1.5v-9a1.5 1.5 0 0 1 1.5 -1.5z",
+            "M2 11l4-4 3 3 2-2 3 3",
+        ];
+    /// A button on a screen.
+    Button = "button", Line,
+        lines: [
+            "M3.5 4.5h9a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-9a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2z",
+            "M5 8h6",
+        ];
+    /// Sliders: a bar on a screen, and values to try.
+    Sliders = "sliders", Line,
+        lines: [
+            "M2 4h7M12 4h2M2 12h2M7 12h7",
+            "M9 4a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z",
+            "M4 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z",
+        ];
+    /// Lines one under the other: a list on a screen.
+    Lines = "lines", Line,
+        lines: ["M2 4h12M2 8h8M2 12h5"];
+    /// An eye struck through: hidden as it starts.
+    EyeOff = "eye-off", Line,
+        lines: [
+            "M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z",
+            "M6 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z",
+            "M3 13L13 3",
+        ];
     /// A rectangle: Tile painting › Rectangle.
     Rectangle = "rectangle", Line,
         lines: ["M3.5 4h9a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-9a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1z"];
