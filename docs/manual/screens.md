@@ -85,6 +85,16 @@ end
 
 **By keys and gamepad:** while the game is held still, the game's own **Move** action goes from button to button, and **Accept** presses one, or **Jump** in a game with no Accept. The top button is lit as the menu opens. For a menu over a game that runs, such as a title screen, tick **Keys work while the game runs** on the screen itself.
 
+## The look of a whole screen
+With no part picked, **Look of the whole screen** says how all of it is drawn:
+
+- **Plain:** as it's made.
+- **Outline:** a line round every word, box and shape. Words of nearly the line's own colour are left without, so they can still be read.
+- **Glow:** a light round them.
+- **Pixel art:** everything on the pixels of the screen's own size, to go with pixel pictures. Words read best from 12 px up, or in a pixel font.
+
+**Colour**, **Reach** and **Strength** change the line or the light.
+
 ## Lists
 A list shows its parts once for each thing in it: a shop's goods, a save game each. Give a text or a button in it the words `{item}`, and code fills it:
 

@@ -149,6 +149,7 @@ pub(super) fn duplicate_element(page: &mut OpenScreen, at: usize) {
                 design: None,
                 stays: false,
                 keys: false,
+                style: Default::default(),
                 elements: page
                     .screen
                     .elements

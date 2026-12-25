@@ -1185,3 +1185,6 @@ What a bug's fix had to choose, for the project lead to change.
 - **A shape of three points or more is closed and filled** as it's finished. *Alternative:* left open.
 - **What a part holds grows with it as it reacts,** but in a list each item grows alone. *Alternative:* only the part itself.
 - **Nothing reacts on the screen's own page,** so nothing moves while it's worked on; Reacts shows each look small. *Alternative:* it reacts there too.
+- **An outline is left off words of nearly its own colour,** as dark words in a dark line can't be read. *Alternative:* always there, and the developer picks another colour.
+- **Pixel art makes the project's own font into whole pixels,** which is rough under 12 px. *Alternative:* a pixel font that comes with the engine.
+- **A look is one screen's,** so a menu can glow while the game's own bars stay plain. *Alternative:* one for the whole project.

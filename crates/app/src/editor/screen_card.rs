@@ -4,13 +4,14 @@
 use super::look_card::{chosen_piece, piece_names};
 use super::screen_draw::{box_of, draw_shape};
 use super::screen_elements::{Act, act_on, element_menu, holds, holds_part};
+use super::screen_looks::{Brush, words_shrunk};
 use super::screen_page::{Focus, OpenScreen};
 use super::screen_pen::{bend, remove_point};
 use crate::ui::fields::{self, Axis, Number};
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Rect, Ui, vec2};
-use game::screens::{self, Element, Flow, Pin, Reaction, Shows};
+use game::screens::{self, Drawing, Element, Flow, Pin, Reaction, Shows, Style};
 
 /// The font row: the editor's own, or one of the project's `fonts` (a font
 /// that's gone still shown, by name, until another is picked).
@@ -62,6 +63,117 @@ pub(super) fn share_row(ui: &mut Ui, label: &str, share: &mut [f32; 2]) {
         }
     });
 }
+
+/// How the whole screen looks: a picture of each way to pick, and the picked
+/// one's colour, reach and strength.
+fn style_card(ui: &mut Ui, style: &mut Style) {
+    const WAYS: [(Drawing, &str); 4] = [
+        (Drawing::Plain, "Plain"),
+        (Drawing::Outline, "Outline"),
+        (Drawing::Glow, "Glow"),
+        (Drawing::Pixel, "Pixel art"),
+    ];
+    fields::card(ui, "Look of the whole screen", |ui| {
+        let wide = fields::share_of(ui, 2);
+        for pair in WAYS.chunks(2) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = size::GAP;
+                for (drawing, name) in pair {
+                    let on = style.drawing == *drawing;
+                    let own = if on { *style } else { Style::of(*drawing) };
+                    if style_tile(ui, name, own, wide, on) && !on {
+                        *style = own;
+                    }
+                }
+            });
+        }
+        match style.drawing {
+            Drawing::Plain => return,
+            Drawing::Pixel => {
+                fields::tip_line(
+                    ui,
+                    "Words and shapes drawn on the pixels of the screen's own size. Letters read best from 12 px up, or in a pixel font of the project's.",
+                );
+                return;
+            }
+            Drawing::Outline | Drawing::Glow => {}
+        }
+        fields::row(ui, "Colour", |ui| {
+            fields::colour_box(ui, "Look's colour", &mut style.colour, false);
+        });
+        let most = f64::from(screens::FURTHEST_REACH);
+        slid_row(ui, "Reach", &mut style.reach, 24.0, most);
+        if style.drawing == Drawing::Glow {
+            slid_row(ui, "Strength", &mut style.strength, 1.0, 1.0);
+        }
+    });
+}
+
+/// A row with a slider up to `far` and the number itself, up to `most`.
+fn slid_row(ui: &mut Ui, label: &str, value: &mut f32, far: f64, most: f64) {
+    fields::row(ui, label, |ui| {
+        ui.spacing_mut().item_spacing.x = size::GAP;
+        let wide = (ui.available_width() - size::SLIDER_NUMBER_W - size::GAP).max(0.0);
+        let mut now = f64::from(*value);
+        ui.allocate_ui(vec2(wide, size::FIELD_H), |ui| {
+            fields::slider(ui, label, &mut now, 0.0, far);
+        });
+        // Steps of a tenth, or of a hundredth where all of it is 1.
+        let step = if far > 1.0 { 10.0 } else { 100.0 };
+        if now != f64::from(*value) {
+            *value = ((now * step).round() / step) as f32;
+        }
+        let number = Number {
+            speed: far / 200.0,
+            range: 0.0..=most,
+            ..Number::default()
+        };
+        fields::number_box(ui, label, value, &number, size::SLIDER_NUMBER_W);
+    });
+}
+
+/// A small picture of words drawn in `style`, called `name`, lit while it's
+/// the one `on`. Whether it was clicked.
+fn style_tile(ui: &mut Ui, name: &str, style: Style, wide: f32, on: bool) -> bool {
+    let wanted = vec2(wide, STYLE_H + size::MENU_ROW_H);
+    let (spot, response) = ui.allocate_exact_size(wanted, egui::Sense::click());
+    #[cfg(test)]
+    crate::ui::test_window::note(&response, name);
+    let tile = Rect::from_min_size(spot.min, vec2(wide, STYLE_H));
+    widgets::tile_back(ui, tile, on, response.hovered());
+    let painter = ui.painter().with_clip_rect(tile);
+    // Twice as big as it's made, so its pixels show.
+    let scale = 2.0;
+    let shrunk = words_shrunk(&style, scale, ui.ctx().pixels_per_point());
+    let font = text::regular(12.0 * scale / shrunk);
+    let ink = colour::TEXT_EMPHASIS;
+    let words = painter.layout_no_wrap("Aa".to_string(), font, ink);
+    let brush = Brush {
+        ctx: ui.ctx(),
+        painter: &painter,
+        style: Style {
+            reach: style.reach.min(5.0),
+            ..style
+        },
+        scale,
+        origin: tile.min,
+        fade: 1.0,
+    };
+    let at = tile.center() - words.size() * shrunk / 2.0;
+    brush.words(&words, at, shrunk, ink);
+    let under = Rect::from_min_max(egui::pos2(spot.left(), tile.bottom()), spot.max);
+    let words_ink = if on {
+        colour::TEXT_EMPHASIS
+    } else {
+        colour::TEXT_META
+    };
+    let middle = egui::Align2::CENTER_CENTER;
+    widgets::words_cut(ui, under, middle, name, text::small(), words_ink);
+    response.clicked()
+}
+
+/// How high a look's small picture is.
+const STYLE_H: f32 = 54.0;
 
 /// The screen's own card, while no part is picked: its design size.
 pub(super) fn design_card(ui: &mut Ui, page: &mut OpenScreen) {
@@ -125,6 +237,8 @@ pub(super) fn settings_card(
     sounds: &[String],
 ) {
     let Some(at) = page.picked.filter(|at| *at < page.screen.elements.len()) else {
+        ui.spacing_mut().item_spacing.y = size::CARD_GAP;
+        style_card(ui, &mut page.screen.style);
         design_card(ui, page);
         widgets::sentence(
             ui,

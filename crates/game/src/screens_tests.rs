@@ -16,6 +16,7 @@ fn hud() -> Screen {
         design: None,
         stays: false,
         keys: false,
+        style: Default::default(),
         elements: vec![gold, health, title, Element::picture("Coin")],
     }
 }
@@ -134,6 +135,7 @@ fn shop() -> Screen {
         design: Some([200, 100]),
         stays: false,
         keys: false,
+        style: Default::default(),
         elements: vec![sure, panel, title, list, good],
     }
 }
@@ -251,6 +253,7 @@ fn a_loop_of_parents_or_a_missing_one_puts_parts_on_the_screen() {
         design: None,
         stays: false,
         keys: false,
+        style: Default::default(),
         elements: vec![a, b, c, d],
     };
     let laid = lay(&screen, [100.0, 100.0], &no_text, &all_shown, &|_| 1);
@@ -784,4 +787,20 @@ fn how_a_part_reacts_and_what_it_sends_read_back_and_wild_ones_are_refused() {
         assert_ne!(wild, text, "{good} is in {text}");
         assert!(read(&wild).unwrap_err().0.contains("Flag"), "{bad}");
     }
+}
+
+#[test]
+fn a_screen_s_look_is_kept_and_a_plain_one_leaves_nothing_in_its_file() {
+    let mut screen = Screen {
+        elements: vec![Element::text("Title")],
+        ..Screen::default()
+    };
+    assert!(!write(&screen).contains("look"));
+    screen.style = Style {
+        reach: 9.0,
+        ..Style::of(Drawing::Glow)
+    };
+    let text = write(&screen);
+    assert_eq!(read(&text).unwrap(), screen, "{text}");
+    assert!(read(&text.replace("reach = 9.0", "reach = 900.0")).is_err());
 }

@@ -4946,6 +4946,7 @@ end
         design: None,
         stays: false,
         keys: false,
+        style: Default::default(),
         elements: vec![line],
     };
     let names = Names {

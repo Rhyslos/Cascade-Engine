@@ -261,9 +261,11 @@ pub fn triangles(outline: &[[f32; 2]]) -> Vec<[u32; 3]> {
 /// Whether `at` is on a shape drawn as `outline`: inside it if it's
 /// `closed`, or within `reach` of its line.
 pub fn is_on(outline: &[[f32; 2]], closed: bool, at: [f32; 2], reach: f32) -> bool {
-    if closed && crate::zones::inside_outline(outline, at) {
-        return true;
-    }
+    (closed && crate::zones::inside_outline(outline, at)) || is_near(outline, closed, at, reach)
+}
+
+/// Whether `at` is within `reach` of the line of a shape drawn as `outline`.
+pub fn is_near(outline: &[[f32; 2]], closed: bool, at: [f32; 2], reach: f32) -> bool {
     let count = if closed {
         outline.len()
     } else {

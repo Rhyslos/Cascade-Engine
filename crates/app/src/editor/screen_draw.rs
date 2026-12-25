@@ -3,6 +3,7 @@
 use super::Editor;
 use super::doc_tabs::Front;
 use super::screen_elements::holds_part;
+use super::screen_looks::{Brush, words_shrunk};
 use crate::library::AssetId;
 use crate::ui::theme::{colour, size};
 use eframe::egui::{self, Color32, Rect, Ui, pos2, vec2};
@@ -144,6 +145,9 @@ pub(super) fn draw(
         Some(fonts) => fonts.families(font),
         None => super::screen_fonts::ScreenFonts::default().families(""),
     };
+    // On the screen's own pixels, words are laid out at their own size.
+    let per_point = ui.ctx().pixels_per_point();
+    let shrunk = words_shrunk(&screen.style, scale, per_point);
     let text_size = |element: &Element, item: Option<usize>| -> [f32; 2] {
         match &element.shows {
             Shows::Text {
@@ -155,7 +159,7 @@ pub(super) fn draw(
                 let galley = painter.layout_job(words_job(
                     &words_of(element, words, item),
                     &Lettering {
-                        size: (text_size * scale).max(1.0),
+                        size: (text_size * scale).max(1.0) / shrunk,
                         colour: Color32::WHITE,
                         fade: 1.0,
                         families: families(font),
@@ -164,7 +168,7 @@ pub(super) fn draw(
                     },
                     None,
                 ));
-                [galley.size().x / scale, galley.size().y / scale]
+                [galley.size().x, galley.size().y].map(|v| v * shrunk / scale)
             }
             _ => [0.0, 0.0],
         }
@@ -244,6 +248,15 @@ pub(super) fn draw(
         };
         let filled_as = |own: [f32; 4]| reaction.colour(tied.unwrap_or(own));
         let scale = scale * at.scale;
+        let shrunk = words_shrunk(&screen.style, scale, per_point);
+        let brush = Brush {
+            ctx: ui.ctx(),
+            painter: &painter,
+            style: screen.style,
+            scale,
+            origin,
+            fade: at.fade,
+        };
         match &element.shows {
             Shows::Text {
                 words,
@@ -261,7 +274,7 @@ pub(super) fn draw(
                     .flatten()
                     .map(|t| t.shown);
                 let lettering = Lettering {
-                    size: (text_size * scale).max(1.0),
+                    size: (text_size * scale).max(1.0) / shrunk,
                     colour: ink(tied.unwrap_or(*colour)),
                     fade: at.fade,
                     families: families(font),
@@ -270,16 +283,18 @@ pub(super) fn draw(
                 };
                 let words = words_of(element, words, at.item);
                 let shade = lettering.colour;
-                let (galley, size) = fitted(&painter, &words, lettering.clone(), *fit, rect);
+                let room = Rect::from_min_size(rect.min, rect.size() / shrunk);
+                let (galley, size) = fitted(&painter, &words, lettering.clone(), *fit, room);
                 let x = match align {
                     screens::Align::Left => rect.left(),
                     screens::Align::Middle => rect.center().x,
                     screens::Align::Right => rect.right(),
                 };
                 let origin = pos2(x, rect.top());
-                painter.galley(origin, galley.clone(), shade);
+                brush.words(&galley, origin, shrunk, shade);
                 let lettering = Lettering { size, ..lettering };
-                waving |= draw_extras(&painter, ui, origin, &galley, &words, &lettering, pictures);
+                let place = Placed { at: origin, shrunk };
+                waving |= draw_extras(&brush, ui, place, &galley, &words, &lettering, pictures);
             }
             Shows::Picture { picture, piece } => {
                 let save = values.saves.and_then(|s| s.get(&path(element)));
@@ -324,12 +339,7 @@ pub(super) fn draw(
                 // The game's colour is its fill, or an open one's line.
                 let fill = filled_as(*fill);
                 let edge = tied.filter(|_| !closed).unwrap_or(*edge);
-                draw_shape(
-                    &painter,
-                    &line,
-                    closed.then(|| ink(fill)),
-                    egui::Stroke::new(edge_width * scale, ink(edge)),
-                );
+                brush.shape(&line, *closed, fill, (edge, *edge_width));
             }
             Shows::Bar {
                 fill,
@@ -348,7 +358,7 @@ pub(super) fn draw(
                         }
                     },
                 );
-                painter.rect_filled(rect, 0.0, ink(*back));
+                brush.boxed(rect, 0.0, *back, ([0.0; 4], 0.0));
                 let filled = rect.with_max_x(rect.left() + rect.width() * share);
                 let low = low.filter(|_| share <= *low_at);
                 let fill = tied.or(low).unwrap_or(*fill);
@@ -366,13 +376,7 @@ pub(super) fn draw(
                 edge_width,
                 corners,
             } => {
-                painter.rect(
-                    rect,
-                    corners * scale,
-                    ink(filled_as(*fill)),
-                    egui::Stroke::new(edge_width * scale, ink(*edge)),
-                    egui::StrokeKind::Inside,
-                );
+                brush.boxed(rect, *corners, filled_as(*fill), (*edge, *edge_width));
             }
             Shows::Button {
                 words,
@@ -383,9 +387,9 @@ pub(super) fn draw(
                 corners,
                 ..
             } => {
-                painter.rect_filled(rect, corners * scale, ink(filled_as(*fill)));
+                brush.boxed(rect, *corners, filled_as(*fill), ([0.0; 4], 0.0));
                 let lettering = Lettering {
-                    size: (text_size * scale).max(1.0),
+                    size: (text_size * scale).max(1.0) / shrunk,
                     colour: ink(*colour),
                     fade: at.fade,
                     families: families(font),
@@ -396,6 +400,7 @@ pub(super) fn draw(
                 // Its words always inside it: smaller, on more lines, where
                 // they'd run out (a long choice in a conversation).
                 let room = rect.shrink(2.0 * scale);
+                let room = Rect::from_min_size(room.min, room.size() / shrunk);
                 let (galley, fitted_size) = fitted(
                     &painter,
                     &words,
@@ -407,10 +412,11 @@ pub(super) fn draw(
                     size: fitted_size,
                     ..lettering
                 };
-                let top = rect.center().y - galley.size().y / 2.0;
+                let top = rect.center().y - galley.size().y * shrunk / 2.0;
                 let origin = pos2(rect.center().x, top);
-                painter.galley(origin, galley.clone(), lettering.colour);
-                waving |= draw_extras(&painter, ui, origin, &galley, &words, &lettering, pictures);
+                brush.words(&galley, origin, shrunk, lettering.colour);
+                let place = Placed { at: origin, shrunk };
+                waving |= draw_extras(&brush, ui, place, &galley, &words, &lettering, pictures);
             }
             Shows::List { .. } => {}
         }
@@ -702,20 +708,28 @@ pub(super) enum Extra {
     Icon(String),
 }
 
+/// Where laid-out words are drawn, and how much bigger than laid out.
+#[derive(Clone, Copy)]
+struct Placed {
+    at: egui::Pos2,
+    shrunk: f32,
+}
+
 /// Draws the waving letters and the pictures among `words`, laid out as
 /// `galley` at `at` as `lettering` says, waving as the window's clock
 /// goes. Each of the galley's letters is matched to the words' in
 /// order, so letters a line break left out are passed over. Whether any
 /// waved, so the caller can draw again soon.
-pub(super) fn draw_extras(
-    painter: &egui::Painter,
+fn draw_extras(
+    brush: &Brush<'_>,
     ui: &Ui,
-    at: egui::Pos2,
+    Placed { at, shrunk }: Placed,
     galley: &egui::Galley,
     words: &str,
     lettering: &Lettering,
     pictures: &Pictures,
 ) -> bool {
+    let painter = brush.painter;
     let time = ui.input(|i| i.time);
     // Every letter of the words, with what's drawn on its own.
     let mut letters: Vec<(char, Option<Extra>)> = Vec::new();
@@ -749,22 +763,26 @@ pub(super) fn draw_extras(
             };
             next += 1;
             count += 1;
-            let top = at + row.pos.to_vec2() + vec2(glyph.pos.x, glyph.pos.y - glyph.font_ascent);
+            let top = row.pos.to_vec2() + vec2(glyph.pos.x, glyph.pos.y - glyph.font_ascent);
+            let top = at + top * shrunk;
             match extra {
                 Some(Extra::Wave(family, color)) => {
-                    let lift =
-                        (time as f32 * 6.0 - count as f32 * 0.6).sin() * lettering.size * 0.15;
+                    let lift = (time as f32 * 6.0 - count as f32 * 0.6).sin()
+                        * lettering.size
+                        * shrunk
+                        * 0.15;
                     let letter = painter.layout_no_wrap(
                         c.to_string(),
                         egui::FontId::new(lettering.size, family.clone()),
                         *color,
                     );
-                    painter.galley(top + vec2(0.0, lift), letter, *color);
+                    brush.words(&letter, top + vec2(0.0, lift), shrunk, *color);
                     waved = true;
                 }
                 Some(Extra::Icon(name)) => {
-                    let side = glyph.font_height.min(glyph.advance_width.max(1.0));
-                    let middle = top + vec2(glyph.advance_width / 2.0, glyph.font_height / 2.0);
+                    let side = glyph.font_height.min(glyph.advance_width.max(1.0)) * shrunk;
+                    let middle = vec2(glyph.advance_width, glyph.font_height) / 2.0;
+                    let middle = top + middle * shrunk;
                     let rect = Rect::from_center_size(middle, vec2(side, side));
                     if let Some((texture, part)) = pictures.get(&(icon_key(name), None)) {
                         egui::Image::new((*texture, rect.size()))

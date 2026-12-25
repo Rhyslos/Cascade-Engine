@@ -184,6 +184,7 @@ fn options_screen() -> Screen {
         design: Some([320, 180]),
         stays: false,
         keys: false,
+        style: Default::default(),
         elements,
     }
 }
