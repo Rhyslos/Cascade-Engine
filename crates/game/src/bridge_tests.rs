@@ -2250,6 +2250,7 @@ end
         BTreeMap::new(),
         &[],
         &Names {
+            stops: false,
             palettes: Vec::new(),
             looks: Vec::new(),
             cell_values: Vec::new(),
@@ -2306,6 +2307,7 @@ end
             BTreeMap::new(),
             &[],
             &Names {
+                stops: false,
                 palettes: Vec::new(),
                 looks: Vec::new(),
                 cell_values: Vec::new(),
@@ -2379,6 +2381,7 @@ fn the_tags_example_in_the_docs_is_cas_the_engine_reads() {
         BTreeMap::new(),
         &[],
         &Names {
+            stops: false,
             palettes: Vec::new(),
             looks: Vec::new(),
             cell_values: Vec::new(),
@@ -2479,6 +2482,7 @@ end
     let mut world = World::default();
     let gun = world.spawn("Gun", Transform::default());
     let names = Names {
+        stops: false,
         palettes: Vec::new(),
         looks: Vec::new(),
         cell_values: Vec::new(),
@@ -2557,6 +2561,7 @@ end
     let mut world = World::default();
     let gun = world.spawn("Gun", Transform::default());
     let names = Names {
+        stops: false,
         palettes: Vec::new(),
         looks: Vec::new(),
         cell_values: Vec::new(),
@@ -2679,6 +2684,7 @@ module Bat {
 end
 "#;
     let names = Names {
+        stops: false,
         palettes: Vec::new(),
         looks: Vec::new(),
         cell_values: Vec::new(),

@@ -74,6 +74,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `speed_test.rs` | The levels and timings behind the editor's speed test. |
 | `tests.rs` | Tests of the clock. |
 | `dialogue_tests.rs` | Tests of `bridge/dialogue.rs`. |
+| `stops_tests.rs` | Tests of `bridge/stops.rs`. |
 | `menus_tests.rs` | Tests of `bridge/menus.rs`. |
 | `settings_tests.rs` | Tests of `bridge/settings.rs`. |
 | `manual_tests.rs` | The Cas in the manual and in `docs/game-code.md`: every example loaded. |
