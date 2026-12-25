@@ -1193,3 +1193,5 @@ What a bug's fix had to choose, for the project lead to change.
 - **The ready-made dialogue box makes long words smaller** instead of ending them with "…", so bigger words are never cut off. *Alternative:* as it was.
 - **With several parts picked, Properties lists them** and offers to copy or take them away. *Alternative:* settings they share, changed on all at once.
 - **Several parts are moved together but resized one at a time.** *Alternative:* handles round them all.
+- **A text's curve is part of a circle that longer words go further round.** *Alternative:* words along any line drawn with the pen.
+- **In pixel art, curved words step up and down and their letters stay upright,** as turned pixel letters can't be read. *Alternative:* turned too.

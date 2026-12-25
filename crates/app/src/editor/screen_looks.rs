@@ -48,6 +48,67 @@ fn alike(one: Color32, other: Color32) -> bool {
     (0..3).all(|n| apart(n) < 60)
 }
 
+/// The furthest round a circle curved words go, each way from their middle:
+/// not so far that they meet.
+const FURTHEST_ROUND: f32 = 2.9;
+
+/// `words` laid out along a circle: turning `degrees` for each 100 of the
+/// screen's pixels, `scale` of the words' own points each. Their middle is
+/// where it was, across, and their top is the top of all of them.
+pub(super) fn curved(words: Arc<egui::Galley>, degrees: f32, scale: f32) -> Arc<egui::Galley> {
+    let half = words.rect.width() / 2.0;
+    if degrees == 0.0 || half <= 0.0 {
+        return words;
+    }
+    let Some(first) = words
+        .rows
+        .first()
+        .and_then(|r| Some((r, r.row.glyphs.first()?)))
+    else {
+        return words;
+    };
+    let base = first.0.pos.y + first.1.pos.y;
+    let round = 100.0 * scale / degrees.abs().to_radians();
+    let round = round.max(half / FURTHEST_ROUND).copysign(degrees);
+    let middle = words.rect.center().x;
+    let tall = round.abs() * (1.0 - (half / round).cos());
+    // Down in the middle, the ends go up: all of it down by that.
+    let lower = if round < 0.0 { tall } else { 0.0 };
+    let place = |at: egui::Pos2| {
+        let turn = egui::emath::Rot2::from_angle((at.x - middle) / round);
+        let out = vec2(0.0, at.y - base - round);
+        (pos2(middle, base + round + lower) + turn * out, turn)
+    };
+    let mut words = (*words).clone();
+    let mut bounds = Rect::NOTHING;
+    for row in &mut words.rows {
+        let from = row.pos.to_vec2();
+        let own = Arc::make_mut(&mut row.row);
+        let mut held = Rect::NOTHING;
+        for glyph in &mut own.glyphs {
+            let across = glyph.advance_width / 2.0;
+            let foot = glyph.pos + vec2(across, 0.0);
+            let (to, turn) = place(foot + from);
+            let to = to - from;
+            let corners = glyph.first_vertex as usize..glyph.first_vertex as usize + 4;
+            if !glyph.uv_rect.is_nothing()
+                && let Some(corners) = own.visuals.mesh.vertices.get_mut(corners)
+            {
+                for corner in corners {
+                    corner.pos = to + turn * (corner.pos - foot);
+                    held.extend_with(corner.pos);
+                }
+            }
+            glyph.pos = to - vec2(across, 0.0);
+        }
+        own.visuals.mesh_bounds = held;
+        bounds |= held.translate(from);
+    }
+    words.mesh_bounds = bounds;
+    words.rect.max.y += tall;
+    Arc::new(words)
+}
+
 impl Brush<'_> {
     fn ink(&self, colour: [f32; 4]) -> Color32 {
         let [r, g, b, a] = colour;
@@ -82,14 +143,7 @@ impl Brush<'_> {
                 self.copies(words, at, copies);
             }
             Drawing::Glow => {
-                let strength = self.style.strength;
-                let copies = (1..=RINGS).flat_map(|ring| {
-                    let far = ring as f32 / RINGS as f32;
-                    // Fainter further out.
-                    let ink = self.round(strength * 0.16 * (1.25 - far));
-                    around(reach * far, 1).map(move |by| (by, ink))
-                });
-                self.copies(words, at, copies);
+                self.lit_words(words, at);
             }
             Drawing::Pixel => {
                 self.pixel_words(words, at, shrunk);
@@ -207,13 +261,7 @@ impl Brush<'_> {
                 let ink = self.round(1.0);
                 around(reach, 1).for_each(|by| laid(by, ink));
             }
-            Drawing::Glow => {
-                for ring in 1..=RINGS {
-                    let far = ring as f32 / RINGS as f32;
-                    let ink = self.round(self.style.strength * 0.1 * (1.25 - far));
-                    around(reach * far, 1).for_each(|by| laid(by, ink));
-                }
-            }
+            Drawing::Glow => self.lit_shape(line, closed, wide),
             Drawing::Pixel => {
                 self.pixel_shape(line, closed, fill, (edge, width));
                 return;
@@ -221,6 +269,87 @@ impl Brush<'_> {
         }
         let edge = egui::Stroke::new(wide, self.ink(edge));
         draw_shape(self.painter, line, closed.then(|| self.ink(fill)), edge);
+    }
+
+    /// Draws the light round `words`, laid out, at `at`.
+    fn lit_words(&self, words: &egui::Galley, at: egui::Pos2) {
+        let per_point = self.ctx.pixels_per_point();
+        let whole = words.mesh_bounds;
+        if words.is_empty() || !whole.is_positive() {
+            return;
+        }
+        let bounds = [whole.min.x, whole.min.y, whole.max.x, whole.max.y];
+        let key = (&words.job, bounds.map(f32::to_bits), per_point.to_bits());
+        self.lit(whole, at.to_vec2(), key, |light| {
+            let letters = letters(self.painter, words, per_point);
+            let atlas = self.ctx.fonts(|f| f.image());
+            for letter in &letters {
+                let [w, h] = letter.size;
+                for (x, y) in (0..h).flat_map(|y| (0..w).map(move |x| (x, y))) {
+                    let from = [letter.from[0] + x, letter.from[1] + y];
+                    if from[0] < atlas.size[0] && from[1] < atlas.size[1] {
+                        let seen = f32::from(atlas[(from[0], from[1])].a()) / 255.0;
+                        let pixel = letter.at + vec2(x as f32 + 0.5, y as f32 + 0.5);
+                        light.add((pixel / per_point).to_pos2(), seen / per_point.powi(2));
+                    }
+                }
+            }
+        });
+    }
+
+    /// Draws the light round a shape by its `line`, its edge `wide`.
+    fn lit_shape(&self, line: &[[f32; 2]], closed: bool, wide: f32) {
+        let [x, y, w, h] = bounds(line);
+        // From its corner: a shape carried along keeps its light.
+        let own: Vec<[f32; 2]> = line.iter().map(|p| [p[0] - x, p[1] - y]).collect();
+        let whole = Rect::from_min_size(egui::Pos2::ZERO, vec2(w, h)).expand(wide / 2.0);
+        let hundredths = |v: f32| (v * 100.0).round() as i64;
+        let points: Vec<[i64; 2]> = own.iter().map(|p| p.map(hundredths)).collect();
+        self.lit(
+            whole,
+            vec2(x, y),
+            (points, closed, hundredths(wide)),
+            |light| {
+                let side = light.cell;
+                for n in 0..light.held.len() {
+                    let at = light.middle(n);
+                    let near =
+                        game::shapes::is_near(&own, closed, at.into(), (wide / 2.0).max(side));
+                    if near || (closed && inside_outline(&own, at.into())) {
+                        light.held[n] = 1.0;
+                    }
+                }
+            },
+        );
+    }
+
+    /// Draws a light round what `fill` puts in `whole`, moved `by`: kept by
+    /// `key` until that or how far it reaches changes.
+    fn lit(&self, whole: Rect, by: Vec2, key: impl Hash, fill: impl FnOnce(&mut Light)) {
+        let reach = self.style.reach * self.scale;
+        if reach <= 0.0 {
+            return;
+        }
+        let light = Light::new(whole, reach);
+        let size = light.size;
+        if size.iter().any(|v| *v > MOST_SIDE) {
+            return;
+        }
+        let to = Rect::from_min_size(
+            light.low + by,
+            vec2(size[0] as f32, size[1] as f32) * light.cell,
+        );
+        let mut hasher = std::hash::DefaultHasher::new();
+        (key, reach.to_bits()).hash(&mut hasher);
+        let texture = self.kept(hasher.finish(), egui::TextureOptions::LINEAR, || {
+            let mut light = light;
+            fill(&mut light);
+            light.soften();
+            light.picture()
+        });
+        let part = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        let ink = self.round(self.style.strength);
+        self.painter.image(texture.id(), to, part, ink);
     }
 
     /// Draws `words` made on the screen's pixels: each letter's pixels whole
@@ -236,8 +365,9 @@ impl Brush<'_> {
             return;
         }
         let mut key = std::hash::DefaultHasher::new();
-        (per_point.to_bits(), &words.job).hash(&mut key);
-        let texture = self.kept(key.finish(), || {
+        let bounds = [whole.min.x, whole.min.y, whole.max.x, whole.max.y];
+        (per_point.to_bits(), &words.job, bounds.map(f32::to_bits)).hash(&mut key);
+        let texture = self.kept(key.finish(), egui::TextureOptions::NEAREST, || {
             let letters = letters(self.painter, words, per_point);
             let atlas = self.ctx.fonts(|f| f.image());
             let mut image = egui::ColorImage::filled(size, Color32::TRANSPARENT);
@@ -298,7 +428,7 @@ impl Brush<'_> {
                 .hash(&mut key);
         }
         (closed, size, ink(fill), ink(edge), width.to_bits()).hash(&mut key);
-        let texture = self.kept(key.finish(), || {
+        let texture = self.kept(key.finish(), egui::TextureOptions::NEAREST, || {
             let mut image = egui::ColorImage::filled(size, Color32::TRANSPARENT);
             for (x, y) in (0..size[1]).flat_map(|y| (0..size[0]).map(move |x| (x, y))) {
                 let at = [low[0] + x as f32 + 0.5, low[1] + y as f32 + 0.5];
@@ -326,7 +456,12 @@ impl Brush<'_> {
 
     /// The picture kept by `key`, made by `make` the first time. One not
     /// drawn for a while is let go.
-    fn kept(&self, key: u64, make: impl FnOnce() -> egui::ColorImage) -> egui::TextureHandle {
+    fn kept(
+        &self,
+        key: u64,
+        options: egui::TextureOptions,
+        make: impl FnOnce() -> egui::ColorImage,
+    ) -> egui::TextureHandle {
         const LONG: u64 = 240;
         const MANY: usize = 64;
         let kept: Kept = self
@@ -339,17 +474,121 @@ impl Brush<'_> {
         if kept.len() > MANY {
             kept.retain(|_, (_, last)| now.saturating_sub(*last) < LONG);
         }
-        let (texture, last) = kept.entry(key).or_insert_with(|| {
-            let nearest = egui::TextureOptions::NEAREST;
-            (self.ctx.load_texture("screen pixels", make(), nearest), now)
-        });
+        let (texture, last) = kept
+            .entry(key)
+            .or_insert_with(|| (self.ctx.load_texture("screen pixels", make(), options), now));
         *last = now;
         texture.clone()
     }
 }
 
-/// Words and shapes made on screens' pixels, and when each was last drawn.
+/// Words and shapes made on screens' pixels, and lights round them, and when each was last drawn.
 type Kept = Arc<Mutex<HashMap<u64, (egui::TextureHandle, u64)>>>;
+
+/// A light being made round something: how bright each cell of a coarse
+/// grid over it is.
+struct Light {
+    /// The grid's top left, and how wide a cell is, in points.
+    low: egui::Pos2,
+    cell: f32,
+    size: [usize; 2],
+    held: Vec<f32>,
+    /// How many cells one softening spreads over, each way.
+    spread: usize,
+}
+
+impl Light {
+    /// Cells across how far a light reaches: enough for one so soft.
+    const FINE: f32 = 7.0;
+    /// How many softenings make it round.
+    const TIMES: usize = 3;
+
+    /// Room for `whole` and a light `reach` round it, dark.
+    fn new(whole: Rect, reach: f32) -> Self {
+        let cell = reach / Self::FINE;
+        let spread = (Self::FINE / Self::TIMES as f32).round() as usize;
+        let around = (spread * Self::TIMES + 1) as f32 * cell;
+        let room = whole.expand(around);
+        let size = [room.width(), room.height()].map(|v| (v / cell).ceil().max(1.0) as usize);
+        Self {
+            low: room.min,
+            cell,
+            size,
+            held: vec![0.0; size[0].min(MOST_SIDE) * size[1].min(MOST_SIDE)],
+            spread,
+        }
+    }
+
+    /// The middle of cell `n`.
+    fn middle(&self, n: usize) -> egui::Pos2 {
+        let at = vec2((n % self.size[0]) as f32, (n / self.size[0]) as f32);
+        self.low + (at + vec2(0.5, 0.5)) * self.cell
+    }
+
+    /// Adds `much` lit, in square points, at `at`, shared by the four cells
+    /// nearest.
+    fn add(&mut self, at: egui::Pos2, much: f32) {
+        let at = (at - self.low) / self.cell - vec2(0.5, 0.5);
+        let low = at.floor();
+        let past = at - low;
+        for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let [across, down] = [low.x as i64 + x, low.y as i64 + y];
+            let inside = |v: i64, n: usize| (0..self.size[n] as i64).contains(&v);
+            if inside(across, 0) && inside(down, 1) {
+                let share = |v: i64, past: f32| if v == 0 { 1.0 - past } else { past };
+                let n = down as usize * self.size[0] + across as usize;
+                self.held[n] += much / self.cell.powi(2) * share(x, past.x) * share(y, past.y);
+            }
+        }
+    }
+
+    /// Spreads it softly, across and down.
+    fn soften(&mut self) {
+        let [wide, high] = self.size;
+        let mut line = Vec::new();
+        for _ in 0..Self::TIMES {
+            for y in 0..high {
+                average(&mut self.held, (y * wide, 1, wide), self.spread, &mut line);
+            }
+            for x in 0..wide {
+                average(&mut self.held, (x, wide, high), self.spread, &mut line);
+            }
+        }
+    }
+
+    /// White, as see-through as it's dark.
+    fn picture(&self) -> egui::ColorImage {
+        let mut image = egui::ColorImage::filled(self.size, Color32::TRANSPARENT);
+        for (pixel, held) in image.pixels.iter_mut().zip(&self.held) {
+            // Thin letters are as bright as thick shapes, near them.
+            let lit = 1.0 - (-3.0 * held).exp();
+            *pixel = Color32::from_white_alpha((lit * 255.0).round() as u8);
+        }
+        image
+    }
+}
+
+/// Makes each of a row of `held` (its first, the step between them and how
+/// many) the average of those within `spread` of it. `line` is only room to
+/// work in.
+fn average(
+    held: &mut [f32],
+    (first, step, many): (usize, usize, usize),
+    spread: usize,
+    line: &mut Vec<f32>,
+) {
+    line.clear();
+    line.extend((0..many).map(|n| held[first + n * step]));
+    let over = (2 * spread + 1) as f32;
+    let mut sum: f32 = line.iter().take(spread).sum();
+    for n in 0..many {
+        sum += line.get(n + spread).copied().unwrap_or(0.0);
+        if n > spread {
+            sum -= line[n - spread - 1];
+        }
+        held[first + n * step] = (sum / over).max(0.0);
+    }
+}
 
 /// `rings` rings of places round a thing, the furthest `reach` from it.
 fn around(reach: f32, rings: usize) -> impl Iterator<Item = Vec2> {

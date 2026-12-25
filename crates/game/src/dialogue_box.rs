@@ -58,6 +58,7 @@ pub fn ready_made() -> Screen {
                 align: Align::Left,
                 typing,
                 typing_sound: String::new(),
+                curve: 0.0,
             },
             ..Element::text(name)
         }
