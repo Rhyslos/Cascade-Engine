@@ -44,7 +44,7 @@ If you installed Cascade with its installer, new versions come by themselves:
 > **Good to know:** before updating in the middle of a project that matters, you can check that it still has no problems, from the [command line](../command-line.md).
 
 ## Sharing a game
-Choose **File › Export…** to make a game others can play without Cascade. It's for Windows 10 and later, 64-bit. **Made as** says what you get: a folder, one file, or a zip ready to upload. You can also export from the [command line](../command-line.md#exporting-a-game).
+Choose **File › Export…** to make a game others can play without Cascade: [Exporting](exporting.md) says how.
 
 ## Related
 - [Getting started: your first level](first-level.md)

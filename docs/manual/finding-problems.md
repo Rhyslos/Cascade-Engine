@@ -40,5 +40,6 @@ In **File › Project settings › While playing** you can have the game show **
 - **Problem:** Problems is empty, but something is still wrong. **Fix:** put a `print` where you think the code goes. If nothing is printed, it never gets there.
 
 ## Related
+- [Stopping code to look at it](stopping-code.md)
 - [Playing](playing.md)
 - [The command line](../command-line.md) can check a project without opening the editor.

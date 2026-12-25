@@ -60,6 +60,37 @@ end
 
 The first number is how far, in units, and the second how long. While the game plays, a picked camera has **Try a shake**, to feel the numbers.
 
+## Showing something else
+Code can take the camera away for a moment, such as to a door that just opened. It goes on following underneath, and comes back when told to.
+
+```cas
+import Camera, Entity, Tag, World from "game";
+
+module Lever {
+    link entity.Entered: pulled;
+    async method pulled(Entity who) {
+        Entity door: World.nearest(entity.position, Tag.Door);
+        World.hold("Look");
+        entity.keepsRunning: true;
+        Camera.pan(door.position, 0.5);
+        wait 1.5;
+        Camera.panBack(0.5);
+        World.release("Look");
+    }
+}
+end
+```
+
+| In code | What it does |
+|---|---|
+| `Camera.pan(place, 0.5)` | Slides to a place in half a second, and stays. |
+| `Camera.panBack(0.5)` | Slides back. |
+| `Camera.zoom(2, 0.5)` | Twice as close. `1` is as made. |
+| `Camera.flash(0.2)` | A white flash over the level. A colour can come after. |
+| `Camera.fadeOut(0.5)`, `Camera.fadeIn(0.5)` | To black and back, screens and all. |
+
+A shake, a flash and a zoom together are easier as a [moment](moments.md).
+
 ## Tips and common problems
 - **Problem:** the game shows the wrong place. **Why:** another camera is **Active**. **Fix:** tick the one you want.
 - **Problem:** the camera shows outside the room anyway. **Why:** the player started outside every area, or the area is smaller than what the camera shows. **Fix:** make the area at least as big as the blue frame, which is 20 by 11.25 units in a new project.

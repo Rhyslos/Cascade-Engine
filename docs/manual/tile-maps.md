@@ -31,6 +31,10 @@ The painting tools are the upper row of the two in the view.
 
 The right mouse button empties cells with any tool. `Ctrl + click` several tiles to paint a random mix of them, and set how often each comes on the **Brush** card.
 
+**Turn, mirror and stamp**
+- `Z` turns the tile you paint with a quarter, and `X` mirrors it.
+- **Pick**, dragged over an area, takes all of it. The brush then stamps it elsewhere, and **Rectangle** fills with it. `Esc` goes back to one tile.
+
 **Make it solid**
 - **+ Component › Collider**. Every painted cell blocks, but those whose tile isn't **Solid** on its sheet. **+ Floor tile** names tiles that are walked over in this map alone.
 

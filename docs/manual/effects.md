@@ -51,4 +51,5 @@ end
 - **Problem:** a fire hardly glows at night. **Why:** the dark dims it with everything else. **Fix:** give its entity a **Light** too.
 
 ## Related
+- [Moments](moments.md): an effect together with a shake and a sound
 - [Effects in game code](../game-code.md#effects)

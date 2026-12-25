@@ -12,6 +12,8 @@ Whenever you write game code in Cascade.
 ![Mistakes under the code](pictures/code-mistakes.png)
 Each mistake has its line, what's wrong, and nearly always what to write instead.
 
+A click beside a line's number makes the game [stop there](stopping-code.md).
+
 The page shows one file at a time. Save it before you open another.
 
 > **Good to know:** with mistakes in the code, Play opens the Game tab but the game stands still. Press **Stop**, fix what Problems lists, and play again.

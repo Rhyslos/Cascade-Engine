@@ -3,8 +3,11 @@
 #
 #   cargo build -p app
 #   tools/guide-pictures/take-pictures.sh          # every picture
+#   BIN=<installed program> tools/guide-pictures/take-pictures.sh newer
+#                                                  # its Export page as people
+#                                                  # see it, with real sizes
 #   tools/guide-pictures/take-pictures.sh town     # one part: first-level,
-#                                                  # platformer, town or tour
+#                                                  # platformer, town, newer or tour
 #
 # Needs Xvfb, xdotool, xclip, ImageMagick and a Vulkan driver (Mesa's
 # software one will do). It draws on a screen of its own, 1440 x 900, with a
@@ -114,6 +117,8 @@ starter_pictures() {
         cp "$ROOT/docs/manual/pictures/save-$name.png" "$P/art/$name.png"
     done
 }
+# File › Project settings, open on its tab.
+settings() { c 36 22; c 75 480; sleep 1; }
 # A picture: the screen from x y, w by h, made `width` across if given.
 shot() {
     sleep 0.8
@@ -148,7 +153,7 @@ part_first_level() {
     c 36 22; shot file-menu 0 0 460 540; k Escape
     c 330 700; sleep .6; shot first-pictures 250 632 870 170
     r 763 720; c 834 594; sleep 2; shot first-sheet 0 0 1440 900 1100; k ctrl+s
-    c 36 22; c 85 246; t Ground; k Return; sleep 1.5; c 211 59; c 260 89; sleep .6; k ctrl+s
+    c 36 22; c 85 294; t Ground; k Return; sleep 1.5; c 211 59; c 260 89; sleep .6; k ctrl+s
     c 295 59; c 330 675; sleep .5; g 547 720 685 350; sleep 1
     num 1290 200 0; num 1390 200 0
     k u; c 344 748; box -12.5 -2.5 12.5 -7.5; c 288 748; box -12.5 -1.5 12.5 -1.5
@@ -159,21 +164,21 @@ part_first_level() {
     num 1290 301 -10; num 1390 301 -1; k ctrl+s
     num 1290 327 -10; num 1390 327 -1; k ctrl+s
     c 1188 180; sleep 1; c 60 85; sleep .4; up; picture hero; k ctrl+s; shot first-player 0 0 1440 900 1100
-    c 1396 97; sleep .4; shot code-menu 1000 44 440 200; c 1360 129; sleep .5; t Hero; k Return; sleep 1.5
+    c 1396 97; sleep .4; shot code-menu 1000 44 440 200; c 1360 153; sleep .5; t Hero; k Return; sleep 1.5
     code "$WORK/first.cas"; shot first-code 250 44 870 590
     c 398 59; k ctrl+s; c 295 59; k ctrl+s
     c 1174 22; sleep 2; f; xdotool keydown d; sleep .5; xdotool keyup d keydown a; sleep .35; xdotool keyup a; sleep .3; shot first-playing 0 0 1440 900 1100; c 1174 22; sleep 1.5
     c 295 59; k Escape; c 270 22; c 319 135; t Slime; k Return; sleep 1.5; num 1290 327 0; num 1390 327 -1; k ctrl+s
     c 1188 180; sleep 1; c 60 85; up; picture slime; c 1300 97; c 1160 177; sleep .5; down 10
-    num 1282 165 1.2; num 1382 165 1.2; shot slime-zone 1120 74 320 270; up
-    c 1396 97; sleep .5; c 1360 207; sleep .5; t Hurts; k Return; sleep 1.5; code "$LEVEL/Hurts.cas"; shot code-mistakes 250 44 870 590
+    num 1282 192 1.2; num 1382 192 1.2; shot slime-zone 1120 74 320 270; up
+    c 1396 97; sleep .5; c 1360 231; sleep .5; t Hurts; k Return; sleep 1.5; code "$LEVEL/Hurts.cas"; shot code-mistakes 250 44 870 590
     c 500 59; k ctrl+s; c 330 675; sleep .5; d 619 720; sleep 1.5; code "$LEVEL/Hero.cas"
     c 295 59; k ctrl+s
     c 295 59; c 270 22; c 319 159; t Coin; k Return; sleep 1.5; num 1290 327 -5; num 1390 327 -1; k ctrl+s
     c 1188 180; sleep 1; c 60 85; up; picture coin; k ctrl+s; c 295 59; sleep 1
     c 330 675; g 547 720 $(W2 4 1); sleep .6; num 1290 327 4; num 1390 327 1; g 547 720 $(W2 9 3); sleep .6; num 1290 327 9; num 1390 327 3; k ctrl+s
     c 410 59; c 85 109; sleep .5
-    c 1145 652; k ctrl+s; c 295 59; k Escape; c 270 22; c 319 54; sleep .4; t Room; k Return; sleep .4; num 1290 200 0; num 1390 200 0; c 1300 97; c 1160 393; sleep .5
+    c 1145 652; k ctrl+s; c 295 59; k Escape; c 270 22; c 319 54; sleep .4; t Room; k Return; sleep .4; num 1290 200 0; num 1390 200 0; c 1300 97; c 1160 461; sleep .5
     num 1290 370 26; num 1390 370 14; num 1390 398 -1; k ctrl+s; shot first-room 0 0 1440 900 1100
     c 36 22; c 85 150; sleep .5; t Hud; k Return; sleep 1.5; c 1146 187; c 290 122; sleep .4; c 1324 304; k ctrl+a; t 'Coins {CoinCount.total}'; k Return; sleep .4; k ctrl+s; shot first-screen 250 44 1190 590 1000
     c 295 59; k Escape; c 1170 144; sleep .3; c 1165 173; sleep .5; k ctrl+s
@@ -181,7 +186,7 @@ part_first_level() {
     k u; c 400 748; box -9.5 -1.5 9.5 -5.5; box -9.5 -.5 -9.5 4.5; box 9.5 -.5 9.5 4.5; k Escape; c 1300 97; c 1160 153; sleep .5; k ctrl+s; k Escape; sleep .5
     c 330 675; sleep .5
     g 475 828 $(W2 -7 -1); sleep .8; num 1290 327 -7; num 1390 327 -1; g 619 720 $(W2 2 -1); sleep .6; num 1290 327 2; num 1390 327 -1; k ctrl+s; shot first-cave 0 0 1440 900 1100
-    c 295 59; c 330 699; sleep .5; g 547 720 $(W2 11 3); sleep .8; num 1290 200 11; num 1390 200 3; c 1300 97; c 1160 177; sleep .5; up; c 1396 97; sleep .4; c 1360 255; sleep .5; t Door; k Return; sleep 1.5; code "$LEVEL/Door.cas"; shot first-door-code 250 44 870 590; c 295 59; sleep .5; down 12
+    c 295 59; c 330 699; sleep .5; g 547 720 $(W2 11 3); sleep .8; num 1290 200 11; num 1390 200 3; c 1300 97; c 1160 177; sleep .5; up; c 1396 97; sleep .4; c 1360 279; sleep .5; t Door; k Return; sleep 1.5; code "$LEVEL/Door.cas"; shot first-door-code 250 44 870 590; c 295 59; sleep .5; down 12
     c 1325 722; sleep .4; shot door-leads-to 1120 640 320 230; c 1262 752; sleep .5
     k ctrl+s; k Escape
 }
@@ -195,19 +200,30 @@ part_platformer() {
     find_ "Room 1"; zoom_ 169; shot camera-area 250 74 1190 560 1000
     find_ "Spikes"; zoom_ 193; shot zone 250 74 1190 560 1000
     find_ "hero.canim"; c 262 187; sleep .5; c 476 99; sleep .4; shot clips 250 44 870 590
-    c 295 59; c 36 22; c 75 408; sleep 1; shot project-settings 0 0 1440 640 1100
-    c 75 404; sleep .6; shot input-page 0 44 1120 590 1000
+    c 295 59; settings; shot project-settings 0 0 1440 640 1100
+    c 75 476; sleep .6; shot input-page 0 44 1120 590 1000
     c 295 59; k Escape; c 1174 22; sleep 2.5; f; xdotool keydown d; sleep .9; xdotool keyup d; sleep .3; c 88 181; sleep .5; k shift+Escape; sleep .5; c 88 181; sleep .5; shot playing 0 0 1440 900 1100; down 40; sleep .5; shot live-card 1120 330 320 546; up; c 75 541; sleep .4; num 1290 200 34; c 75 565; sleep .4; num 1290 200 38; sleep .5; c 380 649; sleep .5; shot console 250 632 870 245; c 1174 22; sleep 2; shot changes 250 632 870 245
 }
 
 part_town() {
     open_sample town
     find_ "Mira.cconv"; sleep 1; c 610 247; sleep .5; shot conversation 0 44 1440 590 1100
-    c 295 59; k Escape; c 36 22; c 75 408; sleep 1; c 75 477; sleep .6; shot languages 0 44 1120 590 1000; c 480 545
+    c 295 59; k Escape; settings; c 75 571; sleep .6; shot languages 0 44 1120 590 1000; c 480 545
     c 295 59; k Escape; c 36 22; c 85 222; sleep .4; t Sparks; k Return; sleep 2; shot effect 0 0 1440 640 1100; k ctrl+s
-    c 295 59; r 700 830; shot library-menu 690 430 270 470; k Escape
+    c 295 59; r 700 830; shot library-menu 690 420 270 420; k Escape
     find_ "Crops.ctable"; sleep 1; c 400 160; shot table 250 44 1190 590 1000
-    c 295 59; find_ "Walker.cskeleton"; sleep 1; c 290 184; sleep .4; c 400 552; sleep .4; k Down; k Return; sleep .4; shot skeleton 250 44 870 590
+    c 295 59; find_ "Walker.cskeleton"; sleep 1; c 290 184; sleep .4; c 400 520; sleep .4; c 355 575; sleep .4; shot skeleton 250 44 870 590
+}
+
+part_newer() {
+    open_sample platformer
+    find_ "SlimeCut.cmoment"; sleep 1; shot moment 0 44 1440 590 1100
+    c 295 59; find_ "Hero"; down 18; shot trail 1120 74 320 400; up
+    c 36 22; c 85 246; sleep .4; t Jump; k Return; sleep 1.5; shot sound 250 44 1190 590 1000
+    c 295 59; k Escape; c 36 22; c 75 504; sleep 3; shot export 0 44 1440 590 1100
+    c 295 59; find_ "hero.cas"; sleep .5; c 262 367; c 1174 22; sleep 2.5; shot stops 250 44 1190 590 1000
+    open_sample flow-level
+    find_ "Hero.cflow"; sleep 1.5; for _ in 1 2 3; do xdotool mousemove 270 330 click 4; sleep .15; done; sleep .5; shot flow 0 44 1440 590 1100
 }
 
 part_tour() {
@@ -217,7 +233,7 @@ part_tour() {
     sed -i 's/entity.position.x</entity.positon.x</; s/entity.mirrored/entity.mirored/' "$EDHOME/Games/first-level/Hero.cas"; sleep 4; c 480 649; sleep 1; shot problems 250 632 870 245
 }
 
-for part in ${1:-first-level platformer town tour}; do
+for part in ${1:-first-level platformer town newer tour}; do
     echo "$part"
     "part_${part//-/_}"
 done

@@ -23,6 +23,9 @@ The game running while the hero is picked. Its position changes as it runs.
 ![The Changes tab](pictures/changes.png)
 Only what you changed by hand is here, never what the game did.
 
+## In a window of its own
+**File › Project settings › Graphics** has **Play** under **Try it in its own window**. It plays the game as others will, from its first level, as last saved, with nothing of the editor round it. **Play in Compatibility** shows how it does on a computer with no graphics card.
+
 ## Looking inside code
 While the game runs, each component written in code shows its values, live. Type a new one to try it. It's put back when you stop.
 
@@ -40,4 +43,5 @@ Each **Play** starts with new random numbers, as a real game would. The Console 
 
 ## Related
 - [Finding problems](finding-problems.md)
+- [Stopping code to look at it](stopping-code.md)
 - [Levels and saving](levels-and-saving.md)

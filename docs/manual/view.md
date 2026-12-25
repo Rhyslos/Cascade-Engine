@@ -32,6 +32,11 @@ The button at the top left of the view shows the zoom, and lists every step from
 
 Each drag is one step to undo. Several things picked move, turn and grow together, round their middle.
 
+## Lining things up, and scattering
+With two or more things picked, the right-click menu has **Align** (edges and middles) and **Spread** (the same room between them).
+
+**Scatter** is a brush that drops copies: grass, stones, trees. Pick one, right-click it, choose **Scatter with a brush**, and drag across the level. The **Scatter brush** card says how far **Apart** they are, and how much each may be **Turned**, **Sized** and **Mirrored**. `Esc` puts it down.
+
 ## Snapping and the grid
 Click the magnet for where a moved thing lands: **Off** (anywhere), **Whole pixels** (best for pixel art) or **Grid**. **Lock X** and **Lock Y** hold one direction still.
 

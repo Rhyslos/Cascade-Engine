@@ -45,13 +45,13 @@ New files find their own way: if the project's top folder has a folder called `c
 | Effect | `.ceffect` | [Effects](effects.md) |
 | Sound | `.wav`, `.ogg` | [Sound and music](sound.md) |
 | Sound made in Cascade | `.csound` | [Sound and music](sound.md) |
-| Moment | `.cmoment` | |
+| Moment | `.cmoment` | [Moments](moments.md) |
 | Screen | `.cscreen` | [Screens](screens.md) |
 | Conversation | `.cconv` | [Conversations](conversations.md) |
 | Lines | `.ctext` | [Languages](languages.md) |
 | Table | `.ctable` | [Tables](tables.md) |
 | Code | `.cas` | [Game code](game-code-basics.md) |
-| Flow | `.cflow` | |
+| Flow | `.cflow` | [Flows](flows.md) |
 | Font | `.ttf`, `.otf` | [Screens](screens.md) |
 
 > **Good to know:** give files names that start with a letter and have only letters and digits, such as `IronSword`. Game code can then use the name as it is. It always starts with a capital there: `coin.wav` is `SoundFile.Coin`.
