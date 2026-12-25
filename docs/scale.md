@@ -493,3 +493,24 @@ The whole check, run on the code before game feel (pull request 482) and after i
 The check found one thing game feel had made slower without being asked for: a ribbon's corners made every sprite a third bigger, and drawing a tile map took half as long again (0.11 ms became 0.18). They now sit in numbers a ribbon has no other use for, and it's 0.11 ms again.
 
 Playing the town sample took 0.4 ms a frame more on this machine. Counted instruction by instruction, the engine does the same work as before (1,089 million against 1,104 million); the rest is the graphics card, which here is a program sharing the processor.
+
+### Milestone 9's end (2026-12-25)
+
+The whole check, run on the code before this milestone (pull request 496) and after it (pull request 506), eight rounds of each turn about on the same machine, the best of each. Every case is inside its budget, and none differs by more than its run-to-run noise: drawing a tile map, whose shader now keeps sharp pictures sharp at their own size, takes the same 0.12 ms. The new ones:
+
+| What | Time | Goal |
+| --- | --- | --- |
+| 2,000 things drawn between ticks, a frame | 0.04 ms | 0.3 ms |
+| Exporting a project of 1,500 pictures and 24 minutes of music, on two cores | 8 s | |
+| Again, with nothing changed | 8 s | |
+| Starting that game, to its first frame | 0.5 s | |
+
+**Windows without a graphics card.** The samples are now started on a real Windows computer with every change, and that computer has no graphics card, so Compatibility draws them with its four processors. The first time, a frame took 180 ms. Almost all of it was one thing: that software reads a picture through a sampler several times slower than it does all the rest, and the game's picture went into its window the way the interface draws, over a background nobody saw. Now the picture is copied straight in, only the bars round it are filled, and without a card the pixels of pictures are read directly. What's drawn is the same to the pixel.
+
+| A frame of | Before | After |
+| --- | --- | --- |
+| The platformer sample | 182 ms | 8.6 ms |
+| The town sample | 175 ms | 9.7 ms |
+| The farm sample, with words and panels on the screen | not measured | 15 to 16.5 ms |
+
+A graphics card gains from the first two as well: the window is filled once a frame where it was filled twice.

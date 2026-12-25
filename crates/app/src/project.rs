@@ -926,7 +926,9 @@ pub(crate) fn folder_of(path: &Path) -> PathBuf {
 
 /// The project at `path`: its project file, or its folder.
 pub(crate) fn open(path: &Path) -> Result<Project, String> {
+    // Whole, as what's started from the editor is somewhere else.
     let root = folder_of(path);
+    let root = std::path::absolute(&root).unwrap_or(root);
     let file_name = if is_project_file(path) {
         path.file_name()
             .map(|n| n.to_string_lossy().into_owned())

@@ -1148,3 +1148,8 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **About how big is worked out from each file,** its pictures squeezed for real and sounds from how long they are. The most squeezed is guessed as Balanced is, which is a little more. *Alternative:* only what the last export was.
 - **Several exports made together don't open their folders or play after.** *Alternative:* each does.
 - **An export's row in the list always shows its settings;** what came of the last one is a click away, beside them. *Alternative:* whichever was seen last.
+
+## Without a graphics card (2026-12-25)
+
+- **Pictures are read in another way when there's no graphics card,** which looks the same to the pixel and is several times quicker there. *Alternative:* one way for all.
+- **The checks export the platformer sample on Windows and start it,** and keep the game as a download. They fail if it doesn't draw in a mode that computer has. *Alternative:* only when asked.

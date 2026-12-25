@@ -16,6 +16,7 @@ use crate::player::{Asked, Opened};
 use crate::project::ProjectFile;
 use crate::shipped::Shipped;
 use crate::ui::theme;
+use crate::ui::window_painter::WindowPainter;
 use crate::window_settings::{Place, Starts};
 use eframe::egui_wgpu::{self, RenderState, ScreenDescriptor};
 use eframe::{egui, wgpu};
@@ -177,6 +178,9 @@ struct Drawn {
     input: egui_winit::State,
     mode: Mode,
     gpu: RenderState,
+    /// What it's painted with, where the interface's own renderer isn't
+    /// needed.
+    painter: Option<WindowPainter>,
     trouble: Trouble,
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
@@ -664,7 +668,13 @@ impl Drawn {
         );
         // A window taken up again is already in front, and isn't told so.
         input.egui_input_mut().focused = window.has_focus();
+        let painter = WindowPainter::new(
+            &gpu.device,
+            format,
+            graphics::is_without_a_card(&gpu.adapter),
+        );
         Ok(Self {
+            painter,
             window,
             input,
             mode,
@@ -827,26 +837,23 @@ impl Drawn {
         }
     }
 
-    /// Draws what was laid out into `next`.
-    fn paint(&self, mut out: egui::FullOutput, next: &wgpu::SurfaceTexture) {
+    /// Paints `jobs` as the interface itself is, where a window's colours are
+    /// kept in another way than the game's painter knows.
+    fn paint_as_the_interface(
+        &self,
+        jobs: &[egui::ClippedPrimitive],
+        view: &wgpu::TextureView,
+        screen: &ScreenDescriptor,
+    ) {
         let (device, queue) = (&self.gpu.device, &self.gpu.queue);
-        let pixels_per_point = out.pixels_per_point;
-        let ctx = self.input.egui_ctx();
-        let jobs = ctx.tessellate(out.shapes, pixels_per_point);
-        let screen = ScreenDescriptor {
-            size_in_pixels: [self.config.width, self.config.height],
-            pixels_per_point,
-        };
-        self.take_textures(&mut out.textures_delta);
         let mut renderer = self.gpu.renderer.write();
         let mut encoder = device.create_command_encoder(&Default::default());
-        let before = renderer.update_buffers(device, queue, &mut encoder, &jobs, &screen);
-        let view = next.texture.create_view(&Default::default());
+        let before = renderer.update_buffers(device, queue, &mut encoder, jobs, screen);
         let mut pass = encoder
             .begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("the window"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
+                    view,
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
@@ -857,9 +864,31 @@ impl Drawn {
                 ..Default::default()
             })
             .forget_lifetime();
-        renderer.render(&mut pass, &jobs, &screen);
+        renderer.render(&mut pass, jobs, screen);
         drop(pass);
         queue.submit(before.into_iter().chain([encoder.finish()]));
+    }
+
+    /// Draws what was laid out into `next`.
+    fn paint(&mut self, mut out: egui::FullOutput, next: &wgpu::SurfaceTexture) {
+        let (device, queue) = (&self.gpu.device.clone(), &self.gpu.queue.clone());
+        let pixels_per_point = out.pixels_per_point;
+        let ctx = self.input.egui_ctx();
+        let jobs = ctx.tessellate(out.shapes, pixels_per_point);
+        let screen = ScreenDescriptor {
+            size_in_pixels: [self.config.width, self.config.height],
+            pixels_per_point,
+        };
+        self.take_textures(&mut out.textures_delta);
+        let mut renderer = self.gpu.renderer.write();
+        let view = next.texture.create_view(&Default::default());
+        let Some(painter) = &mut self.painter else {
+            drop(renderer);
+            self.paint_as_the_interface(&jobs, &view, &screen);
+            return self.let_textures_go(&mut out.textures_delta);
+        };
+        let done = painter.paint((device, queue), &mut renderer, &view, &jobs, &screen);
+        queue.submit(done);
         drop(renderer);
         self.let_textures_go(&mut out.textures_delta);
     }
