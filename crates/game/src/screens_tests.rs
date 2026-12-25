@@ -841,3 +841,25 @@ fn a_screen_keeps_the_sizes_a_player_may_have() {
     let plain = write(&Screen::default());
     assert!(!plain.contains("player") && !plain.contains("steps"));
 }
+
+#[test]
+fn a_text_keeps_its_curve_within_a_half_turn() {
+    let mut text = Element::text("Banner");
+    let bend = |text: &mut Element, by: f32| {
+        if let Shows::Text { curve, .. } = &mut text.shows {
+            *curve = by;
+        }
+    };
+    bend(&mut text, -30.0);
+    let screen = Screen {
+        elements: vec![text.clone()],
+        ..Screen::default()
+    };
+    assert_eq!(read(&write(&screen)).unwrap(), screen);
+    bend(&mut text, 400.0);
+    let screen = Screen {
+        elements: vec![text],
+        ..Screen::default()
+    };
+    assert!(read(&write(&screen)).is_err());
+}

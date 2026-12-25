@@ -87,6 +87,9 @@ end
 
 **By keys and gamepad:** while the game is held still, the game's own **Move** action goes from button to button, and **Accept** presses one, or **Jump** in a game with no Accept. The top button is lit as the menu opens. For a menu over a game that runs, such as a title screen, tick **Keys work while the game runs** on the screen itself.
 
+## Words that curve
+A text's **Curve** bends its line, for words on a banner or round a badge: up in the middle, or hanging down below 0. Longer words go further round the same curve, so words from the game still follow the shape they're on.
+
 ## The look of a whole screen
 With no part picked, **Look of the whole screen** says how all of it is drawn:
 

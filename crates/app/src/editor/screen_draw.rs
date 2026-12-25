@@ -3,7 +3,7 @@
 use super::Editor;
 use super::doc_tabs::Front;
 use super::screen_elements::holds_part;
-use super::screen_looks::{Brush, words_shrunk};
+use super::screen_looks::{Brush, curved, words_shrunk};
 use crate::library::AssetId;
 use crate::ui::theme::{colour, size};
 use eframe::egui::{self, Color32, Rect, Ui, pos2, vec2};
@@ -166,6 +166,7 @@ pub(super) fn draw(
                 words,
                 text_size,
                 font,
+                curve,
                 ..
             } => {
                 let galley = painter.layout_job(words_job(
@@ -180,6 +181,7 @@ pub(super) fn draw(
                     },
                     None,
                 ));
+                let galley = curved(galley, *curve, scale / shrunk);
                 [galley.size().x, galley.size().y].map(|v| v * shrunk / scale)
             }
             _ => [0.0, 0.0],
@@ -278,6 +280,7 @@ pub(super) fn draw(
                 fit,
                 align,
                 typing,
+                curve,
                 ..
             } => {
                 // While the game types it out, only the letters out yet.
@@ -297,6 +300,7 @@ pub(super) fn draw(
                 let shade = lettering.colour;
                 let room = Rect::from_min_size(rect.min, rect.size() / shrunk);
                 let (galley, size) = fitted(&painter, &words, lettering.clone(), *fit, room);
+                let galley = curved(galley, *curve, scale / shrunk);
                 let x = match align {
                     screens::Align::Left => rect.left(),
                     screens::Align::Middle => rect.center().x,

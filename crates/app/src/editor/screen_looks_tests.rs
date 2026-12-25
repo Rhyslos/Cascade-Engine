@@ -110,3 +110,60 @@ fn words_of_nearly_the_line_s_colour_get_no_line() {
     assert!(!alike(Color32::WHITE, line));
     assert!(!alike(Color32::from_rgb(200, 30, 30), line));
 }
+
+#[test]
+fn curved_words_rise_in_the_middle_and_keep_their_place_across() {
+    let mut window = Window::new();
+    window.frame(vec![], |ui| {
+        let font = egui::FontId::proportional(20.0);
+        let words = "a long line of words".to_string();
+        let plain = ui.painter().layout_no_wrap(words, font, Color32::WHITE);
+        assert!(Arc::ptr_eq(&curved(plain.clone(), 0.0, 1.0), &plain));
+        let foot = |galley: &egui::Galley, n: usize| galley.rows[0].row.glyphs[n].pos;
+        let last = plain.rows[0].row.glyphs.len() - 1;
+        for degrees in [40.0, -40.0] {
+            let bent = curved(plain.clone(), degrees, 1.0);
+            assert!((bent.mesh_bounds.center().x - plain.mesh_bounds.center().x).abs() < 1.0);
+            let down = foot(&bent, 0).y - foot(&bent, last / 2).y;
+            assert!(down * degrees > 0.0, "{degrees}: {down}");
+            assert!((foot(&bent, 0).y - foot(&bent, last).y).abs() < 1.5);
+            // Its box holds all of it.
+            let room = bent.rect.expand(4.0);
+            assert!(
+                room.contains_rect(bent.mesh_bounds),
+                "{room} {}",
+                bent.mesh_bounds
+            );
+            assert!(bent.size().y > plain.size().y);
+        }
+        // Never so far round that its ends meet.
+        let round = curved(plain.clone(), 180.0, 0.1);
+        let ends = foot(&round, last) - foot(&round, 0);
+        assert!(ends.length() > 5.0, "{ends:?}");
+    });
+}
+
+#[test]
+fn a_light_is_even_all_round_and_gone_past_its_reach() {
+    let dot = Rect::from_min_size(pos2(10.0, 10.0), vec2(2.0, 2.0));
+    let mut light = Light::new(dot, 14.0);
+    light.add(dot.center(), 40.0);
+    let before: f32 = light.held.iter().sum();
+    light.soften();
+    let after: f32 = light.held.iter().sum();
+    assert!(
+        (before - after).abs() < 0.01,
+        "none is lost: {before} {after}"
+    );
+    let at = |x: f32, y: f32| {
+        let near = |n: &usize| (light.middle(*n) - (dot.center() + vec2(x, y))).length_sq();
+        let nearest = (0..light.held.len()).min_by(|a, b| near(a).total_cmp(&near(b)));
+        light.held[nearest.unwrap()]
+    };
+    let [right, left, up, down] = [at(6.0, 0.0), at(-6.0, 0.0), at(0.0, -6.0), at(0.0, 6.0)];
+    assert!(right > 0.0 && at(0.0, 0.0) > right);
+    for other in [left, up, down] {
+        assert!((right - other).abs() < right * 0.35, "{right} {other}");
+    }
+    assert!(light.held[0] < 0.001);
+}

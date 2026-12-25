@@ -12,6 +12,7 @@ use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Rect, Ui, vec2};
 use game::screens::{self, Drawing, Element, Flow, ForPlayer, Pin, Reaction, Shows, Style};
+use std::ops::RangeInclusive;
 
 /// The font row: the editor's own, or one of the project's `fonts` (a font
 /// that's gone still shown, by name, until another is picked).
@@ -102,30 +103,42 @@ fn style_card(ui: &mut Ui, style: &mut Style) {
             fields::colour_box(ui, "Look's colour", &mut style.colour, false);
         });
         let most = f64::from(screens::FURTHEST_REACH);
-        slid_row(ui, "Reach", &mut style.reach, 24.0, most);
+        slid_row(ui, "Reach", &mut style.reach, 0.0..=24.0, 0.0..=most);
         if style.drawing == Drawing::Glow {
-            slid_row(ui, "Strength", &mut style.strength, 1.0, 1.0);
+            slid_row(ui, "Strength", &mut style.strength, 0.0..=1.0, 0.0..=1.0);
         }
     });
 }
 
-/// A row with a slider up to `far` and the number itself, up to `most`.
-fn slid_row(ui: &mut Ui, label: &str, value: &mut f32, far: f64, most: f64) {
+/// A row with a slider over `usual`, and the number itself within `any`.
+fn slid_row(
+    ui: &mut Ui,
+    label: &str,
+    value: &mut f32,
+    usual: RangeInclusive<f64>,
+    any: RangeInclusive<f64>,
+) {
+    let (low, far) = usual.into_inner();
     fields::row(ui, label, |ui| {
         ui.spacing_mut().item_spacing.x = size::GAP;
         let wide = (ui.available_width() - size::SLIDER_NUMBER_W - size::GAP).max(0.0);
         let mut now = f64::from(*value);
         ui.allocate_ui(vec2(wide, size::FIELD_H), |ui| {
-            fields::slider(ui, label, &mut now, 0.0, far);
+            fields::slider(ui, label, &mut now, low, far);
         });
-        // Steps of a tenth, or of a hundredth where all of it is 1.
-        let step = if far > 1.0 { 10.0 } else { 100.0 };
+        // Steps of a tenth, a whole one where it goes far, or a hundredth
+        // where all of it is 1.
+        let step = match far {
+            ..=1.0 => 100.0,
+            ..50.0 => 10.0,
+            _ => 1.0,
+        };
         if now != f64::from(*value) {
             *value = ((now * step).round() / step) as f32;
         }
         let number = Number {
             speed: far / 200.0,
-            range: 0.0..=most,
+            range: any,
             ..Number::default()
         };
         fields::number_box(ui, label, value, &number, size::SLIDER_NUMBER_W);
@@ -622,8 +635,9 @@ fn words_card(ui: &mut Ui, element: &mut Element, fonts: &[String], focus: bool)
             words,
             fit,
             align,
+            curve,
             ..
-        } => (text_size, colour, font, words, Some((fit, align))),
+        } => (text_size, colour, font, words, Some((fit, align, curve))),
         Shows::Button {
             text_size,
             colour,
@@ -651,7 +665,7 @@ fn words_card(ui: &mut Ui, element: &mut Element, fonts: &[String], focus: bool)
         colour_and(ui, "Colour", "Words colour", tint, |ui, width| {
             fields::number_box(ui, "Text size", text_size, &number, width);
         });
-        if let Some((fit, align)) = lines {
+        if let Some((fit, align, curve)) = lines {
             fields::row(ui, "To fit", |ui| {
                 let mut chosen = screens::Fit::ALL.iter().position(|f| f == fit).unwrap_or(0);
                 let words = screens::Fit::ALL.map(screens::Fit::name);
@@ -672,6 +686,14 @@ fn words_card(ui: &mut Ui, element: &mut Element, fonts: &[String], focus: bool)
                     *align = screens::Align::ALL[chosen];
                 }
             });
+            let most = f64::from(screens::MOST_CURVE);
+            slid_row(ui, "Curve", curve, -90.0..=90.0, -most..=most);
+            if *curve != 0.0 {
+                fields::tip_line(
+                    ui,
+                    "Longer words go further round the same curve. Below 0 they hang down in the middle.",
+                );
+            }
         }
     });
 }

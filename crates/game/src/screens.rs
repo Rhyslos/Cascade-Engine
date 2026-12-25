@@ -117,6 +117,9 @@ impl Pin {
     }
 }
 
+/// The most a text's lines curve either way, in degrees for each 100 pixels.
+pub const MOST_CURVE: f32 = 180.0;
+
 /// How a text fits its box.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -619,6 +622,10 @@ pub enum Shows {
         /// The sound each tick of typing plays, by its name: empty for none.
         #[serde(default, skip_serializing_if = "String::is_empty")]
         typing_sound: String,
+        /// How much its lines turn, in degrees for each 100 pixels along
+        /// them: up in the middle, down there below 0, straight at 0.
+        #[serde(default, skip_serializing_if = "is_nothing")]
+        curve: f32,
     },
     /// A picture, by its look key (as a sprite's), or a piece of one.
     Picture {
@@ -969,6 +976,7 @@ impl Element {
                 align: Align::Left,
                 typing: 0.0,
                 typing_sound: String::new(),
+                curve: 0.0,
             },
         )
     }
@@ -1572,10 +1580,16 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
                 font,
                 typing,
                 typing_sound,
+                curve,
                 ..
             } => {
                 if !(TEXT_SIZE.0..=TEXT_SIZE.1).contains(text_size) || !colour_ok(colour) {
                     return fail(format!("{name}'s size or colour is out of range"));
+                }
+                if !(-MOST_CURVE..=MOST_CURVE).contains(curve) {
+                    return fail(format!(
+                        "{name}'s curve isn't from -{MOST_CURVE} to {MOST_CURVE}"
+                    ));
                 }
                 if !(0.0..=FASTEST_TYPING).contains(typing) {
                     return fail(format!(
