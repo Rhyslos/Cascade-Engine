@@ -11,7 +11,7 @@ use crate::ui::fields::{self, Axis, Number};
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Rect, Ui, vec2};
-use game::screens::{self, Drawing, Element, Flow, Pin, Reaction, Shows, Style};
+use game::screens::{self, Drawing, Element, Flow, ForPlayer, Pin, Reaction, Shows, Style};
 
 /// The font row: the editor's own, or one of the project's `fonts` (a font
 /// that's gone still shown, by name, until another is picked).
@@ -209,6 +209,16 @@ pub(super) fn design_card(ui: &mut Ui, page: &mut OpenScreen) {
         } else {
             fields::tip_line(ui, "Laid out on the game's picture, pixel for pixel.");
         }
+        fields::row(ui, "Fits by", |ui| {
+            let ways = [(false, "Growing"), (true, "Whole steps")];
+            widgets::segmented(ui, "Fits by", &mut page.screen.steps, &ways);
+        });
+        if page.screen.steps {
+            fields::tip_line(
+                ui,
+                "Two, three or four times its size, never between, so pixel pictures stay even.",
+            );
+        }
         fields::checkbox_row(ui, "Stays when the level changes", &mut page.screen.stays);
         fields::tip_line(
             ui,
@@ -226,6 +236,35 @@ pub(super) fn design_card(ui: &mut Ui, page: &mut OpenScreen) {
     });
 }
 
+/// How small and how big a player may have the screen.
+fn player_card(ui: &mut Ui, player: &mut ForPlayer) {
+    fields::card(ui, "For the player", |ui| {
+        size_range(ui, "Text size", &mut player.text);
+        size_range(ui, "Screen size", &mut player.screen);
+        fields::tip_line(
+            ui,
+            "What a player may change, once your settings menu calls Settings.setTextSize and Settings.setScreenSize. Try them with Text in the bar above.",
+        );
+    });
+}
+
+/// A row with the least and the most a size may be, in hundredths.
+fn size_range(ui: &mut Ui, label: &str, range: &mut [f32; 2]) {
+    let limits = [(screens::SIZES.0, 1.0), (1.0, screens::SIZES.1)];
+    fields::row(ui, label, |ui| {
+        let width = fields::share_of(ui, 2);
+        for ((value, (low, high)), end) in range.iter_mut().zip(limits).zip(["least", "most"]) {
+            let mut shown = (*value * 100.0).round();
+            let [low, high] = [low, high].map(|v| f64::from(v) * 100.0);
+            let number = Number::whole(low, high).unit(" %");
+            let name = format!("{label}, {end}");
+            if fields::number_box(ui, &name, &mut shown, &number, width).changed() {
+                *value = shown / 100.0;
+            }
+        }
+    });
+}
+
 /// The cards of the picked part: its name and what it sits in, where it is
 /// and how big, how it looks, and what it has to do with the game.
 pub(super) fn settings_card(
@@ -240,6 +279,7 @@ pub(super) fn settings_card(
         ui.spacing_mut().item_spacing.y = size::CARD_GAP;
         style_card(ui, &mut page.screen.style);
         design_card(ui, page);
+        player_card(ui, &mut page.screen.player);
         widgets::sentence(
             ui,
             "Pick a part in the list or on the picture, or add one with the + over the list. A new part goes in the panel, list or pop-up picked.",

@@ -9,6 +9,7 @@ use crate::ui::look_around::Look;
 use crate::ui::theme::{colour, size};
 use crate::ui::{fields, ribbon, widgets};
 use eframe::egui::{self, Rect, Ui};
+use game::screens::{ForPlayer, Sizes};
 
 /// The windows a screen can be tried in: a name, and its size in pixels.
 const WINDOWS: [(&str, [u32; 2]); 8] = [
@@ -21,6 +22,9 @@ const WINDOWS: [(&str, [u32; 2]); 8] = [
     ("Phone · 2340 × 1080", [2340, 1080]),
     ("Upright phone · 1080 × 2340", [1080, 2340]),
 ];
+
+/// How wide the sizes to try are.
+const SIZES_W: f32 = 96.0;
 
 /// How much of the picture's edge a television or a rounded corner can
 /// hide: what matters stays inside it.
@@ -35,6 +39,8 @@ pub(super) struct ScreenView {
     safe: bool,
     /// Whether what's dragged lands on others' edges and middles.
     pub(super) snap: bool,
+    /// The sizes a player could have, tried on it.
+    pub(super) sizes: Sizes,
     /// Whether the open level is shown behind it.
     pub(super) level: bool,
 }
@@ -45,6 +51,7 @@ impl Default for ScreenView {
             window: 0,
             safe: true,
             snap: true,
+            sizes: Sizes::default(),
             level: true,
         }
     }
@@ -76,10 +83,13 @@ impl Editor {
             &names,
             size::SETTING_CONTROL_W * 0.75,
         );
+        let given = self.screen_page.as_ref().map(|p| p.screen.player);
+        sizes_button(row, &mut view.sizes, &given.unwrap_or_default());
         ribbon::divider(row);
         ribbon::check_row(row, "Safe area", &mut view.safe).on_hover_text(
             "Outline what every television and phone shows: some hide a little at the edges",
         );
+        row.add_space(size::GAP);
         ribbon::check_row(row, "Snap", &mut view.snap).on_hover_text(
             "What's dragged lands in line with the parts round it, by their edges and middles",
         );
@@ -154,6 +164,41 @@ impl Editor {
                 }
             }
         });
+    }
+}
+
+/// The sizes to try, on the ribbon: how big a player has words, and whole
+/// screens, as far as the open one's `limits` go.
+fn sizes_button(row: &mut Ui, sizes: &mut Sizes, limits: &ForPlayer) {
+    let now = limits.given(*sizes);
+    let said = format!("Text {}", zoom_words(now.text));
+    let button = fields::dropdown_box(row, "Sizes to try", &said, SIZES_W)
+        .on_hover_text("Try the sizes a player can choose: only on this page");
+    let list = button.id.with("list");
+    egui::Popup::menu(&button).id(list).show(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        ui.set_width(size::FILE_MENU_W);
+        widgets::menu_heading(ui, "Words");
+        size_rows(ui, &mut sizes.text, now.text, limits.text);
+        widgets::menu_line(ui);
+        widgets::menu_heading(ui, "The whole screen");
+        size_rows(ui, &mut sizes.screen, now.screen, limits.screen);
+    });
+}
+
+/// A row for each size to try: the least, as made, half way to the most if
+/// that's far, and the most.
+fn size_rows(ui: &mut Ui, size: &mut f32, now: f32, [least, most]: [f32; 2]) {
+    let half = (50.0 + most * 50.0).round() / 100.0;
+    let half = if most >= 1.4 { half } else { 1.0 };
+    let mut steps = vec![least, 1.0, half, most];
+    steps.dedup();
+    for step in steps {
+        let mark = if step == now { "✓" } else { "" };
+        if widgets::menu_row(ui, &zoom_words(step), mark).clicked() {
+            *size = step;
+            ui.close();
+        }
     }
 }
 

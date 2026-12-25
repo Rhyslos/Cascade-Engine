@@ -258,6 +258,10 @@ pub const CALLS: &[&str] = &[
     "build_has",
     "text_speed",
     "set_text_speed",
+    "words_size",
+    "set_words_size",
+    "screen_size",
+    "set_screen_size",
     "is_typing",
     // The light of the day.
     "set_light",
@@ -1336,6 +1340,15 @@ impl Bridge {
                 c.settings.music_volume,
                 c.settings.sounds_volume,
             ]
+        })
+    }
+
+    /// How big the player has words and whole screens.
+    pub fn sizes(&self) -> crate::screens::Sizes {
+        let context = self.lua.app_data_ref::<Context>();
+        context.map_or_else(Default::default, |c| crate::screens::Sizes {
+            text: c.settings.text_size,
+            screen: c.settings.screen_size,
         })
     }
 

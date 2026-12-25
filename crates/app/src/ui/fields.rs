@@ -504,25 +504,13 @@ pub(crate) fn picture_dropdown(
 /// A picture to show small: its texture, and its size in pixels.
 pub(crate) type Thumb = Option<(egui::TextureId, [u32; 2])>;
 
-fn dropdown_of(
-    ui: &mut Ui,
-    name: &str,
-    chosen: &mut usize,
-    choices: &[&str],
-    pictures: Option<&[Thumb]>,
-    width: f32,
-) -> bool {
-    let shown = choices.get(*chosen).copied().unwrap_or("");
-    let width = if width.is_finite() {
-        width
-    } else {
-        ui.available_width()
-    };
+/// A dropdown's box alone, `width` wide and showing `shown`, for a list of
+/// the caller's own: its popup's ID is the box's with `list`.
+pub(crate) fn dropdown_box(ui: &mut Ui, name: &str, shown: &str, width: f32) -> Response {
     let (rect, response) =
         ui.allocate_exact_size(vec2(width.max(0.0), size::FIELD_H), Sense::click());
     named(&response, WidgetType::ComboBox, name, shown);
-    let popup_id = response.id.with("list");
-    let open = egui::Popup::is_id_open(ui.ctx(), popup_id);
+    let open = egui::Popup::is_id_open(ui.ctx(), response.id.with("list"));
     if ui.is_rect_visible(rect) {
         paint_box(ui, rect, open || response.has_focus());
         let room = rect.shrink2(vec2(size::FIELD_PAD, 0.0));
@@ -538,6 +526,25 @@ fn dropdown_of(
         );
         icons::icon(ui.painter(), arrow, Icon::ChevronDown, colour::TEXT_META);
     }
+    response
+}
+
+fn dropdown_of(
+    ui: &mut Ui,
+    name: &str,
+    chosen: &mut usize,
+    choices: &[&str],
+    pictures: Option<&[Thumb]>,
+    width: f32,
+) -> bool {
+    let shown = choices.get(*chosen).copied().unwrap_or("");
+    let width = if width.is_finite() {
+        width
+    } else {
+        ui.available_width()
+    };
+    let response = dropdown_box(ui, name, shown, width);
+    let popup_id = response.id.with("list");
     let before = *chosen;
     egui::Popup::menu(&response)
         .id(popup_id)

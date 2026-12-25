@@ -84,7 +84,7 @@ pub fn ready_made() -> Screen {
         offset: [58.0, 17.0],
         size: [-66.0, 36.0],
         size_share: [1.0, 0.0],
-        ..text(WORDS, 9.0, [1.0, 1.0, 1.0, 1.0], Fit::End, TYPING)
+        ..text(WORDS, 9.0, [1.0, 1.0, 1.0, 1.0], Fit::Shrink, TYPING)
     };
     let choices = Element {
         pin: Pin::BottomRight,
@@ -114,6 +114,8 @@ pub fn ready_made() -> Screen {
         stays: false,
         keys: false,
         style: Default::default(),
+        steps: false,
+        player: Default::default(),
         elements: vec![panel, portrait, name, words, choices, choice],
     }
 }

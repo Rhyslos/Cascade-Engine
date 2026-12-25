@@ -324,7 +324,10 @@ impl Player {
                     Some(game) => {
                         Editor::alone_shipped(&drawn.gpu, game, level, self.saves.clone())?
                     }
-                    None => Editor::alone(&drawn.gpu, &self.asked.project, level, None)?,
+                    None => {
+                        let saves = Some(self.saves.clone());
+                        Editor::alone(&drawn.gpu, &self.asked.project, level, saves)?
+                    }
                 };
                 if self.asked.try_out.is_some() {
                     game.alone_is_tried();

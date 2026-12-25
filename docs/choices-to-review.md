@@ -1188,3 +1188,6 @@ What a bug's fix had to choose, for the project lead to change.
 - **An outline is left off words of nearly its own colour,** as dark words in a dark line can't be read. *Alternative:* always there, and the developer picks another colour.
 - **Pixel art makes the project's own font into whole pixels,** which is rough under 12 px. *Alternative:* a pixel font that comes with the engine.
 - **A look is one screen's,** so a menu can glow while the game's own bars stay plain. *Alternative:* one for the whole project.
+- **A player may have words from 80% to 150% and screens from 75% to 125%,** until a screen says otherwise, and only once a game's code sets them. *Alternative:* as made until each screen allows more.
+- **A size a screen doesn't allow is brought to the nearest it does.** *Alternative:* that screen left as made.
+- **The ready-made dialogue box makes long words smaller** instead of ending them with "…", so bigger words are never cut off. *Alternative:* as it was.

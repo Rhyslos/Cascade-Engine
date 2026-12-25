@@ -212,6 +212,8 @@ impl Editor {
             stays: false,
             keys: false,
             style: Default::default(),
+            steps: false,
+            player: Default::default(),
             elements: vec![Element::text("Title")],
         };
         if let Err(why) = crate::files::write_whole(&full, screens::write(&screen)) {
@@ -434,6 +436,8 @@ impl Editor {
             rect: picture,
             resolution,
             seen: fit.resolution,
+            dots: 1.0 / scale,
+            sizes: view.sizes,
         };
         let mut on = Canvas {
             frame,
@@ -450,7 +454,7 @@ impl Editor {
         };
         inside.set_clip_rect(area.intersect(ui.clip_rect()));
         if let (Some(piece), Some(at)) = (dropped, ui.ctx().pointer_latest_pos()) {
-            let ground = frame.ground(page.screen.design);
+            let ground = frame.ground(&page.screen);
             let at = (at - ground.origin) / ground.scale;
             drop_piece(page, &piece, at.into(), ground.size);
         }

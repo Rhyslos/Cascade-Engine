@@ -55,7 +55,7 @@ pub(super) struct Held {
 /// moves it, and the picked one's handles resize it.
 pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &mut Canvas<'_>) {
     let response = on.response.clone();
-    let ground = on.frame.ground(page.screen.design);
+    let ground = on.frame.ground(&page.screen);
     let scale = ground.scale;
     let mut window = ui.new_child(egui::UiBuilder::new().max_rect(on.glass));
     window.set_clip_rect(on.glass.intersect(ui.clip_rect()));

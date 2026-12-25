@@ -59,10 +59,14 @@ pub(super) struct Frame {
     /// How many game pixels the picture shows: more than its own on a
     /// window of another shape, in a game that shows more there.
     pub(super) seen: [u32; 2],
+    /// How many of the window's pixels a point is.
+    pub(super) dots: f32,
+    /// How big the player has words and whole screens.
+    pub(super) sizes: screens::Sizes,
 }
 
 /// Where a screen is laid out on a [`Frame`].
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Ground {
     /// Its top left corner.
     pub(super) origin: egui::Pos2,
@@ -73,21 +77,27 @@ pub(super) struct Ground {
 }
 
 impl Frame {
-    /// Where a screen made on `design` (the game's own size for none) goes:
-    /// scaled to fit the game's own picture, and as much bigger as the
+    /// Where `screen` goes, made on its design size or the game's own: scaled to fit the game's own picture, and as much bigger as the
     /// picture shows more, so what's pinned to an edge is at the window's.
-    pub(super) fn ground(&self, design: Option<[u32; 2]>) -> Ground {
+    pub(super) fn ground(&self, screen: &Screen) -> Ground {
+        let design = screen.design;
         let per = [
             self.rect.width() / self.seen[0].max(1) as f32,
             self.rect.height() / self.seen[1].max(1) as f32,
         ];
         let own = [0, 1].map(|n| self.resolution[n] as f32 * per[n]);
         let (scale, gap) = screens::fit(design, self.resolution, own);
-        let scale = scale.max(0.001);
+        let fitted = scale.max(0.001);
+        // As big as the player wants it: its edges stay where they were.
+        let mut scale = fitted * screen.player.given(self.sizes).screen;
+        let steps = (scale * self.dots + 0.01).floor();
+        if screen.steps && steps >= 1.0 {
+            scale = steps / self.dots;
+        }
         let made = design.unwrap_or(self.resolution);
         let size = [0, 1].map(|n| {
             let more = self.seen[n] as f32 - self.resolution[n] as f32;
-            (made[n].max(1) as f32 + more * per[n] / scale).max(1.0)
+            ((made[n].max(1) as f32 * fitted + more * per[n]) / scale).max(1.0)
         });
         Ground {
             origin: self.rect.min + vec2(gap[0], gap[1]),
@@ -116,7 +126,9 @@ pub(super) fn draw(
         origin,
         scale,
         size: design,
-    } = frame.ground(screen.design);
+    } = frame.ground(screen);
+    // Words as big as the player wants them.
+    let worded = screen.player.given(frame.sizes).text;
     let painter = ui
         .painter()
         .with_clip_rect(frame.rect.intersect(ui.clip_rect()));
@@ -159,7 +171,7 @@ pub(super) fn draw(
                 let galley = painter.layout_job(words_job(
                     &words_of(element, words, item),
                     &Lettering {
-                        size: (text_size * scale).max(1.0) / shrunk,
+                        size: (text_size * worded * scale).max(1.0) / shrunk,
                         colour: Color32::WHITE,
                         fade: 1.0,
                         families: families(font),
@@ -274,7 +286,7 @@ pub(super) fn draw(
                     .flatten()
                     .map(|t| t.shown);
                 let lettering = Lettering {
-                    size: (text_size * scale).max(1.0) / shrunk,
+                    size: (text_size * worded * scale).max(1.0) / shrunk,
                     colour: ink(tied.unwrap_or(*colour)),
                     fade: at.fade,
                     families: families(font),
@@ -389,7 +401,7 @@ pub(super) fn draw(
             } => {
                 brush.boxed(rect, *corners, filled_as(*fill), ([0.0; 4], 0.0));
                 let lettering = Lettering {
-                    size: (text_size * scale).max(1.0) / shrunk,
+                    size: (text_size * worded * scale).max(1.0) / shrunk,
                     colour: ink(*colour),
                     fade: at.fade,
                     families: families(font),
@@ -983,7 +995,7 @@ impl Editor {
         let Some(bridge) = &self.game else {
             return;
         };
-        let state = bridge.screen_state();
+        let (state, sizes) = (bridge.screen_state(), bridge.sizes());
         let mut screens: Vec<(String, Screen)> = self
             .play
             .shown_screens(|name| state.shown.iter().any(|n| n == name));
@@ -1016,6 +1028,8 @@ impl Editor {
             rect: game,
             resolution,
             seen,
+            dots: ui.ctx().pixels_per_point(),
+            sizes,
         };
         let values = Values {
             texts: Some(&state.texts),

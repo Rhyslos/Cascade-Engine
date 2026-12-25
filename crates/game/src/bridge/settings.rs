@@ -8,6 +8,7 @@
 //! `Language.use`'s, kept here too.
 
 use super::context::context;
+use crate::screens::SIZES;
 use cas::mlua::{self, Lua};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -27,6 +28,10 @@ pub(super) struct Settings {
     pub(super) language: String,
     /// How fast words type out: 1 as made, 2 twice as fast.
     pub(super) text_speed: f32,
+    /// How big words on screens are: 1 as made.
+    pub(super) text_size: f32,
+    /// How big whole screens are: 1 as made.
+    pub(super) screen_size: f32,
     /// How loud everything is, 0 to 1.
     pub(super) volume: f32,
     /// How loud its music is under that, 0 to 1.
@@ -83,6 +88,8 @@ impl Default for Settings {
         Self {
             language: String::new(),
             text_speed: 1.0,
+            text_size: 1.0,
+            screen_size: 1.0,
             volume: 1.0,
             music_volume: 1.0,
             sounds_volume: 1.0,
@@ -104,6 +111,9 @@ impl Settings {
         } else {
             1.0
         };
+        for wanted in [&mut read.text_size, &mut read.screen_size] {
+            *wanted = size(f64::from(*wanted));
+        }
         for volume in [
             &mut read.volume,
             &mut read.music_volume,
@@ -145,6 +155,15 @@ fn loudness(volume: f64) -> f32 {
     }
 }
 
+/// A size brought within [`SIZES`]: nonsense is as made.
+fn size(size: f64) -> f32 {
+    if size.is_finite() {
+        (size as f32).clamp(SIZES.0, SIZES.1)
+    } else {
+        1.0
+    }
+}
+
 impl super::context::Context {
     /// Notes the settings changed: they're written as the tick ends, once
     /// however many times they changed (a volume slider dragged).
@@ -158,6 +177,16 @@ impl super::context::Context {
         let volume = loudness(volume);
         if *kept != volume {
             *kept = volume;
+            self.keep_settings();
+        }
+    }
+
+    /// Sets one of the sizes, `which`.
+    fn keep_size(&mut self, which: fn(&mut Settings) -> &mut f32, wanted: f64) {
+        let kept = which(&mut self.settings);
+        let wanted = size(wanted);
+        if *kept != wanted {
+            *kept = wanted;
             self.keep_settings();
         }
     }
@@ -223,6 +252,16 @@ export single module Settings {
     method float textSpeed() { return 1; }
     -- Sets how fast words type out: 1 as made.
     method setTextSpeed(float speed) { }
+    -- How big words on screens are: 1 as made.
+    method float textSize() { return 1; }
+    -- Sets how big words on screens are: 1 as made. Each screen says how
+    -- small and big its own can be.
+    method setTextSize(float size) { }
+    -- How big whole screens are: 1 as made.
+    method float screenSize() { return 1; }
+    -- Sets how big whole screens are: 1 as made. Each screen says how small
+    -- and big it can be.
+    method setScreenSize(float size) { }
     -- Whether the game fills the screen.
     method bool fullScreen() { return false; }
     -- Sets whether the game fills the screen, when it's in a window of its own.
@@ -290,6 +329,18 @@ return {
 			end,
 			setTextSpeed = function(_, speed)
 				engine.set_text_speed(tonumber(speed) or 1)
+			end,
+			textSize = function(_)
+				return engine.words_size()
+			end,
+			setTextSize = function(_, size)
+				engine.set_words_size(tonumber(size) or 1)
+			end,
+			screenSize = function(_)
+				return engine.screen_size()
+			end,
+			setScreenSize = function(_, size)
+				engine.set_screen_size(tonumber(size) or 1)
 			end,
 			fullScreen = function(_)
 				return engine.full_screen()
@@ -373,6 +424,18 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 c.keep_settings();
             }
         })
+    });
+    call!(lua, engine, "words_size", |lua, (): ()| {
+        context(lua, |c| f64::from(c.settings.text_size))
+    });
+    call!(lua, engine, "set_words_size", |lua, size: f64| {
+        context(lua, |c| c.keep_size(|s| &mut s.text_size, size))
+    });
+    call!(lua, engine, "screen_size", |lua, (): ()| {
+        context(lua, |c| f64::from(c.settings.screen_size))
+    });
+    call!(lua, engine, "set_screen_size", |lua, size: f64| {
+        context(lua, |c| c.keep_size(|s| &mut s.screen_size, size))
     });
     call!(lua, engine, "full_screen", |lua, (): ()| {
         context(lua, |c| {
