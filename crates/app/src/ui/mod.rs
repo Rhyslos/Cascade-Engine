@@ -7,6 +7,7 @@ pub(crate) mod code_lines;
 pub(crate) mod colour_picker;
 pub(crate) mod fields;
 pub(crate) mod frame;
+pub(crate) mod game_picture;
 pub(crate) mod graph;
 pub(crate) mod graph_draw;
 pub(crate) mod graph_menu;
@@ -16,6 +17,7 @@ pub(crate) mod ribbon;
 pub(crate) mod theme;
 pub(crate) mod tool_bar;
 pub(crate) mod widgets;
+pub(crate) mod window_painter;
 
 #[cfg(test)]
 pub(crate) mod test_window;

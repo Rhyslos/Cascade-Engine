@@ -83,6 +83,16 @@ fn vs_main(@builtin(vertex_index) index: u32, sprite: Instance) -> Out {
     return out;
 }
 
+/// The pixel `colour` of the picture as `in` shows it.
+fn shown(in: Out, read: vec4<f32>) -> vec4<f32> {
+    let colour = read * in.tint;
+    if colour.a <= 0.0 {
+        discard;
+    }
+    let laid = mix(colour.rgb, in.flash.rgb, in.flash.a) * colour.a;
+    return vec4(laid, colour.a * (1.0 - in.adds));
+}
+
 @fragment
 fn fs_main(in: Out) -> @location(0) vec4<f32> {
     let uv = clamp(in.uv, in.inside.xy, in.inside.zw);
@@ -90,10 +100,42 @@ fn fs_main(in: Out) -> @location(0) vec4<f32> {
     // takes it for either, pixel by pixel: a little less keeps it sharp.
     let across = dpdx(in.uv) * 0.98;
     let down = dpdy(in.uv) * 0.98;
-    let colour = textureSampleGrad(picture, picture_sampler, uv, across, down) * in.tint;
-    if colour.a <= 0.0 {
-        discard;
+    return shown(in, textureSampleGrad(picture, picture_sampler, uv, across, down));
+}
+
+// The same without a sampler, read by hand: for a computer that draws with its
+// processor, where a sampler takes several times longer than all the rest.
+
+/// The four pixels round `at` (in pixels), blended by how near each is.
+fn blended(at: vec2<f32>, most: vec2<i32>) -> vec4<f32> {
+    let begins = at - 0.5;
+    let low = floor(begins);
+    let share = begins - low;
+    let first = clamp(vec2<i32>(low), vec2(0), most);
+    let last = clamp(vec2<i32>(low) + 1, vec2(0), most);
+    return mix(
+        mix(textureLoad(picture, first, 0), textureLoad(picture, vec2(last.x, first.y), 0), share.x),
+        mix(textureLoad(picture, vec2(first.x, last.y), 0), textureLoad(picture, last, 0), share.x),
+        share.y,
+    );
+}
+
+@fragment
+fn fs_sharp_by_hand(in: Out) -> @location(0) vec4<f32> {
+    let size = vec2<f32>(textureDimensions(picture));
+    let at = clamp(in.uv, in.inside.xy, in.inside.zw) * size;
+    let across = dpdx(in.uv) * size * 0.98;
+    let down = dpdy(in.uv) * size * 0.98;
+    let most = vec2<i32>(size) - 1;
+    if max(dot(across, across), dot(down, down)) > 1.0 {
+        return shown(in, blended(at, most));
     }
-    let shown = mix(colour.rgb, in.flash.rgb, in.flash.a) * colour.a;
-    return vec4(shown, colour.a * (1.0 - in.adds));
+    return shown(in, textureLoad(picture, clamp(vec2<i32>(at), vec2(0), most), 0));
+}
+
+@fragment
+fn fs_smooth_by_hand(in: Out) -> @location(0) vec4<f32> {
+    let size = vec2<f32>(textureDimensions(picture));
+    let at = clamp(in.uv, in.inside.xy, in.inside.zw) * size;
+    return shown(in, blended(at, vec2<i32>(size) - 1));
 }

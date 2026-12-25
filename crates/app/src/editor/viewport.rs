@@ -12,6 +12,7 @@ use super::selection::{self, Quad};
 use super::transform_tools::Tool;
 use super::{BACKGROUND, Drag, Editor, Shown};
 use crate::level_sprites;
+use crate::ui::game_picture::{self, GamePicture};
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{colour, size, text};
 use eframe::{egui, egui_wgpu, wgpu};
@@ -173,7 +174,6 @@ impl Editor {
             }
             _ => colour::APP,
         };
-        ui.painter().rect_filled(area, 0.0, round);
         let per_point = ui.ctx().pixels_per_point();
         // Playing, the game fits the view as the project says for screens
         // of another shape; editing, the view is filled (the game's frame
@@ -200,6 +200,7 @@ impl Editor {
             area.min + egui::vec2(fit.offset[0], fit.offset[1]) / per_point,
             egui::vec2(fit.size[0], fit.size[1]) / per_point,
         );
+        game_picture::fill_round(ui.painter(), area, picture, round);
         // Zoomed out, the picture is drawn finer than the game's pixels,
         // as fine as the screen shows it: things then get smaller rather
         // than losing rows of their pixels. At 1× and closer it's drawn at
@@ -361,8 +362,11 @@ impl Editor {
             );
         }
         self.found_last = found.clone();
-        let texture = target.texture;
-        egui::Image::new((texture, picture.size())).paint_at(ui, picture);
+        let smooth = filter == wgpu::FilterMode::Linear;
+        match &target.quick {
+            Some(quick) => quick.show(ui.painter(), picture, smooth),
+            None => egui::Image::new((target.texture, picture.size())).paint_at(ui, picture),
+        }
         self.world_texts(ui, &view);
         if let Sight::Moment([flash, fade]) = sight {
             lay_over(ui, picture.intersect(area), flash);
@@ -1338,7 +1342,9 @@ impl Editor {
             }
             None => egui_renderer.register_native_texture(&gpu.device, target.view(), filter),
         };
+        let quick = GamePicture::new(gpu, &mut egui_renderer, target.view());
         self.shown = Some(Shown {
+            quick,
             target,
             texture,
             filter,

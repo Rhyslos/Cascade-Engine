@@ -83,6 +83,26 @@ jobs:
           cargo run --locked -p user-guide -- --out dist/user-guide/index.html
           rm dist/licenses/third-party.hbs
 
+      # The platformer sample made into a game, started in every way of
+      # drawing this computer has, and kept as a download to try.
+      - name: Export the sample
+        shell: bash
+        run: |
+          cp -r samples/platformer sample
+          went=0
+          "dist/${{ steps.brand.outputs.id }}.exe" --export sample > exported.txt 2>&1 || went=$?
+          cat exported.txt
+          ls -l sample/exports/Windows
+          powershell -Command "Get-ChildItem sample/exports/Windows/*.exe | ForEach-Object { \$_.VersionInfo | Format-List ProductName, FileVersion, FileDescription }"
+          exit $went
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sample-game
+          path: sample/exports/Windows
+          if-no-files-found: error
+          retention-days: 14
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ steps.brand.outputs.id }}-windows

@@ -152,7 +152,12 @@ impl Uses {
                 of.extend(part.join().unwrap_or_default());
             }
         });
-        let mut always = named.found_in(&crate::project::write(&project.file), Says::Code);
+        // What one export names isn't used by another.
+        let file = crate::project::ProjectFile {
+            exports: Vec::new(),
+            ..project.file.clone()
+        };
+        let mut always = named.found_in(&crate::project::write(&file), Says::Code);
         always.extend(
             (0..entries.len())
                 .filter(|n| matches!(entries[*n].kind, Kind::Code | Kind::Flow | Kind::Table)),

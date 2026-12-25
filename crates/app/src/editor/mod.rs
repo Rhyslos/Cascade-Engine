@@ -529,6 +529,8 @@ enum Drag {
 /// The picture the game is drawn into, as the window knows it.
 struct Shown {
     target: Target,
+    /// How it's put in the window, where that can be done the quick way.
+    quick: Option<crate::ui::game_picture::GamePicture>,
     texture: egui::TextureId,
     /// How the window samples it: nearest for pixel-perfect, smoothed
     /// otherwise.
@@ -560,7 +562,11 @@ impl Editor {
     /// Draws with `gpu` from now on: everything kept on the last one is made
     /// again as it's needed.
     pub(crate) fn draw_with(&mut self, gpu: &egui_wgpu::RenderState) -> Result<(), String> {
-        let mut renderer = Renderer::new(&gpu.device);
+        let mut renderer = if crate::graphics::is_without_a_card(&gpu.adapter) {
+            Renderer::without_a_card(&gpu.device)
+        } else {
+            Renderer::new(&gpu.device)
+        };
         self.slime = Some(load_picture(&mut renderer, gpu, TEST_SPRITE)?);
         self.square = renderer.add_picture(&gpu.device, &gpu.queue, [1, 1], &[255; 4]);
         self.dot = renderer.add_picture(

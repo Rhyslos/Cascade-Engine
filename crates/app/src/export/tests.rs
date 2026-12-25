@@ -285,3 +285,75 @@ fn a_game_is_one_file_or_a_zip_and_leaves_nothing_of_the_last_kind() {
     assert_eq!(std::fs::read_dir(root.join("games")).unwrap().count(), 3);
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn a_game_that_can_t_be_put_in_its_place_leaves_the_last_whole() {
+    let root = farm("in-place");
+    let player = root.join("player");
+    std::fs::write(&player, "the player").unwrap();
+    let settings = Settings {
+        try_it: false,
+        ..Settings::default()
+    };
+    made(&root, &settings, &player).unwrap();
+    let folder = settings.folder(&crate::project::open(&root).unwrap());
+    let read = || -> Vec<(String, Vec<u8>)> {
+        let mut all: Vec<_> = std::fs::read_dir(&folder)
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.path().is_file())
+            .map(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                (name, std::fs::read(entry.path()).unwrap())
+            })
+            .collect();
+        all.sort();
+        all
+    };
+    let mine = folder.join("notes.md");
+    std::fs::write(&mine, "mine").unwrap();
+    let was = read();
+    assert_eq!(was.len(), 4);
+    // A folder with something in it is where one of its files goes.
+    std::fs::remove_file(folder.join("licences.txt")).unwrap();
+    std::fs::create_dir_all(folder.join("licences.txt/full")).unwrap();
+    std::fs::write(&player, "another player").unwrap();
+    let why = made(&root, &settings, &player).unwrap_err();
+    assert!(why.contains("can't be replaced"), "{why}");
+    let still: Vec<_> = was
+        .iter()
+        .filter(|(n, _)| n != "licences.txt")
+        .cloned()
+        .collect();
+    assert_eq!(read(), still);
+    // Out of the way, the new one is there, and what isn't the game's stays.
+    std::fs::remove_dir_all(folder.join("licences.txt")).unwrap();
+    made(&root, &settings, &player).unwrap();
+    assert!(read().iter().any(|(_, bytes)| bytes == b"another player"));
+    assert!(mine.is_file());
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn what_one_export_always_has_isn_t_in_the_others() {
+    let root = farm("others");
+    image::RgbaImage::from_pixel(8, 8, image::Rgba([1, 2, 3, 255]))
+        .save(root.join("spare.png"))
+        .unwrap();
+    let demo = Settings {
+        name: "Demo".to_string(),
+        always: vec!["spare.png".to_string()],
+        ..Settings::default()
+    };
+    let mut project = crate::project::open(&root).unwrap();
+    project.file.exports = vec![Settings::default(), demo.clone()];
+    project.save().unwrap();
+    let ready = Ready::open(&root).unwrap();
+    let has = |settings: &Settings| {
+        let chosen = ready.chosen(settings).unwrap();
+        chosen.files.iter().any(|entry| entry.path == "spare.png")
+    };
+    assert!(has(&demo));
+    assert!(!has(&Settings::default()));
+    let _ = std::fs::remove_dir_all(root);
+}

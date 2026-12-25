@@ -20,6 +20,7 @@ path = "src/player_main.rs"
 [dependencies]
 pack = { path = "../pack" }
 texpresso.workspace = true
+bytemuck.workspace = true
 editpe.workspace = true
 zip.workspace = true
 # Only for leaving the library where the `cas` command looks for it (`outside.rs`).

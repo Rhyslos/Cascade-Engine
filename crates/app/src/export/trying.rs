@@ -31,6 +31,9 @@ pub(crate) enum Tried {
 /// Tries the game `program` in `mode`, its saves in the folder `saves`, until
 /// `stop`.
 pub(crate) fn try_out(program: &Path, mode: Mode, saves: &Path, stop: &AtomicBool) -> Tried {
+    // It's started in its own folder, so nothing can be from this one's.
+    let whole = |path: &Path| std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let (program, saves) = (&whole(program), &whole(saves));
     let _ = std::fs::remove_dir_all(saves);
     let mut command = Command::new(program);
     command

@@ -1190,3 +1190,56 @@ fn a_sharp_picture_between_two_pixels_is_never_blended() {
         }
     }
 }
+
+#[test]
+fn without_a_card_everything_is_drawn_the_same() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut x = 5u32;
+    let mut pixels = Vec::new();
+    for _ in 0..24 * 16 {
+        x = x.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        let solid = if x >> 28 == 0 { 0 } else { 255 };
+        pixels.extend([(x >> 8) as u8, (x >> 16) as u8, (x >> 22) as u8, solid]);
+    }
+    let camera = Camera {
+        pixels_per_unit: 16.0,
+        ..Camera::default()
+    };
+    let drawn = |mut renderer: Renderer, smooth: bool| {
+        let picture = renderer
+            .add_picture(&device, &queue, [24, 16], &pixels)
+            .unwrap();
+        renderer.set_smooth_pictures(smooth);
+        let place = |at: [f32; 2], scale: f32, rotation: f32| Sprite {
+            scale,
+            rotation,
+            ..Sprite::new(picture, at)
+        };
+        // At its size, bigger, shrunk, turned, cut and coloured.
+        let mut sprites = vec![
+            place([-3.02, 1.01], 1.0, 0.0),
+            place([1.0, 0.52], 2.7, 0.0),
+            place([-3.0, -1.3], 0.37, 0.0),
+            place([2.1, -3.1], 1.9, 0.6),
+            place([-1.4, -3.02], 1.0, 0.0),
+        ];
+        sprites[4].part = Some([3, 2, 9, 11]);
+        sprites[4].tint = [0.5, 0.9, 1.0, 0.6];
+        let target = Target::new(&device, [160, 120]);
+        let sky = [0.1, 0.3, 0.6, 1.0];
+        renderer.draw(&device, &queue, &target, &camera, &sprites, sky);
+        read(&device, &queue, &target)
+    };
+    for smooth in [false, true] {
+        let with = drawn(Renderer::new(&device), smooth);
+        let without = drawn(Renderer::without_a_card(&device), smooth);
+        let far = with.iter().zip(&without).map(|(a, b)| a.abs_diff(*b));
+        assert!(with.iter().any(|v| *v != with[0]), "something's drawn");
+        // A card blends in steps of a part in 256.
+        let most = far.max().unwrap_or(0);
+        assert!(most <= 3, "{most} apart, smooth: {smooth}");
+    }
+}

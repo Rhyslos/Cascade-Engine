@@ -189,6 +189,13 @@ pub(crate) fn sign(program: &Path, certificate: &Path, password: &str) -> Result
 }
 
 fn went(mut command: std::process::Command) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        /// No window of its own for a tool that only writes words.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
     let out = command
         .stdin(std::process::Stdio::null())
         .output()
