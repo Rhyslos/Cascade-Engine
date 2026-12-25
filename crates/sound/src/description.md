@@ -22,5 +22,6 @@ Sound files read safely and played.
 | `recipe.rs` | A sound as people make one, and its `.csound` file: recordings or the numbers it's made from, and how it plays. |
 | `choosing.rs` | Which recording plays next, how loud and how high. |
 | `making.rs` | Sounds made from a few numbers: a coin, a jump, a bang. |
+| `squeeze.rs` | Sounds made smaller for a finished game, as Ogg Vorbis at so many kilobits a second. |
 | `listening.rs` | Told from samples: where a sound is heard, how loud it is beside others, a clean join for music. |
 | `tests.rs` | The crate's tests. |

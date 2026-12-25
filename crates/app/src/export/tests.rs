@@ -45,8 +45,8 @@ fn a_game_s_folder_is_replaced_only_by_a_whole_one() {
     let library = crate::library::Library::open(&root);
     assert!(library.at("exports/Windows").is_none());
     let again = make(&Ready::open(&root).unwrap(), &settings, &player).unwrap();
-    assert_eq!(again.pack.long, first.pack.long);
-    assert!(again.pack.stayed > 0 && first.pack.stayed == 0);
+    assert_eq!(again.written.pack.long, first.written.pack.long);
+    assert!(again.written.pack.stayed > 0 && first.written.pack.stayed == 0);
     // One that can't be made leaves the last as it was.
     std::fs::write(root.join("hen.cas"), "module Hen\n nothing\n").unwrap();
     assert!(make(&Ready::open(&root).unwrap(), &settings, &player).is_err());
@@ -55,4 +55,127 @@ fn a_game_s_folder_is_replaced_only_by_a_whole_one() {
     let left = std::fs::read_dir(root.join("exports")).unwrap().count();
     assert_eq!(left, 2, "the game and what hides it from the Library");
     let _ = std::fs::remove_dir_all(inside);
+}
+
+/// The sample farm, copied so nothing is written in the repository.
+fn farm(name: &str) -> std::path::PathBuf {
+    let root = std::env::temp_dir().join(format!("cas-export-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/farm");
+    crate::files::copy_folder(&sample, &root).unwrap();
+    root
+}
+
+#[test]
+fn every_picture_and_sound_comes_back_however_it_s_kept() {
+    let root = farm("kept");
+    let ready = Ready::open(&root).unwrap();
+    let plain = Settings::default();
+    let ways = [
+        ("together", settings::Pictures::default()),
+        (
+            "apart",
+            settings::Pictures {
+                together: false,
+                trim: false,
+                ..settings::Pictures::default()
+            },
+        ),
+        (
+            "smaller",
+            settings::Pictures {
+                kept_as: settings::KeptAs::Smaller,
+                ..settings::Pictures::default()
+            },
+        ),
+        (
+            "small-sheets",
+            settings::Pictures {
+                sheet: 256,
+                ..settings::Pictures::default()
+            },
+        ),
+    ];
+    for (name, pictures) in ways {
+        let is_exact = pictures.kept_as == settings::KeptAs::Exact;
+        let settings = Settings {
+            pictures,
+            leave_out_unused: false,
+            ..plain.clone()
+        };
+        let to = root.join(format!("{name}.cpack"));
+        let written = write_pack(&ready, &settings, &to, None).unwrap();
+        assert!(written.pictures.pictures > 10, "{name}");
+        let game = crate::shipped::Shipped::open(&to).unwrap();
+        let shipped = game.library().unwrap();
+        let mut seen = 0;
+        for entry in ready.library.entries() {
+            let was = ready.library.full_path(entry);
+            let now = || shipped.full_path(shipped.at(&entry.path).unwrap());
+            match entry.kind {
+                Kind::Picture => {
+                    let was = crate::editor::read_picture(&was).unwrap();
+                    let now = crate::editor::read_picture(&now()).unwrap();
+                    assert_eq!(was.dimensions(), now.dimensions(), "{name} {}", entry.path);
+                    for (a, b) in was.pixels().zip(now.pixels()) {
+                        if a[3] == 0 && b[3] == 0 {
+                            continue;
+                        }
+                        let far = a.0.iter().zip(b.0).map(|(a, b)| a.abs_diff(b)).max();
+                        let most = if is_exact { 0 } else { 140 };
+                        assert!(far <= Some(most), "{name} {}: {a:?} {b:?}", entry.path);
+                    }
+                    seen += 1;
+                }
+                Kind::Sound => {
+                    let was = sound::read_file(&was).unwrap().info;
+                    let now = sound::read_file(&now()).unwrap().info;
+                    assert_eq!((was.frames, was.sample_rate), (now.frames, now.sample_rate));
+                    seen += 1;
+                }
+                _ => {}
+            }
+        }
+        assert!(seen > 15, "{seen}");
+    }
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_demo_has_its_levels_and_only_what_they_use() {
+    let root = farm("demo");
+    // Something nothing uses, and something only one level does.
+    std::fs::copy(
+        root.join("sounds/FarmTune.ogg"),
+        root.join("sounds/Unheard.ogg"),
+    )
+    .unwrap();
+    let ready = Ready::open(&root).unwrap();
+    let to = root.join("Demo.cpack");
+    let main = ready.project.file.main.clone();
+    let mut settings = Settings {
+        levels: vec![main.clone()],
+        ..Settings::default()
+    };
+    let written = write_pack(&ready, &settings, &to, None).unwrap();
+    assert!(written.unused.contains(&"sounds/Unheard.ogg".to_string()));
+    let there = |path: &str| pack::Pack::open(&to).unwrap().has(path);
+    assert!(there(&main) && !there("sounds/Unheard.ogg"));
+    let levels = ready
+        .library
+        .entries()
+        .iter()
+        .filter(|e| e.kind == Kind::Level);
+    let others: Vec<_> = levels.filter(|e| e.path != main).collect();
+    assert!(!others.is_empty() && others.iter().all(|e| !there(&e.path)));
+    // Whatever nothing uses, kept because it's said; and what's used, not.
+    settings.always = vec!["sounds/Unheard.ogg".to_string()];
+    settings.never = vec!["sounds/FarmTune.ogg".to_string()];
+    write_pack(&ready, &settings, &to, None).unwrap();
+    assert!(there("sounds/Unheard.ogg") && !there("sounds/FarmTune.ogg"));
+    // A game can't start where it has no level.
+    settings.levels = vec![others[0].path.clone()];
+    let why = write_pack(&ready, &settings, &to, None).unwrap_err();
+    assert!(why.contains("first level"), "{why}");
+    let _ = std::fs::remove_dir_all(root);
 }

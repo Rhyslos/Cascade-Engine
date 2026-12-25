@@ -209,13 +209,59 @@ struct Free {
 struct Picture {
     size: [u32; 2],
     sheet: usize,
-    /// Its top-left pixel in the sheet.
+    /// The part of it that's in the sheet: left, top, width and height, in
+    /// its own pixels. The rest is see-through.
+    kept: [u32; 4],
+    /// That part's top-left pixel in the sheet.
     at: [u32; 2],
+}
+
+/// A sheet of pictures made before the game ran, with each where it is.
+#[derive(Debug, Clone, Copy)]
+pub struct ReadySheet<'a> {
+    /// How wide and how tall it is: each a multiple of 4 for
+    /// [`SheetPixels::Smaller`].
+    pub size: [u32; 2],
+    /// Its pixels.
+    pub pixels: SheetPixels<'a>,
+    /// The pictures in it, each with its own edge copied [`BORDER`] pixels
+    /// around it, so a smooth one never takes colour from its neighbour.
+    pub pictures: &'a [InSheet],
+}
+
+/// A ready sheet's pixels.
+#[derive(Debug, Clone, Copy)]
+pub enum SheetPixels<'a> {
+    /// Four bytes each, in rows from the top.
+    Exact(&'a [u8]),
+    /// In blocks of 4 by 4 (BC3), sixteen bytes each: a quarter of the
+    /// memory. Only for a card that can ([`takes_smaller`]).
+    Smaller(&'a [u8]),
+}
+
+/// A picture in a ready sheet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InSheet {
+    /// The picture's size.
+    pub size: [u32; 2],
+    /// The part of it that's there, as left, top, width and height: the rest
+    /// is see-through.
+    pub kept: [u32; 4],
+    /// Where that part's top-left pixel is in the sheet.
+    pub at: [u32; 2],
+}
+
+/// What a card must have for [`SheetPixels::Smaller`].
+pub const SMALLER: wgpu::Features = wgpu::Features::TEXTURE_COMPRESSION_BC;
+
+/// Whether `device` takes [`SheetPixels::Smaller`].
+pub fn takes_smaller(device: &wgpu::Device) -> bool {
+    device.features().contains(SMALLER)
 }
 
 /// Pixels of a picture's own edge copied around it in its sheet, so a
 /// sampler blending between pixels never reaches the picture next to it.
-const BORDER: u32 = 2;
+pub const BORDER: u32 = 2;
 
 /// A sheet's size when it's made: it doubles as pictures fill it, up to
 /// the GPU's largest.
@@ -241,6 +287,11 @@ struct Sheet {
     row_top: u32,
     row_along: u32,
     row_height: u32,
+    /// How many pictures of a sheet made ready are in use: none for one
+    /// pictures are put in as they come.
+    ready: Option<usize>,
+    /// How many bytes each pixel takes, in quarters.
+    quarters: u64,
 }
 
 impl Sheet {
@@ -544,18 +595,33 @@ impl Renderer {
         size: [u32; 2],
         pixels: &[u8],
     ) -> Option<PictureId> {
-        let expected = (size[0] as usize)
-            .checked_mul(size[1] as usize)?
+        self.add_trimmed(device, queue, size, [0, 0, size[0], size[1]], pixels)
+    }
+
+    /// As [`Renderer::add_picture`], of a picture `size` pixels that's
+    /// see-through but for the part `kept` (left, top, width, height), whose
+    /// `pixels` these are: it's drawn where it would be with the rest.
+    pub fn add_trimmed(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        size: [u32; 2],
+        kept: [u32; 4],
+        pixels: &[u8],
+    ) -> Option<PictureId> {
+        let part = [kept[2], kept[3]];
+        let expected = (part[0] as usize)
+            .checked_mul(part[1] as usize)?
             .checked_mul(4)?;
-        if size[0] == 0 || size[1] == 0 || pixels.len() != expected {
+        if !is_inside(kept, size) || pixels.len() != expected {
             return None;
         }
-        let need = [size[0] + 2 * BORDER, size[1] + 2 * BORDER];
+        let need = [part[0] + 2 * BORDER, part[1] + 2 * BORDER];
         let (sheet, corner) = match self.given_back(need) {
             Some(place) => place,
             None => self.room_for(device, queue, need)?,
         };
-        let padded = with_border(size, pixels);
+        let padded = with_border(part, pixels);
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &self.sheets[sheet].texture,
@@ -582,21 +648,99 @@ impl Renderer {
         self.pictures.push(Picture {
             size,
             sheet,
+            kept,
             at: [corner[0] + BORDER, corner[1] + BORDER],
         });
         Some(PictureId(self.pictures.len() - 1))
     }
 
+    /// Uploads a sheet made ready, in one go: its pictures, in their order.
+    /// None if it isn't as it says, or is bigger than this card can take.
+    pub fn add_sheet(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        ready: &ReadySheet<'_>,
+    ) -> Option<Vec<PictureId>> {
+        let [w, h] = ready.size;
+        let (format, pixels, row, rows, quarters) = match ready.pixels {
+            SheetPixels::Exact(pixels) => (FORMAT, pixels, w.checked_mul(4)?, h, 16),
+            SheetPixels::Smaller(blocks) => {
+                if w % 4 > 0 || h % 4 > 0 || !takes_smaller(device) {
+                    return None;
+                }
+                let format = wgpu::TextureFormat::Bc3RgbaUnorm;
+                (format, blocks, w.checked_mul(4)?, h / 4, 4)
+            }
+        };
+        let fits = |p: &InSheet| {
+            let [across, down] = [
+                p.at[0].checked_add(p.kept[2]),
+                p.at[1].checked_add(p.kept[3]),
+            ];
+            is_inside(p.kept, p.size)
+                && across.is_some_and(|x| x <= w)
+                && down.is_some_and(|y| y <= h)
+        };
+        let is_whole = pixels.len() == row as usize * rows as usize;
+        let is_right = w > 0 && h > 0 && w.max(h) <= self.card_takes && is_whole;
+        if !is_right || !ready.pictures.iter().all(fits) {
+            return None;
+        }
+        let mut sheet = self.new_sheet(device, ready.size, format);
+        sheet.ready = Some(ready.pictures.len());
+        sheet.quarters = quarters;
+        queue.write_texture(
+            sheet.texture.as_image_copy(),
+            pixels,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row),
+                rows_per_image: Some(rows),
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
+        // In the place of one that's gone, if there is one.
+        let gone = self.sheets.iter().position(|s| s.ready == Some(0));
+        let n = gone.unwrap_or(self.sheets.len());
+        match self.sheets.get_mut(n) {
+            Some(place) => *place = sheet,
+            None => self.sheets.push(sheet),
+        }
+        let first = self.pictures.len();
+        self.pictures.extend(ready.pictures.iter().map(|p| Picture {
+            size: p.size,
+            sheet: n,
+            kept: p.kept,
+            at: p.at,
+        }));
+        Some((first..self.pictures.len()).map(PictureId).collect())
+    }
+
     /// Gives back the room of the picture `id`, which must not be drawn
-    /// again: a picture of its size or smaller takes it.
+    /// again: a picture of its size or smaller takes it. A sheet made ready
+    /// goes once all its pictures have.
     pub fn forget(&mut self, id: PictureId) {
         let Some(picture) = self.pictures.get(id.0) else {
             return;
         };
+        let sheet = &mut self.sheets[picture.sheet];
+        if let Some(used) = &mut sheet.ready {
+            *used = used.saturating_sub(1);
+            if *used == 0 {
+                sheet.texture.destroy();
+                sheet.quarters = 0;
+            }
+            return;
+        }
         self.free.push(Free {
             sheet: picture.sheet,
             at: picture.at.map(|v| v - BORDER),
-            size: picture.size.map(|v| v + 2 * BORDER),
+            size: [picture.kept[2], picture.kept[3]].map(|v| v + 2 * BORDER),
         });
     }
 
@@ -633,7 +777,7 @@ impl Renderer {
             return None;
         }
         loop {
-            if let Some(last) = self.sheets.len().checked_sub(1) {
+            if let Some(last) = self.sheets.iter().rposition(|s| s.ready.is_none()) {
                 if let Some(at) = self.sheets[last].place(need) {
                     self.sheets[last].take(at, need);
                     return Some((last, at));
@@ -651,13 +795,18 @@ impl Renderer {
             while side < need[0].max(need[1]) {
                 side = (side * 2).min(self.most_sheet);
             }
-            let sheet = self.new_sheet(device, [side, side]);
+            let sheet = self.new_sheet(device, [side, side], FORMAT);
             self.sheets.push(sheet);
         }
     }
 
     /// An empty sheet `size` pixels, bound with both samplers.
-    fn new_sheet(&self, device: &wgpu::Device, size: [u32; 2]) -> Sheet {
+    fn new_sheet(
+        &self,
+        device: &wgpu::Device,
+        size: [u32; 2],
+        format: wgpu::TextureFormat,
+    ) -> Sheet {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("sheet of pictures"),
             size: wgpu::Extent3d {
@@ -668,7 +817,7 @@ impl Renderer {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: FORMAT,
+            format,
             usage: wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_DST
                 | wgpu::TextureUsages::COPY_SRC,
@@ -699,6 +848,8 @@ impl Renderer {
             row_top: 0,
             row_along: 0,
             row_height: 0,
+            ready: None,
+            quarters: 16,
         }
     }
 
@@ -715,7 +866,7 @@ impl Renderer {
             true => [(w * 2).min(self.most_sheet), h],
             false => [w, (h * 2).min(self.most_sheet)],
         };
-        let mut grown = self.new_sheet(device, size);
+        let mut grown = self.new_sheet(device, size, FORMAT);
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("sheet grown"),
         });
@@ -755,7 +906,7 @@ impl Renderer {
 
     /// How much of the card's memory the sheets take, in bytes.
     pub fn memory(&self) -> u64 {
-        let bytes = |s: &Sheet| u64::from(s.size[0]) * u64::from(s.size[1]) * 4;
+        let bytes = |s: &Sheet| u64::from(s.size[0]) * u64::from(s.size[1]) * s.quarters / 4;
         self.sheets.iter().map(bytes).sum()
     }
 
@@ -891,15 +1042,20 @@ impl Renderer {
     fn instance(&self, sprite: &Sprite, pixels_per_unit: f32) -> Instance {
         let picture = self.pictures[sprite.picture.0];
         let size = picture.size;
-        let [left, top, wide, high] = shown_part(sprite.part, size);
+        let part = shown_part(sprite.part, size);
+        let [left, top, wide, high] = part;
+        // Of it, what's in the sheet: a trimmed picture's edges aren't.
+        let [seen_left, seen_top, seen_wide, seen_high] = overlap(part, picture.kept);
         let units = sprite.scale / pixels_per_unit.max(f32::EPSILON);
-        let width = wide as f32 * units * sprite.stretch[0];
-        let height = high as f32 * units * sprite.stretch[1];
+        let width = seen_wide as f32 * units * sprite.stretch[0];
+        let height = seen_high as f32 * units * sprite.stretch[1];
         // Where the part is in its sheet, from 0 to 1.
         let [across, down] = self.sheets[picture.sheet].size.map(|v| v as f32);
-        let (left, top) = (picture.at[0] + left, picture.at[1] + top);
-        let (u0, u1) = (left as f32 / across, (left + wide) as f32 / across);
-        let (v0, v1) = (top as f32 / down, (top + high) as f32 / down);
+        let from = picture.at[0] + seen_left - picture.kept[0];
+        let above = picture.at[1] + seen_top - picture.kept[1];
+        let (u0, u1) = (from as f32 / across, (from + seen_wide) as f32 / across);
+        let (v0, v1) = (above as f32 / down, (above + seen_high) as f32 / down);
+        let is_all_there = [seen_left, seen_top, seen_wide, seen_high] == part;
         let part = if sprite.flip_x {
             [u1, v0, u0, v1]
         } else {
@@ -907,24 +1063,53 @@ impl Renderer {
         };
         if let Some(ribbon) = sprite.as_ribbon() {
             let [near, far, last] = ribbon.to;
+            let mut corners = [sprite.position, near, far, last];
+            let mut solid = ribbon.solid;
+            if !is_all_there {
+                // What's there of its picture, between its corners.
+                let share = |at: u32, from: u32, long: u32| (at - from) as f32 / long.max(1) as f32;
+                let mut x = [seen_left, seen_left + seen_wide].map(|v| share(v, left, wide));
+                if sprite.flip_x {
+                    x = [1.0 - x[1], 1.0 - x[0]];
+                }
+                let y = [seen_top + seen_high, seen_top].map(|v| 1.0 - share(v, top, high));
+                corners = [(x[0], y[0]), (x[1], y[0]), (x[0], y[1]), (x[1], y[1])]
+                    .map(|(x, y)| between(&corners, x, y));
+                let ends = ribbon.solid;
+                solid = y.map(|y| ends[0] + (ends[1] - ends[0]) * y);
+            }
+            let [first, near, far, last] = corners;
             return Instance {
-                feet: sprite.position,
+                feet: first,
                 size: near,
                 turn: far,
                 part,
                 tint: sprite.tint,
-                flash: [last[0], last[1], ribbon.solid[0], ribbon.solid[1]],
+                flash: [last[0], last[1], solid[0], solid[1]],
                 adds: 2.0 + f32::from(u8::from(sprite.adds)),
             };
         }
+        let turn = if sprite.rotation.is_finite() {
+            [sprite.rotation.cos(), sprite.rotation.sin()]
+        } else {
+            [1.0, 0.0]
+        };
+        let mut feet = sprite.position;
+        if !is_all_there {
+            // As far from its feet as it is in the whole picture.
+            let middle =
+                (seen_left as f32 + seen_wide as f32 / 2.0) - (left as f32 + wide as f32 / 2.0);
+            let side = if sprite.flip_x { -middle } else { middle };
+            let x = side * units * sprite.stretch[0];
+            let up = (top + high) as f32 - (seen_top + seen_high) as f32;
+            let y = up * units * sprite.stretch[1];
+            feet[0] += x * turn[0] - y * turn[1];
+            feet[1] += x * turn[1] + y * turn[0];
+        }
         Instance {
-            feet: sprite.position,
+            feet,
             size: [width, height],
-            turn: if sprite.rotation.is_finite() {
-                [sprite.rotation.cos(), sprite.rotation.sin()]
-            } else {
-                [1.0, 0.0]
-            },
+            turn,
             part,
             tint: sprite.tint,
             flash: sprite.flash,
@@ -933,9 +1118,46 @@ impl Renderer {
     }
 }
 
+/// Whether the part `[left, top, wide, high]` is something, and inside a
+/// picture `size` pixels.
+fn is_inside([left, top, wide, high]: [u32; 4], size: [u32; 2]) -> bool {
+    let ends = |from: u32, long: u32, size: u32| {
+        long > 0 && from.checked_add(long).is_some_and(|end| end <= size)
+    };
+    ends(left, wide, size[0]) && ends(top, high, size[1])
+}
+
+/// The part that's in both `a` and `b`, each a left, top, width and height:
+/// none of it wide where they don't meet.
+fn overlap(a: [u32; 4], b: [u32; 4]) -> [u32; 4] {
+    let across = |n: usize| {
+        let from = a[n].max(b[n]);
+        let to = (a[n] + a[n + 2]).min(b[n] + b[n + 2]);
+        match to.checked_sub(from) {
+            Some(long) if long > 0 => (from, long),
+            _ => (b[n], 0),
+        }
+    };
+    let ((left, wide), (top, high)) = (across(0), across(1));
+    if wide == 0 || high == 0 {
+        return [b[0], b[1], 0, 0];
+    }
+    [left, top, wide, high]
+}
+
+/// The place `x` and `y` of the way between four corners: the first, along,
+/// up, and both.
+fn between(corners: &[[f32; 2]; 4], x: f32, y: f32) -> [f32; 2] {
+    let mix = |a: f32, b: f32, share: f32| a + (b - a) * share;
+    [0, 1].map(|n| {
+        let [first, along, up, both] = corners.map(|corner| corner[n]);
+        mix(mix(first, along, x), mix(up, both, x), y)
+    })
+}
+
 /// `pixels` (a picture `size` pixels, four bytes each) with [`BORDER`]
 /// pixels of its own edge copied all around it.
-fn with_border(size: [u32; 2], pixels: &[u8]) -> Vec<u8> {
+pub fn with_border(size: [u32; 2], pixels: &[u8]) -> Vec<u8> {
     let [w, h] = [size[0] as usize, size[1] as usize];
     let b = BORDER as usize;
     let wide = w + 2 * b;

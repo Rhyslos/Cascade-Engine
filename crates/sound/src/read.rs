@@ -430,7 +430,7 @@ impl<R: Read + Seek> Decoder<R> {
 
     /// How many frames it says it holds, without reading them, for a file
     /// of `bytes`: none when it doesn't say, or what it says can't be so.
-    fn length(&self, bytes: u64) -> Option<u64> {
+    pub(crate) fn length(&self, bytes: u64) -> Option<u64> {
         let frames = match &self.inner {
             Inner::Wav(wav, _) => {
                 let spec = wav.spec();

@@ -3,6 +3,7 @@
 //! from.
 
 use super::{Editor, library_panel, tile_files};
+use crate::pictures::{self, Picture, Pixels};
 use eframe::egui_wgpu;
 use game::world::{EntityId, NO_PICTURE};
 use render::{PictureId, Renderer};
@@ -396,31 +397,31 @@ impl Editor {
         let Some(library) = &self.library else {
             return;
         };
-        for key in wanted {
-            let Some(entry) = crate::library::AssetId::parse(&key).and_then(|id| library.get(&id))
-            else {
+        let files: Vec<_> = wanted
+            .into_iter()
+            .filter_map(|key| {
+                let entry = library.get(&crate::library::AssetId::parse(&key)?)?;
+                let when = library.pixels_modified(entry);
+                Some((
+                    key,
+                    library.pixels_path(entry),
+                    entry.name().to_string(),
+                    when,
+                ))
+            })
+            .collect();
+        for (key, full, name, when) in files {
+            // Brought by another on the same sheet.
+            if self.pictures.contains_key(&key) {
                 continue;
-            };
-            let full = library.pixels_path(entry);
-            let uploaded = match library_panel::read_picture(&full) {
-                Ok(picture) => self.renderer.as_mut().and_then(|r| {
-                    let size = [picture.width(), picture.height()];
-                    let added = r.add_picture(&gpu.device, &gpu.queue, size, picture.as_raw());
-                    if added.is_none() {
-                        self.message = Some(format!(
-                            "Couldn't show {}: a picture drawn in a level can be up to {} pixels a side",
-                            entry.name(),
-                            r.most_picture()
-                        ));
-                    }
-                    added
-                }),
+            }
+            let uploaded = match self.upload(gpu, &key, &full) {
+                Ok(picture) => Some(picture),
                 Err(why) => {
-                    self.message = Some(format!("Couldn't show {}: {why}", entry.name()));
+                    self.message = Some(format!("Couldn't show {name}: {why}"));
                     None
                 }
             };
-            let when = library.pixels_modified(entry);
             self.pictures.insert(key, (uploaded, when));
             self.sights_stamp += 1;
         }
@@ -429,6 +430,99 @@ impl Editor {
         }
         self.wear(&stand_ins);
         self.load_palettes(gpu, &ids);
+    }
+
+    /// Puts the picture `key`, its file at `path`, on the graphics card: with
+    /// all those on its sheet, in a finished game that has it on one.
+    fn upload(
+        &mut self,
+        gpu: &egui_wgpu::RenderState,
+        key: &str,
+        path: &std::path::Path,
+    ) -> Result<PictureId, String> {
+        let damaged = || "it's damaged".to_string();
+        let bytes = crate::files::read_bytes(path, crate::files::MOST_PICTURE)?;
+        let read = pictures::read(&bytes).ok_or_else(damaged)?;
+        if let Picture::OnSheet { sheet, .. } = read {
+            self.load_sheet(gpu, path, sheet)?;
+            let there = self.pictures.get(key).and_then(|(picture, _)| *picture);
+            return there.ok_or_else(damaged);
+        }
+        let renderer = self.renderer.as_mut().ok_or("there's no graphics card")?;
+        let (device, queue) = (&gpu.device, &gpu.queue);
+        let added = match read {
+            Picture::Alone { size, kept, pixels } => {
+                renderer.add_trimmed(device, queue, size, kept, &pixels)
+            }
+            _ => {
+                let picture = library_panel::read_picture_bytes(&bytes)?;
+                let size = [picture.width(), picture.height()];
+                renderer.add_picture(device, queue, size, picture.as_raw())
+            }
+        };
+        let most = renderer.most_picture();
+        added.ok_or_else(|| format!("a picture drawn in a level can be up to {most} pixels a side"))
+    }
+
+    /// Puts the sheet numbered `n` of the finished game the file at `path` is
+    /// in on the graphics card, and every picture on it.
+    fn load_sheet(
+        &mut self,
+        gpu: &egui_wgpu::RenderState,
+        path: &std::path::Path,
+        n: u32,
+    ) -> Result<(), String> {
+        let damaged = || "its sheet of pictures is damaged".to_string();
+        let root = pack::root_of(path).ok_or_else(damaged)?;
+        let mut sheet = pictures::Sheet::open(&root, n)?;
+        let renderer = self.renderer.as_mut().ok_or("there's no graphics card")?;
+        let (device, queue) = (&gpu.device, &gpu.queue);
+        // One this card can't read is made whole again here.
+        if matches!(sheet.pixels, Pixels::Smaller(_)) && !render::takes_smaller(device) {
+            sheet.pixels = Pixels::Exact(sheet.pixels.exact(sheet.size));
+        }
+        let places: Vec<render::InSheet> = sheet.pictures.iter().map(|p| p.place).collect();
+        let ready = render::ReadySheet {
+            size: sheet.size,
+            pixels: sheet.pixels.as_sheet(),
+            pictures: &places,
+        };
+        let mut ids: Vec<String> = Vec::new();
+        ids.extend(sheet.pictures.iter().map(|p| p.id.clone()));
+        let added: Vec<Option<PictureId>> = match renderer.add_sheet(device, queue, &ready) {
+            Some(added) => {
+                self.sheets_loaded.insert(n, ids.clone());
+                added.into_iter().map(Some).collect()
+            }
+            // Bigger than this card can take: its pictures one by one.
+            None => {
+                let size = sheet.size;
+                let pixels = image::RgbaImage::from_raw(size[0], size[1], sheet.pixels.exact(size))
+                    .ok_or_else(damaged)?;
+                let one = |place: &render::InSheet| {
+                    let [x, y] = place.at;
+                    let [_, _, wide, high] = place.kept;
+                    let part = image::imageops::crop_imm(&pixels, x, y, wide, high).to_image();
+                    let (size, kept) = (place.size, place.kept);
+                    renderer.add_trimmed(device, queue, size, kept, part.as_raw())
+                };
+                places.iter().map(one).collect()
+            }
+        };
+        for (id, picture) in ids.into_iter().zip(added) {
+            // One of the player's own in its place stays.
+            let entry = crate::library::AssetId::parse(&id)
+                .and_then(|key| self.library.as_ref()?.get(&key).cloned());
+            let is_theirs = entry.as_ref().is_some_and(|entry| {
+                let library = self.library.as_ref();
+                library.is_some_and(|l| pack::is_over(&l.pixels_path(entry)))
+            });
+            if !is_theirs {
+                self.pictures.insert(id, (picture, None));
+            }
+        }
+        self.sights_stamp += 1;
+        Ok(())
     }
 
     /// The pictures `ids` show, and effects playing: with `new`, only those
@@ -505,10 +599,19 @@ impl Editor {
         let ids: Vec<EntityId> = self.world.iter().map(|(id, _)| id).collect();
         let mut kept = self.pictures_of(&ids, false);
         kept.extend(stand_ins.iter().map(|(_, other)| other.clone()));
+        // Those on a sheet go together, once none of them is wanted.
+        let mut on_sheets = std::collections::HashSet::new();
+        self.sheets_loaded.retain(|_, on_it| {
+            let stays = on_it.iter().any(|key| kept.contains(key));
+            if stays {
+                on_sheets.extend(on_it.iter().cloned());
+            }
+            stays
+        });
         let mut others: Vec<String> = self
             .pictures
             .keys()
-            .filter(|key| !kept.contains(*key))
+            .filter(|key| !kept.contains(*key) && !on_sheets.contains(*key))
             .cloned()
             .collect();
         others.sort();

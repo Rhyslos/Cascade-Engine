@@ -294,6 +294,19 @@ pub(crate) struct Entry {
 }
 
 impl Entry {
+    /// The file at `path` with nothing known of it but its kind.
+    #[cfg(test)]
+    pub(crate) fn named(path: &str) -> Self {
+        Ship {
+            path: path.to_string(),
+            id: None,
+            pieces: Vec::new(),
+            sheet_of: None,
+            looks: Vec::new(),
+        }
+        .entry()
+    }
+
     /// Its name, without the folders above it.
     pub(crate) fn name(&self) -> &str {
         self.path.rsplit('/').next().unwrap_or(&self.path)

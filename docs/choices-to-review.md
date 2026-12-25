@@ -1114,3 +1114,13 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **Saves go in the player's own folder** (`AppData\Roaming`), under the save folder's name. *Alternative:* beside the game.
 - **Exporting twice keeps what's the same where it was,** until gaps are a quarter of the pack; then it's put in order again. *Alternative:* in order every time, and a bigger download for players.
 - **The folder with finished games isn't shown in the Library.** *Alternative:* shown.
+
+## Pictures and sounds made ready (2026-12-25)
+
+- **Pictures seen in the same levels share sheets,** up to 1,024 pixels a side each; bigger ones have a sheet to themselves. *Alternative:* by folder.
+- **A picture's see-through edges are cut but for one pixel,** so a smooth picture's edge fades as it did. *Alternative:* all of it.
+- **Smaller pictures are blocks the card reads as they are (BC3);** a card that can't gets them whole, from the same file. *Alternative:* a newer kind, truer but slower to make.
+- **A file counts as used when its ID, its place or its name is in another's,** and any word in the code that's a file's name counts. *Alternative:* only what's certain, and a file missing from a game now and then.
+- **Good is 192 kbps for music and 160 for sounds;** Small is 112 and 96, Best 320 and 256. A sound longer than 20 seconds counts as music. *Alternative:* asking for each.
+- **An Ogg file that's small enough already goes in as it is,** as squeezing it again only makes it worse. *Alternative:* always.
+- **A sharp picture between two pixels at its own size is never blended now.** Before, the card chose for each pixel. *Alternative:* as it was.

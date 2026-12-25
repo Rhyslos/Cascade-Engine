@@ -34,9 +34,15 @@ fn mounted(path: &Path) -> Option<Arc<Mounted>> {
     all.iter().find(|m| path.starts_with(&m.root)).cloned()
 }
 
-/// Whether files in the folder `root` are a pack's.
-pub fn is_mounted(root: &Path) -> bool {
-    mounted(root).is_some()
+/// The folder a pack's files are as if in, for one of them.
+pub fn root_of(path: &Path) -> Option<PathBuf> {
+    mounted(path).map(|m| m.root.clone())
+}
+
+/// Whether the file at `path` is read from the folder over a pack, not from
+/// it.
+pub fn is_over(path: &Path) -> bool {
+    mounted(path).is_some() && matches!(at(path), At::Disk(_))
 }
 
 /// Where the file at `path` is.

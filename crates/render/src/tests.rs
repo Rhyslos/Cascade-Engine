@@ -974,3 +974,219 @@ fn a_light_shines_through_the_dark_and_only_where_its_edge_goes() {
     let pixels = read(&device, &queue, &target);
     assert!((25..=26).contains(&pixels[(8 * 16 + 2) * 4]));
 }
+
+/// A picture with a mark near one corner and nothing round it, and the part
+/// of it that isn't see-through, a pixel round it.
+fn marked() -> ([u32; 2], Vec<u8>, [u32; 4], Vec<u8>) {
+    let (w, h) = (24u32, 16u32);
+    let mut all = vec![0u8; (w * h * 4) as usize];
+    for y in 3..9 {
+        for x in 14..21 {
+            let at = ((y * w + x) * 4) as usize;
+            all[at..at + 4].copy_from_slice(&[(x * 12) as u8, (y * 25) as u8, 90, 255]);
+        }
+    }
+    let kept = [13, 2, 9, 8];
+    let part = (kept[1]..kept[1] + kept[3])
+        .flat_map(|y| {
+            let from = ((y * w + kept[0]) * 4) as usize;
+            all[from..from + kept[2] as usize * 4].to_vec()
+        })
+        .collect();
+    ([w, h], all, kept, part)
+}
+
+/// Sprites of `picture` in every way they're drawn, one at a time.
+fn every_way(picture: PictureId) -> Vec<Sprite> {
+    let plain = Sprite::new(picture, [0.3, -1.2]);
+    vec![
+        plain,
+        Sprite {
+            flip_x: true,
+            ..plain
+        },
+        Sprite {
+            scale: 2.5,
+            stretch: [1.4, 0.7],
+            ..plain
+        },
+        Sprite {
+            rotation: 0.7,
+            flip_x: true,
+            stretch: [0.8, 1.3],
+            ..plain
+        },
+        Sprite {
+            part: Some([12, 0, 12, 16]),
+            ..plain
+        },
+        Sprite {
+            part: Some([10, 4, 8, 12]),
+            flip_x: true,
+            ..plain
+        },
+        // Where there's nothing of it.
+        Sprite {
+            part: Some([0, 0, 8, 8]),
+            ..plain
+        },
+        Sprite::ribbon(
+            picture,
+            [-1.5, -1.5],
+            Ribbon {
+                to: [[1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]],
+                solid: [1.0, 0.4],
+            },
+        ),
+    ]
+}
+
+#[test]
+fn a_trimmed_picture_is_drawn_where_the_whole_one_is_alone_or_on_a_sheet() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: skipped");
+        return;
+    };
+    let (size, all, kept, part) = marked();
+    for smooth in [false, true] {
+        let mut renderer = Renderer::new(&device);
+        renderer.set_smooth_pictures(smooth);
+        let whole = renderer.add_picture(&device, &queue, size, &all).unwrap();
+        let trimmed = renderer
+            .add_trimmed(&device, &queue, size, kept, &part)
+            .unwrap();
+        // On a sheet, with another beside it.
+        let padded = with_border([kept[2], kept[3]], &part);
+        let row = (kept[2] + 2 * BORDER) as usize * 4;
+        let sheet_size = [40, 20];
+        let mut sheet = vec![255u8; 40 * 20 * 4];
+        for (y, line) in padded.chunks_exact(row).enumerate() {
+            let from = ((y + 4) * 40 + 8) * 4;
+            sheet[from..from + row].copy_from_slice(line);
+        }
+        let place = InSheet {
+            size,
+            kept,
+            at: [8 + BORDER, 4 + BORDER],
+        };
+        let ready = ReadySheet {
+            size: sheet_size,
+            pixels: SheetPixels::Exact(&sheet),
+            pictures: &[place],
+        };
+        let on_sheet = renderer.add_sheet(&device, &queue, &ready).unwrap()[0];
+        let target = Target::new(&device, [96, 96]);
+        let camera = Camera {
+            pixels_per_unit: 16.0,
+            ..Camera::default()
+        };
+        let mut drawn = |sprite: Sprite| {
+            let blue = [0.1, 0.2, 0.6, 1.0];
+            renderer.draw(&device, &queue, &target, &camera, &[sprite], blue);
+            read(&device, &queue, &target)
+        };
+        let ways = every_way(whole).len();
+        for n in 0..ways {
+            let expected = drawn(every_way(whole)[n]);
+            for picture in [trimmed, on_sheet] {
+                let shown = drawn(every_way(picture)[n]);
+                let off = expected
+                    .iter()
+                    .zip(&shown)
+                    .filter(|(a, b)| a.abs_diff(**b) > 6)
+                    .count();
+                // A pixel at an edge that falls between two may go either way.
+                assert!(off <= 8, "way {n}, smooth {smooth}: {off} are off");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_ready_sheet_that_isn_t_as_it_says_is_refused_and_one_let_go_makes_room() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: skipped");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    let pixels = vec![200u8; 16 * 8 * 4];
+    let place = InSheet {
+        size: [4, 4],
+        kept: [0, 0, 4, 4],
+        at: [2, 2],
+    };
+    fn sheet<'a>(pixels: &'a [u8], pictures: &'a [InSheet]) -> ReadySheet<'a> {
+        ReadySheet {
+            size: [16, 8],
+            pixels: SheetPixels::Exact(pixels),
+            pictures,
+        }
+    }
+    let out = InSheet {
+        at: [13, 2],
+        ..place
+    };
+    let more = InSheet {
+        kept: [1, 0, 4, 4],
+        ..place
+    };
+    for wrong in [out, more] {
+        let refused = renderer.add_sheet(&device, &queue, &sheet(&pixels, &[wrong]));
+        assert!(refused.is_none(), "{wrong:?}");
+    }
+    let two = [
+        place,
+        InSheet {
+            at: [8, 2],
+            ..place
+        },
+    ];
+    let ids = renderer
+        .add_sheet(&device, &queue, &sheet(&pixels, &two))
+        .unwrap();
+    assert_eq!(renderer.memory(), 16 * 8 * 4);
+    // A picture put in as they come has a sheet of its own.
+    let loose = renderer
+        .add_picture(&device, &queue, [4, 4], &[9; 64])
+        .unwrap();
+    assert_eq!(renderer.sheets(), 2);
+    renderer.forget(ids[0]);
+    assert!(renderer.memory() > 16 * 8 * 4, "one is still in use");
+    renderer.forget(ids[1]);
+    let left = renderer.memory();
+    renderer
+        .add_sheet(&device, &queue, &sheet(&pixels, &two))
+        .unwrap();
+    assert_eq!(renderer.sheets(), 2, "in the place of the one gone");
+    assert_eq!(renderer.memory(), left + 16 * 8 * 4);
+    assert_eq!(renderer.picture_size(loose), Some([4, 4]));
+}
+
+/// Between two pixels at its own size, a sharp picture shows its own colours
+/// and no others.
+#[test]
+fn a_sharp_picture_between_two_pixels_is_never_blended() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: skipped");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    let colours = [[250u8, 0, 0, 255], [0, 250, 0, 255]];
+    let pixels: Vec<u8> = (0..64).flat_map(|n| colours[(n / 8 + n) % 2]).collect();
+    let picture = renderer
+        .add_picture(&device, &queue, [8, 8], &pixels)
+        .unwrap();
+    let target = Target::new(&device, [32, 32]);
+    let camera = Camera {
+        pixels_per_unit: 16.0,
+        ..Camera::default()
+    };
+    for off in [0.0, 0.2, 0.31, 0.77] {
+        let sprite = Sprite::new(picture, [off / 16.0, -off / 16.0]);
+        renderer.draw(&device, &queue, &target, &camera, &[sprite], [0.0; 4]);
+        for pixel in read(&device, &queue, &target).chunks(4) {
+            let is_its_own = pixel == [0; 4] || colours.iter().any(|c| c == pixel);
+            assert!(is_its_own, "{off} off: {pixel:?}");
+        }
+    }
+}

@@ -122,8 +122,9 @@ mod used_by;
 mod view_pills;
 
 pub(crate) use alone::Going;
-pub(crate) use code_cards::SAVES;
+pub(crate) use code_cards::{SAVES, game_name};
 pub(crate) use headless::{MOST_TICKS, Played, Playing};
+pub(crate) use library_panel::read_picture;
 pub(crate) use palettes::Recoloured;
 #[cfg(test)]
 pub(crate) use problems::code_problems;
@@ -218,6 +219,9 @@ pub(crate) struct Editor {
     message: Option<String>,
     /// The game's clock: it runs while playing, and game code runs on it.
     clock: Clock,
+    /// The pictures of each sheet a finished game has them on, by its number,
+    /// that are on the graphics card.
+    sheets_loaded: std::collections::BTreeMap<u32, Vec<String>>,
     /// The keyboard, mouse and gamepad, fed while the game plays.
     devices: Devices,
     gamepads: Gamepads,
@@ -702,6 +706,7 @@ impl Editor {
             found_last: Vec::new(),
             this_computer: graphics_page::ThisComputer::default(),
             is_away: false,
+            sheets_loaded: Default::default(),
             alone: None,
             problems: Vec::new(),
             problems_found: None,

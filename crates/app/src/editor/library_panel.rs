@@ -11,6 +11,7 @@ use super::commands::KeysOn;
 use super::doc_tabs::Front;
 use super::{Editor, selection};
 use crate::library::{AssetId, Entry, Kind, Library};
+use crate::pictures::{self, Picture};
 use crate::ui::fields::{self, Renamed};
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{colour, size, text};
@@ -1210,9 +1211,20 @@ fn shortened(ui: &egui::Ui, name: &str, width: f32) -> String {
 /// The PNG at `path`, read whole as red, green, blue and see-through
 /// bytes, or why it can't be: not a picture, damaged, or bigger than
 /// [`PICTURE_MOST`] pixels a side.
-pub(super) fn read_picture(path: &std::path::Path) -> Result<image::RgbaImage, String> {
+pub(crate) fn read_picture(path: &std::path::Path) -> Result<image::RgbaImage, String> {
     let bytes = crate::files::read_bytes(path, crate::files::MOST_PICTURE)?;
-    read_picture_bytes(&bytes)
+    let damaged = || "it's damaged".to_string();
+    match pictures::read(&bytes).ok_or_else(damaged)? {
+        Picture::Png => read_picture_bytes(&bytes),
+        Picture::Alone { size, kept, pixels } => {
+            pictures::whole(size, kept, &pixels).ok_or_else(damaged)
+        }
+        Picture::OnSheet { sheet, at } => {
+            let root = pack::root_of(path).ok_or_else(damaged)?;
+            let sheet = pictures::Sheet::open(&root, sheet)?;
+            pictures::from_sheet(sheet, at).ok_or_else(damaged)
+        }
+    }
 }
 
 /// [`read_picture`] on bytes already read.
