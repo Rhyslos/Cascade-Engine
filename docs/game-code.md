@@ -812,7 +812,7 @@ end
 - An effect whose file can't be read isn't played (Problems says why). One asked for by a name the project no longer has is a warning in the Console, and the game goes on.
 - File names start with a capital, as for sounds: `sparks.ceffect` is `EffectFile.Sparks`.
 - **Each play is new:** an effect's particles come from new random numbers each time it plays, and each round an entity's effect plays again, so sparks never fly the same way twice. Tick **Baked** in its Effect card (Properties, with the effect open) to keep the play its preview shows: a baked effect plays exactly that way every time.
-- **Adds light** shows in an effect's preview; in the game, particles are drawn normally for now.
+- **Adds light** makes particles brighten what's behind them, in the game as in the effect's preview. In a dark level they're dimmed with everything else: give a torch a Light too.
 
 ## Paths
 

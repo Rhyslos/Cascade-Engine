@@ -77,6 +77,9 @@ pub struct Sprite {
     /// see-through (0 for none, 1 for all of it): white at 0.8 makes a
     /// picture flash nearly white. Its outline and see-through stay.
     pub flash: [f32; 4],
+    /// Whether it adds its light to what's behind, as fire glows, rather
+    /// than covering it.
+    pub adds: bool,
     /// The part of its picture it shows, in the picture's pixels: left,
     /// top, width, height. The whole picture if none.
     pub part: Option<[u32; 4]>,
@@ -102,6 +105,7 @@ impl Sprite {
             flip_x: false,
             tint: [1.0; 4],
             flash: [0.0; 4],
+            adds: false,
             part: None,
             sorted_at: None,
         }
@@ -137,6 +141,8 @@ struct Instance {
     part: [f32; 4],
     tint: [f32; 4],
     flash: [f32; 4],
+    /// 1 for one that adds its light, 0 for one that covers.
+    adds: f32,
 }
 
 impl Instance {
@@ -145,7 +151,7 @@ impl Instance {
         step_mode: wgpu::VertexStepMode::Instance,
         attributes: &wgpu::vertex_attr_array![
             0 => Float32x2, 1 => Float32x2, 2 => Float32x2, 3 => Float32x4, 4 => Float32x4,
-            5 => Float32x4
+            5 => Float32x4, 6 => Float32
         ],
     };
 }
@@ -399,14 +405,10 @@ impl Renderer {
             bind_group_layouts: &[Some(&camera_layout), Some(&picture_layout)],
             immediate_size: 0,
         });
-        let blend = wgpu::BlendState {
-            color: wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::SrcAlpha,
-                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-                operation: wgpu::BlendOperation::Add,
-            },
-            alpha: wgpu::BlendComponent::OVER,
-        };
+        // The shader gives colours already as strong as they're solid, so
+        // one way of blending does both: a sprite that adds its light says
+        // it covers nothing.
+        let blend = wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING;
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("sprites"),
             layout: Some(&layout),
@@ -839,6 +841,7 @@ impl Renderer {
             part,
             tint: sprite.tint,
             flash: sprite.flash,
+            adds: f32::from(u8::from(sprite.adds)),
         }
     }
 }

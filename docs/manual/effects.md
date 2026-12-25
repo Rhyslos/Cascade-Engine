@@ -44,7 +44,7 @@ end
 
 ## Tips and common problems
 - **Problem:** it looks different each time. **Why:** each play has new random numbers. **Fix:** tick **Baked** to keep the play the preview shows.
-- **Problem:** it glows in the preview, but not in the game. **Why:** **Adds light** only shows in the preview for now.
+- **Problem:** a fire hardly glows at night. **Why:** the dark dims it with everything else. **Fix:** give its entity a **Light** too.
 
 ## Related
 - [Effects in game code](../game-code.md#effects)

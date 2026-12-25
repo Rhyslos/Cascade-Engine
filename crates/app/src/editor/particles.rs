@@ -6,7 +6,7 @@
 //! holds them, nothing reads them back, and they're gone when it stops.
 //! Each is stepped as the game's ticks run, so pausing pauses them.
 
-use game::effects::{self, Effect, Playing, Shape, Where};
+use game::effects::{self, Blend, Effect, Playing, Shape, Where};
 use game::world::{EntityId, World};
 use render::{PictureId, Sprite};
 use std::collections::HashMap;
@@ -250,6 +250,7 @@ impl Particles {
                         stretch: [1.0, long],
                         rotation,
                         tint: emitter.colour.at(p.share()),
+                        adds: emitter.look.blend == Blend::Add,
                         ..Sprite::new(picture, feet)
                     }));
                 }

@@ -810,7 +810,7 @@ Still to decide: what clicks and keys do in the view while the game runs. The pr
 
 1. **An entity's effect plays again as each round ends**, for ever: a torch, a chimney. *Alternative:* a Loop setting on the Effect card, playing once without it.
 2. **`Effects.play` plays an effect once at a place**, its particles staying where they started, even if what asked for it moves. *Alternative:* an effect that follows an entity, which the Effect component already does.
-3. **Adds light is drawn normally in the game for now:** the renderer blends one way only. The preview shows it glowing. *Alternative:* a second way of drawing in the renderer, when a game needs glowing sparks.
+3. **Adds light glows in the game too** (since 2026-12-25), dimmed with everything else in a dark level unless a Light shines there. *Alternative:* glowing at full strength in the dark, over everything in front of it.
 4. **Particles are drawn in front of what stands beside them,** on the entities' layer. *Alternative:* a layer setting per effect.
 
 ## Hitboxes (Alpha 1, Milestone 2)
