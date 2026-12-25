@@ -4,6 +4,7 @@
 
 use super::Editor;
 use super::console::Level;
+use super::pointer::PointerPicture;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::{egui, egui_wgpu};
@@ -18,6 +19,8 @@ pub(super) struct Alone {
     pub(super) saves: Option<PathBuf>,
     /// Whether its code asked to quit.
     quit: bool,
+    /// The picture the window points with, if one of the project's.
+    pub(super) pointer: Option<PointerPicture>,
 }
 
 /// How a game played on its own is getting on.
@@ -67,7 +70,10 @@ impl Editor {
             self.open(first, false);
         }
         self.console.echo();
-        self.alone = Some(Alone { saves, quit: false });
+        self.alone = Some(Alone {
+            saves,
+            ..Alone::default()
+        });
         Ok(())
     }
 
@@ -107,6 +113,12 @@ impl Editor {
         }
     }
 
+    /// The project's picture the window points with now: none for the
+    /// computer's own, or while it's hidden.
+    pub(crate) fn pointer_picture(&self) -> Option<&PointerPicture> {
+        self.alone.as_ref()?.pointer.as_ref()
+    }
+
     /// Whether the game waits because its window isn't in front.
     pub(crate) fn waits_for_its_window(&self) -> bool {
         self.is_away && self.when_away() == crate::window_settings::Away::Pauses
@@ -117,6 +129,7 @@ impl Editor {
         self.keep_screen_fonts(ui.ctx());
         self.keep_drawing();
         self.keep_sounds();
+        self.keep_rumbling(ui.input(|i| i.focused));
         if self.game.is_some() {
             self.game_view(ui, gpu);
         } else {

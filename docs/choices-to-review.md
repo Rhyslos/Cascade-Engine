@@ -1086,3 +1086,14 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **The screen is kept awake only while the game's window is in front.** *Alternative:* always.
 - **Playing from the editor in its own window always opens another copy,** so what's tried is always what was just made. *Alternative:* the one running comes to the front.
 - **Renaming or moving the first level keeps it the first level.** Before, the project lost it.
+
+## Sound output, gamepad and mouse (2026-12-25)
+
+- **With no sound card, sounds play on unheard,** so they end when they should, and are heard as soon as there is one. *Alternative:* silence until the game starts again.
+- **A trigger counts from 0.30 of the way;** it was half way before. *Alternative:* half way still.
+- **`Input.rumble(strength, seconds)` and a Rumble part in moments,** both dying away as shaking does. *Alternative:* a rumble that stays as strong until it ends.
+- **Rumble is a switch on the ready-made options screen,** and `Settings.setRumble` in code. *Alternative:* only in code.
+- **Hearing the gamepad while another window is in front is off at first,** and never happens in the editor. *Alternative:* on.
+- **The pointer hides after 3 seconds still, and at once when a gamepad is used.** *Alternative:* always there.
+- **A pointer's picture is as big as the game's pixels are, up to 256 of the screen's pixels.** *Alternative:* its own size.
+- **The pointer is kept inside the window only in full screen.** *Alternative:* in a window too.

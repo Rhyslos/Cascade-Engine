@@ -969,6 +969,15 @@ says = "Shakes the camera by up to this many units, dying away over the seconds.
 in = ["strength|Strength|number|0.2", "seconds|Seconds|number|0.3", "camera|Camera|entity|nothing|rare"]
 cas = "Camera.shake({strength}, {seconds}, {camera})"
 [[node]]
+key = "rumbleGamepad"
+name = "Rumble gamepad"
+job = "see"
+menu = "Words and the camera"
+icon = "cam"
+says = "Rumbles the gamepad, from 0 to 1, dying away over the seconds."
+in = ["strength|Strength|number|0.5", "seconds|Seconds|number|0.2"]
+cas = "Input.rumble({strength}, {seconds})"
+[[node]]
 key = "panCamera"
 name = "Pan camera"
 job = "see"
@@ -1237,6 +1246,17 @@ says = "How fast words type out: 1 is as made."
 in = ["to|To|number|1.0"]
 cas = "Settings.setTextSpeed({to})"
 read = "Settings.textSpeed()"
+[[node]]
+key = "setRumble"
+name = "Set rumble"
+twin = "Rumble"
+job = "world"
+menu = "The player's screen"
+icon = "screen"
+says = "Whether the gamepad rumbles, for the whole game. It's kept between runs."
+in = ["to|To|bool|true"]
+cas = "Settings.setRumble({to})"
+read = "Settings.rumble()"
 [[node]]
 key = "setFullScreen"
 name = "Set full screen"

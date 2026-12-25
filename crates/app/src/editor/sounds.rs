@@ -958,6 +958,10 @@ impl Editor {
 
     /// Takes in what the sound workers finished, once a frame.
     pub(super) fn keep_sounds(&mut self) {
+        let output = self.game_sound().output();
+        if let Some(device) = &mut self.sounds.device {
+            device.set_output(output);
+        }
         if let Some(said) = self.sounds.take_in() {
             self.message = Some(said);
         }

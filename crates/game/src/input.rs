@@ -360,6 +360,20 @@ impl Devices {
         self.on_screen = None;
     }
 
+    /// Lets every key and mouse button go, but not the gamepad's: as when the
+    /// window loses focus and the gamepad is still heard.
+    pub fn release_keys(&mut self) {
+        let of_pad = |button: &String| button.starts_with("Pad ");
+        if self.down.iter().all(of_pad) {
+            return;
+        }
+        let kept = self.down.iter().filter(|b| of_pad(b)).cloned().collect();
+        let sticks = self.sticks;
+        self.release_all();
+        self.down = kept;
+        self.sticks = sticks;
+    }
+
     /// Every action's state for one tick, then forgets what changed, ready
     /// for the next.
     pub fn sample(&mut self, actions: &Actions) -> Frame {

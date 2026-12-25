@@ -6,6 +6,7 @@
 //! hears the keys and plays the game on: a press is seen as soon as it can be.
 //! In a window that can't be drawn in, put away or covered, it plays on unseen.
 
+use crate::editor::pointer::{PointerPicture, drawn};
 use crate::editor::{Editor, Going};
 use crate::graphics::{self, Mode, Ready, Trouble};
 use crate::loading_picture::LoadingPicture;
@@ -25,7 +26,9 @@ use winit::event::{ElementState, Modifiers, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
 use winit::monitor::MonitorHandle;
-use winit::window::{Fullscreen, Window, WindowAttributes, WindowId};
+use winit::window::{
+    CursorGrabMode, CursorIcon, CustomCursor, Fullscreen, Window, WindowAttributes, WindowId,
+};
 
 /// The most times a card may stop within [`SOON`]: past it, something's
 /// wrong that taking it up again doesn't put right.
@@ -135,6 +138,12 @@ struct Drawn {
     config: wgpu::SurfaceConfiguration,
     /// Whether the window changed since the surface was set to it.
     stale: bool,
+    /// The picture it points with, and whether the mouse came in since it was
+    /// given to it.
+    pointer: Option<PointerPicture>,
+    entered: bool,
+    /// Whether the mouse is kept inside it.
+    kept_inside: bool,
     /// Whether it moved or changed size since its place was noted.
     moved: bool,
     /// Whether the window is there to be seen: only once it has something in
@@ -338,6 +347,14 @@ impl Player {
             self.chosen = chosen;
             drawn.show_as(&self.settings);
         }
+        drawn.keep_inside(
+            self.file.mouse.keep_inside && self.full_screen && drawn.window.has_focus(),
+        );
+        let pointer = game.pointer_picture().cloned();
+        if pointer != drawn.pointer || std::mem::take(&mut drawn.entered) {
+            let png = pointer.as_ref().and_then(|p| game.picture_file(&p.id));
+            drawn.point_with(events, pointer, png.as_deref());
+        }
         let forward = self.copy.as_mut().is_some_and(OneCopy::asked_forward);
         let in_front = drawn.window.has_focus();
         self.awake
@@ -498,6 +515,7 @@ impl ApplicationHandler for Player {
                 drawn.moved = true;
             }
             WindowEvent::Moved(_) => drawn.moved = true,
+            WindowEvent::CursorEntered { .. } => drawn.entered = true,
             WindowEvent::ModifiersChanged(now) => self.modifiers = now,
             // The game never hears it.
             WindowEvent::KeyboardInput { ref event, .. } if switch => {
@@ -575,6 +593,9 @@ impl Drawn {
             surface,
             config,
             stale: true,
+            pointer: None,
+            entered: false,
+            kept_inside: false,
             moved: true,
             seen: false,
             maximised: false,
@@ -593,6 +614,40 @@ impl Drawn {
             // A window that isn't there yet is never asked to be drawn.
             events.set_control_flow(ControlFlow::WaitUntil(Instant::now()));
         }
+    }
+
+    /// Keeps the mouse inside the window, or lets it out.
+    fn keep_inside(&mut self, on: bool) {
+        if on != self.kept_inside {
+            self.kept_inside = on;
+            let how = if on {
+                CursorGrabMode::Confined
+            } else {
+                CursorGrabMode::None
+            };
+            // A desktop that can't leaves it free.
+            let _ = self.window.set_cursor_grab(how);
+        }
+    }
+
+    /// Points with `picture`, whose file is `png`: with the computer's own
+    /// pointer without one, or when it can't be.
+    fn point_with(
+        &mut self,
+        events: &ActiveEventLoop,
+        picture: Option<PointerPicture>,
+        png: Option<&[u8]>,
+    ) {
+        let made = picture.as_ref().zip(png).and_then(|(picture, png)| {
+            let (pixels, [w, h], [x, y]) = drawn(png, picture)?;
+            let source = CustomCursor::from_rgba(pixels, w, h, x, y).ok()?;
+            Some(events.create_custom_cursor(source))
+        });
+        match made {
+            Some(pointer) => self.window.set_cursor(pointer),
+            None => self.window.set_cursor(CursorIcon::Default),
+        }
+        self.pointer = picture;
     }
 
     /// Shows the window, which has something in it now.

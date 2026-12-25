@@ -37,6 +37,8 @@ pub(super) struct Settings {
     pub(super) shaking: bool,
     /// Whether the whole picture flashes.
     pub(super) flashes: bool,
+    /// Whether the gamepad rumbles.
+    pub(super) rumble: bool,
     /// How they want the game's window and graphics.
     pub(super) window: Window,
 }
@@ -86,6 +88,7 @@ impl Default for Settings {
             sounds_volume: 1.0,
             shaking: true,
             flashes: true,
+            rumble: true,
             window: Window::default(),
         }
     }
@@ -212,6 +215,10 @@ export single module Settings {
     method bool flashes() { return true; }
     -- Sets whether the whole picture flashes, for the whole game.
     method setFlashes(bool on) { }
+    -- Whether the gamepad rumbles.
+    method bool rumble() { return true; }
+    -- Sets whether the gamepad rumbles, for the whole game.
+    method setRumble(bool on) { }
     -- How fast words type out: 1 as made.
     method float textSpeed() { return 1; }
     -- Sets how fast words type out: 1 as made.
@@ -271,6 +278,12 @@ return {
 			end,
 			setFlashes = function(_, on)
 				engine.set_flashes(on == true)
+			end,
+			rumble = function(_)
+				return engine.rumbles()
+			end,
+			setRumble = function(_, on)
+				engine.set_rumbles(on == true)
 			end,
 			textSpeed = function(_)
 				return engine.text_speed()
@@ -332,6 +345,12 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     });
     call!(lua, engine, "flashes", |lua, (): ()| {
         context(lua, |c| c.settings.flashes)
+    });
+    call!(lua, engine, "rumbles", |lua, (): ()| {
+        context(lua, |c| c.settings.rumble)
+    });
+    call!(lua, engine, "set_rumbles", |lua, on: bool| {
+        context(lua, |c| c.keep_switch(|s| &mut s.rumble, on))
     });
     call!(lua, engine, "set_shaking", |lua, on: bool| {
         context(lua, |c| c.keep_switch(|s| &mut s.shaking, on))

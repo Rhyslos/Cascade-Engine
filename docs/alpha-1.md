@@ -300,7 +300,7 @@ Measured on 2026-12-24 on the build machine (2 cores).
 ### 9c. The other settings
 
 8. ✅ (pull request 500) **The window and starting up:** smallest size, Alt + Enter, its place remembered, one copy at a time, the bars' colour, the first level, and a picture while it loads.
-9. ⬜ **Sound output, gamepad and mouse:** the sound card's rate and wait, headphones pulled out, triggers, rumble, the pointer's picture and when it hides.
+9. ✅ (pull request 501) **Sound output, gamepad and mouse:** the sound card's rate and wait, headphones pulled out, triggers, rumble, the pointer's picture and when it hides.
 10. ⬜ **Who made it, and when something's wrong:** studio, website and copyright, the save folder's name, logs, a crash report the player can choose to send, and the most ticks caught up.
 
 ### 9d. What a game is made of

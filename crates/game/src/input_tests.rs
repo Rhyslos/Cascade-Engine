@@ -282,3 +282,26 @@ fn the_left_button_is_pressed_held_and_released_on_the_ticks() {
     devices.release_all();
     assert!(devices.sample(&actions).button.released);
 }
+
+#[test]
+fn the_gamepad_goes_on_when_the_keys_are_let_go() {
+    let actions = Actions::default();
+    let mut devices = Devices::default();
+    devices.set("Space", true);
+    devices.set("Pad A", true);
+    devices.set_sticks(Sticks {
+        left: [1.0, 0.0],
+        ..Sticks::default()
+    });
+    let first = devices.sample(&actions).get("Jump");
+    assert!(first.pressed && first.held);
+    for _ in 0..3 {
+        devices.release_keys();
+        devices.set("Pad A", true);
+        let now = devices.sample(&actions);
+        assert!(now.get("Jump").held && !now.get("Jump").pressed, "not anew");
+        assert_eq!(now.get("Move").axis, [1.0, 0.0]);
+    }
+    devices.set("Pad A", false);
+    assert!(!devices.sample(&actions).get("Jump").held, "the key is up");
+}

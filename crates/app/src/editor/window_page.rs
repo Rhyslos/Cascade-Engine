@@ -134,29 +134,14 @@ impl Editor {
         self.keep_window(|editor, now| {
             let new = Settings::default();
             let pictures = editor.picture_choices();
-            let picture_row = |ui: &mut Ui, name: &str, about: &str, kept: &mut String, none: &str| {
-                let was = kept.clone();
-                let mut keys: Vec<&str> = pictures.iter().map(|(key, _)| key.as_str()).collect();
-                let mut names: Vec<&str> = pictures.iter().map(|(_, name)| name.as_str()).collect();
-                keys[0] = "";
-                names[0] = none;
-                if fields::setting_row(ui, name, about, !kept.is_empty(), |ui| {
-                    // One that's gone from the project says so.
-                    let mut at = keys.iter().position(|key| *key == kept.as_str());
-                    if at.is_none() {
-                        keys.push(&was);
-                        names.push("(a picture that's gone)");
-                        at = Some(keys.len() - 1);
-                    }
-                    let mut at = at.unwrap_or(0);
-                    if fields::dropdown(ui, name, &mut at, &names, f32::INFINITY) {
-                        *kept = keys[at].to_string();
-                    }
-                }) {
+            let none = |words| [("", words)];
+            let picture = |ui: &mut Ui, name, about, kept: &mut String, words| {
+                let changed = !kept.is_empty();
+                if picture_row(ui, (name, about, changed), kept, &none(words), &pictures) {
                     kept.clear();
                 }
             };
-            picture_row(
+            picture(
                 ui,
                 "Picture while it loads",
                 "Shown until the first level is ready, as big as fits in whole steps.",
@@ -182,7 +167,7 @@ impl Editor {
             ) {
                 now.at_least = new.at_least;
             }
-            picture_row(
+            picture(
                 ui,
                 "Icon",
                 "For the window, and the exported game. Square, 256 pixels or a size that goes into it.",
@@ -242,6 +227,37 @@ impl Editor {
             }
         }
     }
+}
+
+/// A row for a picture of the project's: its name, what it's for and whether
+/// it isn't as a new project has it. `first` are the choices before the
+/// `pictures` ([`Editor::picture_choices`]), each its key and its name.
+/// Whether it's to be as in a new project.
+pub(super) fn picture_row(
+    ui: &mut Ui,
+    (name, about, changed): (&str, &str, bool),
+    kept: &mut String,
+    first: &[(&str, &str)],
+    pictures: &[(String, String)],
+) -> bool {
+    let was = kept.clone();
+    // The first of the pictures is none.
+    let pictures = pictures.iter().skip(1);
+    let mut choices: Vec<(&str, &str)> = first.to_vec();
+    choices.extend(pictures.map(|(key, name)| (key.as_str(), name.as_str())));
+    fields::setting_row(ui, name, about, changed, |ui| {
+        let mut at = choices.iter().position(|(key, _)| *key == was);
+        // One that's gone from the project says so.
+        if at.is_none() {
+            choices.push((&was, "(a picture that's gone)"));
+            at = Some(choices.len() - 1);
+        }
+        let mut at = at.unwrap_or(0);
+        let names: Vec<&str> = choices.iter().map(|(_, name)| *name).collect();
+        if fields::dropdown(ui, name, &mut at, &names, f32::INFINITY) {
+            *kept = choices[at].0.to_string();
+        }
+    })
 }
 
 /// A row for a colour, black in a new project.

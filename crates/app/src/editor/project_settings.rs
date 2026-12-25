@@ -176,6 +176,7 @@ pub(super) enum SettingsPage {
     Layers,
     Actions,
     Gamepad,
+    Mouse,
     Tags,
     Languages,
     Sound,
@@ -210,7 +211,14 @@ pub(super) const CATEGORIES: [(&str, &[SettingsPage]); 8] = [
         "Moving and colliding",
         &[SettingsPage::Slopes, SettingsPage::Layers],
     ),
-    ("Input", &[SettingsPage::Actions, SettingsPage::Gamepad]),
+    (
+        "Input",
+        &[
+            SettingsPage::Actions,
+            SettingsPage::Gamepad,
+            SettingsPage::Mouse,
+        ],
+    ),
     ("Tags", &[SettingsPage::Tags]),
     ("Languages", &[SettingsPage::Languages]),
     ("Debugging", &[SettingsPage::WhilePlaying]),
@@ -230,6 +238,7 @@ impl SettingsPage {
             Self::DrawLayers => "Draw layers",
             Self::Palettes => "Palettes",
             Self::Gamepad => "Gamepad",
+            Self::Mouse => "Mouse",
             Self::Slopes => "Slopes",
             Self::Layers => "Layers",
             Self::Actions => "Actions",
@@ -270,7 +279,8 @@ impl SettingsPage {
             Self::Slopes => "steepest slope walk wall",
             Self::Layers => "collision layers names",
             Self::Actions => "input actions keys gamepad mouse buttons axis",
-            Self::Gamepad => "gamepad stick dead zone controller",
+            Self::Gamepad => "gamepad stick dead zone controller trigger rumble vibration away",
+            Self::Mouse => "mouse pointer cursor picture hide still keep inside window",
             Self::Tags => "tags labels",
             Self::Languages => "languages translations",
             Self::Sound => {
@@ -461,6 +471,7 @@ impl Editor {
             | SettingsPage::Starting
             | SettingsPage::Graphics
             | SettingsPage::Gamepad
+            | SettingsPage::Mouse
             | SettingsPage::WhilePlaying => {
                 let room = egui::vec2(
                     size::SETTINGS_PAGE_W.min(ui.available_width()),
@@ -476,6 +487,8 @@ impl Editor {
                                 SettingsPage::Graphics => self.graphics_rows(ui),
                                 SettingsPage::Window => self.window_rows(ui),
                                 SettingsPage::Starting => self.starting_rows(ui),
+                                SettingsPage::Gamepad => self.gamepad_rows(ui),
+                                SettingsPage::Mouse => self.mouse_rows(ui),
                                 _ => {}
                             }
                             fields::tip_line_in(

@@ -21,6 +21,7 @@ The program: the launcher, the editor's window, and what both stand on.
 | `player.rs` | What the player was asked to play, starting it, and where its program is. |
 | `player_window.rs` | The player's window: a game and nothing else, its frames and their pace, and a lost graphics card taken up again. |
 | `window_settings.rs` | What a project says of its game's window (how it opens, what it does when another is in front, what's shown as it starts), and where the player left it. |
+| `input_settings.rs` | What a project says of its gamepad and its mouse, but for the actions. |
 | `one_copy.rs` | One copy of a game at a time: a second brings the first to the front. |
 | `loading_picture.rs` | What a game's window shows while the game loads. |
 | `graphics.rs` | The ways a game can be drawn (DirectX 12, Vulkan, OpenGL, no card at all): the project's settings for them, finding one that works, and remembering what didn't. |

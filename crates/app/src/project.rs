@@ -75,6 +75,14 @@ pub(crate) struct ProjectFile {
         skip_serializing_if = "crate::window_settings::Settings::is_new"
     )]
     pub(crate) window: crate::window_settings::Settings,
+    /// The gamepad and the mouse, but for the actions.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::input_settings::Gamepad::is_new"
+    )]
+    pub(crate) gamepad: crate::input_settings::Gamepad,
+    #[serde(default, skip_serializing_if = "crate::input_settings::Mouse::is_new")]
+    pub(crate) mouse: crate::input_settings::Mouse,
     /// What the game draws with outside the editor.
     #[serde(default, skip_serializing_if = "crate::graphics::Settings::is_new")]
     pub(crate) graphics: crate::graphics::Settings,
@@ -151,6 +159,9 @@ pub(crate) enum MusicDoes {
     Stops,
 }
 
+/// The samples a second a project can choose: 0 for the sound card's own.
+pub(crate) const SOUND_RATES: [u32; 3] = [0, 44_100, 48_000];
+
 /// Project settings › Sound: how the whole game sounds.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -170,6 +181,13 @@ pub(crate) struct GameSound {
     pub(crate) heard: f32,
     /// Whether both sides play the same.
     pub(crate) mono: bool,
+    /// The samples a second sound is made at: 0 for the sound card's own.
+    #[serde(skip_serializing_if = "is_none")]
+    pub(crate) rate: u32,
+    /// How long a sound waits before it's heard.
+    pub(crate) wait: sound::Wait,
+    /// Whether it goes on in what's left when the headphones are pulled out.
+    pub(crate) goes_on: bool,
 }
 
 impl Default for GameSound {
@@ -183,6 +201,9 @@ impl Default for GameSound {
             held: MusicDoes::GoesOn,
             heard: 1.0,
             mono: false,
+            rate: 0,
+            wait: sound::Wait::Normal,
+            goes_on: true,
         }
     }
 }
@@ -208,7 +229,19 @@ impl GameSound {
         }
         self.fade = within(self.fade, 0.0, 30.0, new.fade);
         self.heard = within(self.heard, 0.1, 10.0, new.heard);
+        if !SOUND_RATES.contains(&self.rate) {
+            self.rate = 0;
+        }
         self
+    }
+
+    /// How the sound card is used.
+    pub(crate) fn output(&self) -> sound::Output {
+        sound::Output {
+            rate: (self.rate > 0).then_some(self.rate),
+            wait: self.wait,
+            goes_on: self.goes_on,
+        }
     }
 }
 
@@ -470,7 +503,7 @@ pub(crate) struct Game {
     pause_when_away: bool,
     /// The most ticks run before a frame is shown, after a stutter: 0 for as
     /// many as a twelfth of a second has.
-    #[serde(default, skip_serializing_if = "is_none_caught_up")]
+    #[serde(default, skip_serializing_if = "is_none")]
     pub(crate) most_caught_up: u32,
     /// Whether frames wait for the screen, so they never tear.
     /// Files from before the Graphics page said so here: moved there as
@@ -513,8 +546,8 @@ fn dead_zone() -> f32 {
     game::input::DEAD_ZONE
 }
 
-fn is_none_caught_up(most: &u32) -> bool {
-    *most == 0
+fn is_none(number: &u32) -> bool {
+    *number == 0
 }
 
 fn is_dead_zone(dead: &f32) -> bool {
@@ -808,6 +841,8 @@ pub(crate) fn read(text: &str) -> Result<ProjectFile, String> {
         file.window.away = crate::window_settings::Away::Pauses;
     }
     file.window.tidy();
+    file.gamepad.tidy();
+    file.mouse.tidy();
     Ok(file)
 }
 
@@ -909,6 +944,8 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
             speakers: Vec::new(),
             sound: GameSound::default(),
             window: Default::default(),
+            gamepad: Default::default(),
+            mouse: Default::default(),
             graphics: crate::graphics::Settings::default(),
             debug: Debugging::default(),
             grid: ViewGrid::default(),

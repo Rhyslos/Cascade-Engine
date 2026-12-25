@@ -238,6 +238,8 @@ pub const CALLS: &[&str] = &[
     "set_sounds_volume",
     "shaking",
     "set_shaking",
+    "rumbles",
+    "set_rumbles",
     "flashes",
     "set_flashes",
     "full_screen",
@@ -337,6 +339,7 @@ pub const CALLS: &[&str] = &[
     "released",
     "axis",
     "pointer",
+    "rumble",
     // The game's clock.
     "time",
     "delta",
@@ -1380,6 +1383,7 @@ impl Bridge {
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
             context.forget_level_change();
             context.moments_made.leave();
+            context.rumbles = Default::default();
             context.inside.clear();
             context.told.clear();
             context.swings.clear();
@@ -1584,6 +1588,7 @@ impl Bridge {
             dialogue: Default::default(),
             settings: Default::default(),
             window_own: Default::default(),
+            rumbles: Default::default(),
             settings_changed: false,
             typed_out: Vec::new(),
             skeletons: BTreeMap::new(),
@@ -1637,6 +1642,18 @@ impl Bridge {
             .app_data_ref::<Context>()
             .map(|c| c.settings.window.clone())
             .unwrap_or_default()
+    }
+
+    /// How strongly the gamepad rumbles now, 0 to 1: never when the player
+    /// turned it off.
+    pub fn rumble(&self) -> f32 {
+        self.lua.app_data_ref::<Context>().map_or(0.0, |c| {
+            if c.settings.rumble {
+                c.rumbles.now(c.tick)
+            } else {
+                0.0
+            }
+        })
     }
 
     /// The player went to full screen or back by keys: kept as the options

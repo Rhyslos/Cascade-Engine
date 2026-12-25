@@ -14,6 +14,7 @@ mod files;
 mod gamepad;
 mod graphics;
 mod guide;
+mod input_settings;
 mod launcher;
 mod level_file;
 mod level_sprites;

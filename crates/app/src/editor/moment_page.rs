@@ -48,12 +48,13 @@ const LEAST_PREVIEW: f32 = 120.0;
 const MOST_SHOWN_ON: usize = 200;
 
 /// The kinds of part, each as it starts.
-fn kinds() -> [(&'static str, f32, Does); 11] {
+fn kinds() -> [(&'static str, f32, Does); 12] {
     let shine = [1.0; 4];
     [
         ("Freeze", 0.06, Does::Freeze),
         ("Slow motion", 0.4, Does::Slow { speed: 0.3 }),
         ("Shake", 0.25, Does::Shake { strength: 0.2 }),
+        ("Rumble", 0.2, Does::Rumble { strength: 0.6 }),
         (
             "Flash",
             0.1,
@@ -106,6 +107,7 @@ fn colour_of(does: &Does) -> Color32 {
         Does::Freeze => colour::KIND_SCREEN,
         Does::Slow { .. } => colour::KIND_TILE_MAP,
         Does::Shake { .. } => colour::KIND_SOUND,
+        Does::Rumble { .. } => colour::KIND_MOMENT,
         Does::Flash { .. } => colour::TEXT_PRIMARY,
         Does::Effect { .. } => colour::KIND_EFFECT,
         Does::Sound { .. } => colour::KIND_FLOW,
@@ -124,6 +126,7 @@ fn says(does: &Does, named: impl Fn(&str) -> Option<String>) -> String {
         Does::Freeze => String::new(),
         Does::Slow { speed } => format!("{:.0}% speed", speed * 100.0),
         Does::Shake { strength } => format!("{strength} units"),
+        Does::Rumble { strength } => format!("{:.0}%", strength * 100.0),
         Does::Flash { whole: true, .. } => "the picture".to_string(),
         Does::Flash { .. } => "what it's on".to_string(),
         Does::Effect { effect } => file(effect),
@@ -996,6 +999,10 @@ fn part_card(
             Does::Shake { strength } => {
                 number(ui, "Strength", strength, 0.0, furthest, " units");
                 "Dies away by itself."
+            }
+            Does::Rumble { strength } => {
+                percent(ui, "Strength", strength, 0.0, 100.0);
+                "The gamepad rumbles, dying away. Players can turn it off."
             }
             Does::Flash { colour, whole } => {
                 fields::row(ui, "Over", |ui| {

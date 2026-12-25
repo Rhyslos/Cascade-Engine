@@ -19,6 +19,8 @@ const GENERATION_MODULO: u64 = 1 << 29;
 pub(super) struct Context {
     pub(super) world: World,
     pub(super) frame: Frame,
+    /// The gamepad's rumbling.
+    pub(super) rumbles: super::input::Rumbles,
     pub(super) tick: u64,
     pub(super) random: Random,
     pub(super) changed: Changed,

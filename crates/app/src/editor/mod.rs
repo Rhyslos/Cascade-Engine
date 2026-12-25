@@ -56,6 +56,7 @@ mod frame_picker;
 mod graphics_page;
 mod headless;
 mod importing;
+mod input_devices_page;
 mod level_card;
 mod level_panel;
 mod library_panel;
@@ -74,6 +75,7 @@ mod picture_view;
 mod piece_names;
 mod placed_sounds;
 mod play;
+pub(crate) mod pointer;
 mod problems;
 mod properties;
 mod review;
@@ -218,6 +220,7 @@ pub(crate) struct Editor {
     /// The keyboard, mouse and gamepad, fed while the game plays.
     devices: Devices,
     gamepads: Gamepads,
+    pointer_use: pointer::PointerUse,
     /// The game's input actions: the project's, or the ready-made ones.
     actions: Actions,
     /// File › Project settings › Input's own state, and the tab in front.
@@ -589,6 +592,7 @@ impl Editor {
             save_pictures: save_pictures::SavePictures::default(),
             devices: Devices::default(),
             gamepads: Gamepads::default(),
+            pointer_use: Default::default(),
             actions: Actions::default(),
             input_page: input_page::InputPage::default(),
             tags_page: tags::TagsPage::default(),
@@ -908,6 +912,7 @@ impl Editor {
         }
         self.find_problems();
         self.keep_sounds();
+        self.keep_rumbling(ui.input(|i| i.focused));
         self.listen(ui);
         let open = ui.ctx().animate_bool_with_time(
             egui::Id::new("bottom panel open"),

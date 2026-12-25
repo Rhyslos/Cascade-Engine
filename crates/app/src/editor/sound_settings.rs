@@ -3,12 +3,13 @@
 //! and a ready-made options screen where the player turns it down.
 
 use super::Editor;
-use crate::project::{GameSound, MusicDoes};
+use crate::project::{GameSound, MusicDoes, SOUND_RATES};
 use crate::ui::fields::{self, Number};
 use crate::ui::theme::{colour, size};
 use crate::ui::widgets;
 use eframe::egui::{self, Ui};
 use game::screens::{Element, Pin, Screen, Shows};
+use sound::Wait;
 
 /// The ready-made options screen's name, and its code's.
 const OPTIONS: &str = "Options";
@@ -24,9 +25,10 @@ const VOLUMES: [(&str, &str, &str, &str); 3] = [
 
 /// The switches it has: what each is called there, how code reads it, how
 /// code sets it, and what its button's event starts with.
-const SWITCHES: [(&str, &str, &str, &str); 4] = [
+const SWITCHES: [(&str, &str, &str, &str); 5] = [
     ("Shaking", "shaking", "setShaking", "Shaking"),
     ("Flashes", "flashes", "setFlashes", "Flashes"),
+    ("Rumble", "rumble", "setRumble", "Rumble"),
     ("Full screen", "fullScreen", "setFullScreen", "FullScreen"),
     (
         "Vertical sync",
@@ -55,7 +57,7 @@ const ROUNDS: [(&str, &str, &str, &str); 2] = [
 ];
 
 /// How far apart its rows are, and where the first one is.
-const ROW: f32 = 14.0;
+const ROW: f32 = 13.0;
 const FIRST_ROW: f32 = 26.0;
 
 /// The options screen: a panel with a row for each volume, its bar between
@@ -172,7 +174,7 @@ fn options_screen() -> Screen {
     }
     elements.push(inside(
         "Close".into(),
-        [70.0, 156.0],
+        [70.0, 158.0],
         [60.0, 14.0],
         button("Close", "OptionsClosed".to_string()),
     ));
@@ -263,6 +265,52 @@ fn volume(ui: &mut Ui, name: &str, share: &mut f32) {
         fields::slider(ui, name, &mut value, 0.0, 100.0);
     });
     *share = (value / 100.0) as f32;
+}
+
+/// How the sound card is used.
+fn output_rows(ui: &mut Ui, sound: &mut GameSound) {
+    let new = GameSound::default();
+    fields::section_caps(ui, "Output");
+    if fields::setting_row(
+        ui,
+        "Samples a second",
+        "Follows the player's own sound card, or a fixed one where the card can.",
+        sound.rate != new.rate,
+        |ui| {
+            let names = ["Automatic", "44.1", "48 kHz"];
+            let choices: Vec<_> = SOUND_RATES.into_iter().zip(names).collect();
+            widgets::segmented(ui, "Samples a second", &mut sound.rate, &choices);
+        },
+    ) {
+        sound.rate = new.rate;
+    }
+    if fields::setting_row(
+        ui,
+        "Wait before a sound",
+        "Shorter answers sooner. Longer never crackles on slow computers.",
+        sound.wait != new.wait,
+        |ui| {
+            let choices = [
+                (Wait::Short, "Short"),
+                (Wait::Normal, "Normal"),
+                (Wait::Long, "Long"),
+            ];
+            widgets::segmented(ui, "Wait before a sound", &mut sound.wait, &choices);
+        },
+    ) {
+        sound.wait = new.wait;
+    }
+    if fields::setting_row(
+        ui,
+        "Go on without headphones",
+        "Pulled out, the sound goes on in what's left, by itself. If not, it's quiet until they're back.",
+        sound.goes_on != new.goes_on,
+        |ui| {
+            fields::checkbox(ui, "Go on without headphones", &mut sound.goes_on);
+        },
+    ) {
+        sound.goes_on = new.goes_on;
+    }
 }
 
 impl Editor {
@@ -399,6 +447,7 @@ impl Editor {
                     ) {
                         sound.mono = new.mono;
                     }
+                    output_rows(ui, &mut sound);
                     fields::tip_line_in(
                         ui,
                         "Changes are heard at once while the game plays.",
