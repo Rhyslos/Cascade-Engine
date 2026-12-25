@@ -1,7 +1,7 @@
 -- The goal: the hero reaching it ends the level, saying how many coins
 -- it found.
 
-import Entity, Tag from "game";
+import Entity, Moment, Moments, Tag from "game";
 import Purse from "code/coin";
 
 module Goal {
@@ -10,6 +10,7 @@ module Goal {
     method arrived(Entity who) {
         is who.hasTag(Tag.Player) && not reached? then {
             reached: true;
+            Moments.play(Moment.Goal, entity.position + [0, 1]);
             print("level complete with {Purse.coins} coins");
         }
     }

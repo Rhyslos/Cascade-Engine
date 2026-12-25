@@ -1,4 +1,4 @@
-"""Makes the sample platformer's pictures, clips, project file and level.
+"""Makes the sample platformer's pictures, clips, effects, moments, project file and level.
 
 Run from the sample's folder: `python3 tools/make.py`. Game code (`code/`)
 and the play-through (`playthrough.txt`) are written by hand; everything
@@ -12,7 +12,17 @@ ART = os.path.join(ROOT, "art")
 PER_UNIT = 16
 
 
+# IDs given before these files had the names they have now.
+KEPT = {
+    "hero.canim": "f98f6158b82a2414",
+    "slime.canim": "6caa6eb70539883a",
+    "level.clevel": "cdf75425768a047f",
+}
+
+
 def pid(name):
+    if name in KEPT:
+        return KEPT[name]
     return hashlib.sha1(("sample-platformer/" + name).encode()).hexdigest()[:16]
 
 
@@ -172,6 +182,7 @@ frames = ["Jump"]
 name = "Slash"
 fps = 16.0
 loop = false
+trail = [2, 3]
 
 [[clip.direction]]
 facing = "Right"
@@ -202,6 +213,8 @@ frames = ["Slime1", "Slime2"]
     path = os.path.join(ART, "slime.canim")
     open(path, "w").write(slime_clips)
     slime_clips_id = sidecar(path, "slime.canim")
+
+    feel()
 
     # The project.
     open(os.path.join(ROOT, "Platformer.cge"), "w").write('''format = 1
@@ -235,6 +248,98 @@ inputs = ["J", "Mouse Left"]
 ''')
 
     level(tiles_id, hero_id, hero_clips_id, slime_id, slime_clips_id, coin_id, key_id, door_id, flag_id, goal_id, platform_id, sky_id)
+
+
+def effect(name, count, life, speed, up, spread, size, pull, first, last, more=""):
+    """An effect of one burst: `up` and `spread` in degrees, its colour from
+    `first` to `last`, and `more` of the emitter's cards."""
+    path = os.path.join(ROOT, "effects", name + ".ceffect")
+    open(path, "w").write(f'''format = 1
+
+[[emitter]]
+name = "{name}"
+on = true
+
+[emitter.burst]
+count = {count}
+
+[emitter.particle]
+lifetime = [{life[0]}, {life[1]}]
+speed = [{speed[0]}, {speed[1]}]
+direction = {up}
+spread = {spread}
+size = [{size[0]}, {size[1]}]
+
+[emitter.gravity]
+pull = {pull}
+
+[emitter.colour]
+
+[[emitter.colour.stop]]
+at = 0.0
+colour = {first}
+
+[[emitter.colour.stop]]
+at = 1.0
+colour = {last}
+
+[emitter.look]
+shape = "square"
+blend = "normal"
+{more}''')
+    return sidecar(path, name + ".ceffect")
+
+
+def moment(name, far, parts):
+    """A moment of `parts`: each when it starts, how long it lasts, what it
+    does, and its settings."""
+    out = ["format = 1", "strength = 1.0", "far = %s" % far]
+    for at, lasts, does, *settings in parts:
+        out += ["", "[[part]]", "at = %s" % at, "lasts = %s" % lasts, 'does = "%s"' % does, *settings]
+    path = os.path.join(ROOT, "moments", name + ".cmoment")
+    open(path, "w").write("\n".join(out) + "\n")
+    sidecar(path, name + ".cmoment")
+
+
+def feel():
+    """The effects, and the moments that play them: the slime cut down, and
+    the goal reached."""
+    for folder in ("effects", "moments"):
+        os.makedirs(os.path.join(ROOT, folder), exist_ok=True)
+    drip = effect("Drip", 3, (0.15, 0.3), (15.0, 35.0), 90.0, 120.0, (1.0, 1.0), -150.0,
+                  [0.45, 0.85, 0.4, 0.9], [0.3, 0.65, 0.3, 0.0])
+    splat = effect("Splat", 18, (0.9, 1.5), (50.0, 130.0), 80.0, 130.0, (1.0, 3.0), -380.0,
+                   [0.5, 0.9, 0.42, 1.0], [0.3, 0.65, 0.3, 0.7], f'''
+[emitter.size]
+from = 1.0
+to = 0.4
+
+[emitter.hits]
+on = true
+then = "bounces"
+back = 0.35
+slides = 0.5
+
+[emitter.another]
+when = "hits"
+effect = "{drip}"
+often = 0.4
+''')
+    cheer = effect("Cheer", 28, (1.0, 1.6), (90.0, 190.0), 90.0, 70.0, (1.0, 2.0), -220.0,
+                   [1.0, 0.95, 0.6, 1.0], [0.4, 0.6, 1.0, 0.0], '''
+[emitter.trail]
+lasts = 0.15
+''')
+    moment("SlimeCut", 20.0, [
+        (0.0, 0.06, "freeze"),
+        (0.06, 0.2, "shake", "strength = 0.1"),
+        (0.06, 0.0, "effect", 'effect = "%s"' % splat),
+    ])
+    moment("Goal", 30.0, [
+        (0.0, 0.0, "effect", 'effect = "%s"' % cheer),
+        (0.0, 0.9, "zoom", "by = 0.12"),
+        (0.25, 0.0, "effect", 'effect = "%s"' % cheer),
+    ])
 
 
 def level(tiles_id, hero_id, hero_clips_id, slime_id, slime_clips_id, coin_id, key_id, door_id, flag_id, goal_id, platform_id, sky_id):
@@ -285,6 +390,7 @@ def level(tiles_id, hero_id, hero_clips_id, slime_id, slime_clips_id, coin_id, k
         'tags = ["Player"]',
         'look = { picture = "%s", clips = { file = "%s", clip = "Idle" } }' % (hero_id, hero_clips_id),
         "[entity.collider]", "size = [0.75, 1.4]", "offset = [0.0, 0.7]", "layers = [1]",
+        "[entity.trail]", "copies = 4", "plain = true", "lasts = 0.25", "colour = [0.86, 0.9, 1.0, 0.7]",
         "[entity.character]", "run_speed = 6.0", "speed_up = 0.08", "slow_down = 0.05", "jump_height = 3.0",
         "time_up = 0.35", "lower_jump = true", "grace = 0.1", "early_press = 0.1", "fastest_fall = 20.0",
         'moves = "Move"', 'jump = "Jump"',

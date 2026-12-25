@@ -46,6 +46,11 @@ look = { picture = "6db4a6124c116061", clips = { file = "f98f6158b82a2414", clip
 size = [0.75, 1.4]
 offset = [0.0, 0.7]
 layers = [1]
+[entity.trail]
+copies = 4
+plain = true
+lasts = 0.25
+colour = [0.86, 0.9, 1.0, 0.7]
 [entity.character]
 run_speed = 6.0
 speed_up = 0.08

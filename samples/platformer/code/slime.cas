@@ -1,8 +1,8 @@
 -- A slime on patrol: it follows its path (Follows a path, in
 -- Properties), hurts the hero with its Hazard, and goes when its Health
--- runs out.
+-- runs out, with a moment to feel it by.
 
-import Entity from "game";
+import Entity, Moment, Moments from "game";
 import Died from "code/health";
 
 module Slime {
@@ -10,6 +10,7 @@ module Slime {
     method died(Entity who) {
         is who == entity? then {
             print("the slime is cut down");
+            Moments.play(Moment.SlimeCut, entity.position + [0, 0.35]);
             entity.remove();
         }
     }
