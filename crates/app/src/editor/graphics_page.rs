@@ -175,6 +175,7 @@ impl Editor {
         let asked = Asked {
             project: project.root.clone(),
             graphics: mode,
+            beside: true,
             ..Asked::default()
         };
         let started = player::program().and_then(|program| {

@@ -16,6 +16,7 @@ Sound files read safely and played.
 | `overview.rs` | A sound's loudness over its length, for its picture. |
 | `vorbis_check.rs` | Refusing damaged or greedy Ogg files before they're read. |
 | `vorbis_stream.rs` | Reading an Ogg a packet at a time. |
+| `card.rs` | The sound card itself: opened as a project asks, followed when it changes or goes, and done without while there's none. |
 | `device.rs` | The sound card, a test one or none, and the Library's preview. |
 | `game.rs` | The game's sounds and music: starting one as `How` says, which gives way when too many play, and the player's volumes. |
 | `recipe.rs` | A sound as people make one, and its `.csound` file: recordings or the numbers it's made from, and how it plays. |

@@ -6301,6 +6301,45 @@ fn a_player_who_turned_shaking_and_flashes_off_gets_neither() {
 }
 
 #[test]
+fn the_gamepad_rumbles_by_moments_and_code_and_dies_away() {
+    use crate::moments::{Does, Moment};
+    let moment = Moment {
+        parts: vec![does(0.0, 0.5, Does::Rumble { strength: 0.5 })],
+        ..Moment::default()
+    };
+    let play = "Moments.play(Moment.Hit, entity.position);";
+    let (mut bridge, mut world, _) = hit_by(moment.clone(), play);
+    assert_eq!(bridge.rumble(), 0.0);
+    seen(&mut bridge, &mut world, 2, 3);
+    let first = bridge.rumble();
+    assert!(first > 0.3 && first <= 0.5, "{first}");
+    seen(&mut bridge, &mut world, 4, 12);
+    assert!(bridge.rumble() > 0.0 && bridge.rumble() < first);
+    seen(&mut bridge, &mut world, 13, 60);
+    assert_eq!(bridge.rumble(), 0.0, "it's over");
+    // Code's own, as strong as can be however much is asked for.
+    let code = "import Input from \"game\";\nInput.rumble(3, 0.5);\nInput.rumble(0.5, 0);\nend\n";
+    let mut bridge = Bridge::cas(code, "test.cas", 1, &[]).unwrap();
+    let mut world = World::default();
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert!(bridge.rumble() > 0.9, "{}", bridge.rumble());
+    for tick in 2..=40 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    assert_eq!(bridge.rumble(), 0.0);
+    // Never for a player who turned it off.
+    let (mut bridge, mut world, _) = hit_by(moment, play);
+    bridge
+        .lua
+        .app_data_mut::<Context>()
+        .unwrap()
+        .settings
+        .rumble = false;
+    seen(&mut bridge, &mut world, 2, 3);
+    assert_eq!(bridge.rumble(), 0.0);
+}
+
+#[test]
 fn a_frame_s_moment_is_played_on_its_entity_as_the_frame_comes() {
     use crate::moments::{Does, Moment};
     let (mut world, hero) = walking("Walk");

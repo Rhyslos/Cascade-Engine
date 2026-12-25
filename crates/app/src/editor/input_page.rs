@@ -86,7 +86,10 @@ impl Editor {
     /// Draws Project settings › Input: the tools, the table, the picked
     /// action's card and the test box.
     pub(super) fn input_tab(&mut self, ui: &mut Ui) {
-        let pad = self.gamepads.read().unwrap_or_default();
+        let pad = self
+            .gamepads
+            .read(self.trigger_counts())
+            .unwrap_or_default();
         let pad_down: Vec<String> = pad.buttons.iter().map(|b| format!("Pad {b}")).collect();
         let mut page = std::mem::take(&mut self.input_page);
         let mut actions = self.actions.clone();

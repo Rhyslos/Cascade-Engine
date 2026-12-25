@@ -1073,3 +1073,27 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **Another graphics mode counts from the next start.** *Alternative:* at once, with the window opened again.
 - **A mode the player chose is tried first, and the others if it fails,** so a wrong choice never locks them out. *Alternative:* only theirs.
 - **The ready-made options screen has Full screen, Vertical sync, Most frames and Graphics too.** One made before stays as it is. *Alternative:* a second screen for them.
+
+## The window and starting (2026-12-25)
+
+- **In a window that's put away, a game that goes on plays on unseen.** *Alternative:* it stands still until it's back.
+- **The window appears once it has something in it,** so it's never seen empty. *Alternative:* at once, white for a moment.
+- **The loading picture grows in whole steps,** and what's pressed while it shows isn't heard by the game. *Alternative:* a press skips it.
+- **Music and sounds start when the loading picture goes.** *Alternative:* under it.
+- **Alt + Enter is kept as the player's choice,** as Full screen on the options screen is, when the project lets players choose; otherwise it lasts until the game closes. *Alternative:* never kept.
+- **A window left on a screen that's gone opens in the middle.** *Alternative:* wherever it was.
+- **The window's place is remembered, and the screen kept awake, at first;** one copy at a time isn't. *Alternative:* all off.
+- **The screen is kept awake only while the game's window is in front.** *Alternative:* always.
+- **Playing from the editor in its own window always opens another copy,** so what's tried is always what was just made. *Alternative:* the one running comes to the front.
+- **Renaming or moving the first level keeps it the first level.** Before, the project lost it.
+
+## Sound output, gamepad and mouse (2026-12-25)
+
+- **With no sound card, sounds play on unheard,** so they end when they should, and are heard as soon as there is one. *Alternative:* silence until the game starts again.
+- **A trigger counts from 0.30 of the way;** it was half way before. *Alternative:* half way still.
+- **`Input.rumble(strength, seconds)` and a Rumble part in moments,** both dying away as shaking does. *Alternative:* a rumble that stays as strong until it ends.
+- **Rumble is a switch on the ready-made options screen,** and `Settings.setRumble` in code. *Alternative:* only in code.
+- **Hearing the gamepad while another window is in front is off at first,** and never happens in the editor. *Alternative:* on.
+- **The pointer hides after 3 seconds still, and at once when a gamepad is used.** *Alternative:* always there.
+- **A pointer's picture is as big as the game's pixels are, up to 256 of the screen's pixels.** *Alternative:* its own size.
+- **The pointer is kept inside the window only in full screen.** *Alternative:* in a window too.

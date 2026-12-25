@@ -117,6 +117,9 @@ impl Editor {
         self.draw_view(ui, gpu, Sight::Game);
         self.camera.centre = is;
         std::mem::swap(&mut self.camera, &mut self.game_camera);
+        if let Some((area, view)) = self.game_seen.clone() {
+            self.show_pointer(ui, area, view.scale.x);
+        }
     }
 
     /// The level in `area` as a moment's page shows it: as the game would
@@ -163,10 +166,12 @@ impl Editor {
         if !matches!(sight, Sight::Moment(_)) {
             self.claim_keys(ui, area, super::commands::KeysOn::Level);
         }
-        let round = if self.is_alone() {
-            egui::Color32::BLACK
-        } else {
-            colour::APP
+        let round = match &self.project {
+            Some(project) if self.is_alone() => {
+                let [r, g, b] = project.file.window.bars.map(|v| (v * 255.0).round() as u8);
+                egui::Color32::from_rgb(r, g, b)
+            }
+            _ => colour::APP,
         };
         ui.painter().rect_filled(area, 0.0, round);
         let per_point = ui.ctx().pixels_per_point();
@@ -489,8 +494,7 @@ impl Editor {
     pub(super) fn run(&mut self, ui: &egui::Ui) {
         let real = ui.input(|i| i.unstable_dt);
         self.feed(ui);
-        // Away from the editor, a game that pauses when away doesn't move.
-        let away = self.pauses_when_away() && !ui.input(|i| i.focused);
+        let away = self.keep_away(!ui.input(|i| i.focused));
         let ticks = if self.running() && !away {
             let speed = self.game.as_ref().map_or(1.0, |game| game.speed());
             self.clock.speed = speed;
@@ -516,15 +520,25 @@ impl Editor {
         let (events, focused) = ui.input(|i| (i.events.clone(), i.focused));
         // Typing in a field (the Console's command line) never reaches the
         // game: it has the keys until the game is clicked again.
+        let pad_only = !focused && self.hears_gamepad_away();
         if !self.running()
             || self.clock.paused
-            || !focused
+            || !(focused || pad_only)
             || self.front() != Front::Game
             || ui.ctx().text_edit_focused()
         {
             self.devices.release_all();
             return;
         }
+        if pad_only {
+            self.devices.release_keys();
+        }
+        let used = events.iter().any(|event| {
+            matches!(
+                event,
+                egui::Event::PointerMoved(_) | egui::Event::PointerButton { .. }
+            )
+        });
         // Where the game's picture was last frame: the mouse is placed in
         // the world as each event comes, before the game's ticks run, so a
         // quick click counts where it was clicked, and a click outside the
@@ -566,12 +580,16 @@ impl Editor {
                 _ => {}
             }
         }
-        let pad = self.gamepads.read().unwrap_or_default();
+        let pad = self
+            .gamepads
+            .read(self.trigger_counts())
+            .unwrap_or_default();
         for button in PAD_BUTTONS {
             self.devices
                 .set(&format!("Pad {button}"), pad.buttons.contains(button));
         }
         self.devices.set_sticks(pad.sticks);
+        self.pointer_use.used(used, pad.buttons.len(), pad.sticks);
     }
 
     /// The mouse over `area`: a left click picks what's under it (with

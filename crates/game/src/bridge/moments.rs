@@ -115,6 +115,7 @@ impl Context {
     /// one it asks for is felt from the next.
     pub(super) fn feel_moments(&mut self) {
         self.world.forget_felt();
+        self.rumbles.of_moments = 0.0;
         if self.moments_made.playing.is_empty() {
             self.laid.of_moments = [None; 2];
             return;
@@ -174,6 +175,7 @@ impl Context {
             if !self.settings.flashes {
                 feel.flash = None;
             }
+            self.rumbles.of_moments += feel.rumble;
             self.world.feel(one.at, one.on, &feel);
             over[0] = feel.flash.or(over[0]);
             over[1] = feel.fade.or(over[1]);

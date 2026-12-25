@@ -9,6 +9,7 @@
 //!
 //! Sound never changes the game: nothing here reads or writes game state.
 
+mod card;
 mod choosing;
 mod device;
 pub mod game;
@@ -24,6 +25,7 @@ mod tests;
 mod vorbis_check;
 mod vorbis_stream;
 
+pub use card::{Output, Wait};
 pub use choosing::{Choice, Chooser};
 pub use device::{SoundDevice, time_mixing};
 pub use listening::{clean_join, equal_gains, heard};

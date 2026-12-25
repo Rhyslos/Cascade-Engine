@@ -1,6 +1,7 @@
 //! The player: what `cascade-player` was asked to play, and playing it in
 //! its window (`player_window.rs`).
 
+use crate::one_copy::{self, Started};
 use crate::{branding, graphics, player_window};
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -16,6 +17,9 @@ pub(crate) struct Asked {
     pub(crate) level: Option<String>,
     /// The graphics to draw with, and no other: none finds what works.
     pub(crate) graphics: Option<graphics::Mode>,
+    /// Whether it plays beside a copy already running, whatever the project
+    /// says: the editor's own tries.
+    pub(crate) beside: bool,
     /// The frame to lose the graphics card at, to see the game take up
     /// another: only for trying that out.
     pub(crate) lose_card_at: Option<u32>,
@@ -46,6 +50,7 @@ pub(crate) fn read(args: impl IntoIterator<Item = OsString>) -> Result<Asked, St
                     format!("--graphics needs one of these after it: {all}")
                 })?);
             }
+            Some("--beside") => asked.beside = true,
             Some("--lose-card-at") => {
                 let frame = args.next().and_then(|a| a.to_str()?.parse().ok());
                 asked.lose_card_at = Some(frame.ok_or("--lose-card-at needs a frame's number")?);
@@ -77,6 +82,9 @@ pub(crate) fn arguments(asked: &Asked) -> Vec<OsString> {
         args.push("--graphics".into());
         args.push(mode.word().into());
     }
+    if asked.beside {
+        args.push("--beside".into());
+    }
     args
 }
 
@@ -99,11 +107,22 @@ pub(crate) fn program() -> Result<PathBuf, String> {
 pub(crate) fn start(args: impl IntoIterator<Item = OsString>) -> ExitCode {
     let played = read(args).and_then(|asked| {
         let project = crate::project::open(&asked.project)?;
+        let copy = if project.file.window.one_copy && !asked.beside {
+            match one_copy::start(&asked.project_saves()) {
+                Started::Another => {
+                    println!("it's running already: brought to the front");
+                    return Ok(());
+                }
+                Started::Only(copy) => copy,
+            }
+        } else {
+            None
+        };
         // A mode asked for by name is tried whatever failed before.
         let remembers = asked.graphics.is_none() && project.file.graphics.remember;
         let kept = remembers.then(|| project.root.join(crate::editor::SAVES));
         let memory = graphics::Memory::open(kept.as_deref());
-        player_window::play(asked, project.file, memory)
+        player_window::play(asked, project.file, memory, copy)
     });
     match played {
         Ok(()) => ExitCode::SUCCESS,

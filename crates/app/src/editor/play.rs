@@ -118,7 +118,7 @@ impl Editor {
         self.looked_before_play = Some(self.camera.centre);
         self.dragging = None;
         self.painting.tool = None;
-        self.clock = game::Clock::new(self.ticks_per_second);
+        self.clock = self.game_clock();
         self.read_game_sounds();
         let effects = self
             .library
@@ -197,6 +197,15 @@ impl Editor {
             }
             Err(error) => self.game_code_failed(&error),
         }
+    }
+
+    /// The game's clock, as the project's settings say.
+    fn game_clock(&self) -> game::Clock {
+        let most = self
+            .project
+            .as_ref()
+            .map_or(0, |p| p.file.game.most_caught_up);
+        game::Clock::new(self.ticks_per_second).catching_up(most)
     }
 
     /// The project's settings its levels are played with.
@@ -612,6 +621,19 @@ impl Editor {
             self.clock.paused = !self.clock.paused;
             self.pause_game_sounds(self.clock.paused);
         }
+    }
+
+    /// Notes whether the window is `away`, not in front, and whether the
+    /// game waits because of it.
+    pub(super) fn keep_away(&mut self, away: bool) -> bool {
+        let pauses = self.when_away() == crate::window_settings::Away::Pauses;
+        if away != self.is_away && self.running() {
+            self.is_away = away;
+            if pauses {
+                self.pause_game_sounds(away || self.clock.paused);
+            }
+        }
+        away && pauses
     }
 
     /// Runs one tick of the held game, or one line where its code has

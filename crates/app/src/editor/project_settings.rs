@@ -163,6 +163,7 @@ fn screen_previews(ui: &mut Ui, pixels: &PixelSettings) {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum SettingsPage {
     Identity,
+    Starting,
     #[default]
     Picture,
     Window,
@@ -175,6 +176,7 @@ pub(super) enum SettingsPage {
     Layers,
     Actions,
     Gamepad,
+    Mouse,
     Tags,
     Languages,
     Sound,
@@ -189,6 +191,7 @@ pub(super) const CATEGORIES: [(&str, &[SettingsPage]); 8] = [
         "Game",
         &[
             SettingsPage::Identity,
+            SettingsPage::Starting,
             SettingsPage::Picture,
             SettingsPage::Window,
             SettingsPage::Time,
@@ -208,7 +211,14 @@ pub(super) const CATEGORIES: [(&str, &[SettingsPage]); 8] = [
         "Moving and colliding",
         &[SettingsPage::Slopes, SettingsPage::Layers],
     ),
-    ("Input", &[SettingsPage::Actions, SettingsPage::Gamepad]),
+    (
+        "Input",
+        &[
+            SettingsPage::Actions,
+            SettingsPage::Gamepad,
+            SettingsPage::Mouse,
+        ],
+    ),
     ("Tags", &[SettingsPage::Tags]),
     ("Languages", &[SettingsPage::Languages]),
     ("Debugging", &[SettingsPage::WhilePlaying]),
@@ -219,6 +229,7 @@ impl SettingsPage {
     pub(super) fn name(self) -> &'static str {
         match self {
             Self::Identity => "Identity",
+            Self::Starting => "Starting",
             Self::Picture => "Picture",
             Self::Window => "Window",
             Self::Time => "Time",
@@ -227,6 +238,7 @@ impl SettingsPage {
             Self::DrawLayers => "Draw layers",
             Self::Palettes => "Palettes",
             Self::Gamepad => "Gamepad",
+            Self::Mouse => "Mouse",
             Self::Slopes => "Slopes",
             Self::Layers => "Layers",
             Self::Actions => "Actions",
@@ -251,8 +263,11 @@ impl SettingsPage {
         match self {
             Self::Identity => "version name",
             Self::Picture => "resolution width height pixels a unit scaling pixel-perfect",
-            Self::Window => "window full screen size resizable",
-            Self::Time => "ticks a second clock speed random seed same each play pause away focus",
+            Self::Starting => "starting first level loading picture splash background icon",
+            Self::Window => {
+                "window full screen exclusive maximised size smallest resizable alt enter place one copy awake away pause quiet focus bars colour"
+            }
+            Self::Time => "ticks a second clock speed random seed same each play caught up stutter",
             Self::Pictures => "pictures sharp pixels smooth blend filter",
             Self::Graphics => {
                 "graphics directx vulkan opengl compatibility card driver vertical sync vsync tearing frames a second limit smooth"
@@ -264,7 +279,8 @@ impl SettingsPage {
             Self::Slopes => "steepest slope walk wall",
             Self::Layers => "collision layers names",
             Self::Actions => "input actions keys gamepad mouse buttons axis",
-            Self::Gamepad => "gamepad stick dead zone controller",
+            Self::Gamepad => "gamepad stick dead zone controller trigger rumble vibration away",
+            Self::Mouse => "mouse pointer cursor picture hide still keep inside window",
             Self::Tags => "tags labels",
             Self::Languages => "languages translations",
             Self::Sound => {
@@ -452,8 +468,10 @@ impl Editor {
             | SettingsPage::Slopes
             | SettingsPage::Identity
             | SettingsPage::Window
+            | SettingsPage::Starting
             | SettingsPage::Graphics
             | SettingsPage::Gamepad
+            | SettingsPage::Mouse
             | SettingsPage::WhilePlaying => {
                 let room = egui::vec2(
                     size::SETTINGS_PAGE_W.min(ui.available_width()),
@@ -465,8 +483,13 @@ impl Editor {
                         .show(ui, |ui| {
                             self.settings_rows(ui, page);
                             self.more_rows(ui, page);
-                            if page == SettingsPage::Graphics {
-                                self.graphics_rows(ui);
+                            match page {
+                                SettingsPage::Graphics => self.graphics_rows(ui),
+                                SettingsPage::Window => self.window_rows(ui),
+                                SettingsPage::Starting => self.starting_rows(ui),
+                                SettingsPage::Gamepad => self.gamepad_rows(ui),
+                                SettingsPage::Mouse => self.mouse_rows(ui),
+                                _ => {}
                             }
                             fields::tip_line_in(
                                 ui,
@@ -786,71 +809,25 @@ impl Editor {
                     fields::tip_line_in(ui, &why, colour::WARNING);
                 }
             }
-            SettingsPage::Window => {
-                fields::section_caps(ui, "Window");
-                fields::tip_line_in(
-                    ui,
-                    "Used when the game is played in a window of its own; in the editor it plays in its Game tab.",
-                    colour::TEXT_META,
-                );
-                if fields::setting_row(
-                    ui,
-                    "Starts as",
-                    "How the game's window opens.",
-                    game.full_screen != new.full_screen,
-                    |ui| {
-                        let choices = [(false, "Window"), (true, "Full screen")];
-                        widgets::segmented(ui, "Starts as", &mut game.full_screen, &choices);
-                    },
-                ) {
-                    game.full_screen = new.full_screen;
-                }
-                if fields::setting_row(
-                    ui,
-                    "Window size",
-                    "The window's size at first, as times the game's resolution.",
-                    game.window_times != new.window_times,
-                    |ui| {
-                        let (least, most) = crate::project::WINDOW_TIMES;
-                        let resolution = game.pixels().resolution;
-                        let names: Vec<String> = (least..=most)
-                            .map(|n| {
-                                format!("× {n} ({} × {})", resolution[0] * n, resolution[1] * n)
-                            })
-                            .collect();
-                        let names: Vec<&str> = names.iter().map(String::as_str).collect();
-                        let mut at = (game.window_times.clamp(least, most) - least) as usize;
-                        if fields::dropdown(ui, "Window size", &mut at, &names, f32::INFINITY) {
-                            game.window_times = least + u32::try_from(at).unwrap_or(0);
-                        }
-                    },
-                ) {
-                    game.window_times = new.window_times;
-                }
-                if fields::setting_row(
-                    ui,
-                    "Player can resize",
-                    "Whether the player can make the window bigger or smaller.",
-                    game.resizable != new.resizable,
-                    |ui| {
-                        fields::checkbox(ui, "Player can resize", &mut game.resizable);
-                    },
-                ) {
-                    game.resizable = new.resizable;
-                }
-            }
             SettingsPage::Time => {
-                fields::section_caps(ui, "Away");
+                fields::section_caps(ui, "Catching up");
                 if fields::setting_row(
                     ui,
-                    "Pause when away",
-                    "Stops the game while its window isn't in front: in the editor, while the editor isn't.",
-                    game.pause_when_away != new.pause_when_away,
+                    "Most ticks caught up",
+                    "After a stutter, at most this many run at once, so a slow computer slows down rather than locking up. 0 for as many as a twelfth of a second has.",
+                    game.most_caught_up != new.most_caught_up,
                     |ui| {
-                        fields::checkbox(ui, "Pause when away", &mut game.pause_when_away);
+                        let most = Number::whole(0.0, f64::from(game::MOST_TICKS_A_FRAME));
+                        fields::number_box(
+                            ui,
+                            "Most ticks caught up",
+                            &mut game.most_caught_up,
+                            &most,
+                            f32::INFINITY,
+                        );
                     },
                 ) {
-                    game.pause_when_away = new.pause_when_away;
+                    game.most_caught_up = new.most_caught_up;
                 }
             }
             SettingsPage::Gamepad => {

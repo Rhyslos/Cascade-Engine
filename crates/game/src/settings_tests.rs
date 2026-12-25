@@ -51,6 +51,7 @@ fn settings_read_back_and_numbers_out_of_range_come_in() {
         music_volume: 0.5,
         sounds_volume: 0.75,
         shaking: false,
+        rumble: false,
         flashes: false,
         window: Window {
             full_screen: Some(true),

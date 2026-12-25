@@ -4,13 +4,49 @@
 //! mouse on game things: an entity's `PointerEntered`, `Clicked` and the
 //! rest, told at the start of a tick after the zones' events.
 
-use super::context::{Carried, Context, Told, context};
+use super::context::{Carried, Context, Told, context, real};
 use super::library::options;
 use cas::mlua::{self, Lua};
 
 /// An option standing in for the game's actions when it has none Cas can
 /// use, so `Action` and `Input` are always there to import.
 const NO_ACTIONS: &str = "NoActionsYet";
+
+/// The longest a rumble game code asks for lasts, in seconds.
+const LONGEST_RUMBLE: f64 = 60.0;
+/// The most rumbles at once: past it, the oldest ends.
+const MOST_RUMBLES: usize = 16;
+
+/// The gamepad's rumbling, from game code and moments.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Rumbles {
+    /// Game code's: the tick each started on, how many it lasts, and how
+    /// strong it is.
+    asked: Vec<(u64, u64, f32)>,
+    /// That of the moments playing, this tick.
+    pub(super) of_moments: f32,
+}
+
+impl Rumbles {
+    fn add(&mut self, strength: f32, ticks: u64, tick: u64) {
+        self.asked.retain(|(from, ticks, _)| from + ticks > tick);
+        if strength > 0.0 && ticks > 0 {
+            if self.asked.len() >= MOST_RUMBLES {
+                self.asked.remove(0);
+            }
+            self.asked.push((tick, ticks, strength.min(1.0)));
+        }
+    }
+
+    /// How strong it all is on `tick`, 0 to 1.
+    pub(super) fn now(&self, tick: u64) -> f32 {
+        let asked = self.asked.iter().map(|(from, ticks, strength)| {
+            let left = 1.0 - tick.saturating_sub(*from) as f32 / *ticks as f32;
+            strength * left.max(0.0).powi(2)
+        });
+        (asked.sum::<f32>() + self.of_moments).clamp(0.0, 1.0)
+    }
+}
 
 /// Its state and module in game code's library.
 pub(super) fn library(actions: &[String]) -> String {
@@ -32,6 +68,8 @@ export single module Input {{
     method Vector2 vector(Action left, Action right, Action up, Action down) {{ return [0, 0]; }}
     -- Where the mouse points, in the world.
     method Vector2 pointer() {{ return [0, 0]; }}
+    -- Rumbles the gamepad, from 0 to 1, dying away over the seconds.
+    method rumble(float strength, float seconds) {{ }}
 }}
 ",
         options(actions, NO_ACTIONS)
@@ -86,6 +124,9 @@ return {
 				local x, y = engine.pointer()
 				return E.v2(x, y)
 			end,
+			rumble = function(_, strength, seconds)
+				engine.rumble(tonumber(strength) or 0, tonumber(seconds) or 0)
+			end,
 		},
 	},
 }
@@ -109,6 +150,19 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             (f64::from(x), f64::from(y))
         })
     });
+    call!(
+        lua,
+        engine,
+        "rumble",
+        |lua, (strength, seconds): (f64, f64)| {
+            let [strength, seconds] = real("rumble", [strength, seconds])?;
+            context(lua, |c| {
+                let ticks = seconds.clamp(0.0, LONGEST_RUMBLE) * f64::from(c.ticks_per_second);
+                let tick = c.tick;
+                c.rumbles.add(strength as f32, ticks.round() as u64, tick);
+            })
+        }
+    );
     call!(lua, engine, "axis", |lua, action: String| {
         context(lua, |c| {
             let [x, y] = c.frame.get(&action).axis;

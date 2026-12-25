@@ -4,6 +4,7 @@
 
 use super::Editor;
 use super::console::Level;
+use super::pointer::PointerPicture;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::{egui, egui_wgpu};
@@ -18,6 +19,8 @@ pub(super) struct Alone {
     pub(super) saves: Option<PathBuf>,
     /// Whether its code asked to quit.
     quit: bool,
+    /// The picture the window points with, if one of the project's.
+    pub(super) pointer: Option<PointerPicture>,
 }
 
 /// How a game played on its own is getting on.
@@ -31,7 +34,8 @@ pub(crate) enum Going {
 
 impl Editor {
     /// Opens the project at `path` to be played on its own, from `level`
-    /// (its place in the project) or its first, its saves in `saves`.
+    /// (its place in the project) or its first, its saves in `saves`. It
+    /// starts by [`Editor::alone_starts`].
     pub(crate) fn alone(
         gpu: &egui_wgpu::RenderState,
         path: &Path,
@@ -39,12 +43,12 @@ impl Editor {
         saves: Option<PathBuf>,
     ) -> Result<Self, String> {
         let mut game = Self::new(gpu)?;
-        game.open_alone_with(path, level, saves)?;
+        game.open_to_play(path, level, saves)?;
         Ok(game)
     }
 
     /// As [`Editor::alone`], on an editor just made.
-    pub(super) fn open_alone_with(
+    fn open_to_play(
         &mut self,
         path: &Path,
         level: Option<&str>,
@@ -66,9 +70,58 @@ impl Editor {
             self.open(first, false);
         }
         self.console.echo();
-        self.alone = Some(Alone { saves, quit: false });
-        self.play();
+        self.alone = Some(Alone {
+            saves,
+            ..Alone::default()
+        });
         Ok(())
+    }
+
+    /// Loads the game's code and its first level, and starts it, without a
+    /// sound until [`Editor::alone_is_seen`].
+    pub(crate) fn alone_starts(&mut self) {
+        self.play();
+        self.pause_game_sounds(true);
+    }
+
+    /// The game is in front of its player: it's heard from now on.
+    pub(crate) fn alone_is_seen(&mut self) {
+        self.pause_game_sounds(false);
+    }
+
+    /// The pixels of the project's picture `id`, a PNG: none when it's gone.
+    pub(crate) fn picture_file(&self, id: &str) -> Option<Vec<u8>> {
+        let library = self.library.as_ref()?;
+        let entry = library.get(&crate::library::AssetId::parse(id)?)?;
+        crate::files::read_bytes(&library.pixels_path(entry), crate::files::MOST_PICTURE).ok()
+    }
+
+    /// The player asked for full screen, or a window again: whether the
+    /// project lets them choose, and it's kept.
+    pub(crate) fn choose_full_screen(&mut self, on: bool) -> bool {
+        match &mut self.game {
+            Some(game)
+                if self
+                    .project
+                    .as_ref()
+                    .is_some_and(|p| p.file.graphics.players_choose) =>
+            {
+                game.choose_full_screen(on);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The project's picture the window points with now: none for the
+    /// computer's own, or while it's hidden.
+    pub(crate) fn pointer_picture(&self) -> Option<&PointerPicture> {
+        self.alone.as_ref()?.pointer.as_ref()
+    }
+
+    /// Whether the game waits because its window isn't in front.
+    pub(crate) fn waits_for_its_window(&self) -> bool {
+        self.is_away && self.when_away() == crate::window_settings::Away::Pauses
     }
 
     /// A frame of a game played on its own, filling `ui`.
@@ -76,6 +129,7 @@ impl Editor {
         self.keep_screen_fonts(ui.ctx());
         self.keep_drawing();
         self.keep_sounds();
+        self.keep_rumbling(ui.input(|i| i.focused));
         if self.game.is_some() {
             self.game_view(ui, gpu);
         } else {
@@ -98,7 +152,7 @@ impl Editor {
     pub(super) fn window_own(&self) -> Window {
         let graphics = self.graphics();
         Window {
-            full_screen: self.project.as_ref().map(|p| p.file.game.full_screen),
+            full_screen: self.project.as_ref().map(|p| p.file.window.starts.fills()),
             vertical_sync: Some(graphics.vsync != crate::graphics::Vsync::Off),
             most_frames: Some(graphics.most_frames),
             graphics: String::new(),

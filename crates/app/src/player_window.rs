@@ -4,21 +4,31 @@
 //!
 //! Each frame first waits until the screen has room for it, and only then
 //! hears the keys and plays the game on: a press is seen as soon as it can be.
+//! In a window that can't be drawn in, put away or covered, it plays on unseen.
 
+use crate::editor::pointer::{PointerPicture, drawn};
 use crate::editor::{Editor, Going};
 use crate::graphics::{self, Mode, Ready, Trouble};
+use crate::loading_picture::LoadingPicture;
+use crate::one_copy::OneCopy;
 use crate::player::Asked;
 use crate::project::ProjectFile;
 use crate::ui::theme;
+use crate::window_settings::{Place, Starts};
 use eframe::egui_wgpu::{self, RenderState, ScreenDescriptor};
 use eframe::{egui, wgpu};
 use game::bridge::{Window as Choice, window_kept};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
-use winit::event::WindowEvent;
+use winit::dpi::{PhysicalPosition, PhysicalSize};
+use winit::event::{ElementState, Modifiers, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::window::{Window, WindowId};
+use winit::keyboard::{Key, NamedKey};
+use winit::monitor::MonitorHandle;
+use winit::window::{
+    CursorGrabMode, CursorIcon, CustomCursor, Fullscreen, Window, WindowAttributes, WindowId,
+};
 
 /// The most times a card may stop within [`SOON`]: past it, something's
 /// wrong that taking it up again doesn't put right.
@@ -28,8 +38,9 @@ const SOON: Duration = Duration::from_secs(60);
 /// How many frames shown make a mode one that works.
 const WORKS_AFTER: u32 = 30;
 /// How long until a window that can't be drawn in (put away, or covered) is
-/// tried again.
-const REST: Duration = Duration::from_millis(50);
+/// tried again, the game played on by as much: short enough that every tick
+/// is run.
+const REST: Duration = Duration::from_millis(16);
 
 /// Plays the game `asked` for, its project's file `file`, until its window
 /// closes.
@@ -37,6 +48,7 @@ pub(crate) fn play(
     asked: Asked,
     file: ProjectFile,
     memory: graphics::Memory,
+    copy: Option<OneCopy>,
 ) -> Result<(), String> {
     let chosen = if file.graphics.players_choose {
         window_kept(&asked.project_saves())
@@ -48,19 +60,31 @@ pub(crate) fn play(
         .map_or_else(|| file.graphics.modes_for(&chosen), |mode| vec![mode]);
     let mut player = Player {
         settings: file.graphics.chosen_by(&chosen),
-        full_screen: chosen.full_screen.unwrap_or(file.game.full_screen),
+        full_screen: chosen.full_screen.unwrap_or(file.window.starts.fills()),
+        place: file
+            .window
+            .remember_place
+            .then(|| Place::kept(&asked.project_saves()))
+            .flatten(),
         chosen,
         asked,
         file,
         memory,
         modes,
         game: None,
+        loading: None,
         drawn: None,
+        copy,
+        awake: Awake::default(),
+        modifiers: Modifiers::default(),
         lost: Vec::new(),
         ended: None,
     };
     let events = EventLoop::new().map_err(|e| e.to_string())?;
     events.run_app(&mut player).map_err(|e| e.to_string())?;
+    if let Some(place) = player.place.filter(|_| player.file.window.remember_place) {
+        place.keep(&player.asked.project_saves());
+    }
     player.ended.unwrap_or(Ok(()))
 }
 
@@ -77,15 +101,34 @@ struct Player {
     /// The modes to try, but those whose window couldn't be drawn in.
     modes: Vec<Mode>,
     game: Option<Editor>,
+    /// What's shown until the game is: none once it is.
+    loading: Option<Loading>,
     drawn: Option<Drawn>,
+    /// Where its window is when it's not over the whole screen.
+    place: Option<Place>,
+    /// It being the only copy, where the project wants one.
+    copy: Option<OneCopy>,
+    awake: Awake,
+    modifiers: Modifiers,
     /// When cards were lost, lately.
     lost: Vec<Instant>,
     /// How it ended, once it has.
     ended: Option<Result<(), String>>,
 }
 
+/// A game that's loading.
+struct Loading {
+    picture: LoadingPicture,
+    /// Whether its code and first level are in, and it waits for the picture
+    /// to have been seen.
+    is_in: bool,
+}
+
 /// A window with a card drawing in it.
 struct Drawn {
+    /// The next frame's picture, once the screen has room for it. First, to
+    /// be let go of before the surface it's from.
+    next: Option<wgpu::SurfaceTexture>,
     window: Arc<Window>,
     input: egui_winit::State,
     mode: Mode,
@@ -95,8 +138,20 @@ struct Drawn {
     config: wgpu::SurfaceConfiguration,
     /// Whether the window changed since the surface was set to it.
     stale: bool,
-    /// The next frame's picture, once the screen has room for it.
-    next: Option<wgpu::SurfaceTexture>,
+    /// The picture it points with, and whether the mouse came in since it was
+    /// given to it.
+    pointer: Option<PointerPicture>,
+    entered: bool,
+    /// Whether the mouse is kept inside it.
+    kept_inside: bool,
+    /// Whether it moved or changed size since its place was noted.
+    moved: bool,
+    /// Whether the window is there to be seen: only once it has something in
+    /// it, so it never opens empty.
+    seen: bool,
+    /// Whether it's to be maximised once it's seen: some desktops forget it
+    /// of a window that isn't there yet.
+    maximised: bool,
     /// How many frames were shown.
     frames: u32,
     /// When the last one was begun, for limiting how many there are.
@@ -153,15 +208,44 @@ impl Player {
 
     fn window(&self, events: &ActiveEventLoop) -> Result<Arc<Window>, String> {
         let ctx = egui::Context::default();
-        let as_asked = egui_winit::create_winit_window_attributes(
-            &ctx,
-            viewport(&self.file, self.full_screen),
-        );
+        let mut as_asked = egui_winit::create_winit_window_attributes(&ctx, viewport(&self.file));
+        let screens: Vec<_> = events
+            .available_monitors()
+            .map(|s| corner_and_size(&s))
+            .collect();
+        let place = self.place.filter(|place| place.is_seen(&screens));
+        if let Some(place) = &place {
+            as_asked = put_at(as_asked, place, self.file.game.resizable);
+        }
+        let screen = events
+            .primary_monitor()
+            .or_else(|| events.available_monitors().next());
+        if self.full_screen {
+            as_asked = as_asked.with_fullscreen(Some(self.whole_screen(screen)));
+        }
         let window = events.create_window(as_asked).map_err(|e| e.to_string())?;
-        if !self.full_screen {
+        if !self.full_screen && place.is_none() && !window.is_maximized() {
             centre(&window);
         }
         Ok(Arc::new(window))
+    }
+
+    /// The whole of `screen`, as the project fills it.
+    fn whole_screen(&self, screen: Option<MonitorHandle>) -> Fullscreen {
+        let own = (self.file.window.starts == Starts::Exclusive)
+            .then(|| screen.as_ref().and_then(best_mode))
+            .flatten();
+        own.map_or(Fullscreen::Borderless(screen), Fullscreen::Exclusive)
+    }
+
+    /// Fills the screen, or has a window again.
+    fn show_whole(&self, window: &Window) {
+        if self.full_screen != window.fullscreen().is_some() {
+            let whole = self
+                .full_screen
+                .then(|| self.whole_screen(window.current_monitor()));
+            window.set_fullscreen(whole);
+        }
     }
 
     /// Takes up the game in a window just drawn in: opened, or gone on with.
@@ -171,6 +255,16 @@ impl Player {
             None => {
                 let level = self.asked.level.as_deref();
                 let game = Editor::alone(&drawn.gpu, &self.asked.project, level, None)?;
+                let own = &self.file.window;
+                let icon = game.picture_file(&own.icon).and_then(|png| icon(&png));
+                if icon.is_some() {
+                    drawn.window.set_window_icon(icon);
+                }
+                let picture = LoadingPicture::new(own, game.picture_file(&own.picture));
+                self.loading = Some(Loading {
+                    picture,
+                    is_in: false,
+                });
                 self.game = Some(game);
                 Ok(())
             }
@@ -179,9 +273,16 @@ impl Player {
 
     /// Opens, or opens again after the card stopped.
     fn start(&mut self, events: &ActiveEventLoop, window: Option<(Mode, Arc<Window>)>) {
-        let started = self.open(events, window).and_then(|drawn| {
+        let started = self.open(events, window).and_then(|mut drawn| {
             self.take_up(&drawn)?;
-            drawn.window.request_redraw();
+            if let Some(loading) = &mut self.loading {
+                loading.picture.let_go();
+            }
+            self.show_whole(&drawn.window);
+            let left = self.place.map(|place| place.maximised);
+            drawn.maximised =
+                !self.full_screen && left.unwrap_or(self.file.window.starts == Starts::Maximised);
+            drawn.again(events);
             self.drawn = Some(drawn);
             Ok(())
         });
@@ -218,8 +319,12 @@ impl Player {
         let mut going = Going::On;
         // A card can go at any moment, which stops the drawing library with a
         // panic: caught, as the game itself is as it was.
+        let loading = &mut self.loading;
         let tried = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            drawn.show(|ui, gpu| going = game.alone_frame(ui, gpu))
+            drawn.show(|ui, gpu| match loading {
+                Some(loading) => loading.picture.show(ui),
+                None => going = game.alone_frame(ui, gpu),
+            })
         }));
         let shown = match tried {
             _ if drawn.trouble.is_lost() => Frame::Lost,
@@ -236,16 +341,44 @@ impl Player {
         let chosen = game.window_chosen();
         if chosen != self.chosen {
             self.settings = self.file.graphics.chosen_by(&chosen);
-            self.full_screen = chosen.full_screen.unwrap_or(self.file.game.full_screen);
+            self.full_screen = chosen
+                .full_screen
+                .unwrap_or(self.file.window.starts.fills());
             self.chosen = chosen;
-            drawn.show_as(&self.settings, self.full_screen);
+            drawn.show_as(&self.settings);
         }
+        drawn.keep_inside(
+            self.file.mouse.keep_inside && self.full_screen && drawn.window.has_focus(),
+        );
+        let pointer = game.pointer_picture().cloned();
+        if pointer != drawn.pointer || std::mem::take(&mut drawn.entered) {
+            let png = pointer.as_ref().and_then(|p| game.picture_file(&p.id));
+            drawn.point_with(events, pointer, png.as_deref());
+        }
+        let forward = self.copy.as_mut().is_some_and(OneCopy::asked_forward);
+        let in_front = drawn.window.has_focus();
+        self.awake
+            .keep(self.file.window.stay_awake && in_front && !game.waits_for_its_window());
+        self.note_place();
+        if let Some(drawn) = &self.drawn {
+            self.show_whole(&drawn.window);
+            if forward {
+                drawn.window.set_minimized(false);
+                drawn.window.focus_window();
+            }
+        }
+        if matches!(shown, Frame::Shown | Frame::Rests) && self.loading.is_some() {
+            return self.load(events);
+        }
+        let Some(drawn) = &mut self.drawn else {
+            return;
+        };
         match shown {
-            Frame::Ready => drawn.window.request_redraw(),
+            Frame::Ready => drawn.again(events),
             Frame::Shown => {
                 // Each frame's time is counted from the last one's, not from
                 // now, so the limit is kept over a second too.
-                let away = !drawn.window.has_focus();
+                let away = !in_front;
                 let now = Instant::now();
                 match self.settings.shortest_frame(away) {
                     Some(lasts) if drawn.begun + lasts > now => {
@@ -254,8 +387,7 @@ impl Player {
                     }
                     _ => {
                         drawn.begun = now;
-                        events.set_control_flow(ControlFlow::Wait);
-                        drawn.window.request_redraw();
+                        drawn.again(events);
                     }
                 }
                 if drawn.frames == WORKS_AFTER {
@@ -272,6 +404,88 @@ impl Player {
             Frame::Lost => self.start_again(events),
         }
     }
+
+    /// Goes on with loading, its picture just shown: the game itself, and
+    /// then the wait until the picture has been there for long enough.
+    fn load(&mut self, events: &ActiveEventLoop) {
+        let (Some(loading), Some(game)) = (&mut self.loading, &mut self.game) else {
+            return;
+        };
+        if !loading.is_in {
+            game.alone_starts();
+            loading.is_in = true;
+        }
+        let now = Instant::now();
+        // One that can't be seen isn't waited for.
+        match loading.picture.until().filter(|until| *until > now) {
+            Some(until) => {
+                events.set_control_flow(ControlFlow::WaitUntil(until.min(now + REST)));
+            }
+            None => {
+                self.loading = None;
+                game.alone_is_seen();
+                if let Some(drawn) = &mut self.drawn {
+                    // Its first frame isn't as long as the loading was.
+                    drawn.begun = now;
+                    drawn.again(events);
+                }
+            }
+        }
+    }
+
+    /// Notes where the window is, if it moved: not while it's over the whole
+    /// screen, or put away.
+    fn note_place(&mut self) {
+        let Some(drawn) = self.drawn.as_mut().filter(|d| d.moved && d.seen) else {
+            return;
+        };
+        drawn.moved = false;
+        let window = &drawn.window;
+        if window.fullscreen().is_some() || window.is_minimized() == Some(true) {
+            return;
+        }
+        if window.is_maximized() {
+            if let Some(place) = &mut self.place {
+                place.maximised = true;
+            }
+            return;
+        }
+        // Some desktops never say where a window is.
+        let Ok(at) = window.outer_position() else {
+            return;
+        };
+        let size = window.inner_size();
+        if size.width > 0 && size.height > 0 {
+            self.place = Some(Place {
+                at: [at.x, at.y],
+                size: [size.width, size.height],
+                maximised: false,
+            });
+        }
+    }
+
+    /// Goes to full screen, or back to a window: kept as what the player
+    /// chose, where the project lets them.
+    fn switch_full_screen(&mut self) {
+        let on = !self.full_screen;
+        let kept = self.game.as_mut().is_some_and(|g| g.choose_full_screen(on));
+        if !kept {
+            self.full_screen = on;
+        }
+    }
+
+    /// Whether `event` is Alt and Enter, where the project has them switch
+    /// between full screen and a window.
+    fn is_switch(&self, event: &WindowEvent) -> bool {
+        let WindowEvent::KeyboardInput { event, .. } = event else {
+            return false;
+        };
+        self.file.window.alt_enter
+            && self.modifiers.state().alt_key()
+            && !self.modifiers.state().control_key()
+            && event.state == ElementState::Pressed
+            && event.logical_key == Key::Named(NamedKey::Enter)
+    }
 }
 
 impl ApplicationHandler for Player {
@@ -281,22 +495,35 @@ impl ApplicationHandler for Player {
         }
     }
 
-    fn new_events(&mut self, _: &ActiveEventLoop, cause: winit::event::StartCause) {
-        if let (winit::event::StartCause::ResumeTimeReached { .. }, Some(drawn)) =
-            (cause, &self.drawn)
-        {
-            drawn.window.request_redraw();
+    fn new_events(&mut self, events: &ActiveEventLoop, cause: winit::event::StartCause) {
+        // Not by asking for a redraw: a window that's put away never gets one.
+        if let winit::event::StartCause::ResumeTimeReached { .. } = cause {
+            self.frame(events);
         }
     }
 
     fn window_event(&mut self, events: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        let switch = self.is_switch(&event);
         let Some(drawn) = self.drawn.as_mut().filter(|d| d.window.id() == id) else {
             return;
         };
         match event {
             WindowEvent::RedrawRequested => return self.frame(events),
             WindowEvent::CloseRequested => return self.end(events, Ok(())),
-            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => drawn.stale = true,
+            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                drawn.stale = true;
+                drawn.moved = true;
+            }
+            WindowEvent::Moved(_) => drawn.moved = true,
+            WindowEvent::CursorEntered { .. } => drawn.entered = true,
+            WindowEvent::ModifiersChanged(now) => self.modifiers = now,
+            // The game never hears it.
+            WindowEvent::KeyboardInput { ref event, .. } if switch => {
+                if !event.repeat {
+                    self.switch_full_screen();
+                }
+                return;
+            }
             _ => {}
         }
         let _ = drawn.input.on_window_event(&drawn.window, &event);
@@ -366,31 +593,89 @@ impl Drawn {
             surface,
             config,
             stale: true,
+            pointer: None,
+            entered: false,
+            kept_inside: false,
+            moved: true,
+            seen: false,
+            maximised: false,
             next: None,
             frames: 0,
             begun: Instant::now(),
         })
     }
 
-    /// Shows frames as `settings` say from the next one, filling the screen
-    /// or not.
-    fn show_as(&mut self, settings: &graphics::Settings, full_screen: bool) {
-        let can = self.surface.get_capabilities(&self.gpu.adapter);
-        self.config.present_mode = settings.vsync.of(&can.present_modes);
-        self.stale = true;
-        if full_screen != self.window.fullscreen().is_some() {
-            let whole = winit::window::Fullscreen::Borderless(None);
-            self.window.set_fullscreen(full_screen.then_some(whole));
+    /// Has the next frame begun as soon as can be.
+    fn again(&self, events: &ActiveEventLoop) {
+        if self.seen {
+            events.set_control_flow(ControlFlow::Wait);
+            self.window.request_redraw();
+        } else {
+            // A window that isn't there yet is never asked to be drawn.
+            events.set_control_flow(ControlFlow::WaitUntil(Instant::now()));
         }
     }
 
+    /// Keeps the mouse inside the window, or lets it out.
+    fn keep_inside(&mut self, on: bool) {
+        if on != self.kept_inside {
+            self.kept_inside = on;
+            let how = if on {
+                CursorGrabMode::Confined
+            } else {
+                CursorGrabMode::None
+            };
+            // A desktop that can't leaves it free.
+            let _ = self.window.set_cursor_grab(how);
+        }
+    }
+
+    /// Points with `picture`, whose file is `png`: with the computer's own
+    /// pointer without one, or when it can't be.
+    fn point_with(
+        &mut self,
+        events: &ActiveEventLoop,
+        picture: Option<PointerPicture>,
+        png: Option<&[u8]>,
+    ) {
+        let made = picture.as_ref().zip(png).and_then(|(picture, png)| {
+            let (pixels, [w, h], [x, y]) = drawn(png, picture)?;
+            let source = CustomCursor::from_rgba(pixels, w, h, x, y).ok()?;
+            Some(events.create_custom_cursor(source))
+        });
+        match made {
+            Some(pointer) => self.window.set_cursor(pointer),
+            None => self.window.set_cursor(CursorIcon::Default),
+        }
+        self.pointer = picture;
+    }
+
+    /// Shows the window, which has something in it now.
+    fn be_seen(&mut self) {
+        if !self.seen {
+            self.seen = true;
+            self.window.set_visible(true);
+            if self.maximised && !self.window.is_maximized() {
+                self.window.set_maximized(true);
+            }
+        }
+    }
+
+    /// Shows frames as `settings` say from the next one.
+    fn show_as(&mut self, settings: &graphics::Settings) {
+        let can = self.surface.get_capabilities(&self.gpu.adapter);
+        self.config.present_mode = settings.vsync.of(&can.present_modes);
+        self.stale = true;
+    }
+
     /// Waits for room for the next frame; or, once there is, has `play` lay
-    /// it out and shows it.
+    /// it out and shows it. In a window that can't be drawn in, it's laid out
+    /// all the same.
     fn show(&mut self, play: impl FnOnce(&mut egui::Ui, &RenderState)) -> Frame {
         let size = self.window.inner_size();
         if size.width == 0 || size.height == 0 || self.window.is_minimized() == Some(true) {
             self.next = None;
-            return Frame::Rests;
+            return self.unseen(play);
         }
         if self.stale {
             self.next = None;
@@ -404,56 +689,76 @@ impl Drawn {
             match self.surface.get_current_texture() {
                 Got::Success(next) | Got::Suboptimal(next) => self.next = Some(next),
                 Got::Outdated | Got::Lost => self.stale = true,
-                Got::Timeout | Got::Occluded | Got::Validation => return Frame::Rests,
+                Got::Timeout | Got::Occluded | Got::Validation => return self.unseen(play),
             }
             return Frame::Ready;
         };
+        let out = self.lay_out(play);
+        self.paint(out, &next);
+        self.window.pre_present_notify();
+        self.gpu.queue.present(next);
+        self.frames = self.frames.saturating_add(1);
+        self.be_seen();
+        Frame::Shown
+    }
+
+    /// Lays out a frame, as `play` has it, from the keys and the mouse.
+    fn lay_out(&mut self, play: impl FnOnce(&mut egui::Ui, &RenderState)) -> egui::FullOutput {
         let ctx = self.input.egui_ctx().clone();
         let given = self.input.take_egui_input(&self.window);
         let gpu = &self.gpu;
         let mut play = Some(play);
-        let out = ctx.run_ui(given, |ui| {
+        let mut out = ctx.run_ui(given, |ui| {
             // Laid out once: the game plays on by a frame each time.
             if let Some(play) = play.take() {
                 play(ui, gpu);
             }
         });
-        self.input
-            .handle_platform_output(&self.window, out.platform_output);
-        self.paint(
-            &ctx,
-            out.shapes,
-            out.pixels_per_point,
-            out.textures_delta,
-            &next,
-        );
-        self.window.pre_present_notify();
-        self.gpu.queue.present(next);
-        self.frames = self.frames.saturating_add(1);
-        Frame::Shown
+        let asked = std::mem::take(&mut out.platform_output);
+        self.input.handle_platform_output(&self.window, asked);
+        out
+    }
+
+    /// Plays a frame there's nothing to draw in.
+    fn unseen(&mut self, play: impl FnOnce(&mut egui::Ui, &RenderState)) -> Frame {
+        let mut out = self.lay_out(play);
+        // The pictures it changed are changed once, seen or not.
+        self.take_textures(&mut out.textures_delta);
+        self.let_textures_go(&mut out.textures_delta);
+        self.be_seen();
+        Frame::Rests
+    }
+
+    /// Puts the pictures `textures` has on the card.
+    fn take_textures(&self, textures: &mut egui::TexturesDelta) {
+        let mut renderer = self.gpu.renderer.write();
+        for (id, changes) in std::mem::take(&mut textures.set) {
+            for change in &changes {
+                renderer.update_texture(&self.gpu.device, &self.gpu.queue, id, change);
+            }
+        }
+    }
+
+    /// Lets go of the pictures `textures` is done with.
+    fn let_textures_go(&self, textures: &mut egui::TexturesDelta) {
+        let mut renderer = self.gpu.renderer.write();
+        for id in std::mem::take(&mut textures.free) {
+            renderer.free_texture(&id);
+        }
     }
 
     /// Draws what was laid out into `next`.
-    fn paint(
-        &self,
-        ctx: &egui::Context,
-        shapes: Vec<egui::epaint::ClippedShape>,
-        pixels_per_point: f32,
-        textures: egui::TexturesDelta,
-        next: &wgpu::SurfaceTexture,
-    ) {
+    fn paint(&self, mut out: egui::FullOutput, next: &wgpu::SurfaceTexture) {
         let (device, queue) = (&self.gpu.device, &self.gpu.queue);
-        let jobs = ctx.tessellate(shapes, pixels_per_point);
+        let pixels_per_point = out.pixels_per_point;
+        let ctx = self.input.egui_ctx();
+        let jobs = ctx.tessellate(out.shapes, pixels_per_point);
         let screen = ScreenDescriptor {
             size_in_pixels: [self.config.width, self.config.height],
             pixels_per_point,
         };
+        self.take_textures(&mut out.textures_delta);
         let mut renderer = self.gpu.renderer.write();
-        for (id, changes) in &textures.set {
-            for change in changes {
-                renderer.update_texture(device, queue, *id, change);
-            }
-        }
         let mut encoder = device.create_command_encoder(&Default::default());
         let before = renderer.update_buffers(device, queue, &mut encoder, &jobs, &screen);
         let view = next.texture.create_view(&Default::default());
@@ -475,10 +780,70 @@ impl Drawn {
         renderer.render(&mut pass, &jobs, &screen);
         drop(pass);
         queue.submit(before.into_iter().chain([encoder.finish()]));
-        for id in &textures.free {
-            renderer.free_texture(id);
+        drop(renderer);
+        self.let_textures_go(&mut out.textures_delta);
+    }
+}
+
+/// Keeps the screen on while it's held.
+#[derive(Default)]
+struct Awake {
+    #[cfg(windows)]
+    held: Option<keepawake::KeepAwake>,
+}
+
+impl Awake {
+    /// Keeps the screen `on`, or lets it go off by itself again.
+    #[cfg(windows)]
+    fn keep(&mut self, on: bool) {
+        if on != self.held.is_some() {
+            self.held = on
+                .then(|| {
+                    keepawake::Builder::default()
+                        .display(true)
+                        .idle(true)
+                        .create()
+                        .ok()
+                })
+                .flatten();
         }
     }
+
+    /// Only Windows is asked.
+    #[cfg(not(windows))]
+    fn keep(&mut self, _on: bool) {}
+}
+
+/// Where `screen` is on the desktop, and its size.
+fn corner_and_size(screen: &MonitorHandle) -> ([i32; 2], [u32; 2]) {
+    let (at, size) = (screen.position(), screen.size());
+    ([at.x, at.y], [size.width, size.height])
+}
+
+/// The best way `screen` shows its own size: the most colours, then the most
+/// often.
+fn best_mode(screen: &MonitorHandle) -> Option<winit::monitor::VideoModeHandle> {
+    screen
+        .video_modes()
+        .filter(|mode| mode.size() == screen.size())
+        .max_by_key(|mode| (mode.bit_depth(), mode.refresh_rate_millihertz()))
+}
+
+/// The PNG `png` as a window's icon.
+fn icon(png: &[u8]) -> Option<winit::window::Icon> {
+    let icon = eframe::icon_data::from_png_bytes(png).ok()?;
+    winit::window::Icon::from_rgba(icon.rgba, icon.width, icon.height).ok()
+}
+
+/// A window put where it was left: its size too when it can be changed.
+fn put_at(window: WindowAttributes, place: &Place, resizable: bool) -> WindowAttributes {
+    let window = window.with_position(PhysicalPosition::new(place.at[0], place.at[1]));
+    if !resizable {
+        return window;
+    }
+    window
+        .with_inner_size(PhysicalSize::new(place.size[0], place.size[1]))
+        .with_maximized(place.maximised)
 }
 
 /// Puts `window` in the middle of its screen.
@@ -488,25 +853,35 @@ fn centre(window: &Window) {
         let middle = |at: i32, room: u32, wide: u32| {
             at + i32::try_from(room.saturating_sub(wide) / 2).unwrap_or(0)
         };
-        window.set_outer_position(winit::dpi::PhysicalPosition::new(
+        window.set_outer_position(PhysicalPosition::new(
             middle(screen_at.x, screen.width, size.width),
             middle(screen_at.y, screen.height, size.height),
         ));
     }
 }
 
-/// The game's window, as its project's settings say.
-fn viewport(file: &ProjectFile, full_screen: bool) -> egui::ViewportBuilder {
+/// The game's window, as its project's settings say: not seen until there's
+/// something in it.
+fn viewport(file: &ProjectFile) -> egui::ViewportBuilder {
     let game = &file.game;
+    let [wide, high] = file.window.smallest.map(|side| side as f32);
     let size = game
         .resolution
         .map(|side| (side * game.window_times.max(1)) as f32);
-    egui::ViewportBuilder::default()
+    let window = egui::ViewportBuilder::default()
         .with_title(file.name.as_str())
         .with_inner_size(size)
         .with_resizable(game.resizable)
-        .with_fullscreen(full_screen)
-        .with_icon(crate::window_icon())
+        .with_maximized(file.window.starts == Starts::Maximised)
+        .with_visible(false)
+        .with_icon(crate::window_icon());
+    if game.resizable {
+        window
+            .with_inner_size([size[0].max(wide), size[1].max(high)])
+            .with_min_inner_size([wide, high])
+    } else {
+        window
+    }
 }
 
 #[cfg(test)]

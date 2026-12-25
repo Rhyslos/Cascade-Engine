@@ -74,6 +74,11 @@ pub enum Does {
         /// By up to this many units.
         strength: f32,
     },
+    /// The gamepad rumbles, dying away.
+    Rumble {
+        /// How strongly, 0 to 1.
+        strength: f32,
+    },
     /// A colour: over what it happens to, or the whole picture.
     Flash {
         /// The colour, and how solid.
@@ -142,6 +147,8 @@ impl Default for Moment {
 pub struct Feel {
     /// How far the picture shakes, in units.
     pub shake: f32,
+    /// How strongly the gamepad rumbles, 0 to 1.
+    pub rumble: f32,
     /// How much closer the picture is, as a share.
     pub closer: f32,
     /// How far the picture leans towards it, in units.
@@ -162,6 +169,7 @@ impl Default for Feel {
     fn default() -> Self {
         Self {
             shake: 0.0,
+            rumble: 0.0,
             closer: 0.0,
             lean: 0.0,
             pushed: 0.0,
@@ -218,6 +226,7 @@ impl Moment {
             };
             match &part.does {
                 Does::Shake { strength } => feel.shake += strength * strong * left * left,
+                Does::Rumble { strength } => feel.rumble += strength * strong * left * left,
                 Does::Zoom { by } => feel.closer += by * strong * wave,
                 Does::Pan { by } => feel.lean += by * strong * wave,
                 Does::Squash { by } => {
@@ -270,6 +279,7 @@ impl Moment {
             part.lasts = within(part.lasts, 0.0, LONGEST, 0.0);
             match &mut part.does {
                 Does::Slow { speed } => *speed = within(*speed, 0.0, 1.0, 1.0),
+                Does::Rumble { strength } => *strength = within(*strength, 0.0, 1.0, 0.0),
                 Does::Shake { strength: by } | Does::Pan { by } | Does::Push { by } => {
                     *by = within(*by, 0.0, FURTHEST, 0.0);
                 }

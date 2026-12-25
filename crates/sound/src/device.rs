@@ -10,8 +10,8 @@
 //! threads). No sound card is not an error: [`SoundDevice::silent`] is a
 //! device that plays nothing, and the app tries the card again later.
 
+use crate::card::{Card, Heard, Output};
 use crate::read::{Clip, ClipInfo, Decoder, ReadError, Samples};
-use kira::backend::cpal::CpalBackend;
 use kira::backend::mock::{MockBackend, MockBackendSettings};
 use kira::sound::PlaybackState;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle, StaticSoundSettings};
@@ -29,7 +29,7 @@ const STOP_FADE: Duration = Duration::from_millis(30);
 /// Which audio manager the device has.
 pub(crate) enum Manager {
     /// The sound card.
-    Card(Box<AudioManager<CpalBackend>>),
+    Card(Box<AudioManager<Card>>),
     /// A test device, which plays to nowhere (CI has no sound card).
     Test(Box<AudioManager<MockBackend>>),
 }
@@ -138,6 +138,8 @@ impl Preview {
 pub struct SoundDevice {
     /// The audio manager, if there's a device.
     manager: Option<Manager>,
+    /// Whether the sound card is heard, if that's what it plays on.
+    heard: Option<Heard>,
     /// The Editor track previews play on.
     editor: Option<TrackHandle>,
     /// The preview playing, if any.
@@ -163,11 +165,11 @@ impl std::fmt::Debug for SoundDevice {
 }
 
 impl SoundDevice {
-    /// Opens the sound card. Fails (with a plain reason) when there's
-    /// none, or it can't be opened; the caller then uses
-    /// [`SoundDevice::silent`] and may try again later.
+    /// Opens the sound card, or waits for there to be one. Fails (with a
+    /// plain reason) only when it can't even wait: the caller then uses
+    /// [`SoundDevice::silent`].
     pub fn open() -> Result<Self, String> {
-        let manager = AudioManager::<CpalBackend>::new(AudioManagerSettings::default())
+        let manager = AudioManager::<Card>::new(AudioManagerSettings::default())
             .map_err(|e| format!("couldn't open the sound card ({e})"))?;
         Ok(Self::with(Manager::Card(Box::new(manager))))
     }
@@ -192,6 +194,7 @@ impl SoundDevice {
     pub fn silent() -> Self {
         Self {
             manager: None,
+            heard: None,
             editor: None,
             preview: None,
             tries: Vec::new(),
@@ -205,8 +208,13 @@ impl SoundDevice {
             Manager::Test(m) => m.add_sub_track(TrackBuilder::new()).ok(),
         };
         let game = crate::game::GameTracks::new(&mut manager);
+        let heard = match &mut manager {
+            Manager::Card(m) => Some(m.backend_mut().heard()),
+            Manager::Test(_) => None,
+        };
         Self {
             manager: Some(manager),
+            heard,
             editor,
             preview: None,
             tries: Vec::new(),
@@ -214,9 +222,19 @@ impl SoundDevice {
         }
     }
 
-    /// Whether it plays nothing (no sound card).
+    /// Whether nothing is heard for now: there's no sound card.
     pub fn is_silent(&self) -> bool {
-        self.manager.is_none()
+        match &self.heard {
+            Some(card) => !card.is_heard(),
+            None => self.manager.is_none(),
+        }
+    }
+
+    /// Uses the sound card as `output` says from now on.
+    pub fn set_output(&mut self, output: Output) {
+        if let Some(Manager::Card(manager)) = &mut self.manager {
+            manager.backend_mut().set_output(output);
+        }
     }
 
     /// Previews a clip on the Editor track, stopping any preview first.

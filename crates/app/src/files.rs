@@ -6,6 +6,9 @@ pub(crate) use game::files::write_whole;
 use std::io::Read;
 use std::path::Path;
 
+/// The largest picture's file read whole.
+pub(crate) const MOST_PICTURE: usize = 64 << 20;
+
 /// The file at `path`'s bytes, refusing one longer than `most` bytes.
 pub(crate) fn read_bytes(path: &Path, most: usize) -> Result<Vec<u8>, String> {
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
