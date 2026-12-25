@@ -32,6 +32,8 @@ mod input_page;
 mod moment_page;
 mod new_files;
 mod project_settings;
+mod stops;
+mod stops_page;
 #[cfg(test)]
 pub(crate) use conversation_page::{
     graph_nodes as conversation_page_nodes, problems as conversation_page_problems,
@@ -178,6 +180,8 @@ pub(crate) struct Editor {
     dot: Option<PictureId>,
     /// The particles of the effects playing, while the game runs.
     particles: particles::Particles,
+    /// What the game's code stops at, and the tick it has stopped in.
+    stops: stops::Stops,
     /// The trails of what moves, while the game runs.
     trails: trails::Trails,
     /// The level being edited.
@@ -509,6 +513,8 @@ pub(super) enum BottomTab {
     Problems,
     /// Changes made while playing.
     Changes,
+    /// The lines the game stops at.
+    Stops,
 }
 
 impl Editor {
@@ -544,6 +550,7 @@ impl Editor {
             dot: None,
             particles: particles::Particles::default(),
             trails: trails::Trails::default(),
+            stops: stops::Stops::default(),
             world: World::default(),
             history: History::new(&World::default()),
             path: None,
@@ -995,6 +1002,9 @@ impl Editor {
             Front::Conversation | Front::Flow => {}
             Front::Screen => self.screen_properties(ui, places.right),
             Front::Table(_) => self.table_properties(ui, places.right),
+            Front::Code if self.stops.now.is_some() => {
+                self.stopped_properties(ui, places.right);
+            }
             _ => self.properties(ui, places.right),
         }
         ui.painter().rect_filled(places.bottom, 0.0, colour::PANEL);
@@ -1018,6 +1028,10 @@ impl Editor {
             0 => String::new(),
             n => n.to_string(),
         };
+        let stops = match self.stops.lines.iter().filter(|l| l.on).count() {
+            0 => String::new(),
+            n => n.to_string(),
+        };
         for (tab, icon, name, count) in [
             // A tile map's tiles take the Library's place while it's in
             // front or picked in the level.
@@ -1034,6 +1048,7 @@ impl Editor {
             (BottomTab::Console, Icon::Console, "Console", String::new()),
             (BottomTab::Problems, Icon::WarningOutline, "Problems", count),
             (BottomTab::Changes, Icon::Check, "Changes", waiting),
+            (BottomTab::Stops, Icon::Stop, "Stops", stops),
         ] {
             if frame::bottom_tab(&mut strip, icon, name, &count, self.bottom_tab == tab).clicked() {
                 // A click on the tab in front folds the panel; any tab
@@ -1091,6 +1106,7 @@ impl Editor {
             },
             BottomTab::Problems => self.problems_panel(ui, under),
             BottomTab::Changes => self.changes_panel(ui, under),
+            BottomTab::Stops => self.stops_panel(ui, under),
         }
     }
 

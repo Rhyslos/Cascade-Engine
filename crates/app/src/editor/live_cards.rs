@@ -75,7 +75,7 @@ impl Editor {
 /// A card for each of `modules`, its state and its fields' values now; a
 /// value typed in one, by the module's place, the field's name and the
 /// value.
-fn module_cards(
+pub(super) fn module_cards(
     ui: &mut egui::Ui,
     modules: &[game::bridge::LiveModule],
 ) -> Option<(usize, String, Value)> {
@@ -117,7 +117,7 @@ fn module_cards(
 
 /// `modules` with each entity a field holds shown by its name: Cas hands
 /// back an entity as its stand-in and the number it was made with.
-fn named(
+pub(super) fn named(
     mut modules: Vec<game::bridge::LiveModule>,
     world: &game::world::World,
 ) -> Vec<game::bridge::LiveModule> {

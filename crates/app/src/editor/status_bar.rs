@@ -100,7 +100,9 @@ impl Editor {
         }
         left += saved_w + size::STATUS_GAP;
         if self.running() {
-            let state = if self.clock.paused {
+            let state = if self.stops.now.is_some() {
+                "Stopped at a line"
+            } else if self.clock.paused {
                 "Paused"
             } else {
                 "Playing"

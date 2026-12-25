@@ -10,6 +10,7 @@
 
 use super::Editor;
 use super::doc_tabs::Front;
+use crate::ui::code_lines::code_lines;
 use crate::ui::fields;
 use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size};
@@ -49,10 +50,19 @@ impl CodePage {
     /// built-in code.
     fn shown(&self) -> Option<String> {
         if self.built_in() {
-            game::code::built_in_name(&self.file).map(|n| format!("{n}.cas"))
+            shown_name(&self.file)
         } else {
             Some(self.file.clone())
         }
+    }
+}
+
+/// What mistakes call the code in the file at `path`: a `.cas` file, or the
+/// name Cas gives a saved entity's built-in code.
+pub(super) fn shown_name(path: &str) -> Option<String> {
+    match path.ends_with(".cas") {
+        true => Some(path.to_string()),
+        false => game::code::built_in_name(path).map(|n| format!("{n}.cas")),
     }
 }
 
@@ -234,11 +244,23 @@ impl Editor {
                     .collect()
             })
             .unwrap_or_default();
-        let Some(page) = &mut self.code_page else {
-            return;
+        let marks = match (&self.code_page, &shown) {
+            (Some(page), Some(shown)) => {
+                let text = page.text.clone();
+                self.line_marks(shown, &text)
+            }
+            _ => crate::ui::code_lines::Marks::default(),
         };
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(area.shrink(size::ROW_PAD)));
         let ui = &mut inside;
+        let go = self.stopped_bar(ui);
+        if self.stops.now.is_some() {
+            ui.add_space(size::ROW_GAP);
+        }
+        let Some(page) = &mut self.code_page else {
+            return;
+        };
+        let before = page.text.clone();
         let built_in = page.built_in();
         let mut elsewhere = false;
         widgets::page_head(
@@ -266,12 +288,14 @@ impl Editor {
             size::PROBLEM_ROW_H * (mistakes.len().min(4) as f32 + 1.0)
         };
         let height = (ui.available_height() - under - 2.0 * size::FIELD_PAD).max(80.0);
-        let typed = fields::code_area(
+        let lined = code_lines(
             ui,
             if built_in { "Built-in code" } else { "Code" },
             &mut page.text,
             height,
+            &marks,
         );
+        let typed = lined.typed;
         if let Some(why) = &page.why {
             fields::tip_line_in(ui, &format!("Couldn't save it: {why}"), colour::ERROR);
         }
@@ -294,6 +318,16 @@ impl Editor {
         let file = page.file.clone();
         if typed.changed() {
             page.unsaved = true;
+            if let Some(shown) = &shown {
+                self.stops.follow(shown, &before, &page.text);
+            }
+        }
+        if let (Some(line), Some(shown)) = (lined.clicked, &shown) {
+            let code = before.lines().nth(line - 1).unwrap_or_default();
+            self.toggle_stop(shown, line, code);
+        }
+        if let Some(go) = go {
+            self.go_on(go);
         }
         if elsewhere {
             self.open_code_elsewhere(&file);

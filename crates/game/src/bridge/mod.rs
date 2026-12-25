@@ -79,7 +79,10 @@ pub use menus::OnButton;
 pub use particles::EffectAsk;
 pub use screens::{ScreenState, ShownScreens, Typing};
 pub use sounds::SoundAsk;
-pub use stops::{Answer, Ask, Finished, Go, Page, Pause, Ran, Reason, Scope, Shown, Stopped};
+pub use stops::{
+    Answer, Ask, Call, CallFrame, Finished, Go, Page, Pause, Place, Ran, Reason, Shown, Stop,
+    Stopped, when_trouble,
+};
 pub use tags::{nearest, within};
 pub use things::{MOST_MADE, Part, Thing, Things, Values};
 
@@ -393,8 +396,7 @@ pub struct LiveModule {
 
 /// A module's name, state and fields now, for a live card; none for one
 /// destroyed by its own code.
-fn live(game: &cas::host::Hosted, module: cas::host::Module) -> Option<LiveModule> {
-    let fields = game.fields();
+fn live(fields: &cas::host::Fields<'_>, module: cas::host::Module) -> Option<LiveModule> {
     let name = module.name()?;
     let state = fields.state(&module).ok().flatten();
     let fields = fields.list(&module).ok()?;
@@ -492,6 +494,8 @@ pub struct Bridge {
     guard: Rc<guard::Guard>,
     /// Cas's side, for game code written in Cas.
     cas: Option<Cas>,
+    /// What game code stops at, when it can stop half way.
+    stops: Option<Rc<RefCell<stops::Set>>>,
     /// What game code printed, and the problems it carried on past, not
     /// yet taken.
     printed: Rc<RefCell<String>>,
@@ -630,6 +634,7 @@ impl Bridge {
             )
         })?;
         let mut bridge = Self::ready(seed)?;
+        bridge.stops = game_names.stops.then(Rc::default);
         for action in left_out {
             bridge.printed.borrow_mut().push_str(&format!(
                 "The action `{action}` is left out of game code: Cas can't use it as a name \
@@ -699,9 +704,12 @@ impl Bridge {
                 Some(folder) => cas::run::Saves::Folder(folder.clone()),
                 None => cas::run::Saves::Memory,
             },
-            steer: game_names.stops.then(|| {
-                let guard = Rc::clone(&bridge.guard);
-                Box::new(stops::Stops { guard }) as Box<dyn cas::debug::Steer>
+            steer: bridge.stops.as_ref().map(|set| {
+                Box::new(stops::Stops {
+                    guard: Rc::clone(&bridge.guard),
+                    set: Rc::clone(set),
+                    lua: bridge.lua.weak(),
+                }) as Box<dyn cas::debug::Steer>
             }),
         };
         let shown = built.names.clone();
@@ -718,6 +726,11 @@ impl Bridge {
             tell_game,
             everyone,
         } = bridge.timed(|lua| host::load(lua, game.helpers().clone()))?;
+        if let Some(set) = &bridge.stops {
+            let mut set = set.borrow_mut();
+            set.loaded = Some((game.helpers().clone(), everyone.clone()));
+            set.entity = Some(entity.clone());
+        }
         // The top of the file, within the time limit.
         bridge.guard.start();
         let started = game.start();
@@ -793,7 +806,7 @@ impl Bridge {
                 return Vec::new();
             };
             on.into_iter()
-                .filter_map(|table| live(&cas.game, cas::host::Module(table)))
+                .filter_map(|table| live(&cas.game.fields(), cas::host::Module(table)))
                 .collect()
         })
     }
@@ -810,7 +823,7 @@ impl Bridge {
             let fields = cas.game.fields();
             names
                 .iter()
-                .filter_map(|name| live(&cas.game, fields.single(name).ok()?))
+                .filter_map(|name| live(&fields, fields.single(name).ok()?))
                 .collect()
         })
     }
@@ -1571,6 +1584,7 @@ impl Bridge {
             started: false,
             guard,
             cas: None,
+            stops: None,
             printed: Rc::default(),
         })
     }

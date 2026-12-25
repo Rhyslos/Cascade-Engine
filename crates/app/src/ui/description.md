@@ -5,7 +5,7 @@ The interface's look and its shared parts. Every window is built from these, nev
 ## Already here, use it
 
 - **Buttons:** `widgets::plain`, `primary`, `menu_button`, `dashed_button` (adding something), `hue_button`, `fields::icon_button`
-- **Typing:** `fields::text_box`, `text_area`, `code_area`, `bare_line` (no box), `search_box`; `fields::matches` for what a search keeps
+- **Typing:** `fields::text_box`, `text_area`, `code_lines::code_lines` (game code), `bare_line` (no box), `search_box`; `fields::matches` for what a search keeps
 - **Numbers:** `fields::number_box` with a `Number` (range, unit, axis, several values); `fields::slider`
 - **Choosing:** `fields::dropdown`, `picture_dropdown`, `checkbox` and its kin, `layers`, `colour_box`; `widgets::segmented` for a few choices side by side
 - **Cards and rows in a panel:** `fields::card`, `card_folding`, `card_with_menu`, `card_with_switch`, `row`, `heading_with_remove`, `alert_bar`; `setting_row` on a settings page
@@ -37,6 +37,7 @@ The interface's look and its shared parts. Every window is built from these, nev
 | `graph_menu.rs` | What opens over it: the menu of nodes, and a slot's box being filled in. |
 | `look_around.rs` | One way of moving and zooming a drawing, for every view. |
 | `colour_picker.rs` | The picker a colour's box opens. |
+| `code_lines.rs` | The box for game code: line numbers, dots for stops, words beside lines. |
 | `code_colours.rs` | Cas code in colour, for the code page. |
 | `test_window.rs` | A window with no screen, for tests. |
 | `icons` | The icons, drawn from path text. |
