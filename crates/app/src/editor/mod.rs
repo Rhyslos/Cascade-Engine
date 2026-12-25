@@ -94,6 +94,7 @@ mod screen_elements;
 mod screen_fonts;
 mod screen_page;
 mod screen_pieces;
+mod screen_values;
 mod screen_view;
 mod search;
 mod seasons;
@@ -369,6 +370,8 @@ pub(crate) struct Editor {
     screen_view: screen_view::ScreenView,
     /// The picture whose pieces the Pictures tab shows, by its key.
     screen_picture: Option<String>,
+    /// What the game's screens showed when it was last stopped.
+    screens_played: game::bridge::ScreenState,
     /// Other screens open on tabs behind it, kept as they are, undo and
     /// all, until they come forward again.
     screens_behind: Vec<screen_page::OpenScreen>,
@@ -692,6 +695,7 @@ impl Editor {
             screen_page: None,
             screen_view: screen_view::ScreenView::default(),
             screen_picture: None,
+            screens_played: Default::default(),
             screens_behind: Vec::new(),
             screen_fonts: screen_fonts::ScreenFonts::default(),
             conversation_page: None,

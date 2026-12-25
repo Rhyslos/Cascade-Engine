@@ -17,6 +17,8 @@ The middle is the game's picture, with the level that's open behind it. The word
 
 **Try it in other windows:** choose one under **Screen**, along the top. Keep what matters inside the dashed line, as some televisions hide a little at the edges.
 
+**Try long names and big numbers:** the page shows what the game showed when you last stopped it. **Values to try**, along the top, changes them there only: a score of 99999, a long name, a list of twenty things. Parts whose words run into each other are pointed out.
+
 **Show something from the game.** Words between `{` and `}` are read every tick: `Coins {Score.coins}`. A bar's **Value** and **Most** are read the same way: `Player.hp` out of `Player.maxHp`. What's named there must be an exported `single module` ([Levels and saving](levels-and-saving.md)).
 
 **A part inside another:** pick a panel, a list or a pop-up before you add a part, and the new part goes in it.

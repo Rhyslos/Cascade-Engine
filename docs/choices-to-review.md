@@ -1173,3 +1173,6 @@ What a bug's fix had to choose, for the project lead to change.
 - **The safe area is 5% in from each edge.** *Alternative:* each window's own.
 - **What's behind is the level that's open,** as its camera starts. *Alternative:* any level of the project.
 - **A part dragged from Pictures goes on the screen itself,** not in the panel under it. *Alternative:* in that panel.
+- **Until a game has been played, a value's name stands in for it** (`Bag.gold` shows as gold). *Alternative:* the code as it's written.
+- **Values tried are forgotten when the page is closed.** *Alternative:* kept beside the project.
+- **Overlapping words are always pointed out,** in parts that sit in the same one. *Alternative:* only while trying values.

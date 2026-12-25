@@ -4,8 +4,10 @@
 use super::screen_draw::{Drawn, Frame, Ground, Pictures, Values, draw};
 use super::screen_elements::{act_on, element_menu};
 use super::screen_page::{Focus, OpenScreen};
+use super::screen_values::say_overlaps;
 use crate::ui::theme::{colour, size, text};
 use eframe::egui::{self, Rect, Ui, pos2, vec2};
+use game::bridge::ScreenState;
 use game::screens::{self, Element, Pin, Shows};
 
 /// What the canvas draws a page's screen with.
@@ -19,6 +21,8 @@ pub(super) struct Canvas<'a> {
     /// The room's clicks and drags.
     pub(super) response: egui::Response,
     pub(super) pictures: &'a Pictures,
+    /// What the screen shows in place of the game's values.
+    pub(super) state: &'a ScreenState,
     pub(super) fonts: &'a super::screen_fonts::ScreenFonts,
     /// Whether what's dragged lands in line with the parts round it.
     pub(super) snap: bool,
@@ -50,6 +54,9 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &Canvas<'_>) {
         &page.screen,
         on.pictures,
         &Values {
+            texts: Some(&on.state.texts),
+            bars: Some(&on.state.bars),
+            items: Some(&on.state.items),
             picked: page.picked,
             fonts: Some(on.fonts),
             ..Values::default()
@@ -123,6 +130,7 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &Canvas<'_>) {
             egui::StrokeKind::Inside,
         );
     }
+    say_overlaps(ui, on.room, page, &boxes);
     if let (Some(rect), Some(at)) = (picked_rect, page.picked) {
         size_pill(ui, on.room, rect, &page.screen.elements[at], scale);
     }

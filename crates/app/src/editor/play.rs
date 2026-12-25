@@ -678,6 +678,7 @@ impl Editor {
         };
         self.forget_the_stop();
         self.save_pictures.forget_wanted();
+        self.keep_played_screens();
         self.world = before;
         self.game = None;
         self.stop_game_sounds();
@@ -981,6 +982,7 @@ impl Editor {
     /// Game code made a mistake: it stops, the game is held, and the
     /// status bar says what and where.
     fn game_code_failed(&mut self, error: &ScriptError) {
+        self.keep_played_screens();
         self.game = None;
         self.clock.paused = true;
         self.pause_game_sounds(true);

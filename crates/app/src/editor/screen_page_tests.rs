@@ -10,26 +10,12 @@ use eframe::egui::pos2;
 use game::screens::Pin;
 
 fn page(elements: Vec<Element>) -> OpenScreen {
-    OpenScreen {
-        unsaved: false,
-        path: "hud.cscreen".to_string(),
-        name: "Hud".to_string(),
-        screen: Screen {
-            design: Some([320, 180]),
-            stays: false,
-            keys: false,
-            elements,
-        },
-        picked: None,
-        typed: None,
-        steps: Steps::default(),
-        look: crate::ui::look_around::Look::default(),
-        focus: None,
-        dragged: None,
-        held: None,
-        folded: HashSet::new(),
-        written: String::new(),
-    }
+    let screen = Screen {
+        design: Some([320, 180]),
+        elements,
+        ..Screen::default()
+    };
+    OpenScreen::for_tests("Hud", screen)
 }
 
 #[test]

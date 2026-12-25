@@ -11,6 +11,7 @@ use super::screen_card::settings_card;
 use super::screen_draw::Frame;
 use super::screen_elements::{Act, act_on, element_list};
 use super::screen_pieces::drop_piece;
+use super::screen_values::Trying;
 use super::screen_view::draw_safe_area;
 use super::steps::Steps;
 use crate::ui::theme::{colour, size};
@@ -42,6 +43,8 @@ pub(crate) struct OpenScreen {
     pub(super) focus: Option<Focus>,
     /// A part's row being dragged in the list.
     pub(super) dragged: Option<usize>,
+    /// The values tried on it: never saved.
+    pub(super) trying: Trying,
     /// What's being dragged on the canvas.
     pub(super) held: Option<Held>,
     /// The parts folded away in the list, by name.
@@ -59,6 +62,33 @@ pub(super) enum Focus {
 }
 
 impl OpenScreen {
+    /// The screen at `path`, called `name`, as its file, `written`, has it.
+    fn new(path: &str, name: &str, screen: Screen, written: String) -> Self {
+        Self {
+            unsaved: false,
+            path: path.to_string(),
+            name: name.to_string(),
+            screen,
+            picked: None,
+            typed: None,
+            steps: Steps::default(),
+            look: crate::ui::look_around::Look::default(),
+            focus: None,
+            dragged: None,
+            held: None,
+            trying: Trying::default(),
+            folded: HashSet::new(),
+            written,
+        }
+    }
+
+    /// `screen` open, called `name`, for tests.
+    #[cfg(test)]
+    pub(super) fn for_tests(name: &str, screen: Screen) -> Self {
+        let path = format!("{}.cscreen", name.to_lowercase());
+        Self::new(&path, name, screen, String::new())
+    }
+
     /// Notes a change since `before`: a drag, or a field being typed in, is
     /// one step to undo, noted as it ends.
     fn keep(&mut self, ui: &Ui, before: Screen) {
@@ -139,21 +169,8 @@ impl Editor {
             .and_then(|text| Ok((screens::read(&text).map_err(|e| e.0)?, text)))
         {
             Ok((screen, written)) => {
-                self.screen_page = Some(OpenScreen {
-                    unsaved: false,
-                    path: path.to_string(),
-                    name,
-                    screen,
-                    picked: None,
-                    typed: None,
-                    steps: Steps::default(),
-                    look: crate::ui::look_around::Look::default(),
-                    focus: None,
-                    dragged: None,
-                    held: None,
-                    folded: HashSet::new(),
-                    written,
-                });
+                let page = OpenScreen::new(path, &name, screen, written);
+                self.screen_page = Some(page);
                 self.screen_in_front();
             }
             Err(why) => self.message = Some(format!("Couldn't open {}: {why}", entry.name())),
@@ -341,12 +358,12 @@ impl Editor {
     ) {
         ui.painter().rect_filled(area, 0.0, colour::APP);
         self.screen_keys(ui);
-        let shown: Vec<(String, Screen)> = self
-            .screen_page
-            .iter()
-            .map(|p| (String::new(), p.screen.clone()))
-            .collect();
-        let pictures = self.screen_pictures(ui.ctx(), &shown, None);
+        let Some(page) = &self.screen_page else {
+            return;
+        };
+        let state = page.trying.state(page, &self.screens_played);
+        let shown = [(page.name.clone(), page.screen.clone())];
+        let pictures = self.screen_pictures(ui.ctx(), &shown, Some(&state));
         let view = self.screen_view;
         let window = view.window().map(|v| v as f32);
         let Some(page) = &mut self.screen_page else {
@@ -407,6 +424,7 @@ impl Editor {
             room: area,
             response,
             pictures: &pictures,
+            state: &state,
             fonts,
             snap: view.snap,
         };
