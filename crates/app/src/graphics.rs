@@ -27,6 +27,12 @@ pub(crate) enum Mode {
     Compatibility,
 }
 
+/// Whether `adapter` is no graphics card, but the processor drawing in its
+/// place.
+pub(crate) fn is_without_a_card(adapter: &wgpu::Adapter) -> bool {
+    adapter.get_info().device_type == wgpu::DeviceType::Cpu
+}
+
 impl Mode {
     /// All of them, in the order that suits most computers.
     pub(crate) const ALL: [Self; 4] = [

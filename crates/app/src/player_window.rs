@@ -674,7 +674,7 @@ impl Drawn {
         );
         // A window taken up again is already in front, and isn't told so.
         input.egui_input_mut().focused = window.has_focus();
-        let painter = WindowPainter::new(&gpu.device, format);
+        let painter = WindowPainter::new(&gpu.device, format, graphics::is_without_a_card(&gpu.adapter));
         Ok(Self {
             painter,
             window,

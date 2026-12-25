@@ -28,24 +28,37 @@ fn corner(
 
 @fragment
 fn shape(in: Corner) -> @location(0) vec4<f32> {
-    return in.colour * textureSampleLevel(picture, sampled, in.part, 0.0);
-}
-
-@fragment
-fn implicit(in: Corner) -> @location(0) vec4<f32> {
     return in.colour * textureSample(picture, sampled, in.part);
 }
 
+// The same without a sampler, read by hand: for a computer that draws with its
+// processor, where a sampler takes several times longer than all the rest.
+// What's only a colour is at the picture's very corner, which is white.
+
 @fragment
-fn loaded(in: Corner) -> @location(0) vec4<f32> {
-    let most = vec2<i32>(textureDimensions(picture)) - 1;
-    let at = in.part * vec2<f32>(most + 1) - 0.5;
-    let low = vec2<i32>(floor(at));
-    let share = at - floor(at);
-    let zero = vec2<i32>(0);
-    let a = textureLoad(picture, clamp(low, zero, most), 0);
-    let b = textureLoad(picture, clamp(low + vec2<i32>(1, 0), zero, most), 0);
-    let c = textureLoad(picture, clamp(low + vec2<i32>(0, 1), zero, most), 0);
-    let d = textureLoad(picture, clamp(low + 1, zero, most), 0);
-    return in.colour * mix(mix(a, b, share.x), mix(c, d, share.x), share.y);
+fn sharp_by_hand(in: Corner) -> @location(0) vec4<f32> {
+    if all(in.part <= vec2(0.0)) {
+        return in.colour;
+    }
+    let size = vec2<i32>(textureDimensions(picture));
+    let pixel = clamp(vec2<i32>(in.part * vec2<f32>(size)), vec2(0), size - 1);
+    return in.colour * textureLoad(picture, pixel, 0);
+}
+
+@fragment
+fn smooth_by_hand(in: Corner) -> @location(0) vec4<f32> {
+    if all(in.part <= vec2(0.0)) {
+        return in.colour;
+    }
+    let size = vec2<i32>(textureDimensions(picture));
+    let begins = in.part * vec2<f32>(size) - 0.5;
+    let low = floor(begins);
+    let share = begins - low;
+    let first = clamp(vec2<i32>(low), vec2(0), size - 1);
+    let last = clamp(vec2<i32>(low) + 1, vec2(0), size - 1);
+    return in.colour * mix(
+        mix(textureLoad(picture, first, 0), textureLoad(picture, vec2(last.x, first.y), 0), share.x),
+        mix(textureLoad(picture, vec2(first.x, last.y), 0), textureLoad(picture, last, 0), share.x),
+        share.y,
+    );
 }

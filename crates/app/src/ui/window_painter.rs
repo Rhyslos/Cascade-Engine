@@ -4,16 +4,41 @@
 //! a frame.
 
 use eframe::egui::epaint::{ClippedPrimitive, Primitive, Vertex};
-use eframe::egui::{Rect, TextureId};
+use eframe::egui::{Rect, TextureFilter, TextureId, TextureOptions};
 use eframe::egui_wgpu::{Renderer, ScreenDescriptor, wgpu};
 
 /// Paints windows of one card.
 pub(crate) struct WindowPainter {
-    pipeline: wgpu::RenderPipeline,
+    pipelines: Pipelines,
     size: wgpu::Buffer,
     group: wgpu::BindGroup,
     corners: wgpu::Buffer,
     order: wgpu::Buffer,
+}
+
+/// How pictures are read.
+enum Pipelines {
+    /// As a card does.
+    Sampled(wgpu::RenderPipeline),
+    /// By hand, without a card: smooth, and with every pixel sharp.
+    ByHand {
+        smooth: wgpu::RenderPipeline,
+        sharp: wgpu::RenderPipeline,
+    },
+}
+
+impl Pipelines {
+    /// The one for a picture shown as `options` say.
+    fn of(&self, options: Option<TextureOptions>) -> &wgpu::RenderPipeline {
+        match self {
+            Self::Sampled(pipeline) => pipeline,
+            Self::ByHand { smooth, sharp } => {
+                let is_sharp =
+                    options.is_none_or(|how| how.magnification == TextureFilter::Nearest);
+                if is_sharp { sharp } else { smooth }
+            }
+        }
+    }
 }
 
 /// Something to draw, in the order it was laid out.
@@ -66,8 +91,13 @@ fn pixels_in(clip: Rect, per_point: f32, size: [u32; 2]) -> Option<[u32; 4]> {
 
 impl WindowPainter {
     /// For windows whose colours are kept as `format`: none where that isn't
-    /// as the interface has them, and its own renderer is needed.
-    pub(crate) fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Option<Self> {
+    /// as the interface has them, and its own renderer is needed. `by_hand`
+    /// is quickest without a card.
+    pub(crate) fn new(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        by_hand: bool,
+    ) -> Option<Self> {
         if format.is_srgb() {
             return None;
         }
@@ -120,40 +150,56 @@ impl WindowPainter {
             dst_factor,
             operation: wgpu::BlendOperation::Add,
         };
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("a game's window"),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("corner"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: size_of::<Vertex>() as u64,
-                    step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &wgpu::vertex_attr_array![
-                        0 => Float32x2, 1 => Float32x2, 2 => Unorm8x4
-                    ],
-                })],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some(if std::env::var_os("CLOAD").is_some() { "loaded" } else if std::env::var_os("CIMPL").is_some() { "implicit" } else { "shape" }),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState {
-                        color: over(wgpu::BlendFactor::One, wgpu::BlendFactor::OneMinusSrcAlpha),
-                        alpha: over(wgpu::BlendFactor::OneMinusDstAlpha, wgpu::BlendFactor::One),
-                    }),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache: None,
-        });
+        let pipeline = |fragment| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("a game's window"),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("corner"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: size_of::<Vertex>() as u64,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &wgpu::vertex_attr_array![
+                            0 => Float32x2, 1 => Float32x2, 2 => Unorm8x4
+                        ],
+                    })],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some(fragment),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: Some(wgpu::BlendState {
+                            color: over(
+                                wgpu::BlendFactor::One,
+                                wgpu::BlendFactor::OneMinusSrcAlpha,
+                            ),
+                            alpha: over(
+                                wgpu::BlendFactor::OneMinusDstAlpha,
+                                wgpu::BlendFactor::One,
+                            ),
+                        }),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let pipelines = if by_hand {
+            Pipelines::ByHand {
+                smooth: pipeline("smooth_by_hand"),
+                sharp: pipeline("sharp_by_hand"),
+            }
+        } else {
+            Pipelines::Sampled(pipeline("shape"))
+        };
         let size = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("a game's window's size"),
             size: 16,
@@ -169,7 +215,7 @@ impl WindowPainter {
             }],
         });
         Some(Self {
-            pipeline,
+            pipelines,
             size,
             group,
             corners: buffer(device, 0, wgpu::BufferUsages::VERTEX),
@@ -276,11 +322,11 @@ impl WindowPainter {
             if !is_set {
                 is_set = true;
                 pass.set_viewport(0.0, 0.0, w as f32, h as f32, 0.0, 1.0);
-                pass.set_pipeline(&self.pipeline);
                 pass.set_bind_group(0, &self.group, &[]);
                 pass.set_vertex_buffer(0, self.corners.slice(..));
                 pass.set_index_buffer(self.order.slice(..), wgpu::IndexFormat::Uint32);
             }
+            pass.set_pipeline(self.pipelines.of(picture.options));
             pass.set_scissor_rect(x, y, wide, high);
             pass.set_bind_group(1, &picture.bind_group, &[]);
             pass.draw_indexed(order, 0, 0..1);

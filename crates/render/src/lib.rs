@@ -414,6 +414,8 @@ impl Target {
 #[derive(Debug)]
 pub struct Renderer {
     pipeline: wgpu::RenderPipeline,
+    /// What draws smooth pictures, where that isn't the same.
+    smooth_pipeline: Option<wgpu::RenderPipeline>,
     picture_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     /// Blends between a picture's pixels when it's drawn bigger: for
@@ -459,6 +461,18 @@ pub struct Last {
 impl Renderer {
     /// Makes the drawing program on `device`.
     pub fn new(device: &wgpu::Device) -> Self {
+        Self::reading(device, false)
+    }
+
+    /// Makes it for a `device` that draws with the computer's processor, as
+    /// there's no graphics card: it draws the same, in the way that's quickest
+    /// there.
+    pub fn without_a_card(device: &wgpu::Device) -> Self {
+        Self::reading(device, true)
+    }
+
+    /// Makes it to read pictures `by_hand`, or as a card does.
+    fn reading(device: &wgpu::Device, by_hand: bool) -> Self {
         let shader = device.create_shader_module(wgpu::include_wgsl!("sprite.wgsl"));
         let camera_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("camera layout"),
@@ -503,31 +517,41 @@ impl Renderer {
         // one way of blending does both: a sprite that adds its light says
         // it covers nothing.
         let blend = wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING;
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("sprites"),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[Some(Instance::LAYOUT)],
-            },
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: FORMAT,
-                    blend: Some(blend),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        let pipeline = |fragment| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("sprites"),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    buffers: &[Some(Instance::LAYOUT)],
+                },
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some(fragment),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: FORMAT,
+                        blend: Some(blend),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let (pipeline, smooth_pipeline) = if by_hand {
+            (
+                pipeline("fs_sharp_by_hand"),
+                Some(pipeline("fs_smooth_by_hand")),
+            )
+        } else {
+            (pipeline("fs_main"), None)
+        };
         // Pixel art stays sharp: nearest pixel, never blurred.
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("sprite sampler"),
@@ -561,6 +585,7 @@ impl Renderer {
         let capacity = 64;
         Self {
             pipeline,
+            smooth_pipeline,
             picture_layout,
             sampler,
             smooth_sampler,
@@ -993,7 +1018,8 @@ impl Renderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&self.pipeline);
+            let smooth = self.smooth_pipeline.as_ref().filter(|_| self.smooth);
+            pass.set_pipeline(smooth.unwrap_or(&self.pipeline));
             pass.set_bind_group(0, &self.camera_group, &[]);
             pass.set_vertex_buffer(0, self.instances.slice(..));
             // Neighbours with pictures in the same sheet are drawn in one go.
