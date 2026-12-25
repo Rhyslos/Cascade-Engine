@@ -61,8 +61,8 @@ fn find(mounted: Option<&Mounted>, path: &Path) -> At {
         match part {
             Component::Normal(part) => parts.push(part.to_string_lossy().into_owned()),
             Component::CurDir => {}
-            // Out of the folder: nothing of the game's.
-            _ => return At::Disk(path.to_path_buf()),
+            // Out of the folder: nothing of the game's, and no such file.
+            _ => return At::Pack(Arc::clone(&mounted.pack), "..".to_string()),
         }
     }
     if let Some(over) = &mounted.over {
