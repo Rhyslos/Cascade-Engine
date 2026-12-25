@@ -681,7 +681,10 @@ impl Editor {
                 .map(|b| b.take_effects())
                 .unwrap_or_default();
             let seconds = ticks as f32 / self.ticks_per_second.max(1) as f32;
-            for name in self.particles.step(&self.world, asked, seconds) {
+            for name in self
+                .particles
+                .step(&mut self.world, self.pixels.per_unit, asked, seconds)
+            {
                 self.console.add(
                     super::console::Level::Warning,
                     &format!("Effects.play asked for {name}, and the project has no effect by that name: it may have been renamed or removed."),

@@ -257,10 +257,10 @@ Measured on 2026-12-24 on the build machine (2 cores).
 
 ### 8b. Moments
 
-4. ⬜ **A moment as a file,** played from code or a flow by one line, `Moments.play(Moment.SwordHit, entity.position)`: freeze, shake, flash, effect, sound, zoom, slow motion, pan, push back, squash and fade, each with its start and length. *Why:* a hit is five things at once, and today each hit writes all five.
-5. ⬜ **The page:** the timeline, Play and Play slowly over the level's own picture, ready-made ones to start from, and changes felt while the game plays. *Why:* game feel is tuned by trying.
-6. ⬜ **A moment on an animation's frame,** beside its sound. *Why:* the sword lands on frame 3, every time.
-7. ⬜ **The player's say:** Shaking and Flashes on the options screen, followed by every moment and every call. *Why:* some people can't play with them.
+4. ✅ (pull request 488) **A moment as a file,** played from code or a flow by one line, `Moments.play(Moment.SwordHit, entity.position)`: freeze, shake, flash, effect, sound, zoom, slow motion, pan, push back, squash and fade, each with its start and length. *Why:* a hit is five things at once, and today each hit writes all five.
+5. ✅ (pull request 488) **The page:** the timeline, Play and Play slowly over the level's own picture, ready-made ones to start from, and changes felt while the game plays. *Why:* game feel is tuned by trying.
+6. ✅ (pull request 489) **A moment on an animation's frame,** beside its sound. *Why:* the sword lands on frame 3, every time.
+7. ✅ (pull request 489) **The player's say:** Shaking and Flashes on the options screen, followed by every moment and every call. *Why:* some people can't play with them.
 
 ### 8c. Effects
 

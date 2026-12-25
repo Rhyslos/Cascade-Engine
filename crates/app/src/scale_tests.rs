@@ -431,11 +431,15 @@ fn scale_an_undo_step_in_a_big_world() {
 #[test]
 #[ignore = "the scale check, run at a stage's end"]
 fn scale_effects_in_a_big_level() {
-    let world = wide_world(100_000);
+    let mut world = wide_world(100_000);
     let mut particles = crate::editor::particles::Particles::default();
     within(
         "looking for effects among 100,000 entities, a tick",
-        time(30, || particles.step(&world, Vec::new(), 1.0 / 60.0).len()),
+        time(30, || {
+            particles
+                .step(&mut world, 16.0, Vec::new(), 1.0 / 60.0)
+                .len()
+        }),
         0.1,
     );
 }
@@ -836,7 +840,7 @@ fn scale_10000_particles() {
     }
     // Played for two seconds: each torch keeps about 2,000 alive.
     for _ in 0..120 {
-        particles.step(&world, Vec::new(), 1.0 / 60.0);
+        particles.step(&mut world, 16.0, Vec::new(), 1.0 / 60.0);
     }
     let alive = particles
         .sprites(&world, 16.0, PictureId::nth(0), PictureId::nth(1), |_| None)
@@ -845,12 +849,67 @@ fn scale_10000_particles() {
     report(
         "10,000 particles stepped and drawn, a tick",
         time(30, || {
-            particles.step(&world, Vec::new(), 1.0 / 60.0);
+            particles.step(&mut world, 16.0, Vec::new(), 1.0 / 60.0);
             particles
                 .sprites(&world, 16.0, PictureId::nth(0), PictureId::nth(1), |_| None)
                 .len()
         }),
     );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_2000_particles_landing_with_trails() {
+    let mut effect = game::effects::Effect::default();
+    let emitter = &mut effect.emitters[0];
+    emitter.burst.count = 40;
+    emitter.burst.every = Some(0.1);
+    emitter.particle.lifetime = [1.0, 1.0];
+    emitter.particle.speed = [60.0, 160.0];
+    emitter.particle.spread = 360.0;
+    emitter.gravity.pull = -400.0;
+    emitter.trail.lasts = 0.2;
+    let mut plain = effect.clone();
+    effect.emitters[0].hits.on = true;
+    plain.emitters[0].trail.lasts = 0.0;
+    for (what, effect, most) in [
+        ("2,000 particles falling, a tick", plain, 0.6),
+        (
+            "2,000 particles landing among 10,000 colliders with trails, a tick",
+            effect,
+            3.0,
+        ),
+    ] {
+        let mut particles = crate::editor::particles_for_scale(effect);
+        let mut world = World::default();
+        for n in 0..10_000 {
+            let at = [(n % 200) as f32 - 100.0, -((n / 200) as f32)];
+            let id = world.spawn("Ground", Transform::at(at));
+            world.get_mut(id).unwrap().collider = Some(game::colliders::Collider::solid(
+                game::colliders::Shape::Box {
+                    size: [1.0, 1.0],
+                    offset: [0.0, 0.0],
+                },
+            ));
+        }
+        for n in 0..5 {
+            let id = world.spawn(&format!("Torch {n}"), Transform::at([n as f32 * 4.0, 1.0]));
+            world.get_mut(id).unwrap().effect = Some("torch".to_string());
+        }
+        for _ in 0..120 {
+            particles.step(&mut world, 16.0, Vec::new(), 1.0 / 60.0);
+        }
+        within(
+            what,
+            time(30, || {
+                particles.step(&mut world, 16.0, Vec::new(), 1.0 / 60.0);
+                particles
+                    .sprites(&world, 16.0, PictureId::nth(0), PictureId::nth(1), |_| None)
+                    .len()
+            }),
+            most,
+        );
+    }
 }
 
 #[test]
