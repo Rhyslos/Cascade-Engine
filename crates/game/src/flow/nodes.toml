@@ -939,6 +939,60 @@ says = "Shakes the camera by up to this many units, dying away over the seconds.
 in = ["strength|Strength|number|0.2", "seconds|Seconds|number|0.3", "camera|Camera|entity|nothing|rare"]
 cas = "Camera.shake({strength}, {seconds}, {camera})"
 [[node]]
+key = "panCamera"
+name = "Pan camera"
+job = "see"
+menu = "Words and the camera"
+icon = "cam"
+says = "Slides what's seen to a place over the seconds, and stays there until it's panned back."
+in = ["to|To|place||needed", "seconds|Seconds|number|1.0"]
+cas = "Camera.pan({to}, {seconds})"
+[[node]]
+key = "panCameraBack"
+name = "Pan camera back"
+job = "see"
+menu = "Words and the camera"
+icon = "cam"
+says = "Slides back to what the camera follows."
+in = ["seconds|Seconds|number|1.0"]
+cas = "Camera.panBack({seconds})"
+[[node]]
+key = "zoomCamera"
+name = "Zoom camera"
+job = "see"
+menu = "Words and the camera"
+icon = "cam"
+says = "Zooms over the seconds, and stays there: 2 is twice as close, 1 as made."
+in = ["times|Times|number|2.0", "seconds|Seconds|number|0.5"]
+cas = "Camera.zoom({times}, {seconds})"
+[[node]]
+key = "flashPicture"
+name = "Flash the picture"
+job = "see"
+menu = "Words and the camera"
+icon = "cam"
+says = "Lays a colour over the level, dying away over the seconds."
+in = ["seconds|Seconds|number|0.2", "colour|Colour|colour|1, 1, 1, 1"]
+cas = "Camera.flash({seconds}, {colour})"
+[[node]]
+key = "fadeOut"
+name = "Fade out"
+job = "see"
+menu = "Words and the camera"
+icon = "cam"
+says = "Fades everything to a colour, and stays there until it's faded in."
+in = ["seconds|Seconds|number|0.5", "colour|Colour|colour|0, 0, 0, 1"]
+cas = "Camera.fadeOut({seconds}, {colour})"
+[[node]]
+key = "fadeIn"
+name = "Fade in"
+job = "see"
+menu = "Words and the camera"
+icon = "cam"
+says = "Fades back in."
+in = ["seconds|Seconds|number|0.5"]
+cas = "Camera.fadeIn({seconds})"
+[[node]]
 key = "setBoneClip"
 name = "Set bone animation"
 twin = "Bone animation"
@@ -1191,8 +1245,8 @@ job = "world"
 menu = "Levels"
 icon = "door"
 says = "Leaves for another level, started afresh."
-in = ["level|Level|choice:LevelFile|"]
-cas = "World.changeLevel({level})"
+in = ["level|Level|choice:LevelFile|", "fade|Fade|number|0.0|rare"]
+cas = "World.changeLevel({level}, {fade})"
 [[node]]
 key = "visitLevel"
 name = "Visit level"
@@ -1248,6 +1302,24 @@ icon = "pause"
 says = "Lets go of the hold with this reason."
 in = ["why|Why|words|menu"]
 cas = "World.release({why})"
+[[node]]
+key = "slowGame"
+name = "Slow the game"
+job = "world"
+menu = "Saving and holding still"
+icon = "time"
+says = "Runs the game at a share of its speed for some seconds: 0.3 is slow motion."
+in = ["speed|Speed|number|0.3", "seconds|Seconds|number|0.5"]
+cas = "World.slow({speed}, {seconds})"
+[[node]]
+key = "freezeGame"
+name = "Freeze the game"
+job = "world"
+menu = "Saving and holding still"
+icon = "pause"
+says = "Stops everything for a moment, for a hit that's felt."
+in = ["seconds|Seconds|number|0.06"]
+cas = "World.freeze({seconds})"
 [[node]]
 key = "quitGame"
 name = "Quit game"
@@ -1646,6 +1718,20 @@ job = "values"
 menu = "The player"
 says = "Where the mouse points in the level."
 value = ["value||place|Input.pointer()"]
+[[node]]
+key = "cameraPlace"
+name = "Camera place"
+job = "values"
+menu = "The game"
+says = "The middle of what the player sees."
+value = ["value||place|Camera.position()"]
+[[node]]
+key = "cameraMoving"
+name = "Is camera moving"
+job = "values"
+menu = "The game"
+says = "Whether a pan or a zoom is still on its way."
+value = ["value||bool|Camera.isMoving()"]
 [[node]]
 key = "isHeldStill"
 name = "Is held still"

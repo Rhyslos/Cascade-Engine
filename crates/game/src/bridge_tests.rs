@@ -5996,3 +5996,120 @@ end
     bridge.tick(&mut world, &Frame::default(), 2).unwrap();
     assert_eq!(bridge.look(), None);
 }
+
+/// A game with a camera, a level called Cave and `module` on an entity.
+fn seen_through_a_camera(module: &str) -> (Bridge, World) {
+    let source = format!(
+        "import Camera, World from \"game\";\n\nmodule Seer {{\n    int ticks: 0;\n    update {{\n        ticks +: 1;\n{module}\n    }}\n}}\nend\n"
+    );
+    let mut world = world_with(&["Slime"]);
+    let slime = world.iter().next().unwrap().0;
+    let cam = world.spawn("Camera", Transform::default());
+    world.get_mut(cam).unwrap().camera = Some(Box::new(crate::cameras::Camera::default()));
+    let mut bridge = Bridge::cas(&source, "seer.cas", 1, &action_names()).unwrap();
+    bridge.put_on(slime, "Seer");
+    (bridge, world)
+}
+
+/// Runs ticks `from` to `to`, moving the camera after each.
+fn seen(bridge: &mut Bridge, world: &mut World, from: u64, to: u64) {
+    for tick in from..=to {
+        bridge.tick(world, &Frame::default(), tick).unwrap();
+        let said = bridge.take_printed();
+        assert!(said.is_empty(), "{said:?}");
+        world.follow_cameras(1.0 / 60.0, [20.0, 11.25], 16.0);
+    }
+}
+
+#[test]
+fn game_code_pans_and_zooms_and_is_told_where_it_looks() {
+    let (mut bridge, mut world) = seen_through_a_camera(
+        "        is ticks == 1? then {
+            Camera.pan([4, 2], 0.5);
+            Camera.zoom(2, 0.5);
+        }
+        is ticks > 40 && not Camera.isMoving() && Camera.position().x == 4? then {
+            Camera.panBack(0);
+        }",
+    );
+    seen(&mut bridge, &mut world, 1, 38);
+    assert_eq!(world.panned(), Some([4.0, 2.0]));
+    assert_eq!(world.zoom(), 2.0);
+    seen(&mut bridge, &mut world, 39, 45);
+    assert_eq!(world.panned(), Some([0.0, 0.0]));
+}
+
+#[test]
+fn a_flash_dies_away_and_a_fade_stays_until_it_s_faded_in() {
+    let (mut bridge, mut world) = seen_through_a_camera(
+        "        is ticks == 1? then {
+            Camera.flash(0.5, [1, 0, 0]);
+            Camera.fadeOut(0.5);
+        }
+        is ticks == 60? then {
+            Camera.fadeIn(0.5);
+        }",
+    );
+    assert_eq!((bridge.flashing(), bridge.faded()), (None, None));
+    seen(&mut bridge, &mut world, 1, 1);
+    assert_eq!(bridge.flashing(), Some([1.0, 0.0, 0.0, 1.0]));
+    seen(&mut bridge, &mut world, 2, 16);
+    let half = bridge.faded().unwrap()[3];
+    assert!((half - 0.5).abs() < 0.01, "{half}");
+    seen(&mut bridge, &mut world, 17, 59);
+    assert_eq!(bridge.flashing(), None);
+    assert_eq!(bridge.faded(), Some([0.0, 0.0, 0.0, 1.0]));
+    seen(&mut bridge, &mut world, 60, 92);
+    assert_eq!(bridge.faded(), None);
+}
+
+#[test]
+fn a_slow_moment_is_counted_in_the_player_s_time_and_a_freeze_stops_it_all() {
+    let (mut bridge, mut world) = seen_through_a_camera(
+        "        is ticks == 1? then {
+            World.slow(0.25, 0.5);
+        }
+        is ticks == 2? then {
+            World.freeze(0.1);
+        }",
+    );
+    assert_eq!(bridge.speed(), 1.0);
+    seen(&mut bridge, &mut world, 1, 1);
+    assert_eq!(bridge.speed(), 0.25);
+    bridge.time_passed(0.4);
+    assert_eq!(bridge.speed(), 0.25);
+    bridge.time_passed(0.2);
+    assert_eq!(bridge.speed(), 1.0);
+    seen(&mut bridge, &mut world, 2, 2);
+    assert_eq!(bridge.speed(), 0.0);
+    bridge.time_passed(0.11);
+    assert_eq!(bridge.speed(), 1.0);
+}
+
+#[test]
+fn a_level_change_with_a_fade_holds_the_game_goes_when_it_s_dark_and_comes_back() {
+    let (mut bridge, mut world) = seen_through_a_camera("");
+    bridge
+        .lua
+        .app_data_mut::<Context>()
+        .unwrap()
+        .change_level("Cave".into(), 0.25);
+    seen(&mut bridge, &mut world, 1, 14);
+    assert!(bridge.is_held());
+    assert_eq!(bridge.take_level_wanted(), None);
+    seen(&mut bridge, &mut world, 15, 16);
+    assert_eq!(bridge.take_level_wanted().as_deref(), Some("Cave"));
+    assert!(!bridge.is_held());
+    bridge.leave_level(&world).unwrap();
+    assert!(bridge.faded().unwrap()[3] > 0.9, "still dark as it arrives");
+    seen(&mut bridge, &mut world, 17, 34);
+    assert_eq!(bridge.faded(), None);
+    // A saved game loaded while one fades out: the change is forgotten.
+    let ask = |bridge: &mut Bridge| {
+        let mut c = bridge.lua.app_data_mut::<Context>().unwrap();
+        c.change_level("Cave".into(), 0.25);
+    };
+    ask(&mut bridge);
+    bridge.leave_level(&world).unwrap();
+    assert!(!bridge.is_held() && bridge.faded().is_none());
+}

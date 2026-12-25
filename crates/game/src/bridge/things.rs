@@ -79,7 +79,8 @@ export single module World {{
     -- Makes a saved entity at a place in the world, and gives it.
     method Entity make(EntityFile file, Vector2 at) {{ return nothing; }}
     -- Goes to another level, started afresh. Levels kept by `visit` are forgotten.
-    method changeLevel(LevelFile level) {{ }}
+    -- With seconds to fade, the picture goes black for that long first, then comes back.
+    method changeLevel(LevelFile level, float fade: 0) {{ }}
     -- Takes an entity to another level, keeping this one as it is to come back to. It
     -- stands where it last stood there, or on the entity with a tag. Fresh, the level
     -- starts over: the same one again too, for the next floor of a mine.
@@ -121,6 +122,10 @@ export single module World {{
     method release(string why) {{ }}
     -- Whether anything holds the game still.
     method bool isHeld() {{ return false; }}
+    -- Runs the game at a share of its speed for some seconds: 0.3 is slow motion.
+    method slow(float speed, float seconds) {{ }}
+    -- Stops everything for a moment, for a hit that's felt: 0.06 is plenty.
+    method freeze(float seconds) {{ }}
 }}
 ",
         options(things, NO_THINGS),
@@ -241,8 +246,20 @@ return {
 				end
 				return E.entity(made.top)
 			end,
-			changeLevel = function(_, level)
-				engine.change_level(named(level, "World.changeLevel( … )", LEVELS))
+			changeLevel = function(_, level, fade)
+				engine.change_level(named(level, "World.changeLevel( … )", LEVELS), fade or 0)
+			end,
+			slow = function(_, speed, seconds)
+				if speed == nil or seconds == nil then
+					V.stop("World.slow( … ) was given nothing: give it a share of the game's speed and for how long, like `World.slow(0.3, 0.5)`.")
+				end
+				engine.slow(speed, seconds)
+			end,
+			freeze = function(_, seconds)
+				if seconds == nil then
+					V.stop("World.freeze( … ) was given nothing: give it seconds, like `World.freeze(0.06)`.")
+				end
+				engine.slow(0, seconds)
 			end,
 			visit = function(_, level, who, at, fresh)
 				if who == nil then
@@ -499,8 +516,13 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         }
     );
     // The level the game goes to once this tick's code has run.
-    call!(lua, engine, "change_level", |lua, name: String| {
-        context(lua, |c| c.level_wanted = Some(name))
+    call!(lua, engine, "change_level", |lua,
+                                        (name, fade): (
+        String,
+        f64
+    )| {
+        let [fade] = real("World.changeLevel", [fade])?;
+        context(lua, |c| c.change_level(name, fade.clamp(0.0, 60.0) as f32))
     });
     // The visit made once this tick's code has run.
     call!(lua, engine, "visit", |lua,

@@ -768,7 +768,10 @@ impl Editor {
     /// the whole view.
     fn show_particles_the_view(&mut self) {
         let zoom = self.game_camera.zoom.max(f32::EPSILON);
-        let size = self.pixels.resolution.map(|v| v as f32 / zoom);
+        let size = self
+            .pixels
+            .resolution
+            .map(|v| v as f32 / zoom / self.world.zoom());
         self.particles.seen_by_camera(self.game_camera.centre, size);
     }
 

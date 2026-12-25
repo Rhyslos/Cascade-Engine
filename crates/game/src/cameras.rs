@@ -14,6 +14,10 @@
 //! what's seen ([`World::looking_at`]), never the camera's place, and is
 //! worked out from the tick, so it's the same every Play and takes no
 //! random numbers from game code.
+//!
+//! Game code also pans what's seen to a place and back ([`World::pan`]),
+//! and zooms it ([`World::zoom_to`]). The camera goes on following beneath,
+//! so panning back lands on what it follows, wherever that has got to.
 
 use crate::world::{EntityId, World};
 
@@ -97,6 +101,52 @@ pub const MOST_DEAD_ZONE: f32 = 1_000.0;
 /// The longest a camera may take to catch up, in seconds.
 pub const MOST_SMOOTHING: f32 = 10.0;
 
+/// The furthest out and in the game's picture zooms: how many times as big
+/// things look.
+pub const ZOOMS: [f32; 2] = [0.1, 10.0];
+
+/// Something sliding from one value to another, starting and ending gently.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Slide<T> {
+    from: T,
+    to: T,
+    gone: f32,
+    seconds: f32,
+}
+
+impl<T: Copy> Slide<T> {
+    fn new(from: T, to: T, seconds: f32) -> Self {
+        Self {
+            from,
+            to,
+            gone: 0.0,
+            seconds: seconds.max(0.0),
+        }
+    }
+
+    /// How far along it is, from 0 to 1.
+    fn share(&self) -> f32 {
+        if self.gone >= self.seconds {
+            return 1.0;
+        }
+        eased(self.gone / self.seconds)
+    }
+}
+
+/// `share` (0 to 1), starting and ending gently.
+fn eased(share: f32) -> f32 {
+    let share = share.clamp(0.0, 1.0);
+    share * share * (3.0 - 2.0 * share)
+}
+
+/// Where game code has panned the picture to, and how far it's zoomed.
+/// A pan's ends are places, or none for where the camera itself is.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(crate) struct Seeing {
+    pan: Option<Slide<Option<[f32; 2]>>>,
+    zoom: Option<Slide<f32>>,
+}
+
 /// One shake of a camera, while the game runs.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Shake {
@@ -126,6 +176,16 @@ impl World {
     /// long, for a picture `view` units across and up; a tile map's cells
     /// measured at `per_unit` pixels a unit. The cameras it moved.
     pub fn follow_cameras(&mut self, seconds: f32, view: [f32; 2], per_unit: f32) -> Vec<EntityId> {
+        if let Some(pan) = &mut self.seeing.pan {
+            pan.gone += seconds;
+            if pan.gone >= pan.seconds && pan.to.is_none() {
+                self.seeing.pan = None;
+            }
+        }
+        if let Some(zoom) = &mut self.seeing.zoom {
+            zoom.gone += seconds;
+        }
+        let view = view.map(|v| v / self.zoom());
         let cameras: Vec<(EntityId, Camera)> = self
             .having(crate::kinds::Kind::Camera)
             .into_iter()
@@ -175,15 +235,7 @@ impl World {
                     crate::tiles::painted_area(map.tiles.as_deref()?, &placed, per_unit)
                 })
             {
-                for axis in 0..2 {
-                    let half = view[axis] / 2.0;
-                    let (low, high) = (bounds[0][axis] + half, bounds[1][axis] - half);
-                    at[axis] = if low > high {
-                        (bounds[0][axis] + bounds[1][axis]) / 2.0
-                    } else {
-                        at[axis].clamp(low, high)
-                    };
-                }
+                at = kept_inside(at, bounds, view);
             }
             if at != placed.position && at.iter().all(|v| v.is_finite()) {
                 let parent = self.get(id).and_then(|e| e.parent());
@@ -252,21 +304,11 @@ impl World {
             self.rooms.insert(camera, room);
             return at;
         };
-        let mut goal = at;
-        for axis in 0..2 {
-            let half = view[axis] / 2.0;
-            let (low, high) = (bounds[0][axis] + half, bounds[1][axis] - half);
-            goal[axis] = if low > high {
-                (bounds[0][axis] + bounds[1][axis]) / 2.0
-            } else {
-                goal[axis].clamp(low, high)
-            };
-        }
+        let mut goal = kept_inside(at, bounds, view);
         if let Some((from, gone, length)) = room.slide {
             let gone = gone + seconds;
             let share = (gone / length.max(f32::EPSILON)).clamp(0.0, 1.0);
-            // Easing in and out, so a slide starts and ends gently.
-            let eased = share * share * (3.0 - 2.0 * share);
+            let eased = eased(share);
             goal = [
                 from[0] + (goal[0] - from[0]) * eased,
                 from[1] + (goal[1] - from[1]) * eased,
@@ -311,11 +353,57 @@ impl World {
         true
     }
 
-    /// Where the game looks on `tick`: the active camera's place, moved by
-    /// its shakes; nothing without an active camera.
+    /// Slides what's seen to the place `to` over `seconds`, or back to the
+    /// camera for nothing. Whether there was a camera to pan.
+    pub fn pan(&mut self, to: Option<[f32; 2]>, seconds: f32) -> bool {
+        let Some(now) = self.panned() else {
+            return false;
+        };
+        self.seeing.pan = match (self.seeing.pan, to) {
+            (None, None) => None,
+            (None, Some(_)) => Some(Slide::new(None, to, seconds)),
+            (Some(_), _) => Some(Slide::new(Some(now), to, seconds)),
+        };
+        true
+    }
+
+    /// Zooms what's seen to `times` as big over `seconds`: 1 is as made.
+    pub fn zoom_to(&mut self, times: f32, seconds: f32) {
+        let times = times.clamp(ZOOMS[0], ZOOMS[1]);
+        self.seeing.zoom = Some(Slide::new(self.zoom(), times, seconds));
+    }
+
+    /// How many times as big things look: 1 as made.
+    pub fn zoom(&self) -> f32 {
+        // Slid by times, not by adding: in and out then go equally fast.
+        self.seeing
+            .zoom
+            .map_or(1.0, |z| z.from * (z.to / z.from).powf(z.share()))
+    }
+
+    /// Whether a pan or a zoom is still on its way.
+    pub fn camera_sliding(&self) -> bool {
+        self.seeing.pan.is_some_and(|p| p.gone < p.seconds)
+            || self.seeing.zoom.is_some_and(|z| z.gone < z.seconds)
+    }
+
+    /// Where the game looks, pans and all but without shakes; nothing
+    /// without an active camera.
+    pub fn panned(&self) -> Option<[f32; 2]> {
+        let own = self.world_transform(self.active_camera()?)?.position;
+        let Some(pan) = &self.seeing.pan else {
+            return Some(own);
+        };
+        let (from, to) = (pan.from.unwrap_or(own), pan.to.unwrap_or(own));
+        let share = pan.share();
+        Some([0, 1].map(|n| from[n] + (to[n] - from[n]) * share))
+    }
+
+    /// Where the game looks on `tick`: the active camera's place, or where
+    /// it's panned to, moved by its shakes; nothing without an active camera.
     pub fn looking_at(&self, tick: u64) -> Option<[f32; 2]> {
         let camera = self.active_camera()?;
-        let mut at = self.world_transform(camera)?.position;
+        let mut at = self.panned()?;
         for (n, shake) in self.shakes.iter().enumerate() {
             if shake.camera != camera || tick < shake.from || tick >= shake.from + shake.ticks {
                 continue;
@@ -328,6 +416,21 @@ impl World {
         }
         Some(at)
     }
+}
+
+/// `at`, moved so a picture `view` units big there shows nothing outside
+/// `bounds`; in their middle where they're smaller than the picture.
+fn kept_inside(mut at: [f32; 2], bounds: crate::grid::Area, view: [f32; 2]) -> [f32; 2] {
+    for axis in 0..2 {
+        let half = view[axis] / 2.0;
+        let (low, high) = (bounds[0][axis] + half, bounds[1][axis] - half);
+        at[axis] = if low > high {
+            (bounds[0][axis] + bounds[1][axis]) / 2.0
+        } else {
+            at[axis].clamp(low, high)
+        };
+    }
+    at
 }
 
 /// A number from -1 to 1 for `tick`, the same every time: a hash of the

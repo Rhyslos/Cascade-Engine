@@ -33,7 +33,7 @@ Between game code and the engine. Game code reaches the engine only through the 
 | `character.rs` | The ready-made character. |
 | `projectiles.rs` | Projectiles: what they hit. |
 | `paths.rs` | Following a path. |
-| `camera.rs` | Shaking a camera, and hearing it change area. |
+| `camera.rs` | What the player sees and feels: shaking, panning, zooming, flashing, fading, slow motion, and hearing a camera change area. |
 | `bones.rs` | A skeleton's bones, turned and read. |
 | `texts.rs` | Text in the world. |
 | `tags.rs` | Tags, and finding entities by them. |
