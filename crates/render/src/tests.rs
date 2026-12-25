@@ -824,6 +824,54 @@ fn drawn_finer_a_sprite_keeps_its_size_in_the_world() {
 }
 
 #[test]
+fn a_tile_never_shows_its_neighbour_in_the_set_at_any_zoom() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    // A set of three 16-pixel tiles side by side: black, red, black.
+    let row = |_| {
+        [[0, 0, 0, 255], [255, 0, 0, 255], [0, 0, 0, 255]]
+            .iter()
+            .flat_map(|colour| colour.repeat(16))
+            .collect::<Vec<u8>>()
+    };
+    let pixels: Vec<u8> = (0..16).flat_map(row).collect();
+    let picture = renderer
+        .add_picture(&device, &queue, [48, 16], &pixels)
+        .unwrap();
+    let target = Target::new(&device, [320, 180]);
+    // Red tiles over the whole view, every other one flipped.
+    let tiles: Vec<Sprite> = (-14..14)
+        .flat_map(|x| (-9..9).map(move |y| [x, y]))
+        .map(|[x, y]| Sprite {
+            part: Some([16, 0, 16, 16]),
+            flip_x: x % 2 == 0,
+            ..Sprite::new(picture, [x as f32 + 0.5, y as f32])
+        })
+        .collect();
+    for step in 0..120 {
+        let camera = Camera {
+            centre: [step as f32 * 0.0137, step as f32 * 0.0071],
+            zoom: 1.0 + step as f32 * 0.0031,
+            ..Camera::default()
+        };
+        renderer.draw(
+            &device,
+            &queue,
+            &target,
+            &camera,
+            &tiles,
+            [0.0, 0.0, 1.0, 1.0],
+        );
+        let shown = read(&device, &queue, &target);
+        let wrong = shown.chunks(4).filter(|p| p[..3] != [255, 0, 0]).count();
+        assert_eq!(wrong, 0, "pixels that aren't red at zoom {}", camera.zoom);
+    }
+}
+
+#[test]
 fn a_light_shines_through_the_dark_and_only_where_its_edge_goes() {
     let Some((device, queue)) = gpu() else {
         eprintln!("no GPU here: the drawing test didn't run");
