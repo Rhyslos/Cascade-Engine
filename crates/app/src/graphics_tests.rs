@@ -15,7 +15,12 @@ fn compatibility_comes_last_first_or_never_as_asked() {
     assert_eq!(modes(&[], NoCard::IfNeeded), Mode::ALL);
     assert_eq!(modes(&[], NoCard::Never), Mode::ALL[..3]);
     assert_eq!(modes(&[], NoCard::Always), [Mode::Compatibility]);
-    let own = [Mode::OpenGl, Mode::OpenGl, Mode::Compatibility, Mode::Vulkan];
+    let own = [
+        Mode::OpenGl,
+        Mode::OpenGl,
+        Mode::Compatibility,
+        Mode::Vulkan,
+    ];
     assert_eq!(
         modes(&own, NoCard::IfNeeded),
         [Mode::OpenGl, Mode::Vulkan, Mode::Compatibility]
@@ -124,9 +129,17 @@ fn a_lost_card_is_heard_of() {
     let Some((_, ready)) = here() else {
         return;
     };
-    let trouble = ready.trouble();
+    let (setup, trouble) = ready.take();
     assert!(!trouble.is_lost());
-    ready.setup.device.destroy();
-    let _ = ready.setup.device.poll(wgpu::PollType::Poll);
+    setup.device.destroy();
     assert!(trouble.is_lost());
+}
+
+#[test]
+fn quick_frames_only_where_a_window_can() {
+    use wgpu::PresentMode::{AutoNoVsync, AutoVsync, Fifo, Mailbox};
+    assert_eq!(Vsync::Quick.of(&[Fifo, Mailbox]), Mailbox);
+    assert_eq!(Vsync::Quick.of(&[Fifo]), AutoVsync);
+    assert_eq!(Vsync::On.of(&[Fifo, Mailbox]), AutoVsync);
+    assert_eq!(Vsync::Off.of(&[Fifo]), AutoNoVsync);
 }

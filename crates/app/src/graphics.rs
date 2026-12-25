@@ -281,8 +281,9 @@ pub(crate) struct Ready {
 }
 
 /// What goes wrong with a card while it draws.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub(crate) struct Trouble {
+    device: wgpu::Device,
     lost: Arc<AtomicBool>,
     said: Arc<Mutex<Option<String>>>,
 }
@@ -291,7 +292,11 @@ impl Trouble {
     /// Hears of everything that goes wrong with `device`, in place of
     /// stopping the program.
     fn heard_from(device: &wgpu::Device) -> Self {
-        let trouble = Self::default();
+        let trouble = Self {
+            device: device.clone(),
+            lost: Arc::default(),
+            said: Arc::default(),
+        };
         let (lost, said) = (trouble.lost.clone(), trouble.said.clone());
         device.set_device_lost_callback(move |_, why| {
             *said.lock().unwrap_or_else(PoisonError::into_inner) = Some(why);
@@ -306,6 +311,8 @@ impl Trouble {
 
     /// Whether the card has gone: its driver stopped or was updated.
     pub(crate) fn is_lost(&self) -> bool {
+        // A card that went only says so when it's asked for its news.
+        let _ = self.device.poll(wgpu::PollType::Poll);
         self.lost.load(Ordering::Acquire)
     }
 
@@ -332,34 +339,21 @@ pub(crate) enum Vsync {
     Quick,
 }
 
-impl Ready {
-    /// How its window is made to draw with it, `ahead` frames at most made
-    /// before they're shown.
-    pub(crate) fn window(&self, vsync: Vsync, ahead: u32) -> egui_wgpu::WgpuConfiguration {
-        egui_wgpu::WgpuConfiguration {
-            surface: egui_wgpu::SurfaceConfig {
-                present_mode: match vsync {
-                    Vsync::Off => wgpu::PresentMode::AutoNoVsync,
-                    // Only here is it known to be there: asked for where it
-                    // isn't, there'd be no picture at all.
-                    Vsync::Quick if self.newest_first() => wgpu::PresentMode::Mailbox,
-                    Vsync::On | Vsync::Quick => wgpu::PresentMode::AutoVsync,
-                },
-                desired_maximum_frame_latency: Some(ahead.clamp(1, 3)),
-            },
-            wgpu_setup: egui_wgpu::WgpuSetup::Existing(self.setup.clone()),
-            ..Default::default()
+impl Vsync {
+    /// The way of showing frames that does it, of those a window `can`.
+    pub(crate) fn of(self, can: &[wgpu::PresentMode]) -> wgpu::PresentMode {
+        match self {
+            Self::Off => wgpu::PresentMode::AutoNoVsync,
+            Self::Quick if can.contains(&wgpu::PresentMode::Mailbox) => wgpu::PresentMode::Mailbox,
+            Self::On | Self::Quick => wgpu::PresentMode::AutoVsync,
         }
     }
+}
 
-    /// Whether it can show the newest frame made, passing over older ones.
-    fn newest_first(&self) -> bool {
-        self.setup.adapter.get_info().backend == wgpu::Backend::Dx12
-    }
-
-    /// What goes wrong with it while it draws.
-    pub(crate) fn trouble(&self) -> Trouble {
-        self.trouble.clone()
+impl Ready {
+    /// What to draw with, and what goes wrong with it.
+    pub(crate) fn take(self) -> (egui_wgpu::WgpuSetupExisting, Trouble) {
+        (self.setup, self.trouble)
     }
 }
 

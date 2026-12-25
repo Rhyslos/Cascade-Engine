@@ -23,6 +23,7 @@ mod outside;
 #[cfg(test)]
 mod outside_tests;
 mod player;
+mod player_window;
 mod project;
 mod rip;
 #[cfg(test)]

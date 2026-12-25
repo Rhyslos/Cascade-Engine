@@ -967,7 +967,12 @@ pub fn draws(device: &wgpu::Device, queue: &wgpu::Queue) -> bool {
     };
     let blue = [0.0, 0.0, 1.0, 1.0];
     renderer.draw(device, queue, &target, &camera, &[sprite], blue);
-    let right = [[255, 0, 0, 255], [255, 0, 0, 255], [0, 0, 255, 255], [0, 0, 255, 255]];
+    let right = [
+        [255, 0, 0, 255],
+        [255, 0, 0, 255],
+        [0, 0, 255, 255],
+        [0, 0, 255, 255],
+    ];
     target
         .pixels(device, queue)
         .is_some_and(|shown| shown == right.concat().repeat(2))

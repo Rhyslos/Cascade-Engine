@@ -23,6 +23,9 @@ cas.workspace = true
 # The computer's clock, in its own time zone: the Console's times.
 jiff = "1.1"
 eframe.workspace = true
+# The player's own window.
+egui-winit.workspace = true
+winit.workspace = true
 image.workspace = true
 rfd.workspace = true
 trash.workspace = true

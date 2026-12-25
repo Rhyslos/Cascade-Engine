@@ -19,6 +19,9 @@ sound = { path = "crates/sound" }
 
 # The window and frame loop, drawing with wgpu.
 eframe = { version = "0.36", features = ["persistence", "wgpu"] }
+# The player's own window: the same versions eframe uses.
+winit = "0.30"
+egui-winit = { version = "0.36", default-features = false }
 # Must match the wgpu version eframe uses: the window and the renderer
 # share one GPU device.
 wgpu = "30.0"
