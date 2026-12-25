@@ -168,7 +168,7 @@ pub(super) enum SettingsPage {
     Window,
     Time,
     Pictures,
-    Display,
+    Graphics,
     DrawLayers,
     Palettes,
     Slopes,
@@ -197,8 +197,8 @@ pub(super) const CATEGORIES: [(&str, &[SettingsPage]); 8] = [
     (
         "Rendering",
         &[
+            SettingsPage::Graphics,
             SettingsPage::Pictures,
-            SettingsPage::Display,
             SettingsPage::DrawLayers,
             SettingsPage::Palettes,
         ],
@@ -223,7 +223,7 @@ impl SettingsPage {
             Self::Window => "Window",
             Self::Time => "Time",
             Self::Pictures => "Pictures",
-            Self::Display => "Display",
+            Self::Graphics => "Graphics",
             Self::DrawLayers => "Draw layers",
             Self::Palettes => "Palettes",
             Self::Gamepad => "Gamepad",
@@ -254,7 +254,9 @@ impl SettingsPage {
             Self::Window => "window full screen size resizable",
             Self::Time => "ticks a second clock speed random seed same each play pause away focus",
             Self::Pictures => "pictures sharp pixels smooth blend filter",
-            Self::Display => "vertical sync vsync tearing",
+            Self::Graphics => {
+                "graphics directx vulkan opengl compatibility card driver vertical sync vsync tearing frames a second limit smooth"
+            }
             Self::DrawLayers => {
                 "draw layers order depth z front back behind sort feet background foreground"
             }
@@ -450,7 +452,7 @@ impl Editor {
             | SettingsPage::Slopes
             | SettingsPage::Identity
             | SettingsPage::Window
-            | SettingsPage::Display
+            | SettingsPage::Graphics
             | SettingsPage::Gamepad
             | SettingsPage::WhilePlaying => {
                 let room = egui::vec2(
@@ -463,6 +465,9 @@ impl Editor {
                         .show(ui, |ui| {
                             self.settings_rows(ui, page);
                             self.more_rows(ui, page);
+                            if page == SettingsPage::Graphics {
+                                self.graphics_rows(ui);
+                            }
                             fields::tip_line_in(
                                 ui,
                                 "A dot before a setting marks one changed from how a new project has it.",
@@ -785,7 +790,7 @@ impl Editor {
                 fields::section_caps(ui, "Window");
                 fields::tip_line_in(
                     ui,
-                    "Used once games are played outside the editor; in the editor a game plays in its Game tab.",
+                    "Used when the game is played in a window of its own; in the editor it plays in its Game tab.",
                     colour::TEXT_META,
                 );
                 if fields::setting_row(
@@ -846,20 +851,6 @@ impl Editor {
                     },
                 ) {
                     game.pause_when_away = new.pause_when_away;
-                }
-            }
-            SettingsPage::Display => {
-                fields::section_caps(ui, "Display");
-                if fields::setting_row(
-                    ui,
-                    "Vertical sync",
-                    "Frames wait for the screen, so moving pictures never tear. Used once games are played outside the editor.",
-                    game.vsync != new.vsync,
-                    |ui| {
-                        fields::checkbox(ui, "Vertical sync", &mut game.vsync);
-                    },
-                ) {
-                    game.vsync = new.vsync;
                 }
             }
             SettingsPage::Gamepad => {

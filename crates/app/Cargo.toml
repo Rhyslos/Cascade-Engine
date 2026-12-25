@@ -23,6 +23,9 @@ cas.workspace = true
 # The computer's clock, in its own time zone: the Console's times.
 jiff = "1.1"
 eframe.workspace = true
+# The player's own window.
+egui-winit.workspace = true
+winit.workspace = true
 image.workspace = true
 rfd.workspace = true
 trash.workspace = true
@@ -35,6 +38,8 @@ game.workspace = true
 sound.workspace = true
 render.workspace = true
 updater.workspace = true
+# Waits for the graphics card to answer.
+pollster.workspace = true
 # How much memory the program uses: the speed test's memory row.
 memory-stats = "1"
 # Reads a project's font files before they're given to the window, which
@@ -53,7 +58,6 @@ gilrs.workspace = true
 winresource.workspace = true
 
 [dev-dependencies]
-pollster.workspace = true
 proptest.workspace = true
 
 [lints]

@@ -275,6 +275,15 @@ impl Editor {
         }
     }
 
+    /// The card the editor draws with, and how.
+    pub(super) fn card(&self) -> Option<(String, String)> {
+        let info = self.speed.gpu.as_ref()?.adapter.get_info();
+        Some((
+            info.name,
+            crate::graphics::name_of(info.backend).to_string(),
+        ))
+    }
+
     /// File › Speed test…: opens the window and starts timing.
     pub(super) fn open_speed_test(&mut self, ctx: &egui::Context) {
         self.speed.open = true;

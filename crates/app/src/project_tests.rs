@@ -169,7 +169,7 @@ proptest! {
     #[test]
     fn a_damaged_real_project_file_never_crashes(cut in 0usize..400, junk in ".{0,10}") {
         let actions = Some(saved_actions(&game::input::Actions::default()));
-        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), version: "0.1.0".into(), main: "main.clevel".into(), game: Game::default(), tags: vec!["Enemy".into()], layers: vec!["Ground".into()], draw_layers: Vec::new(), default_draw_layer: None, actions, languages: vec!["en".into(), "nb".into()], palettes: Vec::new(), speakers: Vec::new(), debug: Debugging::default(), sound: GameSound::default(), grid: ViewGrid::default() });
+        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), version: "0.1.0".into(), main: "main.clevel".into(), game: Game::default(), tags: vec!["Enemy".into()], layers: vec!["Ground".into()], draw_layers: Vec::new(), default_draw_layer: None, actions, languages: vec!["en".into(), "nb".into()], palettes: Vec::new(), speakers: Vec::new(), debug: Debugging::default(), sound: GameSound::default(), graphics: Default::default(), grid: ViewGrid::default() });
         let cut = cut.min(text.len());
         let cut = (0..=cut).rev().find(|n| text.is_char_boundary(*n)).unwrap_or(0);
         let _ = read(&format!("{}{junk}{}", &text[..cut], &text[cut..]));
@@ -268,6 +268,7 @@ fn actions_are_kept_in_the_project_file_and_read_back() {
         speakers: Vec::new(),
         debug: Debugging::default(),
         sound: GameSound::default(),
+        graphics: Default::default(),
         grid: ViewGrid::default(),
     };
     let text = write(&file);
@@ -417,6 +418,7 @@ fn the_new_game_settings_are_kept_and_left_out_while_as_a_new_project_has_them()
         speakers: Vec::new(),
         debug: Debugging::default(),
         sound: GameSound::default(),
+        graphics: Default::default(),
         grid: ViewGrid::default(),
     });
     for word in [
@@ -436,12 +438,22 @@ fn the_new_game_settings_are_kept_and_left_out_while_as_a_new_project_has_them()
     file.game.window_times = 2;
     file.game.resizable = false;
     file.game.pause_when_away = true;
-    file.game.vsync = false;
+    file.graphics.vsync = crate::graphics::Vsync::Off;
     file.game.dead_zone = 0.3;
     file.debug.colliders = true;
     file.debug.pause_on_mistake = true;
     let again = read(&write(&file)).unwrap();
     assert_eq!(again, file);
+}
+
+#[test]
+fn vertical_sync_turned_off_before_the_graphics_page_stays_off() {
+    let old = "format = 1\nname = \"Farm\"\n[game]\nresolution = [320, 180]\nper_unit = 16.0\nscaling = \"pixel-perfect\"\nvsync = false\n";
+    let file = read(old).unwrap();
+    assert_eq!(file.graphics.vsync, crate::graphics::Vsync::Off);
+    let written = write(&file);
+    assert_eq!(written.matches("vsync").count(), 1, "{written}");
+    assert_eq!(read(&written).unwrap(), file);
 }
 
 #[test]

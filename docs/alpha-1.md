@@ -287,12 +287,12 @@ Measured on 2026-12-24 on the build machine (2 cores).
 ### 9a. The game in a window of its own
 
 1. ✅ (pull request 497) **The player:** a second, smaller program that plays a project with none of the editor in it, from the first level to the last, saves and options too. *Why:* everything below is built on it.
-2. ⬜ **Play in its own window,** from the editor. *Why:* seeing the game as others will.
+2. ✅ (pull request 498) **Play in its own window,** from the editor. *Why:* seeing the game as others will.
 
 ### 9b. Drawing on any computer
 
-3. ⬜ **Graphics that find their way:** DirectX 12, then Vulkan, then OpenGL, then Compatibility, which needs no graphics card. What failed is remembered until the driver changes, and a project can choose its own order. *Why:* a black window is the most common way a game fails on someone else's computer.
-4. ⬜ **When the driver stops,** the game draws again where the player was. *Why:* drivers are updated while games run.
+3. ✅ (pull request 498) **Graphics that find their way:** DirectX 12, then Vulkan, then OpenGL, then Compatibility, which needs no graphics card. What failed is remembered until the driver changes, and a project can choose its own order. *Why:* a black window is the most common way a game fails on someone else's computer.
+4. ✅ (pull request 498) **When the driver stops,** the game draws again where the player was. *Why:* drivers are updated while games run.
 5. ⬜ **Smoothness:** vertical sync, most frames a second, fewer when away, frames made ahead, and movement drawn between ticks. *Why:* the same game on a 60, a 144 and a 240 Hz screen.
 6. ⬜ **Memory:** how big a picture sheet may be, smaller by itself on cards that can't take it, and how many pictures are kept ready. *Why:* old cards, and big games.
 7. ⬜ **Players choose:** the graphics mode, vertical sync, most frames and full screen on the options screen and from code. *Why:* it's their computer.

@@ -12,6 +12,7 @@ mod editor;
 mod editor_window;
 mod files;
 mod gamepad;
+mod graphics;
 mod guide;
 mod launcher;
 mod level_file;
@@ -22,6 +23,7 @@ mod outside;
 #[cfg(test)]
 mod outside_tests;
 mod player;
+mod player_window;
 mod project;
 mod rip;
 #[cfg(test)]

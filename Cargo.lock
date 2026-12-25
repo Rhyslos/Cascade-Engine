@@ -221,6 +221,7 @@ version = "0.0.1"
 dependencies = [
  "cas",
  "eframe",
+ "egui-winit",
  "game",
  "gilrs",
  "image",
@@ -240,6 +241,7 @@ dependencies = [
  "toml",
  "trash",
  "updater",
+ "winit",
  "winresource",
 ]
 

@@ -1053,3 +1053,13 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **A game on its own is played by the same code as Play in the editor,** in a second, smaller program beside the engine. *Alternative:* a player written apart, smaller still, which could play a game differently.
 - **`quit;` in the editor is now as pressing Stop.** Before, it was said as a mistake. *Alternative:* the game stands still.
 - **When a game's code can't start at all, the player says why** in its window, in the words Problems uses. *Alternative:* the window closes.
+
+## Graphics (2026-12-25)
+
+- **Each mode is tried before the window opens:** it draws a small picture that's read back, so a mode that draws wrongly is passed over like one that fails. *Alternative:* trusting what the driver says.
+- **A mode that crashed the game last time counts as failed** there until the driver changes. If everything failed before, all are tried again. *Alternative:* the player chooses by hand.
+- **Compatibility is Windows' own way of drawing with the processor,** so nothing is added to the game for it. *Alternative:* one built into Cascade, bigger and slower.
+- **A lost card is taken up again in the same window, four times within a minute at most.** *Alternative:* no limit, and a game that flickers for ever.
+- **Buttons are heard after waiting for the screen, not before,** so a press shows about a frame sooner. *Alternative:* the usual order.
+- **15 frames a second while another window is in front.** *Alternative:* as fast as in front.
+- **Playing in its own window plays what's saved,** from the first level, and says so if something isn't. *Alternative:* saving everything first.

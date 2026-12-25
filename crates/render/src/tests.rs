@@ -873,6 +873,19 @@ fn a_tile_never_shows_its_neighbour_in_the_set_at_any_zoom() {
 }
 
 #[test]
+fn a_card_that_draws_is_known_to() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    assert!(draws(&device, &queue));
+    // One that's gone draws nothing, and says nothing worse.
+    device.on_uncaptured_error(std::sync::Arc::new(|_| ()));
+    device.destroy();
+    assert!(!draws(&device, &queue));
+}
+
+#[test]
 fn a_light_shines_through_the_dark_and_only_where_its_edge_goes() {
     let Some((device, queue)) = gpu() else {
         eprintln!("no GPU here: the drawing test didn't run");
