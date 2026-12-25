@@ -6,7 +6,7 @@
 
 use super::context::Context;
 use crate::input::Pressed;
-use crate::screens::{Asks, Element, Laid, Screen, Shows, with_item};
+use crate::screens::{Asks, Element, Keys, Laid, Screen, Shows, with_item};
 
 /// How far a stick leans before it goes to another button.
 const LEANS: f32 = 0.5;
@@ -27,6 +27,13 @@ pub struct OnButton {
     pub item: Option<usize>,
 }
 
+impl OnButton {
+    /// Whether it's `other`; one not in a list counts as item 0.
+    fn is(&self, other: &Self) -> bool {
+        self.part == other.part && self.item.unwrap_or(0) == other.item.unwrap_or(0)
+    }
+}
+
 /// What the keys are doing in the game's menus, from tick to tick.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Menus {
@@ -36,6 +43,8 @@ pub(super) struct Menus {
     pointed: Option<OnButton>,
     /// The way Move is held, and how long until it goes on.
     held: Option<([i8; 2], f64)>,
+    /// The button game code sent the keys to, until they're there.
+    sent: Option<OnButton>,
 }
 
 /// A button the keys can go to.
@@ -58,6 +67,7 @@ impl Context {
         self.menus.pointed.clone_from(&pointed);
         let way = self.menu_way();
         let buttons = self.menu_buttons();
+        let sent = self.menus.sent.take();
         if buttons.is_empty() {
             self.screens.on_button = None;
             return;
@@ -66,6 +76,12 @@ impl Context {
             on.as_ref()
                 .and_then(|on| buttons.iter().position(|b| b.on == *on))
         };
+        if let Some(sent) = sent
+            && let Some(n) = buttons.iter().position(|b| sent.is(&b.on))
+        {
+            self.screens.on_button = Some(buttons[n].on.clone());
+            return;
+        }
         // The mouse coming onto a button takes the keys along.
         if moved && let Some(n) = at(&pointed) {
             self.screens.on_button = Some(buttons[n].on.clone());
@@ -104,6 +120,40 @@ impl Context {
             // hero mustn't jump at it too.
             self.frame.use_up_presses();
         }
+    }
+
+    /// The button the player is on: the keys' if they're on one, or else the
+    /// mouse's.
+    pub(super) fn lit(&self) -> Option<OnButton> {
+        let mouse = || {
+            let part = self.frame.pointed.clone()?;
+            self.can_be_pressed(&part).then_some(OnButton {
+                part,
+                item: self.frame.pointed_item,
+            })
+        };
+        let keys = || self.screens.on_button.clone();
+        self.menus.sent.clone().or_else(keys).or_else(mouse)
+    }
+
+    /// Sends the keys to the button `part`, for its list's `item`.
+    pub(super) fn send_keys(&mut self, part: String, item: usize) {
+        self.menus.sent = Some(OnButton {
+            part,
+            item: Some(item),
+        });
+    }
+
+    /// Whether the part `path` (`Shop.Buy`) is something to press.
+    pub(super) fn can_be_pressed(&self, path: &str) -> bool {
+        let Some((screen, part)) = path.split_once('.') else {
+            return false;
+        };
+        let screen = self.screen_files.iter().find(|(name, _)| name == screen);
+        screen.is_some_and(|(_, screen)| {
+            let mut parts = screen.elements.iter();
+            parts.any(|e| e.name == part && e.heard().is_some())
+        })
     }
 
     /// The way to go this tick, across and down, if any: as Move is pushed,
@@ -146,7 +196,11 @@ impl Context {
             .rev()
             .filter(|name| *name != crate::dialogue_box::SCREEN)
             .filter_map(|name| self.screen_files.iter().find(|(n, _)| n == name))
-            .filter(|(_, screen)| screen.keys || !self.holds.is_empty())
+            .filter(|(_, screen)| match screen.keys {
+                Keys::WhileHeld => !self.holds.is_empty(),
+                Keys::Always => true,
+                Keys::Never => false,
+            })
             .map(|(name, screen)| self.buttons_of(name, screen))
             .find(|buttons| !buttons.is_empty())
             .unwrap_or_default()

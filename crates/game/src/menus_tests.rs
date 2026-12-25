@@ -1,6 +1,6 @@
 use super::*;
 use crate::input::{Actions, Devices, OnScreen};
-use crate::screens::{Element, Screen, Shows};
+use crate::screens::{Element, Keys, Screen, Shows};
 
 /// A button called `name` at `at`, 60 by 20, sitting in `parent`.
 fn button(name: &str, at: [f32; 2], parent: Option<&str>) -> Element {
@@ -24,7 +24,7 @@ struct Menu {
 }
 
 impl Menu {
-    fn new(elements: Vec<Element>, keys: bool, held: bool) -> Self {
+    fn new(elements: Vec<Element>, keys: Keys, held: bool) -> Self {
         let source = "import Pressed, World from \"game\";\n\nexport single module Hears {\n    link Pressed: heard;\n    method heard(int item, string words) {\n        print(\"{words} {item}\");\n    }\n}\nend\n";
         let names = Names {
             screens: vec![(
@@ -108,7 +108,7 @@ fn pause() -> Vec<Element> {
 
 #[test]
 fn a_held_game_s_menu_starts_on_its_top_button_and_goes_the_way_that_s_pushed() {
-    let mut menu = Menu::new(pause(), false, true);
+    let mut menu = Menu::new(pause(), Keys::WhileHeld, true);
     assert_eq!(menu.on().as_deref(), Some("Menu.Resume"));
     for (key, on) in [
         ("S", "Menu.Options"),
@@ -131,7 +131,7 @@ fn a_button_in_line_comes_before_a_nearer_one_to_the_side() {
         button("More", [200.0, 0.0], None),
         button("Close", [40.0, 40.0], None),
     ];
-    let mut menu = Menu::new(parts, false, true);
+    let mut menu = Menu::new(parts, Keys::WhileHeld, true);
     menu.tap("Right");
     assert_eq!(menu.on().as_deref(), Some("Menu.More"));
     // Nothing straight below: the nearest to the side.
@@ -141,7 +141,7 @@ fn a_button_in_line_comes_before_a_nearer_one_to_the_side() {
 
 #[test]
 fn accept_presses_the_button_the_keys_are_on_once() {
-    let mut menu = Menu::new(pause(), false, true);
+    let mut menu = Menu::new(pause(), Keys::WhileHeld, true);
     menu.tap("S");
     menu.devices.set("Pad A", true);
     let mut said = menu.go();
@@ -153,7 +153,7 @@ fn accept_presses_the_button_the_keys_are_on_once() {
 
 #[test]
 fn the_press_that_chose_a_button_does_nothing_else() {
-    let mut menu = Menu::new(pause(), false, true);
+    let mut menu = Menu::new(pause(), Keys::WhileHeld, true);
     menu.devices.set("Space", true);
     assert_eq!(menu.go(), ["Resume 0"]);
     let c = menu.bridge.lua.app_data_ref::<Context>().unwrap();
@@ -165,7 +165,7 @@ fn a_held_stick_goes_on_after_a_moment() {
     let many = (0..6)
         .map(|n| button(&format!("B{n}"), [10.0, 25.0 * n as f32], None))
         .collect();
-    let mut menu = Menu::new(many, false, true);
+    let mut menu = Menu::new(many, Keys::WhileHeld, true);
     menu.devices.set("Down", true);
     menu.go();
     assert_eq!(menu.on().as_deref(), Some("Menu.B1"));
@@ -181,11 +181,11 @@ fn a_held_stick_goes_on_after_a_moment() {
 
 #[test]
 fn buttons_over_a_running_game_leave_its_keys_alone_unless_the_screen_says_so() {
-    let mut menu = Menu::new(pause(), false, false);
+    let mut menu = Menu::new(pause(), Keys::WhileHeld, false);
     menu.tap("S");
     assert_eq!(menu.on(), None);
     assert!(menu.tap("Space").is_empty());
-    let mut title = Menu::new(pause(), true, false);
+    let mut title = Menu::new(pause(), Keys::Always, false);
     assert_eq!(title.tap("Space"), ["Resume 0"]);
 }
 
@@ -201,7 +201,7 @@ fn a_pop_up_takes_the_keys_and_a_list_s_items_are_each_a_button() {
     }
     let mut parts = pause();
     parts.extend([popup, list, item]);
-    let mut menu = Menu::new(parts, false, true);
+    let mut menu = Menu::new(parts, Keys::WhileHeld, true);
     let mut c = menu.bridge.lua.app_data_mut::<Context>().unwrap();
     let items = ["one", "two"].map(String::from).to_vec();
     c.screens.items.insert("Menu.Slots".into(), items);
@@ -221,11 +221,12 @@ fn a_pop_up_takes_the_keys_and_a_list_s_items_are_each_a_button() {
 
 #[test]
 fn the_mouse_coming_onto_a_button_takes_the_keys_along() {
-    let mut menu = Menu::new(pause(), false, true);
+    let mut menu = Menu::new(pause(), Keys::WhileHeld, true);
     menu.devices.set_on_screen(Some(OnScreen {
         part: "Menu.Sound".into(),
         item: None,
         button: None,
+        keeps_clicks: true,
     }));
     menu.go();
     assert_eq!(menu.on().as_deref(), Some("Menu.Sound"));
@@ -236,14 +237,48 @@ fn the_mouse_coming_onto_a_button_takes_the_keys_along() {
 }
 
 #[test]
+fn a_screen_for_the_mouse_alone_takes_no_keys_however_still_the_game_is() {
+    let mut bar = Menu::new(pause(), Keys::Never, true);
+    assert_eq!(bar.on(), None);
+    assert!(bar.tap("Space").is_empty());
+}
+
+#[test]
+fn code_sends_the_keys_to_a_button_and_asks_which_they_are_on() {
+    let mut menu = Menu::new(pause(), Keys::WhileHeld, true);
+    let lit = |menu: &Menu| menu.bridge.lua.app_data_ref::<Context>().unwrap().lit();
+    let mut c = menu.bridge.lua.app_data_mut::<Context>().unwrap();
+    assert!(c.can_be_pressed("Menu.Sound") && !c.can_be_pressed("Menu.Gone"));
+    c.send_keys("Menu.Sound".into(), 0);
+    drop(c);
+    // Asked in the same tick, it's there already.
+    assert_eq!(lit(&menu).unwrap().part, "Menu.Sound");
+    menu.go();
+    assert_eq!(menu.on().as_deref(), Some("Menu.Sound"));
+    menu.tap("Left");
+    assert_eq!(lit(&menu).unwrap().part, "Menu.Options");
+    // With no keys on any, it's the one under the mouse.
+    let mut bar = Menu::new(pause(), Keys::Never, false);
+    assert_eq!(lit(&bar), None);
+    bar.devices.set_on_screen(Some(OnScreen {
+        part: "Menu.Resume".into(),
+        item: None,
+        button: None,
+        keeps_clicks: true,
+    }));
+    bar.go();
+    assert_eq!(lit(&bar).unwrap().part, "Menu.Resume");
+}
+
+#[test]
 fn a_loop_of_parents_and_no_buttons_at_all_are_nothing_to_go_to() {
     let mut parts = vec![
         button("A", [0.0, 0.0], Some("B")),
         button("B", [0.0, 30.0], Some("A")),
     ];
-    let mut menu = Menu::new(parts.clone(), false, true);
+    let mut menu = Menu::new(parts.clone(), Keys::WhileHeld, true);
     menu.tap("S");
     assert!(menu.on().is_some());
     parts.iter_mut().for_each(|p| p.hidden = true);
-    assert_eq!(Menu::new(parts, false, true).on(), None);
+    assert_eq!(Menu::new(parts, Keys::WhileHeld, true).on(), None);
 }

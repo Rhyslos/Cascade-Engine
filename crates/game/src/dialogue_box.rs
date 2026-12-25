@@ -113,7 +113,7 @@ pub fn ready_made() -> Screen {
     Screen {
         design: None,
         stays: false,
-        keys: false,
+        keys: crate::screens::Keys::WhileHeld,
         style: Default::default(),
         steps: false,
         player: Default::default(),

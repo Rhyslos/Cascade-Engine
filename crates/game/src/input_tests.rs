@@ -213,6 +213,7 @@ fn buy(item: Option<usize>) -> OnScreen {
         part: "Shop.Buy".to_string(),
         item,
         button: Some(("BuyPressed".to_string(), "Buy".to_string())),
+        keeps_clicks: true,
     }
 }
 
@@ -257,6 +258,37 @@ fn a_screen_button_is_pressed_only_let_go_on_itself() {
     devices.set(POINTER_BUTTON, false);
     devices.set_on_screen(Some(quiet));
     assert!(devices.sample(&actions).pressed.is_empty());
+}
+
+#[test]
+fn a_click_on_a_screen_with_something_to_click_is_not_the_game_s() {
+    let actions = Actions([("Use".to_string(), Action::Button(vec!["Mouse Left".into()]))].into());
+    let mut devices = Devices::default();
+    // Down on the hotbar, dragged off it: the game never hears it.
+    devices.set("Mouse Left", true);
+    devices.set_on_screen(Some(buy(None)));
+    assert_eq!(devices.sample(&actions).get("Use"), ActionState::default());
+    devices.set_on_screen(None);
+    assert!(!devices.sample(&actions).get("Use").held);
+    devices.set("Mouse Left", false);
+    devices.set_on_screen(None);
+    assert!(!devices.sample(&actions).get("Use").released);
+    // Down on the world, moved over the hotbar: held until it's let go.
+    devices.set("Mouse Left", true);
+    devices.set_on_screen(None);
+    assert!(devices.sample(&actions).get("Use").pressed);
+    devices.set_on_screen(Some(buy(None)));
+    assert!(devices.sample(&actions).get("Use").held);
+    devices.set("Mouse Left", false);
+    devices.set_on_screen(Some(buy(None)));
+    assert!(devices.sample(&actions).get("Use").released);
+    // A clock with nothing to click lets the click through.
+    let mut clock = buy(None);
+    (clock.button, clock.keeps_clicks) = (None, false);
+    devices.set("Mouse Left", true);
+    devices.set("Mouse Left", false);
+    devices.set_on_screen(Some(clock));
+    assert!(devices.sample(&actions).get("Use").pressed);
 }
 
 #[test]

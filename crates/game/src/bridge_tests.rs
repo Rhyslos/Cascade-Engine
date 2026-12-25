@@ -4946,7 +4946,7 @@ end
     let screen = Screen {
         design: None,
         stays: false,
-        keys: false,
+        keys: crate::screens::Keys::WhileHeld,
         style: Default::default(),
         steps: false,
         player: Default::default(),

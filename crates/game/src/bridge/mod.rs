@@ -216,6 +216,8 @@ pub const CALLS: &[&str] = &[
     "set_items",
     "set_save_pictures",
     "finish_typing",
+    "button_lit",
+    "light_button",
     // Translations.
     "line",
     "use_language",
@@ -348,6 +350,7 @@ pub const CALLS: &[&str] = &[
     "held",
     "pressed",
     "released",
+    "on_screen",
     "axis",
     "pointer",
     "rumble",

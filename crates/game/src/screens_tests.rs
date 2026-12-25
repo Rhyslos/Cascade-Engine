@@ -15,7 +15,7 @@ fn hud() -> Screen {
     Screen {
         design: None,
         stays: false,
-        keys: false,
+        keys: Keys::Always,
         style: Default::default(),
         steps: false,
         player: Default::default(),
@@ -136,7 +136,7 @@ fn shop() -> Screen {
     Screen {
         design: Some([200, 100]),
         stays: false,
-        keys: false,
+        keys: Keys::Always,
         style: Default::default(),
         steps: false,
         player: Default::default(),
@@ -256,7 +256,7 @@ fn a_loop_of_parents_or_a_missing_one_puts_parts_on_the_screen() {
     let screen = Screen {
         design: None,
         stays: false,
-        keys: false,
+        keys: Keys::Always,
         style: Default::default(),
         steps: false,
         player: Default::default(),
@@ -862,4 +862,13 @@ fn a_text_keeps_its_curve_within_a_half_turn() {
         ..Screen::default()
     };
     assert!(read(&write(&screen)).is_err());
+}
+
+#[test]
+fn an_older_file_s_tick_for_keys_is_always() {
+    let with = |keys: &str| read(&format!("format = {FORMAT}\n{keys}")).map(|s| s.keys);
+    assert_eq!(with("keys = true\n").unwrap(), Keys::Always);
+    assert_eq!(with("keys = \"never\"\n").unwrap(), Keys::Never);
+    assert_eq!(with("").unwrap(), Keys::WhileHeld);
+    assert!(with("keys = \"often\"\n").is_err());
 }

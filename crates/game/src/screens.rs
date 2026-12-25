@@ -1192,6 +1192,51 @@ impl Element {
     }
 }
 
+/// When keys and a gamepad reach a screen's buttons.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", from = "KeysFile")]
+pub enum Keys {
+    /// While the game is held still, as by a pause menu.
+    #[default]
+    WhileHeld,
+    /// While it runs too, as on a title screen.
+    Always,
+    /// Only the mouse, as for a hotbar.
+    Never,
+}
+
+impl Keys {
+    fn is_usual(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// How a file says it: `true` in older ones is always.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum KeysFile {
+    Ticked(bool),
+    Says(KeysSaid),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum KeysSaid {
+    WhileHeld,
+    Always,
+    Never,
+}
+
+impl From<KeysFile> for Keys {
+    fn from(file: KeysFile) -> Self {
+        match file {
+            KeysFile::Ticked(false) | KeysFile::Says(KeysSaid::WhileHeld) => Self::WhileHeld,
+            KeysFile::Ticked(true) | KeysFile::Says(KeysSaid::Always) => Self::Always,
+            KeysFile::Says(KeysSaid::Never) => Self::Never,
+        }
+    }
+}
+
 /// A screen: its elements, each drawn after the one it sits in, in the
 /// list's order, pop-ups last, over everything else.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -1202,9 +1247,8 @@ pub struct Screen {
     /// Whether it stays shown when the game goes to another level, as a
     /// HUD does; otherwise a level change hides it, whoever showed it.
     pub stays: bool,
-    /// Whether keys and a gamepad go between its buttons while the game
-    /// runs, as on a title screen; while it's held still they always do.
-    pub keys: bool,
+    /// When keys and a gamepad go between its buttons.
+    pub keys: Keys,
     /// How the whole of it looks.
     pub style: Style,
     /// Whether it's only ever drawn a whole number of times its own size, so
@@ -1475,8 +1519,8 @@ struct File {
     design: Option<[u32; 2]>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     stays: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    keys: bool,
+    #[serde(default, skip_serializing_if = "Keys::is_usual")]
+    keys: Keys,
     #[serde(default, skip_serializing_if = "Style::is_plain")]
     look: Style,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

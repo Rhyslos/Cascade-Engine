@@ -200,6 +200,12 @@ export single module Screens {{
     method ScreenLook look(ScreenPart part) {{ return nothing; }}
     -- Shows the rest of a text's words at once.
     method finishTyping(ScreenPart part) {{ }}
+    -- The button the player is on, by keys, gamepad or mouse; nothing when they're on none.
+    method ScreenPart pointedAt() {{ return nothing; }}
+    -- Which of its list's items that button is for, from 0.
+    method int pointedItem() {{ return 0; }}
+    -- Sends the keys and gamepad to a button; in a list, to the one for an item.
+    method pointAt(ScreenPart button, int item: 0) {{ }}
     -- Whether a text is still typing its words out.
     method bool isTyping(ScreenPart part) {{ return false; }}
 }}
@@ -290,6 +296,20 @@ return {
 			end,
 			finishTyping = function(_, part)
 				engine.finish_typing(named(part, "Screens.finishTyping( … )", PARTS))
+			end,
+			pointedAt = function(_)
+				local part = engine.button_lit()
+				return if part ~= nil then E.option("ScreenPart", part) else nil
+			end,
+			pointedItem = function(_)
+				local _, item = engine.button_lit()
+				return item
+			end,
+			pointAt = function(_, button, item)
+				local path = named(button, "Screens.pointAt( … )", PARTS)
+				if not engine.light_button(path, item or 0) then
+					V.stop(`Screens.pointAt( … ) was given {path}, which isn't something to press: give it a button, or a part with a name under When clicked.`)
+				end
 			end,
 			isTyping = function(_, part)
 				return engine.is_typing(named(part, "Screens.isTyping( … )", PARTS))
@@ -423,6 +443,26 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         context(lua, |c| {
             let colour = colour.map(|v| v.clamp(0.0, 1.0) as f32);
             c.screens.colours.insert(part, colour);
+        })
+    });
+    call!(lua, engine, "button_lit", |lua, (): ()| {
+        context(lua, |c| {
+            let on = c.lit();
+            let item = on.as_ref().and_then(|on| on.item).unwrap_or(0);
+            (on.map(|on| on.part), item)
+        })
+    });
+    call!(lua, engine, "light_button", |lua,
+                                        (part, item): (
+        String,
+        i64
+    )| {
+        context(lua, |c| {
+            let can = c.can_be_pressed(&part);
+            if can {
+                c.send_keys(part, usize::try_from(item).unwrap_or(0));
+            }
+            can
         })
     });
     call!(lua, engine, "finish_typing", |lua, part: String| {

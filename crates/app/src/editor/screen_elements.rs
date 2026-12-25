@@ -177,7 +177,7 @@ pub(super) fn duplicate_element(page: &mut OpenScreen, at: usize) {
             let taken = Screen {
                 design: None,
                 stays: false,
-                keys: false,
+                keys: game::screens::Keys::WhileHeld,
                 style: Default::default(),
                 steps: false,
                 player: Default::default(),

@@ -11,7 +11,7 @@ use crate::ui::fields::{self, Axis, Number};
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Rect, Ui, vec2};
-use game::screens::{self, Drawing, Element, Flow, ForPlayer, Pin, Reaction, Shows, Style};
+use game::screens::{self, Drawing, Element, Flow, ForPlayer, Keys, Pin, Reaction, Shows, Style};
 use std::ops::RangeInclusive;
 
 /// The font row: the editor's own, or one of the project's `fonts` (a font
@@ -241,10 +241,27 @@ pub(super) fn design_card(ui: &mut Ui, page: &mut OpenScreen) {
                 "Hidden when the game goes to another level, whoever showed it."
             },
         );
-        fields::checkbox_row(ui, "Keys work while the game runs", &mut page.screen.keys);
+        fields::row(ui, "Keys", |ui| {
+            let when = [
+                (Keys::WhileHeld, "While held"),
+                (Keys::Always, "Always"),
+                (Keys::Never, "Never"),
+            ];
+            widgets::segmented(ui, "Keys", &mut page.screen.keys, &when);
+        });
         fields::tip_line(
             ui,
-            "Move goes between its buttons and Accept (or Jump) presses one, by keys or gamepad. While the game is held still, as by a pause menu, they always do. Tick this for a title screen.",
+            match page.screen.keys {
+                Keys::WhileHeld => {
+                    "By keys or gamepad, Move goes between its buttons and Accept (or Jump) presses one while the game is held still, as by a pause menu."
+                }
+                Keys::Always => {
+                    "By keys or gamepad, Move goes between its buttons and Accept (or Jump) presses one while the game runs too, as on a title screen."
+                }
+                Keys::Never => {
+                    "Only the mouse presses its buttons, as for a hotbar, so Accept can't press one by accident."
+                }
+            },
         );
     });
 }

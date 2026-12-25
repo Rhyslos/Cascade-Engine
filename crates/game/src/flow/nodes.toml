@@ -1137,6 +1137,15 @@ says = "Shows one part of a screen, and all it holds."
 in = ["part|Part|choice:ScreenPart|"]
 cas = "Screens.showPart({part})"
 [[node]]
+key = "pointAt"
+name = "Point at button"
+job = "see"
+menu = "Screens"
+icon = "screen"
+says = "Sends the keys and gamepad to a button; in a list, to the one for an item."
+in = ["button|Button|choice:ScreenPart|", "item|Item|whole|0"]
+cas = "Screens.pointAt({button}, {item})"
+[[node]]
 key = "hidePart"
 name = "Hide part"
 job = "see"
@@ -1934,6 +1943,20 @@ menu = "Screens and talking"
 says = "Whether a screen is shown."
 in = ["screen|Screen|choice:ScreenFile|"]
 value = ["value||bool|Screens.isShown({screen})"]
+[[node]]
+key = "buttonPointedAt"
+name = "Button pointed at"
+job = "values"
+menu = "Screens and talking"
+says = "The button the player is on, by keys, gamepad or mouse, and its list's item."
+value = ["button|button|choice:ScreenPart|Screens.pointedAt()", "item|item|whole|Screens.pointedItem()"]
+[[node]]
+key = "mouseOnScreen"
+name = "Mouse on a screen"
+job = "values"
+menu = "Screens and talking"
+says = "Whether the mouse is on a screen's button, panel or pop-up."
+value = ["value||bool|Input.isOnScreen()"]
 [[node]]
 key = "isTyping"
 name = "Is typing"

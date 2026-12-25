@@ -180,7 +180,7 @@ fn a_faster_text_speed_types_words_out_faster() {
             Screen {
                 design: None,
                 stays: false,
-                keys: false,
+                keys: crate::screens::Keys::WhileHeld,
                 style: Default::default(),
                 steps: false,
                 player: Default::default(),
