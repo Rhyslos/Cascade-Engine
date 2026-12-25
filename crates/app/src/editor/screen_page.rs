@@ -3,7 +3,7 @@
 //! elements listed down the left (+ Text, + Picture, + Bar), the game's
 //! picture in the middle with the screen drawn on it (a click picks an
 //! element, a drag moves it), and the picked element's settings on the
-//! right. Every change is saved at once, as the clips page's are.
+//! right. Saved with Ctrl + S, as every page is.
 //!
 //! `draw` draws a screen over a picture of the game, here and over the
 //! game while it plays (`viewport.rs`).

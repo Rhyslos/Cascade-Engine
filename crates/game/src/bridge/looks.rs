@@ -133,7 +133,7 @@ export state Look = [{}];
 export state FrameEvent = [{}];
 -- What the game's animations' hitboxes are called.
 export state Hitbox = [{}];
--- The ways a clip can face.
+-- The ways an animation can face.
 export state Facing = [{}];
 ",
         clip_state(clips),
@@ -147,11 +147,11 @@ export state Facing = [{}];
 /// Its fields in game code's `Entity`.
 pub(super) const ENTITY_FIELDS: &str = "        -- The animation its look plays. Setting the one playing carries on, so it can be set every tick.
         Animation animation: nothing;
-        -- The clips file its look plays: setting another swaps every clip at once.
+        -- The animations file its look plays: setting another swaps every animation at once.
         AnimationsFile animations: nothing;
-        -- The clips' look it's shown in, or nothing for the clips' own picture.
+        -- The animations' look it's shown in, or nothing for their own picture.
         Look look: nothing;
-        -- The way it faces, for clips made to face several ways.
+        -- The way it faces, for animations made to face several ways.
         Facing facing: Facing.Right;
         -- A colour its picture is multiplied by: it colours or darkens.
         Colour tint: [1, 1, 1];
@@ -172,7 +172,7 @@ pub(super) const ENTITY_FIELDS: &str = "        -- The animation its look plays.
 /// played once comes to its end.
 pub(super) const ENTITY_EVENTS: &str = "    -- Sent as a frame with a frame event comes to show.
     event Frame(FrameEvent frameEvent);
-    -- Sent as a clip played once comes to its end.
+    -- Sent as an animation played once comes to its end.
     event AnimationEnded(Animation animation);
     -- Sent as one of its hitboxes strikes something.
     event Struck(Entity what, Hitbox with);

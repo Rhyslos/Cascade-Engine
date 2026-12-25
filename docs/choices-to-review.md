@@ -1128,7 +1128,7 @@ The project lead signed off the mock-up and asked for the work to start; these w
 ## Making the finished game (2026-12-25)
 
 - **`Build.has(Feature.Demo)`** is how code asks what this build is: words an export gives it. Playing in the editor has none of them. *Alternative:* the editor plays with the first export's.
-- **A game is made whole in a hidden folder beside its own, tried there, and only then put in place,** so one that's stopped or fails leaves the last as it was. *Alternative:* written over it.
+- **A game is made whole in a hidden folder beside its own, tried there, and only then put in place,** so one that's stopped, or that starts in no way of drawing when it's tried, leaves the last as it was. *Alternative:* written over it.
 - **Only files the last export made are taken away;** anything else in its folder stays. *Alternative:* the folder emptied first.
 - **It's tried for 90 frames in each graphics mode it may use, with saves of its own.** A mode this computer hasn't got is said, not counted as a failure. *Alternative:* the first mode only.
 - **An export for testing has a Console button in its corner,** with its code's mistakes in full. Stopping at a line isn't in it, as the game has no source. *Alternative:* the source put in too.
@@ -1153,3 +1153,14 @@ The project lead signed off the mock-up and asked for the work to start; these w
 
 - **Pictures are read in another way when there's no graphics card,** which looks the same to the pixel and is several times quicker there. *Alternative:* one way for all.
 - **The checks export the platformer sample on Windows and start it,** and keep the game as a download. They fail if it doesn't draw in a mode that computer has. *Alternative:* only when asked.
+
+## The review of 25 December
+
+What a bug's fix had to choose, for the project lead to change.
+
+- **A game never goes where the project's own files are, nor over a file its export didn't make:** the export says so and stops. *Alternative:* asked each time.
+- **A sound set to go on until it's stopped plays once when code or a frame plays it,** as nothing could stop it. Placed in a level it goes on, as before. *Alternative:* a `Sound.stop` for game code.
+- **Slow motion waits behind a freeze, and goes on after it.** *Alternative:* the freeze ends it.
+- **Music is played without the small differences in pitch and loudness its sound says,** which are for footsteps and the like. *Alternative:* music differs too.
+- **The project's settings are written as a drag or typing ends,** not on each step. *Alternative:* a Save button.
+- **A picture a palette changes is kept exact in a finished game,** even where Smaller was chosen, as a palette finds its colours only in an exact one.

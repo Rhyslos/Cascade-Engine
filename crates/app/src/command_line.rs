@@ -153,7 +153,7 @@ pub(crate) fn usage() -> String {
          --play <folder> [<level>]\n      \
          Plays a level (the project's first when none is named) with no window, as\n      \
          Play would, printing what the Console says with its tick. --ticks <n> plays\n      \
-         n ticks (ten seconds when not said); --inputs <script> plays a script of\n      \
+         n ticks (to the script's last step when not said, or ten seconds); --inputs <script> plays a script of\n      \
          input, a line a step: `60 press Space`, `62 release Space`. Exits 1 if the\n      \
          Console says an error.\n  \
          -h, --help\n      \

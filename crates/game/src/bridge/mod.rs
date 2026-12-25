@@ -827,7 +827,7 @@ impl Bridge {
     }
 
     /// The saved game game code asked to save, by name, once its tick has
-    /// run: the caller writes it ([`Bridge::modules_on`] gives what to keep).
+    /// run: the caller writes it ([`Bridge::saved_modules`] gives what to keep).
     pub fn take_save_wanted(&mut self) -> Option<String> {
         self.lua
             .app_data_mut::<Context>()
