@@ -56,6 +56,8 @@ This plays the project's first level just as **Play** would, with no window, and
 
   **`point`** moves the mouse to a place in the world, across and up in units, as game code's `Input.pointer()` reads it. It stays there until the next `point`, as a mouse left alone does, and is `[0, 0]` before the first. A place in the world, not on the screen, so a script aims at the same thing wherever the camera is.
 
+  **To click a button on a screen,** point at it by its name: `120 point Title.NewFarm`, then press and release `Mouse Left`. In a list, the item comes after it, counted from 0: `120 point Shop.Buy 2`. The screens are laid out just as in a window, so a click on a button that isn't shown, or has something over it, presses nothing, and the Console says why.
+
 It ends with 1 if the Console said an error (game code stopping is one), 0 if not, and 2 if it couldn't start. Nothing it plays is saved into the project; a game that saves writes into the project's `.saves` folder, as in the editor.
 
 ## Exporting a game

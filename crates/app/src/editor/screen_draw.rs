@@ -987,19 +987,33 @@ pub(super) fn on_screen(
     })
 }
 
-impl Editor {
-    /// While the game plays, the screens it shows drawn over the game's
-    /// picture as the active camera sees it, with what game code set.
-    /// `zoom` is how far the game's camera is zoomed in `view`, which the
-    /// screens don't grow with, and `seen` how many game pixels it shows.
-    pub(super) fn hud(&mut self, ui: &Ui, view: &super::viewport::View, zoom: f32, seen: [u32; 2]) {
-        if !self.running() {
-            return;
+impl<'a> Values<'a> {
+    /// What `state`, the game as it plays, says, in `fonts`.
+    pub(super) fn of(
+        state: &'a game::bridge::ScreenState,
+        fonts: &'a super::screen_fonts::ScreenFonts,
+    ) -> Self {
+        Self {
+            texts: Some(&state.texts),
+            bars: Some(&state.bars),
+            parts: Some(&state.parts),
+            items: Some(&state.items),
+            looks: Some(&state.looks),
+            colours: Some(&state.colours),
+            typing: Some(&state.typing),
+            saves: Some(&state.save_pictures),
+            fonts: Some(fonts),
+            picked: None,
+            gone: None,
+            still: false,
+            on_button: state.on_button.as_ref(),
         }
-        let Some(bridge) = &self.game else {
-            return;
-        };
-        let (state, sizes) = (bridge.screen_state(), bridge.sizes());
+    }
+}
+
+impl Editor {
+    /// The screens the game shows as `state` says, by name, the last on top.
+    pub(super) fn screens_shown(&self, state: &game::bridge::ScreenState) -> Vec<(String, Screen)> {
         let mut screens: Vec<(String, Screen)> = self
             .play
             .shown_screens(|name| state.shown.iter().any(|n| n == name));
@@ -1018,6 +1032,22 @@ impl Editor {
                 }
             }
         }
+        screens
+    }
+
+    /// While the game plays, the screens it shows drawn over the game's
+    /// picture as the active camera sees it, with what game code set.
+    /// `zoom` is how far the game's camera is zoomed in `view`, which the
+    /// screens don't grow with, and `seen` how many game pixels it shows.
+    pub(super) fn hud(&mut self, ui: &Ui, view: &super::viewport::View, zoom: f32, seen: [u32; 2]) {
+        if !self.running() {
+            return;
+        }
+        let Some(bridge) = &self.game else {
+            return;
+        };
+        let (state, sizes) = (bridge.screen_state(), bridge.sizes());
+        let screens = self.screens_shown(&state);
         if screens.is_empty() {
             // Nothing on the screens: clicks land on nothing.
             self.devices.set_on_screen(None);
@@ -1035,21 +1065,7 @@ impl Editor {
             dots: ui.ctx().pixels_per_point(),
             sizes,
         };
-        let values = Values {
-            texts: Some(&state.texts),
-            bars: Some(&state.bars),
-            parts: Some(&state.parts),
-            items: Some(&state.items),
-            looks: Some(&state.looks),
-            colours: Some(&state.colours),
-            typing: Some(&state.typing),
-            saves: Some(&state.save_pictures),
-            fonts: Some(&self.screen_fonts),
-            picked: None,
-            gone: None,
-            still: false,
-            on_button: state.on_button.as_ref(),
-        };
+        let values = Values::of(&state, &self.screen_fonts);
         let pointer = ui
             .ctx()
             .pointer_latest_pos()
