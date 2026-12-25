@@ -256,9 +256,10 @@ mod tests {
         let area = Rect::from_min_size(egui::Pos2::ZERO, vec2(100.0, 60.0));
         let filled = |picture: Rect| {
             let ctx = egui::Context::default();
-            let out = ctx.run_ui(Default::default(), |ui| {
+            let mut out = ctx.run_ui(Default::default(), |ui| {
                 fill_round(ui.painter(), area, picture, Color32::RED);
             });
+            out.textures_delta.clear();
             let rects = out.shapes.iter().filter_map(|shape| match &shape.shape {
                 egui::Shape::Rect(rect) => Some(rect.rect),
                 _ => None,
