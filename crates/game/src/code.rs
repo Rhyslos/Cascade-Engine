@@ -320,7 +320,7 @@ pub fn modules(info: &cas::info::Info, ours: &BTreeSet<usize>) -> Vec<Module> {
 
 /// A `single module` in one of the project's files: code for the whole
 /// game, made once as the game starts, on no entity.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Single {
     /// Its name, as written.
     pub name: String,
@@ -328,19 +328,38 @@ pub struct Single {
     pub file: String,
     /// Its line in that file.
     pub line: usize,
+    /// The names of its fields that can change, in the order written.
+    pub fields: Vec<String>,
+    /// Those of the ones that can't: a `lock` whose value is written out. A
+    /// saved game leaves them to the code, which may have others by then.
+    pub fixed: Vec<String>,
 }
 
 /// Every `single module` in the files numbered `ours` in `info`, sorted
 /// by name.
 pub fn singles(info: &cas::info::Info, ours: &BTreeSet<usize>) -> Vec<Single> {
+    let by_id: BTreeMap<usize, &cas::info::Definition> =
+        info.definitions.iter().map(|d| (d.id, d)).collect();
     let mut found: Vec<Single> = info
         .definitions
         .iter()
         .filter(|d| d.kind == "module" && d.single && ours.contains(&d.at.file))
-        .map(|d| Single {
-            name: d.name.clone(),
-            file: info.files.get(d.at.file).cloned().unwrap_or_default(),
-            line: d.at.line,
+        .map(|d| {
+            let is_fixed = |m: &&cas::info::Member| {
+                let made = m.definition.and_then(|id| by_id.get(&id));
+                made.is_some_and(|made| made.locked && matches!(made.start, Some(Some(_))))
+            };
+            let fields = d.members.iter().filter(|m| m.kind == "field");
+            let (fixed, fields): (Vec<_>, Vec<_>) = fields.partition(is_fixed);
+            let names =
+                |of: Vec<&cas::info::Member>| of.into_iter().map(|m| m.name.clone()).collect();
+            Single {
+                name: d.name.clone(),
+                file: info.files.get(d.at.file).cloned().unwrap_or_default(),
+                line: d.at.line,
+                fields: names(fields),
+                fixed: names(fixed),
+            }
         })
         .collect();
     found.sort_by(|a, b| a.name.cmp(&b.name).then(a.file.cmp(&b.file)));

@@ -75,6 +75,9 @@ pub(crate) struct ProjectFile {
     /// Who made it.
     #[serde(default, skip_serializing_if = "crate::about::About::is_new")]
     pub(crate) about: crate::about::About,
+    /// What its saved games keep.
+    #[serde(default, skip_serializing_if = "Saving::is_new")]
+    pub(crate) saving: Saving,
     /// What it writes down when something's wrong.
     #[serde(default, skip_serializing_if = "crate::log::Settings::is_new")]
     pub(crate) logs: crate::log::Settings,
@@ -103,6 +106,22 @@ pub(crate) struct ProjectFile {
     /// and the tool bar's Snap set them.
     #[serde(default, skip_serializing_if = "ViewGrid::is_default")]
     pub(crate) grid: ViewGrid,
+}
+
+/// What the game's saved games keep, besides the level.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Saving {
+    /// The single modules they leave out: all others are kept.
+    #[serde(default)]
+    pub(crate) left_out: Vec<String>,
+}
+
+impl Saving {
+    /// Whether it's as a new project has it.
+    pub(crate) fn is_new(&self) -> bool {
+        self.left_out.is_empty()
+    }
 }
 
 /// A draw layer as written: its name, and whether what's on it is sorted
@@ -991,6 +1010,7 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
             sound: GameSound::default(),
             exports: Vec::new(),
             about: Default::default(),
+            saving: Saving::default(),
             logs: Default::default(),
             window: Default::default(),
             gamepad: Default::default(),

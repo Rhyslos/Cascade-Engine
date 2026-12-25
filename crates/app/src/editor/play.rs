@@ -507,9 +507,19 @@ impl Editor {
         Some(library.root().join(super::code_cards::SAVES))
     }
 
-    /// Game code asked to save the game as `name`: the level as it is now
-    /// and every module on its entities, written in the project's saves
-    /// folder. Said in the Console.
+    /// The single modules a saved game keeps.
+    fn saved_singles(&self) -> Vec<game::code::Single> {
+        let left_out = self.project.as_ref().map(|p| &p.file.saving.left_out);
+        let singles = self.play.checked.iter().flat_map(|c| &c.singles);
+        singles
+            .filter(|s| !left_out.is_some_and(|out| out.contains(&s.name)))
+            .cloned()
+            .collect()
+    }
+
+    /// Game code asked to save the game as `name`: the level as it is now,
+    /// every module on its entities and the code for the whole game, written
+    /// in the project's saves folder. Said in the Console.
     pub(super) fn save_game(&mut self, name: &str) {
         let Some(file) = self.save_file(name) else {
             return;
@@ -533,6 +543,8 @@ impl Editor {
                 return;
             }
         };
+        let singles = self.saved_singles();
+        let singles = bridge.saved_singles(&singles, &mut self.world, &order);
         let level = self.level_now();
         let save = game::saves::GameSave {
             format: game::saves::FORMAT,
@@ -542,6 +554,7 @@ impl Editor {
             light: bridge.light(),
             look: bridge.look(),
             modules,
+            singles,
             kept: self.play.kept.values().cloned().collect(),
         };
         let kept = game::saves::write(&save)
@@ -562,8 +575,8 @@ impl Editor {
 
     /// Game code asked to load the saved game `name`: its level, as it was
     /// saved, takes the place of the one playing, every module on it put
-    /// back with its values; code for the whole game stays as it is (it
-    /// loads its own with Cas's `Save`). Nothing done there is kept, as
+    /// back with its values, and the code for the whole game with its own,
+    /// but for any left out of saved games. Nothing done there is kept, as
     /// with going to another level.
     pub(super) fn load_game(&mut self, name: &str) {
         let Some(file) = self.save_file(name) else {
@@ -586,10 +599,19 @@ impl Editor {
             }
         };
         let rules = self.level_rules();
+        let wanted = self.saved_singles();
+        let mut singles = save.singles;
+        singles.retain_mut(|saved| {
+            let now = wanted.iter().find(|s| s.name == saved.module);
+            let fixed = now.map_or(&[][..], |s| &s.fixed);
+            saved.fields.retain(|(name, _)| !fixed.contains(name));
+            now.is_some()
+        });
         let Some(bridge) = &mut self.game else {
             return;
         };
         self.sounds.leave_level();
+        bridge.load_singles(&mut world, &ids, &singles);
         if let Err(error) = bridge.load_game(
             &self.world,
             &mut world,

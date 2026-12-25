@@ -164,6 +164,7 @@ pub(crate) fn shipped(input: &Input, code: std::sync::Arc<crate::shipped::Code>)
         translations: data.translations,
         skeletons: data.skeletons,
         modules: code.modules.clone(),
+        singles: code.singles.clone(),
         notes: data.notes,
         compiled: Some(code),
         ..Checked::default()

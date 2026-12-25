@@ -168,6 +168,7 @@ pub(super) enum SettingsPage {
     Picture,
     Window,
     Time,
+    SavedGames,
     Pictures,
     Graphics,
     DrawLayers,
@@ -196,6 +197,7 @@ pub(super) const CATEGORIES: [(&str, &[SettingsPage]); 8] = [
             SettingsPage::Picture,
             SettingsPage::Window,
             SettingsPage::Time,
+            SettingsPage::SavedGames,
         ],
     ),
     (
@@ -237,6 +239,7 @@ impl SettingsPage {
             Self::Picture => "Picture",
             Self::Window => "Window",
             Self::Time => "Time",
+            Self::SavedGames => "Saved games",
             Self::Pictures => "Pictures",
             Self::Graphics => "Graphics",
             Self::DrawLayers => "Draw layers",
@@ -274,6 +277,7 @@ impl SettingsPage {
                 "window full screen exclusive maximised size smallest resizable alt enter place one copy awake away pause quiet focus bars colour"
             }
             Self::Time => "ticks a second clock speed random seed same each play caught up stutter",
+            Self::SavedGames => "save load kept single modules code for the whole game",
             Self::Pictures => "pictures sharp pixels smooth blend filter",
             Self::Graphics => {
                 "graphics directx vulkan opengl compatibility card driver vertical sync vsync tearing frames a second limit smooth"
@@ -518,6 +522,62 @@ impl Editor {
             SettingsPage::Actions => self.input_tab(ui),
             SettingsPage::Tags => self.tags_tab(ui),
             SettingsPage::Languages => self.languages_tab(ui),
+            SettingsPage::SavedGames => self.saved_games_tab(ui),
+        }
+    }
+
+    /// Project settings › Saved games: the code for the whole game a saved
+    /// game keeps besides the level, each ticked unless it's left out.
+    fn saved_games_tab(&mut self, ui: &mut Ui) {
+        let singles = self.code.last.as_ref().map(|c| c.singles.clone());
+        let singles = singles.unwrap_or_default();
+        let Some(project) = &mut self.project else {
+            return;
+        };
+        let left_out = &mut project.file.saving.left_out;
+        let before = left_out.clone();
+        let room = egui::vec2(
+            size::SETTINGS_W.min(ui.available_width()),
+            ui.available_height(),
+        );
+        ui.allocate_ui_with_layout(room, egui::Layout::top_down(egui::Align::Min), |ui| {
+            widgets::sentence(
+                ui,
+                "World.saveGame keeps the level and everything in it, and the code for the whole \
+                 game ticked here. Loading puts it all back.",
+            );
+            ui.add_space(size::CARD_GAP);
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    if singles.is_empty() {
+                        widgets::sentence(
+                            ui,
+                            "The game has no code for the whole game yet: a single module, for \
+                             what goes on from level to level, such as the player's money.",
+                        );
+                        return;
+                    }
+                    for single in &singles {
+                        let mut kept = !left_out.contains(&single.name);
+                        if single_row(ui, single, &mut kept) {
+                            left_out.retain(|name| *name != single.name);
+                            if !kept {
+                                left_out.push(single.name.clone());
+                            }
+                        }
+                    }
+                    ui.add_space(size::GAP);
+                    widgets::sentence(
+                        ui,
+                        "New ones are ticked, so nothing is forgotten. Untick what belongs to the \
+                         player's screen rather than their game, such as whether a menu is open.",
+                    );
+                });
+        });
+        if *left_out != before {
+            left_out.sort();
+            self.project_unkept = Some("what saved games keep");
         }
     }
 
@@ -971,6 +1031,27 @@ pub(super) fn layer_name_trouble(names: &[String], n: usize) -> Option<String> {
             first + 1
         ))
     }
+}
+
+/// A single module's row: whether it's `kept`, its name, and its file and
+/// fields under it. Whether it was changed.
+fn single_row(ui: &mut Ui, single: &game::code::Single, kept: &mut bool) -> bool {
+    let about = match single.fields[..] {
+        [] => single.file.clone(),
+        _ => format!("{} · {}", single.file, single.fields.join(", ")),
+    };
+    ui.add_space(size::GAP);
+    let changed = ui
+        .horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = size::GAP;
+            let name = format!("Keep {}", single.name);
+            fields::checkbox_words(ui, &name, &single.name, kept).changed()
+        })
+        .inner;
+    fields::tip_line_in(ui, &about, colour::TEXT_META);
+    ui.add_space(size::GAP);
+    widgets::menu_line(ui);
+    changed
 }
 
 #[cfg(test)]

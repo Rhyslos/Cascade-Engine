@@ -55,6 +55,8 @@ pub(crate) struct Game {
     pub(crate) features: Vec<String>,
     /// Whether it looks, as it starts, for files that aren't as they were.
     pub(crate) check_whole: bool,
+    /// Its single modules: its code for the whole game.
+    pub(crate) singles: Vec<game::code::Single>,
     /// Whether files in [`MODS`] beside it are read over its own.
     pub(crate) players_add_files: bool,
 }
@@ -65,6 +67,7 @@ pub(crate) struct Game {
 pub(crate) struct Code {
     pub(crate) program: Vec<u8>,
     pub(crate) modules: Vec<game::code::Module>,
+    pub(crate) singles: Vec<game::code::Single>,
     pub(crate) machine_code: bool,
 }
 
@@ -132,6 +135,7 @@ impl Shipped {
         Ok(Code {
             program: self.read(CODE)?,
             modules,
+            singles: self.game.singles.clone(),
             machine_code: self.game.machine_code,
         })
     }

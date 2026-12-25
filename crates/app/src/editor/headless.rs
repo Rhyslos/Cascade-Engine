@@ -614,6 +614,86 @@ end
         assert_eq!(played.warnings, 4);
     }
 
+    /// Money, a clock and a menu, all code for the whole game, kept by one
+    /// save: the menu's left out.
+    #[test]
+    fn one_save_keeps_the_code_for_the_whole_game_but_what_s_left_out() {
+        let root = project(
+            "",
+            r#"import World from "game";
+
+data Slot { string name; int count; }
+
+export single module Clock {
+    int day: 1;
+}
+export single module Bag {
+    lock int most: 20;
+    lock int lucky: Random.int(1, 9);
+    int gold: 10;
+    Array(Slot) slots: [];
+    Clock clock: Clock;
+}
+export single module Menu {
+    bool open: false;
+}
+single module Player {
+    int ticks: 0;
+    update {
+        ticks +: 1;
+        is ticks == 2? then {
+            Bag.gold: 55;
+            Bag.slots.add({ name: "Turnip", count: 3 });
+            Clock.day: 4;
+            Menu.open: true;
+            World.saveGame("Day 4");
+        }
+        is ticks == 4? then {
+            Bag.gold: 0;
+            Bag.slots.clear();
+            Clock.day: 9;
+            Menu.open: false;
+            World.loadGame("Day 4");
+        }
+        is ticks == 6? then {
+            print("{Bag.gold} gold, {Bag.slots[0].count} {Bag.slots[0].name}, day {Clock.day}, {Bag.clock.day}, menu {Menu.open}");
+        }
+    }
+}
+end
+"#,
+        );
+        let file = root.join("Farm.cge");
+        let text = std::fs::read_to_string(&file).expect("the project");
+        let left_out = "\n[saving]\nleft_out = [\"Menu\", \"Player\"]\n";
+        std::fs::write(&file, text + left_out).expect("the project");
+        let playing = Playing {
+            ticks: Some(8),
+            ..Playing::default()
+        };
+        let (played, said) = play(&root, &playing);
+        assert_eq!((played.errors, played.warnings), (0, 0), "{said:?}");
+        assert!(
+            said.iter()
+                .any(|l| l.ends_with("55 gold, 3 Turnip, day 4, 4, menu false")),
+            "{said:?}"
+        );
+        let folder = root.join(crate::editor::code_cards::SAVES);
+        let text = std::fs::read_to_string(game::saves::file(&folder, "Day 4")).expect("the save");
+        let save = game::saves::read(&text).expect("it reads");
+        let kept: Vec<&str> = save.singles.iter().map(|s| s.module.as_str()).collect();
+        assert_eq!(kept, ["Bag", "Clock"]);
+        assert!(
+            !text.contains("\"clock\""),
+            "a module it holds is left as it is"
+        );
+        assert!(
+            !text.contains("\"most\""),
+            "what's written out is the code's"
+        );
+        assert!(text.contains("\"lucky\""));
+    }
+
     #[test]
     fn the_last_line_counts_what_was_found() {
         let report = Report {
@@ -1459,7 +1539,9 @@ end
         play_ticks(&mut editor, 1..=3);
         assert!(editor.game.as_ref().expect("playing").is_held());
         editor.load_game("One");
-        play_ticks(&mut editor, 4..=5);
+        // The menu's count is back to 0 too, so it opens itself again a tick
+        // later.
+        play_ticks(&mut editor, 4..=4);
         let game = editor.game.as_ref().expect("playing");
         assert_eq!(game.screen_state().shown.iter().count(), 0);
         assert!(!game.is_held() && game.dialogue().is_none());

@@ -573,6 +573,44 @@ impl std::fmt::Debug for Bridge {
     }
 }
 
+/// What a saved game calls an entity a field holds: its place in `order`,
+/// the entities as the level file numbers them.
+fn numbered(order: &[EntityId]) -> impl Fn(&cas::host::Value) -> Option<usize> + use<> {
+    use cas::host::Value as V;
+    let known: HashMap<u64, usize> = order
+        .iter()
+        .enumerate()
+        .map(|(n, id)| (to_number(*id).to_bits(), n))
+        .collect();
+    move |value: &V| match value {
+        V::StandIn { module, handle, .. } if module == "Entity" => {
+            let handle = match handle {
+                Some(cas::host::Handle::Int(n)) => *n as f64,
+                Some(cas::host::Handle::Float(n)) => *n,
+                _ => return None,
+            };
+            known.get(&handle.to_bits()).copied()
+        }
+        _ => None,
+    }
+}
+
+impl Cas {
+    /// The `n`th entity of a saved game, as game code holds one: `there` has
+    /// where each is now.
+    fn saved_entity(&self, there: &[Option<EntityId>], n: usize) -> cas::host::Value {
+        let found = there.get(n).copied().flatten();
+        match found.map(|id| self.entity.call(to_number(id))) {
+            Some(Ok(thing)) => cas::host::Value::StandIn {
+                module: "Entity".to_string(),
+                handle: None,
+                thing: cas::host::Module(thing),
+            },
+            _ => cas::host::Value::Nothing,
+        }
+    }
+}
+
 impl Bridge {
     /// Reads game code from `source` (Luau), named `name` in its errors,
     /// its random numbers starting from `seed`. Nothing runs yet beyond
@@ -988,25 +1026,7 @@ impl Bridge {
         world: &mut World,
         order: &[EntityId],
     ) -> Result<Vec<crate::saves::SavedEntity>, ScriptError> {
-        use cas::host::Value as V;
-        let numbers: HashMap<EntityId, usize> =
-            order.iter().enumerate().map(|(n, id)| (*id, n)).collect();
-        // The world's lent below, so what a handle names is found by it.
-        let known: HashMap<u64, usize> = numbers
-            .iter()
-            .map(|(id, n)| (to_number(*id).to_bits(), *n))
-            .collect();
-        let number = |value: &V| match value {
-            V::StandIn { module, handle, .. } if module == "Entity" => {
-                let handle = match handle {
-                    Some(cas::host::Handle::Int(n)) => *n as f64,
-                    Some(cas::host::Handle::Float(n)) => *n,
-                    _ => return None,
-                };
-                known.get(&handle.to_bits()).copied()
-            }
-            _ => None,
-        };
+        let number = numbered(order);
         self.lending(world, |bridge| {
             let Some(cas) = &bridge.cas else {
                 return Ok(Vec::new());
@@ -1027,6 +1047,69 @@ impl Bridge {
             }
             Ok(kept)
         })
+    }
+
+    /// The single modules `wanted`, for a saved game, an entity by its place in
+    /// `order` as [`Bridge::saved_modules`] has it, but for what their code
+    /// writes out for good. One that can't be kept is said.
+    pub fn saved_singles(
+        &self,
+        wanted: &[crate::code::Single],
+        world: &mut World,
+        order: &[EntityId],
+    ) -> Vec<crate::saves::SavedModule> {
+        let number = numbered(order);
+        self.lending(world, |bridge| {
+            let Some(cas) = &bridge.cas else {
+                return Vec::new();
+            };
+            let fields = cas.game.fields();
+            let keep = |single: &crate::code::Single| {
+                let kept = fields.single(&single.name);
+                match kept.and_then(|m| fields.snapshot(&m)) {
+                    Ok(mut kept) => {
+                        kept.fields.retain(|(n, _)| !single.fixed.contains(n));
+                        Some(crate::saves::SavedModule::of_single(kept, &number))
+                    }
+                    Err(why) => {
+                        let name = &single.name;
+                        let said = format!("{name} isn't in the saved game: {}\n", why.0);
+                        bridge.printed.borrow_mut().push_str(&said);
+                        None
+                    }
+                }
+            };
+            wanted.iter().filter_map(keep).collect()
+        })
+    }
+
+    /// Puts each of `singles`, as saved, back into the game's single modules,
+    /// its entities those of `ids`: before the level's own code starts, which
+    /// can read them. What doesn't fit the game's code now is said, and stays
+    /// as it is.
+    pub fn load_singles(
+        &mut self,
+        world: &mut World,
+        ids: &[EntityId],
+        singles: &[crate::saves::SavedModule],
+    ) {
+        let printed = &self.printed;
+        self.lending(world, |bridge| {
+            let Some(cas) = &bridge.cas else {
+                return;
+            };
+            let there: Vec<Option<EntityId>> = ids.iter().copied().map(Some).collect();
+            let entity = |n: usize| cas.saved_entity(&there, n);
+            let fields = cas.game.fields();
+            for saved in singles {
+                let snapshot = saved.snapshot(&entity);
+                let put = fields.single(&saved.module);
+                if let Err(why) = put.and_then(|module| fields.restore(&module, &snapshot)) {
+                    let said = format!("The saved {} wasn't put back: {}\n", saved.module, why.0);
+                    printed.borrow_mut().push_str(&said);
+                }
+            }
+        });
     }
 
     /// Loads a saved game: the level `left` is left (its modules destroyed,
@@ -1135,18 +1218,7 @@ impl Bridge {
                 return;
             };
             for (ids, put) in &made {
-                let entity = |n: usize| {
-                    let there = ids.get(n).copied().flatten();
-                    let there = there.map(|id| cas.entity.call(to_number(id)));
-                    match there {
-                        Some(Ok(thing)) => cas::host::Value::StandIn {
-                            module: "Entity".to_string(),
-                            handle: None,
-                            thing: cas::host::Module(thing),
-                        },
-                        _ => cas::host::Value::Nothing,
-                    }
-                };
+                let entity = |n: usize| cas.saved_entity(ids, n);
                 for (module, saved) in put {
                     let snapshot = saved.snapshot(&entity);
                     if let Err(why) = cas.game.fields().restore(module, &snapshot) {

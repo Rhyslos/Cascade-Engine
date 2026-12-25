@@ -1246,12 +1246,10 @@ end
 
 ```cas
 import World from "game";
-import Score from "Score";
 
 export single module Menu {
     method save() {
         World.saveGame("Slot 1");
-        Save.write("score", Score);       -- code for the whole game saves itself
     }
     method load() {
         is World.hasSave("Slot 1")? then {
@@ -1265,7 +1263,7 @@ end
 - **`World.saveGame(name)`** keeps the level as it is: its entities, where they are, their parts, and every module on them with its fields and state. It's written once the tick's code has run.
 - **`World.loadGame(name)`** puts it all back once the tick's code has run, as going to another level does: the modules now on entities end, and the saved ones are put on again, `init` run, then their saved values put back.
 - **`World.hasSave(name)`** says whether there's one. A name is up to 64 letters, digits, spaces, `_` and `-`, in any language, and `Save.write` takes the same ones, so one name does for both (`"Day 3"`, `"Åses gård"`).
-- **Single modules aren't on entities,** so they save themselves with Cas's own `Save.write` and `Save.read`, kept in the same folder. A field holding an entity is kept, and holds the same entity after loading. A field holding another module is saved as `nothing`, as Cas's `Save` does.
+- **Single modules are kept too,** each with its fields and state, but for those unticked in File › Project settings › Saved games. They're put back before the level's code starts, so an `init` can read them. A field holding an entity holds the same one after loading, one holding another module and a `lock` with its value written out are left as they are, and a module the save doesn't have goes on as it was. What a game wants kept apart from its saves, such as the best score ever, it saves with Cas's own `Save.write`.
 - **While playing in the editor,** saves go in the project's `.saves` folder, hidden from the Library; loading one keeps nothing done in it, as with going to another level.
 - **`World.savedGames()`** gives the names of the games saved, the latest first; **`World.savedOn(name)`** when one was saved, like `2026-05-31 14:05`; **`World.deleteSave(name)`** deletes one.
 

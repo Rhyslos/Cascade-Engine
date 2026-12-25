@@ -79,16 +79,13 @@ The player stands on the entity with the tag you give. The door out of the house
 ### Save the game
 ```cas
 import World from "game";
-import Score from "Score";
 
 export single module SaveGame {
     method save() {
         World.saveGame("Slot 1");
-        Save.write("score", Score);
     }
     method load() {
         is World.hasSave("Slot 1")? then {
-            Save.read("score", Score);
             World.loadGame("Slot 1");
         }
     }
@@ -97,7 +94,8 @@ end
 ```
 
 - **`World.saveGame`** keeps the level as it is: every entity, where it is, and the values in the code on it.
-- **Single modules save themselves,** with Cas's own `Save.write` and `Save.read`.
+- **The code for the whole game is in it too:** every single module, such as the player's money and what's in their bag.
+- **Leave some out** in File › Project settings › Saved games: untick what belongs to the player's screen rather than their game, such as whether a menu is open. Loading leaves those as they are.
 
 **A list of saves:** `World.savedGames()` gives their names, the latest first, `World.savedOn(name)` says when, and `World.deleteSave(name)` takes one away. Show them in a screen's [list](screens.md#lists), and `Screens.setSavePictures` puts a small picture of each beside its name.
 

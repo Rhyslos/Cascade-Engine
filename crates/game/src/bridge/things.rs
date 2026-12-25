@@ -85,8 +85,8 @@ export single module World {{
     -- stands where it last stood there, or on the entity with a tag. Fresh, the level
     -- starts over: the same one again too, for the next floor of a mine.
     method visit(LevelFile level, Entity who, Tag at: nothing, bool fresh: false) {{ }}
-    -- Saves the game under a name: the level, its entities and their code's values.
-    -- Not single modules' values: save those with Save.write.
+    -- Saves the game under a name: the level, its entities and their code's values,
+    -- and the single modules, but for those left out in Project settings.
     method saveGame(string name) {{ }}
     -- Loads the game saved under a name.
     method loadGame(string name) {{ }}

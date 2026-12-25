@@ -1200,3 +1200,7 @@ What a bug's fix had to choose, for the project lead to change.
 
 - **Numbers read back as they were written up to six decimals** (`entity.position` set to 7.4 is 7.4). The engine still keeps about seven digits, so one worked out with more, such as a third, reads back a hair off. *Alternative:* everything kept with twice the digits, which takes more memory and time in big levels.
 - **A script points at a screen's part by its name,** and a click that lands on nothing is a warning, not an error, so a script can try that too. *Alternative:* places in pixels.
+- **A saved game keeps every single module but those unticked** (the project lead, 2026-12-25). One left out stays as it is when a game is loaded, rather than starting afresh. *Alternative:* it starts as its code writes it.
+- **A `lock` whose value is written out isn't saved,** so changing the number in an update changes it for old saves too; one worked out as the game starts is saved.
+- **A single module's field holding another module is left as it is by loading,** where one on an entity comes back as nothing. *Alternative:* nothing for both.
+- **Single modules are put back before the loaded level's code starts,** so an `init` there reads the loaded day or money. *Alternative:* after.
