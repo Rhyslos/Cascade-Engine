@@ -51,6 +51,10 @@
 //! A skeleton is `[entity.skeleton]`: its file's key, `file`, and the
 //! skeleton's clip it plays, `clip` (left out for none). An effect is
 //! `[entity.effect]`: its file's key, `file`, and `off` for one that waits.
+//! A trail is `[entity.trail]`: either `copies` (how many) and `plain` (left
+//! out for in its own colours) or a ribbon's `ends`, two points from the
+//! entity; how long it `lasts`, its `colour`, `adds` for one that adds its
+//! light, and `on` for one on from the start.
 //! A sound is `[entity.sound]`: its file's key, `file`, how near it's heard
 //! in `full` and how far off it fades out, `reach`, the seconds it waits
 //! `between` plays (left out for one always playing), and `off`.
@@ -203,6 +207,8 @@ struct Saved {
     effect: Option<SavedEffect>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     light: Option<SavedLight>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    trail: Option<SavedTrail>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sound: Option<SavedSound>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -358,6 +364,65 @@ struct SavedLight {
     flickers: bool,
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     on: bool,
+}
+
+/// A trail as written: copies, or a ribbon's ends.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedTrail {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    copies: Option<u32>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    plain: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ends: Option<[[f64; 2]; 2]>,
+    lasts: f64,
+    colour: [f64; 4],
+    #[serde(default, skip_serializing_if = "is_false")]
+    adds: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    on: bool,
+}
+
+/// `trail` as a level writes it.
+fn trail_written(trail: &crate::trails::Trail) -> SavedTrail {
+    use crate::trails::Kind;
+    let (copies, plain, ends) = match trail.kind {
+        Kind::Copies { count, plain } => (Some(count), plain, None),
+        Kind::Ribbon { ends } => (None, false, Some(ends.map(|e| e.map(written)))),
+    };
+    SavedTrail {
+        copies,
+        plain,
+        ends,
+        lasts: written(trail.lasts),
+        colour: trail.colour.map(written),
+        adds: trail.adds,
+        on: trail.on,
+    }
+}
+
+/// A trail as a level wrote it, or what's wrong with it.
+fn trail_read(saved: &SavedTrail) -> Result<crate::trails::Trail, String> {
+    use crate::trails::Kind;
+    let kind = match (saved.copies, saved.ends) {
+        (Some(count), None) => Kind::Copies {
+            count,
+            plain: saved.plain,
+        },
+        (None, Some(ends)) => Kind::Ribbon {
+            ends: ends.map(|e| e.map(|v| v as f32)),
+        },
+        _ => return Err("it needs either how many copies, or a ribbon's two ends".to_string()),
+    };
+    let trail = crate::trails::Trail {
+        kind,
+        lasts: saved.lasts as f32,
+        colour: saved.colour.map(|c| c as f32),
+        adds: saved.adds,
+        on: saved.on,
+    };
+    crate::trails::trail_problem(&trail).map_or(Ok(trail), Err)
 }
 
 /// An effect as written: its file's key, and whether it waits.
@@ -992,6 +1057,7 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                 },
                 off: !sound.on,
             }),
+            trail: entity.trail.as_deref().map(trail_written),
             light: entity.light.as_deref().map(|light| SavedLight {
                 reach: written(light.reach),
                 colour: light.colour.map(written),
@@ -1619,6 +1685,13 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
                 entity.sound = Some(Box::new(read));
             }
         }
+        if let Some(trail) = &saved.trail {
+            let read = trail_read(trail)
+                .map_err(|why| LevelError(format!("entity {n}'s trail: {why}")))?;
+            if let Some(entity) = world.get_mut(ids[n]) {
+                entity.trail = Some(Box::new(read));
+            }
+        }
         if let Some(light) = &saved.light {
             let read = crate::lights::Light {
                 reach: light.reach as f32,
@@ -1959,6 +2032,9 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     }
     if !own(Part::Sound) {
         kept.sound = None;
+    }
+    if !own(Part::Trail) {
+        kept.trail = None;
     }
     if !own(Part::Light) {
         kept.light = None;

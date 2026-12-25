@@ -61,6 +61,7 @@ mod tags;
 mod texts;
 mod things;
 mod tiles;
+mod trails;
 mod zones;
 
 /// A field of a module written in game code, and a value in game code, as
@@ -272,6 +273,8 @@ pub const CALLS: &[&str] = &[
     "sound_on",
     "set_sound_on",
     "set_effect_on",
+    "trail_on",
+    "set_trail_on",
     // The ready-made character: on or off, and what it touched.
     "character_on",
     "set_character_on",

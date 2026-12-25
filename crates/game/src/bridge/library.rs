@@ -8,7 +8,7 @@ use super::looks::ClipNames;
 use super::{
     bones, camera, character, colliders, dialogue, drawing, entity, flows, holding, input,
     language, lights, looks, moments, particles, paths, projectiles, routes, screens, settings,
-    sounds, tags, texts, things, tiles, zones,
+    sounds, tags, texts, things, tiles, trails, zones,
 };
 use std::collections::BTreeSet;
 
@@ -133,6 +133,7 @@ pub fn library_tagged(
         projectiles::ENTITY_FIELDS,
         texts::ENTITY_FIELDS,
         lights::ENTITY_FIELDS,
+        trails::ENTITY_FIELDS,
         sounds::ENTITY_FIELDS,
         particles::ENTITY_FIELDS,
         bones::ENTITY_FIELDS,

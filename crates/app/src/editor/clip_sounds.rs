@@ -1,6 +1,7 @@
-//! What an animation's frames play, on the Animations page: two rows of
-//! cells under the frames, one for sounds and one for moments, where one is
-//! chosen or dropped, and a card for each saying how loud, or how strong.
+//! What an animation's frames do, on the Animations page: two rows of cells
+//! under the frames, one for sounds and one for moments, where one is chosen
+//! or dropped, with a card for each saying how loud or how strong, and a
+//! third to tick the frames a trail is on for.
 
 use super::library_panel::Dragged;
 use crate::library::Kind;
@@ -11,10 +12,10 @@ use crate::ui::widgets;
 use eframe::egui::{self, Align2, Color32, Rect, Sense, Ui, pos2, vec2};
 use game::clips::{Clip, FrameMoment, FrameSound, MOST_MOMENTS, MOST_SOUNDS};
 
-/// A cell's height, a row's with the gap over it, and both rows'.
+/// A cell's height, a row's with the gap over it, and every row's.
 const CELL_H: f32 = 18.0;
 const ROW_H: f32 = CELL_H + 4.0;
-pub(super) const ROWS_H: f32 = ROW_H * 2.0;
+pub(super) const ROWS_H: f32 = ROW_H * 3.0;
 
 /// The project's sounds and moments, each by its key and name.
 pub(super) struct Choices {
@@ -157,6 +158,35 @@ pub(super) fn cells(ui: &mut Ui, at: egui::Pos2, n: usize, clip: &mut Clip, all:
         let at = at + vec2(0.0, row as f32 * ROW_H);
         cell(ui, at, n, clip, plays, plays.choices(all));
     }
+    trail_cell(ui, at + vec2(0.0, 2.0 * ROW_H), n, clip);
+}
+
+/// The cell that ticks frame `n` for a trail, its top left at `at`.
+fn trail_cell(ui: &mut Ui, at: egui::Pos2, n: usize, clip: &mut Clip) {
+    let rect = Rect::from_min_size(at, vec2(size::CLIP_FRAME, CELL_H));
+    let response = ui.interact(rect, ui.id().with(("frame trail", n)), Sense::click());
+    let frame = n as u32 + 1;
+    let on = clip.trail.contains(&frame);
+    if response.clicked() {
+        match on {
+            true => clip.trail.retain(|f| *f != frame),
+            false => {
+                clip.trail.push(frame);
+                clip.trail.sort_unstable();
+            }
+        }
+    }
+    let fill = match (on, response.hovered()) {
+        (true, _) => colour::ACCENT.gamma_multiply(0.6),
+        (false, true) => colour::STRONG_LINE,
+        (false, false) => colour::HOVER,
+    };
+    ui.painter().rect_filled(rect, 2.0, fill);
+    #[cfg(test)]
+    crate::ui::test_window::note(&response, &format!("Trail {n}"));
+    response.on_hover_text(
+        "Click to turn the trail on as this frame shows: the entity's own, and those of what's on it, such as a sword (+ Component › Trail)",
+    );
 }
 
 /// The cell under frame `n`, its top left at `at`: what the frame plays, or
@@ -262,11 +292,12 @@ fn cell(
 
 /// The rows' names, after the frames, their middle left at `at`.
 pub(super) fn row_names(ui: &Ui, at: egui::Pos2) {
-    for (row, plays) in Plays::ALL.into_iter().enumerate() {
+    let names = Plays::ALL.map(Plays::title).into_iter().chain(["Trail"]);
+    for (row, name) in names.enumerate() {
         let at = at + vec2(0.0, row as f32 * ROW_H);
         let room = Rect::from_min_size(at, vec2(size::FIELD_LABEL_W, CELL_H));
         let (font, ink) = (text::small(), colour::TEXT_META);
-        widgets::words_cut(ui, room, Align2::LEFT_CENTER, plays.title(), font, ink);
+        widgets::words_cut(ui, room, Align2::LEFT_CENTER, name, font, ink);
     }
 }
 
@@ -346,6 +377,8 @@ pub(super) fn follow_frames(clip: &mut Clip, moved: impl Fn(usize) -> Option<usi
     clip.sounds.sort_by_key(|s| s.frame);
     clip.moments.retain_mut(|m| to(&mut m.frame));
     clip.moments.sort_by_key(|m| m.frame);
+    clip.trail.retain_mut(to);
+    clip.trail.sort_unstable();
 }
 
 /// The place under the frame tile `tile` its cells go, under
@@ -415,5 +448,21 @@ mod tests {
             (clip.sounds[0].frame, clip.sounds[0].sound.as_str()),
             (2, "k1")
         );
+    }
+
+    #[test]
+    fn a_click_under_a_frame_turns_its_trail_on_and_off_and_it_follows_its_frame() {
+        let mut window = Window::new();
+        let clip = std::cell::RefCell::new(clip());
+        let mut draw = |ui: &mut Ui| trail_cell(ui, pos2(20.0, 20.0), 1, &mut clip.borrow_mut());
+        window.frame(vec![], &mut draw);
+        let at = window.find("Trail 1").center();
+        click(&mut window, at, &mut draw);
+        assert_eq!(clip.borrow().trail, [2]);
+        follow_frames(&mut clip.borrow_mut(), |n| Some(n + 1));
+        assert_eq!(clip.borrow().trail, [3]);
+        clip.borrow_mut().trail = vec![2];
+        click(&mut window, at, &mut draw);
+        assert!(clip.borrow().trail.is_empty());
     }
 }

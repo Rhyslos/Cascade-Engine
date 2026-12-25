@@ -87,6 +87,20 @@ pub struct Sprite {
     /// pictures all sort by their entity's feet, so they keep their own
     /// order among themselves.
     pub sorted_at: Option<f32>,
+    /// Drawn as a piece of ribbon in place of its picture's rectangle, its
+    /// first corner at its position. Its size, turn and flash don't count.
+    pub ribbon: Option<Ribbon>,
+}
+
+/// A piece of ribbon: four corners anywhere, fading from one end to the
+/// other.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ribbon {
+    /// Its corners in the world after its sprite's position: the other side
+    /// of that end, then the first side and the other of the far end.
+    pub to: [[f32; 2]; 3],
+    /// How solid each end is, times the sprite's tint.
+    pub solid: [f32; 2],
 }
 
 impl Sprite {
@@ -108,6 +122,7 @@ impl Sprite {
             adds: false,
             part: None,
             sorted_at: None,
+            ribbon: None,
         }
     }
 
@@ -141,7 +156,9 @@ struct Instance {
     part: [f32; 4],
     tint: [f32; 4],
     flash: [f32; 4],
-    /// 1 for one that adds its light, 0 for one that covers.
+    /// 1 for one that adds its light, 0 for one that covers; 2 more for a
+    /// ribbon, whose corners are in `feet`, `size`, `turn` and the first
+    /// half of `flash`, and how solid its ends are in the other half.
     adds: f32,
 }
 
@@ -830,6 +847,18 @@ impl Renderer {
         } else {
             [u0, v0, u1, v1]
         };
+        if let Some(ribbon) = sprite.ribbon {
+            let [near, far, last] = ribbon.to;
+            return Instance {
+                feet: sprite.position,
+                size: near,
+                turn: far,
+                part,
+                tint: sprite.tint,
+                flash: [last[0], last[1], ribbon.solid[0], ribbon.solid[1]],
+                adds: 2.0 + f32::from(u8::from(sprite.adds)),
+            };
+        }
         Instance {
             feet: sprite.position,
             size: [width, height],

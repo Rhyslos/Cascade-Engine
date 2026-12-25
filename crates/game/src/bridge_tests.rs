@@ -6318,3 +6318,56 @@ fn a_frame_s_moment_is_played_on_its_entity_as_the_frame_comes() {
     assert!(!felt.contains(&6) && felt.contains(&7), "{felt:?}");
     assert!(!felt.contains(&14) && felt.contains(&19), "{felt:?}");
 }
+
+#[test]
+fn game_code_turns_a_trail_on_and_a_level_keeps_both_kinds() {
+    use crate::trails::{Kind, Trail};
+    let source = r#"
+module Dash {
+    update {
+        print("{entity.trailOn}");
+        entity.trailOn: not entity.trailOn;
+    }
+}
+
+module Plain {
+    update { entity.trailOn: true; }
+}
+end
+"#;
+    let mut world = World::default();
+    let hero = world.spawn("Hero", Transform::default());
+    world.get_mut(hero).unwrap().trail = Some(Box::new(Trail::copies()));
+    let sword = world.spawn("Sword", Transform::default());
+    let ribbon = Trail::ribbon([[0.0, 0.25], [0.0, 1.5]]);
+    world.get_mut(sword).unwrap().trail = Some(Box::new(ribbon.clone()));
+    let plain = world.spawn("Stone", Transform::default());
+    let mut bridge = Bridge::cas(source, "main.cas", 1, &[]).unwrap();
+    bridge.put_on(hero, "Dash");
+    bridge.put_on(plain, "Plain");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    let printed = bridge.take_printed();
+    assert_eq!(printed[0], "false");
+    assert!(
+        printed
+            .iter()
+            .any(|l| l.contains("Stone has none: give it one")),
+        "{printed:?}"
+    );
+    let text = crate::level::write(&world);
+    let back = crate::level::read(&text).unwrap();
+    let trail = |name: &str| {
+        let (_, e) = back.iter().find(|(_, e)| e.name == name).unwrap();
+        e.trail.as_deref().cloned()
+    };
+    let on = Trail {
+        on: true,
+        ..Trail::copies()
+    };
+    assert_eq!((trail("Hero"), trail("Sword")), (Some(on), Some(ribbon)));
+    assert_eq!(trail("Stone"), None);
+    let wild = text.replace("copies = 4", "copies = 400");
+    let why = crate::level::read(&wild).unwrap_err().to_string();
+    assert!(why.contains("1 to 16 copies"), "{why}");
+    assert!(matches!(Trail::copies().kind, Kind::Copies { .. }));
+}

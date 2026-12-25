@@ -264,13 +264,13 @@ Measured on 2026-12-24 on the build machine (2 cores).
 
 ### 8c. Effects
 
-8. ⬜ **Size over life, and trails behind particles.** *Why:* sparks that streak and smoke that thins.
-9. ⬜ **Particles that hit the ground:** bounce, stay or go. *Why:* embers, shell cases, blood and rain that lands.
-10. ⬜ **An effect that starts another,** as a particle starts, hits or ends. One started this way starts no more. *Why:* a splash where each drop lands.
+8. ✅ (pull request 490) **Size over life, and trails behind particles.** *Why:* sparks that streak and smoke that thins.
+9. ✅ (pull request 490) **Particles that hit the ground:** bounce, stay or go. *Why:* embers, shell cases, blood and rain that lands.
+10. ✅ (pull request 490) **An effect that starts another,** as a particle starts, hits or ends. One started this way starts no more. *Why:* a splash where each drop lands.
 
 ### 8d. Trails on entities
 
-11. ⬜ **A Trail component:** fading copies for a dash, a ribbon between two points for a sword or an arrow, turned on and off by frames or code. *Why:* fast things read as fast.
+11. ✅ (pull request 491) **A Trail component:** fading copies for a dash, a ribbon between two points for a sword or an arrow, turned on and off by frames or code. *Why:* fast things read as fast.
 
 ### 8e. Stopping code
 

@@ -104,6 +104,8 @@ mod tile_map_page;
 mod tile_map_sheets;
 mod tile_paint;
 mod top_bar;
+mod trail_card;
+pub(crate) mod trails;
 mod transform_tools;
 mod translations;
 mod translations_page;
@@ -176,6 +178,8 @@ pub(crate) struct Editor {
     dot: Option<PictureId>,
     /// The particles of the effects playing, while the game runs.
     particles: particles::Particles,
+    /// The trails of what moves, while the game runs.
+    trails: trails::Trails,
     /// The level being edited.
     world: World,
     /// Its undo and redo.
@@ -539,6 +543,7 @@ impl Editor {
             square: None,
             dot: None,
             particles: particles::Particles::default(),
+            trails: trails::Trails::default(),
             world: World::default(),
             history: History::new(&World::default()),
             path: None,
