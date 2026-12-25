@@ -9,7 +9,7 @@
 ;
 ; The name and file names aren't written here: the workflow reads them
 ; from crates/app/src/branding.rs and passes them in:
-;   iscc /DAppName=... /DAppId=... /DRepo=... /DAppVersion=... /DBuild=...
+;   iscc /DAppName=... /DAppId=... /DPlayer=... /DRepo=... /DAppVersion=... /DBuild=...
 ;        /DSource=<folder with the program> /DOutput=<folder> setup.iss
 
 #ifndef AppName
@@ -17,6 +17,9 @@
 #endif
 #ifndef AppId
   #error Pass /DAppId (branding::APP_ID)
+#endif
+#ifndef Player
+  #error Pass /DPlayer (branding::PLAYER_ID)
 #endif
 #ifndef Repo
   #error Pass /DRepo (branding::UPDATE_REPO)
@@ -77,6 +80,8 @@ Name: "desktopicon"; Description: "Put a shortcut on the desktop"; Flags: unchec
 
 [Files]
 Source: "{#Source}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+; What plays a game on its own.
+Source: "{#Source}\{#Player}.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 ; The guide File > Documentation opens.
 Source: "{#Source}\user-guide\index.html"; DestDir: "{app}\user-guide"; Flags: ignoreversion

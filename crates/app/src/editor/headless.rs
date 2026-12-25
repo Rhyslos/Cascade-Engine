@@ -194,6 +194,10 @@ impl Editor {
             editor.take_printed();
             pass_on(&mut editor, tick, &mut played);
             played.ticks = tick;
+            // Code that quits ends the game, and isn't a mistake.
+            if !goes_on && !editor.running() {
+                break;
+            }
             played.stopped = !goes_on;
         }
         let seconds = played.ticks as f64 / per_second as f64;

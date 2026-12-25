@@ -93,6 +93,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `moment_page.rs` | A moment's page: its parts on a timeline, played over the level's own picture. |
 | `used_by.rs` | The card on a file's page saying what uses it. |
 | `sound_page.rs` | A sound's page: its recordings, what it's made from or its music's marks, and how it plays. |
+| `alone.rs` | A game with nothing of the editor round it, as the player opens and draws it. |
 | `headless.rs` | The editor with no window: checking and playing a project from the command line. |
 | `sound_settings.rs` | Project settings › Sound, and making a ready-to-use options screen. |
 | `project_settings.rs` | Project settings: its list of pages and most of them. |

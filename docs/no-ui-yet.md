@@ -8,6 +8,9 @@ Checked against the code on 2026-12-10, after pull request 195.
 
 ## 1. Set nowhere at all
 
+| Tool | How it's used | Where it lives | UI it could get |
+|---|---|---|---|
+| A game played in a window of its own | `cascade-player <project>`, and `--level <level file>` to start in another level | `player.rs`, `editor/alone.rs` | Play in its own window, on Project settings › Graphics (Milestone 9). |
 
 ## 2. Only game code can do it
 

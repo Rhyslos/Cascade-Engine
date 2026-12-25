@@ -468,6 +468,9 @@ impl Editor {
 
     /// The folder the game's saves are kept in, if there's a project.
     pub(super) fn saves_folder(&self) -> Option<std::path::PathBuf> {
+        if let Some(folder) = self.alone.as_ref().and_then(|a| a.saves.clone()) {
+            return Some(folder);
+        }
         let library = self.library.as_ref()?;
         Some(library.root().join(super::code_cards::SAVES))
     }
@@ -793,7 +796,11 @@ impl Editor {
             }
             Err(error) => {
                 self.take_printed();
-                self.game_code_failed(&error);
+                if error.is_quit() {
+                    self.game_quit();
+                } else {
+                    self.game_code_failed(&error);
+                }
                 return false;
             }
         }

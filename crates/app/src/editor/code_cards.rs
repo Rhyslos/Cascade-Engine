@@ -342,7 +342,7 @@ impl Editor {
                     .into_iter()
                     .map(|(name, _)| name)
                     .collect(),
-                saves: Some(library.root().join(SAVES)),
+                saves: self.saves_folder(),
                 conversations: Vec::new(),
                 speakers: self
                     .project

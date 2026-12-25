@@ -12,6 +12,9 @@ pub(crate) const APP_ID: &str = "cascade-engine";
 /// keeps its own size and place.
 pub(crate) const EDITOR_APP_ID: &str = "cascade-engine-editor";
 
+/// The player's program: what plays a game with no editor.
+pub(crate) const PLAYER_ID: &str = "cascade-player";
+
 /// The names the program had before, newest first: their settings folders
 /// are brought across once (`carry_settings_over`), so a rename keeps the
 /// recent projects and window sizes.
@@ -35,6 +38,10 @@ mod tests {
         assert_eq!(APP_ID, NAME.to_lowercase().replace(' ', "-"));
         assert_eq!(INSTALLER_NAME, format!("{APP_ID}-setup.exe"));
         assert_eq!(EDITOR_APP_ID, format!("{APP_ID}-editor"));
+        let programs = include_str!("../Cargo.toml");
+        for id in [APP_ID, PLAYER_ID] {
+            assert!(programs.contains(&format!("name = \"{id}\"")), "{id}");
+        }
         assert_eq!(UPDATE_REPO.matches('/').count(), 1);
     }
 

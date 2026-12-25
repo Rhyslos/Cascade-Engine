@@ -1047,3 +1047,9 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **A field's value can be tried while stopped; a variable's is only shown.** *Alternative:* both.
 - **Stops last until the editor closes.** *Alternative:* kept with the project, for you only.
 - **A mistake inside a flow isn't stopped at,** as a flow has no lines: it's said and marked on its node, as before. *Alternative:* stopping on a node.
+
+## The player (2026-12-25)
+
+- **A game on its own is played by the same code as Play in the editor,** in a second, smaller program beside the engine. *Alternative:* a player written apart, smaller still, which could play a game differently.
+- **`quit;` in the editor is now as pressing Stop.** Before, it was said as a mistake. *Alternative:* the game stands still.
+- **When a game's code can't start at all, the player says why** in its window, in the words Problems uses. *Alternative:* the window closes.

@@ -56,12 +56,13 @@ jobs:
             echo "name=$(read_const NAME)"
             echo "id=$(read_const APP_ID)"
             echo "repo=$(read_const UPDATE_REPO)"
+            echo "player=$(read_const PLAYER_ID)"
             echo "installer=$(read_const INSTALLER_NAME)"
             echo "version=$version"
             echo "build=${{ github.run_number }}"
           } >> "$GITHUB_OUTPUT"
           # Stop here if a name couldn't be read, rather than build without it.
-          test -n "$(read_const APP_ID)" && test -n "$(read_const NAME)"
+          test -n "$(read_const APP_ID)" && test -n "$(read_const NAME)" && test -n "$(read_const PLAYER_ID)"
 
       # Only builds on main get a build number: a pull request's build is
       # for trying, and never updates itself.
@@ -77,7 +78,7 @@ jobs:
         shell: bash
         run: |
           mkdir dist
-          cp "target/release/${{ steps.brand.outputs.id }}.exe" LICENSE dist/
+          cp "target/release/${{ steps.brand.outputs.id }}.exe" "target/release/${{ steps.brand.outputs.player }}.exe" LICENSE dist/
           cp -r licenses dist/licenses
           cargo run --locked -p user-guide -- --out dist/user-guide/index.html
           rm dist/licenses/third-party.hbs
@@ -111,6 +112,7 @@ jobs:
           & $iscc /Qp `
             "/DAppName=${{ steps.brand.outputs.name }}" `
             "/DAppId=${{ steps.brand.outputs.id }}" `
+            "/DPlayer=${{ steps.brand.outputs.player }}" `
             "/DRepo=${{ steps.brand.outputs.repo }}" `
             "/DAppVersion=${{ steps.brand.outputs.version }}" `
             "/DBuild=${{ steps.brand.outputs.build }}" `

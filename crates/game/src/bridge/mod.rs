@@ -359,6 +359,16 @@ impl std::fmt::Display for ScriptError {
 
 impl std::error::Error for ScriptError {}
 
+/// What's said when game code quits, which isn't a mistake.
+const QUIT: &str = "the game ended (quit)";
+
+impl ScriptError {
+    /// Whether it's only game code having said `quit;`.
+    pub fn is_quit(&self) -> bool {
+        self.0 == QUIT
+    }
+}
+
 impl From<mlua::Error> for ScriptError {
     fn from(error: mlua::Error) -> Self {
         // The first line says what went wrong; the trail of calls after it
@@ -1949,7 +1959,7 @@ impl Bridge {
             let shown = |stop| ScriptError(stopped(&stop, &cas.names, ""));
             ran.map_err(shown)?;
             return match cas.game.status().map_err(shown)? {
-                cas::host::Status::Quit => Err(ScriptError("the game ended (quit)".to_string())),
+                cas::host::Status::Quit => Err(ScriptError(QUIT.to_string())),
                 _ => Ok(()),
             };
         }
