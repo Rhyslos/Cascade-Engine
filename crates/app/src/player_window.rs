@@ -466,6 +466,12 @@ impl Player {
                     let since = *self.first.get_or_insert_with(Instant::now);
                     if self.asked.try_out == Some(self.played) {
                         let each = since.elapsed().as_secs_f64() * 1000.0 / f64::from(self.played);
+                        for (n, name) in ["acquire", "layout", "paint", "present", "gpu"].iter().enumerate() {
+                            let mut all = TIMES.lock().unwrap()[n].clone();
+                            let first: Vec<String> = all.iter().take(4).map(|t| format!("{t:.1}")).collect();
+                            all.sort_by(f64::total_cmp);
+                            println!("TIMES {name}: median {:.1} max {:.1} sum {:.0} first {}", all.get(all.len() / 2).unwrap_or(&0.0), all.last().unwrap_or(&0.0), all.iter().sum::<f64>(), first.join(" "));
+                        }
                         log::say("", &format!("{TRIED} {each:.1} ms a frame"));
                         return self.end(events, Ok(()));
                     }
@@ -766,17 +772,29 @@ impl Drawn {
         }
         let Some(next) = self.next.take() else {
             use wgpu::CurrentSurfaceTexture as Got;
-            match self.surface.get_current_texture() {
+            let t = Instant::now();
+            let got = self.surface.get_current_texture();
+            note(0, t);
+            match got {
                 Got::Success(next) | Got::Suboptimal(next) => self.next = Some(next),
                 Got::Outdated | Got::Lost => self.stale = true,
                 Got::Timeout | Got::Occluded | Got::Validation => return self.unseen(play),
             }
             return Frame::Ready;
         };
+        let t = Instant::now();
         let out = self.lay_out(play);
+        note(1, t);
+        let t = Instant::now();
         self.paint(out, &next);
+        note(2, t);
+        let t = Instant::now();
         self.window.pre_present_notify();
         self.gpu.queue.present(next);
+        note(3, t);
+        let t = Instant::now();
+        if std::env::var_os("CWAIT").is_some() { let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely()); }
+        note(4, t);
         self.frames = self.frames.saturating_add(1);
         self.be_seen();
         Frame::Shown
@@ -973,3 +991,9 @@ fn viewport(file: &ProjectFile) -> egui::ViewportBuilder {
 #[cfg(test)]
 #[path = "player_window_tests.rs"]
 mod tests;
+
+static TIMES: std::sync::Mutex<[Vec<f64>; 5]> =
+    std::sync::Mutex::new([Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new()]);
+fn note(n: usize, since: Instant) {
+    TIMES.lock().unwrap()[n].push(since.elapsed().as_secs_f64() * 1000.0);
+}

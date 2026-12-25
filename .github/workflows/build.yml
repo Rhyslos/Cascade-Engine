@@ -1,180 +1,29 @@
-# Checks and builds Cascade Engine for Windows.
-#
-# On every pull request: formatting, lints and tests, then the program,
-# kept as a download (the "cascade-engine-windows" artifact) to try before merging.
-# On every merge into main, also: the installer, published as release
-# build-<number>, which installed copies find and update to by themselves.
-# Only the ten newest releases are kept.
-
-name: Build
-
+name: Measure
 on:
-  pull_request:
   push:
-    branches: [main]
-  workflow_dispatch:
-
+    branches: [measure-windows]
 permissions:
   contents: read
-
-# A newer push to the same branch replaces a run still going.
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
-
 env:
-  CARGO_TERM_COLOR: always
-  INNO_SETUP_VERSION: "6.7.1"
-
+  CARGO_PROFILE_RELEASE_LTO: "off"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
 jobs:
   windows:
-    name: Check and build on Windows
+    name: Measure
     runs-on: windows-latest
     timeout-minutes: 60
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-
-      - name: Formatting
-        run: cargo fmt --all -- --check
-      - name: Lints
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Tests
-        run: cargo test --workspace --locked
-
-      - name: Read the program's name
-        id: brand
-        shell: bash
-        run: |
-          read_const() { sed -nE "s/^pub(\(crate\))? const $1: &str = \"(.*)\";/\2/p" crates/app/src/branding.rs; }
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
-          {
-            echo "name=$(read_const NAME)"
-            echo "id=$(read_const APP_ID)"
-            echo "repo=$(read_const UPDATE_REPO)"
-            echo "player=$(read_const PLAYER_ID)"
-            echo "installer=$(read_const INSTALLER_NAME)"
-            echo "version=$version"
-            echo "build=${{ github.run_number }}"
-          } >> "$GITHUB_OUTPUT"
-          # Stop here if a name couldn't be read, rather than build without it.
-          test -n "$(read_const APP_ID)" && test -n "$(read_const NAME)" && test -n "$(read_const PLAYER_ID)"
-
-      # Only builds on main get a build number: a pull request's build is
-      # for trying, and never updates itself.
       - name: Build
+        run: cargo build --release --locked -p app
+      - name: Play
         shell: bash
         run: |
-          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            export BUILD_NUMBER="${{ steps.brand.outputs.build }}"
-          fi
-          cargo build --release --locked -p app
-
-      - name: Package
-        shell: bash
-        run: |
-          mkdir dist
-          cp "target/release/${{ steps.brand.outputs.id }}.exe" "target/release/${{ steps.brand.outputs.player }}.exe" LICENSE dist/
-          cp -r licenses dist/licenses
-          cargo run --locked -p user-guide -- --out dist/user-guide/index.html
-          rm dist/licenses/third-party.hbs
-
-      # The platformer sample made into a game, started in every way of
-      # drawing this computer has, and kept as a download to try.
-      - name: Export the sample
-        shell: bash
-        run: |
-          cp -r samples/platformer sample
-          went=0
-          "dist/${{ steps.brand.outputs.id }}.exe" --export sample > exported.txt 2>&1 || went=$?
-          cat exported.txt
-          ls -l sample/exports/Windows
-          powershell -Command "Get-ChildItem sample/exports/Windows/*.exe | ForEach-Object { \$_.VersionInfo | Format-List ProductName, FileVersion, FileDescription }"
-          exit $went
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: sample-game
-          path: sample/exports/Windows
-          if-no-files-found: error
-          retention-days: 14
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: ${{ steps.brand.outputs.id }}-windows
-          path: dist/
-          if-no-files-found: error
-          retention-days: 14
-
-      # From here on, merges into main only.
-      - name: Third-party notices
-        if: github.ref == 'refs/heads/main'
-        shell: bash
-        run: |
-          cargo install cargo-about@0.9.2 --locked --features cli
-          cargo about generate -c about.toml licenses/third-party.hbs \
-            -m crates/app/Cargo.toml -o dist/THIRD-PARTY-NOTICES.txt
-          test -s dist/THIRD-PARTY-NOTICES.txt
-
-      - name: Make the installer
-        if: github.ref == 'refs/heads/main'
-        shell: pwsh
-        run: |
-          $want = $env:INNO_SETUP_VERSION
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) {
-            choco install innosetup "--version=$want" --allow-downgrade --no-progress -y
-          }
-          & $iscc /Qp `
-            "/DAppName=${{ steps.brand.outputs.name }}" `
-            "/DAppId=${{ steps.brand.outputs.id }}" `
-            "/DPlayer=${{ steps.brand.outputs.player }}" `
-            "/DRepo=${{ steps.brand.outputs.repo }}" `
-            "/DAppVersion=${{ steps.brand.outputs.version }}" `
-            "/DBuild=${{ steps.brand.outputs.build }}" `
-            "/DSource=$PWD\dist" `
-            "/DOutput=$PWD\setup" `
-            installer\setup.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Checksum
-        if: github.ref == 'refs/heads/main'
-        shell: bash
-        working-directory: setup
-        run: |
-          sha256sum "${{ steps.brand.outputs.installer }}" > "${{ steps.brand.outputs.installer }}.sha256"
-
-      - name: Publish the release
-        if: github.ref == 'refs/heads/main'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: build-${{ steps.brand.outputs.build }}
-          NAME: ${{ steps.brand.outputs.name }}
-          BUILD: ${{ steps.brand.outputs.build }}
-        run: |
-          subject=$(git log -1 --format=%s)
-          title=$(git log -1 --format=%b | sed -n '/./{p;q;}')
-          case "$subject" in
-            "Merge pull request"*) [ -n "$title" ] && subject="$title" ;;
-          esac
-          printf 'Build %s of %s:\n\n> %s\n\nInstall it with the setup file below. Installed copies update to it by themselves.\n' \
-            "$BUILD" "$NAME" "$subject" > notes.md
-          gh release create "$TAG" setup/* --title "$NAME build $BUILD" \
-            --notes-file notes.md --target "$GITHUB_SHA" --latest
-
-      - name: Keep the newest ten releases
-        if: github.ref == 'refs/heads/main'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh release list --limit 200 --json tagName --jq '.[].tagName' \
-            | grep -E '^build-[0-9]+$' | sort -t- -k2 -n -r | tail -n +11 \
-            | while read -r tag; do gh release delete "$tag" --cleanup-tag --yes; done
+          nproc
+          P=target/release/cascade-player.exe
+          for i in 1 2; do $P samples/platformer --try 90 --graphics compatibility --quietly 2>&1 | grep -v "^INFO" || true; done
+          echo "== waiting for the card"; CWAIT=1 $P samples/platformer --try 90 --graphics compatibility --quietly 2>&1 || true
+          echo "== town"; $P samples/town --try 90 --graphics compatibility --quietly 2>&1 || true
+          sed -i 's/resolution = .*/resolution = [160, 90]/' samples/platformer/*.cge; cat samples/platformer/*.cge | head -30
+          echo "== small"; CWAIT=1 $P samples/platformer --try 90 --graphics compatibility --quietly 2>&1 || true
