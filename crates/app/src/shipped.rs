@@ -16,6 +16,8 @@ pub(crate) const PROJECT: &str = ":project";
 pub(crate) const LIBRARY: &str = ":library";
 pub(crate) const CODE: &str = ":code";
 pub(crate) const MODULES: &str = ":modules";
+/// The licences of what the game is made with, which come with it.
+pub(crate) const LICENCES: &str = ":licences";
 
 /// The folder beside a game whose files are read over its own, where it lets
 /// its players add them.
@@ -49,6 +51,10 @@ pub(crate) struct Game {
     /// Whether code that runs often is made machine code as it loads.
     pub(crate) machine_code: bool,
     pub(crate) mistakes: Mistakes,
+    /// The words this build has, for its code to ask about.
+    pub(crate) features: Vec<String>,
+    /// Whether it looks, as it starts, for files that aren't as they were.
+    pub(crate) check_whole: bool,
     /// Whether files in [`MODS`] beside it are read over its own.
     pub(crate) players_add_files: bool,
 }
@@ -72,17 +78,29 @@ pub(crate) struct Shipped {
     pack: Arc<Pack>,
 }
 
+/// What a player is told when the game's files aren't as they were packed.
+const DAMAGED: &str =
+    "its files are damaged: download it again, or have the shop you got it from check its files";
+
+/// The file `name`, one of the game's own, in `pack`.
+fn own(pack: &Pack, name: &str) -> Result<Vec<u8>, String> {
+    pack.read(name).map_err(|why| {
+        crate::log::say("ERROR", &why);
+        DAMAGED.to_string()
+    })
+}
+
 impl Shipped {
     /// Opens the finished game at `path`: its pack, or its program with the
     /// pack in it. Its files are read from there from now on.
     pub(crate) fn open(path: &Path) -> Result<Self, String> {
         let pack = Arc::new(Pack::open(path)?);
         let text = |name: &str| {
-            let bytes = pack.read(name)?;
-            String::from_utf8(bytes).map_err(|_| "its files are damaged".to_string())
+            let bytes = own(&pack, name)?;
+            String::from_utf8(bytes).map_err(|_| DAMAGED.to_string())
         };
-        let game: Game = serde_json::from_str(&text(GAME)?)
-            .map_err(|e| format!("its files are damaged ({e})"))?;
+        let game: Game =
+            serde_json::from_str(&text(GAME)?).map_err(|e| format!("{DAMAGED} ({e})"))?;
         let file = crate::project::read(&text(PROJECT)?)?;
         let over = game
             .players_add_files
@@ -97,19 +115,40 @@ impl Shipped {
         })
     }
 
+    /// One of the files that are the game's own, not its project's.
+    fn read(&self, name: &str) -> Result<Vec<u8>, String> {
+        own(&self.pack, name)
+    }
+
     /// Its Library, as it was when the game was exported.
     pub(crate) fn library(&self) -> Result<Library, String> {
-        Library::shipped(&self.root, &self.pack.read(LIBRARY)?)
+        Library::shipped(&self.root, &self.read(LIBRARY)?)
     }
 
     /// Its code.
     pub(crate) fn code(&self) -> Result<Code, String> {
-        let modules = serde_json::from_slice(&self.pack.read(MODULES)?)
-            .map_err(|e| format!("its files are damaged ({e})"))?;
+        let modules =
+            serde_json::from_slice(&self.read(MODULES)?).map_err(|e| format!("{DAMAGED} ({e})"))?;
         Ok(Code {
-            program: self.pack.read(CODE)?,
+            program: self.read(CODE)?,
             modules,
             machine_code: self.game.machine_code,
+        })
+    }
+
+    /// The licences of what it's made with.
+    pub(crate) fn licences(&self) -> Result<String, String> {
+        let bytes = self.read(LICENCES)?;
+        String::from_utf8(bytes).map_err(|_| DAMAGED.to_string())
+    }
+
+    /// Looks through all its files, for any that aren't as they were packed:
+    /// the slow part, for a thread of its own.
+    pub(crate) fn damaged(&self) -> Option<String> {
+        let damaged = self.pack.damaged_files().len();
+        (damaged > 0).then(|| {
+            crate::log::say("", &format!("{damaged} of its files are damaged"));
+            DAMAGED.to_string()
         })
     }
 

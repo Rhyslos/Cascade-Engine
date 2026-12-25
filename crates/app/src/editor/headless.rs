@@ -523,7 +523,8 @@ mod tests {
             };
             let packs = [("plain", settings), ("locked", locked)].map(|(name, settings)| {
                 let to = folder.join(format!("{name}.cpack"));
-                crate::export::write_pack(&ready, &settings, &to, None).expect("it's written");
+                crate::export::write_pack(&ready, &settings, &to, None, &|| false)
+                    .expect("it's written");
                 to
             });
             // Nothing of how it was made is in it.

@@ -194,8 +194,8 @@ pub(crate) fn play_project(asked: &Play) -> i32 {
 }
 
 /// Exports the project at `path` as its export `name` says, or its first,
-/// saying how it went; the program's exit code: 0 if it's made, 1 if it can't
-/// be, 2 if the project can't be opened.
+/// saying how it went; the program's exit code: 0 if it's made and works, 1 if
+/// not, 2 if the project can't be opened.
 pub(crate) fn export(path: &Path, name: Option<&str>) -> i32 {
     let ready = match crate::export::Ready::open(path) {
         Ok(ready) => ready,
@@ -204,37 +204,61 @@ pub(crate) fn export(path: &Path, name: Option<&str>) -> i32 {
             return 2;
         }
     };
+    let exports = &ready.project.file.exports;
     let settings = match name {
-        Some(name) => crate::export::Settings {
-            name: name.to_string(),
-            ..Default::default()
-        },
-        None => Default::default(),
+        Some(name) => exports.iter().find(|export| export.name == name).cloned(),
+        None => Some(exports.first().cloned().unwrap_or_default()),
+    };
+    let Some(settings) = settings else {
+        let names: Vec<&str> = exports.iter().map(|e| e.name.as_str()).collect();
+        eprintln!(
+            "It has no export called {}: it has {}.",
+            name.unwrap_or_default(),
+            if names.is_empty() {
+                "none of its own, so leave the name out".to_string()
+            } else {
+                names.join(", ")
+            }
+        );
+        return 1;
     };
     println!("Exporting {} as {}", ready.project.file.name, settings.name);
-    let made =
-        crate::player::program().and_then(|player| crate::export::make(&ready, &settings, &player));
+    let password = std::env::var(PASSWORD).unwrap_or_default();
+    let watch = crate::export::Watch {
+        doing: &|words| println!("{words}"),
+        stop: &std::sync::atomic::AtomicBool::new(false),
+    };
+    let made = crate::player::program().and_then(|player| {
+        let with = crate::export::With {
+            player: &player,
+            password: &password,
+        };
+        crate::export::make(&ready, &settings, &with, &watch)
+    });
     match made {
         Ok(done) => {
-            println!(
-                "Made {}, {} KB of game beside it.",
-                done.program.display(),
-                done.written.pack.long.div_ceil(1024)
-            );
-            if !done.written.unused.is_empty() {
-                println!("Left out, as nothing uses them:");
-                for path in &done.written.unused {
-                    println!("  {path}");
-                }
+            let mut failed = false;
+            for (good, what, words) in done.lines() {
+                failed |= good == crate::export::Good::No;
+                println!("{:8}{what}: {words}", good.word());
             }
-            0
+            println!(
+                "Made in {}: {}.",
+                done.folder.display(),
+                done.files.join(", ")
+            );
+            i32::from(failed)
         }
         Err(why) => {
-            eprintln!("It can't be exported: {why}.");
+            eprintln!("It can't be exported: {}.", why.trim_end_matches('.'));
             1
         }
     }
 }
+
+/// What the password of the certificate a game is signed with is in, for an
+/// export from the command line: it's never written in the project.
+const PASSWORD: &str = "CASCADE_SIGN_PASSWORD";
 
 /// Where the report is kept in a project's folder: hidden from the
 /// Library, as it starts with a dot.

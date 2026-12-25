@@ -9,5 +9,8 @@ Making a finished game of a project.
 | `uses.rs` | Which of a project's files its game needs, found by the IDs, places and names in the others. |
 | `pictures.rs` | Pictures made ready: their edges cut, and those seen together put on sheets. |
 | `contents.rs` | What goes in: each kind of file as the player reads it, the code compiled, and what the game knows of itself. |
-| `making.rs` | The game's folder: made whole beside the last one, then put in its place. |
+| `program.rs` | The game's program given its icon, name and version, and signed. |
+| `trying.rs` | Trying a finished game: started by itself in each way of drawing it may use. |
+| `making.rs` | The finished game: a folder, one file or a zip, made whole beside the last one, then put in its place. |
+| `report.rs` | What making it did, in words, a line for each thing. |
 | `tests.rs` | The tests. |

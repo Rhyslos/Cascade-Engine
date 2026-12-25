@@ -288,6 +288,16 @@ impl Editor {
             tiles,
             names: game::bridge::Names {
                 stops: false,
+                features: self
+                    .project
+                    .as_ref()
+                    .map(|p| p.file.features())
+                    .unwrap_or_default(),
+                features_on: self
+                    .alone
+                    .as_ref()
+                    .map(|a| a.features.clone())
+                    .unwrap_or_default(),
                 tags: self
                     .project
                     .as_ref()

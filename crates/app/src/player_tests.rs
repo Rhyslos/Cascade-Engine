@@ -20,6 +20,7 @@ fn the_arguments_read_back() {
     assert_eq!(reads(&mode), Ok(asked.clone()));
     asked.beside = true;
     asked.quietly = true;
+    asked.saves = Some(PathBuf::from("mine"));
     assert_eq!(read(arguments(&asked), None), Ok(asked));
 }
 
@@ -65,4 +66,12 @@ fn with_no_game_asked_for_it_plays_the_one_beside_it() {
     let asked = read([OsString::from("Barn")], beside).unwrap();
     assert!(!asked.is_beside);
     assert_eq!(asked.project, PathBuf::from("Barn"));
+}
+
+#[test]
+fn a_game_is_tried_beside_whatever_runs_without_a_word_from_the_computer() {
+    let asked = reads(&["Farm", "--try", "90"]).unwrap();
+    assert_eq!(asked.try_out, Some(90));
+    assert!(asked.quietly && asked.beside);
+    assert!(reads(&["Farm", "--try", "long"]).is_err());
 }

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 pub(crate) struct Settings {
     /// What it's called among the project's exports.
     pub(crate) name: String,
+    pub(crate) made_as: MadeAs,
     /// The folder it goes in, from the project's: empty for its name's in
     /// `exports`.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -18,6 +19,13 @@ pub(crate) struct Settings {
     /// What the player starts, without `.exe`: empty for the game's name.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub(crate) file_name: String,
+    /// The project's picture its icon is made from, by its ID: empty for the
+    /// game's own.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub(crate) icon: String,
+    /// What Windows shows of it, where that isn't as the project's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) own_about: Option<OwnAbout>,
     /// Whether it's for people helping to test the game.
     pub(crate) test: bool,
     /// The levels in it, by their places in the project: empty for all.
@@ -30,6 +38,13 @@ pub(crate) struct Settings {
     pub(crate) always: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) never: Vec<String>,
+    /// The languages in it, by their codes: empty for all. The game's main
+    /// one always is.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) languages: Vec<String>,
+    /// The words it has, for code to ask about.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) features: Vec<String>,
     /// Whether the code that runs often is made machine code as it loads.
     pub(crate) machine_code: bool,
     /// Whether a mistake in the log says its file and line.
@@ -38,11 +53,70 @@ pub(crate) struct Settings {
     /// Whether files beside the game are read over its own.
     pub(crate) players_add_files: bool,
     pub(crate) squeeze: Squeeze,
+    /// Whether files that didn't change stay where they were in the pack.
+    pub(crate) small_updates: bool,
+    /// The most megabytes in one file: 0 for one file, however big.
+    #[serde(skip_serializing_if = "is_none")]
+    pub(crate) split: u32,
     /// Whether its files can't be opened with ordinary tools.
     pub(crate) locked: bool,
+    /// Whether it looks, as it starts, for files that aren't as they were
+    /// packed.
+    pub(crate) check_whole: bool,
+    /// The certificate's file that signs it, wherever it is: empty for none.
+    /// Its password is never kept.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub(crate) certificate: String,
+    /// What it draws with, where that isn't as the project says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) graphics: Option<crate::graphics::Settings>,
+    /// Whether it's tried in every way of drawing it may use, once made.
+    pub(crate) try_it: bool,
+    pub(crate) then: Then,
     pub(crate) pictures: Pictures,
     pub(crate) sound: Sound,
 }
+
+/// What a finished game is made as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum MadeAs {
+    /// A folder: the program, and its files in one beside it.
+    #[default]
+    Folder,
+    /// The program alone, its files in it.
+    OneFile,
+    /// The folder, in a zip.
+    Zip,
+}
+
+/// What happens once it's made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Then {
+    Nothing,
+    #[default]
+    OpenFolder,
+    PlayIt,
+}
+
+/// What Windows shows of an export, where that isn't as the project's.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct OwnAbout {
+    pub(crate) name: String,
+    pub(crate) version: String,
+    pub(crate) studio: String,
+    pub(crate) copyright: String,
+    pub(crate) description: String,
+}
+
+fn is_none(number: &u32) -> bool {
+    *number == 0
+}
+
+/// The most megabytes a file can be told to be.
+pub(crate) const MOST_SPLIT: u32 = 100_000;
 
 /// How pictures go in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -101,19 +175,31 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             name: "Windows".to_string(),
+            made_as: MadeAs::default(),
             into: String::new(),
             file_name: String::new(),
+            icon: String::new(),
+            own_about: None,
             test: false,
             levels: Vec::new(),
             leave_out_unused: true,
             always: Vec::new(),
             never: Vec::new(),
+            languages: Vec::new(),
+            features: Vec::new(),
             machine_code: true,
             lines: true,
             mistakes: Mistakes::PlaysOn,
             players_add_files: false,
             squeeze: Squeeze::Balanced,
+            small_updates: true,
+            split: 0,
             locked: false,
+            check_whole: true,
+            certificate: String::new(),
+            graphics: None,
+            try_it: true,
+            then: Then::default(),
             pictures: Pictures::default(),
             sound: Sound::default(),
         }
@@ -140,6 +226,33 @@ impl Default for Sound {
             sounds: 160,
             whole_under: 1.0,
         }
+    }
+}
+
+impl Settings {
+    /// Its numbers within reason, whatever its file says.
+    pub(crate) fn tidy(&mut self) {
+        self.split = self.split.min(MOST_SPLIT);
+        self.pictures.sheet = self.pictures.sheet.clamp(1024, 16_384);
+        let sound = &mut self.sound;
+        for kbps in [&mut sound.music, &mut sound.sounds] {
+            *kbps = (*kbps).clamp(sound::KBPS.0, sound::KBPS.1);
+        }
+        sound.whole_under = if sound.whole_under.is_finite() {
+            sound.whole_under.clamp(0.0, 10.0)
+        } else {
+            1.0
+        };
+        self.features
+            .retain(|word| game::bridge::usable_action(word));
+        self.features.dedup();
+    }
+
+    /// Whether the language `code` is in it, the project's `main` always.
+    pub(crate) fn has_language(&self, code: &str, main: Option<&str>) -> bool {
+        self.languages.is_empty()
+            || main == Some(code)
+            || self.languages.iter().any(|language| language == code)
     }
 }
 

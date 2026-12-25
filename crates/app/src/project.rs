@@ -69,6 +69,9 @@ pub(crate) struct ProjectFile {
     /// How the whole game sounds.
     #[serde(default, skip_serializing_if = "GameSound::is_new")]
     pub(crate) sound: GameSound,
+    /// How its finished games are made.
+    #[serde(default, rename = "export", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) exports: Vec<crate::export::Settings>,
     /// Who made it.
     #[serde(default, skip_serializing_if = "crate::about::About::is_new")]
     pub(crate) about: crate::about::About,
@@ -804,6 +807,17 @@ impl Project {
 
 /// A project file's text. Layers with no name at the end are left out.
 impl ProjectFile {
+    /// The words its exports can give a build, each once.
+    pub(crate) fn features(&self) -> Vec<String> {
+        let mut all: Vec<String> = Vec::new();
+        for word in self.exports.iter().flat_map(|export| &export.features) {
+            if !all.contains(word) {
+                all.push(word.clone());
+            }
+        }
+        all
+    }
+
     /// The game's languages' codes, the main one first: English alone when
     /// none are listed.
     pub(crate) fn languages(&self) -> Vec<String> {
@@ -855,6 +869,9 @@ pub(crate) fn read(text: &str) -> Result<ProjectFile, String> {
     if std::mem::take(&mut file.game.pause_when_away) {
         file.window.away = crate::window_settings::Away::Pauses;
     }
+    file.exports
+        .iter_mut()
+        .for_each(crate::export::Settings::tidy);
     file.about.tidy();
     file.logs.tidy();
     file.window.tidy();
@@ -960,6 +977,7 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
             languages: Vec::new(),
             speakers: Vec::new(),
             sound: GameSound::default(),
+            exports: Vec::new(),
             about: Default::default(),
             logs: Default::default(),
             window: Default::default(),

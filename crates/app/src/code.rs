@@ -654,6 +654,10 @@ pub(crate) const LIBRARY_FIXES: &[(&str, &str)] = &[
         "DrawLayer",
         "Add it in File › Project settings › Draw layers.",
     ),
+    (
+        "Feature",
+        "Add it in File › Export…, to the words an export has.",
+    ),
     ("Lang", "Add it in File › Project settings › Languages."),
     (
         "ScreenFile",

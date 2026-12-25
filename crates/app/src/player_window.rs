@@ -33,6 +33,9 @@ use winit::window::{
     CursorGrabMode, CursorIcon, CustomCursor, Fullscreen, Window, WindowAttributes, WindowId,
 };
 
+/// What a game being tried says once it's been played, with how long each
+/// frame took.
+pub(crate) const TRIED: &str = "Tried:";
 /// The most times a card may stop within [`SOON`]: past it, something's
 /// wrong that taking it up again doesn't put right.
 const MOST_LOST: usize = 4;
@@ -66,6 +69,17 @@ pub(crate) fn play(
     let modes = asked
         .graphics
         .map_or_else(|| file.graphics.modes_for(&chosen), |mode| vec![mode]);
+    let checked = shipped
+        .as_ref()
+        .filter(|game| game.game.check_whole)
+        .map(|game| {
+            let (send, checked) = std::sync::mpsc::channel();
+            let game = game.clone();
+            std::thread::spawn(move || {
+                let _ = send.send(game.damaged());
+            });
+            checked
+        });
     let mut player = Player {
         settings: file.graphics.chosen_by(&chosen),
         full_screen: chosen.full_screen.unwrap_or(file.window.starts.fills()),
@@ -85,6 +99,9 @@ pub(crate) fn play(
         loading: None,
         drawn: None,
         copy,
+        checked,
+        played: 0,
+        first: None,
         awake: Awake::default(),
         modifiers: Modifiers::default(),
         lost: Vec::new(),
@@ -121,6 +138,11 @@ struct Player {
     place: Option<Place>,
     /// It being the only copy, where the project wants one.
     copy: Option<OneCopy>,
+    /// What came of looking through a finished game's files, once it has.
+    checked: Option<std::sync::mpsc::Receiver<Option<String>>>,
+    /// How many frames the game itself was shown for, and since when.
+    played: u32,
+    first: Option<Instant>,
     awake: Awake,
     modifiers: Modifiers,
     /// When cards were lost, lately.
@@ -356,8 +378,18 @@ impl Player {
         for (kind, words) in game.heard() {
             log::say(kind, &words);
         }
-        if going == Going::Quit {
-            return self.end(events, Ok(()));
+        match going {
+            Going::On => {}
+            Going::Quit => return self.end(events, Ok(())),
+            Going::Closes => {
+                let why = "something went wrong in it. What it was is in the game's log";
+                return self.end(events, Err(why.to_string()));
+            }
+        }
+        if let Some(damaged) = &self.checked
+            && let Ok(Some(why)) = damaged.try_recv()
+        {
+            return self.end(events, Err(why));
         }
         let chosen = game.window_chosen();
         if chosen != self.chosen {
@@ -413,6 +445,15 @@ impl Player {
                 }
                 if drawn.frames == WORKS_AFTER {
                     self.memory.worked();
+                }
+                if self.loading.is_none() {
+                    self.played += 1;
+                    let since = *self.first.get_or_insert_with(Instant::now);
+                    if self.asked.try_out == Some(self.played) {
+                        let each = since.elapsed().as_secs_f64() * 1000.0 / f64::from(self.played);
+                        log::say("", &format!("{TRIED} {each:.1} ms a frame"));
+                        return self.end(events, Ok(()));
+                    }
                 }
                 if self.asked.crash_at == Some(drawn.frames) {
                     crash();

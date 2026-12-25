@@ -17,7 +17,7 @@ fn a_project_with_a_mistake_isn_t_exported() {
     std::fs::write(root.join("hen.cas"), "module Hen\n nothing\n").unwrap();
     let ready = Ready::open(&root).unwrap();
     let to = inside.join("Farm.cpack");
-    let why = write_pack(&ready, &Settings::default(), &to, None).unwrap_err();
+    let why = write_pack(&ready, &Settings::default(), &to, None, &|| false).unwrap_err();
     assert!(why.contains("hen.cas"), "{why}");
     assert!(!to.exists());
     let _ = std::fs::remove_dir_all(inside);
@@ -31,10 +31,14 @@ fn a_game_s_folder_is_replaced_only_by_a_whole_one() {
     let root = crate::project::create(&inside, "Farm").unwrap().root;
     let player = inside.join("player");
     std::fs::write(&player, "the player").unwrap();
-    let settings = Settings::default();
-    let first = make(&Ready::open(&root).unwrap(), &settings, &player).unwrap();
+    // There's nothing to try: it isn't a program.
+    let settings = Settings {
+        try_it: false,
+        ..Settings::default()
+    };
+    let first = made(&root, &settings, &player).unwrap();
     assert_eq!(first.folder, root.join("exports/Windows"));
-    assert!(first.program.is_file());
+    assert!(first.program.is_some_and(|p| p.is_file()));
     let pack = first.folder.join("Farm.cpack");
     let game = crate::shipped::Shipped::open(&pack).unwrap();
     assert_eq!(game.file.name, "Farm");
@@ -44,16 +48,16 @@ fn a_game_s_folder_is_replaced_only_by_a_whole_one() {
     // The Library doesn't list it, and the next game hasn't it in it.
     let library = crate::library::Library::open(&root);
     assert!(library.at("exports/Windows").is_none());
-    let again = make(&Ready::open(&root).unwrap(), &settings, &player).unwrap();
+    let again = made(&root, &settings, &player).unwrap();
     assert_eq!(again.written.pack.long, first.written.pack.long);
     assert!(again.written.pack.stayed > 0 && first.written.pack.stayed == 0);
     // One that can't be made leaves the last as it was.
     std::fs::write(root.join("hen.cas"), "module Hen\n nothing\n").unwrap();
-    assert!(make(&Ready::open(&root).unwrap(), &settings, &player).is_err());
+    assert!(made(&root, &settings, &player).is_err());
     assert!(crate::shipped::Shipped::open(&pack).is_ok());
     assert!(first.folder.join("notes.txt").is_file());
     let left = std::fs::read_dir(root.join("exports")).unwrap().count();
-    assert_eq!(left, 2, "the game and what hides it from the Library");
+    assert_eq!(left, 3, "the game, its files' names, and what hides it");
     let _ = std::fs::remove_dir_all(inside);
 }
 
@@ -104,7 +108,7 @@ fn every_picture_and_sound_comes_back_however_it_s_kept() {
             ..plain.clone()
         };
         let to = root.join(format!("{name}.cpack"));
-        let written = write_pack(&ready, &settings, &to, None).unwrap();
+        let written = write_pack(&ready, &settings, &to, None, &|| false).unwrap();
         assert!(written.pictures.pictures > 10, "{name}");
         let game = crate::shipped::Shipped::open(&to).unwrap();
         let shipped = game.library().unwrap();
@@ -157,7 +161,7 @@ fn a_demo_has_its_levels_and_only_what_they_use() {
         levels: vec![main.clone()],
         ..Settings::default()
     };
-    let written = write_pack(&ready, &settings, &to, None).unwrap();
+    let written = write_pack(&ready, &settings, &to, None, &|| false).unwrap();
     assert!(written.unused.contains(&"sounds/Unheard.ogg".to_string()));
     let there = |path: &str| pack::Pack::open(&to).unwrap().has(path);
     assert!(there(&main) && !there("sounds/Unheard.ogg"));
@@ -171,11 +175,113 @@ fn a_demo_has_its_levels_and_only_what_they_use() {
     // Whatever nothing uses, kept because it's said; and what's used, not.
     settings.always = vec!["sounds/Unheard.ogg".to_string()];
     settings.never = vec!["sounds/FarmTune.ogg".to_string()];
-    write_pack(&ready, &settings, &to, None).unwrap();
+    write_pack(&ready, &settings, &to, None, &|| false).unwrap();
     assert!(there("sounds/Unheard.ogg") && !there("sounds/FarmTune.ogg"));
     // A game can't start where it has no level.
     settings.levels = vec![others[0].path.clone()];
-    let why = write_pack(&ready, &settings, &to, None).unwrap_err();
+    let why = write_pack(&ready, &settings, &to, None, &|| false).unwrap_err();
     assert!(why.contains("first level"), "{why}");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// The game `settings` say of the project at `root`.
+fn made(root: &Path, settings: &Settings, player: &Path) -> Result<making::Done, String> {
+    let with = With {
+        player,
+        password: "",
+    };
+    let watch = Watch {
+        doing: &|_| {},
+        stop: &std::sync::atomic::AtomicBool::new(false),
+    };
+    make(&Ready::open(root).unwrap(), settings, &with, &watch)
+}
+
+#[test]
+fn a_game_is_one_file_or_a_zip_and_leaves_nothing_of_the_last_kind() {
+    use settings::MadeAs;
+    let root = farm("kinds");
+    let player = root.join("player");
+    std::fs::write(&player, "the player").unwrap();
+    let mut settings = Settings {
+        try_it: false,
+        into: "games/farm".to_string(),
+        file_name: "Our farm.exe".to_string(),
+        split: 0,
+        ..Settings::default()
+    };
+    let folder = root.join("games/farm");
+    let files = || {
+        let mut all: Vec<String> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        all.sort();
+        all
+    };
+    let program = format!("Our farm{}", std::env::consts::EXE_SUFFIX);
+    let done = made(&root, &settings, &player).unwrap();
+    let mut whole = [program.as_str(), "Our farm.cpack", "licences.txt"];
+    whole.sort_unstable();
+    assert_eq!(files(), whole);
+    assert_eq!(done.changed, None, "there was none before");
+    assert_eq!(
+        done.room.iter().map(|(_, b)| b).max(),
+        done.room.first().map(|(_, b)| b)
+    );
+    assert!(!done.is_dressed && !done.is_signed);
+    // A level changed since.
+    let level = root.join("Farm.clevel");
+    let text = std::fs::read_to_string(&level).unwrap();
+    std::fs::write(&level, text.replace("volume = 0.6", "volume = 0.5")).unwrap();
+    let done = made(&root, &settings, &player).unwrap();
+    let changed = making::Changed {
+        levels: 1,
+        ..Default::default()
+    };
+    assert_eq!(done.changed, Some(changed));
+
+    settings.made_as = MadeAs::OneFile;
+    let done = made(&root, &settings, &player).unwrap();
+    assert_eq!(files(), std::slice::from_ref(&program));
+    let game = crate::shipped::Shipped::open(&done.program.unwrap()).unwrap();
+    assert!(game.licences().unwrap().contains("made with"));
+
+    settings.made_as = MadeAs::Zip;
+    let done = made(&root, &settings, &player).unwrap();
+    assert_eq!(
+        (files(), done.program),
+        (vec!["Our farm.zip".to_string()], None)
+    );
+    let zipped = std::fs::File::open(folder.join("Our farm.zip")).unwrap();
+    let mut zipped = zip::ZipArchive::new(zipped).unwrap();
+    let mut names: Vec<String> = zipped
+        .file_names()
+        .map(|name| name.unwrap().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, whole.map(|name| format!("Our farm/{name}")));
+    let mut pack = Vec::new();
+    std::io::copy(
+        &mut zipped.by_name("Our farm/Our farm.cpack").unwrap(),
+        &mut pack,
+    )
+    .unwrap();
+    assert!(pack.starts_with(b"CASCPACK"));
+
+    // One that's stopped leaves the last as it was, and nothing half made.
+    let stop = std::sync::atomic::AtomicBool::new(true);
+    let watch = Watch {
+        doing: &|_| {},
+        stop: &stop,
+    };
+    let with = With {
+        player: &player,
+        password: "",
+    };
+    let why = make(&Ready::open(&root).unwrap(), &settings, &with, &watch).unwrap_err();
+    assert!(why.contains("stopped"), "{why}");
+    assert_eq!(files(), ["Our farm.zip"]);
+    assert_eq!(std::fs::read_dir(root.join("games")).unwrap().count(), 3);
     let _ = std::fs::remove_dir_all(root);
 }

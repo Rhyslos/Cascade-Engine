@@ -5,7 +5,7 @@
 use super::Editor;
 use super::console::Level;
 use super::pointer::PointerPicture;
-use crate::shipped::{Code, Shipped};
+use crate::shipped::{Code, Mistakes, Shipped};
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::{egui, egui_wgpu};
@@ -20,6 +20,18 @@ pub(super) struct Alone {
     pub(super) saves: Option<PathBuf>,
     /// A finished game's code.
     pub(super) code: Option<std::sync::Arc<Code>>,
+    /// What that build of it has, for its code to ask about.
+    pub(super) features: Vec<String>,
+    /// What a finished game does with its code's mistakes: none for a
+    /// project, which shows them.
+    mistakes: Option<Mistakes>,
+    /// Until when it says something went wrong.
+    says_until: Option<std::time::Instant>,
+    /// Whether the Console is open over a game being tested, and whether it
+    /// can be.
+    console: Option<bool>,
+    /// How many mistakes it had when it last said so.
+    seen: usize,
     /// Whether its code asked to quit.
     quit: bool,
     /// The picture the window points with, if one of the project's.
@@ -33,6 +45,8 @@ pub(crate) enum Going {
     On,
     /// It quit.
     Quit,
+    /// Its code made a mistake, and it closes on one.
+    Closes,
 }
 
 impl Editor {
@@ -84,6 +98,9 @@ impl Editor {
         self.alone = Some(Alone {
             saves: Some(saves),
             code: Some(std::sync::Arc::new(shipped.code()?)),
+            features: shipped.game.features.clone(),
+            mistakes: (!shipped.game.test).then_some(shipped.game.mistakes),
+            console: shipped.game.test.then_some(false),
             ..Alone::default()
         });
         Ok(())
@@ -172,15 +189,100 @@ impl Editor {
         self.keep_drawing();
         self.keep_sounds();
         self.keep_rumbling(ui.input(|i| i.focused));
+        let room = self.console_over(ui);
+        let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(room));
         if self.game.is_some() {
-            self.game_view(ui, gpu);
+            self.game_view(&mut inside, gpu);
         } else {
-            self.why_it_stopped(ui);
+            self.why_it_stopped(&mut inside);
         }
+        self.mistakes_said(ui, room);
         match &self.alone {
             Some(alone) if alone.quit => Going::Quit,
+            Some(alone) if alone.mistakes == Some(Mistakes::Closes) && self.went_wrong() => {
+                Going::Closes
+            }
             _ => Going::On,
         }
+    }
+
+    /// Whether the game's code has made a mistake.
+    fn went_wrong(&self) -> bool {
+        self.console.count(Level::Error) > 0
+    }
+
+    /// Says something went wrong, for a while after it did, where the game
+    /// has it said.
+    fn mistakes_said(&mut self, ui: &egui::Ui, room: egui::Rect) {
+        const FOR: std::time::Duration = std::time::Duration::from_secs(5);
+        let many = self.console.count(Level::Error);
+        let Some(alone) = &mut self.alone else {
+            return;
+        };
+        if alone.mistakes != Some(Mistakes::SaysSo) {
+            return;
+        }
+        if many > alone.seen {
+            alone.seen = many;
+            alone.says_until = Some(std::time::Instant::now() + FOR);
+        }
+        if alone
+            .says_until
+            .is_none_or(|until| until < std::time::Instant::now())
+        {
+            return;
+        }
+        let words = "Something went wrong. It's written in the game's log.";
+        let galley =
+            ui.painter()
+                .layout_no_wrap(words.to_string(), text::row(), colour::TEXT_PRIMARY);
+        let size = galley.size() + egui::vec2(size::GAP, size::GAP) * 2.0;
+        let corner = egui::pos2(room.center().x - size.x / 2.0, room.bottom() - size.y * 1.5);
+        let place = egui::Rect::from_min_size(corner, size);
+        ui.painter()
+            .rect_filled(place, 4.0, egui::Color32::from_black_alpha(200));
+        ui.painter().galley(
+            corner + egui::vec2(size::GAP, size::GAP),
+            galley,
+            colour::TEXT_PRIMARY,
+        );
+    }
+
+    /// The Console under a game being tested, once it's opened by the button
+    /// in the corner; the room left for the game.
+    fn console_over(&mut self, ui: &mut egui::Ui) -> egui::Rect {
+        let whole = ui.max_rect();
+        let Some(is_open) = self.alone.as_ref().and_then(|a| a.console) else {
+            return whole;
+        };
+        let button = egui::Rect::from_min_size(
+            whole.left_bottom() + egui::vec2(size::GAP, -size::ICON_BUTTON - size::GAP),
+            egui::vec2(90.0, size::ICON_BUTTON),
+        );
+        let mut game = whole;
+        if is_open {
+            let (above, under) = whole.split_top_bottom_at_fraction(0.65);
+            game = above;
+            ui.painter().rect_filled(under, 0.0, colour::APP);
+            let (_, list) = under.split_top_bottom_at_y(under.top() + size::GAP);
+            self.console_panel(ui, list);
+        }
+        let place = if is_open {
+            button.translate(egui::vec2(0.0, game.bottom() - whole.bottom()))
+        } else {
+            button
+        };
+        // Over the game, wherever it draws.
+        let words = if is_open { "Hide console" } else { "Console" };
+        let pressed = egui::Area::new(egui::Id::new("the console's button"))
+            .fixed_pos(place.min)
+            .order(egui::Order::Foreground)
+            .show(ui.ctx(), |ui| widgets::plain(ui, words).clicked())
+            .inner;
+        if pressed && let Some(alone) = &mut self.alone {
+            alone.console = Some(!is_open);
+        }
+        game
     }
 
     /// What the game said since last asked: what kind of thing, and its
@@ -241,10 +343,14 @@ impl Editor {
         let title = format!("{} can't go on", name.unwrap_or("The game"));
         widgets::label(&mut inside, &title, text::page_title(), colour::TEXT_BODY);
         inside.add_space(size::GAP);
-        widgets::sentence(
-            &mut inside,
-            self.console.last_said.as_deref().unwrap_or_default(),
-        );
+        // A finished game's player can do nothing with its code's mistake.
+        let is_players = self.alone.as_ref().is_some_and(|a| a.mistakes.is_some());
+        let why = if is_players {
+            "Something went wrong. It's written in the game's log, which helps whoever made it."
+        } else {
+            self.console.last_said.as_deref().unwrap_or_default()
+        };
+        widgets::sentence(&mut inside, why);
     }
 }
 
