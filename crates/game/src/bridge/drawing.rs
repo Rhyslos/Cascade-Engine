@@ -5,7 +5,7 @@
 //! feet it's sorted by, on a layer sorted by where things stand). See
 //! `crate::drawing`.
 
-use super::context::{change_entity, on_entity, real};
+use super::context::{change_entity, on_entity, real, wide};
 use super::library::options;
 use crate::drawing::{Draw, MOST_SORT_POINT, ORDERS};
 use cas::mlua::{self, Lua};
@@ -104,7 +104,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     );
     call!(lua, engine, "sort_point", |lua, id: f64| {
         on_entity(lua, id, |e| {
-            e.draw.as_deref().map_or(0.0, |d| f64::from(d.sort_point))
+            e.draw.as_deref().map_or(0.0, |d| wide(d.sort_point))
         })
     });
     call!(

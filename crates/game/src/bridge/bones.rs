@@ -10,7 +10,7 @@
 //! page; places are in the world, its entity's move, turn, size and
 //! mirroring included, so aiming works however the entity stands.
 
-use super::context::{Context, context, from_number, real};
+use super::context::{Context, context, from_number, real, wide};
 use crate::skeletons::{Placed, Skeleton};
 use crate::world::{EntityId, Transform};
 use cas::mlua::{self, Lua};
@@ -398,7 +398,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                                 on.turns_at(skeleton, c.time()).get(&bone.name).copied()
                             })
                             .unwrap_or(bone.turn);
-                        (Some(f64::from(turn)), None)
+                        (Some(wide(turn)), None)
                     }
                     Err(why) => (None, Some(why)),
                 }
@@ -468,10 +468,10 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 let [sx, sy] = in_world(&stands, c.per_unit, placed[at].start);
                 let [ex, ey] = in_world(&stands, c.per_unit, placed[at].end);
                 (
-                    Some(f64::from(sx)),
-                    Some(f64::from(sy)),
-                    Some(f64::from(ex)),
-                    Some(f64::from(ey)),
+                    Some(wide(sx)),
+                    Some(wide(sy)),
+                    Some(wide(ex)),
+                    Some(wide(ey)),
                     None,
                 )
             })

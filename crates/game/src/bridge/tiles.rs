@@ -3,7 +3,7 @@
 //! `entity.tileAt`, `setTile`, `cellAt` and `tileHasTag`, and the game's
 //! tiles' names as the state `Tile`.
 
-use super::context::{context, from_number, on_entity, real};
+use super::context::{context, from_number, on_entity, real, wide};
 use super::library::options;
 use cas::mlua::{self, Lua};
 
@@ -358,7 +358,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 let seen = c.world.world_transform(id)?;
                 let size = map.cell.map(|n| n as f32 / c.per_unit);
                 let [mx, my] = crate::tiles::cell_middle(&seen, size, at);
-                Some((f64::from(mx), f64::from(my)))
+                Some((wide(mx), wide(my)))
             })
             .map(|middle| match middle {
                 Some((x, y)) => (Some(x), Some(y)),
@@ -370,7 +370,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         context(lua, |c| {
             let id = from_number(&c.world, id)?;
             let map = c.world.get(id)?.tiles.as_deref()?;
-            let [w, h] = map.cell.map(|n| f64::from(n as f32 / c.per_unit));
+            let [w, h] = map.cell.map(|n| wide(n as f32 / c.per_unit));
             Some((w, h))
         })
         .map(|size| match size {

@@ -208,9 +208,50 @@ pub(super) fn from_number(world: &World, number: f64) -> Option<EntityId> {
 }
 
 /// A number the engine keeps as an `f32`, as game code reads it: its
-/// shortest decimal, so 0.6 reads as 0.6 and not 0.600000023841858.
+/// shortest decimal, so 0.6 reads as 0.6 and not 0.600000023841858. One of
+/// more than six decimals, as what's moving has, is read as it's kept; it's
+/// the same number to the engine either way.
 pub(super) fn wide(n: f32) -> f64 {
-    n.to_string().parse().unwrap_or(f64::from(n))
+    let exact = f64::from(n);
+    // Past this, an `f32` is always whole.
+    if exact.trunc() == exact || exact.abs() >= 16_777_216.0 {
+        return exact;
+    }
+    // Written out, small ones have more decimals than are tried below.
+    if exact.abs() < 0.001 {
+        return n.to_string().parse().unwrap_or(exact);
+    }
+    shortest(exact, |short| short as f32 == n)
+}
+
+/// A turn the engine keeps in radians, as game code reads it: in degrees, as
+/// [`wide`] reads a number.
+pub(super) fn degrees(turn: f32) -> f64 {
+    let exact = f64::from(turn).to_degrees();
+    let whole = exact.round();
+    if radians(whole) == turn {
+        return whole;
+    }
+    shortest(exact, |short| radians(short) == turn)
+}
+
+/// Degrees as the engine keeps a turn.
+pub(super) fn radians(degrees: f64) -> f32 {
+    degrees.to_radians() as f32
+}
+
+/// `exact` with as few decimals as `same` says is still the same number to
+/// the engine, up to six; as it is with none that few.
+fn shortest(exact: f64, same: impl Fn(f64) -> bool) -> f64 {
+    let mut tens = 1.0;
+    for _ in 0..6 {
+        tens *= 10.0;
+        let short = (exact * tens).round() / tens;
+        if same(short) {
+            return short;
+        }
+    }
+    exact
 }
 
 /// Runs `with` on the tick's context.

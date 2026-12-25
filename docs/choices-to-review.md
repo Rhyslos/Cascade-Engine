@@ -1195,3 +1195,7 @@ What a bug's fix had to choose, for the project lead to change.
 - **Several parts are moved together but resized one at a time.** *Alternative:* handles round them all.
 - **A text's curve is part of a circle that longer words go further round.** *Alternative:* words along any line drawn with the pen.
 - **In pixel art, curved words step up and down and their letters stay upright,** as turned pixel letters can't be read. *Alternative:* turned too.
+
+## Fixes from the farming game's report (2026-12-25)
+
+- **Numbers read back as they were written up to six decimals** (`entity.position` set to 7.4 is 7.4). The engine still keeps about seven digits, so one worked out with more, such as a third, reads back a hair off. *Alternative:* everything kept with twice the digits, which takes more memory and time in big levels.

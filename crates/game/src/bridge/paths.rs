@@ -7,7 +7,7 @@
 //! once by a follower going once as it comes to the end. Followers move
 //! each tick before game code ([`crate::world::World::travel`]).
 
-use super::context::{Carried, Context, Told, context, from_number};
+use super::context::{Carried, Context, Told, context, from_number, wide};
 use crate::world::EntityId;
 use cas::mlua::{self, Lua};
 
@@ -193,7 +193,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             let id = from_number(&c.world, id);
             match not_following(c, id, "entity.pathSpeed") {
                 Ok(id) => (
-                    f64::from(
+                    wide(
                         c.world
                             .get(id)
                             .and_then(|e| e.follows.as_deref())
@@ -232,7 +232,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         context(lua, |c| {
             let id = from_number(&c.world, id);
             match not_following(c, id, "entity.pathLength") {
-                Ok(id) => (f64::from(length(c, id).unwrap_or(0.0)), None),
+                Ok(id) => (wide(length(c, id).unwrap_or(0.0)), None),
                 Err(why) => (0.0, Some(why)),
             }
         })
@@ -284,7 +284,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                     } else {
                         0.0
                     };
-                    (f64::from(at.clamp(0.0, 1.0)), None)
+                    (wide(at.clamp(0.0, 1.0)), None)
                 }
                 Err(why) => (0.0, Some(why)),
             }

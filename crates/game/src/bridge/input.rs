@@ -4,7 +4,7 @@
 //! mouse on game things: an entity's `PointerEntered`, `Clicked` and the
 //! rest, told at the start of a tick after the zones' events.
 
-use super::context::{Carried, Context, Told, context, real};
+use super::context::{Carried, Context, Told, context, real, wide};
 use super::library::options;
 use cas::mlua::{self, Lua};
 
@@ -147,7 +147,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "pointer", |lua, (): ()| {
         context(lua, |c| {
             let [x, y] = c.frame.pointer.unwrap_or([0.0, 0.0]);
-            (f64::from(x), f64::from(y))
+            (wide(x), wide(y))
         })
     });
     call!(
@@ -166,7 +166,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "axis", |lua, action: String| {
         context(lua, |c| {
             let [x, y] = c.frame.get(&action).axis;
-            (f64::from(x), f64::from(y))
+            (wide(x), wide(y))
         })
     });
     Ok(())
