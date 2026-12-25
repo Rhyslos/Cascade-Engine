@@ -93,6 +93,7 @@ mod screen_draw;
 mod screen_elements;
 mod screen_fonts;
 mod screen_page;
+mod screen_pen;
 mod screen_pieces;
 mod screen_tools;
 mod screen_values;

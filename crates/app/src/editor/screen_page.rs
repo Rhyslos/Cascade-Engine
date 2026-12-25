@@ -10,6 +10,7 @@ use super::screen_canvas::{Canvas, Held, canvas, pin_ways};
 use super::screen_card::settings_card;
 use super::screen_draw::Frame;
 use super::screen_elements::{Act, act_on, element_list};
+use super::screen_pen::Pen;
 use super::screen_pieces::drop_piece;
 use super::screen_tools::{ScreenTool, TOOLS_W, tool_key, tools};
 use super::screen_values::{Trying, hidden_by};
@@ -48,6 +49,8 @@ pub(crate) struct OpenScreen {
     pub(super) trying: Trying,
     /// Where on the canvas a part began to be drawn, in the screen's pixels.
     pub(super) drawing: Option<egui::Pos2>,
+    /// What the pen is doing.
+    pub(super) pen: Pen,
     /// What's being dragged on the canvas.
     pub(super) held: Option<Held>,
     /// How big the picked part was last drawn, in the screen's pixels.
@@ -82,6 +85,7 @@ impl OpenScreen {
             dragged: None,
             held: None,
             drawing: None,
+            pen: Pen::default(),
             trying: Trying::default(),
             picked_size: None,
             folded: HashSet::new(),
@@ -453,7 +457,11 @@ impl Editor {
         self.screen_pills(ui, area, fitted.width());
         let under = area.min + vec2(size::OVERLAY_INSET, clear);
         tools(ui, under, &mut self.screen_tool);
-        key_hints(ui, area, area.bottom() - size::OVERLAY_INSET, &HINTS);
+        let hints: &[(&str, &str)] = match self.screen_tool {
+            ScreenTool::Pen => &PEN_HINTS,
+            _ => &HINTS,
+        };
+        key_hints(ui, area, area.bottom() - size::OVERLAY_INSET, hints);
     }
 
     /// The keys over the open screen, while nothing is typed in: the arrows
@@ -472,7 +480,10 @@ impl Editor {
         let esc =
             |i: &mut egui::InputState| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape);
         if self.screen_tool != ScreenTool::Select && ui.input_mut(esc) {
-            self.screen_tool = ScreenTool::Select;
+            // The pen first lets go of what it's drawing, or of a point.
+            if self.screen_tool != ScreenTool::Pen || !page.pen.let_go() {
+                self.screen_tool = ScreenTool::Select;
+            }
             page.drawing = None;
         }
         let Some(at) = page.picked.filter(|at| *at < page.screen.elements.len()) else {
@@ -503,6 +514,15 @@ impl Editor {
         page.keep(ui, before);
     }
 }
+
+/// What the mouse and keys do with the pen in hand.
+const PEN_HINTS: [(&str, &str); 5] = [
+    ("Click", "a point"),
+    ("Drag", "a bend"),
+    ("Alt click", "sharp or round"),
+    ("Enter", "finish"),
+    ("Esc", "let go"),
+];
 
 /// What the keys do on the canvas.
 const HINTS: [(&str, &str); 5] = [

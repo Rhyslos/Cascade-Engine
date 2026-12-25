@@ -9,6 +9,7 @@ use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Rect, Ui, pos2, vec2};
 use game::screens::{self, Element, Screen, Shows};
+use game::shapes::Point;
 use std::collections::HashMap;
 
 /// How a new part of a kind is made, from its name.
@@ -214,8 +215,11 @@ pub(super) fn kind_icon(shows: &Shows) -> Icon {
         Shows::Picture { .. } => Icon::Picture,
         Shows::Bar { .. } => Icon::Sliders,
         Shows::Panel { .. } => Icon::Rectangle,
-        Shows::Shape { closed: true, .. } => Icon::Ellipse,
-        Shows::Shape { .. } => Icon::Line,
+        Shows::Shape { points, .. } if points.len() <= 2 => Icon::Line,
+        Shows::Shape { points, .. } if points.len() == 4 && points.iter().all(Point::bends) => {
+            Icon::Ellipse
+        }
+        Shows::Shape { .. } => Icon::Pen,
         Shows::Button { .. } => Icon::Button,
         Shows::List { .. } => Icon::Lines,
         Shows::Popup { .. } => Icon::Layers,

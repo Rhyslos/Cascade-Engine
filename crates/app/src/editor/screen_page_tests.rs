@@ -4,11 +4,13 @@ use super::super::screen_canvas::{Grab, resizable, resized};
 use super::super::screen_card::{Way, set_way, way_of};
 use super::super::screen_draw::{icon_key, words_with_pictures};
 use super::super::screen_elements::{drop_element, kind_name};
+use super::super::screen_pen::remove_point;
 use super::super::screen_pieces::DraggedPiece;
 use super::*;
 use crate::ui::test_window::{Window, click, key, press, release};
 use eframe::egui::pos2;
 use game::screens::Pin;
+use game::shapes::Point;
 
 fn page(elements: Vec<Element>) -> OpenScreen {
     let screen = Screen {
@@ -765,4 +767,110 @@ fn a_line_drawn_up_goes_up_and_only_the_line_itself_is_picked() {
     let mut draw = |ui: &mut Ui| editor.screen_page(ui, area, None);
     click(&mut window, at(80.0, 70.0), &mut draw);
     assert_eq!(editor.screen_page.as_ref().unwrap().picked, Some(1));
+}
+
+/// The points of the page's part at `at`, a shape, and whether it's closed.
+fn shape_at(editor: &Editor, at: usize) -> (Vec<game::shapes::Point>, bool) {
+    let page = editor.screen_page.as_ref().unwrap();
+    match &page.screen.elements[at].shows {
+        Shows::Shape { points, closed, .. } => (points.clone(), *closed),
+        other => panic!("{other:?} isn't a shape"),
+    }
+}
+
+#[test]
+fn the_pen_draws_a_shape_with_a_bend_and_its_points_move_after() {
+    let (mut editor, area) = with_screen(vec![square("Still", [0.0, 0.0], 10.0)]);
+    let mut window = Window::high(480.0);
+    let mut draw = |ui: &mut Ui| editor.screen_page(ui, area, None);
+    window.frame(vec![], &mut draw);
+    let still = window.find("part Still");
+    let pixel = still.width() / 10.0;
+    let at = |x: f32, y: f32| still.min + vec2(x, y) * pixel;
+    window.frame(key(egui::Key::Num5), &mut draw);
+    click(&mut window, at(40.0, 40.0), &mut draw);
+    click(&mut window, at(100.0, 40.0), &mut draw);
+    // The third is dragged down: the line bends there.
+    drag(&mut window, at(100.0, 80.0), at(100.0, 100.0), &mut draw);
+    window.frame(key(egui::Key::Enter), &mut draw);
+    window.frame(vec![], &mut draw);
+    let (points, closed) = shape_at(&editor, 1);
+    assert_eq!((points.len(), closed), (3, true));
+    assert!(points[2].bends() && !points[0].bends());
+    assert_eq!(editor.screen_page.as_ref().unwrap().picked, Some(1));
+    let near = |a: egui::Pos2, b: egui::Pos2| a.distance(b) < 0.5;
+    let drawn = window.find("part Shape");
+    assert!(near(drawn.min, at(40.0, 40.0)), "{drawn:?}");
+    // Its first point dragged out to the left and up: the box grows with
+    // it, and the others stay where they are.
+    let mut draw = |ui: &mut Ui| editor.screen_page(ui, area, None);
+    drag(&mut window, at(40.0, 40.0), at(30.0, 35.0), &mut draw);
+    let grown = window.find("part Shape");
+    assert!(near(grown.min, at(30.0, 35.0)), "{grown:?}");
+    let (points, _) = shape_at(&editor, 1);
+    let second = grown.min + grown.size() * egui::Vec2::from(points[1].at);
+    assert!(near(second, at(100.0, 40.0)), "{second:?}");
+}
+
+#[test]
+fn a_click_on_a_shape_s_line_adds_a_point_alt_rounds_one_and_delete_takes_it() {
+    let mut flat = Element::shape(
+        "Flat",
+        [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
+            .map(Point::sharp)
+            .to_vec(),
+        true,
+    );
+    (flat.offset, flat.size) = ([20.0, 20.0], [100.0, 60.0]);
+    let (mut editor, area) = with_screen(vec![flat]);
+    editor.screen_page.as_mut().unwrap().picked = Some(0);
+    editor.screen_tool = ScreenTool::Pen;
+    let mut window = Window::high(480.0);
+    let mut draw = |ui: &mut Ui| editor.screen_page(ui, area, None);
+    window.frame(vec![], &mut draw);
+    let flat = window.find("part Flat");
+    click(&mut window, flat.center_top(), &mut draw);
+    window.frame(vec![], &mut draw);
+    let (points, _) = shape_at(&editor, 0);
+    assert_eq!(points.len(), 5);
+    assert_eq!(points[1].at, [0.5, 0.0]);
+    let page = editor.screen_page.as_mut().unwrap();
+    assert_eq!(page.pen.point, Some(1));
+    // Alt on it makes it round, and again sharp.
+    let mut draw = |ui: &mut Ui| editor.screen_page(ui, area, None);
+    let alt = vec![egui::Event::ModifiersChanged(egui::Modifiers::ALT)];
+    window.frame(alt, &mut draw);
+    click(&mut window, flat.center_top(), &mut draw);
+    assert!(shape_at(&editor, 0).0[1].bends());
+    // Taken away: the shape stays.
+    assert!(remove_point(editor.screen_page.as_mut().unwrap()));
+    assert_eq!(shape_at(&editor, 0).0.len(), 4);
+    assert_eq!(
+        editor.screen_page.as_ref().unwrap().screen.elements.len(),
+        1
+    );
+}
+
+#[test]
+fn esc_lets_go_of_the_pen_s_drawing_before_the_pen() {
+    let (mut editor, area) = with_screen(Vec::new());
+    editor.screen_tool = ScreenTool::Pen;
+    let mut window = Window::high(480.0);
+    let mut draw = |ui: &mut Ui| editor.screen_page(ui, area, None);
+    window.frame(vec![], &mut draw);
+    click(&mut window, area.center(), &mut draw);
+    window.frame(key(egui::Key::Escape), &mut draw);
+    assert_eq!(editor.screen_tool, ScreenTool::Pen);
+    let mut draw = |ui: &mut Ui| editor.screen_page(ui, area, None);
+    window.frame(key(egui::Key::Escape), &mut draw);
+    assert_eq!(editor.screen_tool, ScreenTool::Select);
+    assert!(
+        editor
+            .screen_page
+            .as_ref()
+            .unwrap()
+            .screen
+            .elements
+            .is_empty()
+    );
 }
