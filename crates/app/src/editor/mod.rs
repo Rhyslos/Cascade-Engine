@@ -87,8 +87,14 @@ mod properties;
 mod review;
 mod save_pictures;
 mod scattering;
+mod screen_canvas;
+mod screen_card;
+mod screen_draw;
+mod screen_elements;
 mod screen_fonts;
 mod screen_page;
+mod screen_pieces;
+mod screen_view;
 mod search;
 mod seasons;
 mod selection;
@@ -359,6 +365,10 @@ pub(crate) struct Editor {
     clips_page: Option<clips_page::OpenClips>,
     /// The screen open on its tab, and whether its tab is in front.
     screen_page: Option<screen_page::OpenScreen>,
+    /// The window screens are tried in on their page, and what's shown there.
+    screen_view: screen_view::ScreenView,
+    /// The picture whose pieces the Pictures tab shows, by its key.
+    screen_picture: Option<String>,
     /// Other screens open on tabs behind it, kept as they are, undo and
     /// all, until they come forward again.
     screens_behind: Vec<screen_page::OpenScreen>,
@@ -544,6 +554,8 @@ struct Shown {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum BottomTab {
     Library,
+    /// On a screen's page: pictures to put on it.
+    Pictures,
     /// What the editor said and game code printed.
     Console,
     Problems,
@@ -678,6 +690,8 @@ impl Editor {
             library_panel: library_panel::LibraryPanel::default(),
             clips_page: None,
             screen_page: None,
+            screen_view: screen_view::ScreenView::default(),
+            screen_picture: None,
             screens_behind: Vec::new(),
             screen_fonts: screen_fonts::ScreenFonts::default(),
             conversation_page: None,
@@ -975,6 +989,7 @@ impl Editor {
             Front::Effect => self.effects_list(ui, places.left),
             Front::Sound => self.sounds_list(ui, places.left),
             Front::Moment => self.moments_list(ui, places.left),
+            Front::Screen => self.screen_elements(ui, places.left),
             Front::Settings => self.settings_list(ui, places.left),
             Front::Export => self.exports_list(ui, places.left),
             // The Conversation and flow pages take the left and right slots themselves.
@@ -990,7 +1005,7 @@ impl Editor {
             Front::Level => self.viewport(&mut inside, gpu),
             Front::Game => self.game_view(&mut inside, gpu),
             Front::Clips => self.clips_page(&mut inside, view),
-            Front::Screen => self.screen_page(&mut inside, view),
+            Front::Screen => self.screen_page(&mut inside, view, Some(gpu)),
             Front::Translations => self.translations_view(&mut inside, view),
             Front::Conversation => {
                 self.conversation_view(ui, places.left, view, places.right);
@@ -1131,7 +1146,13 @@ impl Editor {
             0 => String::new(),
             n => n.to_string(),
         };
-        for (tab, icon, name, count) in [
+        // Pictures are a screen's page's own: elsewhere it's the Library.
+        let on_screen = self.front() == Front::Screen;
+        let front_tab = match self.bottom_tab {
+            BottomTab::Pictures if !on_screen => BottomTab::Library,
+            tab => tab,
+        };
+        let tabs_shown = [
             // A tile map's tiles take the Library's place while it's in
             // front or picked in the level.
             if sheet_tab {
@@ -1144,15 +1165,25 @@ impl Editor {
             } else {
                 (BottomTab::Library, Icon::Library, "Library", String::new())
             },
+            (
+                BottomTab::Pictures,
+                Icon::Picture,
+                "Pictures",
+                String::new(),
+            ),
             (BottomTab::Console, Icon::Console, "Console", String::new()),
             (BottomTab::Problems, Icon::WarningOutline, "Problems", count),
             (BottomTab::Changes, Icon::Check, "Changes", waiting),
             (BottomTab::Stops, Icon::Stop, "Stops", stops),
-        ] {
-            if frame::bottom_tab(&mut strip, icon, name, &count, self.bottom_tab == tab).clicked() {
+        ];
+        for (tab, icon, name, count) in tabs_shown {
+            if tab == BottomTab::Pictures && !on_screen {
+                continue;
+            }
+            if frame::bottom_tab(&mut strip, icon, name, &count, front_tab == tab).clicked() {
                 // A click on the tab in front folds the panel; any tab
                 // opens it again.
-                if self.bottom_tab == tab && self.drawer_open {
+                if front_tab == tab && self.drawer_open {
                     self.drawer_open = false;
                 } else {
                     self.drawer_open = true;
@@ -1195,7 +1226,8 @@ impl Editor {
         let mut body = ui.new_child(egui::UiBuilder::new().max_rect(under));
         body.set_clip_rect(under);
         let ui = &mut body;
-        match self.bottom_tab {
+        match front_tab {
+            BottomTab::Pictures => self.screen_pieces(ui, under),
             BottomTab::Console => self.console_panel(ui, under),
             BottomTab::Library if sheet_tab => self.sheet_pieces_panel(ui, under),
             BottomTab::Library if tile_map => self.tile_map_tiles_panel(ui, under),

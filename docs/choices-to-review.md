@@ -1165,3 +1165,11 @@ What a bug's fix had to choose, for the project lead to change.
 - **The project's settings are written as a drag or typing ends,** not on each step. *Alternative:* a Save button.
 - **A picture a palette changes is kept exact in a finished game,** even where Smaller was chosen, as a palette finds its colours only in an exact one.
 - **A flow's variable or event renamed is followed by levels, links and other flows as the flow is saved,** so one undone before that changes nothing else. *Alternative:* at once.
+
+## The new screen page (2026-12-25)
+
+- **Screens reach the edges of a window that shows more of the level.** They used to stay in the middle, as wide as the game's own picture. *Alternative:* kept in the middle, or chosen for each screen.
+- **The windows to try** are eight common ones, two of them phones. *Alternative:* the developer's own sizes as well.
+- **The safe area is 5% in from each edge.** *Alternative:* each window's own.
+- **What's behind is the level that's open,** as its camera starts. *Alternative:* any level of the project.
+- **A part dragged from Pictures goes on the screen itself,** not in the panel under it. *Alternative:* in that panel.

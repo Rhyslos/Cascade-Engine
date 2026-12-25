@@ -20,7 +20,7 @@ The interface's look and its shared parts. Every window is built from these, nev
 - **Pieces of pictures:** `widgets::fitted_piece`, `paint_piece`, `tile_back`
 - **The game's picture in a window:** `game_picture::GamePicture`
 - **Moving and zooming a drawing:** `look_around::Look`
-- **A floating bar of tools:** `tool_bar::tool_bar`
+- **A floating bar of tools:** `tool_bar::tool_bar`; what the keys do, `tool_bar::key_hints`
 - **Nodes joined by lines:** `graph::graph` with a `Graph`, and `graph_menu::menu` for its menu of nodes; colours in `theme::node` and `theme::value`
 - **Colours, sizes and type:** `theme::colour`, `size`, `text`: never a number of your own
 - **The Delete key:** `widgets::delete_pressed`

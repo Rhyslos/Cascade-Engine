@@ -379,6 +379,8 @@ impl Editor {
             self.flow_ribbon(&mut row);
         } else if self.effect_in_front() {
             self.effects_ribbon(&mut row);
+        } else if self.front() == super::doc_tabs::Front::Screen {
+            self.screen_ribbon(&mut row);
         } else {
             self.home_ribbon(&mut row, command);
         }

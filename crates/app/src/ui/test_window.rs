@@ -92,10 +92,12 @@ pub(crate) fn click(window: &mut Window, at: Pos2, draw: &mut impl FnMut(&mut Ui
 
 /// Notes where the field named `name` was drawn, for [`Window::find`].
 pub(crate) fn note(response: &egui::Response, name: &str) {
-    let rect = response.rect;
-    response
-        .ctx
-        .data_mut(|d| d.insert_temp(egui::Id::new(("field named", name)), rect));
+    note_at(&response.ctx, name, response.rect);
+}
+
+/// Notes that something named `name` was drawn at `rect`.
+pub(crate) fn note_at(ctx: &Context, name: &str, rect: Rect) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new(("field named", name)), rect));
 }
 
 impl Window {

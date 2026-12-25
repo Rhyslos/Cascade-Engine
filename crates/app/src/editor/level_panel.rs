@@ -568,6 +568,7 @@ impl Editor {
                 drop_here: false,
                 marks: &marks,
                 count: "",
+                count_ink: colour::TEXT_META,
                 draggable: true,
             },
         );

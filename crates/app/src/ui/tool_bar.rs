@@ -5,6 +5,7 @@
 
 use super::icons::{self, Icon};
 use super::theme::{colour, size, text};
+use super::widgets;
 use eframe::egui::{self, Align2, Rect, Sense, Stroke, pos2, vec2};
 
 /// One button of a tool bar.
@@ -108,6 +109,44 @@ pub(crate) fn tool_bar(
     }
     (bar, clicked, responses)
 }
+
+/// What the keys do in a view, on one pill at `area`'s foot, its bottom at
+/// `bottom`: each a key and what it does. Left out where it hasn't room.
+pub(crate) fn key_hints(ui: &egui::Ui, area: Rect, bottom: f32, hints: &[(&str, &str)]) {
+    let key_w = |key: &str| widgets::width_of(ui, key, text::mono()) + 2.0 * KEY_PAD;
+    let word_w = |word: &str| widgets::width_of(ui, word, text::small());
+    let width = hints
+        .iter()
+        .map(|(key, word)| key_w(key) + size::GAP + word_w(word))
+        .sum::<f32>()
+        + 2.0 * size::GAP * (hints.len().saturating_sub(1)) as f32
+        + 2.0 * size::PILL_PAD;
+    if width > area.width() {
+        return;
+    }
+    let middle = pos2(area.center().x, bottom - size::PILL_H / 2.0);
+    let pill = Rect::from_center_size(middle, vec2(width, size::PILL_H));
+    let painter = ui.painter();
+    painter.rect_filled(pill, size::radius::CONTROL, colour::TOOL_BAR);
+    let mut x = pill.left() + size::PILL_PAD;
+    for (key, word) in hints {
+        let cap = Rect::from_min_size(
+            pos2(x, pill.top() + KEY_INSET),
+            vec2(key_w(key), pill.height() - 2.0 * KEY_INSET),
+        );
+        painter.rect_filled(cap, size::radius::SMALL, colour::HOVER);
+        let ink = colour::TEXT_PRIMARY;
+        painter.text(cap.center(), Align2::CENTER_CENTER, key, text::mono(), ink);
+        let at = pos2(cap.right() + size::GAP, pill.center().y);
+        let ink = colour::TEXT_LABEL;
+        painter.text(at, Align2::LEFT_CENTER, word, text::small(), ink);
+        x = at.x + word_w(word) + 2.0 * size::GAP;
+    }
+}
+
+/// The room round a key's name on its cap, and round the cap on its pill.
+const KEY_PAD: f32 = 4.0;
+const KEY_INSET: f32 = 3.0;
 
 #[cfg(test)]
 mod tests {

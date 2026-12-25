@@ -600,8 +600,9 @@ pub(crate) struct TreeRow<'a> {
     pub(crate) drop_here: bool,
     /// Marks at its end, right to left (a copy's link, a warning).
     pub(crate) marks: &'a [(Icon, egui::Color32)],
-    /// A count at its right.
+    /// A count, or quiet words, at its right, cut to fit; and their colour.
     pub(crate) count: &'a str,
+    pub(crate) count_ink: egui::Color32,
     /// Whether it can be dragged as well as clicked.
     pub(crate) draggable: bool,
 }
@@ -709,16 +710,23 @@ pub(crate) fn tree_row(ui: &mut Ui, row: &TreeRow<'_>) -> TreeAnswer {
         right = mark.left() - size::GAP;
     }
     if !row.count.is_empty() {
-        let count_room = Rect::from_min_max(pos2(left, rect.top()), pos2(right, rect.bottom()));
-        words(
+        // The name comes first: it keeps the room it needs, to half the row.
+        let whole = right - spot.right() - size::GAP;
+        let name_w = width_of(ui, row.name, text::row()).min(whole / 2.0);
+        let count_w = width_of(ui, row.count, text::row()).min(whole - name_w - size::GAP);
+        let count_room = Rect::from_min_max(
+            pos2(right - count_w, rect.top()),
+            pos2(right, rect.bottom()),
+        );
+        super::widgets::words_cut(
             ui,
             count_room,
             Align2::RIGHT_CENTER,
             row.count,
             text::row(),
-            colour::TEXT_META,
+            row.count_ink,
         );
-        right -= width_of(ui, row.count, text::row()) + size::GAP;
+        right -= count_w + size::GAP;
     }
     let room = Rect::from_min_max(
         pos2(spot.right() + size::GAP, rect.top()),
@@ -764,6 +772,7 @@ pub(crate) fn folder_row(
             drop_here: false,
             marks: &[],
             count,
+            count_ink: colour::TEXT_META,
             draggable: false,
         },
     );

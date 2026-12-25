@@ -44,6 +44,15 @@ enum Sight {
     Game,
     /// A moment's page, with the colours it lays over the picture.
     Moment([Option<[f32; 4]>; 2]),
+    /// Behind a screen on its page, fitted as given.
+    Behind(render::ShapeFit),
+}
+
+impl Sight {
+    /// Whether it's shown on another file's page: only looked at.
+    fn on_a_page(self) -> bool {
+        matches!(self, Sight::Moment(_) | Sight::Behind(_))
+    }
 }
 
 impl View {
@@ -157,18 +166,46 @@ impl Editor {
         self.world.forget_felt();
     }
 
-    /// The level's view, the game alone, or a moment's page's.
+    /// The level behind a screen on its page, as the game would show it in
+    /// the window `area`, `fit` being where its picture goes there.
+    pub(super) fn draw_behind(
+        &mut self,
+        ui: &mut egui::Ui,
+        gpu: &egui_wgpu::RenderState,
+        area: egui::Rect,
+        fit: render::ShapeFit,
+    ) {
+        let per_unit = self.pixels.per_unit.max(f32::EPSILON);
+        // Kept to the map as the game keeps it: by its own resolution.
+        let view = self.pixels.resolution.map(|v| v as f32 / per_unit);
+        let centre = if self.running() {
+            Some(self.game_camera.centre)
+        } else {
+            self.world.first_look(view, per_unit)
+        };
+        let looking = Camera {
+            centre: centre.unwrap_or(self.camera.centre),
+            zoom: 1.0,
+            ..self.game_camera
+        };
+        let mine = std::mem::replace(&mut self.camera, looking);
+        let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(area));
+        self.draw_view(&mut inside, gpu, Sight::Behind(fit));
+        self.camera = mine;
+    }
+
+    /// The level's view, the game alone, or another page's.
     fn draw_view(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState, sight: Sight) {
-        let game = sight != Sight::Level;
+        let game = !matches!(sight, Sight::Level);
         let area = ui.max_rect();
         // Cropped, the picture is bigger than the view: nothing drawn
         // past the view's edges.
         ui.set_clip_rect(area.intersect(ui.clip_rect()));
-        if !matches!(sight, Sight::Moment(_)) {
+        if !sight.on_a_page() {
             self.claim_keys(ui, area, super::commands::KeysOn::Level);
         }
         let round = match &self.project {
-            Some(project) if self.is_alone() => {
+            Some(project) if self.is_alone() || matches!(sight, Sight::Behind(_)) => {
                 let [r, g, b] = project.file.window.bars.map(|v| (v * 255.0).round() as u8);
                 egui::Color32::from_rgb(r, g, b)
             }
@@ -192,10 +229,13 @@ impl Editor {
         } else {
             render::Shapes::Bars
         };
-        let fit = self.pixels.fit_shape(
-            [area.width() * per_point, area.height() * per_point],
-            shapes,
-        );
+        let fit = match sight {
+            Sight::Behind(fit) => fit,
+            _ => self.pixels.fit_shape(
+                [area.width() * per_point, area.height() * per_point],
+                shapes,
+            ),
+        };
         let picture = egui::Rect::from_min_size(
             area.min + egui::vec2(fit.offset[0], fit.offset[1]) / per_point,
             egui::vec2(fit.size[0], fit.size[1]) / per_point,
@@ -205,7 +245,10 @@ impl Editor {
         // as fine as the screen shows it: things then get smaller rather
         // than losing rows of their pixels. At 1× and closer it's drawn at
         // the game's own resolution, exactly as the game looks.
-        let detail = detail(self.camera.zoom, fit.scale[0].min(fit.scale[1]), game);
+        let detail = match sight {
+            Sight::Behind(fit) => fine_enough(&fit),
+            _ => detail(self.camera.zoom, fit.scale[0].min(fit.scale[1]), game),
+        };
         let [w, h] = fit.resolution;
         let size = [w * detail, h * detail];
         self.camera.pixels_per_unit = self.pixels.per_unit * detail as f32;
@@ -251,7 +294,7 @@ impl Editor {
         level_sprites::feel(&self.world, &mut shown);
         self.between.move_back(&self.world, &mut shown);
         shown.sort_by(|a, b| a.1.order(&b.1));
-        if self.game.is_some() && !matches!(sight, Sight::Moment(_)) {
+        if self.game.is_some() && !sight.on_a_page() {
             let time = self.clock.time();
             let mut trails = std::mem::take(&mut self.trails);
             trails.note(&self.world, time, &shown, |id| self.trail_frame(id, time));
@@ -273,10 +316,12 @@ impl Editor {
         match sight {
             Sight::Level => self.steer(ui, area, &view, &shapes),
             Sight::Game => self.point_for_game(ui, area, &view),
-            Sight::Moment(_) => {}
+            Sight::Moment(_) | Sight::Behind(_) => {}
         }
         self.shapes.clone_from(&shapes);
         let filter = match self.pixels.scaling {
+            // Any size, so its pixels can't all be as big as each other.
+            _ if matches!(sight, Sight::Behind(_)) => wgpu::FilterMode::Linear,
             Scaling::PixelPerfect => wgpu::FilterMode::Nearest,
             Scaling::Smooth => wgpu::FilterMode::Linear,
         };
@@ -287,7 +332,7 @@ impl Editor {
         };
         let mut sprites: Vec<_> = shown.into_iter().map(|(_, sprite)| sprite).collect();
         if let (Some(square), Some(dot)) = (self.square, self.dot) {
-            if !matches!(sight, Sight::Moment(_)) {
+            if !sight.on_a_page() {
                 sprites.extend(self.trails.sprites(&self.world, square));
             }
             let pictures = &self.pictures;
@@ -344,7 +389,7 @@ impl Editor {
             let target = &target.target;
             renderer.shade(&gpu.device, &gpu.queue, target, &looking, dark, lights);
         }
-        if !matches!(sight, Sight::Moment(_)) {
+        if !sight.on_a_page() {
             self.save_pictures.take(
                 gpu,
                 renderer,
@@ -363,6 +408,9 @@ impl Editor {
             None => egui::Image::new((target.texture, picture.size())).paint_at(ui, picture),
         }
         self.world_texts(ui, &view);
+        if let Sight::Behind(_) = sight {
+            return;
+        }
         if let Sight::Moment([flash, fade]) = sight {
             lay_over(ui, picture.intersect(area), flash);
             lay_over(ui, picture.intersect(area), fade);
@@ -374,7 +422,7 @@ impl Editor {
                 .as_ref()
                 .map_or([None; 2], |g| [g.flashing(), g.faded()]);
             lay_over(ui, picture.intersect(area), flash);
-            self.hud(ui, &view, self.camera.zoom);
+            self.hud(ui, &view, self.camera.zoom, fit.resolution);
             lay_over(ui, picture.intersect(area), fade);
             if !self.is_alone() {
                 self.debug_overlays(ui, &view, &found, &shapes);
@@ -385,7 +433,7 @@ impl Editor {
         self.draw_grid(ui, &view);
         draw_markers(ui, &markers);
         self.camera_frames(ui, &view);
-        self.hud(ui, &view, 1.0);
+        self.hud(ui, &view, 1.0, self.pixels.resolution);
         self.zone_outlines(ui, &view, &found);
         self.zone_drawing(ui, &view);
         self.zone_shaping(ui, &view);
@@ -1388,6 +1436,16 @@ pub(super) fn detail(zoom: f32, fit_scale: f32, game: bool) -> u32 {
         return 1;
     }
     (fit_scale.floor() as u32).clamp(1, 8)
+}
+
+/// How many times finer than the game's pixels a picture shown at `fit` is
+/// drawn, to be shrunk to it: enough that its pixels stay sharp, and no
+/// bigger than a screen.
+fn fine_enough(fit: &render::ShapeFit) -> u32 {
+    const MOST_SIDE: u32 = 4096;
+    let scale = fit.scale[0].max(fit.scale[1]);
+    let room = MOST_SIDE / fit.resolution[0].max(fit.resolution[1]).max(1);
+    (scale.ceil().clamp(1.0, 64.0) as u32).min(room.max(1))
 }
 
 /// Lays `colour` over `picture`, as solid as it is.

@@ -131,6 +131,8 @@ pub(crate) mod colour {
     pub(crate) const KIND_SOUND: Color32 = Color32::from_rgb(0xe8, 0xb0, 0x4a);
     /// A moment's: a hot pink, apart from code's red.
     pub(crate) const KIND_MOMENT: Color32 = Color32::from_rgb(0xf0, 0x7a, 0xb8);
+    /// The line a dragged part has snapped to.
+    pub(crate) const SNAP_LINE: Color32 = KIND_MOMENT;
     pub(crate) const KIND_CODE: Color32 = Color32::from_rgb(0xeb, 0x55, 0x5d);
     /// A flow's: a mint, beside code's red.
     pub(crate) const KIND_FLOW: Color32 = Color32::from_rgb(0x74, 0xd0, 0xb4);

@@ -7,13 +7,15 @@ For everything that stays on the glass while the level moves behind it. For word
 
 ## How to use it
 1. Choose **File › New screen…** and name it: `Hud`.
-2. Under **Elements**, add parts: **+ Text**, **+ Picture**, **+ Bar**, **+ Panel**, **+ Button**, **+ List** or **+ Pop-up**.
+2. Click the **+** over **Elements** to add a part: a text, a picture, a bar, a panel, a button, a list or a pop-up. Or drag a picture on from **Pictures**, at the foot of the window.
 3. Drag a part to its place, and change its settings on the right.
 4. Press `Ctrl + S`.
 5. Go to the level, press `Esc`, and choose the screen under **+ Screen**.
 
 ![A screen's page](pictures/first-screen.png)
-The middle is the game's picture. The words come from the game as it runs.
+The middle is the game's picture, with the level that's open behind it. The words come from the game as it runs.
+
+**Try it in other windows:** choose one under **Screen**, along the top. Keep what matters inside the dashed line, as some televisions hide a little at the edges.
 
 **Show something from the game.** Words between `{` and `}` are read every tick: `Coins {Score.coins}`. A bar's **Value** and **Most** are read the same way: `Player.hp` out of `Player.maxHp`. What's named there must be an exported `single module` ([Levels and saving](levels-and-saving.md)).
 

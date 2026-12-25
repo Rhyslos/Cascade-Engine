@@ -179,7 +179,7 @@ fn hint_pill(ui: &egui::Ui, area: Rect, row: usize, words: &str) -> Option<Rect>
 }
 
 /// Where a pill with `words` and a menu's arrow goes, its left edge at `x`.
-fn pill_at(ui: &egui::Ui, x: f32, top: f32, words: &str) -> Rect {
+pub(super) fn pill_at(ui: &egui::Ui, x: f32, top: f32, words: &str) -> Rect {
     Rect::from_min_size(
         pos2(x, top),
         vec2(widgets::pill_width(ui, words, true), size::PILL_H),

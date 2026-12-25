@@ -34,8 +34,8 @@ It's kept from level to level, so the hearts you lose stay lost.
 
 ### Show them
 1. Choose **File › New screen…**, and call it `Hud`. Tick **Stays when the level changes**.
-2. Click **+ Bar**. Its **Value** is `Stats.hearts`, and its **Most** is `Stats.mostHearts`.
-3. Click **+ Text**. Its **Words** are `{Stats.coins} coins`. Write `{Stats.coins:000}` for `007`.
+2. Click the **+** over **Elements** and choose **Bar**. Its **Value** is `Stats.hearts`, and its **Most** is `Stats.mostHearts`.
+3. Add a **Text** the same way. Its **Words** are `{Stats.coins} coins`. Write `{Stats.coins:000}` for `007`.
 4. Press `Ctrl + S`.
 5. In the first level, press `Esc`, and add the screen with **+ Screen**.
 

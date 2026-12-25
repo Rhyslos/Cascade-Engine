@@ -4,7 +4,7 @@
 
 use super::Editor;
 use super::library_panel::read_picture;
-use super::screen_page::Pictures;
+use super::screen_draw::Pictures;
 use eframe::egui::{self, Rect, pos2};
 use eframe::egui_wgpu;
 use game::bridge::ScreenState;
