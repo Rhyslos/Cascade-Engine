@@ -426,7 +426,8 @@ def clips(name, picks=False, **looks):
     of = write_picture("art/%s.png" % name, img, pieces)
     text = 'format = 1\npicture = "%s"\n' % of
     for clip, fps, frames in (("Stand", 1, [0]), ("Walk", 8, [0, 1, 2, 3])):
-        text += '\n[[clip]]\nname = "%s"\nfps = %.1f\nloop = true\n' % (clip, fps)
+        # Left is Right, mirrored.
+        text += '\n[[clip]]\nname = "%s"\nfps = %.1f\nloop = true\nways = "Four"\nmirror = true\n' % (clip, fps)
         for way in ways:
             text += '\n[[clip.direction]]\nfacing = "%s"\nframes = [%s]\n' % (way, ", ".join('"%s%s%d"' % (name.capitalize(), way, n) for n in frames))
         for frame in (2, 4) if picks and clip == "Walk" else ():

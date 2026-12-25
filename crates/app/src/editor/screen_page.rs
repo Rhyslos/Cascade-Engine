@@ -345,20 +345,6 @@ pub(super) fn draw(
     let painter = ui.painter().with_clip_rect(game);
     let path = |element: &Element| format!("{name}.{}", element.name);
     // The list an element is in, if any, to find its item's words.
-    let list_of = |element: &Element| -> Option<&Element> {
-        let mut up = element.parent.as_deref();
-        for _ in 0..screen.elements.len() {
-            let parent = screen
-                .elements
-                .iter()
-                .find(|e| Some(e.name.as_str()) == up)?;
-            if matches!(parent.shows, Shows::List { .. }) {
-                return Some(parent);
-            }
-            up = parent.parent.as_deref();
-        }
-        None
-    };
     let items_of = |list: &Element| -> Vec<String> {
         match values.items.and_then(|i| i.get(&path(list))) {
             Some(items) => items.clone(),
@@ -369,7 +355,7 @@ pub(super) fn draw(
     let words_of = |element: &Element, words: &str, item: Option<usize>| -> String {
         let set = values.texts.and_then(|t| t.get(&path(element)));
         let words = set.map_or(words, String::as_str);
-        let item = list_of(element).zip(item);
+        let item = list_round(screen, element).zip(item);
         match item {
             Some((list, n)) => {
                 let items = items_of(list);
@@ -839,6 +825,56 @@ fn draw_extras(
     waved
 }
 
+/// The list `element` is in, if it's in one.
+fn list_round<'a>(screen: &'a Screen, element: &Element) -> Option<&'a Element> {
+    let mut up = element.parent.as_deref();
+    for _ in 0..screen.elements.len() {
+        let parent = screen
+            .elements
+            .iter()
+            .find(|e| Some(e.name.as_str()) == up)?;
+        if matches!(parent.shows, Shows::List { .. }) {
+            return Some(parent);
+        }
+        up = parent.parent.as_deref();
+    }
+    None
+}
+
+/// The words of `screen` (called `name`) that may have pictures among them,
+/// as they're shown: those the game has `set` in place of its own, and an
+/// item's in place of `{item}`.
+fn words_with_pictures(
+    name: &str,
+    screen: &Screen,
+    set: Option<&game::bridge::ScreenState>,
+) -> Vec<String> {
+    const MARK: &str = "[icon=";
+    let path = |element: &Element| format!("{name}.{}", element.name);
+    let mut found = Vec::new();
+    for element in &screen.elements {
+        let (Shows::Text { words, .. } | Shows::Button { words, .. }) = &element.shows else {
+            continue;
+        };
+        let words = set
+            .and_then(|set| set.texts.get(&path(element)))
+            .unwrap_or(words);
+        let items = set
+            .zip(list_round(screen, element))
+            .and_then(|(set, list)| set.items.get(&path(list)));
+        match items {
+            Some(items) if words.contains("{item}") => {
+                let with = |item: &String| words.contains(MARK) || item.contains(MARK);
+                let shown = items.iter().filter(|item| with(item));
+                found.extend(shown.map(|item| screens::with_item(words, Some(item))));
+            }
+            _ if words.contains(MARK) => found.push(words.clone()),
+            _ => {}
+        }
+    }
+    found
+}
+
 /// The key a picture among words is kept under in [`Pictures`].
 fn icon_key(name: &str) -> String {
     format!("icon: {name}")
@@ -990,7 +1026,7 @@ impl Editor {
             self.devices.set_on_screen(None);
             return;
         }
-        let mut pictures = self.screen_pictures(ui.ctx(), screens.iter().map(|(_, s)| s));
+        let mut pictures = self.screen_pictures(ui.ctx(), &screens, Some(&state));
         self.add_save_pictures(ui.ctx(), &state, &mut pictures);
         let per_unit = self.pixels.per_unit.max(1.0);
         let resolution = self.pixels.resolution;
@@ -1026,16 +1062,17 @@ impl Editor {
 
     /// The pictures `screens` show, ready to draw: each the whole picture
     /// or the piece named. A missing picture or piece is left out, and
-    /// drawn as an outline.
-    pub(super) fn screen_pictures<'a>(
+    /// drawn as an outline. `set` is what the game has set on them, whose
+    /// words can have pictures the screens' own don't.
+    pub(super) fn screen_pictures(
         &mut self,
         ctx: &egui::Context,
-        screens: impl Iterator<Item = &'a Screen>,
+        screens: &[(String, Screen)],
+        set: Option<&game::bridge::ScreenState>,
     ) -> Pictures {
-        let screens: Vec<&Screen> = screens.collect();
         let mut wanted: Vec<(String, Option<String>)> = screens
             .iter()
-            .flat_map(|s| s.elements.iter())
+            .flat_map(|(_, s)| s.elements.iter())
             .filter_map(|e| match &e.shows {
                 Shows::Picture { picture, piece } if !picture.is_empty() => {
                     Some((picture.clone(), piece.clone()))
@@ -1045,18 +1082,18 @@ impl Editor {
             .collect();
         // Pictures among words (`[icon=Coin]`, `[icon=Ui.Coin]`), by the
         // picture's name: kept under their own key, `icon_key`.
-        let has_icon = |e: &Element| matches!(&e.shows, Shows::Text { words, .. } | Shows::Button { words, .. } if words.contains("[icon="));
-        let named: Vec<(String, String)> =
-            match screens.iter().any(|s| s.elements.iter().any(has_icon)) {
-                true => self.picture_choices(),
-                false => Vec::new(),
-            };
+        let words: Vec<String> = screens
+            .iter()
+            .flat_map(|(name, screen)| words_with_pictures(name, screen, set))
+            .collect();
+        // Every picture's name, only looked up when words name one.
+        let named = match words.is_empty() {
+            true => Vec::new(),
+            false => self.picture_choices(),
+        };
         let mut icons: Vec<(String, String, Option<String>)> = Vec::new();
-        for element in screens.iter().flat_map(|s| s.elements.iter()) {
-            let (Shows::Text { words, .. } | Shows::Button { words, .. }) = &element.shows else {
-                continue;
-            };
-            for run in screens::runs(words) {
+        for words in words {
+            for run in screens::runs(&words) {
                 let Some(icon) = run.icon else {
                     continue;
                 };
@@ -1322,8 +1359,12 @@ impl Editor {
 
     pub(super) fn screen_page(&mut self, ui: &mut Ui, area: Rect) {
         ui.painter().rect_filled(area, 0.0, colour::PANEL);
-        let shown: Vec<Screen> = self.screen_page.iter().map(|p| p.screen.clone()).collect();
-        let pictures = self.screen_pictures(ui.ctx(), shown.iter());
+        let shown: Vec<(String, Screen)> = self
+            .screen_page
+            .iter()
+            .map(|p| (String::new(), p.screen.clone()))
+            .collect();
+        let pictures = self.screen_pictures(ui.ctx(), &shown, None);
         let resolution = self.pixels.resolution;
         let Some(page) = &mut self.screen_page else {
             return;
@@ -2807,5 +2848,97 @@ mod tests {
         let coin = &page.screen.elements[0];
         assert_eq!(coin.offset, [40.0, 40.0], "the top left stays");
         assert_eq!(coin.size, [60.0, 50.0]);
+    }
+
+    #[test]
+    fn pictures_among_words_the_game_sets_are_found_too() {
+        let worded = |mut part: Element, words_in: &str| {
+            if let Shows::Text { words, .. } | Shows::Button { words, .. } = &mut part.shows {
+                *words = words_in.to_string();
+            }
+            part
+        };
+        let mut slot = worded(Element::button("Slot"), "[icon=Items.{item}]");
+        slot.parent = Some("Slots".to_string());
+        let screen = Screen {
+            elements: vec![
+                worded(Element::text("Gold"), "[icon=Items.Gold] 5"),
+                worded(Element::text("Day"), "Monday"),
+                Element::list("Slots"),
+                slot,
+            ],
+            ..Screen::default()
+        };
+        let found = |set: Option<&game::bridge::ScreenState>| -> Vec<String> {
+            words_with_pictures("Hud", &screen, set)
+        };
+        // On its own page, those written in it.
+        assert_eq!(found(None)[0], "[icon=Items.Gold] 5");
+        // Playing, those shown: code's words, and each of a list's items.
+        let mut state = game::bridge::ScreenState::default();
+        state
+            .texts
+            .insert("Hud.Day".into(), "[icon=Items.Sun] Monday".into());
+        state
+            .items
+            .insert("Hud.Slots".into(), vec!["Hoe".into(), "Can".into()]);
+        assert_eq!(
+            found(Some(&state)),
+            [
+                "[icon=Items.Gold] 5",
+                "[icon=Items.Sun] Monday",
+                "[icon=Items.Hoe]",
+                "[icon=Items.Can]"
+            ]
+        );
+        // What's set in place of a picture has none, and another screen's
+        // words aren't this one's.
+        state.texts.insert("Hud.Gold".into(), "broke".into());
+        state
+            .texts
+            .insert("Shop.Day".into(), "[icon=Items.Hay]".into());
+        assert!(
+            found(Some(&state))
+                .iter()
+                .all(|words| !words.contains("Gold") && !words.contains("Hay"))
+        );
+    }
+
+    /// A screen with no pictures of its own still loads those code puts in
+    /// its words.
+    #[test]
+    fn a_picture_only_code_names_is_loaded() {
+        let folder = std::env::temp_dir().join(format!("cas-code-icons-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        image::RgbaImage::new(4, 4)
+            .save(folder.join("Coin.png"))
+            .unwrap();
+        let mut editor = Editor::headless();
+        editor.library = Some(crate::library::Library::open(&folder));
+        let shown = [(
+            "Hud".to_string(),
+            Screen {
+                elements: vec![Element::text("Gold")],
+                ..Screen::default()
+            },
+        )];
+        let mut state = game::bridge::ScreenState::default();
+        state
+            .texts
+            .insert("Hud.Gold".into(), "[icon=Coin] 5".into());
+        let ctx = egui::Context::default();
+        let key = (icon_key("Coin"), None);
+        assert!(
+            !editor
+                .screen_pictures(&ctx, &shown, None)
+                .contains_key(&key)
+        );
+        assert!(
+            editor
+                .screen_pictures(&ctx, &shown, Some(&state))
+                .contains_key(&key)
+        );
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }
