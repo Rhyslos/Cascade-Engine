@@ -129,6 +129,8 @@ pub(crate) mod colour {
     pub(crate) const KIND_EFFECT: Color32 = Color32::from_rgb(0xf2, 0xa1, 0x4d);
     /// A sound file's dot and icon, as the earlier engine's.
     pub(crate) const KIND_SOUND: Color32 = Color32::from_rgb(0xe8, 0xb0, 0x4a);
+    /// A moment's: a hot pink, apart from code's red.
+    pub(crate) const KIND_MOMENT: Color32 = Color32::from_rgb(0xf0, 0x7a, 0xb8);
     pub(crate) const KIND_CODE: Color32 = Color32::from_rgb(0xeb, 0x55, 0x5d);
     /// A flow's: a mint, beside code's red.
     pub(crate) const KIND_FLOW: Color32 = Color32::from_rgb(0x74, 0xd0, 0xb4);

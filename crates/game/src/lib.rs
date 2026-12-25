@@ -32,6 +32,7 @@ pub mod level;
 pub mod lights;
 pub mod lines;
 pub mod links;
+pub mod moments;
 pub mod moving;
 pub mod palettes;
 pub mod parallax;

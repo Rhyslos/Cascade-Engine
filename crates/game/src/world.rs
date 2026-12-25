@@ -335,6 +335,8 @@ pub struct World {
     /// Where game code has panned and zoomed the picture to, while the game
     /// runs; never saved.
     pub(crate) seeing: crate::cameras::Seeing,
+    /// What the moments playing do to entities' looks; never saved.
+    pub(crate) felt: std::collections::BTreeMap<EntityId, crate::cameras::Felt>,
     /// Each camera's room (its camera area) while the game runs; never
     /// saved.
     pub(crate) rooms: std::collections::BTreeMap<EntityId, crate::cameras::Room>,

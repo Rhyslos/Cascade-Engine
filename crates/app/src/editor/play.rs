@@ -183,6 +183,7 @@ impl Editor {
                 bridge.set_skeletons(checked.skeletons.clone());
                 bridge.set_screens(&game::dialogue_box::with_box(&checked.screens));
                 bridge.set_portraits(self.portraits());
+                bridge.set_moments(self.moments());
                 bridge.set_translations(checked.translations.clone());
                 bridge.set_conversations(checked.conversations.clone());
                 bridge.show_screens(&self.world.screens);
@@ -427,6 +428,23 @@ impl Editor {
             self.play.kept.insert(level, left);
         }
         self.start_in(world, &visit.level);
+    }
+
+    /// The project's moments, each by its name in game code, its file's ID
+    /// and itself. Ones that can't be read are left out (Problems says why).
+    fn moments(&self) -> Vec<(String, String, game::moments::Moment)> {
+        let Some(library) = &self.library else {
+            return Vec::new();
+        };
+        super::code_cards::moment_files(library)
+            .into_iter()
+            .filter_map(|(name, key)| {
+                let entry = library.get(&crate::library::AssetId::parse(&key)?)?;
+                let full = library.full_path(entry);
+                let text = crate::files::read_text(&full, game::moments::MAX_BYTES).ok()?;
+                Some((name, key, game::moments::read(&text).ok()?))
+            })
+            .collect()
     }
 
     /// Each speaker's portrait, by name, for the dialogue box.

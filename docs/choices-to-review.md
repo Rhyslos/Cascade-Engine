@@ -1002,3 +1002,13 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **They work while the game is held still,** as by a pause menu, so buttons over a running game never take the player's keys. A title screen ticks **Keys work while the game runs**. *Alternative:* a tick needed on every menu.
 - **The top button is lit as a menu opens,** in the colour buttons have under the mouse, and the mouse coming onto a button takes the light with it: one button is lit at a time. *Alternative:* nothing lit until a key is pressed.
 - **Past the last button it goes round to the first,** and held, it goes on after 0.4 seconds. *Alternative:* it stops at the last.
+
+## Moments (2026-12-25)
+
+- **Two ways to play one:** `Moments.play(Moment.Bang, place)`, and `Moments.playOn(Moment.SwordHit, entity, who.position)` for one that flashes, squashes or pushes someone. The last place is where the hit came from, so the push goes away from it. *Alternative:* one call, where nobody is flashed or pushed.
+- **A moment's times are the player's,** so a freeze of 0.06 s takes 0.06 s of its timeline and what comes after it starts right as it ends. *Alternative:* the game's time, where a freeze takes none.
+- **A push stays where it ends,** and walls stop it. Everything else goes back to how it was. *Alternative:* pushed and pulled back.
+- **A moment is felt whole within half its reach and weaker from there;** effects and sounds in it play however far away it is, sounds by their own distance. *Alternative:* all or nothing.
+- **On its page a moment is shown on something in the level that's open,** twice as close as in the game, as if hit from the left. *Alternative:* a small scene of its own.
+- **A new moment called Hit, Bang or Hurt starts as that one;** another starts as a hit. *Alternative:* empty.
+- **At most 64 moments at once,** the oldest ending. *Alternative:* the weakest.

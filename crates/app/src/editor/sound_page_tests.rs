@@ -176,7 +176,10 @@ fn what_uses_a_sound_is_found_by_its_whole_name() {
         file("cave.clevel", "[music]\nsound = \"Step\"\n"),
         file("item.centity", "name = \"Step\"\n"),
     ];
-    let used: Vec<String> = users(&files, "Step", "").into_iter().map(|u| u.0).collect();
+    let used: Vec<String> = super::super::used_by::users(&files, "SoundFile", "Step", "")
+        .into_iter()
+        .map(|u| u.0)
+        .collect();
     assert_eq!(used, ["hero", "cave"]);
     let _ = std::fs::remove_dir_all(folder);
 }

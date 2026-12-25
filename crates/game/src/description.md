@@ -56,6 +56,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `drawing.rs` | Draw layers and order. |
 | `clips.rs` | Clips files: frames, facings, events and hitboxes. |
 | `skeletons.rs` | Skeleton files: bones, their pictures, reaching and clips. |
+| `moments.rs` | Moment files, and what's felt of one at each time. |
 | `effects.rs` | Effect files and their particles. |
 | `tiles.rs` | Tile maps: tiles, painted cells, joining and collision outlines. |
 | `patterns.rs` | A painted area of a tile map copied: turned, stamped elsewhere, or filled with. |

@@ -116,6 +116,8 @@ pub(crate) enum Kind {
     Skeleton,
     /// An effect (`.ceffect`): particles, put on entities by its ID.
     Effect,
+    /// A moment (`.cmoment`): what makes a hit felt, played by name.
+    Moment,
     /// A sound file (`.wav` or `.ogg`): one recording.
     Sound,
     /// A sound people make from recordings, or from a few numbers
@@ -154,6 +156,7 @@ impl Kind {
             e if e == game::screens::EXTENSION => Self::Screen,
             e if e == game::skeletons::EXTENSION => Self::Skeleton,
             e if e == game::effects::EXTENSION => Self::Effect,
+            e if e == game::moments::EXTENSION => Self::Moment,
             "cas" => Self::Code,
             e if e == game::flow::EXTENSION => Self::Flow,
             "wav" | "ogg" => Self::Sound,
@@ -182,6 +185,7 @@ impl Kind {
                 | Self::TileMap
                 | Self::Skeleton
                 | Self::Effect
+                | Self::Moment
                 | Self::Sound
                 | Self::MadeSound
                 | Self::Sheet
@@ -223,6 +227,7 @@ impl Kind {
             Self::Screen => "Screen",
             Self::Skeleton => "Skeleton",
             Self::Effect => "Effect",
+            Self::Moment => "Moment",
             Self::Sound => "Sound file",
             Self::MadeSound => "Sound",
             Self::Project => "Project",

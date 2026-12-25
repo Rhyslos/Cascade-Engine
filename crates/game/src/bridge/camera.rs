@@ -15,10 +15,12 @@ const FADING: &str = "Going to another level";
 
 /// What's laid over the game's picture, and how fast the game runs.
 #[derive(Debug, Clone, Default)]
-pub(super) struct Moments {
+pub(super) struct Laid {
     fade: Option<Fade>,
     flash: Option<Flash>,
-    slow: Option<Slow>,
+    pub(super) slow: Option<Slow>,
+    /// The moments' own flash, over the level, and fade, over everything.
+    pub(super) of_moments: [Option<[f32; 4]>; 2],
     /// The level to go to once it's faded out, and over how many seconds
     /// the next one fades in.
     then_level: Option<(String, f32)>,
@@ -55,12 +57,22 @@ struct Flash {
 /// The game running at a share of its speed for some of the player's
 /// seconds.
 #[derive(Debug, Clone, Copy)]
-struct Slow {
+pub(super) struct Slow {
     speed: f64,
     left: f64,
 }
 
-impl Moments {
+impl Slow {
+    /// At `speed` of the game's own for `seconds` of the player's.
+    pub(super) fn new(speed: f32, seconds: f32) -> Self {
+        Self {
+            speed: f64::from(speed),
+            left: f64::from(seconds),
+        }
+    }
+}
+
+impl Laid {
     /// How much of the picture a fade covers now.
     fn covered(&self) -> f32 {
         self.fade.map_or(0.0, |f| f.covers())
@@ -81,14 +93,18 @@ impl Moments {
 
     /// The colour over the level, under its screens, and how solid.
     pub(super) fn flashing(&self) -> Option<[f32; 4]> {
-        let flash = self.flash?;
+        let Some(flash) = self.flash else {
+            return self.of_moments[0];
+        };
         let [r, g, b, a] = flash.colour;
         Some([r, g, b, a * (1.0 - flash.gone / flash.seconds)])
     }
 
     /// The colour over everything, screens and all, and how solid.
     pub(super) fn faded(&self) -> Option<[f32; 4]> {
-        let fade = self.fade?;
+        let Some(fade) = self.fade else {
+            return self.of_moments[1];
+        };
         let [r, g, b] = fade.colour;
         Some([r, g, b, fade.covers()])
     }
@@ -231,27 +247,27 @@ pub(super) const ENTITY_EVENTS: &str =
 impl Context {
     /// Moves what's laid over the picture on by a tick, and goes to the
     /// level waiting for it once it's faded out.
-    pub(super) fn moments(&mut self) {
+    pub(super) fn lay_over(&mut self) {
         let delta = self.delta() as f32;
-        if let Some(flash) = &mut self.moments.flash {
+        if let Some(flash) = &mut self.laid.flash {
             flash.gone += delta;
             if flash.gone >= flash.seconds {
-                self.moments.flash = None;
+                self.laid.flash = None;
             }
         }
-        if let Some(fade) = &mut self.moments.fade {
+        if let Some(fade) = &mut self.laid.fade {
             fade.gone += delta;
             if fade.gone < fade.seconds {
                 return;
             }
             if fade.to <= 0.0 {
-                self.moments.fade = None;
+                self.laid.fade = None;
             }
         }
-        if let Some((level, seconds)) = self.moments.then_level.take() {
+        if let Some((level, seconds)) = self.laid.then_level.take() {
             self.level_wanted = Some(level);
             self.holds.remove(FADING);
-            self.moments.fade(0.0, seconds, None);
+            self.laid.fade(0.0, seconds, None);
         }
     }
 
@@ -260,10 +276,10 @@ impl Context {
     pub(super) fn change_level(&mut self, level: String, seconds: f32) {
         if seconds > 0.0 {
             // Asked again while it fades: only the level changes.
-            if self.moments.then_level.is_none() {
-                self.moments.fade(1.0, seconds, Some([0.0; 3]));
+            if self.laid.then_level.is_none() {
+                self.laid.fade(1.0, seconds, Some([0.0; 3]));
             }
-            self.moments.then_level = Some((level, seconds));
+            self.laid.then_level = Some((level, seconds));
             self.holds.insert(FADING.to_string());
             self.world.held = true;
         } else {
@@ -274,9 +290,9 @@ impl Context {
     /// Forgets a level change still fading out: another level or a saved
     /// game came first.
     pub(super) fn forget_level_change(&mut self) {
-        if self.moments.then_level.take().is_some() {
+        if self.laid.then_level.take().is_some() {
             self.holds.remove(FADING);
-            self.moments.fade = None;
+            self.laid.fade = None;
         }
     }
     /// Tells each camera that came into another camera area since the last
@@ -359,7 +375,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         let colour = real("Camera.flash", [r, g, b, a])?.map(|v| v.clamp(0.0, 1.0) as f32);
         let seconds = length("Camera.flash", seconds)?;
         context(lua, |c| {
-            c.moments.flash = (seconds > 0.0).then_some(Flash {
+            c.laid.flash = (seconds > 0.0).then_some(Flash {
                 colour,
                 gone: 0.0,
                 seconds,
@@ -375,17 +391,17 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     )| {
         let colour = real("Camera.fadeOut", [r, g, b])?.map(|v| v.clamp(0.0, 1.0) as f32);
         let seconds = length("Camera.fadeOut", seconds)?;
-        context(lua, |c| c.moments.fade(1.0, seconds, Some(colour)))
+        context(lua, |c| c.laid.fade(1.0, seconds, Some(colour)))
     });
     call!(lua, engine, "fade_in", |lua, seconds: f64| {
         let seconds = length("Camera.fadeIn", seconds)?;
-        context(lua, |c| c.moments.fade(0.0, seconds, None))
+        context(lua, |c| c.laid.fade(0.0, seconds, None))
     });
     call!(lua, engine, "slow", |lua, (speed, seconds): (f64, f64)| {
         let [speed] = real("World.slow", [speed])?;
         let left = f64::from(length("World.slow", seconds)?);
         context(lua, |c| {
-            c.moments.slow = (left > 0.0).then_some(Slow {
+            c.laid.slow = (left > 0.0).then_some(Slow {
                 speed: speed.clamp(0.0, 1.0),
                 left,
             });

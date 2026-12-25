@@ -623,6 +623,10 @@ pub(crate) const LIBRARY_FIXES: &[(&str, &str)] = &[
         "Make it with File › New effect…, named as the code names it.",
     ),
     (
+        "Moment",
+        "Make it with File › New moment…, named as the code names it.",
+    ),
+    (
         "SoundFile",
         "Bring the sound in with File › Import…, named as the code names it.",
     ),
