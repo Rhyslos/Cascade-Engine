@@ -2268,6 +2268,7 @@ end
             clips_files: Vec::new(),
             sounds: Vec::new(),
             effects: Vec::new(),
+            moments: Vec::new(),
             saves: None,
             conversations: Vec::new(),
             speakers: Vec::new(),
@@ -2323,6 +2324,7 @@ end
                 clips_files: Vec::new(),
                 sounds: Vec::new(),
                 effects: Vec::new(),
+                moments: Vec::new(),
                 saves: None,
                 conversations: Vec::new(),
                 speakers: Vec::new(),
@@ -2395,6 +2397,7 @@ fn the_tags_example_in_the_docs_is_cas_the_engine_reads() {
             clips_files: Vec::new(),
             sounds: Vec::new(),
             effects: Vec::new(),
+            moments: Vec::new(),
             saves: None,
             conversations: Vec::new(),
             speakers: Vec::new(),
@@ -2494,6 +2497,7 @@ end
         clips_files: Vec::new(),
         sounds: Vec::new(),
         effects: Vec::new(),
+        moments: Vec::new(),
         saves: None,
         conversations: Vec::new(),
         speakers: Vec::new(),
@@ -2571,6 +2575,7 @@ end
         clips_files: Vec::new(),
         sounds: Vec::new(),
         effects: Vec::new(),
+        moments: Vec::new(),
         saves: None,
         conversations: Vec::new(),
         speakers: Vec::new(),
@@ -2692,6 +2697,7 @@ end
         clips_files: Vec::new(),
         sounds: Vec::new(),
         effects: Vec::new(),
+        moments: Vec::new(),
         saves: None,
         conversations: Vec::new(),
         speakers: Vec::new(),
@@ -4027,6 +4033,7 @@ end
 "#;
     let names = Names {
         effects: vec!["Sparks".into()],
+        moments: Vec::new(),
         ..Names::default()
     };
     let mut bridge = Bridge::cas_with_tables(
@@ -6113,4 +6120,135 @@ fn a_level_change_with_a_fade_holds_the_game_goes_when_it_s_dark_and_comes_back(
     ask(&mut bridge);
     bridge.leave_level(&world).unwrap();
     assert!(!bridge.is_held() && bridge.faded().is_none());
+}
+
+/// A game with a slime, a camera at the start and `moment` called Hit,
+/// played on the slime by `call` on the first tick.
+fn hit_by(moment: crate::moments::Moment, call: &str) -> (Bridge, World, crate::world::EntityId) {
+    let source = format!(
+        "import Moment, Moments from \"game\";\n\nmodule Hurt {{\n    init {{\n        {call}\n    }}\n}}\nend\n"
+    );
+    let mut world = world_with(&["Slime"]);
+    let slime = world.iter().next().unwrap().0;
+    let cam = world.spawn("Camera", Transform::default());
+    world.get_mut(cam).unwrap().camera = Some(Box::new(crate::cameras::Camera::default()));
+    let names = Names {
+        moments: vec!["Hit".into()],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::cas_with_tables(
+        &source,
+        "hurt.cas",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.set_moments(vec![("Hit".into(), "k1".into(), moment)]);
+    bridge.put_on(slime, "Hurt");
+    seen(&mut bridge, &mut world, 1, 1);
+    (bridge, world, slime)
+}
+
+/// A part of a moment.
+fn does(at: f32, lasts: f32, does: crate::moments::Does) -> crate::moments::Part {
+    crate::moments::Part { at, lasts, does }
+}
+
+#[test]
+fn a_moment_on_an_entity_flashes_pushes_and_shakes_and_leaves_it_as_it_was() {
+    use crate::moments::{Does, Moment};
+    let flash = Does::Flash {
+        colour: [1.0, 0.0, 0.0, 1.0],
+        whole: false,
+    };
+    let moment = Moment {
+        parts: vec![
+            does(0.0, 0.1, flash),
+            does(0.0, 0.2, Does::Push { by: 2.0 }),
+            does(0.0, 0.2, Does::Squash { by: 0.5 }),
+            does(0.0, 0.2, Does::Shake { strength: 0.5 }),
+            does(0.0, 0.2, Does::Zoom { by: 0.1 }),
+            does(
+                0.0,
+                0.0,
+                Does::Effect {
+                    effect: "sparks".into(),
+                },
+            ),
+        ],
+        ..Moment::default()
+    };
+    let call = "Moments.playOn(Moment.Hit, entity, entity.position - [3, 0]);";
+    let (mut bridge, mut world, slime) = hit_by(moment, call);
+    let from = world.world_transform(slime).unwrap().position;
+    seen(&mut bridge, &mut world, 2, 4);
+    let felt = world.felt(slime).unwrap();
+    assert_eq!(felt.flash, Some([1.0, 0.0, 0.0, 1.0]));
+    assert!(felt.stretch[0] > 1.0 && felt.stretch[1] < 1.0);
+    assert!(world.zoom() > 1.0);
+    assert_ne!(world.looking_at(4), world.panned());
+    let asked = bridge.take_effects();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].effect, "sparks");
+    seen(&mut bridge, &mut world, 5, 20);
+    assert_eq!(world.felt(slime), None);
+    assert_eq!(world.zoom(), 1.0);
+    assert_eq!(world.looking_at(20), world.panned());
+    let to = world.world_transform(slime).unwrap().position;
+    assert!(
+        (to[0] - from[0] - 2.0).abs() < 1e-3 && to[1] == from[1],
+        "{to:?}"
+    );
+}
+
+#[test]
+fn a_moment_s_freeze_takes_the_player_s_time_and_what_follows_it_comes_right_after() {
+    use crate::moments::{Does, Moment};
+    let moment = Moment {
+        parts: vec![
+            does(0.0, 0.5, Does::Freeze),
+            does(
+                0.5,
+                0.0,
+                Does::Sound {
+                    sound: "s1".into(),
+                    volume: 1.0,
+                },
+            ),
+        ],
+        ..Moment::default()
+    };
+    let (mut bridge, mut world, _) = hit_by(moment, "Moments.play(Moment.Hit, entity.position);");
+    assert_eq!(bridge.speed(), 1.0);
+    seen(&mut bridge, &mut world, 2, 2);
+    assert_eq!(bridge.speed(), 0.0, "frozen");
+    bridge.time_passed(0.51);
+    assert_eq!(bridge.speed(), 1.0);
+    seen(&mut bridge, &mut world, 3, 3);
+    assert_eq!(bridge.take_sounds().len(), 1);
+}
+
+#[test]
+fn a_moment_too_far_to_be_felt_shakes_nothing_and_leaving_the_level_ends_it() {
+    use crate::moments::{Does, Moment};
+    let moment = |far| Moment {
+        far,
+        parts: vec![does(0.0, 5.0, Does::Shake { strength: 1.0 })],
+        ..Moment::default()
+    };
+    let call = "Moments.play(Moment.Hit, [40, 0]);";
+    let (mut bridge, mut world, _) = hit_by(moment(12.0), call);
+    seen(&mut bridge, &mut world, 2, 3);
+    assert_eq!(world.looking_at(3), world.panned());
+    let (mut bridge, mut world, _) = hit_by(moment(0.0), call);
+    seen(&mut bridge, &mut world, 2, 3);
+    assert_ne!(world.looking_at(3), world.panned());
+    bridge.leave_level(&world).unwrap();
+    seen(&mut bridge, &mut world, 4, 4);
+    assert_eq!(world.looking_at(4), world.panned());
 }

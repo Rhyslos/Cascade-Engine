@@ -39,6 +39,7 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::New(NewFile::Skeleton), "New skeleton…", ""),
     (Command::New(NewFile::Effect), "New effect…", ""),
     (Command::New(NewFile::Sound), "New sound…", ""),
+    (Command::New(NewFile::Moment), "New moment…", ""),
     (Command::New(NewFile::TileMap), "New tile map…", ""),
     (Command::New(NewFile::Code), "New code file…", ""),
     (Command::New(NewFile::Flow), "New flow…", ""),

@@ -81,8 +81,10 @@ pub(super) struct Context {
     pub(super) look: Option<String>,
     /// What the keys are doing in the game's menus.
     pub(super) menus: super::menus::Menus,
+    /// The game's moments, and those playing.
+    pub(super) moments_made: super::moments::Moments,
     /// What's laid over the picture, and how fast the game runs.
-    pub(super) moments: super::camera::Moments,
+    pub(super) laid: super::camera::Laid,
     /// Why the game is held still, if it is (`World.hold`).
     pub(super) holds: BTreeSet<String>,
     /// The game's screens, by name, as their files have them.

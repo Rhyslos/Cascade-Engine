@@ -145,6 +145,33 @@ fn eased(share: f32) -> f32 {
 pub(crate) struct Seeing {
     pan: Option<Slide<Option<[f32; 2]>>>,
     zoom: Option<Slide<f32>>,
+    /// How much closer the moments playing have it, as a share, how far
+    /// they lean it, across and up, and how far they shake it, in units.
+    closer: f32,
+    lean: [f32; 2],
+    shake: f32,
+}
+
+impl Default for Felt {
+    fn default() -> Self {
+        Self {
+            flash: None,
+            stretch: [1.0, 1.0],
+            moved: [0.0; 2],
+        }
+    }
+}
+
+/// What the moments playing do to an entity's look.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Felt {
+    /// A colour over it, by its see-through.
+    pub flash: Option<[f32; 4]>,
+    /// How much it's stretched, across and up.
+    pub stretch: [f32; 2],
+    /// How far it's shown from where it is, in units: on a moment's page,
+    /// where nothing is really pushed.
+    pub moved: [f32; 2],
 }
 
 /// One shake of a camera, while the game runs.
@@ -370,11 +397,88 @@ impl World {
     /// Zooms what's seen to `times` as big over `seconds`: 1 is as made.
     pub fn zoom_to(&mut self, times: f32, seconds: f32) {
         let times = times.clamp(ZOOMS[0], ZOOMS[1]);
-        self.seeing.zoom = Some(Slide::new(self.zoom(), times, seconds));
+        self.seeing.zoom = Some(Slide::new(self.own_zoom(), times, seconds));
     }
 
     /// How many times as big things look: 1 as made.
     pub fn zoom(&self) -> f32 {
+        (self.own_zoom() * (1.0 + self.seeing.closer)).clamp(ZOOMS[0], ZOOMS[1])
+    }
+
+    /// What the moments playing did to what's seen is let go, before
+    /// they're felt afresh.
+    pub fn forget_felt(&mut self) {
+        self.felt.clear();
+        self.seeing.closer = 0.0;
+        self.seeing.lean = [0.0; 2];
+        self.seeing.shake = 0.0;
+    }
+
+    /// What a moment at `at`, on `on` if it's on an entity, does to what's
+    /// seen now, on top of the others.
+    pub fn feel(&mut self, at: [f32; 2], on: Option<EntityId>, feel: &crate::moments::Feel) {
+        self.seeing.closer += feel.closer;
+        self.seeing.shake += feel.shake;
+        if feel.lean > 0.0
+            && let Some([x, y]) = self.panned()
+        {
+            let (x, y) = (at[0] - x, at[1] - y);
+            let far = x.hypot(y);
+            if far > f32::EPSILON {
+                let share = feel.lean.min(far) / far;
+                self.seeing.lean[0] += x * share;
+                self.seeing.lean[1] += y * share;
+            }
+        }
+        if let Some(id) = on
+            && (feel.on_it.is_some() || feel.stretch != [1.0, 1.0])
+        {
+            let felt = self.felt.entry(id).or_default();
+            felt.flash = feel.on_it.or(felt.flash);
+            felt.stretch[0] *= feel.stretch[0];
+            felt.stretch[1] *= feel.stretch[1];
+        }
+    }
+
+    /// Shows `id` moved by `by`, in units, without moving it.
+    pub fn show_moved(&mut self, id: EntityId, by: [f32; 2]) {
+        self.felt.entry(id).or_default().moved = by;
+    }
+
+    /// How far the moments playing move what's seen on `tick`: their lean,
+    /// and their shake.
+    pub fn felt_shift(&self, tick: u64) -> [f32; 2] {
+        [0, 1].map(|axis| {
+            let shake = self.seeing.shake;
+            let shaken = if shake > 0.0 {
+                shake * wobble(tick, u64::MAX, axis as u64)
+            } else {
+                0.0
+            };
+            self.seeing.lean[axis] + shaken
+        })
+    }
+
+    /// What the moments playing do to the look of `id`, or of what it sits
+    /// on; nothing while none plays on anything.
+    pub fn felt(&self, id: EntityId) -> Option<Felt> {
+        if self.felt.is_empty() {
+            return None;
+        }
+        let mut at = Some(id);
+        // Never more steps up than entities, however they're joined.
+        for _ in 0..=self.len() {
+            let now = at?;
+            if let Some(felt) = self.felt.get(&now) {
+                return Some(*felt);
+            }
+            at = self.get(now)?.parent();
+        }
+        None
+    }
+
+    /// The zoom game code asked for, moments aside.
+    fn own_zoom(&self) -> f32 {
         // Slid by times, not by adding: in and out then go equally fast.
         self.seeing
             .zoom
@@ -404,6 +508,9 @@ impl World {
     pub fn looking_at(&self, tick: u64) -> Option<[f32; 2]> {
         let camera = self.active_camera()?;
         let mut at = self.panned()?;
+        for (value, by) in at.iter_mut().zip(self.felt_shift(tick)) {
+            *value += by;
+        }
         for (n, shake) in self.shakes.iter().enumerate() {
             if shake.camera != camera || tick < shake.from || tick >= shake.from + shake.ticks {
                 continue;

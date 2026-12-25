@@ -134,7 +134,7 @@ impl Context {
     /// box takes the keys.
     fn menu_buttons(&self) -> Vec<Button> {
         let talking = self.dialogue.talk.is_some() && !self.dialogue.own_box;
-        if talking || self.moments.leaving() {
+        if talking || self.laid.leaving() {
             return Vec::new();
         }
         let shown: Vec<&String> = self.screens.shown.iter().collect();

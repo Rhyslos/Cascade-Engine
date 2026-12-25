@@ -494,6 +494,20 @@ pub(crate) fn lit([r, g, b, a]: [f32; 4], light: [f32; 3]) -> [f32; 4] {
     [r * light[0], g * light[1], b * light[2], a]
 }
 
+/// Puts what the moments playing do to entities' looks on their sprites: a
+/// flash, a squash about their feet.
+pub(crate) fn feel(world: &World, sprites: &mut [(EntityId, Sprite)]) {
+    for (id, sprite) in sprites {
+        if let Some(felt) = world.felt(*id) {
+            sprite.flash = felt.flash.unwrap_or(sprite.flash);
+            sprite.stretch[0] *= felt.stretch[0];
+            sprite.stretch[1] *= felt.stretch[1];
+            sprite.position[0] += felt.moved[0];
+            sprite.position[1] += felt.moved[1];
+        }
+    }
+}
+
 /// Puts every sprite in the light `light`: the same as tinting the finished
 /// picture with it.
 pub(crate) fn light(sprites: &mut [Sprite], light: [f32; 3]) {

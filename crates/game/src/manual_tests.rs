@@ -110,6 +110,7 @@ fn load(code: &str, all: &str) -> Result<(), String> {
             .collect(),
         sounds: list("SoundFile"),
         effects: list("EffectFile"),
+        moments: list("Moment"),
         saves: None,
         conversations: list("Conversation"),
         speakers: vec!["Mira".into()],

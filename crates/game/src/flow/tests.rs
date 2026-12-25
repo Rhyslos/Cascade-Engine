@@ -39,6 +39,7 @@ fn names() -> Names {
         clips_files: vec![("Farmer".into(), "1".into())],
         sounds: vec!["Dig".into()],
         effects: vec!["Splash".into()],
+        moments: vec!["Hit".into()],
         conversations: vec!["Mira".into()],
         speakers: vec!["Mira".into()],
         draw_layers: vec!["Default".into()],

@@ -46,6 +46,7 @@ fn project(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Input) {
             clips_files: Vec::new(),
             sounds: Vec::new(),
             effects: Vec::new(),
+            moments: Vec::new(),
             saves: None,
             conversations: Vec::new(),
             speakers: Vec::new(),

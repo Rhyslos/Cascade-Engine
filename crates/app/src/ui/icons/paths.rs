@@ -292,6 +292,9 @@ icons! {
     /// A four-pointed spark: an effect.
     Sparkle = "sparkle", Line,
         lines: ["M8 1.8L9.3 6.7L14.2 8L9.3 9.3L8 14.2L6.7 9.3L1.8 8L6.7 6.7Z"];
+    /// A burst with short rays: a moment. Drawn for Cascade.
+    Moment = "moment", Line,
+        lines: ["M8 5.4a2.6 2.6 0 1 0 0 5.2a2.6 2.6 0 1 0 0 -5.2z", "M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M12.6 3.4l-1.3 1.3M4.7 11.3l-1.3 1.3"];
     /// A speaker with a sound wave: a sound.
     Sound = "speaker", Line,
         lines: ["M3 6v4h3l4 3V3L6 6z", "M12 6a3 3 0 010 4"];

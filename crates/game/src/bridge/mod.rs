@@ -49,6 +49,7 @@ mod library;
 mod lights;
 mod looks;
 mod menus;
+mod moments;
 mod particles;
 mod paths;
 mod projectiles;
@@ -260,6 +261,9 @@ pub const CALLS: &[&str] = &[
     "flow_ran",
     // Effects: played once at a place, by the editor.
     "play_effect",
+    // Moments: played at a place, or on an entity.
+    "play_moment",
+    "play_moment_on",
     "effect_on",
     "sound_on",
     "set_sound_on",
@@ -1270,6 +1274,21 @@ impl Bridge {
             .unwrap_or_default()
     }
 
+    /// The project's moments, each by its name and its file's key.
+    pub fn set_moments(&mut self, made: Vec<(String, String, crate::moments::Moment)>) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.moments_made.set(made);
+        }
+    }
+
+    /// The moment whose file's key is `key` changed while the game runs:
+    /// felt from its next play.
+    pub fn change_moment(&mut self, key: &str, moment: crate::moments::Moment) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.moments_made.change(key, moment);
+        }
+    }
+
     /// The effects game code asked for since this was last taken, in
     /// order: the editor plays them. None is drawn here.
     pub fn take_effects(&mut self) -> Vec<EffectAsk> {
@@ -1315,6 +1334,7 @@ impl Bridge {
         forgot?;
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
             context.forget_level_change();
+            context.moments_made.leave();
             context.inside.clear();
             context.told.clear();
             context.swings.clear();
@@ -1505,7 +1525,8 @@ impl Bridge {
             spent: Vec::new(),
             level_wanted: None,
             menus: Default::default(),
-            moments: Default::default(),
+            laid: Default::default(),
+            moments_made: Default::default(),
             visit_wanted: None,
             screens: ScreenState::default(),
             pointing: crate::pointing::Pointing::default(),
@@ -1629,7 +1650,8 @@ impl Bridge {
             context.frame = frame.clone();
             context.tick = tick;
             context.changed.clear();
-            context.moments();
+            context.lay_over();
+            context.feel_moments();
             context.hold_still();
             context.show_box();
             context.type_out();
@@ -1726,13 +1748,13 @@ impl Bridge {
     /// The colour over the level, under its screens, and how solid it is
     /// (`Camera.flash`).
     pub fn flashing(&self) -> Option<[f32; 4]> {
-        self.lua.app_data_ref::<Context>()?.moments.flashing()
+        self.lua.app_data_ref::<Context>()?.laid.flashing()
     }
 
     /// The colour over everything, screens and all, and how solid it is
     /// (`Camera.fadeOut`).
     pub fn faded(&self) -> Option<[f32; 4]> {
-        self.lua.app_data_ref::<Context>()?.moments.faded()
+        self.lua.app_data_ref::<Context>()?.laid.faded()
     }
 
     /// How fast the game runs now (`World.slow`, `World.freeze`): 1 as
@@ -1740,14 +1762,14 @@ impl Bridge {
     pub fn speed(&self) -> f64 {
         self.lua
             .app_data_ref::<Context>()
-            .map_or(1.0, |c| c.moments.speed())
+            .map_or(1.0, |c| c.laid.speed())
     }
 
     /// Tells it `seconds` of the player's time have gone by while playing,
     /// which a slow moment is counted in.
     pub fn time_passed(&mut self, seconds: f64) {
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
-            context.moments.time_passed(seconds);
+            context.laid.time_passed(seconds);
         }
     }
 

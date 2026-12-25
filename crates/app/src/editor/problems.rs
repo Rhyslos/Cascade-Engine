@@ -438,6 +438,38 @@ pub(crate) fn file_problems(
                     );
                 }
             }
+            Kind::Moment => match read(entry).and_then(|text| game::moments::read(&text)) {
+                Err(why) => problem(
+                    Weight::Error,
+                    format!("{} can't be read: {why}", entry.name()),
+                ),
+                Ok(moment) => {
+                    use game::moments::Does;
+                    for part in &moment.parts {
+                        let (what, file) = match &part.does {
+                            Does::Effect { effect } => ("an effect", effect),
+                            Does::Sound { sound, .. } => ("a sound", sound),
+                            _ => continue,
+                        };
+                        let there = crate::library::AssetId::parse(file)
+                            .is_some_and(|id| library.get(&id).is_some());
+                        if !there {
+                            problem(
+                                Weight::Warning,
+                                format!(
+                                    "{} plays {what} {}: open it and choose another, or take it out.",
+                                    entry.name(),
+                                    if file.is_empty() {
+                                        "that isn't chosen yet"
+                                    } else {
+                                        "that's gone from the project"
+                                    }
+                                ),
+                            );
+                        }
+                    }
+                }
+            },
             Kind::MadeSound => match read(entry).and_then(|text| sound::recipe::read(&text)) {
                 Err(why) => problem(
                     Weight::Error,

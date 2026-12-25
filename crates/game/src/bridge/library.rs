@@ -7,8 +7,8 @@
 use super::looks::ClipNames;
 use super::{
     bones, camera, character, colliders, dialogue, drawing, entity, flows, holding, input,
-    language, lights, looks, particles, paths, projectiles, routes, screens, settings, sounds,
-    tags, texts, things, tiles, zones,
+    language, lights, looks, moments, particles, paths, projectiles, routes, screens, settings,
+    sounds, tags, texts, things, tiles, zones,
 };
 use std::collections::BTreeSet;
 
@@ -105,6 +105,8 @@ pub struct Names {
     pub sounds: Vec<String>,
     /// The project's effects' names.
     pub effects: Vec<String>,
+    /// The project's moments' names.
+    pub moments: Vec<String>,
     /// Where the game keeps its saves: saved games, and Cas's own `Save`.
     /// In memory, gone when the game stops, when none.
     pub saves: Option<std::path::PathBuf>,
@@ -193,6 +195,7 @@ export module Entity {{
 {}
 {}
 {}
+{}
 {}{}end
 ",
         looks::library(clips, &names.looks),
@@ -212,6 +215,7 @@ export module Entity {{
         flows::LIBRARY,
         sounds::library(&names.sounds),
         particles::library(&names.effects),
+        moments::library(&names.moments),
         drawing::library(&names.draw_layers),
     )
 }
@@ -236,6 +240,8 @@ const LIBRARY_NAMES: &[&str] = &[
     "SoundFile",
     "EffectFile",
     "Effects",
+    "Moment",
+    "Moments",
     "Sound",
     "Entity",
     "Collider",

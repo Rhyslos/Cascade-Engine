@@ -12,7 +12,8 @@ use super::library_panel::Dragged;
 use super::new_files::NewFile;
 use super::sounds::Picture;
 use super::steps::Steps;
-use crate::library::{AssetId, Kind, Library};
+use super::used_by::UsedBy;
+use crate::library::{AssetId, Kind};
 use crate::ui::fields::{self, Number};
 use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
@@ -20,7 +21,6 @@ use crate::ui::{frame, widgets};
 use eframe::egui::{self, Align2, Rect, Sense, Ui, pos2, vec2};
 use sound::recipe::{self, CountsAs, Made, MadeKind, Picks, Recipe, Recording};
 use sound::{Choice, Chooser, Samples};
-use std::sync::mpsc::{Receiver, channel};
 
 /// A recording's row, and the room for its name.
 const ROW_H: f32 = 58.0;
@@ -69,11 +69,8 @@ pub(super) struct OpenSound {
     burst: Option<(u32, f64)>,
     /// What the last tool did, under the page.
     said: String,
-    /// Where it's used, once looked for: each file's name and place.
-    used: Option<Vec<(String, String)>>,
-    looking: Option<Receiver<Vec<(String, String)>>>,
-    /// The Library's revision it was looked for at.
-    looked_at: Option<u64>,
+    /// What uses it.
+    used: UsedBy,
 }
 
 /// The sounds open, and the one in front.
@@ -156,28 +153,6 @@ fn family(stem: &str) -> (String, String) {
 fn clock(seconds: f64) -> String {
     let whole = seconds.max(0.0);
     format!("{}:{:04.1}", (whole / 60.0) as u64, whole % 60.0)
-}
-
-/// The files of `library` using the sound called `name` in game code, whose
-/// key is `key`: each one's name and place. Read on a worker.
-fn users(files: &[(String, std::path::PathBuf)], name: &str, key: &str) -> Vec<(String, String)> {
-    let code = format!("SoundFile.{name}");
-    let quoted = format!("\"{name}\"");
-    let named = |text: &str| {
-        text.match_indices(&code).any(|(at, _)| {
-            !text[at + code.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
-        }) || text
-            .lines()
-            .any(|l| l.contains(&quoted) && l.to_lowercase().contains("sound"))
-            || (!key.is_empty() && text.contains(key))
-    };
-    files
-        .iter()
-        .filter(|(_, full)| {
-            crate::files::read_text(full, game::level::MAX_BYTES).is_ok_and(|t| named(&t))
-        })
-        .map(|(path, _)| (stem_of(path).to_string(), path.clone()))
-        .collect()
 }
 
 /// Draws a sound's shape in `room`, the part from `from` to `to` (shares of
@@ -271,9 +246,7 @@ impl Editor {
                     hear: None,
                     burst: None,
                     said: String::new(),
-                    used: None,
-                    looking: None,
-                    looked_at: None,
+                    used: UsedBy::default(),
                 });
                 self.bring_sound_forward(self.sound_page.open.len() - 1);
             }
@@ -1173,8 +1146,10 @@ impl Editor {
         let Some(at) = self.sound_front() else {
             return;
         };
-        self.look_for_users(at);
         let open = &mut self.sound_page.open[at];
+        if let Some(library) = &self.library {
+            open.used.look(library, &open.path, &open.name, "SoundFile");
+        }
         let before = open.recipe.clone();
         let mut opened = None;
         let mut side = ui.new_child(egui::UiBuilder::new().max_rect(head.shrink(size::CARD_GAP)));
@@ -1183,22 +1158,7 @@ impl Editor {
             .auto_shrink([false, false])
             .show(&mut side, |ui| {
                 settings(ui, &mut open.recipe);
-                fields::card(ui, "Used by", |ui| match &open.used {
-                    None => widgets::sentence(ui, "Looking…"),
-                    Some(used) if used.is_empty() => {
-                        widgets::sentence(ui, "Nothing yet.");
-                    }
-                    Some(used) => {
-                        for (name, path) in used {
-                            if widgets::clickable_words(ui, name, colour::ACCENT)
-                                .on_hover_text(path)
-                                .clicked()
-                            {
-                                opened = Some(path.clone());
-                            }
-                        }
-                    }
-                });
+                opened = open.used.card(ui);
             });
         self.keep_sound(ui, before);
         if let Some(path) = opened {
@@ -1208,54 +1168,6 @@ impl Editor {
             }
         }
     }
-
-    /// Looks for what uses the sound open at `at`, on a worker, again only
-    /// once the Library changed.
-    fn look_for_users(&mut self, at: usize) {
-        let Some(library) = &self.library else {
-            return;
-        };
-        let open = &mut self.sound_page.open[at];
-        if let Some(looking) = &open.looking
-            && let Ok(found) = looking.try_recv()
-        {
-            open.used = Some(found);
-            open.looking = None;
-        }
-        if open.looked_at == Some(library.revision()) || open.looking.is_some() {
-            return;
-        }
-        open.looked_at = Some(library.revision());
-        let name = super::code_cards::game_name(&open.name).unwrap_or_default();
-        let key = library
-            .at(&open.path)
-            .and_then(|e| e.id)
-            .map(|id| id.as_str().to_string())
-            .unwrap_or_default();
-        let files = text_files(library);
-        let (send, looking) = channel();
-        std::thread::spawn(move || {
-            let _ = send.send(users(&files, &name, &key));
-        });
-        open.looking = Some(looking);
-    }
-}
-
-/// The project's files that can use a sound, each its place and where it is.
-fn text_files(library: &Library) -> Vec<(String, std::path::PathBuf)> {
-    library
-        .entries()
-        .iter()
-        .filter(|e| {
-            e.kind.is_code()
-                || e.kind.is_entity()
-                || matches!(
-                    e.kind,
-                    Kind::Level | Kind::Screen | Kind::Clips | Kind::Conversation
-                )
-        })
-        .map(|e| (e.path.clone(), library.full_path(e)))
-        .collect()
 }
 
 /// Adds the sound file `id` to `open`'s recordings, playing them if it was

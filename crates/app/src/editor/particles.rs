@@ -92,7 +92,13 @@ impl Particles {
         let arriving = self.here <= ARRIVING;
         let sees = self.sees.map(|(_, size)| size);
         for ask in asked {
-            match self.named.get(&ask.effect).cloned() {
+            // By its name in game code, or its file's key (a moment's).
+            let by_key = || {
+                self.files
+                    .contains_key(&ask.effect)
+                    .then(|| ask.effect.clone())
+            };
+            match self.named.get(&ask.effect).cloned().or_else(by_key) {
                 Some(key) => {
                     let fresh = self.seed();
                     let seed = self.files.get(&key).map_or(fresh, |e| e.seed_or(fresh));

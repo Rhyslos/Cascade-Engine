@@ -18,6 +18,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 - **Dropdowns of pictures, pieces and clips:** `look_card.rs`
 - **Choosing another entity:** `pick_from_world` (`entity_picker.rs`)
 - **A sound file's shape, a made sound, or one to play:** `Sounds::picture`, `made` and `clip` (`sounds.rs`)
+- **A page's Used by card:** `UsedBy` (`used_by.rs`)
 - **Telling the user:** `Editor::say` for the status bar; `Console::add`; a `Problem` for a mistake to fix
 - **Points on the grid:** `Snapping` (`snapping.rs`)
 
@@ -87,6 +88,8 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `play.rs` | Play, Pause and Stop, a tick of the game, changing level, and saved games. |
 | `particles.rs` | Effects playing in the game. |
 | `sounds.rs` | The sound card, sound files read and kept, previews, and the game's sounds worked out ahead and played. |
+| `moment_page.rs` | A moment's page: its parts on a timeline, played over the level's own picture. |
+| `used_by.rs` | The card on a file's page saying what uses it. |
 | `sound_page.rs` | A sound's page: its recordings, what it's made from or its music's marks, and how it plays. |
 | `headless.rs` | The editor with no window: checking and playing a project from the command line. |
 | `sound_settings.rs` | Project settings › Sound, and making a ready-to-use options screen. |

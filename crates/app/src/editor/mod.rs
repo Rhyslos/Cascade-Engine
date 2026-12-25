@@ -27,6 +27,7 @@ mod doc_tabs;
 mod documents;
 mod effects_tab;
 mod input_page;
+mod moment_page;
 mod new_files;
 mod project_settings;
 #[cfg(test)]
@@ -105,6 +106,7 @@ mod transform_tools;
 mod translations;
 mod translations_page;
 mod unsaved;
+mod used_by;
 mod view_pills;
 
 pub(crate) use headless::{MOST_TICKS, Played, Playing};
@@ -364,6 +366,8 @@ pub(crate) struct Editor {
     sound_unkept: bool,
     /// The sounds open on their pages.
     sound_page: sound_page::SoundPage,
+    /// The moments open, each on its tab.
+    moment_page: moment_page::MomentPage,
     /// Whether File › Project settings is open on its tab, and in front.
     settings_open: bool,
     /// The data tables open, each on a tab of its own, and which is in
@@ -624,6 +628,7 @@ impl Editor {
             effects: effects_tab::EffectsTab::default(),
             sound_unkept: false,
             sound_page: sound_page::SoundPage::default(),
+            moment_page: moment_page::MomentPage::default(),
             settings_open: false,
             tables: Vec::new(),
             code_page: None,
@@ -867,6 +872,7 @@ impl Editor {
             Front::Picture => self.picture_list(ui, places.left),
             Front::Effect => self.effects_list(ui, places.left),
             Front::Sound => self.sounds_list(ui, places.left),
+            Front::Moment => self.moments_list(ui, places.left),
             Front::Settings => self.settings_list(ui, places.left),
             // The Conversation and flow pages take the left and right slots themselves.
             Front::Conversation | Front::Flow => {}
@@ -900,6 +906,7 @@ impl Editor {
             Front::Settings => self.settings_page(&mut inside, view),
             Front::Effect => self.effects_centre(&mut inside, view),
             Front::Sound => self.sound_centre(&mut inside, view),
+            Front::Moment => self.moment_centre(&mut inside, view, Some(gpu)),
         }
         self.finish_frame(ui, &places, command);
     }
@@ -977,6 +984,7 @@ impl Editor {
             Front::Sheet => self.sheet_properties(ui, places.right),
             Front::Effect => self.effects_properties(ui, places.right),
             Front::Sound => self.sound_properties(ui, places.right),
+            Front::Moment => self.moment_properties(ui, places.right),
             Front::Conversation | Front::Flow => {}
             Front::Screen => self.screen_properties(ui, places.right),
             Front::Table(_) => self.table_properties(ui, places.right),

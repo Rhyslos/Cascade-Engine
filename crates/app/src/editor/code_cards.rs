@@ -61,7 +61,7 @@ fn named_files(
 
 /// The states naming the project's files in game code, by the kind of file
 /// each names.
-const FILE_STATES: [(crate::library::Kind, &str, &str); 5] = [
+const FILE_STATES: [(crate::library::Kind, &str, &str); 6] = [
     (crate::library::Kind::Entity, "EntityFile", "saved entities"),
     (crate::library::Kind::Level, "LevelFile", "levels"),
     (
@@ -71,6 +71,7 @@ const FILE_STATES: [(crate::library::Kind, &str, &str); 5] = [
     ),
     (crate::library::Kind::Sound, "SoundFile", "sounds"),
     (crate::library::Kind::Effect, "EffectFile", "effects"),
+    (crate::library::Kind::Moment, "Moment", "moments"),
 ];
 
 /// Files whose names in game code clash with another's of their kind (`arena`
@@ -185,6 +186,14 @@ pub(super) fn conversation_files(library: &crate::library::Library) -> Vec<(Stri
 /// `EffectFile` names it) and its file's ID.
 pub(super) fn effect_files(library: &crate::library::Library) -> Vec<(String, String)> {
     named_files(library, crate::library::Kind::Effect, |e| {
+        Some(e.id.as_ref()?.as_str().to_string())
+    })
+}
+
+/// The project's moments game code can play, each by its name (as
+/// `Moment` names it) and its file's ID.
+pub(super) fn moment_files(library: &crate::library::Library) -> Vec<(String, String)> {
+    named_files(library, crate::library::Kind::Moment, |e| {
         Some(e.id.as_ref()?.as_str().to_string())
     })
 }
@@ -321,6 +330,10 @@ impl Editor {
                     .collect(),
                 clips_files: clips_files(library),
                 effects: effect_files(library)
+                    .into_iter()
+                    .map(|(name, _)| name)
+                    .collect(),
+                moments: moment_files(library)
                     .into_iter()
                     .map(|(name, _)| name)
                     .collect(),

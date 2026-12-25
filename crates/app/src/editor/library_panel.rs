@@ -188,6 +188,7 @@ impl Editor {
         // Another project's effects aren't this one's.
         self.effects = super::effects_tab::EffectsTab::default();
         self.sound_page = super::sound_page::SoundPage::default();
+        self.moment_page = super::moment_page::MomentPage::default();
         self.in_front = Front::Level;
         self.tables.clear();
         self.flows.clear();
@@ -633,6 +634,7 @@ impl Editor {
             Kind::TileMap => self.open_tile_map(&entry.path),
             Kind::Sound => self.play_sound_file(&entry.path),
             Kind::MadeSound => self.open_sound(&entry.path),
+            Kind::Moment => self.open_moment(&entry.path),
             Kind::Project | Kind::Font | Kind::Lines | Kind::Other => {
                 // Shown in the Library, picked.
                 self.library_panel.folder = entry
@@ -803,6 +805,7 @@ impl Editor {
                 Kind::Effect => Some("Open the effect"),
                 Kind::Sound => Some("Play the sound"),
                 Kind::MadeSound => Some("Open the sound"),
+                Kind::Moment => Some("Open the moment"),
                 Kind::Project | Kind::Font | Kind::Lines | Kind::Other => None,
                 Kind::Conversation => Some("Open the conversation"),
             };
@@ -1096,6 +1099,7 @@ pub(super) fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::Effect => colour::KIND_EFFECT,
         Kind::Sound => colour::SUCCESS,
         Kind::MadeSound => colour::KIND_SOUND,
+        Kind::Moment => colour::KIND_MOMENT,
         Kind::Code => colour::KIND_CODE,
         Kind::Flow => colour::KIND_FLOW,
         Kind::Project => colour::ACCENT,
@@ -1118,6 +1122,7 @@ pub(super) fn kind_icon(kind: Kind) -> Icon {
         Kind::Skeleton => Icon::Bones,
         Kind::Effect => Icon::Sparkle,
         Kind::Sound | Kind::MadeSound => Icon::Sound,
+        Kind::Moment => Icon::Moment,
         Kind::Code => Icon::CodeFile,
         Kind::Flow => Icon::Flow,
         Kind::Project => Icon::Properties,

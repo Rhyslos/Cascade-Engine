@@ -822,6 +822,25 @@ who = true
 in = ["to|To|number|0.0"]
 set = ["{who}.sortPoint=to"]
 [[node]]
+key = "playMoment"
+name = "Play moment"
+job = "see"
+menu = "Light and effects"
+icon = "see"
+says = "Plays a moment at a place: a shake, a flash, sparks and a sound, made together on its page."
+in = ["moment|Moment|choice:Moment|", "where|Where|place|its place", "strength|Strength|number|1.0|rare"]
+cas = "Moments.play({moment}, {where}, {strength})"
+[[node]]
+key = "playMomentOn"
+name = "Play moment on"
+job = "see"
+menu = "Light and effects"
+icon = "see"
+says = "Plays a moment on it: it flashes and is squashed, and is pushed away from where the hit came from."
+who = true
+in = ["moment|Moment|choice:Moment|", "from|From|place||optional", "strength|Strength|number|1.0|rare"]
+cas = "Moments.playOn({moment}, {who}, {from}, {strength})"
+[[node]]
 key = "playEffect"
 name = "Play effect"
 job = "see"

@@ -34,6 +34,17 @@ pub(super) struct View {
     size: [u32; 2],
 }
 
+/// What a view of the level is for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Sight {
+    /// Working on the level.
+    Level,
+    /// The game alone, on its tab.
+    Game,
+    /// A moment's page, with the colours it lays over the picture.
+    Moment([Option<[f32; 4]>; 2]),
+}
+
 impl View {
     /// The world point under a window point.
     pub(super) fn world_at(&self, at: egui::Pos2) -> [f32; 2] {
@@ -64,7 +75,7 @@ impl Editor {
     /// the pointer.
     pub(super) fn viewport(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) {
         self.run(ui);
-        self.draw_view(ui, gpu, false);
+        self.draw_view(ui, gpu, Sight::Level);
     }
 
     /// The Game tab while playing: the game alone, through the game's own
@@ -90,17 +101,54 @@ impl Editor {
         self.run(ui);
         std::mem::swap(&mut self.camera, &mut self.game_camera);
         self.camera.zoom = self.world.zoom();
-        self.draw_view(ui, gpu, true);
+        self.draw_view(ui, gpu, Sight::Game);
         std::mem::swap(&mut self.camera, &mut self.game_camera);
     }
 
-    /// The level's view, or the game alone (`game`).
-    fn draw_view(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState, game: bool) {
+    /// The level in `area` as a moment's page shows it: as the game would
+    /// see it, `feel` of a moment on `id` (at `place`) laid over it, shaken
+    /// as on tick `tick`.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn draw_moment(
+        &mut self,
+        ui: &mut egui::Ui,
+        gpu: &egui_wgpu::RenderState,
+        area: egui::Rect,
+        id: EntityId,
+        place: [f32; 2],
+        feel: &game::moments::Feel,
+        tick: u64,
+    ) {
+        self.world.forget_felt();
+        self.world.feel(place, Some(id), feel);
+        self.world.show_moved(id, [feel.pushed, 0.0]);
+        // On what the moment is shown on, closer than the game: its middle
+        // is a little over its feet.
+        let shift = self.world.felt_shift(tick);
+        let looking = Camera {
+            centre: [place[0] + shift[0], place[1] + 1.0 + shift[1]],
+            zoom: self.world.zoom() * CLOSER,
+            ..self.game_camera
+        };
+        let mine = std::mem::replace(&mut self.camera, looking);
+        std::mem::swap(&mut self.particles, &mut self.moment_page.particles);
+        let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(area));
+        self.draw_view(&mut inside, gpu, Sight::Moment([feel.flash, feel.fade]));
+        std::mem::swap(&mut self.particles, &mut self.moment_page.particles);
+        self.camera = mine;
+        self.world.forget_felt();
+    }
+
+    /// The level's view, the game alone, or a moment's page's.
+    fn draw_view(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState, sight: Sight) {
+        let game = sight != Sight::Level;
         let area = ui.max_rect();
         // Cropped, the picture is bigger than the view: nothing drawn
         // past the view's edges.
         ui.set_clip_rect(area.intersect(ui.clip_rect()));
-        self.claim_keys(ui, area, super::commands::KeysOn::Level);
+        if !matches!(sight, Sight::Moment(_)) {
+            self.claim_keys(ui, area, super::commands::KeysOn::Level);
+        }
         ui.painter().rect_filled(area, 0.0, colour::APP);
         let per_point = ui.ctx().pixels_per_point();
         // Playing, the game fits the view as the project says for screens
@@ -110,7 +158,10 @@ impl Editor {
             .project
             .as_ref()
             .is_none_or(|p| p.file.game.fill_editor_view);
-        let shapes = if game {
+        let shapes = if matches!(sight, Sight::Moment(_)) {
+            // Its room filled, whatever its shape.
+            render::Shapes::ShowMore
+        } else if game {
             self.pixels.shapes
         } else if fill_editing {
             render::Shapes::ShowMore
@@ -177,6 +228,7 @@ impl Editor {
         // which costs a look along the list instead of a sort.
         let mut shown = shown;
         level_sprites::recolour(&self.world, &mut shown, &self.recoloured);
+        level_sprites::feel(&self.world, &mut shown);
         shown.sort_by(|a, b| a.1.order(&b.1));
         let per_unit = self.pixels.per_unit;
         let markers = self.markers(&view, &found);
@@ -191,10 +243,10 @@ impl Editor {
                 .collect(),
         );
         shapes.extend(markers.iter().map(|(id, quad, _)| (*id, *quad)));
-        if game {
-            self.point_for_game(ui, area, &view);
-        } else {
-            self.steer(ui, area, &view, &shapes);
+        match sight {
+            Sight::Level => self.steer(ui, area, &view, &shapes),
+            Sight::Game => self.point_for_game(ui, area, &view),
+            Sight::Moment(_) => {}
         }
         self.shapes.clone_from(&shapes);
         let filter = match self.pixels.scaling {
@@ -257,19 +309,26 @@ impl Editor {
             let target = &target.target;
             renderer.shade(&gpu.device, &gpu.queue, target, &looking, dark, lights);
         }
-        self.save_pictures.take(
-            gpu,
-            renderer,
-            &looking,
-            self.pixels.resolution,
-            self.pixels.per_unit,
-            &sprites,
-            level_sprites::lit(BACKGROUND, light),
-            shade,
-        );
+        if !matches!(sight, Sight::Moment(_)) {
+            self.save_pictures.take(
+                gpu,
+                renderer,
+                &looking,
+                self.pixels.resolution,
+                self.pixels.per_unit,
+                &sprites,
+                level_sprites::lit(BACKGROUND, light),
+                shade,
+            );
+        }
         let texture = target.texture;
         egui::Image::new((texture, picture.size())).paint_at(ui, picture);
         self.world_texts(ui, &view);
+        if let Sight::Moment([flash, fade]) = sight {
+            lay_over(ui, picture.intersect(area), flash);
+            lay_over(ui, picture.intersect(area), fade);
+            return;
+        }
         if game {
             let [flash, fade] = self
                 .game
@@ -1228,6 +1287,9 @@ impl Editor {
         });
     }
 }
+
+/// How much closer than the game a moment's page shows the level.
+const CLOSER: f32 = 2.0;
 
 /// How many straight pieces a zone's circle is drawn with.
 const CIRCLE_STEPS: usize = 48;
