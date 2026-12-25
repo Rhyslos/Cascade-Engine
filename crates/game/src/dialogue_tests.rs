@@ -13,8 +13,18 @@ fn talking(game: &str) -> (Bridge, World) {
 fn talking_with(game: &str, actions: &[String]) -> (Bridge, World) {
     let gardener = crate::conversations::tests::gardener();
     let (code, _) = conversations::cas_code(&[("Gardener".to_string(), gardener.clone())]);
+    talking_of(gardener, &code, game, actions)
+}
+
+/// As [`talking_with`], with another conversation, its code in `code`.
+fn talking_of(
+    gardener: conversations::Conversation,
+    code: &str,
+    game: &str,
+    actions: &[String],
+) -> (Bridge, World) {
     let source = format!(
-        r#"import Dialogue, Conversation, Speaker, DialogueStarted, LineShown, ChoicesShown, DialogueEnded from "game";
+        r#"import Language, Lang, Dialogue, Conversation, Speaker, DialogueStarted, LineShown, ChoicesShown, DialogueEnded from "game";
 
 single module Quest {{
     bool hasSeeds: false;
@@ -44,6 +54,7 @@ end
     let names = Names {
         conversations: vec!["Gardener".into()],
         speakers: vec!["Mira".into()],
+        languages: vec!["en".into(), "nb".into()],
         ..Names::default()
     };
     let mut bridge = Bridge::cas_with_tables(
@@ -211,6 +222,54 @@ end
         )),
         "{said:?}"
     );
+}
+
+#[test]
+fn a_line_s_braces_hold_what_code_says_as_it_s_reached_in_any_language() {
+    use crate::lines::{Lines, Translations};
+    let mut gardener = crate::conversations::tests::gardener();
+    for node in &mut gardener.nodes {
+        if let conversations::Kind::Line { text, .. } = &mut node.kind {
+            *text =
+                "You have {Purse.gold} gold and {either Purse.gold > 5? \"much\" or \"little\"}."
+                    .into();
+        }
+    }
+    let (code, _) = conversations::cas_code(&[("Gardener".to_string(), gardener.clone())]);
+    let (mut bridge, mut world) = talking_of(
+        gardener,
+        &code,
+        r#"single module Purse { int gold: 7; }
+single module Game {
+    int ticks: 0;
+    update {
+        ticks +: 1;
+        is ticks == 1? then { Dialogue.start(Conversation.Gardener); }
+        is ticks == 2? then { Purse.gold: 3; }
+        is ticks == 3? then { Language.use(Lang.Nb); }
+    }
+}"#,
+        &[],
+    );
+    let norwegian = "Du har {Purse.gold} gull, {name}.".to_string();
+    bridge.set_translations(Translations {
+        languages: vec![
+            ("en".into(), Lines::default()),
+            (
+                "nb".into(),
+                Lines([("Gardener.firstMeeting".to_string(), norwegian)].into()),
+            ),
+        ],
+    });
+    let said = ticks(&mut bridge, &mut world, 1, 2);
+    assert!(
+        said.contains(&"Mira: You have 7 gold and much.".to_string()),
+        "{said:?}"
+    );
+    // It stays what it was as the line was said, whatever the language; a
+    // name the line itself doesn't have is left as it is.
+    ticks(&mut bridge, &mut world, 3, 4);
+    assert_eq!(bridge.dialogue().unwrap().words, "Du har 7 gull, {name}.");
 }
 
 #[test]

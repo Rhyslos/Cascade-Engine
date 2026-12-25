@@ -282,6 +282,13 @@ pub enum Code {
     },
     /// Route `route`'s condition.
     RouteIf { node: String, route: usize },
+    /// What stands between the `n`th braces in the node's words, or its
+    /// option's.
+    Words {
+        node: String,
+        option: Option<usize>,
+        n: usize,
+    },
 }
 
 impl Code {
@@ -295,6 +302,10 @@ impl Code {
                 format!("{node}.option{}.effect{}", option + 1, n + 1)
             }
             Code::RouteIf { node, route } => format!("{node}.route{}.if", route + 1),
+            Code::Words { node, option, n } => match option {
+                Some(o) => format!("{node}.option{}.words{}", o + 1, n + 1),
+                None => format!("{node}.words{}", n + 1),
+            },
         }
     }
 
@@ -336,6 +347,14 @@ pub fn code(conversation: &Conversation) -> Vec<(Code, String)> {
     let mut found = Vec::new();
     for node in &conversation.nodes {
         let id = node.id.clone();
+        let words = |option: Option<usize>, text: &str| {
+            let node = node.id.clone();
+            let holes = crate::lines::holes(text).into_iter().enumerate();
+            holes.map(move |(n, hole)| {
+                let node = node.clone();
+                (Code::Words { node, option, n }, hole)
+            })
+        };
         for (n, e) in node.effects.iter().enumerate() {
             if !e.trim().is_empty() {
                 found.push((
@@ -348,8 +367,10 @@ pub fn code(conversation: &Conversation) -> Vec<(Code, String)> {
             }
         }
         match &node.kind {
+            Kind::Line { text, .. } => found.extend(words(None, text)),
             Kind::Choice { options } => {
                 for (o, option) in options.iter().enumerate() {
+                    found.extend(words(Some(o), &option.text));
                     if !option.condition.trim().is_empty() {
                         found.push((
                             Code::OptionIf {
@@ -611,7 +632,8 @@ pub fn text_key(conversation: &str, node: &str, option: Option<usize>) -> String
 /// The game code that hands the bridge every condition and effect of
 /// `conversations` (each with its name), as blocks it can run when the
 /// conversation reaches them: a single module whose `init` gives each to
-/// `Dialogue.when` (a condition) or `Dialogue.does` (an effect), keyed
+/// `Dialogue.when` (a condition), `Dialogue.does` (an effect) or
+/// `Dialogue.says` (what's between a line's braces), keyed
 /// `Gardener/check.route1.if`. It goes in the hidden first file, which sees
 /// every file's names. Each line written is noted with the conversation
 /// and the key it's for, so a mistake Cas finds there is said as theirs:
@@ -629,7 +651,9 @@ pub fn cas_code(
             let key = format!("{name}/{}", place.key());
             let one = code.replace(['\n', '\r'], " ");
             let one = one.trim();
-            let written = if place.is_question() {
+            let written = if matches!(place, Code::Words { .. }) {
+                format!("        Dialogue.says(\"{key}\", () {{ return \"{{{one}}}\"; }});\n")
+            } else if place.is_question() {
                 format!(
                     "        Dialogue.when(\"{key}\", () {{ return {}; }});\n",
                     one.trim_end_matches(';')

@@ -72,6 +72,7 @@ end
 
 - An **effect** on a line happens as it's reached: `Village.metMira: true;`
 - An option's **Only if** decides whether it's offered: `Village.seeds > 0`. **When not met**, it's **Hidden**, or shown but **Locked**.
+- **Words can hold values:** `That's {Village.seeds} seeds.` says how many there are as the line is reached. Options and translations can too.
 - A branch's route has a condition too, so Mira greets you another way the second time.
 
 ## Tips and common problems

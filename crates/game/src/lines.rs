@@ -128,6 +128,19 @@ pub fn fill(words: &str, values: &[(String, String)]) -> String {
     out
 }
 
+/// The names between `words`' braces, each once, in order, as [`fill`] finds
+/// them.
+pub fn holes(words: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for after in words.split('{').skip(1) {
+        let name = after.split_once('}').map_or("", |(name, _)| name.trim());
+        if !name.is_empty() && !found.iter().any(|f| f == name) {
+            found.push(name.to_string());
+        }
+    }
+    found
+}
+
 /// The game's lines in every language: the main one first.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Translations {
