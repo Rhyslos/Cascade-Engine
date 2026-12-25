@@ -1,0 +1,13 @@
+format = 1
+pitch_off = 0.08
+volume_off = 0.1
+volume = 0.6
+
+[made]
+kind = "splash"
+pitch = 62.0
+slides = 38.0
+length = 34.0
+fades = 60.0
+noise = 95.0
+wobble = 20.0

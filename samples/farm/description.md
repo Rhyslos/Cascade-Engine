@@ -1,6 +1,6 @@
 # The sample farm
 
-Milestone 5's farming game, growing slice by slice: a small farm, a town beside it, and a mine under that. Open it in the editor with File › Open (or `cascade-engine samples/farm`), and press Play: W, A, S and D walk, E (or Space) uses what's held on the cell in front and talks, or swings the pick down the mine, Q swaps between the hoe, the seeds and the watering can, M lists the saved mornings to load, and L loads the last.
+Milestone 5's farming game, growing slice by slice: a small farm, a town beside it, and a mine under that. Open it in the editor with File › Open (or `cascade-engine samples/farm`), and press Play: W, A, S and D walk, E (or Space) uses what's held on the cell in front and talks, or swings the pick down the mine, Q swaps between the hoe, the seeds and the watering can, M lists the saved mornings to load, L loads the last, and O opens the options.
 
 **The way through:** dig a cell of grass, plant it and water it, and sleep at the house's door. The night grows what was watered and saves the morning; watered three days, a turnip is ripe. Some days it rains, which waters the field, and in the winter it snows and nothing grows. A season is a week, so a year is 28 days. The road east leads to the town: Mira looks after the flowers and takes a turnip a day, and Tom buys turnips and sells seeds in his shop, from 9 to 17 on every day but Sunday. Both go about their day by the timetable, finding their own way, round the flower bed.
 
@@ -21,7 +21,7 @@ Milestone 5's farming game, growing slice by slice: a small farm, a town beside 
 | `art/` | The pictures, the sprite sheet, the tile map and the clips. |
 | `effects/` | Rain, its splashes, and snow, over the whole view. |
 | `screens/` | What's drawn over the game. |
-| `sounds/` | Each place's tune. |
+| `sounds/` | Each place's tune, and the sounds of its people and its air. |
 | `talk/` | The conversations. |
 | `tools/` | The scripts that make the rest, and the play-through. |
 | `playthrough.txt`, `year.txt`, `mine.txt` | The week, the year, and the way down the mine, as input to `--play`. |

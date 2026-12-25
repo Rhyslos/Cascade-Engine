@@ -1,0 +1,13 @@
+format = 1
+pitch_off = 0.2
+volume_off = 0.5
+volume = 0.35
+
+[made]
+kind = "jump"
+pitch = 84.0
+slides = 60.0
+length = 9.0
+fades = 35.0
+noise = 0.0
+wobble = 45.0

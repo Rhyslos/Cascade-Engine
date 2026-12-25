@@ -416,7 +416,7 @@ impl Sounds {
     }
 
     /// How much memory the sounds read take, in bytes.
-    fn held(&self) -> usize {
+    pub(super) fn held(&self) -> usize {
         self.read
             .values()
             .filter_map(|r| r.got.as_ref().ok())

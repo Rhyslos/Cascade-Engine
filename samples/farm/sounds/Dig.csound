@@ -1,0 +1,12 @@
+format = 1
+pitch_off = 0.1
+volume_off = 0.15
+
+[made]
+kind = "hit"
+pitch = 16.0
+slides = 30.0
+length = 14.0
+fades = 60.0
+noise = 85.0
+wobble = 0.0

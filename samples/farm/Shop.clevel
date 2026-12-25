@@ -29,7 +29,7 @@ name = "Farmer"
 category = "People"
 position = [5.00, 0.40]
 tags = ["Player"]
-look = { picture = "7096d4b7991cc2bc", clips = { file = "25b575c0d5503bd2", clip = "Stand", facing = "Down" } }
+look = { picture = "7096d4b7991cc2bc", clips = { file = "74ce834dc8a486a7", clip = "Stand", facing = "Down" } }
 [entity.collider]
 size = [0.6, 0.4]
 offset = [0.0, 0.2]
@@ -89,7 +89,7 @@ values = { leads = "Town" }
 name = "Tom"
 category = "People"
 position = [5.00, 4.30]
-look = { picture = "5bcf4bbdb34ec056", clips = { file = "db288aa136ddc596", clip = "Stand", facing = "Down" } }
+look = { picture = "5bcf4bbdb34ec056", clips = { file = "c48f723dbd11fd01", clip = "Stand", facing = "Down" } }
 [entity.collider]
 size = [0.6, 0.4]
 offset = [0.0, 0.2]

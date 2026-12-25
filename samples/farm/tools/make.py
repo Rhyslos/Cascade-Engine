@@ -1,5 +1,5 @@
 """Makes the sample farm's pictures, sprite sheet, tile map, clips, tunes,
-screens, project file, timetable, effects, saved entities and levels.
+sounds, screens (but for Options.cscreen, made by the editor), project file, timetable, effects, saved entities and levels.
 
 Run from the sample's folder: `python3 tools/make.py`, with Pillow, and
 ffmpeg for the tunes. Game code (`code/`), the conversations (`talk/`) and
@@ -429,10 +429,13 @@ def clips(name, picks=False, **looks):
         text += '\n[[clip]]\nname = "%s"\nfps = %.1f\nloop = true\n' % (clip, fps)
         for way in ways:
             text += '\n[[clip.direction]]\nfacing = "%s"\nframes = [%s]\n' % (way, ", ".join('"%s%s%d"' % (name.capitalize(), way, n) for n in frames))
+        for frame in (2, 4) if picks and clip == "Walk" else ():
+            text += '\n[[clip.sound]]\nframe = %d\nsound = "%s"\nvolume = 1.0\n' % (frame, pid("sounds/Step.csound"))
     for way in ways if picks else []:
         text += '\n[[clip]]\nname = "Swing%s"\nfps = 12.0\nloop = false\n' % way
         text += '\n[[clip.direction]]\nfacing = "Right"\nframes = [%s]\n' % ", ".join('"Swing%s%d"' % (way, n) for n in range(3))
         text += '\n[[clip.event]]\nframe = 3\nname = "Strike"\n'
+        text += '\n[[clip.sound]]\nframe = 2\nsound = "%s"\nvolume = 1.0\n' % pid("sounds/Swing.csound")
         text += '\n[[clip.hitbox]]\nname = "Pick"\nsize = [1.5, 1.5]\noffset = [%.2f, %.2f]\nframes = [2, 3]\nlayers = 4\n' % PICK[way]
     return of, write("art/%s.canim" % name, text)
 
@@ -492,6 +495,52 @@ def tunes():
         write("sounds/%s.ogg" % name, None)
 
 
+# Each footstep recording: how long, how dull, and which noise it has.
+STEPS = [(0.11, 0.55, 3), (0.12, 0.62, 5), (0.10, 0.5, 8), (0.12, 0.58, 13)]
+# Sounds made from numbers: what each starts from, its sliders (pitch,
+# slides, length, fades, noise, wobble), and what else it says.
+MADE = {
+    "Dig": ("hit", (16, 30, 14, 60, 85, 0), "pitch_off = 0.1\nvolume_off = 0.15"),
+    "Water": ("splash", (62, 38, 34, 60, 95, 20), "pitch_off = 0.08\nvolume_off = 0.1\nvolume = 0.6"),
+    "Swing": ("splash", (45, 68, 10, 30, 100, 0), "pitch_off = 0.08\nvolume_off = 0.1\nvolume = 0.5"),
+    "Pick": ("coin", (66, 50, 18, 60, 0, 0), "climbs = true\npitch_off = 0.0\nvolume_off = 0.0\nvolume = 0.7"),
+    "Birds": ("jump", (84, 60, 9, 35, 0, 45), "pitch_off = 0.2\nvolume_off = 0.5\nvolume = 0.35"),
+    "Drip": ("click", (72, 66, 12, 70, 0, 0), "pitch_off = 0.25\nvolume_off = 0.5\nvolume = 0.6"),
+}
+
+
+def steps():
+    """The farmer's footsteps: short dull thuds, each a little different."""
+    names = []
+    for n, (seconds, dull, seed) in enumerate(STEPS, 1):
+        state, low, out = seed * 7919, 0.0, []
+        count = int(RATE * seconds)
+        for i in range(count):
+            state = (state * 1103515245 + 12345) & 0x7fffffff
+            low += ((state / 0x3fffffff - 1) - low) * (1 - dull)
+            out.append(low * 0.7 * min(1, i / 60) * (1 - i / count) ** 2.5)
+        with wave.open(os.path.join(ROOT, "sounds", "step_%d.wav" % n), "wb") as f:
+            f.setnchannels(1)
+            f.setsampwidth(2)
+            f.setframerate(RATE)
+            f.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, v)) * 32000)) for v in out))
+        names.append(write("sounds/step_%d.wav" % n, None))
+    write("sounds/Step.csound", "format = 1\nvolume = 0.5\npitch_off = 0.08\nvolume_off = 0.2\n"
+          + "".join('\n[[recording]]\nfile = "%s"\n' % name for name in names))
+
+
+def made_sounds():
+    for name, (kind, sliders, says) in MADE.items():
+        write("sounds/%s.csound" % name, "format = 1\n%s\n\n[made]\nkind = \"%s\"\n" % (says, kind)
+              + "".join("%s = %.1f\n" % one for one in zip(("pitch", "slides", "length", "fades", "noise", "wobble"), sliders)))
+
+
+def heard_all_over(level, name, sound, middle, size, every):
+    """A sound now and then, from anywhere in a place."""
+    level.add(name, middle, "Land", ["[entity.zone]", "size = [%.1f, %.1f]" % size, "offset = [0.0, 0.0]", "layers = [16]",
+                                     "[entity.sound]", 'file = "%s"' % pid("sounds/%s.csound" % sound), "full = 2.0", "reach = 8.0", "between = [%.1f, %.1f]" % every])
+
+
 WHITE = "[1.0, 1.0, 1.0, 1.0]"
 INK = "[0.12, 0.09, 0.08, 0.85]"
 
@@ -522,7 +571,7 @@ def screens():
           + panel("Mine", "top-left", (4, 24), (104, 16), hidden="true")
           + words("Health", "top-left", (6, 2), (94, 10), "Floor 1", "Mine")
           + words("Note", "middle", (0, 60), (160, 10), "", hidden="true")
-          + words("Keys", "top-right", (6, 6), (150, 8), "E use   Q swap   M saves", tall=7.0))
+          + words("Keys", "top-right", (6, 6), (170, 8), "E use   Q swap   M saves   O options", tall=7.0))
     write("screens/Saves.cscreen", "format = 1\n"
           + panel("Box", "middle", (0, 0), (220, 160))
           + words("Title", "top-left", (10, 6), (120, 10), "Load a morning", "Box", tall=11.0)
@@ -580,6 +629,11 @@ inputs = ["M"]
 name = "LoadLast"
 kind = "button"
 inputs = ["L"]
+
+[[actions]]
+name = "Options"
+kind = "button"
+inputs = ["O"]
 
 [[speaker]]
 name = "Mira"
@@ -737,6 +791,7 @@ def farm(map_id, farmer, marker_id, sky):
     to.farmer((-1.5, 1.0), farmer)
     to.add("Bed", (-2.5, 1.5), "People", ['tags = ["Home"]', "[entity.zone]", "size = [1.0, 1.0]", "offset = [0.0, 0.0]", "layers = [1]"] + code("Bed"))
     to.door("Gate", (15.7, 0.5), (0.6, 1.0), "Town")
+    heard_all_over(to, "Birds", "Birds", (5.0, 0.0), (22.0, 16.0), (2.0, 7.0))
     to.under(sky)
     to.write()
 
@@ -779,6 +834,7 @@ def town(map_id, farmer, mira, tom, sky):
         to.add(name, at, "People", person_parts(*looks, layer=2, speed=2.5)
                + ["[entity.zone]", "size = [2.4, 2.4]", "offset = [0.0, 0.5]", "layers = [1]"]
                + code("Villager") + ['values = { called = "%s" }' % name] + code("Talker") + ['values = { talk = "%s" }' % talk])
+    heard_all_over(to, "Birds", "Birds", (14.0, 8.0), (28.0, 16.0), (2.0, 7.0))
     to.under(sky)
     to.write()
 
@@ -850,6 +906,7 @@ def mine(map_id, farmer):
     to.add("Foot", (UP[0] + 0.5, UP[1] - 0.8), "Land", ['tags = ["Foot"]'])
     to.spot("LadderUp", (UP[0] + 0.5, UP[1] + 0.6), "Ladder")
     to.spot("LadderDown", (-1.0, -1.0), "Ladder", down="true")
+    heard_all_over(to, "Drips", "Drip", (DEEP_ACROSS / 2, DEEP_UP / 2), (DEEP_ACROSS, DEEP_UP), (1.0, 5.0))
     to.write()
 
 
@@ -865,6 +922,8 @@ def main():
     tom_face = write_picture("art/tom-portrait.png", portrait((60, 50, 40, 255), (90, 120, 190, 255), (210, 226, 240, 255)))
     things(write_picture("art/gem.png", gem()), slime_clips())
     tunes()
+    steps()
+    made_sounds()
     screens()
     project(mira_face, tom_face)
     timetable()

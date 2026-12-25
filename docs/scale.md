@@ -468,3 +468,14 @@ Lights: 40 of them shining through a cave of loose rocks take 2.3 ms a frame, me
 | A change to that page | 54 ms | 10.5 ms | 16 ms |
 
 The page was slow because every slot looked through every line, and every node was laid out again each frame. Now a page's lines are looked through once, and only nodes that changed are laid out.
+
+### Milestone 7's end (2026-12-25)
+
+The whole check, run on the code before the sound suite (pull request 477) and after it (pull request 482), eight rounds of each turn about on the same machine, the best of each. Every case is inside its budget, and none is slower than before by more than its run-to-run noise. The new ones:
+
+| What | Time | Goal |
+| --- | --- | --- |
+| 64 sounds playing at once, mixed for one frame, on the sound card's own thread | 1.22 ms | 1.5 ms |
+| 1,000 sounds placed in a level and 1,000 walkers taking two steps a second, a tick | 0.02 ms | 0.2 ms |
+
+A three-minute song used to be read whole before it played: over half a second, and 69 MB. Now only its length is looked at (1.4 ms for an Ogg, less for a WAV), and it's read as it plays.

@@ -1,6 +1,6 @@
 # sound
 
-Sound for Cascade: Kira plays and mixes, and this crate wraps it so nothing else sees Kira's types. It reads WAV (through `hound`) and Ogg Vorbis (through `lewton`) itself, within limits, so every file is read as if it were damaged or hostile, and the editor never crashes on one. Remade from the earlier engine's sound crate, keeping only what Cascade needs: no buses, sound events or reverb.
+Sound for Cascade: Kira plays and mixes, and this crate wraps it so nothing else sees Kira's types. It reads WAV (through `hound`) and Ogg Vorbis (through `lewton`) itself, within limits, so every file is read as if it were damaged or hostile, and the editor never crashes on one. Remade from the earlier engine's sound crate, keeping only what Cascade needs: sounds made from recordings or a few numbers, two groups (Music and Sounds), and no buses or reverb.
 
 Sound never changes the game: nothing here reads or writes game state.
 

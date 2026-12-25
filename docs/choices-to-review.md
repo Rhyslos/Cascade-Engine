@@ -984,3 +984,4 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **At most 16 sounds always playing at once, the nearest.** *Alternative:* only the 64 there are for everything.
 - **A sound dropped on something goes on it, elsewhere on an entity of its own.** *Alternative:* always its own.
 - **Listen hears from the middle of the editor's view.** *Alternative:* from the pointer.
+- **The farm sample shows the suite:** footsteps, digging, watering, the pick, birds, drips in the mine, and the options on the O key. *Alternative:* a sample of its own.

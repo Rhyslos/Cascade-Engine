@@ -101,6 +101,19 @@ pub(crate) fn in_level<'c>(
                 ),
             );
         }
+        if let Some(sound) = entity.sound.as_deref()
+            && library
+                .and_then(|l| l.get(&AssetId::parse(&sound.sound)?))
+                .is_none()
+        {
+            problem(
+                Weight::Warning,
+                format!(
+                    "{}'s sound is gone from the project, or none is chosen: choose one on its Sound card",
+                    entity.name
+                ),
+            );
+        }
         if let Some(playing) = entity.look.as_ref().and_then(|l| l.clips.as_ref()) {
             let file = library.and_then(|l| l.get(&AssetId::parse(&playing.file)?));
             match (file, clips_of(&playing.file)) {

@@ -30,7 +30,7 @@ name = "Farmer"
 category = "People"
 position = [1.50, 7.30]
 tags = ["Player"]
-look = { picture = "7096d4b7991cc2bc", clips = { file = "25b575c0d5503bd2", clip = "Stand", facing = "Down" } }
+look = { picture = "7096d4b7991cc2bc", clips = { file = "74ce834dc8a486a7", clip = "Stand", facing = "Down" } }
 [entity.collider]
 size = [0.6, 0.4]
 offset = [0.0, 0.2]
@@ -161,7 +161,7 @@ values = { called = "Seat", indoors = false }
 name = "Mira"
 category = "People"
 position = [5.50, 9.60]
-look = { picture = "2a9cafd6ec112583", clips = { file = "8413e95ba8defee7", clip = "Stand", facing = "Down" } }
+look = { picture = "2a9cafd6ec112583", clips = { file = "e8402eacc5952e1a", clip = "Stand", facing = "Down" } }
 [entity.collider]
 size = [0.6, 0.4]
 offset = [0.0, 0.2]
@@ -197,7 +197,7 @@ values = { talk = "Mira" }
 name = "Tom"
 category = "People"
 position = [21.00, 9.40]
-look = { picture = "5bcf4bbdb34ec056", clips = { file = "db288aa136ddc596", clip = "Stand", facing = "Down" } }
+look = { picture = "5bcf4bbdb34ec056", clips = { file = "c48f723dbd11fd01", clip = "Stand", facing = "Down" } }
 [entity.collider]
 size = [0.6, 0.4]
 offset = [0.0, 0.2]
@@ -228,6 +228,20 @@ values = { called = "Tom" }
 [[entity.code]]
 module = "Talker"
 values = { talk = "TomOutside" }
+
+[[entity]]
+name = "Birds"
+category = "Land"
+position = [14.00, 8.00]
+[entity.zone]
+size = [28.0, 16.0]
+offset = [0.0, 0.0]
+layers = [16]
+[entity.sound]
+file = "7cb17291ca1f981a"
+full = 2.0
+reach = 8.0
+between = [2.0, 7.0]
 
 [[entity]]
 name = "Weather"

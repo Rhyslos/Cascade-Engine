@@ -1,0 +1,16 @@
+format = 1
+volume = 0.5
+pitch_off = 0.08
+volume_off = 0.2
+
+[[recording]]
+file = "0edaf21c0f992405"
+
+[[recording]]
+file = "b4a18a8b8ba8c0be"
+
+[[recording]]
+file = "77ee15ac705ef5e3"
+
+[[recording]]
+file = "179c9cbaacd29bbc"
