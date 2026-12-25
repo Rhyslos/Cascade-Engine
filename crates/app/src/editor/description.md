@@ -123,6 +123,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `frame_picker.rs` | Picking an animation's frames from its sheet on that page, each row a direction, cutting a picture not cut yet; and the ring showing an animation every way it faces. |
 | `clip_sounds.rs` | What an animation's frames do, on that page: their sounds, their moments, and the frames a trail is on for. |
 | `clip_hitboxes.rs` | Hitboxes on an animation's frames, on that page. |
+| `screen_looks.rs` | How a whole screen looks: `Brush` draws words, boxes and shapes plain, with a line or a light round them, or on the screen's own pixels. |
 | `screen_page.rs` | The Screen page: a screen open on its tab, its undo, its keys and saving, and the window it's shown in. |
 | `screen_elements.rs` | The Screen page's Elements, down the left: folding, dragging, adding, copying and taking away parts. |
 | `screen_canvas.rs` | The Screen page's middle: picking, moving and resizing parts, and landing in line with others. |

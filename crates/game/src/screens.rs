@@ -211,6 +211,63 @@ impl Flow {
     }
 }
 
+/// The way a whole screen is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Drawing {
+    /// As its parts are made.
+    #[default]
+    Plain,
+    /// With a line round its words, boxes and shapes.
+    Outline,
+    /// With a light round them.
+    Glow,
+    /// On the pixels of its own size: words and shapes too.
+    Pixel,
+}
+
+/// How a whole screen looks, over how its parts do.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Style {
+    /// The way it's drawn.
+    pub drawing: Drawing,
+    /// The line's or the light's colour.
+    pub colour: [f32; 4],
+    /// How far it reaches, in the screen's pixels.
+    pub reach: f32,
+    /// How strong the light is, from 0 to 1.
+    pub strength: f32,
+}
+
+/// The furthest a line or a light round things reaches, in pixels.
+pub const FURTHEST_REACH: f32 = 64.0;
+
+impl Default for Style {
+    fn default() -> Self {
+        Self::of(Drawing::Plain)
+    }
+}
+
+impl Style {
+    /// One drawn that way, as it starts.
+    pub fn of(drawing: Drawing) -> Self {
+        let (colour, reach) = match drawing {
+            Drawing::Glow => ([1.0, 0.7, 0.28, 1.0], 6.0),
+            _ => ([0.1, 0.07, 0.08, 1.0], 1.0),
+        };
+        Self {
+            drawing,
+            colour,
+            reach,
+            strength: 0.7,
+        }
+    }
+
+    fn is_plain(&self) -> bool {
+        self.drawing == Drawing::Plain
+    }
+}
+
 /// How a part looks while it's pointed at, or pressed.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Reaction {
@@ -1077,6 +1134,8 @@ pub struct Screen {
     /// Whether keys and a gamepad go between its buttons while the game
     /// runs, as on a title screen; while it's held still they always do.
     pub keys: bool,
+    /// How the whole of it looks.
+    pub style: Style,
     /// Its elements.
     pub elements: Vec<Element>,
 }
@@ -1342,6 +1401,8 @@ struct File {
     stays: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     keys: bool,
+    #[serde(default, skip_serializing_if = "Style::is_plain")]
+    look: Style,
     #[serde(default, rename = "element")]
     elements: Vec<Element>,
 }
@@ -1353,6 +1414,7 @@ pub fn write(screen: &Screen) -> String {
         design: screen.design,
         stays: screen.stays,
         keys: screen.keys,
+        look: screen.style,
         elements: screen.elements.clone(),
     })
     .unwrap_or_default()
@@ -1378,6 +1440,13 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
             "its design size isn't from {} to {} pixels each way",
             DESIGN.0, DESIGN.1
         ));
+    }
+    let look = &file.look;
+    if !colour_ok(&look.colour)
+        || !(0.0..=FURTHEST_REACH).contains(&look.reach)
+        || !(0.0..=1.0).contains(&look.strength)
+    {
+        return fail("its look's colour, reach or strength is out of range".to_string());
     }
     if file.elements.len() > MOST_ELEMENTS {
         return fail(format!("it has more than {MOST_ELEMENTS} elements"));
@@ -1553,6 +1622,7 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
         design: file.design,
         stays: file.stays,
         keys: file.keys,
+        style: file.look,
         elements: file.elements,
     })
 }

@@ -73,6 +73,7 @@ fn a_screen_changed_outside_is_taken_in_and_its_own_save_is_not() {
         design: Some([320, 180]),
         stays: false,
         keys: false,
+        style: Default::default(),
         elements: vec![Element::text("Gold")],
     };
     std::fs::write(folder.join("hud.cscreen"), screens::write(&first)).unwrap();
@@ -154,6 +155,7 @@ fn a_screen_behind_another_keeps_its_undo() {
             design: None,
             stays: false,
             keys: false,
+            style: Default::default(),
             elements: vec![Element::text(words)],
         })
     };

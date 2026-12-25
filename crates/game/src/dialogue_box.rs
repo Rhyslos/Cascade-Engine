@@ -113,6 +113,7 @@ pub fn ready_made() -> Screen {
         design: None,
         stays: false,
         keys: false,
+        style: Default::default(),
         elements: vec![panel, portrait, name, words, choices, choice],
     }
 }

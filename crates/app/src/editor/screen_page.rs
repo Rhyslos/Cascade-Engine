@@ -211,6 +211,7 @@ impl Editor {
             design: None,
             stays: false,
             keys: false,
+            style: Default::default(),
             elements: vec![Element::text("Title")],
         };
         if let Err(why) = crate::files::write_whole(&full, screens::write(&screen)) {

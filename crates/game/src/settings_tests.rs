@@ -179,6 +179,7 @@ fn a_faster_text_speed_types_words_out_faster() {
                 design: None,
                 stays: false,
                 keys: false,
+                style: Default::default(),
                 elements: vec![line],
             },
         )]);
