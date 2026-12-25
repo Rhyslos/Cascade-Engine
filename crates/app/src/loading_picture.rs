@@ -119,12 +119,12 @@ mod tests {
         let mut loading = LoadingPicture::new(&settings, Some(b"not a picture".to_vec()));
         assert!(loading.picture.is_none());
         assert_eq!(loading.until(), None);
-        let ctx = egui::Context::default();
+        let mut window = crate::ui::test_window::Window::new();
         let before = Instant::now();
-        let _ = ctx.run_ui(egui::RawInput::default(), |ui| loading.show(ui));
+        window.frame(vec![], |ui| loading.show(ui));
         let until = loading.until().unwrap();
         assert!(until >= before + Duration::from_secs(2));
-        let _ = ctx.run_ui(egui::RawInput::default(), |ui| loading.show(ui));
+        window.frame(vec![], |ui| loading.show(ui));
         assert_eq!(loading.until(), Some(until), "counted from the first time");
     }
 }

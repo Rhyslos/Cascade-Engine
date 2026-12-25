@@ -666,34 +666,34 @@ impl Drawn {
 
     /// Plays a frame there's nothing to draw in.
     fn unseen(&mut self, play: impl FnOnce(&mut egui::Ui, &RenderState)) -> Frame {
-        let out = self.lay_out(play);
+        let mut out = self.lay_out(play);
         // The pictures it changed are changed once, seen or not.
-        self.take_textures(&out.textures_delta);
-        self.let_textures_go(&out.textures_delta);
+        self.take_textures(&mut out.textures_delta);
+        self.let_textures_go(&mut out.textures_delta);
         self.be_seen();
         Frame::Rests
     }
 
     /// Puts the pictures `textures` has on the card.
-    fn take_textures(&self, textures: &egui::TexturesDelta) {
+    fn take_textures(&self, textures: &mut egui::TexturesDelta) {
         let mut renderer = self.gpu.renderer.write();
-        for (id, changes) in &textures.set {
-            for change in changes {
-                renderer.update_texture(&self.gpu.device, &self.gpu.queue, *id, change);
+        for (id, changes) in std::mem::take(&mut textures.set) {
+            for change in &changes {
+                renderer.update_texture(&self.gpu.device, &self.gpu.queue, id, change);
             }
         }
     }
 
     /// Lets go of the pictures `textures` is done with.
-    fn let_textures_go(&self, textures: &egui::TexturesDelta) {
+    fn let_textures_go(&self, textures: &mut egui::TexturesDelta) {
         let mut renderer = self.gpu.renderer.write();
-        for id in &textures.free {
-            renderer.free_texture(id);
+        for id in std::mem::take(&mut textures.free) {
+            renderer.free_texture(&id);
         }
     }
 
     /// Draws what was laid out into `next`.
-    fn paint(&self, out: egui::FullOutput, next: &wgpu::SurfaceTexture) {
+    fn paint(&self, mut out: egui::FullOutput, next: &wgpu::SurfaceTexture) {
         let (device, queue) = (&self.gpu.device, &self.gpu.queue);
         let pixels_per_point = out.pixels_per_point;
         let ctx = self.input.egui_ctx();
@@ -702,7 +702,7 @@ impl Drawn {
             size_in_pixels: [self.config.width, self.config.height],
             pixels_per_point,
         };
-        self.take_textures(&out.textures_delta);
+        self.take_textures(&mut out.textures_delta);
         let mut renderer = self.gpu.renderer.write();
         let mut encoder = device.create_command_encoder(&Default::default());
         let before = renderer.update_buffers(device, queue, &mut encoder, &jobs, &screen);
@@ -726,7 +726,7 @@ impl Drawn {
         drop(pass);
         queue.submit(before.into_iter().chain([encoder.finish()]));
         drop(renderer);
-        self.let_textures_go(&out.textures_delta);
+        self.let_textures_go(&mut out.textures_delta);
     }
 }
 
