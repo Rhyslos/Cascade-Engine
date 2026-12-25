@@ -16,6 +16,7 @@ use crate::player::{Asked, Opened};
 use crate::project::ProjectFile;
 use crate::shipped::Shipped;
 use crate::ui::theme;
+use crate::ui::window_painter::WindowPainter;
 use crate::window_settings::{Place, Starts};
 use eframe::egui_wgpu::{self, RenderState, ScreenDescriptor};
 use eframe::{egui, wgpu};
@@ -177,6 +178,9 @@ struct Drawn {
     input: egui_winit::State,
     mode: Mode,
     gpu: RenderState,
+    /// What it's painted with, where the interface's own renderer isn't
+    /// needed.
+    painter: Option<WindowPainter>,
     trouble: Trouble,
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
@@ -466,11 +470,11 @@ impl Player {
                     let since = *self.first.get_or_insert_with(Instant::now);
                     if self.asked.try_out == Some(self.played) {
                         let each = since.elapsed().as_secs_f64() * 1000.0 / f64::from(self.played);
-                        for (n, name) in ["acquire", "layout", "paint", "draw", "present"].iter().enumerate() {
+                        for (n, name) in ["layout", "paint", "draw"].iter().enumerate() {
                             let mut all = TIMES.lock().unwrap()[n].clone();
                             let first: Vec<String> = all.iter().take(4).map(|t| format!("{t:.1}")).collect();
                             all.sort_by(f64::total_cmp);
-                            println!("TIMES {name}: median {:.1} max {:.1} sum {:.0} first {}", all.get(all.len() / 2).unwrap_or(&0.0), all.last().unwrap_or(&0.0), all.iter().sum::<f64>(), first.join(" "));
+                            println!("TIMES {name}: median {:.1} max {:.1} first {}", all.get(all.len() / 2).unwrap_or(&0.0), all.last().unwrap_or(&0.0), first.join(" "));
                         }
                         log::say("", &format!("{TRIED} {each:.1} ms a frame"));
                         return self.end(events, Ok(()));
@@ -644,7 +648,7 @@ impl Drawn {
             color_space: Default::default(),
             view_formats: Vec::new(),
         };
-        let renderer = egui_wgpu::Renderer::new(&setup.device, format, egui_wgpu::RendererOptions { dithering: std::env::var_os("CDITHER").is_none(), ..Default::default() });
+        let renderer = egui_wgpu::Renderer::new(&setup.device, format, Default::default());
         let gpu = RenderState {
             adapter: setup.adapter,
             available_adapters: Vec::new(),
@@ -670,7 +674,9 @@ impl Drawn {
         );
         // A window taken up again is already in front, and isn't told so.
         input.egui_input_mut().focused = window.has_focus();
+        let painter = WindowPainter::new(&gpu.device, format);
         Ok(Self {
+            painter,
             window,
             input,
             mode,
@@ -772,10 +778,7 @@ impl Drawn {
         }
         let Some(next) = self.next.take() else {
             use wgpu::CurrentSurfaceTexture as Got;
-            let t = Instant::now();
-            let got = self.surface.get_current_texture();
-            note(0, t);
-            match got {
+            match self.surface.get_current_texture() {
                 Got::Success(next) | Got::Suboptimal(next) => self.next = Some(next),
                 Got::Outdated | Got::Lost => self.stale = true,
                 Got::Timeout | Got::Occluded | Got::Validation => return self.unseen(play),
@@ -784,20 +787,15 @@ impl Drawn {
         };
         let t = Instant::now();
         let out = self.lay_out(play);
-        note(1, t);
+        note(0, t);
         let t = Instant::now();
         self.paint(out, &next);
-        note(2, t);
-        let wait = || { if std::env::var_os("CWAIT").is_some() { let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely()); } };
+        note(1, t);
         let t = Instant::now();
-        wait();
-        note(3, t);
+        if std::env::var_os("CWAIT").is_some() { let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely()); }
+        note(2, t);
         self.window.pre_present_notify();
         self.gpu.queue.present(next);
-        let t = Instant::now();
-        self.gpu.queue.submit([self.gpu.device.create_command_encoder(&Default::default()).finish()]);
-        wait();
-        note(4, t);
         self.frames = self.frames.saturating_add(1);
         self.be_seen();
         Frame::Shown
@@ -848,26 +846,23 @@ impl Drawn {
         }
     }
 
-    /// Draws what was laid out into `next`.
-    fn paint(&self, mut out: egui::FullOutput, next: &wgpu::SurfaceTexture) {
+    /// Paints `jobs` as the interface itself is, where a window's colours are
+    /// kept in another way than the game's painter knows.
+    fn paint_as_the_interface(
+        &self,
+        jobs: &[egui::ClippedPrimitive],
+        view: &wgpu::TextureView,
+        screen: &ScreenDescriptor,
+    ) {
         let (device, queue) = (&self.gpu.device, &self.gpu.queue);
-        let pixels_per_point = out.pixels_per_point;
-        let ctx = self.input.egui_ctx();
-        let jobs = ctx.tessellate(out.shapes, pixels_per_point);
-        let screen = ScreenDescriptor {
-            size_in_pixels: [self.config.width, self.config.height],
-            pixels_per_point,
-        };
-        self.take_textures(&mut out.textures_delta);
         let mut renderer = self.gpu.renderer.write();
         let mut encoder = device.create_command_encoder(&Default::default());
-        let before = renderer.update_buffers(device, queue, &mut encoder, &jobs, &screen);
-        let view = next.texture.create_view(&Default::default());
+        let before = renderer.update_buffers(device, queue, &mut encoder, jobs, screen);
         let mut pass = encoder
             .begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("the window"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
+                    view,
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
@@ -878,10 +873,31 @@ impl Drawn {
                 ..Default::default()
             })
             .forget_lifetime();
-        if std::env::var_os("CNONE").is_none() { renderer.render(&mut pass, &jobs, &screen); }
-        if self.frames == 50 { for j in &jobs { if let egui::epaint::Primitive::Mesh(m) = &j.primitive { println!("JOB clip {:?} tris {} tex {:?}", j.clip_rect, m.indices.len() / 3, m.texture_id); } } }
+        renderer.render(&mut pass, jobs, screen);
         drop(pass);
         queue.submit(before.into_iter().chain([encoder.finish()]));
+    }
+
+    /// Draws what was laid out into `next`.
+    fn paint(&mut self, mut out: egui::FullOutput, next: &wgpu::SurfaceTexture) {
+        let (device, queue) = (&self.gpu.device.clone(), &self.gpu.queue.clone());
+        let pixels_per_point = out.pixels_per_point;
+        let ctx = self.input.egui_ctx();
+        let jobs = ctx.tessellate(out.shapes, pixels_per_point);
+        let screen = ScreenDescriptor {
+            size_in_pixels: [self.config.width, self.config.height],
+            pixels_per_point,
+        };
+        self.take_textures(&mut out.textures_delta);
+        let mut renderer = self.gpu.renderer.write();
+        let view = next.texture.create_view(&Default::default());
+        let Some(painter) = &mut self.painter else {
+            drop(renderer);
+            self.paint_as_the_interface(&jobs, &view, &screen);
+            return self.let_textures_go(&mut out.textures_delta);
+        };
+        let done = painter.paint((device, queue), &mut renderer, &view, &jobs, &screen);
+        queue.submit(done);
         drop(renderer);
         self.let_textures_go(&mut out.textures_delta);
     }
@@ -996,8 +1012,7 @@ fn viewport(file: &ProjectFile) -> egui::ViewportBuilder {
 #[path = "player_window_tests.rs"]
 mod tests;
 
-static TIMES: std::sync::Mutex<[Vec<f64>; 5]> =
-    std::sync::Mutex::new([Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new()]);
+static TIMES: std::sync::Mutex<[Vec<f64>; 3]> = std::sync::Mutex::new([Vec::new(), Vec::new(), Vec::new()]);
 fn note(n: usize, since: Instant) {
     TIMES.lock().unwrap()[n].push(since.elapsed().as_secs_f64() * 1000.0);
 }

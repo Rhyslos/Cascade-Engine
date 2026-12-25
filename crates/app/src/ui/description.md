@@ -14,6 +14,7 @@ The interface's look and its shared parts. Every window is built from these, nev
 - **Pop-ups:** `widgets::name_dialog` and `name_dialog_with` for asking a name, `dialog_frame` for any other, `result_list` for a list searched as you type, `popup_list` for any other that scrolls
 - **Small parts:** `widgets::label`, `sentence`, `shortened`, `tag_chip`, `filter_chip`, `pill`, `keycap`, `badge`, `progress_bar`, `clickable_words`; `frame::empty_note`, `status_dot`, `message_row`
 - **Pieces of pictures:** `widgets::fitted_piece`, `paint_piece`, `tile_back`
+- **The game's picture in a window:** `game_picture::GamePicture`
 - **Moving and zooming a drawing:** `look_around::Look`
 - **A floating bar of tools:** `tool_bar::tool_bar`
 - **Nodes joined by lines:** `graph::graph` with a `Graph`, and `graph_menu::menu` for its menu of nodes; colours in `theme::node` and `theme::value`
@@ -32,6 +33,8 @@ The interface's look and its shared parts. Every window is built from these, nev
 | `frame.rs` | Where the editor's slots go and their edges dragged, and the rows, tabs and headings of its lists. |
 | `ribbon.rs` | The parts of the bar across the top, and its menu buttons. |
 | `tool_bar.rs` | A bar of icon buttons floating over a view. |
+| `game_picture.rs`, `game_picture.wgsl` | The game's picture put in a window, as quickly as a computer without a graphics card can; and the bars round it. |
+| `window_painter.rs`, `window_painter.wgsl` | What a game's own window is painted with: the interface's shapes and words, quickly without a graphics card too. |
 | `graph.rs` | The graph editor: nodes and wires on a grid that pans and zooms, for any page that edits a graph. |
 | `graph_draw.rs` | How that graph looks: the grid, notes, lines and nodes. |
 | `graph_menu.rs` | What opens over it: the menu of nodes, and a slot's box being filled in. |

@@ -17,6 +17,7 @@ pub(crate) mod ribbon;
 pub(crate) mod theme;
 pub(crate) mod tool_bar;
 pub(crate) mod widgets;
+pub(crate) mod window_painter;
 
 #[cfg(test)]
 pub(crate) mod test_window;

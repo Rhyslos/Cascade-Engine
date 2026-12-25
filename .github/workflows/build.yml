@@ -21,11 +21,15 @@ jobs:
         shell: bash
         run: |
           P=target/release/cascade-player.exe
-          go() { echo "== $*"; env "$@" $P samples/platformer --try 90 --graphics compatibility --quietly 2>&1 | grep -E "TIMES|JOB|Tried" || true; }
           export CWAIT=1
-          go A=1
-          go A=2
-          sed -i 's/ticks_per_second = 60/ticks_per_second = 60\nwindow_times = 1/' samples/platformer/*.cge
-          go SMALLWINDOW=1
-          P2=$P; go2() { env "$@" $P2 samples/farm --try 90 --graphics compatibility --quietly 2>&1 | grep -E "TIMES|JOB|Tried" || true; }
-          echo farm; go2 A=1
+          go() { echo "== $*"; env $2 $P samples/$1 --try 90 --graphics compatibility --quietly 2>&1 | grep -E "TIMES|Tried" || true; }
+          go platformer A=1
+          go farm A=1
+          go farm CIMPL=1
+          go farm CLOAD=1
+          go farm A=1
+          go farm CLOAD=1
+          unset CWAIT
+          go farm A=1
+          go town A=1
+          go platformer A=1
