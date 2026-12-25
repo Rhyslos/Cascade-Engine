@@ -2013,11 +2013,15 @@ fn joining_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) {
             sets.push(JoinSet {
                 name: name.clone(),
                 corners: false,
+                also: Vec::new(),
             });
             joins = name;
         } else {
             joins.clone_from(&choices[chosen]);
         }
+    }
+    if sets.iter().any(|s| s.name == joins) {
+        also_joins(ui, &mut sets, &joins);
     }
     if let Some(set) = sets.iter_mut().find(|s| s.name == joins) {
         ui.horizontal(|ui| {
@@ -2073,7 +2077,48 @@ fn joining_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) {
         page.map.tiles = Arc::new(kept);
         // A set no tile joins any more goes.
         sets.retain(|s| page.map.tiles.iter().any(|t| t.joins == s.name));
+        let left: Vec<String> = sets.iter().map(|s| s.name.clone()).collect();
+        for set in &mut sets {
+            set.also.retain(|name| left.contains(name));
+        }
         page.map.sets = Arc::new(sets);
+    }
+}
+
+/// The sets `of` also joins, both ways, as chips with + Set.
+fn also_joins(ui: &mut Ui, sets: &mut [game::tiles::JoinSet], of: &str) {
+    let (also, others): (Vec<String>, Vec<String>) = {
+        let others = sets.iter().map(|s| &s.name).filter(|name| *name != of);
+        let also = |name: &&String| game::tiles::join_each_other(sets, of, name);
+        (
+            others.clone().filter(also).cloned().collect(),
+            others.cloned().collect(),
+        )
+    };
+    let change = fields::row(ui, "Also joins", |ui| {
+        super::tags::names_row(ui, &also, &others, "+ Set", "No other sets here yet", None)
+    });
+    fields::tip_line(
+        ui,
+        &match also.first() {
+            Some(other) => format!(
+                "A {of} tile next to a {other} one makes no edge there, and the other way round. Both sets keep their own look."
+            ),
+            None => "Another set these tiles go on into with no edge between, such as wet soil beside dry.".to_string(),
+        },
+    );
+    let Some((other, on)) = change else {
+        return;
+    };
+    for set in sets.iter_mut() {
+        if set.name == other {
+            set.also.retain(|name| name != of);
+        } else if set.name == of {
+            set.also.retain(|name| *name != other);
+            if on {
+                set.also.push(other.clone());
+            }
+        }
     }
 }
 

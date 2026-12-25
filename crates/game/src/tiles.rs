@@ -609,6 +609,19 @@ pub struct JoinSet {
     /// Whether corners count too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub corners: bool,
+    /// The other sets its tiles go on into, as those go on into it: wet soil
+    /// beside dry. Said by either of the two.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<String>,
+}
+
+/// Whether tiles of `sets`' sets `a` and `b` go on into each other.
+pub fn join_each_other(sets: &[JoinSet], a: &str, b: &str) -> bool {
+    let says = |one: &str, other: &str| {
+        let set = sets.iter().find(|s| s.name == one);
+        set.is_some_and(|s| s.also.iter().any(|also| also == other))
+    };
+    a == b || says(a, b) || says(b, a)
 }
 
 /// Each neighbour of a cell: its bit in [`Tile::sides`] and how far it is.
@@ -1042,14 +1055,15 @@ impl TileMap {
         changed
     }
 
-    /// Which of cell `at`'s neighbours are of the set `set`, as
+    /// Which of cell `at`'s neighbours are of the set `set`, or one it also
+    /// joins, as
     /// [`Tile::sides`] has them: a corner only when both its sides are too,
     /// and only in a set where corners count.
     pub fn sides_at(&self, at: (i32, i32), set: &JoinSet) -> u8 {
         let of_set = |cell: (i32, i32)| {
-            self.get(cell)
-                .and_then(|n| self.tile(n))
-                .is_some_and(|t| t.joins == set.name)
+            self.get(cell).and_then(|n| self.tile(n)).is_some_and(|t| {
+                !t.joins.is_empty() && join_each_other(&self.sets, &set.name, &t.joins)
+            })
         };
         let mut sides = 0;
         for (bit, (dx, dy)) in NEIGHBOURS.iter().take(4) {
@@ -1092,6 +1106,7 @@ impl TileMap {
             .unwrap_or(JoinSet {
                 name: set_name.clone(),
                 corners: false,
+                also: Vec::new(),
             });
         let wanted = self.sides_at(at, &set);
         let mask = if set.corners { 0xff } else { 0x0f };
