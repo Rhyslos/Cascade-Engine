@@ -1180,6 +1180,53 @@ fn colour_ok(colour: &[f32; 4]) -> bool {
         .all(|c| c.is_finite() && (0.0..=1.0).contains(c))
 }
 
+/// Takes the game code out of `screen`, for a finished game, whose code is
+/// compiled ([`code`]): which of its elements have some is still known.
+pub fn leave_code_out(screen: &mut Screen) {
+    for element in &mut screen.elements {
+        match &mut element.shows {
+            Shows::Text { words, .. } | Shows::Button { words, .. }
+                if !words.contains("{item}") =>
+            {
+                *words = without_code(words);
+            }
+            Shows::Bar { value, most, .. } => {
+                for number in [value, most] {
+                    if !number.trim().is_empty() {
+                        *number = "1".to_string();
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// `words` with nothing between their braces.
+fn without_code(words: &str) -> String {
+    let mut out = String::new();
+    let mut deep = 0;
+    for c in words.chars() {
+        match c {
+            '{' => {
+                deep += 1;
+                if deep == 1 {
+                    out.push(c);
+                }
+            }
+            '}' => {
+                if deep == 1 {
+                    out.push(c);
+                }
+                deep = (deep - 1).max(0);
+            }
+            _ if deep > 0 => {}
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
 /// Cas code reading every screen's values each tick, for the hidden file
 /// a project's code is loaded through: a single module whose `update`
 /// sets each text with words reading the game (`{…}`) and each bar with a

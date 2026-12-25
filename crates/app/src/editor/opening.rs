@@ -187,15 +187,9 @@ impl Editor {
         }
         self.close_all_tabs();
         self.show_folder(&project.root);
-        self.pixels = project.file.game.pixels();
-        self.ticks_per_second = project.file.game.ticks();
-        self.rules = project.file.game.rules();
-        self.actions = crate::project::actions_from(project.file.actions.as_deref());
-        self.snapping = snapping::Snapping::from_kept(&project.file.grid);
-        self.input_page = input_page::InputPage::default();
         let main = project.main_level();
         let name = project.file.name.clone();
-        self.project = Some(project);
+        self.take_up_project(project);
         if main.is_file() {
             self.open(main, false);
         } else {
@@ -207,6 +201,17 @@ impl Editor {
             self.path = Some(main);
         }
         Ok(name)
+    }
+
+    /// Has everything be as `project`'s settings say, its Library shown.
+    pub(super) fn take_up_project(&mut self, project: crate::project::Project) {
+        self.pixels = project.file.game.pixels();
+        self.ticks_per_second = project.file.game.ticks();
+        self.rules = project.file.game.rules();
+        self.actions = crate::project::actions_from(project.file.actions.as_deref());
+        self.snapping = snapping::Snapping::from_kept(&project.file.grid);
+        self.input_page = input_page::InputPage::default();
+        self.project = Some(project);
     }
 
     /// Opens the level or entity file at `path` as the only tab, as the

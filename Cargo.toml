@@ -39,7 +39,7 @@ ron = "0.12"
 # no system libraries) on the engine's frame loop, and read and write a
 # module's fields by name. `run` also brings in mlua, which the engine uses
 # only as `cas::mlua`, never directly, so the two always share one Luau.
-cas = { git = "https://github.com/Rhyslos/Cas", tag = "v0.42.0", default-features = false, features = ["run"] }
+cas = { git = "https://github.com/Rhyslos/Cas", rev = "9f605dce9bf56672ebf508a1452c264deb0270cc", default-features = false, features = ["run"] }
 # Level files are TOML.
 toml = "1.1"
 # Deleting files to the Recycle Bin.
@@ -53,6 +53,9 @@ winresource = { version = "0.1", default-features = false }
 # Sound: Kira for playing and mixing, without its own file readers
 # (symphonia is MPL-2.0); Cascade reads WAV and Ogg itself, as Solis did.
 kira = { version = "0.12.5", default-features = false, features = ["cpal"] }
+# A finished game's files squeezed, and checked to be as they were packed.
+zstd = { version = "0.14", default-features = false }
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
 # Reading WAV files.
 hound = "3.5"
 # Reading Ogg Vorbis files.

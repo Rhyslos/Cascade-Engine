@@ -58,11 +58,45 @@ impl About {
             )
         })
     }
+
+    /// The name of the folder the saves of the game `game` are in.
+    pub(crate) fn saves_under(&self, game: &str) -> String {
+        if !self.save_folder.is_empty() && self.save_folder_trouble().is_none() {
+            return self.save_folder.clone();
+        }
+        // A project's name works as a file's.
+        game.to_string()
+    }
+}
+
+/// Where the player keeps games' saves: a folder each inside it.
+pub(crate) fn saves_home() -> Option<std::path::PathBuf> {
+    let from = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
+    if cfg!(windows) {
+        return from("APPDATA").map(Into::into);
+    }
+    from("XDG_DATA_HOME")
+        .map(Into::into)
+        .or_else(|| from("HOME").map(|home| std::path::Path::new(&home).join(".local/share")))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saves_stay_where_they_were_when_the_game_is_renamed() {
+        let mut about = About::default();
+        assert_eq!(about.saves_under("Hollow"), "Hollow");
+        about.save_folder = "Hollow".into();
+        assert_eq!(about.saves_under("Hollow Deeper"), "Hollow");
+        about.save_folder = "What?".into();
+        assert_eq!(
+            about.saves_under("Hollow"),
+            "Hollow",
+            "never one that can't be"
+        );
+    }
 
     #[test]
     fn a_save_folder_s_name_is_one_a_folder_can_have() {

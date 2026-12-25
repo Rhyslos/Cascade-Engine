@@ -313,6 +313,33 @@ impl Code {
     }
 }
 
+/// Takes the game code out of `conversation`, for a finished game, whose code
+/// is compiled ([`cas_code`]): where there was some is still known.
+pub fn leave_code_out(conversation: &mut Conversation) {
+    let leave_out = |code: &mut String| {
+        if !code.trim().is_empty() {
+            *code = "code".to_string();
+        }
+    };
+    for node in &mut conversation.nodes {
+        node.effects.iter_mut().for_each(leave_out);
+        match &mut node.kind {
+            Kind::Choice { options } => {
+                for option in options {
+                    leave_out(&mut option.condition);
+                    option.effects.iter_mut().for_each(leave_out);
+                }
+            }
+            Kind::Branch { routes, .. } => {
+                for route in routes {
+                    leave_out(&mut route.condition);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Every line of game code in `conversation`, with its place.
 pub fn code(conversation: &Conversation) -> Vec<(Code, String)> {
     let mut found = Vec::new();

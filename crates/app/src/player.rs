@@ -3,6 +3,8 @@
 
 use crate::about::About;
 use crate::one_copy::{self, Started};
+use crate::project::ProjectFile;
+use crate::shipped::Shipped;
 use crate::{branding, graphics, log, player_window};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -13,6 +15,8 @@ use std::process::ExitCode;
 pub(crate) struct Asked {
     /// The project's folder or file.
     pub(crate) project: PathBuf,
+    /// Whether that's the finished game beside this program, or in it.
+    pub(crate) is_beside: bool,
     /// The level to start in, by its place in the project: none is the
     /// project's first.
     pub(crate) level: Option<String>,
@@ -32,15 +36,45 @@ pub(crate) struct Asked {
     pub(crate) crash_at: Option<u32>,
 }
 
-impl Asked {
-    /// Where the game's saves are, and what its player chose.
-    pub(crate) fn project_saves(&self) -> PathBuf {
-        crate::project::folder_of(&self.project).join(crate::editor::SAVES)
+/// The game to play, open: a project, or a finished game.
+pub(crate) struct Opened {
+    pub(crate) file: ProjectFile,
+    /// Where its saves are, and what its player chose.
+    pub(crate) saves: PathBuf,
+    /// It finished: none for a project.
+    pub(crate) shipped: Option<Shipped>,
+}
+
+impl Opened {
+    fn of(asked: &Asked) -> Result<Self, String> {
+        let is_program = asked.project.extension().is_some_and(|e| e == "exe");
+        let is_pack = asked
+            .project
+            .extension()
+            .is_some_and(|e| e == pack::EXTENSION);
+        if is_pack || (asked.project.is_file() && (is_program || asked.is_beside)) {
+            let shipped = Shipped::open(&asked.project)?;
+            return Ok(Self {
+                file: shipped.file.clone(),
+                saves: shipped.saves(),
+                shipped: Some(shipped),
+            });
+        }
+        let project = crate::project::open(&asked.project)?;
+        Ok(Self {
+            saves: project.root.join(crate::editor::SAVES),
+            file: project.file,
+            shipped: None,
+        })
     }
 }
 
-/// Reads the player's arguments (after its own name).
-pub(crate) fn read(args: impl IntoIterator<Item = OsString>) -> Result<Asked, String> {
+/// Reads the player's arguments (after its own name): with no game among
+/// them, it plays the finished one `beside` it, if there is one.
+pub(crate) fn read(
+    args: impl IntoIterator<Item = OsString>,
+    beside: Option<PathBuf>,
+) -> Result<Asked, String> {
     let mut asked = Asked::default();
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
@@ -73,6 +107,12 @@ pub(crate) fn read(args: impl IntoIterator<Item = OsString>) -> Result<Asked, St
             _ if asked.project.as_os_str().is_empty() => asked.project = PathBuf::from(arg),
             _ => return Err("it plays one project at a time".to_string()),
         }
+    }
+    if asked.project.as_os_str().is_empty()
+        && let Some(game) = beside
+    {
+        asked.project = game;
+        asked.is_beside = true;
     }
     if asked.project.as_os_str().is_empty() {
         return Err(format!(
@@ -120,17 +160,17 @@ pub(crate) fn program() -> Result<PathBuf, String> {
 
 /// Plays the game `args` name, until it closes.
 pub(crate) fn start(args: impl IntoIterator<Item = OsString>) -> ExitCode {
-    let asked = match read(args) {
+    let asked = match read(args, crate::shipped::beside_this_program()) {
         Ok(asked) => asked,
         Err(why) => return cant_play("The game", &why, false),
     };
     let quietly = asked.quietly;
-    let project = match crate::project::open(&asked.project) {
-        Ok(project) => project,
+    let opened = match Opened::of(&asked) {
+        Ok(opened) => opened,
         Err(why) => return cant_play("The game", &why, quietly),
     };
-    let saves = asked.project_saves();
-    let copy = if project.file.window.one_copy && !asked.beside {
+    let saves = opened.saves.clone();
+    let copy = if opened.file.window.one_copy && !asked.beside {
         match one_copy::start(&saves) {
             Started::Another => {
                 println!("it's running already: brought to the front");
@@ -141,7 +181,7 @@ pub(crate) fn start(args: impl IntoIterator<Item = OsString>) -> ExitCode {
     } else {
         None
     };
-    let file = project.file;
+    let file = &opened.file;
     let game = file.name.clone();
     let about = format!(
         "{game} {}, made with {} {}, on {} ({})",
@@ -160,7 +200,7 @@ pub(crate) fn start(args: impl IntoIterator<Item = OsString>) -> ExitCode {
         .crashes
         .then(|| (game.clone(), file.about.clone()));
     let played = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        player_window::play(asked, file, memory, copy)
+        player_window::play(asked, opened, memory, copy)
     }));
     match played {
         Ok(Ok(())) => {

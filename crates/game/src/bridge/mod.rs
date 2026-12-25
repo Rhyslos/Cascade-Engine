@@ -35,6 +35,7 @@ mod camera;
 mod character;
 mod clock;
 mod colliders;
+mod compiled;
 mod context;
 mod dialogue;
 mod drawing;
@@ -69,6 +70,7 @@ mod zones;
 /// Cas gives them, for showing them live ([`Bridge::live_modules`]).
 pub use cas::host::{Field as CodeField, Value as CodeValue};
 pub use colliders::TraceSeen;
+pub use compiled::Source;
 pub use dialogue::Showing;
 pub use flows::FlowRun;
 pub use library::{
@@ -523,6 +525,37 @@ pub struct Bridge {
     printed: Rc<RefCell<String>>,
 }
 
+/// The files a game's code imports: the engine's library with the game's
+/// names and tables in it (its text too, and what was left out of it, in
+/// words), and the game's `others`.
+fn program_files(
+    actions: &[String],
+    clips: &ClipNames,
+    tiles: &[String],
+    names: &Names,
+    tables: &[(String, crate::tables::Table)],
+    others: &[(String, String)],
+) -> (cas::project::InMemory, String, Vec<String>) {
+    let mut files = cas::project::InMemory::default();
+    let (library, notes) = library_with_tables(actions, clips, tiles, names, tables);
+    files.files.insert(LIBRARY.to_string(), library.clone());
+    files.files.extend(others.iter().cloned());
+    (files, library, notes)
+}
+
+/// The `mistakes` Cas found, each with its file (`files` by number, `name`
+/// the first's) and line.
+fn mistakes_of(mistakes: &[cas::mistake::Mistake], files: &[String], name: &str) -> ScriptError {
+    let said: Vec<String> = mistakes
+        .iter()
+        .map(|m| {
+            let file = files.get(m.pos.file).map_or(name, |n| n.as_str());
+            format!("{}: {}", file_and_line(file, m.pos.line), m.message)
+        })
+        .collect();
+    ScriptError(said.join("\n"))
+}
+
 impl std::fmt::Debug for Bridge {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Bridge")
@@ -618,14 +651,8 @@ impl Bridge {
         others: &[(String, String)],
     ) -> Result<Self, ScriptError> {
         let names = ClipNames::of(clips.values());
-        let mut files = cas::project::InMemory::default();
-        let (library, table_notes) =
-            library_with_tables(actions, &names, tiles, game_names, tables);
-        let library_text = library.clone();
-        files.files.insert(LIBRARY.to_string(), library);
-        for (file, text) in others {
-            files.files.insert(file.clone(), text.clone());
-        }
+        let (mut files, library_text, table_notes) =
+            program_files(actions, &names, tiles, game_names, tables, others);
         let left_out: Vec<&String> = actions.iter().filter(|a| !usable_action(a)).collect();
         let host = host();
         let module_name = crate::code::cas_main_name(name);
@@ -643,18 +670,9 @@ impl Bridge {
             &host,
             &editing,
         );
-        let translated = built.result.map_err(|mistakes| {
-            ScriptError(
-                mistakes
-                    .iter()
-                    .map(|m| {
-                        let file = built.names.get(m.pos.file).map_or(name, |n| n.as_str());
-                        format!("{}: {}", file_and_line(file, m.pos.line), m.message)
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-            )
-        })?;
+        let translated = built
+            .result
+            .map_err(|mistakes| mistakes_of(&mistakes, &built.names, name))?;
         let mut bridge = Self::ready(seed)?;
         bridge.stops = game_names.stops.then(Rc::default);
         for action in left_out {
@@ -682,6 +700,30 @@ impl Bridge {
         for note in table_notes {
             bridge.printed.borrow_mut().push_str(&format!("{note}\n"));
         }
+        let made_from = (actions.to_vec(), names.clone(), tiles.to_vec());
+        let running = (source.to_string(), others.to_vec());
+        bridge.begin(name, &built.names, clips, game_names, |lua, options| {
+            cas::host::Hosted::new(lua, &translated, &built.names, options)
+        })?;
+        if let Some(cas) = &mut bridge.cas {
+            cas.library = library_text;
+            cas.made_from = made_from;
+            cas.running = running;
+        }
+        Ok(bridge)
+    }
+
+    /// Loads game code with `load` and runs the top of its first file, named
+    /// `name`; `files` are its files' names as shown, by their numbers.
+    fn begin(
+        &mut self,
+        name: &str,
+        files: &[String],
+        clips: BTreeMap<String, Clips>,
+        game_names: &Names,
+        load: impl FnOnce(Lua, cas::host::Options) -> Result<cas::host::Hosted, cas::run::Stop>,
+    ) -> Result<(), ScriptError> {
+        let bridge = self;
         if let Some(mut context) = bridge.lua.app_data_mut::<Context>() {
             context.clips = clips;
             context.clips_files = game_names.clips_files.iter().cloned().collect();
@@ -699,7 +741,7 @@ impl Bridge {
         // are kept to be taken, and its random numbers are the engine's.
         let printed = Rc::clone(&bridge.printed);
         let shown = Rc::clone(&bridge.printed);
-        let files = built.names.clone();
+        let shown_files = files.to_vec();
         let main = name.to_string();
         let options = cas::host::Options {
             print: Box::new(move |text| printed.borrow_mut().push_str(text)),
@@ -710,7 +752,7 @@ impl Bridge {
                 }
                 // A warning (Cas 0.36: something went wrong, but no code
                 // stopped) is told apart, its "Warning: " left off.
-                let words = stopped(&stop, &files, &main);
+                let words = stopped(&stop, &shown_files, &main);
                 if stop.is_warning() {
                     printed.push(WARNING);
                     printed.push_str(&words.replacen(cas::run::WARNING, "", 1));
@@ -734,11 +776,10 @@ impl Bridge {
                     lua: bridge.lua.weak(),
                 }) as Box<dyn cas::debug::Steer>
             }),
+            native: true,
         };
-        let shown = built.names.clone();
-        let shown_name = |stop: cas::run::Stop| ScriptError(stopped(&stop, &shown, name));
-        let mut game = cas::host::Hosted::new(bridge.lua.clone(), &translated, &shown, options)
-            .map_err(shown_name)?;
+        let shown_name = |stop: cas::run::Stop| ScriptError(stopped(&stop, files, name));
+        let mut game = load(bridge.lua.clone(), options).map_err(shown_name)?;
         let host::Calls {
             entity,
             tell,
@@ -761,10 +802,10 @@ impl Bridge {
         started.map_err(shown_name)?;
         bridge.cas = Some(Cas {
             game,
-            names: built.names.clone(),
-            library: library_text,
-            made_from: (actions.to_vec(), names.clone(), tiles.to_vec()),
-            running: (source.to_string(), others.to_vec()),
+            names: files.to_vec(),
+            library: String::new(),
+            made_from: Default::default(),
+            running: Default::default(),
             entity,
             tell,
             own,
@@ -778,7 +819,7 @@ impl Bridge {
             linking: Vec::new(),
             on: HashMap::new(),
         });
-        Ok(bridge)
+        Ok(())
     }
 
     /// The saved game game code asked to save, by name, once its tick has

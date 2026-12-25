@@ -2,8 +2,8 @@
 //! a project or `--test-scene` opens a window (`editor_window::started`
 //! says which); `--check-project <folder>` checks a project with no
 //! window and exits; `--play <folder>` plays it with no window, on a
-//! script of input, printing what the Console says; `--help` says how to
-//! use it.
+//! script of input, printing what the Console says; `--export <folder>` makes
+//! its finished game; `--help` says how to use it.
 
 use crate::editor::{Editor, MOST_TICKS};
 use crate::editor_window::{self, Started};
@@ -18,8 +18,12 @@ pub(crate) enum Asked {
     /// Check the project at this folder or file, and exit; with a number
     /// of ticks, play its first level that long too (`--smoke`).
     CheckProject(PathBuf, Option<u64>),
-    /// Play the project at this folder or file with no window, and exit.
+    /// Play the project at this folder or file, or a finished game, with no
+    /// window, and exit.
     Play(Play),
+    /// Export the project at this folder or file, as the export of this name
+    /// says or its first, and exit.
+    Export(PathBuf, Option<String>),
     /// Say how to use the program, and exit.
     Help,
     /// Something it can't do: why.
@@ -107,6 +111,16 @@ pub(crate) fn read(args: impl IntoIterator<Item = OsString>) -> Asked {
                 extra.to_string_lossy()
             )),
         },
+        Some("--export") => match &args[1..] {
+            [folder] => Asked::Export(PathBuf::from(folder), None),
+            [folder, name] => {
+                let name = name.to_string_lossy().into_owned();
+                Asked::Export(PathBuf::from(folder), Some(name))
+            }
+            _ => Asked::Wrong(
+                "--export takes a project's folder, then an export's name if you like.".to_string(),
+            ),
+        },
         Some("--play") => match play(&args[1..]) {
             Ok(asked) => Asked::Play(asked),
             Err(why) => Asked::Wrong(why),
@@ -124,7 +138,8 @@ pub(crate) fn usage() -> String {
     format!(
         "Usage: {program} [<project folder or file> | <level file> | --test-scene]\n       \
          {program} --check-project <project folder or file> [--smoke <ticks>]\n       \
-         {program} --play <project folder or file> [<level>] [--ticks <n>] [--inputs <script>]\n\n\
+         {program} --play <project folder or file> [<level>] [--ticks <n>] [--inputs <script>]\n       \
+         {program} --export <project folder or file> [<export>]\n\n\
          With nothing, opens the launcher; with a project or a level, the editor on it.\n\n  \
          --check-project <folder>\n      \
          Checks a project without a window, as the editor's Problems would: every\n      \
@@ -174,6 +189,43 @@ pub(crate) fn play_project(asked: &Play) -> i32 {
         Err(why) => {
             eprintln!("That project can't be played: {why}.");
             2
+        }
+    }
+}
+
+/// Exports the project at `path` as its export `name` says, or its first,
+/// saying how it went; the program's exit code: 0 if it's made, 1 if it can't
+/// be, 2 if the project can't be opened.
+pub(crate) fn export(path: &Path, name: Option<&str>) -> i32 {
+    let ready = match crate::export::Ready::open(path) {
+        Ok(ready) => ready,
+        Err(why) => {
+            eprintln!("That project can't be opened: {why}.");
+            return 2;
+        }
+    };
+    let settings = match name {
+        Some(name) => crate::export::Settings {
+            name: name.to_string(),
+            ..Default::default()
+        },
+        None => Default::default(),
+    };
+    println!("Exporting {} as {}", ready.project.file.name, settings.name);
+    let made =
+        crate::player::program().and_then(|player| crate::export::make(&ready, &settings, &player));
+    match made {
+        Ok(done) => {
+            println!(
+                "Made {}, {} KB of game beside it.",
+                done.program.display(),
+                done.pack.long.div_ceil(1024)
+            );
+            0
+        }
+        Err(why) => {
+            eprintln!("It can't be exported: {why}.");
+            1
         }
     }
 }
@@ -292,6 +344,24 @@ mod tests {
         assert!(matches!(read_words(&["--check-project"]), Asked::Wrong(_)));
         assert!(matches!(
             read_words(&["--check-project", "a", "b"]),
+            Asked::Wrong(_)
+        ));
+    }
+
+    #[test]
+    fn export_takes_a_project_and_an_export_s_name() {
+        let farm = PathBuf::from("Farm");
+        assert_eq!(
+            read_words(&["--export", "Farm"]),
+            Asked::Export(farm.clone(), None)
+        );
+        assert_eq!(
+            read_words(&["--export", "Farm", "Demo"]),
+            Asked::Export(farm, Some("Demo".to_string()))
+        );
+        assert!(matches!(read_words(&["--export"]), Asked::Wrong(_)));
+        assert!(matches!(
+            read_words(&["--export", "a", "b", "c"]),
             Asked::Wrong(_)
         ));
     }

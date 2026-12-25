@@ -56,4 +56,16 @@ This plays the project's first level just as **Play** would, with no window, and
 
 It ends with 1 if the Console said an error (game code stopping is one), 0 if not, and 2 if it couldn't start. Nothing it plays is saved into the project; a game that saves writes into the project's `.saves` folder, as in the editor.
 
+## Exporting a game
+
+```text
+cascade-engine --export "C:\Games\Meadow"
+```
+
+This makes the finished game: a folder in the project, `exports\Windows`, with the game's program and its files in one beside it. Copy the folder anywhere and start the program: it needs neither Cascade nor the project. The last one stays until the new one is whole.
+
+`--play` plays a finished game too, given its `.cpack` file: `--play "C:\Games\Meadow\exports\Windows\Meadow.cpack" --inputs walk.txt`. What it saves is thrown away.
+
+It ends with 0 if the game is made, 1 if it can't be (a mistake in its code is one reason), and 2 if the project can't be opened.
+
 `cascade-engine --help` lists everything the command line can do.

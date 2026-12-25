@@ -12,13 +12,15 @@ use crate::graphics::{self, Mode, Ready, Trouble};
 use crate::loading_picture::LoadingPicture;
 use crate::log;
 use crate::one_copy::OneCopy;
-use crate::player::Asked;
+use crate::player::{Asked, Opened};
 use crate::project::ProjectFile;
+use crate::shipped::Shipped;
 use crate::ui::theme;
 use crate::window_settings::{Place, Starts};
 use eframe::egui_wgpu::{self, RenderState, ScreenDescriptor};
 use eframe::{egui, wgpu};
 use game::bridge::{Window as Choice, window_kept};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
@@ -47,12 +49,17 @@ const REST: Duration = Duration::from_millis(16);
 /// closes.
 pub(crate) fn play(
     asked: Asked,
-    file: ProjectFile,
+    opened: Opened,
     memory: graphics::Memory,
     copy: Option<OneCopy>,
 ) -> Result<(), String> {
+    let Opened {
+        file,
+        saves,
+        shipped,
+    } = opened;
     let chosen = if file.graphics.players_choose {
-        window_kept(&asked.project_saves())
+        window_kept(&saves)
     } else {
         Choice::default()
     };
@@ -65,11 +72,13 @@ pub(crate) fn play(
         place: file
             .window
             .remember_place
-            .then(|| Place::kept(&asked.project_saves()))
+            .then(|| Place::kept(&saves))
             .flatten(),
         chosen,
         asked,
         file,
+        saves,
+        shipped,
         memory,
         modes,
         game: None,
@@ -84,7 +93,7 @@ pub(crate) fn play(
     let events = EventLoop::new().map_err(|e| e.to_string())?;
     events.run_app(&mut player).map_err(|e| e.to_string())?;
     if let Some(place) = player.place.filter(|_| player.file.window.remember_place) {
-        place.keep(&player.asked.project_saves());
+        place.keep(&player.saves);
     }
     player.ended.unwrap_or(Ok(()))
 }
@@ -93,6 +102,9 @@ pub(crate) fn play(
 struct Player {
     asked: Asked,
     file: ProjectFile,
+    saves: PathBuf,
+    /// The finished game, unless it's a project.
+    shipped: Option<Shipped>,
     /// What the player chose on the options screen, and the project's
     /// settings with it.
     chosen: Choice,
@@ -258,7 +270,12 @@ impl Player {
             Some(game) => game.draw_with(&drawn.gpu),
             None => {
                 let level = self.asked.level.as_deref();
-                let game = Editor::alone(&drawn.gpu, &self.asked.project, level, None)?;
+                let game = match &self.shipped {
+                    Some(game) => {
+                        Editor::alone_shipped(&drawn.gpu, game, level, self.saves.clone())?
+                    }
+                    None => Editor::alone(&drawn.gpu, &self.asked.project, level, None)?,
+                };
                 let own = &self.file.window;
                 let icon = game.picture_file(&own.icon).and_then(|png| icon(&png));
                 if icon.is_some() {

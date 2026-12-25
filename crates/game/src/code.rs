@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// for a `string` and an option's path for a state (`Idle`,
 /// `Combat.Melee`); [`Saved::Numbers`] is a `Vector2`'s two or a
 /// `Colour`'s four (red, green, blue, alpha, each 0 to 1).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Saved {
     /// A whole number.
     Int(i64),
@@ -112,7 +112,7 @@ pub fn built_in_file(shown: &str) -> Option<&str> {
 }
 
 /// What a field holds, as the editor shows and saves it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Type {
     /// An `int`.
     Int,
@@ -178,7 +178,7 @@ impl Type {
 }
 
 /// A module's field, as Properties shows it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Field {
     /// Its name, as written.
     pub name: String,
@@ -197,7 +197,7 @@ pub struct Field {
 
 /// A module that can be put on an entity: a plain `module` in one of the
 /// project's files.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Module {
     /// Its name, as written.
     pub name: String,
@@ -217,7 +217,7 @@ pub struct Module {
 
 /// A method's or an event's name and the types of what it takes, in
 /// order, as Cas writes them (`Entity`, `int`).
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Signature {
     /// Its name, as written.
     pub name: String,

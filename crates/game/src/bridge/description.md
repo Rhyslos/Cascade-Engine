@@ -30,6 +30,7 @@ Between game code and the engine. Game code reaches the engine only through the 
 | `looks.rs` | Looks and clips: tint, piece, clip, facing, frame events, and what hitboxes strike. |
 | `drawing.rs` | Draw layers and order. |
 | `tiles.rs` | A tile map's cells: tiles, tags and values. |
+| `compiled.rs` | Game code compiled for a finished game, and run with no source. |
 | `colliders.rs` | What blocks, moving against it, layers and line traces. |
 | `zones.rs` | Trigger zones: who came in and went out. |
 | `character.rs` | The ready-made character. |
