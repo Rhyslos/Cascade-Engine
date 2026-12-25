@@ -287,6 +287,10 @@ pub(super) fn settings_card(
         return;
     };
     ui.spacing_mut().item_spacing.y = size::CARD_GAP;
+    if page.all_picked().len() > 1 {
+        several_card(ui, page, at);
+        return;
+    }
     let focus = page.focus.take();
     name_card(ui, page, at, focus);
     let Some(at) = page.picked.filter(|at| *at < page.screen.elements.len()) else {
@@ -322,6 +326,38 @@ pub(super) fn settings_card(
     sends_card(ui, element);
     ties_card(ui, element);
     shares_card(ui, element);
+}
+
+/// Several parts picked together: which, and what's done to them all.
+fn several_card(ui: &mut Ui, page: &mut OpenScreen, at: usize) {
+    let all = page.all_picked();
+    let mut acted = None;
+    fields::card(ui, &format!("{} parts", all.len()), |ui| {
+        let names: Vec<&str> = all
+            .iter()
+            .map(|at| page.screen.elements[*at].name.as_str())
+            .collect();
+        widgets::sentence(ui, &names.join(", "));
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = size::GAP;
+            if widgets::plain(ui, "Duplicate").clicked() {
+                acted = Some(Act::Duplicate);
+            }
+            if widgets::plain(ui, "Delete").clicked() {
+                acted = Some(Act::Delete);
+            }
+        });
+    });
+    widgets::sentence(
+        ui,
+        "A drag or the arrows move them together. Click one to see its settings, or Shift + click to let go of it alone.",
+    );
+    if widgets::delete_pressed(ui) {
+        acted = Some(Act::Delete);
+    }
+    if let Some(act) = acted {
+        act_on(page, at, act);
+    }
 }
 
 /// What the picked part sits in.

@@ -49,12 +49,17 @@ pub(super) struct Held {
     size: [f32; 2],
     /// Its box, in the screen's pixels.
     rect: Rect,
+    /// The parts that move with it, by name, itself among them unless it's
+    /// in one of them, and where each was.
+    movers: Vec<(String, [f32; 2])>,
 }
 
 /// The screen drawn over the game's picture: a click picks a part, a drag
 /// moves it, and the picked one's handles resize it.
 pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &mut Canvas<'_>) {
     let response = on.response.clone();
+    // Shift picks more, and lets go of one of several.
+    let more = ui.input(|i| i.modifiers.shift);
     let ground = on.frame.ground(&page.screen);
     let scale = ground.scale;
     let mut window = ui.new_child(egui::UiBuilder::new().max_rect(on.glass));
@@ -106,10 +111,13 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &mut Canvas<'_>) {
         let first = all.clone().next()?;
         Some(all.find(|d| d.item.is_none()).unwrap_or(first).rect)
     };
+    let all = page.all_picked();
+    let several = all.len() > 1;
     let picked_rect = page.picked.and_then(own_box);
     page.picked_size = picked_rect.map(|r| (r.size() / scale).into());
     // The picked part's handles, where it can be resized from.
     let handles: Vec<(Grab, Rect)> = picked_rect
+        .filter(|_| !several)
         .filter(|_| {
             page.picked
                 .is_some_and(|at| resizable(&page.screen.elements[at]))
@@ -139,12 +147,12 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &mut Canvas<'_>) {
     // The hover light: a softer line round what a click would pick.
     if page.held.is_none()
         && let Some(at) = pointer.filter(|p| on_handle(*p).is_none()).and_then(under)
-        && Some(at) != page.picked
+        && !all.contains(&at)
         && let Some(rect) = own_box(at)
     {
         line(rect, colour::ACCENT.gamma_multiply(0.5));
     }
-    for drawn in boxes.iter().filter(|d| Some(d.element) == page.picked) {
+    for drawn in boxes.iter().filter(|d| all.contains(&d.element)) {
         line(drawn.rect, colour::ACCENT);
     }
     for (_, rect) in &handles {
@@ -158,7 +166,13 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &mut Canvas<'_>) {
     }
     say_overlaps(ui, on.room, page, &boxes);
     if let (Some(rect), Some(at)) = (picked_rect, page.picked) {
-        size_pill(ui, on.room, rect, &page.screen.elements[at], scale);
+        if several {
+            let every = all.iter().filter_map(|at| own_box(*at));
+            let whole = every.fold(rect, Rect::union);
+            words_pill(ui, on.room, whole, &format!("{} parts", all.len()));
+        } else {
+            size_pill(ui, on.room, rect, &page.screen.elements[at], scale);
+        }
     }
     let held_grab = page.held.as_ref().and_then(|h| h.grab);
     if let Some(grab) = held_grab.or_else(|| pointer.and_then(on_handle)) {
@@ -171,10 +185,27 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &mut Canvas<'_>) {
         && let Some(at) = ui.input(|i| i.pointer.press_origin())
     {
         let grab = on_handle(at);
+        // One of several picked takes them all along.
+        let on_part = under(at);
         if grab.is_none() {
-            page.picked = under(at);
-            page.typed = None;
+            match on_part {
+                Some(at) if all.contains(&at) => {
+                    let others = all.iter().filter(|other| **other != at);
+                    let now: Vec<usize> = [at].iter().chain(others).copied().collect();
+                    page.pick_all(&now);
+                }
+                Some(at) if more => page.pick_more(at),
+                _ if more => {}
+                _ => page.pick(on_part),
+            }
         }
+        let tops = page.picked_tops();
+        let moving = page
+            .screen
+            .elements
+            .iter()
+            .filter(|e| tops.contains(&e.name));
+        let movers: Vec<_> = moving.map(|e| (e.name.clone(), e.offset)).collect();
         page.held = page.picked.and_then(|picked| {
             let element = &page.screen.elements[picked];
             let rect = own_box(picked)?;
@@ -190,16 +221,25 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &mut Canvas<'_>) {
                 offset: element.offset,
                 size: [size(0), size(1)],
                 rect: Rect::from_min_size(corner, rect.size() / scale),
+                movers,
             })
         });
     }
     if (response.clicked() || response.secondary_clicked())
         && let Some(at) = response.interact_pointer_pos()
     {
-        page.picked = under(at);
-        page.typed = None;
+        let on_part = under(at);
+        let one_of_them = on_part.is_some_and(|at| all.contains(&at));
+        match on_part {
+            Some(at) if more && response.clicked() => page.pick_more(at),
+            _ if more => {}
+            // Its menu is for them all.
+            _ if response.secondary_clicked() && one_of_them => {}
+            _ => page.pick(on_part),
+        }
     }
     if response.double_clicked()
+        && !more
         && let Some(at) = page.picked
     {
         let words = matches!(
@@ -222,7 +262,7 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &mut Canvas<'_>) {
     {
         let mut moved = moved / scale;
         if on.snap {
-            let lines = snap_lines(page, at, &boxes, &ground);
+            let lines = snap_lines(page, at, &held.movers, &boxes, &ground);
             let sides = held.grab.map(Grab::sides);
             let (by, found) = snapped(held.rect, moved, sides, &lines, SNAP_REACH / scale);
             moved = by;
@@ -230,16 +270,17 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &mut Canvas<'_>) {
         }
         let flows = flows_in(page, at);
         if held.grab.is_none()
+            && !several
             && let Some(way) = flows
             && let Some(pointer) = ui.input(|i| i.pointer.latest_pos())
         {
             let along = (pointer - ground.origin)[way] / scale;
             reorder(page, at, way, along, &boxes, &ground);
         }
-        let at = page.picked.unwrap_or(at);
-        let element = &mut page.screen.elements[at];
         match held.grab {
             Some(grab) => {
+                let at = page.picked.unwrap_or(at);
+                let element = &mut page.screen.elements[at];
                 for (n, side) in grab.sides().into_iter().enumerate() {
                     element.fits[n] &= side == 0;
                 }
@@ -247,10 +288,19 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &mut Canvas<'_>) {
                     resized(element.pin, held.offset, held.size, grab, moved);
             }
             None => {
-                let [across, down] = pin_ways(element.pin);
-                let to = [moved.x * across, moved.y * down];
-                for n in (0..2).filter(|n| flows != Some(*n)) {
-                    element.offset[n] = (held.offset[n] + to[n]).round();
+                for (name, from) in &held.movers {
+                    let elements = &page.screen.elements;
+                    let Some(at) = elements.iter().position(|e| e.name == *name) else {
+                        continue;
+                    };
+                    // Along a row or a column its place is its order there.
+                    let flows = flows_in(page, at);
+                    let element = &mut page.screen.elements[at];
+                    let [across, down] = pin_ways(element.pin);
+                    let to = [moved.x * across, moved.y * down];
+                    for n in (0..2).filter(|n| flows != Some(*n)) {
+                        element.offset[n] = (from[n] + to[n]).round();
+                    }
                 }
             }
         }
@@ -474,7 +524,13 @@ impl SnapLines {
 
 /// The edges and middles of what the part at `at` sits in, and of the parts
 /// beside it there.
-fn snap_lines(page: &OpenScreen, at: usize, boxes: &[Drawn], ground: &Ground) -> SnapLines {
+fn snap_lines(
+    page: &OpenScreen,
+    at: usize,
+    movers: &[(String, [f32; 2])],
+    boxes: &[Drawn],
+    ground: &Ground,
+) -> SnapLines {
     let elements = &page.screen.elements;
     let parent = &elements[at].parent;
     let mut lines = SnapLines::default();
@@ -483,7 +539,9 @@ fn snap_lines(page: &OpenScreen, at: usize, boxes: &[Drawn], ground: &Ground) ->
     for drawn in boxes.iter().filter(|d| d.element != at) {
         let element = &elements[drawn.element];
         let holder = Some(&element.name) == parent.as_ref();
-        if holder || (element.parent == *parent && drawn.item.is_none()) {
+        // Those that move with it stay as far away.
+        let moves = movers.iter().any(|(name, _)| *name == element.name);
+        if holder || (element.parent == *parent && drawn.item.is_none() && !moves) {
             let corner = ((drawn.rect.min - ground.origin) / ground.scale).to_pos2();
             let rect = Rect::from_min_size(corner, drawn.rect.size() / ground.scale);
             if holder {

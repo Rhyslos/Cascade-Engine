@@ -9,7 +9,7 @@ use super::doc_tabs::Front;
 use super::screen_canvas::{Canvas, Held, canvas, pin_ways};
 use super::screen_card::settings_card;
 use super::screen_draw::Frame;
-use super::screen_elements::{Act, act_on, element_list};
+use super::screen_elements::{Act, act_on, element_list, holds_part};
 use super::screen_pen::Pen;
 use super::screen_pieces::drop_piece;
 use super::screen_tools::{ScreenTool, TOOLS_W, tool_key, tools};
@@ -35,6 +35,9 @@ pub(crate) struct OpenScreen {
     pub(super) screen: Screen,
     /// The element picked, by its place in the list.
     pub(super) picked: Option<usize>,
+    /// The others picked with it, by name: none unless the part they were
+    /// picked with is still the one picked.
+    also: Also,
     /// The picked element's name as it's being typed, and why it can't be.
     pub(super) typed: Option<(String, Option<String>)>,
     /// Earlier and undone versions, for undo and redo.
@@ -65,6 +68,13 @@ pub(crate) struct OpenScreen {
     pub(super) written: String,
 }
 
+/// Parts picked together with another.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Also {
+    with: String,
+    names: Vec<String>,
+}
+
 /// A field of the picked element's card brought into focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Focus {
@@ -81,6 +91,7 @@ impl OpenScreen {
             name: name.to_string(),
             screen,
             picked: None,
+            also: Also::default(),
             typed: None,
             steps: Steps::default(),
             look: crate::ui::look_around::Look::default(),
@@ -129,6 +140,65 @@ impl OpenScreen {
     /// The part picked, by its place in the list.
     pub(super) fn picked(&self) -> Option<usize> {
         self.picked
+    }
+
+    /// Every part picked, the one picked last at the front.
+    pub(super) fn all_picked(&self) -> Vec<usize> {
+        let elements = &self.screen.elements;
+        let Some(first) = self.picked.filter(|at| *at < elements.len()) else {
+            return Vec::new();
+        };
+        let mut all = vec![first];
+        if self.also.with == elements[first].name {
+            let named = |name: &String| elements.iter().position(|e| e.name == *name);
+            all.extend(self.also.names.iter().filter_map(named));
+        }
+        all
+    }
+
+    /// The parts picked that aren't in another one picked, which takes them
+    /// with it, by name.
+    pub(super) fn picked_tops(&self) -> Vec<String> {
+        let all = self.all_picked();
+        let inside = |at: usize| {
+            all.iter()
+                .any(|other| *other != at && holds_part(&self.screen, *other, at))
+        };
+        let tops = all.iter().filter(|at| !inside(**at));
+        tops.map(|at| self.screen.elements[*at].name.clone())
+            .collect()
+    }
+
+    /// Picks the part at `at` alone, or none.
+    pub(super) fn pick(&mut self, at: Option<usize>) {
+        self.picked = at;
+        self.also = Also::default();
+        self.typed = None;
+    }
+
+    /// Picks the part at `at` with those picked, or lets go of it alone if
+    /// it's one of them.
+    pub(super) fn pick_more(&mut self, at: usize) {
+        let mut all = self.all_picked();
+        match all.iter().position(|other| *other == at) {
+            Some(n) => {
+                all.remove(n);
+            }
+            None => all.insert(0, at),
+        }
+        self.pick_all(&all);
+    }
+
+    /// Picks every part of `all`, the first as the one picked last.
+    pub(super) fn pick_all(&mut self, all: &[usize]) {
+        self.pick(all.first().copied());
+        if let Some((first, others)) = all.split_first() {
+            let name = |at: &usize| self.screen.elements[*at].name.clone();
+            self.also = Also {
+                with: name(first),
+                names: others.iter().map(name).collect(),
+            };
+        }
     }
 
     /// Its name, for its tab.
@@ -338,10 +408,11 @@ impl Editor {
         let Some(page) = &mut self.screen_page else {
             return;
         };
-        let quiet = page
-            .picked
-            .and_then(|n| page.screen.elements.get(n))
-            .map_or_else(|| "The screen".to_string(), |e| e.name.clone());
+        let quiet = match page.all_picked()[..] {
+            [] => "The screen".to_string(),
+            [at] => page.screen.elements[at].name.clone(),
+            ref all => format!("{} parts", all.len()),
+        };
         let head = crate::ui::frame::column_head(ui, area, "Properties", &quiet, "");
         let before = page.screen.clone();
         let fonts = &self.screen_fonts;
@@ -474,7 +545,7 @@ impl Editor {
     }
 
     /// The keys over the open screen, while nothing is typed in: the arrows
-    /// move the picked part a pixel, Ctrl + D copies it, Esc lets go of it.
+    /// move what's picked a pixel, Ctrl + D copies it, Esc lets go of it.
     fn screen_keys(&mut self, ui: &Ui) {
         let Some(page) = &mut self.screen_page else {
             return;
@@ -495,7 +566,7 @@ impl Editor {
             }
             page.drawing = None;
         }
-        let Some(at) = page.picked.filter(|at| *at < page.screen.elements.len()) else {
+        let Some(&at) = page.all_picked().first() else {
             return;
         };
         let before = page.screen.clone();
@@ -508,17 +579,22 @@ impl Editor {
             let copied = i.consume_shortcut(&super::commands::DUPLICATE);
             ([across, down], copied, let_go)
         });
-        let element = &mut page.screen.elements[at];
-        let ways = pin_ways(element.pin);
-        for n in 0..2 {
-            element.offset[n] += moved[n] * ways[n];
+        if moved != [0.0, 0.0] {
+            let tops = page.picked_tops();
+            for element in &mut page.screen.elements {
+                if tops.contains(&element.name) {
+                    let ways = pin_ways(element.pin);
+                    for n in 0..2 {
+                        element.offset[n] += moved[n] * ways[n];
+                    }
+                }
+            }
         }
         if copied {
             act_on(page, at, Act::Duplicate);
         }
         if let_go {
-            page.picked = None;
-            page.typed = None;
+            page.pick(None);
         }
         page.keep(ui, before);
     }
@@ -534,8 +610,9 @@ const PEN_HINTS: [(&str, &str); 5] = [
 ];
 
 /// What the keys do on the canvas.
-const HINTS: [(&str, &str); 5] = [
+const HINTS: [(&str, &str); 6] = [
     ("1-8", "tools"),
+    ("Shift", "pick more"),
     ("Arrows", "move by one"),
     ("Ctrl D", "copy"),
     ("Delete", "take away"),

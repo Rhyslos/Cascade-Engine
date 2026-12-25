@@ -1191,3 +1191,5 @@ What a bug's fix had to choose, for the project lead to change.
 - **A player may have words from 80% to 150% and screens from 75% to 125%,** until a screen says otherwise, and only once a game's code sets them. *Alternative:* as made until each screen allows more.
 - **A size a screen doesn't allow is brought to the nearest it does.** *Alternative:* that screen left as made.
 - **The ready-made dialogue box makes long words smaller** instead of ending them with "…", so bigger words are never cut off. *Alternative:* as it was.
+- **With several parts picked, Properties lists them** and offers to copy or take them away. *Alternative:* settings they share, changed on all at once.
+- **Several parts are moved together but resized one at a time.** *Alternative:* handles round them all.
