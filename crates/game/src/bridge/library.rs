@@ -110,6 +110,9 @@ pub struct Names {
     /// Where the game keeps its saves: saved games, and Cas's own `Save`.
     /// In memory, gone when the game stops, when none.
     pub saves: Option<std::path::PathBuf>,
+    /// How the game itself has its window, for what its player hasn't
+    /// chosen.
+    pub window: super::settings::Window,
     /// Whether game code can stop at a line: it runs slower.
     pub stops: bool,
     /// The project's conversations' names.
@@ -267,6 +270,7 @@ const LIBRARY_NAMES: &[&str] = &[
     "Speaker",
     "Dialogue",
     "Settings",
+    "GraphicsMode",
     "Flow",
 ];
 

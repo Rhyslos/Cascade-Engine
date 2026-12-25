@@ -1063,3 +1063,13 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **Buttons are heard after waiting for the screen, not before,** so a press shows about a frame sooner. *Alternative:* the usual order.
 - **15 frames a second while another window is in front.** *Alternative:* as fast as in front.
 - **Playing in its own window plays what's saved,** from the first level, and says so if something isn't. *Alternative:* saving everything first.
+
+## Smoothness, memory, and what players choose (2026-12-25)
+
+- **Drawing between ticks is off at first,** as it shows things up to a tick late. It moves things, the camera, words and particles; not how they're turned, nor lights. *Alternative:* on at first.
+- **A move of more than 3 units in a tick is a jump,** and isn't drawn on its way. *Alternative:* a setting.
+- **A sheet of pictures doubles one way at a time,** so a full one takes twice the memory, not four times. *Alternative:* always square.
+- **Pictures the level shows are never let go,** even past Pictures kept ready. *Alternative:* a hard limit, and gaps in the picture.
+- **Another graphics mode counts from the next start.** *Alternative:* at once, with the window opened again.
+- **A mode the player chose is tried first, and the others if it fails,** so a wrong choice never locks them out. *Alternative:* only theirs.
+- **The ready-made options screen has Full screen, Vertical sync, Most frames and Graphics too.** One made before stays as it is. *Alternative:* a second screen for them.

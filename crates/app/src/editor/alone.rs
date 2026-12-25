@@ -7,6 +7,7 @@ use super::console::Level;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::{egui, egui_wgpu};
+use game::bridge::Window;
 use std::path::{Path, PathBuf};
 
 /// A game played on its own.
@@ -91,6 +92,26 @@ impl Editor {
     pub(crate) fn heard(&mut self) -> Vec<(&'static str, String)> {
         let heard = self.console.take_heard();
         heard.into_iter().map(|(l, w)| (l.word(), w)).collect()
+    }
+
+    /// How the project has the game's window.
+    pub(super) fn window_own(&self) -> Window {
+        let graphics = self.graphics();
+        Window {
+            full_screen: self.project.as_ref().map(|p| p.file.game.full_screen),
+            vertical_sync: Some(graphics.vsync != crate::graphics::Vsync::Off),
+            most_frames: Some(graphics.most_frames),
+            graphics: String::new(),
+        }
+    }
+
+    /// How the player wants the game's window, where they've chosen and the
+    /// project lets them.
+    pub(crate) fn window_chosen(&self) -> Window {
+        match &self.game {
+            Some(game) if self.graphics().players_choose => game.window_chosen(),
+            _ => Window::default(),
+        }
     }
 
     /// Whether there's no editor round the game.

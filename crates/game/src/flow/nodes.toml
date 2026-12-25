@@ -1238,6 +1238,50 @@ in = ["to|To|number|1.0"]
 cas = "Settings.setTextSpeed({to})"
 read = "Settings.textSpeed()"
 [[node]]
+key = "setFullScreen"
+name = "Set full screen"
+twin = "Full screen"
+job = "world"
+menu = "The player's screen"
+icon = "screen"
+says = "Whether the game fills the screen, when it's in a window of its own. It's kept between runs."
+in = ["to|To|bool|true"]
+cas = "Settings.setFullScreen({to})"
+read = "Settings.fullScreen()"
+[[node]]
+key = "setVerticalSync"
+name = "Set vertical sync"
+twin = "Vertical sync"
+job = "world"
+menu = "The player's screen"
+icon = "screen"
+says = "Whether frames wait for the screen, so they never tear. It's kept between runs."
+in = ["to|To|bool|true"]
+cas = "Settings.setVerticalSync({to})"
+read = "Settings.verticalSync()"
+[[node]]
+key = "setMostFrames"
+name = "Set most frames"
+twin = "Most frames"
+job = "world"
+menu = "The player's screen"
+icon = "screen"
+says = "The most frames a second: 0 for no limit. It's kept between runs."
+in = ["to|To|whole|0"]
+cas = "Settings.setMostFrames({to})"
+read = "Settings.mostFrames()"
+[[node]]
+key = "setGraphicsMode"
+name = "Set graphics"
+twin = "Graphics"
+job = "world"
+menu = "The player's screen"
+icon = "screen"
+says = "What the game draws with from the next time it starts. It's kept between runs."
+in = ["to|To|choice:GraphicsMode|Automatic"]
+cas = "Settings.setGraphicsMode({to})"
+read = "Settings.graphicsMode()"
+[[node]]
 key = "setShaking"
 name = "Set shaking"
 twin = "Shaking"

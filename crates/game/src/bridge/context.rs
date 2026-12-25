@@ -97,6 +97,9 @@ pub(super) struct Context {
     pub(super) language: String,
     /// The player's settings, kept between runs.
     pub(super) settings: super::settings::Settings,
+    /// How the game itself has its window, for what the player hasn't
+    /// chosen.
+    pub(super) window_own: super::settings::Window,
     /// Whether they changed this tick, to be written as it ends.
     pub(super) settings_changed: bool,
     /// The game's conversations, and the one running.

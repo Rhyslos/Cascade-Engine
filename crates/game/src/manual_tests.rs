@@ -113,6 +113,7 @@ fn load(code: &str, all: &str) -> Result<(), String> {
         effects: list("EffectFile"),
         moments: list("Moment"),
         saves: None,
+        window: Default::default(),
         conversations: list("Conversation"),
         speakers: vec!["Mira".into()],
         cell_values: values("CellFlag", crate::tiles::ValueKind::YesNo)

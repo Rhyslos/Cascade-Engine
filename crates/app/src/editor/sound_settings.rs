@@ -22,13 +22,41 @@ const VOLUMES: [(&str, &str, &str, &str); 3] = [
     ("Sounds", "soundsVolume", "setSoundsVolume", "Sounds"),
 ];
 
-/// The switches it has, for players who can't play with a shaking or
-/// flashing picture: what each is called there, how code reads it, and how
-/// code sets it.
-const SWITCHES: [(&str, &str, &str); 2] = [
-    ("Shaking", "shaking", "setShaking"),
-    ("Flashes", "flashes", "setFlashes"),
+/// The switches it has: what each is called there, how code reads it, how
+/// code sets it, and what its button's event starts with.
+const SWITCHES: [(&str, &str, &str, &str); 4] = [
+    ("Shaking", "shaking", "setShaking", "Shaking"),
+    ("Flashes", "flashes", "setFlashes", "Flashes"),
+    ("Full screen", "fullScreen", "setFullScreen", "FullScreen"),
+    (
+        "Vertical sync",
+        "verticalSync",
+        "setVerticalSync",
+        "VerticalSync",
+    ),
 ];
+
+/// What it has that goes round a few choices, one a press: what each is
+/// called there, what its button's event starts with, its words now, and the
+/// line that goes to the next.
+const ROUNDS: [(&str, &str, &str, &str); 2] = [
+    (
+        "Most frames",
+        "MostFrames",
+        "either Settings.mostFrames() == 0? \"No limit\" or \"{Settings.mostFrames()} a second\"",
+        "Settings.setMostFrames(check Settings.mostFrames() { when 0 => 30; when 30 => 60; when 60 => 120; when 120 => 144; or => 0; });",
+    ),
+    (
+        "Graphics",
+        "GraphicsMode",
+        "Settings.graphicsMode() is? Automatic: \"Best graphics\" | DirectX12: \"DirectX 12\" | Vulkan: \"Vulkan\" | OpenGL: \"OpenGL\" | Compatibility: \"Compatibility\"",
+        "Settings.setGraphicsMode(Settings.graphicsMode() is? Automatic: GraphicsMode.DirectX12 | DirectX12: GraphicsMode.Vulkan | Vulkan: GraphicsMode.OpenGL | OpenGL: GraphicsMode.Compatibility | Compatibility: GraphicsMode.Automatic);",
+    ),
+];
+
+/// How far apart its rows are, and where the first one is.
+const ROW: f32 = 14.0;
+const FIRST_ROW: f32 = 26.0;
 
 /// The options screen: a panel with a row for each volume, its bar between
 /// a button down and one up, one for each switch, and Close.
@@ -71,7 +99,7 @@ fn options_screen() -> Screen {
         Element {
             pin: Pin::Middle,
             offset: [0.0, 0.0],
-            size: [200.0, 164.0],
+            size: [200.0, 176.0],
             shows: Shows::Panel {
                 fill: [0.09, 0.09, 0.11, 0.95],
                 edge: [0.3, 0.3, 0.35, 1.0],
@@ -82,13 +110,19 @@ fn options_screen() -> Screen {
         },
         inside(
             "Title".into(),
-            [12.0, 10.0],
+            [12.0, 8.0],
             [80.0, 12.0],
             words("Options", 12.0),
         ),
+        inside(
+            "Note".into(),
+            [82.0, 14.0],
+            [106.0, 8.0],
+            words("Graphics change at the next start", 6.0),
+        ),
     ];
     for (n, (name, reads, _, event)) in VOLUMES.iter().enumerate() {
-        let top = 32.0 + n as f32 * 20.0;
+        let top = FIRST_ROW + n as f32 * ROW;
         elements.push(inside(
             format!("{event}Name"),
             [12.0, top + 1.0],
@@ -119,25 +153,27 @@ fn options_screen() -> Screen {
             button("+", format!("{event}Up")),
         ));
     }
-    for (n, (name, ..)) in SWITCHES.iter().enumerate() {
-        let top = 32.0 + (VOLUMES.len() + n) as f32 * 20.0;
+    let switches = SWITCHES.iter().map(|(name, .., event)| (name, event));
+    let rounds = ROUNDS.iter().map(|(name, event, ..)| (name, event));
+    for (n, (name, event)) in switches.chain(rounds).enumerate() {
+        let top = FIRST_ROW + (VOLUMES.len() + n) as f32 * ROW;
         elements.push(inside(
-            format!("{name}Name"),
+            format!("{event}Name"),
             [12.0, top + 1.0],
             [60.0, 10.0],
             words(name, 9.0),
         ));
         elements.push(inside(
-            format!("{name}Switch"),
+            format!("{event}Switch"),
             [82.0, top],
             [102.0, 12.0],
-            button("On", format!("{name}Pressed")),
+            button("On", format!("{event}Pressed")),
         ));
     }
     elements.push(inside(
         "Close".into(),
-        [70.0, 138.0],
-        [60.0, 16.0],
+        [70.0, 156.0],
+        [60.0, 14.0],
         button("Close", "OptionsClosed".to_string()),
     ));
     Screen {
@@ -153,10 +189,15 @@ fn options_code() -> String {
     let events: Vec<String> = VOLUMES
         .iter()
         .flat_map(|(.., event)| [format!("{event}Down"), format!("{event}Up")])
-        .chain(SWITCHES.iter().map(|(name, ..)| format!("{name}Pressed")))
+        .chain(SWITCHES.iter().map(|(.., event)| format!("{event}Pressed")))
+        .chain(
+            ROUNDS
+                .iter()
+                .map(|(_, event, ..)| format!("{event}Pressed")),
+        )
         .collect();
     let mut code = format!(
-        "import Screens, ScreenFile, ScreenPart, Settings, OptionsClosed, {} from \"game\";\n\n\
+        "import Screens, ScreenFile, ScreenPart, Settings, GraphicsMode, OptionsClosed, {} from \"game\";\n\n\
          -- The options screen. Open it with {OPTIONS_CODE}.open(), from a menu or a key.\n\
          export single module {OPTIONS_CODE} {{\n    link OptionsClosed: close;\n",
         events.join(", ")
@@ -167,8 +208,11 @@ fn options_code() -> String {
             "    link {event}Down: {method}Down;\n    link {event}Up: {method}Up;\n"
         ));
     }
-    for (name, reads, _) in SWITCHES {
-        code.push_str(&format!("    link {name}Pressed: {reads}Pressed;\n"));
+    for (_, reads, _, event) in SWITCHES {
+        code.push_str(&format!("    link {event}Pressed: {reads}Pressed;\n"));
+    }
+    for (_, event, ..) in ROUNDS {
+        code.push_str(&format!("    link {event}Pressed: next{event};\n"));
     }
     code.push_str(&format!(
         "\n    method open() {{\n        Screens.show(ScreenFile.{OPTIONS});\n        showSwitches();\n    }}\n\n    \
@@ -184,13 +228,23 @@ fn options_code() -> String {
         }
     }
     code.push_str("\n    method showSwitches() {\n");
-    for (name, reads, _) in SWITCHES {
+    for (_, reads, _, event) in SWITCHES {
         code.push_str(&format!(
-            "        Screens.setText(ScreenPart.{OPTIONS}.{name}Switch, either Settings.{reads}()? \"On\" or \"Off\");\n"
+            "        Screens.setText(ScreenPart.{OPTIONS}.{event}Switch, either Settings.{reads}()? \"On\" or \"Off\");\n"
+        ));
+    }
+    for (_, event, words, _) in ROUNDS {
+        code.push_str(&format!(
+            "        Screens.setText(ScreenPart.{OPTIONS}.{event}Switch, {words});\n"
         ));
     }
     code.push_str("    }\n");
-    for (_, reads, sets) in SWITCHES {
+    for (_, event, _, next) in ROUNDS {
+        code.push_str(&format!(
+            "\n    method next{event}(int item, string words) {{\n        {next}\n        showSwitches();\n    }}\n"
+        ));
+    }
+    for (_, reads, sets, _) in SWITCHES {
         code.push_str(&format!(
             "\n    method {reads}Pressed(int item, string words) {{\n        \
              Settings.{sets}(not Settings.{reads}());\n        showSwitches();\n    }}\n"
@@ -430,6 +484,14 @@ mod tests {
         editor.make_options_screen();
         let checked = crate::code::check(&editor.code_input());
         assert!(checked.mistakes.is_empty(), "{:?}", checked.mistakes);
+        // Everything in it is inside its box.
+        let screen = options_screen();
+        let tall = screen.elements[0].size[1];
+        assert!(
+            screen.elements[1..]
+                .iter()
+                .all(|e| e.offset[1] + e.size[1] <= tall)
+        );
         let library = editor.library.as_ref().unwrap();
         assert!(
             library

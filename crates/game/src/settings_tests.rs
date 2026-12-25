@@ -11,7 +11,12 @@ fn folder(name: &str) -> std::path::PathBuf {
 }
 
 fn bridge_in(folder: &std::path::Path, source: &str) -> Bridge {
+    bridge_with(folder, source, Window::default())
+}
+
+fn bridge_with(folder: &std::path::Path, source: &str, window: Window) -> Bridge {
     let names = Names {
+        window,
         saves: Some(folder.to_path_buf()),
         languages: vec!["en".into(), "nb".into()],
         ..Names::default()
@@ -47,6 +52,12 @@ fn settings_read_back_and_numbers_out_of_range_come_in() {
         sounds_volume: 0.75,
         shaking: false,
         flashes: false,
+        window: Window {
+            full_screen: Some(true),
+            vertical_sync: Some(false),
+            most_frames: Some(144),
+            graphics: "OpenGL".into(),
+        },
     };
     assert_eq!(Settings::read(&toml::to_string(&made).unwrap()), made);
     let wild = Settings::read("text_speed = 900.0\nvolume = -3.0\nlanguage = 5\n");
@@ -110,6 +121,7 @@ end
 "#;
     let names = Names {
         saves: Some(folder.clone()),
+        window: Default::default(),
         sounds: vec!["Song".into()],
         ..Names::default()
     };
@@ -187,5 +199,51 @@ fn the_docs_settings_example_reads() {
     let code = crate::manual_tests::docs_example("The player's settings", "cas");
     let folder = folder("docs");
     bridge_in(&folder, &format!("{code}end\n"));
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn the_window_is_the_game_s_own_until_the_player_chooses() {
+    let folder = folder("window");
+    let source = "import Settings, GraphicsMode from \"game\";
+print(\"{Settings.fullScreen()} {Settings.verticalSync()} {Settings.mostFrames()} {Settings.graphicsMode()}\");
+after 0.05 {
+    Settings.setFullScreen(false);
+    Settings.setVerticalSync(true);
+    Settings.setMostFrames(5000);
+    Settings.setGraphicsMode(GraphicsMode.Vulkan);
+    print(\"{Settings.fullScreen()} {Settings.verticalSync()} {Settings.mostFrames()} {Settings.graphicsMode()}\");
+}
+end
+";
+    let own = Window {
+        full_screen: Some(true),
+        vertical_sync: Some(false),
+        most_frames: Some(60),
+        graphics: String::new(),
+    };
+    let mut bridge = bridge_with(&folder, source, own);
+    assert_eq!(bridge.window_chosen(), Window::default());
+    let mut world = World::default();
+    for tick in 1..=10 {
+        bridge
+            .tick(&mut world, &crate::input::Frame::default(), tick)
+            .unwrap();
+    }
+    let said: Vec<String> = bridge.take_said().into_iter().map(|(_, l)| l).collect();
+    assert_eq!(said, ["true false 60 Automatic", "false true 1000 Vulkan"]);
+    let chosen = bridge.window_chosen();
+    assert_eq!(
+        (chosen.most_frames, chosen.graphics.as_str()),
+        (Some(1000), "Vulkan")
+    );
+    assert_eq!(window_kept(&folder), chosen, "there before the next start");
+    // A mode there isn't is as none chosen.
+    std::fs::write(
+        folder.join("settings.toml"),
+        "[window]\ngraphics = \"Best\"\n",
+    )
+    .unwrap();
+    assert_eq!(window_kept(&folder), Window::default());
     let _ = std::fs::remove_dir_all(folder);
 }

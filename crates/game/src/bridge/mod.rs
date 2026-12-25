@@ -78,6 +78,7 @@ pub use looks::ClipNames;
 pub use menus::OnButton;
 pub use particles::EffectAsk;
 pub use screens::{ScreenState, ShownScreens, Typing};
+pub use settings::{MODES, Window, window_kept};
 pub use sounds::SoundAsk;
 pub use stops::{
     Answer, Ask, Call, CallFrame, Finished, Go, Page, Pause, Place, Ran, Reason, Shown, Stop,
@@ -239,6 +240,14 @@ pub const CALLS: &[&str] = &[
     "set_shaking",
     "flashes",
     "set_flashes",
+    "full_screen",
+    "set_full_screen",
+    "vertical_sync",
+    "set_vertical_sync",
+    "most_frames",
+    "set_most_frames",
+    "graphics_mode",
+    "set_graphics_mode",
     "text_speed",
     "set_text_speed",
     "is_typing",
@@ -674,6 +683,7 @@ impl Bridge {
             context.clips = clips;
             context.clips_files = game_names.clips_files.iter().cloned().collect();
             context.saves.clone_from(&game_names.saves);
+            context.window_own.clone_from(&game_names.window);
             // The player's settings from the last run.
             if let Some(folder) = &game_names.saves {
                 context.settings = settings::Settings::load(folder);
@@ -1573,6 +1583,7 @@ impl Bridge {
             language: String::new(),
             dialogue: Default::default(),
             settings: Default::default(),
+            window_own: Default::default(),
             settings_changed: false,
             typed_out: Vec::new(),
             skeletons: BTreeMap::new(),
@@ -1618,6 +1629,14 @@ impl Bridge {
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
             context.skeletons = skeletons;
         }
+    }
+
+    /// How the player wants the game's window, by the options screen.
+    pub fn window_chosen(&self) -> Window {
+        self.lua
+            .app_data_ref::<Context>()
+            .map(|c| c.settings.window.clone())
+            .unwrap_or_default()
     }
 
     /// The game's picture is `resolution` pixels, which screens are laid
