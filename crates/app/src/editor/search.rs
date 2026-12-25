@@ -67,6 +67,8 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
         "Fold or open the bottom panel",
         "Ctrl + Space",
     ),
+    (Command::Export, "Export…", ""),
+    (Command::ExportAgain, "Export the game", ""),
     (Command::Documentation, "Documentation", "F1"),
 ];
 

@@ -19,13 +19,14 @@ pub(super) fn hint(what: &str, next: Option<&str>, key: &str) -> String {
 }
 
 /// The File menu, opened by its tab: opening and saving the level, the
-/// project's settings (with a project open), and quitting.
+/// project's settings and exports (`export` says the last again, with a
+/// project open), and quitting.
 pub(super) fn file_menu(
     tab: &egui::Response,
     settings: &mut bool,
     speed: &mut bool,
     command: &mut Option<Command>,
-    project: bool,
+    export: Option<&str>,
 ) {
     egui::Popup::menu(tab).show(|ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -66,9 +67,19 @@ pub(super) fn file_menu(
             }
         }
         widgets::menu_line(ui);
-        if project && widgets::menu_row(ui, "Project settings…", "").clicked() {
-            *settings = true;
-            ui.close();
+        if let Some(export) = export {
+            if widgets::menu_row(ui, "Project settings…", "").clicked() {
+                *settings = true;
+                ui.close();
+            }
+            if widgets::menu_row(ui, "Export…", "").clicked() {
+                *command = Some(Command::Export);
+                ui.close();
+            }
+            if widgets::menu_row(ui, export, "").clicked() {
+                *command = Some(Command::ExportAgain);
+                ui.close();
+            }
         }
         if widgets::menu_row(ui, "Speed test…", "").clicked() {
             *speed = true;
@@ -320,13 +331,8 @@ impl Editor {
         let file = ribbon::menu_row(&mut row, "File", menu_open);
         let mut settings = false;
         let mut speed = false;
-        file_menu(
-            &file,
-            &mut settings,
-            &mut speed,
-            command,
-            self.project.is_some(),
-        );
+        let export = self.project.is_some().then(|| self.export_again_words());
+        file_menu(&file, &mut settings, &mut speed, command, export.as_deref());
         if settings {
             self.show_project_settings();
         }

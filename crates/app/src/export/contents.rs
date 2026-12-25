@@ -161,6 +161,20 @@ fn sound(
     })
 }
 
+/// About how many bytes the sound file at `path` takes in a pack.
+pub(crate) fn sound_room(path: &std::path::Path, settings: &super::settings::Sound) -> u64 {
+    let own = std::fs::metadata(path).map_or(0, |about| about.len());
+    let Ok((seconds, _)) = sound::takes(path) else {
+        return own;
+    };
+    if seconds < f64::from(settings.whole_under) {
+        return own;
+    }
+    let (music, sounds) = settings.kbps();
+    let kbps = if seconds > MUSIC { music } else { sounds };
+    own.min((seconds * f64::from(kbps) * 125.0) as u64)
+}
+
 /// The largest file read to go in.
 const MOST: usize = 1 << 30;
 

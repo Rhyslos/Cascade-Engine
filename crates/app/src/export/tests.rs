@@ -17,7 +17,7 @@ fn a_project_with_a_mistake_isn_t_exported() {
     std::fs::write(root.join("hen.cas"), "module Hen\n nothing\n").unwrap();
     let ready = Ready::open(&root).unwrap();
     let to = inside.join("Farm.cpack");
-    let why = write_pack(&ready, &Settings::default(), &to, None, &|| false).unwrap_err();
+    let why = write_pack(&ready, &Settings::default(), &to, None, &|_, _| true).unwrap_err();
     assert!(why.contains("hen.cas"), "{why}");
     assert!(!to.exists());
     let _ = std::fs::remove_dir_all(inside);
@@ -108,7 +108,7 @@ fn every_picture_and_sound_comes_back_however_it_s_kept() {
             ..plain.clone()
         };
         let to = root.join(format!("{name}.cpack"));
-        let written = write_pack(&ready, &settings, &to, None, &|| false).unwrap();
+        let written = write_pack(&ready, &settings, &to, None, &|_, _| true).unwrap();
         assert!(written.pictures.pictures > 10, "{name}");
         let game = crate::shipped::Shipped::open(&to).unwrap();
         let shipped = game.library().unwrap();
@@ -161,7 +161,7 @@ fn a_demo_has_its_levels_and_only_what_they_use() {
         levels: vec![main.clone()],
         ..Settings::default()
     };
-    let written = write_pack(&ready, &settings, &to, None, &|| false).unwrap();
+    let written = write_pack(&ready, &settings, &to, None, &|_, _| true).unwrap();
     assert!(written.unused.contains(&"sounds/Unheard.ogg".to_string()));
     let there = |path: &str| pack::Pack::open(&to).unwrap().has(path);
     assert!(there(&main) && !there("sounds/Unheard.ogg"));
@@ -175,11 +175,11 @@ fn a_demo_has_its_levels_and_only_what_they_use() {
     // Whatever nothing uses, kept because it's said; and what's used, not.
     settings.always = vec!["sounds/Unheard.ogg".to_string()];
     settings.never = vec!["sounds/FarmTune.ogg".to_string()];
-    write_pack(&ready, &settings, &to, None, &|| false).unwrap();
+    write_pack(&ready, &settings, &to, None, &|_, _| true).unwrap();
     assert!(there("sounds/Unheard.ogg") && !there("sounds/FarmTune.ogg"));
     // A game can't start where it has no level.
     settings.levels = vec![others[0].path.clone()];
-    let why = write_pack(&ready, &settings, &to, None, &|| false).unwrap_err();
+    let why = write_pack(&ready, &settings, &to, None, &|_, _| true).unwrap_err();
     assert!(why.contains("first level"), "{why}");
     let _ = std::fs::remove_dir_all(root);
 }
@@ -191,7 +191,7 @@ fn made(root: &Path, settings: &Settings, player: &Path) -> Result<making::Done,
         password: "",
     };
     let watch = Watch {
-        doing: &|_| {},
+        doing: &|_, _| {},
         stop: &std::sync::atomic::AtomicBool::new(false),
     };
     make(&Ready::open(root).unwrap(), settings, &with, &watch)
@@ -272,7 +272,7 @@ fn a_game_is_one_file_or_a_zip_and_leaves_nothing_of_the_last_kind() {
     // One that's stopped leaves the last as it was, and nothing half made.
     let stop = std::sync::atomic::AtomicBool::new(true);
     let watch = Watch {
-        doing: &|_| {},
+        doing: &|_, _| {},
         stop: &stop,
     };
     let with = With {

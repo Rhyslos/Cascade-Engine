@@ -97,6 +97,10 @@ icons! {
     Import = "import", Line,
         lines: ["M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 12.5v1h11v-1"];
 
+    /// An arrow out of a tray: Export.
+    Export = "export", Line,
+        lines: ["M8 10v-8M4.5 5.5L8 2l3.5 3.5M2.5 12.5v1h11v-1"];
+
     /// A cog: Project settings.
     Gear = "gear", Line,
         lines: [

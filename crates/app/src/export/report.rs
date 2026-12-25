@@ -45,6 +45,14 @@ impl Done {
         lines
     }
 
+    /// Whether it drew in every way it was tried that this computer has.
+    pub(crate) fn works(&self) -> bool {
+        !self
+            .tried
+            .iter()
+            .any(|(_, t)| matches!(t, Tried::Failed(_)))
+    }
+
     /// What it did.
     pub(crate) fn did(&self) -> Vec<Line> {
         let line = |good, what: &str, words: String| (good, what.to_string(), words);
@@ -56,7 +64,9 @@ impl Done {
                 format!("no mistakes, {}", count(self.levels, "level")),
             ),
             line(Good::Yes, "Compiled the code", count(self.code, "file")),
-            line(
+        ];
+        if pictures.pictures > 0 {
+            lines.push(line(
                 Good::Yes,
                 "Made the pictures ready",
                 format!(
@@ -64,13 +74,15 @@ impl Done {
                     count(pictures.pictures, "picture"),
                     count(pictures.sheets, "sheet")
                 ),
-            ),
-            line(
+            ));
+        }
+        if self.sounds > 0 {
+            lines.push(line(
                 Good::Yes,
                 "Made the sounds ready",
                 count(self.sounds, "sound"),
-            ),
-        ];
+            ));
+        }
         if !self.written.unused.is_empty() {
             let many = count(self.written.unused.len(), "file");
             lines.push(line(Good::Yes, "Left out", format!("{many} nothing uses")));

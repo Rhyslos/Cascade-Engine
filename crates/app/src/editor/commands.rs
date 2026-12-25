@@ -80,6 +80,10 @@ pub(super) enum Command {
     FoldDrawer,
     /// Open the user guide.
     Documentation,
+    /// Opens the Export page.
+    Export,
+    /// Makes the last export again.
+    ExportAgain,
 }
 
 /// The list the Delete key works on: the one clicked in last, so a file
@@ -270,7 +274,7 @@ impl Editor {
             Front::Skeleton => Some(self.skeleton_page.as_ref()?.can_step(back)),
             Front::Conversation => Some(self.conversation_page.as_ref()?.can_step(back)),
             Front::Flow => Some(self.front_flow()?.steps.can(back)),
-            Front::Settings | Front::Translations => Some(false),
+            Front::Settings | Front::Export | Front::Translations => Some(false),
             Front::Level | Front::Game | Front::Picture | Front::Code => None,
         };
         Some([can(true)?, can(false)?])
@@ -310,7 +314,7 @@ impl Editor {
             Front::Sheet => self.step_sheet(back),
             Front::Conversation => self.step_conversation(back),
             Front::Flow => self.step_flow(back),
-            Front::Settings | Front::Translations => return,
+            Front::Settings | Front::Export | Front::Translations => return,
             Front::Level | Front::Game | Front::Picture | Front::Code => {
                 self.step_level(back);
                 return;
@@ -360,6 +364,8 @@ impl Editor {
         }
         match (command, &self.path) {
             (Command::FoldDrawer, _) => self.drawer_open = !self.drawer_open,
+            (Command::Export, _) => self.show_exports(),
+            (Command::ExportAgain, _) => self.make_export_again(),
             (Command::Documentation, _) => {
                 self.message = Some(match crate::guide::open() {
                     Ok(()) => "Opened the guide in your browser".to_string(),

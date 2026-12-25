@@ -47,6 +47,11 @@ mod commands;
 mod component_menu;
 mod draw_layers;
 mod entity_picker;
+mod export_beside;
+mod export_done;
+mod export_making;
+mod export_page;
+mod export_rows;
 mod flow_cards;
 mod flow_cas;
 mod flow_files;
@@ -394,6 +399,8 @@ pub(crate) struct Editor {
     moment_page: moment_page::MomentPage,
     /// Whether File › Project settings is open on its tab, and in front.
     settings_open: bool,
+    /// File › Export…: its page, and the export being made.
+    export_page: export_page::ExportPage,
     /// The data tables open, each on a tab of its own, and which is in
     /// front of the level's, if one is.
     tables: Vec<table_page::OpenTable>,
@@ -682,6 +689,7 @@ impl Editor {
             sound_page: sound_page::SoundPage::default(),
             moment_page: moment_page::MomentPage::default(),
             settings_open: false,
+            export_page: Default::default(),
             tables: Vec::new(),
             code_page: None,
             sounds: sounds::Sounds::default(),
@@ -773,6 +781,9 @@ impl Editor {
     /// What the game does while its window isn't in front: in the editor,
     /// the editor's.
     pub(super) fn when_away(&self) -> crate::window_settings::Away {
+        if self.is_only_tried() {
+            return crate::window_settings::Away::GoesOn;
+        }
         self.project
             .as_ref()
             .map(|p| p.file.window.away)
@@ -935,6 +946,7 @@ impl Editor {
             Front::Sound => self.sounds_list(ui, places.left),
             Front::Moment => self.moments_list(ui, places.left),
             Front::Settings => self.settings_list(ui, places.left),
+            Front::Export => self.exports_list(ui, places.left),
             // The Conversation and flow pages take the left and right slots themselves.
             Front::Conversation | Front::Flow => {}
             _ => self.level_panel(ui, places.left, &mut command),
@@ -965,6 +977,7 @@ impl Editor {
             Front::Code => self.code_page_view(&mut inside, view),
             Front::Table(_) => self.table_page(&mut inside, view),
             Front::Settings => self.settings_page(&mut inside, view),
+            Front::Export => self.exports_page(&mut inside, view),
             Front::Effect => self.effects_centre(&mut inside, view),
             Front::Sound => self.sound_centre(&mut inside, view),
             Front::Moment => self.moment_centre(&mut inside, view, Some(gpu)),
@@ -1005,6 +1018,9 @@ impl Editor {
             }
             Some((Purpose::Save, None)) => self.saved_as(false),
             Some((Purpose::Folder, Some(path))) => self.show_folder(&path),
+            Some((purpose @ (Purpose::ExportFolder | Purpose::Certificate), Some(path))) => {
+                self.chosen_for_export(purpose, &path);
+            }
             // The computer showed no window at all: say what works instead.
             Some((_, None)) if self.file_window.never_shown() => {
                 self.message = Some(
@@ -1021,6 +1037,8 @@ impl Editor {
         self.palette_dialog(ui.ctx());
         self.speed_window(ui.ctx());
         self.flow_cas_window(ui.ctx());
+        self.keep_exporting(ui.ctx());
+        self.password_dialog(ui.ctx());
         if std::mem::take(&mut self.quit_now) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
@@ -1052,6 +1070,7 @@ impl Editor {
             Front::Code if self.stops.now.is_some() => {
                 self.stopped_properties(ui, places.right);
             }
+            Front::Export => self.exports_beside(ui, places.right),
             Front::Settings if self.settings_page == project_settings::SettingsPage::Graphics => {
                 self.graphics_beside(ui, places.right);
             }

@@ -1104,8 +1104,7 @@ fn sum_of(found: &[Entry]) -> u64 {
     hasher.finish()
 }
 
-/// A file whose folder the Library shows with nothing in it: where finished
-/// games are.
+/// A file whose folder isn't in the Library: where finished games are.
 pub(crate) const LEFT_OUT: &str = ".not-in-library";
 
 /// Every file and folder under `root`, as entries without IDs, at most
@@ -1118,9 +1117,6 @@ fn walk(root: &Path) -> Vec<Entry> {
         let Ok(list) = std::fs::read_dir(&folder) else {
             continue;
         };
-        if depth > 0 && folder.join(LEFT_OUT).is_file() {
-            continue;
-        }
         for item in list.flatten() {
             if found.len() >= MOST_ENTRIES {
                 return found;
@@ -1138,6 +1134,9 @@ fn walk(root: &Path) -> Vec<Entry> {
                 format!("{prefix}/{name}")
             };
             if kind.is_dir() {
+                if item.path().join(LEFT_OUT).is_file() {
+                    continue;
+                }
                 if depth < DEEPEST {
                     folders.push((item.path(), path.clone(), depth + 1));
                 }

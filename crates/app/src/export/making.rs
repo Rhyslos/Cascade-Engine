@@ -18,7 +18,7 @@ const EXPORTS: &str = "exports";
 /// The licences' file beside the game.
 const LICENCES: &str = "licences.txt";
 /// How many of its biggest files a finished game's report has.
-const BIGGEST: usize = 20;
+const BIGGEST: usize = 8;
 
 /// Something in a game, and how many bytes it takes there.
 pub(crate) type Room<T> = (T, u64);
@@ -62,8 +62,8 @@ pub(crate) struct Changed {
 
 /// How making a game is getting on: told as it goes, and stopped by.
 pub(crate) struct Watch<'a> {
-    /// What's being done now.
-    pub(crate) doing: &'a dyn Fn(&str),
+    /// What's being done now, and how much of it is done, from 0 to 1.
+    pub(crate) doing: &'a dyn Fn(&str, f32),
     pub(crate) stop: &'a AtomicBool,
 }
 
@@ -73,7 +73,7 @@ impl Watch<'_> {
         if self.stop.load(Ordering::Relaxed) {
             return Err("it was stopped".to_string());
         }
-        (self.doing)(words);
+        (self.doing)(words, 0.0);
         Ok(())
     }
 }
@@ -175,6 +175,7 @@ pub(crate) fn make(
     let making = Making(beside(&to));
     let _ = std::fs::remove_dir_all(&making.0);
     std::fs::create_dir_all(&making.0).map_err(cant)?;
+    hide_from_library(&project.root, &to);
 
     // What's in the folder once it's done; for a zip, in the folder in it.
     let game = making.0.join("game");
@@ -189,14 +190,16 @@ pub(crate) fn make(
     });
     let before = Pack::open(&last).ok();
 
-    watch.next("Packing the game's files")?;
+    let packing = "Packing the game's files";
+    watch.next(packing)?;
     let mut how = settings.clone();
     if is_one_file {
         how.split = 0;
     }
     let pack_path = game.join(&pack_name);
-    let written = write_pack(ready, &how, &pack_path, before.as_ref(), &|| {
-        watch.stop.load(Ordering::Relaxed)
+    let written = write_pack(ready, &how, &pack_path, before.as_ref(), &|done, of| {
+        (watch.doing)(packing, done as f32 / of.max(1) as f32);
+        !watch.stop.load(Ordering::Relaxed)
     })?;
     let made = Pack::open(&pack_path)?;
     let changed = before.as_ref().map(|before| changes(before, &made));
@@ -258,7 +261,6 @@ pub(crate) fn make(
     };
     watch.next("Putting it in its folder")?;
     let files = put_in_place(&place, &to)?;
-    hide_from_library(&project.root, &to);
     let count = |kind: Kind| written.kinds.iter().filter(|k| **k == kind).count();
     Ok(Done {
         program: files
@@ -409,6 +411,8 @@ fn room_in(pack: &Pack) -> (Vec<Room<&'static str>>, Vec<Room<String>>) {
         files.push((name, room));
     }
     files.sort_by_key(|(name, room)| (std::cmp::Reverse(*room), name.clone()));
+    // Those on a sheet are only its number.
+    files.retain(|(_, room)| *room > 16);
     files.truncate(BIGGEST);
     let room = vec![
         ("Pictures", pictures),

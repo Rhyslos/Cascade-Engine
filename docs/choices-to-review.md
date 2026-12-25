@@ -1137,3 +1137,14 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **The certificate's password is asked each time and never written down;** an export from the command line reads it from `CASCADE_SIGN_PASSWORD`. *Alternative:* kept in the project.
 - **The licences of what the engine is made with go beside every game** (`licences.txt`), or in it when it's one file: starting it with `--licences` writes them out. *Alternative:* a page in the game.
 - **A game in one file isn't split into parts;** a folder or a zip can be. *Alternative:* none.
+
+## The Export page (2026-12-25)
+
+- **A project with no exports of its own shows one, Windows,** kept in the project's file only once something in it's changed. *Alternative:* written as the page opens.
+- **The first export keeps the game's name as its save folder's,** so renaming the game later loses nobody's saves. *Alternative:* asked.
+- **Pages open in the editor are saved as an export starts,** as they are for Play; a level that isn't saved is said beside it, and goes in as last saved. *Alternative:* everything saved at once.
+- **Exporting goes on whatever page is in front,** and the editor can be used meanwhile. *Alternative:* a window over everything.
+- **A game being tried opens behind other windows, in a window whatever it starts as, and unheard.** *Alternative:* as players will see it.
+- **About how big is worked out from each file,** its pictures squeezed for real and sounds from how long they are. The most squeezed is guessed as Balanced is, which is a little more. *Alternative:* only what the last export was.
+- **Several exports made together don't open their folders or play after.** *Alternative:* each does.
+- **An export's row in the list always shows its settings;** what came of the last one is a click away, beside them. *Alternative:* whichever was seen last.

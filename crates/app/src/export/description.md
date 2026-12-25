@@ -6,6 +6,7 @@ Making a finished game of a project.
 | --- | --- |
 | `mod.rs` | A project read and checked for an export, choosing what goes in, and writing its pack. |
 | `settings.rs` | How one of a project's exports is made. |
+| `guess.rs` | About how big a game will be and what's left out, without making it. |
 | `uses.rs` | Which of a project's files its game needs, found by the IDs, places and names in the others. |
 | `pictures.rs` | Pictures made ready: their edges cut, and those seen together put on sheets. |
 | `contents.rs` | What goes in: each kind of file as the player reads it, the code compiled, and what the game knows of itself. |
