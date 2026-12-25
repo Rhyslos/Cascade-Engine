@@ -194,6 +194,7 @@ pub(crate) fn beside(
         mistakes: settings.mistakes,
         features: settings.features.clone(),
         check_whole: settings.check_whole,
+        singles: checked.singles.clone(),
         players_add_files: settings.players_add_files,
     };
     let mut file = project.file.clone();

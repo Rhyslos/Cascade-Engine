@@ -3,6 +3,12 @@ use super::*;
 fn sample() -> GameSave {
     GameSave {
         kept: Vec::new(),
+        singles: vec![SavedModule {
+            module: "Purse".to_string(),
+            state: None,
+            fields: vec![("gold".to_string(), Saved::Int(120))],
+            parts: Vec::new(),
+        }],
         light: [0.5, 0.25, 1.0],
         look: Some("Winter".to_string()),
         format: FORMAT,

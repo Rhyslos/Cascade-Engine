@@ -4,8 +4,9 @@
 //! and parts, as they are now), and every module on each entity as Cas
 //! keeps one ([`cas::host::Snapshot`]): its state's option and every
 //! field. A field holding an entity is saved as that entity; one holding
-//! another module as `nothing`, as Cas's own `Save` does. Code for the whole game (single modules) saves itself
-//! with Cas's `Save`, kept in the same folder.
+//! another module as `nothing`, as Cas's own `Save` does. The code for the
+//! whole game (single modules) is in it too, but for those the project
+//! leaves out.
 
 pub use cas::host::Snapshot;
 use cas::host::Value;
@@ -16,7 +17,7 @@ use std::time::SystemTime;
 /// A saved game's extension.
 pub const EXTENSION: &str = "csave";
 /// The file's format: a newer one is refused.
-pub const FORMAT: u32 = 5;
+pub const FORMAT: u32 = 6;
 /// The most bytes a saved game may have.
 pub const MAX_BYTES: usize = 64 << 20;
 /// The longest a save's name may be.
@@ -60,6 +61,10 @@ pub struct GameSave {
     /// file, with the modules on it in the order they were put on.
     #[serde(default)]
     pub modules: Vec<SavedEntity>,
+    /// The code for the whole game: its single modules, each as it was, but
+    /// for its fields holding other modules.
+    #[serde(default, rename = "single", skip_serializing_if = "Vec::is_empty")]
+    pub singles: Vec<SavedModule>,
     /// The levels left by `World.visit`, each as it was.
     #[serde(default, rename = "left", skip_serializing_if = "Vec::is_empty")]
     pub kept: Vec<KeptLevel>,
@@ -244,7 +249,36 @@ impl Saved {
     }
 }
 
+/// Whether another module, or anything else that can't be saved, is held in
+/// `value`, however deep.
+fn holds_a_module(value: &Value) -> bool {
+    match value {
+        Value::Module(_) | Value::Other { .. } => true,
+        Value::Array(items) => items
+            .iter()
+            .any(|(k, v)| holds_a_module(k) || holds_a_module(v)),
+        Value::Grid { squares, .. } => squares.iter().any(holds_a_module),
+        Value::Data { values, .. } => values.iter().any(|(_, v)| holds_a_module(v)),
+        _ => false,
+    }
+}
+
+/// `snapshot` without its fields that hold other modules: put back, those
+/// stay as they are.
+fn without_modules(mut snapshot: Snapshot) -> Snapshot {
+    snapshot.fields.retain(|(_, value)| !holds_a_module(value));
+    let parts = std::mem::take(&mut snapshot.parts).into_iter();
+    snapshot.parts = parts.map(|(n, p)| (n, without_modules(p))).collect();
+    snapshot
+}
+
 impl SavedModule {
+    /// A single module as Cas keeps it, saved: it goes on being the one it
+    /// is, so a field holding another module is left out, not emptied.
+    pub fn of_single(snapshot: Snapshot, entity: &dyn Fn(&Value) -> Option<usize>) -> Self {
+        Self::of(&without_modules(snapshot), entity)
+    }
+
     /// A module as Cas keeps it, saved.
     pub fn of(snapshot: &Snapshot, entity: &dyn Fn(&Value) -> Option<usize>) -> Self {
         Self {

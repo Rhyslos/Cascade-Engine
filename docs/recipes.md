@@ -114,7 +114,7 @@ module Player {
 end
 ```
 
-A checkpoint is a Zone with nothing else: a flag's picture can be its child. To keep checkpoints in a saved game, save `Respawn` with `Save.write("respawn", Respawn)` (Saving and loading, in game-code.md). From another file, write `export` before `single module Respawn` first, and import it.
+A checkpoint is a Zone with nothing else: a flag's picture can be its child. A saved game keeps the last one reached, as it does every single module (Saving and loading, in game-code.md).
 
 ## Things to collect
 
