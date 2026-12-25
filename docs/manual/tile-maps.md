@@ -50,6 +50,8 @@ Grass has an edge, and an edge has corners. Tiles that **join** pick the right o
 
 **Corners count** is for sheets of 47 tiles, which have their inner corners drawn too.
 
+**Also joins** is for two sets that lie side by side, such as dry and wet soil: click **+ Set** and choose the other. Neither makes an edge against the other then, and each keeps its own look, so both can be painted on one tile map.
+
 ## Values in cells
 Each cell can remember things for itself: *is it watered? how many days has it grown?* Add them on the sprite sheet's page, under **Cell values**: each is a yes or no, a number, or words. Every map painted with that sheet gets them. Paint them in a level by choosing **Cell values** on the Brush card, or set them in code, where they're saved with the game:
 

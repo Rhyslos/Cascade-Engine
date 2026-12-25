@@ -555,6 +555,7 @@ fn path_map(corners: bool) -> TileMap {
     map.sets = std::sync::Arc::new(vec![JoinSet {
         name: "Path".into(),
         corners,
+        also: Vec::new(),
     }]);
     map.tiles = std::sync::Arc::new(vec![
         tile("Lone", 0),
@@ -622,6 +623,42 @@ fn where_corners_count_a_corner_joins_only_when_both_its_sides_do() {
     let set = sides.sets[0].clone();
     assert_eq!(sides.sides_at((1, 1), &set), 0x0f);
     assert_eq!(sides.get((1, 1)), Some("Block"));
+}
+
+#[test]
+fn a_set_goes_on_into_another_it_also_joins_and_that_one_into_it() {
+    let mut map = path_map(false);
+    let mut tiles = map.tiles.to_vec();
+    for mut tile in map.tiles.iter().cloned() {
+        tile.name = format!("Wet{}", tile.name);
+        tile.joins = "Wet".into();
+        tiles.push(tile);
+    }
+    map.tiles = std::sync::Arc::new(tiles);
+    let mut sets = map.sets.to_vec();
+    sets.push(JoinSet {
+        name: "Wet".into(),
+        corners: false,
+        also: Vec::new(),
+    });
+    map.sets = std::sync::Arc::new(sets.clone());
+    let row = |map: &mut TileMap| -> Vec<String> {
+        for (x, tile) in ["Lone", "WetLone", "Lone"].into_iter().enumerate() {
+            map.paint((x as i32, 0), None);
+            map.paint((x as i32, 0), Some(tile));
+        }
+        let cells = (0..3).filter_map(|x| map.get((x, 0)));
+        cells.map(str::to_string).collect()
+    };
+    assert_eq!(row(&mut map), ["Lone", "WetLone", "Lone"]);
+    // Said by one of the two, it's so for both.
+    for (one, other) in [(0, "Wet"), (1, "Path")] {
+        let mut sets = sets.clone();
+        sets[one].also = vec![other.to_string()];
+        map.sets = std::sync::Arc::new(sets);
+        assert_eq!(row(&mut map), ["EndLeft", "WetAcross", "EndRight"]);
+        assert_eq!(read(&write(&map)).unwrap().sets, map.sets);
+    }
 }
 
 #[test]

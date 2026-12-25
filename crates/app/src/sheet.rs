@@ -18,8 +18,9 @@ pub(crate) const MAX_BYTES: usize = 4 * 1024 * 1024;
 /// settings as tiles (`settings`, `sets`), 6 the values every cell of a
 /// map using it keeps and the code put on such maps (`values`, `code`), 7
 /// the folders its pieces are sorted into (`folders`), 8 its animations
-/// (`animations`), 9 its looks (`looks`).
-const FORMAT: u32 = 9;
+/// (`animations`), 9 its looks (`looks`), 10 the sets a set also joins
+/// (`also`).
+const FORMAT: u32 = 10;
 
 /// A sprite sheet: its picture, how it's cut, and the pieces.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -306,7 +307,7 @@ mod tests {
         let mut sheet = Sheet::of("0123456789abcdef");
         sheet.taken = Some(vec![[16, 16, 16, 16]]);
         let text = write(&sheet);
-        assert!(text.contains("format = 9"));
+        assert!(text.contains("format = 10"));
         assert_eq!(read(&text).unwrap().taken, Some(vec![[16, 16, 16, 16]]));
         let older = read("format = 1\npicture = \"x\"\n").unwrap();
         assert_eq!(
