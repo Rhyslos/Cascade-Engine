@@ -7,6 +7,7 @@ pub(crate) mod code_lines;
 pub(crate) mod colour_picker;
 pub(crate) mod fields;
 pub(crate) mod frame;
+pub(crate) mod game_picture;
 pub(crate) mod graph;
 pub(crate) mod graph_draw;
 pub(crate) mod graph_menu;
