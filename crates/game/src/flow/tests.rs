@@ -18,6 +18,7 @@ const NO_NODE: &[(&str, &str)] = &[
     ),
     ("Dialogue.when", "the editor's own"),
     ("Dialogue.does", "the editor's own"),
+    ("Dialogue.says", "the editor's own"),
     ("Flow.ran", "the editor's own"),
     ("World.tileMap", "every tile node's Map starts on it"),
 ];

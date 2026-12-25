@@ -1210,6 +1210,7 @@ end
 - **What happens is heard as game-wide events** at the start of the next tick: `DialogueStarted(Conversation)`, `LineShown(Speaker, string)`, `ChoicesShown()` and `DialogueEnded(Conversation)`.
 - **A locked option** is shown, but can't be chosen while its condition says no; any other option whose condition says no isn't shown.
 - **A line's words are in the player's language:** the lines files' `Gardener.hello` (an option's `Gardener.menu.option1`), or the conversation's own words where there's none yet.
+- **Words can hold values,** in lines and options alike: `That's {Bag.gold} gold.` It's game code as in a screen's text, checked before the game runs (a mistake names the place: `offer.words1`), and worked out as the line is reached, so it doesn't change while it's read. A translation uses the same braces, in any order; one the line's own words don't have is shown as written.
 - **A condition or effect that goes wrong counts as no,** and is said in the Console naming the conversation and the place. A walk that goes round more than 1,000 nodes without the player, or leads to a node that isn't there, ends the conversation and says why.
 - Inventories, quests and shops are the game's own code: a conversation's conditions and effects call it.
 

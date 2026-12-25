@@ -1207,3 +1207,5 @@ What a bug's fix had to choose, for the project lead to change.
 - **A click stays on a screen that shows something to click** (the project lead, 2026-12-25), and passes through one that doesn't. It's the button going down that counts: dragged off the screen it's still the screen's, and dragged onto one it's still the game's. *Alternative:* where the mouse is each moment.
 - **`Screens.pointedAt()` says the keys' button first,** then the one under the mouse. *Alternative:* two calls.
 - **`CameBack` is sent when a kept level is come back to,** with how many seconds it was left, and not the first time it's entered: its code's `init` does for that. *Alternatives:* levels that go on running while they're left, which costs time each tick for every one kept; or each entity told on its own.
+- **A conversation's values are worked out as its line is reached,** and stay so while it's shown. *Alternative:* read all the time, as a screen's are, so a line could change as it's typing out.
+- **A translated line can use only the values its own line has.** *Alternative:* any code, checked for each language.

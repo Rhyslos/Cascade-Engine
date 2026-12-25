@@ -9,7 +9,9 @@
 //! into blocks, handed over as the game starts with `Dialogue.when` and
 //! `Dialogue.does` ([`crate::conversations::cas_code`]); the walk calls
 //! them as it reaches them. A block that goes wrong counts as no, and is
-//! said as a problem naming the conversation and the place.
+//! said as a problem naming the conversation and the place. What's between
+//! a line's braces (`{Bag.gold}`) is code too (`Dialogue.says`), worked out
+//! as the line is reached.
 //!
 //! What happens is heard as game-wide events at the start of the next
 //! tick: `DialogueStarted`, `LineShown`, `ChoicesShown`, `DialogueEnded`.
@@ -41,6 +43,8 @@ pub(super) struct Talk {
     pub(super) started: u64,
     /// The choice the keys are on, among those shown.
     pub(super) focus: usize,
+    /// What its words' braces hold, as it was reached.
+    pub(super) values: Vec<(String, String)>,
 }
 
 /// What the game's conversations need while it runs.
@@ -125,6 +129,8 @@ export single module Dialogue {{
     -- engine. Game code never needs them.
     method when(string id, method bool() question) {{ }}
     method does(string id, method() effect) {{ }}
+    -- The editor's: how what's between a line's braces reaches the engine.
+    method says(string id, method string() worked) {{ }}
 }}
 
 -- Sent as a conversation starts.
@@ -185,6 +191,9 @@ return {
 			when = function(_, id, question)
 				engine.dialogue_keep(tostring(id), question)
 			end,
+			says = function(_, id, words)
+				engine.dialogue_keep(tostring(id), words)
+			end,
 			does = function(_, id, effect)
 				engine.dialogue_keep(tostring(id), effect)
 			end,
@@ -220,10 +229,44 @@ impl Asking<'_> {
             }
             _ => why,
         };
+        let then = if what == "words" {
+            "are shown as written"
+        } else {
+            "counted as no"
+        };
         self.problems.push(format!(
-            "The conversation {}'s {what} at {key} went wrong, so it counted as no: {why}",
-            self.conversation
+            "The conversation {}'s {what} at {key} went wrong, so {} {then}: {why}",
+            self.conversation,
+            if what == "words" { "they" } else { "it" },
         ));
+    }
+
+    /// What the braces hold in the words of `stop`, each by what's written
+    /// there.
+    fn values(&mut self, stop: &Stop) -> Vec<(String, String)> {
+        let (node, texts): (_, Vec<(Option<usize>, &str)>) = match stop {
+            Stop::Line { node, text, .. } => (node, vec![(None, text)]),
+            Stop::Choices { node, options } => {
+                let texts = options.iter().map(|(o, text, _)| (Some(*o), text.as_str()));
+                (node, texts.collect())
+            }
+            Stop::End => return Vec::new(),
+        };
+        let mut values: Vec<(String, String)> = Vec::new();
+        for (option, text) in texts {
+            for (n, hole) in crate::lines::holes(text).into_iter().enumerate() {
+                let node = node.clone();
+                let key = conversations::Code::Words { node, option, n }.key();
+                let Some(block) = self.block(&key).cloned() else {
+                    continue;
+                };
+                match block.call::<String>(()) {
+                    Ok(value) => values.push((hole, value)),
+                    Err(why) => self.went_wrong("words", &key, &why),
+                }
+            }
+        }
+        values
     }
 }
 
@@ -296,12 +339,13 @@ impl super::context::Context {
         self.world.held = false;
     }
 
-    /// The words of `key` in the player's language, or `own` where the
-    /// translations have none.
-    pub(super) fn talk_words(&self, key: &str, own: &str) -> String {
-        self.translations
-            .find(&self.language, key)
-            .unwrap_or_else(|| own.to_string())
+    /// The words of `talk`'s `node`, or its `option`, in the player's
+    /// language, or `own` where the translations have none, their braces
+    /// filled.
+    fn talk_words(&self, talk: &Talk, node: &str, option: Option<usize>, own: &str) -> String {
+        let key = conversations::text_key(&talk.conversation, node, option);
+        let found = self.translations.find(&self.language, &key);
+        crate::lines::fill(found.as_deref().unwrap_or(own), &talk.values)
     }
 }
 
@@ -367,6 +411,10 @@ fn step(lua: &Lua, how: Step) -> mlua::Result<()> {
             .map(|to| conversations::walk(&conversation, &to, &mut asking)),
         _ => None,
     };
+    let values = match &walked {
+        Some((stop, _)) => asking.values(stop),
+        None => Vec::new(),
+    };
     let problems = asking.problems;
     context(lua, |c| {
         c.dialogue.walking = false;
@@ -407,19 +455,21 @@ fn step(lua: &Lua, how: Step) -> mlua::Result<()> {
             }
             _ => 0,
         };
-        c.dialogue.talk = Some(Talk {
+        let talk = Talk {
             conversation: name.clone(),
             at: stop.clone(),
             started,
             focus,
-        });
+            values,
+        };
+        c.dialogue.talk = Some(talk.clone());
         match &stop {
             Stop::Line {
                 node,
                 speaker,
                 text,
             } => {
-                let words = c.talk_words(&conversations::text_key(&name, node, None), text);
+                let words = c.talk_words(&talk, node, None, text);
                 let speaker = (!speaker.is_empty()).then(|| speaker.clone());
                 c.heard("LineShown", Some("Speaker"), speaker, Some(words));
             }
@@ -434,20 +484,16 @@ fn step(lua: &Lua, how: Step) -> mlua::Result<()> {
 
 /// The choices shown now, each with its words and whether it's open.
 fn shown(c: &super::context::Context) -> Vec<(String, bool)> {
-    match &c.dialogue.talk {
-        Some(Talk {
-            conversation,
-            at: Stop::Choices { node, options },
-            ..
-        }) => options
-            .iter()
-            .map(|(o, text, open)| {
-                let key = conversations::text_key(conversation, node, Some(*o));
-                (c.talk_words(&key, text), *open)
-            })
-            .collect(),
-        _ => Vec::new(),
-    }
+    let Some(talk) = &c.dialogue.talk else {
+        return Vec::new();
+    };
+    let Stop::Choices { node, options } = &talk.at else {
+        return Vec::new();
+    };
+    options
+        .iter()
+        .map(|(o, text, open)| (c.talk_words(talk, node, Some(*o), text), *open))
+        .collect()
 }
 
 /// Game code's `choose(n)` and `isOpen(n)` count options from 1.
@@ -513,13 +559,8 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         })
     });
     call!(lua, engine, "dialogue_words", |lua, (): ()| {
-        context(lua, |c| match &c.dialogue.talk {
-            Some(Talk {
-                conversation,
-                at: Stop::Line { node, text, .. },
-                ..
-            }) => c.talk_words(&conversations::text_key(conversation, node, None), text),
-            _ => String::new(),
+        context(lua, |c| {
+            showing(c).map_or_else(String::new, |showing| showing.words)
         })
     });
     call!(lua, engine, "dialogue_options", |lua, (): ()| {
@@ -576,13 +617,7 @@ pub(super) fn showing(c: &super::context::Context) -> Option<Showing> {
             node,
             speaker,
             text,
-        } => (
-            speaker.clone(),
-            c.talk_words(
-                &conversations::text_key(&talk.conversation, node, None),
-                text,
-            ),
-        ),
+        } => (speaker.clone(), c.talk_words(talk, node, None, text)),
         _ => (String::new(), String::new()),
     };
     Some(Showing {

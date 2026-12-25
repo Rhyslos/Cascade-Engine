@@ -969,7 +969,7 @@ fn node_card(ui: &mut Ui, page: &mut OpenConversation, at: usize, speakers: &[St
                         ui,
                         "Line's words",
                         text,
-                        "What they say. [wave], [b] and [pause 0.5] work here.",
+                        "What they say. [wave], [b], [pause 0.5] and values from your code, {Bag.gold}, work here.",
                         3,
                     );
                     if std::mem::take(&mut edit_next) {
