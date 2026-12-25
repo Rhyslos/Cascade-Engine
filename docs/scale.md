@@ -479,3 +479,17 @@ The whole check, run on the code before the sound suite (pull request 477) and a
 | 1,000 sounds placed in a level and 1,000 walkers taking two steps a second, a tick | 0.02 ms | 0.2 ms |
 
 A three-minute song used to be read whole before it played: over half a second, and 69 MB. Now only its length is looked at (1.4 ms for an Ogg, less for a WAV), and it's read as it plays.
+
+### Milestone 8's end (2026-12-25)
+
+The whole check, run on the code before game feel (pull request 482) and after it, eight rounds of each turn about on the same machine, the best of each. Every case is inside its budget, and the engine's own work is no slower. The new ones:
+
+| What | Time | Goal |
+| --- | --- | --- |
+| 2,000 particles falling, a tick | 0.04 ms | 0.6 ms |
+| 2,000 particles landing among 10,000 colliders, with trails, a tick | 0.53 ms | 3 ms |
+| 100 trails noted and drawn among 1,000 sprites in view, a frame | 0.07 ms | 1 ms |
+
+The check found one thing game feel had made slower without being asked for: a ribbon's corners made every sprite a third bigger, and drawing a tile map took half as long again (0.11 ms became 0.18). They now sit in numbers a ribbon has no other use for, and it's 0.11 ms again.
+
+Playing the town sample took 0.4 ms a frame more on this machine. Counted instruction by instruction, the engine does the same work as before (1,089 million against 1,104 million); the rest is the graphics card, which here is a program sharing the processor.
