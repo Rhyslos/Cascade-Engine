@@ -104,6 +104,8 @@ impl Editor {
         }
         self.start_watching();
         self.stops.ran = 0;
+        // What Listen plays counts its time from the editor's start.
+        self.placed_sounds.leave(&mut self.sounds);
         self.play.start(&self.world);
         let rules = self.level_rules();
         self.world.start_level(&rules, 0.0);

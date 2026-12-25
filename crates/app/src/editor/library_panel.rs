@@ -205,6 +205,8 @@ impl Editor {
         // Another project's effects aren't this one's.
         self.effects = super::effects_tab::EffectsTab::default();
         self.sound_page = super::sound_page::SoundPage::default();
+        self.placed_sounds.leave(&mut self.sounds);
+        self.sounds.leave_project();
         self.moment_page = super::moment_page::MomentPage::default();
         self.in_front = Front::Level;
         self.tables.clear();

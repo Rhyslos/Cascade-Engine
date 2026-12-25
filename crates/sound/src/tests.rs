@@ -827,6 +827,19 @@ mod game_sounds {
     }
 
     #[test]
+    fn music_that_ended_by_itself_can_be_played_again() {
+        let mut device = SoundDevice::for_tests();
+        let clip = tone();
+        device.play_music("a", &clip, &loud(1.0), 0.0).unwrap();
+        for _ in 0..2_000 {
+            device.process_for_tests();
+        }
+        assert_eq!(device.music(), None, "it's over");
+        device.play_music("a", &clip, &loud(1.0), 0.0).unwrap();
+        assert_eq!(device.music(), Some("a"));
+    }
+
+    #[test]
     fn music_loops_gives_way_to_the_next_and_carries_on_when_the_same() {
         let mut device = SoundDevice::for_tests();
         let clip = tone();

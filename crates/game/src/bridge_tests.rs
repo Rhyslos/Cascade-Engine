@@ -599,7 +599,7 @@ fn cas_s_library_holds_the_game_s_clips_looks_and_frame_events() {
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
     let printed = bridge.take_printed();
     assert!(
-        printed[0].contains("The clip `Two words` is left out of game code"),
+        printed[0].contains("The animation `Two words` is left out of game code"),
         "{printed:?}"
     );
 }

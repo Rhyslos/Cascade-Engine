@@ -25,6 +25,8 @@ struct Near {
     key: String,
     /// What's playing, for one that always does.
     playing: Option<Started>,
+    /// How loud that is by itself.
+    own: f32,
     /// When it plays next, for one that does now and then.
     next: Option<f64>,
     /// Whether it was heard at the last look.
@@ -86,6 +88,7 @@ impl PlacedSounds {
             let near = self.near.entry(one.id).or_insert_with(|| Near {
                 key: sound.sound.clone(),
                 playing: None,
+                own: 1.0,
                 next: None,
                 heard: false,
             });
@@ -165,13 +168,14 @@ impl PlacedSounds {
 /// it isn't: as far through as if it had played since the game began, so
 /// coming back to a river never starts it afresh.
 fn always_playing(near: &mut Near, one: &Heard, now: f64, sounds: &mut Sounds, library: &Library) {
-    let made = sounds.volume_of(&near.key);
     if let (Some(id), Some(device)) = (near.playing, sounds.device.as_mut())
-        && device.change_sound(id, one.volume * made, one.pan)
+        && device.change_sound(id, one.volume * near.own, one.pan)
     {
         return;
     }
-    near.playing = sounds.play_placed(&near.key, one.volume, one.pan, Some(now), library);
+    let started = sounds.play_placed(&near.key, one.volume, one.pan, Some(now), library);
+    near.playing = started.map(|(id, _)| id);
+    near.own = started.map_or(1.0, |(_, own)| own);
 }
 
 impl Editor {
@@ -292,6 +296,16 @@ mod tests {
         let mut play = || editor.sounds.play_placed(&key, 1.0, 0.0, None, library);
         assert!(play().is_some(), "the fire's start isn't a play of it");
         assert!(play().is_none(), "the play just before is");
+        let _ = std::fs::remove_dir_all(inside);
+    }
+
+    #[test]
+    fn play_starts_afresh_after_listening() {
+        let (mut editor, id, inside) = level("listened", |s| s.plays = Plays::NowAndThen([1.0; 2]));
+        look(&mut editor, [0.0, 0.0], 5_000.0);
+        editor.play();
+        assert!(!editor.placed_sounds.near.contains_key(&id));
+        editor.stop();
         let _ = std::fs::remove_dir_all(inside);
     }
 

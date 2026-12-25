@@ -257,6 +257,9 @@ pub(crate) struct GameTracks {
     last_id: u64,
     /// The music playing, by its file's key, with its sound.
     music: Option<(String, Preview)>,
+    /// How loud it was last asked to be: asked the same again, its fade goes
+    /// on.
+    music_loud: f32,
     /// Why sounds streamed from their files couldn't be played, since the
     /// app last asked.
     failed: Vec<String>,
@@ -343,6 +346,7 @@ impl GameTracks {
             playing: Vec::with_capacity(MAX_PLAYING),
             last_id: 0,
             music: None,
+            music_loud: 0.0,
             failed: Vec::new(),
             volumes: Volumes::default(),
             mono,
@@ -518,8 +522,12 @@ impl SoundDevice {
         };
         if let Some((now, sound)) = game.music.as_mut()
             && now == key
+            && sound.state() != kira::sound::PlaybackState::Stopped
         {
-            sound.set_volume(decibels(how.volume), VOLUME_FADE);
+            if game.music_loud != how.volume {
+                game.music_loud = how.volume;
+                sound.set_volume(decibels(how.volume), VOLUME_FADE);
+            }
             return Ok(());
         }
         let silent = How {
@@ -528,6 +536,7 @@ impl SoundDevice {
         };
         let mut sound = start(&mut game.songs, clip, &silent)?;
         sound.fade_in(decibels(how.volume), fade_of(seconds));
+        game.music_loud = how.volume;
         if let Some((_, mut old)) = game.music.replace((key.to_string(), sound)) {
             old.fade_out(fade_of(seconds));
         }
@@ -536,7 +545,11 @@ impl SoundDevice {
 
     /// Makes the music `volume` loud, if any plays.
     pub fn set_music_volume(&mut self, volume: f32) {
-        if let Some((_, sound)) = self.game.as_mut().and_then(|g| g.music.as_mut()) {
+        if let Some(game) = self.game.as_mut()
+            && game.music_loud != volume
+            && let Some((_, sound)) = game.music.as_mut()
+        {
+            game.music_loud = volume;
             sound.set_volume(decibels(volume), PAUSE_FADE);
         }
     }
@@ -548,12 +561,14 @@ impl SoundDevice {
         }
     }
 
-    /// The music playing, by its file's key.
+    /// The music playing, by its file's key: none once it has ended by
+    /// itself.
     pub fn music(&self) -> Option<&str> {
         self.game
             .as_ref()?
             .music
             .as_ref()
+            .filter(|(_, sound)| sound.state() != kira::sound::PlaybackState::Stopped)
             .map(|(key, _)| key.as_str())
     }
 

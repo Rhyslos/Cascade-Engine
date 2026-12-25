@@ -264,12 +264,27 @@ impl Editor {
         match asked {
             Asked::Leave => {}
             Asked::OpenSheet => {
-                let path = self.library.as_ref().and_then(|l| {
-                    let entry = l.get(&AssetId::parse(&page.clips.picture)?)?;
-                    (entry.kind == Kind::Sheet).then(|| entry.path.clone())
+                let id = AssetId::parse(&page.clips.picture);
+                let path = id.and_then(|id| {
+                    let entry = self.library.as_ref()?.get(&id)?;
+                    match entry.kind {
+                        Kind::Sheet => Some(entry.path.clone()),
+                        _ => self.sheet_of_picture(&id),
+                    }
                 });
-                if let Some(path) = path {
-                    self.open_sheet(&path);
+                match path {
+                    Some(path) => self.open_sheet(&path),
+                    // Cut before sprite sheets were files: what's picked
+                    // stays.
+                    None => {
+                        self.message = Some(
+                            "This picture has no sprite sheet to open: right-click it in the Library and choose Create sprite sheet"
+                                .to_string(),
+                        );
+                        if let Some(page) = &mut self.clips_page {
+                            page.picker = Some(picker);
+                        }
+                    }
                 }
             }
             Asked::Add { replace } => {
@@ -334,6 +349,11 @@ impl Editor {
         let mut sheet = crate::files::read_text(&full, crate::sheet::MAX_BYTES)
             .and_then(|text| crate::sheet::read(&text))
             .map_err(|why| format!("Couldn't read {path}: {why}"))?;
+        if !sheet.pieces.is_empty() {
+            return Err(format!(
+                "{path} has been cut meanwhile, so it's left as it is: pick from its frames."
+            ));
+        }
         sheet.by_hand = false;
         sheet.grid = Some(grid);
         sheet.names = names.to_string();
@@ -438,6 +458,8 @@ impl Editor {
         };
         let mut hear = Vec::new();
         let per_unit = self.pixels.per_unit;
+        // A key that ends typing, or closes a list, does nothing else.
+        let typing = self.typing_last || egui::Popup::is_any_open(ui.ctx());
         let Some(page) = &mut self.clips_page else {
             return;
         };
@@ -473,7 +495,20 @@ impl Editor {
         let picture = page.picture.as_ref().map(|(_, t, size, _)| (t.id(), *size));
         page.hitboxes.follow(page.picked);
         let mut asked = None;
+        // The animation picked may have other ways than the last one.
+        if let Some(clip) = page.clips.clips.get(page.picked)
+            && let ways = Facing::of(clip.ways)
+            && !ways.contains(&page.facing)
+        {
+            page.facing = ways[0];
+        }
         let facing = page.facing;
+        if let Some(picker) = &mut page.picker {
+            picker.keys = !typing;
+            if !pieces.is_empty() {
+                picker.cut_elsewhere();
+            }
+        }
         match (&mut page.picker, page.clips.clips.get_mut(page.picked)) {
             (Some(picker), Some(clip)) => {
                 let cut = picker.cut.as_mut().map(|cut| cut.pieces().to_vec());
@@ -742,10 +777,6 @@ fn playing(
             .max_rect(bar)
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
-    let facings = Facing::of(clip.ways);
-    if !facings.contains(&page.facing) {
-        page.facing = facings[0];
-    }
     let paused = page.paused_at.is_some();
     let (icon, says) = if paused {
         (Icon::Play, "Play the animation")
@@ -870,6 +901,7 @@ fn playing(
                 let on = OnFrame {
                     feet: shown_at.center_bottom(),
                     per_unit: fit * per_unit,
+                    flipped: clip.flips(page.facing),
                 };
                 hitboxes::on_the_frame(ui, stage, page, page.picked, shown, on);
             }

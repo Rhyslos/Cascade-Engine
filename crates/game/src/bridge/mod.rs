@@ -686,7 +686,7 @@ impl Bridge {
             ));
         }
         let unusable = [
-            ("clip", names.clips.as_slice()),
+            ("animation", names.clips.as_slice()),
             ("look", names.looks.as_slice()),
             ("frame event", names.events.as_slice()),
             ("tile", tiles),
