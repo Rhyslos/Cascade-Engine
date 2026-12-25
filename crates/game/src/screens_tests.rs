@@ -690,3 +690,47 @@ fn how_a_box_holds_its_parts_is_kept_in_its_file() {
     let broken = text.replace("pad = 2.0", "pad = -2.0");
     assert!(read(&broken).is_err());
 }
+
+#[test]
+fn a_part_tied_to_the_game_is_shown_and_coloured_by_it() {
+    let mut full = Element::panel("Full");
+    full.shown_while = " Bag.isFull() ".to_string();
+    full.colour_from = "Clock.sky".to_string();
+    let mut screen = Screen {
+        elements: vec![full, Element::panel("Plain")],
+        ..Screen::default()
+    };
+    let (text, lines) = code(&[("Hud".to_string(), screen.clone())]);
+    assert!(text.contains("Screens.showPart(ScreenPart.Hud.Full, Bag.isFull());"));
+    assert!(text.contains("Screens.setColour(ScreenPart.Hud.Full, Clock.sky);"));
+    assert!(!text.contains("Plain"));
+    // A mistake on either line is said as the element's.
+    let named: Vec<&str> = lines.iter().map(|(_, _, e)| e.as_str()).collect();
+    assert_eq!(named, ["Full", "Full"]);
+    let text = write(&screen);
+    assert_eq!(read(&text).unwrap(), screen);
+    // Left out of a finished game, but for having some.
+    leave_code_out(&mut screen);
+    assert_eq!(screen.elements[0].shown_while, "1");
+    assert_eq!(screen.elements[1].shown_while, "");
+}
+
+#[test]
+fn a_bar_keeps_the_colour_it_has_when_low() {
+    let mut bar = Element::bar("Health");
+    let plain = write(&Screen {
+        elements: vec![bar.clone()],
+        ..Screen::default()
+    });
+    assert!(!plain.contains("low"), "{plain}");
+    if let Shows::Bar { low, low_at, .. } = &mut bar.shows {
+        (*low, *low_at) = (Some([1.0, 0.0, 0.0, 1.0]), 0.25);
+    }
+    let screen = Screen {
+        elements: vec![bar],
+        ..Screen::default()
+    };
+    let text = write(&screen);
+    assert_eq!(read(&text).unwrap(), screen);
+    assert!(read(&text.replace("low_at = 0.25", "low_at = 2.5")).is_err());
+}

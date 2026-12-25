@@ -10,6 +10,7 @@ use crate::ui::theme::{colour, size, text};
 use eframe::egui::{self, Rect, Ui, pos2, vec2};
 use game::bridge::ScreenState;
 use game::screens::{self, Element, Pin, Shows};
+use std::collections::BTreeSet;
 
 /// What the canvas draws a page's screen with.
 pub(super) struct Canvas<'a> {
@@ -24,6 +25,8 @@ pub(super) struct Canvas<'a> {
     pub(super) pictures: &'a Pictures,
     /// What the screen shows in place of the game's values.
     pub(super) state: &'a ScreenState,
+    /// The parts that hides.
+    pub(super) gone: BTreeSet<String>,
     pub(super) fonts: &'a super::screen_fonts::ScreenFonts,
     /// Whether what's dragged lands in line with the parts round it.
     pub(super) snap: bool,
@@ -58,6 +61,7 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &Canvas<'_>) {
             texts: Some(&on.state.texts),
             bars: Some(&on.state.bars),
             items: Some(&on.state.items),
+            gone: Some(&on.gone),
             picked: page.picked,
             fonts: Some(on.fonts),
             ..Values::default()

@@ -152,3 +152,25 @@ fn words_that_run_into_each_other_are_found_and_a_shadow_isn_t() {
     faded[1].fade = 0.0;
     assert_eq!(overlaps(&screen, &faded), []);
 }
+
+#[test]
+fn a_part_shown_only_while_something_is_so_can_be_tried_both_ways() {
+    let mut full = Element::panel("Full");
+    full.shown_while = "Bag.isFull()".to_string();
+    let screen = Screen {
+        elements: vec![full],
+        ..Screen::default()
+    };
+    let page = OpenScreen::for_tests("Hud", screen);
+    let mut trying = Trying::default();
+    let mut played = ScreenState::default();
+    assert!(
+        hidden_by(&trying.state(&page, &played)).is_empty(),
+        "seen, to work on"
+    );
+    played.parts.insert("Hud.Full".into(), false);
+    let hidden = hidden_by(&trying.state(&page, &played));
+    assert!(hidden.contains("Hud.Full"));
+    trying.values.insert("Bag.isFull()".into(), YES.into());
+    assert!(hidden_by(&trying.state(&page, &played)).is_empty());
+}

@@ -146,6 +146,8 @@ fn options_screen() -> Screen {
                 most: "1".to_string(),
                 fill: [0.36, 0.61, 1.0, 1.0],
                 back: [0.2, 0.2, 0.24, 1.0],
+                low: None,
+                low_at: game::screens::LOW,
             },
         ));
         elements.push(inside(

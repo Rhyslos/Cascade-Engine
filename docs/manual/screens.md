@@ -21,6 +21,8 @@ The middle is the game's picture, with the level that's open behind it. The word
 
 **Show something from the game.** Words between `{` and `}` are read every tick: `Coins {Score.coins}`. A bar's **Value** and **Most** are read the same way: `Player.hp` out of `Player.maxHp`. What's named there must be an exported `single module` ([Levels and saving](levels-and-saving.md)).
 
+**Show a part only sometimes:** under **Tied to the game**, write what it's **Shown while**, such as `Bag.isFull()`. Its **Colour** can come from the game too. A bar can have **another colour when low**.
+
 **A part inside another:** pick a panel, a list or a pop-up before you add a part, and the new part goes in it.
 
 ## Settings

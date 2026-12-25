@@ -416,6 +416,8 @@ fn a_screen_s_values_are_read_from_the_game_and_misspelt_ones_are_its_mistakes()
         most: "10".to_string(),
         fill: [1.0; 4],
         back: [0.0, 0.0, 0.0, 1.0],
+        low: None,
+        low_at: game::screens::LOW,
     };
     std::fs::write(&path, game::screens::write(&hud)).unwrap();
     let checked = check(&input);

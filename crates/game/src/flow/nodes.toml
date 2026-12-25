@@ -1119,6 +1119,15 @@ says = "How full a bar on a screen is: a value, out of the most."
 in = ["part|Part|choice:ScreenPart|", "value|Value|number|1.0", "most|Out of|number|1.0"]
 cas = "Screens.setBar({part}, {value}, {most})"
 [[node]]
+key = "setPartColour"
+name = "Set part's colour"
+job = "see"
+menu = "Screens"
+icon = "screen"
+says = "Another colour for a part of a screen: a panel's, button's or bar's fill, or a text's words."
+in = ["part|Part|choice:ScreenPart|", "colour|Colour|colour|1, 1, 1, 1"]
+cas = "Screens.setColour({part}, {colour})"
+[[node]]
 key = "showPart"
 name = "Show part"
 job = "see"

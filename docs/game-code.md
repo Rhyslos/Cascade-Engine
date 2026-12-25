@@ -1039,6 +1039,8 @@ A part sits in the screen, or in a panel, list or pop-up picked when it's added 
 
 A text's words are Cas text, and a bar's value and most are Cas numbers, read from the game every tick, with their names checked like the rest of the game's code: `Gold {Score.coins}`, a bar of `Player.hp` out of `Player.maxHp`, where `Score` and `Player` are exported single modules. Game code's library is there by name too, with no import (`{Language.text(Text.Shop.Welcome)}`, a bar of `Settings.volume()`), and a text's line breaks show in the game as on the screen page. A misspelt name is a mistake in Problems, naming the screen and the element.
 
+**Tied to the game:** any part can be **Shown while** a yes or no is so (`Bag.isFull()`), and take its **Colour** from one the game has (`Clock.sky`): its fill, or a text's words. Both are read every tick, over what code sets by hand.
+
 Game code shows, hides and sets them, by the states `ScreenFile` and `ScreenPart`:
 
 ```cas
@@ -1059,7 +1061,8 @@ end
 - **`Screens.show(screen)`**, **`hide(screen)`** and **`isShown(screen)`**.
 - **A level change hides every screen** but those with **Stays when the level changes** ticked (in Properties, with no part picked on the Screen page) and the dialogue box while a conversation goes on, whoever showed them, then shows the new level's own, as listed on its Level card. Tick it for a screen wanted in every level, such as a HUD.
 - **`Screens.setText(part, words)`** sets a text's words; **`setBar(part, value, most)`** a bar's. A text or bar that reads the game sets itself every tick, so set the others.
-- **`Screens.showPart(part)`** and **`hidePart(part)`** show and hide one part, and everything in it: a pop-up, say.
+- **`Screens.showPart(part)`** and **`hidePart(part)`** show and hide one part, and everything in it: a pop-up, say. `Screens.showPart(part, Bag.isFull())` does either.
+- **`Screens.setColour(part, colour)`** gives a part another colour while the game runs: a panel's, a button's or a bar's fill, or a text's words.
 - **A button is heard as the event it Sends** (`BuyPressed`), game-wide, when the left button goes down and comes up on it. The event carries the item of the button's list (from 0; 0 for a button not in a list) and its words as shown, so one link hears every item:
 
 ```cas

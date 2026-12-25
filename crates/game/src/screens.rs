@@ -500,6 +500,12 @@ pub enum Shows {
         fill: [f32; 4],
         /// The empty part's colour.
         back: [f32; 4],
+        /// The filled part's colour while it's low, if it has one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        low: Option<[f32; 4]>,
+        /// How full it is when it's low, or less, from 0 to 1.
+        #[serde(default = "low_share", skip_serializing_if = "is_low_share")]
+        low_at: f32,
     },
 }
 
@@ -560,9 +566,28 @@ pub struct Element {
     /// Whether it starts hidden, until game code shows it (a pop-up does).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    /// What it's shown while, as Cas: a yes or no, such as `Bag.isFull()`.
+    /// Empty for one shown as it starts, until code says otherwise.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub shown_while: String,
+    /// The colour it has instead of its own, as Cas: `Clock.sky`. Its fill,
+    /// or a text's words. Empty for its own.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub colour_from: String,
     /// What it shows.
     #[serde(flatten)]
     pub shows: Shows,
+}
+
+/// How full a bar is when it's low, unless its file says.
+pub const LOW: f32 = 0.3;
+
+fn low_share() -> f32 {
+    LOW
+}
+
+fn is_low_share(share: &f32) -> bool {
+    *share == LOW
 }
 
 fn small() -> [f32; 2] {
@@ -706,6 +731,8 @@ impl Element {
             flow: Flow::Free,
             apart: 0.0,
             hidden: false,
+            shown_while: String::new(),
+            colour_from: String::new(),
             shows,
         }
     }
@@ -750,6 +777,8 @@ impl Element {
                 most: "100".to_string(),
                 fill: [0.9, 0.33, 0.3, 1.0],
                 back: [0.23, 0.08, 0.08, 1.0],
+                low: None,
+                low_at: LOW,
             },
         )
     }
@@ -1276,8 +1305,11 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
                 most,
                 fill,
                 back,
+                low,
+                low_at,
             } => {
-                if !colour_ok(fill) || !colour_ok(back) {
+                let low_ok = low.is_none_or(|c| colour_ok(&c)) && (0.0..=1.0).contains(low_at);
+                if !colour_ok(fill) || !colour_ok(back) || !low_ok {
                     return fail(format!("{name}'s colours are out of range"));
                 }
                 value.chars().count().max(most.chars().count())
@@ -1337,6 +1369,11 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
                 0
             }
         };
+        let ties = [&element.shown_while, &element.colour_from];
+        let long = ties
+            .map(|t| t.chars().count())
+            .into_iter()
+            .fold(long, usize::max);
         if long > LONGEST_WORDS {
             return fail(format!("{name}'s words are too long"));
         }
@@ -1383,6 +1420,11 @@ fn colour_ok(colour: &[f32; 4]) -> bool {
 /// compiled ([`code`]): which of its elements have some is still known.
 pub fn leave_code_out(screen: &mut Screen) {
     for element in &mut screen.elements {
+        for tie in [&mut element.shown_while, &mut element.colour_from] {
+            if !tie.trim().is_empty() {
+                *tie = "1".to_string();
+            }
+        }
         match &mut element.shows {
             Shows::Text { words, .. } | Shows::Button { words, .. }
                 if !words.contains("{item}") =>
@@ -1442,6 +1484,12 @@ pub fn code(screens: &[(String, Screen)]) -> (String, Vec<(usize, String, String
     for (screen, shown) in screens {
         for element in &shown.elements {
             let part = format!("ScreenPart.{screen}.{}", element.name);
+            let tied = |tie: &String, call: &str| {
+                let tie = one_line(tie.trim());
+                (!tie.is_empty()).then(|| format!("Screens.{call}({part}, {tie});"))
+            };
+            let shown = tied(&element.shown_while, "showPart");
+            let colour = tied(&element.colour_from, "setColour");
             let set = match &element.shows {
                 // A list's `{item}` is filled in as it's drawn, not by game
                 // code.
@@ -1464,7 +1512,7 @@ pub fn code(screens: &[(String, Screen)]) -> (String, Vec<(usize, String, String
                 }
                 _ => None,
             };
-            if let Some(set) = set {
+            for set in [set, shown, colour].into_iter().flatten() {
                 text.push_str("        ");
                 text.push_str(&set);
                 text.push('\n');

@@ -12,7 +12,7 @@ use crate::ui::{ribbon, widgets};
 use eframe::egui::{self, Align2, Rect, Ui, pos2, vec2};
 use game::bridge::ScreenState;
 use game::screens::{self, Fit, Screen, Shows};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// What's being tried on a screen, in place of what the game last showed.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -134,6 +134,21 @@ fn stand_in(code: &str) -> String {
     name.trim().to_string()
 }
 
+/// Yes and no, as code writes them.
+const YES: &str = "true";
+const NO: &str = "false";
+
+/// Whether `value` is a yes or a no.
+fn is_yes_or_no(value: Option<&String>) -> bool {
+    value.is_some_and(|v| v == YES || v == NO)
+}
+
+/// The parts of a screen that `state` hides, by path.
+pub(super) fn hidden_by(state: &ScreenState) -> BTreeSet<String> {
+    let hidden = state.parts.iter().filter(|(_, shown)| !**shown);
+    hidden.map(|(path, _)| path.clone()).collect()
+}
+
 /// `value` as a number, if it's one.
 fn number(value: &str) -> Option<f64> {
     let value: f64 = value.trim().parse().ok()?;
@@ -198,6 +213,11 @@ fn reads(name: &str, screen: &Screen, played: &ScreenState) -> Reads {
             }
             _ => {}
         }
+        let shown = played.parts.get(&path);
+        let tie = element.shown_while.trim();
+        if !tie.is_empty() {
+            add(tie, Some(shown.copied().unwrap_or(true).to_string()));
+        }
     }
     for element in &screen.elements {
         if matches!(element.shows, Shows::List { .. }) {
@@ -227,6 +247,15 @@ impl Trying {
         let mut state = ScreenState::default();
         for element in &page.screen.elements {
             let path = format!("{}.{}", page.name, element.name);
+            let tie = element.shown_while.trim();
+            if known(tie).is_some_and(|shown| shown == NO) {
+                state.parts.insert(path.clone(), false);
+            }
+            if !element.colour_from.trim().is_empty()
+                && let Some(colour) = played.colours.get(&path)
+            {
+                state.colours.insert(path.clone(), *colour);
+            }
             match &element.shows {
                 Shows::Text { words, .. } | Shows::Button { words, .. } => {
                     let shown = filled(words, |code| {
@@ -260,7 +289,11 @@ impl Trying {
     /// Everything as long as it might get: numbers with more digits, words
     /// twice as long, lists of many items.
     fn longest(&mut self, reads: &Reads) {
-        for (code, last) in &reads.values {
+        for (code, last) in reads
+            .values
+            .iter()
+            .filter(|(_, v)| !is_yes_or_no(v.as_ref()))
+        {
             let now = self.values.get(code).or(last.as_ref());
             let long = match now {
                 Some(value) if number(value).is_some() => "9".repeat(value.trim().len() + 2),
@@ -278,7 +311,11 @@ impl Trying {
 
     /// Everything empty: no words, nothing in lists, and 0 for numbers.
     fn empty(&mut self, reads: &Reads) {
-        for (code, last) in &reads.values {
+        for (code, last) in reads
+            .values
+            .iter()
+            .filter(|(_, v)| !is_yes_or_no(v.as_ref()))
+        {
             let now = self.values.get(code).or(last.as_ref());
             let none = match now.is_some_and(|v| number(v).is_some()) {
                 true => "0",
@@ -415,6 +452,12 @@ fn values_window(ui: &mut Ui, trying: &mut Trying, reads: &Reads) {
 /// One value's field: a slider and its number for a number, a line to type
 /// in for words. What it's changed to, if it was.
 fn value_field(ui: &mut Ui, code: &str, now: Option<String>, last: Option<&str>) -> Option<String> {
+    if is_yes_or_no(now.as_ref()) {
+        let mut shown = now.as_deref() == Some(YES);
+        let ways = [(true, "Yes"), (false, "No")];
+        return widgets::segmented(ui, code, &mut shown, &ways)
+            .then(|| if shown { YES } else { NO }.to_string());
+    }
     let as_number = now.as_deref().and_then(number);
     if let Some(mut value) = as_number {
         // The same however far it's slid: from what the game last showed.

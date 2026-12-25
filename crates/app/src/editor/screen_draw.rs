@@ -18,6 +18,8 @@ pub(super) struct Values<'a> {
     pub(super) parts: Option<&'a std::collections::BTreeMap<String, bool>>,
     pub(super) items: Option<&'a std::collections::BTreeMap<String, Vec<String>>>,
     pub(super) looks: Option<&'a std::collections::BTreeMap<String, screens::PartLook>>,
+    /// Colours in place of parts' own, by path.
+    pub(super) colours: Option<&'a std::collections::BTreeMap<String, [f32; 4]>>,
     /// Texts typing out, by path.
     pub(super) typing: Option<&'a std::collections::BTreeMap<String, game::bridge::Typing>>,
     /// Saved games' pictures shown in picture parts, by path.
@@ -27,6 +29,8 @@ pub(super) struct Values<'a> {
     /// In the Screen page, the part picked: a hidden part is drawn while
     /// it, or a part in it, is picked.
     pub(super) picked: Option<usize>,
+    /// In the Screen page, the parts that what's tried there hides.
+    pub(super) gone: Option<&'a std::collections::BTreeSet<String>>,
     /// The button the player's keys are on, lit in place of the mouse's.
     pub(super) on_button: Option<&'a game::bridge::OnButton>,
 }
@@ -168,7 +172,10 @@ pub(super) fn draw(
             .copied()
             .unwrap_or(!element.hidden),
         None => {
-            !element.hidden
+            // On its page, one shown only while something is so can be tried
+            // both ways.
+            let gone = values.gone.is_some_and(|g| g.contains(&path(element)));
+            (!element.hidden && !gone)
                 || values.picked.is_some_and(|picked| {
                     screen
                         .elements
@@ -203,6 +210,8 @@ pub(super) fn draw(
         let rect = Rect::from_min_size(origin + vec2(x, y) * scale, vec2(w, h) * scale);
         // Faded and scaled with what it sits in, as game code set them.
         let ink = |c: [f32; 4]| ink([c[0], c[1], c[2], c[3] * at.fade]);
+        // The colour the game gives it, in place of its own.
+        let tied = values.colours.and_then(|c| c.get(&path(element)).copied());
         let scale = scale * at.scale;
         match &element.shows {
             Shows::Text {
@@ -222,7 +231,7 @@ pub(super) fn draw(
                     .map(|t| t.shown);
                 let lettering = Lettering {
                     size: (text_size * scale).max(1.0),
-                    colour: ink(*colour),
+                    colour: ink(tied.unwrap_or(*colour)),
                     fade: at.fade,
                     families: families(font),
                     align: *align,
@@ -273,7 +282,13 @@ pub(super) fn draw(
                     }
                 }
             }
-            Shows::Bar { fill, back, .. } => {
+            Shows::Bar {
+                fill,
+                back,
+                low,
+                low_at,
+                ..
+            } => {
                 let share = values.bars.and_then(|b| b.get(&path(element))).map_or(
                     0.65,
                     |(value, most)| {
@@ -286,7 +301,9 @@ pub(super) fn draw(
                 );
                 painter.rect_filled(rect, 0.0, ink(*back));
                 let filled = rect.with_max_x(rect.left() + rect.width() * share);
-                painter.rect_filled(filled, 0.0, ink(*fill));
+                let low = low.filter(|_| share <= *low_at);
+                let fill = tied.or(low).unwrap_or(*fill);
+                painter.rect_filled(filled, 0.0, ink(fill));
             }
             Shows::Panel {
                 fill,
@@ -303,7 +320,7 @@ pub(super) fn draw(
                 painter.rect(
                     rect,
                     corners * scale,
-                    ink(*fill),
+                    ink(tied.unwrap_or(*fill)),
                     egui::Stroke::new(edge_width * scale, ink(*edge)),
                     egui::StrokeKind::Inside,
                 );
@@ -323,8 +340,9 @@ pub(super) fn draw(
                     Some(on) => on.item == at.item && on.part == path(element),
                     None => pointer.is_some_and(|p| rect.contains(p)),
                 };
-                let back = if over { pointed } else { fill };
-                painter.rect_filled(rect, corners * scale, ink(*back));
+                let fill = tied.unwrap_or(*fill);
+                let back = if over { *pointed } else { fill };
+                painter.rect_filled(rect, corners * scale, ink(back));
                 let lettering = Lettering {
                     size: (text_size * scale).max(1.0),
                     colour: ink(*colour),
@@ -813,10 +831,12 @@ impl Editor {
             parts: Some(&state.parts),
             items: Some(&state.items),
             looks: Some(&state.looks),
+            colours: Some(&state.colours),
             typing: Some(&state.typing),
             saves: Some(&state.save_pictures),
             fonts: Some(&self.screen_fonts),
             picked: None,
+            gone: None,
             on_button: state.on_button.as_ref(),
         };
         let pointer = ui
