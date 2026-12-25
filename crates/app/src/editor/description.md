@@ -100,6 +100,11 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `about_page.rs` | Project settings › Identity's who made it, and Logs and reports. |
 | `window_page.rs` | Project settings › Window and Starting: the game's own window, its first level, its loading picture and its icon. |
 | `between.rs` | Where things were a tick ago, so they can be drawn on their way between two ticks. |
+| `export_page.rs` | File › Export…: the list of the project's exports, and the settings page of the one shown. |
+| `export_rows.rs` | Every setting of an export, in its parts, and the search over them. Open it to add one. |
+| `export_beside.rs` | Beside that page: what's good to know before exporting, and about how big the game will be, worked out on a thread. |
+| `export_making.rs` | Making exports one after another on a thread, the certificate's password, and what happens after. |
+| `export_done.rs` | What came of an export: what it did, how it drew, what's in its folder. |
 | `headless.rs` | The editor with no window: checking and playing a project from the command line. |
 | `sound_settings.rs` | Project settings › Sound, and making a ready-to-use options screen. |
 | `project_settings.rs` | Project settings: its list of pages and most of them. |

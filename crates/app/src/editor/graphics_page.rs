@@ -75,24 +75,7 @@ impl Editor {
         };
         let was = project.file.graphics.clone();
         let mut now = was.clone();
-        fields::section_caps(ui, "What it draws with");
-        drawing_rows(ui, &mut now);
-        fields::section_caps(ui, "Smoothness");
-        smooth_rows(ui, &mut now);
-        fields::section_caps(ui, "Memory");
-        memory_rows(ui, &mut now);
-        fields::section_caps(ui, "For players");
-        if fields::setting_row(
-            ui,
-            "Players can choose",
-            "What a player picks on the options screen counts: the graphics mode, vertical sync, most frames and full screen. Off, the game keeps to what's set here.",
-            !now.players_choose,
-            |ui| {
-                fields::checkbox(ui, "Players can choose", &mut now.players_choose);
-            },
-        ) {
-            now.players_choose = true;
-        }
+        every_row(ui, &mut now);
         if now == was {
             return;
         }
@@ -195,6 +178,29 @@ impl Editor {
             }
             Ok(_) => "Playing in its own window".into(),
         });
+    }
+}
+
+/// Every setting of what a game draws with, for the project or for one of
+/// its exports.
+pub(super) fn every_row(ui: &mut Ui, now: &mut Settings) {
+    fields::section_caps(ui, "What it draws with");
+    drawing_rows(ui, now);
+    fields::section_caps(ui, "Smoothness");
+    smooth_rows(ui, now);
+    fields::section_caps(ui, "Memory");
+    memory_rows(ui, now);
+    fields::section_caps(ui, "For players");
+    if fields::setting_row(
+        ui,
+        "Players can choose",
+        "What a player picks on the options screen counts: the graphics mode, vertical sync, most frames and full screen. Off, the game keeps to what's set here.",
+        !now.players_choose,
+        |ui| {
+            fields::checkbox(ui, "Players can choose", &mut now.players_choose);
+        },
+    ) {
+        now.players_choose = true;
     }
 }
 

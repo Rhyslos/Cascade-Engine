@@ -311,7 +311,7 @@ Measured on 2026-12-24 on the build machine (2 cores).
 
 ### 9e. The Export page
 
-14. ⬜ **File › Export…:** as many exports as a project needs, each with its settings, what to check first, and the size before it's made; from the command line too.
+14. ✅ (pull request 506) **File › Export…:** as many exports as a project needs, each with its settings, what to check first, and the size before it's made; from the command line too.
 15. ✅ (pull request 505) **The program:** its name, icon, version and maker, and signing. *Why:* so it looks like a game, and Windows knows whose.
 16. ✅ (pull request 505) **What goes in:** levels, languages, files nothing uses left out, and words code can ask for, so one project makes a game and its demo.
 17. ✅ (pull request 505) **Folder, one file or zip,** split packs, a locked pack, a check that it's whole, and files players may add.

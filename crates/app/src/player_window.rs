@@ -80,9 +80,15 @@ pub(crate) fn play(
             });
             checked
         });
+    let mut file = file;
+    if asked.try_out.is_some() {
+        // It's in nobody's way.
+        file.window.starts = Starts::Window;
+    }
+    let is_tried = asked.try_out.is_some();
     let mut player = Player {
         settings: file.graphics.chosen_by(&chosen),
-        full_screen: chosen.full_screen.unwrap_or(file.window.starts.fills()),
+        full_screen: !is_tried && chosen.full_screen.unwrap_or(file.window.starts.fills()),
         place: file
             .window
             .remember_place
@@ -255,6 +261,9 @@ impl Player {
         if let Some(place) = &place {
             as_asked = put_at(as_asked, place, self.file.game.resizable);
         }
+        if self.asked.try_out.is_some() {
+            as_asked = as_asked.with_active(false);
+        }
         let screen = events
             .primary_monitor()
             .or_else(|| events.available_monitors().next());
@@ -292,12 +301,15 @@ impl Player {
             Some(game) => game.draw_with(&drawn.gpu),
             None => {
                 let level = self.asked.level.as_deref();
-                let game = match &self.shipped {
+                let mut game = match &self.shipped {
                     Some(game) => {
                         Editor::alone_shipped(&drawn.gpu, game, level, self.saves.clone())?
                     }
                     None => Editor::alone(&drawn.gpu, &self.asked.project, level, None)?,
                 };
+                if self.asked.try_out.is_some() {
+                    game.alone_is_tried();
+                }
                 let own = &self.file.window;
                 let icon = game.picture_file(&own.icon).and_then(icon);
                 if icon.is_some() {

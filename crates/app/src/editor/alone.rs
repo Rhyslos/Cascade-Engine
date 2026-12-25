@@ -34,6 +34,8 @@ pub(super) struct Alone {
     seen: usize,
     /// Whether its code asked to quit.
     quit: bool,
+    /// Whether it's only being tried: behind other windows, unheard.
+    is_tried: bool,
     /// The picture the window points with, if one of the project's.
     pub(super) pointer: Option<PointerPicture>,
 }
@@ -204,6 +206,18 @@ impl Editor {
             }
             _ => Going::On,
         }
+    }
+
+    /// Has the game play on behind other windows, unheard: it's only being
+    /// tried.
+    pub(crate) fn alone_is_tried(&mut self) {
+        if let Some(alone) = &mut self.alone {
+            alone.is_tried = true;
+        }
+    }
+
+    pub(super) fn is_only_tried(&self) -> bool {
+        self.alone.as_ref().is_some_and(|alone| alone.is_tried)
     }
 
     /// Whether the game's code has made a mistake.

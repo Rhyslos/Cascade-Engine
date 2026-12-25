@@ -102,6 +102,26 @@ pub(crate) fn make(
     Ok(made)
 }
 
+/// About how many bytes the picture at `path` takes in a pack.
+pub(super) fn room_of(
+    path: &std::path::Path,
+    trim: bool,
+    is_smaller: bool,
+    squeeze: Squeeze,
+) -> Option<u64> {
+    let picture = crate::editor::read_picture(path).ok()?;
+    let kept = if trim {
+        seen(&picture)
+    } else {
+        [0, 0, picture.width(), picture.height()]
+    };
+    if is_smaller {
+        // Blocks squeeze to a little over half, whatever they show.
+        return Some(u64::from(kept[2]) * u64::from(kept[3]) * 6 / 10);
+    }
+    Some(Stored::new("", part(&picture, kept), Some(squeeze)).long())
+}
+
 /// The part of `picture` that isn't see-through, and a pixel around it where
 /// there is one, so a smooth picture's edge fades as it did: one pixel of a
 /// picture with nothing in it.
@@ -346,7 +366,7 @@ fn smaller(pixels: &[u8], [w, h]: [u32; 2]) -> Vec<u8> {
 
 impl Pictures {
     /// Whether the picture at `path` is kept smaller.
-    fn is_smaller(&self, path: &str) -> bool {
+    pub(super) fn is_smaller(&self, path: &str) -> bool {
         match self.kept_as {
             KeptAs::Exact => false,
             KeptAs::Smaller => true,

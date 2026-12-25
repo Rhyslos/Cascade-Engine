@@ -38,6 +38,8 @@ pub(super) enum DocTab {
     /// A table, by its place among those open.
     Table(usize),
     Settings,
+    /// The Export page.
+    Export,
     /// An effect, by its place among those open.
     Effect(usize),
     /// A sound, by its place among those open.
@@ -64,6 +66,8 @@ pub(super) enum Front {
     Code,
     Table(usize),
     Settings,
+    /// The Export page.
+    Export,
     Effect,
     /// A sound: one of those open.
     Sound,
@@ -123,6 +127,9 @@ impl Editor {
         tabs.extend((0..self.tables.len()).map(DocTab::Table));
         if self.settings_open && self.project.is_some() {
             tabs.push(DocTab::Settings);
+        }
+        if self.export_page.is_open && self.project.is_some() {
+            tabs.push(DocTab::Export);
         }
         tabs.extend((0..self.effects_open()).map(DocTab::Effect));
         tabs.extend((0..self.sounds_open()).map(DocTab::Sound));
@@ -190,7 +197,7 @@ impl Editor {
             DocTab::Sound(at) => self.sound_open(at).map(|(path, ..)| path.to_string()),
             DocTab::Moment(at) => self.moment_open(at).map(|(path, ..)| path.to_string()),
             DocTab::Flow(at) => self.flows.get(at).map(|f| f.path.clone()),
-            DocTab::Translations | DocTab::Game | DocTab::Settings => None,
+            DocTab::Translations | DocTab::Game | DocTab::Settings | DocTab::Export => None,
         }
     }
 
@@ -311,6 +318,11 @@ impl Editor {
                 "Project settings".to_string(),
                 self.front() == Front::Settings,
             ),
+            DocTab::Export => (
+                Icon::Export,
+                "Export".to_string(),
+                self.front() == Front::Export,
+            ),
             DocTab::Flow(at) => (
                 Icon::Flow,
                 self.flows.get(at).map(|f| f.title()).unwrap_or_default(),
@@ -356,6 +368,7 @@ impl Editor {
             Front::Table(at) => at < self.tables.len(),
             Front::Flow => self.flow_front < self.flows.len(),
             Front::Settings => self.settings_open && self.project.is_some(),
+            Front::Export => self.export_page.is_open && self.project.is_some(),
             Front::Sound => self.sound_front().is_some(),
             Front::Moment => self.moment_front().is_some(),
             Front::Effect => self
@@ -419,6 +432,7 @@ impl Editor {
                 self.in_front = Front::Table(at);
             }
             DocTab::Settings => self.show_project_settings(),
+            DocTab::Export => self.show_exports(),
             DocTab::Effect(at) => self.bring_effect_forward(at),
             DocTab::Sound(at) => self.bring_sound_forward(at),
             DocTab::Moment(at) => self.bring_moment_forward(at),
@@ -484,6 +498,10 @@ impl Editor {
             DocTab::Settings => {
                 self.settings_open = false;
                 self.put_behind(Front::Settings);
+            }
+            DocTab::Export => {
+                self.export_page.is_open = false;
+                self.put_behind(Front::Export);
             }
             DocTab::Moment(at) => {
                 if let Some(path) = self.moment_open(at).map(|(path, ..)| path.to_string()) {

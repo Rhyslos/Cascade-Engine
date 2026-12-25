@@ -225,7 +225,11 @@ pub(crate) fn export(path: &Path, name: Option<&str>) -> i32 {
     println!("Exporting {} as {}", ready.project.file.name, settings.name);
     let password = std::env::var(PASSWORD).unwrap_or_default();
     let watch = crate::export::Watch {
-        doing: &|words| println!("{words}"),
+        doing: &|words, share| {
+            if share == 0.0 {
+                println!("{words}");
+            }
+        },
         stop: &std::sync::atomic::AtomicBool::new(false),
     };
     let made = crate::player::program().and_then(|player| {

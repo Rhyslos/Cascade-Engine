@@ -10,7 +10,6 @@ Checked against the code on 2026-12-10, after pull request 195.
 
 | Tool | Where it lives | UI it could get |
 |---|---|---|
-| Exporting a game | `cascade-engine --export`; `crates/app/src/export/` | File › Export…, in this milestone. |
 
 ## 2. Only game code can do it
 

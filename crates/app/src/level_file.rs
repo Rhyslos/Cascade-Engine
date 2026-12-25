@@ -32,6 +32,10 @@ pub(crate) enum Purpose {
     Save,
     /// Choosing a folder for the Library.
     Folder,
+    /// Choosing the folder a finished game goes in.
+    ExportFolder,
+    /// Choosing the certificate a finished game is signed with.
+    Certificate,
 }
 
 /// The Open, Save or folder window, while one is open.
@@ -87,6 +91,13 @@ impl FileWindow {
                 Purpose::Folder => rfd::FileDialog::new()
                     .set_title("Choose a folder for the Library")
                     .pick_folder(),
+                Purpose::ExportFolder => rfd::FileDialog::new()
+                    .set_title("Choose the folder the game goes in")
+                    .pick_folder(),
+                Purpose::Certificate => rfd::FileDialog::new()
+                    .add_filter("Certificate", &["pfx", "p12"])
+                    .set_title("Choose a certificate")
+                    .pick_file(),
             };
             let unseen = choice.is_none() && asked.elapsed() < TOO_QUICK;
             let _ = sender.send((choice, unseen));
@@ -115,7 +126,7 @@ impl FileWindow {
         self.open = None;
         let choice = choice.map(|path| match purpose {
             Purpose::Save => with_extension(&path),
-            Purpose::Open | Purpose::Folder => path,
+            _ => path,
         });
         Some((purpose, choice))
     }

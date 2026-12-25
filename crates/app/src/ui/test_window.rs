@@ -105,4 +105,9 @@ impl Window {
             .data(|d| d.get_temp(egui::Id::new(("field named", name))))
             .unwrap_or(Rect::NOTHING)
     }
+
+    /// Whether a field named `name` was drawn.
+    pub(crate) fn has(&self, name: &str) -> bool {
+        self.find(name) != Rect::NOTHING
+    }
 }

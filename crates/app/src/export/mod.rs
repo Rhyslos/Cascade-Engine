@@ -2,6 +2,7 @@
 //! writing it all.
 
 mod contents;
+mod guess;
 mod making;
 mod pictures;
 mod program;
@@ -10,9 +11,11 @@ mod settings;
 mod trying;
 mod uses;
 
-pub(crate) use making::{Watch, With, make};
-pub(crate) use report::Good;
-pub(crate) use settings::Settings;
+pub(crate) use contents::has_notices;
+pub(crate) use guess::{Guess, Sizes};
+pub(crate) use making::{Done, Watch, With, make};
+pub(crate) use report::{Good, Line, count};
+pub(crate) use settings::{KeptAs, MOST_SPLIT, MadeAs, OwnAbout, Quality, Settings, Then};
 
 use crate::library::{Entry, Kind};
 use pack::Stored;
@@ -122,51 +125,70 @@ impl Ready {
     }
 }
 
+impl Ready {
+    /// The first mistake in its code, if there's one.
+    fn mistake(&self) -> Option<String> {
+        let mistake = self.checked.mistakes.first()?;
+        Some(format!(
+            "its code has a mistake, in {}: {}",
+            crate::code::mistake_place(mistake),
+            mistake.words
+        ))
+    }
+
+    /// What's in its pack beside the project's files `chosen`.
+    fn beside(&self, chosen: &Chosen<'_>, settings: &Settings) -> Result<Vec<Stored>, String> {
+        let (input, checked) = (&self.input, &self.checked);
+        let source = game::bridge::Source {
+            first: (&checked.main.0, &checked.main.1),
+            others: &checked.others,
+            actions: &input.actions,
+            tiles: &input.tiles,
+            clips: &input.clips,
+            names: &checked.names,
+            tables: &checked.tables,
+        };
+        contents::beside(
+            &self.project,
+            &self.library,
+            &chosen.files,
+            checked,
+            &source,
+            settings,
+        )
+    }
+}
+
 /// Writes the finished game's pack at `to`: its files that are as they were in
-/// the pack `before` stay where they were in it. It ends early once
-/// `is_stopped`.
+/// the pack `before` stay where they were in it. `goes_on` is told how many of
+/// the files are in, of how many, and whether to go on is its answer.
 pub(crate) fn write_pack(
     ready: &Ready,
     settings: &Settings,
     to: &Path,
     before: Option<&pack::Pack>,
-    is_stopped: &dyn Fn() -> bool,
+    goes_on: &dyn Fn(usize, usize) -> bool,
 ) -> Result<Written, String> {
-    let Ready {
-        project,
-        library,
-        input,
-        checked,
-    } = ready;
-    if let Some(mistake) = checked.mistakes.first() {
-        return Err(format!(
-            "its code has a mistake, in {}: {}",
-            crate::code::mistake_place(mistake),
-            mistake.words
-        ));
+    if let Some(mistake) = ready.mistake() {
+        return Err(mistake);
     }
-    let source = game::bridge::Source {
-        first: (&checked.main.0, &checked.main.1),
-        others: &checked.others,
-        actions: &input.actions,
-        tiles: &input.tiles,
-        clips: &input.clips,
-        names: &checked.names,
-        tables: &checked.tables,
-    };
+    let library = &ready.library;
     let chosen = ready.chosen(settings)?;
     let how = pack::How {
         // The same every time for a game, so what's the same stays the same.
-        key: settings.locked.then(|| key_of(&project.file.name)),
+        key: settings.locked.then(|| key_of(&ready.project.file.name)),
         part: u64::from(settings.split) << 20,
     };
     let mut writer = pack::Writer::new(to, how)?;
-    let go_on = || match is_stopped() {
-        true => Err("it was stopped".to_string()),
-        false => Ok(()),
+    let (all, mut in_it) = (chosen.files.len(), 0);
+    let mut go_on = || {
+        in_it += 1;
+        match goes_on(in_it.min(all), all) {
+            true => Ok(()),
+            false => Err("it was stopped".to_string()),
+        }
     };
-    let beside = contents::beside(project, library, &chosen.files, checked, &source, settings)?;
-    for stored in beside {
+    for stored in ready.beside(&chosen, settings)? {
         writer.add(stored)?;
     }
     let others: Vec<&Entry> = chosen

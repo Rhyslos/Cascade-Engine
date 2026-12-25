@@ -160,6 +160,7 @@ impl Editor {
             | DocTab::Translations
             | DocTab::Game
             | DocTab::Settings
+            | DocTab::Export
             | DocTab::Picture => false,
         }
     }

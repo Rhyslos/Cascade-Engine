@@ -156,6 +156,26 @@ pub(crate) fn text_box(
     response
 }
 
+/// A box for a password, the width left: dots, whatever's typed. `name` is
+/// what it holds.
+pub(crate) fn password_box(ui: &mut Ui, name: &str, value: &mut String) -> Response {
+    let (_, response) = boxed(ui, f32::INFINITY, |ui| {
+        let response = ui.add(
+            egui::TextEdit::singleline(value)
+                .password(true)
+                .frame(Frame::NONE)
+                .margin(Margin::ZERO)
+                .font(text::row())
+                .text_color(colour::TEXT_PRIMARY)
+                .desired_width(f32::INFINITY),
+        );
+        named(&response, WidgetType::TextEdit, name, "");
+        let lit = response.has_focus();
+        (response, lit)
+    });
+    response
+}
+
 /// A box for several lines of words, the width left, `rows` lines high at
 /// least and growing with what's typed, showing `hint` quietly while
 /// empty: a line's words in a conversation. `name` is what it holds.
