@@ -1,0 +1,32 @@
+format = 1
+
+[[emitter]]
+name = "Drip"
+on = true
+
+[emitter.burst]
+count = 3
+
+[emitter.particle]
+lifetime = [0.15, 0.3]
+speed = [15.0, 35.0]
+direction = 90.0
+spread = 120.0
+size = [1.0, 1.0]
+
+[emitter.gravity]
+pull = -150.0
+
+[emitter.colour]
+
+[[emitter.colour.stop]]
+at = 0.0
+colour = [0.45, 0.85, 0.4, 0.9]
+
+[[emitter.colour.stop]]
+at = 1.0
+colour = [0.3, 0.65, 0.3, 0.0]
+
+[emitter.look]
+shape = "square"
+blend = "normal"

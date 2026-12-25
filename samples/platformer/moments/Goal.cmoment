@@ -1,0 +1,21 @@
+format = 1
+strength = 1.0
+far = 30.0
+
+[[part]]
+at = 0.0
+lasts = 0.0
+does = "effect"
+effect = "a05b7f10426ee561"
+
+[[part]]
+at = 0.0
+lasts = 0.9
+does = "zoom"
+by = 0.12
+
+[[part]]
+at = 0.25
+lasts = 0.0
+does = "effect"
+effect = "a05b7f10426ee561"

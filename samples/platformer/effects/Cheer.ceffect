@@ -1,0 +1,35 @@
+format = 1
+
+[[emitter]]
+name = "Cheer"
+on = true
+
+[emitter.burst]
+count = 28
+
+[emitter.particle]
+lifetime = [1.0, 1.6]
+speed = [90.0, 190.0]
+direction = 90.0
+spread = 70.0
+size = [1.0, 2.0]
+
+[emitter.gravity]
+pull = -220.0
+
+[emitter.colour]
+
+[[emitter.colour.stop]]
+at = 0.0
+colour = [1.0, 0.95, 0.6, 1.0]
+
+[[emitter.colour.stop]]
+at = 1.0
+colour = [0.4, 0.6, 1.0, 0.0]
+
+[emitter.look]
+shape = "square"
+blend = "normal"
+
+[emitter.trail]
+lasts = 0.15

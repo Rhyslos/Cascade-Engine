@@ -32,6 +32,7 @@ frames = ["Jump"]
 name = "Slash"
 fps = 16.0
 loop = false
+trail = [2, 3]
 
 [[clip.direction]]
 facing = "Right"

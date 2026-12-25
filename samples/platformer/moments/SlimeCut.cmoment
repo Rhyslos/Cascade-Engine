@@ -1,0 +1,20 @@
+format = 1
+strength = 1.0
+far = 20.0
+
+[[part]]
+at = 0.0
+lasts = 0.06
+does = "freeze"
+
+[[part]]
+at = 0.06
+lasts = 0.2
+does = "shake"
+strength = 0.1
+
+[[part]]
+at = 0.06
+lasts = 0.0
+does = "effect"
+effect = "569b7940a8b301bc"
