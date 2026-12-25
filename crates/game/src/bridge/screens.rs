@@ -82,6 +82,8 @@ pub struct ScreenState {
     /// Picture parts showing saved games' pictures, by path: the saves'
     /// names, one for each item in a list, the first elsewhere.
     pub save_pictures: BTreeMap<String, Vec<String>>,
+    /// The button the player's keys or gamepad are on, in a menu.
+    pub on_button: Option<super::menus::OnButton>,
 }
 
 impl ScreenState {

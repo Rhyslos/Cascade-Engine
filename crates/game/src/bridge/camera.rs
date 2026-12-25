@@ -21,7 +21,7 @@ pub(super) struct Moments {
     slow: Option<Slow>,
     /// The level to go to once it's faded out, and over how many seconds
     /// the next one fades in.
-    pub(super) then_level: Option<(String, f32)>,
+    then_level: Option<(String, f32)>,
 }
 
 /// The picture fading to a colour, or back from it: `from` and `to` are how
@@ -91,6 +91,11 @@ impl Moments {
         let fade = self.fade?;
         let [r, g, b] = fade.colour;
         Some([r, g, b, fade.covers()])
+    }
+
+    /// Whether a level change is fading out.
+    pub(super) fn leaving(&self) -> bool {
+        self.then_level.is_some()
     }
 
     /// How fast the game runs now: 1 as usual, 0 frozen.

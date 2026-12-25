@@ -995,3 +995,10 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **Slow motion runs fewer ticks a second,** so everything slows together, code and all, and the same things happen in the same order. Very slow moments look a little choppy. *Alternative:* the same ticks, each shorter, which is smoother but can make a game play out differently.
 - **`World.slow` and `World.freeze` are counted in the player's seconds,** not the game's. *Alternative:* the game's, so half speed lasts twice as long.
 - **Sounds go on at their own speed in slow motion.** *Alternative:* lower and slower with the game.
+
+## Menus by keys and gamepad (2026-12-25)
+
+- **The game's own Move and Accept actions work a menu** (Jump where there's no Accept), as they do a conversation, so a menu needs no keys of its own. *Alternative:* fixed arrow keys and Enter.
+- **They work while the game is held still,** as by a pause menu, so buttons over a running game never take the player's keys. A title screen ticks **Keys work while the game runs**. *Alternative:* a tick needed on every menu.
+- **The top button is lit as a menu opens,** in the colour buttons have under the mouse, and the mouse coming onto a button takes the light with it: one button is lit at a time. *Alternative:* nothing lit until a key is pressed.
+- **Past the last button it goes round to the first,** and held, it goes on after 0.4 seconds. *Alternative:* it stops at the last.

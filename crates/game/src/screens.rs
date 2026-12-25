@@ -809,6 +809,9 @@ pub struct Screen {
     /// Whether it stays shown when the game goes to another level, as a
     /// HUD does; otherwise a level change hides it, whoever showed it.
     pub stays: bool,
+    /// Whether keys and a gamepad go between its buttons while the game
+    /// runs, as on a title screen; while it's held still they always do.
+    pub keys: bool,
     /// Its elements.
     pub elements: Vec<Element>,
 }
@@ -969,6 +972,8 @@ struct File {
     design: Option<[u32; 2]>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     stays: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    keys: bool,
     #[serde(default, rename = "element")]
     elements: Vec<Element>,
 }
@@ -979,6 +984,7 @@ pub fn write(screen: &Screen) -> String {
         format: FORMAT,
         design: screen.design,
         stays: screen.stays,
+        keys: screen.keys,
         elements: screen.elements.clone(),
     })
     .unwrap_or_default()
@@ -1139,6 +1145,7 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
     Ok(Screen {
         design: file.design,
         stays: file.stays,
+        keys: file.keys,
         elements: file.elements,
     })
 }

@@ -1,0 +1,240 @@
+use super::*;
+use crate::input::{Actions, Devices, OnScreen};
+use crate::screens::{Element, Screen, Shows};
+
+/// A button called `name` at `at`, 60 by 20, sitting in `parent`.
+fn button(name: &str, at: [f32; 2], parent: Option<&str>) -> Element {
+    let mut button = Element::button(name);
+    button.offset = at;
+    button.size = [60.0, 20.0];
+    button.parent = parent.map(str::to_string);
+    if let Shows::Button { heard, words, .. } = &mut button.shows {
+        *heard = "Pressed".to_string();
+        *words = name.to_string();
+    }
+    button
+}
+
+/// A game showing `elements` as its screen Menu, printing what's pressed.
+struct Menu {
+    bridge: Bridge,
+    world: World,
+    devices: Devices,
+    tick: u64,
+}
+
+impl Menu {
+    fn new(elements: Vec<Element>, keys: bool, held: bool) -> Self {
+        let source = "import Pressed, World from \"game\";\n\nexport single module Hears {\n    link Pressed: heard;\n    method heard(int item, string words) {\n        print(\"{words} {item}\");\n    }\n}\nend\n";
+        let names = Names {
+            screens: vec![(
+                "Menu".into(),
+                elements.iter().map(|e| e.name.clone()).collect(),
+            )],
+            screen_events: vec!["Pressed".into()],
+            ..Names::default()
+        };
+        let mut bridge = Bridge::cas_with_tables(
+            source,
+            "menu.cas",
+            1,
+            &[],
+            BTreeMap::new(),
+            &[],
+            &names,
+            &[],
+            &[],
+        )
+        .unwrap();
+        let screen = Screen {
+            keys,
+            elements,
+            ..Screen::default()
+        };
+        bridge.set_screens(&[("Menu".to_string(), screen)]);
+        bridge.show_screens(&["Menu".to_string()]);
+        if held {
+            let mut c = bridge.lua.app_data_mut::<Context>().unwrap();
+            c.holds.insert("Pause".into());
+        }
+        let mut menu = Self {
+            bridge,
+            world: World::default(),
+            devices: Devices::default(),
+            tick: 0,
+        };
+        menu.go();
+        menu
+    }
+
+    /// Runs a tick; what was printed.
+    fn go(&mut self) -> Vec<String> {
+        self.tick += 1;
+        let frame = self.devices.sample(&Actions::default());
+        self.bridge
+            .tick(&mut self.world, &frame, self.tick)
+            .unwrap();
+        self.bridge.take_printed()
+    }
+
+    /// Taps `key` over a tick, and what was printed by the next.
+    fn tap(&mut self, key: &str) -> Vec<String> {
+        self.devices.set(key, true);
+        let mut said = self.go();
+        self.devices.set(key, false);
+        said.extend(self.go());
+        said
+    }
+
+    fn on(&self) -> Option<String> {
+        self.bridge
+            .screen_state()
+            .on_button
+            .map(|on| match on.item {
+                Some(n) => format!("{} {n}", on.part),
+                None => on.part,
+            })
+    }
+}
+
+/// Resume above Options, and Sound beside Options.
+fn pause() -> Vec<Element> {
+    vec![
+        button("Options", [10.0, 40.0], None),
+        button("Resume", [10.0, 10.0], None),
+        button("Sound", [100.0, 40.0], None),
+    ]
+}
+
+#[test]
+fn a_held_game_s_menu_starts_on_its_top_button_and_goes_the_way_that_s_pushed() {
+    let mut menu = Menu::new(pause(), false, true);
+    assert_eq!(menu.on().as_deref(), Some("Menu.Resume"));
+    for (key, on) in [
+        ("S", "Menu.Options"),
+        ("Pad Right", "Menu.Sound"),
+        ("Left", "Menu.Options"),
+        ("Up", "Menu.Resume"),
+        // Past the top, round to the bottom of the same column.
+        ("Up", "Menu.Options"),
+        ("Down", "Menu.Resume"),
+    ] {
+        assert!(menu.tap(key).is_empty());
+        assert_eq!(menu.on().as_deref(), Some(on), "{key}");
+    }
+}
+
+#[test]
+fn a_button_in_line_comes_before_a_nearer_one_to_the_side() {
+    let parts = vec![
+        button("Less", [0.0, 0.0], None),
+        button("More", [200.0, 0.0], None),
+        button("Close", [40.0, 40.0], None),
+    ];
+    let mut menu = Menu::new(parts, false, true);
+    menu.tap("Right");
+    assert_eq!(menu.on().as_deref(), Some("Menu.More"));
+    // Nothing straight below: the nearest to the side.
+    menu.tap("Down");
+    assert_eq!(menu.on().as_deref(), Some("Menu.Close"));
+}
+
+#[test]
+fn accept_presses_the_button_the_keys_are_on_once() {
+    let mut menu = Menu::new(pause(), false, true);
+    menu.tap("S");
+    menu.devices.set("Pad A", true);
+    let mut said = menu.go();
+    for _ in 0..30 {
+        said.extend(menu.go());
+    }
+    assert_eq!(said, ["Options 0"]);
+}
+
+#[test]
+fn a_held_stick_goes_on_after_a_moment() {
+    let many = (0..6)
+        .map(|n| button(&format!("B{n}"), [10.0, 25.0 * n as f32], None))
+        .collect();
+    let mut menu = Menu::new(many, false, true);
+    menu.devices.set("Down", true);
+    menu.go();
+    assert_eq!(menu.on().as_deref(), Some("Menu.B1"));
+    for _ in 0..20 {
+        menu.go();
+    }
+    assert_eq!(menu.on().as_deref(), Some("Menu.B1"), "not yet");
+    for _ in 0..14 {
+        menu.go();
+    }
+    assert_eq!(menu.on().as_deref(), Some("Menu.B3"));
+}
+
+#[test]
+fn buttons_over_a_running_game_leave_its_keys_alone_unless_the_screen_says_so() {
+    let mut menu = Menu::new(pause(), false, false);
+    menu.tap("S");
+    assert_eq!(menu.on(), None);
+    assert!(menu.tap("Space").is_empty());
+    let mut title = Menu::new(pause(), true, false);
+    assert_eq!(title.tap("Space"), ["Resume 0"]);
+}
+
+#[test]
+fn a_pop_up_takes_the_keys_and_a_list_s_items_are_each_a_button() {
+    let mut popup = Element::popup("Sure");
+    popup.size = [200.0, 100.0];
+    let mut list = Element::list("Slots");
+    list.parent = Some("Sure".into());
+    let mut item = button("Slot", [0.0, 0.0], Some("Slots"));
+    if let Shows::Button { words, .. } = &mut item.shows {
+        *words = "Save {item}".into();
+    }
+    let mut parts = pause();
+    parts.extend([popup, list, item]);
+    let mut menu = Menu::new(parts, false, true);
+    let mut c = menu.bridge.lua.app_data_mut::<Context>().unwrap();
+    let items = ["one", "two"].map(String::from).to_vec();
+    c.screens.items.insert("Menu.Slots".into(), items);
+    c.screens.parts.insert("Menu.Sure".into(), true);
+    drop(c);
+    menu.go();
+    assert_eq!(menu.on().as_deref(), Some("Menu.Slot 0"));
+    menu.tap("S");
+    assert_eq!(menu.tap("Space"), ["Save two 1"]);
+    // Closed, the keys go back to the buttons under it.
+    let mut c = menu.bridge.lua.app_data_mut::<Context>().unwrap();
+    c.screens.parts.insert("Menu.Sure".into(), false);
+    drop(c);
+    menu.go();
+    assert_eq!(menu.on().as_deref(), Some("Menu.Resume"));
+}
+
+#[test]
+fn the_mouse_coming_onto_a_button_takes_the_keys_along() {
+    let mut menu = Menu::new(pause(), false, true);
+    menu.devices.set_on_screen(Some(OnScreen {
+        part: "Menu.Sound".into(),
+        item: None,
+        button: None,
+    }));
+    menu.go();
+    assert_eq!(menu.on().as_deref(), Some("Menu.Sound"));
+    // Resting there, it leaves the keys be.
+    menu.tap("Left");
+    menu.go();
+    assert_eq!(menu.on().as_deref(), Some("Menu.Options"));
+}
+
+#[test]
+fn a_loop_of_parents_and_no_buttons_at_all_are_nothing_to_go_to() {
+    let mut parts = vec![
+        button("A", [0.0, 0.0], Some("B")),
+        button("B", [0.0, 30.0], Some("A")),
+    ];
+    let mut menu = Menu::new(parts.clone(), false, true);
+    menu.tap("S");
+    assert!(menu.on().is_some());
+    parts.iter_mut().for_each(|p| p.hidden = true);
+    assert_eq!(Menu::new(parts, false, true).on(), None);
+}

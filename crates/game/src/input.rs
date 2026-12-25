@@ -199,6 +199,8 @@ pub struct Frame {
     /// The screen's part the mouse is on, as `Screen.Part`, if it takes
     /// the mouse.
     pub pointed: Option<String>,
+    /// Which of its list's items that part is for, if it's in a list.
+    pub pointed_item: Option<usize>,
     /// The left button: whether it's down, and whether it went down or
     /// came up since the last tick.
     pub button: ActionState,
@@ -388,6 +390,7 @@ impl Devices {
         frame.pointer = self.pointer;
         frame.on_screen = self.on_screen.is_some();
         frame.pointed = self.on_screen.as_ref().map(|o| o.part.clone());
+        frame.pointed_item = self.on_screen.as_ref().and_then(|o| o.item);
         frame.pressed = std::mem::take(&mut self.pressed);
         frame
     }

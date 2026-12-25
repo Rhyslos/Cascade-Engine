@@ -4898,6 +4898,7 @@ end
     let screen = Screen {
         design: None,
         stays: false,
+        keys: false,
         elements: vec![line],
     };
     let names = Names {

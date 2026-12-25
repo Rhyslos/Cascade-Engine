@@ -188,6 +188,7 @@ fn duplicate_element(page: &mut OpenScreen, at: usize) {
             let taken = Screen {
                 design: None,
                 stays: false,
+                keys: false,
                 elements: page
                     .screen
                     .elements
@@ -307,6 +308,8 @@ pub(super) struct Values<'a> {
     /// In the Screen page, the part picked: a hidden part is drawn while
     /// it, or a part in it, is picked.
     pub(super) picked: Option<usize>,
+    /// The button the player's keys are on, lit in place of the mouse's.
+    pub(super) on_button: Option<&'a game::bridge::OnButton>,
 }
 
 /// The pictures screens show, ready to draw: by picture and piece, its
@@ -560,7 +563,11 @@ pub(super) fn draw(
                 corners,
                 ..
             } => {
-                let over = pointer.is_some_and(|p| rect.contains(p));
+                // One button lit at a time: the keys', if they're on one.
+                let over = match values.on_button {
+                    Some(on) => on.item == at.item && on.part == path(element),
+                    None => pointer.is_some_and(|p| rect.contains(p)),
+                };
                 let back = if over { pointed } else { fill };
                 painter.rect_filled(rect, corners * scale, ink(*back));
                 let lettering = Lettering {
@@ -1001,6 +1008,7 @@ impl Editor {
             saves: Some(&state.save_pictures),
             fonts: Some(&self.screen_fonts),
             picked: None,
+            on_button: state.on_button.as_ref(),
         };
         let pointer = ui
             .ctx()
@@ -1163,6 +1171,7 @@ impl Editor {
         let screen = Screen {
             design: None,
             stays: false,
+            keys: false,
             elements: vec![Element::text("Title")],
         };
         if let Err(why) = crate::files::write_whole(&full, screens::write(&screen)) {
@@ -1589,6 +1598,11 @@ fn design_card(ui: &mut Ui, page: &mut OpenScreen) {
                 "Hidden when the game goes to another level, whoever showed it."
             },
         );
+        fields::checkbox_row(ui, "Keys work while the game runs", &mut page.screen.keys);
+        fields::tip_line(
+            ui,
+            "Move goes between its buttons and Accept (or Jump) presses one, by keys or gamepad. While the game is held still, as by a pause menu, they always do. Tick this for a title screen.",
+        );
     });
 }
 
@@ -1700,6 +1714,7 @@ fn canvas(
         pictures,
         &Values {
             picked: page.picked,
+            on_button: None,
             fonts: Some(fonts),
             ..Values::default()
         },
@@ -2403,6 +2418,7 @@ mod tests {
             screen: Screen {
                 design: Some([320, 180]),
                 stays: false,
+                keys: false,
                 elements,
             },
             picked: None,
@@ -2467,6 +2483,7 @@ mod tests {
         let first = Screen {
             design: Some([320, 180]),
             stays: false,
+            keys: false,
             elements: vec![Element::text("Gold")],
         };
         std::fs::write(folder.join("hud.cscreen"), screens::write(&first)).unwrap();
@@ -2547,6 +2564,7 @@ mod tests {
             screens::write(&Screen {
                 design: None,
                 stays: false,
+                keys: false,
                 elements: vec![Element::text(words)],
             })
         };
