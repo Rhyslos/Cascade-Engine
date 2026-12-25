@@ -8,7 +8,7 @@ use game::kinds::Kind as Has;
 use game::trails::Kind;
 use game::world::{EntityId, World};
 use render::{PictureId, Ribbon, Sprite};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// A jump further than this between two pictures, in units, is a move to
 /// another place, not a fast one: the ribbon starts again there.
@@ -23,7 +23,8 @@ const STILL: f32 = 0.05;
 /// The trails of the entities in the level.
 #[derive(Debug, Default)]
 pub(crate) struct Trails {
-    left: HashMap<EntityId, Left>,
+    /// In order, so trails over each other never change places.
+    left: BTreeMap<EntityId, Left>,
     /// The game's time when they were last noted.
     noted: f64,
 }
@@ -179,11 +180,14 @@ impl Trails {
                 sprites.push(drawn.on(Sprite {
                     tint: [r, g, b, a],
                     adds: trail.adds,
-                    ribbon: Some(Ribbon {
-                        to: [from.0[1], to.0[0], to.0[1]],
-                        solid: [solid(from.1), solid(to.1)],
-                    }),
-                    ..Sprite::new(square, from.0[0])
+                    ..Sprite::ribbon(
+                        square,
+                        from.0[0],
+                        Ribbon {
+                            to: [from.0[1], to.0[0], to.0[1]],
+                            solid: [solid(from.1), solid(to.1)],
+                        },
+                    )
                 }));
             }
         }
@@ -303,10 +307,14 @@ mod tests {
         let (trails, world) = run(arrow(), |_, _, _| ());
         let whole = trails.sprites(&world, PictureId::nth(0));
         assert!(whole.len() >= 8 * PIECES, "{}", whole.len());
-        let ribbon = |s: &Sprite| s.ribbon.unwrap();
+        let ribbon = |s: &Sprite| s.as_ribbon().unwrap();
         let last = ribbon(whole.last().unwrap());
         assert!((last.to[2][0] - 5.0).abs() < 1e-4, "up to where it is now");
         assert_eq!(last.solid[1], 1.0);
+        let mut dark = whole.clone();
+        crate::level_sprites::light(&mut dark, [0.2; 3]);
+        assert_eq!(ribbon(dark.last().unwrap()), last, "dark where it was");
+        assert!(dark[0].tint[0] < whole[0].tint[0]);
         assert!(
             whole
                 .iter()

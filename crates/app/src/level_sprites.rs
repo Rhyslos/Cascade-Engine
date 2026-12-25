@@ -516,7 +516,10 @@ pub(crate) fn light(sprites: &mut [Sprite], light: [f32; 3]) {
     }
     for sprite in sprites {
         sprite.tint = lit(sprite.tint, light);
-        sprite.flash = lit(sprite.flash, light);
+        // A ribbon's corners are kept there.
+        if !sprite.ribbon {
+            sprite.flash = lit(sprite.flash, light);
+        }
     }
 }
 
