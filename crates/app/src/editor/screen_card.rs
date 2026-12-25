@@ -5,10 +5,10 @@ use super::look_card::{chosen_piece, piece_names};
 use super::screen_elements::{Act, act_on, element_menu, holds, holds_part};
 use super::screen_page::{Focus, OpenScreen};
 use crate::ui::fields::{self, Axis, Number};
-use crate::ui::theme::colour;
+use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
-use eframe::egui::Ui;
-use game::screens::{self, Pin, Shows};
+use eframe::egui::{Ui, vec2};
+use game::screens::{self, Element, Flow, Pin, Shows};
 
 /// The font row: the editor's own, or one of the project's `fonts` (a font
 /// that's gone still shown, by name, until another is picked).
@@ -112,8 +112,8 @@ pub(super) fn design_card(ui: &mut Ui, page: &mut OpenScreen) {
     });
 }
 
-/// The picked element's card: its name, Pinned to, Offset, Size, and what
-/// it shows; its ⋯ menu removes it.
+/// The cards of the picked part: its name and what it sits in, where it is
+/// and how big, how it looks, and what it has to do with the game.
 pub(super) fn settings_card(
     ui: &mut Ui,
     page: &mut OpenScreen,
@@ -130,6 +130,49 @@ pub(super) fn settings_card(
         );
         return;
     };
+    ui.spacing_mut().item_spacing.y = size::CARD_GAP;
+    let focus = page.focus.take();
+    name_card(ui, page, at, focus);
+    let Some(at) = page.picked.filter(|at| *at < page.screen.elements.len()) else {
+        return;
+    };
+    // How the part it's in puts it there, if it's in a row or a column.
+    let parent = page.screen.elements[at].parent.clone();
+    let holder = page
+        .screen
+        .elements
+        .iter()
+        .find(|e| Some(&e.name) == parent.as_ref());
+    let holder = Holder {
+        name: holder.map(|h| h.name.clone()),
+        flows: holder.and_then(Element::flows),
+    };
+    let drawn = page.picked_size;
+    let element = &mut page.screen.elements[at];
+    place_card(ui, element, &holder, drawn);
+    match &element.shows {
+        Shows::Text { .. } | Shows::Button { .. } => {
+            words_card(ui, element, fonts, focus == Some(Focus::Words));
+        }
+        Shows::Picture { .. } => picture_card(ui, element, pictures, pieces),
+        _ => {}
+    }
+    look_card(ui, element);
+    game_card(ui, element, sounds);
+    shares_card(ui, element);
+}
+
+/// What the picked part sits in.
+struct Holder {
+    /// Its name, if it isn't the screen itself.
+    name: Option<String>,
+    /// The way its parts follow each other, if they do.
+    flows: Option<usize>,
+}
+
+/// The first card: the part's name, what it sits in and whether it starts
+/// hidden, with its menu.
+fn name_card(ui: &mut Ui, page: &mut OpenScreen, at: usize, focus: Option<Focus>) {
     // The parts it can sit in: a panel, list or pop-up that isn't it or
     // in it.
     let holders: Vec<String> = page
@@ -147,7 +190,6 @@ pub(super) fn settings_card(
         .iter()
         .map(|e| e.name.clone())
         .collect();
-    let focus = page.focus.take();
     let element = &mut page.screen.elements[at];
     let mut acted = None;
     let title = element.name.clone();
@@ -203,309 +245,8 @@ pub(super) fn settings_card(
                     }
                 });
             }
-            fields::row(ui, "Pinned to", |ui| {
-                let mut chosen = Pin::ALL.iter().position(|p| *p == element.pin).unwrap_or(0);
-                let words = Pin::ALL.map(Pin::name);
-                if fields::dropdown(ui, "Pinned to", &mut chosen, &words, f32::INFINITY) {
-                    element.pin = Pin::ALL[chosen];
-                }
-            });
-            let pixels = Number::whole(-f64::from(screens::FURTHEST), f64::from(screens::FURTHEST))
-                .unit(" px");
-            fields::row(ui, "Offset", |ui| {
-                let width = fields::share_of(ui, 2);
-                fields::number_box(
-                    ui,
-                    "Offset across",
-                    &mut element.offset[0],
-                    &pixels.clone().on(Axis::X),
-                    width,
-                );
-                fields::number_box(
-                    ui,
-                    "Offset down",
-                    &mut element.offset[1],
-                    &pixels.clone().on(Axis::Y),
-                    width,
-                );
-            });
-            share_row(ui, "Offset share", &mut element.offset_share);
-            // A text on one line sizes itself; fitted, its box is its size.
-            if !matches!(
-                element.shows,
-                Shows::Text {
-                    fit: screens::Fit::OneLine,
-                    ..
-                }
-            ) {
-                // A size less than nothing only means something with a
-                // share: all the parent less some pixels fills the rest.
-                let least = if element.size_share == [0.0, 0.0] {
-                    1.0
-                } else {
-                    -f64::from(screens::FURTHEST)
-                };
-                let sized = Number::whole(least, f64::from(screens::FURTHEST)).unit(" px");
-                fields::row(ui, "Size", |ui| {
-                    let width = fields::share_of(ui, 2);
-                    fields::number_box(
-                        ui,
-                        "Width",
-                        &mut element.size[0],
-                        &sized.clone().on(Axis::W),
-                        width,
-                    );
-                    fields::number_box(
-                        ui,
-                        "Height",
-                        &mut element.size[1],
-                        &sized.clone().on(Axis::H),
-                        width,
-                    );
-                });
-                share_row(ui, "Size share", &mut element.size_share);
-                fields::tip_line(
-                    ui,
-                    "Shares are of the part it sits in: 100 % and −16 px fills it but for 8 px each side.",
-                );
-            }
             if !popup {
                 fields::checkbox_row(ui, "Starts hidden", &mut element.hidden);
-            }
-            match &mut element.shows {
-                Shows::Text {
-                    words,
-                    text_size,
-                    colour: tint,
-                    font,
-                    fit,
-                    align,
-                    typing,
-                    typing_sound,
-                } => {
-                    fields::row(ui, "Words", |ui| {
-                        let field = fields::text_box(
-                            ui,
-                            "Words",
-                            words,
-                            "Gold {Score.coins}",
-                            f32::INFINITY,
-                        );
-                        if focus == Some(Focus::Words) {
-                            field.request_focus();
-                        }
-                    });
-                    fields::tip_line(
-                        ui,
-                        "{Score.coins} shows a single module's field, as Cas text does. [b]bold[/b] and [colour=#e05050]red[/colour] change how words look.",
-                    );
-                    font_row(ui, font, fonts);
-                    fields::row(ui, "To fit", |ui| {
-                        let mut chosen =
-                            screens::Fit::ALL.iter().position(|f| f == fit).unwrap_or(0);
-                        let words = screens::Fit::ALL.map(screens::Fit::name);
-                        if fields::dropdown(ui, "To fit", &mut chosen, &words, f32::INFINITY) {
-                            *fit = screens::Fit::ALL[chosen];
-                        }
-                    });
-                    if *fit != screens::Fit::OneLine {
-                        fields::tip_line(ui, "Fits the box its Size sets.");
-                    }
-                    fields::row(ui, "Line up", |ui| {
-                        let mut chosen = screens::Align::ALL
-                            .iter()
-                            .position(|a| a == align)
-                            .unwrap_or(0);
-                        let words = screens::Align::ALL.map(screens::Align::name);
-                        if fields::dropdown(ui, "Line up", &mut chosen, &words, f32::INFINITY) {
-                            *align = screens::Align::ALL[chosen];
-                        }
-                    });
-                    fields::row(ui, "Typing", |ui| {
-                        let speed = Number::whole(0.0, f64::from(screens::FASTEST_TYPING))
-                            .unit(" letters/s");
-                        fields::number_box(ui, "Typing speed", typing, &speed, f32::INFINITY);
-                    });
-                    if *typing > 0.0 {
-                        fields::row(ui, "Typing sound", |ui| {
-                            let mut names = vec!["None".to_string()];
-                            names.extend(sounds.iter().cloned());
-                            if !typing_sound.is_empty() && !sounds.contains(typing_sound) {
-                                names.push(format!("{typing_sound} (missing)"));
-                            }
-                            let mut chosen = if typing_sound.is_empty() {
-                                0
-                            } else {
-                                sounds
-                                    .iter()
-                                    .position(|n| n == typing_sound)
-                                    .map_or(names.len() - 1, |n| n + 1)
-                            };
-                            let words: Vec<&str> = names.iter().map(String::as_str).collect();
-                            if fields::dropdown(
-                                ui,
-                                "Typing sound",
-                                &mut chosen,
-                                &words,
-                                f32::INFINITY,
-                            ) {
-                                match chosen {
-                                    0 => typing_sound.clear(),
-                                    n if n <= sounds.len() => *typing_sound = sounds[n - 1].clone(),
-                                    _ => {}
-                                }
-                            }
-                        });
-                    }
-                    fields::tip_line(
-                        ui,
-                        "Types out while the game runs, again whenever its words change: 0 shows them at once. Game code hears TypingFinished.",
-                    );
-                    fields::row(ui, "Text size", |ui| {
-                        let number = Number::whole(
-                            f64::from(screens::TEXT_SIZE.0),
-                            f64::from(screens::TEXT_SIZE.1),
-                        )
-                        .unit(" px");
-                        fields::number_box(ui, "Text size", text_size, &number, f32::INFINITY);
-                    });
-                    fields::row(ui, "Colour", |ui| {
-                        fields::colour_box(ui, "Text colour", tint, false);
-                    });
-                }
-                Shows::Picture { picture, piece } => {
-                    fields::row(ui, "Picture", |ui| {
-                        let mut chosen = pictures
-                            .iter()
-                            .position(|(key, _)| key == picture)
-                            .unwrap_or(0);
-                        let words: Vec<&str> =
-                            pictures.iter().map(|(_, name)| name.as_str()).collect();
-                        if fields::dropdown(ui, "Picture", &mut chosen, &words, f32::INFINITY)
-                            && let Some((key, _)) = pictures.get(chosen)
-                        {
-                            *picture = if key == game::world::NO_PICTURE {
-                                String::new()
-                            } else {
-                                key.clone()
-                            };
-                            *piece = None;
-                        }
-                    });
-                    if !pieces.is_empty() || piece.is_some() {
-                        fields::row(ui, "Piece", |ui| {
-                            let (names, mut chosen) = piece_names(pieces, piece.as_deref());
-                            if fields::dropdown(ui, "Piece", &mut chosen, &names, f32::INFINITY)
-                                && let Some(now) = chosen_piece(pieces, piece.as_deref(), chosen)
-                            {
-                                *piece = now;
-                            }
-                        });
-                    }
-                }
-                Shows::Bar {
-                    value,
-                    most,
-                    fill,
-                    back,
-                } => {
-                    fields::row(ui, "Value", |ui| {
-                        fields::text_box(ui, "Bar's value", value, "Player.hp", f32::INFINITY);
-                    });
-                    fields::row(ui, "Most", |ui| {
-                        fields::text_box(ui, "Bar's most", most, "Player.maxHp", f32::INFINITY);
-                    });
-                    fields::tip_line(
-                        ui,
-                        "Cas numbers, read every tick: a single module's field, or a number. Empty for a bar code sets.",
-                    );
-                    fields::row(ui, "Filled", |ui| {
-                        fields::colour_box(ui, "Bar's filled colour", fill, false);
-                    });
-                    fields::row(ui, "Empty", |ui| {
-                        fields::colour_box(ui, "Bar's empty colour", back, false);
-                    });
-                }
-                Shows::Panel {
-                    fill,
-                    edge,
-                    edge_width,
-                    corners,
-                }
-                | Shows::Popup {
-                    fill,
-                    edge,
-                    edge_width,
-                    corners,
-                } => {
-                    let pixels = Number::whole(0.0, 64.0).unit(" px");
-                    fields::row(ui, "Fill", |ui| {
-                        fields::colour_box(ui, "Fill", fill, false);
-                    });
-                    fields::row(ui, "Edge", |ui| {
-                        fields::colour_box(ui, "Edge colour", edge, false);
-                    });
-                    fields::row(ui, "Edge width", |ui| {
-                        fields::number_box(ui, "Edge width", edge_width, &pixels, f32::INFINITY);
-                    });
-                    fields::row(ui, "Corners", |ui| {
-                        fields::number_box(ui, "Corners", corners, &pixels, f32::INFINITY);
-                    });
-                }
-                Shows::Button {
-                    words,
-                    text_size,
-                    colour: tint,
-                    font,
-                    fill,
-                    pointed,
-                    corners,
-                    heard,
-                } => {
-                    fields::row(ui, "Words", |ui| {
-                        let field = fields::text_box(ui, "Words", words, "Buy", f32::INFINITY);
-                        if focus == Some(Focus::Words) {
-                            field.request_focus();
-                        }
-                    });
-                    font_row(ui, font, fonts);
-                    fields::row(ui, "Text size", |ui| {
-                        let number = Number::whole(
-                            f64::from(screens::TEXT_SIZE.0),
-                            f64::from(screens::TEXT_SIZE.1),
-                        )
-                        .unit(" px");
-                        fields::number_box(ui, "Text size", text_size, &number, f32::INFINITY);
-                    });
-                    fields::row(ui, "Words colour", |ui| {
-                        fields::colour_box(ui, "Words colour", tint, false);
-                    });
-                    fields::row(ui, "Fill", |ui| {
-                        fields::colour_box(ui, "Fill", fill, false);
-                    });
-                    fields::row(ui, "Pointed at", |ui| {
-                        fields::colour_box(ui, "Fill when pointed at", pointed, false);
-                    });
-                    fields::row(ui, "Corners", |ui| {
-                        let pixels = Number::whole(0.0, 64.0).unit(" px");
-                        fields::number_box(ui, "Corners", corners, &pixels, f32::INFINITY);
-                    });
-                    fields::row(ui, "Pressed", |ui| {
-                        fields::text_box(ui, "Game code hears", heard, "BuyPressed", f32::INFINITY);
-                    });
-                    fields::tip_line(ui, "Game code hears this name when the button is pressed.");
-                }
-                Shows::List { gap, across } => {
-                    fields::row(ui, "Gap", |ui| {
-                        let pixels = Number::whole(0.0, 200.0).unit(" px");
-                        fields::number_box(ui, "Gap", gap, &pixels, f32::INFINITY);
-                    });
-                    fields::checkbox_row(ui, "Items go across", across);
-                    fields::tip_line(
-                        ui,
-                        "The parts in a list repeat for each item game code gives it. {item} in their words shows the item.",
-                    );
-                }
             }
             let path = format!("ScreenPart.{}.{}", page.name, title);
             fields::tip_line(ui, &format!("In code: {path}"));
@@ -526,4 +267,436 @@ pub(super) fn settings_card(
     if let Some(act) = acted {
         act_on(page, at, act);
     }
+}
+
+/// How big a part is one way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Way {
+    /// As what's in it needs.
+    Fit,
+    /// So many pixels.
+    Set,
+    /// All of what it sits in, or of what's left there.
+    Fill,
+}
+
+/// How big `element` is across (0) or down (1).
+pub(super) fn way_of(element: &Element, n: usize) -> Way {
+    if element.fits[n] && element.is_box() {
+        Way::Fit
+    } else if element.size_share[n] == 1.0 {
+        Way::Fill
+    } else {
+        Way::Set
+    }
+}
+
+/// Makes `element` as big one way as `way` says; `drawn` is how big it is
+/// now, which a size being set starts from.
+pub(super) fn set_way(element: &mut Element, n: usize, way: Way, drawn: Option<[f32; 2]>) {
+    element.fits[n] = way == Way::Fit;
+    element.size_share[n] = if way == Way::Fill { 1.0 } else { 0.0 };
+    match way {
+        Way::Fit => {}
+        Way::Set => {
+            if let Some(drawn) = drawn {
+                element.size[n] = drawn[n].round().max(1.0);
+            }
+        }
+        Way::Fill => {
+            element.size[n] = 0.0;
+            element.offset[n] = 0.0;
+            element.offset_share[n] = 0.0;
+        }
+    }
+}
+
+/// Size and place: how wide and high it is, what it's pinned to and how far
+/// from it, and how the parts in it go together.
+fn place_card(ui: &mut Ui, element: &mut Element, holder: &Holder, drawn: Option<[f32; 2]>) {
+    let far = f64::from(screens::FURTHEST);
+    fields::card(ui, "Size and place", |ui| {
+        let one_line = Shows::is_one_line(&element.shows) && element.size_share == [0.0, 0.0];
+        if one_line {
+            fields::tip_line(
+                ui,
+                "As big as its words. To fit, under Words, gives it a box.",
+            );
+        }
+        for (n, label) in [(0, "Width"), (1, "Height")] {
+            if one_line {
+                break;
+            }
+            fields::row(ui, label, |ui| {
+                ui.spacing_mut().item_spacing.x = size::GAP;
+                let mut way = way_of(element, n);
+                let ways = [(Way::Fit, "Fit"), (Way::Set, "Set"), (Way::Fill, "Fill")];
+                let can = |way| way != Way::Fit || element.is_box();
+                if widgets::segmented_some(ui, label, &mut way, &ways, can) {
+                    set_way(element, n, way, drawn);
+                }
+                let width = ui.available_width();
+                match way {
+                    Way::Fit => {}
+                    Way::Set => {
+                        let least = if element.size_share[n] == 0.0 {
+                            1.0
+                        } else {
+                            -far
+                        };
+                        let number = Number::whole(least, far).unit(" px");
+                        fields::number_box(ui, label, &mut element.size[n], &number, width);
+                    }
+                    Way::Fill => {
+                        // Kept as less than all of it.
+                        let mut less = -element.size[n];
+                        let number = Number::whole(-far, far).unit(" less");
+                        if fields::number_box(ui, label, &mut less, &number, width).changed() {
+                            element.size[n] = -less;
+                        }
+                    }
+                }
+            });
+        }
+        let within = holder.name.as_deref().unwrap_or("the screen");
+        let mut chosen = Pin::ALL.iter().position(|p| *p == element.pin).unwrap_or(0);
+        fields::tall_row(ui, "Pinned to", |ui| {
+            if fields::pin_pad(ui, "Pinned to", &mut chosen, Pin::ALL.map(Pin::name)) {
+                element.pin = Pin::ALL[chosen];
+            }
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let name = Pin::ALL[chosen].name();
+                widgets::label(ui, name, text::row(), colour::TEXT_PRIMARY);
+                let words = match holder.flows {
+                    None => format!("of {within}, however big it is"),
+                    Some(0) => format!(
+                        "{within} puts its parts in a row: only top, middle and bottom count"
+                    ),
+                    Some(_) => format!(
+                        "{within} puts its parts in a column: only left, middle and right count"
+                    ),
+                };
+                fields::tip_line_in(ui, &words, colour::TEXT_META);
+            });
+        });
+        let pixels = Number::whole(-far, far).unit(" px");
+        fields::row(ui, "Away from it", |ui| {
+            let width = fields::share_of(ui, 2);
+            for (n, axis, name) in [(0, Axis::X, "Offset across"), (1, Axis::Y, "Offset down")] {
+                let number = pixels.clone().on(axis);
+                ui.add_enabled_ui(holder.flows != Some(n), |ui| {
+                    fields::number_box(ui, name, &mut element.offset[n], &number, width);
+                });
+            }
+        });
+        if element.is_box() {
+            let room = Number::whole(0.0, far).unit(" px");
+            fields::row(ui, "Inside space", |ui| {
+                fields::number_box(ui, "Inside space", &mut element.pad, &room, f32::INFINITY);
+            });
+            fields::row(ui, "Parts inside", |ui| {
+                let flows = [
+                    (Flow::Free, "Free"),
+                    (Flow::Row, "Row"),
+                    (Flow::Column, "Column"),
+                ];
+                widgets::segmented(ui, "Parts inside", &mut element.flow, &flows);
+            });
+            if element.flow != Flow::Free {
+                fields::row(ui, "Between them", |ui| {
+                    let apart = &mut element.apart;
+                    fields::number_box(ui, "Between them", apart, &pixels, f32::INFINITY);
+                });
+            }
+        }
+    });
+}
+
+/// The words of a text or a button.
+fn words_card(ui: &mut Ui, element: &mut Element, fonts: &[String], focus: bool) {
+    let (text_size, tint, font, words, lines) = match &mut element.shows {
+        Shows::Text {
+            text_size,
+            colour,
+            font,
+            words,
+            fit,
+            align,
+            ..
+        } => (text_size, colour, font, words, Some((fit, align))),
+        Shows::Button {
+            text_size,
+            colour,
+            font,
+            words,
+            ..
+        } => (text_size, colour, font, words, None),
+        _ => return,
+    };
+    let least = f64::from(screens::TEXT_SIZE.0);
+    let number = Number::whole(least, f64::from(screens::TEXT_SIZE.1)).unit(" px");
+    fields::card(ui, "Words", |ui| {
+        fields::row(ui, "Words", |ui| {
+            let hint = "Gold {Score.coins}";
+            let field = fields::text_box(ui, "Words", words, hint, f32::INFINITY);
+            if focus {
+                field.request_focus();
+            }
+        });
+        fields::tip_line(
+            ui,
+            "{Score.coins} shows a single module's field, as Cas text does. [b]bold[/b] and [colour=#e05050]red[/colour] change how words look.",
+        );
+        font_row(ui, font, fonts);
+        colour_and(ui, "Colour", "Words colour", tint, |ui, width| {
+            fields::number_box(ui, "Text size", text_size, &number, width);
+        });
+        if let Some((fit, align)) = lines {
+            fields::row(ui, "To fit", |ui| {
+                let mut chosen = screens::Fit::ALL.iter().position(|f| f == fit).unwrap_or(0);
+                let words = screens::Fit::ALL.map(screens::Fit::name);
+                if fields::dropdown(ui, "To fit", &mut chosen, &words, f32::INFINITY) {
+                    *fit = screens::Fit::ALL[chosen];
+                }
+            });
+            if *fit != screens::Fit::OneLine {
+                fields::tip_line(ui, "Fits the box its Size sets.");
+            }
+            fields::row(ui, "Line up", |ui| {
+                let mut chosen = screens::Align::ALL
+                    .iter()
+                    .position(|a| a == align)
+                    .unwrap_or(0);
+                let words = screens::Align::ALL.map(screens::Align::name);
+                if fields::dropdown(ui, "Line up", &mut chosen, &words, f32::INFINITY) {
+                    *align = screens::Align::ALL[chosen];
+                }
+            });
+        }
+    });
+}
+
+/// A row with a colour, and a narrow field after it for `beside`, given how
+/// wide it is.
+fn colour_and(
+    ui: &mut Ui,
+    label: &str,
+    name: &str,
+    colour: &mut [f32; 4],
+    beside: impl FnOnce(&mut Ui, f32),
+) {
+    fields::row(ui, label, |ui| {
+        ui.spacing_mut().item_spacing.x = size::GAP;
+        let narrow = size::SLIDER_NUMBER_W;
+        let wide = (ui.available_width() - narrow - size::GAP).max(0.0);
+        ui.allocate_ui(vec2(wide, size::FIELD_H), |ui| {
+            fields::colour_box(ui, name, colour, false);
+        });
+        beside(ui, narrow);
+    });
+}
+
+/// The picture a picture part shows, and which piece of it.
+fn picture_card(
+    ui: &mut Ui,
+    element: &mut Element,
+    pictures: &[(String, String)],
+    pieces: &[String],
+) {
+    let Shows::Picture { picture, piece } = &mut element.shows else {
+        return;
+    };
+    fields::card(ui, "Picture", |ui| {
+        fields::row(ui, "Picture", |ui| {
+            let mut chosen = pictures
+                .iter()
+                .position(|(key, _)| key == picture)
+                .unwrap_or(0);
+            let words: Vec<&str> = pictures.iter().map(|(_, name)| name.as_str()).collect();
+            if fields::dropdown(ui, "Picture", &mut chosen, &words, f32::INFINITY)
+                && let Some((key, _)) = pictures.get(chosen)
+            {
+                *picture = if key == game::world::NO_PICTURE {
+                    String::new()
+                } else {
+                    key.clone()
+                };
+                *piece = None;
+            }
+        });
+        if !pieces.is_empty() || piece.is_some() {
+            fields::row(ui, "Piece", |ui| {
+                let (names, mut chosen) = piece_names(pieces, piece.as_deref());
+                if fields::dropdown(ui, "Piece", &mut chosen, &names, f32::INFINITY)
+                    && let Some(now) = chosen_piece(pieces, piece.as_deref(), chosen)
+                {
+                    *piece = now;
+                }
+            });
+        }
+    });
+}
+
+/// How a panel, a pop-up, a button or a bar looks.
+fn look_card(ui: &mut Ui, element: &mut Element) {
+    let pixels = Number::whole(0.0, 64.0).unit(" px");
+    let corners_row = |ui: &mut Ui, corners: &mut f32| {
+        fields::row(ui, "Corners", |ui| {
+            fields::number_box(ui, "Corners", corners, &pixels, f32::INFINITY);
+        });
+    };
+    let colour_row = |ui: &mut Ui, label: &str, name: &str, ink: &mut [f32; 4]| {
+        fields::row(ui, label, |ui| {
+            fields::colour_box(ui, name, ink, false);
+        });
+    };
+    match &mut element.shows {
+        Shows::Panel {
+            fill,
+            edge,
+            edge_width,
+            corners,
+        }
+        | Shows::Popup {
+            fill,
+            edge,
+            edge_width,
+            corners,
+        } => {
+            fields::card(ui, "Look", |ui| {
+                colour_row(ui, "Fill", "Fill", fill);
+                colour_and(ui, "Edge", "Edge colour", edge, |ui, width| {
+                    fields::number_box(ui, "Edge width", edge_width, &pixels, width);
+                });
+                corners_row(ui, corners);
+            });
+        }
+        Shows::Button {
+            fill,
+            pointed,
+            corners,
+            ..
+        } => {
+            fields::card(ui, "Look", |ui| {
+                colour_row(ui, "Fill", "Fill", fill);
+                colour_row(ui, "Pointed at", "Fill when pointed at", pointed);
+                corners_row(ui, corners);
+            });
+        }
+        Shows::Bar { fill, back, .. } => {
+            fields::card(ui, "Look", |ui| {
+                colour_row(ui, "Filled", "Bar's filled colour", fill);
+                colour_row(ui, "Empty", "Bar's empty colour", back);
+            });
+        }
+        _ => {}
+    }
+}
+
+/// What the part has to do with the game: the value a bar shows, what code
+/// hears as a button is pressed, a list's items, and words typing out.
+fn game_card(ui: &mut Ui, element: &mut Element, sounds: &[String]) {
+    match &mut element.shows {
+        Shows::Bar { value, most, .. } => {
+            fields::card(ui, "Tied to the game", |ui| {
+                fields::row(ui, "Shows", |ui| {
+                    fields::text_box(ui, "Bar's value", value, "Player.hp", f32::INFINITY);
+                });
+                fields::row(ui, "Out of", |ui| {
+                    fields::text_box(ui, "Bar's most", most, "Player.maxHp", f32::INFINITY);
+                });
+                fields::tip_line(
+                    ui,
+                    "Cas numbers, read every tick: a single module's field, or a number. Empty for a bar code sets.",
+                );
+            });
+        }
+        Shows::Button { heard, .. } => {
+            fields::card(ui, "When clicked", |ui| {
+                fields::row(ui, "Sends", |ui| {
+                    fields::text_box(ui, "Game code hears", heard, "BuyPressed", f32::INFINITY);
+                });
+                fields::tip_line(
+                    ui,
+                    "Game code hears this name, by the mouse, keys or a gamepad.",
+                );
+            });
+        }
+        Shows::List { gap, across } => {
+            fields::card(ui, "Its items", |ui| {
+                fields::row(ui, "Items go", |ui| {
+                    let ways = [(true, "Across"), (false, "Down")];
+                    widgets::segmented(ui, "Items go", across, &ways);
+                });
+                fields::row(ui, "Between them", |ui| {
+                    let pixels = Number::whole(0.0, 200.0).unit(" px");
+                    fields::number_box(ui, "Gap", gap, &pixels, f32::INFINITY);
+                });
+                fields::tip_line(
+                    ui,
+                    "The parts in a list repeat for each item game code gives it. {item} in their words shows the item.",
+                );
+            });
+        }
+        Shows::Text {
+            typing,
+            typing_sound,
+            ..
+        } => {
+            fields::card(ui, "While the game runs", |ui| {
+                fields::row(ui, "Typing", |ui| {
+                    let speed =
+                        Number::whole(0.0, f64::from(screens::FASTEST_TYPING)).unit(" letters/s");
+                    fields::number_box(ui, "Typing speed", typing, &speed, f32::INFINITY);
+                });
+                if *typing > 0.0 {
+                    fields::row(ui, "Typing sound", |ui| {
+                        let mut names = vec!["None".to_string()];
+                        names.extend(sounds.iter().cloned());
+                        if !typing_sound.is_empty() && !sounds.contains(typing_sound) {
+                            names.push(format!("{typing_sound} (missing)"));
+                        }
+                        let mut chosen = if typing_sound.is_empty() {
+                            0
+                        } else {
+                            sounds
+                                .iter()
+                                .position(|n| n == typing_sound)
+                                .map_or(names.len() - 1, |n| n + 1)
+                        };
+                        let words: Vec<&str> = names.iter().map(String::as_str).collect();
+                        if fields::dropdown(ui, "Typing sound", &mut chosen, &words, f32::INFINITY)
+                        {
+                            match chosen {
+                                0 => typing_sound.clear(),
+                                n if n <= sounds.len() => *typing_sound = sounds[n - 1].clone(),
+                                _ => {}
+                            }
+                        }
+                    });
+                }
+                fields::tip_line(
+                    ui,
+                    "Types out while the game runs, again whenever its words change: 0 shows them at once. Game code hears TypingFinished.",
+                );
+            });
+        }
+        _ => {}
+    }
+}
+
+/// Its place and size as shares of what it sits in, folded away until
+/// they're wanted.
+fn shares_card(ui: &mut Ui, element: &mut Element) {
+    fields::card_put_away(ui, "As shares of what it's in", |ui| {
+        share_row(ui, "Place", &mut element.offset_share);
+        if !(Shows::is_one_line(&element.shows)) {
+            share_row(ui, "Size", &mut element.size_share);
+        }
+        fields::tip_line(
+            ui,
+            "Added to its pixels: 50 % wide is half of what it sits in.",
+        );
+    });
 }

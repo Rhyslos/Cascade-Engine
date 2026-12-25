@@ -1176,3 +1176,5 @@ What a bug's fix had to choose, for the project lead to change.
 - **Until a game has been played, a value's name stands in for it** (`Bag.gold` shows as gold). *Alternative:* the code as it's written.
 - **Values tried are forgotten when the page is closed.** *Alternative:* kept beside the project.
 - **Overlapping words are always pointed out,** in parts that sit in the same one. *Alternative:* only while trying values.
+- **A part in a row or a column still has its offset the other way,** and those that Fill split the room left. *Alternative:* spread evenly, or lined up at the far end.
+- **Only panels and pop-ups can Fit what's in them.** *Alternative:* buttons fitting their words too.

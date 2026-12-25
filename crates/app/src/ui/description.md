@@ -7,8 +7,8 @@ The interface's look and its shared parts. Every window is built from these, nev
 - **Buttons:** `widgets::plain`, `primary`, `menu_button`, `dashed_button` (adding something), `hue_button`, `fields::icon_button`
 - **Typing:** `fields::text_box`, `text_area`, `code_lines::code_lines` (game code), `bare_line` (no box), `search_box`; `fields::matches` for what a search keeps
 - **Numbers:** `fields::number_box` with a `Number` (range, unit, axis, several values); `fields::slider`
-- **Choosing:** `fields::dropdown`, `picture_dropdown`, `checkbox` and its kin, `layers`, `colour_box`; `widgets::segmented` for a few choices side by side
-- **Cards and rows in a panel:** `fields::card`, `card_folding`, `card_with_menu`, `card_with_switch`, `row`, `heading_with_remove`, `alert_bar`; `setting_row` on a settings page
+- **Choosing:** `fields::dropdown`, `picture_dropdown`, `checkbox` and its kin, `layers`, `colour_box`; `widgets::segmented` for a few choices side by side; `fields::pin_pad` for a corner, an edge or the middle
+- **Cards and rows in a panel:** `fields::card`, `card_folding`, `card_with_menu`, `card_with_switch`, `card_put_away` (folded until wanted), `row`, `tall_row`, `heading_with_remove`, `alert_bar`; `setting_row` on a settings page
 - **Lists:** `frame::list_row`, `tree_row` (folding, dragging, renaming), `folder_row`, `table_row`, `column_head` with its +; `fields::rename_in` for renaming in place, `fields::drag_handle` for reordering
 - **Menus:** `widgets::menu_row`, `menu_row_icon`, `menu_line`, `menu_heading`
 - **A password:** `fields::password_box`

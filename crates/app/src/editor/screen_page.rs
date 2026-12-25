@@ -47,6 +47,8 @@ pub(crate) struct OpenScreen {
     pub(super) trying: Trying,
     /// What's being dragged on the canvas.
     pub(super) held: Option<Held>,
+    /// How big the picked part was last drawn, in the screen's pixels.
+    pub(super) picked_size: Option<[f32; 2]>,
     /// The parts folded away in the list, by name.
     pub(super) folded: HashSet<String>,
     /// The file's text as last read or written here: a file whose text
@@ -77,6 +79,7 @@ impl OpenScreen {
             dragged: None,
             held: None,
             trying: Trying::default(),
+            picked_size: None,
             folded: HashSet::new(),
             written,
         }

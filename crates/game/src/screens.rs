@@ -7,7 +7,9 @@
 //! it, an offset from there in pixels and as a share of the parent, its
 //! size likewise; so a part can fill the rest of the one it's in. A list
 //! repeats the parts in it once for each item game code gives it, and a
-//! pop-up starts hidden and is drawn over everything else.
+//! pop-up starts hidden and is drawn over everything else. A panel's or a
+//! pop-up's parts can go in a row or a column instead of where they're
+//! pinned, and it can be as big as they need.
 //!
 //! An element's values come from the game: a text's words are Cas text,
 //! so `Gold {Score.coins}` reads a single module's field each tick, and a
@@ -176,6 +178,35 @@ impl Align {
 
     fn is_left(&self) -> bool {
         *self == Align::Left
+    }
+}
+
+/// How the parts in a panel go together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Flow {
+    /// Each where it's pinned.
+    #[default]
+    Free,
+    /// One beside the other, in the list's order.
+    Row,
+    /// One under the other.
+    Column,
+}
+
+impl Flow {
+    /// The way its parts follow each other: 0 across, 1 down; none for
+    /// parts that go where they're pinned.
+    pub fn way(self) -> Option<usize> {
+        match self {
+            Flow::Free => None,
+            Flow::Row => Some(0),
+            Flow::Column => Some(1),
+        }
+    }
+
+    fn is_free(&self) -> bool {
+        *self == Flow::Free
     }
 }
 
@@ -472,6 +503,19 @@ pub enum Shows {
     },
 }
 
+impl Shows {
+    /// Whether it's words on one line, as big as they are.
+    pub fn is_one_line(&self) -> bool {
+        matches!(
+            self,
+            Shows::Text {
+                fit: Fit::OneLine,
+                ..
+            }
+        )
+    }
+}
+
 /// One element of a screen. (Its kind's fields sit beside its own, so
 /// fields a file has that no kind knows are passed over rather than
 /// refused.)
@@ -500,6 +544,19 @@ pub struct Element {
     /// a negative offset in pixels fills the rest of the parent.
     #[serde(default, skip_serializing_if = "is_none_share")]
     pub size_share: [f32; 2],
+    /// Whether it's as wide, and as high, as what's in it needs: a panel's
+    /// or a pop-up's, its own size there unused.
+    #[serde(default, skip_serializing_if = "is_neither")]
+    pub fits: [bool; 2],
+    /// The room kept clear inside it, all round, in pixels.
+    #[serde(default, skip_serializing_if = "is_nothing")]
+    pub pad: f32,
+    /// How the parts in it go together: a panel's or a pop-up's.
+    #[serde(default, skip_serializing_if = "Flow::is_free")]
+    pub flow: Flow,
+    /// How far apart parts in a row or a column are, in pixels.
+    #[serde(default, skip_serializing_if = "is_nothing")]
+    pub apart: f32,
     /// Whether it starts hidden, until game code shows it (a pop-up does).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
@@ -510,6 +567,10 @@ pub struct Element {
 
 fn small() -> [f32; 2] {
     [48.0, 8.0]
+}
+
+fn is_neither(both: &[bool; 2]) -> bool {
+    *both == [false, false]
 }
 
 fn is_nothing(n: &f32) -> bool {
@@ -640,6 +701,10 @@ impl Element {
             parent: None,
             offset_share: [0.0, 0.0],
             size_share: [0.0, 0.0],
+            fits: [false, false],
+            pad: 0.0,
+            flow: Flow::Free,
+            apart: 0.0,
             hidden: false,
             shows,
         }
@@ -759,16 +824,42 @@ impl Element {
     /// pin: a top-right one's top-right corner is its offset in from the
     /// parent's top-right.
     pub fn place_in(&self, within: [f32; 4], text_size: [f32; 2]) -> [f32; 4] {
-        let [px, py, pw, ph] = within;
-        let size = match self.shows {
+        let size = self.own_size([within[2], within[3]], text_size);
+        self.place_sized(within, size)
+    }
+
+    /// Its size in a parent `within` big, whatever is in it: `text_size`
+    /// for a text on one line.
+    fn own_size(&self, within: [f32; 2], text_size: [f32; 2]) -> [f32; 2] {
+        match self.shows {
             Shows::Text {
                 fit: Fit::OneLine, ..
             } if self.size_share == [0.0, 0.0] => text_size,
-            _ => [
-                (self.size[0] + self.size_share[0] * pw).max(0.0),
-                (self.size[1] + self.size_share[1] * ph).max(0.0),
-            ],
-        };
+            _ => [0, 1].map(|n| (self.size[n] + self.size_share[n] * within[n]).max(0.0)),
+        }
+    }
+
+    /// Whether what's in it can say how big it is and go in a row: a panel
+    /// or a pop-up.
+    pub fn is_box(&self) -> bool {
+        matches!(self.shows, Shows::Panel { .. } | Shows::Popup { .. })
+    }
+
+    /// The way its parts follow each other, if they do ([`Flow::way`]).
+    pub fn flows(&self) -> Option<usize> {
+        self.flow.way().filter(|_| self.is_box())
+    }
+
+    /// The box inside `rect`, its own, that its parts sit in.
+    fn inside(&self, rect: [f32; 4]) -> [f32; 4] {
+        let pad = self.pad;
+        let [w, h] = [rect[2], rect[3]].map(|v| (v - 2.0 * pad).max(0.0));
+        [rect[0] + pad, rect[1] + pad, w, h]
+    }
+
+    /// Its box, `size` big, in a parent box `within`.
+    fn place_sized(&self, within: [f32; 4], size: [f32; 2]) -> [f32; 4] {
+        let [px, py, pw, ph] = within;
         let off = [
             self.offset[0] + self.offset_share[0] * pw,
             self.offset[1] + self.offset_share[1] * ph,
@@ -857,29 +948,160 @@ impl Screen {
             shift: [0.0, 0.0],
             fade: 1.0,
         };
+        let family = Family {
+            screen: self,
+            parents: &parents,
+            asks,
+        };
         for root in roots {
-            self.lay(root, whole, None, plain, &parents, asks, &mut laid);
+            family.lay(
+                root,
+                family.placed(root, whole, None),
+                None,
+                plain,
+                &mut laid,
+            );
         }
         laid
     }
 
-    #[allow(clippy::too_many_arguments)]
+    /// `base`, or `base2`, `base3`… whichever none of its elements is
+    /// called; a `base` ending in a number counts on from it.
+    pub fn free_name(&self, base: &str) -> String {
+        let taken = |n: &str| self.elements.iter().any(|e| e.name == n);
+        if !taken(base) {
+            return base.to_string();
+        }
+        // A name ending in a number counts on from it (`Ticket1`, then
+        // `Ticket2`), never adding another (`Ticket12`).
+        let stem = crate::names::stem(base);
+        let from = base[stem.len()..]
+            .parse::<u32>()
+            .map_or(2, |n| n.saturating_add(1).max(2));
+        let stem = if stem.is_empty() { base } else { stem };
+        crate::names::numbered_from(from, stem, taken)
+    }
+}
+
+/// A screen's elements with what each sits in, being laid out.
+struct Family<'a> {
+    screen: &'a Screen,
+    /// Each element's parent, by its place, loops broken.
+    parents: &'a [Option<usize>],
+    asks: &'a Asks<'a>,
+}
+
+impl Family<'_> {
+    /// The parts in the element at `at`, in the list's order.
+    fn children(&self, at: usize) -> Vec<usize> {
+        let all = 0..self.screen.elements.len();
+        all.filter(|c| self.parents[*c] == Some(at)).collect()
+    }
+
+    /// The box of the element at `at`, in a parent box `within`.
+    fn placed(&self, at: usize, within: [f32; 4], item: Option<usize>) -> [f32; 4] {
+        let size = self.size(at, [within[2], within[3]], item);
+        self.screen.elements[at].place_sized(within, size)
+    }
+
+    /// The size of the element at `at` in a parent `within` big: its own,
+    /// or what the parts in it need, each way that fits them.
+    fn size(&self, at: usize, within: [f32; 2], item: Option<usize>) -> [f32; 2] {
+        let element = &self.screen.elements[at];
+        let mut size = element.own_size(within, (self.asks.text_size)(element, item));
+        if element.fits == [false, false] || !element.is_box() {
+            return size;
+        }
+        // A part that's a share of it has nothing yet to be a share of.
+        let room = [0, 1].map(|n| match element.fits[n] {
+            true => 0.0,
+            false => (size[n] - 2.0 * element.pad).max(0.0),
+        });
+        let mut needs = [0.0_f32; 2];
+        let mut shown = 0;
+        for child in self.children(at) {
+            let part = &self.screen.elements[child];
+            if !(self.asks.shown)(part) {
+                continue;
+            }
+            shown += 1;
+            let its = self.size(child, room, item);
+            for n in 0..2 {
+                if element.flows() == Some(n) {
+                    needs[n] += its[n];
+                } else {
+                    // In the middle, its offset pushes it out one side only.
+                    let sides = if part.pin.share()[n] == 1 { 2.0 } else { 1.0 };
+                    needs[n] = needs[n].max(its[n] + part.offset[n].abs() * sides);
+                }
+            }
+        }
+        if let Some(way) = element.flows() {
+            needs[way] += element.apart * (shown - 1).max(0) as f32;
+        }
+        for n in 0..2 {
+            if element.fits[n] {
+                size[n] = (needs[n] + 2.0 * element.pad).max(0.0);
+            }
+        }
+        size
+    }
+
+    /// The boxes of the parts in the element at `at`, whose own box inside
+    /// its room is `inside`: each where it's pinned, or one after the
+    /// other, those that take a share splitting the room left between them.
+    fn boxes(&self, at: usize, inside: [f32; 4], item: Option<usize>) -> Vec<(usize, [f32; 4])> {
+        let element = &self.screen.elements[at];
+        let children = self.children(at);
+        let Some(way) = element.flows() else {
+            let placed = |c: usize| (c, self.placed(c, inside, item));
+            return children.into_iter().map(placed).collect();
+        };
+        let room = [inside[2], inside[3]];
+        let mut parts: Vec<(usize, [f32; 2])> = children
+            .into_iter()
+            .filter(|c| (self.asks.shown)(&self.screen.elements[*c]))
+            .map(|c| (c, self.size(c, room, item)))
+            .collect();
+        let share = |c: usize| self.screen.elements[c].size_share[way].max(0.0);
+        let shares: f32 = parts.iter().map(|(c, _)| share(*c)).sum();
+        let gaps = element.apart * parts.len().saturating_sub(1) as f32;
+        let taken: f32 = parts
+            .iter()
+            .filter(|(c, _)| share(*c) == 0.0)
+            .map(|(_, size)| size[way])
+            .sum();
+        let left = (room[way] - gaps - taken).max(0.0);
+        let mut next = inside[way];
+        for (c, size) in &mut parts {
+            if share(*c) > 0.0 {
+                size[way] = left * share(*c) / shares;
+            }
+        }
+        let mut found = Vec::with_capacity(parts.len());
+        for (c, size) in parts {
+            let mut rect = self.screen.elements[c].place_sized(inside, size);
+            rect[way] = next;
+            next += size[way] + element.apart;
+            found.push((c, rect));
+        }
+        found
+    }
+
+    /// Lays out the element at `at`, whose box is `rect`, and all in it.
     fn lay(
         &self,
         at: usize,
-        within: [f32; 4],
+        mut rect: [f32; 4],
         item: Option<usize>,
         placing: Placing,
-        parents: &[Option<usize>],
-        asks: &Asks<'_>,
         laid: &mut Vec<Laid>,
     ) {
-        let element = &self.elements[at];
+        let (element, asks) = (&self.screen.elements[at], self.asks);
         if !(asks.shown)(element) {
             return;
         }
         let look = (asks.look)(element);
-        let mut rect = element.place_in(within, (asks.text_size)(element, item));
         rect[0] += look.offset[0];
         rect[1] += look.offset[1];
         // Scaled about its middle: everything in it goes with it.
@@ -909,55 +1131,30 @@ impl Screen {
             scale: placing.scale,
             fade: placing.fade,
         });
-        let children: Vec<usize> = (0..self.elements.len())
-            .filter(|c| parents[*c] == Some(at))
-            .collect();
-        if let Shows::List { gap, across } = element.shows {
-            // One cell each item, as big as the first part laid in the
-            // list, one after the other.
-            let Some(&first) = children.first() else {
-                return;
-            };
-            let first = &self.elements[first];
-            let cell = first.place_in(rect, (asks.text_size)(first, Some(0)));
-            let step = if across {
-                cell[0] - rect[0] + cell[2] + gap
-            } else {
-                cell[1] - rect[1] + cell[3] + gap
-            };
-            for n in 0..(asks.items)(element).min(MOST_ITEMS) {
-                let moved = n as f32 * step;
-                let cell_rect = if across {
-                    [rect[0] + moved, rect[1], rect[2], rect[3]]
-                } else {
-                    [rect[0], rect[1] + moved, rect[2], rect[3]]
-                };
-                for &child in &children {
-                    self.lay(child, cell_rect, Some(n), placing, parents, asks, laid);
-                }
+        let inside = element.inside(rect);
+        let Shows::List { gap, across } = element.shows else {
+            for (child, rect) in self.boxes(at, inside, item) {
+                self.lay(child, rect, item, placing, laid);
             }
-        } else {
-            for child in children {
-                self.lay(child, rect, item, placing, parents, asks, laid);
+            return;
+        };
+        // One cell each item, as big as the first part laid in the list,
+        // one after the other.
+        let children = self.children(at);
+        let Some(&first) = children.first() else {
+            return;
+        };
+        let cell = self.placed(first, inside, Some(0));
+        let way = usize::from(!across);
+        let step = cell[way] - inside[way] + cell[way + 2] + gap;
+        for n in 0..(asks.items)(element).min(MOST_ITEMS) {
+            let mut room = inside;
+            room[way] += n as f32 * step;
+            for &child in &children {
+                let rect = self.placed(child, room, Some(n));
+                self.lay(child, rect, Some(n), placing, laid);
             }
         }
-    }
-
-    /// `base`, or `base2`, `base3`… whichever none of its elements is
-    /// called; a `base` ending in a number counts on from it.
-    pub fn free_name(&self, base: &str) -> String {
-        let taken = |n: &str| self.elements.iter().any(|e| e.name == n);
-        if !taken(base) {
-            return base.to_string();
-        }
-        // A name ending in a number counts on from it (`Ticket1`, then
-        // `Ticket2`), never adding another (`Ticket12`).
-        let stem = crate::names::stem(base);
-        let from = base[stem.len()..]
-            .parse::<u32>()
-            .map_or(2, |n| n.saturating_add(1).max(2));
-        let stem = if stem.is_empty() { base } else { stem };
-        crate::names::numbered_from(from, stem, taken)
     }
 }
 
@@ -1034,6 +1231,11 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
                 .any(|v| !v.is_finite() || v.abs() > FURTHEST_SHARE)
         {
             return fail(format!("{name}'s place or size is out of range"));
+        }
+        if !pixels_ok(element.pad) || !element.apart.is_finite() || element.apart.abs() > FURTHEST {
+            return fail(format!(
+                "{name}'s room inside or between parts is out of range"
+            ));
         }
         if element
             .parent
