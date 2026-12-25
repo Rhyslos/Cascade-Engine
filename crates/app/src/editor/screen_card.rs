@@ -4,6 +4,7 @@
 use super::look_card::{chosen_piece, piece_names};
 use super::screen_elements::{Act, act_on, element_menu, holds, holds_part};
 use super::screen_page::{Focus, OpenScreen};
+use super::screen_pen::{bend, remove_point};
 use crate::ui::fields::{self, Axis, Number};
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
@@ -157,6 +158,9 @@ pub(super) fn settings_card(
         Shows::Picture { .. } => picture_card(ui, element, pictures, pieces),
         _ => {}
     }
+    if let Some(n) = page.pen.point {
+        point_card(ui, element, n, drawn);
+    }
     look_card(ui, element);
     game_card(ui, element, sounds);
     ties_card(ui, element);
@@ -262,7 +266,8 @@ fn name_card(ui: &mut Ui, page: &mut OpenScreen, at: usize, focus: Option<Focus>
         }
         page.screen.elements[at].name = name;
     }
-    if widgets::delete_pressed(ui) {
+    // A shape's picked point goes before the shape.
+    if widgets::delete_pressed(ui) && !remove_point(page) {
         acted = Some(Act::Delete);
     }
     if let Some(act) = acted {
@@ -536,6 +541,42 @@ fn picture_card(
                 }
             });
         }
+    });
+}
+
+/// The point picked of a shape, the `n`th: sharp or round, and where it is
+/// in the shape's box, `drawn` big.
+fn point_card(ui: &mut Ui, element: &mut Element, n: usize, drawn: Option<[f32; 2]>) {
+    let size = drawn.unwrap_or(element.size).map(|v| v.max(1.0));
+    let Shows::Shape { points, closed, .. } = &mut element.shows else {
+        return;
+    };
+    let Some(point) = points.get(n).copied() else {
+        return;
+    };
+    fields::card(ui, &format!("Point {}", n + 1), |ui| {
+        fields::row(ui, "Line there", |ui| {
+            let mut round = point.bends();
+            let ways = [(false, "Sharp"), (true, "Round")];
+            if widgets::segmented(ui, "Line there", &mut round, &ways) {
+                bend(points, n, *closed, round);
+            }
+        });
+        fields::row(ui, "Place", |ui| {
+            let width = fields::share_of(ui, 2);
+            let far = f64::from(screens::FURTHEST);
+            for (k, axis, name) in [(0, Axis::X, "Point across"), (1, Axis::Y, "Point down")] {
+                let mut at = points[n].at[k] * size[k];
+                let number = Number::whole(-far, far).unit(" px").on(axis);
+                if fields::number_box(ui, name, &mut at, &number, width).changed() {
+                    points[n].at[k] = at / size[k];
+                }
+            }
+        });
+        fields::tip_line(
+            ui,
+            "From the shape's top left. Delete takes the point away.",
+        );
     });
 }
 

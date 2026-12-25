@@ -1181,4 +1181,5 @@ What a bug's fix had to choose, for the project lead to change.
 - **What a part is tied to wins over what code sets by hand,** as both are done every tick and the tie is last to be read. *Alternative:* code's until it lets go.
 - **What's drawn or dropped is pinned to the corner, edge or middle it's nearest,** so it stays there in any window. *Alternative:* always the top left.
 - **A tool is put down once it has drawn one thing.** *Alternative:* kept in hand until another is taken.
-- **`5` is kept for the pen,** which comes next.
+- **The pen stays in hand after a shape,** to change its points; the other tools are put down. *Alternative:* put down too.
+- **A shape of three points or more is closed and filled** as it's finished. *Alternative:* left open.

@@ -129,6 +129,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `screen_card.rs` | The Screen page's Properties: the picked part's settings, or the whole screen's. |
 | `screen_view.rs` | The Screen page's part of the bar and its pills: the window to try, the safe area, snapping, what's behind. |
 | `screen_pieces.rs` | The bottom panel's Pictures on a screen's page, whose pieces are dragged onto it. |
+| `screen_pen.rs` | The Screen page's pen: drawing a shape point by point, and changing the points of one. |
 | `screen_tools.rs` | The Screen page's tools: drawing out a panel, an ellipse, a line, words, a picture or a button, pinned to what it's nearest. |
 | `screen_values.rs` | Values to try on a screen's page, in place of the game's, and saying which words run into each other. |
 | `screen_draw.rs` | Drawing a screen, on its page and over the game: `draw`, and `Frame` for where it goes on a window of any shape. |

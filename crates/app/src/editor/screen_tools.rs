@@ -1,5 +1,6 @@
-//! The Screen page's drawing tools, down the canvas's left: picking, or
-//! drawing out a panel, an ellipse, a line, a text, a picture or a button.
+//! The Screen page's drawing tools, down the canvas's left: picking,
+//! drawing out a panel, an ellipse, a line, a text, a picture or a button,
+//! and the pen (`screen_pen.rs`).
 
 use super::screen_canvas::pin_ways;
 use super::screen_page::{Focus, OpenScreen};
@@ -19,13 +20,14 @@ pub(super) enum ScreenTool {
     Rectangle,
     Ellipse,
     Line,
+    Pen,
     Text,
     Picture,
     Button,
 }
 
 /// Every tool, in the order they stand: its icon, name and key.
-const TOOLS: [(ScreenTool, Icon, &str, Key); 7] = [
+const TOOLS: [(ScreenTool, Icon, &str, Key); 8] = [
     (ScreenTool::Select, Icon::Select, "Pick and move", Key::Num1),
     (
         ScreenTool::Rectangle,
@@ -40,6 +42,12 @@ const TOOLS: [(ScreenTool, Icon, &str, Key); 7] = [
         Key::Num3,
     ),
     (ScreenTool::Line, Icon::Line, "Draw a line", Key::Num4),
+    (
+        ScreenTool::Pen,
+        Icon::Pen,
+        "Draw a shape point by point",
+        Key::Num5,
+    ),
     (ScreenTool::Text, Icon::Words, "Put down words", Key::Num6),
     (
         ScreenTool::Picture,
@@ -86,7 +94,7 @@ fn made(
 ) -> Option<Element> {
     let name = |base: &str| page.screen.free_name(base);
     let mut element = match tool {
-        ScreenTool::Select => return None,
+        ScreenTool::Select | ScreenTool::Pen => return None,
         ScreenTool::Rectangle => Element::panel(&name("Panel")),
         ScreenTool::Ellipse => Element::ellipse(&name("Ellipse")),
         ScreenTool::Line => Element::line(&name("Line")),

@@ -71,6 +71,88 @@ pub fn ellipse() -> Vec<Point> {
     .to_vec()
 }
 
+/// `points`, whose places and bends are where they are rather than shares,
+/// as shares of the box their outline takes, and that box: at least a pixel
+/// each way, so a level line has one.
+pub fn as_shares(points: &[Point], closed: bool) -> (Vec<Point>, [f32; 4]) {
+    let mut rect = bounds(&outline(points, closed, [0.0, 0.0, 1.0, 1.0]));
+    for long in &mut rect[2..] {
+        *long = long.max(1.0);
+    }
+    let share = |v: [f32; 2]| [v[0] / rect[2], v[1] / rect[3]];
+    let shares = points.iter().map(|p| Point {
+        at: share([p.at[0] - rect[0], p.at[1] - rect[1]]),
+        before: share(p.before),
+        after: share(p.after),
+    });
+    (shares.collect(), rect)
+}
+
+/// `points`, shares of `rect`, where they are: what [`as_shares`] takes.
+pub fn in_place(points: &[Point], rect: [f32; 4]) -> Vec<Point> {
+    let to = |v: [f32; 2]| [v[0] * rect[2], v[1] * rect[3]];
+    let placed = points.iter().map(|p| {
+        let [x, y] = to(p.at);
+        Point {
+            at: [rect[0] + x, rect[1] + y],
+            before: to(p.before),
+            after: to(p.after),
+        }
+    });
+    placed.collect()
+}
+
+/// Bends the line smoothly through the point at `n`: along the way from the
+/// point before it to the one after, a third as far on each side.
+pub fn smooth(points: &mut [Point], n: usize, closed: bool) {
+    let count = points.len();
+    if count < 2 || n >= count {
+        return;
+    }
+    let at = |k: usize| points[k].at;
+    let first = !closed && n == 0;
+    let last = !closed && n == count - 1;
+    let before = if first {
+        at(n)
+    } else {
+        at((n + count - 1) % count)
+    };
+    let after = if last { at(n) } else { at((n + 1) % count) };
+    let way = [after[0] - before[0], after[1] - before[1]];
+    let far = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+    let long = way[0].hypot(way[1]).max(f32::EPSILON);
+    let (back, on) = (far(at(n), before) / 3.0, far(after, at(n)) / 3.0);
+    points[n].before = way.map(|v| -v / long * back);
+    points[n].after = way.map(|v| v / long * on);
+}
+
+/// Splits the line between the points at `n` and the next at `share` of the
+/// way along it, its look unchanged: where the new point is in the list.
+pub fn split(points: &mut Vec<Point>, n: usize, share: f32) -> usize {
+    let next = (n + 1) % points.len();
+    let (from, to) = (points[n], points[next]);
+    let mix = |a: [f32; 2], b: [f32; 2]| [0, 1].map(|k| a[k] + (b[k] - a[k]) * share);
+    let add = |a: [f32; 2], b: [f32; 2]| [a[0] + b[0], a[1] + b[1]];
+    let less = |a: [f32; 2], b: [f32; 2]| [a[0] - b[0], a[1] - b[1]];
+    if from.after == [0.0; 2] && to.before == [0.0; 2] {
+        points.insert(n + 1, Point::sharp(mix(from.at, to.at)));
+        return n + 1;
+    }
+    let (b, c) = (add(from.at, from.after), add(to.at, to.before));
+    let (ab, bc, cd) = (mix(from.at, b), mix(b, c), mix(c, to.at));
+    let (left, right) = (mix(ab, bc), mix(bc, cd));
+    let at = mix(left, right);
+    points[n].after = less(ab, from.at);
+    points[next].before = less(cd, to.at);
+    let made = Point {
+        at,
+        before: less(left, at),
+        after: less(right, at),
+    };
+    points.insert(n + 1, made);
+    n + 1
+}
+
 /// The outline of `points` in `rect` (left, top, width, height): its bends
 /// as short straight pieces, back to the first point if it's `closed`.
 pub fn outline(points: &[Point], closed: bool, rect: [f32; 4]) -> Vec<[f32; 2]> {

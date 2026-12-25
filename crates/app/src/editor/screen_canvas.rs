@@ -5,6 +5,7 @@ use super::screen_card::{Way, way_of};
 use super::screen_draw::{Drawn, Frame, Ground, Pictures, Values, box_of, draw};
 use super::screen_elements::{act_on, element_menu};
 use super::screen_page::{Focus, OpenScreen};
+use super::screen_pen::pen;
 use super::screen_pieces::DraggedPiece;
 use super::screen_tools::{ScreenTool, holder_at, put_down};
 use super::screen_values::say_overlaps;
@@ -78,6 +79,10 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &mut Canvas<'_>) {
     for drawn in &boxes {
         let name = format!("part {}", page.screen.elements[drawn.element].name);
         crate::ui::test_window::note_at(ui.ctx(), &name, drawn.rect);
+    }
+    if *on.tool == ScreenTool::Pen {
+        pen(ui, page, on, &boxes, &ground);
+        return;
     }
     if *on.tool != ScreenTool::Select {
         draw_out(ui, page, on, &boxes, &ground);
@@ -622,8 +627,31 @@ pub(super) fn resized(
     grab: Grab,
     moved: egui::Vec2,
 ) -> ([f32; 2], [f32; 2]) {
-    let mut offset = offset;
-    let mut size = size;
+    let (mut starts, mut ends) = ([0.0; 2], [0.0; 2]);
+    for way in 0..2 {
+        let by = moved[way].round();
+        let side = grab.sides()[way];
+        // How far the start (left, top) and end (right, bottom) move,
+        // kept from turning the box inside out.
+        (starts[way], ends[way]) = match side {
+            -1 => (by.min(size[way] - 1.0), 0.0),
+            1 => (0.0, by.max(1.0 - size[way])),
+            _ => continue,
+        };
+    }
+    ends_moved(pin, offset, size, starts, ends)
+}
+
+/// An element's offset and size once its left and top have moved by `start`
+/// and its right and bottom by `end`, right and down, whatever it's pinned
+/// to.
+pub(super) fn ends_moved(
+    pin: Pin,
+    mut offset: [f32; 2],
+    mut size: [f32; 2],
+    start: [f32; 2],
+    end: [f32; 2],
+) -> ([f32; 2], [f32; 2]) {
     let pin_at = match pin {
         Pin::TopLeft => [0, 0],
         Pin::Top => [1, 0],
@@ -636,20 +664,11 @@ pub(super) fn resized(
         Pin::BottomRight => [2, 2],
     };
     for way in 0..2 {
-        let by = moved[way].round();
-        let side = grab.sides()[way];
-        // How far the start (left, top) and end (right, bottom) move,
-        // kept from turning the box inside out.
-        let (start, end) = match side {
-            -1 => (by.min(size[way] - 1.0), 0.0),
-            1 => (0.0, by.max(1.0 - size[way])),
-            _ => continue,
-        };
-        size[way] += end - start;
+        size[way] += end[way] - start[way];
         offset[way] += match pin_at[way] {
-            0 => start,
-            2 => -end,
-            _ => (start + end) / 2.0,
+            0 => start[way],
+            2 => -end[way],
+            _ => (start[way] + end[way]) / 2.0,
         };
     }
     (offset, size)

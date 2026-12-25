@@ -50,6 +50,9 @@ Look here when you wonder whether there's a quicker way. The keys that are singl
 |---|---|
 | Pick and move | `1` |
 | Draw a panel, an ellipse, a line | `2`, `3`, `4` |
+| The pen: draw a shape point by point | `5` |
+| Finish the shape, with the pen | `Enter`, or click the first point |
+| Make a point sharp or round | `Alt + click` it |
 | Put down words, a picture, a button | `6`, `7`, `8` |
 | Move what's picked a pixel | The arrow keys |
 | Copy it | `Ctrl + D` |
