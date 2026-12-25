@@ -87,9 +87,10 @@ pub struct Sprite {
     /// pictures all sort by their entity's feet, so they keep their own
     /// order among themselves.
     pub sorted_at: Option<f32>,
-    /// Drawn as a piece of ribbon in place of its picture's rectangle, its
-    /// first corner at its position. Its size, turn and flash don't count.
-    pub ribbon: Option<Ribbon>,
+    /// A piece of ribbon ([`Sprite::ribbon`]) in place of its picture's
+    /// rectangle: `flash`, `stretch`, `scale` and `rotation` are its corners
+    /// and ends, so other sprites are no bigger for it.
+    pub ribbon: bool,
 }
 
 /// A piece of ribbon: four corners anywhere, fading from one end to the
@@ -122,8 +123,30 @@ impl Sprite {
             adds: false,
             part: None,
             sorted_at: None,
-            ribbon: None,
+            ribbon: false,
         }
+    }
+
+    /// `picture` as a piece of `ribbon`, its first corner at `position`.
+    pub fn ribbon(picture: PictureId, position: [f32; 2], ribbon: Ribbon) -> Self {
+        let [near, far, [x, y]] = ribbon.to;
+        Self {
+            flash: [near[0], near[1], far[0], far[1]],
+            stretch: [x, y],
+            scale: ribbon.solid[0],
+            rotation: ribbon.solid[1],
+            ribbon: true,
+            ..Self::new(picture, position)
+        }
+    }
+
+    /// The piece of ribbon it is, if it's one.
+    pub fn as_ribbon(&self) -> Option<Ribbon> {
+        let [a, b, c, d] = self.flash;
+        self.ribbon.then_some(Ribbon {
+            to: [[a, b], [c, d], self.stretch],
+            solid: [self.scale, self.rotation],
+        })
     }
 
     /// Whether this sprite is drawn before `other`: by layer, then order,
@@ -847,7 +870,7 @@ impl Renderer {
         } else {
             [u0, v0, u1, v1]
         };
-        if let Some(ribbon) = sprite.ribbon {
+        if let Some(ribbon) = sprite.as_ribbon() {
             let [near, far, last] = ribbon.to;
             return Instance {
                 feet: sprite.position,
