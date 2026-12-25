@@ -131,7 +131,20 @@ impl Editor {
 }
 
 impl Editor {
-    /// Plays the project at `path` with no window, as Play would: the
+    /// The project at `path` and its code, read with no window: for an
+    /// export.
+    pub(crate) fn project_and_code(
+        path: &Path,
+    ) -> Result<(crate::project::Project, crate::code::Input), String> {
+        let mut editor = Self::headless();
+        editor.open_project(path)?;
+        let input = editor.code_input();
+        let project = editor.project.take().ok_or("it has no project")?;
+        Ok((project, input))
+    }
+
+    /// Plays the project at `path`, or a finished game, with no window, as
+    /// Play would: the
     /// level asked for (or its first), `playing`'s script put in before
     /// each tick. Each line the Console says goes to `say` with its tick
     /// (tick 0 is as the game starts), and a last line says how it went.
@@ -141,8 +154,16 @@ impl Editor {
         say: &mut dyn FnMut(String),
     ) -> Result<Played, String> {
         let mut editor = Self::headless();
-        editor.open_project(path)?;
-        if let Some(level) = &playing.level {
+        if is_finished(path) {
+            // Kept apart from its player's own saves.
+            let saves = std::env::temp_dir().join(format!("cascade-play-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&saves);
+            let game = crate::shipped::Shipped::open(path)?;
+            editor.open_shipped(&game, playing.level.as_deref(), saves)?;
+        } else {
+            editor.open_project(path)?;
+        }
+        if let Some(level) = playing.level.as_ref().filter(|_| !editor.is_alone()) {
             let root = editor.project.as_ref().map(|p| p.root.clone());
             let file = root.unwrap_or_default().join(level);
             if !file.is_file() {
@@ -214,6 +235,13 @@ impl Editor {
         ));
         Ok(played)
     }
+}
+
+/// Whether `path` is a finished game: its pack, or its program.
+fn is_finished(path: &Path) -> bool {
+    path.is_file()
+        && (path.extension().is_some_and(|e| e == pack::EXTENSION)
+            || pack::in_program(path).is_some())
 }
 
 #[cfg(test)]
@@ -471,6 +499,51 @@ mod tests {
             !said.iter().any(|l| l.contains("level complete")),
             "{said:?}"
         );
+    }
+
+    /// Every sample exported and played from its pack: it says what the
+    /// project says, tick for tick.
+    #[test]
+    fn the_samples_play_the_same_once_exported() {
+        for name in ["platformer", "town", "farm"] {
+            let root = sample(name);
+            let text = std::fs::read_to_string(root.join("playthrough.txt")).expect("its script");
+            let playing = Playing {
+                script: Script::read(&text).expect("a script"),
+                ..Playing::default()
+            };
+            let ready = crate::export::Ready::open(&root).expect("it can be exported");
+            let folder = root.join("out");
+            std::fs::create_dir_all(&folder).expect("a folder");
+            let settings = crate::export::Settings::default();
+            let locked = crate::export::Settings {
+                locked: true,
+                machine_code: false,
+                ..settings.clone()
+            };
+            let packs = [("plain", settings), ("locked", locked)].map(|(name, settings)| {
+                let to = folder.join(format!("{name}.cpack"));
+                crate::export::write_pack(&ready, &settings, &to, None).expect("it's written");
+                to
+            });
+            // Nothing of how it was made is in it.
+            let bytes = std::fs::read(&packs[0]).expect("the pack");
+            for source in ["export single module", "Input.axis(Action"] {
+                let is_there = bytes.windows(source.len()).any(|w| w == source.as_bytes());
+                assert!(!is_there, "{name} has its code in it: {source}");
+            }
+            let (played, plain) = play(&root, &playing);
+            assert_eq!(
+                (played.errors, played.warnings),
+                (0, 0),
+                "{name}: {plain:?}"
+            );
+            for pack in packs {
+                let (from_pack, said) = play(&pack, &playing);
+                assert_eq!(said, plain, "{name}");
+                assert_eq!(from_pack, played);
+            }
+        }
     }
 
     #[test]

@@ -45,6 +45,9 @@ impl ScreenFonts {
 
 use eframe::egui;
 
+/// The largest font's file read.
+const MOST_FONT: usize = 64 << 20;
+
 impl Editor {
     /// Gives the window the project's fonts again if they've changed since.
     pub(super) fn keep_screen_fonts(&mut self, ctx: &egui::Context) {
@@ -70,7 +73,7 @@ impl Editor {
             if fonts.iter().any(|(n, _)| n == name) {
                 continue;
             }
-            match std::fs::read(path) {
+            match crate::files::read_bytes(path, MOST_FONT) {
                 Ok(data) if crate::ui::theme::readable_font(&data) => {
                     fonts.push((name.clone(), Arc::new(data)));
                 }

@@ -1105,3 +1105,12 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **A game that can't start at all says why in a window of the computer's,** as it may have none of its own. *Alternative:* only where it was started from.
 - **Project settings › Debugging is now When something's wrong,** with Logs and reports beside While playing. *Alternative:* the old name.
 - **The save folder's name is empty until the first export keeps the game's name there.** *Alternative:* written as the project is made.
+
+## Compiled code and the pack (2026-12-25)
+
+- **A pack has only what the game reads:** no code, flows or tables (they're in the compiled code), and no lines of code in its screens, conversations or saved entities. *Alternative:* everything in the project.
+- **A game is found by its program's name:** `Meadow.exe` plays the `Meadow.cpack` beside it, or the one in it. *Alternative:* a fixed name.
+- **Each file is checked as it's read,** not all of them as the game starts, so a big game starts as fast as a small one. *Alternative:* a check at the start.
+- **Saves go in the player's own folder** (`AppData\Roaming`), under the save folder's name. *Alternative:* beside the game.
+- **Exporting twice keeps what's the same where it was,** until gaps are a quarter of the pack; then it's put in order again. *Alternative:* in order every time, and a bigger download for players.
+- **The folder with finished games isn't shown in the Library.** *Alternative:* shown.

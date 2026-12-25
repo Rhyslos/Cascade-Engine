@@ -18,7 +18,7 @@ use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle, StaticSoundS
 use kira::sound::streaming::{StreamingSoundData, StreamingSoundHandle};
 use kira::track::{TrackBuilder, TrackHandle};
 use kira::{AudioManager, AudioManagerSettings, Decibels, Easing, Frame, Panning, Tween};
-use std::fs::File;
+use pack::Reading;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -342,7 +342,7 @@ pub(crate) fn memory_sound(info: ClipInfo, frames: std::sync::Arc<[Frame]>) -> S
 
 /// A long sound, read from its file as it plays.
 pub(crate) struct FileStream {
-    decoder: Decoder<BufReader<File>>,
+    decoder: Decoder<BufReader<Reading>>,
     info: ClipInfo,
     /// The frame it has reached.
     at: u64,

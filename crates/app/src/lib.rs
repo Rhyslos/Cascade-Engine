@@ -11,6 +11,7 @@ mod command_line;
 mod descriptions_tests;
 mod editor;
 mod editor_window;
+mod export;
 mod files;
 mod gamepad;
 mod graphics;
@@ -35,6 +36,7 @@ mod rip;
 mod scale_tests;
 mod scene;
 mod sheet;
+mod shipped;
 mod ui;
 mod updates;
 mod window_settings;
@@ -52,6 +54,9 @@ pub fn start_engine() -> eframe::Result {
             std::process::exit(command_line::check_project(&path, smoke))
         }
         command_line::Asked::Play(asked) => std::process::exit(command_line::play_project(&asked)),
+        command_line::Asked::Export(path, name) => {
+            std::process::exit(command_line::export(&path, name.as_deref()))
+        }
         command_line::Asked::Help => {
             print!("{}", command_line::usage());
             return Ok(());

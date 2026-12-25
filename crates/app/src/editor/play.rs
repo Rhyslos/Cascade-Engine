@@ -133,7 +133,10 @@ impl Editor {
         // The game's code, read and checked again now, as its files may
         // have changed since the last look on the checker's thread.
         let input = self.code_input();
-        let checked = crate::code::check(&input);
+        let checked = match self.alone.as_ref().and_then(|a| a.code.clone()) {
+            Some(code) => crate::code::shipped(&input, code),
+            None => crate::code::check(&input),
+        };
         for note in &checked.notes {
             self.console.add(super::console::Level::Warning, note);
         }

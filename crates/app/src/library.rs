@@ -363,6 +363,49 @@ impl Sidecar {
     }
 }
 
+/// A file as a finished game's Library keeps it.
+#[derive(Serialize, Deserialize)]
+struct Ship {
+    path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pieces: Vec<Piece>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sheet_of: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    looks: Vec<game::clips::ClipLook>,
+}
+
+impl Ship {
+    fn of(entry: &Entry) -> Self {
+        let id = |id: &Option<AssetId>| id.map(|id| id.as_str().to_string());
+        Self {
+            path: entry.path.clone(),
+            id: id(&entry.id),
+            pieces: entry.pieces.clone(),
+            sheet_of: id(&entry.sheet_of),
+            looks: entry.looks.clone(),
+        }
+    }
+
+    fn entry(self) -> Entry {
+        let id = |id: Option<String>| id.and_then(|id| AssetId::parse(&id));
+        Entry {
+            kind: Kind::of(Path::new(&self.path)),
+            path: self.path,
+            id: id(self.id),
+            size: 0,
+            modified: None,
+            grid: None,
+            pieces: self.pieces,
+            sheet_of: id(self.sheet_of),
+            looks: self.looks,
+            rip: None,
+        }
+    }
+}
+
 /// Everything in one folder, by path and by ID.
 #[derive(Debug)]
 pub(crate) struct Library {
@@ -407,6 +450,33 @@ impl Library {
         };
         library.rescan();
         library
+    }
+
+    /// The Library of a finished game whose files are as if in `root`, from
+    /// what [`Library::to_ship`] wrote of it.
+    pub(crate) fn shipped(root: &Path, written: &[u8]) -> Result<Self, String> {
+        let entries: Vec<Ship> =
+            serde_json::from_slice(written).map_err(|e| format!("its files are damaged ({e})"))?;
+        let entries: Vec<Entry> = entries.into_iter().map(Ship::entry).collect();
+        let by_id = entries
+            .iter()
+            .enumerate()
+            .filter_map(|(n, e)| Some((e.id?, n)))
+            .collect();
+        Ok(Self {
+            root: root.to_path_buf(),
+            entries,
+            by_id,
+            revision: 1,
+            sidecars: HashMap::new(),
+            last_walk: 0,
+        })
+    }
+
+    /// What a finished game with the files `shipped` keeps of this Library.
+    pub(crate) fn to_ship(&self, shipped: &[&Entry]) -> Vec<u8> {
+        let entries: Vec<Ship> = shipped.iter().map(|e| Ship::of(e)).collect();
+        serde_json::to_vec(&entries).unwrap_or_default()
     }
 
     /// The folder it shows.
@@ -1021,6 +1091,10 @@ fn sum_of(found: &[Entry]) -> u64 {
     hasher.finish()
 }
 
+/// A file whose folder the Library shows with nothing in it: where finished
+/// games are.
+pub(crate) const LEFT_OUT: &str = ".not-in-library";
+
 /// Every file and folder under `root`, as entries without IDs, at most
 /// [`MOST_ENTRIES`], leaving out names starting with a dot and anything
 /// that isn't an ordinary file or folder (links among them).
@@ -1031,6 +1105,9 @@ fn walk(root: &Path) -> Vec<Entry> {
         let Ok(list) = std::fs::read_dir(&folder) else {
             continue;
         };
+        if depth > 0 && folder.join(LEFT_OUT).is_file() {
+            continue;
+        }
         for item in list.flatten() {
             if found.len() >= MOST_ENTRIES {
                 return found;

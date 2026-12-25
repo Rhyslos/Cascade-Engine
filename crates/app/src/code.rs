@@ -114,6 +114,8 @@ pub(crate) struct Checked {
     pub(crate) flows: Vec<CheckedFlow>,
     /// What flows know of the game: its names, its code and each other.
     pub(crate) known: std::sync::Arc<game::flow::shape::Known>,
+    /// A finished game's code, compiled: nothing else of it is here.
+    pub(crate) compiled: Option<std::sync::Arc<crate::shipped::Code>>,
 }
 
 /// A flow as it was read and turned into Cas.
@@ -151,9 +153,36 @@ impl Checked {
     }
 }
 
-/// Reads and checks the game's code as `input` says. It reads files, so
-/// it's run on [`Checker`]'s thread, or once as Play starts.
-pub(crate) fn check(input: &Input) -> Checked {
+/// A finished game's data, as [`check`] reads a project's, its code being
+/// `code`: there's nothing to check.
+pub(crate) fn shipped(input: &Input, code: std::sync::Arc<crate::shipped::Code>) -> Checked {
+    let data = read_data(input);
+    Checked {
+        names: data.names,
+        screens: data.screens,
+        conversations: data.conversations,
+        translations: data.translations,
+        skeletons: data.skeletons,
+        modules: code.modules.clone(),
+        notes: data.notes,
+        compiled: Some(code),
+        ..Checked::default()
+    }
+}
+
+/// What a game's code can name, read from its files.
+#[derive(Default)]
+struct Data {
+    tables: Vec<(String, game::tables::Table)>,
+    screens: Vec<(String, game::screens::Screen)>,
+    conversations: Vec<(String, game::conversations::Conversation)>,
+    translations: game::lines::Translations,
+    skeletons: std::collections::BTreeMap<String, (String, game::skeletons::Skeleton)>,
+    names: game::bridge::Names,
+    notes: Vec<String>,
+}
+
+fn read_data(input: &Input) -> Data {
     let mut notes = Vec::new();
     let mut tables = Vec::new();
     for (name, path) in &input.tables {
@@ -196,7 +225,7 @@ pub(crate) fn check(input: &Input) -> Checked {
     }
     let mut translations = game::lines::Translations::default();
     for (code, path) in &input.lines_files {
-        let lines = if path.exists() {
+        let lines = if crate::files::is_file(path) {
             match crate::files::read_text(path, game::lines::MAX_BYTES)
                 .and_then(|text| game::lines::read(&text).map_err(|e| e.0))
             {
@@ -273,6 +302,29 @@ pub(crate) fn check(input: &Input) -> Checked {
             _ => None,
         })
         .collect();
+    Data {
+        tables,
+        screens,
+        conversations,
+        translations,
+        skeletons,
+        names,
+        notes,
+    }
+}
+
+/// Reads and checks the game's code as `input` says. It reads files, so
+/// it's run on [`Checker`]'s thread, or once as Play starts.
+pub(crate) fn check(input: &Input) -> Checked {
+    let Data {
+        tables,
+        screens,
+        conversations,
+        translations,
+        skeletons,
+        names,
+        mut notes,
+    } = read_data(input);
     // The screens' values are read by code in the hidden first file,
     // which sees every file's names: which element each line is for.
     let mut screen_lines = Vec::new();
@@ -470,6 +522,7 @@ pub(crate) fn check(input: &Input) -> Checked {
         notes,
         flows,
         known: std::sync::Arc::new(known),
+        compiled: None,
     }
 }
 
@@ -860,17 +913,26 @@ pub(crate) fn ready(
     things: game::bridge::Things,
 ) -> Result<game::bridge::Bridge, game::bridge::ScriptError> {
     let (text, shown) = &checked.main;
-    let mut bridge = game::bridge::Bridge::cas_with_tables(
-        text,
-        shown,
-        seed,
-        actions,
-        clips,
-        tiles,
-        &checked.names,
-        &checked.tables,
-        &checked.others,
-    )?;
+    let mut bridge = match &checked.compiled {
+        Some(code) => game::bridge::Bridge::ready_made(
+            &code.program,
+            seed,
+            clips,
+            &checked.names,
+            code.machine_code,
+        )?,
+        None => game::bridge::Bridge::cas_with_tables(
+            text,
+            shown,
+            seed,
+            actions,
+            clips,
+            tiles,
+            &checked.names,
+            &checked.tables,
+            &checked.others,
+        )?,
+    };
     bridge.set_things(things);
     put_components(&mut bridge, checked, world, &Default::default());
     Ok(bridge)

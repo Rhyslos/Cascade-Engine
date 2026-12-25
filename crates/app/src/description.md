@@ -24,6 +24,8 @@ The program: the launcher, the editor's window, and what both stand on.
 | `input_settings.rs` | What a project says of its gamepad and its mouse, but for the actions. |
 | `about.rs` | Who made a game, and the folder its players' saves are in. |
 | `log.rs` | What a game writes down as it's played: its latest logs, and a report when it crashes. |
+| `export/` | Making a finished game of a project. |
+| `shipped.rs` | A finished game as the player has it: its pack open, its code, and what it knows of itself. |
 | `one_copy.rs` | One copy of a game at a time: a second brings the first to the front. |
 | `loading_picture.rs` | What a game's window shows while the game loads. |
 | `graphics.rs` | The ways a game can be drawn (DirectX 12, Vulkan, OpenGL, no card at all): the project's settings for them, finding one that works, and remembering what didn't. |

@@ -384,6 +384,8 @@ mod tests {
             log.say("INFO", &long);
         }
         log.say("", CLOSED);
+        // Windows lets nobody read it while it's being written.
+        drop(log);
         let words = read(&files(&folder.join(FOLDER), "log")[0]);
         assert!(words.len() <= MOST + 200, "{}", words.len());
         assert!(words.contains("the rest is left out"));

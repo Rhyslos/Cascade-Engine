@@ -228,6 +228,7 @@ dependencies = [
  "jiff",
  "keepawake",
  "memory-stats",
+ "pack",
  "pollster 1.0.3",
  "proptest",
  "render",
@@ -661,8 +662,8 @@ dependencies = [
 
 [[package]]
 name = "cas"
-version = "0.42.0"
-source = "git+https://github.com/Rhyslos/Cas?tag=v0.42.0#b8b34ff2876f88610807d6f0fb47083b7e78ebe3"
+version = "0.43.0"
+source = "git+https://github.com/Rhyslos/Cas?rev=9f605dce9bf56672ebf508a1452c264deb0270cc#9f605dce9bf56672ebf508a1452c264deb0270cc"
 dependencies = [
  "mlua",
 ]
@@ -2972,6 +2973,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pack"
+version = "0.0.1"
+dependencies = [
+ "proptest",
+ "serde",
+ "xxhash-rust",
+ "zstd",
+]
+
+[[package]]
 name = "parking"
 version = "2.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3882,6 +3893,7 @@ dependencies = [
  "kira",
  "lewton",
  "ogg",
+ "pack",
  "proptest",
  "serde",
  "toml",
@@ -5196,6 +5208,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
+name = "xxhash-rust"
+version = "0.8.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40de123dbb523ebcc00d61ec01840ad192578afc378d859f3429caa38308fad5"
+
+[[package]]
 name = "yoke"
 version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5415,6 +5433,34 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[package]]
+name = "zstd"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d25f36787002b70aac879a442581115c6e081666bcb8c3ed9e84ce39d7808e7f"
+dependencies = [
+ "zstd-safe",
+]
+
+[[package]]
+name = "zstd-safe"
+version = "8.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0f95732a2aa71ff534f91aeeab9563307c63f6cf74e84c6dac899e6bcdec8fcc"
+dependencies = [
+ "zstd-sys",
+]
+
+[[package]]
+name = "zstd-sys"
+version = "2.2.1+zstd.1.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f2942abde77c8e89708627091e1001f664c8f50e4979ca99d0d30a4ee5f40127"
+dependencies = [
+ "cc",
+ "pkg-config",
+]
 
 [[package]]
 name = "zune-core"

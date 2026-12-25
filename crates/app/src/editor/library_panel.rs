@@ -181,7 +181,12 @@ impl Editor {
         if self.library.as_ref().is_some_and(|l| l.root() == root) {
             return;
         }
-        self.library = Some(Library::open(root));
+        self.show_library(Library::open(root));
+    }
+
+    /// Shows `library`, letting go of all that was the last one's.
+    pub(super) fn show_library(&mut self, library: Library) {
+        self.library = Some(library);
         self.library_panel = LibraryPanel::default();
         self.library_panel.looked = Some(Instant::now());
         for (old, _) in std::mem::take(&mut self.pictures).into_values() {

@@ -7,8 +7,8 @@
 use crate::overview::Overview;
 use crate::vorbis_stream::VorbisStream;
 use kira::Frame;
+use pack::Reading;
 use std::fmt;
-use std::fs::File;
 use std::io::{self, BufReader, Cursor, Read, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -210,9 +210,8 @@ impl From<io::Error> for ReadError {
 /// only an ordinary file (a project can hold a link to a device, which
 /// never ends, or a pipe, which waits for ever, named like a sound; see
 /// [`open_ordinary`]) of at most [`MAX_FILE_BYTES`].
-pub(crate) fn open(path: &Path) -> Result<BufReader<File>, ReadError> {
-    let file = open_ordinary(path).map_err(|why| ReadError::Io(why.to_string()))?;
-    let size = file.metadata()?.len();
+pub(crate) fn open(path: &Path) -> Result<BufReader<Reading>, ReadError> {
+    let (file, size) = open_ordinary(path).map_err(|why| ReadError::Io(why.to_string()))?;
     if size > MAX_FILE_BYTES {
         return Err(ReadError::TooBig(size));
     }
@@ -224,7 +223,7 @@ pub(crate) fn open(path: &Path) -> Result<BufReader<File>, ReadError> {
 /// played, and only its length is looked at now.
 pub fn read_file(path: &Path) -> Result<Clip, ReadError> {
     let file = open(path)?;
-    let bytes = file.get_ref().metadata()?.len();
+    let bytes = file.get_ref().size()?;
     let mut decoder = Decoder::new(file)?;
     if let Some(frames) = decoder.length(bytes)
         && frames > MAX_IN_MEMORY_SECONDS * u64::from(decoder.sample_rate())
@@ -617,18 +616,23 @@ fn wav_error(e: hound::Error) -> ReadError {
 
 /// Opens the ordinary file at `path` for reading. A folder, a device or a
 /// pipe, or a link to one, is refused at once, in plain words.
-pub(crate) fn open_ordinary(path: &Path) -> std::io::Result<File> {
+pub(crate) fn open_ordinary(path: &Path) -> std::io::Result<(Reading, u64)> {
     let refused =
         || std::io::Error::new(std::io::ErrorKind::InvalidData, "it isn't an ordinary file");
     // Checked before opening: opening a pipe waits for a writer.
-    if !std::fs::metadata(path)?.is_file() {
+    if !pack::is_file(path) {
+        // One that isn't there says so.
+        std::fs::metadata(path)?;
         return Err(refused());
     }
-    let file = File::open(path)?;
+    let file = pack::open(path)?;
     // And once it's open: the name may have been pointed somewhere else in
     // between.
-    if !file.metadata()?.is_file() {
+    if let Reading::Disk(file) = &file
+        && !file.metadata()?.is_file()
+    {
         return Err(refused());
     }
-    Ok(file)
+    let size = file.size()?;
+    Ok((file, size))
 }

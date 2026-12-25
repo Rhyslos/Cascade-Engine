@@ -1,7 +1,7 @@
 use super::*;
 
 fn reads(args: &[&str]) -> Result<Asked, String> {
-    read(args.iter().map(OsString::from))
+    read(args.iter().map(OsString::from), None)
 }
 
 #[test]
@@ -20,7 +20,7 @@ fn the_arguments_read_back() {
     assert_eq!(reads(&mode), Ok(asked.clone()));
     asked.beside = true;
     asked.quietly = true;
-    assert_eq!(read(arguments(&asked)), Ok(asked));
+    assert_eq!(read(arguments(&asked), None), Ok(asked));
 }
 
 #[test]
@@ -54,4 +54,15 @@ fn a_crash_is_said_kindly_and_who_to_tell() {
     );
     let words = sorry_words("Farm", &about, false);
     assert!(!words.contains("report"), "there's none: {words}");
+}
+
+#[test]
+fn with_no_game_asked_for_it_plays_the_one_beside_it() {
+    let beside = Some(PathBuf::from("Farm.cpack"));
+    let asked = read([OsString::from("--quietly")], beside.clone()).unwrap();
+    assert!(asked.is_beside && asked.quietly);
+    assert_eq!(Some(asked.project), beside);
+    let asked = read([OsString::from("Barn")], beside).unwrap();
+    assert!(!asked.is_beside);
+    assert_eq!(asked.project, PathBuf::from("Barn"));
 }

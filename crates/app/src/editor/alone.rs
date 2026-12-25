@@ -5,6 +5,7 @@
 use super::Editor;
 use super::console::Level;
 use super::pointer::PointerPicture;
+use crate::shipped::{Code, Shipped};
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::{egui, egui_wgpu};
@@ -17,6 +18,8 @@ pub(super) struct Alone {
     /// Where its saved games and the player's settings are kept: the
     /// project's own saves folder when it doesn't say.
     pub(super) saves: Option<PathBuf>,
+    /// A finished game's code.
+    pub(super) code: Option<std::sync::Arc<Code>>,
     /// Whether its code asked to quit.
     quit: bool,
     /// The picture the window points with, if one of the project's.
@@ -47,6 +50,45 @@ impl Editor {
         Ok(game)
     }
 
+    /// Opens the finished game `shipped` to be played, as [`Editor::alone`]
+    /// does a project, its saves in `saves`.
+    pub(crate) fn alone_shipped(
+        gpu: &egui_wgpu::RenderState,
+        shipped: &Shipped,
+        level: Option<&str>,
+        saves: PathBuf,
+    ) -> Result<Self, String> {
+        let mut game = Self::new(gpu)?;
+        game.open_shipped(shipped, level, saves)?;
+        Ok(game)
+    }
+
+    /// As [`Editor::alone_shipped`], on an editor just made.
+    pub(crate) fn open_shipped(
+        &mut self,
+        shipped: &Shipped,
+        level: Option<&str>,
+        saves: PathBuf,
+    ) -> Result<(), String> {
+        let main = level.unwrap_or(&shipped.file.main);
+        let first = main
+            .split('/')
+            .fold(shipped.root.clone(), |at, part| at.join(part));
+        if !crate::files::is_file(&first) {
+            return Err(format!("its level {main} isn't there"));
+        }
+        self.show_library(shipped.library()?);
+        self.take_up_project(crate::project::Project::shipped(shipped));
+        self.open(first, false);
+        self.console.echo();
+        self.alone = Some(Alone {
+            saves: Some(saves),
+            code: Some(std::sync::Arc::new(shipped.code()?)),
+            ..Alone::default()
+        });
+        Ok(())
+    }
+
     /// As [`Editor::alone`], on an editor just made.
     fn open_to_play(
         &mut self,
@@ -60,7 +102,7 @@ impl Editor {
             (Some(project), None) => project.main_level(),
             (None, _) => return Err("it has no project".to_string()),
         };
-        if !first.is_file() {
+        if !crate::files::is_file(&first) {
             return Err(format!(
                 "its level {} isn't there",
                 first.file_name().unwrap_or_default().to_string_lossy()

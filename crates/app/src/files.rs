@@ -3,38 +3,26 @@
 //! refused; every one it writes goes through [`write_whole`].
 
 pub(crate) use game::files::write_whole;
-use std::io::Read;
 use std::path::Path;
 
 /// The largest picture's file read whole.
 pub(crate) const MOST_PICTURE: usize = 64 << 20;
 
-/// The file at `path`'s bytes, refusing one longer than `most` bytes.
+/// The file at `path`'s bytes, refusing one longer than `most` bytes: in a
+/// finished game, from its pack.
 pub(crate) fn read_bytes(path: &Path, most: usize) -> Result<Vec<u8>, String> {
-    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let mut bytes = Vec::new();
-    file.take(most as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.len() > most {
-        return Err(too_big(most));
-    }
-    Ok(bytes)
+    pack::read(path, most)
+}
+
+/// Whether there's a file at `path`, or in a finished game's pack.
+pub(crate) fn is_file(path: &Path) -> bool {
+    pack::is_file(path)
 }
 
 /// The file at `path`'s text, refusing one longer than `most` bytes or
 /// that isn't text.
 pub(crate) fn read_text(path: &Path, most: usize) -> Result<String, String> {
     String::from_utf8(read_bytes(path, most)?).map_err(|_| "it isn't text".to_string())
-}
-
-/// Why a file longer than `most` bytes is refused, in words.
-fn too_big(most: usize) -> String {
-    if most >= 1 << 20 {
-        format!("it's bigger than {} MB", most >> 20)
-    } else {
-        format!("it's bigger than {} KB", (most >> 10).max(1))
-    }
 }
 
 /// Copies the folder `from`, with what's in it, to `to` (made new), at

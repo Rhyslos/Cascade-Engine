@@ -766,6 +766,15 @@ pub(crate) struct Project {
 }
 
 impl Project {
+    /// A finished game's: nothing of it is ever written.
+    pub(crate) fn shipped(game: &crate::shipped::Shipped) -> Self {
+        Self {
+            root: game.root.clone(),
+            file_name: format!("{}.{EXTENSION}", game.file.name.trim()),
+            file: game.file.clone(),
+        }
+    }
+
     /// Its first level's place on disk.
     pub(crate) fn main_level(&self) -> PathBuf {
         let mut path = self.root.clone();

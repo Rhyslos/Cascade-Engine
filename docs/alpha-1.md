@@ -305,8 +305,8 @@ Measured on 2026-12-24 on the build machine (2 cores).
 
 ### 9d. What a game is made of
 
-11. ⬜ **Compiled code:** the game's Cas as Luau's bytecode, loaded without Cas's translator. *Why:* it starts faster, and the source stays yours.
-12. ⬜ **The pack:** every file in one, squeezed, found at once, and in the same places from one export to the next. *Why:* quick to open, and small to update.
+11. ✅ (pull request 503) **Compiled code:** the game's Cas as Luau's bytecode, loaded without Cas's translator. *Why:* it starts faster, and the source stays yours.
+12. ✅ (pull request 503) **The pack:** every file in one, squeezed, found at once, and in the same places from one export to the next. *Why:* quick to open, and small to update.
 13. ⬜ **Pictures and sounds made ready:** pictures packed on shared sheets with their empty edges cut, and sounds in the quality chosen.
 
 ### 9e. The Export page
