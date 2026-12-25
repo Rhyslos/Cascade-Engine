@@ -1,0 +1,58 @@
+import World, Input, Action, Screens, ScreenFile, Settings, OptionsClosed, EverythingDown, EverythingUp, MusicDown, MusicUp, SoundsDown, SoundsUp from "game";
+
+-- The options screen, made by the editor's Project settings › Sound. The O
+-- key opens it, holding the game still, and closes it.
+export single module OptionsScreen {
+    link OptionsClosed: close;
+    link EverythingDown: everythingDown;
+    link EverythingUp: everythingUp;
+    link MusicDown: musicDown;
+    link MusicUp: musicUp;
+    link SoundsDown: soundsDown;
+    link SoundsUp: soundsUp;
+
+    update {
+        is Input.isPressed(Action.Options)? then {
+            is Screens.isShown(ScreenFile.Options)? then {
+                close(0, "");
+            } or {
+                open();
+            }
+        }
+    }
+
+    method open() {
+        World.hold("Options");
+        Screens.show(ScreenFile.Options);
+    }
+
+    method close(int item, string words) {
+        Screens.hide(ScreenFile.Options);
+        World.release("Options");
+    }
+
+    method everythingDown(int item, string words) {
+        Settings.setVolume(Settings.volume() - 0.1);
+    }
+
+    method everythingUp(int item, string words) {
+        Settings.setVolume(Settings.volume() + 0.1);
+    }
+
+    method musicDown(int item, string words) {
+        Settings.setMusicVolume(Settings.musicVolume() - 0.1);
+    }
+
+    method musicUp(int item, string words) {
+        Settings.setMusicVolume(Settings.musicVolume() + 0.1);
+    }
+
+    method soundsDown(int item, string words) {
+        Settings.setSoundsVolume(Settings.soundsVolume() - 0.1);
+    }
+
+    method soundsUp(int item, string words) {
+        Settings.setSoundsVolume(Settings.soundsVolume() + 0.1);
+    }
+}
+end

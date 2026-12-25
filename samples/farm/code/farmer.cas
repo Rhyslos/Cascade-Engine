@@ -2,7 +2,7 @@
 -- and a watering can, used on the cell in front. The ready-made character
 -- does the walking. A ripe crop is picked whatever is held.
 
-import Entity, World, Input, Action, Facing, Tag, Screens, ScreenPart from "game";
+import Entity, World, Input, Action, Facing, Tag, Screens, ScreenPart, Sound, SoundFile from "game";
 import Field from "code/field";
 import Me from "code/me";
 
@@ -77,18 +77,26 @@ export module Farmer {
 
     private method use(Field field, Vector2 cell) {
         is field.harvest(cell)? then {
+            Sound.play(SoundFile.Pick);
             turnips +: 1;
             print("harvested a turnip: {turnips} now");
             return;
         }
         check tool {
-            when Hoe => field.till(cell);
+            when Hoe => {
+                Sound.playAt(SoundFile.Dig, entity.position);
+                field.till(cell);
+            }
             when Seeds => {
                 is seeds > 0 && field.plant(cell)? then {
+                    Sound.playAt(SoundFile.Dig, entity.position, 0.5);
                     seeds -: 1;
                 }
             }
-            when Can => field.water(cell);
+            when Can => {
+                Sound.playAt(SoundFile.Water, entity.position);
+                field.water(cell);
+            }
         }
     }
 

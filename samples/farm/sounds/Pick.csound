@@ -1,0 +1,14 @@
+format = 1
+climbs = true
+pitch_off = 0.0
+volume_off = 0.0
+volume = 0.7
+
+[made]
+kind = "coin"
+pitch = 66.0
+slides = 50.0
+length = 18.0
+fades = 60.0
+noise = 0.0
+wobble = 0.0

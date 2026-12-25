@@ -16,4 +16,5 @@ The sample farm's game code.
 | `shop.cas` | The shop's hours, and Tom behind the counter in them. |
 | `villager.cas` | Someone of the town, where the timetable has them, and the places they go. |
 | `talker.cas` | Someone to talk to. |
+| `options.cas` | The options screen: how loud everything, the music and the sounds are. |
 | `saves.cas` | The list of saved mornings to load from. |

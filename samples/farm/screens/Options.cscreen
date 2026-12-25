@@ -1,0 +1,198 @@
+format = 1
+design = [320, 180]
+
+[[element]]
+name = "Box"
+pin = "middle"
+offset = [0.0, 0.0]
+size = [200.0, 128.0]
+kind = "panel"
+fill = [0.09, 0.09, 0.11, 0.95]
+edge = [0.3, 0.3, 0.35, 1.0]
+edge_width = 1.0
+corners = 4.0
+
+[[element]]
+name = "Title"
+pin = "top-left"
+offset = [12.0, 10.0]
+size = [80.0, 12.0]
+parent = "Box"
+kind = "text"
+words = "Options"
+text_size = 12.0
+colour = [1.0, 1.0, 1.0, 1.0]
+
+[[element]]
+name = "EverythingName"
+pin = "top-left"
+offset = [12.0, 33.0]
+size = [60.0, 10.0]
+parent = "Box"
+kind = "text"
+words = "Everything"
+text_size = 9.0
+colour = [1.0, 1.0, 1.0, 1.0]
+
+[[element]]
+name = "EverythingLess"
+pin = "top-left"
+offset = [82.0, 32.0]
+size = [14.0, 12.0]
+parent = "Box"
+kind = "button"
+words = "-"
+text_size = 9.0
+colour = [1.0, 1.0, 1.0, 1.0]
+fill = [0.24, 0.24, 0.28, 1.0]
+pointed = [0.36, 0.36, 0.42, 1.0]
+corners = 2.0
+heard = "EverythingDown"
+
+[[element]]
+name = "EverythingBar"
+pin = "top-left"
+offset = [100.0, 35.0]
+size = [66.0, 6.0]
+parent = "Box"
+kind = "bar"
+value = "Settings.volume()"
+most = "1"
+fill = [0.36, 0.61, 1.0, 1.0]
+back = [0.2, 0.2, 0.24, 1.0]
+
+[[element]]
+name = "EverythingMore"
+pin = "top-left"
+offset = [170.0, 32.0]
+size = [14.0, 12.0]
+parent = "Box"
+kind = "button"
+words = "+"
+text_size = 9.0
+colour = [1.0, 1.0, 1.0, 1.0]
+fill = [0.24, 0.24, 0.28, 1.0]
+pointed = [0.36, 0.36, 0.42, 1.0]
+corners = 2.0
+heard = "EverythingUp"
+
+[[element]]
+name = "MusicName"
+pin = "top-left"
+offset = [12.0, 53.0]
+size = [60.0, 10.0]
+parent = "Box"
+kind = "text"
+words = "Music"
+text_size = 9.0
+colour = [1.0, 1.0, 1.0, 1.0]
+
+[[element]]
+name = "MusicLess"
+pin = "top-left"
+offset = [82.0, 52.0]
+size = [14.0, 12.0]
+parent = "Box"
+kind = "button"
+words = "-"
+text_size = 9.0
+colour = [1.0, 1.0, 1.0, 1.0]
+fill = [0.24, 0.24, 0.28, 1.0]
+pointed = [0.36, 0.36, 0.42, 1.0]
+corners = 2.0
+heard = "MusicDown"
+
+[[element]]
+name = "MusicBar"
+pin = "top-left"
+offset = [100.0, 55.0]
+size = [66.0, 6.0]
+parent = "Box"
+kind = "bar"
+value = "Settings.musicVolume()"
+most = "1"
+fill = [0.36, 0.61, 1.0, 1.0]
+back = [0.2, 0.2, 0.24, 1.0]
+
+[[element]]
+name = "MusicMore"
+pin = "top-left"
+offset = [170.0, 52.0]
+size = [14.0, 12.0]
+parent = "Box"
+kind = "button"
+words = "+"
+text_size = 9.0
+colour = [1.0, 1.0, 1.0, 1.0]
+fill = [0.24, 0.24, 0.28, 1.0]
+pointed = [0.36, 0.36, 0.42, 1.0]
+corners = 2.0
+heard = "MusicUp"
+
+[[element]]
+name = "SoundsName"
+pin = "top-left"
+offset = [12.0, 73.0]
+size = [60.0, 10.0]
+parent = "Box"
+kind = "text"
+words = "Sounds"
+text_size = 9.0
+colour = [1.0, 1.0, 1.0, 1.0]
+
+[[element]]
+name = "SoundsLess"
+pin = "top-left"
+offset = [82.0, 72.0]
+size = [14.0, 12.0]
+parent = "Box"
+kind = "button"
+words = "-"
+text_size = 9.0
+colour = [1.0, 1.0, 1.0, 1.0]
+fill = [0.24, 0.24, 0.28, 1.0]
+pointed = [0.36, 0.36, 0.42, 1.0]
+corners = 2.0
+heard = "SoundsDown"
+
+[[element]]
+name = "SoundsBar"
+pin = "top-left"
+offset = [100.0, 75.0]
+size = [66.0, 6.0]
+parent = "Box"
+kind = "bar"
+value = "Settings.soundsVolume()"
+most = "1"
+fill = [0.36, 0.61, 1.0, 1.0]
+back = [0.2, 0.2, 0.24, 1.0]
+
+[[element]]
+name = "SoundsMore"
+pin = "top-left"
+offset = [170.0, 72.0]
+size = [14.0, 12.0]
+parent = "Box"
+kind = "button"
+words = "+"
+text_size = 9.0
+colour = [1.0, 1.0, 1.0, 1.0]
+fill = [0.24, 0.24, 0.28, 1.0]
+pointed = [0.36, 0.36, 0.42, 1.0]
+corners = 2.0
+heard = "SoundsUp"
+
+[[element]]
+name = "Close"
+pin = "top-left"
+offset = [70.0, 100.0]
+size = [60.0, 16.0]
+parent = "Box"
+kind = "button"
+words = "Close"
+text_size = 9.0
+colour = [1.0, 1.0, 1.0, 1.0]
+fill = [0.24, 0.24, 0.28, 1.0]
+pointed = [0.36, 0.36, 0.42, 1.0]
+corners = 2.0
+heard = "OptionsClosed"

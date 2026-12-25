@@ -48,7 +48,7 @@ name = "Farmer"
 category = "People"
 position = [-1.50, 1.00]
 tags = ["Player"]
-look = { picture = "7096d4b7991cc2bc", clips = { file = "25b575c0d5503bd2", clip = "Stand", facing = "Down" } }
+look = { picture = "7096d4b7991cc2bc", clips = { file = "74ce834dc8a486a7", clip = "Stand", facing = "Down" } }
 [entity.collider]
 size = [0.6, 0.4]
 offset = [0.0, 0.2]
@@ -115,6 +115,20 @@ layers = [1]
 [[entity.code]]
 module = "Door"
 values = { leads = "Town" }
+
+[[entity]]
+name = "Birds"
+category = "Land"
+position = [5.00, 0.00]
+[entity.zone]
+size = [22.0, 16.0]
+offset = [0.0, 0.0]
+layers = [16]
+[entity.sound]
+file = "7cb17291ca1f981a"
+full = 2.0
+reach = 8.0
+between = [2.0, 7.0]
 
 [[entity]]
 name = "Weather"

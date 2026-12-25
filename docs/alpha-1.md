@@ -176,7 +176,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 **Ends with:** that sample played through, a scale check (a flow should cost what the same code costs), and a review. From here on, new engine calls get their nodes in batches, not with each one.
 
-## Milestone 7: the sound suite (15 features, in six slices)
+## Milestone 7: the sound suite ✅ (15 features, in six slices)
 
 **What it is:** a page for sounds with several recordings, a maker for simple sounds, sounds on animation frames and in levels, music that loops cleanly, and volumes for the player. The look is the signed-off mock-up. **Why here:** animation, tile maps and lights have their own workflow, and sound is still "play this file". **How it's built:** the ground first (7a), so that every later feature is fast from its first day and no big speed review is needed at the end.
 
@@ -195,49 +195,49 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 Measured on 2026-12-24 on the build machine (2 cores).
 
-| What | Today | Goal |
-| --- | --- | --- |
-| 64 sounds mixed, for one frame (beside the game, not in its way) | 1.1 ms | 1.5 ms, effects on groups included |
-| A three-minute song, held in memory | 69 MB | under 1 MB |
-| The same song, from asked for to heard | over 0.5 s | 0.1 s |
-| All of a game's sounds in memory | no limit | 64 MB, and a warning past it |
-| Files read at the same time as Play starts | all of them | 2 |
-| 1,000 walkers with footsteps and 1,000 sounds placed in a level, a tick | not possible yet | 0.2 ms |
-| The sound page with nothing happening | not built | draws nothing |
-| Making a sound one second long (Make one) | not built | 5 ms (a first try took 1 ms) |
+| What | Before | Goal | Built |
+| --- | --- | --- | --- |
+| 64 sounds mixed, for one frame (beside the game, not in its way) | 1.1 ms | 1.5 ms, effects on groups included | 1.2 ms |
+| A three-minute song, held in memory | 69 MB | under 1 MB | none of it |
+| The same song, read before it can play | over 0.5 s | 0.1 s | 1.4 ms |
+| All of a game's sounds in memory | no limit | 64 MB, and a warning past it | the farm: under 4 MB |
+| Files read at the same time as Play starts | all of them | 2 | 2 |
+| 1,000 walkers' footsteps and 1,000 sounds placed in a level, a tick | not possible | 0.2 ms | 0.02 ms |
+| The sound page with nothing happening | | draws nothing | draws nothing |
+| Making a sound one second long (Make one) | | 5 ms | 4 ms |
 
 ### 7a. The ground
 
-1. ⬜ **Loading done right:** long sounds read from the disk as they play, two files read at a time, and the memory limit. It also fixes a bug: a level's music can be left out silently when its file takes over half a second to read, and a three-minute song does. *Why:* music that always starts, and Play that stays quick with 300 sounds.
-2. ⬜ **Playing decided ahead:** each sound found once as Play is pressed, not looked up through the whole Library each time one plays; the quietest gives way at 64; Music and Sounds as two groups, so a volume is one number to change. *Why:* everything after stands on it.
+1. ✅ (pull request 479) **Loading done right:** long sounds read from the disk as they play, two files read at a time, and the memory limit. It also fixes a bug: a level's music can be left out silently when its file takes over half a second to read, and a three-minute song does. *Why:* music that always starts, and Play that stays quick with 300 sounds.
+2. ✅ (pull request 479) **Playing decided ahead:** each sound found once as Play is pressed, not looked up through the whole Library each time one plays; the quietest gives way at 64; Music and Sounds as two groups, so a volume is one number to change. *Why:* everything after stands on it.
 
 ### 7b. The sound page
 
-3. ⬜ **A sound with several recordings:** its own small file, shuffled picks, pitch and volume a little off, in a row higher, most at once and shortest gap. A plain sound file still plays as today, and game code still says `Sound.play(SoundFile.Footstep)`. *Why:* footsteps that don't sound like a machine.
-4. ⬜ **The page:** the recordings with their pictures, ticks and volumes, the settings on the right, Used by, and changes heard while the game plays. *Why:* tuning by ear.
-5. ⬜ **Fixing recordings:** trimmed edges, Trim the silence, Make equally loud, Play 10 quickly. *Why:* recordings from different places that fit together.
-6. ⬜ **Music's marks:** Once, Over and over and Not heard, Hear the join and Find a clean join. *Why:* an intro that plays once and a loop without a click.
-7. ⬜ **Settings › Sound:** Everything, Music and Sounds, how music changes, what happens while someone talks and while the game is paused, how far sounds are heard, and stereo or mono. *Why:* one place for how the whole game sounds.
+3. ✅ (pull request 480) **A sound with several recordings:** its own small file, shuffled picks, pitch and volume a little off, in a row higher, most at once and shortest gap. A plain sound file still plays as today, and game code still says `Sound.play(SoundFile.Footstep)`. *Why:* footsteps that don't sound like a machine.
+4. ✅ (pull request 480) **The page:** the recordings with their pictures, ticks and volumes, the settings on the right, Used by, and changes heard while the game plays. *Why:* tuning by ear.
+5. ✅ (pull request 480) **Fixing recordings:** trimmed edges, Trim the silence, Make equally loud, Play 10 quickly. *Why:* recordings from different places that fit together.
+6. ✅ (pull request 480) **Music's marks:** Once, Over and over and Not heard, Hear the join and Find a clean join. *Why:* an intro that plays once and a loop without a click.
+7. ✅ (pull request 481) **Settings › Sound:** Everything, Music and Sounds, how music changes, what happens while someone talks and while the game is paused, how far sounds are heard, and stereo or mono. *Why:* one place for how the whole game sounds.
 
 ### 7c. Make one
 
-8. ⬜ **The sound maker:** eight kinds (Coin, Jump, Hit, Bang, Laser, Power, Click, Splash), Another one, and six sliders. Only its numbers are saved; the sound is made from them as it loads. *Why:* a jump sound in ten seconds, without hunting for one.
+8. ✅ (pull request 480) **The sound maker:** eight kinds (Coin, Jump, Hit, Bang, Laser, Power, Click, Splash), Another one, and six sliders. Only its numbers are saved; the sound is made from them as it loads. *Why:* a jump sound in ten seconds, without hunting for one.
 
 ### 7d. Sounds on animation frames
 
-9. ⬜ **A Sounds row under the frames,** with a volume each. Looked at only when a frame changes, never every tick. *Why:* steps and sword swings that always match the picture.
+9. ✅ (pull request 481) **A Sounds row under the frames,** with a volume each. Looked at only when a frame changes, never every tick. *Why:* steps and sword swings that always match the picture.
 
 ### 7e. Sounds in levels
 
-10. ⬜ **A sound on an entity:** always playing, or now and then, full within and heard up to. Found through the grid that already says what's where, so only those near the player cost anything. *Why:* a waterfall, a fire, a humming machine.
-11. ⬜ **Seen and heard in the level view:** rings with handles, and Listen. *Why:* placing sounds without pressing Play.
-12. ⬜ **A sound in a zone:** birds every 4 to 9 seconds, anywhere in it. One clock for each zone, asleep while the player is far away. *Why:* a forest that lives.
+10. ✅ (pull request 482) **A sound on an entity:** always playing, or now and then, full within and heard up to. Only those near the player cost anything but the looking. *Why:* a waterfall, a fire, a humming machine.
+11. ✅ (pull request 482) **Seen and heard in the level view:** rings with handles, and Listen. *Why:* placing sounds without pressing Play.
+12. ✅ (pull request 482) **A sound in a zone:** birds every 4 to 9 seconds, anywhere in it. One clock for each zone, asleep while the player is far away. *Why:* a forest that lives.
 
 ### 7f. Finding out, and the player's say
 
-13. ⬜ **The Console's Sounds list:** what played, from where, and what was left out and why. It keeps the last 200, and costs nothing while it's off. *Why:* “why don't I hear it?” answered.
-14. ⬜ **Make the screen:** an options screen with the volumes, ready to use. *Why:* every game needs one.
-15. ⬜ **A sample played through with all of it,** and the whole budget table run again. *Why:* the milestone's proof.
+13. ✅ (pull request 481) **The Console's Sounds list:** what played, from where, and what was left out and why. It keeps the last 200, and costs nothing while it's off. *Why:* “why don't I hear it?” answered.
+14. ✅ (pull request 481) **Make the screen:** an options screen with the volumes, ready to use. *Why:* every game needs one.
+15. ✅ (pull request 483) **A sample played through with all of it,** and the whole budget table run again. *Why:* the milestone's proof.
 
 **When a game asks for it, not before:** music layers, footsteps by ground, walls that muffle, and sounds shown as words. The ground in 7a is made so they fit: layers share one clock and at most four play, and walls muffle through a few shared groups (rule 6).
 

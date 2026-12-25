@@ -33,7 +33,7 @@ name = "Farmer"
 category = "People"
 position = [3.50, 11.20]
 tags = ["Player"]
-look = { picture = "7096d4b7991cc2bc", clips = { file = "25b575c0d5503bd2", clip = "Stand", facing = "Down" } }
+look = { picture = "7096d4b7991cc2bc", clips = { file = "74ce834dc8a486a7", clip = "Stand", facing = "Down" } }
 [entity.collider]
 size = [0.6, 0.4]
 offset = [0.0, 0.2]
@@ -105,3 +105,17 @@ layers = [1]
 [[entity.code]]
 module = "Ladder"
 values = { down = true }
+
+[[entity]]
+name = "Drips"
+category = "Land"
+position = [12.00, 8.00]
+[entity.zone]
+size = [24.0, 16.0]
+offset = [0.0, 0.0]
+layers = [16]
+[entity.sound]
+file = "4f9bc15e89ce7894"
+full = 2.0
+reach = 8.0
+between = [1.0, 5.0]

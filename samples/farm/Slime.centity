@@ -3,7 +3,7 @@ format = 2
 [[entity]]
 name = "Slime"
 position = [0.0, 0.0]
-look = { picture = "0482e3fcbb08da07", clips = { file = "a034b559b501f529", clip = "Sit", facing = "Right" } }
+look = { picture = "0482e3fcbb08da07", clips = { file = "2fe90a336331818a", clip = "Sit", facing = "Right" } }
 [entity.collider]
 size = [0.6, 0.4]
 offset = [0.0, 0.2]

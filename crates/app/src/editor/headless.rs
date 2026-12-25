@@ -541,6 +541,46 @@ mod tests {
     }
 
     #[test]
+    fn the_sample_farm_is_heard() {
+        let root = sample("farm");
+        let mut editor = Editor::headless();
+        editor.open_project(&root).expect("it opens");
+        editor.sounds.device = Some(sound::SoundDevice::for_tests());
+        editor.console.shown[3] = true;
+        editor.play();
+        while editor.sounds.busy() {
+            editor.keep_sounds();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let held = editor.sounds.held();
+        assert!(held < 8 << 20, "the whole farm's sounds take {held} bytes");
+        editor.console.echo();
+        let text = std::fs::read_to_string(root.join("playthrough.txt")).expect("its script");
+        let script = Script::read(&text).expect("a script");
+        let mut heard = std::collections::BTreeSet::new();
+        for tick in 1..=2_400 {
+            script.play(tick, &mut editor.devices);
+            assert!(editor.run_tick(tick));
+            editor.play_game_sounds();
+            for (level, words) in editor.console.take_heard() {
+                assert!(level != Level::Warning && level != Level::Error, "{words}");
+                if let Some(name) = words.strip_prefix("played    ") {
+                    let name = name.split(':').next().unwrap_or(name);
+                    heard.insert(name.to_string());
+                }
+            }
+        }
+        for name in ["FarmTune", "TownTune", "Step", "Dig", "Water"] {
+            assert!(heard.contains(name), "{name} isn't among {heard:?}");
+        }
+        assert_eq!(
+            editor.sounds.device.as_ref().and_then(|d| d.music()),
+            Some("sounds/TownTune.ogg"),
+            "the town's took over as the farmer walked in"
+        );
+    }
+
+    #[test]
     fn the_sample_farm_plays_through_a_year() {
         let root = sample("farm");
         let text = std::fs::read_to_string(root.join("year.txt")).expect("its script");
