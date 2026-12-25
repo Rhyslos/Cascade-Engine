@@ -1,4 +1,4 @@
-# Alpha 1: from Firefight to the farming and life game, visual scripting and sound
+# Alpha 1: from Firefight to the farming and life game, visual scripting, sound and game feel
 
 The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, all the way to the farming and life game. Everything built before it is [rebuild.md](rebuild.md), "Roadmap alpha", kept as it was. **The source of truth is the project lead's roadmap doc** (Cascade Engine: the roadmap, its Alpha 1 tab), updated after every merge; this copy follows it and may lag. Alpha 1 works towards Cascade 1.0, a complete 2D engine.
 
@@ -6,7 +6,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 ## How Alpha 1 works
 
-- **Seven milestones** (Firefight, the platformer with a sword, dialogue, tile maps, the farming game, visual scripting, and the sound suite), in that order. Each ends with its game made with Cascade and played from start to end, so every feature is tried in a real game as soon as it's done.
+- **Eight milestones** (Firefight, the platformer with a sword, dialogue, tile maps, the farming game, visual scripting, the sound suite, and game feel), in that order. Each ends with its game made with Cascade and played from start to end, so every feature is tried in a real game as soon as it's done.
 - **Every feature says why it's there:** the moment in a game that needs it. A feature no game on the way needs isn't on the list; it waits until one does.
 - **Cheapest game first,** so a finished game comes as early as possible.
 - **Each feature is built in its smallest useful version,** and grows when a later game needs more. A later milestone says when it grows something an earlier one built.
@@ -243,7 +243,42 @@ Measured on 2026-12-24 on the build machine (2 cores).
 
 **To settle on the way, each asked before it's built:** the names game code uses for the player's Music and Sounds volumes. Nothing here changes the Cas language, and no new keys are needed.
 
-**Ends with:** that sample, the scale check, and a review of this milestone only. Alpha 1 is done: Cascade 1.0, a complete 2D engine.
+**Ends with:** that sample, the scale check, and a review of this milestone only.
+
+## Milestone 8: game feel (14 features, in five slices)
+
+**What it is:** a hit that's felt, a door that's shown, a fire that glows, a menu for a gamepad, and code that can be stopped and looked at. The look is the signed-off mock-up (the project lead, 2026-12-25). **Why here:** the platformer and the combat game stand or fall with it, and these were the weakest links left once sound was done. **Speed rules:** nothing here costs anything while it isn't playing, particles that hit nothing never ask what's there, and every feature brings its own speed test.
+
+### 8a. What the player sees
+
+1. ✅ (pull request 484) **The camera's moments:** pan to any place and back, zoom, flash, fade out and in, a level change that fades, slow motion and a freeze. *Why:* showing the door that opened, and a cut to the next level that isn't a jolt.
+2. ✅ (pull request 485) **Menus by keys and gamepad.** *Why:* a platformer is played with a gamepad, its menus too.
+3. ✅ (pull request 486) **Adds light in the game,** not only in the preview. *Why:* fire, magic and sparks.
+
+### 8b. Moments
+
+4. ⬜ **A moment as a file,** played from code or a flow by one line, `Moments.play(Moment.SwordHit, entity.position)`: freeze, shake, flash, effect, sound, zoom, slow motion, pan, push back, squash and fade, each with its start and length. *Why:* a hit is five things at once, and today each hit writes all five.
+5. ⬜ **The page:** the timeline, Play and Play slowly over the level's own picture, ready-made ones to start from, and changes felt while the game plays. *Why:* game feel is tuned by trying.
+6. ⬜ **A moment on an animation's frame,** beside its sound. *Why:* the sword lands on frame 3, every time.
+7. ⬜ **The player's say:** Shaking and Flashes on the options screen, followed by every moment and every call. *Why:* some people can't play with them.
+
+### 8c. Effects
+
+8. ⬜ **Size over life, and trails behind particles.** *Why:* sparks that streak and smoke that thins.
+9. ⬜ **Particles that hit the ground:** bounce, stay or go. *Why:* embers, shell cases, blood and rain that lands.
+10. ⬜ **An effect that starts another,** as a particle starts, hits or ends. One started this way starts no more. *Why:* a splash where each drop lands.
+
+### 8d. Trails on entities
+
+11. ⬜ **A Trail component:** fading copies for a dash, a ribbon between two points for a sword or an arrow, turned on and off by frames or code. *Why:* fast things read as fast.
+
+### 8e. Stopping code
+
+12. ⬜ **A small trial first:** can a tick stop half way, with the editor still working, and go on? What it finds decides how the next two are built. *Why:* it's the hardest thing here, and a plan built on a guess would be worth nothing.
+13. ⬜ **Stopping at a line, or at a mistake,** with every value there, how it got there, and new values tried. *Why:* “why does my slime do that?” answered by looking.
+14. ⬜ **Going on line by line,** into a method and out of it, and stops with a condition. *Why:* watching it go wrong.
+
+**Ends with:** the platformer sample given moments, trails and effects, the scale check, and a review of this milestone only. Alpha 1 is done: Cascade 1.0, a complete 2D engine.
 
 ## Every milestone, along the way
 
