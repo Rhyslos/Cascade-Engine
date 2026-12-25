@@ -378,13 +378,30 @@ mod tests {
 
     /// A copy of the sample platformer (samples/platformer), to play
     /// without writing into the repository.
-    fn sample_platformer() -> std::path::PathBuf {
+    fn sample_platformer() -> Copied {
         sample("platformer")
+    }
+
+    /// A copied folder, gone when it's let go: the farm's saves take a lot
+    /// of room.
+    struct Copied(std::path::PathBuf);
+
+    impl std::ops::Deref for Copied {
+        type Target = std::path::PathBuf;
+        fn deref(&self) -> &Self::Target {
+            &self.0
+        }
+    }
+
+    impl Drop for Copied {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
     }
 
     /// A copy of the sample `name` (samples/<name>), to play without
     /// writing into the repository.
-    fn sample(name: &str) -> std::path::PathBuf {
+    fn sample(name: &str) -> Copied {
         fn copy(from: &Path, to: &Path) {
             std::fs::create_dir_all(to).expect("a folder");
             for entry in std::fs::read_dir(from).expect("the sample's folder") {
@@ -409,7 +426,7 @@ mod tests {
             .join("../../samples")
             .join(name);
         copy(&from, &to);
-        to
+        Copied(to)
     }
 
     #[test]
