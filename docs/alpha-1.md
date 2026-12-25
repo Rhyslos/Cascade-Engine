@@ -1,4 +1,4 @@
-# Alpha 1: from Firefight to the farming and life game, visual scripting, sound and game feel
+# Alpha 1: from Firefight to the farming and life game, visual scripting, sound, game feel and finished games
 
 The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, all the way to the farming and life game. Everything built before it is [rebuild.md](rebuild.md), "Roadmap alpha", kept as it was. **The source of truth is the project lead's roadmap doc** (Cascade Engine: the roadmap, its Alpha 1 tab), updated after every merge; this copy follows it and may lag. Alpha 1 works towards Cascade 1.0, a complete 2D engine.
 
@@ -6,7 +6,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 ## How Alpha 1 works
 
-- **Eight milestones** (Firefight, the platformer with a sword, dialogue, tile maps, the farming game, visual scripting, the sound suite, and game feel), in that order. Each ends with its game made with Cascade and played from start to end, so every feature is tried in a real game as soon as it's done.
+- **Nine milestones** (Firefight, the platformer with a sword, dialogue, tile maps, the farming game, visual scripting, the sound suite, game feel, and games of their own), in that order. Each ends with its game made with Cascade and played from start to end, so every feature is tried in a real game as soon as it's done.
 - **Every feature says why it's there:** the moment in a game that needs it. A feature no game on the way needs isn't on the list; it waits until one does.
 - **Cheapest game first,** so a finished game comes as early as possible.
 - **Each feature is built in its smallest useful version,** and grows when a later game needs more. A later milestone says when it grows something an earlier one built.
@@ -19,7 +19,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 2. **The platformer next:** the cheapest next game, since moving, jumping, one-way platforms, slopes, moving platforms and the camera are built. The done list's sword fighting joins it, since it needs the same ground (the project lead, 2026-12-10).
 3. **Dialogue, in full,** as the farming game's town needs it. It first builds the interface pieces it stands on (screens as a whole system, pointer input, tweens, text that fits), which it was checked too early for on 2026-12-10. The farming game's menus are built from the same pieces.
 4. **Tile maps rebuilt, then the farming game:** the biggest, using something from every milestone before it, in four playable slices.
-5. **Visual scripting last** (the project lead, 2026-12-21 and 22): once the 2D games' pieces are in place, so every engine call they added becomes a node, and before anything 3D.
+5. **Visual scripting next** (the project lead, 2026-12-21 and 22), once the 2D games' pieces are in place, so every engine call they added becomes a node; then sound, game feel and finished games, before anything 3D.
 
 **Left out of Alpha 1** (the project lead, 2026-12-10): the card battler, which comes after it. Making a game playable outside the editor was left out too, and is now Milestone 9 (the project lead, 2026-12-25).
 
@@ -174,7 +174,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 17. ✅ **Show as Cas,** and turning a flow into a code file for good. *Why:* the way from nodes to code.
 18. ✅ **A game made with flows, played through:** the first-level sample's code (its hero, its door and what hurts) made as flows. *Why:* the milestone's proof.
 
-**Ends with:** that sample played through, a scale check (a flow should cost what the same code costs), and a review. From here on, new engine calls get their nodes in batches, not with each one.
+**Ends with:** that sample played through, a scale check (a flow should cost what the same code costs), and a review. From here on, a new engine call gets its node in the same change: a test fails without one.
 
 ## Milestone 7: the sound suite ✅ (15 features, in six slices)
 
@@ -241,11 +241,11 @@ Measured on 2026-12-24 on the build machine (2 cores).
 
 **When a game asks for it, not before:** music layers, footsteps by ground, walls that muffle, and sounds shown as words. The ground in 7a is made so they fit: layers share one clock and at most four play, and walls muffle through a few shared groups (rule 6).
 
-**To settle on the way, each asked before it's built:** the names game code uses for the player's Music and Sounds volumes. Nothing here changes the Cas language, and no new keys are needed.
+**Settled on the way:** game code sets the player's volumes with `Settings.setMusicVolume` and `Settings.setSoundsVolume`. Nothing here changed the Cas language, and no new keys were needed.
 
 **Ends with:** that sample, the scale check, and a review of this milestone only.
 
-## Milestone 8: game feel (14 features, in five slices)
+## Milestone 8: game feel ✅ (14 features, in five slices)
 
 **What it is:** a hit that's felt, a door that's shown, a fire that glows, a menu for a gamepad, and code that can be stopped and looked at. The look is the signed-off mock-up (the project lead, 2026-12-25). **Why here:** the platformer and the combat game stand or fall with it, and these were the weakest links left once sound was done. **Speed rules:** nothing here costs anything while it isn't playing, particles that hit nothing never ask what's there, and every feature brings its own speed test.
 
@@ -280,9 +280,9 @@ Measured on 2026-12-24 on the build machine (2 cores).
 
 **Ends with:** the platformer sample given moments, trails and effects, the scale check, and a review of this milestone only.
 
-## Milestone 9: games of their own (18 features, in five slices)
+## Milestone 9: games of their own ✅ (18 features, in five slices)
 
-**What it is:** a finished game as a folder anyone can start, that draws well on whatever computer it lands on, and every project setting a 2D game needs. The look is the [signed-off mock-up](https://claude.ai/artifact/D27Azpi46aXhcXpMLpYSsx) (the project lead, 2026-12-25). **Why here:** a game nobody else can play isn't finished. **Rules:** a game plays the same in and out of the editor, because the same code plays it; its source is never in what's shared; and every feature brings its own speed test.
+**What it is:** a finished game as a folder anyone can start, that draws well on whatever computer it lands on, and every project setting a 2D game needs. The look is the signed-off mock-up (the project lead, 2026-12-25). **Why here:** a game nobody else can play isn't finished. **Rules:** a game plays the same in and out of the editor, because the same code plays it; its source is never in what's shared; and every feature brings its own speed test.
 
 ### 9a. The game in a window of its own
 

@@ -10,7 +10,7 @@ The editor with a level open.
 
 | | Part | What it's for |
 |---|---|---|
-| 1 | **File** | New files of every kind, open, save, project settings, the speed test and this guide. |
+| 1 | **File** | New files of every kind, open, save, project settings, exporting the game, the speed test and this guide. |
 | 2 | **Create** | Adds an entity, a sprite, a camera or a path in the middle of the view. |
 | 3 | **Grid** | Whether the grid shows, how big its cells are, how often a line is stronger, and **Pixel perfect**, for pixels drawn sharp. |
 | 4 | **Search** | Finds anything: what the editor can do, entities, and files. `Space` opens it. |

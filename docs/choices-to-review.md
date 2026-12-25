@@ -278,7 +278,7 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 ## Step 27: colliders in game code
 
 1. **Game code asks what blocks at a point: `Colliders.at(point)`,** giving `Collider.Solid`, `Collider.OneWay` or `nothing`; solid wins where both are. It's in the engine's library (docs/game-code.md) through one new call in the bridge's list (`collider_at`). Nothing is added to the Veer language. *Alternatives:* `isSolidAt(point)` and a second call for one-way. *Why:* one call answers "is there ground ahead" and "is there a wall" alike.
-2. **Game code can't change or switch off a collider yet** (a door opening, a platform turning one-way): that waits for a game that needs it, perhaps as `entity.collider`. Colliders change in the editor only.
+2. **Game code can't change or switch off a collider yet** (a door opening, a platform turning one-way): that waits for a game that needs it, perhaps as `entity.collider`. Colliders change in the editor only. *Since then:* `entity.colliderSize`, `colliderOffset` and `layers` change it; switching one off still can't be done.
 3. **A point on a collider's edge counts as in it,** so a point exactly on the ground's top is on the ground.
 
 ## Review of step 26 and step 27's first half: small fixes
@@ -794,7 +794,7 @@ The project lead couldn't move in a game being made and couldn't move the view. 
 1. **A module stopped by a mistake while running was shown as a plain grey line.** Veer stops that module's code and the game goes on, so the player stood still with nothing red anywhere, and `--play` and `--smoke` passed. Such a mistake is now an error in the Console and is said in the status bar; `--play` and `--smoke` fail on it.
 2. **The view was pinned to the game's camera every frame while playing,** even paused or held by a mistake. It now follows the game's camera only on frames the game ticks: paused or held, it pans and zooms freely, and it follows again as the game goes on (the project lead's choice).
 
-Still to decide: what clicks and keys do in the view while the game runs. The project lead suggested a game page that captures input, Esc letting go so things can be moved; a mock-up comes next.
+What clicks and keys do in the view while the game runs was settled the same day by the Game tab, next.
 3. **The Game tab** (the project lead's idea, built as the mock-up): Play opens a Game tab showing the game alone, through its own camera at its own size, with its screens over it, and it has the mouse and keys. Nothing is picked there. **Shift + Esc** lets go, so plain Esc stays the game's. The game runs on, and the level's tab comes forward to pick, move and pan while it runs (changes wait in Changes). Clicking the Game tab plays again, and its × stops the game, as Stop does. The level's view no longer follows the game's camera at all; only the Game tab does.
 4. **Fixed the same day: the Game tab's camera didn't follow.** The game moved on while the Game tab's camera was borrowed to draw through, so the follow landed on the level's view instead. The game now moves on first, then its camera is drawn through.
 
@@ -839,7 +839,7 @@ The project lead signed off the mock-up and asked for the work to start; these w
 1. **Painted cells belong to each level, not to the tile map's file.** The file says what the tiles are; each level paints its own ground with them. A map painted before is kept: its cells move into each level that shows it as the level opens. *Alternative:* the file keeps the cells and every level shows the same painting, as before.
 2. **A tile is a cell of one of the map's pictures, named for game code, kept in the tile map's file.** An older map's tiles are its picture's pieces, taken over as they are. *Alternative:* tiles stay pieces cut in the Atlas window.
 3. **Solid on a tile takes the place of the Collider card's floor tiles,** a map's old floor tiles becoming tiles that aren't solid. *Alternative:* both, the card's list winning.
-4. **Joining neighbours and animation are left for later,** shown greyed on the tile's settings until a game asks for them. *Alternative:* built with the first version.
+4. **Joining neighbours and animation are left for later,** shown greyed on the tile's settings until a game asks for them. *Alternative:* built with the first version. *Since then:* both are built.
 5. **One tile map page open at a time,** as the Clips and Skeleton pages: opening another over one with changes brings that one forward and says how to go on. *Alternative:* several, each on its own tab, as screens.
 6. **The tile map's name is changed in the Library** (Rename), not on its page, since it's the file's name and levels name it by ID. *Alternative:* a name field on the page renaming the file.
 7. **A tile map's painting tools stay in the level's Properties card for now,** made from the file's tiles; they move to the Tile map tab in the next pull request, as planned.

@@ -6,6 +6,6 @@ Sound never changes the game: nothing here reads or writes game state.
 
 | File or folder | What it's for |
 | --- | --- |
-| `Cargo.toml` | The crate's settings and the libraries it uses: Kira (its sound-card backend only, with its own MPL-2.0 file reader switched off), `hound`, `lewton` and `ogg`. Kira's one other copyleft library is stood in for (`patches/`). |
+| `Cargo.toml` | The crate's settings and the libraries it uses: Kira for the sound card, without its own file readers; `hound`, `lewton` and `ogg` to read files; `vorbis_rs` to write smaller ones. Kira's one copyleft library is stood in for (`patches/`). |
 | `src/` | The code: see its `description.md`. |
 | `tests/` | Small sound files the tests read (`tests/data/`): good Ogg Vorbis tones and silence at several rates and channel counts, one of four pages for moving about in, and damaged ones fuzzing found in the earlier engine (headers claiming far more than they hold, a chained Ogg, a second stream behind a stray byte), each refused. |

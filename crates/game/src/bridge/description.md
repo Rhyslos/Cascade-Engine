@@ -4,7 +4,7 @@ Between game code and the engine. Game code reaches the engine only through the 
 
 ## Already here, use it
 
-- **A new call for game code:** its area's file, `CALLS` in `mod.rs`, and `docs/game-code.md`
+- **A new call for game code:** its area's file, `CALLS` in `mod.rs`, and a node for it in `flow/nodes.toml` (a test asks for one). `docs/game-code.md` follows in batches
 - **An entity from game code's number:** `context::on_entity` to read, `change_entity` to change, `move_entity` to place
 - **Numbers that must be real:** `context::real`
 - **An event told at the start of a tick:** `Told` on `Context::told` (`context.rs`)
@@ -23,7 +23,7 @@ Between game code and the engine. Game code reaches the engine only through the 
 | `guard.rs` | Stopping game code that never ends. |
 | `stops.rs` | A tick stopped half way, at a line or a mistake: its values, stepping, going on. |
 | `clock.rs` | The game's time, and seeded random numbers. |
-| `input.rs` | `Input` and the state `Action`, and the mouse on game things. |
+| `input.rs` | `Input` and the state `Action`, the mouse on game things, and rumble. |
 | `entity.rs` | An entity's place, turn, size, mirroring and family. |
 | `trails.rs` | A trail, turned on or off: `entity.trailOn`. |
 | `lights.rs` | A light, lit or put out: `entity.lightOn`, `lightReach`, `lightColour`. |

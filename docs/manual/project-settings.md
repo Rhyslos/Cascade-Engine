@@ -24,6 +24,8 @@ The small pictures under **Other shapes** show how the game would look on differ
 | **Pictures** | **Sharp pixels** for pixel art, **Smooth** for painted art. |
 | **Graphics** | What the game is drawn with, and how smoothly. |
 | **Draw layers** | What's in front of what ([Draw order](draw-order.md)). |
+| **Palettes** | Sets of colours a picture can be shown in. |
+| **Sound** | How loud the game is made, how music changes, and how far off sounds are heard. |
 | **Slopes** | The steepest ground a walker walks up. |
 | **Layers** | Names for the collision layers ([Colliders](colliders.md#layers)). |
 | **Actions** | The game's keys ([below](#the-games-keys)). |

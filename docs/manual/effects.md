@@ -21,6 +21,10 @@ The cards go from how the particles start, at the top, to how they're drawn, at 
 | **Gravity** | How it's pulled. Below 0 falls, above 0 rises, as smoke does. |
 | **Sway** | How far they drift to each side, and how long there and back takes. |
 | **Colour over life** | Its colour from birth to death. A see-through end makes it fade away. |
+| **Size over life** | How big each is as it starts and as it ends. |
+| **Hits the ground** | Whether they land on what's solid, and then bounce, stay or go. |
+| **Starts another** | Another effect, started as each one starts, hits something or ends. |
+| **Trail** | A soft streak behind each one. |
 | **Look** | A square, a soft dot, or a picture of yours. **Long** stretches it along the way it goes. |
 
 At the top, choose how fast the preview plays and what's behind it.

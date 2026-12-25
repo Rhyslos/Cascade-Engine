@@ -336,7 +336,7 @@ Every level in the project is in the list, and a new one joins it by itself.
 ### 12. Where to go next
 You've made a level with everything a platformer is built from. Some small next steps, from easy to harder:
 
-- **Make it feel different:** change **Run speed** and **Jump height** on the player's [Character](character.md) card.
+- **Make it feel different:** change **Run speed**, and **Height** under **Jumping**, on the player's [Character](character.md) card.
 - **Show the hearts:** keep them in a `single module`, as `CoinCount` does, and add a **Bar** to the Hud ([Health, coins and a HUD](health-coins-hud.md)).
 - **Give the hero a walk:** draw a few pictures of it walking, and make them into [animations](clips.md).
 - **Add a moving platform:** it's a template too ([Paths](paths.md)).
@@ -345,7 +345,7 @@ You've made a level with everything a platformer is built from. Some small next 
 
 ## Tips and common problems
 - **Problem:** the player falls through the ground. **Why:** the tile map has no collider. **Fix:** pick **Ground** in the Level list, then **+ Component › Collider**.
-- **Problem:** Play does nothing, and the Problems tab has a number on it. **Why:** there's a mistake in the code, and a game with mistakes doesn't start. **Fix:** click **Problems**, and click the mistake to go to its line.
+- **Problem:** the game stands still when you press Play, and the Problems tab has a number on it. **Why:** there's a mistake in the code. **Fix:** press **Stop**, click **Problems**, and click the mistake to go to its line.
 - **Problem:** a change to the player or the slime doesn't show in the level. **Why:** its file isn't saved. A tab with a dot after its name has changes not saved. **Fix:** go to that tab and press `Ctrl + S`.
 - **Problem:** the coins don't disappear. **Why:** the player has lost its **Player** tag. **Fix:** on the Player tab, click **+ Tag** and choose **Player**.
 - **Problem:** the screen's words show `{CoinCount.total}` in Problems. **Why:** the coin's file has another name, and its count is named after it. **Fix:** use that name: a file called `Gem` counts in `GemCount.total`.

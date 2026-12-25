@@ -4,8 +4,6 @@ Everything the engine can already do that has no way to be done, set or seen in 
 
 Keep this list current: a change that adds a tool with no UI adds it here, and a change that gives one a UI takes it off (CLAUDE.md, section 2).
 
-Checked against the code on 2026-12-10, after pull request 195.
-
 ## 1. Set nowhere at all
 
 Nothing today.
@@ -16,17 +14,17 @@ There's no button or field for these in the editor. That's often right (they hap
 
 | Tool | Game code | Where it lives | UI it could get |
 |---|---|---|---|
-| Moving against colliders, and what it touched | `entity.move`, `isOnGround`, `hitWall`, `hitCeiling` | `World::move_by` (`crates/game/src/moving.rs`) | A ready-made character component (walk, jump, gravity as settings), as a recipe or a kit. |
-| Dropping through one-way platforms | `entity.dropDown()` | `World::drop_down` | A setting on that character component ("Down and Jump drops through"). |
+| Moving against colliders, and what it touched | `entity.move`, `isOnGround`, `hitWall`, `hitCeiling` | `World::move_by` (`crates/game/src/moving.rs`) | Nothing needed: the Character card does this without code. |
+| Dropping through one-way platforms | `entity.dropDown()` | `World::drop_down` | Nothing needed: a ready-made character drops through with down and jump. |
 | Changing collider layers while playing | `entity.layers` | `bridge/colliders.rs` `layers`/`set_layers` | Layers are set in the Collider card already; while playing, only code changes them. Layer names are in Project settings › Layers; game code uses them as `Layer.Enemies` or the numbers. |
 | What blocks at a point | `Colliders.at(point)` | `World::blocks_in` | A debug readout under the mouse while playing. |
 | Switching the active camera while playing | (none yet: Active is ticked in the editor) | `World::active_camera` | A game-code call when a game needs it. |
 | Painting tiles while playing | `entity.setTile`, `tileAt`, `cellAt` | `bridge/tiles.rs` `tile`/`set_tile`/`cell_at` | Painting is in the editor already; nothing more needed. |
-| Hearing the engine's events | `link entity.Frame`, `AnimationEnded`, `Landed`, `HitWall`, and a zone's `Entered`, `Exited`, `EnteredZone`, `LeftZone` | `bridge/looks.rs` `Context::hear` (a clip's), `bridge/colliders.rs` `move` (a move's), `bridge/zones.rs` `Context::notice` (a zone's), sent by `bridge/host.rs` `tell` and `send` | Frame events are made on the clips page; a "fired" flash there while playing could show them, and an events list in the Console while playing could show them all. |
+| Hearing the engine's events | `link entity.Frame`, `AnimationEnded`, `Landed`, `HitWall`, and a zone's `Entered`, `Exited`, `EnteredZone`, `LeftZone` | `bridge/looks.rs` `Context::hear` (a clip's), `bridge/colliders.rs` `move` (a move's), `bridge/zones.rs` `Context::notice` (a zone's), sent by `bridge/host.rs` `tell` and `send` | Frame events are made on the Animations page; a "fired" flash there while playing could show them, and an events list in the Console while playing could show them all. |
 | The game's own events | Cas's `event`, `send`, `link` | Cas itself | An events list while playing, as above. |
 | Cas libraries | `import Button from "cas-kit";`, a library kept as a folder in the project's `libraries` folder | `game::code::root` leaves `libraries/` out; Cas finds the library by name | Copying a library's folder in is all it takes; a "New library" or "Add a library" in the Library panel when a game asks. |
-| Changing clips, looks and facing while playing | `entity.animation`, `entity.look`, `entity.facing` | `bridge/looks.rs` | Set in Properties' Look card already; nothing more needed. |
-| Reading input | `Input.isPressed`, `isHeld`, `isReleased`, `axis` | `game::input` | An input monitor while playing (what's held); Project settings › Input's test box shows one action outside play. |
+| Changing animations, looks and facing while playing | `entity.animation`, `entity.look`, `entity.facing` | `bridge/looks.rs` | Set in Properties' Look card already; nothing more needed. |
+| Reading input | `Input.isPressed`, `isHeld`, `isReleased`, `axis` | `game::input` | An input monitor while playing (what's held); Project settings › Actions' test box shows one action outside play. |
 | A component's fields the editor doesn't set: arrays, grids, data blocks, other modules, entities, `Vector3`s, `Rotation`s, `bigInt`s | Their starting values in code; Properties shows them as "set in code" | `game::code::Type::Other`; `code_cards.rs` `field_row` | While playing, a list, grid or data block opens in Properties to show what it holds (`live_cards.rs`). Still to come: an entity picker for an `Entity` field (as the Camera card's Follows), and rows to set a list's starting items, when a game needs them. |
 | Changing the music while playing | `Sound.playMusic`, `setMusicVolume`, `stopMusic` | `bridge/sounds.rs`; `editor/sounds.rs` plays it | A level's own music is on its Level card; changing it mid-level is the game's own choice. |
 | Turning a placed sound on and off while playing | `entity.soundOn` | `bridge/sounds.rs` | Plays from the start is on the Sound card; while playing, only code changes it. |
@@ -35,12 +33,16 @@ There's no button or field for these in the editor. That's often right (they hap
 | Changing levels | `World.changeLevel(LevelFile.Cave)` | `bridge/things.rs`; `Bridge::take_level_wanted` | A zone's "Goes to level" option, when a game asks. |
 | Walking into a room and back, the level outside kept as it was | `World.visit` | `visiting.rs`, `editor/play.rs` | Nothing needed: a door is a zone with a line of code. |
 | Someone walking to a place round what blocks | `entity.walkTo`, `stopWalking`, `isWalking`, `Arrived` | `routes.rs`, `bridge/routes.rs` | The way drawn in the view while playing. |
-| Saving and loading a game | `World.saveGame`, `loadGame`, `hasSave`, `savedGames`, `savedOn`, `deleteSave`; `Screens.setSavePicture`, `setSavePictures` | `bridge/things.rs`, `bridge/screens.rs`, `editor/save_pictures.rs`; `Bridge::modules_on`, `load_game` | Nothing needed: when to save, and the load screen, are the game's own. |
-| States and timers | Cas's states; a component's timers, heard as `TimerFinished` | `bridge/clock.rs` | A timer's time left shows among a component's live values while playing. |
+| Saving and loading a game | `World.saveGame`, `loadGame`, `hasSave`, `savedGames`, `savedOn`, `deleteSave`; `Screens.setSavePicture`, `setSavePictures` | `bridge/things.rs`, `bridge/screens.rs`, `editor/save_pictures.rs`; `Bridge::saved_modules`, `load_game` | Nothing needed: when to save, and the load screen, are the game's own. |
+| States and timers | Cas's states, `after` and `every` | Cas itself, on the game's ticks | Nothing needed: a component's state shows among its live values while playing. |
 | Making and removing entities, and reaching their components | `World.make`, `entity.remove`, `get`, `has`, `all`, `parent`, `children` | `bridge/things.rs`, `bridge/entity.rs` | Nothing needed: these happen while playing. |
-| Where the mouse points in the world | `Input.pointer()` | `bridge/bones.rs` | Nothing needed. |
-| Turning bones while playing | `entity.turnBone`, `aimBone`, `boneAt`, `boneEnd`; `Input.pointer()` | `bridge/bones.rs`; `OnEntity::turns` | Nothing needed for aiming; poses that repeat are bone clips, made on the Skeleton page. |
-| Changing a skeleton's clip while playing | `entity.boneAnimation` | `bridge/bones.rs`; `OnEntity::clip` | Nothing needed: the Skeleton card sets the clip it starts with. |
+| Where the mouse points in the world | `Input.pointer()` | `bridge/input.rs` | Nothing needed. |
+| The light of the day | `World.setLight`, `World.light` | `bridge/mod.rs` `light` | A level's own light on its Level card. |
+| Holding the game still | `World.hold`, `release`, `isHeld` | `bridge/holding.rs` | Nothing needed: when to hold is the game's own. |
+| Rumble | `Input.rumble` | `bridge/input.rs`, `gamepad.rs` | A moment's Rumble part does this without code. |
+| The player's text speed and language | `Settings.setTextSpeed`, `Language.use` | `bridge/settings.rs`, `bridge/language.rs` | Rows on the ready-made options screen, which has neither. |
+| Turning bones while playing | `entity.turnBone`, `aimBone`, `boneAt`, `boneEnd`; `Input.pointer()` | `bridge/bones.rs`; `OnEntity::turns` | Nothing needed for aiming; poses that repeat are animations, made on the Skeleton page. |
+| Changing a skeleton's animation while playing | `entity.boneAnimation` | `bridge/bones.rs`; `OnEntity::clip` | Nothing needed: the Skeleton card sets the one it starts with. |
 
 ## 3. Set in the editor, but only as numbers (not seen or dragged in the view)
 
@@ -48,7 +50,8 @@ There's no button or field for these in the editor. That's often right (they hap
 |---|---|---|---|
 | A camera's dead zone | Typed on the Camera card | `Camera::dead_zone`; `camera_card` | The dead zone drawn inside the camera's frame, its edges dragged. |
 | A camera's Stays inside | Picked on the Camera card | `Camera::stay_inside` | The map's edges drawn when the camera is picked. |
-| Parallax scroll | Typed on the Parallax card | `game::parallax::Parallax`; `parallax_card`; `scene::layer_sprites` | A slider on the view that pans a pretend camera so layers can be seen drifting while stopped. |
+| Parallax scroll | Typed on the Parallax card | `game::parallax::Parallax`; `parallax_card`; `level_sprites::layer_sprites` | A slider on the view that pans a pretend camera so layers can be seen drifting while stopped. |
+| A ribbon trail's ends | Typed on the Trail card, a line between them in the view | `game::trails::Kind::Ribbon`; `trail_card.rs` | The ends dragged in the view. |
 | A collider's layers | Sixteen numbered squares | `Collider::layers`; `fields::layers` | "Shows only layer N" in Show; names are in Project settings › Layers. |
 
 ## 4. In the editor, but only by key, search or Console

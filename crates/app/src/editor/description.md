@@ -11,13 +11,18 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 - **Whether code is a flow, and its icon:** `is_flow` (`flow_files.rs`), `code_icon` (`code_cards.rs`)
 - **Changing a kind of file wherever it is:** `rewrite` (`piece_names.rs`)
 - **A new file and its name:** `ask_name` and `NewFile` (`new_files.rs`)
-- **A name code can use:** `code_name`, `usable` and `name_trouble` (`piece_names.rs`); `free_name` (`commands.rs`) for one not taken
+- **A name code can use:** `code_name`, `usable` and `name_trouble` (`piece_names.rs`); `free_name` (`commands.rs`) for an entity's name not taken; other kinds each have their own beside them
 - **What's picked, and moving, copying or deleting it:** `Selection` and its functions (`selection.rs`)
 - **A key or menu command:** `Command` (`commands.rs`); `KeysOn` for whose the Delete key is
 - **Choices of a project's files:** `picture_choices`, `clips_choices`, `sound_choices` and the rest (`loading.rs`); lists by name in `code_cards.rs` (`sound_files`, `level_files`)
 - **Dropdowns of pictures, pieces and clips:** `look_card.rs`
 - **Choosing another entity:** `pick_from_world` (`entity_picker.rs`)
 - **A sound file's shape, a made sound, or one to play:** `Sounds::picture`, `made` and `clip` (`sounds.rs`)
+- **Trying a sound on a page:** `Editor::try_sound` (`sounds.rs`)
+- **Reading a picture file:** `read_picture` (`library_panel.rs`); writing one, `png_of` (`sheet_drawing.rs`)
+- **An effect's preview:** `Preview` (`effect_preview.rs`)
+- **Drawing between two ticks:** `Between` (`between.rs`)
+- **A size in megabytes, in words:** `megabytes` (`export_beside.rs`)
 - **A page's Used by card:** `UsedBy` (`used_by.rs`)
 - **Telling the user:** `Editor::say` for the status bar; `Console::add`; a `Problem` for a mistake to fix
 - **Points on the grid:** `Snapping` (`snapping.rs`)
@@ -108,7 +113,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `headless.rs` | The editor with no window: checking and playing a project from the command line. |
 | `sound_settings.rs` | Project settings › Sound, and making a ready-to-use options screen. |
 | `project_settings.rs` | Project settings: its list of pages and most of them. |
-| `input_page.rs` | Project settings › Input: actions and their keys. |
+| `input_page.rs` | Project settings › Actions: actions and their keys. |
 | `translations.rs` | The game's languages and lines as the editor works on them. |
 | `translations_page.rs` | Project settings › Languages, and the Translations page. |
 | `steps.rs` | Undo and redo for a file open on a page. |
@@ -116,8 +121,8 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `seasons.rs` | Everything shown in one look at once, such as a season's. |
 | `clips_page.rs` | The Animations page: an animations file's list, its frames playing, and its settings. |
 | `frame_picker.rs` | Picking an animation's frames from its sheet on that page, each row a direction, cutting a picture not cut yet; and the ring showing an animation every way it faces. |
-| `clip_sounds.rs` | Sounds and moments on an animation's frames, on that page. |
-| `clip_hitboxes.rs` | Hitboxes on the Clips page. |
+| `clip_sounds.rs` | What an animation's frames do, on that page: their sounds, their moments, and the frames a trail is on for. |
+| `clip_hitboxes.rs` | Hitboxes on an animation's frames, on that page. |
 | `screen_page.rs` | The Screen page, and drawing a screen in the game. |
 | `screen_fonts.rs` | The project's fonts, for screens' words. |
 | `conversation_page.rs` | The Conversation page, on the shared graph editor. |

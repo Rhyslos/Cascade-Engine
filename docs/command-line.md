@@ -2,6 +2,8 @@
 
 Cascade can do a few things from a command prompt, with no window: useful before updating Cascade on a project that matters, or to let a script check a game.
 
+**On Windows** the finished program has no console to print to, so send what it says to a file and open that: `cascade-engine --play "C:\Games\Meadow" > played.txt 2>&1`. The same goes for `--export` and `--help`. `--check-project` keeps its own report.
+
 ## Checking a project
 
 ```text
@@ -38,7 +40,7 @@ This plays the project's first level just as **Play** would, with no window, and
 
 - **A level:** name it after the project, by its place in the project: `--play "C:\Games\Meadow" caves/deep.clevel`.
 - **How long:** `--ticks 600` plays 600 ticks (the game's ticks a second are in Project settings). Without it, a script plays to its last step and a tick more; with no script, ten seconds.
-- **Input:** `--inputs walk.txt` plays a script of input: a line a step, the tick first (the first is 1), then `press` or `release`, then the input as Project settings › Input names it (`Mouse Left` for the mouse's button). Lines starting with `#` are notes.
+- **Input:** `--inputs walk.txt` plays a script of input: a line a step, the tick first (the first is 1), then `press` or `release`, then the input as Project settings › Actions names it (`Mouse Left` for the mouse's button). Lines starting with `#` are notes.
 
   ```text
   # Walk right for a second, jumping half way.
@@ -62,10 +64,12 @@ It ends with 1 if the Console said an error (game code stopping is one), 0 if no
 cascade-engine --export "C:\Games\Meadow"
 ```
 
-This makes the finished game: a folder in the project, `exports\Windows`, with the game's program and its files in one beside it. Copy the folder anywhere and start the program: it needs neither Cascade nor the project. The last one stays until the new one is whole.
+This makes the finished game as the project's first export says (File › Export…). With none set up, that's a folder in the project, `exports\Windows`, with the game's program and its files in one beside it. To make another export, put its name after the project: `--export "C:\Games\Meadow" Demo`. Copy the game anywhere and start it: it needs neither Cascade nor the project.
+
+Once it's made, the game is started for a moment in each way it can be drawn, unless its export says not to. The last one stays until the new one is whole, and has started. If the export is signed, put the certificate's password in `CASCADE_SIGN_PASSWORD` first.
 
 `--play` plays a finished game too, given its `.cpack` file: `--play "C:\Games\Meadow\exports\Windows\Meadow.cpack" --inputs walk.txt`. What it saves is thrown away.
 
-It ends with 0 if the game is made, 1 if it can't be (a mistake in its code is one reason), and 2 if the project can't be opened.
+It ends with 0 if the game is made and works. It ends with 1 if it can't be made (a mistake in its code is one reason), if something about it failed, or if there's no export of that name. It ends with 2 if the project can't be opened.
 
-`cascade-engine --help` lists everything the command line can do.
+`cascade-engine --help` is a short reminder of these.

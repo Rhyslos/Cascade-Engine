@@ -11,6 +11,12 @@ The program: the launcher, the editor's window, and what both stand on.
 - **Checking game code:** `code::check`; `code::Checker` on a thread of its own
 - **A game with no editor round it:** `Editor::alone` and `alone_frame`
 - **What a level draws:** `level_sprites::sprites`
+- **Whether a file is there, in a pack too:** `files::is_file`
+- **A graphics card that works:** `graphics::find`; its settings in `graphics::Settings`
+- **Making a finished game:** `export::Ready::open`, then `export::make`
+- **A finished game's files and code:** `shipped::Shipped`
+- **Where a game's saves go:** `about::saves_home` and `About::saves_under`
+- **Writing in a game's log:** `log::say`
 
 ## The files
 
@@ -31,7 +37,7 @@ The program: the launcher, the editor's window, and what both stand on.
 | `loading_picture.rs` | What a game's window shows while the game loads. |
 | `graphics.rs` | The ways a game can be drawn (DirectX 12, Vulkan, OpenGL, no card at all): the project's settings for them, finding one that works, and remembering what didn't. |
 | `branding.rs` | The program's name and everything spelled from it: the only place it's written. |
-| `command_line.rs` | Checking and playing a project with no window (`--check-project`, `--play`). |
+| `command_line.rs` | Checking and playing a project with no window (`--check-project`, `--play`), and exporting it (`--export`). |
 | `launcher.rs` | The launcher's window: its column of pages and the page in front. |
 | `launcher_projects.rs` | The launcher's Projects page: recent projects, New project and Open. |
 | `updates.rs` | Offering a newer build and installing it, on the launcher. |
@@ -47,7 +53,7 @@ The program: the launcher, the editor's window, and what both stand on.
 | `rip.rs` | A picture's `.rip` file: its named parts and where to show them. |
 | `sheet.rs` | The sprite sheet file (`.csheet`): pieces, folders and animations. Its page is in `editor/`. |
 | `files.rs` | Reading files with a limit, and writing them safely. |
-| `gamepad.rs` | The first connected gamepad. |
+| `gamepad.rs` | The first connected gamepad: read, and made to rumble. |
 | `guide.rs` | Opens the user guide in the browser. |
 | `old_endings.rs` | Renames an old project's files to today's endings as it opens. |
 | `scene.rs` | The test scene the editor shows with no project. |

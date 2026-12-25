@@ -9,7 +9,7 @@
 | `LICENSE` | The MIT licence: anyone may use, change and share Cascade, keeping the copyright line. |
 | `Cargo.toml`, `Cargo.lock` | The workspace: its crates, the libraries they use (one version of each, written in the lock file), and the rules every crate's code is checked against. |
 | `.gitignore` | What Git leaves out: the build output in `target/`. |
-| `.cargo/` | Cargo's settings for building the engine (`config.toml`): Luau, which runs game code, built without its internal self-checks (`LUAU_CXXFLAGS = "-DNDEBUG"`), which would make game code about 1.4 to 1.5 times slower. Cargo reads only the settings of the program it builds, so the engine keeps its own copy of Cas's. |
+| `.cargo/` | Cargo's settings for building the engine. They leave out Luau's own self-checks, which would slow game code. |
 | `rust-toolchain.toml` | The version of Rust everyone builds with. |
 | `clippy.toml` | Lets tests stop loudly on a failure, which the code itself may not. |
 | `about.toml` | Which licences Cascade's libraries may have, for the notices the build writes. |

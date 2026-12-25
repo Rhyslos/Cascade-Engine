@@ -30,11 +30,11 @@ end
 | `Sound.stopMusic()` | Ends the music. |
 | `Settings.setVolume(0.5)` | How loud everything is. It's kept until the next time the game is played. |
 
-The first three take a volume last: `Sound.play(SoundFile.Click, 0.5)` is half as loud.
+The first three can take a volume after the sound: `Sound.play(SoundFile.Click, 0.5)` is half as loud. `playMusic` can take a fade after that, in seconds.
 
 ## Tips and common problems
 - **Problem:** the same music starts over in the next level. **Why:** the next level has other music, or code stops it. **Fix:** give both levels the same music, and it plays on.
-- **Problem:** a sound isn't heard. **Why:** it's played at a place more than a view's width away. **Fix:** use `Sound.play`.
+- **Problem:** a sound isn't heard. **Why:** it's played too far away: more than a view's width, unless you changed it. **Fix:** use `Sound.play`, or make **Heard up to** bigger in **File › Project settings › Sound**.
 
 ## Related
 - [Sound in game code](../game-code.md#sound)

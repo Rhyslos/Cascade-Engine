@@ -19,7 +19,7 @@ A body, a head, an arm in two parts, and two legs.
 
 **Make it move**
 1. Click **+ Animation**, name it `Walk`, and set how long it is.
-2. Turn the bones into a pose, and click **◆ Key** (or press `Space`).
+2. Turn the bones into a pose, and click **◆ Key**. Do this before you play the animation or go to another moment, or the pose is lost.
 3. Drag along the timeline to a later moment, turn them again, and key again.
 
 Between the poses, every bone turns smoothly.
@@ -49,7 +49,7 @@ end
 The animation moves the legs, and the gun follows the mouse. A bone that code turns stays where code put it, until `entity.releaseBone(…)` gives it back to the animation.
 
 ## Tips and common problems
-- **Problem:** a pose you made is gone. **Why:** you went to another moment without keying it. **Fix:** press `Space` after each pose.
+- **Problem:** a pose you made is gone. **Why:** you played the animation, or went to another moment, without keying it. **Fix:** click **◆ Key** after each pose.
 - **Problem:** turning an arm's bone in code does nothing. **Why:** it reaches for something, and follows that. **Fix:** turn what it holds.
 
 ## Related

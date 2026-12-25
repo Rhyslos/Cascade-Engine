@@ -52,7 +52,7 @@ With a tile map picked there's **Tile grid** too, which hides the map's own line
 The blue frame round a camera is what the game shows. Teal boxes are [zones](zones.md), green ones [colliders](colliders.md), orange ones [camera areas](camera.md), and purple lines [paths](paths.md).
 
 ## Putting things in the level
-- **Drag from the Library:** a picture, a saved entity or a tile map lands where you let go. Code goes onto the entity you drop it on.
+- **Drag from the Library:** a picture, a saved entity or a tile map lands where you let go. Code goes onto the entity you drop it on. A sound does too, or onto a new one.
 - **Create**, at the top, adds an entity, a sprite, a camera or a path in the middle of the view.
 
 ![The Create › Entity menu](pictures/create-entity-menu.png)
