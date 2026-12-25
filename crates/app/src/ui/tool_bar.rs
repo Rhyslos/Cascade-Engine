@@ -41,6 +41,28 @@ pub(crate) fn tool_bar(
 ) -> (Rect, Option<usize>, Vec<egui::Response>) {
     let room = bar_size(buttons.len());
     let bar = Rect::from_center_size(pos2(area.center().x, bottom - room.y / 2.0), room);
+    bar_at(ui, bar, false, id, buttons)
+}
+
+/// A [`tool_bar`] standing up, its top left at `at`: which button was
+/// clicked, if one was.
+pub(crate) fn tool_column(
+    ui: &mut egui::Ui,
+    at: egui::Pos2,
+    id: &str,
+    buttons: &[ToolButton<'_>],
+) -> Option<usize> {
+    let bar = Rect::from_min_size(at, bar_size(buttons.len()).yx());
+    bar_at(ui, bar, true, id, buttons).1
+}
+
+fn bar_at(
+    ui: &mut egui::Ui,
+    bar: Rect,
+    down: bool,
+    id: &str,
+    buttons: &[ToolButton<'_>],
+) -> (Rect, Option<usize>, Vec<egui::Response>) {
     ui.painter().rect(
         bar,
         size::radius::CARD,
@@ -55,9 +77,14 @@ pub(crate) fn tool_bar(
     let mut clicked = None;
     let mut responses = Vec::with_capacity(buttons.len());
     for (n, button) in buttons.iter().enumerate() {
-        let left = bar.left() + size::TOOL_PAD + n as f32 * (size::TOOL_BUTTON + size::TOOL_GAP);
+        let along = n as f32 * (size::TOOL_BUTTON + size::TOOL_GAP);
+        let along = if down {
+            vec2(0.0, along)
+        } else {
+            vec2(along, 0.0)
+        };
         let spot = Rect::from_min_size(
-            pos2(left, bar.top() + size::TOOL_PAD),
+            bar.min + vec2(size::TOOL_PAD, size::TOOL_PAD) + along,
             vec2(size::TOOL_BUTTON, size::TOOL_BUTTON),
         );
         let hint = match button.key {

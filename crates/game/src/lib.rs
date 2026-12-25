@@ -47,6 +47,7 @@ pub mod rays;
 pub mod routes;
 pub mod saves;
 pub mod screens;
+pub mod shapes;
 pub mod skeletons;
 pub mod starting;
 pub mod tables;

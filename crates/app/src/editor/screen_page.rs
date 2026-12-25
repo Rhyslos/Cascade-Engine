@@ -11,6 +11,7 @@ use super::screen_card::settings_card;
 use super::screen_draw::Frame;
 use super::screen_elements::{Act, act_on, element_list};
 use super::screen_pieces::drop_piece;
+use super::screen_tools::{ScreenTool, TOOLS_W, tool_key, tools};
 use super::screen_values::{Trying, hidden_by};
 use super::screen_view::draw_safe_area;
 use super::steps::Steps;
@@ -45,6 +46,8 @@ pub(crate) struct OpenScreen {
     pub(super) dragged: Option<usize>,
     /// The values tried on it: never saved.
     pub(super) trying: Trying,
+    /// Where on the canvas a part began to be drawn, in the screen's pixels.
+    pub(super) drawing: Option<egui::Pos2>,
     /// What's being dragged on the canvas.
     pub(super) held: Option<Held>,
     /// How big the picked part was last drawn, in the screen's pixels.
@@ -78,6 +81,7 @@ impl OpenScreen {
             focus: None,
             dragged: None,
             held: None,
+            drawing: None,
             trying: Trying::default(),
             picked_size: None,
             folded: HashSet::new(),
@@ -374,7 +378,8 @@ impl Editor {
         };
         // Clear of the pills over it and the keys under it.
         let clear = size::PILL_H + 2.0 * size::OVERLAY_INSET;
-        let room = area.shrink2(vec2(size::CARD_GAP * 2.0, clear));
+        let mut room = area.shrink2(vec2(size::CARD_GAP * 2.0, clear));
+        room.min.x = area.left() + TOOLS_W;
         let whole = (room.width() / window[0])
             .min(room.height() / window[1])
             .max(0.001);
@@ -421,7 +426,7 @@ impl Editor {
             resolution,
             seen: fit.resolution,
         };
-        let on = Canvas {
+        let mut on = Canvas {
             frame,
             glass,
             room: area,
@@ -431,18 +436,23 @@ impl Editor {
             gone: hidden_by(&state),
             fonts,
             snap: view.snap,
+            tool: &mut self.screen_tool,
+            picture: self.screen_piece.as_ref(),
         };
         inside.set_clip_rect(area.intersect(ui.clip_rect()));
         if let (Some(piece), Some(at)) = (dropped, ui.ctx().pointer_latest_pos()) {
             let ground = frame.ground(page.screen.design);
-            drop_piece(page, piece, ((at - ground.origin) / ground.scale).into());
+            let at = (at - ground.origin) / ground.scale;
+            drop_piece(page, &piece, at.into(), ground.size);
         }
-        canvas(&mut inside, page, &on);
+        canvas(&mut inside, page, &mut on);
         page.keep(ui, before);
         if let Some(safe) = view.safe_area(glass.intersect(picture)) {
             draw_safe_area(&ui.painter().with_clip_rect(area), safe);
         }
         self.screen_pills(ui, area, fitted.width());
+        let under = area.min + vec2(size::OVERLAY_INSET, clear);
+        tools(ui, under, &mut self.screen_tool);
         key_hints(ui, area, area.bottom() - size::OVERLAY_INSET, &HINTS);
     }
 
@@ -452,11 +462,20 @@ impl Editor {
         let Some(page) = &mut self.screen_page else {
             return;
         };
-        let Some(at) = page
-            .picked
-            .filter(|at| *at < page.screen.elements.len())
-            .filter(|_| !ui.ctx().text_edit_focused() && !egui::Popup::is_any_open(ui.ctx()))
-        else {
+        if ui.ctx().text_edit_focused() || egui::Popup::is_any_open(ui.ctx()) {
+            return;
+        }
+        if let Some(tool) = ui.input_mut(tool_key) {
+            self.screen_tool = tool;
+        }
+        // Esc puts the tool down first, then lets go of what's picked.
+        let esc =
+            |i: &mut egui::InputState| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape);
+        if self.screen_tool != ScreenTool::Select && ui.input_mut(esc) {
+            self.screen_tool = ScreenTool::Select;
+            page.drawing = None;
+        }
+        let Some(at) = page.picked.filter(|at| *at < page.screen.elements.len()) else {
             return;
         };
         let before = page.screen.clone();
@@ -486,7 +505,8 @@ impl Editor {
 }
 
 /// What the keys do on the canvas.
-const HINTS: [(&str, &str); 4] = [
+const HINTS: [(&str, &str); 5] = [
+    ("1-8", "tools"),
     ("Arrows", "move by one"),
     ("Ctrl D", "copy"),
     ("Delete", "take away"),

@@ -8,6 +8,7 @@ For everything that stays on the glass while the level moves behind it. For word
 ## How to use it
 1. Choose **File › New screen…** and name it: `Hud`.
 2. Click the **+** over **Elements** to add a part: a text, a picture, a bar, a panel, a button, a list or a pop-up. Or drag a picture on from **Pictures**, at the foot of the window.
+   Or draw one: take a tool on the left (`2` to `8`), and drag it out on the picture. What you draw on a panel goes in it.
 3. Drag a part to its place, and change its settings on the right.
 4. Press `Ctrl + S`.
 5. Go to the level, press `Esc`, and choose the screen under **+ Screen**.

@@ -17,6 +17,7 @@
 //! The engine puts these into the game's code ([`code`]), so Cas checks
 //! every name; game code can also set any element itself.
 
+use crate::shapes::{MOST_POINTS, Point};
 use serde::{Deserialize, Serialize};
 
 /// A screen file's extension.
@@ -490,6 +491,20 @@ pub enum Shows {
         /// How round its corners are, in pixels.
         corners: f32,
     },
+    /// A shape drawn with points, straight or bent between them: an
+    /// ellipse, a line, or anything the pen draws.
+    Shape {
+        /// Its points, as shares of its box.
+        points: Vec<Point>,
+        /// Whether its line goes back to where it began, and it's filled.
+        closed: bool,
+        /// Its fill.
+        fill: [f32; 4],
+        /// Its line's colour.
+        edge: [f32; 4],
+        /// Its line's width, in pixels: 0 for none.
+        edge_width: f32,
+    },
     /// A bar filled as far as its value is of its most.
     Bar {
         /// Its value, as Cas: `Player.hp`. Empty for one set by code.
@@ -795,6 +810,44 @@ impl Element {
                 corners: 6.0,
             },
         )
+    }
+
+    /// A new shape, `name`, of `points`, filled if it's `closed`.
+    pub fn shape(name: &str, points: Vec<Point>, closed: bool) -> Self {
+        Self::new(
+            name,
+            [48.0, 32.0],
+            Shows::Shape {
+                points,
+                closed,
+                fill: if closed {
+                    [0.85, 0.33, 0.29, 1.0]
+                } else {
+                    [0.0; 4]
+                },
+                edge: if closed {
+                    [0.23, 0.16, 0.18, 1.0]
+                } else {
+                    [1.0; 4]
+                },
+                edge_width: if closed { 1.0 } else { 2.0 },
+            },
+        )
+    }
+
+    /// A new ellipse, `name`, at the top left.
+    pub fn ellipse(name: &str) -> Self {
+        Self::shape(name, crate::shapes::ellipse(), true)
+    }
+
+    /// A new line, `name`, at the top left.
+    pub fn line(name: &str) -> Self {
+        let ends = [[0.0, 0.0], [1.0, 0.0]].map(Point::sharp);
+        let line = Self::shape(name, ends.to_vec(), false);
+        Self {
+            size: [48.0, 1.0],
+            ..line
+        }
     }
 
     /// A new button, `name`, at the top left.
@@ -1299,6 +1352,23 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
             }
             Shows::Picture { picture, piece } => {
                 picture.chars().count() + piece.as_ref().map_or(0, |p| p.chars().count())
+            }
+            Shows::Shape {
+                points,
+                fill,
+                edge,
+                edge_width,
+                ..
+            } => {
+                if points.len() > MOST_POINTS || !points.iter().all(Point::usable) {
+                    return fail(format!(
+                        "{name} has more than {MOST_POINTS} points, or one out of range"
+                    ));
+                }
+                if !colour_ok(fill) || !colour_ok(edge) || !pixels_ok(*edge_width) {
+                    return fail(format!("{name}'s colours or line are out of range"));
+                }
+                0
             }
             Shows::Bar {
                 value,
