@@ -970,6 +970,8 @@ pub(super) fn on_screen(
     drawn: &[Drawn],
     at: egui::Pos2,
 ) -> Option<game::input::OnScreen> {
+    let clicked = |d: &Drawn| d.fade > 0.01 && screen.elements[d.element].heard().is_some();
+    let keeps_clicks = drawn.iter().any(clicked);
     drawn.iter().rev().find_map(|d| {
         let element = &screen.elements[d.element];
         let takes = element.is_box() || element.heard().is_some();
@@ -983,6 +985,7 @@ pub(super) fn on_screen(
                 };
                 (heard.to_string(), words)
             }),
+            keeps_clicks,
         })
     })
 }
@@ -1074,9 +1077,11 @@ impl Editor {
         for (name, screen) in &screens {
             let drawn = draw(ui, &frame, name, screen, &pictures, &values);
             if let Some(at) = pointer
-                && let Some(found) = on_screen(name, screen, &drawn, at)
+                && let Some(mut found) = on_screen(name, screen, &drawn, at)
             {
                 // A later screen is drawn over an earlier one.
+                let under = on.take();
+                found.keeps_clicks |= under.is_some_and(|u: game::input::OnScreen| u.keeps_clicks);
                 on = Some(found);
             }
         }

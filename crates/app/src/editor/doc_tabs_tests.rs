@@ -36,7 +36,7 @@ fn a_second_screen_opens_on_a_tab_of_its_own_and_the_first_waits_behind() {
         game::screens::write(&game::screens::Screen {
             design: None,
             stays: false,
-            keys: false,
+            keys: game::screens::Keys::WhileHeld,
             style: Default::default(),
             steps: false,
             player: Default::default(),

@@ -85,7 +85,15 @@ end
 
 **A panel, a picture or a drawn shape can be clicked too:** give it a name to send under **When clicked**. **Reacts** gives a part another colour and size while it's pointed at or pressed.
 
-**By keys and gamepad:** while the game is held still, the game's own **Move** action goes from button to button, and **Accept** presses one, or **Jump** in a game with no Accept. The top button is lit as the menu opens. For a menu over a game that runs, such as a title screen, tick **Keys work while the game runs** on the screen itself.
+**By keys and gamepad:** while the game is held still, the game's own **Move** action goes from button to button, and **Accept** presses one, or **Jump** in a game with no Accept. The top button is lit as the menu opens. With no part picked, **Keys** says when:
+
+- **While held:** while the game is held still.
+- **Always:** while it runs too, for a title screen.
+- **Never:** only the mouse, for a hotbar that's always there.
+
+Code can pick the button to start on (`Screens.pointAt(ScreenPart.Shop.Buy)`), and ask which one the player is on (`Screens.pointedAt()`, and `Screens.pointedItem()` in a list), to describe it.
+
+**A click on a screen stays there:** while the mouse is on a button, panel or pop-up of a screen that shows something to click, the mouse's buttons don't start the game's actions, so picking a tool from a hotbar doesn't swing it. A screen with nothing to click, such as a clock, lets the click through to the game. `Input.isOnScreen()` tells code either way.
 
 ## Words that curve
 A text's **Curve** bends its line, for words on a banner or round a badge: up in the middle, or hanging down below 0. Longer words go further round the same curve, so words from the game still follow the shape they're on.

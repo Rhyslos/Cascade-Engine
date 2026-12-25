@@ -72,7 +72,7 @@ fn a_screen_changed_outside_is_taken_in_and_its_own_save_is_not() {
     let first = Screen {
         design: Some([320, 180]),
         stays: false,
-        keys: false,
+        keys: game::screens::Keys::WhileHeld,
         style: Default::default(),
         steps: false,
         player: Default::default(),
@@ -156,7 +156,7 @@ fn a_screen_behind_another_keeps_its_undo() {
         screens::write(&Screen {
             design: None,
             stays: false,
-            keys: false,
+            keys: game::screens::Keys::WhileHeld,
             style: Default::default(),
             steps: false,
             player: Default::default(),

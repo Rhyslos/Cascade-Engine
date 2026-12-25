@@ -280,7 +280,7 @@ impl Editor {
         let screen = Screen {
             design: None,
             stays: false,
-            keys: false,
+            keys: game::screens::Keys::WhileHeld,
             style: Default::default(),
             steps: false,
             player: Default::default(),

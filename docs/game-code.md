@@ -183,6 +183,7 @@ end
 - **`Input.axis(action)`**: a `Vector2`, each part from -1 to 1 (a stick, or keys for moving).
 - **`Input.vector(left, right, up, down)`**: a `Vector2` made from four actions, as moving with four keys or buttons is set up: `Input.vector(Action.Left, Action.Right, Action.Up, Action.Down)`. Up and right are positive. Each action counts all the way while it's held (an axis action by how far it's pushed), and the direction is never longer than 1, so walking on a slant is no faster, and a stick's small tilt still walks slowly. Cascade's code page shows the game's actions in purple.
 - **`Input.pointer()`**: where the mouse points in the world, a `Vector2`, through the game's camera: for aiming (`entity.aimBone(Bone.Soldier.Gun, Input.pointer())`). It keeps the last place the mouse was over the game, and is `[0, 0]` until then. Playing from the command line, a script's `point` lines move it (docs/command-line.md).
+- **`Input.isOnScreen()`**: whether the mouse is on a screen's button, panel or pop-up rather than on the world. While it's on a screen that shows something to click, the mouse's buttons don't start actions, so a click on a hotbar isn't a swing too; one held since before goes on being held.
 - **`Input.pointer()` and the left button make clicking and dragging:** see "The mouse on game things" below, and a screen's buttons under Screens.
 - **One key can be in two actions,** such as W in both Move and Jump: pressing it sets off both, the same tick. The Input page notes it under the table, in case it's a slip, but it's never a mistake.
 - A misspelt action is a mistake before the game runs, since `Action` holds only the game's own actions.
@@ -1099,7 +1100,8 @@ end
 
 - **A part faded right out takes no clicks,** though it's still shown: hide it once it has faded, if nothing should be there.
 - **`Screens.setItems(list, items)`** gives a list its items, as words: `Screens.setItems(ScreenPart.Shop.Goods, ["Sword", "Shield"]);` shows its parts twice. A list shows at most 200.
-- **By keys and gamepad:** while the game is held still, Move goes between a shown screen's buttons and Accept (Jump without one) presses one, heard as a click is. A screen with **Keys work while the game runs** ticked does it always.
+- **By keys and gamepad:** while the game is held still, Move goes between a shown screen's buttons and Accept (Jump without one) presses one, heard as a click is. **Keys** on the screen itself changes when: **Always** (a title screen) or **Never** (a hotbar, for the mouse alone).
+- **`Screens.pointedAt()`** is the button the player is on, by keys, gamepad or mouse, as a `ScreenPart` (`nothing` when they're on none), and **`Screens.pointedItem()`** the item of its list, from 0: for describing what's about to be bought. **`Screens.pointAt(button, item)`** sends the keys to a button, such as the one a menu should start on; the item can be left out.
 - **`Screens.setSavePicture(part, name)`** shows the picture of the game saved under a name in a picture part, and **`Screens.setSavePictures(part, names)`** one for each item of a list.
 
 ## Translations

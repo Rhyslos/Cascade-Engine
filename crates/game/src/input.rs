@@ -171,6 +171,9 @@ pub struct OnScreen {
     /// If it's a button that game code hears: the event's name, and the
     /// words it shows.
     pub button: Option<(String, String)>,
+    /// Whether a screen the mouse is on shows something to click: then a
+    /// click is the screen's, not the game's.
+    pub keeps_clicks: bool,
 }
 
 /// A screen's button pressed and let go on itself: the event game code
@@ -262,11 +265,14 @@ pub struct Devices {
     button_was: bool,
     /// Whether it came up since the last tick.
     button_went_up: bool,
-    /// The left button's downs and ups waiting for the screens' next
+    /// The mouse's buttons' downs and ups waiting for the screens' next
     /// drawing to say what the mouse is on: a quick click whose mouse moved
     /// onto a button in the same moment counts where it was clicked, not
     /// where the mouse was a frame before.
-    clicks: Vec<bool>,
+    clicks: Vec<(String, bool)>,
+    /// The mouse's buttons that went down on a screen that keeps clicks,
+    /// until they come up: the game's actions don't hear them.
+    screens_own: BTreeSet<String>,
     /// How far a stick must lean before it counts, if not [`DEAD_ZONE`]:
     /// the game's own, from its settings.
     dead_zone: Option<f32>,
@@ -289,8 +295,8 @@ impl Devices {
 
     /// An input (by its name) went down or up.
     pub fn set(&mut self, input: &str, down: bool) {
-        if input == POINTER_BUTTON {
-            self.pointer_button(down);
+        if input.starts_with("Mouse ") {
+            self.mouse_button(input, down);
         }
         if down {
             if self.down.insert(input.to_string()) {
@@ -301,25 +307,32 @@ impl Devices {
         }
     }
 
-    /// The left button went down or up: a screen's button it went down on
-    /// and comes up on is pressed.
-    fn pointer_button(&mut self, down: bool) {
+    /// A button of the mouse went down or up.
+    fn mouse_button(&mut self, input: &str, down: bool) {
         // Kept for the screens' next drawing; a few are plenty.
         if self.clicks.len() >= 16 {
             self.clicks.remove(0);
         }
-        self.clicks.push(down);
+        self.clicks.push((input.to_string(), down));
     }
 
-    /// The left button's downs and ups waiting, taken over what the mouse
-    /// is on now.
+    /// The mouse's downs and ups waiting, taken over what it's on now.
     fn settle_clicks(&mut self) {
-        for down in std::mem::take(&mut self.clicks) {
-            self.settle_click(down);
+        let kept = self.on_screen.as_ref().is_some_and(|o| o.keeps_clicks);
+        for (input, down) in std::mem::take(&mut self.clicks) {
+            if input == POINTER_BUTTON {
+                self.settle_click(down);
+            }
+            if down && kept {
+                self.screens_own.insert(input);
+            } else if down {
+                self.screens_own.remove(&input);
+            }
         }
     }
 
-    /// One down or up of the left button, over what the mouse is on now.
+    /// One down or up of the left button, over what the mouse is on now: a
+    /// screen's button it went down on and comes up on is pressed.
     fn settle_click(&mut self, down: bool) {
         if down {
             self.pressing = self.on_screen.clone().filter(|o| o.button.is_some());
@@ -409,6 +422,7 @@ impl Devices {
         self.button_was = held;
         self.button_went_up = false;
         self.went_down.clear();
+        self.screens_own.retain(|input| self.down.contains(input));
         frame.pointer = self.pointer;
         frame.on_screen = self.on_screen.is_some();
         frame.pointed = self.on_screen.as_ref().map(|o| o.part.clone());
@@ -418,11 +432,13 @@ impl Devices {
     }
 
     fn any_down(&self, list: &[String]) -> bool {
-        list.iter().any(|input| self.down.contains(input))
+        list.iter()
+            .any(|input| self.down.contains(input) && !self.screens_own.contains(input))
     }
 
     fn any_went_down(&self, list: &[String]) -> bool {
-        list.iter().any(|input| self.went_down.contains(input))
+        list.iter()
+            .any(|input| self.went_down.contains(input) && !self.screens_own.contains(input))
     }
 
     fn state_of(&self, action: &Action, was_held: bool) -> ActionState {

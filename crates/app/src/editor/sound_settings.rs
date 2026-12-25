@@ -183,7 +183,7 @@ fn options_screen() -> Screen {
     Screen {
         design: Some([320, 180]),
         stays: false,
-        keys: false,
+        keys: game::screens::Keys::WhileHeld,
         style: Default::default(),
         steps: false,
         player: Default::default(),

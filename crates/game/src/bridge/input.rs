@@ -68,6 +68,8 @@ export single module Input {{
     method Vector2 vector(Action left, Action right, Action up, Action down) {{ return [0, 0]; }}
     -- Where the mouse points, in the world.
     method Vector2 pointer() {{ return [0, 0]; }}
+    -- Whether the mouse is on a screen's button, panel or pop-up, not on the world.
+    method bool isOnScreen() {{ return false; }}
     -- Rumbles the gamepad, from 0 to 1, dying away over the seconds.
     method rumble(float strength, float seconds) {{ }}
 }}
@@ -124,6 +126,9 @@ return {
 				local x, y = engine.pointer()
 				return E.v2(x, y)
 			end,
+			isOnScreen = function(_)
+				return engine.on_screen()
+			end,
 			rumble = function(_, strength, seconds)
 				engine.rumble(tonumber(strength) or 0, tonumber(seconds) or 0)
 			end,
@@ -149,6 +154,9 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             let [x, y] = c.frame.pointer.unwrap_or([0.0, 0.0]);
             (wide(x), wide(y))
         })
+    });
+    call!(lua, engine, "on_screen", |lua, (): ()| {
+        context(lua, |c| c.frame.on_screen)
     });
     call!(
         lua,
