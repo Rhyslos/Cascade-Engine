@@ -397,6 +397,10 @@ impl Editor {
     /// value: the Console says what changed, or the new code's mistakes,
     /// the game going on with the code it had.
     pub(super) fn reload_while_playing(&mut self) {
+        // Half way through a tick, new code waits for its end.
+        if self.stops.now.is_some() {
+            return;
+        }
         let (Some(bridge), Some(checked)) = (&mut self.game, &self.code.last) else {
             return;
         };
@@ -438,6 +442,7 @@ impl Editor {
         for (level, words) in said {
             self.console.add(level, &words);
         }
+        self.give_stops();
     }
 
     /// The game's code as last checked, if it has been.

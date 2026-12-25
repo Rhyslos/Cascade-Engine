@@ -456,6 +456,7 @@ impl Editor {
     ) {
         let running = self.running();
         let paused = self.clock.paused;
+        let stopped = self.stops.now.is_some();
         // The play strip, over the Properties column: Play (Stop while the
         // game runs), Pause and Step, always in the same places; Pause and
         // Step wait greyed until the game runs.
@@ -494,7 +495,11 @@ impl Editor {
                 icon: Icon::Step,
                 word: None,
                 enabled: running && paused,
-                hint: "Step: run one tick",
+                hint: if stopped {
+                    "Next line: run this line of code, and stop on the next"
+                } else {
+                    "Step: run one tick"
+                },
             },
         ];
         match ribbon::cell_bar(ui, band, over_properties, &cells) {

@@ -1034,3 +1034,16 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **Standing still leaves no copies,** and a move further than 6 units between two pictures breaks a ribbon, as that's a teleport. *Alternative:* a streak across the level.
 - **A ribbon's ends are typed, with a line between them in the view.** *Alternative:* dragged in the view too, which adds a mouse action to ask about.
 - **A trail is only drawn:** it touches nothing and game code can't read where it is. *Alternative:* something that can hit.
+
+## Stopping code (2026-12-25)
+
+- **Only a game played with a stop set can stop,** as its code then runs about a quarter slower. A stop set while a game that has none is playing works from the next Play. *Alternative:* every game played in the editor able to, and always slower.
+- **Stop at a mistake is off at first.** With it off, a mistake pauses the game and says so, as before. *Alternative:* on at first.
+- **While stopped, Pause in the top bar goes on, and Step runs one line.** No new keys were added. *Alternative:* keys of their own, for you to choose.
+- **Things moved in the level while stopped stay moved** as the game goes on. *Alternative:* the level can't be touched until it does.
+- **New code saved while stopped goes in once the tick has ended.** *Alternative:* the stop ends at once.
+- **A stop goes with its line** as code is typed over it, and one on a line with no code goes to the next that has some. *Alternative:* it stays on its number.
+- **A condition compares one thing with another** (`hp < 0`, `left == much`, `entity.position.x > 4`, `not flying`). One that can't be asked stops anyway, and says why. *Alternative:* any code, which could change the game while asking.
+- **A field's value can be tried while stopped; a variable's is only shown.** *Alternative:* both.
+- **Stops last until the editor closes.** *Alternative:* kept with the project, for you only.
+- **A mistake inside a flow isn't stopped at,** as a flow has no lines: it's said and marked on its node, as before. *Alternative:* stopping on a node.

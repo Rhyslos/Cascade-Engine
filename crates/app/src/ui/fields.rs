@@ -107,7 +107,7 @@ fn boxed<R>(ui: &mut Ui, width: f32, inside: impl FnOnce(&mut Ui) -> (R, bool)) 
 
 /// egui's own editing, without its own frame or fills, in the field's
 /// words.
-fn plain_editing(ui: &mut Ui) {
+pub(super) fn plain_editing(ui: &mut Ui) {
     let visuals = ui.visuals_mut();
     visuals.selection.stroke = Stroke::new(size::LINE, colour::TEXT_EMPHASIS);
     visuals.selection.bg_fill = super::theme::mix(colour::ACCENT, colour::FIELD, 0.4);
@@ -128,7 +128,7 @@ fn plain_editing(ui: &mut Ui) {
 }
 
 /// Says what a field holds, for screen readers and tests.
-fn named(response: &Response, kind: WidgetType, name: &str, value: &str) {
+pub(super) fn named(response: &Response, kind: WidgetType, name: &str, value: &str) {
     #[cfg(test)]
     super::test_window::note(response, name);
     let enabled = response.enabled();
@@ -181,51 +181,6 @@ pub(crate) fn text_area(
                     .text_color(colour::TEXT_PRIMARY)
                     .hint_text(RichText::new(hint).color(colour::TEXT_META))
                     .desired_rows(rows)
-                    .desired_width(f32::INFINITY),
-            );
-            lit = response.has_focus();
-            response
-        });
-    let edge = if lit {
-        colour::ACCENT
-    } else {
-        colour::FIELD_BORDER
-    };
-    ui.painter().rect_stroke(
-        inner.response.rect,
-        CornerRadius::same(size::radius::CONTROL),
-        Stroke::new(size::LINE, edge),
-        StrokeKind::Inside,
-    );
-    named(&inner.inner, WidgetType::TextEdit, name, value);
-    inner.inner
-}
-
-/// A box for game code: lines of `value` in the fixed-width type, coloured
-/// as Ledger colours them (`code_colours.rs`), with tabs typed as
-/// spaces, filling the room left at least `height` tall. `name` is what
-/// it's for.
-pub(crate) fn code_area(ui: &mut Ui, name: &str, value: &mut String, height: f32) -> Response {
-    let mut lit = false;
-    let mut layouter = |ui: &Ui, code: &dyn egui::TextBuffer, width: f32| {
-        let job = super::code_colours::job(code.as_str(), colour::TEXT_PRIMARY, width);
-        ui.fonts_mut(|f| f.layout_job(job))
-    };
-    let inner = Frame::new()
-        .fill(colour::FIELD)
-        .corner_radius(CornerRadius::same(size::radius::CONTROL))
-        .inner_margin(Margin::same(size::FIELD_PAD as i8))
-        .show(ui, |ui| {
-            plain_editing(ui);
-            let response = ui.add_sized(
-                vec2(ui.available_width(), height),
-                egui::TextEdit::multiline(value)
-                    .frame(Frame::NONE)
-                    .margin(Margin::ZERO)
-                    .code_editor()
-                    .font(text::mono())
-                    .layouter(&mut layouter)
-                    .lock_focus(true)
                     .desired_width(f32::INFINITY),
             );
             lit = response.has_focus();

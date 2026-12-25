@@ -153,6 +153,8 @@ impl Editor {
         }
         let clips = self.project_clips();
         let things = self.things(&checked);
+        let mut checked = checked;
+        checked.names.stops = self.stops.wanted();
         self.play.checked = Some(checked.clone());
         let seed = if self.rules.new_seed_each_play {
             let seed = new_seed();
@@ -191,6 +193,7 @@ impl Editor {
                 // From the first tick, so what runs as it begins is seen.
                 bridge.watch_flows(self.flows_watched());
                 self.game = Some(bridge);
+                self.give_stops();
             }
             Err(error) => self.game_code_failed(&error),
         }
@@ -597,17 +600,22 @@ impl Editor {
         things
     }
 
-    /// Holds the running game, or lets it go on.
+    /// Holds the running game, or lets it go on, from a stop too.
     pub(super) fn pause(&mut self) {
-        if self.running() {
+        if self.stops.now.is_some() {
+            self.go_on(game::bridge::Go::Continue);
+        } else if self.running() {
             self.clock.paused = !self.clock.paused;
             self.pause_game_sounds(self.clock.paused);
         }
     }
 
-    /// Runs one tick of the held game.
+    /// Runs one tick of the held game, or one line where its code has
+    /// stopped.
     pub(super) fn step_once(&mut self) {
-        if self.running() && self.clock.paused {
+        if self.stops.now.is_some() {
+            self.go_on(game::bridge::Go::StepOver);
+        } else if self.running() && self.clock.paused {
             let ticks = self.clock.step();
             self.run_ticks(ticks);
         }
@@ -619,6 +627,7 @@ impl Editor {
         let Some(before) = self.play.stop() else {
             return;
         };
+        self.forget_the_stop();
         self.save_pictures.forget_wanted();
         self.world = before;
         self.game = None;
@@ -654,12 +663,27 @@ impl Editor {
     /// cameras follow what they follow. What it
     /// changes isn't an undo step, nor a change to review.
     pub(super) fn run_ticks(&mut self, ticks: u32) {
+        if self.stops.now.is_some() {
+            return;
+        }
         let last = self.clock.ticks();
-        for n in 0..u64::from(ticks) {
-            if !self.run_tick(last + 1 + n - u64::from(ticks)) {
+        self.run_from(last + 1 - u64::from(ticks), last);
+    }
+
+    /// Runs the ticks from number `first` to `last`, if any, and then what
+    /// follows them.
+    pub(super) fn run_from(&mut self, first: u64, last: u64) {
+        for tick in first..=last {
+            if !self.run_tick_due(tick, last) {
                 return;
             }
         }
+        self.after_ticks((last + 1).saturating_sub(first) as u32);
+    }
+
+    /// What follows `ticks` ticks run: what they printed, played and asked
+    /// for, and the view following the game's camera.
+    fn after_ticks(&mut self, ticks: u32) {
         self.take_printed();
         self.keep_watching();
         self.play_game_sounds();
@@ -704,46 +728,73 @@ impl Editor {
     /// Runs tick number `tick` of the game on the input as it is now;
     /// whether the game goes on (game code made no mistake).
     pub(super) fn run_tick(&mut self, tick: u64) -> bool {
+        self.run_tick_due(tick, tick)
+    }
+
+    /// As [`Editor::run_tick`], `last` being the last tick due now; it
+    /// doesn't go on either when its code stops half way.
+    fn run_tick_due(&mut self, tick: u64, last: u64) -> bool {
         self.devices.set_dead_zone(self.stick_dead_zone());
         let frame = self.devices.sample(&self.actions);
-        {
-            let Some(bridge) = &mut self.game else {
-                return true;
+        let Some(bridge) = &mut self.game else {
+            return true;
+        };
+        if bridge.can_stop() {
+            return match self.run_stoppable(tick, last, &frame) {
+                Some(end) => self.tick_ended(end),
+                None => false,
             };
-            match bridge.tick(&mut self.world, &frame, tick) {
-                Ok(mut changed) => {
-                    // Cameras follow what they follow, after game code.
-                    let seconds = 1.0 / self.ticks_per_second.max(1) as f32;
-                    let per_unit = self.pixels.per_unit.max(1.0);
-                    let [w, h] = self.pixels.resolution;
-                    let view = [w as f32 / per_unit, h as f32 / per_unit];
-                    changed.extend(self.world.follow_cameras(seconds, view, per_unit));
-                    // In another level, nothing is kept: there's no
-                    // level of the editor's to keep it in.
-                    if self.play.elsewhere.is_none() {
-                        for id in changed {
-                            self.review.game_changed(id, &self.world);
-                        }
-                        self.review.game_removed(&self.world);
+        }
+        let ran = bridge.tick(&mut self.world, &frame, tick);
+        self.tick_ran(ran)
+    }
+
+    /// Takes a tick that could stop back, at its end; whether the game goes
+    /// on.
+    pub(super) fn tick_ended(&mut self, end: game::bridge::Finished) -> bool {
+        self.world = end.world;
+        self.game = Some(*end.bridge);
+        // Stops changed while it was stopped.
+        self.give_stops();
+        self.tick_ran(end.ran)
+    }
+
+    /// Does what a tick of game code, which came to `ran`, asked for;
+    /// whether the game goes on.
+    fn tick_ran(&mut self, ran: Result<Vec<EntityId>, ScriptError>) -> bool {
+        match ran {
+            Ok(mut changed) => {
+                // Cameras follow what they follow, after game code.
+                let seconds = 1.0 / self.ticks_per_second.max(1) as f32;
+                let per_unit = self.pixels.per_unit.max(1.0);
+                let [w, h] = self.pixels.resolution;
+                let view = [w as f32 / per_unit, h as f32 / per_unit];
+                changed.extend(self.world.follow_cameras(seconds, view, per_unit));
+                // In another level, nothing is kept: there's no
+                // level of the editor's to keep it in.
+                if self.play.elsewhere.is_none() {
+                    for id in changed {
+                        self.review.game_changed(id, &self.world);
                     }
-                    if let Some(level) = self.game.as_mut().and_then(|b| b.take_level_wanted()) {
-                        self.go_to_level(&level);
-                    }
-                    if let Some(visit) = self.game.as_mut().and_then(|b| b.take_visit_wanted()) {
-                        self.visit_level(&visit);
-                    }
-                    if let Some(name) = self.game.as_mut().and_then(|b| b.take_save_wanted()) {
-                        self.save_game(&name);
-                    }
-                    if let Some(name) = self.game.as_mut().and_then(|b| b.take_load_wanted()) {
-                        self.load_game(&name);
-                    }
+                    self.review.game_removed(&self.world);
                 }
-                Err(error) => {
-                    self.take_printed();
-                    self.game_code_failed(&error);
-                    return false;
+                if let Some(level) = self.game.as_mut().and_then(|b| b.take_level_wanted()) {
+                    self.go_to_level(&level);
                 }
+                if let Some(visit) = self.game.as_mut().and_then(|b| b.take_visit_wanted()) {
+                    self.visit_level(&visit);
+                }
+                if let Some(name) = self.game.as_mut().and_then(|b| b.take_save_wanted()) {
+                    self.save_game(&name);
+                }
+                if let Some(name) = self.game.as_mut().and_then(|b| b.take_load_wanted()) {
+                    self.load_game(&name);
+                }
+            }
+            Err(error) => {
+                self.take_printed();
+                self.game_code_failed(&error);
+                return false;
             }
         }
         true
