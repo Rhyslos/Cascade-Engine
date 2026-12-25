@@ -180,6 +180,7 @@ pub(super) enum SettingsPage {
     Tags,
     Languages,
     Sound,
+    Logs,
     WhilePlaying,
 }
 
@@ -221,7 +222,10 @@ pub(super) const CATEGORIES: [(&str, &[SettingsPage]); 8] = [
     ),
     ("Tags", &[SettingsPage::Tags]),
     ("Languages", &[SettingsPage::Languages]),
-    ("Debugging", &[SettingsPage::WhilePlaying]),
+    (
+        "When something's wrong",
+        &[SettingsPage::Logs, SettingsPage::WhilePlaying],
+    ),
 ];
 
 impl SettingsPage {
@@ -245,6 +249,7 @@ impl SettingsPage {
             Self::Tags => "Tags",
             Self::Languages => "Languages",
             Self::Sound => "Sound",
+            Self::Logs => "Logs and reports",
             Self::WhilePlaying => "While playing",
         }
     }
@@ -261,7 +266,8 @@ impl SettingsPage {
     /// about.
     fn words(self) -> &'static str {
         match self {
-            Self::Identity => "version name",
+            Self::Identity => "version name studio website copyright description save folder",
+            Self::Logs => "log report crash kept",
             Self::Picture => "resolution width height pixels a unit scaling pixel-perfect",
             Self::Starting => "starting first level loading picture splash background icon",
             Self::Window => {
@@ -472,6 +478,7 @@ impl Editor {
             | SettingsPage::Graphics
             | SettingsPage::Gamepad
             | SettingsPage::Mouse
+            | SettingsPage::Logs
             | SettingsPage::WhilePlaying => {
                 let room = egui::vec2(
                     size::SETTINGS_PAGE_W.min(ui.available_width()),
@@ -487,6 +494,8 @@ impl Editor {
                                 SettingsPage::Graphics => self.graphics_rows(ui),
                                 SettingsPage::Window => self.window_rows(ui),
                                 SettingsPage::Starting => self.starting_rows(ui),
+                                SettingsPage::Identity => self.about_rows(ui),
+                                SettingsPage::Logs => self.log_rows(ui),
                                 SettingsPage::Gamepad => self.gamepad_rows(ui),
                                 SettingsPage::Mouse => self.mouse_rows(ui),
                                 _ => {}

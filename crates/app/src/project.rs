@@ -69,6 +69,12 @@ pub(crate) struct ProjectFile {
     /// How the whole game sounds.
     #[serde(default, skip_serializing_if = "GameSound::is_new")]
     pub(crate) sound: GameSound,
+    /// Who made it.
+    #[serde(default, skip_serializing_if = "crate::about::About::is_new")]
+    pub(crate) about: crate::about::About,
+    /// What it writes down when something's wrong.
+    #[serde(default, skip_serializing_if = "crate::log::Settings::is_new")]
+    pub(crate) logs: crate::log::Settings,
     /// The game's own window, and how it starts.
     #[serde(
         default,
@@ -245,7 +251,7 @@ impl GameSound {
     }
 }
 
-/// Project settings › Debugging: what the editor shows while the game
+/// Project settings › While playing: what the editor shows while the game
 /// plays, and whether a mistake in game code pauses it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -840,6 +846,8 @@ pub(crate) fn read(text: &str) -> Result<ProjectFile, String> {
     if std::mem::take(&mut file.game.pause_when_away) {
         file.window.away = crate::window_settings::Away::Pauses;
     }
+    file.about.tidy();
+    file.logs.tidy();
     file.window.tidy();
     file.gamepad.tidy();
     file.mouse.tidy();
@@ -943,6 +951,8 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
             languages: Vec::new(),
             speakers: Vec::new(),
             sound: GameSound::default(),
+            about: Default::default(),
+            logs: Default::default(),
             window: Default::default(),
             gamepad: Default::default(),
             mouse: Default::default(),

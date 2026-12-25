@@ -16,19 +16,22 @@ The small pictures under **Other shapes** show how the game would look on differ
 ## Settings
 | Page | What's there |
 |---|---|
-| **Identity** | The game's version. |
+| **Identity** | The game's version, and who made it. |
+| **Starting** | The first level, and the picture shown while the game loads. |
 | **Picture** | How many pixels the game's picture has (320 by 180 in a new project), how many pixels make a unit (16), and how it fills a bigger screen. |
-| **Window** | How the game's window opens. Used once games are played outside the editor. |
-| **Time** | Ticks a second (60), random numbers, and pausing while the window is away. |
+| **Window** | How the game's own window opens, and what the game does while another is in front. |
+| **Time** | Ticks a second (60) and random numbers. |
 | **Pictures** | **Sharp pixels** for pixel art, **Smooth** for painted art. |
-| **Display** | Vertical sync. |
+| **Graphics** | What the game is drawn with, and how smoothly. |
 | **Draw layers** | What's in front of what ([Draw order](draw-order.md)). |
 | **Slopes** | The steepest ground a walker walks up. |
 | **Layers** | Names for the collision layers ([Colliders](colliders.md#layers)). |
 | **Actions** | The game's keys ([below](#the-games-keys)). |
-| **Gamepad** | How far a stick leans before it counts. |
+| **Gamepad** | How far a stick leans before it counts, and rumble. |
+| **Mouse** | What the mouse points with, and when it hides. |
 | **Tags** | The labels entities can have. |
 | **Languages** | The languages the game's words are in ([Languages](languages.md)). |
+| **Logs and reports** | What the game writes down, to find what went wrong on a player's computer. |
 | **While playing** | Things to show while testing ([Finding problems](finding-problems.md)). |
 
 ## The game's keys
