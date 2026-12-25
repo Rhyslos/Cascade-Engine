@@ -5,6 +5,8 @@ picture = "2a9cafd6ec112583"
 name = "Stand"
 fps = 1.0
 loop = true
+ways = "Four"
+mirror = true
 
 [[clip.direction]]
 facing = "Down"
@@ -22,6 +24,8 @@ frames = ["MiraUp0"]
 name = "Walk"
 fps = 8.0
 loop = true
+ways = "Four"
+mirror = true
 
 [[clip.direction]]
 facing = "Down"

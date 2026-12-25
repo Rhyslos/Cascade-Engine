@@ -479,3 +479,37 @@ fn a_quote_in_a_name_hides_nothing_after_it() {
         .collect();
     assert_eq!(code, ["Axe"]);
 }
+
+#[test]
+fn a_picture_s_looks_come_with_it() {
+    let root = farm("looks");
+    let ink = |name: &str, shade: u8| {
+        image::RgbaImage::from_pixel(8, 8, image::Rgba([shade, 2, 3, 255]))
+            .save(root.join(name))
+            .unwrap();
+    };
+    ink("Tree.png", 1);
+    ink("Tree-winter.png", 200);
+    ink("spare.png", 90);
+    let library = crate::library::Library::open(&root);
+    let id = |path: &str| {
+        let entry = library.entries().iter().find(|entry| entry.path == path);
+        entry.unwrap().id.unwrap().as_str().to_string()
+    };
+    let sheet = format!(
+        "format = 9\npicture = \"{}\"\n\n[[look]]\nname = \"Winter\"\npicture = \"{}\"\n",
+        id("Tree.png"),
+        id("Tree-winter.png")
+    );
+    std::fs::write(root.join("Tree.csheet"), sheet).unwrap();
+    // Only the tree itself is in a file the level uses.
+    let level = root.join("Farm.clevel");
+    let text = std::fs::read_to_string(&level).unwrap();
+    std::fs::write(&level, format!("# \"{}\"\n{text}", id("Tree.png"))).unwrap();
+    let ready = Ready::open(&root).unwrap();
+    let chosen = ready.chosen(&Settings::default()).unwrap();
+    let has = |path: &str| chosen.files.iter().any(|entry| entry.path == path);
+    assert!(has("Tree.png") && has("Tree.csheet") && has("Tree-winter.png"));
+    assert_eq!(chosen.unused, ["spare.png"]);
+    let _ = std::fs::remove_dir_all(root);
+}

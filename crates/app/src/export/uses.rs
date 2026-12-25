@@ -175,6 +175,17 @@ impl Uses {
                 of.extend(part.join().unwrap_or_default());
             }
         });
+        // A picture's sprite sheet has its pieces and its looks, a season's
+        // say, and only the sheet says whose it is.
+        for (n, entry) in entries.iter().enumerate() {
+            let picture = entry
+                .sheet_of
+                .as_ref()
+                .and_then(|id| named.ids.get(id.as_str()));
+            if let Some(picture) = picture {
+                of[*picture].push(n);
+            }
+        }
         // What one export names isn't used by another.
         let file = crate::project::ProjectFile {
             exports: Vec::new(),
