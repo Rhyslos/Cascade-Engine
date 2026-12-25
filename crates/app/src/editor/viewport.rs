@@ -89,7 +89,7 @@ impl Editor {
         // only then is that camera borrowed to draw through.
         self.run(ui);
         std::mem::swap(&mut self.camera, &mut self.game_camera);
-        self.camera.zoom = 1.0;
+        self.camera.zoom = self.world.zoom();
         self.draw_view(ui, gpu, true);
         std::mem::swap(&mut self.camera, &mut self.game_camera);
     }
@@ -129,7 +129,7 @@ impl Editor {
         // as fine as the screen shows it: things then get smaller rather
         // than losing rows of their pixels. At 1× and closer it's drawn at
         // the game's own resolution, exactly as the game looks.
-        let detail = detail(self.camera.zoom, fit.scale[0].min(fit.scale[1]));
+        let detail = detail(self.camera.zoom, fit.scale[0].min(fit.scale[1]), game);
         let [w, h] = fit.resolution;
         let size = [w * detail, h * detail];
         self.camera.pixels_per_unit = self.pixels.per_unit * detail as f32;
@@ -271,7 +271,13 @@ impl Editor {
         egui::Image::new((texture, picture.size())).paint_at(ui, picture);
         self.world_texts(ui, &view);
         if game {
-            self.hud(ui, &view);
+            let [flash, fade] = self
+                .game
+                .as_ref()
+                .map_or([None; 2], |g| [g.flashing(), g.faded()]);
+            lay_over(ui, picture.intersect(area), flash);
+            self.hud(ui, &view, self.camera.zoom);
+            lay_over(ui, picture.intersect(area), fade);
             self.debug_overlays(ui, &view, &found, &shapes);
             self.game_pill(ui, area);
             return;
@@ -279,7 +285,7 @@ impl Editor {
         self.draw_grid(ui, &view);
         draw_markers(ui, &markers);
         self.camera_frames(ui, &view);
-        self.hud(ui, &view);
+        self.hud(ui, &view, 1.0);
         self.zone_outlines(ui, &view, &found);
         self.zone_drawing(ui, &view);
         self.zone_shaping(ui, &view);
@@ -389,6 +395,13 @@ impl Editor {
         // Away from the editor, a game that pauses when away doesn't move.
         let away = self.pauses_when_away() && !ui.input(|i| i.focused);
         let ticks = if self.running() && !away {
+            let speed = self.game.as_ref().map_or(1.0, |game| game.speed());
+            self.clock.speed = speed;
+            if !self.clock.paused
+                && let Some(game) = &mut self.game
+            {
+                game.time_passed(f64::from(real));
+            }
             self.clock.advance(f64::from(real))
         } else {
             0
@@ -1245,11 +1258,25 @@ fn wheel_notches(ui: &egui::Ui) -> f32 {
 /// many times as the screen shows each game pixel (`fit_scale`, whole), so
 /// a picture shrinks with its shape kept instead of losing pixels. Never
 /// more than 8 times, to bound the picture's size.
-pub(super) fn detail(zoom: f32, fit_scale: f32) -> u32 {
-    if zoom >= 1.0 || zoom.is_nan() || !fit_scale.is_finite() {
+pub(super) fn detail(zoom: f32, fit_scale: f32, game: bool) -> u32 {
+    // The game zoomed in by a part of a time: finer too, or its pixels
+    // would come out at uneven sizes.
+    let uneven = game && zoom.fract() != 0.0;
+    if (zoom >= 1.0 && !uneven) || zoom.is_nan() || !fit_scale.is_finite() {
         return 1;
     }
     (fit_scale.floor() as u32).clamp(1, 8)
+}
+
+/// Lays `colour` over `picture`, as solid as it is.
+fn lay_over(ui: &egui::Ui, picture: egui::Rect, colour: Option<[f32; 4]>) {
+    if let Some([r, g, b, a]) = colour
+        && a > 0.0
+    {
+        let [r, g, b, a] = [r, g, b, a].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+        let ink = egui::Color32::from_rgba_unmultiplied(r, g, b, a);
+        ui.painter().rect_filled(picture, 0.0, ink);
+    }
 }
 
 /// Draws each marker: the entity's three spokes, with a dark edge so it

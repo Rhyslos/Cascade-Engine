@@ -283,3 +283,74 @@ fn an_offset_keeps_what_it_follows_off_the_middle() {
         "the hero 3 left of the middle: {at:?}"
     );
 }
+
+/// Follows for `seconds`, a tick at a time.
+fn go_on(world: &mut World, seconds: f32) {
+    for _ in 0..(seconds / TICK).round() as u32 {
+        world.follow_cameras(TICK, VIEW, PER_UNIT);
+    }
+}
+
+fn near(a: [f32; 2], b: [f32; 2]) -> bool {
+    a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.01)
+}
+
+#[test]
+fn a_pan_slides_there_stays_and_comes_back_to_wherever_the_hero_has_got_to() {
+    let still = Camera {
+        smoothing: 0.0,
+        dead_zone: [0.0, 0.0],
+        ..Camera::default()
+    };
+    let (mut world, hero, cam) = world([0.0, 0.0], still);
+    assert!(world.pan(Some([10.0, 4.0]), 1.0));
+    go_on(&mut world, 0.5);
+    assert!(near(world.looking_at(0).unwrap(), [5.0, 2.0]), "half way");
+    assert!(world.camera_sliding());
+    go_on(&mut world, 0.6);
+    assert!(!world.camera_sliding());
+    world.place_mut(hero).unwrap().position = [-6.0, 0.0];
+    go_on(&mut world, 1.0);
+    assert!(near(world.looking_at(0).unwrap(), [10.0, 4.0]), "stays");
+    assert!(near(at(&world, cam), [-6.0, 0.0]), "following beneath");
+    world.pan(None, 0.5);
+    go_on(&mut world, 0.6);
+    assert!(near(world.looking_at(0).unwrap(), [-6.0, 0.0]));
+}
+
+#[test]
+fn a_pan_changed_half_way_goes_on_from_where_it_is_with_no_jump() {
+    let (mut world, _, _) = world([0.0, 0.0], Camera::default());
+    world.pan(Some([10.0, 0.0]), 1.0);
+    go_on(&mut world, 0.5);
+    let was = world.panned().unwrap();
+    world.pan(Some([0.0, 10.0]), 1.0);
+    assert!(near(world.panned().unwrap(), was));
+    // At once, for no seconds; and nothing to pan without a camera.
+    world.pan(Some([3.0, 3.0]), 0.0);
+    assert!(near(world.panned().unwrap(), [3.0, 3.0]));
+    assert!(!World::default().pan(Some([1.0, 1.0]), 1.0));
+}
+
+#[test]
+fn a_zoom_slides_and_stays_and_a_room_is_kept_to_as_zoomed() {
+    let (mut world, _, cam) = world(
+        [-9.0, 0.0],
+        Camera {
+            smoothing: 0.0,
+            dead_zone: [0.0, 0.0],
+            areas: true,
+            ..Camera::default()
+        },
+    );
+    let room = world.spawn("Room", Transform::default());
+    world.get_mut(room).unwrap().camera_area = Some(CameraArea::default());
+    go_on(&mut world, 0.1);
+    assert!(near(at(&world, cam), [0.0, 0.0]), "the room fills the view");
+    world.zoom_to(2.0, 0.5);
+    go_on(&mut world, 0.6);
+    assert_eq!(world.zoom(), 2.0);
+    assert!(near(at(&world, cam), [-5.0, 0.0]), "half the room is seen");
+    world.zoom_to(1_000.0, 0.0);
+    assert_eq!(world.zoom(), ZOOMS[1]);
+}

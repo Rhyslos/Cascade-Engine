@@ -79,6 +79,8 @@ pub(super) struct Context {
     pub(super) light: [f32; 3],
     /// The look everything that has it is shown in (`World.setLook`).
     pub(super) look: Option<String>,
+    /// What's laid over the picture, and how fast the game runs.
+    pub(super) moments: super::camera::Moments,
     /// Why the game is held still, if it is (`World.hold`).
     pub(super) holds: BTreeSet<String>,
     /// The game's screens, by name, as their files have them.

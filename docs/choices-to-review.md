@@ -985,3 +985,13 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **A sound dropped on something goes on it, elsewhere on an entity of its own.** *Alternative:* always its own.
 - **Listen hears from the middle of the editor's view.** *Alternative:* from the pointer.
 - **The farm sample shows the suite:** footsteps, digging, watering, the pick, birds, drips in the mine, and the options on the O key. *Alternative:* a sample of its own.
+
+## The camera and screen moments (2026-12-25)
+
+- **A pan stays until it's told to come back** (`Camera.pan( … )`, then `Camera.panBack( … )`), and the camera goes on following beneath it. *Alternative:* it comes back by itself after a while.
+- **A pan may leave the room or the map the camera is kept in,** to show another place. *Alternative:* never shown past them.
+- **A fade covers the screens too, a flash only the level.** *Alternative:* both under the screens, or both over.
+- **A level change with a fade holds the game still while it goes dark,** then comes back from black: `World.changeLevel(LevelFile.Cave, 0.4)`. *Alternative:* the game runs on while it fades.
+- **Slow motion runs fewer ticks a second,** so everything slows together, code and all, and the same things happen in the same order. Very slow moments look a little choppy. *Alternative:* the same ticks, each shorter, which is smoother but can make a game play out differently.
+- **`World.slow` and `World.freeze` are counted in the player's seconds,** not the game's. *Alternative:* the game's, so half speed lasts twice as long.
+- **Sounds go on at their own speed in slow motion.** *Alternative:* lower and slower with the game.

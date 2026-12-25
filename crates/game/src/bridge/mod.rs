@@ -153,6 +153,15 @@ pub const CALLS: &[&str] = &[
     "drop_down",
     // Cameras: shaking one.
     "shake",
+    "pan",
+    "pan_back",
+    "zoom",
+    "camera_moving",
+    "camera_at",
+    "flash_view",
+    "fade_out",
+    "fade_in",
+    "slow",
     // Rays: the first collider along a line.
     "ray",
     // A collider's layers, one bit each (layer 1 the lowest), read and set.
@@ -1303,6 +1312,7 @@ impl Bridge {
         self.guard.end();
         forgot?;
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.forget_level_change();
             context.inside.clear();
             context.told.clear();
             context.swings.clear();
@@ -1492,6 +1502,7 @@ impl Bridge {
             things: BTreeMap::new(),
             spent: Vec::new(),
             level_wanted: None,
+            moments: Default::default(),
             visit_wanted: None,
             screens: ScreenState::default(),
             pointing: crate::pointing::Pointing::default(),
@@ -1607,6 +1618,7 @@ impl Bridge {
             context.frame = frame.clone();
             context.tick = tick;
             context.changed.clear();
+            context.moments();
             context.hold_still();
             context.show_box();
             context.type_out();
@@ -1697,6 +1709,34 @@ impl Bridge {
     /// unless game code set one.
     pub fn look(&self) -> Option<String> {
         self.lua.app_data_ref::<Context>()?.look.clone()
+    }
+
+    /// The colour over the level, under its screens, and how solid it is
+    /// (`Camera.flash`).
+    pub fn flashing(&self) -> Option<[f32; 4]> {
+        self.lua.app_data_ref::<Context>()?.moments.flashing()
+    }
+
+    /// The colour over everything, screens and all, and how solid it is
+    /// (`Camera.fadeOut`).
+    pub fn faded(&self) -> Option<[f32; 4]> {
+        self.lua.app_data_ref::<Context>()?.moments.faded()
+    }
+
+    /// How fast the game runs now (`World.slow`, `World.freeze`): 1 as
+    /// usual, 0 not at all.
+    pub fn speed(&self) -> f64 {
+        self.lua
+            .app_data_ref::<Context>()
+            .map_or(1.0, |c| c.moments.speed())
+    }
+
+    /// Tells it `seconds` of the player's time have gone by while playing,
+    /// which a slow moment is counted in.
+    pub fn time_passed(&mut self, seconds: f64) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.moments.time_passed(seconds);
+        }
     }
 
     /// Whether game code holds the game still (`World.hold`).

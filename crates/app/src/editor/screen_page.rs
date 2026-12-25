@@ -611,6 +611,22 @@ pub(super) fn draw(
     boxes
 }
 
+/// Where the game's picture is on the screen: `resolution` pixels of it,
+/// `per_unit` to a unit, its middle at `centre` in the world.
+fn frame_on_screen(
+    view: &super::viewport::View,
+    centre: [f32; 2],
+    resolution: [u32; 2],
+    per_unit: f32,
+) -> Rect {
+    let [x, y] = centre;
+    let [w, h] = resolution.map(|v| v as f32 / per_unit / 2.0);
+    Rect::from_two_pos(
+        view.screen_of([x - w, y + h]),
+        view.screen_of([x + w, y - h]),
+    )
+}
+
 /// How a text's words are lettered: their size on the screen, colour
 /// (where markup gives none) and fade, the font's families (plain and
 /// bold), and which way its lines line up.
@@ -934,7 +950,9 @@ pub(super) fn on_screen(
 impl Editor {
     /// While the game plays, the screens it shows drawn over the game's
     /// picture as the active camera sees it, with what game code set.
-    pub(super) fn hud(&mut self, ui: &Ui, view: &super::viewport::View) {
+    /// `zoom` is how far the game's camera is zoomed in `view`, which the
+    /// screens don't grow with.
+    pub(super) fn hud(&mut self, ui: &Ui, view: &super::viewport::View, zoom: f32) {
         if !self.running() {
             return;
         }
@@ -972,15 +990,7 @@ impl Editor {
         self.add_save_pictures(ui.ctx(), &state, &mut pictures);
         let per_unit = self.pixels.per_unit.max(1.0);
         let resolution = self.pixels.resolution;
-        let half = [
-            resolution[0] as f32 / per_unit / 2.0,
-            resolution[1] as f32 / per_unit / 2.0,
-        ];
-        let [x, y] = self.camera.centre;
-        let game = Rect::from_two_pos(
-            view.screen_of([x - half[0], y + half[1]]),
-            view.screen_of([x + half[0], y - half[1]]),
-        );
+        let game = frame_on_screen(view, self.camera.centre, resolution, per_unit * zoom);
         let values = Values {
             texts: Some(&state.texts),
             bars: Some(&state.bars),

@@ -332,6 +332,9 @@ pub struct World {
     pub(crate) moves: crate::moving::Moves,
     /// The cameras' shakes going on, while the game runs; never saved.
     pub(crate) shakes: Vec<crate::cameras::Shake>,
+    /// Where game code has panned and zoomed the picture to, while the game
+    /// runs; never saved.
+    pub(crate) seeing: crate::cameras::Seeing,
     /// Each camera's room (its camera area) while the game runs; never
     /// saved.
     pub(crate) rooms: std::collections::BTreeMap<EntityId, crate::cameras::Room>,
