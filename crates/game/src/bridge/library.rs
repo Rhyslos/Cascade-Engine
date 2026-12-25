@@ -110,6 +110,8 @@ pub struct Names {
     /// Where the game keeps its saves: saved games, and Cas's own `Save`.
     /// In memory, gone when the game stops, when none.
     pub saves: Option<std::path::PathBuf>,
+    /// Whether game code can stop at a line: it runs slower.
+    pub stops: bool,
     /// The project's conversations' names.
     pub conversations: Vec<String>,
     /// The project's speakers' names.

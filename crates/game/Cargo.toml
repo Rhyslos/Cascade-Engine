@@ -11,7 +11,9 @@ publish.workspace = true
 
 [dependencies]
 cas.workspace = true
+corosensei = "0.3"
 jiff = "1.1"
+scoped-tls = "1"
 serde.workspace = true
 toml.workspace = true
 

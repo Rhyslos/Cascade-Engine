@@ -274,7 +274,7 @@ Measured on 2026-12-24 on the build machine (2 cores).
 
 ### 8e. Stopping code
 
-12. ⬜ **A small trial first:** can a tick stop half way, with the editor still working, and go on? What it finds decides how the next two are built. *Why:* it's the hardest thing here, and a plan built on a guess would be worth nothing.
+12. ✅ (pull request 492: yes, it can, and code that can stop runs about a quarter slower) **A small trial first:** can a tick stop half way, with the editor still working, and go on? What it finds decides how the next two are built. *Why:* it's the hardest thing here, and a plan built on a guess would be worth nothing.
 13. ⬜ **Stopping at a line, or at a mistake,** with every value there, how it got there, and new values tried. *Why:* “why does my slime do that?” answered by looking.
 14. ⬜ **Going on line by line,** into a method and out of it, and stops with a condition. *Why:* watching it go wrong.
 

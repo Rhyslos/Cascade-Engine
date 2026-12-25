@@ -21,6 +21,7 @@ Between game code and the engine. Game code reaches the engine only through the 
 | `library.rs` | Game code's library, `game.cas`, put together from each area's part. |
 | `host.rs` | The `engine` table and the Luau behind `entity`, put together from each area's part; which modules are on which entity. |
 | `guard.rs` | Stopping game code that never ends. |
+| `stops.rs` | A tick stopped half way, at a line or a mistake: its values, stepping, going on. |
 | `clock.rs` | The game's time, and seeded random numbers. |
 | `input.rs` | `Input` and the state `Action`, and the mouse on game things. |
 | `entity.rs` | An entity's place, turn, size, mirroring and family. |

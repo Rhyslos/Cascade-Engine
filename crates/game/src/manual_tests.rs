@@ -90,6 +90,7 @@ fn load(code: &str, all: &str) -> Result<(), String> {
         screens.entry(screen).or_default();
     }
     let names = Names {
+        stops: false,
         tags: list("Tag"),
         draw_layers: list("DrawLayer"),
         layers: list("Layer"),

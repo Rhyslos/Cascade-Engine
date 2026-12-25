@@ -57,6 +57,7 @@ mod routes;
 mod screens;
 mod settings;
 mod sounds;
+mod stops;
 mod tags;
 mod texts;
 mod things;
@@ -78,6 +79,7 @@ pub use menus::OnButton;
 pub use particles::EffectAsk;
 pub use screens::{ScreenState, ShownScreens, Typing};
 pub use sounds::SoundAsk;
+pub use stops::{Answer, Ask, Finished, Go, Page, Pause, Ran, Reason, Scope, Shown, Stopped};
 pub use tags::{nearest, within};
 pub use things::{MOST_MADE, Part, Thing, Things, Values};
 
@@ -487,7 +489,7 @@ pub struct Visit {
 pub struct Bridge {
     lua: Lua,
     started: bool,
-    guard: guard::Guard,
+    guard: Rc<guard::Guard>,
     /// Cas's side, for game code written in Cas.
     cas: Option<Cas>,
     /// What game code printed, and the problems it carried on past, not
@@ -604,7 +606,7 @@ impl Bridge {
         // Translated for an editor's session, so new code can be put in
         // while the game runs ([`Bridge::reload`]).
         let editing = cas::luau::Editing {
-            debug: None,
+            debug: game_names.stops.then(Vec::new),
             reload: false,
         };
         let built = cas::project::translate_hosted_for_editor(
@@ -697,7 +699,10 @@ impl Bridge {
                 Some(folder) => cas::run::Saves::Folder(folder.clone()),
                 None => cas::run::Saves::Memory,
             },
-            ..cas::host::Options::default()
+            steer: game_names.stops.then(|| {
+                let guard = Rc::clone(&bridge.guard);
+                Box::new(stops::Stops { guard }) as Box<dyn cas::debug::Steer>
+            }),
         };
         let shown = built.names.clone();
         let shown_name = |stop: cas::run::Stop| ScriptError(stopped(&stop, &shown, name));
@@ -1558,7 +1563,7 @@ impl Bridge {
             swings: std::collections::BTreeMap::new(),
         });
         // Game code that never ends is stopped after `TIME_LIMIT`.
-        let guard = guard::Guard::on(&lua);
+        let guard = Rc::new(guard::Guard::on(&lua));
         // From here, the libraries and the engine table can't be changed.
         lua.sandbox(true)?;
         Ok(Self {

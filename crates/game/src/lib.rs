@@ -123,3 +123,7 @@ mod tables_tests;
 #[cfg(test)]
 #[path = "zones_tests.rs"]
 mod zones_tests;
+
+#[cfg(test)]
+#[path = "stops_tests.rs"]
+mod stops_tests;

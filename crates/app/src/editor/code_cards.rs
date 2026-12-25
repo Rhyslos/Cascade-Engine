@@ -287,6 +287,7 @@ impl Editor {
             clips,
             tiles,
             names: game::bridge::Names {
+                stops: false,
                 tags: self
                     .project
                     .as_ref()
