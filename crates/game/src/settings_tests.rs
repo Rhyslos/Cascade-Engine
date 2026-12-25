@@ -163,6 +163,7 @@ fn a_faster_text_speed_types_words_out_faster() {
             Screen {
                 design: None,
                 stays: false,
+                keys: false,
                 elements: vec![line],
             },
         )]);

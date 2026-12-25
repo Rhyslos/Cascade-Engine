@@ -120,6 +120,7 @@ fn options_screen() -> Screen {
     Screen {
         design: Some([320, 180]),
         stays: false,
+        keys: false,
         elements,
     }
 }

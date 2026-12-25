@@ -179,6 +179,7 @@ impl Editor {
             Ok(mut bridge) => {
                 bridge.set_ticks_per_second(self.ticks_per_second);
                 bridge.set_pixels_per_unit(self.pixels.per_unit);
+                bridge.set_resolution(self.pixels.resolution);
                 bridge.set_skeletons(checked.skeletons.clone());
                 bridge.set_screens(&game::dialogue_box::with_box(&checked.screens));
                 bridge.set_portraits(self.portraits());

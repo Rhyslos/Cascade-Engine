@@ -15,6 +15,7 @@ fn hud() -> Screen {
     Screen {
         design: None,
         stays: false,
+        keys: false,
         elements: vec![gold, health, title, Element::picture("Coin")],
     }
 }
@@ -132,6 +133,7 @@ fn shop() -> Screen {
     Screen {
         design: Some([200, 100]),
         stays: false,
+        keys: false,
         elements: vec![sure, panel, title, list, good],
     }
 }
@@ -248,6 +250,7 @@ fn a_loop_of_parents_or_a_missing_one_puts_parts_on_the_screen() {
     let screen = Screen {
         design: None,
         stays: false,
+        keys: false,
         elements: vec![a, b, c, d],
     };
     let laid = lay(&screen, [100.0, 100.0], &no_text, &all_shown, &|_| 1);

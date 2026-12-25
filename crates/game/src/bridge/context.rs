@@ -79,6 +79,8 @@ pub(super) struct Context {
     pub(super) light: [f32; 3],
     /// The look everything that has it is shown in (`World.setLook`).
     pub(super) look: Option<String>,
+    /// What the keys are doing in the game's menus.
+    pub(super) menus: super::menus::Menus,
     /// What's laid over the picture, and how fast the game runs.
     pub(super) moments: super::camera::Moments,
     /// Why the game is held still, if it is (`World.hold`).

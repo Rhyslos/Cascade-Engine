@@ -48,6 +48,7 @@ mod language;
 mod library;
 mod lights;
 mod looks;
+mod menus;
 mod particles;
 mod paths;
 mod projectiles;
@@ -71,6 +72,7 @@ pub use library::{
     LIBRARY, Names, host, library, library_tagged, library_with_tables, usable_action,
 };
 pub use looks::ClipNames;
+pub use menus::OnButton;
 pub use particles::EffectAsk;
 pub use screens::{ScreenState, ShownScreens, Typing};
 pub use sounds::SoundAsk;
@@ -1502,6 +1504,7 @@ impl Bridge {
             things: BTreeMap::new(),
             spent: Vec::new(),
             level_wanted: None,
+            menus: Default::default(),
             moments: Default::default(),
             visit_wanted: None,
             screens: ScreenState::default(),
@@ -1557,6 +1560,14 @@ impl Bridge {
     ) {
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
             context.skeletons = skeletons;
+        }
+    }
+
+    /// The game's picture is `resolution` pixels, which screens are laid
+    /// out on.
+    pub fn set_resolution(&mut self, resolution: [u32; 2]) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.menus.resolution = Some(resolution);
         }
     }
 
@@ -1622,6 +1633,7 @@ impl Bridge {
             context.hold_still();
             context.show_box();
             context.type_out();
+            context.menus();
             context.hear();
             context.strike();
             context.notice();
@@ -2020,3 +2032,7 @@ pub(crate) fn file_and_line(file: &str, line: usize) -> String {
         format!("{file}, line {line}")
     }
 }
+
+#[cfg(test)]
+#[path = "../menus_tests.rs"]
+mod menus_tests;
