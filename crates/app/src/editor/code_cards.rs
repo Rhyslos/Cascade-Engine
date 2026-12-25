@@ -1,4 +1,4 @@
-//! Components written in code, in the editor (roadmap step 36): the game's
+//! Components written in code, in the editor: the game's
 //! code checked on a thread of its own as its files change
 //! ([`crate::code::Checker`]), the Library's New code and Open code, and
 //! each component's card in Properties, as Solis's: its file and Open code,

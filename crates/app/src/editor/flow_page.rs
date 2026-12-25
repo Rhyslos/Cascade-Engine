@@ -42,6 +42,9 @@ pub(super) struct OpenFlow {
     pub(super) view: GraphView,
     pub(super) dragging: Dragging,
     pub(super) steps: Steps<Flow>,
+    /// The flow as it's in its file, and what was renamed since.
+    saved: Flow,
+    renamed: Vec<(Thing, String)>,
     /// Whether the view has been fitted to the nodes yet.
     fitted: bool,
     /// Something renamed in its list: what, what's typed, and whether it
@@ -63,6 +66,8 @@ impl OpenFlow {
             unsaved: false,
             path: path.to_string(),
             name: file.split('.').next().unwrap_or(file).to_string(),
+            saved: flow.clone(),
+            renamed: Vec::new(),
             flow,
             inside: None,
             picked: Vec::new(),
@@ -284,6 +289,11 @@ impl Editor {
         match crate::files::write_whole(&full, game::flow::write(&page.flow)) {
             Ok(()) => {
                 page.unsaved = false;
+                let made = std::mem::take(&mut page.renamed);
+                let before = std::mem::replace(&mut page.saved, page.flow.clone());
+                let renamed = page.flow.renamed_since(&before, &made);
+                let path = page.path.clone();
+                self.follow_renamed_in_flow(&path, &renamed);
                 true
             }
             Err(why) => {
@@ -801,6 +811,7 @@ pub(super) fn rename(page: &mut OpenFlow, thing: &Thing, now: &str) -> Option<St
         return Some(why);
     }
     page.flow.rename(thing, now);
+    page.renamed.push((thing.clone(), now.to_string()));
     if let Thing::Own(was) = thing
         && page.inside.as_ref() == Some(was)
     {

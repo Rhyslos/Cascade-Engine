@@ -79,18 +79,57 @@ impl Editor {
         if was == now {
             return;
         }
-        for page in &mut self.flows {
-            page.flow.rename_module(&was, &now);
+        self.follow_everywhere(
+            &format!("Rename {was} to {now}"),
+            None,
+            &|world| world.rename_module(&was, &now),
+            &|flow| flow.rename_module(&was, &now),
+        );
+    }
+
+    /// After the flow at `path` was saved with its variables and events
+    /// `renamed`: what entities have chosen for them, the links and the other
+    /// flows about them follow, as [`Editor::follow_flow_rename`] has it.
+    pub(super) fn follow_renamed_in_flow(
+        &mut self,
+        path: &str,
+        renamed: &[(game::flow::naming::Thing, String)],
+    ) {
+        use game::flow::naming::Thing;
+        let file = path.rsplit('/').next().unwrap_or(path);
+        let module = file.split('.').next().unwrap_or(file);
+        for (thing, now) in renamed {
+            let is_event = matches!(thing, Thing::Event(_));
+            self.follow_everywhere(
+                &format!("Rename {module}'s {} to {now}", thing.name()),
+                Some(path),
+                &|world| world.rename_in_module(module, thing.name(), now, is_event),
+                &|flow| flow.rename_of(module, thing, now),
+            );
         }
-        let step = format!("Rename {was} to {now}");
+    }
+
+    /// Changes every level, saved entity and flow of the project, those open
+    /// too (a step each), with `of_world` and `of_flow`, which say whether
+    /// they did: all but the flow at `but`.
+    fn follow_everywhere(
+        &mut self,
+        step: &str,
+        but: Option<&str>,
+        of_world: &dyn Fn(&mut game::World) -> bool,
+        of_flow: &dyn Fn(&mut game::flow::Flow) -> bool,
+    ) {
+        for page in self.flows.iter_mut().filter(|p| but != Some(&p.path)) {
+            of_flow(&mut page.flow);
+        }
         let mut open: Vec<std::path::PathBuf> = Vec::new();
-        if self.world.rename_module(&was, &now) {
-            self.commit(&step);
+        if of_world(&mut self.world) {
+            self.commit(step);
         }
         open.extend(self.path.clone());
         for (world, file, history) in self.tabs.waiting_mut() {
-            if world.rename_module(&was, &now) {
-                history.commit(world, &step);
+            if of_world(world) {
+                history.commit(world, step);
             }
             open.extend(file.map(std::path::Path::to_path_buf));
         }
@@ -100,6 +139,7 @@ impl Editor {
         let entries: Vec<(Kind, std::path::PathBuf)> = library
             .entries()
             .iter()
+            .filter(|e| but != Some(&e.path))
             .map(|e| (e.kind, library.full_path(e)))
             .collect();
         let mut trouble = Vec::new();
@@ -107,20 +147,17 @@ impl Editor {
             let done = match kind {
                 Kind::Level | Kind::Entity | Kind::Sprite if !open.contains(&full) => {
                     crate::level_file::read(&full).and_then(|mut world| {
-                        if world.rename_module(&was, &now) {
+                        if of_world(&mut world) {
                             crate::level_file::save(&full, &world)
                         } else {
                             Ok(())
                         }
                     })
                 }
-                Kind::Flow => super::piece_names::rewrite(
-                    &full,
-                    game::flow::read,
-                    game::flow::write,
-                    |flow| flow.rename_module(&was, &now),
-                )
-                .map(|_| ()),
+                Kind::Flow => {
+                    super::piece_names::rewrite(&full, game::flow::read, game::flow::write, of_flow)
+                        .map(|_| ())
+                }
                 _ => Ok(()),
             };
             if let Err(why) = done {

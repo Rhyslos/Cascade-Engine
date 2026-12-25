@@ -15,6 +15,7 @@ The running game, apart from the editor and from drawing: everything a game need
 - **The games saved in a folder:** `saves::saved_in`, `saves::saved_on`, `saves::delete`
 - **Undo:** `History`
 - **Writing a file:** `files::write_whole`
+- **A name not taken:** `names::free` and its kin
 - **Random numbers:** `Random`: seeded, never the computer's
 - **What a moment does at each time:** `Moment::feel` (`moments.rs`); given to the view with `World::feel` (`cameras.rs`)
 - **An effect's particles:** `Playing::step_with` (`effects.rs`), which meets the ground it's given
@@ -47,6 +48,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `pointing.rs` | What the mouse points at in the world. |
 | `colliders.rs` | What blocks: boxes, tiles and lines. |
 | `moving.rs` | Moving against colliders: walls, slopes, one-way platforms, being carried. |
+| `names.rs` | A name not taken yet: `Coin`, then `Coin2`. |
 | `rays.rs` | The first thing along a line. |
 | `zones.rs` | Trigger zones: who's inside. |
 | `character.rs` | The ready-made character, side-on and from above. |

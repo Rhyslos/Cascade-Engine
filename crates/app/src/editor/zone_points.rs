@@ -1,4 +1,4 @@
-//! Drawing a freeform zone's shape in the view (step 38c). While one
+//! Drawing a freeform zone's shape in the view. While one
 //! entity is picked whose zone is Freeform with no shape yet (just chosen
 //! on its card), the view draws: each click places a point (on the grid's
 //! steps while snapping is on), and clicking the first point, or `Enter`,

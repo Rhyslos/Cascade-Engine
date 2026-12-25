@@ -1,4 +1,4 @@
-//! Components written in code (roadmap step 36): a plain `module` in a
+//! Components written in code: a plain `module` in a
 //! project's `.cas` files, put on an entity with its fields' values chosen in
 //! the editor and saved with the entity.
 //!

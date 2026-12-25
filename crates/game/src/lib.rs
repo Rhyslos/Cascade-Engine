@@ -34,6 +34,7 @@ pub mod lines;
 pub mod links;
 pub mod moments;
 pub mod moving;
+pub mod names;
 pub mod palettes;
 pub mod parallax;
 pub mod paths;

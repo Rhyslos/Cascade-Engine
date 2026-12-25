@@ -1,4 +1,4 @@
-//! Screens (roadmap step 47, grown in Milestone 3): text, pictures, bars,
+//! Screens: text, pictures, bars,
 //! panels, buttons, lists and pop-ups drawn over the game, each screen a
 //! file of its own (`hud.cscreen`, TOML) made in the editor's Screen page.
 //! A screen is laid out on its design size (the game's picture if it has
@@ -952,15 +952,12 @@ impl Screen {
         }
         // A name ending in a number counts on from it (`Ticket1`, then
         // `Ticket2`), never adding another (`Ticket12`).
-        let stem = base.trim_end_matches(|c: char| c.is_ascii_digit());
+        let stem = crate::names::stem(base);
         let from = base[stem.len()..]
             .parse::<u32>()
             .map_or(2, |n| n.saturating_add(1).max(2));
         let stem = if stem.is_empty() { base } else { stem };
-        (from..)
-            .map(|n| format!("{stem}{n}"))
-            .find(|n| !taken(n))
-            .unwrap_or_default()
+        crate::names::numbered_from(from, stem, taken)
     }
 }
 

@@ -1,4 +1,4 @@
-//! The Links tab, beside Properties (roadmap step 39): every link the
+//! The Links tab, beside Properties: every link the
 //! picked entity is part of, and what it points at, with anything broken
 //! marked and the fix said under it. "All in level" shows every link in
 //! the level instead.

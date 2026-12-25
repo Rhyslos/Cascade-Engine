@@ -1,4 +1,4 @@
-//! Conversations (Milestone 3.9): a file of nodes (`gardener.cconv`,
+//! Conversations: a file of nodes (`gardener.cconv`,
 //! TOML), each a Line someone says, a Choice the player makes, a Branch the
 //! game takes by its conditions, or an End, linked by their IDs. A node's
 //! condition and effects, an option's and a route's, are lines of game code
@@ -259,16 +259,7 @@ impl Conversation {
 
     /// `base`, or `base2`, `base3`… whichever no node is called.
     pub fn free_id(&self, base: &str) -> String {
-        (1..)
-            .map(|n| {
-                if n == 1 {
-                    base.to_string()
-                } else {
-                    format!("{base}{n}")
-                }
-            })
-            .find(|id| self.node(id).is_none())
-            .unwrap_or_default()
+        crate::names::free(base, |id| self.node(id).is_some())
     }
 }
 

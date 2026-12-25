@@ -3621,6 +3621,8 @@ module Gun {
         Sound.playAt(SoundFile.Shot, [3, 4], 0.5);
         Sound.playMusic(SoundFile.Theme);
         Sound.setMusicVolume(0.25);
+        Sound.stopSound(SoundFile.Shot);
+        Sound.stopSound(SoundFile.Shot, 0.5);
         Sound.stopMusic();
         Sound.play(SoundFile.Shot, -1);
     }
@@ -3667,6 +3669,14 @@ end
                 fade: 0.5
             },
             SoundAsk::MusicVolume(0.25),
+            SoundAsk::Stop {
+                sound: "Shot".into(),
+                fade: 0.0
+            },
+            SoundAsk::Stop {
+                sound: "Shot".into(),
+                fade: 0.5
+            },
             SoundAsk::StopMusic(0.5),
         ]
     );

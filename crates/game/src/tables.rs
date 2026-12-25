@@ -349,10 +349,7 @@ impl Table {
         } else {
             base.to_string()
         };
-        std::iter::once(base.clone())
-            .chain((2..).map(|n| format!("{base}{n}")))
-            .find(|id| self.id_problem(id, None).is_none())
-            .unwrap_or(base)
+        crate::names::free(&base, |id| self.id_problem(id, None).is_some())
     }
 
     /// A column name no column has, from `base` (`column`, `column2`…).
@@ -362,10 +359,7 @@ impl Table {
         } else {
             base.to_string()
         };
-        std::iter::once(base.clone())
-            .chain((2..).map(|n| format!("{base}{n}")))
-            .find(|name| self.column_problem(name, None).is_none())
-            .unwrap_or(base)
+        crate::names::free(&base, |name| self.column_problem(name, None).is_some())
     }
 
     /// A new row with this ID, each cell its column's empty one.

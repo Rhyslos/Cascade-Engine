@@ -242,3 +242,44 @@ fn an_unsaved_sound_is_heard_as_it_is_though_its_file_is_renamed() {
     assert!(editor.sounds.edited.contains_key("b/Coin.csound"));
     let _ = std::fs::remove_dir_all(inside);
 }
+
+/// Makes the one sound go on until it's stopped, and plays it.
+fn goes_on(editor: &mut Editor) {
+    let key = editor.sound_choices()[0].0.clone();
+    editor.read_game_sounds();
+    let recipe = Recipe {
+        recordings: vec![recipe::Recording::new(key)],
+        over: true,
+        ..Recipe::default()
+    };
+    let library = editor.library.as_ref().unwrap();
+    editor.sounds.hear("Engine.wav", Some(&recipe), library);
+    until(editor, |e| !e.sounds.busy());
+    editor.sounds.ask(vec![play("Engine")], Instant::now());
+    editor.play_game_sounds();
+}
+
+#[test]
+fn a_sound_that_goes_on_ends_when_code_stops_it_or_its_level_is_left() {
+    let (mut editor, inside) = sounding("goes-on", &[("Engine.wav", wav(0.2))]);
+    let playing = |e: &mut Editor| e.sounds.device.as_mut().unwrap().game_sounds_playing();
+    goes_on(&mut editor);
+    assert_eq!(playing(&mut editor), 1);
+    let stop = || SoundAsk::Stop {
+        sound: "Engine".into(),
+        fade: 0.0,
+    };
+    editor.sounds.ask(vec![stop()], Instant::now());
+    editor.play_game_sounds();
+    assert_eq!(playing(&mut editor), 0);
+    goes_on(&mut editor);
+    editor.sounds.leave_level();
+    assert_eq!(playing(&mut editor), 0);
+    // Asked for and stopped before it could start.
+    editor
+        .sounds
+        .ask(vec![play("Engine"), stop()], Instant::now());
+    editor.play_game_sounds();
+    assert_eq!(playing(&mut editor), 0);
+    let _ = std::fs::remove_dir_all(inside);
+}

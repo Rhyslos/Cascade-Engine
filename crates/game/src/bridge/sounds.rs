@@ -22,6 +22,14 @@ pub enum SoundAsk {
         /// Where in the world, if placed.
         at: Option<[f32; 2]>,
     },
+    /// Every one playing of a sound, by its name, fades out over so many
+    /// seconds.
+    Stop {
+        /// The sound's name.
+        sound: String,
+        /// How long it takes.
+        fade: f32,
+    },
     /// Music, by its name, looping `volume` loud: what plays gives way over
     /// `fade` seconds.
     Music {
@@ -59,6 +67,9 @@ export single module Sound {{
     method play(SoundFile sound, float volume: 1) {{ }}
     -- Plays a sound once at a place in the world.
     method playAt(SoundFile sound, Vector2 at, float volume: 1) {{ }}
+    -- Stops a sound wherever it's playing, over so many seconds: one that goes on until it's
+    -- stopped, or a long one. Not one placed on an entity: that's its soundOn.
+    method stopSound(SoundFile sound, float fade: 0) {{ }}
     -- Loops a sound as the game's music: the music before it fades out as it fades in,
     -- over so many seconds.
     method playMusic(SoundFile music, float volume: 1, float fade: 0.5) {{ }}
@@ -88,9 +99,9 @@ local function loudness(volume, tool: string)
 	return volume
 end
 
-local function fading(seconds, tool: string)
+local function fading(seconds, tool: string, made: number?)
 	if seconds == nil then
-		return 0.5
+		return made or 0.5
 	end
 	if seconds < 0 then
 		V.stop(tool .. " was given a fade of " .. tostring(seconds) .. " seconds: 0 changes at once, 2 takes two seconds.")
@@ -132,6 +143,10 @@ return {
 					V.stop(tool .. " was given nothing for where: give it a place, like `entity.position`.")
 				end
 				engine.play_sound(named(sound, tool, SOUNDS), loudness(volume, tool), at.x, at.y)
+			end,
+			stopSound = function(_, sound, fade)
+				local tool = "Sound.stopSound( … )"
+				engine.stop_sound(named(sound, tool, SOUNDS), fading(fade, tool, 0))
 			end,
 			playMusic = function(_, music, volume, fade)
 				local tool = "Sound.playMusic( … )"
@@ -186,6 +201,16 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             });
         })
     });
+    call!(
+        lua,
+        engine,
+        "stop_sound",
+        |lua, (sound, fade): (String, f64)| {
+            let [fade] = real("Sound.stopSound", [fade])?;
+            let fade = fade as f32;
+            context(lua, |c| c.sounds.push(SoundAsk::Stop { sound, fade }))
+        }
+    );
     call!(lua, engine, "play_music", |lua,
                                       (sound, volume, fade): (
         String,

@@ -2,7 +2,7 @@
 
 *Written before the rename (2026-12-16): "Veer" here is both the engine, now **Cascade Engine**, and its language, now **Cas** (game code files were `.vr`, now `.cas`). Kept as it was written.*
 
-**Ended on 2026-12-10 with pull request 205.** The roadmap from here on is [alpha-1.md](alpha-1.md), which took over this page's open items: the slim ribbon, bones steps 2 to 4, and "After Firefight". All of them are built now; their ⬜ marks below are as they were. Step 52 (a game playable outside the editor) and the card battler come after Alpha 1.
+**Ended on 2026-12-10 with pull request 205.** The roadmap from here on is [alpha-1.md](alpha-1.md), which took over this page's open items: the slim ribbon, bones steps 2 to 4, and "After Firefight". All of them are built now; their ⬜ marks below are as they were. Step 52 (a game playable outside the editor) came as its last milestone.
 
 Veer Game Engine (Veer for short) is built up from nothing, one feature at a time, copying working parts from the earlier engine, Solis, and cutting them down ([parts-bin.md](parts-bin.md) says what comes from where). Each step is one small feature in one pull request (or a few, for a big one), which the project lead tries when they choose, from its "How to try it" steps.
 
@@ -161,17 +161,7 @@ The plan's order continues:
 2. **The 2D combat game's:** aiming in the world, particles, and bots on platforms.
 3. **Dialogue, in full.**
 4. **Sound, as its own milestone:** playing sounds, sounds named in the project, and what games need around them.
-5. **The card battler's,** to rebuild the project lead's Felor in Veer (added 2026-12-08; its full spec is the project lead's, kept outside the repo). The game itself, its rules for about 950 cards, its AI and its screens, is game code made with Veer; the engine gives the general tools it needs, which any game can use:
-    - **Game screens as a whole system:** step 47's screens grown into panels, buttons, modals, toasts and a log, laid out on a fixed design canvas scaled to fit the window.
-    - **Pointer input on things in the game and on screens:** hover, click, right-click, long press, and dragging with a threshold onto drop targets, the dragged thing ignored when finding what's under the pointer.
-    - **Tweens:** a value moving to another over time with easing (keyframes, delays, curves), and things kept on screen by a name while they glide between places; awaited one after another from game code, sped up or skipped for reduced motion.
-    - **Text as cards need it:** project fonts, words in bold inline, text shrinking to fit in steps, ending with … when it still doesn't.
-    - **Shapes drawn by game code:** rounded boxes, rings in segments, curved and dashed arrows (or pictures in their place).
-    - **Particles** (from the combat game's pieces) with additive blending, and screen flashes.
-    - **Cards as modules, settled by the project lead (2026-12-08):** each card is a module built on a base `Card` with `like`, giving its own numbers (`has { cost: 7; attack: 5; }`) and replacing only the hooks it uses (`arrival`, `lastBreath`, …); a deck is made from a faction's `Array(Blueprint(Card))` with `new pool[n]`. Veer 0.23 to 0.25 added what this needs, so nothing is left to build for it in the engine; the cards' numbers live in code, where Veer checks them, not in a table.
-    - **Fast copies of the whole game's state,** for an AI that tries every move on a copy: Veer's snapshots, measured before the game leans on them.
-    - **Settings and history kept between runs,** through saving (step 48).
-    - Its online play waits for networking (below); its sound uses recordings, not synthesis.
+5. **The card battler's:** taken out of the plans (the project lead, 2026-12-25).
 6. **The farming game's:** rooms and moving between them, walking routes, save slots, and the music fade.
 
-**Then, as their own plan once the 2D games' pieces are in place:** networking and everything else that isn't purely 2D, each built once for 2D and 3D alike (the project lead, 2026-12-08). The card battler's online play (accounts, invites, games run on a server, reconnecting) is its first user.
+**Then, as their own plan once the 2D games' pieces are in place:** networking and everything else that isn't purely 2D, each built once for 2D and 3D alike (the project lead, 2026-12-08).

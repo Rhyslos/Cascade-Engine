@@ -1,4 +1,4 @@
-//! Editing a freeform zone's shape in the view (step 38c), once it's
+//! Editing a freeform zone's shape in the view, once it's
 //! drawn, while its entity is picked alone and the game is stopped:
 //! - **a point:** a click picks it, a drag moves it at once; `Delete`
 //!   takes the picked one away (never below three);

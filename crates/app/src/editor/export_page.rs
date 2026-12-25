@@ -52,14 +52,8 @@ pub(super) struct ExportPage {
 
 /// A name not taken among `exports`, from `start`.
 fn free_name(exports: &[Settings], start: &str) -> String {
-    let is_free = |name: &String| !exports.iter().any(|e| e.name == *name);
-    let start = start
-        .trim_end_matches(|c: char| c.is_ascii_digit())
-        .trim_end();
-    std::iter::once(start.to_string())
-        .chain((2..).map(|n| format!("{start} {n}")))
-        .find(is_free)
-        .unwrap_or_default()
+    let start = game::names::stem(start).trim_end();
+    game::names::free_with(start, " ", |name| exports.iter().any(|e| e.name == name))
 }
 
 /// Why an export can't be called `name` among `exports`, if it can't.

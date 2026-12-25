@@ -178,13 +178,7 @@ pub(super) fn keys(input: &mut egui::InputState, typing: bool) -> Option<Command
 pub(super) fn free_name(world: &World, base: &str) -> String {
     let taken: std::collections::HashSet<&str> =
         world.iter().map(|(_, e)| e.name.as_str()).collect();
-    if !taken.contains(base) {
-        return base.to_string();
-    }
-    (2..)
-        .map(|n| format!("{base} {n}"))
-        .find(|name| !taken.contains(name.as_str()))
-        .unwrap_or_else(|| base.to_string())
+    game::names::free_with(base, " ", |name| taken.contains(name))
 }
 
 /// Folds the bottom panel, or opens it again.

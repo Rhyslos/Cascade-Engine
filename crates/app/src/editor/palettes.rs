@@ -117,11 +117,9 @@ fn palette_name_trouble(palettes: &[Palette], was: &str, name: &str) -> Option<S
 
 /// `stem`, or `stem2` and on: the first no palette has.
 fn free_name(palettes: &[Palette], stem: &str) -> String {
-    let stem = stem.trim_end_matches(|c: char| c.is_ascii_digit());
-    std::iter::once(stem.to_string())
-        .chain((2..).map(|n| format!("{stem}{n}")))
-        .find(|name| !palettes.iter().any(|p| p.name == *name))
-        .unwrap_or_default()
+    game::names::free(game::names::stem(stem), |name| {
+        palettes.iter().any(|p| p.name == name)
+    })
 }
 
 /// Gives every look in `world` drawn in the palette `was` the palette `now`

@@ -91,6 +91,9 @@ impl Source {
     }
 }
 
+/// How long sounds left going take to fade as their level is left, in
+/// seconds.
+const LEFT_LEVEL: f32 = 0.3;
 /// What the key of a sound made here begins with.
 const MADE: &str = "made ";
 
@@ -250,7 +253,8 @@ impl Sounds {
         );
         let entries = library.entries().iter();
         let entries: HashMap<&str, _> = entries.map(|e| (e.path.as_str(), e)).collect();
-        for (number, (name, path)) in all.into_iter().enumerate() {
+        let mut numbers = before.values().map(|k| k.number + 1).max().unwrap_or(0);
+        for (n, (name, path)) in all.into_iter().enumerate() {
             let Some(entry) = entries.get(path.as_str()).copied() else {
                 continue;
             };
@@ -277,10 +281,14 @@ impl Sounds {
                 let key = entry.id.map(|id| id.as_str().to_string());
                 Arc::new(Recipe::plain(key.unwrap_or_default()))
             };
-            let chooser = before
-                .remove(&name)
-                .filter(|k| k.path == path)
-                .map_or_else(|| Chooser::new(number as u32 * 2_654 + 1), |k| k.chooser);
+            // Its number stays, for those playing.
+            let (chooser, number) = before.remove(&name).filter(|k| k.path == path).map_or_else(
+                || {
+                    numbers += 1;
+                    (Chooser::new(n as u32 * 2_654 + 1), numbers - 1)
+                },
+                |k| (k.chooser, k.number),
+            );
             let sources = sources_of(&recipe, library);
             if let Some(id) = entry.id {
                 self.named.insert(id.as_str().to_string(), name.clone());
@@ -292,7 +300,7 @@ impl Sounds {
                     recipe,
                     sources,
                     chooser,
-                    number: number as u64,
+                    number,
                 },
             );
         }
@@ -697,8 +705,6 @@ impl Sounds {
         let how = How {
             volume: how.volume * volume,
             pan,
-            // Game code couldn't stop it: only one placed in a level goes on.
-            over: None,
             ..how
         };
         match device.play_sound(&clip, &how) {
@@ -710,6 +716,22 @@ impl Sounds {
             Err(LeftOut::TooMany) => Went::LeftOut("as many as may were playing"),
             Err(LeftOut::TooSoon) => Went::LeftOut("it started a moment before"),
             Err(LeftOut::Silent) => Went::LeftOut(NO_CARD),
+        }
+    }
+
+    /// Fades out every one playing of `sound`, by its name or its file's key.
+    fn stop_named(&mut self, sound: &str, fade: f32) {
+        let number = self.known.get(self.name_of(sound)).map(|k| k.number);
+        if let (Some(number), Some(device)) = (number, self.device.as_mut()) {
+            device.stop_every(number, fade);
+        }
+    }
+
+    /// Fades out the sounds game code left going, as the game goes to another
+    /// level: nothing there may know to stop them. Music goes on.
+    pub(super) fn leave_level(&mut self) {
+        if let Some(device) = self.device.as_mut() {
+            device.stop_those_going_on(LEFT_LEVEL);
         }
     }
 
@@ -770,6 +792,17 @@ impl Sounds {
                 .asked
                 .iter()
                 .position(|(a, _)| matches!(a, SoundAsk::Music { .. }));
+            // One stopped before its file was read never starts.
+            if let SoundAsk::Stop { sound, .. } = &ask {
+                let its = self.name_of(sound).to_string();
+                let named = &self.named;
+                self.asked.retain(|(a, _)| match a {
+                    SoundAsk::Play { sound, .. } => {
+                        named.get(sound).map_or(sound.as_str(), String::as_str) != its
+                    }
+                    _ => true,
+                });
+            }
             match (&ask, waiting_music) {
                 (SoundAsk::Music { .. } | SoundAsk::StopMusic(_), Some(at)) => {
                     self.asked.remove(at);
@@ -962,6 +995,10 @@ impl Editor {
                 } => {
                     let went = self.sounds.play_music(sound, *volume, *fade, library);
                     (went, sound.clone(), true)
+                }
+                SoundAsk::Stop { sound, fade } => {
+                    self.sounds.stop_named(sound, *fade);
+                    continue;
                 }
                 SoundAsk::MusicVolume(volume) => {
                     let loud = volume * self.sounds.music_loud;

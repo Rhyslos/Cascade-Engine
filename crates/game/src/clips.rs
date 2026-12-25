@@ -697,13 +697,7 @@ impl Clips {
     /// The first name made from `stem` that no clip has: `stem`, then
     /// `stem2`, `stem3`…
     pub fn free_name(&self, stem: &str) -> String {
-        if self.clip(stem).is_none() {
-            return stem.to_string();
-        }
-        (2..)
-            .map(|n| format!("{stem}{n}"))
-            .find(|name| self.clip(name).is_none())
-            .unwrap_or_else(|| stem.to_string())
+        crate::names::free(stem, |name| self.clip(name).is_some())
     }
 }
 

@@ -12,7 +12,6 @@ Cascade is judged by the games it makes well:
 - a farming and life game (single player): crops through the seasons, a town of villagers to get to know, mines below;
 - a platformer;
 - a 2D combat game: a platformer with sword fighting, or a side-view shooter.
-- a card battler: two players, lanes, decks of cards, and an AI to play against (the project lead's own Felor is the one to rebuild).
 
 Once those can be made, Cascade has most of what any 2D game needs.
 
@@ -63,11 +62,9 @@ Decided by the project lead (2026-12-02). Everything in a game is an **entity**:
 8. **Game feel:** moments, trails, effects that land, and stopping code (done).
 9. **Games of their own:** the player, graphics for any computer, and the Export page (done).
 
-**After Alpha 1** (the project lead, 2026-12-10): the card battler (the project lead's Felor), smaller than the farming game but left out of Alpha 1.
-
 Sound is played from recordings, or made in the engine from a few numbers (a coin, a jump, a bang) on a sound's page.
 
-**Networking, and everything else that isn't purely 2D, is planned as its own thing once the 2D games' pieces are in place,** and built once for 2D and 3D alike rather than twice (the project lead, 2026-12-08). The card battler's online play waits for it.
+**Networking, and everything else that isn't purely 2D, is planned as its own thing once the 2D games' pieces are in place,** and built once for 2D and 3D alike rather than twice (the project lead, 2026-12-08).
 
 ## The Cas language
 

@@ -402,7 +402,7 @@ fn a_chained_ogg_is_refused_before_lewton_reads_its_second_stream() {
     );
 }
 
-/// The weekly fuzzer's crash (issue #156), rebuilt: one stray byte between
+/// The weekly fuzzer's crash, rebuilt: one stray byte between
 /// a good sound and a second stream hid that stream from the header check,
 /// which stopped at the byte, while the Ogg reader searched past it.
 /// `lewton` then read the second stream's setup header, whose codebook

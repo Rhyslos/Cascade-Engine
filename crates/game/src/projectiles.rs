@@ -1,4 +1,4 @@
-//! Projectiles (roadmap step 45): an entity that flies straight the way it
+//! Projectiles: an entity that flies straight the way it
 //! faces at its speed, every tick, and says what it hits. A projectile faces
 //! along its turn (0 is to the right, counting up anticlockwise), the
 //! other way when mirrored. Each tick it looks along the stretch it moves

@@ -1125,18 +1125,7 @@ impl Editor {
 /// A name for a new category that none of `categories` has: "Category",
 /// then "Category 2" and on.
 pub(super) fn free_category_name(categories: &[String]) -> String {
-    let mut n = 1;
-    loop {
-        let name = if n == 1 {
-            "Category".to_string()
-        } else {
-            format!("Category {n}")
-        };
-        if !categories.contains(&name) {
-            return name;
-        }
-        n += 1;
-    }
+    game::names::free_with("Category", " ", |name| categories.iter().any(|c| c == name))
 }
 
 /// A family's grey, a step lighter for each family it's inside (the

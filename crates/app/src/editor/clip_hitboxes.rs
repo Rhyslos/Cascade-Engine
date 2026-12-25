@@ -193,16 +193,11 @@ pub(super) fn side_moved(
     (new_size, new_offset)
 }
 
-/// A name for a new hitbox in `clip`: Hitbox, or Hitbox 2, 3 and on.
+/// A name for a new hitbox in `clip`: Hitbox, or Hitbox2, Hitbox3 and on.
 pub(super) fn free_hitbox_name(clip: &Clip) -> String {
-    let taken = |name: &str| clip.hitboxes.iter().any(|h| h.name == name);
-    if !taken("Hitbox") {
-        return "Hitbox".to_string();
-    }
-    (2..)
-        .map(|n| format!("Hitbox {n}"))
-        .find(|name| !taken(name))
-        .unwrap_or_default()
+    game::names::free("Hitbox", |name| {
+        clip.hitboxes.iter().any(|h| h.name == name)
+    })
 }
 
 /// Adds a hitbox to `clip`, on the frame `shown` (counted from 0), in
@@ -629,7 +624,7 @@ mod tests {
         assert_eq!(clip.hitboxes[0].name, "Hitbox");
         assert_eq!(clip.hitboxes[0].frames, vec![2]);
         assert_eq!(add_hitbox(&mut clip, 0), Ok(1));
-        assert_eq!(clip.hitboxes[1].name, "Hitbox 2");
+        assert_eq!(clip.hitboxes[1].name, "Hitbox2");
         while clip.hitboxes.len() < MOST_HITBOXES {
             add_hitbox(&mut clip, 0).unwrap();
         }

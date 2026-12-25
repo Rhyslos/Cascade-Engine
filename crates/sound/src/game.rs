@@ -246,6 +246,8 @@ struct Voice {
     pan: f32,
     /// Which sound it is, for its own limit.
     of: Option<u64>,
+    /// Whether it goes over and over.
+    goes_on: bool,
 }
 
 /// The game's track and what's playing on it.
@@ -460,6 +462,7 @@ impl SoundDevice {
             loud: how.volume,
             pan: how.pan,
             of: how.limit.map(|l| l.of),
+            goes_on: how.over.is_some(),
         });
         Ok(id)
     }
@@ -496,6 +499,32 @@ impl SoundDevice {
             let mut voice = game.playing.swap_remove(at);
             voice.sound.stop_over(fade_of(seconds));
         }
+    }
+
+    /// Fades out over `seconds` every one playing of the sound numbered `of`
+    /// (its [`Limit`]'s).
+    pub fn stop_every(&mut self, of: u64, seconds: f32) {
+        self.stop_those(seconds, |voice| voice.of == Some(of));
+    }
+
+    /// Fades out over `seconds` the sounds that go over and over but for
+    /// those with no [`Limit`], which whoever started them stops: the game
+    /// goes to another level.
+    pub fn stop_those_going_on(&mut self, seconds: f32) {
+        self.stop_those(seconds, |voice| voice.goes_on && voice.of.is_some());
+    }
+
+    fn stop_those(&mut self, seconds: f32, is_one: impl Fn(&Voice) -> bool) {
+        let Some(game) = self.game.as_mut() else {
+            return;
+        };
+        game.playing.retain_mut(|voice| {
+            let stops = is_one(voice);
+            if stops {
+                voice.sound.stop_over(fade_of(seconds));
+            }
+            !stops
+        });
     }
 
     /// Whether a sound is still playing.

@@ -143,12 +143,16 @@ impl Editor {
         self.message = Some(
             "Playing: changes you make now wait in Changes, to keep or throw away".to_string(),
         );
-        // The game's code, read and checked again now, as its files may
-        // have changed since the last look on the checker's thread.
+        // The game's code as last checked on the checker's thread, where
+        // nothing has changed since; otherwise read and checked now.
         let input = self.code_input();
         let checked = match self.alone.as_ref().and_then(|a| a.code.clone()) {
             Some(code) => crate::code::shipped(&input, code),
-            None => crate::code::check(&input),
+            None => {
+                let revision = self.library.as_ref().map_or(0, |l| l.revision());
+                let last = self.code.as_it_is(&input, revision);
+                last.unwrap_or_else(|| crate::code::check(&input))
+            }
         };
         for note in &checked.notes {
             self.console.add(super::console::Level::Warning, note);
@@ -246,6 +250,7 @@ impl Editor {
         let (Some(bridge), Some(checked)) = (&mut self.game, &self.play.checked) else {
             return;
         };
+        self.sounds.leave_level();
         if let Err(error) = bridge.leave_level(&self.world) {
             self.game_code_failed(&error);
             return;
@@ -443,6 +448,7 @@ impl Editor {
             return;
         };
         let kept = known.is_some();
+        self.sounds.leave_level();
         if let Err(error) = bridge.visit(&self.world, &mut world, &groups, &arrived, kept) {
             return self.game_code_failed(&error);
         }
@@ -583,6 +589,7 @@ impl Editor {
         let Some(bridge) = &mut self.game else {
             return;
         };
+        self.sounds.leave_level();
         if let Err(error) = bridge.load_game(
             &self.world,
             &mut world,

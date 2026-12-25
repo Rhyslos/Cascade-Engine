@@ -82,7 +82,7 @@ const MAX_PAGES: usize = 4 << 20;
 ///
 /// Every page the Ogg reader can reach must be walked here, so bytes that
 /// aren't a page are refused too: the reader searches past them for the
-/// next page, and a second stream behind them went unseen (issue #156).
+/// next page, and a second stream behind them went unseen.
 fn one_stream<R: Read + Seek>(
     reader: &mut R,
     mut each: impl FnMut(&Page),
@@ -423,7 +423,7 @@ mod tests {
     #[test]
     fn a_codebook_with_no_dimensions_is_refused() {
         // lewton takes lookup type 1 with no dimensions as 4,294,967,295
-        // values, and asks for room for them all (issue #156).
+        // values, and asks for room for them all.
         assert!(setup(&one_book(0, 1, 1, 0)).is_err());
         assert!(setup(&one_book(0, 257, 1, 64)).is_err());
     }

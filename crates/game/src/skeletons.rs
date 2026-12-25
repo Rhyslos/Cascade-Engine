@@ -595,13 +595,7 @@ impl Skeleton {
     /// A name for a new bone, `Bone` or `Bone2` and so on, not yet used.
     pub fn free_name(&self, wanted: &str) -> String {
         let wanted = if wanted.is_empty() { "Bone" } else { wanted };
-        if self.find(wanted).is_none() {
-            return wanted.to_string();
-        }
-        (2..)
-            .map(|n| format!("{wanted}{n}"))
-            .find(|name| self.find(name).is_none())
-            .unwrap_or_default()
+        crate::names::free(wanted, |name| self.find(name).is_some())
     }
 }
 
