@@ -967,6 +967,30 @@ end
 - **In the editor,** the game goes on in the other level, and nothing done there is kept, by the game or by hand; the Changes tab and the status bar say so. Stop comes back to the level you pressed Play in, as it was. To change the other level, open it.
 - **`World.changeLevel(level, fade)`** can take seconds to fade: the picture goes black first, the game held still, then comes back.
 - **`World.visit(level, who, at, fresh)`** takes an entity to another level and keeps this one as it is, to come back to. It stands where it last stood there, or on the entity with the tag `at`. With `fresh` as `true` the level starts over, the same one again too: the next floor of a mine. Going anywhere with `changeLevel` forgets the levels kept.
+- **A level that's left stands still, and catches up when it's come back to:** `CameBack(level, seconds)` is sent game-wide before anything else happens there, with how many of the game's seconds it was left (counted through a saved game too). It isn't sent the first time, or when the level starts fresh.
+
+```cas
+import CameBack, LevelFile from "game";
+
+export single module Clock {
+    int day: 1;
+}
+
+module Field {
+    int slept: Clock.day;
+    link CameBack: catchUp;
+
+    method catchUp(LevelFile level, float seconds) {
+        loop (slept < Clock.day) {
+            slept +: 1;
+            grow();
+        }
+    }
+
+    method grow() { print("a night's growing"); }
+}
+end
+```
 - **`quit;`** closes the finished game. In the editor it's as pressing Stop.
 - **`Build.has(Feature.Demo)`** says whether this export of the game has a feature (File › Export…, Words your code can ask for). While playing in the editor, none do.
 

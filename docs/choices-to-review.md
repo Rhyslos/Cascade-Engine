@@ -1206,3 +1206,4 @@ What a bug's fix had to choose, for the project lead to change.
 - **Single modules are put back before the loaded level's code starts,** so an `init` there reads the loaded day or money. *Alternative:* after.
 - **A click stays on a screen that shows something to click** (the project lead, 2026-12-25), and passes through one that doesn't. It's the button going down that counts: dragged off the screen it's still the screen's, and dragged onto one it's still the game's. *Alternative:* where the mouse is each moment.
 - **`Screens.pointedAt()` says the keys' button first,** then the one under the mouse. *Alternative:* two calls.
+- **`CameBack` is sent when a kept level is come back to,** with how many seconds it was left, and not the first time it's entered: its code's `init` does for that. *Alternatives:* levels that go on running while they're left, which costs time each tick for every one kept; or each entity told on its own.

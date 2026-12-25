@@ -76,6 +76,8 @@ end
 
 The player stands on the entity with the tag you give. The door out of the house says `World.visit(LevelFile.Village, who);`, and they stand where they last stood there. Going anywhere with `World.changeLevel` forgets the levels that wait.
 
+A level that waits stands still, so crops there don't grow meanwhile. Code that links `CameBack` hears as it's come back to, with the level and how many seconds it was left, and can catch up on what was missed.
+
 ### Save the game
 ```cas
 import World from "game";

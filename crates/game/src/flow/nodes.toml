@@ -250,6 +250,16 @@ link = "{button}"
 in = ["button|Button|choice:FlowButton||typed", "while|While|choice:FlowState||typed,rare,optional"]
 out = ["item|item|whole", "words|words|words"]
 [[node]]
+key = "cameBack"
+name = "Came back"
+job = "starts"
+menu = "The game"
+icon = "door"
+says = "Runs on coming back to a level that was kept, with how long it was left."
+link = "CameBack"
+in = ["match|Only|choice:LevelFile||typed,optional", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["what|level|choice:LevelFile", "seconds|seconds|number"]
+[[node]]
 key = "typingFinished"
 name = "Typing finished"
 job = "starts"

@@ -363,7 +363,7 @@ local function tell_wide(event: string, item: number, words: string, part)
 end
 
 -- A game-wide event from the engine carrying, in order, one of a state's options (when `state`
--- is given; one the game doesn't have is left out) and words (when given): a conversation's.
+-- is given; one the game doesn't have is left out) and words or a number (when given).
 local function tell_game(event: string, state, name, words)
 	V.begin(function()
 		local carried = {}

@@ -1183,7 +1183,14 @@ end
     #[test]
     fn a_room_is_visited_and_what_s_outside_is_kept_as_it_was() {
         use game::world::Transform;
-        let code = r#"import World, LevelFile, Entity, Tag from "game";
+        let code = r#"import World, LevelFile, Entity, Tag, CameBack from "game";
+
+export single module Hears {
+    link CameBack: back;
+    method back(LevelFile level, float seconds) {
+        print("back in {level} after {seconds * 60:0} ticks");
+    }
+}
 
 module Hero {
     int coins: 0;
@@ -1294,6 +1301,11 @@ end
         editor.take_printed();
         let said = editor.console.copied_all();
         assert!(said.contains("hero 7 at 20 on 11"), "{said}");
+        // Told as it comes back, before the clock goes on: gone for the
+        // ticks since the fourth, those before the save too.
+        assert_eq!(said.matches("back in").count(), 1, "{said}");
+        let back = said.find("back in Main after 5 ticks").expect(&said);
+        assert!(back < said.find("clock 5").expect("it goes on"), "{said}");
         // Fresh, the cave starts over, nothing of it kept.
         let hero = editor.world.iter().find(|(_, e)| e.name == "Hero");
         let hero = hero.expect("there").0;
