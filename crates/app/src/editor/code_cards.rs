@@ -148,7 +148,7 @@ pub(super) fn level_files(library: &crate::library::Library) -> Vec<(String, Str
 
 /// The folder in a project the game keeps its saves in while playing in
 /// the editor: hidden from the Library, as names starting with a dot are.
-pub(super) const SAVES: &str = ".saves";
+pub(crate) const SAVES: &str = ".saves";
 
 /// The project's screens, each by its name (as `ScreenFile` names it, so
 /// one Cas can use, each once) and its path in the project.

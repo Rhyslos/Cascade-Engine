@@ -35,6 +35,8 @@ game.workspace = true
 sound.workspace = true
 render.workspace = true
 updater.workspace = true
+# Waits for the graphics card to answer.
+pollster.workspace = true
 # How much memory the program uses: the speed test's memory row.
 memory-stats = "1"
 # Reads a project's font files before they're given to the window, which
@@ -53,7 +55,6 @@ gilrs.workspace = true
 winresource.workspace = true
 
 [dev-dependencies]
-pollster.workspace = true
 proptest.workspace = true
 
 [lints]

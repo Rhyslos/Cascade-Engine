@@ -52,6 +52,11 @@ impl SavePictures {
         self.wanted = Some(picture);
     }
 
+    /// Lets go of those on the graphics card, to be made again.
+    pub(super) fn forget_shown(&mut self) {
+        self.shown.clear();
+    }
+
     /// Leaves out the picture asked for: the game has stopped.
     pub(super) fn forget_wanted(&mut self) {
         self.wanted = None;

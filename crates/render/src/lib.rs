@@ -948,6 +948,31 @@ fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
 #[cfg(test)]
 mod tests;
 
+/// Whether `device` draws as it should: a small picture, half red and half
+/// see-through over blue, drawn where nobody sees it and read back.
+pub fn draws(device: &wgpu::Device, queue: &wgpu::Queue) -> bool {
+    let mut renderer = Renderer::new(device);
+    let pixels = [[255, 0, 0, 255], [0, 0, 0, 0]].concat();
+    let Some(picture) = renderer.add_picture(device, queue, [2, 1], &pixels) else {
+        return false;
+    };
+    let target = Target::new(device, [4, 2]);
+    let camera = Camera {
+        pixels_per_unit: 1.0,
+        ..Camera::default()
+    };
+    let sprite = Sprite {
+        scale: 2.0,
+        ..Sprite::new(picture, [0.0, -1.0])
+    };
+    let blue = [0.0, 0.0, 1.0, 1.0];
+    renderer.draw(device, queue, &target, &camera, &[sprite], blue);
+    let right = [[255, 0, 0, 255], [255, 0, 0, 255], [0, 0, 255, 255], [0, 0, 255, 255]];
+    target
+        .pixels(device, queue)
+        .is_some_and(|shown| shown == right.concat().repeat(2))
+}
+
 /// What the speed test's drawing found: the middle frame's time, how
 /// long getting its sprites ready took, and how many draw commands it gave
 /// the GPU.

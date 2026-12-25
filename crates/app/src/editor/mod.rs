@@ -117,6 +117,7 @@ mod used_by;
 mod view_pills;
 
 pub(crate) use alone::Going;
+pub(crate) use code_cards::SAVES;
 pub(crate) use headless::{MOST_TICKS, Played, Playing};
 pub(crate) use palettes::Recoloured;
 #[cfg(test)]
@@ -524,22 +525,35 @@ pub(super) enum BottomTab {
 impl Editor {
     /// Opens the editor on the window's GPU, or explains why it can't.
     pub(crate) fn new(gpu: &egui_wgpu::RenderState) -> Result<Self, String> {
+        let mut editor = Self::headless();
+        editor.draw_with(gpu)?;
+        editor.sounds = sounds::Sounds::open();
+        Ok(editor)
+    }
+
+    /// Draws with `gpu` from now on: everything kept on the last one is made
+    /// again as it's needed.
+    pub(crate) fn draw_with(&mut self, gpu: &egui_wgpu::RenderState) -> Result<(), String> {
         let mut renderer = Renderer::new(&gpu.device);
-        let slime = load_picture(&mut renderer, gpu, TEST_SPRITE)?;
-        let square = renderer.add_picture(&gpu.device, &gpu.queue, [1, 1], &[255, 255, 255, 255]);
-        let dot = renderer.add_picture(
+        self.slime = Some(load_picture(&mut renderer, gpu, TEST_SPRITE)?);
+        self.square = renderer.add_picture(&gpu.device, &gpu.queue, [1, 1], &[255; 4]);
+        self.dot = renderer.add_picture(
             &gpu.device,
             &gpu.queue,
             [particles::DOT, particles::DOT],
             &particles::dot_picture(),
         );
-        let mut editor = Self::headless();
-        editor.renderer = Some(renderer);
-        editor.slime = Some(slime);
-        editor.square = square;
-        editor.dot = dot;
-        editor.sounds = sounds::Sounds::open();
-        Ok(editor)
+        self.renderer = Some(renderer);
+        self.shown = None;
+        self.pictures.clear();
+        self.recoloured = palettes::Recoloured::default();
+        self.worn = seasons::Worn::default();
+        self.loaded_stamp = None;
+        self.trails.clear();
+        self.save_pictures.forget_shown();
+        self.library_panel.forget_pictures();
+        self.screen_fonts = screen_fonts::ScreenFonts::default();
+        Ok(())
     }
 
     /// The editor with nothing to draw with, on the test scene: for

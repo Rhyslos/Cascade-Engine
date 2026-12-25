@@ -25,7 +25,7 @@ wgpu = "30.0"
 bytemuck = { version = "1.25", features = ["derive"] }
 # Reads pictures.
 image = { version = "0.25", default-features = false, features = ["png"] }
-# Waits for the GPU in tests only.
+# Waits for the graphics card to answer.
 pollster = "1.0"
 rustc-hash = "2"
 serde = { version = "1.0", features = ["derive"] }

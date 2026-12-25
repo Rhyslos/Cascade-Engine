@@ -69,6 +69,14 @@ pub(super) struct LibraryPanel {
     whole: HashMap<AssetId, (egui::TextureHandle, [u32; 2], Option<SystemTime>)>,
 }
 
+impl LibraryPanel {
+    /// Lets go of the pictures on the graphics card, to be read again.
+    pub(super) fn forget_pictures(&mut self) {
+        self.thumbnails.clear();
+        self.whole.clear();
+    }
+}
+
 impl Editor {
     /// Looks at the Library's folder again once a second; pictures that
     /// changed are shown anew.

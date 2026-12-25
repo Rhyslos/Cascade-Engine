@@ -69,6 +69,9 @@ pub(crate) struct ProjectFile {
     /// How the whole game sounds.
     #[serde(default, skip_serializing_if = "GameSound::is_new")]
     pub(crate) sound: GameSound,
+    /// What the game draws with outside the editor.
+    #[serde(default, skip_serializing_if = "crate::graphics::Settings::is_new")]
+    pub(crate) graphics: crate::graphics::Settings,
     /// What the editor shows and does while the game plays, for finding
     /// what's wrong.
     #[serde(default, skip_serializing_if = "Debugging::is_off")]
@@ -876,6 +879,7 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
             languages: Vec::new(),
             speakers: Vec::new(),
             sound: GameSound::default(),
+            graphics: crate::graphics::Settings::default(),
             debug: Debugging::default(),
             grid: ViewGrid::default(),
         },
