@@ -77,3 +77,30 @@ proptest::proptest! {
         let _ = read(&text);
     }
 }
+
+/// A name one kind of save takes, the other takes too.
+#[test]
+fn the_world_s_saves_and_cas_s_own_take_the_same_names() {
+    let long = "x".repeat(64);
+    let too_long = "x".repeat(65);
+    let names = [
+        "Slot 1",
+        "Day_3",
+        "a-b",
+        "Åses gård",
+        "農場 1",
+        &long,
+        &too_long,
+        "a/b",
+        "a.b",
+        "a:b",
+        "tab\there",
+    ];
+    for name in names {
+        let source = format!("string name: \"{name}\";\nSave.write(name, 1);\nend\n");
+        let mut bridge = crate::bridge::Bridge::cas(&source, "main.cas", 1, &[]).unwrap();
+        let said = bridge.take_said();
+        let took = said.iter().all(|(_, line)| !line.contains("A save's name"));
+        assert_eq!(took, usable_name(name), "{name}: {said:?}");
+    }
+}

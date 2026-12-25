@@ -36,7 +36,7 @@ end
   Setting `entity.parent` moves it to another parent, or to none with `nothing`. It keeps its place, turn and size relative to its parent, so it jumps along with it: set its `position` after to place it in the new parent's hand. A parent can't be the entity itself or one of its own children; the code stops saying so. What the game changes is put back when it stops.
 - **Turns are in degrees,** as every rotation in Cas is; the engine keeps its own measure underneath.
 - **A module put on entities is a plain `module`,** a template: the engine makes one for each entity it's on. Code that lives on its own, with no entity (a score keeper, a shop), is a `single module`, made once as the game starts and used by its name. Others use it once it's exported (`export single module Score`): screens and conversations then use it by its name, and another `.cas` file brings it in first (`import Score from "Score";`, the file's path without `.cas`); importing one that isn't exported is a mistake naming the file to add `export` to. Putting a single module on an entity stops the game with a message saying so.
-- **Written in Cas 0.44.** A game file can't be named `game.cas`, the library's own name. A module names itself `self` (`send Died(self);`, `destroy self;`). A state's option can be written without the state's name where Cas knows the state (`mood: Busy;`). A game can keep Cas libraries in a `libraries` folder in its project, each a folder with its own `main.cas`, used by name (`import Button from "cas-kit";`).
+- **Written in Cas 0.45.** A game file can't be named `game.cas`, the library's own name. A module names itself `self` (`send Died(self);`, `destroy self;`). A state's option can be written without the state's name where Cas knows the state (`mood: Busy;`). A game can keep Cas libraries in a `libraries` folder in its project, each a folder with its own `main.cas`, used by name (`import Button from "cas-kit";`).
 - **`Json.write(value)` and `Json.read(text)`** turn values into JSON text and back. `Json.read` given text that doesn't fit gives `nothing` and a warning in the Console, naming the file and line; it stops no code.
 - **Turned values:** a rotation may print as another way of writing the same turn, so compare rotations with `==`, never by their printed words.
 - **Slices** take where to start and where to stop, the stop included, for text and lists: `"blåbær".slice(2, 3)` is `åb`.
@@ -706,6 +706,7 @@ end
 
 - **`Item.IronSword.price`**: the value in the row `IronSword`, column `price`. A variable holding a row reads it the same way: `which.price`.
 - **The rows' IDs are a state** named after what each row is (the table's "Each row is a", `Item`), so a row can be kept in a variable or a field (`Item stock: Item.Apple;`), compared, gone through with `check`, and every row is gone through in the table's order with `loop (Item item in Item)`.
+- **A row named by words** (in a cell, a file or typed by a player) is found with **`Item.from(name)`**: `Item.from("IronSword")` is `Item.IronSword`, and it's `nothing` if there's no such row, so ask first or give one to fall back on: `Item.from(name) ?? Item.Apple`. It works for every state, the game's own too.
 - **The columns are a data block attached to that state** (`ItemRow`), Cas's own `attach` (its rulebook's section 13), so a misspelt row (`Item.IronSwrod`) or column (`.prise`) is a mistake before the game runs.
 - **Tables are fixed while the game plays:** `Item.IronSword.price: 3;` is a mistake. They're the game's design, not what happens in it: what changes (the player's gold, what's in their bag) lives in modules. A value copied out (`int price: Item.Apple.price;`) can be changed like any copy.
 - **What each column gives:** a whole number an `int`, a number a `float`, words a `string`, and an animation an `Animation` (`Item.Apple.icon == Animation.Walk`), or `nothing` for an animation cell left empty or naming an animation no animations file has (the Console says which).
@@ -1233,6 +1234,7 @@ end
 
 - **`Settings.volume()`** and **`setVolume(loudness)`**: how loud everything is, from 0 (silent) to 1 (as made). Every sound and the music follow it at once.
 - **`Settings.textSpeed()`** and **`setTextSpeed(speed)`**: how fast words type out, 1 as each text was made, 2 twice as fast, from 0.25 to 10.
+- **`Settings.textSize()`** and **`setTextSize(size)`**, **`screenSize()`** and **`setScreenSize(size)`**: how big words on screens are, and whole screens, 1 as made. Each screen says how small and big its own may be, under **For the player** on its page.
 - **`Language.use(…)`** is kept too, so a game starts in the language the player chose last.
 - A number out of range is brought in, and a settings file that can't be read is set aside for the settings as made.
 - **`Settings.musicVolume()`**, **`setMusicVolume(loudness)`**, **`soundsVolume()`** and **`setSoundsVolume(loudness)`**: the same for the music and for the rest, under `volume`.
@@ -1262,7 +1264,7 @@ end
 
 - **`World.saveGame(name)`** keeps the level as it is: its entities, where they are, their parts, and every module on them with its fields and state. It's written once the tick's code has run.
 - **`World.loadGame(name)`** puts it all back once the tick's code has run, as going to another level does: the modules now on entities end, and the saved ones are put on again, `init` run, then their saved values put back.
-- **`World.hasSave(name)`** says whether there's one. A name is letters, digits, spaces, `_` and `-`.
+- **`World.hasSave(name)`** says whether there's one. A name is up to 64 letters, digits, spaces, `_` and `-`, in any language, and `Save.write` takes the same ones, so one name does for both (`"Day 3"`, `"Åses gård"`).
 - **Single modules aren't on entities,** so they save themselves with Cas's own `Save.write` and `Save.read`, kept in the same folder. A field holding an entity is kept, and holds the same entity after loading. A field holding another module is saved as `nothing`, as Cas's `Save` does.
 - **While playing in the editor,** saves go in the project's `.saves` folder, hidden from the Library; loading one keeps nothing done in it, as with going to another level.
 - **`World.savedGames()`** gives the names of the games saved, the latest first; **`World.savedOn(name)`** when one was saved, like `2026-05-31 14:05`; **`World.deleteSave(name)`** deletes one.
