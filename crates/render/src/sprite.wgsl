@@ -24,7 +24,9 @@ struct Instance {
     @location(4) tint: vec4<f32>,
     // Laid over each pixel after the tint, by its own see-through.
     @location(5) flash: vec4<f32>,
-    // 1 to add its light to what's behind, 0 to cover it.
+    // 1 to add its light to what's behind, 0 to cover it; 2 more for a piece
+    // of ribbon, whose corners are `feet`, `size`, `turn` and `flash.xy`, its
+    // two ends as solid as `flash.zw`.
     @location(6) adds: f32,
 };
 
@@ -50,17 +52,27 @@ fn vs_main(@builtin(vertex_index) index: u32, sprite: Instance) -> Out {
         local.x * sprite.turn.x - local.y * sprite.turn.y,
         local.x * sprite.turn.y + local.y * sprite.turn.x,
     );
-    let world = sprite.feet + turned;
+    var world = sprite.feet + turned;
     var out: Out;
+    out.tint = sprite.tint;
+    out.flash = sprite.flash;
+    out.adds = sprite.adds;
+    if sprite.adds >= 2.0 {
+        world = mix(
+            mix(sprite.feet, sprite.size, c.x),
+            mix(sprite.turn, sprite.flash.xy, c.x),
+            c.y,
+        );
+        out.tint.a *= mix(sprite.flash.z, sprite.flash.w, c.y);
+        out.flash = vec4(0.0);
+        out.adds -= 2.0;
+    }
     out.position = vec4(world * camera.to_clip.xy + camera.to_clip.zw, 0.0, 1.0);
     // The picture's top is its first row, and the quad's top is c.y = 1.
     out.uv = vec2(
         mix(sprite.part.x, sprite.part.z, c.x),
         mix(sprite.part.w, sprite.part.y, c.y),
     );
-    out.tint = sprite.tint;
-    out.flash = sprite.flash;
-    out.adds = sprite.adds;
     return out;
 }
 

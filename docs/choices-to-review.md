@@ -1025,3 +1025,12 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **A particle lying on the ground hits nothing:** only a real landing or bounce starts another. *Alternative:* it goes on starting them as it slides.
 - **A trail is where a particle has been, in its own colour,** fading out behind it and gone when it goes. *Alternative:* it stays a moment longer.
 - **The page's pretend ground is only the preview's,** dragged up and down, and never saved. *Alternative:* kept with the effect.
+
+## Trails on entities (2026-12-25)
+
+- **A trail starts off,** and is turned on by `entity.trailOn` or by the frames ticked for it. *Alternative:* on from the start.
+- **A frame's tick turns on the trail of whoever is animated and of what's on them,** so a hero's slash lights the sword it holds. *Alternative:* only its own.
+- **Copies are in one colour, pale blue, and hold the hat and the sword too.** Set **Coloured** to Its own to keep their colours. *Alternative:* its own colours at first.
+- **Standing still leaves no copies,** and a move further than 6 units between two pictures breaks a ribbon, as that's a teleport. *Alternative:* a streak across the level.
+- **A ribbon's ends are typed, with a line between them in the view.** *Alternative:* dragged in the view too, which adds a mouse action to ask about.
+- **A trail is only drawn:** it touches nothing and game code can't read where it is. *Alternative:* something that can hit.

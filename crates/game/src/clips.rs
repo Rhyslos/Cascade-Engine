@@ -232,6 +232,9 @@ pub struct Clip {
     /// The moments its frames play, on the entity.
     #[serde(default, rename = "moment", skip_serializing_if = "Vec::is_empty")]
     pub moments: Vec<FrameMoment>,
+    /// The frames its trail is on for, counted from 1.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trail: Vec<u32>,
     /// Its hitboxes, each on for some of its frames.
     #[serde(default, rename = "hitbox", skip_serializing_if = "Vec::is_empty")]
     pub hitboxes: Vec<Hitbox>,
@@ -297,6 +300,7 @@ impl Clip {
             events: Vec::new(),
             sounds: Vec::new(),
             moments: Vec::new(),
+            trail: Vec::new(),
             hitboxes: Vec::new(),
             holds: Vec::new(),
         }

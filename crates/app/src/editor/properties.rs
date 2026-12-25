@@ -16,6 +16,7 @@ use super::light_card::light_card;
 use super::look_card::{Choices, LookChange, look_card};
 use super::part_cards::{effect_card, projectile_card, skeleton_card, text_card};
 use super::sound_card::sound_card;
+use super::trail_card::trail_card;
 use crate::ui::fields::{self, Axis, Number};
 use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
@@ -290,6 +291,16 @@ impl Editor {
         );
         self.keep_step(kept);
         let kept = light_card(ui, &mut self.world, &mut self.pending, id, adding.light);
+        self.keep_step(kept);
+        let tall = self.look_units(id).map_or(1.0, |[_, tall]| tall);
+        let kept = trail_card(
+            ui,
+            &mut self.world,
+            &mut self.pending,
+            id,
+            tall,
+            adding.trail,
+        );
         self.keep_step(kept);
         let sounds = self.sound_choices();
         let mut hear = None;

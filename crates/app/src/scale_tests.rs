@@ -914,6 +914,40 @@ fn scale_2000_particles_landing_with_trails() {
 
 #[test]
 #[ignore = "the scale check, run at a stage's end"]
+fn scale_100_trails_in_a_big_level() {
+    use game::trails::Trail;
+    let mut world = wide_world(100_000);
+    let ids: Vec<_> = world.iter().map(|(id, _)| id).take(1_000).collect();
+    for (n, id) in ids.iter().step_by(10).enumerate() {
+        let trail = match n % 2 {
+            0 => Trail::copies(),
+            _ => Trail::ribbon([[0.0, 0.0], [0.0, 1.0]]),
+        };
+        world.get_mut(*id).unwrap().trail = Some(Box::new(Trail { on: true, ..trail }));
+    }
+    let mut trails = crate::editor::trails::Trails::default();
+    let mut now = 0.0;
+    within(
+        "100 trails noted and drawn, 1,000 sprites in view, a frame",
+        time(60, || {
+            now += 1.0 / 60.0;
+            for id in ids.iter().step_by(10) {
+                let at = world.world_transform(*id).unwrap().position;
+                world.place_mut(*id).unwrap().position = [at[0] + 0.2, at[1]];
+            }
+            let shown: Vec<_> = ids
+                .iter()
+                .map(|id| (*id, render::Sprite::new(PictureId::nth(0), [0.0, 0.0])))
+                .collect();
+            trails.note(&world, now, &shown, |_| false);
+            trails.sprites(&world, PictureId::nth(0)).len()
+        }),
+        1.0,
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
 fn scale_boxing_1000_aiming_skeletons() {
     let skeleton = soldier_skeleton();
     let on = game::skeletons::OnEntity {

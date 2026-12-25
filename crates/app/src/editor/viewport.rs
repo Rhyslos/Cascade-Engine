@@ -230,6 +230,12 @@ impl Editor {
         level_sprites::recolour(&self.world, &mut shown, &self.recoloured);
         level_sprites::feel(&self.world, &mut shown);
         shown.sort_by(|a, b| a.1.order(&b.1));
+        if self.game.is_some() && !matches!(sight, Sight::Moment(_)) {
+            let time = self.clock.time();
+            let mut trails = std::mem::take(&mut self.trails);
+            trails.note(&self.world, time, &shown, |id| self.trail_frame(id, time));
+            self.trails = trails;
+        }
         let per_unit = self.pixels.per_unit;
         let markers = self.markers(&view, &found);
         let mut shapes = selection::in_drawing_order(
@@ -260,6 +266,9 @@ impl Editor {
         };
         let mut sprites: Vec<_> = shown.into_iter().map(|(_, sprite)| sprite).collect();
         if let (Some(square), Some(dot)) = (self.square, self.dot) {
+            if !matches!(sight, Sight::Moment(_)) {
+                sprites.extend(self.trails.sprites(&self.world, square));
+            }
             let pictures = &self.pictures;
             sprites.extend(self.particles.sprites(
                 &self.world,
@@ -349,6 +358,7 @@ impl Editor {
         self.zone_drawing(ui, &view);
         self.zone_shaping(ui, &view);
         self.light_ring(ui, &view);
+        self.ribbon_line(ui, &view);
         self.sound_rings(ui, &view);
         self.collider_handles(ui, &view);
         self.camera_area_boxes(ui, &view);

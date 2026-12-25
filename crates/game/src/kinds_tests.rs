@@ -18,6 +18,7 @@ fn slow(world: &World, kind: Kind) -> Vec<crate::world::EntityId> {
             Kind::Walk => e.walk.is_some(),
             Kind::Light => e.light.is_some(),
             Kind::Sound => e.sound.is_some(),
+            Kind::Trail => e.trail.is_some(),
         })
         .map(|(id, _)| id)
         .collect()

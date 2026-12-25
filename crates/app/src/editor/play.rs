@@ -239,6 +239,7 @@ impl Editor {
         self.placed_sounds.leave(&mut self.sounds);
         self.world = world;
         self.particles.left_level();
+        self.trails.clear();
         self.selection.keep_in(&self.world);
         self.play.elsewhere = Some(name.to_string());
         self.message = Some(format!(
@@ -623,6 +624,7 @@ impl Editor {
         self.game = None;
         self.stop_game_sounds();
         self.particles.stop();
+        self.trails.clear();
         self.traces.clear();
         self.game_tab = false;
         self.put_behind(Front::Game);

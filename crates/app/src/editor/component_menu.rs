@@ -36,6 +36,7 @@ pub(super) fn name_row(
     let has_skeleton = first.skeleton.is_some();
     let has_effect = first.effect.is_some();
     let has_light = first.light.is_some();
+    let has_trail = first.trail.is_some();
     let has_sound = first.sound.is_some();
     let has_text = first.text.is_some();
     let has_path = first.path.is_some();
@@ -125,6 +126,7 @@ pub(super) fn name_row(
             let can_bone = !many && !has_skeleton;
             let can_spark = !many && !has_effect;
             let can_shine = !many && !has_light;
+            let can_trail = !many && !has_trail;
             let can_sound = !many && !has_sound;
             let can_write = if many { lacking.text } else { !has_text };
             let can_route = !many && !has_path;
@@ -157,6 +159,9 @@ pub(super) fn name_row(
                     || can_shoot
                     || can_bone
                     || can_spark
+                    || can_shine
+                    || can_sound
+                    || can_trail
                     || can_write
                     || can_route
                     || can_follow
@@ -198,6 +203,7 @@ pub(super) fn name_row(
                 adding.skeleton |= row(ui, can_bone, "Skeleton");
                 adding.effect |= row(ui, can_spark, "Effect");
                 adding.light |= row(ui, can_shine, "Light");
+                adding.trail |= row(ui, can_trail, "Trail");
                 adding.sound |= row(ui, can_sound, "Sound");
                 adding.text |= row(ui, can_write, "Text");
                 adding.path |= row(ui, can_route, "Path");
@@ -373,6 +379,7 @@ pub(super) struct Adding {
     pub(super) skeleton: bool,
     pub(super) effect: bool,
     pub(super) light: bool,
+    pub(super) trail: bool,
     pub(super) sound: bool,
     pub(super) text: bool,
     pub(super) path: bool,

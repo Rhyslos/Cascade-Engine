@@ -861,6 +861,17 @@ who = true
 in = ["to|To|bool|true"]
 set = ["{who}.effectOn=to"]
 [[node]]
+key = "setTrailOn"
+name = "Set trail on"
+twin = "Trail on"
+job = "see"
+menu = "Light and effects"
+icon = "fx"
+says = "Turns its own trail on or off."
+who = true
+in = ["to|To|bool|true"]
+set = ["{who}.trailOn=to"]
+[[node]]
 key = "setLightOn"
 name = "Set light on"
 twin = "Light on"

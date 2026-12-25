@@ -883,7 +883,9 @@ pub(crate) fn colour_box_opening(
     let hex = if mixed {
         "Mixed".to_string()
     } else {
-        format!("#{:02X}{:02X}{:02X}", shown.r(), shown.g(), shown.b())
+        // As it is, not darkened by how see-through it is.
+        let [r, g, b, _] = rgba.map(byte);
+        format!("#{r:02X}{g:02X}{b:02X}")
     };
     named(&response, WidgetType::ColorButton, name, &hex);
     let popup_id = response.id.with("picker");

@@ -504,6 +504,40 @@ fn a_sprite_that_adds_its_light_brightens_what_s_behind_and_one_that_covers_hide
 }
 
 #[test]
+fn a_piece_of_ribbon_fills_between_its_corners_and_fades_along() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    let picture = renderer
+        .add_picture(&device, &queue, [1, 1], &[255; 4])
+        .unwrap();
+    let target = Target::new(&device, [16, 16]);
+    let camera = Camera {
+        pixels_per_unit: 1.0,
+        ..Camera::default()
+    };
+    // From a tall end at the left, see-through, to a point at the right.
+    let sprite = Sprite {
+        ribbon: Some(Ribbon {
+            to: [[-8.0, 8.0], [8.0, 0.0], [8.0, 0.0]],
+            solid: [0.0, 1.0],
+        }),
+        ..Sprite::new(picture, [-8.0, -8.0])
+    };
+    let black = [0.0, 0.0, 0.0, 1.0];
+    renderer.draw(&device, &queue, &target, &camera, &[sprite], black);
+    let shown = read(&device, &queue, &target);
+    let red = |x: usize, y: usize| shown[(y * 16 + x) * 4];
+    assert!(red(1, 8) < 40, "see-through where it began: {}", red(1, 8));
+    assert!((90..170).contains(&red(8, 8)), "half way: {}", red(8, 8));
+    assert!(red(14, 8) > 200, "solid at the end: {}", red(14, 8));
+    assert_eq!(red(14, 2), 0, "nothing past its corners");
+    assert!(red(3, 2) > 0, "tall where it began");
+}
+
+#[test]
 fn the_speed_tests_drawing_times_frames_on_a_gpu() {
     let Some((device, queue)) = gpu() else {
         eprintln!("no GPU here: the speed test's drawing isn't timed");
