@@ -383,36 +383,33 @@ fn a_collider_of_tiles_without_a_tile_map_is_a_warning() {
 }
 
 #[test]
-fn a_table_naming_a_clip_no_clips_file_has_is_a_warning_on_the_table() {
-    let folder = Folder::new("table-clips");
-    let (_, knight, _) = library(&folder);
-    let mut clips = game::clips::Clips::new(&knight);
-    clips.clips.push(Clip::new("Walk", vec!["knight 1".into()]));
-    std::fs::write(folder.0.join("knight.canim"), game::clips::write(&clips)).unwrap();
-    let mut table = game::tables::Table::new("Item");
-    table.columns = vec![game::tables::Column::new("icon", game::tables::Kind::Clip)];
-    for (id, clip) in [("Boots", "Walk"), ("Sword", "Swing"), ("Coin", "")] {
-        table.rows.push(std::sync::Arc::new(game::tables::Row {
-            id: id.into(),
-            cells: vec![game::tables::Cell::Clip(clip.into())],
-        }));
-    }
-    std::fs::write(folder.0.join("items.ctable"), game::tables::write(&table)).unwrap();
+fn a_cell_naming_something_gone_is_a_mistake_on_its_table() {
+    let folder = Folder::new("table-names");
+    let table = game::tables::write(&game::tables::Table::new("Item"));
+    std::fs::create_dir_all(folder.0.join("tables")).unwrap();
+    std::fs::write(folder.0.join("tables/items.ctable"), table).unwrap();
     let library = Library::open(&folder.0);
-    let mut read = ReadFiles::default();
-    let found =
-        CheckedFiles::default().find(&library, None, &mut |entry| read.text(&library, entry));
-    let about_table: Vec<&Problem> = found
-        .iter()
-        .filter(|p| p.cause == Cause::File("items.ctable".into()))
-        .collect();
-    assert_eq!(about_table.len(), 1, "{found:?}");
-    assert_eq!(about_table[0].weight, Weight::Warning);
+    let checked = crate::code::Checked {
+        notes: vec![
+            "Something else.".to_string(),
+            format!(
+                "items.ctable: row Sword's sound is gone{}",
+                game::tables::READ_AS_NOTHING
+            ),
+        ],
+        ..crate::code::Checked::default()
+    };
+    let found = table_problems(&checked, &library);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].weight, Weight::Error);
+    assert_eq!(found[0].cause, Cause::File("tables/items.ctable".into()));
     assert_eq!(
-        about_table[0].words,
-        "In items.ctable, row Sword's icon names the animation Swing, which no animations file has: \
-         game code reads it as nothing."
+        found[0].words,
+        "In items.ctable, row Sword's sound is gone. Choose another there."
     );
+    // Said there, and not as a note about game code as well.
+    let world = game::world::World::default();
+    assert_eq!(code_problems(&checked, &world).len(), 1);
 }
 
 #[test]

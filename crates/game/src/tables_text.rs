@@ -23,7 +23,9 @@ pub fn cell_text(cell: &Cell) -> String {
     match cell {
         Cell::Whole(n) => n.to_string(),
         Cell::Number(x) => format!("{x}"),
-        Cell::Words(t) | Cell::Clip(t) => t.clone(),
+        Cell::YesNo(true) => "yes".to_string(),
+        Cell::YesNo(false) => "no".to_string(),
+        Cell::Words(t) | Cell::Named(_, t) => t.clone(),
     }
 }
 
@@ -63,22 +65,35 @@ pub fn parse_cell(kind: Kind, text: &str) -> Result<Cell, String> {
                 Ok(Cell::Words(text.replace("\r\n", "\n").replace('\r', "\n")))
             }
         }
-        Kind::Clip => {
+        Kind::YesNo => match trimmed.to_lowercase().as_str() {
+            "yes" | "true" | "y" | "1" | "x" => Ok(Cell::YesNo(true)),
+            "no" | "false" | "n" | "0" | "" => Ok(Cell::YesNo(false)),
+            _ => Err("isn't yes or no".into()),
+        },
+        Kind::Row | Kind::Clip | Kind::Tile | Kind::Piece | Kind::Sound => {
             // `Animation.Walk` as written in game code, or the name after it.
-            let name = trimmed.strip_prefix("Animation.").unwrap_or(trimmed);
+            let name = trimmed.rsplit('.').next().unwrap_or(trimmed);
             let fits = name.starts_with(|c: char| c.is_ascii_alphabetic())
                 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
                 && name.len() <= 100;
             if name.is_empty() || fits {
-                Ok(Cell::Clip(name.to_string()))
+                Ok(Cell::Named(kind, name.to_string()))
             } else {
-                Err("isn't an animation's name as game code names it".into())
+                Err(match kind {
+                    Kind::Row => "isn't a row's ID".into(),
+                    _ => format!("isn't a name game code has for {}", with_a(kind.label())),
+                })
             }
         }
     }
 }
 
 /// The number `text` is with a comma for its point (`12,5`).
+fn with_a(thing: &str) -> String {
+    let an = thing.starts_with(['a', 'e', 'i', 'o', 'u']);
+    format!("{} {thing}", if an { "an" } else { "a" })
+}
+
 fn with_comma(text: &str) -> Option<f64> {
     let digits = |t: &str| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit());
     let (before, after) = text.trim().split_once(',')?;
@@ -228,7 +243,7 @@ pub fn to_csv(table: &Table) -> String {
 }
 
 /// What a column of fields most likely holds, for a CSV's column the
-/// table doesn't have: whole numbers, numbers, or words.
+/// table doesn't have: whole numbers, numbers, yes or no, or words.
 pub fn guess_kind<'a>(fields: impl Iterator<Item = &'a str> + Clone) -> Kind {
     let filled = || fields.clone().map(str::trim).filter(|f| !f.is_empty());
     if filled().next().is_none() {
@@ -237,6 +252,12 @@ pub fn guess_kind<'a>(fields: impl Iterator<Item = &'a str> + Clone) -> Kind {
         Kind::Whole
     } else if filled().all(|f| f.parse::<f64>().is_ok_and(f64::is_finite)) {
         Kind::Number
+    } else if filled().all(|f| {
+        ["yes", "no", "true", "false"]
+            .iter()
+            .any(|w| f.eq_ignore_ascii_case(w))
+    }) {
+        Kind::YesNo
     } else {
         Kind::Words
     }
@@ -391,7 +412,7 @@ fn points_for_commas(table: &Table, header: &[String], lines: &mut [Vec<String>]
         let words = |c: &Column| {
             let same = c.name.eq_ignore_ascii_case(name.trim())
                 || c.label().eq_ignore_ascii_case(name.trim());
-            same && matches!(c.kind, Kind::Words | Kind::Clip)
+            same && (c.kind == Kind::Words || c.kind.names_things())
         };
         if !as_made(table) && table.columns.iter().any(words) {
             continue;
@@ -432,8 +453,9 @@ fn set_fields<'a>(
     let row = Arc::make_mut(&mut table.rows[at]);
     for (field, target) in fields.zip(targets) {
         let Some(c) = *target else { continue };
-        // An empty field leaves a number as it is.
-        if field.trim().is_empty() && matches!(columns[c].kind, Kind::Whole | Kind::Number) {
+        // An empty field leaves a number, or a yes or no, as it is.
+        let kept = matches!(columns[c].kind, Kind::Whole | Kind::Number | Kind::YesNo);
+        if field.trim().is_empty() && kept {
             continue;
         }
         match parse_cell(columns[c].kind, field) {

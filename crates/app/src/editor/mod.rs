@@ -120,6 +120,7 @@ mod speed_window;
 mod status_bar;
 mod steps;
 mod table_page;
+mod table_things;
 mod tags;
 mod templates;
 mod tile_files;
@@ -427,6 +428,8 @@ pub(crate) struct Editor {
     /// The data tables open, each on a tab of its own, and which is in
     /// front of the level's, if one is.
     tables: Vec<table_page::OpenTable>,
+    /// What the tables' cells can name.
+    table_things: table_things::TableThings,
     /// The built-in code open on the code page, if any.
     code_page: Option<code_page::CodePage>,
     /// The sound card and the sound files read.
@@ -728,6 +731,7 @@ impl Editor {
             settings_open: false,
             export_page: Default::default(),
             tables: Vec::new(),
+            table_things: table_things::TableThings::default(),
             code_page: None,
             sounds: sounds::Sounds::default(),
             painting: tile_paint::Painting::default(),

@@ -10,7 +10,8 @@ use super::{
     language, lights, looks, moments, particles, paths, projectiles, routes, screens, settings,
     sounds, tags, texts, things, tiles, trails, zones,
 };
-use std::collections::BTreeSet;
+use crate::tables::{Cell, Kind, Things};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The name of game code's library from the engine, as Cas code imports it:
 /// `import Input, Action from "game";`.
@@ -280,6 +281,67 @@ const LIBRARY_NAMES: &[&str] = &[
     "Flow",
 ];
 
+/// `tables` without those holding rows of a table that isn't there, each
+/// said in `notes`.
+fn without_strays<'a>(
+    tables: &'a [(String, crate::tables::Table)],
+    notes: &mut Vec<String>,
+) -> Vec<&'a (String, crate::tables::Table)> {
+    let mut kept: Vec<_> = tables.iter().collect();
+    // One left out may be the one another holds rows of.
+    loop {
+        let rows: BTreeSet<&str> = kept.iter().map(|(_, t)| t.row_name.as_str()).collect();
+        let stray = |table: &crate::tables::Table| {
+            let mut columns = table.columns.iter();
+            columns
+                .find(|c| c.kind == Kind::Row && !rows.contains(c.of.as_str()))
+                .map(|c| (c.name.clone(), c.of.clone()))
+        };
+        let found = kept.iter().position(|(_, t)| stray(t).is_some());
+        let Some(at) = found else {
+            return kept;
+        };
+        let (file, table) = kept.remove(at);
+        if let Some((name, of)) = stray(table) {
+            notes.push(format!(
+                "The table {file} is left out of game code: its column {name} holds rows of \
+                 {of}, and no table's rows are each a {of}. Choose another table under Holds."
+            ));
+        }
+    }
+}
+
+/// States holding just the things `table`'s cells name (but for clips), so
+/// its code can be read on its own.
+fn named_by(table: &crate::tables::Table) -> String {
+    let mut states: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for (at, column) in table.columns.iter().enumerate() {
+        if !column.kind.names_things()
+            || column.kind == Kind::Clip
+            || column.cas_type() == table.row_name
+        {
+            continue;
+        }
+        let names = states.entry(column.cas_type()).or_default();
+        names.extend(table.rows.iter().filter_map(|row| match row.cells.get(at) {
+            Some(Cell::Named(_, name)) if !name.is_empty() => Some(name.as_str()),
+            _ => None,
+        }));
+    }
+    states
+        .into_iter()
+        .map(|(state, names)| {
+            let names: Vec<&str> = names.into_iter().collect();
+            let names = if names.is_empty() {
+                "NoneYet".to_string()
+            } else {
+                names.join(", ")
+            };
+            format!("state {state} = [{names}];\n")
+        })
+        .collect()
+}
+
 /// Game code's library ([`library`]) with the game's data `tables` (each
 /// with its file's name) in it too, each as a state of its rows' IDs with
 /// its columns attached ([`crate::tables::code`]), and the notes saying
@@ -304,10 +366,22 @@ pub fn library_with_tables(
         .filter(|c| usable_action(c))
         .cloned()
         .collect();
+    let usable = |names: &[String]| -> Vec<String> {
+        let usable = names.iter().filter(|n| usable_action(n));
+        usable.cloned().collect()
+    };
+    let things = Things::default()
+        .with(Kind::Clip, &known)
+        .with(Kind::Tile, &usable(tiles))
+        .with(Kind::Piece, &usable(&names.pieces))
+        .with(Kind::Sound, &usable(&names.sounds))
+        .with_rows(tables.iter().map(|(_, table)| table));
     let clip_state = looks::clip_state(clips);
     let mut taken: BTreeSet<String> = LIBRARY_NAMES.iter().map(|n| n.to_string()).collect();
     let mut code = String::from("\n-- The game's data tables.\n");
-    for (file, table) in tables {
+    // Every table's rows are there before any table's values name them.
+    let mut values = String::new();
+    for (file, table) in without_strays(tables, &mut notes) {
         let names = [table.row_name.clone(), table.block_name()];
         if let Some(clash) = names.iter().find(|n| taken.contains(*n)) {
             notes.push(format!(
@@ -316,8 +390,10 @@ pub fn library_with_tables(
             ));
             continue;
         }
-        let (piece, said) = crate::tables::code(file, table, &known);
-        if let Err(mistakes) = cas::translate(&format!("{clip_state}{piece}end\n")) {
+        let made = crate::tables::code(file, table, &things);
+        let others = named_by(table);
+        let alone = format!("{clip_state}{others}{}{}end\n", made.names, made.values);
+        if let Err(mistakes) = cas::translate(&alone) {
             notes.push(format!(
                 "The table {file} is left out of game code: {}",
                 mistakes
@@ -326,10 +402,12 @@ pub fn library_with_tables(
             ));
             continue;
         }
-        notes.extend(said);
+        notes.extend(made.notes);
         taken.extend(names);
-        code.push_str(&piece);
+        code.push_str(&made.names);
+        values.push_str(&made.values);
     }
+    code.push_str(&values);
     let at = text.rfind("end\n").unwrap_or(text.len());
     text.insert_str(at, &format!("{code}\n"));
     (text, notes)

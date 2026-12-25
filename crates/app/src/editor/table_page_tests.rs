@@ -17,7 +17,7 @@ fn items() -> OpenTable {
             cells: vec![
                 Cell::Words(name.into()),
                 Cell::Whole(price),
-                Cell::Clip(String::new()),
+                Cell::Named(Kind::Clip, String::new()),
             ],
         }));
     }
@@ -34,7 +34,7 @@ fn rows_and_columns_are_added_after_the_cursor_with_free_names() {
     open.add_row().unwrap();
     assert_eq!(open.table.rows[2].id, "Item2");
     open.pick((0, 1));
-    open.add_column(Kind::Number, "").unwrap();
+    open.add_column(Kind::Number, "", "").unwrap();
     assert_eq!(open.table.columns[1], Column::new("amount", Kind::Number));
     assert_eq!(open.table.rows[3].cells[1], Cell::Number(0.0));
     assert_eq!(open.cursor, Some((0, 2)));
@@ -60,7 +60,10 @@ fn typed_text_sets_a_cell_or_says_why_not() {
             .contains("already")
     );
     open.set_text((0, 3), "Animation.Walk").unwrap();
-    assert_eq!(open.table.rows[0].cells[2], Cell::Clip("Walk".into()));
+    assert_eq!(
+        open.table.rows[0].cells[2],
+        Cell::Named(Kind::Clip, "Walk".into())
+    );
 }
 
 #[test]
@@ -91,7 +94,7 @@ fn columns_move_change_kind_and_go_with_their_cells() {
     assert_eq!(open.table.columns[0].name, "price");
     assert_eq!(open.table.rows[1].cells[0], Cell::Whole(120));
     assert_eq!(open.cursor, Some((1, 1)), "the cursor goes with it");
-    assert!(open.set_kind(0, Kind::Words));
+    assert!(open.set_kind(0, Kind::Words, ""));
     assert_eq!(open.table.rows[1].cells[0], Cell::Words("120".into()));
     assert!(open.delete_column(0));
     assert_eq!(open.table.columns.len(), 2);
@@ -164,7 +167,12 @@ fn a_table_follows_its_file_or_folder_moving() {
 fn draw(window: &mut Window, open: &mut OpenTable, events: Vec<Event>) -> Out {
     let mut out = Out::default();
     window.frame(events, |ui| {
-        grid(ui, open, &["Idle".into(), "Walk".into()], &mut out)
+        grid(
+            ui,
+            open,
+            &TableThings::with_names(Kind::Clip, "", &["Idle", "Walk"]),
+            &mut out,
+        )
     });
     out
 }
@@ -179,7 +187,7 @@ fn cell(window: &mut Window, open: &mut OpenTable, row: usize, place: usize) -> 
         let origin = ui.max_rect().min;
         let (x, w) = places[place];
         at = origin + vec2(x + w / 2.0, HEAD_H + row as f32 * ROW_H + ROW_H / 2.0);
-        grid(ui, open, &[], &mut Out::default());
+        grid(ui, open, &TableThings::default(), &mut Out::default());
     });
     at
 }
@@ -229,12 +237,63 @@ fn a_value_that_doesn_t_fit_is_said_and_typing_goes_on() {
     let mut open = items();
     let at = cell(&mut window, &mut open, 0, 2);
     test_window::click(&mut window, at, &mut |ui| {
-        grid(ui, &mut open, &[], &mut Out::default())
+        grid(ui, &mut open, &TableThings::default(), &mut Out::default())
     });
     draw(&mut window, &mut open, typed("x"));
     let out = draw(&mut window, &mut open, test_window::key(Key::Enter));
     assert_eq!(out.said.as_deref(), Some("\"x\" isn't a whole number."));
     assert!(open.typing.is_some());
+}
+
+#[test]
+fn a_cell_naming_a_thing_is_picked_from_a_list_and_a_tick_turns_over() {
+    let mut window = Window::new();
+    let mut open = items();
+    open.add_column(Kind::Row, "Item", "next").unwrap();
+    open.add_column(Kind::YesNo, "", "sold").unwrap();
+    let place = |open: &OpenTable, name: &str| open.table.column(name).unwrap().0 + 1;
+    let (next, sold) = (place(&open, "next"), place(&open, "sold"));
+    // Narrow enough to be in the window, all of it.
+    open.widths = (0..open.places()).map(|p| (p, 80.0)).collect();
+    let things = TableThings::with_names(Kind::Row, "Item", &["Apple", "IronSword", "Pineapple"]);
+    let mut out = Out::default();
+    let click = |window: &mut Window, open: &mut OpenTable, at: Pos2, out: &mut Out| {
+        test_window::click(window, at, &mut |ui| grid(ui, open, &things, out));
+    };
+    // A click opens the list, everything in it; typing finds one, those that
+    // start so first, and Enter takes it.
+    let at = cell(&mut window, &mut open, 0, next);
+    click(&mut window, &mut open, at, &mut out);
+    assert!(open.typing.is_some());
+    let draw = |window: &mut Window, open: &mut OpenTable, events: Vec<Event>| {
+        let mut out = Out::default();
+        window.frame(events, |ui| grid(ui, open, &things, &mut out));
+        out
+    };
+    draw(&mut window, &mut open, typed("app"));
+    draw(&mut window, &mut open, vec![]);
+    let kept = draw(&mut window, &mut open, test_window::key(Key::Enter));
+    assert!(kept.changed, "{:?}", kept.said);
+    let there = Cell::Named(Kind::Row, "Apple".into());
+    assert_eq!(open.table.rows[0].cells[next - 1], there);
+    // One that isn't there isn't kept, and one opened and left stays.
+    open.pick((0, next));
+    draw(&mut window, &mut open, typed("pear"));
+    draw(&mut window, &mut open, vec![]);
+    let said = draw(&mut window, &mut open, test_window::key(Key::Enter)).said;
+    assert!(said.unwrap().contains("Nothing there is called pear"));
+    draw(&mut window, &mut open, test_window::key(Key::Escape));
+    assert_eq!(open.table.rows[0].cells[next - 1], there);
+    // The box turns over; beside it, the cell is only picked.
+    let mut at = cell(&mut window, &mut open, 1, sold);
+    click(&mut window, &mut open, at, &mut out);
+    assert_eq!(open.table.rows[1].cells[sold - 1], Cell::YesNo(false));
+    at.x -= 28.0;
+    click(&mut window, &mut open, at, &mut out);
+    assert_eq!(open.table.rows[1].cells[sold - 1], Cell::YesNo(true));
+    draw(&mut window, &mut open, test_window::key(Key::Enter));
+    assert_eq!(open.table.rows[1].cells[sold - 1], Cell::YesNo(false));
+    assert!(open.typing.is_none());
 }
 
 #[test]
@@ -244,7 +303,7 @@ fn a_heading_click_sorts_and_again_turns_it_round() {
     let mut at = cell(&mut window, &mut open, 0, 2);
     at.y -= ROW_H;
     test_window::click(&mut window, at, &mut |ui| {
-        grid(ui, &mut open, &[], &mut Out::default())
+        grid(ui, &mut open, &TableThings::default(), &mut Out::default())
     });
     assert_eq!(
         open.sort,
@@ -254,7 +313,7 @@ fn a_heading_click_sorts_and_again_turns_it_round() {
         })
     );
     test_window::click(&mut window, at, &mut |ui| {
-        grid(ui, &mut open, &[], &mut Out::default())
+        grid(ui, &mut open, &TableThings::default(), &mut Out::default())
     });
     assert_eq!(open.shown(), &[1, 0]);
 }
@@ -354,7 +413,7 @@ fn a_new_column_takes_the_name_typed_and_goes_after_the_rows_names_at_the_end() 
     // before the first.
     open.pick((0, 0));
     let before = open.table.columns.len();
-    open.add_column(Kind::Words, "colour").unwrap();
+    open.add_column(Kind::Words, "", "colour").unwrap();
     assert_eq!(open.table.columns.len(), before + 1);
     assert_eq!(
         open.table.columns[before],
@@ -362,7 +421,7 @@ fn a_new_column_takes_the_name_typed_and_goes_after_the_rows_names_at_the_end() 
     );
     assert_eq!(open.cursor, Some((0, before + 1)));
     // A name a column has already is said, and nothing is added.
-    assert!(open.add_column(Kind::Words, "colour").is_err());
+    assert!(open.add_column(Kind::Words, "", "colour").is_err());
     assert_eq!(open.table.columns.len(), before + 1);
 }
 

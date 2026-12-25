@@ -1209,3 +1209,7 @@ What a bug's fix had to choose, for the project lead to change.
 - **`CameBack` is sent when a kept level is come back to,** with how many seconds it was left, and not the first time it's entered: its code's `init` does for that. *Alternatives:* levels that go on running while they're left, which costs time each tick for every one kept; or each entity told on its own.
 - **A conversation's values are worked out as its line is reached,** and stay so while it's shown. *Alternative:* read all the time, as a screen's are, so a line could change as it's typing out.
 - **A translated line can use only the values its own line has.** *Alternative:* any code, checked for each language.
+- **A row is shown by the first picture or tile in its own table,** so an item's icon stands beside it wherever another table names it. *Alternative:* a setting for which column shows it.
+- **A click on a cell that names something opens its list,** and only something in the list can be kept. A paste or an import can bring in a name that isn't there yet; it's red, and a mistake in Problems. *Alternative:* a double-click, as for typed cells.
+- **Other tables follow a renamed row once its own table is saved,** so nothing is half done; an animation, once its file is. A piece's or a sound's rename is followed at once. *Alternative:* everything at once, saving the table for you.
+- **Enter or Space turns a yes or no over.** *Alternative:* typing yes or no.

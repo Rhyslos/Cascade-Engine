@@ -141,6 +141,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `effect_cards.rs` | The settings of Size over life, Hits the ground, Starts another and Trail. |
 | `effect_preview.rs` | An effect's preview: playing, what its particles start, and the pretend ground. |
 | `table_page.rs` | A data table's page, like a spreadsheet. |
+| `table_things.rs` | What a table's cells can name (rows, animations, tiles, pieces, sounds), with their pictures, and following renames into every table. |
 | `stops.rs` | Stopping game code at a line or a mistake: the lines, the tick set aside, going on. |
 | `stops_page.rs` | What's shown while stopped: the bar, the cards and the Stops tab. |
 | `code_page.rs` | Typing game code in the editor. |

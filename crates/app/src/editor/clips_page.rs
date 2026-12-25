@@ -32,6 +32,9 @@ pub(super) struct OpenClips {
     /// change made outside from our own.
     pub(super) clips: Clips,
     written: String,
+    /// Each clip renamed, old name and new, for the tables to follow once
+    /// it's saved.
+    renamed: Vec<(String, String)>,
     /// The clip picked, and the way it's shown facing.
     picked: usize,
     facing: Facing,
@@ -72,6 +75,7 @@ impl OpenClips {
     pub(super) fn new(path: &str, id: AssetId, clips: Clips, written: String) -> Self {
         Self {
             path: path.to_string(),
+            renamed: Vec::new(),
             id,
             clips,
             written,
@@ -428,8 +432,12 @@ impl Editor {
         let saved = crate::files::write_whole(&full, &text);
         match saved {
             Ok(()) => {
+                let names = |clips: &Clips| clips.clips.iter().map(|c| c.name.clone()).collect();
+                let was = clips::read(&page.written).map(|clips| names(&clips));
+                let (now, renamed) = (names(&page.clips), page.renamed.clone());
                 page.written = text;
                 page.unsaved = false;
+                self.follow_clips_in_tables(&renamed, &was.unwrap_or_default(), &now);
                 true
             }
             Err(why) => {
@@ -645,6 +653,7 @@ fn clip_list(ui: &mut egui::Ui, rect: Rect, page: &mut OpenClips) {
                 Renamed::Keep(new) => {
                     page.renaming = None;
                     if page.clips.clip(&new).is_none() {
+                        page.renamed.push((name.clone(), new.clone()));
                         page.clips.clips[n].name = new;
                     }
                 }
