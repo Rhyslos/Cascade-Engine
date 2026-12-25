@@ -48,11 +48,12 @@ fn named_files(
     value: impl Fn(&crate::library::Entry) -> Option<String>,
 ) -> Vec<(String, String)> {
     let mut found: Vec<(String, String)> = Vec::new();
+    let mut taken = std::collections::HashSet::new();
     for entry in library.entries().iter().filter(|e| named_as(e.kind, kind)) {
         let (Some(name), Some(value)) = (game_name(entry.stem()), value(entry)) else {
             continue;
         };
-        if !found.iter().any(|(n, _)| *n == name) {
+        if taken.insert(name.clone()) {
             found.push((name, value));
         }
     }
@@ -220,11 +221,11 @@ pub(super) fn skeleton_files(library: &crate::library::Library) -> Vec<(String, 
 /// The pieces the project's pictures are cut into, by name, each once and
 /// sorted: game code's `Piece`.
 pub(super) fn picture_pieces(library: &crate::library::Library) -> Vec<String> {
-    let names: std::collections::BTreeSet<String> = library
+    let names: std::collections::BTreeSet<&str> = library
         .pictures()
-        .flat_map(|e| e.pieces.iter().map(|p| p.name.clone()))
+        .flat_map(|e| e.pieces.iter().map(|p| p.name.as_str()))
         .collect();
-    names.into_iter().collect()
+    names.into_iter().map(str::to_string).collect()
 }
 
 /// The project's clips files, each by its name (as `ClipsFile` names it)
@@ -259,7 +260,7 @@ impl Editor {
     /// Library's folder; and the game's names game code's library holds.
     pub(super) fn code_input(&mut self) -> crate::code::Input {
         let actions: Vec<String> = self.actions.0.keys().cloned().collect();
-        let clips = game::bridge::ClipNames::of(self.project_clips().values());
+        let clips = self.project_clip_names();
         let tiles = self.game_tiles();
         let Some(library) = &self.library else {
             return crate::scene::code_input(&actions, clips, &tiles);

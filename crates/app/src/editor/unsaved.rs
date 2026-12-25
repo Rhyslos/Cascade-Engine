@@ -207,6 +207,7 @@ impl Editor {
     /// Saves every page with changes not saved, as Play starts, so the
     /// game plays what the pages show; their names.
     pub(super) fn save_pages_for_play(&mut self) -> Vec<String> {
+        self.keep_project();
         let mut saved = Vec::new();
         let looks = self.tab_looks();
         let before = self

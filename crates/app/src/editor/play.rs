@@ -31,10 +31,20 @@ pub(super) struct PlayState {
 }
 
 impl PlayState {
-    /// The project's screens, as read when Play was pressed, by name, and
-    /// the dialogue box (the project's own, if it made one).
-    pub(super) fn screens(&self) -> Vec<(String, game::screens::Screen)> {
-        game::dialogue_box::with_box(self.checked.as_ref().map_or(&[], |c| c.screens.as_slice()))
+    /// Those of the project's screens that are `shown`, by name, as read when
+    /// Play was pressed, and of the dialogue box (the project's own, if it
+    /// made one).
+    pub(super) fn shown_screens(
+        &self,
+        shown: impl Fn(&str) -> bool,
+    ) -> Vec<(String, game::screens::Screen)> {
+        let own = self.checked.as_ref().map_or(&[][..], |c| &c.screens);
+        let mut found: Vec<_> = own.iter().filter(|(n, _)| shown(n)).cloned().collect();
+        let own_box = game::dialogue_box::SCREEN;
+        if shown(own_box) && !own.iter().any(|(name, _)| name == own_box) {
+            found.push((own_box.to_string(), game::dialogue_box::ready_made()));
+        }
+        found
     }
 }
 

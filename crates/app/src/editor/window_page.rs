@@ -122,9 +122,7 @@ impl Editor {
         }
         if game != project.file.game {
             project.file.game = game;
-            if let Err(why) = project.save() {
-                self.message = Some(format!("Couldn't keep the window's size: {why}"));
-            }
+            self.project_unkept = Some("the window's size");
         }
     }
 
@@ -190,9 +188,7 @@ impl Editor {
         {
             now.tidy();
             project.file.window = now;
-            if let Err(why) = project.save() {
-                self.message = Some(format!("Couldn't keep the window's settings: {why}"));
-            }
+            self.project_unkept = Some("the window's settings");
         }
     }
 
@@ -222,9 +218,7 @@ impl Editor {
         );
         if chosen && let Some((_, path)) = levels.get(at) {
             project.file.main.clone_from(path);
-            if let Err(why) = project.save() {
-                self.message = Some(format!("Couldn't keep the first level: {why}"));
-            }
+            self.project_unkept = Some("the first level");
         }
     }
 }

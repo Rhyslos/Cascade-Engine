@@ -425,6 +425,8 @@ pub(crate) struct Library {
     root: PathBuf,
     entries: Vec<Entry>,
     by_id: rustc_hash::FxHashMap<AssetId, usize>,
+    /// The pieces' boxes by name, of the pictures with more than a few.
+    boxes: rustc_hash::FxHashMap<AssetId, Boxes>,
     /// Goes up by one each time something changes.
     revision: u64,
     /// Each sidecar as last read, by its path, with its size and time of
@@ -447,6 +449,23 @@ pub(crate) struct Walk {
     since: u64,
 }
 
+/// A picture's pieces' boxes, by their names.
+type Boxes = rustc_hash::FxHashMap<String, [u32; 4]>;
+
+/// The most pieces a picture has that one's looked for among one by one.
+const A_FEW: usize = 8;
+
+/// The boxes of the pieces of those of `entries` with more than a few.
+fn boxes_of(entries: &[Entry]) -> rustc_hash::FxHashMap<AssetId, Boxes> {
+    let many = entries.iter().filter(|e| e.pieces.len() > A_FEW);
+    many.filter_map(|e| {
+        // The first of two by one name counts.
+        let boxes = e.pieces.iter().rev().map(|p| (p.name.clone(), p.rect()));
+        Some((e.id?, boxes.collect()))
+    })
+    .collect()
+}
+
 /// A sidecar as read, and the size and time of change it had then.
 type SidecarRead = (u64, Option<SystemTime>, Option<Sidecar>);
 
@@ -457,6 +476,7 @@ impl Library {
             root: root.to_path_buf(),
             entries: Vec::new(),
             by_id: rustc_hash::FxHashMap::default(),
+            boxes: rustc_hash::FxHashMap::default(),
             revision: 0,
             sidecars: HashMap::new(),
             last_walk: 0,
@@ -478,6 +498,7 @@ impl Library {
             .collect();
         Ok(Self {
             root: root.to_path_buf(),
+            boxes: boxes_of(&entries),
             entries,
             by_id,
             revision: 1,
@@ -817,6 +838,7 @@ impl Library {
             .collect();
         self.entries = entries;
         if !changes.is_empty() {
+            self.boxes = boxes_of(&self.entries);
             self.revision += 1;
         }
         changes
@@ -844,6 +866,18 @@ impl Library {
     /// The pieces the picture with `id` is cut into: none if it isn't.
     pub(crate) fn pieces_of(&self, id: &AssetId) -> &[Piece] {
         self.get(id).map_or(&[], |e| e.pieces.as_slice())
+    }
+
+    /// The box of the piece called `name` of the picture with `id`: quick
+    /// however many it has.
+    pub(crate) fn piece_box(&self, id: &AssetId, name: &str) -> Option<[u32; 4]> {
+        match self.boxes.get(id) {
+            Some(boxes) => boxes.get(name).copied(),
+            None => {
+                let pieces = self.pieces_of(id);
+                pieces.iter().find(|p| p.name == name).map(Piece::rect)
+            }
+        }
     }
 
     /// Keeps how the picture at `path` is cut, `grid` and its `pieces`, in
@@ -881,6 +915,7 @@ impl Library {
             entry.grid = sidecar.grid;
             entry.pieces = sidecar.pieces;
         }
+        self.boxes = boxes_of(&self.entries);
         self.revision += 1;
         Ok(())
     }

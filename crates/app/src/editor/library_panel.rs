@@ -962,7 +962,11 @@ impl Editor {
         {
             return Some((texture.id(), *size));
         }
-        let picture = read_picture(&library.pixels_path(entry)).ok()?;
+        let picture = read_picture_with(
+            &library.pixels_path(entry),
+            &mut self.open_sheets.borrow_mut(),
+        )
+        .ok()?;
         let size = [picture.width(), picture.height()];
         let texture = ctx.load_texture(
             format!("whole {}", id.as_str()),
@@ -1216,6 +1220,15 @@ fn shortened(ui: &egui::Ui, name: &str, width: f32) -> String {
 /// bytes, or why it can't be: not a picture, damaged, or bigger than
 /// [`PICTURE_MOST`] pixels a side.
 pub(crate) fn read_picture(path: &std::path::Path) -> Result<image::RgbaImage, String> {
+    read_picture_with(path, &mut pictures::OpenSheets::default())
+}
+
+/// [`read_picture`], a finished game's sheet unpacked only once for all that
+/// are read with the same `sheets`.
+pub(super) fn read_picture_with(
+    path: &std::path::Path,
+    sheets: &mut pictures::OpenSheets,
+) -> Result<image::RgbaImage, String> {
     let bytes = crate::files::read_bytes(path, crate::files::MOST_PICTURE)?;
     let damaged = || "it's damaged".to_string();
     match pictures::read(&bytes).ok_or_else(damaged)? {
@@ -1225,8 +1238,7 @@ pub(crate) fn read_picture(path: &std::path::Path) -> Result<image::RgbaImage, S
         }
         Picture::OnSheet { sheet, at } => {
             let root = pack::root_of(path).ok_or_else(damaged)?;
-            let sheet = pictures::Sheet::open(&root, sheet)?;
-            pictures::from_sheet(sheet, at).ok_or_else(damaged)
+            sheets.picture(&root, sheet, at)
         }
     }
 }

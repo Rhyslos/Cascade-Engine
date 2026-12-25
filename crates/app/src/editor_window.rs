@@ -160,6 +160,9 @@ impl eframe::App for EditorWindow {
             });
             return;
         };
+        if ui.ctx().input(|i| i.viewport().close_requested()) {
+            editor.keep_project();
+        }
         // Closing the window with changes not saved asks first.
         if ui.ctx().input(|i| i.viewport().close_requested())
             && editor.any_unsaved()

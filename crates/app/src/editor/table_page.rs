@@ -895,7 +895,7 @@ impl Editor {
 
     /// The names of the game's clips, for a clip cell's list.
     fn clip_names(&mut self) -> Vec<String> {
-        game::bridge::ClipNames::of(self.project_clips().values()).clips
+        self.project_clip_names().clips
     }
 
     /// Draws the table in front over `area`, the centre under its tabs.

@@ -21,7 +21,10 @@ fn the_settings_change_from_the_page_and_are_kept() {
     let mut editor = Editor::headless();
     editor.open_project(&root).unwrap();
     let mut window = Window::high(1200.0);
-    let mut draw = |ui: &mut Ui| editor.graphics_rows(ui);
+    let mut draw = |ui: &mut Ui| {
+        editor.graphics_rows(ui);
+        editor.keep_project_settled(ui);
+    };
     for name in ["Graphics: Choose…", "Vertical sync: Quick"] {
         // What a click changed is laid out before the next is aimed.
         window.frame(vec![], &mut draw);

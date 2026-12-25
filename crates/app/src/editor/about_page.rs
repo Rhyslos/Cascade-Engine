@@ -69,9 +69,7 @@ impl Editor {
     fn keep_about(&mut self, about: About) {
         if let Some(project) = &mut self.project {
             project.file.about = about;
-            if let Err(why) = project.save() {
-                self.message = Some(format!("Couldn't keep who made the game: {why}"));
-            }
+            self.project_unkept = Some("who made the game");
         }
     }
 
@@ -139,9 +137,7 @@ impl Editor {
         {
             now.tidy();
             project.file.logs = now;
-            if let Err(why) = project.save() {
-                self.message = Some(format!("Couldn't keep the logs' settings: {why}"));
-            }
+            self.project_unkept = Some("the logs' settings");
         }
     }
 }
@@ -164,6 +160,7 @@ mod tests {
         let mut draw = |ui: &mut Ui| {
             editor.about_rows(ui);
             editor.log_rows(ui);
+            editor.keep_project_settled(ui);
         };
         window.frame(vec![], &mut draw);
         let at = window.find("Studio").center();

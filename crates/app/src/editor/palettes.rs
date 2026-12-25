@@ -257,7 +257,8 @@ impl Editor {
     fn picture_pixels(&self, key: &str) -> Option<image::RgbaImage> {
         let library = self.library.as_ref()?;
         let entry = library.get(&AssetId::parse(key)?)?;
-        super::library_panel::read_picture(&library.pixels_path(entry)).ok()
+        let mut sheets = self.open_sheets.borrow_mut();
+        super::library_panel::read_picture_with(&library.pixels_path(entry), &mut sheets).ok()
     }
 
     /// The parts of its picture entity `id`'s look shows, one under another:

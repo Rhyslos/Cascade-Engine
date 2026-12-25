@@ -540,3 +540,64 @@ fn a_map_s_sheets_sharing_a_piece_name_or_gone_are_said() {
             .any(|w| w.contains("a sprite sheet that's gone"))
     );
 }
+
+/// A project of 1,500 pictures, 1,000 levels, 60 animations files and 20
+/// tables: what one saved file has checked again.
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_a_big_project_checked_after_one_save() {
+    let folder = std::env::temp_dir().join(format!("cas-scale-checks-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let sheet = image::RgbaImage::from_pixel(4, 4, image::Rgba([9, 9, 9, 255]));
+    for n in 0..1_500 {
+        sheet.save(folder.join(format!("p{n}.png"))).unwrap();
+    }
+    let mut world = game::World::default();
+    for n in 0..50 {
+        world.spawn(&format!("Thing{n}"), game::world::Transform::default());
+    }
+    let level = game::level::write(&world);
+    for n in 0..1_000 {
+        std::fs::write(folder.join(format!("l{n}.clevel")), &level).unwrap();
+    }
+    let mut clips = Clips::default();
+    for n in 0..20 {
+        let mut clip = game::clips::Clip::new(&format!("Walk{n}"), Vec::new());
+        let frames: Vec<String> = (0..8).map(|n| format!("Frame{n}")).collect();
+        let ways = game::clips::Facing::of(game::clips::Ways::Eight);
+        let parts = ways.iter().map(|f| (*f, frames.clone())).collect();
+        clip.add_frames(game::clips::Ways::Eight, parts, true);
+        clips.clips.push(clip);
+    }
+    for n in 0..60 {
+        let text = game::clips::write(&clips);
+        std::fs::write(folder.join(format!("c{n}.canim")), text).unwrap();
+    }
+    let table = game::tables::write(&game::tables::Table::default());
+    for n in 0..20 {
+        std::fs::write(folder.join(format!("t{n}.ctable")), &table).unwrap();
+    }
+    let mut library = Library::open(&folder);
+    let mut checked = CheckedFiles::default();
+    let find = |checked: &mut CheckedFiles, library: &Library| {
+        let mut read =
+            |e: &crate::library::Entry| crate::files::read_text(&library.full_path(e), 1 << 24);
+        checked.find(library, None, &mut read).len()
+    };
+    find(&mut checked, &library);
+    let mut n = 0;
+    let ms = crate::scale_tests::time(5, || {
+        n += 1;
+        std::fs::write(folder.join("note.cas"), "-- ".repeat(n)).unwrap();
+        library.rescan();
+        let start = std::time::Instant::now();
+        find(&mut checked, &library);
+        println!(
+            "checking alone {:.1} ms",
+            start.elapsed().as_secs_f64() * 1000.0
+        );
+    });
+    println!("scale | one file saved, all looked at | {ms:.1} ms");
+    let _ = std::fs::remove_dir_all(folder);
+}

@@ -391,8 +391,11 @@ pub(crate) struct Editor {
     sheet_page: Option<sheet_page::OpenSheet>,
     /// The Effects tab: the effects open and how the preview plays.
     effects: effects_tab::EffectsTab,
-    /// Whether the sound settings changed and aren't written yet.
-    sound_unkept: bool,
+    /// What of the project's settings is changed and not in its file yet, in
+    /// words: written once a drag or typing ends.
+    project_unkept: Option<&'static str>,
+    /// A finished game's sheets, open while pictures on them are read.
+    open_sheets: std::cell::RefCell<crate::pictures::OpenSheets>,
     /// The sounds open on their pages.
     sound_page: sound_page::SoundPage,
     /// The moments open, each on its tab.
@@ -691,7 +694,8 @@ impl Editor {
             picture_view: None,
             sheet_page: None,
             effects: effects_tab::EffectsTab::default(),
-            sound_unkept: false,
+            project_unkept: None,
+            open_sheets: Default::default(),
             sound_page: sound_page::SoundPage::default(),
             moment_page: moment_page::MomentPage::default(),
             settings_open: false,
@@ -815,6 +819,25 @@ impl Editor {
         }
     }
 
+    /// [`Editor::keep_project`], once nothing is dragged or typed in.
+    fn keep_project_settled(&mut self, ui: &egui::Ui) {
+        if !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused() {
+            self.keep_project();
+        }
+    }
+
+    /// Writes the project's settings to its file, if they changed since: each
+    /// write has the whole project looked through again, so not on each step
+    /// of a drag.
+    pub(crate) fn keep_project(&mut self) {
+        if let Some(what) = self.project_unkept.take()
+            && let Some(project) = &mut self.project
+            && let Err(why) = project.save()
+        {
+            self.message = Some(format!("Couldn't keep {what}: {why}"));
+        }
+    }
+
     /// What's picked and what's in front, as words: when they change, the
     /// fields shown are others.
     fn shown_now(&self) -> String {
@@ -894,6 +917,7 @@ impl Editor {
     /// Draws the editor.
     pub(crate) fn ui(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) {
         self.know_gpu(gpu);
+        self.keep_project_settled(ui);
         self.drop_focus_on_change(ui.ctx());
         self.keep_screen_fonts(ui.ctx());
         self.keep_drawing();

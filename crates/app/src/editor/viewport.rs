@@ -235,12 +235,7 @@ impl Editor {
                 let picture = pictures.get(key).and_then(|(picture, _)| *picture)?;
                 let part = match piece {
                     None => None,
-                    Some(name) => Some(
-                        self.pieces_of(key)
-                            .iter()
-                            .find(|p| p.name == name)
-                            .map(crate::library::Piece::rect)?,
-                    ),
+                    Some(name) => Some(self.piece_box(key, name)?),
                 };
                 Some((picture, part))
             },
@@ -431,8 +426,7 @@ impl Editor {
                 None => None,
                 Some(name) => {
                     let id = crate::library::AssetId::parse(key)?;
-                    let pieces = library.as_ref()?.pieces_of(&id);
-                    Some(pieces.iter().find(|p| p.name == name)?.rect())
+                    Some(library.as_ref()?.piece_box(&id, name)?)
                 }
             };
             let [_, _, w, h] = render::shown_part(part, whole);

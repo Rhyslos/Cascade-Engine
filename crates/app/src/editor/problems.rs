@@ -306,12 +306,14 @@ pub(crate) fn in_level<'c>(
 /// mistakes in a level other than the open one (`open_level`, by its
 /// place in the Library, which is checked live instead), and clips whose
 /// pictures or pieces are missing, or that have no frames. `read` gives a
-/// file's text by its entry, so tests needn't touch the disk.
+/// file's text by its entry, so tests needn't touch the disk. `names` are the
+/// project's animations' once one file needed them.
 pub(crate) fn file_problems(
     entry: &crate::library::Entry,
     library: &Library,
     open_level: Option<&str>,
     read: &mut impl FnMut(&crate::library::Entry) -> Result<String, String>,
+    names: &mut Option<Vec<String>>,
 ) -> Vec<Problem> {
     let mut found = Vec::new();
     {
@@ -366,8 +368,8 @@ pub(crate) fn file_problems(
                     format!("{} can't be read: {why}", entry.name()),
                 ),
                 Ok(table) => {
-                    let clips = clip_names(library, read);
-                    for words in game::tables::missing_clips(&table, &clips) {
+                    let clips = names.get_or_insert_with(|| clip_names(library, read));
+                    for words in game::tables::missing_clips(&table, clips) {
                         problem(
                             Weight::Warning,
                             format!(
@@ -616,12 +618,31 @@ pub(crate) fn file_problems(
 }
 
 /// Each file's problems as last found, with when the file last changed,
-/// its size then, and the Library's revision then: a file is checked
-/// again only when it or the Library changed, so a big project isn't
-/// read and checked whole twice a second.
+/// its size then, and what it depends on then: a file is checked again only
+/// when it or that changed, so a big project isn't read and checked whole
+/// twice a second, nor each time something in it is saved.
 #[derive(Debug, Default)]
 pub(crate) struct CheckedFiles {
     found: HashMap<String, (Option<SystemTime>, u64, u64, Vec<Problem>)>,
+    /// What's there, as [`what_s_there`] has it, at a Library's revision.
+    looked: Option<(u64, u64)>,
+}
+
+/// A number for all a file can name in `library`: its files, their IDs, and
+/// the pieces and looks of its pictures. Not what's written in them.
+fn what_s_there(library: &Library) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut sum = rustc_hash::FxHasher::default();
+    for entry in library.entries() {
+        (&entry.path, entry.id.as_ref().map(AssetId::as_str)).hash(&mut sum);
+        for piece in &entry.pieces {
+            (&piece.name, piece.rect()).hash(&mut sum);
+        }
+        for look in &entry.looks {
+            look.name.hash(&mut sum);
+        }
+    }
+    sum.finish()
 }
 
 impl CheckedFiles {
@@ -633,18 +654,31 @@ impl CheckedFiles {
         read: &mut impl FnMut(&crate::library::Entry) -> Result<String, String>,
     ) -> Vec<Problem> {
         let revision = library.revision();
-        let open_key = |path: &str| if open_level == Some(path) { 1 } else { 0 };
+        if self.looked.is_none_or(|(at, _)| at != revision) {
+            self.looked = Some((revision, what_s_there(library)));
+        }
+        let there = self.looked.map_or(0, |(_, there)| there);
+        let mut names = None;
         let mut all = Vec::new();
         let mut seen = HashSet::new();
         for entry in library.entries() {
             seen.insert(entry.path.as_str());
-            let stamp = (entry.modified, entry.size, revision + open_key(&entry.path));
+            // Most files only name others and their pieces; what's in the
+            // others counts for the rest.
+            let on = match entry.kind {
+                Kind::Level | Kind::Entity | Kind::Sprite => {
+                    there ^ u64::from(open_level == Some(entry.path.as_str()))
+                }
+                Kind::Clips | Kind::Skeleton | Kind::Screen => there,
+                _ => revision,
+            };
+            let stamp = (entry.modified, entry.size, on);
             match self.found.get(&entry.path) {
                 Some((when, size, rev, problems)) if (*when, *size, *rev) == stamp => {
                     all.extend(problems.iter().cloned());
                 }
                 _ => {
-                    let problems = file_problems(entry, library, open_level, read);
+                    let problems = file_problems(entry, library, open_level, read, &mut names);
                     all.extend(problems.iter().cloned());
                     self.found
                         .insert(entry.path.clone(), (stamp.0, stamp.1, stamp.2, problems));

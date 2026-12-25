@@ -459,24 +459,10 @@ impl Editor {
             && let Some(project) = &mut self.project
         {
             project.file.sound = sound;
-        }
-        // Written once a slider is let go, not on each step of a drag.
-        let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
-        self.sound_unkept |= sound != before;
-        if settled && std::mem::take(&mut self.sound_unkept) {
-            self.keep_game_sound();
+            self.project_unkept = Some("the sound settings");
         }
         if make {
             self.make_options_screen();
-        }
-    }
-
-    /// Writes the sound settings to the project file.
-    fn keep_game_sound(&mut self) {
-        if let Some(project) = &mut self.project
-            && let Err(why) = project.save()
-        {
-            self.message = Some(format!("Couldn't keep the sound settings: {why}"));
         }
     }
 

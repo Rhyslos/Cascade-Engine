@@ -112,9 +112,7 @@ impl Editor {
             return;
         }
         project.file.exports = exports;
-        if let Err(why) = project.save() {
-            self.message = Some(format!("Couldn't keep the exports' settings: {why}"));
-        }
+        self.project_unkept = Some("the exports' settings");
     }
 
     /// What File says of making one with a click: the one shown on the page,
