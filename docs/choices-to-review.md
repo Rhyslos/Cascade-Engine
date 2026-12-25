@@ -1179,3 +1179,6 @@ What a bug's fix had to choose, for the project lead to change.
 - **A part in a row or a column still has its offset the other way,** and those that Fill split the room left. *Alternative:* spread evenly, or lined up at the far end.
 - **Only panels and pop-ups can Fit what's in them.** *Alternative:* buttons fitting their words too.
 - **What a part is tied to wins over what code sets by hand,** as both are done every tick and the tie is last to be read. *Alternative:* code's until it lets go.
+- **What's drawn or dropped is pinned to the corner, edge or middle it's nearest,** so it stays there in any window. *Alternative:* always the top left.
+- **A tool is put down once it has drawn one thing.** *Alternative:* kept in hand until another is taken.
+- **`5` is kept for the pen,** which comes next.

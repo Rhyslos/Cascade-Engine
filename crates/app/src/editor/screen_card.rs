@@ -573,6 +573,24 @@ fn look_card(ui: &mut Ui, element: &mut Element) {
                 corners_row(ui, corners);
             });
         }
+        Shows::Shape {
+            closed,
+            fill,
+            edge,
+            edge_width,
+            ..
+        } => {
+            fields::card(ui, "Look", |ui| {
+                if *closed {
+                    colour_row(ui, "Fill", "Fill", fill);
+                }
+                let label = if *closed { "Edge" } else { "Line" };
+                colour_and(ui, label, "Edge colour", edge, |ui, width| {
+                    fields::number_box(ui, "Edge width", edge_width, &pixels, width);
+                });
+                fields::checkbox_row(ui, "Closed and filled", closed);
+            });
+        }
         Shows::Button {
             fill,
             pointed,

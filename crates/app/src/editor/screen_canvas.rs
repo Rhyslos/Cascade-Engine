@@ -2,14 +2,17 @@
 //! it, where parts are picked, moved and resized.
 
 use super::screen_card::{Way, way_of};
-use super::screen_draw::{Drawn, Frame, Ground, Pictures, Values, draw};
+use super::screen_draw::{Drawn, Frame, Ground, Pictures, Values, box_of, draw};
 use super::screen_elements::{act_on, element_menu};
 use super::screen_page::{Focus, OpenScreen};
+use super::screen_pieces::DraggedPiece;
+use super::screen_tools::{ScreenTool, holder_at, put_down};
 use super::screen_values::say_overlaps;
 use crate::ui::theme::{colour, size, text};
 use eframe::egui::{self, Rect, Ui, pos2, vec2};
 use game::bridge::ScreenState;
 use game::screens::{self, Element, Pin, Shows};
+use game::shapes::{is_on, outline};
 use std::collections::BTreeSet;
 
 /// What the canvas draws a page's screen with.
@@ -30,6 +33,10 @@ pub(super) struct Canvas<'a> {
     pub(super) fonts: &'a super::screen_fonts::ScreenFonts,
     /// Whether what's dragged lands in line with the parts round it.
     pub(super) snap: bool,
+    /// The tool in hand, put down once it has drawn something.
+    pub(super) tool: &'a mut ScreenTool,
+    /// What the picture tool puts down, if one's picked.
+    pub(super) picture: Option<&'a DraggedPiece>,
 }
 
 /// What's being dragged on the canvas, as it was when it was pressed.
@@ -45,8 +52,8 @@ pub(super) struct Held {
 
 /// The screen drawn over the game's picture: a click picks a part, a drag
 /// moves it, and the picked one's handles resize it.
-pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &Canvas<'_>) {
-    let response = &on.response;
+pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &mut Canvas<'_>) {
+    let response = on.response.clone();
     let ground = on.frame.ground(page.screen.design);
     let scale = ground.scale;
     let mut window = ui.new_child(egui::UiBuilder::new().max_rect(on.glass));
@@ -72,13 +79,20 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &Canvas<'_>) {
         let name = format!("part {}", page.screen.elements[drawn.element].name);
         crate::ui::test_window::note_at(ui.ctx(), &name, drawn.rect);
     }
+    if *on.tool != ScreenTool::Select {
+        draw_out(ui, page, on, &boxes, &ground);
+        return;
+    }
     // The part under the pointer: the last drawn there.
+    let hits: Vec<Hit> = boxes
+        .iter()
+        .map(|d| Hit::of(&page.screen.elements[d.element], d))
+        .collect();
     let under = |at: egui::Pos2| {
-        boxes
-            .iter()
+        hits.iter()
             .rev()
-            .find(|d| d.item.is_none() && d.rect.contains(at))
-            .or_else(|| boxes.iter().rev().find(|d| d.rect.contains(at)))
+            .find(|d| !d.in_list && d.has(at))
+            .or_else(|| hits.iter().rev().find(|d| d.has(at)))
             .map(|d| d.element)
     };
     let own_box = |at: usize| {
@@ -243,6 +257,114 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &Canvas<'_>) {
     }
 }
 
+/// A part as drawn, for what the pointer is on: a shape by its outline, not
+/// the box round it.
+struct Hit {
+    element: usize,
+    in_list: bool,
+    rect: Rect,
+    line: Option<(Vec<[f32; 2]>, bool)>,
+}
+
+impl Hit {
+    fn of(element: &Element, drawn: &Drawn) -> Self {
+        let line = match &element.shows {
+            Shows::Shape { points, closed, .. } => {
+                Some((outline(points, *closed, box_of(drawn.rect)), *closed))
+            }
+            _ => None,
+        };
+        Self {
+            element: drawn.element,
+            in_list: drawn.item.is_some(),
+            rect: drawn.rect,
+            line,
+        }
+    }
+
+    fn has(&self, at: egui::Pos2) -> bool {
+        match &self.line {
+            Some((line, closed)) => is_on(line, *closed, at.into(), SNAP_REACH),
+            None => self.rect.contains(at),
+        }
+    }
+}
+
+/// Draws out a part with the tool in hand: a drag from corner to corner, or
+/// a click for one as big as it comes. The tool is put down after.
+fn draw_out(ui: &Ui, page: &mut OpenScreen, on: &mut Canvas<'_>, boxes: &[Drawn], ground: &Ground) {
+    let response = &on.response;
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+    }
+    let scale = ground.scale;
+    let inside = |at: egui::Pos2| ((at - ground.origin) / scale).to_pos2();
+    let laid: Vec<(usize, Rect)> = boxes
+        .iter()
+        .filter(|d| d.item.is_none())
+        .map(|d| {
+            (
+                d.element,
+                Rect::from_min_max(inside(d.rect.min), inside(d.rect.max)),
+            )
+        })
+        .collect();
+    let whole = Rect::from_min_size(egui::Pos2::ZERO, ground.size.into());
+    let mut done = None;
+    if response.drag_started_by(egui::PointerButton::Primary)
+        && let Some(at) = ui.input(|i| i.pointer.press_origin())
+    {
+        page.drawing = Some(inside(at).round());
+    }
+    if response.clicked()
+        && let Some(at) = response.interact_pointer_pos()
+    {
+        let at = inside(at).round();
+        done = Some([at, at]);
+    }
+    if let (Some(from), Some(now)) = (page.drawing, ui.ctx().pointer_latest_pos()) {
+        let mut moved = inside(now) - from;
+        if on.snap {
+            let (holder, within) = holder_at(page, &laid, whole, from);
+            let mut lines = SnapLines::default();
+            lines.add(within);
+            for (n, rect) in &laid {
+                if page.screen.elements[*n].parent == holder {
+                    lines.add(*rect);
+                }
+            }
+            let start = Rect::from_min_size(from, egui::Vec2::ZERO);
+            let reach = SNAP_REACH / scale;
+            let (by, found) = snapped(start, moved, Some([1, 1]), &lines, reach);
+            moved = by;
+            draw_snap_lines(ui.painter(), ground, found);
+        }
+        let to = (from + moved).round();
+        let show = |at: egui::Pos2| ground.origin + at.to_vec2() * scale;
+        let drawn = Rect::from_two_pos(show(from), show(to));
+        let stroke = egui::Stroke::new(size::LINE, colour::ACCENT);
+        if *on.tool == ScreenTool::Line {
+            ui.painter().line_segment([show(from), show(to)], stroke);
+        } else {
+            let round = 0.0;
+            ui.painter()
+                .rect_stroke(drawn, round, stroke, egui::StrokeKind::Outside);
+        }
+        let size = (to - from).abs();
+        words_pill(ui, on.room, drawn, &format!("{} × {}", size.x, size.y));
+        ui.ctx().request_repaint();
+        if ui.input(|i| i.pointer.any_released()) {
+            page.drawing = None;
+            done = Some([from, to]);
+        }
+    }
+    if let Some(ends) = done {
+        let holder = holder_at(page, &laid, whole, ends[0]);
+        put_down(page, *on.tool, ends, holder, on.picture);
+        *on.tool = ScreenTool::Select;
+    }
+}
+
 /// The way the part at `at` follows the others in what it sits in, if they
 /// go in a row or a column there.
 fn flows_in(page: &OpenScreen, at: usize) -> Option<usize> {
@@ -302,8 +424,13 @@ fn size_pill(ui: &Ui, room: Rect, rect: Rect, element: &Element, scale: f32) {
         "{w} × {h} · {away} from the {}",
         element.pin.name().to_lowercase()
     );
+    words_pill(ui, room, rect, &words);
+}
+
+/// `words` on a pill under `rect`, or over it where there's no room.
+fn words_pill(ui: &Ui, room: Rect, rect: Rect, words: &str) {
     let painter = ui.painter();
-    let galley = painter.layout_no_wrap(words, text::mono(), colour::ON_ACCENT);
+    let galley = painter.layout_no_wrap(words.to_string(), text::mono(), colour::ON_ACCENT);
     let wide = galley.size() + vec2(2.0 * size::PILL_PAD, 2.0 * size::ROW_GAP);
     let half = wide.x / 2.0;
     let low = room.left() + half;
@@ -329,20 +456,22 @@ const SNAP_REACH: f32 = 5.0;
 #[derive(Debug, Default)]
 struct SnapLines([Vec<f32>; 2]);
 
+impl SnapLines {
+    /// The edges and middles of `rect`.
+    fn add(&mut self, rect: Rect) {
+        for n in 0..2 {
+            let (low, high) = (rect.min[n], rect.max[n]);
+            self.0[n].extend([low, (low + high) / 2.0, high]);
+        }
+    }
+}
+
 /// The edges and middles of what the part at `at` sits in, and of the parts
 /// beside it there.
 fn snap_lines(page: &OpenScreen, at: usize, boxes: &[Drawn], ground: &Ground) -> SnapLines {
     let elements = &page.screen.elements;
     let parent = &elements[at].parent;
     let mut lines = SnapLines::default();
-    let mut add = |rect: Rect| {
-        for (n, (low, high)) in [(rect.left(), rect.right()), (rect.top(), rect.bottom())]
-            .into_iter()
-            .enumerate()
-        {
-            lines.0[n].extend([low, (low + high) / 2.0, high]);
-        }
-    };
     let whole = Rect::from_min_size(egui::Pos2::ZERO, ground.size.into());
     let mut within = Some(whole);
     for drawn in boxes.iter().filter(|d| d.element != at) {
@@ -354,11 +483,11 @@ fn snap_lines(page: &OpenScreen, at: usize, boxes: &[Drawn], ground: &Ground) ->
             if holder {
                 within = Some(rect);
             } else {
-                add(rect);
+                lines.add(rect);
             }
         }
     }
-    within.into_iter().for_each(&mut add);
+    within.into_iter().for_each(|rect| lines.add(rect));
     lines
 }
 

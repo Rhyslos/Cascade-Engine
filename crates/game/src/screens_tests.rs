@@ -734,3 +734,24 @@ fn a_bar_keeps_the_colour_it_has_when_low() {
     assert_eq!(read(&text).unwrap(), screen);
     assert!(read(&text.replace("low_at = 0.25", "low_at = 2.5")).is_err());
 }
+
+#[test]
+fn shapes_read_back_as_drawn_and_wild_ones_are_refused() {
+    let mut flag = Element::shape("Flag", vec![Point::sharp([0.0, 0.5]); 3], true);
+    flag.parent = Some("Box".to_string());
+    let screen = Screen {
+        elements: vec![
+            boxed("Box", None, [80.0, 20.0]),
+            Element::ellipse("Sun"),
+            Element::line("Line"),
+            flag,
+            Element::text("After"),
+        ],
+        ..Screen::default()
+    };
+    let text = write(&screen);
+    assert_eq!(read(&text).unwrap(), screen, "{text}");
+    let wild = text.replacen("at = [0.5, 0.0]", "at = [0.5, 1000.0]", 1);
+    assert_ne!(wild, text);
+    assert!(read(&wild).unwrap_err().0.contains("Sun"));
+}

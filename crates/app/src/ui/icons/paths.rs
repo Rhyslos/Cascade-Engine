@@ -334,6 +334,13 @@ icons! {
             "M6 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z",
             "M3 13L13 3",
         ];
+    /// An ellipse on a screen.
+    Ellipse = "ellipse", Line,
+        lines: ["M8 3.5c3.3 0 6 2 6 4.5s-2.7 4.5-6 4.5-6-2-6-4.5 2.7-4.5 6-4.5z"];
+    /// A pen: drawing a shape point by point.
+    Pen = "pen", Line,
+        lines: ["M8 2l3.5 6-1.5 4H6L4.5 8z", "M8 2v5.5", "M5 14h6"],
+        fills: ["M7 8.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z"];
     /// A rectangle: Tile painting › Rectangle.
     Rectangle = "rectangle", Line,
         lines: ["M3.5 4h9a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-9a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1z"];

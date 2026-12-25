@@ -45,6 +45,17 @@ Look here when you wonder whether there's a quicker way. The keys that are singl
 | Several tiles, painted as a mix | `Ctrl + click` them in the drawer |
 | Put the tool down | `Esc` |
 
+## A screen's page
+| Action | Shortcut |
+|---|---|
+| Pick and move | `1` |
+| Draw a panel, an ellipse, a line | `2`, `3`, `4` |
+| Put down words, a picture, a button | `6`, `7`, `8` |
+| Move what's picked a pixel | The arrow keys |
+| Copy it | `Ctrl + D` |
+| Put the tool down, or let go of what's picked | `Esc` |
+| Fit it all in the view | `F` |
+
 ## While the game plays
 | Action | Shortcut |
 |---|---|

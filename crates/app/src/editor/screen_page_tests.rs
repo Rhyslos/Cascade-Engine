@@ -478,7 +478,7 @@ fn a_piece_dropped_on_the_screen_becomes_a_picture_there() {
         size: [16, 12],
         name: "Coin".to_string(),
     };
-    drop_piece(&mut page, piece, [50.0, 40.0]);
+    drop_piece(&mut page, &piece, [50.0, 40.0], [320.0, 180.0]);
     let coin = &page.screen.elements[1];
     assert_eq!((coin.name.as_str(), page.picked), ("Coin2", Some(1)));
     assert_eq!((coin.offset, coin.size), ([42.0, 34.0], [16.0, 12.0]));
@@ -691,4 +691,78 @@ fn the_pad_pins_the_picked_part() {
     click(&mut window, corner.center(), &mut draw);
     let page = editor.screen_page.as_ref().unwrap();
     assert_eq!(page.screen.elements[0].pin, Pin::BottomRight);
+}
+
+#[test]
+fn a_panel_drawn_out_is_pinned_to_the_corner_it_s_nearest_and_the_tool_put_down() {
+    let (mut editor, area) = with_screen(vec![square("Still", [0.0, 0.0], 10.0)]);
+    editor.screen_view.snap = false;
+    let mut window = Window::high(480.0);
+    let mut draw = |ui: &mut Ui| editor.screen_page(ui, area, None);
+    window.frame(vec![], &mut draw);
+    let still = window.find("part Still");
+    let pixel = still.width() / 10.0;
+    window.frame(key(egui::Key::Num2), &mut draw);
+    // From its bottom right to its top left, in the screen's far corner.
+    let at = |x: f32, y: f32| still.min + vec2(x, y) * pixel;
+    drag(&mut window, at(310.0, 170.0), at(270.0, 150.0), &mut draw);
+    assert_eq!(editor.screen_tool, ScreenTool::Select);
+    let page = editor.screen_page.as_ref().unwrap();
+    let panel = &page.screen.elements[1];
+    assert_eq!((panel.name.as_str(), page.picked), ("Panel", Some(1)));
+    assert_eq!((panel.pin, panel.offset), (Pin::BottomRight, [10.0, 10.0]));
+    assert_eq!(panel.size, [40.0, 20.0]);
+}
+
+#[test]
+fn what_s_drawn_on_a_panel_sits_in_it_and_a_click_puts_down_one_as_it_comes() {
+    let (mut editor, area) = with_screen(vec![square("Box", [20.0, 20.0], 120.0)]);
+    let mut window = Window::high(480.0);
+    let mut draw = |ui: &mut Ui| editor.screen_page(ui, area, None);
+    window.frame(vec![], &mut draw);
+    let place = window.find("part Box");
+    window.frame(key(egui::Key::Num8), &mut draw);
+    click(&mut window, place.min + vec2(4.0, 4.0), &mut draw);
+    let page = editor.screen_page.as_ref().unwrap();
+    let button = &page.screen.elements[1];
+    assert_eq!(button.parent.as_deref(), Some("Box"));
+    assert_eq!(button.size, Element::button("Button").size);
+    assert_eq!(page.focus, Some(Focus::Words), "its words are typed next");
+    // A text goes where it was put, however wide its words are.
+    let mut draw = |ui: &mut Ui| editor.screen_page(ui, area, None);
+    window.frame(key(egui::Key::Num6), &mut draw);
+    let pixel = place.width() / 120.0;
+    click(
+        &mut window,
+        place.min + vec2(110.0, 50.0) * pixel,
+        &mut draw,
+    );
+    let text = &editor.screen_page.as_ref().unwrap().screen.elements[2];
+    assert_eq!((text.pin, text.offset), (Pin::TopLeft, [110.0, 50.0]));
+}
+
+#[test]
+fn a_line_drawn_up_goes_up_and_only_the_line_itself_is_picked() {
+    let (mut editor, area) = with_screen(vec![square("Still", [0.0, 0.0], 10.0)]);
+    editor.screen_view.snap = false;
+    let mut window = Window::high(480.0);
+    let mut draw = |ui: &mut Ui| editor.screen_page(ui, area, None);
+    window.frame(vec![], &mut draw);
+    let still = window.find("part Still");
+    let at = |x: f32, y: f32| still.min + vec2(x, y) * still.width() / 10.0;
+    window.frame(key(egui::Key::Num4), &mut draw);
+    drag(&mut window, at(40.0, 100.0), at(120.0, 40.0), &mut draw);
+    click(&mut window, at(50.0, 45.0), &mut draw);
+    // In its box, but not on it.
+    let page = editor.screen_page.as_mut().unwrap();
+    assert_eq!(page.picked, None);
+    let line = &page.screen.elements[1];
+    let Shows::Shape { points, closed, .. } = &line.shows else {
+        panic!("a line is a shape");
+    };
+    assert_eq!((points[0].at, points[1].at), ([0.0, 1.0], [1.0, 0.0]));
+    assert!(!closed && line.size == [80.0, 60.0]);
+    let mut draw = |ui: &mut Ui| editor.screen_page(ui, area, None);
+    click(&mut window, at(80.0, 70.0), &mut draw);
+    assert_eq!(editor.screen_page.as_ref().unwrap().picked, Some(1));
 }

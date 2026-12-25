@@ -7,6 +7,7 @@ use crate::library::AssetId;
 use crate::ui::theme::{colour, size};
 use eframe::egui::{self, Color32, Rect, Ui, pos2, vec2};
 use game::screens::{self, Element, Screen, Shows};
+use game::shapes::{outline, triangles};
 use std::collections::HashMap;
 
 /// What a screen shows from the game while it plays: the words set on a
@@ -282,6 +283,24 @@ pub(super) fn draw(
                     }
                 }
             }
+            Shows::Shape {
+                points,
+                closed,
+                fill,
+                edge,
+                edge_width,
+            } => {
+                let line = outline(points, *closed, box_of(rect));
+                // The game's colour is its fill, or an open one's line.
+                let fill = tied.unwrap_or(*fill);
+                let edge = tied.filter(|_| !closed).unwrap_or(*edge);
+                draw_shape(
+                    &painter,
+                    &line,
+                    closed.then(|| ink(fill)),
+                    egui::Stroke::new(edge_width * scale, ink(edge)),
+                );
+            }
             Shows::Bar {
                 fill,
                 back,
@@ -391,6 +410,44 @@ pub(super) fn draw(
         ui.ctx().request_repaint();
     }
     boxes
+}
+
+/// `rect` as left, top, width and height.
+pub(super) fn box_of(rect: Rect) -> [f32; 4] {
+    [rect.left(), rect.top(), rect.width(), rect.height()]
+}
+
+/// Draws a shape by its `line`, filled if it has a `fill`, and edged.
+pub(super) fn draw_shape(
+    painter: &egui::Painter,
+    line: &[[f32; 2]],
+    fill: Option<Color32>,
+    edge: egui::Stroke,
+) {
+    let points: Vec<egui::Pos2> = line.iter().map(|&p| p.into()).collect();
+    let closed = fill.is_some();
+    if let Some(fill) = fill.filter(|f| f.a() > 0) {
+        let mut mesh = egui::Mesh::default();
+        for point in &points {
+            mesh.colored_vertex(*point, fill);
+        }
+        for [a, b, c] in triangles(line) {
+            mesh.add_triangle(a, b, c);
+        }
+        painter.add(egui::Shape::mesh(mesh));
+        // Its rim smoothed, where no edge covers it. A see-through one
+        // would show twice there.
+        if edge.width <= 0.0 && fill.a() == 255 {
+            let rim = egui::Stroke::new(1.0, fill);
+            painter.add(egui::Shape::closed_line(points.clone(), rim));
+        }
+    }
+    if edge.width > 0.0 && points.len() > 1 {
+        painter.add(match closed {
+            true => egui::Shape::closed_line(points, edge),
+            false => egui::Shape::line(points, edge),
+        });
+    }
 }
 
 /// Where the game's picture is on the screen: `resolution` pixels of it,

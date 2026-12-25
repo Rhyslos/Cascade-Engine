@@ -15,12 +15,14 @@ use std::collections::HashMap;
 pub(super) type MakePart = fn(&str) -> Element;
 
 /// The kinds of part, as + offers them: their words and how one is made.
-pub(super) const KINDS: [(&str, MakePart); 7] = [
+pub(super) const KINDS: [(&str, MakePart); 9] = [
     ("Text", Element::text),
     ("Picture", Element::picture),
     ("Bar", Element::bar),
     ("Panel", Element::panel),
     ("Button", Element::button),
+    ("Ellipse", Element::ellipse),
+    ("Line", Element::line),
     ("List", Element::list),
     ("Pop-up", Element::popup),
 ];
@@ -212,6 +214,8 @@ pub(super) fn kind_icon(shows: &Shows) -> Icon {
         Shows::Picture { .. } => Icon::Picture,
         Shows::Bar { .. } => Icon::Sliders,
         Shows::Panel { .. } => Icon::Rectangle,
+        Shows::Shape { closed: true, .. } => Icon::Ellipse,
+        Shows::Shape { .. } => Icon::Line,
         Shows::Button { .. } => Icon::Button,
         Shows::List { .. } => Icon::Lines,
         Shows::Popup { .. } => Icon::Layers,
@@ -241,6 +245,7 @@ fn beside(element: &Element) -> (String, bool) {
             let way = if *across { "across" } else { "down" };
             (way.to_string(), false)
         }
+        Shows::Shape { points, .. } => (format!("{} points", points.len()), false),
         _ => (element.pin.name().to_lowercase(), false),
     }
 }

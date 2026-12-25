@@ -2,14 +2,14 @@
 //! and the picked one's pieces to drag onto the screen.
 
 use super::Editor;
-use super::screen_canvas::pin_ways;
 use super::screen_page::OpenScreen;
+use super::screen_tools::{ScreenTool, pin_near};
 use crate::library::{AssetId, Kind};
 use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::{frame, widgets};
 use eframe::egui::{self, Align2, Rect, Sense, Ui, pos2, vec2};
-use game::screens::{self, Element, Shows};
+use game::screens::{self, Element, Screen, Shows};
 
 /// A picture, or a piece of one, being dragged onto a screen.
 #[derive(Debug, Clone, PartialEq)]
@@ -76,7 +76,7 @@ impl Editor {
             rest.min + vec2(size::ROW_PAD, 0.0),
             vec2(rest.width() - 2.0 * size::ROW_PAD, size::TREE_ROW_H),
         );
-        let hint = "Drag one onto the screen";
+        let hint = "Drag one onto the screen, or pick one and draw with the picture tool";
         let (left, right) = (Align2::LEFT_CENTER, Align2::RIGHT_CENTER);
         widgets::words_cut(
             ui,
@@ -124,7 +124,14 @@ impl Editor {
                     continue;
                 }
                 let square = Rect::from_min_size(spot.min, vec2(TILE, TILE));
-                widgets::tile_back(ui, square, false, response.hovered());
+                let this = DraggedPiece {
+                    picture: key.to_string(),
+                    piece: piece.clone(),
+                    size: [part[2], part[3]],
+                    name: words.to_string(),
+                };
+                let picked = self.screen_piece.as_ref() == Some(&this);
+                widgets::tile_back(ui, square, picked, response.hovered());
                 let room = square.shrink(size::GAP);
                 widgets::paint_piece(ui, room, texture, whole, part, false, true);
                 let under = Rect::from_min_max(pos2(spot.left(), square.bottom()), spot.max);
@@ -132,15 +139,12 @@ impl Editor {
                 widgets::words_cut(ui, under, Align2::CENTER_CENTER, words, text::small(), ink);
                 let response = response.on_hover_text(words);
                 if response.drag_started_by(egui::PointerButton::Primary) {
-                    egui::DragAndDrop::set_payload(
-                        ui.ctx(),
-                        DraggedPiece {
-                            picture: key.to_string(),
-                            piece: piece.clone(),
-                            size: [part[2], part[3]],
-                            name: words.to_string(),
-                        },
-                    );
+                    egui::DragAndDrop::set_payload(ui.ctx(), this.clone());
+                }
+                // Picked, it's what the picture tool puts down.
+                if response.clicked() {
+                    self.screen_piece = Some(this);
+                    self.screen_tool = ScreenTool::Picture;
                 }
                 if response.dragged()
                     && let Some(at) = ui.ctx().pointer_latest_pos()
@@ -180,25 +184,39 @@ impl Editor {
     }
 }
 
-/// Puts `piece` on the page's screen, its middle at `at` (in the screen's
-/// pixels), and picks it.
-pub(super) fn drop_piece(page: &mut OpenScreen, piece: DraggedPiece, at: [f32; 2]) {
+impl DraggedPiece {
+    /// It as a part of `screen`, as big as its picture.
+    pub(super) fn part(&self, screen: &Screen) -> Element {
+        let base = if game::bridge::usable_action(&self.name) {
+            self.name.as_str()
+        } else {
+            "Picture"
+        };
+        let mut element = Element::picture(&screen.free_name(base));
+        element.size = self.size.map(|v| v.max(1) as f32);
+        element.shows = Shows::Picture {
+            picture: self.picture.clone(),
+            piece: self.piece.clone(),
+        };
+        element
+    }
+}
+
+/// Puts `piece` on the page's screen, `size` big, its middle at `at` (in
+/// the screen's pixels), and picks it.
+pub(super) fn drop_piece(
+    page: &mut OpenScreen,
+    piece: &DraggedPiece,
+    at: [f32; 2],
+    size: [f32; 2],
+) {
     if page.screen.elements.len() >= screens::MOST_ELEMENTS {
         return;
     }
-    let base = if game::bridge::usable_action(&piece.name) {
-        piece.name.as_str()
-    } else {
-        "Picture"
-    };
-    let mut element = Element::picture(&page.screen.free_name(base));
-    element.size = piece.size.map(|v| v.max(1) as f32);
-    let ways = pin_ways(element.pin);
-    element.offset = [0, 1].map(|n| ((at[n] - element.size[n] / 2.0) * ways[n]).round());
-    element.shows = Shows::Picture {
-        picture: piece.picture,
-        piece: piece.piece,
-    };
+    let mut element = piece.part(&page.screen);
+    let rect = Rect::from_center_size(at.into(), element.size.into());
+    let whole = Rect::from_min_size(egui::Pos2::ZERO, size.into());
+    pin_near(&mut element, rect, whole);
     page.screen.elements.push(element);
     page.picked = Some(page.screen.elements.len() - 1);
     page.typed = None;
