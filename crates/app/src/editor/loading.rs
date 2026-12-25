@@ -518,7 +518,11 @@ impl Editor {
                 library.is_some_and(|l| pack::is_over(&l.pixels_path(entry)))
             });
             if !is_theirs {
-                self.pictures.insert(id, (picture, None));
+                let old = self.pictures.insert(id, (picture, None));
+                // One left from when the sheet was here before.
+                if let (Some((Some(old), _)), Some(renderer)) = (old, &mut self.renderer) {
+                    super::palettes::forget_picture(renderer, &mut self.recoloured, old);
+                }
             }
         }
         self.sights_stamp += 1;
@@ -601,11 +605,12 @@ impl Editor {
         kept.extend(stand_ins.iter().map(|(_, other)| other.clone()));
         // Those on a sheet go together, once none of them is wanted.
         let mut on_sheets = std::collections::HashSet::new();
+        // A sheet's memory is free only once all on it are gone.
+        let mut going = std::collections::HashSet::new();
         self.sheets_loaded.retain(|_, on_it| {
             let stays = on_it.iter().any(|key| kept.contains(key));
-            if stays {
-                on_sheets.extend(on_it.iter().cloned());
-            }
+            let whose = if stays { &mut on_sheets } else { &mut going };
+            whose.extend(on_it.iter().cloned());
             stays
         });
         let mut others: Vec<String> = self
@@ -615,8 +620,9 @@ impl Editor {
             .cloned()
             .collect();
         others.sort();
+        others.sort_by_key(|key| !going.contains(key));
         for key in others {
-            if taken <= most {
+            if taken <= most && !going.contains(&key) {
                 break;
             }
             if let (Some((Some(picture), _)), Some(renderer)) =

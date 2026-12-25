@@ -804,6 +804,7 @@ impl Editor {
         if let Some(page) = &mut self.skeleton_page {
             page.moved(from, to);
         }
+        self.stops.moved(from, to);
         self.effects.moved(from, to);
         self.sound_page.moved(from, to);
         self.moment_page.moved(from, to);

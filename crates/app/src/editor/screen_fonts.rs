@@ -17,6 +17,11 @@ pub(crate) struct ScreenFonts {
     seen: Vec<(String, PathBuf, Option<SystemTime>)>,
     /// The names of those the window has.
     names: Vec<String>,
+    /// The names of those just given to it: it has them from its next frame,
+    /// and words drawn in one before would stop the program.
+    coming: Option<Vec<String>>,
+    /// The Library's revision when `seen` was looked up.
+    looked: Option<u64>,
 }
 
 impl ScreenFonts {
@@ -51,17 +56,23 @@ const MOST_FONT: usize = 64 << 20;
 impl Editor {
     /// Gives the window the project's fonts again if they've changed since.
     pub(super) fn keep_screen_fonts(&mut self, ctx: &egui::Context) {
+        if let Some(names) = self.screen_fonts.coming.take() {
+            self.screen_fonts.names = names;
+        }
         let Some(library) = &self.library else {
             return;
         };
+        if self.screen_fonts.looked == Some(library.revision()) {
+            return;
+        }
+        self.screen_fonts.looked = Some(library.revision());
         let seen: Vec<(String, PathBuf, Option<SystemTime>)> = library
             .entries()
             .iter()
             .filter(|e| e.kind == crate::library::Kind::Font)
             .map(|e| {
                 let path = library.full_path(e);
-                let changed = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
-                (e.stem().to_string(), path, changed)
+                (e.stem().to_string(), path, e.modified)
             })
             .collect();
         if seen == self.screen_fonts.seen {
@@ -87,9 +98,12 @@ impl Editor {
         for words in trouble {
             self.console.add(super::console::Level::Warning, &words);
         }
-        self.screen_fonts = ScreenFonts {
-            seen,
-            names: fonts.into_iter().map(|(n, _)| n).collect(),
-        };
+        self.screen_fonts.seen = seen;
+        self.screen_fonts.coming = Some(fonts.into_iter().map(|(n, _)| n).collect());
+        ctx.request_repaint();
     }
 }
+
+#[cfg(test)]
+#[path = "screen_fonts_tests.rs"]
+mod tests;

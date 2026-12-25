@@ -1042,6 +1042,8 @@ impl Bridge {
         self.leave_level(left)?;
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
             context.let_go();
+            // Nothing laid over the game before is left over the one loaded.
+            context.laid = Default::default();
             context.look = look;
             context.light = light.map(|v| {
                 if v.is_finite() {

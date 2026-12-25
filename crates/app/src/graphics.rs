@@ -338,6 +338,14 @@ impl Memory {
         self.keep();
     }
 
+    /// The game ended before what was being tried was seen to work, and not
+    /// because of it: nothing is known of it.
+    pub(crate) fn never_mind(&mut self) {
+        if self.now.trying.take().is_some() {
+            self.keep();
+        }
+    }
+
     /// `mode` didn't draw.
     pub(crate) fn failed(&mut self, mode: Mode) {
         let tried = self.now.trying.take().filter(|t| t.mode == mode);

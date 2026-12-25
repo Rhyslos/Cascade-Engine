@@ -109,3 +109,10 @@ fn many_ticks_a_second_still_keep_up_with_a_slow_screen() {
     assert_eq!(Clock::new(240).most_ticks_a_frame(), 20);
     assert_eq!(Clock::new(10).most_ticks_a_frame(), 1);
 }
+
+#[test]
+fn a_window_drawn_seldom_keeps_the_game_s_speed_whatever_it_may_catch_up() {
+    let mut clock = Clock::new(60).catching_up(1);
+    let ticks: u32 = (0..15).map(|_| clock.advance_drawn(1.0 / 15.0, 15)).sum();
+    assert!((59..=60).contains(&ticks), "{ticks}");
+}

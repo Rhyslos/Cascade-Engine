@@ -6146,6 +6146,16 @@ fn a_level_change_with_a_fade_holds_the_game_goes_when_it_s_dark_and_comes_back(
     ask(&mut bridge);
     bridge.leave_level(&world).unwrap();
     assert!(!bridge.is_held() && bridge.faded().is_none());
+    // One loaded in the dark is seen.
+    let mut c = bridge.lua.app_data_mut::<Context>().unwrap();
+    c.laid.fade(1.0, 0.0, Some([0.0; 3]));
+    drop(c);
+    assert!(bridge.faded().is_some());
+    let mut loaded = World::default();
+    bridge
+        .load_game(&world, &mut loaded, &[], &[], [1.0; 3], None)
+        .unwrap();
+    assert_eq!(bridge.faded(), None);
 }
 
 /// A game with a slime, a camera at the start and `moment` called Hit,
@@ -6256,6 +6266,82 @@ fn a_moment_s_freeze_takes_the_player_s_time_and_what_follows_it_comes_right_aft
     bridge.time_passed(0.51);
     assert_eq!(bridge.speed(), 1.0);
     seen(&mut bridge, &mut world, 3, 3);
+    assert_eq!(bridge.take_sounds().len(), 1);
+}
+
+#[test]
+fn a_freeze_waits_before_slow_motion_and_takes_none_of_it() {
+    let (mut bridge, mut world) = seen_through_a_camera(
+        "        is ticks == 1? then {
+            World.slow(0.25, 0.5);
+            World.freeze(0.1);
+        }",
+    );
+    seen(&mut bridge, &mut world, 1, 1);
+    assert_eq!(bridge.speed(), 0.0);
+    bridge.time_passed(0.15);
+    assert_eq!(bridge.speed(), 0.25);
+    bridge.time_passed(0.4);
+    assert_eq!(bridge.speed(), 0.25);
+    bridge.time_passed(0.1);
+    assert_eq!(bridge.speed(), 1.0);
+}
+
+#[test]
+fn a_stronger_hit_freezes_longer_and_still_flashes_and_a_far_one_slows_nothing() {
+    use crate::moments::{Does, Moment};
+    let flash = Does::Flash {
+        colour: [1.0; 4],
+        whole: true,
+    };
+    let strong = Moment {
+        strength: 2.0,
+        parts: vec![does(0.0, 0.1, Does::Freeze), does(0.0, 0.16, flash)],
+        ..Moment::default()
+    };
+    let play = "Moments.play(Moment.Hit, entity.position);";
+    let (mut bridge, mut world, _) = hit_by(strong, play);
+    seen(&mut bridge, &mut world, 2, 2);
+    assert_eq!(bridge.speed(), 0.0);
+    bridge.time_passed(0.15);
+    assert_eq!(bridge.speed(), 0.0, "twice as long");
+    bridge.time_passed(0.1);
+    seen(&mut bridge, &mut world, 3, 3);
+    assert!(bridge.flashing().is_some());
+    let slow = Moment {
+        far: 12.0,
+        parts: vec![does(0.0, 0.5, Does::Slow { speed: 0.2 })],
+        ..Moment::default()
+    };
+    let far = "Moments.play(Moment.Hit, [40, 0]);";
+    let (mut bridge, mut world, _) = hit_by(slow, far);
+    seen(&mut bridge, &mut world, 2, 2);
+    assert_eq!(bridge.speed(), 1.0);
+}
+
+#[test]
+fn very_slow_motion_skips_none_of_its_moment_and_a_push_at_once_pushes() {
+    use crate::moments::{Does, Moment};
+    let sound = Does::Sound {
+        sound: "s1".into(),
+        volume: 1.0,
+    };
+    let moment = Moment {
+        parts: vec![
+            does(0.0, 0.0, Does::Push { by: 2.0 }),
+            does(0.0, 0.1, Does::Slow { speed: 0.01 }),
+            does(0.3, 0.0, sound),
+        ],
+        ..Moment::default()
+    };
+    let call = "Moments.playOn(Moment.Hit, entity, entity.position - [3, 0]);";
+    let (mut bridge, mut world, slime) = hit_by(moment, call);
+    let from = world.world_transform(slime).unwrap().position[0];
+    seen(&mut bridge, &mut world, 2, 6);
+    let to = world.world_transform(slime).unwrap().position[0];
+    assert!((to - from - 2.0).abs() < 1e-3, "{from} to {to}");
+    assert!(bridge.take_sounds().is_empty(), "too soon");
+    seen(&mut bridge, &mut world, 7, 20);
     assert_eq!(bridge.take_sounds().len(), 1);
 }
 

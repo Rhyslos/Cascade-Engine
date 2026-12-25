@@ -125,12 +125,16 @@ impl Context {
         let mut over = [None; 2];
         playing.retain_mut(|one| {
             let from = one.gone;
-            let speed = match one.slowed {
-                Some((speed, until)) if from < until => speed,
-                _ => 1.0,
+            // A tick takes longer of the player's time in slow motion, as
+            // far as that lasts.
+            one.gone += match one.slowed {
+                Some((speed, until)) if from < until => {
+                    let speed = speed.max(0.01);
+                    let slow = (delta / speed).min(until - from);
+                    slow + (delta - slow * speed).max(0.0)
+                }
+                _ => delta,
             };
-            // A tick takes longer of the player's time in slow motion.
-            one.gone += delta / speed.max(0.01);
             let mut started: Vec<_> = one
                 .moment
                 .clone()
@@ -146,15 +150,20 @@ impl Context {
                     // No tick runs in a freeze: its time is passed over, and
                     // what starts in it starts as it ends.
                     Does::Freeze => {
+                        // Stronger, it holds longer, and the rest waits for
+                        // it to end.
                         let lasts = part.lasts * one.strong;
                         if lasts > 0.0 {
-                            self.laid.slow = Some(Slow::new(0.0, lasts));
+                            self.laid.freeze(f64::from(lasts));
                             let was = one.gone;
-                            one.gone += lasts;
+                            one.gone += lasts.min(part.lasts);
                             started.extend(one.moment.starting(was, one.gone).into_iter().cloned());
                         }
                     }
+                    // Out of reach, it isn't felt; at its edge, less.
+                    Does::Slow { .. } if one.strong <= 0.0 => {}
                     Does::Slow { speed } => {
+                        let speed = 1.0 + (speed - 1.0) * one.strong.min(1.0);
                         self.laid.slow = Some(Slow::new(speed, part.lasts));
                         one.slowed = Some((speed, part.at + part.lasts));
                     }
@@ -167,7 +176,12 @@ impl Context {
                     _ => {}
                 }
             }
-            let before = one.moment.feel(from, one.strong).pushed;
+            // On its first tick nothing was pushed yet, however short.
+            let before = if from > 0.0 {
+                one.moment.feel(from, one.strong).pushed
+            } else {
+                0.0
+            };
             let mut feel = one.moment.feel(one.gone, one.strong);
             if !self.settings.shaking {
                 feel.shake = 0.0;

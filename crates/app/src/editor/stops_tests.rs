@@ -226,3 +226,16 @@ fn stops_go_with_their_lines_as_the_code_changes() {
     stops.follow("a.cas", "a\nd\ne", "");
     assert_eq!(lines(&stops), [1], "never past the end, nor two on a line");
 }
+
+#[test]
+fn stops_follow_a_file_that_s_renamed_or_whose_folder_moves() {
+    let (mut editor, folder) = ready("moved", SLIME, &[12]);
+    let mut asked = |from: &str, to: &str| {
+        editor.stops.moved(from, to);
+        editor.stops.lines[0].stop.file.clone()
+    };
+    assert_eq!(asked("other.cas", "more.cas"), "slime.cas");
+    assert_eq!(asked("slime.cas", "code/slime.cas"), "code/slime.cas");
+    assert_eq!(asked("code", "beings"), "beings/slime.cas");
+    let _ = std::fs::remove_dir_all(&folder);
+}

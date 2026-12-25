@@ -249,6 +249,32 @@ fn a_condition_stops_only_when_it_is_so_and_a_wrong_one_stops_and_says_why() {
 }
 
 #[test]
+fn a_condition_in_a_loop_that_never_ends_doesn_t_keep_it_going() {
+    let source = "module Slime {
+    int much: 0;
+    update {
+        loop (true) {
+            much +: 1;
+        }
+    }
+}
+end
+";
+    // Made and run on a thread of its own, so this ends though it wouldn't.
+    let (send, ended) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let (mut bridge, world) = ready(source, "Slime");
+        bridge.stop_at(&[when(5, "much < 0")], false);
+        let Ran::Done(end) = tick(bridge, world, 1) else {
+            panic!("it stopped");
+        };
+        send.send(end.ran.is_err()).unwrap();
+    });
+    let long = std::time::Duration::from_secs(30);
+    assert_eq!(ended.recv_timeout(long), Ok(true), "it never ended");
+}
+
+#[test]
 fn mistakes_stop_nothing_unless_asked_and_a_stand_in_shows_the_game_meanwhile() {
     let source = SLIME.replace(
         "int left: hp - much;",

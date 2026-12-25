@@ -35,6 +35,12 @@ pub(super) struct Stops {
     pub(super) inside: std::collections::BTreeMap<usize, Vec<game::bridge::Shown>>,
     /// The line to bring into view on the code page.
     pub(super) show: Option<usize>,
+    /// Whether they were changed while the game stood stopped, so it's told
+    /// as its tick ends.
+    late: bool,
+    /// Ticks run since what follows them was done: those before one that
+    /// stopped half way.
+    pub(super) ran: u32,
 }
 
 /// A tick stopped half way.
@@ -73,6 +79,26 @@ impl Stops {
                 ..l.stop.clone()
             })
             .collect()
+    }
+
+    /// Whether the game waits to be told of changed stops.
+    pub(super) fn waiting_to_tell(&self) -> bool {
+        self.late
+    }
+
+    /// Follows a file or folder moved or renamed from `from` to `to`.
+    pub(super) fn moved(&mut self, from: &str, to: &str) {
+        let shown = super::code_page::shown_name;
+        let renamed = shown(from).zip(shown(to));
+        for line in &mut self.lines {
+            let file = &mut line.stop.file;
+            match &renamed {
+                Some((from, to)) if file == from => file.clone_from(to),
+                _ => {
+                    super::table_page::follow_path(file, from, to);
+                }
+            }
+        }
     }
 
     /// Moves the stops in `file` with their lines as its text goes from
@@ -131,8 +157,10 @@ impl Editor {
     /// stopped in ends.
     pub(super) fn give_stops(&mut self) {
         if self.stops.now.is_some() {
+            self.stops.late = true;
             return;
         }
+        self.stops.late = false;
         let Some(bridge) = &mut self.game else {
             return;
         };
@@ -316,6 +344,7 @@ impl Editor {
         if !now.was_paused {
             self.pause_game_sounds(false);
         }
+        self.stops.ran += 1;
         if self.tick_ended(end) {
             self.run_from(now.number + 1, now.last);
         }

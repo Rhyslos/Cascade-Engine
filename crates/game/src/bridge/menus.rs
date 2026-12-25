@@ -100,6 +100,9 @@ impl Context {
                 item: button.on.item.unwrap_or(0),
                 words: button.words.clone(),
             });
+            // The button may let the game go on in this very tick, whose
+            // hero mustn't jump at it too.
+            self.frame.use_up_presses();
         }
     }
 

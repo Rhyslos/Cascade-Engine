@@ -405,14 +405,15 @@ impl Steer for Stops {
         else {
             return Go::Continue;
         };
-        // Standing still isn't taking too long.
-        self.guard.end();
+        // Standing still isn't taking too long; a line only passed is, in a
+        // loop that never ends.
+        let left = self.guard.hold();
         let (passes, trouble) = self.passes(debugger, &lua, &pause);
-        let place = if passes {
-            None
-        } else {
-            self.place(debugger, &lua, trouble)
-        };
+        if passes {
+            self.guard.go_on(left);
+            return Go::Continue;
+        }
+        let place = self.place(debugger, &lua, trouble);
         let go = place.map_or(Go::Continue, |place| {
             let mut answer = Answer::Stopped(Box::new(place));
             loop {

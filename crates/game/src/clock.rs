@@ -115,11 +115,23 @@ impl Clock {
     /// gives how many ticks to run now: none while paused, at most
     /// [`Clock::most_ticks_a_frame`].
     pub fn advance(&mut self, real: f64) -> u32 {
+        self.advance_drawn(real, 0)
+    }
+
+    /// As [`Clock::advance`], in a window drawn only `frames` times a second
+    /// (0 for as often as can be): as many ticks run as that needs to keep
+    /// the game's speed.
+    pub fn advance_drawn(&mut self, real: f64, frames: u32) -> u32 {
         if self.paused || !real.is_finite() || real <= 0.0 {
             return 0;
         }
         self.waiting += real * self.speed.max(0.0);
-        let most = self.most_ticks_a_frame();
+        let needed = match frames {
+            0 => 0,
+            // One more, for a frame that comes a little late.
+            frames => self.ticks_per_second.div_ceil(frames) + 1,
+        };
+        let most = self.most_ticks_a_frame().max(needed);
         let mut due = 0;
         while self.waiting >= self.delta() && due < most {
             self.waiting -= self.delta();

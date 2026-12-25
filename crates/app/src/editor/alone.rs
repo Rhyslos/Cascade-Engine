@@ -150,6 +150,12 @@ impl Editor {
         self.pause_game_sounds(false);
     }
 
+    /// Gives the window the game's fonts as it loads, so its first frame has
+    /// them.
+    pub(crate) fn alone_loads(&mut self, ctx: &egui::Context) {
+        self.keep_screen_fonts(ctx);
+    }
+
     /// The project's picture `id`: none when it's gone.
     pub(crate) fn picture_file(&self, id: &str) -> Option<image::RgbaImage> {
         let library = self.library.as_ref()?;
@@ -318,12 +324,14 @@ impl Editor {
     }
 
     /// How the player wants the game's window, where they've chosen and the
-    /// project lets them.
-    pub(crate) fn window_chosen(&self) -> Window {
-        match &self.game {
-            Some(game) if self.graphics().players_choose => game.window_chosen(),
-            _ => Window::default(),
-        }
+    /// project lets them: nothing is known while no game runs.
+    pub(crate) fn window_chosen(&self) -> Option<Window> {
+        let game = self.game.as_ref()?;
+        Some(if self.graphics().players_choose {
+            game.window_chosen()
+        } else {
+            Window::default()
+        })
     }
 
     /// Whether there's no editor round the game.

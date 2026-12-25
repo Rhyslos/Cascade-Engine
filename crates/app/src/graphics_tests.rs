@@ -97,6 +97,11 @@ fn a_mode_that_crashed_the_game_counts_as_failed_and_one_that_worked_doesn_t() {
     memory.trying(Mode::DirectX12, "Card");
     memory.worked();
     assert!(!Memory::open(Some(&at)).has_failed(Mode::DirectX12, "Card"));
+    // One closed before it was seen to work didn't fail.
+    let mut memory = Memory::open(Some(&at));
+    memory.trying(Mode::DirectX12, "Card");
+    memory.never_mind();
+    assert!(!Memory::open(Some(&at)).has_failed(Mode::DirectX12, "Card"));
     // A file that can't be read is as none.
     std::fs::write(at.join(FILE), "not = [toml").unwrap();
     assert_eq!(Memory::open(Some(&at)).now, Remembered::default());
