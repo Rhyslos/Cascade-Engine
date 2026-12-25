@@ -22,6 +22,8 @@ The middle is the game's picture, with the level that's open behind it. The word
 
 **Show something from the game.** Words between `{` and `}` are read every tick: `Coins {Score.coins}`. A bar's **Value** and **Most** are read the same way: `Player.hp` out of `Player.maxHp`. What's named there must be an exported `single module` ([Levels and saving](levels-and-saving.md)).
 
+**Work on several parts at once:** `Shift + click` picks more, on the picture or in the list, and lets go of one that's picked. A drag, the arrows, `Ctrl + D` and `Delete` then do the same to them all.
+
 **Draw any shape with the pen** (`5`): click for a point, drag for one the line bends through, and press `Enter` or click the first point to finish. With a shape picked, the pen drags its points and bends, a click on its line adds a point, `Alt + click` makes one sharp or round, and `Delete` takes it away.
 
 **Show a part only sometimes:** under **Tied to the game**, write what it's **Shown while**, such as `Bag.isFull()`. Its **Colour** can come from the game too. A bar can have **another colour when low**.

@@ -97,7 +97,7 @@ pub(super) fn element_menu(ui: &mut Ui) -> Option<Act> {
     act
 }
 
-/// Does `act` to the element at `at`.
+/// Does `act` to the element at `at`, and to the others picked with it.
 pub(super) fn act_on(page: &mut OpenScreen, at: usize, act: Act) {
     if at >= page.screen.elements.len() {
         return;
@@ -108,8 +108,37 @@ pub(super) fn act_on(page: &mut OpenScreen, at: usize, act: Act) {
             page.typed = None;
             page.focus = Some(Focus::Name);
         }
-        Act::Duplicate => duplicate_element(page, at),
-        Act::Delete => remove_element(page, at),
+        Act::Duplicate | Act::Delete => {
+            // One of several picked: all of them.
+            let several = page.all_picked().contains(&at);
+            let names = match several {
+                true => page.picked_tops(),
+                false => vec![page.screen.elements[at].name.clone()],
+            };
+            let mut copies = Vec::new();
+            for name in names.iter().rev() {
+                let Some(at) = page.screen.elements.iter().position(|e| e.name == *name) else {
+                    continue;
+                };
+                match act {
+                    Act::Delete => remove_element(page, at),
+                    _ => {
+                        page.pick(None);
+                        duplicate_element(page, at);
+                        let copy = page.picked.map(|n| page.screen.elements[n].name.clone());
+                        copies.extend(copy);
+                    }
+                }
+            }
+            if !copies.is_empty() {
+                let place = |name: &String| {
+                    let elements = &page.screen.elements;
+                    elements.iter().position(|e| e.name == *name)
+                };
+                let all: Vec<usize> = copies.iter().rev().filter_map(place).collect();
+                page.pick_all(&all);
+            }
+        }
     }
 }
 
@@ -207,8 +236,7 @@ pub(super) fn remove_element(page: &mut OpenScreen, at: usize) {
         }
     }
     page.screen.elements.remove(at);
-    page.picked = None;
-    page.typed = None;
+    page.pick(None);
 }
 
 /// The icon of what `shows` is.
@@ -348,7 +376,8 @@ fn in_a_fold(page: &OpenScreen, at: usize) -> bool {
 fn element_rows(ui: &mut Ui, area: Rect, page: &mut OpenScreen) {
     ui.spacing_mut().item_spacing.y = 0.0;
     let mut acted = None;
-    let released = ui.input(|i| i.pointer.any_released());
+    let (released, more) = ui.input(|i| (i.pointer.any_released(), i.modifiers.shift));
+    let all = page.all_picked();
     let mut dropped: Option<Option<usize>> = None;
     for at in tree_order(&page.screen) {
         if in_a_fold(page, at) {
@@ -386,7 +415,7 @@ fn element_rows(ui: &mut Ui, area: Rect, page: &mut OpenScreen) {
                 fold_room: true,
                 folded,
                 fold_id: ui.id().with(("fold", &name)),
-                picked: page.picked == Some(at),
+                picked: all.contains(&at),
                 quiet: element.hidden,
                 band: None,
                 line_above: false,
@@ -410,11 +439,15 @@ fn element_rows(ui: &mut Ui, area: Rect, page: &mut OpenScreen) {
         let response = row.response;
         if response.drag_started_by(egui::PointerButton::Primary) {
             page.dragged = Some(at);
-            page.picked = Some(at);
+            if !all.contains(&at) {
+                page.pick(Some(at));
+            }
         }
-        if (response.clicked() && !row.fold_clicked) || response.secondary_clicked() {
-            page.picked = Some(at);
-            page.typed = None;
+        let clicked = response.clicked() && !row.fold_clicked;
+        if clicked && more {
+            page.pick_more(at);
+        } else if clicked || (response.secondary_clicked() && !all.contains(&at)) {
+            page.pick(Some(at));
         }
         if response.double_clicked() {
             act_on(page, at, Act::Rename);
@@ -440,11 +473,43 @@ fn element_rows(ui: &mut Ui, area: Rect, page: &mut OpenScreen) {
         dropped = Some(None);
     }
     if let (Some(moving), Some(onto)) = (page.dragged, dropped) {
-        drop_element(page, moving, onto);
+        drop_picked(page, moving, onto);
     }
     if released {
         page.dragged = None;
     }
+}
+
+/// Drops the part at `moving` onto `onto` ([`drop_element`]), with the others
+/// picked with it, in the list's order.
+fn drop_picked(page: &mut OpenScreen, moving: usize, onto: Option<usize>) {
+    let name_of = |page: &OpenScreen, at: usize| page.screen.elements[at].name.clone();
+    let place = |page: &OpenScreen, name: &String| {
+        let elements = &page.screen.elements;
+        elements.iter().position(|e| e.name == *name)
+    };
+    let several = page.all_picked();
+    let mut names = match several.contains(&moving) {
+        true => page.picked_tops(),
+        false => vec![name_of(page, moving)],
+    };
+    names.sort_by_key(|name| place(page, name));
+    let picked: Vec<String> = several.iter().map(|at| name_of(page, *at)).collect();
+    let onto = onto.map(|at| name_of(page, at));
+    // None into another of them.
+    let into = onto.as_ref().and_then(|name| place(page, name));
+    let taken = names.iter().filter_map(|name| place(page, name));
+    if into.is_some_and(|into| taken.clone().any(|at| holds_part(&page.screen, at, into))) {
+        return;
+    }
+    for name in &names {
+        if let Some(at) = place(page, name) {
+            let onto = onto.as_ref().and_then(|name| place(page, name));
+            drop_element(page, at, onto);
+        }
+    }
+    let all: Vec<usize> = picked.iter().filter_map(|name| place(page, name)).collect();
+    page.pick_all(&all);
 }
 
 /// Whether other parts can sit in `element`: a panel, a list or a pop-up.

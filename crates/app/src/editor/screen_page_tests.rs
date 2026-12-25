@@ -880,3 +880,78 @@ fn esc_lets_go_of_the_pen_s_drawing_before_the_pen() {
             .is_empty()
     );
 }
+
+#[test]
+fn shift_picks_more_and_they_move_copy_and_go_together() {
+    let parts = vec![
+        square("A", [10.0, 10.0], 20.0),
+        square("B", [60.0, 10.0], 20.0),
+        Element {
+            pin: Pin::TopRight,
+            ..square("C", [10.0, 60.0], 20.0)
+        },
+    ];
+    let (mut editor, area) = with_screen(parts);
+    editor.screen_view.snap = false;
+    let mut window = Window::high(480.0);
+    let mut draw = |ui: &mut Ui| editor.screen_page(ui, area, None);
+    window.frame(vec![], &mut draw);
+    let [a, b, c] = ["part A", "part B", "part C"].map(|n| window.find(n));
+    let pixel = a.width() / 20.0;
+    let shift = |on: bool| {
+        egui::Event::ModifiersChanged(match on {
+            true => egui::Modifiers::SHIFT,
+            false => egui::Modifiers::NONE,
+        })
+    };
+    click(&mut window, a.center(), &mut draw);
+    window.frame(vec![shift(true)], &mut draw);
+    click(&mut window, b.center(), &mut draw);
+    click(&mut window, c.center(), &mut draw);
+    // Again lets go of it alone.
+    click(&mut window, b.center(), &mut draw);
+    window.frame(vec![shift(false)], &mut draw);
+    let to = a.center() + vec2(5.0, 3.0) * pixel;
+    drag(&mut window, a.center(), to, &mut draw);
+    let page = editor.screen_page.as_mut().unwrap();
+    let offsets: Vec<[f32; 2]> = page.screen.elements.iter().map(|e| e.offset).collect();
+    // The one pinned to the right goes the same way on the screen.
+    assert_eq!(offsets, [[15.0, 13.0], [60.0, 10.0], [5.0, 63.0]]);
+    assert!(page.step(true));
+    assert_eq!(page.screen.elements[2].offset, [10.0, 60.0], "one step");
+    assert_eq!(page.all_picked(), [0, 2]);
+    act_on(page, 0, Act::Duplicate);
+    let names = |page: &OpenScreen| -> Vec<String> {
+        page.screen
+            .elements
+            .iter()
+            .map(|e| e.name.clone())
+            .collect()
+    };
+    assert_eq!(names(page), ["A", "A2", "B", "C", "C2"]);
+    assert_eq!(page.all_picked(), [1, 4], "the copies are picked");
+    act_on(page, 1, Act::Delete);
+    assert_eq!(names(page), ["A", "B", "C"]);
+    assert!(page.all_picked().is_empty());
+}
+
+#[test]
+fn a_part_in_another_one_picked_goes_with_it_once() {
+    let inside = Element {
+        parent: Some("Box".to_string()),
+        ..square("In", [2.0, 2.0], 5.0)
+    };
+    let mut page = page(vec![
+        square("Box", [0.0, 0.0], 50.0),
+        inside,
+        square("C", [80.0, 0.0], 9.0),
+    ]);
+    page.pick(Some(0));
+    page.pick_more(1);
+    page.pick_more(2);
+    assert_eq!(page.picked_tops(), ["C", "Box"]);
+    // Picking one alone, then the last again, doesn't bring them all back.
+    page.pick(Some(0));
+    page.pick(Some(2));
+    assert_eq!(page.all_picked(), [2]);
+}
