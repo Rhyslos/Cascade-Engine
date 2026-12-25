@@ -18,6 +18,7 @@ fn the_arguments_read_back() {
     asked.graphics = Some(graphics::Mode::OpenGl);
     let mode = [&level[..], &["--graphics", "opengl"]].concat();
     assert_eq!(reads(&mode), Ok(asked.clone()));
+    asked.beside = true;
     assert_eq!(read(arguments(&asked)), Ok(asked));
 }
 

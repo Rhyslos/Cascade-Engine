@@ -53,6 +53,8 @@ rustc-hash.workspace = true
 # needs system libraries the checks don't have.
 [target.'cfg(windows)'.dependencies]
 gilrs.workspace = true
+# Keeps the screen on while a game is played with a gamepad.
+keepawake.workspace = true
 
 [target.'cfg(windows)'.build-dependencies]
 winresource.workspace = true

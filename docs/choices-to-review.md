@@ -1073,3 +1073,16 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **Another graphics mode counts from the next start.** *Alternative:* at once, with the window opened again.
 - **A mode the player chose is tried first, and the others if it fails,** so a wrong choice never locks them out. *Alternative:* only theirs.
 - **The ready-made options screen has Full screen, Vertical sync, Most frames and Graphics too.** One made before stays as it is. *Alternative:* a second screen for them.
+
+## The window and starting (2026-12-25)
+
+- **In a window that's put away, a game that goes on plays on unseen.** *Alternative:* it stands still until it's back.
+- **The window appears once it has something in it,** so it's never seen empty. *Alternative:* at once, white for a moment.
+- **The loading picture grows in whole steps,** and what's pressed while it shows isn't heard by the game. *Alternative:* a press skips it.
+- **Music and sounds start when the loading picture goes.** *Alternative:* under it.
+- **Alt + Enter is kept as the player's choice,** as Full screen on the options screen is, when the project lets players choose; otherwise it lasts until the game closes. *Alternative:* never kept.
+- **A window left on a screen that's gone opens in the middle.** *Alternative:* wherever it was.
+- **The window's place is remembered, and the screen kept awake, at first;** one copy at a time isn't. *Alternative:* all off.
+- **The screen is kept awake only while the game's window is in front.** *Alternative:* always.
+- **Playing from the editor in its own window always opens another copy,** so what's tried is always what was just made. *Alternative:* the one running comes to the front.
+- **Renaming or moving the first level keeps it the first level.** Before, the project lost it.

@@ -30,6 +30,7 @@ fn every_page_is_in_one_category_once() {
         SettingsPage::Time,
         SettingsPage::Pictures,
         SettingsPage::Graphics,
+        SettingsPage::Starting,
         SettingsPage::Slopes,
         SettingsPage::Layers,
         SettingsPage::Actions,

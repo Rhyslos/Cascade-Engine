@@ -128,6 +128,7 @@ pub(crate) use unsaved::Leaving;
 mod path_cards;
 mod path_points;
 mod viewport;
+mod window_page;
 mod zone_points;
 mod zone_shaping;
 
@@ -430,6 +431,8 @@ pub(crate) struct Editor {
     found_last: Vec<game::world::EntityId>,
     /// This computer's graphics, for Project settings › Graphics.
     this_computer: graphics_page::ThisComputer,
+    /// Whether the window isn't in front while the game plays.
+    is_away: bool,
     /// The game played with no editor round it, in the player.
     alone: Option<alone::Alone>,
     /// The problems found last, when, and the files' texts read for them.
@@ -693,6 +696,7 @@ impl Editor {
             between: between::Between::default(),
             found_last: Vec::new(),
             this_computer: graphics_page::ThisComputer::default(),
+            is_away: false,
             alone: None,
             problems: Vec::new(),
             problems_found: None,
@@ -756,11 +760,13 @@ impl Editor {
         self.show_traces || self.debugging().traces
     }
 
-    /// Whether the game stops while the editor's window isn't in front.
-    pub(super) fn pauses_when_away(&self) -> bool {
+    /// What the game does while its window isn't in front: in the editor,
+    /// the editor's.
+    pub(super) fn when_away(&self) -> crate::window_settings::Away {
         self.project
             .as_ref()
-            .is_some_and(|p| p.file.game.pause_when_away)
+            .map(|p| p.file.window.away)
+            .unwrap_or_default()
     }
 
     pub(super) fn keep_project_settings(&mut self) {

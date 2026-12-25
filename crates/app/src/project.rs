@@ -69,6 +69,12 @@ pub(crate) struct ProjectFile {
     /// How the whole game sounds.
     #[serde(default, skip_serializing_if = "GameSound::is_new")]
     pub(crate) sound: GameSound,
+    /// The game's own window, and how it starts.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::window_settings::Settings::is_new"
+    )]
+    pub(crate) window: crate::window_settings::Settings,
     /// What the game draws with outside the editor.
     #[serde(default, skip_serializing_if = "crate::graphics::Settings::is_new")]
     pub(crate) graphics: crate::graphics::Settings,
@@ -449,8 +455,10 @@ pub(crate) struct Game {
     #[serde(default = "steepest_slope", skip_serializing_if = "is_steepest_slope")]
     pub(crate) steepest_slope: f32,
     /// Whether the game's window opens filling the screen.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) full_screen: bool,
+    /// Files from before `[window]` said this and `pause_when_away` here:
+    /// moved there as they're read, and never written.
+    #[serde(default, skip_serializing)]
+    full_screen: bool,
     /// The game's window at first, as times its resolution.
     #[serde(default = "window_times", skip_serializing_if = "is_window_times")]
     pub(crate) window_times: u32,
@@ -458,8 +466,12 @@ pub(crate) struct Game {
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub(crate) resizable: bool,
     /// Whether the game stops while its window isn't in front.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) pause_when_away: bool,
+    #[serde(default, skip_serializing)]
+    pause_when_away: bool,
+    /// The most ticks run before a frame is shown, after a stutter: 0 for as
+    /// many as a twelfth of a second has.
+    #[serde(default, skip_serializing_if = "is_none_caught_up")]
+    pub(crate) most_caught_up: u32,
     /// Whether frames wait for the screen, so they never tear.
     /// Files from before the Graphics page said so here: moved there as
     /// they're read, and never written.
@@ -499,6 +511,10 @@ fn is_yes(on: &bool) -> bool {
 
 fn dead_zone() -> f32 {
     game::input::DEAD_ZONE
+}
+
+fn is_none_caught_up(most: &u32) -> bool {
+    *most == 0
 }
 
 fn is_dead_zone(dead: &f32) -> bool {
@@ -620,6 +636,7 @@ impl From<&PixelSettings> for Game {
             window_times: window_times(),
             resizable: true,
             pause_when_away: false,
+            most_caught_up: 0,
             vsync: true,
             dead_zone: dead_zone(),
         }
@@ -784,6 +801,13 @@ pub(crate) fn read(text: &str) -> Result<ProjectFile, String> {
     if !std::mem::replace(&mut file.game.vsync, true) {
         file.graphics.vsync = crate::graphics::Vsync::Off;
     }
+    if std::mem::take(&mut file.game.full_screen) {
+        file.window.starts = crate::window_settings::Starts::FullScreen;
+    }
+    if std::mem::take(&mut file.game.pause_when_away) {
+        file.window.away = crate::window_settings::Away::Pauses;
+    }
+    file.window.tidy();
     Ok(file)
 }
 
@@ -884,6 +908,7 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
             languages: Vec::new(),
             speakers: Vec::new(),
             sound: GameSound::default(),
+            window: Default::default(),
             graphics: crate::graphics::Settings::default(),
             debug: Debugging::default(),
             grid: ViewGrid::default(),

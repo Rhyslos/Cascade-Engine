@@ -58,6 +58,8 @@ hound = "3.5"
 # Reading Ogg Vorbis files.
 lewton = "0.10"
 ogg = "0.8"
+# The screen kept on, on Windows only.
+keepawake = { version = "0.6", default-features = false }
 # Gamepads, read on Windows only.
 gilrs = "0.11"
 proptest = { version = "1", default-features = false, features = ["std"] }

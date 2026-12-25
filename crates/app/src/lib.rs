@@ -18,7 +18,9 @@ mod launcher;
 mod level_file;
 mod level_sprites;
 mod library;
+mod loading_picture;
 mod old_endings;
+mod one_copy;
 mod outside;
 #[cfg(test)]
 mod outside_tests;
@@ -32,6 +34,7 @@ mod scene;
 mod sheet;
 mod ui;
 mod updates;
+mod window_settings;
 
 use eframe::egui;
 

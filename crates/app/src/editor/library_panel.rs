@@ -147,6 +147,9 @@ impl Editor {
         {
             self.library_panel.folder.clear();
         }
+        for (from, to) in &changes.moved {
+            self.follow_first_level(from, to);
+        }
         if touched {
             self.follow_table_files();
             self.follow_screen_file();
@@ -978,6 +981,7 @@ impl Editor {
                 self.follow_move(&from_full, &to_full);
                 self.follow_table_move(path, &to);
                 self.follow_flow_path(path, &to);
+                self.follow_first_level(path, &to);
                 if super::flow_files::is_flow(path) {
                     self.follow_flow_rename(path, &to);
                 }
@@ -1045,18 +1049,20 @@ impl Editor {
 
     /// Moves the file or folder at `what` into the folder `into`, saying
     /// so. Every open tab follows if its file was what moved, or inside it.
-    fn move_file(&mut self, what: &str, into: &str) {
+    pub(super) fn move_file(&mut self, what: &str, into: &str) {
         let Some(library) = &mut self.library else {
             return;
         };
         let from_full = library.root().join(what);
         let name = what.rsplit('/').next().unwrap_or(what).to_string();
+        let mut moved = None;
         self.message = Some(match library.move_into(what, into) {
             Ok(to) => {
                 let to_full = library.root().join(&to);
                 self.follow_move(&from_full, &to_full);
                 self.follow_table_move(what, &to);
                 self.follow_flow_path(what, &to);
+                moved = Some(to.clone());
                 self.library_panel.picked = Some(to);
                 let place = if into.is_empty() {
                     "the top folder"
@@ -1067,6 +1073,26 @@ impl Editor {
             }
             Err(why) => format!("Couldn't move {name}: {why}"),
         });
+        if let Some(to) = moved {
+            self.follow_first_level(what, &to);
+        }
+    }
+
+    /// After a file or folder moved from `from` to `to`: the first level
+    /// keeps being it, if it was that or inside it.
+    fn follow_first_level(&mut self, from: &str, to: &str) {
+        let Some(project) = &mut self.project else {
+            return;
+        };
+        let main = &project.file.main;
+        let rest = main.strip_prefix(from);
+        let Some(rest) = rest.filter(|rest| rest.is_empty() || rest.starts_with('/')) else {
+            return;
+        };
+        project.file.main = format!("{to}{rest}");
+        if let Err(why) = project.save() {
+            self.message = Some(format!("Couldn't keep the first level: {why}"));
+        }
     }
 
     /// Places the picture `dragged` was dragged from at `place` in the
@@ -1180,7 +1206,7 @@ fn shortened(ui: &egui::Ui, name: &str, width: f32) -> String {
 /// bytes, or why it can't be: not a picture, damaged, or bigger than
 /// [`PICTURE_MOST`] pixels a side.
 pub(super) fn read_picture(path: &std::path::Path) -> Result<image::RgbaImage, String> {
-    let bytes = crate::files::read_bytes(path, 64 << 20)?;
+    let bytes = crate::files::read_bytes(path, crate::files::MOST_PICTURE)?;
     read_picture_bytes(&bytes)
 }
 

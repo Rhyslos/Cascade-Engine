@@ -16,6 +16,9 @@ pub const TICKS_A_SECOND_RANGE: (u32, u32) = (10, 240);
 /// racing to catch up, which would make it stall again.
 pub const MOST_CATCH_UP: f64 = 1.0 / 12.0;
 
+/// The most ticks before one drawing that a game's settings can ask for.
+pub const MOST_TICKS_A_FRAME: u32 = 60;
+
 /// The game's clock.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Clock {
@@ -29,6 +32,9 @@ pub struct Clock {
     pub paused: bool,
     /// Ticks a second, from the game's settings.
     ticks_per_second: u32,
+    /// The most ticks run before one drawing: 0 for [`MOST_CATCH_UP`] of
+    /// game time.
+    most: u32,
 }
 
 impl Default for Clock {
@@ -39,6 +45,7 @@ impl Default for Clock {
             speed: 1.0,
             paused: false,
             ticks_per_second: TICKS_PER_SECOND,
+            most: 0,
         }
     }
 }
@@ -53,14 +60,24 @@ impl Clock {
         }
     }
 
+    /// It, running at most `most` ticks before one drawing: 0 for as many as
+    /// it does by itself.
+    pub fn catching_up(mut self, most: u32) -> Self {
+        self.most = most.min(MOST_TICKS_A_FRAME);
+        self
+    }
+
     /// Ticks a second.
     pub fn ticks_per_second(&self) -> u32 {
         self.ticks_per_second
     }
 
     /// The most ticks run before one drawing: [`MOST_CATCH_UP`] of game
-    /// time, at least one.
+    /// time, at least one, or as many as it was told.
     pub fn most_ticks_a_frame(&self) -> u32 {
+        if self.most > 0 {
+            return self.most;
+        }
         ((f64::from(self.ticks_per_second) * MOST_CATCH_UP).ceil() as u32).max(1)
     }
 

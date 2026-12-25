@@ -16,7 +16,9 @@ fn project(name: &str, code: &str) -> PathBuf {
 
 fn alone(root: &Path, saves: Option<PathBuf>) -> Editor {
     let mut game = Editor::headless();
-    game.open_alone_with(root, None, saves).expect("it opens");
+    game.open_to_play(root, None, saves).expect("it opens");
+    game.alone_starts();
+    game.alone_is_seen();
     game
 }
 
@@ -80,7 +82,7 @@ fn its_saves_go_where_it_s_told() {
 fn a_level_that_isn_t_there_says_so() {
     let root = project("missing", COUNTS);
     let mut game = Editor::headless();
-    let why = game.open_alone_with(&root, Some("cave.clevel"), None);
+    let why = game.open_to_play(&root, Some("cave.clevel"), None);
     assert!(why.unwrap_err().contains("cave.clevel"));
     let _ = std::fs::remove_dir_all(root);
 }

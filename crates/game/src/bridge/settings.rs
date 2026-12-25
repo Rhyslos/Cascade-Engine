@@ -160,7 +160,7 @@ impl super::context::Context {
     }
 
     /// Changes how the player wants the window.
-    fn keep_window(&mut self, change: impl FnOnce(&mut Window)) {
+    pub(super) fn keep_window(&mut self, change: impl FnOnce(&mut Window)) {
         let was = self.settings.window.clone();
         change(&mut self.settings.window);
         if self.settings.window != was {

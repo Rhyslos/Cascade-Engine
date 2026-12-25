@@ -163,10 +163,12 @@ impl Editor {
         if !matches!(sight, Sight::Moment(_)) {
             self.claim_keys(ui, area, super::commands::KeysOn::Level);
         }
-        let round = if self.is_alone() {
-            egui::Color32::BLACK
-        } else {
-            colour::APP
+        let round = match &self.project {
+            Some(project) if self.is_alone() => {
+                let [r, g, b] = project.file.window.bars.map(|v| (v * 255.0).round() as u8);
+                egui::Color32::from_rgb(r, g, b)
+            }
+            _ => colour::APP,
         };
         ui.painter().rect_filled(area, 0.0, round);
         let per_point = ui.ctx().pixels_per_point();
@@ -489,8 +491,7 @@ impl Editor {
     pub(super) fn run(&mut self, ui: &egui::Ui) {
         let real = ui.input(|i| i.unstable_dt);
         self.feed(ui);
-        // Away from the editor, a game that pauses when away doesn't move.
-        let away = self.pauses_when_away() && !ui.input(|i| i.focused);
+        let away = self.keep_away(!ui.input(|i| i.focused));
         let ticks = if self.running() && !away {
             let speed = self.game.as_ref().map_or(1.0, |game| game.speed());
             self.clock.speed = speed;

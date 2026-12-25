@@ -782,6 +782,7 @@ impl Editor {
     pub(super) fn play_game_sounds(&mut self) {
         let now = Instant::now();
         let made = self.game_sound();
+        let away = self.when_away();
         if let Some(bridge) = &mut self.game {
             let [everything, music, sounds] = bridge.volumes();
             let does = if bridge.is_talking() {
@@ -792,8 +793,11 @@ impl Editor {
                 MusicDoes::GoesOn
             };
             if let Some(device) = self.sounds.device.as_mut() {
+                // Away, a game that goes quiet plays on unheard.
+                let quiet = self.is_away && away == crate::window_settings::Away::GoesQuiet;
+                let heard = if quiet { 0.0 } else { 1.0 };
                 device.set_volumes(Volumes {
-                    everything: everything * made.everything,
+                    everything: everything * made.everything * heard,
                     music: music * made.music,
                     sounds: sounds * made.sounds,
                     music_now: match does {

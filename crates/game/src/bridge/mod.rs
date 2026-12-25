@@ -1639,6 +1639,14 @@ impl Bridge {
             .unwrap_or_default()
     }
 
+    /// The player went to full screen or back by keys: kept as the options
+    /// screen would.
+    pub fn choose_full_screen(&mut self, on: bool) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.keep_window(|window| window.full_screen = Some(on));
+        }
+    }
+
     /// The game's picture is `resolution` pixels, which screens are laid
     /// out on.
     pub fn set_resolution(&mut self, resolution: [u32; 2]) {
