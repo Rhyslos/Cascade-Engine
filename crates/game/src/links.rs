@@ -34,6 +34,15 @@ pub struct Link {
     pub method: String,
 }
 
+/// The event `event` of an entity itself, by the name it has now: files kept
+/// from before some were renamed say the old one.
+pub fn event_now(event: &str) -> &str {
+    match event {
+        "ClipEnded" => "AnimationEnded",
+        event => event,
+    }
+}
+
 impl Link {
     /// The link as people read it: "Entered → Door.open on Gate".
     pub fn shown(&self, to_name: &str) -> String {

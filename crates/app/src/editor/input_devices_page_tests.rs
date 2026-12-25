@@ -13,6 +13,7 @@ fn the_gamepad_s_and_the_mouse_s_settings_are_kept() {
     let mut draw = |ui: &mut Ui| {
         editor.gamepad_rows(ui);
         editor.mouse_rows(ui);
+        editor.keep_project_settled(ui);
     };
     for name in [
         "Rumble",

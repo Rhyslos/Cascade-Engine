@@ -160,7 +160,8 @@ impl Editor {
     pub(crate) fn picture_file(&self, id: &str) -> Option<image::RgbaImage> {
         let library = self.library.as_ref()?;
         let entry = library.get(&crate::library::AssetId::parse(id)?)?;
-        super::read_picture(&library.pixels_path(entry)).ok()
+        let mut sheets = self.open_sheets.borrow_mut();
+        super::library_panel::read_picture_with(&library.pixels_path(entry), &mut sheets).ok()
     }
 
     /// The player asked for full screen, or a window again: whether the
@@ -205,6 +206,8 @@ impl Editor {
             self.why_it_stopped(&mut inside);
         }
         self.mistakes_said(ui, room);
+        // What this frame needed of them is made.
+        self.open_sheets.borrow_mut().let_go();
         match &self.alone {
             Some(alone) if alone.quit => Going::Quit,
             Some(alone) if alone.mistakes == Some(Mistakes::Closes) && self.went_wrong() => {

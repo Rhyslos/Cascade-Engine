@@ -807,6 +807,7 @@ impl Editor {
         self.stops.moved(from, to);
         self.effects.moved(from, to);
         self.sound_page.moved(from, to);
+        self.sounds.moved(from, to);
         self.moment_page.moved(from, to);
         if let Some(page) = &mut self.conversation_page
             && follow_path(&mut page.path, from, to)
@@ -894,7 +895,7 @@ impl Editor {
 
     /// The names of the game's clips, for a clip cell's list.
     fn clip_names(&mut self) -> Vec<String> {
-        game::bridge::ClipNames::of(self.project_clips().values()).clips
+        self.project_clip_names().clips
     }
 
     /// Draws the table in front over `area`, the centre under its tabs.

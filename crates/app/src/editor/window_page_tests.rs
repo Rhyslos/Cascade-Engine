@@ -16,7 +16,10 @@ fn game(name: &str) -> (PathBuf, Editor) {
 fn the_window_s_settings_change_from_the_page_and_are_kept() {
     let (root, mut editor) = game("page");
     let mut window = Window::high(1200.0);
-    let mut draw = |ui: &mut Ui| editor.window_rows(ui);
+    let mut draw = |ui: &mut Ui| {
+        editor.window_rows(ui);
+        editor.keep_project_settled(ui);
+    };
     for name in ["Alt + Enter", "One copy at a time", "When away: Pauses"] {
         window.frame(vec![], &mut draw);
         let at = window.find(name).center();

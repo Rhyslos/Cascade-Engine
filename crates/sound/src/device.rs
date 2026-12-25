@@ -190,6 +190,15 @@ impl SoundDevice {
         )
     }
 
+    /// Has the test device play on by a moment.
+    #[cfg(test)]
+    pub(crate) fn process_for_tests(&mut self) {
+        if let Some(Manager::Test(manager)) = &mut self.manager {
+            manager.backend_mut().on_start_processing();
+            manager.backend_mut().process();
+        }
+    }
+
     /// A device that plays nothing: when there's no sound card.
     pub fn silent() -> Self {
         Self {

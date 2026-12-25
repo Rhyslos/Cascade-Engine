@@ -42,6 +42,7 @@ fn looking_at_the_page_changes_nothing_and_a_setting_is_kept_at_once() {
     let mut draw = |ui: &mut Ui| {
         let room = ui.max_rect();
         editor.exports_page(ui, room);
+        editor.keep_project_settled(ui);
     };
     window.frame(vec![], &mut draw);
     window.frame(vec![], &mut draw);
@@ -102,7 +103,8 @@ fn a_search_finds_settings_by_their_names_what_they_say_and_their_part() {
 #[test]
 fn the_list_adds_renames_copies_deletes_and_moves_exports() {
     let (root, mut editor) = game("list");
-    let names = |root: &std::path::Path| -> Vec<String> {
+    let names = |editor: &mut Editor, root: &std::path::Path| -> Vec<String> {
+        editor.keep_project();
         kept(root).into_iter().map(|export| export.name).collect()
     };
     let mut window = Window::high(900.0);
@@ -113,13 +115,13 @@ fn the_list_adds_renames_copies_deletes_and_moves_exports() {
     window.frame(vec![], |ui| draw(&mut editor, ui));
     let add = window.find("Add an export").center();
     click(&mut window, add, &mut |ui| draw(&mut editor, ui));
-    assert_eq!(names(&root), ["Windows", "Windows 2"]);
+    assert_eq!(names(&mut editor, &root), ["Windows", "Windows 2"]);
     // The new one is being renamed, its whole name picked.
     window.frame(vec![egui::Event::Text("Demo".into())], |ui| {
         draw(&mut editor, ui)
     });
     window.frame(key(egui::Key::Enter), |ui| draw(&mut editor, ui));
-    assert_eq!(names(&root), ["Windows", "Demo"]);
+    assert_eq!(names(&mut editor, &root), ["Windows", "Demo"]);
     assert_eq!(editor.export_shown().name, "Demo");
 
     let ctx = window.ctx().clone();
@@ -132,15 +134,15 @@ fn the_list_adds_renames_copies_deletes_and_moves_exports() {
     // A name that's taken, or no folder can have, is refused.
     change(&mut editor, 1, Act::Named("windows".into()));
     change(&mut editor, 1, Act::Named("Wh?t".into()));
-    assert_eq!(names(&root), ["Windows", "Demo"]);
+    assert_eq!(names(&mut editor, &root), ["Windows", "Demo"]);
     // A copy never goes where the first one does.
     editor.change_shown(|export| export.into = "games/demo".into());
     change(&mut editor, 1, Act::Duplicate);
-    assert_eq!(names(&root), ["Windows", "Demo", "Demo 2"]);
+    assert_eq!(names(&mut editor, &root), ["Windows", "Demo", "Demo 2"]);
     assert_eq!(kept(&root)[2].into, "");
     editor.export_page.renaming = None;
     change(&mut editor, 0, Act::Delete);
-    assert_eq!(names(&root), ["Demo", "Demo 2"]);
+    assert_eq!(names(&mut editor, &root), ["Demo", "Demo 2"]);
 
     // Dragged under the other, the one shown stays shown.
     editor.export_page.at = 0;
@@ -154,7 +156,7 @@ fn the_list_adds_renames_copies_deletes_and_moves_exports() {
         });
     }
     window.frame(release(to), |ui| draw(&mut editor, ui));
-    assert_eq!(names(&root), ["Demo 2", "Demo"]);
+    assert_eq!(names(&mut editor, &root), ["Demo 2", "Demo"]);
     assert_eq!(editor.export_shown().name, "Demo");
     gone(&root);
 }
@@ -203,14 +205,22 @@ fn the_guess_follows_the_settings_and_the_files() {
 #[test]
 fn a_folder_chosen_in_the_project_is_kept_from_its_folder() {
     let (root, mut editor) = game("folder");
+    let kept = |editor: &mut Editor| {
+        editor.keep_project();
+        kept(&root)
+    };
     editor.chosen_for_export(Purpose::ExportFolder, &root.join("games").join("one"));
-    assert_eq!(kept(&root)[0].into, "games/one");
+    assert_eq!(kept(&mut editor)[0].into, "games/one");
     editor.chosen_for_export(Purpose::ExportFolder, &root);
-    assert_eq!(kept(&root)[0].into, "games/one", "never the project's own");
+    assert_eq!(
+        kept(&mut editor)[0].into,
+        "games/one",
+        "never the project's own"
+    );
     assert!(editor.message.as_ref().unwrap().contains("own folder"));
     let elsewhere = std::env::temp_dir().join("mine.pfx");
     editor.chosen_for_export(Purpose::Certificate, &elsewhere);
-    let certificate = kept(&root)[0].certificate.clone();
+    let certificate = kept(&mut editor)[0].certificate.clone();
     assert_eq!(root.join(certificate), elsewhere);
     gone(&root);
 }
@@ -261,6 +271,7 @@ fn an_export_that_can_t_be_made_says_why_on_its_page() {
     let mut draw = |ui: &mut Ui| {
         let room = ui.max_rect();
         editor.exports_page(ui, room);
+        editor.keep_project_settled(ui);
     };
     window.frame(vec![], &mut draw);
     assert!(!window.has("Play it"));

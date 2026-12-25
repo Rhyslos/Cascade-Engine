@@ -92,12 +92,9 @@ impl Editor {
     /// players' saves are still found once it's renamed.
     fn keep_save_folder(&mut self) {
         if let Some(project) = &mut self.project
-            && project.file.about.save_folder.is_empty()
+            && let Err(why) = project.keep_save_folder()
         {
-            project.file.about.save_folder = project.file.name.clone();
-            if let Err(why) = project.save() {
-                self.message = Some(format!("Couldn't keep the save folder's name: {why}"));
-            }
+            self.message = Some(format!("Couldn't keep the save folder's name: {why}"));
         }
     }
 

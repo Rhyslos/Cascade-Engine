@@ -205,6 +205,8 @@ impl Editor {
 
     /// Has everything be as `project`'s settings say, its Library shown.
     pub(super) fn take_up_project(&mut self, project: crate::project::Project) {
+        // The last one's, before this one takes its place.
+        self.keep_project();
         self.pixels = project.file.game.pixels();
         self.ticks_per_second = project.file.game.ticks();
         self.rules = project.file.game.rules();

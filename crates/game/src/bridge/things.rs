@@ -86,6 +86,7 @@ export single module World {{
     -- starts over: the same one again too, for the next floor of a mine.
     method visit(LevelFile level, Entity who, Tag at: nothing, bool fresh: false) {{ }}
     -- Saves the game under a name: the level, its entities and their code's values.
+    -- Not single modules' values: save those with Save.write.
     method saveGame(string name) {{ }}
     -- Loads the game saved under a name.
     method loadGame(string name) {{ }}
@@ -111,7 +112,7 @@ export single module World {{
     method setLight(Colour colour) {{ }}
     -- The colour the whole picture is tinted with.
     method Colour light() {{ return [1, 1, 1]; }}
-    -- Shows everything whose sprite sheet or clips have a look by this name in it: a
+    -- Shows everything whose sprite sheet or animations have a look by this name in it: a
     -- season's. Nothing for each one's own picture.
     method setLook(Look shown) {{ }}
     -- The look everything is shown in, or nothing.
@@ -122,9 +123,9 @@ export single module World {{
     method release(string why) {{ }}
     -- Whether anything holds the game still.
     method bool isHeld() {{ return false; }}
-    -- Runs the game at a share of its speed for some seconds: 0.3 is slow motion.
+    -- Runs the game at a share of its speed, for so many of the player's seconds: 0.3 is slow motion.
     method slow(float speed, float seconds) {{ }}
-    -- Stops everything for a moment, for a hit that's felt: 0.06 is plenty.
+    -- Stops everything for so many of the player's seconds, for a hit that's felt: 0.06 is plenty.
     method freeze(float seconds) {{ }}
 }}
 ",

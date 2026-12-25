@@ -3,7 +3,7 @@
 //! elements listed down the left (+ Text, + Picture, + Bar), the game's
 //! picture in the middle with the screen drawn on it (a click picks an
 //! element, a drag moves it), and the picked element's settings on the
-//! right. Every change is saved at once, as the clips page's are.
+//! right. Saved with Ctrl + S, as every page is.
 //!
 //! `draw` draws a screen over a picture of the game, here and over the
 //! game while it plays (`viewport.rs`).
@@ -969,10 +969,7 @@ impl Editor {
         let state = bridge.screen_state();
         let mut screens: Vec<(String, Screen)> = self
             .play
-            .screens()
-            .into_iter()
-            .filter(|(name, _)| state.shown.contains(name))
-            .collect();
+            .shown_screens(|name| state.shown.iter().any(|n| n == name));
         // In the order shown: the level's own in its Level card's order,
         // then those code showed, the last on top.
         screens.sort_by_key(|(name, _)| state.shown.place(name));
@@ -1048,7 +1045,12 @@ impl Editor {
             .collect();
         // Pictures among words (`[icon=Coin]`, `[icon=Ui.Coin]`), by the
         // picture's name: kept under their own key, `icon_key`.
-        let named: Vec<(String, String)> = self.picture_choices();
+        let has_icon = |e: &Element| matches!(&e.shows, Shows::Text { words, .. } | Shows::Button { words, .. } if words.contains("[icon="));
+        let named: Vec<(String, String)> =
+            match screens.iter().any(|s| s.elements.iter().any(has_icon)) {
+                true => self.picture_choices(),
+                false => Vec::new(),
+            };
         let mut icons: Vec<(String, String, Option<String>)> = Vec::new();
         for element in screens.iter().flat_map(|s| s.elements.iter()) {
             let (Shows::Text { words, .. } | Shows::Button { words, .. }) = &element.shows else {

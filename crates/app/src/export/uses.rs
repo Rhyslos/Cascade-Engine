@@ -96,15 +96,11 @@ impl<'a> Named<'a> {
                 found.extend(self.names.get(word).into_iter().flatten());
             }
         }
-        let mut before = "";
-        for (n, part) in text.split('"').enumerate() {
-            if n % 2 == 1 {
-                found.extend(self.places.get(part));
-                if !before.trim_end().ends_with("name =") {
-                    found.extend(self.names.get(part).into_iter().flatten());
-                }
+        for (before, part) in quoted(text, says != Says::Code) {
+            found.extend(self.places.get(part));
+            if !before.trim_end().ends_with("name =") {
+                found.extend(self.names.get(part).into_iter().flatten());
             }
-            before = part;
         }
         if says == Says::Code {
             let long = self.long.iter().filter(|(name, _)| text.contains(name));
@@ -114,6 +110,33 @@ impl<'a> Named<'a> {
         found.sort_unstable();
         found
     }
+}
+
+/// What's in quotes in `text`, each with what's before it: in `"`, and in `'`
+/// where `single` ones quote too. One in the other's quotes is only a sign.
+pub(super) fn quoted(text: &str, single: bool) -> Vec<(&str, &str)> {
+    let mut found = Vec::new();
+    let mut left = text;
+    let opens = |c: char| c == '"' || (single && c == '\'');
+    while let Some(at) = left.find(opens) {
+        let (before, rest) = left.split_at(at);
+        let quote = if rest.starts_with('"') { '"' } else { '\'' };
+        let inside = &rest[1..];
+        let mut escaped = false;
+        let end = inside.find(|c: char| {
+            let ends = c == quote && !escaped;
+            escaped = quote == '"' && c == '\\' && !escaped;
+            ends
+        });
+        let Some(end) = end else {
+            // An apostrophe alone: what's after it still counts.
+            left = inside;
+            continue;
+        };
+        found.push((before, &inside[..end]));
+        left = &inside[end + 1..];
+    }
+    found
 }
 
 fn is_word(c: char) -> bool {

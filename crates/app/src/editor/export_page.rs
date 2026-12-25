@@ -112,9 +112,7 @@ impl Editor {
             return;
         }
         project.file.exports = exports;
-        if let Err(why) = project.save() {
-            self.message = Some(format!("Couldn't keep the exports' settings: {why}"));
-        }
+        self.project_unkept = Some("the exports' settings");
     }
 
     /// What File says of making one with a click: the one shown on the page,
@@ -427,9 +425,11 @@ impl Editor {
         };
         let place = path.strip_prefix(&root).unwrap_or(path);
         let place = place.to_string_lossy().replace('\\', "/");
-        if place.is_empty() {
-            self.message =
-                Some("A game can't go in the project's own folder: choose one in it".into());
+        if purpose != Purpose::Certificate && root.starts_with(path) {
+            self.message = Some(
+                "A game can't go in the project's own folder, or one round it: choose a folder of its own"
+                    .into(),
+            );
             return;
         }
         self.export_page.at = self.export_page.asked_for;

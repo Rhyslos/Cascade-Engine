@@ -60,6 +60,19 @@ impl Side {
         }
     }
 
+    /// The one across from it, left for right.
+    fn across(self) -> Self {
+        match self {
+            Side::Left => Side::Right,
+            Side::Right => Side::Left,
+            Side::TopLeft => Side::TopRight,
+            Side::TopRight => Side::TopLeft,
+            Side::BottomLeft => Side::BottomRight,
+            Side::BottomRight => Side::BottomLeft,
+            Side::Top | Side::Bottom | Side::Middle => self,
+        }
+    }
+
     /// The pointer's look over it.
     fn cursor(self) -> egui::CursorIcon {
         match self {
@@ -115,20 +128,32 @@ impl HitboxPicking {
 pub(super) struct OnFrame {
     pub(super) feet: egui::Pos2,
     pub(super) per_unit: f32,
+    /// Whether the frame is shown mirrored, its hitboxes with it, as the game
+    /// has them.
+    pub(super) flipped: bool,
 }
 
 impl OnFrame {
     /// A box of `size` with its middle at `offset`, in units from the
     /// entity's place, on the screen.
     pub(super) fn rect(&self, size: [f32; 2], offset: [f32; 2]) -> Rect {
-        let middle = self.feet + vec2(offset[0], -offset[1]) * self.per_unit;
+        let middle = self.feet + vec2(self.way() * offset[0], -offset[1]) * self.per_unit;
         Rect::from_center_size(middle, vec2(size[0], size[1]) * self.per_unit)
     }
 
     /// The screen point `at` in units from the entity's place.
     pub(super) fn units(&self, at: egui::Pos2) -> [f32; 2] {
         let d = (at - self.feet) / self.per_unit.max(f32::EPSILON);
-        [d.x, -d.y]
+        [self.way() * d.x, -d.y]
+    }
+
+    fn way(&self) -> f32 {
+        if self.flipped { -1.0 } else { 1.0 }
+    }
+
+    /// The side of the box itself that's at `side` as it's shown.
+    fn side(&self, side: Side) -> Side {
+        if self.flipped { side.across() } else { side }
     }
 }
 
@@ -280,7 +305,7 @@ pub(super) fn on_the_frame(
     };
     // A drag going on.
     if let Some((index, side, before, from)) = page.hitboxes.drag {
-        ui.ctx().set_cursor_icon(side.cursor());
+        ui.ctx().set_cursor_icon(on.side(side).cursor());
         if let (Some(hitbox), Some(at)) = (
             clip.hitboxes.get_mut(index),
             ui.input(|i| i.pointer.latest_pos()),
@@ -298,7 +323,12 @@ pub(super) fn on_the_frame(
         && let Some(at) = ui.input(|i| i.pointer.press_origin())
         && let Some(side) = held_at(on.rect(hitbox.size, hitbox.offset), at)
     {
-        page.hitboxes.drag = Some((index, side, (hitbox.size, hitbox.offset), on.units(at)));
+        page.hitboxes.drag = Some((
+            index,
+            on.side(side),
+            (hitbox.size, hitbox.offset),
+            on.units(at),
+        ));
     } else if response.clicked()
         && let Some(at) = response.interact_pointer_pos()
     {
@@ -543,6 +573,7 @@ mod tests {
         let on = OnFrame {
             feet: pos2(100.0, 200.0),
             per_unit: 10.0,
+            flipped: false,
         };
         // Two across, one up, its middle one unit ahead and half up.
         let rect = on.rect([2.0, 1.0], [1.0, 0.5]);

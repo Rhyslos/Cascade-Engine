@@ -86,10 +86,13 @@ impl Source {
     fn key(&self) -> String {
         match self {
             Self::File(path) => path.clone(),
-            Self::Made(made) => format!("made {made:?}"),
+            Self::Made(made) => format!("{MADE}{made:?}"),
         }
     }
 }
+
+/// What the key of a sound made here begins with.
+const MADE: &str = "made ";
 
 /// A sound the game can play, worked out ahead.
 struct Known {
@@ -180,6 +183,40 @@ impl Sounds {
         }
     }
 
+    /// Forgets all that was the project's, another being opened: only the
+    /// sound card stays.
+    pub(super) fn leave_project(&mut self) {
+        let before = std::mem::take(self);
+        self.device = before.device;
+        self.opening = before.opening;
+        self.since = before.since;
+    }
+
+    /// Follows a file's move from `from` to `to` (or its folder's), so one
+    /// changed and not saved is still heard as it is on its page.
+    pub(super) fn moved(&mut self, from: &str, to: &str) {
+        for (mut path, recipe) in std::mem::take(&mut self.edited) {
+            super::table_page::follow_path(&mut path, from, to);
+            self.edited.insert(path, recipe);
+        }
+        self.seen = None;
+    }
+
+    /// Lets go of the sounds made on the way to this one, as a slider's
+    /// dragged: those no sound of the project is now.
+    fn forget_passed(&mut self) {
+        let known: HashSet<&str> = self
+            .known
+            .values()
+            .flat_map(|k| k.sources.iter().flatten())
+            .map(|(key, _)| key.as_str())
+            .collect();
+        self.queue
+            .retain(|(key, _, job)| !matches!(job, Job::Make(_)) || known.contains(&**key));
+        self.read
+            .retain(|key, _| !key.starts_with(MADE) || known.contains(&**key));
+    }
+
     /// Seconds since the editor's sound began.
     pub(super) fn now(&mut self) -> f64 {
         self.since
@@ -211,8 +248,10 @@ impl Sounds {
                 .filter(|e| !coded.contains(&e.path))
                 .map(|e| (e.path.clone(), e.path.clone())),
         );
+        let entries = library.entries().iter();
+        let entries: HashMap<&str, _> = entries.map(|e| (e.path.as_str(), e)).collect();
         for (number, (name, path)) in all.into_iter().enumerate() {
-            let Some(entry) = library.at(&path) else {
+            let Some(entry) = entries.get(path.as_str()).copied() else {
                 continue;
             };
             let recipe = if entry.kind == Kind::MadeSound {
@@ -371,7 +410,11 @@ impl Sounds {
 
     /// The sound made from `made`, once it is.
     pub(super) fn made(&mut self, made: &Made, library: &Library) -> Option<Clip> {
-        self.source(&Source::Made(*made), library)?.clone().ok()
+        let source = Source::Made(*made);
+        if !self.read.contains_key(&source.key()) {
+            self.forget_passed();
+        }
+        self.source(&source, library)?.clone().ok()
     }
 
     /// The length and shape of the sound file at `path`, once it's known.
@@ -498,17 +541,20 @@ impl Sounds {
         }
     }
 
-    /// How loud the sound with the key `key` is made.
-    pub(super) fn volume_of(&self, key: &str) -> f32 {
-        self.known
-            .get(self.name_of(key))
-            .map_or(1.0, |k| k.recipe.volume)
+    /// How loud the sound with the key `key` is made, the recording of it
+    /// last chosen with it.
+    fn volume_of(&self, key: &str) -> f32 {
+        self.known.get(self.name_of(key)).map_or(1.0, |k| {
+            let recording = k.chooser.last().and_then(|n| k.recipe.recordings.get(n));
+            let own = recording.filter(|_| k.recipe.made.is_none());
+            k.recipe.volume * own.map_or(1.0, |r| r.volume)
+        })
     }
 
     /// Plays the sound with the key `key`, placed in the level, `volume`
     /// loud from the side `pan`: over and over from as far through as
-    /// `since` seconds take it, or once for none. Nothing while its files
-    /// are being read, or it can't be played.
+    /// `since` seconds take it, or once for none; and how loud it is by
+    /// itself. Nothing while its files are being read, or it can't be played.
     pub(super) fn play_placed(
         &mut self,
         key: &str,
@@ -516,7 +562,7 @@ impl Sounds {
         pan: f32,
         since: Option<f64>,
         library: &Library,
-    ) -> Option<Started> {
+    ) -> Option<(Started, f32)> {
         if self.device.as_ref().is_none_or(SoundDevice::is_silent) {
             return None;
         }
@@ -530,27 +576,32 @@ impl Sounds {
             .filter(|_| always)
             .map(|k| k.chooser.clone());
         let next = self.next_play(&name, always, library).ok();
+        let own = self.volume_of(key);
         if let (Some(before), Some(known)) = (before, self.known.get_mut(&name)) {
             known.chooser = before;
         }
         let (clip, mut how, _) = next?;
-        how.volume *= volume;
         how.pan = pan;
         if let Some(since) = since {
-            how.volume = volume * self.volume_of(key);
+            how.volume = volume * own;
             how.rate = 1.0;
             how.limit = None;
-            how.music = self
-                .known
-                .get(&name)
-                .is_some_and(|k| k.recipe.counts_as == recipe::CountsAs::Music);
-            let (from, to) = how.part.unwrap_or((0.0, clip.info.seconds()));
-            how.over = Some((from, to));
-            how.begins = Some(from + since.max(0.0) % (to - from).max(0.001));
+            let recipe = self.known.get(&name).map(|k| k.recipe.clone());
+            how.music = recipe
+                .as_ref()
+                .is_some_and(|r| r.counts_as == recipe::CountsAs::Music);
+            let (first, end) = how.part.unwrap_or((0.0, clip.info.seconds()));
+            let marks = recipe.filter(|_| how.music).and_then(|r| r.marks);
+            let (part, over, begins) = gone_on((first, end), marks, since);
+            how.part = Some(part);
+            how.over = Some(over);
+            how.begins = Some(begins);
         } else {
+            how.volume *= volume;
             how.over = None;
         }
-        self.device.as_mut()?.play_sound(&clip, &how).ok()
+        let started = self.device.as_mut()?.play_sound(&clip, &how).ok()?;
+        Some((started, own))
     }
 
     /// Whether every recording the sound called `name` may pick is read:
@@ -613,6 +664,13 @@ impl Sounds {
             )));
         };
         let mut how = known.recipe.how(&choice, music);
+        if music {
+            // Music is the same each time: a little off is for sounds.
+            let own = known.recipe.recordings.get(choice.recording);
+            let own = own.filter(|_| known.recipe.made.is_none());
+            how.volume = known.recipe.volume * own.map_or(1.0, |r| r.volume);
+            how.rate = 1.0;
+        }
         how.limit = Some(Limit {
             of: known.number,
             most: known.recipe.at_once as usize,
@@ -639,6 +697,8 @@ impl Sounds {
         let how = How {
             volume: how.volume * volume,
             pan,
+            // Game code couldn't stop it: only one placed in a level goes on.
+            over: None,
             ..how
         };
         match device.play_sound(&clip, &how) {
@@ -670,6 +730,10 @@ impl Sounds {
 
     /// Plays the sound called `name` as the game's music.
     fn play_music(&mut self, name: &str, volume: f32, fade: f32, library: &Library) -> Went {
+        // The sound card is still being opened: it's played once it is.
+        if self.opening.is_some() {
+            return Went::Waiting;
+        }
         let same = self
             .known
             .get(name)
@@ -720,6 +784,26 @@ impl Sounds {
             self.asked.push((ask, now));
         }
     }
+}
+
+/// A stretch of a sound, from and to these seconds.
+type Stretch = (f64, f64);
+
+/// How a sound that has gone on for `since` seconds plays, its `part` heard:
+/// what of it plays, what goes over and over (music's `marks`, after its
+/// beginning, or all of it) and where it begins.
+fn gone_on((first, end): Stretch, marks: Option<[f64; 2]>, since: f64) -> (Stretch, Stretch, f64) {
+    let marks = marks.map(|m| m.map(|at| at.clamp(first, end)));
+    let (from, to) = marks
+        .filter(|[from, to]| to > from)
+        .map_or((first, end), |[from, to]| (from, to));
+    let at = first + since.max(0.0);
+    let begins = if at < to {
+        at
+    } else {
+        from + (at - from) % (to - from).max(0.001)
+    };
+    ((first, to), (from, to), begins)
 }
 
 /// What each recording of `recipe` plays, in the project `library` is of.

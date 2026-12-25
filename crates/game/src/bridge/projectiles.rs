@@ -10,7 +10,7 @@ use cas::mlua::{self, Lua};
 
 /// Its fields in game code's `Entity`.
 pub(super) const ENTITY_FIELDS: &str =
-    "        -- The layers its projectile hits, as numbers from 1 to 16.
+    "        -- The layers its projectile hits, as numbers from 1 to 16: every one as made.
         Array(int) hitsLayers: [1];
 ";
 

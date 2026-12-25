@@ -207,7 +207,7 @@ pub(super) fn character_card(
                         );
                     });
                     drop(jumping);
-                    fields::group_heading(ui, "Keys (Project settings › Input)");
+                    fields::group_heading(ui, "Keys (Project settings › Actions)");
                     for (label, axis, value, what) in [
                         ("Moves with", true, &mut shown.moves, "moving keys"),
                         ("Jump", false, &mut shown.jump, "jump key"),

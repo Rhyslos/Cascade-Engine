@@ -88,6 +88,12 @@ impl Editor {
         }
     }
 
+    /// The box of the piece called `name` of the picture `key`.
+    pub(super) fn piece_box(&self, key: &str, name: &str) -> Option<[u32; 4]> {
+        let id = crate::library::AssetId::parse(key)?;
+        self.library.as_ref()?.piece_box(&id, name)
+    }
+
     /// Reads the project's clips files that the level's looks play and
     /// that aren't read yet, or changed since. One that can't be read
     /// shows the placeholder; Problems says why.
@@ -223,19 +229,32 @@ impl Editor {
     pub(super) fn project_clips(
         &mut self,
     ) -> std::collections::BTreeMap<String, game::clips::Clips> {
-        let keys: Vec<String> = self
-            .library
-            .iter()
-            .flat_map(|library| library.clips_files())
-            .filter_map(|e| Some(e.id.as_ref()?.as_str().to_string()))
-            .collect();
-        self.read_clips(keys.iter().map(String::as_str));
+        let keys = self.read_project_clips();
         keys.into_iter()
             .filter_map(|key| {
                 let clips = self.clips_of(&key)?.clone();
                 Some((key, clips))
             })
             .collect()
+    }
+
+    /// The names in the project's clips files, for game code and lists.
+    pub(super) fn project_clip_names(&mut self) -> game::bridge::ClipNames {
+        let keys = self.read_project_clips();
+        game::bridge::ClipNames::of(keys.iter().filter_map(|key| self.clips_of(key)))
+    }
+
+    /// Reads the project's clips files that aren't read as they are now; the
+    /// IDs of them all, in order.
+    fn read_project_clips(&mut self) -> std::collections::BTreeSet<String> {
+        let keys: std::collections::BTreeSet<String> = self
+            .library
+            .iter()
+            .flat_map(|library| library.clips_files())
+            .filter_map(|e| Some(e.id.as_ref()?.as_str().to_string()))
+            .collect();
+        self.read_clips(keys.iter().map(String::as_str));
+        keys
     }
 
     /// Reads the project's tile map files again when the Library changed,

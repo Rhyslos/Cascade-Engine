@@ -8,7 +8,7 @@ use cas::mlua::{self, Lua};
 /// Its fields in game code's `Entity`.
 pub(super) const ENTITY_FIELDS: &str = "        -- The words it shows.
         string text: \"\";
-        -- How big its words are.
+        -- How tall its letters are, in the game's pixels.
         float textSize: 10;
         -- Its words' colour.
         Colour textColour: [1, 1, 1];

@@ -1,13 +1,13 @@
 //! Effects, as the mock-up the project lead approved
 //! (`docs/design/effects-tab/`): each effect open is a document tab beside
-//! the levels' (Phase 5 of the fix list), and while one is in front the
+//! the levels', and while one is in front the
 //! ribbon's row makes a new effect and sets how the preview plays (Loop,
 //! its speed, what's behind it), the left column lists the project's
 //! effects, and the middle has its preview playing over a grid (with
 //! Restart, Pause and how far through a round it is), and its emitter as a
 //! column of cards in a fixed order; the
-//! picked card's settings are in Properties. Every change is saved at once
-//! and undone a field at a time. Effects are made with no game running.
+//! picked card's settings are in Properties. Saved with Ctrl + S, as every
+//! page is, and undone a field at a time. Effects are made with no game running.
 
 use super::Editor;
 use super::doc_tabs::Front;

@@ -210,6 +210,7 @@ pub(crate) fn write_pack(
         library,
         &chosen.pictures,
         &settings.pictures,
+        &ready.project.file.palettes,
         settings.squeeze,
         &mut add,
     )?;

@@ -543,6 +543,11 @@ fn links_made_in_the_editor_are_saved_on_the_sender_by_number() {
         text.contains("event = \"Opened\"\nof = \"Door\"\nto = 1\n"),
         "{text}"
     );
+    // A link kept from before an event was renamed hears it still.
+    let old = text.replacen("event = \"Entered\"", "event = \"ClipEnded\"", 1);
+    let old = read(&old).unwrap();
+    let mut heard = old.iter().flat_map(|(_, e)| &e.links);
+    assert!(heard.any(|l| l.from == ENTITY && l.event == "AnimationEnded"));
     let read_back = read(&text).unwrap();
     let find = |name: &str| read_back.iter().find(|(_, e)| e.name == name).unwrap();
     let (door2, d) = find("Door");

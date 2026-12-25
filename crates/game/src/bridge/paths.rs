@@ -49,7 +49,7 @@ return {
 		-- `entity.follow(path)`: follows `path`'s path from its start.
 		follow = function(e, path)
 			if path == nil then
-				V.stop("entity.follow takes the entity whose path to follow, like `entity.follow(World.find(\"Route\"));`.")
+				V.stop("entity.follow takes the entity whose path to follow, like `entity.follow(World.tagged(Tag.Route)[0]);`.")
 			end
 			check(engine.follow_path(E.ids[e], E.ids[path]))
 		end,

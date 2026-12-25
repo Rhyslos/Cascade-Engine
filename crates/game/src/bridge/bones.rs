@@ -32,7 +32,7 @@ pub(super) const ENTITY_FIELDS: &str =
 /// Its methods in game code's `Entity`.
 pub(super) const ENTITY_METHODS: &str = "    -- Turns a bone, in degrees from its parent's way.
     method turnBone(Bone bone, float degrees) { }
-    -- Hands a bone back to the clip, after code turned it.
+    -- Hands a bone back to the animation, after code turned it.
     method releaseBone(Bone bone) { }
     -- How far a bone is turned, in degrees.
     method float boneTurn(Bone bone) { return 0; }
@@ -57,7 +57,7 @@ pub(super) fn library(
     format!(
         "-- The bones of the game's skeletons, by skeleton, as made on the Skeleton page.
 export state Bone = [{}];
--- The clips of the game's skeletons, by skeleton, as made on the Skeleton page.
+-- The animations of the game's skeletons, by skeleton, as made on the Skeleton page.
 export state BoneAnimation = [{}];
 ",
         groups(skeletons, NO_BONES),

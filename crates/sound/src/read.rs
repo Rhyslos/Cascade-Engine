@@ -314,6 +314,9 @@ enum Keep {
     Nothing,
 }
 
+/// The most frames past its end a Vorbis sound has: its biggest block.
+const MOST_PAST: u64 = 8192;
+
 /// Decodes every frame, keeping what `keep` says.
 fn decode_all<R: Read + Seek>(
     decoder: &mut Decoder<R>,
@@ -323,10 +326,22 @@ fn decode_all<R: Read + Seek>(
     let mut kept = (keep != Keep::Nothing).then(Vec::new);
     let mut overview = Overview::new();
     let mut chunk = Vec::with_capacity(CHUNK_FRAMES);
+    // Vorbis rounds a sound up to whole blocks and says where it really
+    // ends: what's past that is left out, unless it's too much to be that.
+    let ends = decoder.length(u64::MAX).unwrap_or(u64::MAX);
+    let (mut read, mut past) = (0u64, Vec::new());
     loop {
         chunk.clear();
         if !decoder.next_chunk(&mut chunk)? {
             break;
+        }
+        if past.len() as u64 <= MOST_PAST {
+            let inside = ends.saturating_sub(read).min(chunk.len() as u64) as usize;
+            read += inside as u64;
+            past.extend(chunk.drain(inside..));
+            if past.len() as u64 > MOST_PAST {
+                chunk.extend_from_slice(&past);
+            }
         }
         overview.add(&chunk);
         if let Some(frames) = kept.as_mut() {

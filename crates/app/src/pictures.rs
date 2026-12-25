@@ -211,15 +211,69 @@ pub(crate) fn whole(size: [u32; 2], kept: [u32; 4], pixels: &[u8]) -> Option<ima
     Some(all)
 }
 
-/// The `at`th picture on `sheet`, whole.
-pub(crate) fn from_sheet(sheet: Sheet, at: u32) -> Option<image::RgbaImage> {
-    let place = sheet.pictures.get(at as usize)?.place;
-    let size = sheet.size;
-    let pixels = image::RgbaImage::from_raw(size[0], size[1], sheet.pixels.exact(size))?;
-    let [x, y] = place.at;
-    let [_, _, wide, high] = place.kept;
-    let part = image::imageops::crop_imm(&pixels, x, y, wide, high).to_image();
-    whole(place.size, place.kept, part.as_raw())
+/// A finished game's sheet opened for the pictures on it, one by one.
+struct Opened {
+    root: PathBuf,
+    n: u32,
+    places: Vec<render::InSheet>,
+    pixels: image::RgbaImage,
+}
+
+impl Opened {
+    fn of(root: &Path, n: u32, sheet: Sheet) -> Option<Self> {
+        let [w, h] = sheet.size;
+        Some(Self {
+            root: root.to_path_buf(),
+            n,
+            places: sheet.pictures.iter().map(|p| p.place).collect(),
+            pixels: image::RgbaImage::from_raw(w, h, sheet.pixels.exact(sheet.size))?,
+        })
+    }
+
+    /// The `at`th picture on it, whole.
+    fn picture(&self, at: u32) -> Option<image::RgbaImage> {
+        let place = self.places.get(at as usize)?;
+        let [x, y] = place.at;
+        let [_, _, wide, high] = place.kept;
+        let part = image::imageops::crop_imm(&self.pixels, x, y, wide, high).to_image();
+        whole(place.size, place.kept, part.as_raw())
+    }
+}
+
+/// The sheets last opened for single pictures of a finished game, so those
+/// wanted together don't each unpack a whole one: let go with
+/// [`OpenSheets::let_go`] once they're made.
+#[derive(Default)]
+pub(crate) struct OpenSheets(Vec<Opened>);
+
+impl OpenSheets {
+    /// The most kept at once: each may take hundreds of megabytes.
+    const MOST: usize = 2;
+
+    /// The `at`th picture on the sheet `n` of the game in `root`, whole.
+    pub(crate) fn picture(
+        &mut self,
+        root: &Path,
+        n: u32,
+        at: u32,
+    ) -> Result<image::RgbaImage, String> {
+        let damaged = || "it's damaged".to_string();
+        let is_it = |open: &&Opened| open.n == n && open.root == root;
+        if !self.0.iter().any(|open| is_it(&open)) {
+            let opened = Opened::of(root, n, Sheet::open(root, n)?).ok_or_else(damaged)?;
+            if self.0.len() >= Self::MOST {
+                self.0.remove(0);
+            }
+            self.0.push(opened);
+        }
+        let open = self.0.iter().find(is_it);
+        open.and_then(|open| open.picture(at)).ok_or_else(damaged)
+    }
+
+    /// Lets go of them all.
+    pub(crate) fn let_go(&mut self) {
+        self.0.clear();
+    }
 }
 
 /// Has each row of `pixels`, `row` bytes long, say only how it differs from
@@ -361,14 +415,15 @@ mod tests {
         let back = Sheet::read(&bytes).unwrap();
         assert_eq!(back.pictures, sheet().pictures);
         assert_eq!(back.pixels.exact([8, 12]), painted(8, 12));
-        let picture = from_sheet(sheet(), 0).unwrap();
+        let from_sheet = |at| Opened::of(Path::new(""), 0, sheet())?.picture(at);
+        let picture = from_sheet(0).unwrap();
         assert_eq!(picture.dimensions(), (10, 8));
         let there = (2 * 8 + 2) as usize * 4;
         assert_eq!(
             picture.get_pixel(3, 2).0[..],
             painted(8, 12)[there..there + 4]
         );
-        assert!(from_sheet(sheet(), 1).is_none());
+        assert!(from_sheet(1).is_none());
         for cut in 0..bytes.len() {
             assert!(Sheet::read(&bytes[..cut]).is_none(), "cut at {cut}");
         }

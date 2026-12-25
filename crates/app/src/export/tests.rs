@@ -215,6 +215,7 @@ fn a_game_is_one_file_or_a_zip_and_leaves_nothing_of_the_last_kind() {
         let mut all: Vec<String> = std::fs::read_dir(&folder)
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name != crate::library::LEFT_OUT)
             .collect();
         all.sort();
         all
@@ -282,7 +283,7 @@ fn a_game_is_one_file_or_a_zip_and_leaves_nothing_of_the_last_kind() {
     let why = make(&Ready::open(&root).unwrap(), &settings, &with, &watch).unwrap_err();
     assert!(why.contains("stopped"), "{why}");
     assert_eq!(files(), ["Our farm.zip"]);
-    assert_eq!(std::fs::read_dir(root.join("games")).unwrap().count(), 3);
+    assert_eq!(std::fs::read_dir(root.join("games")).unwrap().count(), 2);
     let _ = std::fs::remove_dir_all(root);
 }
 
@@ -356,4 +357,125 @@ fn what_one_export_always_has_isn_t_in_the_others() {
     assert!(has(&demo));
     assert!(!has(&Settings::default()));
     let _ = std::fs::remove_dir_all(root);
+}
+
+/// The files in `folder`, but for hidden ones.
+fn seen_in(folder: &Path) -> Vec<String> {
+    let mut all: Vec<String> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| !name.starts_with('.'))
+        .collect();
+    all.sort();
+    all
+}
+
+#[test]
+fn a_game_never_hides_or_takes_the_place_of_what_isn_t_its_own() {
+    let root = farm("own-place");
+    let player = root.join("player");
+    std::fs::write(&player, "the player").unwrap();
+    let export = |name: &str, into: &str, file: &str| Settings {
+        name: name.to_string(),
+        into: into.to_string(),
+        file_name: file.to_string(),
+        made_as: settings::MadeAs::OneFile,
+        try_it: false,
+        ..Settings::default()
+    };
+    // Inside the art: the art is still in the Library, and the game isn't.
+    let art = |root: &Path| {
+        let library = crate::library::Library::open(root);
+        let of = |kind| library.entries().iter().filter(|e| e.kind == kind).count();
+        assert!(library.entries().iter().all(|e| !e.path.contains("Meadow")));
+        of(Kind::Picture)
+    };
+    let before = art(&root);
+    made(&root, &export("Windows", "art/build", "Meadow"), &player).unwrap();
+    assert_eq!(art(&root), before);
+    // Where the project's own files are, or round it all: not at all.
+    let round = root.parent().unwrap().to_string_lossy().into_owned();
+    for into in ["art", ".", round.as_str()] {
+        let why = made(&root, &export("Windows", into, "Meadow"), &player).unwrap_err();
+        assert!(why.contains("a folder of its own"), "{into}: {why}");
+    }
+    // Two exports in one folder, each keeping its own.
+    let mut project = crate::project::open(&root).unwrap();
+    let both = root.with_file_name(format!("cas-export-both-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&both);
+    let games = both.join("games");
+    let into = games.to_string_lossy().into_owned();
+    let (full, demo) = (
+        export("Full", &into, "Meadow"),
+        export("Demo", &into, "MeadowDemo"),
+    );
+    project.file.exports = vec![full.clone(), demo.clone()];
+    project.save().unwrap();
+    made(&root, &full, &player).unwrap();
+    made(&root, &demo, &player).unwrap();
+    made(&root, &full, &player).unwrap();
+    assert_eq!(seen_in(&games).len(), 2, "{:?}", seen_in(&games));
+    // A file someone else put there stays, and the game isn't made over it.
+    let mine = games.join(format!("Mine{}", std::env::consts::EXE_SUFFIX));
+    std::fs::write(&mine, "mine").unwrap();
+    let why = made(&root, &export("Demo", &into, "Mine"), &player).unwrap_err();
+    assert!(why.contains("didn't make"), "{why}");
+    assert_eq!(std::fs::read(&mine).unwrap(), b"mine");
+    // An export renamed since takes the place of what it made.
+    std::fs::remove_file(&mine).unwrap();
+    let trial = export("Trial", &into, "MeadowDemo");
+    project.file.exports = vec![full, trial.clone()];
+    project.save().unwrap();
+    made(&root, &trial, &player).unwrap();
+    assert_eq!(seen_in(&games).len(), 2);
+    let _ = std::fs::remove_dir_all(both);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_game_that_never_starts_leaves_the_last_one() {
+    let root = farm("no-start");
+    let player = root.join("player");
+    std::fs::write(&player, "the player").unwrap();
+    let mut settings = Settings {
+        try_it: false,
+        ..Settings::default()
+    };
+    let first = made(&root, &settings, &player).unwrap();
+    let program = std::fs::read(first.program.as_ref().unwrap()).unwrap();
+    std::fs::write(&player, "not a program either").unwrap();
+    settings.try_it = true;
+    let why = made(&root, &settings, &player).unwrap_err();
+    assert!(why.contains("stays as it was"), "{why}");
+    assert_eq!(std::fs::read(first.program.unwrap()).unwrap(), program);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_picture_a_palette_changes_keeps_its_very_colours() {
+    use game::palettes::{Palette, Swap};
+    let swap = Swap {
+        from: [1, 2, 3],
+        to: [9, 9, 9],
+    };
+    let palettes = [Palette {
+        name: "Night".into(),
+        swaps: vec![swap],
+    }];
+    let picture = |r| image::RgbaImage::from_pixel(4, 4, image::Rgba([r, 2, 3, 255]));
+    assert!(pictures::changes(&palettes, &picture(1)));
+    assert!(!pictures::changes(&palettes, &picture(2)));
+    assert!(!pictures::changes(&[], &picture(1)));
+}
+
+#[test]
+fn a_quote_in_a_name_hides_nothing_after_it() {
+    let text = "name = '6\" nail'\nlook = \"Hammer\"\nwords = \"it's \\\" \"\nart = 'Saw'";
+    let found: Vec<&str> = uses::quoted(text, true).iter().map(|(_, s)| *s).collect();
+    assert_eq!(found, ["6\" nail", "Hammer", "it's \\\" ", "Saw"]);
+    let code: Vec<&str> = uses::quoted("-- it's\nuse(\"Axe\");", false)
+        .iter()
+        .map(|(_, s)| *s)
+        .collect();
+    assert_eq!(code, ["Axe"]);
 }

@@ -153,7 +153,7 @@ pub(crate) fn usage() -> String {
          --play <folder> [<level>]\n      \
          Plays a level (the project's first when none is named) with no window, as\n      \
          Play would, printing what the Console says with its tick. --ticks <n> plays\n      \
-         n ticks (ten seconds when not said); --inputs <script> plays a script of\n      \
+         n ticks (to the script's last step when not said, or ten seconds); --inputs <script> plays a script of\n      \
          input, a line a step: `60 press Space`, `62 release Space`. Exits 1 if the\n      \
          Console says an error.\n  \
          -h, --help\n      \
@@ -197,7 +197,7 @@ pub(crate) fn play_project(asked: &Play) -> i32 {
 /// saying how it went; the program's exit code: 0 if it's made and works, 1 if
 /// not, 2 if the project can't be opened.
 pub(crate) fn export(path: &Path, name: Option<&str>) -> i32 {
-    let ready = match crate::export::Ready::open(path) {
+    let mut ready = match crate::export::Ready::open(path) {
         Ok(ready) => ready,
         Err(why) => {
             eprintln!("That project can't be opened: {why}.");
@@ -223,6 +223,9 @@ pub(crate) fn export(path: &Path, name: Option<&str>) -> i32 {
         return 1;
     };
     println!("Exporting {} as {}", ready.project.file.name, settings.name);
+    if let Err(why) = ready.project.keep_save_folder() {
+        eprintln!("The save folder's name couldn't be kept in the project: {why}.");
+    }
     let password = std::env::var(PASSWORD).unwrap_or_default();
     let watch = crate::export::Watch {
         doing: &|words, share| {

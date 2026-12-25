@@ -81,9 +81,7 @@ impl Editor {
         }
         if let Some(project) = &mut self.project {
             project.file.graphics = now;
-            if let Err(why) = project.save() {
-                self.message = Some(format!("Couldn't keep the graphics settings: {why}"));
-            }
+            self.project_unkept = Some("the graphics settings");
         }
     }
 

@@ -96,9 +96,7 @@ impl Editor {
         {
             now.tidy();
             project.file.gamepad = now;
-            if let Err(why) = project.save() {
-                self.message = Some(format!("Couldn't keep the gamepad's settings: {why}"));
-            }
+            self.project_unkept = Some("the gamepad's settings");
         }
     }
 
@@ -188,9 +186,7 @@ impl Editor {
         {
             now.tidy();
             project.file.mouse = now;
-            if let Err(why) = project.save() {
-                self.message = Some(format!("Couldn't keep the mouse's settings: {why}"));
-            }
+            self.project_unkept = Some("the mouse's settings");
         }
     }
 }

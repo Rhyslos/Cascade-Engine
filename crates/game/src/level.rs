@@ -1898,12 +1898,17 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
                     "entity {n} has a link with no event, module or method named"
                 )));
             }
+            let from = send
+                .of
+                .clone()
+                .unwrap_or_else(|| crate::links::ENTITY.to_string());
+            let event = match from == crate::links::ENTITY {
+                true => crate::links::event_now(&send.event).to_string(),
+                false => send.event.clone(),
+            };
             links.push(crate::links::Link {
-                from: send
-                    .of
-                    .clone()
-                    .unwrap_or_else(|| crate::links::ENTITY.to_string()),
-                event: send.event.clone(),
+                from,
+                event,
                 to,
                 module: send.module.clone(),
                 method: send.method.clone(),

@@ -91,6 +91,18 @@ fn a_row_given_a_direction_swaps_with_the_row_that_had_it() {
 }
 
 #[test]
+fn a_row_left_out_given_a_direction_leaves_the_other_out() {
+    let mut picker = Picker::new(None);
+    let rows: Vec<usize> = (0..9).collect();
+    picker.give(8, Facing::Down, &rows, false);
+    let facings = picker.facings(&rows, false).1;
+    let down = |f: &&(usize, Option<Facing>)| f.1 == Some(Facing::Down);
+    assert_eq!(facings.iter().filter(down).count(), 1);
+    assert_eq!(facings[8].1, Some(Facing::Down));
+    assert_eq!(facings[0].1, None);
+}
+
+#[test]
 fn mirrored_five_rows_are_the_ways_not_left_and_a_ninth_row_is_left_out() {
     let (ways, order) = ways_for(5, Facing::Down, false, true);
     assert_eq!(ways, Ways::Eight);

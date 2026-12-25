@@ -11,7 +11,7 @@ use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Align2, Rect, Sense, Ui, pos2, vec2};
 use game::clips::{Clip, Facing, Ways};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// The most columns or rows a picture is cut into here.
 const MOST_LINES: u32 = 64;
@@ -139,6 +139,8 @@ pub(super) struct Picker {
     drag: Option<Drag>,
     /// The picture to cut, while it isn't cut yet.
     pub(super) cut: Option<Cut>,
+    /// Whether Enter and Esc are its own now, not a field's or a list's.
+    pub(super) keys: bool,
 }
 
 /// What the picker asked for.
@@ -208,6 +210,17 @@ impl Picker {
             shown: Facing::Down,
             drag: None,
             cut,
+            keys: true,
+        }
+    }
+
+    /// The sheet was cut on its own page meanwhile: its frames are picked
+    /// from as they are now.
+    pub(super) fn cut_elsewhere(&mut self) {
+        if self.cut.take().is_some() {
+            self.picks.clear();
+            self.given.clear();
+            self.drag = None;
         }
     }
 
@@ -228,12 +241,9 @@ impl Picker {
 
     /// The rows something's picked on, by their place among all.
     fn picked_rows(&self, rows: &[Vec<usize>], pieces: &[Piece]) -> Vec<usize> {
+        let picks: HashSet<&[u32; 4]> = self.picks.iter().collect();
         (0..rows.len())
-            .filter(|&r| {
-                rows[r]
-                    .iter()
-                    .any(|&n| self.picks.contains(&pieces[n].rect()))
-            })
+            .filter(|&r| rows[r].iter().any(|&n| picks.contains(&pieces[n].rect())))
             .collect()
     }
 
@@ -266,10 +276,12 @@ impl Picker {
                 self.given.insert(r, f);
             }
         }
-        if let Some(other) = picked.iter().find(|r| self.given.get(r) == Some(&facing))
-            && let Some(had) = had
-        {
-            self.given.insert(*other, had);
+        if let Some(other) = picked.iter().find(|r| self.given.get(r) == Some(&facing)) {
+            match had {
+                Some(had) => self.given.insert(*other, had),
+                // This one was left out: now the other is.
+                None => self.given.remove(other),
+            };
         }
         self.given.insert(row, facing);
     }
@@ -284,10 +296,9 @@ impl Picker {
     ) -> (Ways, Vec<(Facing, Vec<String>)>) {
         let rows = rows_of(pieces);
         let picked = self.picked_rows(&rows, pieces);
-        let name = |rect: &[u32; 4]| {
-            let piece = pieces.iter().find(|p| p.rect() == *rect);
-            piece.map(|p| p.name.clone())
-        };
+        let names: HashMap<[u32; 4], &str> =
+            pieces.iter().rev().map(|p| (p.rect(), &*p.name)).collect();
+        let name = |rect: &[u32; 4]| names.get(rect).map(|name| name.to_string());
         if !self.directions(&picked) {
             let frames = self.picks.iter().filter_map(name).collect();
             return (clip.ways, vec![(clip.drawn_way(facing), frames)]);
@@ -296,8 +307,8 @@ impl Picker {
         let parts = facings
             .into_iter()
             .filter_map(|(row, facing)| {
-                let on_row =
-                    |rect: &&[u32; 4]| rows[row].iter().any(|&n| pieces[n].rect() == **rect);
+                let row: HashSet<[u32; 4]> = rows[row].iter().map(|&n| pieces[n].rect()).collect();
+                let on_row = |rect: &&[u32; 4]| row.contains(*rect);
                 let frames = self.picks.iter().filter(on_row).filter_map(name).collect();
                 Some((facing?, frames))
             })
@@ -378,7 +389,7 @@ pub(super) fn picker(
             i.key_pressed(egui::Key::Enter),
         )
     });
-    if !ui.ctx().text_edit_focused() {
+    if picker.keys && !ui.ctx().text_edit_focused() {
         if escape {
             asked = Some(Asked::Leave);
         } else if enter && !picker.picks.is_empty() {
@@ -464,18 +475,21 @@ fn sheet_board(ui: &mut Ui, board: Rect, picker: &mut Picker, sheet: &Sheet<'_>)
                 );
                 if let Some((r1, c1)) = cell_at(at) {
                     let mut now = before.clone();
+                    let mut there: HashSet<[u32; 4]> = now.iter().copied().collect();
+                    let mut gone = HashSet::new();
                     for r in *r0.min(&r1)..=*r0.max(&r1) {
                         for c in *c0.min(&c1)..=*c0.max(&c1) {
                             let Some(rect) = piece_at((r, c)) else {
                                 continue;
                             };
                             if !on {
-                                now.retain(|p| *p != rect);
-                            } else if !now.contains(&rect) {
+                                gone.insert(rect);
+                            } else if there.insert(rect) {
                                 now.push(rect);
                             }
                         }
                     }
+                    now.retain(|p| !gone.contains(p));
                     picker.picks = now;
                 }
             }

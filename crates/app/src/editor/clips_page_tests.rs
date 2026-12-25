@@ -176,6 +176,52 @@ fn a_picture_not_cut_yet_is_cut_as_its_frames_are_picked() {
 }
 
 #[test]
+fn a_sheet_cut_on_its_own_page_meanwhile_is_left_as_it_is() {
+    let folder = std::env::temp_dir().join(format!("cas-cut-twice-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    image::RgbaImage::from_pixel(32, 16, image::Rgba([9, 9, 9, 255]))
+        .save(folder.join("knight.png"))
+        .unwrap();
+    let mut editor = Editor::headless();
+    editor.library = Some(crate::library::Library::open(&folder));
+    editor.make_clips("knight.png");
+    editor.open_picker();
+    let page = editor.clips_page.as_mut().unwrap();
+    let id = page.clips.picture.clone();
+    let mut cut = page.picker.as_mut().unwrap().cut.take().unwrap();
+    (cut.columns, cut.rows) = (4, 1);
+    let own = cut.pieces().to_vec();
+    editor.cut_sheet(&id, cut.grid(), "Sir", &own).unwrap();
+    let page = editor.clips_page.as_mut().unwrap();
+    (cut.columns, cut.rows) = (2, 1);
+    let rects: Vec<_> = cut.pieces().iter().map(Piece::rect).collect();
+    let picker = page.picker.as_mut().unwrap();
+    picker.cut = Some(cut);
+    picker.pick_all(rects);
+    editor.picker_asked(Asked::Add { replace: false });
+    assert_eq!(editor.pieces_of(&id), own.as_slice());
+    let page = editor.clips_page.as_mut().unwrap();
+    let picker = page.picker.as_mut().expect("it stays open");
+    picker.cut_elsewhere();
+    assert!(picker.cut.is_none());
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_mirrored_frame_s_hitbox_is_shown_and_dragged_mirrored() {
+    let on = |flipped| crate::editor::clip_hitboxes::OnFrame {
+        feet: pos2(100.0, 100.0),
+        per_unit: 10.0,
+        flipped,
+    };
+    let (size, offset) = ([1.0, 1.0], [2.0, 0.5]);
+    assert_eq!(on(false).rect(size, offset).center().x, 120.0);
+    assert_eq!(on(true).rect(size, offset).center().x, 80.0);
+    assert_eq!(on(true).units(pos2(80.0, 100.0))[0], 2.0);
+}
+
+#[test]
 fn picked_frames_follow_ctrl_and_shift_and_come_out_together() {
     assert_eq!(picked_frames(&[1], 3, false, false), [3]);
     assert_eq!(picked_frames(&[1], 3, true, false), [1, 3]);
