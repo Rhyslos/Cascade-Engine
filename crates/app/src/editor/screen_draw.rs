@@ -356,7 +356,9 @@ pub(super) fn draw(
             Shows::List { .. } => {}
         }
         let words = match &element.shows {
-            Shows::Button { words, .. } => words_of(element, words, at.item),
+            Shows::Button { words, .. } | Shows::Text { words, .. } => {
+                words_of(element, words, at.item)
+            }
             _ => String::new(),
         };
         boxes.push(Drawn {
@@ -723,7 +725,7 @@ pub(super) fn fitted(
 }
 
 /// One part drawn by [`draw`]: which, its box on the screen, the list
-/// item it's drawn for, and a button's words as shown.
+/// item it's drawn for, and a text's or button's words as shown.
 pub(super) struct Drawn {
     pub(super) element: usize,
     pub(super) rect: Rect,

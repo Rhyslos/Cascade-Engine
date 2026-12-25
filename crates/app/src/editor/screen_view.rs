@@ -3,6 +3,7 @@
 //! across the top and the pills over the canvas.
 
 use super::Editor;
+use super::screen_values::Trying;
 use super::view_pills::{pill_at, zoom_words};
 use crate::ui::look_around::Look;
 use crate::ui::theme::{colour, size};
@@ -82,6 +83,8 @@ impl Editor {
         ribbon::check_row(row, "Snap", &mut view.snap).on_hover_text(
             "What's dragged lands in line with the parts round it, by their edges and middles",
         );
+        ribbon::divider(row);
+        self.values_button(row);
     }
 
     /// The pills over the canvas in `area`: its zoom (a window pixel at
@@ -120,6 +123,22 @@ impl Editor {
         let spot = pill_at(ui, spot.right() + size::GAP, at.y, &behind);
         let pill = widgets::pill(ui, spot, &behind, true, false, "screen behind pill")
             .on_hover_text("What the screen is shown over");
+        // Values being tried are said, so they're not taken for the game's.
+        let trying = match page.trying.count() {
+            0 => None,
+            1 => Some("Trying a value".to_string()),
+            n => Some(format!("Trying {n} values")),
+        };
+        if let Some(words) = trying {
+            let left = spot.right() + size::GAP;
+            let wide = widgets::pill_width(ui, &words, false);
+            let spot = Rect::from_min_size(egui::pos2(left, at.y), egui::vec2(wide, size::PILL_H));
+            let stop = widgets::pill(ui, spot, &words, false, true, "screen trying pill")
+                .on_hover_text("Click to show what the game last showed again");
+            if stop.clicked() {
+                page.trying = Trying::default();
+            }
+        }
         egui::Popup::menu(&pill).show(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.set_width(size::FILE_MENU_W);
