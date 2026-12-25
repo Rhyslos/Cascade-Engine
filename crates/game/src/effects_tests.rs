@@ -275,3 +275,175 @@ fn a_box_a_sway_or_a_length_out_of_range_is_refused() {
         assert!(why.contains("the emitter `Sparks`"), "{why}");
     }
 }
+
+/// Ten sparks thrown sideways and falling fast, with `change` made.
+fn falling(change: impl FnOnce(&mut Emitter)) -> Effect {
+    let mut effect = Effect::default();
+    let emitter = &mut effect.emitters[0];
+    emitter.burst.count = 10;
+    emitter.particle = Start {
+        lifetime: [2.0, 2.0],
+        speed: [50.0, 50.0],
+        direction: 0.0,
+        spread: 0.0,
+        size: [4.0, 4.0],
+    };
+    emitter.gravity.pull = -400.0;
+    change(emitter);
+    effect
+}
+
+/// Flat ground 20 pixels under the effect.
+fn floor(_: &Emitter, from: [f32; 2], to: [f32; 2]) -> Option<Met> {
+    let share = (from[1] + 20.0) / (from[1] - to[1]);
+    (from[1] > -20.0 && to[1] <= -20.0).then(|| Met {
+        at: [from[0] + (to[0] - from[0]) * share, -20.0],
+        faces: [0.0, 1.0],
+    })
+}
+
+/// Plays `effect` over the floor for `seconds`.
+fn over_the_floor(effect: &Effect, seconds: f32) -> Playing {
+    let mut playing = Playing::new(1);
+    for _ in 0..(seconds * 60.0).round() as usize {
+        playing.step_with(effect, 1.0 / 60.0, true, Some(&mut floor));
+    }
+    playing
+}
+
+#[test]
+fn particles_bounce_lower_each_time_and_come_to_rest_on_the_ground() {
+    let effect = falling(|e| e.hits.on = true);
+    let mut playing = Playing::new(1);
+    let (mut tops, mut going_up) = (Vec::new(), false);
+    for _ in 0..115 {
+        playing.step_with(&effect, 1.0 / 60.0, true, Some(&mut floor));
+        let p = playing.particles[0][0];
+        assert!(p.at[1] >= -20.0, "never under it: {p:?}");
+        if going_up && p.moving[1] <= 0.0 {
+            tops.push(p.at[1]);
+        }
+        going_up = p.moving[1] > 0.0;
+    }
+    assert!(
+        tops.len() >= 2 && tops.windows(2).all(|w| w[1] < w[0]),
+        "{tops:?}"
+    );
+    let sliding = falling(|e| {
+        e.hits.on = true;
+        e.hits.slides = 0.0;
+    });
+    assert!(over_the_floor(&sliding, 1.9).particles[0][0].rests);
+}
+
+#[test]
+fn they_stay_where_they_land_or_go_and_off_they_fall_through() {
+    let stays = falling(|e| {
+        e.hits = Hits {
+            on: true,
+            then: Then::Stays,
+            ..Hits::default()
+        }
+    });
+    let landed = over_the_floor(&stays, 0.6).particles[0][0];
+    assert!(landed.rests && (landed.at[1] + 20.0).abs() < 0.03);
+    assert_eq!(over_the_floor(&stays, 1.0).particles[0][0].at, landed.at);
+    let goes = falling(|e| {
+        e.hits = Hits {
+            on: true,
+            then: Then::Goes,
+            ..Hits::default()
+        }
+    });
+    assert_eq!(over_the_floor(&goes, 0.6).alive(), 0);
+    let through = over_the_floor(&falling(|_| ()), 0.6);
+    assert!(through.particles[0][0].at[1] < -40.0);
+}
+
+#[test]
+fn each_starts_another_effect_as_it_starts_lands_or_ends() {
+    let count = |when, seconds| {
+        let effect = falling(|e| {
+            e.hits = Hits {
+                on: true,
+                then: Then::Stays,
+                ..Hits::default()
+            };
+            e.another = Another {
+                when,
+                effect: "splash".into(),
+                often: 1.0,
+            };
+        });
+        let mut playing = over_the_floor(&effect, seconds);
+        let started = playing.take_started(&effect);
+        assert!(started.iter().all(|(e, _)| e.another.effect == "splash"));
+        assert!(playing.take_started(&effect).is_empty(), "taken once");
+        started.len()
+    };
+    assert_eq!(count(When::Never, 3.0), 0);
+    assert_eq!(count(When::Starts, 0.1), 10);
+    assert_eq!((count(When::Hits, 0.1), count(When::Hits, 1.0)), (0, 10));
+    assert_eq!((count(When::Ends, 1.9), count(When::Ends, 2.1)), (0, 10));
+}
+
+#[test]
+fn a_trail_follows_where_a_particle_has_been_and_narrows() {
+    let effect = falling(|e| {
+        e.gravity.pull = 0.0;
+        e.trail.lasts = 0.3;
+    });
+    let mut playing = Playing::new(1);
+    for _ in 0..60 {
+        playing.step(&effect, 1.0 / 60.0);
+    }
+    let emitter = &effect.emitters[0];
+    let trail = playing.trail(emitter, 0, 3);
+    let p = playing.particles[0][3];
+    assert_eq!(trail[0].from, p.at);
+    let end = trail.last().unwrap().to;
+    let long = p.at[0] - end[0];
+    assert!((12.0..=18.0).contains(&long), "about 0.3 s at 50: {long}");
+    assert!(
+        trail
+            .windows(2)
+            .all(|w| w[1].wide < w[0].wide && w[1].from == w[0].to)
+    );
+    // Those gone take theirs along, and turned off there's none.
+    for _ in 0..70 {
+        playing.step(&effect, 1.0 / 60.0);
+    }
+    assert!(playing.particles[0].is_empty() && playing.trail(emitter, 0, 0).is_empty());
+    let plain = falling(|_| ());
+    assert!(
+        over_the_floor(&plain, 0.2)
+            .trail(&plain.emitters[0], 0, 0)
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_particle_shrinks_through_its_life_and_the_new_cards_are_kept_in_the_file() {
+    let effect = falling(|e| {
+        e.grows = SizeOverLife { from: 1.0, to: 0.0 };
+        e.hits.on = true;
+        e.trail.lasts = 0.2;
+        e.another = Another {
+            when: When::Hits,
+            effect: "k1".into(),
+            often: 0.5,
+        };
+    });
+    let half = over_the_floor(&effect, 1.0).particles[0][0];
+    assert!((half.size_now(&effect.emitters[0]) - 2.0).abs() < 0.1);
+    assert_eq!(read(&write(&effect)), Ok(effect.clone()));
+    let text = write(&Effect::default());
+    for card in ["hits", "another", "trail", "[emitter.size]"] {
+        assert!(
+            !text.contains(card),
+            "one without {card} says nothing of it"
+        );
+    }
+    let wild = write(&effect).replace("lasts = 0.2", "lasts = 99.0");
+    assert!(read(&wild).unwrap_err().0.contains("Trail"));
+}

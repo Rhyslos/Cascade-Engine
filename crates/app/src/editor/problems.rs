@@ -428,16 +428,25 @@ pub(crate) fn file_problems(
                     }
                 }
             },
-            Kind::Effect => {
-                if let Err(why) = read(entry)
-                    .and_then(|text| game::effects::read(&text).map_err(|e| e.to_string()))
-                {
-                    problem(
-                        Weight::Error,
-                        format!("{} can't be read: {why}", entry.name()),
-                    );
+            Kind::Effect => match read(entry)
+                .and_then(|text| game::effects::read(&text).map_err(|e| e.to_string()))
+            {
+                Err(why) => problem(
+                    Weight::Error,
+                    format!("{} can't be read: {why}", entry.name()),
+                ),
+                Ok(effect) => {
+                    for emitter in &effect.emitters {
+                        let started =
+                            super::effect_preview::read_effect(library, &emitter.another.effect);
+                        let trouble =
+                            super::effect_cards::another_trouble(emitter, started.as_ref());
+                        if let Some(words) = trouble {
+                            problem(Weight::Warning, format!("In {}, {words}", entry.name()));
+                        }
+                    }
                 }
-            }
+            },
             Kind::Moment => match read(entry).and_then(|text| game::moments::read(&text)) {
                 Err(why) => problem(
                     Weight::Error,

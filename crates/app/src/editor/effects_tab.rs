@@ -5,13 +5,14 @@
 //! its speed, what's behind it), the left column lists the project's
 //! effects, and the middle has its preview playing over a grid (with
 //! Restart, Pause and how far through a round it is), and its emitter as a
-//! column of cards in a fixed order (Burst, Where, Particle, Gravity, Sway,
-//! Colour over life, Look); the
+//! column of cards in a fixed order; the
 //! picked card's settings are in Properties. Every change is saved at once
 //! and undone a field at a time. Effects are made with no game running.
 
 use super::Editor;
 use super::doc_tabs::Front;
+use super::effect_cards;
+use super::effect_preview::{Preview, Shown, Stage};
 use super::steps::Steps;
 use crate::library::{AssetId, Kind};
 use crate::ui::fields::{self, Number};
@@ -19,7 +20,7 @@ use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::{frame, ribbon, widgets};
 use eframe::egui::{self, Align2, Color32, Rect, Sense, Ui, pos2, vec2};
-use game::effects::{self, Blend, ColourStop, Effect, Playing, Shape, Where};
+use game::effects::{self, Blend, ColourStop, Effect, Shape, Where};
 
 /// The emitter column's width, in screen pixels.
 const COLUMN_W: f32 = 270.0;
@@ -63,20 +64,32 @@ pub(crate) enum Card {
     Sway,
     /// Their colour through their life.
     Colour,
+    /// How big they are through it.
+    Size,
+    /// What they do as they meet what blocks.
+    Hits,
+    /// The effect each starts of its own.
+    Another,
+    /// The streak behind each.
+    Trail,
     /// How they're drawn.
     Look,
 }
 
 impl Card {
     /// Every card, in the column's order, with the stage it's under.
-    const ALL: [(Card, &'static str); 7] = [
-        (Card::Burst, "SPAWN"),
-        (Card::Where, "SPAWN"),
-        (Card::Particle, "START"),
-        (Card::Gravity, "UPDATE"),
-        (Card::Sway, "UPDATE"),
-        (Card::Colour, "UPDATE"),
-        (Card::Look, "DRAW"),
+    const ALL: [(Card, &'static str); 11] = [
+        (Card::Burst, "How it starts"),
+        (Card::Where, "How it starts"),
+        (Card::Particle, "How it starts"),
+        (Card::Gravity, "What happens to it"),
+        (Card::Sway, "What happens to it"),
+        (Card::Colour, "What happens to it"),
+        (Card::Size, "What happens to it"),
+        (Card::Hits, "What happens to it"),
+        (Card::Another, "What happens to it"),
+        (Card::Trail, "How it looks"),
+        (Card::Look, "How it looks"),
     ];
 
     /// Its name, as its card shows it.
@@ -88,6 +101,10 @@ impl Card {
             Card::Gravity => "Gravity",
             Card::Sway => "Sway",
             Card::Colour => "Colour over life",
+            Card::Size => "Size over life",
+            Card::Hits => "Hits the ground",
+            Card::Another => "Starts another",
+            Card::Trail => "Trail",
             Card::Look => "Look",
         }
     }
@@ -96,19 +113,7 @@ impl Card {
 /// The preview's start point's ring, across, in screen pixels.
 const START_HANDLE: f32 = 14.0;
 /// How far Step moves the preview on: one frame at 60 a second.
-const STEP_SECONDS: f32 = 1.0 / 60.0;
-
-/// Plays `playing` again from its start, with the same random numbers, to
-/// `time` seconds in, a frame at a time, so it's just as it was then.
-fn scrub_to(playing: &mut Playing, effect: &Effect, time: f32) {
-    playing.restart();
-    let mut left = time.max(0.0);
-    while left > 0.0 {
-        let step = left.min(STEP_SECONDS);
-        playing.step(effect, step);
-        left -= step;
-    }
-}
+pub(super) const STEP_SECONDS: f32 = 1.0 / 60.0;
 
 /// What's behind the preview.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -134,11 +139,8 @@ pub(crate) struct OpenEffect {
     effect: Effect,
     steps: Steps<Effect>,
     /// Its preview, playing.
-    playing: Playing,
+    show: Preview,
     paused: bool,
-    /// Where the preview plays it from, moved from the middle by dragging
-    /// its start point, in game pixels. Only the preview's: never saved.
-    start: [f32; 2],
     /// How the preview is looked at over its fit: moved and zoomed.
     look: crate::ui::look_around::Look,
 }
@@ -231,16 +233,14 @@ impl Editor {
             .and_then(|text| effects::read(&text).map_err(|e| e.0))
         {
             Ok(effect) => {
-                let seed = effect.seed_or(fresh_seed());
                 self.effects.open.push(OpenEffect {
                     unsaved: false,
                     path: path.to_string(),
                     name,
+                    show: Preview::new(&effect),
                     effect,
                     steps: Steps::default(),
-                    playing: Playing::new(seed),
                     paused: false,
-                    start: [0.0, 0.0],
                     look: crate::ui::look_around::Look::default(),
                 });
                 self.bring_effect_forward(self.effects.open.len() - 1);
@@ -559,13 +559,18 @@ impl Editor {
             );
             return;
         };
+        if let Some(library) = &self.library {
+            let open = &mut self.effects.open[at];
+            open.show.find_another(&open.effect, library);
+        }
         // A picture's look needs its picture ready to draw.
-        let look = self.effects.open[at].effect.emitters[0].look.clone();
-        let picture = if look.shape == Shape::Picture {
-            AssetId::parse(&look.picture).and_then(|id| self.full_texture(ui.ctx(), &id))
-        } else {
-            None
-        };
+        let open = &self.effects.open[at];
+        let looks = [Some(&open.effect), open.show.another()]
+            .map(|e| e.map(|e| e.emitters[0].look.clone()));
+        let pictures = looks.map(|look| {
+            let look = look.filter(|l| l.shape == Shape::Picture)?;
+            self.full_texture(ui.ctx(), &AssetId::parse(&look.picture)?)
+        });
         let column = Rect::from_min_max(
             pos2((room.right() - COLUMN_W).max(room.left()), room.top()),
             room.max,
@@ -583,8 +588,8 @@ impl Editor {
             self.effects.background,
         );
         let open = &mut self.effects.open[at];
-        open.playing.view = self.pixels.resolution.map(|v| v as f32);
-        preview(ui, preview_room, open, looping, speed, background, picture);
+        open.show.playing.view = self.pixels.resolution.map(|v| v as f32);
+        preview(ui, preview_room, open, looping, speed, background, pictures);
         emitter_column(ui, column, open, &mut self.effects.card);
         self.keep_effect(ui, before);
     }
@@ -601,6 +606,14 @@ impl Editor {
         } else {
             Vec::new()
         };
+        let effects = match (&self.library, card) {
+            (Some(library), Card::Another) => super::code_cards::effect_files(library)
+                .into_iter()
+                .map(|(name, key)| (key, name))
+                .collect(),
+            _ => Vec::new(),
+        };
+        let layers = self.layer_names();
         let Some(open) = self.effects.front_mut() else {
             let mut words =
                 ui.new_child(egui::UiBuilder::new().max_rect(head.shrink(size::CARD_GAP)));
@@ -620,7 +633,7 @@ impl Editor {
                 fields::card(ui, "Effect", |ui| {
                     if fields::checkbox_row(ui, "Baked", &mut baked).changed() {
                         // What the preview shows now is what it keeps.
-                        open.effect.baked = baked.then(|| open.playing.seed());
+                        open.effect.baked = baked.then(|| open.show.playing.seed());
                     }
                     fields::tip_line(
                         ui,
@@ -640,11 +653,20 @@ impl Editor {
                     });
                     fields::checkbox_row(ui, "Plays", &mut emitter.on);
                 });
-                card_settings(ui, card, emitter, &pictures);
+                match card {
+                    Card::Size => effect_cards::size_over_life(ui, &mut emitter.grows),
+                    Card::Hits => effect_cards::hits(ui, &mut emitter.hits, &layers),
+                    Card::Another => {
+                        let started = open.show.another();
+                        effect_cards::another(ui, emitter, &effects, started);
+                    }
+                    Card::Trail => effect_cards::trail(ui, &mut emitter.trail),
+                    card => card_settings(ui, card, emitter, &pictures),
+                }
             });
         if open.effect != before {
             // The preview starts again with what changed.
-            open.playing.restart();
+            open.show.restart();
         }
         self.keep_effect(ui, before);
     }
@@ -660,7 +682,7 @@ fn preview(
     looping: bool,
     speed: f32,
     background: Background,
-    picture: Option<(egui::TextureId, [u32; 2])>,
+    pictures: [Shown; 2],
 ) {
     let painter = ui.painter().with_clip_rect(area);
     let (ground, lines) = match background {
@@ -677,7 +699,7 @@ fn preview(
     let stage_click = ui.interact(stage, ui.id().with("effect stage"), Sense::click_and_drag());
     open.look.steer(ui, &stage_click, stage, true);
     // An effect over the whole view shows all of it, round the middle.
-    let view = open.playing.view;
+    let view = open.show.playing.view;
     let over_view = open.effect.emitters.iter().any(|e| e.place == Where::View);
     let (zoom, low) = match over_view {
         true => (
@@ -691,7 +713,7 @@ fn preview(
         stage,
         pos2(stage.center().x, stage.top() + stage.height() * low),
     );
-    let origin = middle + vec2(open.start[0], -open.start[1]) * zoom;
+    let origin = middle + vec2(open.show.start[0], -open.show.start[1]) * zoom;
     if let Some(ink) = lines {
         let step = GRID * zoom;
         let faint = egui::Stroke::new(size::LINE, ink);
@@ -722,13 +744,23 @@ fn preview(
         ui.memory(|m| m.data.get_temp::<bool>(ui.id().with("dragging start"))) == Some(true);
     if dragging {
         let moved = stage_click.drag_delta() / zoom;
-        open.start[0] += moved.x;
-        open.start[1] -= moved.y;
+        open.show.start[0] += moved.x;
+        open.show.start[1] -= moved.y;
         if stage_click.drag_stopped() {
             ui.memory_mut(|m| m.data.remove::<bool>(ui.id().with("dragging start")));
         }
+    } else if open.show.ground_line(
+        ui,
+        &painter,
+        stage,
+        &stage_click,
+        middle,
+        zoom,
+        &open.effect,
+    ) {
+        // The pretend ground is being dragged.
     } else if stage_click.clicked() {
-        open.playing.again(open.effect.seed_or(fresh_seed()));
+        open.show.again(&open.effect);
         open.paused = false;
     }
     let lit = dragging
@@ -769,98 +801,22 @@ fn preview(
     // Play on, then draw.
     if !open.paused {
         let step = ui.input(|i| i.stable_dt).min(0.1) * speed;
-        open.playing.step(&open.effect, step);
-        if open.playing.finished(&open.effect) && looping {
+        open.show.play_on(&open.effect, step);
+        if open.show.finished(&open.effect) && looping {
             // Each round takes new random numbers, unless it's baked.
-            open.playing.again(open.effect.seed_or(fresh_seed()));
+            open.show.again(&open.effect);
         }
         ui.ctx().request_repaint();
     }
-    for (emitter, particles) in open.effect.emitters.iter().zip(&open.playing.particles) {
-        for p in particles {
-            let [r, g, b, a] = emitter.colour.at(p.share());
-            let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-            let ink = match emitter.look.blend {
-                Blend::Normal => {
-                    Color32::from_rgba_unmultiplied(byte(r), byte(g), byte(b), byte(a))
-                }
-                // Light added: its colour with nothing taken from behind.
-                Blend::Add => {
-                    Color32::from_rgba_premultiplied(byte(r * a), byte(g * a), byte(b * a), 0)
-                }
-            };
-            let at = p.seen(emitter);
-            let spot = match emitter.place {
-                Where::View => {
-                    let [x, y] = effects::over_view(at, [0.0, 0.0], view);
-                    // Past the view's edges, they're out of sight.
-                    if x.abs() > view[0] / 2.0 || y.abs() > view[1] / 2.0 {
-                        continue;
-                    }
-                    middle + vec2(x, -y) * zoom
-                }
-                _ => origin + vec2(at[0], -at[1]) * zoom,
-            };
-            let side = (p.size * zoom).max(1.0);
-            // Long, it's drawn along the way it goes.
-            let way = p.way().filter(|_| emitter.look.long > 1.0);
-            if let Some([x, y]) = way {
-                let half = vec2(x, -y) * side * emitter.look.long / 2.0;
-                match (emitter.look.shape, picture) {
-                    (Shape::Picture, Some((texture, [w, h]))) => {
-                        let tall = side * h.max(1) as f32 / w.max(1) as f32 * emitter.look.long;
-                        let mut mesh = egui::Mesh::with_texture(texture);
-                        mesh.add_rect_with_uv(
-                            Rect::from_center_size(spot, vec2(side, tall)),
-                            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                            ink,
-                        );
-                        mesh.rotate(egui::emath::Rot2::from_angle(x.atan2(y)), spot);
-                        painter.add(mesh);
-                    }
-                    _ => {
-                        painter
-                            .line_segment([spot - half, spot + half], egui::Stroke::new(side, ink));
-                    }
-                }
-                continue;
-            }
-            match (emitter.look.shape, picture) {
-                (Shape::Square, _) => {
-                    // Square pixels land on the game's pixels.
-                    let corner = pos2(
-                        origin.x + ((spot.x - origin.x) / zoom).floor() * zoom,
-                        origin.y + ((spot.y - origin.y) / zoom).floor() * zoom,
-                    );
-                    painter.rect_filled(Rect::from_min_size(corner, vec2(side, side)), 0.0, ink);
-                }
-                (Shape::Dot, _) => {
-                    painter.circle_filled(spot, side, ink.gamma_multiply(0.25));
-                    painter.circle_filled(spot, side * 0.55, ink);
-                }
-                (Shape::Picture, Some((texture, [w, h]))) => {
-                    let tall = side * h.max(1) as f32 / w.max(1) as f32;
-                    let rect = Rect::from_center_size(spot, vec2(side, tall));
-                    painter.image(
-                        texture,
-                        rect,
-                        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                        ink,
-                    );
-                }
-                (Shape::Picture, None) => {
-                    painter.rect_stroke(
-                        Rect::from_center_size(spot, vec2(side, side)),
-                        0.0,
-                        egui::Stroke::new(size::LINE, ink),
-                        egui::StrokeKind::Inside,
-                    );
-                }
-            }
-        }
-    }
+    let stage_at = Stage {
+        origin,
+        middle,
+        view,
+        zoom,
+    };
+    open.show.draw(&painter, &open.effect, &stage_at, pictures);
     // The count, at the top right.
-    let count = format!("{} particles", open.playing.alive());
+    let count = format!("{} particles", open.show.alive());
     let width = widgets::width_of(ui, &count, text::mono()) + size::GAP * 2.0;
     let pill = Rect::from_min_size(
         pos2(
@@ -893,7 +849,7 @@ fn preview(
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
     if fields::icon_button(&mut row, Icon::Reset, "Restart the preview").clicked() {
-        open.playing.again(open.effect.seed_or(fresh_seed()));
+        open.show.again(&open.effect);
         open.paused = false;
     }
     let (icon, says) = if open.paused {
@@ -918,17 +874,17 @@ fn preview(
     on |= fields::icon_button(&mut row, Icon::Step, "Step on one frame (pausing it)").clicked();
     if back {
         open.paused = true;
-        let to = (open.playing.time - STEP_SECONDS).max(0.0);
-        scrub_to(&mut open.playing, &open.effect, to);
+        let to = (open.show.playing.time - STEP_SECONDS).max(0.0);
+        open.show.scrub_to(&open.effect, to);
     } else if on {
         open.paused = true;
-        open.playing.step(&open.effect, STEP_SECONDS);
+        open.show.play_on(&open.effect, STEP_SECONDS);
     }
     let length = open.effect.length();
     let time = if open.effect.repeats() {
-        open.playing.time.rem_euclid(length)
+        open.show.playing.time.rem_euclid(length)
     } else {
-        open.playing.time.min(length)
+        open.show.playing.time.min(length)
     };
     let said = format!("{time:.2} / {length:.2} s");
     let said_w = widgets::width_of(ui, &said, text::mono()) + size::GAP;
@@ -946,12 +902,12 @@ fn preview(
         {
             let share = ((at.x - track.left()) / track.width()).clamp(0.0, 1.0);
             let round_start = if open.effect.repeats() {
-                (open.playing.time / length).floor() * length
+                (open.show.playing.time / length).floor() * length
             } else {
                 0.0
             };
             let target = round_start + share * length;
-            scrub_to(&mut open.playing, &open.effect, target);
+            open.show.scrub_to(&open.effect, target);
             open.paused = true;
         }
         if scrub.hovered() {
@@ -1120,6 +1076,10 @@ fn summary(card: Card, emitter: &effects::Emitter) -> Vec<(&'static str, String)
             },
         )],
         Card::Colour => vec![("", String::new())],
+        Card::Size => effect_cards::size_summary(&emitter.grows),
+        Card::Hits => effect_cards::hits_summary(&emitter.hits),
+        Card::Another => effect_cards::another_summary(&emitter.another),
+        Card::Trail => effect_cards::trail_summary(&emitter.trail),
         Card::Look => vec![
             (
                 "Picture",
@@ -1146,7 +1106,7 @@ fn summary(card: Card, emitter: &effects::Emitter) -> Vec<(&'static str, String)
 }
 
 /// A number as short as it can be said: no trailing zeros.
-fn short(n: f32) -> String {
+pub(super) fn short(n: f32) -> String {
     let words = format!("{n:.2}");
     words
         .trim_end_matches('0')
@@ -1571,6 +1531,8 @@ fn card_settings(
                 "A particle's colour from its birth (0%) to its death (100%), blended between the stops: drag a stop's mark along the bar, or click the bar to add one there. A see-through colour fades it out.",
             );
         }),
+        // Their settings are in `effect_cards`.
+        Card::Size | Card::Hits | Card::Another | Card::Trail => {}
         Card::Look => fields::card(ui, "Look", |ui| {
             let look = &mut emitter.look;
             fields::row(ui, "Shape", |ui| {
@@ -1685,27 +1647,6 @@ mod tests {
     }
 
     #[test]
-    fn moving_through_a_preview_lands_on_the_same_moment_each_time() {
-        let effect = Effect::default();
-        let mut playing = Playing::new(5);
-        scrub_to(&mut playing, &effect, 0.3);
-        assert!((playing.time - 0.3).abs() < 1e-4);
-        let there = playing.particles.clone();
-        playing.step(&effect, 0.2);
-        scrub_to(&mut playing, &effect, 0.3);
-        assert_eq!(playing.particles, there, "the same seed, the same moment");
-        scrub_to(&mut playing, &effect, 0.0);
-        assert_eq!(playing.alive(), 0, "back at the very start");
-        // A step back lands one frame earlier, the same as going there.
-        scrub_to(&mut playing, &effect, 0.3);
-        let back = (playing.time - STEP_SECONDS).max(0.0);
-        scrub_to(&mut playing, &effect, back);
-        let stepped = playing.particles.clone();
-        scrub_to(&mut playing, &effect, 0.3 - STEP_SECONDS);
-        assert_eq!(playing.particles, stepped);
-    }
-
-    #[test]
     fn an_effect_opens_on_a_document_tab_in_front_and_a_level_goes_back() {
         let inside = std::env::temp_dir().join(format!("cas-effect-tab-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&inside);
@@ -1766,9 +1707,8 @@ mod tests {
             name: String::new(),
             effect: Effect::default(),
             steps: Steps::default(),
-            playing: Playing::new(1),
+            show: Preview::new(&Effect::default()),
             paused: false,
-            start: [0.0, 0.0],
             look: crate::ui::look_around::Look::default(),
         };
         let mut tab = EffectsTab {

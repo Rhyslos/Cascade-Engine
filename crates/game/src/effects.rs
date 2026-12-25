@@ -4,8 +4,10 @@
 //! them: Burst (how many start, once or every so often), Where (at the
 //! effect, anywhere in a box round it, or over the whole view), Particle
 //! (how long each lives, how fast and which way it starts, how big it is),
-//! Gravity (a pull up or down), Sway (from side to side), Colour over life
-//! (its colour from birth to death) and Look (square pixels, soft dots or
+//! Gravity (a pull up or down), Sway (from side to side), Colour and Size
+//! over life (from birth to death), Hits (what it does as it meets what
+//! blocks), Starts another (an effect of its own where it starts, hits or
+//! ends), Trail (a streak behind it) and Look (square pixels, soft dots or
 //! a picture of the project's, long along its way, drawn normally or
 //! adding light).
 //!
@@ -44,6 +46,19 @@ pub const MOST_LONG: f32 = 100.0;
 /// How far past the view's edges an effect over the whole view reaches, in
 /// pixels, so nothing appears or goes in sight of them.
 pub const PAST_VIEW: f32 = 24.0;
+/// The most times its size a particle grows to.
+pub const MOST_GROWN: f32 = 20.0;
+/// The longest a trail behind a particle lasts, in seconds.
+pub const LONGEST_TRAIL: f32 = 5.0;
+/// How many places back a trail remembers.
+pub const TRAIL_POINTS: usize = 6;
+/// The slowest a bounce goes on: under it, in pixels a second, a particle
+/// comes to rest on the ground.
+const RESTS_UNDER: f32 = 12.0;
+/// How far off what it met a particle is put, in pixels.
+const OFF: f32 = 0.02;
+/// The most effects one effect's particles start in one step.
+const MOST_STARTED: usize = 64;
 /// The most colour stops a Colour over life card may have.
 pub const MOST_STOPS: usize = 16;
 
@@ -112,6 +127,22 @@ pub struct Emitter {
     /// Each particle's colour through its life.
     #[serde(default)]
     pub colour: ColourOverLife,
+    /// How big each is through its life, times the size it starts.
+    #[serde(
+        default,
+        rename = "size",
+        skip_serializing_if = "SizeOverLife::is_even"
+    )]
+    pub grows: SizeOverLife,
+    /// What each does as it meets what blocks.
+    #[serde(default, skip_serializing_if = "Hits::is_off")]
+    pub hits: Hits,
+    /// The effect each starts of its own.
+    #[serde(default, skip_serializing_if = "Another::is_none")]
+    pub another: Another,
+    /// The streak behind each.
+    #[serde(default, skip_serializing_if = "Trail::is_none")]
+    pub trail: Trail,
     /// How each particle is drawn.
     #[serde(default)]
     pub look: Look,
@@ -132,6 +163,10 @@ impl Default for Emitter {
             gravity: Gravity::default(),
             sway: Sway::default(),
             colour: ColourOverLife::default(),
+            grows: SizeOverLife::default(),
+            hits: Hits::default(),
+            another: Another::default(),
+            trail: Trail::default(),
             look: Look::default(),
         }
     }
@@ -324,6 +359,155 @@ impl ColourOverLife {
     }
 }
 
+/// The Size over life card: how many times the size it starts a particle
+/// is at its birth and at its death.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SizeOverLife {
+    /// At its birth.
+    pub from: f32,
+    /// At its death.
+    pub to: f32,
+}
+
+impl Default for SizeOverLife {
+    fn default() -> Self {
+        Self { from: 1.0, to: 1.0 }
+    }
+}
+
+impl SizeOverLife {
+    fn is_even(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// How many times its size, `share` of the way through a life.
+    pub fn at(&self, share: f32) -> f32 {
+        self.from + (self.to - self.from) * share
+    }
+}
+
+/// What a particle does as it meets what blocks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Then {
+    /// Bounces off it.
+    #[default]
+    Bounces,
+    /// Stays where it met it.
+    Stays,
+    /// Is gone.
+    Goes,
+}
+
+/// The Hits the ground card: whether particles meet what blocks a walker,
+/// and what they do.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Hits {
+    /// Whether they do: off, they pass through everything, and cost less.
+    pub on: bool,
+    /// What they do.
+    pub then: Then,
+    /// How much of its speed towards what it hit a bounce gives back.
+    pub back: f32,
+    /// How much of its speed along it is kept.
+    pub slides: f32,
+    /// The layers it meets, one bit each.
+    pub layers: u16,
+}
+
+impl Default for Hits {
+    fn default() -> Self {
+        Self {
+            on: false,
+            then: Then::Bounces,
+            back: 0.5,
+            slides: 0.8,
+            layers: u16::MAX,
+        }
+    }
+}
+
+impl Hits {
+    fn is_off(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// When a particle starts an effect of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum When {
+    /// Never.
+    #[default]
+    Never,
+    /// As it starts.
+    Starts,
+    /// Each time it meets what blocks.
+    Hits,
+    /// As its life ends.
+    Ends,
+}
+
+/// The Starts another card: an effect each particle starts. An effect
+/// started this way starts none itself, so it never runs away.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Another {
+    /// When.
+    pub when: When,
+    /// The effect's file, by its key.
+    pub effect: String,
+    /// How often: 1 is every time, 0.5 half the times.
+    pub often: f32,
+}
+
+impl Default for Another {
+    fn default() -> Self {
+        Self {
+            when: When::Never,
+            effect: String::new(),
+            often: 1.0,
+        }
+    }
+}
+
+impl Another {
+    fn is_none(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// The Trail card: a streak behind each particle.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Trail {
+    /// How long it lasts, in seconds: 0 for none.
+    pub lasts: f32,
+    /// Whether it narrows to nothing, or is as wide all along.
+    pub narrows: bool,
+    /// Its colour: the particle's own if none is given.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub colour: Option<[f32; 4]>,
+}
+
+impl Default for Trail {
+    fn default() -> Self {
+        Self {
+            lasts: 0.0,
+            narrows: true,
+            colour: None,
+        }
+    }
+}
+
+impl Trail {
+    fn is_none(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// The Look card: how each particle is drawn.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -430,7 +614,44 @@ pub struct Particle {
     pub size: f32,
     /// Where in its sway it started, from 0 to 1.
     pub sway: f32,
+    /// Whether it has come to rest on what it met.
+    pub rests: bool,
 }
+
+/// Where a particle has been: the places back from where it is, the latest
+/// first, for its trail.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Past {
+    at: [[f32; 2]; TRAIL_POINTS],
+    /// How long since one was kept, in seconds.
+    since: f32,
+}
+
+/// A piece of a trail, straight from one place to another.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Streak {
+    /// Its end nearer the particle.
+    pub from: [f32; 2],
+    /// Its other end.
+    pub to: [f32; 2],
+    /// How wide, times the particle's size.
+    pub wide: f32,
+    /// How solid, times the particle's own.
+    pub solid: f32,
+}
+
+/// What a particle met on its way: where, and the way the surface faces,
+/// 1 long.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Met {
+    /// Where, as the particle is.
+    pub at: [f32; 2],
+    /// The way it faces.
+    pub faces: [f32; 2],
+}
+
+/// Finds what blocks an emitter's particle going from one place to another.
+pub type Ground<'a> = dyn FnMut(&Emitter, [f32; 2], [f32; 2]) -> Option<Met> + 'a;
 
 impl Particle {
     /// The way it goes, 1 long: none standing still.
@@ -452,6 +673,11 @@ impl Particle {
         ]
     }
 
+    /// How big it is now, in pixels across, as `emitter` says.
+    pub fn size_now(&self, emitter: &Emitter) -> f32 {
+        self.size * emitter.grows.at(self.share())
+    }
+
     /// How far through its life it is, from 0 to 1.
     pub fn share(&self) -> f32 {
         (self.age / self.life.max(f32::EPSILON)).clamp(0.0, 1.0)
@@ -464,6 +690,11 @@ impl Particle {
 pub struct Playing {
     /// Each emitter's particles, in the effect's order.
     pub particles: Vec<Vec<Particle>>,
+    /// Where each has been, in step with them, for emitters with a trail.
+    pasts: Vec<Vec<Past>>,
+    /// Where its particles started effects of their own since they were last
+    /// taken: each with its emitter's place in the effect.
+    started: Vec<(usize, [f32; 2])>,
     /// How long it's played, in seconds.
     pub time: f32,
     /// Each emitter's bursts so far.
@@ -479,6 +710,8 @@ impl Playing {
     pub fn new(seed: u64) -> Self {
         Self {
             particles: Vec::new(),
+            pasts: Vec::new(),
+            started: Vec::new(),
             time: 0.0,
             bursts: Vec::new(),
             view: [320.0, 180.0],
@@ -525,13 +758,53 @@ impl Playing {
     /// Plays `effect` on by `step` seconds: particles age, move and fall,
     /// those past their life go, and bursts due start new ones.
     pub fn step(&mut self, effect: &Effect, step: f32) {
-        self.step_with(effect, step, true);
+        self.step_with(effect, step, true, None);
+    }
+
+    /// Where its particles started effects of their own since this was last
+    /// asked: each its emitter, and where, as its particles are.
+    pub fn take_started<'a>(&mut self, effect: &'a Effect) -> Vec<(&'a Emitter, [f32; 2])> {
+        std::mem::take(&mut self.started)
+            .into_iter()
+            .filter_map(|(n, at)| Some((effect.emitters.get(n)?, at)))
+            .collect()
+    }
+
+    /// The trail behind particle `n` of emitter `at`, from the particle
+    /// back.
+    pub fn trail(&self, emitter: &Emitter, at: usize, n: usize) -> Vec<Streak> {
+        let (Some(p), Some(past)) = (
+            self.particles.get(at).and_then(|p| p.get(n)),
+            self.pasts.get(at).and_then(|p| p.get(n)),
+        ) else {
+            return Vec::new();
+        };
+        if emitter.trail.lasts <= 0.0 {
+            return Vec::new();
+        }
+        // Swayed as the particle is, so the trail stays on it.
+        let sway = p.seen(emitter)[0] - p.at[0];
+        let mut from = p.at;
+        let mut streaks = Vec::with_capacity(TRAIL_POINTS);
+        for (back, to) in past.at.iter().enumerate() {
+            let left = 1.0 - (back as f32 + 0.5) / TRAIL_POINTS as f32;
+            if from != *to {
+                streaks.push(Streak {
+                    from: [from[0] + sway, from[1]],
+                    to: [to[0] + sway, to[1]],
+                    wide: if emitter.trail.narrows { left } else { 1.0 },
+                    solid: left,
+                });
+            }
+            from = *to;
+        }
+        streaks
     }
 
     /// As [`Playing::step`], but none start: those alive live out their
     /// lives, and what was due meanwhile is passed over.
     pub fn step_ending(&mut self, effect: &Effect, step: f32) {
-        self.step_with(effect, step, false);
+        self.step_with(effect, step, false, None);
     }
 
     /// Plays on through the longest life of an effect over the whole view,
@@ -543,21 +816,85 @@ impl Playing {
         for _ in 0..(longest / 0.1).ceil() as usize {
             self.step(effect, 0.1);
         }
+        self.started.clear();
     }
 
-    fn step_with(&mut self, effect: &Effect, step: f32, starting: bool) {
+    /// Plays on by `step` seconds, starting new bursts only if `starting`,
+    /// its particles meeting what `ground` finds.
+    pub fn step_with(
+        &mut self,
+        effect: &Effect,
+        step: f32,
+        starting: bool,
+        mut ground: Option<&mut Ground<'_>>,
+    ) {
         let step = step.clamp(0.0, 1.0);
         let count = effect.emitters.len();
         self.particles.resize_with(count, Vec::new);
+        self.pasts.resize_with(count, Vec::new);
         self.bursts.resize(count, 0);
         for (at, emitter) in effect.emitters.iter().enumerate() {
             let pull = emitter.gravity.pull;
+            let when = emitter.another.when;
             let alive = &mut self.particles[at];
+            let pasts = &mut self.pasts[at];
             for p in alive.iter_mut() {
                 p.age += step;
+                if p.rests {
+                    continue;
+                }
                 p.moving[1] += pull * step;
-                p.at[0] += p.moving[0] * step;
-                p.at[1] += p.moving[1] * step;
+                let to = [p.at[0] + p.moving[0] * step, p.at[1] + p.moving[1] * step];
+                let met = ground
+                    .as_mut()
+                    .filter(|_| emitter.hits.on)
+                    .and_then(|ground| ground(emitter, p.at, to));
+                let Some(met) = met else {
+                    p.at = to;
+                    continue;
+                };
+                // As slow as gravity alone makes it in a step, it's lying there.
+                let least = RESTS_UNDER.max(pull.abs() * step * 1.5);
+                let hard = meet(p, &met, &emitter.hits, least);
+                if hard
+                    && when == When::Hits
+                    && self.started.len() < MOST_STARTED
+                    && by_chance(&mut self.random, emitter.another.often)
+                {
+                    self.started.push((at, p.seen(emitter)));
+                }
+            }
+            if emitter.trail.lasts > 0.0 {
+                let every = emitter.trail.lasts / TRAIL_POINTS as f32;
+                let fresh = |p: &Particle| Past {
+                    at: [p.at; TRAIL_POINTS],
+                    since: 0.0,
+                };
+                // In step with the particles, one made before the trail was
+                // turned on starting it where it is.
+                pasts.truncate(alive.len());
+                pasts.extend(alive[pasts.len()..].iter().map(fresh));
+                for (past, p) in pasts.iter_mut().zip(alive.iter()) {
+                    past.since += step;
+                    if past.since >= every {
+                        past.since = 0.0;
+                        past.at.rotate_right(1);
+                        past.at[0] = p.at;
+                    }
+                }
+                let mut kept = alive.iter().map(|p| p.age < p.life);
+                pasts.retain(|_| kept.next().unwrap_or(false));
+            } else {
+                pasts.clear();
+            }
+            if when == When::Ends {
+                for p in alive.iter().filter(|p| p.age >= p.life) {
+                    if self.started.len() < MOST_STARTED
+                        && by_chance(&mut self.random, emitter.another.often)
+                    {
+                        self.started.push((at, p.seen(emitter)));
+                    }
+                }
             }
             alive.retain(|p| p.age < p.life);
         }
@@ -618,17 +955,60 @@ impl Playing {
                 life,
                 size,
                 sway,
+                rests: false,
             };
             if late > 0.0 {
                 particle.age = late;
                 particle.moving[1] += emitter.gravity.pull * late;
                 particle.at = [from[0] + moving[0] * late, from[1] + moving[1] * late];
             }
+            if emitter.another.when == When::Starts
+                && self.started.len() < MOST_STARTED
+                && by_chance(&mut self.random, emitter.another.often)
+            {
+                self.started.push((at, particle.seen(emitter)));
+            }
             if particle.age < particle.life {
                 self.particles[at].push(particle);
             }
         }
     }
+}
+
+/// Whether something that happens `often` (1 every time) happens now.
+fn by_chance(random: &mut Random, often: f32) -> bool {
+    often >= 1.0 || (random.float() as f32) < often
+}
+
+/// What particle `p` does as it meets `met`; whether it hit it, and wasn't
+/// just lying on it, going at it slower than `least`.
+fn meet(p: &mut Particle, met: &Met, hits: &Hits, least: f32) -> bool {
+    let [nx, ny] = met.faces;
+    // Just off it, so the next step starts outside.
+    p.at = [met.at[0] + nx * OFF, met.at[1] + ny * OFF];
+    let towards = p.moving[0] * nx + p.moving[1] * ny;
+    let hard = -towards > least;
+    match hits.then {
+        Then::Bounces => {
+            let back = if hard { -towards * hits.back } else { 0.0 };
+            let along = [p.moving[0] - towards * nx, p.moving[1] - towards * ny];
+            p.moving = [
+                along[0] * hits.slides + nx * back,
+                along[1] * hits.slides + ny * back,
+            ];
+            let slow = p.moving[0].hypot(p.moving[1]) < RESTS_UNDER;
+            if !hard && slow && ny > 0.5 {
+                p.rests = true;
+                p.moving = [0.0, 0.0];
+            }
+        }
+        Then::Stays => {
+            p.rests = true;
+            p.moving = [0.0, 0.0];
+        }
+        Then::Goes => p.age = p.life,
+    }
+    hard
 }
 
 /// Where a particle at `at` of an effect over the whole view is seen, with
@@ -726,6 +1106,24 @@ pub fn read(text: &str) -> Result<Effect, EffectError> {
             Some(format!(
                 "its Sway goes too far or takes too long or too little: up to {BIGGEST_BOX} pixels, {SHORTEST_WAIT} to {LONGEST} seconds"
             ))
+        } else if ![emitter.grows.from, emitter.grows.to]
+            .iter()
+            .all(|n| fine(*n, 0.0, MOST_GROWN))
+        {
+            Some(format!(
+                "its Size over life is 0 to {MOST_GROWN} times the size they start"
+            ))
+        } else if ![emitter.hits.back, emitter.hits.slides]
+            .iter()
+            .all(|n| fine(*n, 0.0, 1.0))
+        {
+            Some(
+                "its Hits the ground gives back and keeps 0 to 1 of a particle's speed".to_string(),
+            )
+        } else if !fine(emitter.trail.lasts, 0.0, LONGEST_TRAIL) {
+            Some(format!("its Trail lasts up to {LONGEST_TRAIL} seconds"))
+        } else if !fine(emitter.another.often, 0.0, 1.0) {
+            Some("its Starts another happens 0 to 1 of the times".to_string())
         } else if !fine(emitter.look.long, 1.0, MOST_LONG) {
             Some(format!("its particles are 1 to {MOST_LONG} times as long"))
         } else if emitter.colour.stops.len() > MOST_STOPS {

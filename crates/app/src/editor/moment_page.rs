@@ -662,9 +662,13 @@ impl Editor {
             .parts
             .iter()
             .any(|p| p.does == Does::Freeze && (p.at..p.at + p.lasts).contains(&trying.gone));
-        let nobody = game::world::World::default();
-        page.particles
-            .step(&nobody, effects, if frozen { 0.0 } else { passed });
+        let mut nobody = game::world::World::default();
+        page.particles.step(
+            &mut nobody,
+            16.0,
+            effects,
+            if frozen { 0.0 } else { passed },
+        );
         open.at = Some(trying.gone);
         if trying.gone > open.moment.length() + AFTER {
             open.trying = None;
@@ -941,7 +945,12 @@ fn percent(ui: &mut Ui, name: &str, share: &mut f32, least: f64, most: f64) {
 }
 
 /// A row to choose a file from `choices` (each its key and name).
-fn file(ui: &mut Ui, name: &str, key: &mut String, choices: &[(String, String)]) -> bool {
+pub(super) fn file(
+    ui: &mut Ui,
+    name: &str,
+    key: &mut String,
+    choices: &[(String, String)],
+) -> bool {
     let mut words = vec!["Choose one"];
     words.extend(choices.iter().map(|(_, name)| name.as_str()));
     let mut chosen = choices

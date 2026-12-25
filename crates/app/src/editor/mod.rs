@@ -25,6 +25,8 @@ mod copies;
 mod cut_picture;
 mod doc_tabs;
 mod documents;
+mod effect_cards;
+mod effect_preview;
 mod effects_tab;
 mod input_page;
 mod moment_page;

@@ -6,7 +6,8 @@
 //! holds them, nothing reads them back, and they're gone when it stops.
 //! Each is stepped as the game's ticks run, so pausing pauses them.
 
-use game::effects::{self, Blend, Effect, Playing, Shape, Where};
+use game::effects::{self, Blend, Effect, Emitter, Met, Playing, Shape, Where};
+use game::rays::{OneWay, Ray};
 use game::world::{EntityId, World};
 use render::{PictureId, Sprite};
 use std::collections::HashMap;
@@ -16,6 +17,8 @@ const IN_FRONT: f32 = 1_000.0;
 /// How long after a level's come to an effect turned on has been going a
 /// while already, in seconds: game code needs a tick or two to say so.
 const ARRIVING: f32 = 0.1;
+/// The most effects started by other effects' particles at once.
+const MOST_STARTED: usize = 256;
 /// The soft dot's picture's size, in pixels across.
 pub(crate) const DOT: u32 = 16;
 
@@ -28,8 +31,8 @@ pub(crate) struct Particles {
     named: HashMap<String, String>,
     /// Each entity's effect playing, with its file's ID.
     on_entities: HashMap<EntityId, (String, Playing)>,
-    /// Effects game code asked for: where, which, and how far on.
-    loose: Vec<([f32; 2], String, Playing)>,
+    /// Effects playing at a place, once.
+    loose: Vec<Loose>,
     /// What the game's camera sees: its middle, in units, and its size, in
     /// pixels.
     sees: Option<([f32; 2], [f32; 2])>,
@@ -37,6 +40,67 @@ pub(crate) struct Particles {
     here: f32,
     /// The seed the next effect plays from: each looks its own.
     next_seed: u64,
+}
+
+/// An effect playing once at a place.
+#[derive(Debug)]
+struct Loose {
+    /// Where, in the world.
+    at: [f32; 2],
+    /// Its file's ID.
+    key: String,
+    playing: Playing,
+    /// Whether another effect's particle started it: it starts none itself.
+    by_another: bool,
+}
+
+/// What blocks a particle of an effect playing at `origin`: the nearest on
+/// its way in `world` that isn't `whose`, as rays find it. `sees` is what the
+/// game's camera sees, in units and pixels.
+fn ground_in<'a>(
+    world: &'a mut World,
+    per_unit: f32,
+    origin: [f32; 2],
+    whose: Option<EntityId>,
+    sees: Option<([f32; 2], [f32; 2])>,
+) -> impl FnMut(&Emitter, [f32; 2], [f32; 2]) -> Option<Met> + 'a {
+    move |emitter, from, to| {
+        let start = in_world(emitter, from, origin, sees, per_unit);
+        let way = [(to[0] - from[0]) / per_unit, (to[1] - from[1]) / per_unit];
+        let hit = world.ray(
+            Ray {
+                from: start,
+                to: [start[0] + way[0], start[1] + way[1]],
+                layers: emitter.hits.layers,
+                one_way: OneWay::FromAbove,
+                caster: whose,
+                infinite: false,
+            },
+            per_unit,
+        )?;
+        Some(Met {
+            at: [0, 1].map(|n| from[n] + (hit.point[n] - start[n]) * per_unit),
+            faces: hit.normal,
+        })
+    }
+}
+
+/// Where a particle of `emitter`, `at` pixels from its effect at `origin`,
+/// is in the world.
+fn in_world(
+    emitter: &Emitter,
+    at: [f32; 2],
+    origin: [f32; 2],
+    sees: Option<([f32; 2], [f32; 2])>,
+    per_unit: f32,
+) -> [f32; 2] {
+    match emitter.place {
+        Where::View => {
+            let (middle, view) = sees.unwrap_or_default();
+            effects::over_view(at, middle.map(|v| v * per_unit), view).map(|v| v / per_unit)
+        }
+        _ => [origin[0] + at[0] / per_unit, origin[1] + at[1] / per_unit],
+    }
 }
 
 impl Particles {
@@ -80,17 +144,24 @@ impl Particles {
     /// Plays on by `seconds`: each entity in `world` with an effect plays
     /// its own (again from the start as each round ends), effects game
     /// code `asked` for start where it asked, and those finished go.
-    /// Gives back the names asked for that the project has no effect for.
+    /// Those set to hit the ground meet what blocks a walker in it, a unit
+    /// `per_unit` pixels. Gives back the names asked for that the project has
+    /// no effect for.
     pub(crate) fn step(
         &mut self,
-        world: &World,
+        world: &mut World,
+        per_unit: f32,
         asked: Vec<game::bridge::EffectAsk>,
         seconds: f32,
     ) -> Vec<String> {
         let mut unknown = Vec::new();
         self.here += seconds;
         let arriving = self.here <= ARRIVING;
-        let sees = self.sees.map(|(_, size)| size);
+        let per_unit = per_unit.max(f32::EPSILON);
+        let camera = self.sees;
+        let sees = camera.map(|(_, size)| size);
+        // What particles started: which, and where in the world.
+        let mut started: Vec<(String, [f32; 2])> = Vec::new();
         for ask in asked {
             // By its name in game code, or its file's key (a moment's).
             let by_key = || {
@@ -104,7 +175,12 @@ impl Particles {
                     let seed = self.files.get(&key).map_or(fresh, |e| e.seed_or(fresh));
                     let mut playing = Playing::new(seed);
                     playing.view = sees.unwrap_or(playing.view);
-                    self.loose.push((ask.at, key, playing));
+                    self.loose.push(Loose {
+                        at: ask.at,
+                        key,
+                        playing,
+                        by_another: false,
+                    });
                 }
                 None => unknown.push(ask.effect),
             }
@@ -130,7 +206,14 @@ impl Particles {
                 // Turned off: those out live out their lives, then it's
                 // afresh for when it's turned on.
                 let ended = self.on_entities.get_mut(&id).is_some_and(|(_, playing)| {
-                    playing.step_ending(effect, seconds);
+                    let at = world.world_transform(id).map_or([0.0; 2], |t| t.position);
+                    let place = Place {
+                        at,
+                        whose: Some(id),
+                        camera,
+                        per_unit,
+                    };
+                    place.play_on(world, playing, effect, seconds, false, &mut started);
                     playing.alive() == 0
                 });
                 if ended {
@@ -147,20 +230,63 @@ impl Particles {
                 (key.clone(), playing)
             });
             playing.view = sees.unwrap_or(playing.view);
-            playing.step(effect, seconds);
+            let place = Place {
+                at: world.world_transform(id).map_or([0.0; 2], |t| t.position),
+                whose: Some(id),
+                camera,
+                per_unit,
+            };
+            place.play_on(world, playing, effect, seconds, true, &mut started);
             // Each round takes new random numbers, unless it's baked.
             if playing.finished(effect) {
                 playing.again(effect.seed_or(fresh));
             }
         }
         let files = &self.files;
-        self.loose.retain_mut(|(_, key, playing)| {
-            let Some(effect) = files.get(key) else {
+        let mut by_loose = Vec::new();
+        self.loose.retain_mut(|loose| {
+            let Some(effect) = files.get(&loose.key) else {
                 return false;
             };
-            playing.step(effect, seconds);
-            !playing.finished(effect)
+            let place = Place {
+                at: loose.at,
+                whose: None,
+                camera,
+                per_unit,
+            };
+            by_loose.clear();
+            place.play_on(
+                world,
+                &mut loose.playing,
+                effect,
+                seconds,
+                true,
+                &mut by_loose,
+            );
+            if !loose.by_another {
+                started.append(&mut by_loose);
+            }
+            !loose.playing.finished(effect)
         });
+        let already = self.loose.iter().filter(|l| l.by_another).count();
+        for (key, at) in started
+            .into_iter()
+            .take(MOST_STARTED.saturating_sub(already))
+        {
+            let fresh = self.seed();
+            // One that goes on for ever would never leave: it isn't started.
+            let Some(effect) = self.files.get(&key).filter(|e| !e.repeats()) else {
+                continue;
+            };
+            let mut playing = Playing::new(effect.seed_or(fresh));
+            playing.view = sees.unwrap_or(playing.view);
+            self.loose.push(Loose {
+                at,
+                key,
+                playing,
+                by_another: true,
+            });
+        }
         unknown
     }
 
@@ -183,7 +309,7 @@ impl Particles {
         self.on_entities
             .values()
             .map(|(_, p)| p.alive())
-            .chain(self.loose.iter().map(|(_, _, p)| p.alive()))
+            .chain(self.loose.iter().map(|l| l.playing.alive()))
             .sum()
     }
 
@@ -203,8 +329,6 @@ impl Particles {
         picture_of: impl Fn(&str) -> Option<(PictureId, [u32; 2])>,
     ) -> Vec<Sprite> {
         let per_unit = per_unit.max(f32::EPSILON);
-        let (middle, view) = self.sees.unwrap_or_default();
-        let middle = middle.map(|v| v * per_unit);
         let mut sprites = Vec::new();
         let default = world.drawing().default;
         let default_by_feet = world
@@ -222,7 +346,9 @@ impl Particles {
                         drawn: crate::level_sprites::Drawn,
                         effect: &Effect,
                         playing: &Playing| {
-            for (emitter, particles) in effect.emitters.iter().zip(&playing.particles) {
+            for (n, (emitter, particles)) in
+                effect.emitters.iter().zip(&playing.particles).enumerate()
+            {
                 // The picture, how many of its pixels are a particle's size
                 // across, and how tall it is.
                 let (picture, across, tall) = match emitter.look.shape {
@@ -234,13 +360,36 @@ impl Particles {
                         None => continue,
                     },
                 };
-                for p in particles {
-                    let scale = p.size / across;
+                let adds = emitter.look.blend == Blend::Add;
+                for (which, p) in particles.iter().enumerate() {
+                    let now = p.size_now(emitter);
+                    let scale = now / across;
                     let at = p.seen(emitter);
-                    let centre = match emitter.place {
-                        Where::View => effects::over_view(at, middle, view).map(|v| v / per_unit),
-                        _ => [origin[0] + at[0] / per_unit, origin[1] + at[1] / per_unit],
-                    };
+                    let centre = in_world(emitter, at, origin, self.sees, per_unit);
+                    let tint = emitter.colour.at(p.share());
+                    // Its trail, each piece a stretched pixel under it.
+                    if emitter.trail.lasts > 0.0 {
+                        for streak in playing.trail(emitter, n, which) {
+                            let way = [0, 1].map(|n| streak.from[n] - streak.to[n]);
+                            let long = way[0].hypot(way[1]);
+                            let wide = now * streak.wide;
+                            if long <= f32::EPSILON || wide <= f32::EPSILON {
+                                continue;
+                            }
+                            let feet =
+                                [0, 1].map(|n| centre[n] + (streak.to[n] - at[n]) / per_unit);
+                            let mut tint = emitter.trail.colour.unwrap_or(tint);
+                            tint[3] *= streak.solid;
+                            sprites.push(drawn.on(Sprite {
+                                scale: wide,
+                                stretch: [1.0, long / wide],
+                                rotation: (-way[0]).atan2(way[1]),
+                                tint,
+                                adds,
+                                ..Sprite::new(square, feet)
+                            }));
+                        }
+                    }
                     // Long, its picture's up is turned the way it goes.
                     let long = emitter.look.long;
                     let half = tall * scale * long / 2.0 / per_unit;
@@ -255,8 +404,8 @@ impl Particles {
                         scale,
                         stretch: [1.0, long],
                         rotation,
-                        tint: emitter.colour.at(p.share()),
-                        adds: emitter.look.blend == Blend::Add,
+                        tint,
+                        adds,
                         ..Sprite::new(picture, feet)
                     }));
                 }
@@ -281,12 +430,50 @@ impl Particles {
                     });
             draw(placed.position, drawn, effect, playing);
         }
-        for (at, key, playing) in &self.loose {
-            if let Some(effect) = self.files.get(key) {
-                draw(*at, loose_drawn, effect, playing);
+        for loose in &self.loose {
+            if let Some(effect) = self.files.get(&loose.key) {
+                draw(loose.at, loose_drawn, effect, &loose.playing);
             }
         }
         sprites
+    }
+}
+
+/// Where an effect plays.
+struct Place {
+    /// Where, in the world.
+    at: [f32; 2],
+    /// Whose it is: its own colliders don't stop its particles.
+    whose: Option<EntityId>,
+    /// What the game's camera sees, in units and pixels.
+    camera: Option<([f32; 2], [f32; 2])>,
+    per_unit: f32,
+}
+
+impl Place {
+    /// Plays `playing` on here by `seconds` in `world`, with new bursts if
+    /// `starting`, adding what its particles started to `started`.
+    fn play_on(
+        &self,
+        world: &mut World,
+        playing: &mut Playing,
+        effect: &Effect,
+        seconds: f32,
+        starting: bool,
+        started: &mut Vec<(String, [f32; 2])>,
+    ) {
+        if effect.emitters.iter().any(|e| e.hits.on) {
+            let mut ground = ground_in(world, self.per_unit, self.at, self.whose, self.camera);
+            playing.step_with(effect, seconds, starting, Some(&mut ground));
+        } else {
+            playing.step_with(effect, seconds, starting, None);
+        }
+        for (emitter, at) in playing.take_started(effect) {
+            started.push((
+                emitter.another.effect.clone(),
+                in_world(emitter, at, self.at, self.camera, self.per_unit),
+            ));
+        }
     }
 }
 
@@ -340,12 +527,12 @@ mod tests {
         world.get_mut(torch).unwrap().effect = Some("k1".to_string());
         let mut seen = Vec::new();
         for _ in 0..3 {
-            particles.step(&world, Vec::new(), 0.01);
+            particles.step(&mut world, 16.0, Vec::new(), 0.01);
             let (_, playing) = &particles.on_entities[&torch];
             seen.push(playing.particles[0].iter().map(|p| p.at).collect());
             // On past the round's end, so the next starts.
             for _ in 0..40 {
-                particles.step(&world, Vec::new(), 0.05);
+                particles.step(&mut world, 16.0, Vec::new(), 0.05);
                 if particles.on_entities[&torch].1.time < 0.05 {
                     break;
                 }
@@ -382,12 +569,12 @@ mod tests {
             emitter.gravity.pull = 0.0;
             let mut particles = Particles::default();
             particles.start(vec![("Puff".into(), "k1".into(), effect)]);
-            let world = World::default();
+            let mut world = World::default();
             let ask = game::bridge::EffectAsk {
                 effect: "Puff".into(),
                 at: [2.0, 3.0],
             };
-            particles.step(&world, vec![ask], 0.01);
+            particles.step(&mut world, 16.0, vec![ask], 0.01);
             let any = PictureId::nth(0);
             let sprites = particles.sprites(&world, 16.0, any, any, |_| Some((any, [20, 30])));
             let middle = sprites[0].position[1] + tall * sprites[0].scale / 2.0 / 16.0;
@@ -415,11 +602,11 @@ mod tests {
         let mut world = World::default();
         let torch = world.spawn("Torch", Transform::at([3.0, 0.0]));
         world.get_mut(torch).unwrap().effect = Some("k1".to_string());
-        particles.step(&world, Vec::new(), 0.01);
+        particles.step(&mut world, 16.0, Vec::new(), 0.01);
         assert_eq!(particles.alive(), 20);
         // Long after its sparks are gone, it has burst again.
         for _ in 0..100 {
-            particles.step(&world, Vec::new(), 0.05);
+            particles.step(&mut world, 16.0, Vec::new(), 0.05);
         }
         assert!(particles.alive() > 0);
         // Its sprites stand round the entity, in front.
@@ -433,7 +620,7 @@ mod tests {
         );
         // Taken off, its particles go.
         world.get_mut(torch).unwrap().effect = None;
-        particles.step(&world, Vec::new(), 0.01);
+        particles.step(&mut world, 16.0, Vec::new(), 0.01);
         assert_eq!(particles.alive(), 0);
     }
 
@@ -441,7 +628,7 @@ mod tests {
     fn an_effect_game_code_asks_for_plays_once_and_goes() {
         let mut particles = Particles::default();
         particles.start(vec![("Sparks".into(), "k1".into(), sparks())]);
-        let world = World::default();
+        let mut world = World::default();
         let asked = vec![
             game::bridge::EffectAsk {
                 effect: "Sparks".into(),
@@ -452,11 +639,11 @@ mod tests {
                 at: [0.0, 0.0],
             },
         ];
-        let unknown = particles.step(&world, asked, 0.01);
+        let unknown = particles.step(&mut world, 16.0, asked, 0.01);
         assert_eq!(unknown, ["Smoke"]);
         assert_eq!(particles.alive(), 20);
         for _ in 0..100 {
-            particles.step(&world, Vec::new(), 0.05);
+            particles.step(&mut world, 16.0, Vec::new(), 0.05);
         }
         assert_eq!(particles.alive(), 0);
         assert!(particles.loose.is_empty());
@@ -473,12 +660,12 @@ mod tests {
             effect: "Sparks".into(),
             at: [0.0, 0.0],
         };
-        particles.step(&world, vec![ask], 0.01);
+        particles.step(&mut world, 16.0, vec![ask], 0.01);
         assert_eq!(particles.alive(), 40);
         particles.left_level();
         assert_eq!(particles.alive(), 0);
         // The effects are still known: the new level's play.
-        particles.step(&world, Vec::new(), 0.01);
+        particles.step(&mut world, 16.0, Vec::new(), 0.01);
         assert_eq!(particles.alive(), 20);
     }
 
@@ -507,7 +694,7 @@ mod tests {
         let mut particles = Particles::default();
         particles.start(vec![("Rain".to_string(), "k1".to_string(), rain)]);
         particles.seen_by_camera([500.0, 0.0], [320.0, 180.0]);
-        particles.step(&world, Vec::new(), 0.02);
+        particles.step(&mut world, 16.0, Vec::new(), 0.02);
         assert!(particles.alive() > 150, "going a while already");
         let (square, dot) = (PictureId::nth(0), PictureId::nth(1));
         let drawn = particles.sprites(&world, 16.0, square, dot, |_| None);
@@ -518,11 +705,120 @@ mod tests {
         // from none.
         world.get_mut(sky).unwrap().effect_off = true;
         for _ in 0..5 {
-            particles.step(&world, Vec::new(), 0.5);
+            particles.step(&mut world, 16.0, Vec::new(), 0.5);
         }
         assert_eq!(particles.alive(), 0);
         world.get_mut(sky).unwrap().effect_off = false;
-        particles.step(&world, Vec::new(), 0.02);
+        particles.step(&mut world, 16.0, Vec::new(), 0.02);
         assert_eq!(particles.alive(), 10);
+    }
+
+    /// Sparks falling fast onto ground a unit thick, its top at 0.
+    fn over_ground(change: impl FnOnce(&mut Emitter)) -> (Particles, World) {
+        let mut effect = Effect::default();
+        let emitter = &mut effect.emitters[0];
+        emitter.burst.count = 8;
+        emitter.particle.speed = [0.0, 0.0];
+        emitter.particle.lifetime = [2.0, 2.0];
+        emitter.gravity.pull = -400.0;
+        emitter.hits.on = true;
+        emitter.hits.then = effects::Then::Stays;
+        change(emitter);
+        let mut splash = Effect::default();
+        splash.emitters[0].burst.count = 1;
+        let mut particles = Particles::default();
+        particles.start(vec![
+            ("Drops".into(), "k1".into(), effect),
+            ("Splash".into(), "k2".into(), splash),
+        ]);
+        let mut world = World::default();
+        let ground = world.spawn("Ground", Transform::at([0.0, -0.5]));
+        world.get_mut(ground).unwrap().collider = Some(game::colliders::Collider::solid(
+            game::colliders::Shape::Box {
+                size: [20.0, 1.0],
+                offset: [0.0, 0.0],
+            },
+        ));
+        (particles, world)
+    }
+
+    #[test]
+    fn particles_land_on_what_blocks_in_the_level_and_start_another_there() {
+        let (mut particles, mut world) = over_ground(|e| {
+            e.another.when = effects::When::Hits;
+            e.another.effect = "k2".into();
+        });
+        let ask = game::bridge::EffectAsk {
+            effect: "Drops".into(),
+            at: [2.0, 1.0],
+        };
+        particles.step(&mut world, 16.0, vec![ask], 1.0 / 60.0);
+        let mut most = 0;
+        for _ in 0..60 {
+            particles.step(&mut world, 16.0, Vec::new(), 1.0 / 60.0);
+            most = most.max(particles.loose.len());
+        }
+        assert_eq!(most, 9, "a splash for each");
+        let drops = particles.loose.iter().find(|l| !l.by_another).unwrap();
+        assert!(
+            drops.playing.particles[0]
+                .iter()
+                .all(|p| (p.at[1] + 16.0).abs() < 0.1),
+            "on the ground's top, a unit under"
+        );
+        let splashes = particles.loose.iter().filter(|l| l.by_another);
+        assert!(splashes.into_iter().all(|l| l.at[1].abs() < 0.01));
+    }
+
+    #[test]
+    fn an_entity_s_particles_pass_its_own_collider_and_layers_not_ticked() {
+        let lands = |change: fn(&mut Emitter), own: bool| {
+            let (mut particles, mut world) = over_ground(change);
+            let id = world.spawn("Torch", Transform::at([0.0, 1.0]));
+            if own {
+                // The ground as part of the torch itself, just as far under.
+                let ground = world.iter().next().unwrap().0;
+                let mut collider = world.get_mut(ground).unwrap().collider.take().unwrap();
+                collider.shape = game::colliders::Shape::Box {
+                    size: [20.0, 1.0],
+                    offset: [0.0, -1.5],
+                };
+                world.get_mut(id).unwrap().collider = Some(collider);
+            }
+            world.get_mut(id).unwrap().effect = Some("k1".into());
+            for _ in 0..60 {
+                particles.step(&mut world, 16.0, Vec::new(), 1.0 / 60.0);
+            }
+            particles.on_entities[&id].1.particles[0][0].rests
+        };
+        assert!(lands(|_| (), false));
+        assert!(!lands(|_| (), true), "its own never stops them");
+        assert!(!lands(|e| e.hits.layers = 2, false), "ground's on layer 1");
+        assert!(!lands(|e| e.hits.on = false, false));
+    }
+
+    #[test]
+    fn a_trail_is_drawn_behind_each_particle_in_its_colour() {
+        let (mut particles, mut world) = over_ground(|e| {
+            e.hits.on = false;
+            e.trail.lasts = 0.2;
+            e.trail.colour = Some([0.0, 0.0, 1.0, 1.0]);
+        });
+        let ask = game::bridge::EffectAsk {
+            effect: "Drops".into(),
+            at: [0.0, 0.0],
+        };
+        particles.step(&mut world, 16.0, vec![ask], 1.0 / 60.0);
+        for _ in 0..30 {
+            particles.step(&mut world, 16.0, Vec::new(), 1.0 / 60.0);
+        }
+        let any = PictureId::nth(0);
+        let drawn = particles.sprites(&world, 16.0, any, any, |_| None);
+        let blue: Vec<_> = drawn
+            .iter()
+            .filter(|s| s.tint[2] == 1.0 && s.tint[0] == 0.0)
+            .collect();
+        assert!(blue.len() >= 8 * 5, "{} pieces", blue.len());
+        assert!(blue.iter().all(|s| s.tint[3] < 1.0 && s.stretch[1] > 0.0));
     }
 }

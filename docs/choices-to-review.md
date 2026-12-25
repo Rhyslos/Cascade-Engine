@@ -1015,3 +1015,13 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **A moment on an animation's frame is played on whoever is animated,** in every way it faces, and pushes nobody, as no hit came from anywhere. A swing that hits someone plays its own from code. *Alternative:* also played on whatever the frame's hitbox strikes.
 - **With Flashes off, the whole picture never flashes;** what a moment is on still changes colour for its blink, and a fade still fades. *Alternative:* those off too, which can hide that a hit landed.
 - **The options screen made by the editor has both switches;** one made before keeps what it had. *Alternative:* the old one changed.
+
+## Effects that land, start another and leave a trail (2026-12-25)
+
+- **Particles meet what blocks a walker:** ground, walls, and one-way platforms from above. An effect on something passes that thing's own collider. *Alternative:* only the ground's tiles.
+- **They land on every layer until some are unticked.** *Alternative:* only layer 1.
+- **An effect started by another starts none itself,** and one that goes on for ever is never started this way; Problems says so. *Alternative:* a few deep.
+- **At most 256 started this way at once** in a game, and 64 by one effect in a tick; past that no more start. *Alternative:* no limit, and a slow game.
+- **A particle lying on the ground hits nothing:** only a real landing or bounce starts another. *Alternative:* it goes on starting them as it slides.
+- **A trail is where a particle has been, in its own colour,** fading out behind it and gone when it goes. *Alternative:* it stays a moment longer.
+- **The page's pretend ground is only the preview's,** dragged up and down, and never saved. *Alternative:* kept with the effect.
