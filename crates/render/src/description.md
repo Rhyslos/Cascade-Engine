@@ -6,6 +6,7 @@ Draws sprites seen through a camera into a picture off screen.
 
 - **Drawing:** `Renderer::draw` with a list of `Sprite`s
 - **A picture on the graphics card:** `Renderer::add_picture`, and `forget` once it's out of use
+- **Many pictures at once, made ready:** `Renderer::add_sheet`, and `add_trimmed` for one without its see-through edges
 - **A picture drawn, as its pixels:** `Target::pixels`
 - **The dark, and lights through it:** `Renderer::shade`
 - **World points to pixels and back:** `Camera::to_clip`, `Camera::to_world`

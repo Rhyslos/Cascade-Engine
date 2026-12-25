@@ -131,11 +131,11 @@ impl Editor {
         self.pause_game_sounds(false);
     }
 
-    /// The pixels of the project's picture `id`, a PNG: none when it's gone.
-    pub(crate) fn picture_file(&self, id: &str) -> Option<Vec<u8>> {
+    /// The project's picture `id`: none when it's gone.
+    pub(crate) fn picture_file(&self, id: &str) -> Option<image::RgbaImage> {
         let library = self.library.as_ref()?;
         let entry = library.get(&crate::library::AssetId::parse(id)?)?;
-        crate::files::read_bytes(&library.pixels_path(entry), crate::files::MOST_PICTURE).ok()
+        super::read_picture(&library.pixels_path(entry)).ok()
     }
 
     /// The player asked for full screen, or a window again: whether the

@@ -13,8 +13,8 @@ use pack::Stored;
 enum Goes {
     /// As it is.
     Whole,
-    /// As it is, and read as it plays.
-    AsItPlays,
+    /// As the export keeps sounds, and read as it plays.
+    Sound,
     /// Its text, with the code in it left out.
     Text(fn(&str) -> Result<String, String>),
     /// Not at all.
@@ -34,7 +34,7 @@ fn goes(kind: Kind) -> Goes {
         | Kind::MadeSound
         | Kind::Font
         | Kind::Lines => Goes::Whole,
-        Kind::Sound => Goes::AsItPlays,
+        Kind::Sound => Goes::Sound,
         Kind::Entity | Kind::Sprite => Goes::Text(without_built_in),
         Kind::Screen => Goes::Text(screen_without_code),
         Kind::Conversation => Goes::Text(conversation_without_code),
@@ -84,8 +84,38 @@ pub(crate) fn file(
             let text = leave_out(&text).map_err(said)?;
             Stored::new(&entry.path, text.into_bytes(), squeeze)
         }
-        Goes::AsItPlays => Stored::new(&entry.path, bytes, None),
+        Goes::Sound => {
+            let path = library.full_path(entry);
+            let bytes = sound(&path, bytes, &settings.sound).map_err(said)?;
+            Stored::new(&entry.path, bytes, None)
+        }
         Goes::Whole | Goes::Stays => Stored::new(&entry.path, bytes, squeeze),
+    })
+}
+
+/// How long a sound file is, in seconds, to count as music where nothing says.
+const MUSIC: f64 = 20.0;
+
+/// The sound file at `path`, whose `bytes` these are, as `settings` keep it:
+/// as it is when it's short, or as small already.
+fn sound(
+    path: &std::path::Path,
+    bytes: Vec<u8>,
+    settings: &super::settings::Sound,
+) -> Result<Vec<u8>, String> {
+    let (seconds, takes) = sound::takes(path).map_err(|e| e.to_string())?;
+    let (music, sounds) = settings.kbps();
+    let kbps = if seconds > MUSIC { music } else { sounds };
+    // Squeezed again it would only sound worse.
+    let is_small = bytes.starts_with(b"OggS") && takes < f64::from(kbps) * 1.25;
+    if seconds < f64::from(settings.whole_under) || is_small {
+        return Ok(bytes);
+    }
+    let smaller = sound::to_vorbis(path, kbps).map_err(|e| e.to_string())?;
+    Ok(if smaller.len() < bytes.len() {
+        smaller
+    } else {
+        bytes
     })
 }
 

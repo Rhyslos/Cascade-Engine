@@ -100,10 +100,75 @@ pub fn write(
     how: How,
     before: Option<&Pack>,
 ) -> Result<Made, String> {
-    let spool = Spool(to.with_extension("making"));
-    let made = write_through(&spool.0, to, files, how, before);
-    drop(spool);
-    made
+    let mut writer = Writer::new(to, how)?;
+    for stored in files {
+        writer.add(stored?)?;
+    }
+    writer.finish(before)
+}
+
+/// A pack being written, a file at a time.
+pub struct Writer {
+    to: PathBuf,
+    how: How,
+    spool: Spool,
+    out: BufWriter<File>,
+    from: u64,
+    waiting: Vec<Waiting>,
+}
+
+fn cant(e: io::Error) -> String {
+    format!("the game's files can't be written ({e})")
+}
+
+impl Writer {
+    /// Begins the pack `to`: there's nothing there until it's finished.
+    pub fn new(to: &Path, how: How) -> Result<Self, String> {
+        let spool = Spool(to.with_extension("making"));
+        Ok(Self {
+            to: to.to_path_buf(),
+            how,
+            out: BufWriter::new(File::create(&spool.0).map_err(cant)?),
+            spool,
+            from: 0,
+            waiting: Vec::new(),
+        })
+    }
+
+    /// Puts `stored` in it.
+    pub fn add(&mut self, stored: Stored) -> Result<(), String> {
+        self.out.write_all(&stored.bytes).map_err(cant)?;
+        let long = stored.long();
+        self.waiting.push(Waiting {
+            path: stored.path,
+            from: self.from,
+            place: Place {
+                at: 0,
+                long,
+                full: stored.full,
+                squeezed: stored.squeezed,
+                sum: stored.sum,
+            },
+        });
+        self.from += long;
+        Ok(())
+    }
+
+    /// Writes it whole: files that are as they were in the pack `before` stay
+    /// where they were.
+    pub fn finish(mut self, before: Option<&Pack>) -> Result<Made, String> {
+        self.out.flush().map_err(cant)?;
+        let Self {
+            to,
+            how,
+            spool,
+            out,
+            waiting,
+            ..
+        } = self;
+        drop(out);
+        write_through(&spool.0, &to, waiting, how, before)
+    }
 }
 
 /// The file they wait in until it's known where each goes: gone however it
@@ -126,34 +191,10 @@ struct Waiting {
 fn write_through(
     spool: &Path,
     to: &Path,
-    files: impl IntoIterator<Item = Result<Stored, String>>,
+    mut waiting: Vec<Waiting>,
     how: How,
     before: Option<&Pack>,
 ) -> Result<Made, String> {
-    let cant = |e: io::Error| format!("the game's files can't be written ({e})");
-    let mut waiting = Vec::new();
-    let mut from = 0;
-    {
-        let mut out = BufWriter::new(File::create(spool).map_err(cant)?);
-        for stored in files {
-            let stored = stored?;
-            out.write_all(&stored.bytes).map_err(cant)?;
-            let long = stored.long();
-            waiting.push(Waiting {
-                path: stored.path,
-                from,
-                place: Place {
-                    at: 0,
-                    long,
-                    full: stored.full,
-                    squeezed: stored.squeezed,
-                    sum: stored.sum,
-                },
-            });
-            from += long;
-        }
-        out.flush().map_err(cant)?;
-    }
     waiting.sort_by(|a, b| a.path.cmp(&b.path));
     // Moved in the pack, a locked file's bytes are others: it's as if new.
     let before = before.filter(|pack| pack.header().key == how.key);

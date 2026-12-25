@@ -549,6 +549,8 @@ fn open(mode: Mode, card: Card, memory: &mut Memory, again: bool) -> Result<Read
     let can = adapter.limits();
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("the game's card"),
+        // Pictures kept smaller, where it reads them.
+        required_features: adapter.features() & render::SMALLER,
         required_limits: wgpu::Limits {
             max_texture_dimension_2d: can.max_texture_dimension_2d,
             max_buffer_size: can.max_buffer_size,

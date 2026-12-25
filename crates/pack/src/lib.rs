@@ -18,10 +18,10 @@ mod write;
 #[cfg(test)]
 mod tests;
 
-pub use mount::{Reading, is_file, is_mounted, mount, open, read, size_of};
+pub use mount::{Reading, is_file, is_over, mount, open, read, root_of, size_of};
 pub use parts::part_path;
 pub use read::{Pack, Stream, in_program};
-pub use write::{How, Made, Squeeze, Stored, append_to_program, write};
+pub use write::{How, Made, Squeeze, Stored, Writer, append_to_program, write};
 
 /// A pack's file's ending.
 pub const EXTENSION: &str = "cpack";

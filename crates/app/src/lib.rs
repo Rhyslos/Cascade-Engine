@@ -28,6 +28,7 @@ mod one_copy;
 mod outside;
 #[cfg(test)]
 mod outside_tests;
+mod pictures;
 mod player;
 mod player_window;
 mod project;

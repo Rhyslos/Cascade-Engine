@@ -86,7 +86,11 @@ fn vs_main(@builtin(vertex_index) index: u32, sprite: Instance) -> Out {
 @fragment
 fn fs_main(in: Out) -> @location(0) vec4<f32> {
     let uv = clamp(in.uv, in.inside.xy, in.inside.zw);
-    let colour = textureSample(picture, picture_sampler, uv) * in.tint;
+    // At its own size a picture is neither enlarged nor shrunk, and the card
+    // takes it for either, pixel by pixel: a little less keeps it sharp.
+    let across = dpdx(in.uv) * 0.98;
+    let down = dpdy(in.uv) * 0.98;
+    let colour = textureSampleGrad(picture, picture_sampler, uv, across, down) * in.tint;
     if colour.a <= 0.0 {
         discard;
     }

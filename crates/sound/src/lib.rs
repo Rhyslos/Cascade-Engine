@@ -20,6 +20,7 @@ pub mod read;
 pub mod recipe;
 #[cfg(test)]
 mod recipe_tests;
+mod squeeze;
 #[cfg(test)]
 mod tests;
 mod vorbis_check;
@@ -33,3 +34,4 @@ pub use overview::Overview;
 pub use read::{
     Clip, ClipInfo, Format, ReadError, Samples, measure_file, read_bytes, read_excerpt, read_file,
 };
+pub use squeeze::{KBPS, takes, to_vorbis};

@@ -17,23 +17,22 @@ pub(crate) struct LoadingPicture {
 }
 
 impl LoadingPicture {
-    /// As `settings` say, with the PNG `picture` its picture. One that can't
-    /// be read is left out.
+    /// As `settings` say, with `picture` its picture.
     pub(crate) fn new(
         settings: &crate::window_settings::Settings,
-        picture: Option<Vec<u8>>,
+        picture: Option<image::RgbaImage>,
     ) -> Self {
         let [r, g, b] = settings.background.map(|v| (v * 255.0).round() as u8);
-        let read = |png: Vec<u8>| {
-            let picture = image::load_from_memory_with_format(&png, image::ImageFormat::Png);
-            let picture = picture.ok()?.to_rgba8();
+        let shown = |picture: image::RgbaImage| {
             let size = [picture.width() as usize, picture.height() as usize];
-            let pixels = egui::ColorImage::from_rgba_unmultiplied(size, picture.as_raw());
-            Some(Arc::new(pixels))
+            Arc::new(egui::ColorImage::from_rgba_unmultiplied(
+                size,
+                picture.as_raw(),
+            ))
         };
         Self {
             background: egui::Color32::from_rgb(r, g, b),
-            picture: picture.and_then(read),
+            picture: picture.map(shown),
             shown: None,
             at_least: Duration::from_secs_f32(settings.at_least.max(0.0)),
             since: None,
@@ -116,8 +115,7 @@ mod tests {
             at_least: 2.0,
             ..Default::default()
         };
-        let mut loading = LoadingPicture::new(&settings, Some(b"not a picture".to_vec()));
-        assert!(loading.picture.is_none());
+        let mut loading = LoadingPicture::new(&settings, None);
         assert_eq!(loading.until(), None);
         let mut window = crate::ui::test_window::Window::new();
         let before = Instant::now();

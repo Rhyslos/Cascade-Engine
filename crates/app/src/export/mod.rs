@@ -3,57 +3,16 @@
 
 mod contents;
 mod making;
+mod pictures;
+mod settings;
+mod uses;
 
 pub(crate) use making::make;
+pub(crate) use settings::Settings;
 
-use crate::shipped::Mistakes;
-use pack::{Made, Squeeze};
-use serde::{Deserialize, Serialize};
+use crate::library::{Entry, Kind};
+use pack::Stored;
 use std::path::Path;
-
-/// How one of a project's exports is made.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub(crate) struct Settings {
-    /// What it's called among the project's exports.
-    pub(crate) name: String,
-    /// The folder it goes in, from the project's: empty for its name's in
-    /// `exports`.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub(crate) into: String,
-    /// What the player starts, without `.exe`: empty for the game's name.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub(crate) file_name: String,
-    /// Whether it's for people helping to test the game.
-    pub(crate) test: bool,
-    /// Whether the code that runs often is made machine code as it loads.
-    pub(crate) machine_code: bool,
-    /// Whether a mistake in the log says its file and line.
-    pub(crate) lines: bool,
-    pub(crate) mistakes: Mistakes,
-    /// Whether files beside the game are read over its own.
-    pub(crate) players_add_files: bool,
-    pub(crate) squeeze: Squeeze,
-    /// Whether its files can't be opened with ordinary tools.
-    pub(crate) locked: bool,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            name: "Windows".to_string(),
-            into: String::new(),
-            file_name: String::new(),
-            test: false,
-            machine_code: true,
-            lines: true,
-            mistakes: Mistakes::PlaysOn,
-            players_add_files: false,
-            squeeze: Squeeze::Balanced,
-            locked: false,
-        }
-    }
-}
 
 /// A project ready to be exported: checked, with nothing wrong in it.
 pub(crate) struct Ready {
@@ -87,6 +46,73 @@ impl Ready {
     }
 }
 
+/// What goes in a finished game, chosen.
+struct Chosen<'a> {
+    /// The project's files in it.
+    files: Vec<&'a Entry>,
+    /// Its pictures, each with a number the same for those seen in the same
+    /// levels.
+    pictures: Vec<(&'a Entry, u64)>,
+    /// The files left out as nothing uses them.
+    unused: Vec<String>,
+}
+
+/// What came of writing a pack.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Written {
+    pub(crate) pack: pack::Made,
+    pub(crate) pictures: pictures::Made,
+    /// The files left out as nothing uses them, by their places.
+    pub(crate) unused: Vec<String>,
+}
+
+impl Ready {
+    /// The files that go in as `settings` say: or why none can.
+    fn chosen(&self, settings: &Settings) -> Result<Chosen<'_>, String> {
+        let entries = self.library.entries();
+        let made_before = settings.folder(&self.project);
+        let is_all = settings.levels.is_empty();
+        let levels: Vec<usize> = (0..entries.len())
+            .filter(|n| entries[*n].kind == Kind::Level)
+            .filter(|n| is_all || settings::is_in(&entries[*n].path, &settings.levels))
+            .collect();
+        let first = &self.project.file.main;
+        if !levels.iter().any(|n| entries[*n].path == *first) {
+            return Err(format!(
+                "its first level, {first}, isn't among the levels in it"
+            ));
+        }
+        let uses = uses::Uses::of(&self.project, &self.library);
+        let needed = uses.needed(&levels, entries);
+        let seen_with = uses.seen_with(&levels, entries);
+        let mut chosen = Chosen {
+            files: Vec::new(),
+            pictures: Vec::new(),
+            unused: Vec::new(),
+        };
+        for (n, entry) in entries.iter().enumerate() {
+            let is_level = entry.kind == Kind::Level;
+            let is_out = !contents::is_shipped(entry.kind)
+                || (is_level && !levels.contains(&n))
+                || self.library.full_path(entry).starts_with(&made_before)
+                || settings::is_in(&entry.path, &settings.never);
+            if is_out {
+                continue;
+            }
+            let is_kept = needed[n] || settings::is_in(&entry.path, &settings.always);
+            if !is_kept && settings.leave_out_unused {
+                chosen.unused.push(entry.path.clone());
+                continue;
+            }
+            chosen.files.push(entry);
+            if entry.kind == Kind::Picture {
+                chosen.pictures.push((entry, seen_with[n]));
+            }
+        }
+        Ok(chosen)
+    }
+}
+
 /// Writes the finished game's pack at `to`: its files that are as they were in
 /// the pack `before` stay where they were in it.
 pub(crate) fn write_pack(
@@ -94,7 +120,7 @@ pub(crate) fn write_pack(
     settings: &Settings,
     to: &Path,
     before: Option<&pack::Pack>,
-) -> Result<Made, String> {
+) -> Result<Written, String> {
     let Ready {
         project,
         library,
@@ -117,22 +143,40 @@ pub(crate) fn write_pack(
         names: &checked.names,
         tables: &checked.tables,
     };
-    let made_before = settings.folder(project);
-    let shipped: Vec<_> = library
-        .entries()
-        .iter()
-        .filter(|entry| contents::is_shipped(entry.kind))
-        // Nothing of a game made before.
-        .filter(|entry| !library.full_path(entry).starts_with(&made_before))
-        .collect();
-    let beside = contents::beside(project, library, &shipped, checked, &source, settings)?;
-    let files = in_order(&shipped, |entry| contents::file(library, entry, settings));
+    let chosen = ready.chosen(settings)?;
     let how = pack::How {
         // The same every time for a game, so what's the same stays the same.
         key: settings.locked.then(|| key_of(&project.file.name)),
         part: 0,
     };
-    pack::write(to, beside.into_iter().map(Ok).chain(files), how, before)
+    let mut writer = pack::Writer::new(to, how)?;
+    let beside = contents::beside(project, library, &chosen.files, checked, &source, settings)?;
+    for stored in beside {
+        writer.add(stored)?;
+    }
+    let others: Vec<&Entry> = chosen
+        .files
+        .iter()
+        .copied()
+        .filter(|entry| entry.kind != Kind::Picture)
+        .collect();
+    let file = |entry: &&Entry| contents::file(library, entry, settings);
+    for stored in in_order(&others, file) {
+        writer.add(stored?)?;
+    }
+    let mut add = |stored: Stored| writer.add(stored);
+    let pictures = pictures::make(
+        library,
+        &chosen.pictures,
+        &settings.pictures,
+        settings.squeeze,
+        &mut add,
+    )?;
+    Ok(Written {
+        pack: writer.finish(before)?,
+        pictures,
+        unused: chosen.unused,
+    })
 }
 
 /// A number that follows from the game's name.

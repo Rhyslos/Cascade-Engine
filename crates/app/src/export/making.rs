@@ -1,7 +1,7 @@
 //! Making the finished game's folder: written whole beside where it goes, and
 //! only then put in place of the last one.
 
-use super::{Ready, Settings, write_pack};
+use super::{Ready, Settings, Written, write_pack};
 use crate::project::Project;
 use pack::Pack;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ pub(crate) struct Done {
     /// The program that starts it.
     pub(crate) program: PathBuf,
     /// What came of writing its pack.
-    pub(crate) pack: pack::Made,
+    pub(crate) written: Written,
 }
 
 /// Has the Library leave out the folder `to`'s games are in, inside the
@@ -102,12 +102,12 @@ pub(crate) fn make(ready: &Ready, settings: &Settings, player: &Path) -> Result<
             )
         })?;
     }
-    for old in made.parts + 1..=parts {
+    for old in made.pack.parts + 1..=parts {
         let _ = std::fs::remove_file(pack::part_path(&to.join(&pack_name), old));
     }
     Ok(Done {
         program: to.join(program),
         folder: to,
-        pack: made,
+        written: made,
     })
 }

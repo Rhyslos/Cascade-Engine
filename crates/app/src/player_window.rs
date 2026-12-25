@@ -277,7 +277,7 @@ impl Player {
                     None => Editor::alone(&drawn.gpu, &self.asked.project, level, None)?,
                 };
                 let own = &self.file.window;
-                let icon = game.picture_file(&own.icon).and_then(|png| icon(&png));
+                let icon = game.picture_file(&own.icon).and_then(icon);
                 if icon.is_some() {
                     drawn.window.set_window_icon(icon);
                 }
@@ -373,8 +373,8 @@ impl Player {
         );
         let pointer = game.pointer_picture().cloned();
         if pointer != drawn.pointer || std::mem::take(&mut drawn.entered) {
-            let png = pointer.as_ref().and_then(|p| game.picture_file(&p.id));
-            drawn.point_with(events, pointer, png.as_deref());
+            let picture = pointer.as_ref().and_then(|p| game.picture_file(&p.id));
+            drawn.point_with(events, pointer, picture.as_ref());
         }
         let forward = self.copy.as_mut().is_some_and(OneCopy::asked_forward);
         let in_front = drawn.window.has_focus();
@@ -654,16 +654,16 @@ impl Drawn {
         }
     }
 
-    /// Points with `picture`, whose file is `png`: with the computer's own
-    /// pointer without one, or when it can't be.
+    /// Points with `pixels` as `picture` says: with the computer's own pointer
+    /// without one, or when it can't be.
     fn point_with(
         &mut self,
         events: &ActiveEventLoop,
         picture: Option<PointerPicture>,
-        png: Option<&[u8]>,
+        pixels: Option<&image::RgbaImage>,
     ) {
-        let made = picture.as_ref().zip(png).and_then(|(picture, png)| {
-            let (pixels, [w, h], [x, y]) = drawn(png, picture)?;
+        let made = picture.as_ref().zip(pixels).and_then(|(picture, pixels)| {
+            let (pixels, [w, h], [x, y]) = drawn(pixels, picture)?;
             let source = CustomCursor::from_rgba(pixels, w, h, x, y).ok()?;
             Some(events.create_custom_cursor(source))
         });
@@ -859,10 +859,10 @@ fn best_mode(screen: &MonitorHandle) -> Option<winit::monitor::VideoModeHandle> 
         .max_by_key(|mode| (mode.bit_depth(), mode.refresh_rate_millihertz()))
 }
 
-/// The PNG `png` as a window's icon.
-fn icon(png: &[u8]) -> Option<winit::window::Icon> {
-    let icon = eframe::icon_data::from_png_bytes(png).ok()?;
-    winit::window::Icon::from_rgba(icon.rgba, icon.width, icon.height).ok()
+/// `picture` as a window's icon.
+fn icon(picture: image::RgbaImage) -> Option<winit::window::Icon> {
+    let (w, h) = picture.dimensions();
+    winit::window::Icon::from_rgba(picture.into_raw(), w, h).ok()
 }
 
 /// A window put where it was left: its size too when it can be changed.

@@ -121,12 +121,12 @@ fn fitting(size: [u32; 2], times: u32) -> u32 {
     times.min(LARGEST / size[0].max(size[1]).max(1)).max(1)
 }
 
-/// The PNG `png` as `shown` has it: its colours, its size, and the pixel it
-/// points with. None when it can't be read, or is too big to point with.
-pub(crate) fn drawn(png: &[u8], shown: &PointerPicture) -> Option<(Vec<u8>, [u16; 2], [u16; 2])> {
-    let picture = image::load_from_memory_with_format(png, image::ImageFormat::Png)
-        .ok()?
-        .to_rgba8();
+/// `picture` as `shown` has it: its colours, its size, and the pixel it points
+/// with. None when it's too big to point with.
+pub(crate) fn drawn(
+    picture: &image::RgbaImage,
+    shown: &PointerPicture,
+) -> Option<(Vec<u8>, [u16; 2], [u16; 2])> {
     let size = [picture.width(), picture.height()];
     if size[0].max(size[1]) > LARGEST || size.contains(&0) {
         return None;
@@ -176,23 +176,21 @@ mod tests {
 
     #[test]
     fn its_picture_is_drawn_larger_in_whole_steps() {
-        let mut png = std::io::Cursor::new(Vec::new());
-        image::RgbaImage::from_fn(2, 1, |x, _| image::Rgba([x as u8 * 255, 0, 0, 255]))
-            .write_to(&mut png, image::ImageFormat::Png)
-            .unwrap();
+        let picture =
+            image::RgbaImage::from_fn(2, 1, |x, _| image::Rgba([x as u8 * 255, 0, 0, 255]));
         let mut shown = PointerPicture {
             id: String::new(),
             times: 3,
             middle: false,
         };
-        let (pixels, size, point) = drawn(png.get_ref(), &shown).unwrap();
+        let (pixels, size, point) = drawn(&picture, &shown).unwrap();
         assert_eq!((size, point), ([6, 3], [0, 0]));
         assert_eq!(pixels.len(), 6 * 3 * 4);
         assert_eq!([pixels[2 * 4], pixels[3 * 4]], [0, 255]);
         shown.middle = true;
         shown.times = 1000;
-        let (_, size, point) = drawn(png.get_ref(), &shown).unwrap();
+        let (_, size, point) = drawn(&picture, &shown).unwrap();
         assert_eq!((size, point), ([256, 128], [128, 64]), "never too big");
-        assert!(drawn(b"not a picture", &shown).is_none());
+        assert!(drawn(&image::RgbaImage::new(400, 2), &shown).is_none());
     }
 }

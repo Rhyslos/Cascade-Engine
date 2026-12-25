@@ -219,8 +219,14 @@ pub(crate) fn export(path: &Path, name: Option<&str>) -> i32 {
             println!(
                 "Made {}, {} KB of game beside it.",
                 done.program.display(),
-                done.pack.long.div_ceil(1024)
+                done.written.pack.long.div_ceil(1024)
             );
+            if !done.written.unused.is_empty() {
+                println!("Left out, as nothing uses them:");
+                for path in &done.written.unused {
+                    println!("  {path}");
+                }
+            }
             0
         }
         Err(why) => {
