@@ -59,6 +59,35 @@ pub(crate) fn read(args: impl IntoIterator<Item = OsString>) -> Result<Asked, St
     Ok(asked)
 }
 
+/// The arguments that start the player as `asked`.
+pub(crate) fn arguments(asked: &Asked) -> Vec<OsString> {
+    let mut args = vec![asked.project.clone().into_os_string()];
+    if let Some(level) = &asked.level {
+        args.push("--level".into());
+        args.push(level.into());
+    }
+    if let Some(mode) = asked.graphics {
+        args.push("--graphics".into());
+        args.push(mode.word().into());
+    }
+    args
+}
+
+/// The player's program, beside this one.
+pub(crate) fn program() -> Result<PathBuf, String> {
+    let here = std::env::current_exe().map_err(|e| e.to_string())?;
+    let name = format!("{}{}", branding::PLAYER_ID, std::env::consts::EXE_SUFFIX);
+    let program = here.with_file_name(&name);
+    if program.is_file() {
+        Ok(program)
+    } else {
+        Err(format!(
+            "{name} isn't beside the engine: install {} again",
+            branding::NAME
+        ))
+    }
+}
+
 /// Plays the game `args` name, until it closes.
 pub(crate) fn start(args: impl IntoIterator<Item = OsString>) -> ExitCode {
     let played = read(args).and_then(|asked| {

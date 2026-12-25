@@ -6,7 +6,7 @@
 //! hears the keys and plays the game on: a press is seen as soon as it can be.
 
 use crate::editor::{Editor, Going};
-use crate::graphics::{self, Mode, Ready, Trouble, Vsync};
+use crate::graphics::{self, Mode, Ready, Trouble};
 use crate::player::Asked;
 use crate::project::ProjectFile;
 use crate::ui::theme;
@@ -85,10 +85,14 @@ struct Drawn {
     next: Option<wgpu::SurfaceTexture>,
     /// How many frames were shown.
     frames: u32,
+    /// When the last one was begun, for limiting how many there are.
+    begun: Instant,
 }
 
 /// How a frame went.
 enum Frame {
+    /// The screen has room for it: it's laid out next.
+    Ready,
     Shown,
     /// There's nothing to draw in for now.
     Rests,
@@ -213,9 +217,23 @@ impl Player {
             return self.end(events, Ok(()));
         }
         match shown {
+            Frame::Ready => drawn.window.request_redraw(),
             Frame::Shown => {
-                events.set_control_flow(ControlFlow::Wait);
-                drawn.window.request_redraw();
+                // Each frame's time is counted from the last one's, not from
+                // now, so the limit is kept over a second too.
+                let away = !drawn.window.has_focus();
+                let now = Instant::now();
+                match self.file.graphics.shortest_frame(away) {
+                    Some(lasts) if drawn.begun + lasts > now => {
+                        drawn.begun += lasts;
+                        events.set_control_flow(ControlFlow::WaitUntil(drawn.begun));
+                    }
+                    _ => {
+                        drawn.begun = now;
+                        events.set_control_flow(ControlFlow::Wait);
+                        drawn.window.request_redraw();
+                    }
+                }
                 if drawn.frames == WORKS_AFTER {
                     self.memory.worked();
                 }
@@ -274,18 +292,13 @@ impl Drawn {
         let format =
             egui_wgpu::preferred_framebuffer_format(&can.formats).map_err(|e| e.to_string())?;
         let size = window.inner_size();
-        let vsync = if file.game.vsync {
-            Vsync::On
-        } else {
-            Vsync::Off
-        };
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
             width: size.width.max(1),
             height: size.height.max(1),
-            present_mode: vsync.of(&can.present_modes),
-            desired_maximum_frame_latency: 1,
+            present_mode: file.graphics.vsync.of(&can.present_modes),
+            desired_maximum_frame_latency: file.graphics.frames_ahead.clamp(1, 3),
             alpha_mode: wgpu::CompositeAlphaMode::Auto,
             color_space: Default::default(),
             view_formats: Vec::new(),
@@ -327,6 +340,7 @@ impl Drawn {
             stale: true,
             next: None,
             frames: 0,
+            begun: Instant::now(),
         })
     }
 
@@ -352,7 +366,7 @@ impl Drawn {
                 Got::Outdated | Got::Lost => self.stale = true,
                 Got::Timeout | Got::Occluded | Got::Validation => return Frame::Rests,
             }
-            return Frame::Shown;
+            return Frame::Ready;
         };
         let ctx = self.input.egui_ctx().clone();
         let given = self.input.take_egui_input(&self.window);

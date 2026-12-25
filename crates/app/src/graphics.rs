@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 /// A way of drawing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -112,7 +113,17 @@ pub(crate) struct Settings {
     pub(crate) card: Card,
     /// Whether the game draws again if its card stops, rather than closing.
     pub(crate) recover: bool,
+    pub(crate) vsync: Vsync,
+    /// The most frames a second: 0 for no limit.
+    pub(crate) most_frames: u32,
+    /// The most while another window is in front: 0 for no limit.
+    pub(crate) most_away: u32,
+    /// How many frames may wait to be shown, 1 to 3.
+    pub(crate) frames_ahead: u32,
 }
+
+/// The most frames a second a limit can say.
+pub(crate) const MOST_FRAMES: u32 = 1000;
 
 impl Default for Settings {
     fn default() -> Self {
@@ -122,6 +133,10 @@ impl Default for Settings {
             remember: true,
             card: Card::default(),
             recover: true,
+            vsync: Vsync::default(),
+            most_frames: 0,
+            most_away: 15,
+            frames_ahead: 1,
         }
     }
 }
@@ -130,6 +145,17 @@ impl Settings {
     /// Whether everything is as a new project has it.
     pub(crate) fn is_new(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// How long a frame lasts at least, `away` while another window is in
+    /// front; none has no limit.
+    pub(crate) fn shortest_frame(&self, away: bool) -> Option<Duration> {
+        let within = |most: u32| (most > 0).then(|| most.min(MOST_FRAMES));
+        let mut most = within(self.most_frames);
+        if away && let Some(fewer) = within(self.most_away) {
+            most = Some(most.map_or(fewer, |m| m.min(fewer)));
+        }
+        most.map(|most| Duration::from_secs_f64(1.0 / f64::from(most)))
     }
 
     /// The modes to try, in order.
@@ -357,6 +383,46 @@ impl Ready {
     }
 }
 
+/// The modes this computer has a card for, each with the card's name: asked,
+/// not tried.
+pub(crate) fn on_this_computer() -> Vec<(Mode, String)> {
+    let mut found = Vec::new();
+    for mode in Mode::ALL {
+        // One without a driver may stop rather than answer.
+        let cards = std::panic::catch_unwind(|| {
+            let instance = instance(mode);
+            let cards = pollster::block_on(instance.enumerate_adapters(mode.backends()));
+            cards
+                .iter()
+                .map(wgpu::Adapter::get_info)
+                .collect::<Vec<_>>()
+        });
+        let cards = cards.unwrap_or_default();
+        let kinds: Vec<_> = cards.iter().map(|c| c.device_type).collect();
+        if let Some(n) = choose(&kinds, mode, Card::First) {
+            found.push((mode, cards[n].name.clone()));
+        }
+    }
+    found
+}
+
+/// The name of a way of drawing the graphics library calls `backend`.
+pub(crate) fn name_of(backend: wgpu::Backend) -> &'static str {
+    match backend {
+        wgpu::Backend::Dx12 => Mode::DirectX12.name(),
+        wgpu::Backend::Vulkan => Mode::Vulkan.name(),
+        wgpu::Backend::Gl => Mode::OpenGl.name(),
+        _ => "Another",
+    }
+}
+
+fn instance(mode: Mode) -> wgpu::Instance {
+    wgpu::Instance::new(wgpu::InstanceDescriptor {
+        backends: mode.backends(),
+        ..wgpu::InstanceDescriptor::new_without_display_handle()
+    })
+}
+
 /// Finds a card to draw with: the first of `modes` that draws a small
 /// picture right, those that failed before passed over. When all of them
 /// did, each is tried again.
@@ -410,10 +476,7 @@ enum Unready {
 }
 
 fn open(mode: Mode, card: Card, memory: &mut Memory, again: bool) -> Result<Ready, Unready> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-        backends: mode.backends(),
-        ..wgpu::InstanceDescriptor::new_without_display_handle()
-    });
+    let instance = instance(mode);
     let cards = pollster::block_on(instance.enumerate_adapters(mode.backends()));
     let kinds: Vec<_> = cards.iter().map(|c| c.get_info().device_type).collect();
     let adapter = choose(&kinds, mode, card)

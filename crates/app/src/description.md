@@ -18,7 +18,9 @@ The program: the launcher, the editor's window, and what both stand on.
 | --- | --- |
 | `lib.rs` | What the two programs share, and starting each: the launcher, the editor or the command line; or the player. |
 | `main.rs`, `player_main.rs` | The two programs, a line each: the engine, and the player. |
-| `player.rs` | The player's window: a game and nothing else, opened as its project says. |
+| `player.rs` | What the player was asked to play, starting it, and where its program is. |
+| `player_window.rs` | The player's window: a game and nothing else, its frames and their pace, and a lost graphics card taken up again. |
+| `graphics.rs` | The ways a game can be drawn (DirectX 12, Vulkan, OpenGL, no card at all): the project's settings for them, finding one that works, and remembering what didn't. |
 | `branding.rs` | The program's name and everything spelled from it: the only place it's written. |
 | `command_line.rs` | Checking and playing a project with no window (`--check-project`, `--play`). |
 | `launcher.rs` | The launcher's window: its column of pages and the page in front. |

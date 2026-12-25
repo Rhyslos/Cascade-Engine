@@ -244,6 +244,8 @@ pub(crate) mod size {
     pub(crate) const SETTING_CONTROL_W: f32 = 260.0;
     pub(crate) const SETTING_PAD: f32 = 10.0;
     pub(crate) const SETTING_INDENT: f32 = 14.0;
+    /// How high a card of the graphics' order is, on Project settings.
+    pub(crate) const ORDER_CARD_H: f32 = 66.0;
     pub(crate) const SETTING_DOT: f32 = 6.0;
     pub(crate) const SECTION_GAP: f32 = 18.0;
     pub(crate) const SETTINGS_PAGE_W: f32 = 760.0;

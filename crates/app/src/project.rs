@@ -461,8 +461,10 @@ pub(crate) struct Game {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) pause_when_away: bool,
     /// Whether frames wait for the screen, so they never tear.
+    /// Files from before the Graphics page said so here: moved there as
+    /// they're read, and never written.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
-    pub(crate) vsync: bool,
+    vsync: bool,
     /// How far a gamepad's stick must lean before it counts, 0 to 0.9.
     #[serde(default = "dead_zone", skip_serializing_if = "is_dead_zone")]
     pub(crate) dead_zone: f32,
@@ -762,7 +764,7 @@ pub(crate) fn write(file: &ProjectFile) -> String {
 /// A project file's text read, or why it can't be: damaged, newer, a
 /// name that's empty, or a first level outside the project.
 pub(crate) fn read(text: &str) -> Result<ProjectFile, String> {
-    let file: ProjectFile = toml::from_str(text)
+    let mut file: ProjectFile = toml::from_str(text)
         .map_err(|e| format!("its project file is damaged: {}", e.message()))?;
     if file.format > FORMAT {
         return Err("it was made by a newer Cascade Engine".to_string());
@@ -778,6 +780,9 @@ pub(crate) fn read(text: &str) -> Result<ProjectFile, String> {
         || file.main.contains(':');
     if outside {
         return Err("its first level isn't inside it".to_string());
+    }
+    if !std::mem::replace(&mut file.game.vsync, true) {
+        file.graphics.vsync = crate::graphics::Vsync::Off;
     }
     Ok(file)
 }

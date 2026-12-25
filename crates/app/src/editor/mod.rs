@@ -52,6 +52,7 @@ mod flow_nodes;
 mod flow_page;
 mod flow_watch;
 mod frame_picker;
+mod graphics_page;
 mod headless;
 mod importing;
 mod level_card;
@@ -422,6 +423,8 @@ pub(crate) struct Editor {
     speed: speed_window::SpeedTest,
     /// Whether to close the window this frame, closing having been agreed.
     quit_now: bool,
+    /// This computer's graphics, for Project settings › Graphics.
+    this_computer: graphics_page::ThisComputer,
     /// The game played with no editor round it, in the player.
     alone: Option<alone::Alone>,
     /// The problems found last, when, and the files' texts read for them.
@@ -682,6 +685,7 @@ impl Editor {
             unsaved: unsaved::Unsaved::default(),
             speed: speed_window::SpeedTest::default(),
             quit_now: false,
+            this_computer: graphics_page::ThisComputer::default(),
             alone: None,
             problems: Vec::new(),
             problems_found: None,
@@ -1023,6 +1027,9 @@ impl Editor {
             Front::Table(_) => self.table_properties(ui, places.right),
             Front::Code if self.stops.now.is_some() => {
                 self.stopped_properties(ui, places.right);
+            }
+            Front::Settings if self.settings_page == project_settings::SettingsPage::Graphics => {
+                self.graphics_beside(ui, places.right);
             }
             _ => self.properties(ui, places.right),
         }

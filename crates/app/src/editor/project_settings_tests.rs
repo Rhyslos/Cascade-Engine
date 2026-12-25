@@ -29,7 +29,7 @@ fn every_page_is_in_one_category_once() {
         SettingsPage::Window,
         SettingsPage::Time,
         SettingsPage::Pictures,
-        SettingsPage::Display,
+        SettingsPage::Graphics,
         SettingsPage::Slopes,
         SettingsPage::Layers,
         SettingsPage::Actions,

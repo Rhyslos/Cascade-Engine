@@ -48,6 +48,10 @@ fn the_settings_read_back_and_an_old_file_has_them_as_new() {
         remember: false,
         card: Card::Fastest,
         recover: false,
+        vsync: Vsync::Quick,
+        most_frames: 144,
+        most_away: 0,
+        frames_ahead: 2,
     };
     let text = toml::to_string(&settings).unwrap();
     assert!(text.contains("\"opengl\", \"directx-12\""), "{text}");
@@ -142,4 +146,26 @@ fn quick_frames_only_where_a_window_can() {
     assert_eq!(Vsync::Quick.of(&[Fifo]), AutoVsync);
     assert_eq!(Vsync::On.of(&[Fifo, Mailbox]), AutoVsync);
     assert_eq!(Vsync::Off.of(&[Fifo]), AutoNoVsync);
+}
+
+#[test]
+fn frames_last_at_least_as_long_as_the_limits_say() {
+    let lasts = |most_frames, most_away, away| {
+        let settings = Settings {
+            most_frames,
+            most_away,
+            ..Settings::default()
+        };
+        settings.shortest_frame(away).map(|d| d.as_micros())
+    };
+    assert_eq!(lasts(0, 0, true), None);
+    assert_eq!(lasts(0, 20, false), None);
+    assert_eq!(lasts(0, 20, true), Some(50_000));
+    assert_eq!(lasts(100, 0, true), Some(10_000));
+    assert_eq!(
+        lasts(100, 200, true),
+        Some(10_000),
+        "never more than in front"
+    );
+    assert_eq!(lasts(u32::MAX, 0, false), Some(1_000));
 }
