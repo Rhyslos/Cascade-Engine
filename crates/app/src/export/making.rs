@@ -92,11 +92,31 @@ fn beside(to: &Path) -> PathBuf {
     to.with_file_name(format!(".{name}-being-made"))
 }
 
-/// Where the names of the files made in the folder `to` are kept, so the next
-/// game takes the place of them all.
-fn list_of(to: &Path) -> PathBuf {
+/// Where the names of the files the export `export` made in the folder `to`
+/// are kept, so its next game takes the place of them all.
+fn list_of(to: &Path, export: &str) -> PathBuf {
     let name = to.file_name().unwrap_or_default().to_string_lossy();
-    to.with_file_name(format!(".{name}-files"))
+    let plain = |c: char| if c.is_alphanumeric() { c } else { '_' };
+    let export: String = export.chars().map(plain).collect();
+    to.with_file_name(format!(".{name}-files-{export}"))
+}
+
+/// What a list begins with that's of a folder outside its project: the
+/// project's own folder after it.
+const OF: &str = "# ";
+
+/// The files in the folder `to` the export `mine` of the project at `root`
+/// made last, by its list; and whose list that is, if another project's.
+fn made_last(root: &Path, to: &Path, mine: &str) -> (Vec<String>, Option<String>) {
+    let list = crate::files::read_text(&list_of(to, mine), 1 << 20).unwrap_or_default();
+    let whose = list.lines().find_map(|line| line.strip_prefix(OF));
+    let theirs = whose.filter(|of| !to.starts_with(root) && Path::new(of) != root);
+    let files = list
+        .lines()
+        .filter(|name| !name.starts_with(OF) && crate::library::valid_name(name))
+        .map(str::to_string)
+        .collect();
+    (files, theirs.map(str::to_string))
 }
 
 /// The folder being made: gone however making it ends.
@@ -168,14 +188,11 @@ pub(crate) fn make(
     if !crate::library::valid_name(&stem) {
         return Err(format!("\"{stem}\" can't be a file's name"));
     }
-    if to == project.root {
-        return Err("it can't go in the project's own folder".to_string());
-    }
+    place_trouble(ready, &to)?;
     let cant = |e: std::io::Error| format!("its folder can't be written ({e})");
     let making = Making(beside(&to));
     let _ = std::fs::remove_dir_all(&making.0);
     std::fs::create_dir_all(&making.0).map_err(cant)?;
-    hide_from_library(&project.root, &to);
 
     // What's in the folder once it's done; for a zip, in the folder in it.
     let game = making.0.join("game");
@@ -248,6 +265,18 @@ pub(crate) fn make(
             let saves = making.0.join("saves");
             tried.push((mode, try_out(&program, mode, &saves, watch.stop)));
         }
+        watch.next("Looking at how it went")?;
+        // One that starts nowhere here is no game: the last one stays.
+        let drew = tried.iter().any(|(_, t)| matches!(t, Tried::Drew { .. }));
+        let why = tried.iter().find_map(|(_, t)| match t {
+            Tried::Failed(why) => Some(why),
+            _ => None,
+        });
+        if let (false, Some(why)) = (drew, why) {
+            return Err(format!(
+                "it was made, but didn't start when it was tried ({why}), so the last one stays as it was"
+            ));
+        }
     }
 
     let place = if settings.made_as == MadeAs::Zip {
@@ -260,7 +289,13 @@ pub(crate) fn make(
         game
     };
     watch.next("Putting it in its folder")?;
-    let files = put_in_place(&place, &to, &making.0.join("last"))?;
+    hide_from_library(&project.root, &to);
+    let whose = Whose {
+        root: &project.root,
+        export: &settings.name,
+        exports: &project.file.exports,
+    };
+    let files = put_in_place(&place, &to, &making.0.join("last"), &whose)?;
     let count = |kind: Kind| written.kinds.iter().filter(|k| **k == kind).count();
     Ok(Done {
         program: files
@@ -298,10 +333,49 @@ fn icon_of(ready: &Ready, settings: &Settings) -> Result<Option<image::RgbaImage
         .map_err(|why| format!("its icon can't be made of {}: {why}", entry.path))
 }
 
+/// Why `ready`'s game can't go in the folder `to`, if it can't: it'd be among
+/// the project's own files.
+fn place_trouble(ready: &Ready, to: &Path) -> Result<(), String> {
+    let root = &ready.project.root;
+    if root.starts_with(to) {
+        return Err(
+            "it can't go in the project's own folder, or one round it: choose a folder of its own"
+                .to_string(),
+        );
+    }
+    let library = &ready.library;
+    let own = library
+        .entries()
+        .iter()
+        .find(|entry| entry.kind != Kind::Folder && library.full_path(entry).starts_with(to));
+    match own {
+        Some(entry) => Err(format!(
+            "{} has files of the project in it, such as {}: choose a folder of its own",
+            to.display(),
+            entry.path
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Which export a game is of.
+struct Whose<'a> {
+    /// The project's folder, the export's name, and all the project has.
+    root: &'a Path,
+    export: &'a str,
+    exports: &'a [Settings],
+}
+
 /// Puts the files in `from` in the folder `to`, in place of those the last
 /// game had there, which are put in `last`: all of them, or none, the last
-/// game being as it was. Their names.
-fn put_in_place(from: &Path, to: &Path, last: &Path) -> Result<Vec<String>, String> {
+/// game being as it was. Their names. A file there that this export didn't
+/// make is never touched.
+fn put_in_place(
+    from: &Path,
+    to: &Path,
+    last: &Path,
+    whose: &Whose<'_>,
+) -> Result<Vec<String>, String> {
     let cant = |e: std::io::Error| format!("its folder can't be written ({e})");
     std::fs::create_dir_all(to).map_err(cant)?;
     std::fs::create_dir_all(last).map_err(cant)?;
@@ -311,17 +385,52 @@ fn put_in_place(from: &Path, to: &Path, last: &Path) -> Result<Vec<String>, Stri
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect();
     files.sort();
-    let list = list_of(to);
-    let made_last = crate::files::read_text(&list, 1 << 20).unwrap_or_default();
-    // Only ever files made here: the last game's, and those this one's take
-    // the place of.
-    let theirs = made_last
-        .lines()
-        .filter(|name| crate::library::valid_name(name))
-        .map(str::to_string);
-    let mut old: Vec<String> = theirs.chain(files.iter().cloned()).collect();
+    // Only ever files made here: the last game's.
+    let (mut old, other) = made_last(whose.root, to, whose.export);
+    if let Some(other) = other {
+        return Err(format!(
+            "{} has a game of the project in {other}: choose another folder",
+            to.display()
+        ));
+    }
+    // One that's been renamed since had them, or a list from before each
+    // export had its own.
+    let folder = to.file_name().unwrap_or_default().to_string_lossy();
+    let before = format!(".{folder}-files");
+    let lists = std::fs::read_dir(to.parent().unwrap_or(to)).map_err(cant)?;
+    let mut taken = Vec::new();
+    for list in lists.flatten().map(|entry| entry.path()) {
+        let name = list.file_name().unwrap_or_default().to_string_lossy();
+        let Some(export) = name.strip_prefix(&before) else {
+            continue;
+        };
+        // Another export's, or this one's own.
+        if whose.exports.iter().any(|e| list == list_of(to, &e.name))
+            || list == list_of(to, whose.export)
+        {
+            continue;
+        }
+        let had = crate::files::read_text(&list, 1 << 20).unwrap_or_default();
+        let of = had.lines().find_map(|line| line.strip_prefix(OF));
+        let is_ours =
+            to.starts_with(whose.root) || of.is_some_and(|of| Path::new(of) == whose.root);
+        if export.is_empty() || is_ours {
+            old.extend(had.lines().map(str::to_string));
+            taken.push(list);
+        }
+    }
+    old.retain(|name| crate::library::valid_name(name));
     old.sort();
     old.dedup();
+    let foreign = files
+        .iter()
+        .find(|name| !old.contains(name) && to.join(name).is_file());
+    if let Some(name) = foreign {
+        return Err(format!(
+            "there's a {name} in {} that this export didn't make: move it away, or choose another folder",
+            to.display()
+        ));
+    }
     // Aside first: Windows lets a game that's running be moved, though not
     // written over.
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
@@ -339,18 +448,24 @@ fn put_in_place(from: &Path, to: &Path, last: &Path) -> Result<Vec<String>, Stri
         }
         moved.push((at, place));
     }
-    let _ = crate::files::write_whole(&list, files.join("\n"));
+    for list in taken {
+        let _ = std::fs::remove_file(list);
+    }
+    let mut list = files.join("\n");
+    if !to.starts_with(whose.root) {
+        list = format!("{OF}{}\n{list}", whose.root.display());
+    }
+    let _ = crate::files::write_whole(&list_of(to, whose.export), list);
     Ok(files)
 }
 
-/// Has the Library leave out the folder `to`'s games are in, inside the
-/// project at `root`.
+/// Has the Library leave out the game's folder `to`, inside the project at
+/// `root`: all of the games' own folder, for one that's there.
 fn hide_from_library(root: &Path, to: &Path) {
-    if let Some(games) = to.parent()
-        && games.starts_with(root)
-        && games != root
-    {
-        let _ = std::fs::write(games.join(crate::library::LEFT_OUT), "");
+    let games = root.join(EXPORTS);
+    let hidden = if to.starts_with(&games) { &games } else { to };
+    if to.starts_with(root) && std::fs::create_dir_all(hidden).is_ok() {
+        let _ = std::fs::write(hidden.join(crate::library::LEFT_OUT), "");
     }
 }
 

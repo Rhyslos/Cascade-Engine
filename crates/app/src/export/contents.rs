@@ -153,11 +153,10 @@ fn sound(
     if seconds < f64::from(settings.whole_under) || is_small {
         return Ok(bytes);
     }
-    let smaller = sound::to_vorbis(path, kbps).map_err(|e| e.to_string())?;
-    Ok(if smaller.len() < bytes.len() {
-        smaller
-    } else {
-        bytes
+    // One that can't be made smaller goes in as it is.
+    Ok(match sound::to_vorbis(path, kbps) {
+        Ok(smaller) if smaller.len() < bytes.len() => smaller,
+        _ => bytes,
     })
 }
 

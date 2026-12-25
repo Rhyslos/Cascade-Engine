@@ -787,6 +787,16 @@ impl Project {
         path
     }
 
+    /// Keeps the game's name as its saves' folder at its first export, so
+    /// players' saves are still found once it's renamed.
+    pub(crate) fn keep_save_folder(&mut self) -> Result<(), String> {
+        if !self.file.about.save_folder.is_empty() {
+            return Ok(());
+        }
+        self.file.about.save_folder = self.file.name.clone();
+        self.save()
+    }
+
     /// Writes its file again (after its pixels changed, say): beside it
     /// first, then swapped in. The file is named after the game, so a
     /// renamed game's file is renamed too, unless the new name won't work

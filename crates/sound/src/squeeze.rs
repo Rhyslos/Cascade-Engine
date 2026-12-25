@@ -39,18 +39,24 @@ pub fn to_vorbis(path: &Path, kbps: u32) -> Result<Vec<u8>, ReadError> {
     let bits = kbps.clamp(KBPS.0, KBPS.1) * 1000 * u32::from(sides) / 2;
     let cant = |e: vorbis_rs::VorbisError| ReadError::Encoding(format!("not made smaller ({e})"));
     let nothing = || ReadError::SampleRate(info.sample_rate);
-    let mut encoder = VorbisEncoderBuilder::new_with_serial(
-        NonZeroU32::new(info.sample_rate).ok_or_else(nothing)?,
-        NonZeroU8::new(sides).ok_or_else(nothing)?,
-        Vec::new(),
+    let rate = NonZeroU32::new(info.sample_rate).ok_or_else(nothing)?;
+    let channels = NonZeroU8::new(sides).ok_or_else(nothing)?;
+    let made = |how: VorbisBitrateManagementStrategy| {
         // The same every time, so a sound that's the same stays the same.
-        1,
-    )
-    .bitrate_management_strategy(VorbisBitrateManagementStrategy::Vbr {
-        target_bitrate: NonZeroU32::new(bits).ok_or_else(nothing)?,
-    })
-    .build()
-    .map_err(cant)?;
+        VorbisEncoderBuilder::new_with_serial(rate, channels, Vec::new(), 1)
+            .bitrate_management_strategy(how)
+            .build()
+    };
+    let target_bitrate = NonZeroU32::new(bits).ok_or_else(nothing)?;
+    let mut encoder = match made(VorbisBitrateManagementStrategy::Vbr { target_bitrate }) {
+        Ok(encoder) => encoder,
+        // A very low or high sample rate takes only some bitrates: about as
+        // good is said instead.
+        Err(_) => made(VorbisBitrateManagementStrategy::QualityVbr {
+            target_quality: (kbps.min(256) as f32 / 320.0).min(0.8),
+        })
+        .map_err(cant)?,
+    };
     let mut some = Vec::new();
     while decoder.next_chunk(&mut some)? {
         let left: Vec<f32> = some.iter().map(|f| f.left).collect();
@@ -70,9 +76,13 @@ mod tests {
     use crate::{Samples, read_bytes};
 
     fn wav(path: &Path, sides: u16, frames: u32) {
+        wav_at(path, sides, frames, 44_100);
+    }
+
+    fn wav_at(path: &Path, sides: u16, frames: u32, sample_rate: u32) {
         let spec = hound::WavSpec {
             channels: sides,
-            sample_rate: 44_100,
+            sample_rate,
             bits_per_sample: 16,
             sample_format: hound::SampleFormat::Int,
         };
@@ -85,6 +95,25 @@ mod tests {
             }
         }
         out.finalize().unwrap();
+    }
+
+    #[test]
+    fn a_sound_of_any_sample_rate_is_made_smaller() {
+        let path = std::env::temp_dir().join(format!("cas-rates-{}.wav", std::process::id()));
+        for rate in [
+            8_000, 11_025, 22_050, 32_000, 48_000, 88_200, 96_000, 192_000,
+        ] {
+            for sides in [1, 2] {
+                wav_at(&path, sides, rate * 2, rate);
+                for kbps in [32, 96, 160, 192, 500] {
+                    let made = to_vorbis(&path, kbps);
+                    let made = made.unwrap_or_else(|e| panic!("{rate} Hz, {sides}, {kbps}: {e}"));
+                    let read = read_bytes(&made).unwrap();
+                    assert_eq!(read.info.frames, u64::from(rate) * 2);
+                }
+            }
+        }
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

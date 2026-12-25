@@ -46,6 +46,7 @@ pub(crate) fn make(
     library: &Library,
     entries: &[(&Entry, u64)],
     settings: &Pictures,
+    palettes: &[game::palettes::Palette],
     squeeze: Squeeze,
     take: &mut dyn FnMut(Stored) -> Result<(), String>,
 ) -> Result<Made, String> {
@@ -61,17 +62,20 @@ pub(crate) fn make(
         } else {
             [0, 0, size[0], size[1]]
         };
-        Ok((size, kept, *seen_with))
+        // A palette changes only its very colours, which a smaller picture
+        // hasn't kept.
+        let is_smaller = settings.is_smaller(&entry.path) && !changes(palettes, &picture);
+        Ok((size, kept, is_smaller, *seen_with))
     };
     let mut waiting = Vec::new();
     for (made, (entry, _)) in super::in_order(entries, look).zip(entries) {
-        let (size, kept, seen_with) = made?;
+        let (size, kept, is_smaller, seen_with) = made?;
         waiting.push(Waiting {
             entry,
             id: entry.id.as_ref().map(|id| id.as_str()).unwrap_or_default(),
             size,
             kept,
-            is_smaller: settings.is_smaller(&entry.path),
+            is_smaller,
             seen_with,
         });
     }
@@ -100,6 +104,16 @@ pub(crate) fn make(
     }
     made.sheets = plans.len();
     Ok(made)
+}
+
+/// Whether one of `palettes` changes a colour of `picture`.
+pub(super) fn changes(palettes: &[game::palettes::Palette], picture: &image::RgbaImage) -> bool {
+    let from: std::collections::HashSet<[u8; 3]> = palettes
+        .iter()
+        .flat_map(|palette| palette.swaps.iter().map(|swap| swap.from))
+        .collect();
+    let is_one = |p: &image::Rgba<u8>| p[3] > 0 && from.contains(&[p[0], p[1], p[2]]);
+    !from.is_empty() && picture.pixels().any(is_one)
 }
 
 /// About how many bytes the picture at `path` takes in a pack.

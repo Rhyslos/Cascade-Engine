@@ -197,7 +197,7 @@ pub(crate) fn play_project(asked: &Play) -> i32 {
 /// saying how it went; the program's exit code: 0 if it's made and works, 1 if
 /// not, 2 if the project can't be opened.
 pub(crate) fn export(path: &Path, name: Option<&str>) -> i32 {
-    let ready = match crate::export::Ready::open(path) {
+    let mut ready = match crate::export::Ready::open(path) {
         Ok(ready) => ready,
         Err(why) => {
             eprintln!("That project can't be opened: {why}.");
@@ -223,6 +223,9 @@ pub(crate) fn export(path: &Path, name: Option<&str>) -> i32 {
         return 1;
     };
     println!("Exporting {} as {}", ready.project.file.name, settings.name);
+    if let Err(why) = ready.project.keep_save_folder() {
+        eprintln!("The save folder's name couldn't be kept in the project: {why}.");
+    }
     let password = std::env::var(PASSWORD).unwrap_or_default();
     let watch = crate::export::Watch {
         doing: &|words, share| {
