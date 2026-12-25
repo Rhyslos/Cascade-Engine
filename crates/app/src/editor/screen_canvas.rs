@@ -70,6 +70,7 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &mut Canvas<'_>) {
             bars: Some(&on.state.bars),
             items: Some(&on.state.items),
             gone: Some(&on.gone),
+            still: true,
             picked: page.picked,
             fonts: Some(on.fonts),
             ..Values::default()

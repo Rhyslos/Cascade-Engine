@@ -2,14 +2,15 @@
 //! screen's while none is picked.
 
 use super::look_card::{chosen_piece, piece_names};
+use super::screen_draw::{box_of, draw_shape};
 use super::screen_elements::{Act, act_on, element_menu, holds, holds_part};
 use super::screen_page::{Focus, OpenScreen};
 use super::screen_pen::{bend, remove_point};
 use crate::ui::fields::{self, Axis, Number};
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
-use eframe::egui::{Ui, vec2};
-use game::screens::{self, Element, Flow, Pin, Shows};
+use eframe::egui::{self, Rect, Ui, vec2};
+use game::screens::{self, Element, Flow, Pin, Reaction, Shows};
 
 /// The font row: the editor's own, or one of the project's `fonts` (a font
 /// that's gone still shown, by name, until another is picked).
@@ -162,7 +163,9 @@ pub(super) fn settings_card(
         point_card(ui, element, n, drawn);
     }
     look_card(ui, element);
+    reacts_card(ui, element, &mut page.reacting);
     game_card(ui, element, sounds);
+    sends_card(ui, element);
     ties_card(ui, element);
     shares_card(ui, element);
 }
@@ -632,15 +635,9 @@ fn look_card(ui: &mut Ui, element: &mut Element) {
                 fields::checkbox_row(ui, "Closed and filled", closed);
             });
         }
-        Shows::Button {
-            fill,
-            pointed,
-            corners,
-            ..
-        } => {
+        Shows::Button { fill, corners, .. } => {
             fields::card(ui, "Look", |ui| {
                 colour_row(ui, "Fill", "Fill", fill);
-                colour_row(ui, "Pointed at", "Fill when pointed at", pointed);
                 corners_row(ui, corners);
             });
         }
@@ -689,17 +686,6 @@ fn game_card(ui: &mut Ui, element: &mut Element, sounds: &[String]) {
                 fields::tip_line(
                     ui,
                     "Cas numbers, read every tick: a single module's field, or a number. Empty for a bar code sets.",
-                );
-            });
-        }
-        Shows::Button { heard, .. } => {
-            fields::card(ui, "When clicked", |ui| {
-                fields::row(ui, "Sends", |ui| {
-                    fields::text_box(ui, "Game code hears", heard, "BuyPressed", f32::INFINITY);
-                });
-                fields::tip_line(
-                    ui,
-                    "Game code hears this name, by the mouse, keys or a gamepad.",
                 );
             });
         }
@@ -765,6 +751,160 @@ fn game_card(ui: &mut Ui, element: &mut Element, sounds: &[String]) {
         _ => {}
     }
 }
+
+/// What game code hears when the part is clicked.
+fn sends_card(ui: &mut Ui, element: &mut Element) {
+    let shape = matches!(element.shows, Shows::Shape { .. });
+    let sends = match &mut element.shows {
+        Shows::Button { heard, .. } => heard,
+        Shows::Shape { .. } | Shows::Picture { .. } | Shows::Panel { .. } => &mut element.sends,
+        _ => return,
+    };
+    fields::card(ui, "When clicked", |ui| {
+        fields::row(ui, "Sends", |ui| {
+            fields::text_box(ui, "Game code hears", sends, "BuyPressed", f32::INFINITY);
+        });
+        let words = if shape {
+            "Game code hears this name, by the mouse, keys or a gamepad. Clicks land on the drawn shape, not the box round it."
+        } else {
+            "Game code hears this name, by the mouse, keys or a gamepad."
+        };
+        fields::tip_line(ui, words);
+    });
+}
+
+/// How the part answers being pointed at and pressed: a picture of each to
+/// pick, and the picked one's colour and size.
+fn reacts_card(ui: &mut Ui, element: &mut Element, shown: &mut usize) {
+    let own = match &element.shows {
+        Shows::Shape { fill, .. } | Shows::Panel { fill, .. } | Shows::Button { fill, .. } => {
+            Some(*fill)
+        }
+        Shows::Picture { .. } => None,
+        _ => return,
+    };
+    let looks = |element: &Element| -> [Reaction; 3] {
+        let reacts = element.reacts;
+        let mut pointed = reacts.pointed.unwrap_or_default();
+        if let Shows::Button { pointed: lit, .. } = &element.shows {
+            pointed.colour = pointed.colour.or(Some(*lit));
+        }
+        let mut pressed = reacts.pressed.unwrap_or(pointed);
+        pressed.colour = pressed.colour.or(pointed.colour);
+        [Reaction::default(), pointed, pressed]
+    };
+    fields::card(ui, "Reacts", |ui| {
+        let wide = fields::share_of(ui, 3);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = size::GAP;
+            for (n, name) in ["Normal", "Pointed at", "Pressed"].into_iter().enumerate() {
+                let look = looks(element)[n];
+                let colour = look.colour.or(own);
+                if reaction_tile(ui, element, name, wide, colour, look.size, *shown == n) {
+                    *shown = n;
+                }
+            }
+        });
+        if *shown == 0 {
+            fields::tip_line(
+                ui,
+                "Pick Pointed at or Pressed to give it another look then.",
+            );
+            return;
+        }
+        let now = looks(element)[*shown];
+        let mut new = now;
+        if let Some(own) = own {
+            let mut colour = now.colour.unwrap_or(own);
+            fields::row(ui, "Fill", |ui| {
+                fields::colour_box(ui, "Fill then", &mut colour, false);
+            });
+            if colour != now.colour.unwrap_or(own) {
+                new.colour = Some(colour);
+            }
+        }
+        fields::row(ui, "Grows to", |ui| {
+            let mut percent = (now.size * 100.0).round();
+            let most = f64::from(screens::BIGGEST_REACTION) * 100.0;
+            let number = Number::whole(0.0, most).unit(" %");
+            if fields::number_box(ui, "Grows to", &mut percent, &number, f32::INFINITY).changed() {
+                new.size = percent / 100.0;
+            }
+        });
+        if new != now {
+            let reaction = match *shown {
+                1 => &mut element.reacts.pointed,
+                _ => &mut element.reacts.pressed,
+            };
+            *reaction = Some(new);
+        }
+        fields::row(ui, "Takes", |ui| {
+            let number = Number {
+                speed: 0.01,
+                range: 0.0..=f64::from(screens::SLOWEST_REACTION),
+                unit: " s",
+                ..Number::default()
+            };
+            let takes = &mut element.reacts.takes;
+            fields::number_box(ui, "Takes", takes, &number, f32::INFINITY);
+        });
+        let given = [element.reacts.pointed, element.reacts.pressed][*shown - 1].is_some();
+        if given && widgets::plain(ui, "As made").clicked() {
+            let reaction = match *shown {
+                1 => &mut element.reacts.pointed,
+                _ => &mut element.reacts.pressed,
+            };
+            *reaction = None;
+        }
+    });
+}
+
+/// A small picture of `element` as it looks `name`: in `colour`, `grown` so
+/// big, lit while it's the one `shown`. Whether it was clicked.
+fn reaction_tile(
+    ui: &mut Ui,
+    element: &Element,
+    name: &str,
+    wide: f32,
+    colour: Option<[f32; 4]>,
+    grown: f32,
+    shown: bool,
+) -> bool {
+    let wanted = vec2(wide, REACTION_H + size::MENU_ROW_H);
+    let (spot, response) = ui.allocate_exact_size(wanted, egui::Sense::click());
+    #[cfg(test)]
+    crate::ui::test_window::note(&response, name);
+    let tile = Rect::from_min_size(spot.min, vec2(wide, REACTION_H));
+    widgets::tile_back(ui, tile, shown, response.hovered());
+    let painter = ui.painter().with_clip_rect(tile);
+    let [w, h] = element.size.map(|v| v.max(1.0));
+    let room = tile.size() * 0.62;
+    let fit = (room.x / w).min(room.y / h) * grown.min(1.6);
+    let rect = Rect::from_center_size(tile.center(), vec2(w, h) * fit);
+    let ink = super::screen_draw::ink(colour.unwrap_or([0.5, 0.5, 0.5, 1.0]));
+    match &element.shows {
+        Shows::Shape { points, closed, .. } => {
+            let line = game::shapes::outline(points, *closed, box_of(rect));
+            let edge = egui::Stroke::new(if *closed { 0.0 } else { 1.5 }, ink);
+            draw_shape(&painter, &line, closed.then_some(ink), edge);
+        }
+        _ => {
+            painter.rect_filled(rect, size::radius::SMALL as f32, ink);
+        }
+    }
+    let under = Rect::from_min_max(egui::pos2(spot.left(), tile.bottom()), spot.max);
+    let words_ink = if shown {
+        colour::TEXT_EMPHASIS
+    } else {
+        colour::TEXT_META
+    };
+    let middle = egui::Align2::CENTER_CENTER;
+    widgets::words_cut(ui, under, middle, name, text::small(), words_ink);
+    response.clicked()
+}
+
+/// How high a reaction's small picture is.
+const REACTION_H: f32 = 46.0;
 
 /// When the part is shown, and its colour, read from the game.
 fn ties_card(ui: &mut Ui, element: &mut Element) {

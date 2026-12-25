@@ -297,10 +297,9 @@ fn read_data(input: &Input) -> Data {
     names.screen_events = screens
         .iter()
         .flat_map(|(_, screen)| &screen.elements)
-        .filter_map(|e| match &e.shows {
-            game::screens::Shows::Button { heard, .. } if !heard.is_empty() => Some(heard.clone()),
-            _ => None,
-        })
+        .filter_map(|e| e.heard())
+        .filter(|heard| !heard.is_empty())
+        .map(str::to_string)
         .collect();
     Data {
         tables,

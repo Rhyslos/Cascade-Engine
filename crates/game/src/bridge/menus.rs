@@ -196,14 +196,20 @@ impl Context {
             .map(|l| l.element);
         let button = |l: &Laid| -> Option<Button> {
             let element = &screen.elements[l.element];
-            let Shows::Button { words, heard, .. } = &element.shows else {
-                return None;
+            let heard = element.heard()?;
+            // Another part than a button is heard by its name.
+            let words = match &element.shows {
+                Shows::Button { words, .. } => words,
+                _ => &element.name,
             };
             if l.fade <= 0.01 || popup.is_some_and(|p| !ups(l.element).any(|up| up == p)) {
                 return None;
             }
             let part = path(element);
-            let words = self.screens.texts.get(&part).unwrap_or(words);
+            let words = match &element.shows {
+                Shows::Button { .. } => self.screens.texts.get(&part).unwrap_or(words),
+                _ => words,
+            };
             let list = ups(l.element)
                 .map(|up| &screen.elements[up])
                 .find(|e| matches!(e.shows, Shows::List { .. }));
@@ -218,7 +224,7 @@ impl Context {
                 on: OnButton { part, item: l.item },
                 middle: [x + w / 2.0, y + h / 2.0],
                 size: [w, h],
-                heard: heard.clone(),
+                heard: heard.to_string(),
                 words,
             })
         };

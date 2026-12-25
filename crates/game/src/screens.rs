@@ -211,6 +211,79 @@ impl Flow {
     }
 }
 
+/// How a part looks while it's pointed at, or pressed.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Reaction {
+    /// Its fill then, if it changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colour: Option<[f32; 4]>,
+    /// How big it is then, about its middle: 1 as made.
+    #[serde(default = "as_made")]
+    pub size: f32,
+}
+
+impl Default for Reaction {
+    fn default() -> Self {
+        Self {
+            colour: None,
+            size: 1.0,
+        }
+    }
+}
+
+/// How a part answers the mouse, and the keys when they're on it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Reacts {
+    /// While it's pointed at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pointed: Option<Reaction>,
+    /// While it's pressed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pressed: Option<Reaction>,
+    /// How long it takes to change, in seconds.
+    #[serde(default = "quickly")]
+    pub takes: f32,
+}
+
+impl Default for Reacts {
+    fn default() -> Self {
+        Self {
+            pointed: None,
+            pressed: None,
+            takes: quickly(),
+        }
+    }
+}
+
+impl Reacts {
+    fn is_none(&self) -> bool {
+        self.pointed.is_none() && self.pressed.is_none()
+    }
+
+    /// Whether its numbers are real and in range.
+    fn usable(&self) -> bool {
+        let sound = |r: Option<Reaction>| {
+            r.is_none_or(|r| {
+                (0.0..=BIGGEST_REACTION).contains(&r.size) && r.colour.is_none_or(|c| colour_ok(&c))
+            })
+        };
+        sound(self.pointed) && sound(self.pressed) && (0.0..=SLOWEST_REACTION).contains(&self.takes)
+    }
+}
+
+/// The biggest a part grows to as it reacts.
+pub const BIGGEST_REACTION: f32 = 10.0;
+/// The longest that takes, in seconds.
+pub const SLOWEST_REACTION: f32 = 10.0;
+
+fn as_made() -> f32 {
+    1.0
+}
+
+fn quickly() -> f32 {
+    0.1
+}
+
 /// The longest pause markup can ask for, in seconds.
 pub const LONGEST_PAUSE: f32 = 10.0;
 
@@ -578,6 +651,14 @@ pub struct Element {
     /// How far apart parts in a row or a column are, in pixels.
     #[serde(default, skip_serializing_if = "is_nothing")]
     pub apart: f32,
+    /// How it answers being pointed at and pressed.
+    #[serde(default, skip_serializing_if = "Reacts::is_none")]
+    pub reacts: Reacts,
+    /// What game code hears when it's clicked, for a part that isn't a
+    /// button: a name, like `FairOpened`. Empty for one that takes no
+    /// clicks.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sends: String,
     /// Whether it starts hidden, until game code shows it (a pop-up does).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
@@ -745,6 +826,8 @@ impl Element {
             pad: 0.0,
             flow: Flow::Free,
             apart: 0.0,
+            reacts: Reacts::default(),
+            sends: String::new(),
             hidden: false,
             shown_while: String::new(),
             colour_from: String::new(),
@@ -918,6 +1001,15 @@ impl Element {
                 fit: Fit::OneLine, ..
             } if self.size_share == [0.0, 0.0] => text_size,
             _ => [0, 1].map(|n| (self.size[n] + self.size_share[n] * within[n]).max(0.0)),
+        }
+    }
+
+    /// What game code hears when it's clicked, if it takes clicks: a
+    /// button's, which may be empty, or what another part sends.
+    pub fn heard(&self) -> Option<&str> {
+        match &self.shows {
+            Shows::Button { heard, .. } => Some(heard),
+            _ => (!self.sends.is_empty()).then_some(self.sends.as_str()),
         }
     }
 
@@ -1439,6 +1531,15 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
                 0
             }
         };
+        if !element.reacts.usable() {
+            return fail(format!("how {name} reacts is out of range"));
+        }
+        if !element.sends.is_empty() && !crate::bridge::usable_action(&element.sends) {
+            return fail(format!(
+                "{name} sends \"{}\", which game code can't use as a name",
+                element.sends
+            ));
+        }
         let ties = [&element.shown_while, &element.colour_from];
         let long = ties
             .map(|t| t.chars().count())

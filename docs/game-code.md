@@ -1063,7 +1063,7 @@ end
 - **`Screens.setText(part, words)`** sets a text's words; **`setBar(part, value, most)`** a bar's. A text or bar that reads the game sets itself every tick, so set the others.
 - **`Screens.showPart(part)`** and **`hidePart(part)`** show and hide one part, and everything in it: a pop-up, say. `Screens.showPart(part, Bag.isFull())` does either.
 - **`Screens.setColour(part, colour)`** gives a part another colour while the game runs: a panel's, a button's or a bar's fill, or a text's words.
-- **A button is heard as the event it Sends** (`BuyPressed`), game-wide, when the left button goes down and comes up on it. The event carries the item of the button's list (from 0; 0 for a button not in a list) and its words as shown, so one link hears every item:
+- **A button, or any part with a name to send, is heard as the event it Sends** (`BuyPressed`), game-wide, when the left button goes down and comes up on it. The event carries the item of the button's list (from 0; 0 for a button not in a list) and its words as shown, so one link hears every item:
 
 ```cas
 import BuyPressed from "game";
