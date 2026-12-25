@@ -267,7 +267,11 @@ impl Context {
             let list = ups(l.element)
                 .map(|up| &screen.elements[up])
                 .find(|e| matches!(e.shows, Shows::List { .. }));
+            let own = self.screens.item_words.get(&part).zip(l.item);
             let words = match (list, l.item) {
+                _ if own.is_some() => own
+                    .and_then(|(words, n)| words.get(n).cloned())
+                    .unwrap_or_default(),
                 (Some(list), Some(n)) => {
                     with_item(words, Some(items(list).get(n).map_or("", String::as_str)))
                 }

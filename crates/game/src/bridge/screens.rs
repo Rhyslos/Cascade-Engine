@@ -75,6 +75,9 @@ pub struct ScreenState {
     pub colours: BTreeMap<String, [f32; 4]>,
     /// Lists' items set by code.
     pub items: BTreeMap<String, Vec<String>>,
+    /// The words of a part in a list, one for each of the list's items, set
+    /// by code or the game's own: in place of the part's own.
+    pub item_words: BTreeMap<String, Vec<String>>,
     /// Parts moved, faded and scaled by code (through a `ScreenLook`).
     pub looks: BTreeMap<String, crate::screens::PartLook>,
     /// Texts typing out, or typed out, by path.
@@ -100,6 +103,7 @@ impl ScreenState {
         self.bars.retain(|path, _| !its(path));
         self.parts.retain(|path, _| !its(path));
         self.items.retain(|path, _| !its(path));
+        self.item_words.retain(|path, _| !its(path));
         self.colours.retain(|path, _| !its(path));
         self.looks.retain(|path, _| !its(path));
         self.typing.retain(|path, _| !its(path));
@@ -192,6 +196,8 @@ export single module Screens {{
     method setColour(ScreenPart part, Colour colour) {{ }}
     -- Gives a list its items, as words.
     method setItems(ScreenPart list, Array(string) items) {{ }}
+    -- Gives a text or button in a list its own words for each of the list's items.
+    method setItemWords(ScreenPart part, Array(string) words) {{ }}
     -- Shows a saved game's picture in a picture part, by the save's name.
     method setSavePicture(ScreenPart part, string name) {{ }}
     -- Shows saved games' pictures in a list's picture part, one for each of its items.
@@ -331,6 +337,9 @@ return {
 					looks[path] = found
 				end
 				return found
+			end,
+			setItemWords = function(_, part, words)
+				engine.set_item_words(named(part, "Screens.setItemWords( … )", PARTS), words_of(words))
 			end,
 			setItems = function(_, list, items)
 				engine.set_items(named(list, "Screens.setItems( … )", PARTS), words_of(items))
@@ -515,13 +524,17 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         String,
         Vec<String>
     )| {
-        let items: Vec<String> = items
-            .into_iter()
-            .take(MOST_ITEMS)
-            .map(|i| i.chars().take(LONGEST).collect())
-            .collect();
         context(lua, |c| {
-            c.screens.items.insert(list, items);
+            c.screens.items.insert(list, within_limits(items));
+        })
+    });
+    call!(lua, engine, "set_item_words", |lua,
+                                          (part, words): (
+        String,
+        Vec<String>
+    )| {
+        context(lua, |c| {
+            c.screens.item_words.insert(part, within_limits(words));
         })
     });
     Ok(())
@@ -597,6 +610,15 @@ impl super::context::Context {
             }
         }
     }
+}
+
+/// `words` with no more of them, and none longer, than a list may have.
+fn within_limits(words: Vec<String>) -> Vec<String> {
+    let cut = |words: String| match words.char_indices().nth(LONGEST) {
+        Some((at, _)) => words[..at].to_string(),
+        None => words,
+    };
+    words.into_iter().take(MOST_ITEMS).map(cut).collect()
 }
 
 /// What `element` sits in, in `screen`: its parent, that one's, and so on.

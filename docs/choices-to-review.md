@@ -1213,3 +1213,6 @@ What a bug's fix had to choose, for the project lead to change.
 - **A click on a cell that names something opens its list,** and only something in the list can be kept. A paste or an import can bring in a name that isn't there yet; it's red, and a mistake in Problems. *Alternative:* a double-click, as for typed cells.
 - **Other tables follow a renamed row once its own table is saved,** so nothing is half done; an animation, once its file is. A piece's or a sound's rename is followed at once. *Alternative:* everything at once, saving the table for you.
 - **Enter or Space turns a yes or no over.** *Alternative:* typing yes or no.
+- **A list's items are one line of code, and what each is is chosen once** (filled in by itself for a list a single module keeps). *Alternative:* working the type out each time, which can't be done for a list a method gives.
+- **An empty place in a list keeps its parts and shows no words,** so a bag shows its empty slots. *Alternative:* leaving it out.
+- **`[icon=Turnip]` finds a piece by its own name** when no picture is called that, and `[icon=nothing]` shows none. *Alternative:* always the picture's name first (`Items.Turnip`).

@@ -276,8 +276,13 @@ fn beside(element: &Element) -> (String, bool) {
             None => (screens::plain(words), false),
         },
         Shows::Bar { value, .. } if !value.trim().is_empty() => (value.trim().to_string(), true),
-        Shows::List { across, .. } => {
-            let way = if *across { "across" } else { "down" };
+        Shows::List { from, .. } if !from.trim().is_empty() => (from.trim().to_string(), true),
+        Shows::List { across, grid, .. } => {
+            let way = match (grid, across) {
+                (true, _) => "grid",
+                (false, true) => "across",
+                (false, false) => "down",
+            };
             (way.to_string(), false)
         }
         Shows::Shape { points, .. } => (format!("{} points", points.len()), false),

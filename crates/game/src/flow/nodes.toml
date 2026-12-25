@@ -1174,6 +1174,15 @@ says = "Fills a list on a screen."
 in = ["part|Part|choice:ScreenPart|", "items|Items|words[]||needed"]
 cas = "Screens.setItems({part}, {items})"
 [[node]]
+key = "setItemWords"
+name = "Set items' words"
+job = "see"
+menu = "Screens"
+icon = "screen"
+says = "Gives a text or button in a list its own words for each of the list's items."
+in = ["part|Part|choice:ScreenPart|", "words|Words|words[]||needed"]
+cas = "Screens.setItemWords({part}, {words})"
+[[node]]
 key = "setPartLook"
 name = "Set part's look"
 job = "see"

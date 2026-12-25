@@ -74,6 +74,7 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &mut Canvas<'_>) {
             texts: Some(&on.state.texts),
             bars: Some(&on.state.bars),
             items: Some(&on.state.items),
+            item_words: Some(&on.state.item_words),
             gone: Some(&on.gone),
             still: true,
             picked: page.picked,
