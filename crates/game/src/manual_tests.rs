@@ -91,6 +91,8 @@ fn load(code: &str, all: &str) -> Result<(), String> {
     }
     let names = Names {
         stops: false,
+        features: Vec::new(),
+        features_on: Vec::new(),
         tags: list("Tag"),
         draw_layers: list("DrawLayer"),
         layers: list("Layer"),

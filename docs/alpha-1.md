@@ -312,10 +312,10 @@ Measured on 2026-12-24 on the build machine (2 cores).
 ### 9e. The Export page
 
 14. ⬜ **File › Export…:** as many exports as a project needs, each with its settings, what to check first, and the size before it's made; from the command line too.
-15. ⬜ **The program:** its name, icon, version and maker, and signing. *Why:* so it looks like a game, and Windows knows whose.
-16. ⬜ **What goes in:** levels, languages, files nothing uses left out, and words code can ask for, so one project makes a game and its demo.
-17. ⬜ **Folder, one file or zip,** split packs, a locked pack, a check that it's whole, and files players may add.
-18. ⬜ **Tried when it's done:** the finished game started in every graphics mode it may use, and a report saying what it did.
+15. ✅ (pull request 505) **The program:** its name, icon, version and maker, and signing. *Why:* so it looks like a game, and Windows knows whose.
+16. ✅ (pull request 505) **What goes in:** levels, languages, files nothing uses left out, and words code can ask for, so one project makes a game and its demo.
+17. ✅ (pull request 505) **Folder, one file or zip,** split packs, a locked pack, a check that it's whole, and files players may add.
+18. ✅ (pull request 505) **Tried when it's done:** the finished game started in every graphics mode it may use, and a report saying what it did.
 
 **Ends with:** the platformer sample exported and played outside the editor, the scale check, and a review of this milestone only. Alpha 1 is done: Cascade 1.0, a complete 2D engine.
 

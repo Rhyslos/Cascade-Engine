@@ -31,6 +31,7 @@ macro_rules! call {
 }
 
 mod bones;
+mod build;
 mod camera;
 mod character;
 mod clock;
@@ -252,6 +253,8 @@ pub const CALLS: &[&str] = &[
     "set_most_frames",
     "graphics_mode",
     "set_graphics_mode",
+    // What this build has.
+    "build_has",
     "text_speed",
     "set_text_speed",
     "is_typing",
@@ -729,6 +732,7 @@ impl Bridge {
             context.clips_files = game_names.clips_files.iter().cloned().collect();
             context.saves.clone_from(&game_names.saves);
             context.window_own.clone_from(&game_names.window);
+            context.features = game_names.features_on.iter().cloned().collect();
             // The player's settings from the last run.
             if let Some(folder) = &game_names.saves {
                 context.settings = settings::Settings::load(folder);
@@ -1629,6 +1633,7 @@ impl Bridge {
             dialogue: Default::default(),
             settings: Default::default(),
             window_own: Default::default(),
+            features: Default::default(),
             rumbles: Default::default(),
             settings_changed: false,
             typed_out: Vec::new(),

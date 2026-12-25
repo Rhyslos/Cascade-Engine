@@ -22,6 +22,13 @@ pub(crate) struct Asked {
     pub(crate) level: Option<String>,
     /// The graphics to draw with, and no other: none finds what works.
     pub(crate) graphics: Option<graphics::Mode>,
+    /// The folder its saves are in, instead of its own.
+    pub(crate) saves: Option<PathBuf>,
+    /// Plays this many frames, says how that went, and closes: for trying a
+    /// finished game.
+    pub(crate) try_out: Option<u32>,
+    /// Whether it only says the licences of what the game is made with.
+    pub(crate) licences: bool,
     /// Whether it opens no window of the computer's to say what's wrong, only
     /// saying it where it was started: for trying a game by itself.
     pub(crate) quietly: bool,
@@ -56,13 +63,16 @@ impl Opened {
             let shipped = Shipped::open(&asked.project)?;
             return Ok(Self {
                 file: shipped.file.clone(),
-                saves: shipped.saves(),
+                saves: asked.saves.clone().unwrap_or_else(|| shipped.saves()),
                 shipped: Some(shipped),
             });
         }
         let project = crate::project::open(&asked.project)?;
         Ok(Self {
-            saves: project.root.join(crate::editor::SAVES),
+            saves: asked
+                .saves
+                .clone()
+                .unwrap_or_else(|| project.root.join(crate::editor::SAVES)),
             file: project.file,
             shipped: None,
         })
@@ -93,6 +103,17 @@ pub(crate) fn read(
             }
             Some("--beside") => asked.beside = true,
             Some("--quietly") => asked.quietly = true,
+            Some("--licences") => asked.licences = true,
+            Some("--saves") => {
+                let folder = args.next().ok_or("--saves needs a folder after it")?;
+                asked.saves = Some(PathBuf::from(folder));
+            }
+            Some("--try") => {
+                let frames = args.next().and_then(|a| a.to_str()?.parse().ok());
+                asked.try_out = Some(frames.ok_or("--try needs a number of frames")?);
+                asked.quietly = true;
+                asked.beside = true;
+            }
             Some("--crash-at") => {
                 let frame = args.next().and_then(|a| a.to_str()?.parse().ok());
                 asked.crash_at = Some(frame.ok_or("--crash-at needs a frame's number")?);
@@ -140,6 +161,10 @@ pub(crate) fn arguments(asked: &Asked) -> Vec<OsString> {
     if asked.quietly {
         args.push("--quietly".into());
     }
+    if let Some(folder) = &asked.saves {
+        args.push("--saves".into());
+        args.push(folder.into());
+    }
     args
 }
 
@@ -169,6 +194,9 @@ pub(crate) fn start(args: impl IntoIterator<Item = OsString>) -> ExitCode {
         Ok(opened) => opened,
         Err(why) => return cant_play("The game", &why, quietly),
     };
+    if asked.licences {
+        return say_licences(&opened);
+    }
     let saves = opened.saves.clone();
     let copy = if opened.file.window.one_copy && !asked.beside {
         match one_copy::start(&saves) {
@@ -220,6 +248,23 @@ pub(crate) fn start(args: impl IntoIterator<Item = OsString>) -> ExitCode {
             ExitCode::from(3)
         }
     }
+}
+
+/// Writes the licences of what the game is made with beside it, and says
+/// where; or says them, where it can't write.
+fn say_licences(game: &Opened) -> ExitCode {
+    let Some(Ok(words)) = game.shipped.as_ref().map(Shipped::licences) else {
+        eprintln!("They're with the engine.");
+        return ExitCode::from(2);
+    };
+    let beside = std::env::current_exe()
+        .ok()
+        .map(|p| p.with_file_name("licences.txt"));
+    match beside.filter(|path| std::fs::write(path, &words).is_ok()) {
+        Some(path) => println!("They're in {}", path.display()),
+        None => print!("{words}"),
+    }
+    ExitCode::SUCCESS
 }
 
 /// Says `game` can't be played, and why.

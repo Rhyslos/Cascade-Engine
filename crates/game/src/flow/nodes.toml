@@ -1856,6 +1856,14 @@ menu = "The game"
 says = "Whether anything holds the game still."
 value = ["value||bool|World.isHeld()"]
 [[node]]
+key = "buildHas"
+name = "Build has"
+job = "values"
+menu = "The game"
+says = "Whether this build of the game has a feature, as its export gives it: a demo, say."
+in = ["feature|Feature|choice:Feature|"]
+value = ["value||bool|Build.has({feature})"]
+[[node]]
 key = "hasSave"
 name = "Has save"
 job = "values"

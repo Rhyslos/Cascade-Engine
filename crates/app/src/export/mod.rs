@@ -4,10 +4,14 @@
 mod contents;
 mod making;
 mod pictures;
+mod program;
+mod report;
 mod settings;
+mod trying;
 mod uses;
 
-pub(crate) use making::make;
+pub(crate) use making::{Watch, With, make};
+pub(crate) use report::Good;
 pub(crate) use settings::Settings;
 
 use crate::library::{Entry, Kind};
@@ -62,6 +66,8 @@ struct Chosen<'a> {
 pub(crate) struct Written {
     pub(crate) pack: pack::Made,
     pub(crate) pictures: pictures::Made,
+    /// The kinds of the files that went in.
+    pub(crate) kinds: Vec<Kind>,
     /// The files left out as nothing uses them, by their places.
     pub(crate) unused: Vec<String>,
 }
@@ -82,6 +88,7 @@ impl Ready {
                 "its first level, {first}, isn't among the levels in it"
             ));
         }
+        let main = self.project.file.languages().first().cloned();
         let uses = uses::Uses::of(&self.project, &self.library);
         let needed = uses.needed(&levels, entries);
         let seen_with = uses.seen_with(&levels, entries);
@@ -95,7 +102,9 @@ impl Ready {
             let is_out = !contents::is_shipped(entry.kind)
                 || (is_level && !levels.contains(&n))
                 || self.library.full_path(entry).starts_with(&made_before)
-                || settings::is_in(&entry.path, &settings.never);
+                || settings::is_in(&entry.path, &settings.never)
+                || (entry.kind == Kind::Lines
+                    && !settings.has_language(entry.stem(), main.as_deref()));
             if is_out {
                 continue;
             }
@@ -114,12 +123,14 @@ impl Ready {
 }
 
 /// Writes the finished game's pack at `to`: its files that are as they were in
-/// the pack `before` stay where they were in it.
+/// the pack `before` stay where they were in it. It ends early once
+/// `is_stopped`.
 pub(crate) fn write_pack(
     ready: &Ready,
     settings: &Settings,
     to: &Path,
     before: Option<&pack::Pack>,
+    is_stopped: &dyn Fn() -> bool,
 ) -> Result<Written, String> {
     let Ready {
         project,
@@ -147,9 +158,13 @@ pub(crate) fn write_pack(
     let how = pack::How {
         // The same every time for a game, so what's the same stays the same.
         key: settings.locked.then(|| key_of(&project.file.name)),
-        part: 0,
+        part: u64::from(settings.split) << 20,
     };
     let mut writer = pack::Writer::new(to, how)?;
+    let go_on = || match is_stopped() {
+        true => Err("it was stopped".to_string()),
+        false => Ok(()),
+    };
     let beside = contents::beside(project, library, &chosen.files, checked, &source, settings)?;
     for stored in beside {
         writer.add(stored)?;
@@ -162,9 +177,13 @@ pub(crate) fn write_pack(
         .collect();
     let file = |entry: &&Entry| contents::file(library, entry, settings);
     for stored in in_order(&others, file) {
+        go_on()?;
         writer.add(stored?)?;
     }
-    let mut add = |stored: Stored| writer.add(stored);
+    let mut add = |stored: Stored| {
+        go_on()?;
+        writer.add(stored)
+    };
     let pictures = pictures::make(
         library,
         &chosen.pictures,
@@ -173,8 +192,9 @@ pub(crate) fn write_pack(
         &mut add,
     )?;
     Ok(Written {
-        pack: writer.finish(before)?,
+        pack: writer.finish(before.filter(|_| settings.small_updates))?,
         pictures,
+        kinds: chosen.files.iter().map(|entry| entry.kind).collect(),
         unused: chosen.unused,
     })
 }

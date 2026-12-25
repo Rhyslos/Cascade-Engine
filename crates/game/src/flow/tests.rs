@@ -42,6 +42,7 @@ fn names() -> Names {
         moments: vec!["Hit".into()],
         conversations: vec!["Mira".into()],
         speakers: vec!["Mira".into()],
+        features: vec!["Demo".into()],
         draw_layers: vec!["Default".into()],
         cell_values: vec![
             ("Watered".into(), crate::tiles::ValueKind::YesNo),

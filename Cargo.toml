@@ -56,6 +56,10 @@ kira = { version = "0.12.5", default-features = false, features = ["cpal"] }
 # A finished game's files squeezed, and checked to be as they were packed.
 zstd = { version = "0.14", default-features = false }
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
+# A finished game's program given its icon and what it says of itself.
+editpe = { version = "0.2", default-features = false, features = ["std"] }
+# A finished game in a zip.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # Pictures kept a quarter as big, as graphics cards read them.
 texpresso = "2"
 # Making sounds smaller for a finished game; reading them is `lewton`'s.

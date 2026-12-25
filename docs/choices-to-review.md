@@ -1124,3 +1124,16 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **Good is 192 kbps for music and 160 for sounds;** Small is 112 and 96, Best 320 and 256. A sound longer than 20 seconds counts as music. *Alternative:* asking for each.
 - **An Ogg file that's small enough already goes in as it is,** as squeezing it again only makes it worse. *Alternative:* always.
 - **A sharp picture between two pixels at its own size is never blended now.** Before, the card chose for each pixel. *Alternative:* as it was.
+
+## Making the finished game (2026-12-25)
+
+- **`Build.has(Feature.Demo)`** is how code asks what this build is: words an export gives it. Playing in the editor has none of them. *Alternative:* the editor plays with the first export's.
+- **A game is made whole in a hidden folder beside its own, tried there, and only then put in place,** so one that's stopped or fails leaves the last as it was. *Alternative:* written over it.
+- **Only files the last export made are taken away;** anything else in its folder stays. *Alternative:* the folder emptied first.
+- **It's tried for 90 frames in each graphics mode it may use, with saves of its own.** A mode this computer hasn't got is said, not counted as a failure. *Alternative:* the first mode only.
+- **An export for testing has a Console button in its corner,** with its code's mistakes in full. Stopping at a line isn't in it, as the game has no source. *Alternative:* the source put in too.
+- **In a finished game, mistakes in its code are only in the log,** never on the player's screen. The export says whether the game plays on, says something went wrong, or closes. *Alternative:* shown as in the editor.
+- **All a game's files are looked through as it starts, behind what's going on,** and it closes and says so when some are damaged. *Alternative:* off at first.
+- **The certificate's password is asked each time and never written down;** an export from the command line reads it from `CASCADE_SIGN_PASSWORD`. *Alternative:* kept in the project.
+- **The licences of what the engine is made with go beside every game** (`licences.txt`), or in it when it's one file: starting it with `--licences` writes them out. *Alternative:* a page in the game.
+- **A game in one file isn't split into parts;** a folder or a zip can be. *Alternative:* none.

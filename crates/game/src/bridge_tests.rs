@@ -2251,6 +2251,8 @@ end
         &[],
         &Names {
             stops: false,
+            features: Vec::new(),
+            features_on: Vec::new(),
             palettes: Vec::new(),
             looks: Vec::new(),
             cell_values: Vec::new(),
@@ -2309,6 +2311,8 @@ end
             &[],
             &Names {
                 stops: false,
+                features: Vec::new(),
+                features_on: Vec::new(),
                 palettes: Vec::new(),
                 looks: Vec::new(),
                 cell_values: Vec::new(),
@@ -2384,6 +2388,8 @@ fn the_tags_example_in_the_docs_is_cas_the_engine_reads() {
         &[],
         &Names {
             stops: false,
+            features: Vec::new(),
+            features_on: Vec::new(),
             palettes: Vec::new(),
             looks: Vec::new(),
             cell_values: Vec::new(),
@@ -2486,6 +2492,8 @@ end
     let gun = world.spawn("Gun", Transform::default());
     let names = Names {
         stops: false,
+        features: Vec::new(),
+        features_on: Vec::new(),
         palettes: Vec::new(),
         looks: Vec::new(),
         cell_values: Vec::new(),
@@ -2566,6 +2574,8 @@ end
     let gun = world.spawn("Gun", Transform::default());
     let names = Names {
         stops: false,
+        features: Vec::new(),
+        features_on: Vec::new(),
         palettes: Vec::new(),
         looks: Vec::new(),
         cell_values: Vec::new(),
@@ -2690,6 +2700,8 @@ end
 "#;
     let names = Names {
         stops: false,
+        features: Vec::new(),
+        features_on: Vec::new(),
         palettes: Vec::new(),
         looks: Vec::new(),
         cell_values: Vec::new(),

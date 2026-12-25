@@ -93,6 +93,48 @@ pub(crate) fn file(
     })
 }
 
+/// The licences of what a finished game is made with: they come with every
+/// copy of it. As they're kept beside the engine.
+pub(crate) fn licences() -> String {
+    let mut all = format!(
+        "This game is made with {}, and with what others made:\n",
+        crate::branding::NAME
+    );
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|program| Some(program.parent()?.to_path_buf()));
+    let mut files = Vec::new();
+    if let Some(folder) = beside {
+        files.extend(["LICENSE", NOTICES].map(|name| folder.join(name)));
+        let more = std::fs::read_dir(folder.join("licenses"));
+        let mut more: Vec<_> = more
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .collect();
+        more.retain(|path| path.extension().is_some_and(|e| e == "txt"));
+        more.sort();
+        files.extend(more);
+    }
+    for file in files {
+        if let Ok(text) = crate::files::read_text(&file, 16 << 20) {
+            let name = file.file_stem().unwrap_or_default().to_string_lossy();
+            all.push_str(&format!("\n\n{}\n{name}\n\n{text}", "=".repeat(70)));
+        }
+    }
+    all
+}
+
+/// The licences of the libraries, as the engine's installer brings them.
+const NOTICES: &str = "THIRD-PARTY-NOTICES.txt";
+
+/// Whether the libraries' licences are there to go with a game: they aren't
+/// in an engine built from its code.
+pub(crate) fn has_notices() -> bool {
+    std::env::current_exe().is_ok_and(|program| program.with_file_name(NOTICES).is_file())
+}
+
 /// How long a sound file is, in seconds, to count as music where nothing says.
 const MUSIC: f64 = 20.0;
 
@@ -137,12 +179,24 @@ pub(crate) fn beside(
         test: settings.test,
         machine_code: settings.machine_code,
         mistakes: settings.mistakes,
+        features: settings.features.clone(),
+        check_whole: settings.check_whole,
         players_add_files: settings.players_add_files,
     };
     let mut file = project.file.clone();
     // Only for making the game.
     file.debug = Default::default();
     file.grid = Default::default();
+    file.exports = Vec::new();
+    let main = file.languages().first().cloned();
+    file.languages
+        .retain(|code| settings.has_language(code, main.as_deref()));
+    if let Some(graphics) = &settings.graphics {
+        file.graphics = graphics.clone();
+    }
+    if let Some(own) = &settings.own_about {
+        file.version.clone_from(&own.version);
+    }
     let json = |e: serde_json::Error| e.to_string();
     let program = source.compile(settings.lines).map_err(|e| e.0)?;
     let texts = [
@@ -150,6 +204,7 @@ pub(crate) fn beside(
         (shipped::PROJECT, crate::project::write(&file).into_bytes()),
         (shipped::LIBRARY, library.to_ship(shipped)),
         (shipped::CODE, program),
+        (shipped::LICENCES, licences().into_bytes()),
         (
             shipped::MODULES,
             serde_json::to_vec(&checked.modules).map_err(json)?,

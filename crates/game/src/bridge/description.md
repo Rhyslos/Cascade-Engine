@@ -38,6 +38,7 @@ Between game code and the engine. Game code reaches the engine only through the 
 | `paths.rs` | Following a path. |
 | `camera.rs` | What the player sees and feels: shaking, panning, zooming, flashing, fading, slow motion, and hearing a camera change area. |
 | `bones.rs` | A skeleton's bones, turned and read. |
+| `build.rs` | What this build of the game has, as its export gives it: `Build.has(Feature.Demo)`. |
 | `texts.rs` | Text in the world. |
 | `tags.rs` | Tags, and finding entities by them. |
 | `things.rs` | `World`: making and removing entities, components on them, changing level and saving games. |

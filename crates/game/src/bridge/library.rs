@@ -6,7 +6,7 @@
 
 use super::looks::ClipNames;
 use super::{
-    bones, camera, character, colliders, dialogue, drawing, entity, flows, holding, input,
+    bones, build, camera, character, colliders, dialogue, drawing, entity, flows, holding, input,
     language, lights, looks, moments, particles, paths, projectiles, routes, screens, settings,
     sounds, tags, texts, things, tiles, trails, zones,
 };
@@ -113,6 +113,10 @@ pub struct Names {
     /// How the game itself has its window, for what its player hasn't
     /// chosen.
     pub window: super::settings::Window,
+    /// The words the project's exports can give a build (`Feature`).
+    pub features: Vec<String>,
+    /// Those of them this build has.
+    pub features_on: Vec<String>,
     /// Whether game code can stop at a line: it runs slower.
     pub stops: bool,
     /// The project's conversations' names.
@@ -217,7 +221,7 @@ export module Entity {{
         screens::library(&names.screens, &names.screen_events),
         language::library(&names.text_keys, &names.languages),
         dialogue::library(&names.conversations, &names.speakers),
-        settings::LIBRARY,
+        format_args!("{}{}", settings::LIBRARY, build::library(&names.features)),
         flows::LIBRARY,
         sounds::library(&names.sounds),
         particles::library(&names.effects),
@@ -271,6 +275,8 @@ const LIBRARY_NAMES: &[&str] = &[
     "Dialogue",
     "Settings",
     "GraphicsMode",
+    "Build",
+    "Feature",
     "Flow",
 ];
 

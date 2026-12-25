@@ -20,6 +20,8 @@ path = "src/player_main.rs"
 [dependencies]
 pack = { path = "../pack" }
 texpresso.workspace = true
+editpe.workspace = true
+zip.workspace = true
 # Only for leaving the library where the `cas` command looks for it (`outside.rs`).
 cas.workspace = true
 # The computer's clock, in its own time zone: the Console's times.
