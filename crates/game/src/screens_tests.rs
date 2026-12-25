@@ -17,6 +17,8 @@ fn hud() -> Screen {
         stays: false,
         keys: false,
         style: Default::default(),
+        steps: false,
+        player: Default::default(),
         elements: vec![gold, health, title, Element::picture("Coin")],
     }
 }
@@ -136,6 +138,8 @@ fn shop() -> Screen {
         stays: false,
         keys: false,
         style: Default::default(),
+        steps: false,
+        player: Default::default(),
         elements: vec![sure, panel, title, list, good],
     }
 }
@@ -254,6 +258,8 @@ fn a_loop_of_parents_or_a_missing_one_puts_parts_on_the_screen() {
         stays: false,
         keys: false,
         style: Default::default(),
+        steps: false,
+        player: Default::default(),
         elements: vec![a, b, c, d],
     };
     let laid = lay(&screen, [100.0, 100.0], &no_text, &all_shown, &|_| 1);
@@ -803,4 +809,35 @@ fn a_screen_s_look_is_kept_and_a_plain_one_leaves_nothing_in_its_file() {
     let text = write(&screen);
     assert_eq!(read(&text).unwrap(), screen, "{text}");
     assert!(read(&text.replace("reach = 9.0", "reach = 900.0")).is_err());
+}
+
+#[test]
+fn a_screen_keeps_the_sizes_a_player_may_have() {
+    let mut screen = Screen {
+        steps: true,
+        player: ForPlayer {
+            text: [1.0, 2.0],
+            screen: [0.9, 1.0],
+        },
+        ..Screen::default()
+    };
+    assert_eq!(read(&write(&screen)).unwrap(), screen);
+    let big = Sizes {
+        text: 3.0,
+        screen: 3.0,
+    };
+    let given = screen.player.given(big);
+    assert_eq!((given.text, given.screen), (2.0, 1.0));
+    let small = Sizes {
+        text: 0.5,
+        screen: 0.5,
+    };
+    let given = screen.player.given(small);
+    assert_eq!((given.text, given.screen), (1.0, 0.9));
+    // As made is always one a player can have.
+    screen.player.text = [1.2, 2.0];
+    assert!(read(&write(&screen)).is_err());
+    // Nothing's written for a screen as it starts.
+    let plain = write(&Screen::default());
+    assert!(!plain.contains("player") && !plain.contains("steps"));
 }

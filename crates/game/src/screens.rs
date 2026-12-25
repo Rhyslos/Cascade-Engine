@@ -268,6 +268,69 @@ impl Style {
     }
 }
 
+/// How big a player has words and whole screens: 1 as made.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sizes {
+    /// Their words.
+    pub text: f32,
+    /// The whole of each.
+    pub screen: f32,
+}
+
+impl Default for Sizes {
+    fn default() -> Self {
+        Self {
+            text: 1.0,
+            screen: 1.0,
+        }
+    }
+}
+
+/// The smallest and biggest a player can ever have either.
+pub const SIZES: (f32, f32) = (0.5, 3.0);
+
+/// How small and how big a player may have a screen's words, and the whole
+/// of it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ForPlayer {
+    /// Its words, the least and the most.
+    pub text: [f32; 2],
+    /// The whole of it, the least and the most.
+    pub screen: [f32; 2],
+}
+
+impl Default for ForPlayer {
+    fn default() -> Self {
+        Self {
+            text: [0.8, 1.5],
+            screen: [0.75, 1.25],
+        }
+    }
+}
+
+impl ForPlayer {
+    /// What a player who asks for `sizes` gets on this screen.
+    pub fn given(&self, sizes: Sizes) -> Sizes {
+        // As made is always one of them.
+        let within = |[least, most]: [f32; 2], v: f32| v.max(least.min(1.0)).min(most.max(1.0));
+        Sizes {
+            text: within(self.text, sizes.text),
+            screen: within(self.screen, sizes.screen),
+        }
+    }
+
+    fn is_usual(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn usable(&self) -> bool {
+        [self.text, self.screen]
+            .iter()
+            .all(|[least, most]| (SIZES.0..=1.0).contains(least) && (1.0..=SIZES.1).contains(most))
+    }
+}
+
 /// How a part looks while it's pointed at, or pressed.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Reaction {
@@ -1136,6 +1199,11 @@ pub struct Screen {
     pub keys: bool,
     /// How the whole of it looks.
     pub style: Style,
+    /// Whether it's only ever drawn a whole number of times its own size, so
+    /// pixel pictures stay even.
+    pub steps: bool,
+    /// How big a player may have it.
+    pub player: ForPlayer,
     /// Its elements.
     pub elements: Vec<Element>,
 }
@@ -1403,6 +1471,10 @@ struct File {
     keys: bool,
     #[serde(default, skip_serializing_if = "Style::is_plain")]
     look: Style,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    whole_steps: bool,
+    #[serde(default, skip_serializing_if = "ForPlayer::is_usual")]
+    player: ForPlayer,
     #[serde(default, rename = "element")]
     elements: Vec<Element>,
 }
@@ -1415,6 +1487,8 @@ pub fn write(screen: &Screen) -> String {
         stays: screen.stays,
         keys: screen.keys,
         look: screen.style,
+        whole_steps: screen.steps,
+        player: screen.player,
         elements: screen.elements.clone(),
     })
     .unwrap_or_default()
@@ -1447,6 +1521,9 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
         || !(0.0..=1.0).contains(&look.strength)
     {
         return fail("its look's colour, reach or strength is out of range".to_string());
+    }
+    if !file.player.usable() {
+        return fail("the sizes a player may have are out of range".to_string());
     }
     if file.elements.len() > MOST_ELEMENTS {
         return fail(format!("it has more than {MOST_ELEMENTS} elements"));
@@ -1623,6 +1700,8 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
         stays: file.stays,
         keys: file.keys,
         style: file.look,
+        steps: file.whole_steps,
+        player: file.player,
         elements: file.elements,
     })
 }

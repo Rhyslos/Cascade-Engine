@@ -95,6 +95,18 @@ With no part picked, **Look of the whole screen** says how all of it is drawn:
 
 **Colour**, **Reach** and **Strength** change the line or the light.
 
+## Sizes a player can choose
+Some players need bigger words, or a bigger screen. **For the player** says how small and how big yours may get, and your settings menu sets it, kept between runs:
+
+```cas part
+Settings.setTextSize(1.25);
+Settings.setScreenSize(1.1);
+```
+
+Try them first with **Text 100%** in the bar at the top: words that run out of their box, or into each other, show there. What's pinned to an edge stays at it, however big the screen is.
+
+**Fits by** says how a screen grows with the window: smoothly, or in **Whole steps** (two, three, four times its size), so pixel pictures stay even.
+
 ## Lists
 A list shows its parts once for each thing in it: a shop's goods, a save game each. Give a text or a button in it the words `{item}`, and code fills it:
 

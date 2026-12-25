@@ -1546,6 +1546,28 @@ says = "How loud the player has the game's sounds, from 0 to 1. It's kept betwee
 in = ["to|To|number|1.0"]
 cas = "Settings.setSoundsVolume({to})"
 read = "Settings.soundsVolume()"
+[[node]]
+key = "setPlayersText"
+name = "Set the player's text size"
+twin = "The player's text size"
+job = "see"
+menu = "Screens"
+icon = "screen"
+says = "How big the player has words on screens: 1 as made. It's kept between runs."
+in = ["to|To|number|1.0"]
+cas = "Settings.setTextSize({to})"
+read = "Settings.textSize()"
+[[node]]
+key = "setPlayersScreens"
+name = "Set the player's screen size"
+twin = "The player's screen size"
+job = "see"
+menu = "Screens"
+icon = "screen"
+says = "How big the player has whole screens: 1 as made. It's kept between runs."
+in = ["to|To|number|1.0"]
+cas = "Settings.setScreenSize({to})"
+read = "Settings.screenSize()"
 
 # ---------------------------------------------------------------- Variables and values
 [[node]]

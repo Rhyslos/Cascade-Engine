@@ -2,39 +2,71 @@
 
 use super::*;
 use crate::ui::test_window::Window;
+use game::screens::Sizes;
 
 fn frame(rect: [f32; 2], seen: [u32; 2]) -> Frame {
     Frame {
         rect: Rect::from_min_size(pos2(10.0, 20.0), rect.into()),
         resolution: [320, 180],
         seen,
+        dots: 1.0,
+        sizes: Sizes::default(),
+    }
+}
+
+/// An empty screen made on `design`.
+fn made(design: Option<[u32; 2]>) -> Screen {
+    Screen {
+        design,
+        ..Screen::default()
     }
 }
 
 #[test]
+fn a_player_s_size_grows_a_screen_and_keeps_its_edges() {
+    let mut on = frame([640.0, 360.0], [320, 180]);
+    on.sizes.screen = 1.25;
+    let ground = on.ground(&made(None));
+    assert_eq!((ground.scale, ground.size), (2.5, [256.0, 144.0]));
+    // No further than the screen lets them.
+    on.sizes.screen = 3.0;
+    assert_eq!(on.ground(&made(None)), ground);
+    // In whole steps of the window's own pixels, two to a point here.
+    on.dots = 2.0;
+    let steps = Screen {
+        steps: true,
+        ..made(Some([300, 180]))
+    };
+    let ground = on.ground(&steps);
+    assert_eq!((ground.scale, ground.size), (2.5, [240.0, 144.0]));
+    on.dots = 1.0;
+    assert_eq!(on.ground(&steps).scale, 2.0);
+}
+
+#[test]
 fn a_screen_covers_the_game_s_own_picture() {
-    let ground = frame([640.0, 360.0], [320, 180]).ground(None);
+    let ground = frame([640.0, 360.0], [320, 180]).ground(&made(None));
     assert_eq!(ground.origin, pos2(10.0, 20.0));
     assert_eq!((ground.scale, ground.size), (2.0, [320.0, 180.0]));
     // Its own design size, scaled to it.
-    let ground = frame([640.0, 360.0], [320, 180]).ground(Some([1280, 720]));
+    let ground = frame([640.0, 360.0], [320, 180]).ground(&made(Some([1280, 720])));
     assert_eq!((ground.scale, ground.size), (0.5, [1280.0, 720.0]));
 }
 
 #[test]
 fn a_window_showing_more_takes_the_screen_to_its_edges() {
     // Wider than the game: as big as before, out to both sides.
-    let ground = frame([800.0, 360.0], [400, 180]).ground(None);
+    let ground = frame([800.0, 360.0], [400, 180]).ground(&made(None));
     assert_eq!(ground.origin, pos2(10.0, 20.0));
     assert_eq!((ground.scale, ground.size), (2.0, [400.0, 180.0]));
     // On its own design size too, and down as well as across.
-    let ground = frame([640.0, 480.0], [320, 240]).ground(Some([640, 360]));
+    let ground = frame([640.0, 480.0], [320, 240]).ground(&made(Some([640, 360])));
     assert_eq!((ground.scale, ground.size), (1.0, [640.0, 480.0]));
 }
 
 #[test]
 fn a_stretched_picture_keeps_the_screen_s_shape_in_its_middle() {
-    let ground = frame([960.0, 360.0], [320, 180]).ground(None);
+    let ground = frame([960.0, 360.0], [320, 180]).ground(&made(None));
     assert_eq!((ground.scale, ground.origin), (2.0, pos2(170.0, 20.0)));
     assert_eq!(ground.size, [320.0, 180.0]);
 }
@@ -65,6 +97,8 @@ fn a_shape_is_clicked_on_itself_not_the_box_round_it_and_grows_when_pointed_at()
         rect: Rect::from_min_size(egui::Pos2::ZERO, vec2(320.0, 180.0)),
         resolution: [320, 180],
         seen: [320, 180],
+        dots: 1.0,
+        sizes: Sizes::default(),
     };
     let mut drawn = Vec::new();
     let mut draw_at = |at: egui::Pos2| {
@@ -96,6 +130,8 @@ fn a_part_that_shrinks_when_pointed_at_stays_under_the_mouse() {
         rect: Rect::from_min_size(egui::Pos2::ZERO, vec2(320.0, 180.0)),
         resolution: [320, 180],
         seen: [320, 180],
+        dots: 1.0,
+        sizes: Sizes::default(),
     };
     let mut window = Window::new();
     // On it as made, but off it at half the size: still on it, every frame.

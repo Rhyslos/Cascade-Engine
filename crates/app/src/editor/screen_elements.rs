@@ -150,6 +150,8 @@ pub(super) fn duplicate_element(page: &mut OpenScreen, at: usize) {
                 stays: false,
                 keys: false,
                 style: Default::default(),
+                steps: false,
+                player: Default::default(),
                 elements: page
                     .screen
                     .elements

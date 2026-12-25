@@ -38,6 +38,8 @@ fn a_second_screen_opens_on_a_tab_of_its_own_and_the_first_waits_behind() {
             stays: false,
             keys: false,
             style: Default::default(),
+            steps: false,
+            player: Default::default(),
             elements: vec![game::screens::Element::text(words)],
         })
     };

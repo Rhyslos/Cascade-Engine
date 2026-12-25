@@ -47,6 +47,8 @@ fn settings_read_back_and_numbers_out_of_range_come_in() {
     let made = Settings {
         language: "nb".into(),
         text_speed: 2.0,
+        text_size: 1.2,
+        screen_size: 0.9,
         volume: 0.25,
         music_volume: 0.5,
         sounds_volume: 0.75,
@@ -180,6 +182,8 @@ fn a_faster_text_speed_types_words_out_faster() {
                 stays: false,
                 keys: false,
                 style: Default::default(),
+                steps: false,
+                player: Default::default(),
                 elements: vec![line],
             },
         )]);
@@ -247,5 +251,31 @@ end
     )
     .unwrap();
     assert_eq!(window_kept(&folder), Window::default());
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn a_player_s_sizes_are_kept_and_brought_in_range() {
+    let folder = folder("sizes");
+    let source = "import Settings from \"game\";
+Settings.setTextSize(1.25);
+Settings.setScreenSize(90);
+print(\"{Settings.textSize()} {Settings.screenSize()}\");
+end
+";
+    let mut bridge = bridge_in(&folder, source);
+    assert_eq!(
+        bridge.sizes(),
+        crate::screens::Sizes {
+            text: 1.25,
+            screen: 3.0
+        }
+    );
+    let mut world = World::default();
+    bridge
+        .tick(&mut world, &crate::input::Frame::default(), 1)
+        .unwrap();
+    let kept = Settings::load(&folder);
+    assert_eq!((kept.text_size, kept.screen_size), (1.25, 3.0));
     let _ = std::fs::remove_dir_all(folder);
 }
