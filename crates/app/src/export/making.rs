@@ -260,7 +260,7 @@ pub(crate) fn make(
         game
     };
     watch.next("Putting it in its folder")?;
-    let files = put_in_place(&place, &to)?;
+    let files = put_in_place(&place, &to, &making.0.join("last"))?;
     let count = |kind: Kind| written.kinds.iter().filter(|k| **k == kind).count();
     Ok(Done {
         program: files
@@ -298,31 +298,46 @@ fn icon_of(ready: &Ready, settings: &Settings) -> Result<Option<image::RgbaImage
         .map_err(|why| format!("its icon can't be made of {}: {why}", entry.path))
 }
 
-/// Puts the files in `from` in the folder `to`, and takes away those the last
-/// game had and this one hasn't. Their names.
-fn put_in_place(from: &Path, to: &Path) -> Result<Vec<String>, String> {
+/// Puts the files in `from` in the folder `to`, in place of those the last
+/// game had there, which are put in `last`: all of them, or none, the last
+/// game being as it was. Their names.
+fn put_in_place(from: &Path, to: &Path, last: &Path) -> Result<Vec<String>, String> {
     let cant = |e: std::io::Error| format!("its folder can't be written ({e})");
     std::fs::create_dir_all(to).map_err(cant)?;
-    let mut files = Vec::new();
-    for entry in std::fs::read_dir(from).map_err(cant)?.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let place = to.join(&name);
-        std::fs::rename(entry.path(), &place).map_err(|e| {
-            format!(
-                "{} can't be replaced ({e}): close the game if it's running, and export again",
-                place.display()
-            )
-        })?;
-        files.push(name);
-    }
+    std::fs::create_dir_all(last).map_err(cant)?;
+    let mut files: Vec<String> = std::fs::read_dir(from)
+        .map_err(cant)?
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
     files.sort();
     let list = list_of(to);
-    let last = crate::files::read_text(&list, 1 << 20).unwrap_or_default();
-    for gone in last.lines().filter(|name| !files.iter().any(|f| f == name)) {
-        // Only ever a file made here, in this folder.
-        if crate::library::valid_name(gone) {
-            let _ = std::fs::remove_file(to.join(gone));
+    let made_last = crate::files::read_text(&list, 1 << 20).unwrap_or_default();
+    // Only ever files made here: the last game's, and those this one's take
+    // the place of.
+    let theirs = made_last
+        .lines()
+        .filter(|name| crate::library::valid_name(name))
+        .map(str::to_string);
+    let mut old: Vec<String> = theirs.chain(files.iter().cloned()).collect();
+    old.sort();
+    old.dedup();
+    // Aside first: Windows lets a game that's running be moved, though not
+    // written over.
+    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let aside = old.iter().map(|name| (to.join(name), last.join(name)));
+    let new = files.iter().map(|name| (from.join(name), to.join(name)));
+    for (at, place) in aside.filter(|(at, _)| at.is_file()).chain(new) {
+        if let Err(e) = std::fs::rename(&at, &place) {
+            for (was, is) in moved.iter().rev() {
+                let _ = std::fs::rename(is, was);
+            }
+            return Err(format!(
+                "{} can't be replaced ({e}): close what's using it, and export again",
+                to.display()
+            ));
         }
+        moved.push((at, place));
     }
     let _ = crate::files::write_whole(&list, files.join("\n"));
     Ok(files)

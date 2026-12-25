@@ -82,8 +82,11 @@ pub(crate) fn play(
         });
     let mut file = file;
     if asked.try_out.is_some() {
-        // It's in nobody's way.
+        // It's in nobody's way, and as fast as it can be, so how long a
+        // frame takes is its own time.
         file.window.starts = Starts::Window;
+        file.graphics.vsync = crate::graphics::Vsync::Off;
+        file.graphics.most_frames = 0;
     }
     let is_tried = asked.try_out.is_some();
     let mut player = Player {
@@ -443,7 +446,7 @@ impl Player {
             Frame::Shown => {
                 // Each frame's time is counted from the last one's, not from
                 // now, so the limit is kept over a second too.
-                let away = !in_front;
+                let away = !in_front && self.asked.try_out.is_none();
                 let now = Instant::now();
                 match self.settings.shortest_frame(away) {
                     Some(lasts) if drawn.begun + lasts > now => {
