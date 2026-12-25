@@ -1,4 +1,4 @@
-//! The Skeleton page (2D bones, step 1): a skeleton file (`.cskeleton`)
+//! The Skeleton page: a skeleton file (`.cskeleton`)
 //! opened on a tab of its own, as the mock-up the project lead approved:
 //! its bones down the left as a tree (+ Bone hangs a new one on the one
 //! picked), the skeleton drawn in the middle with its pictures and bones,

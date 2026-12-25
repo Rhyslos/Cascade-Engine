@@ -1,4 +1,4 @@
-//! Cascade Flow (Milestone 6): game code made by joining nodes on a page.
+//! Cascade Flow: game code made by joining nodes on a page.
 //! A flow is a file (`Slime.cflow`, TOML) of nodes and the lines between
 //! them, turned into a Cas module of the flow's name ([`to_cas`]) that's
 //! loaded with the game's other code.

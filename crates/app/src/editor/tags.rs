@@ -1,4 +1,4 @@
-//! Tags in the editor (roadmap step 43): the project's list in File ›
+//! Tags in the editor: the project's list in File ›
 //! Project settings › Tags (each with how many in the open level have it,
 //! renamed in place or deleted, and + Add tag), an entity's tags as chips
 //! under its name in Properties (`chip_row`; + Tag adds one of the list), and Problems

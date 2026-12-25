@@ -859,16 +859,7 @@ pub(super) fn name_trouble(actions: &Actions, was: &str, wanted: &str) -> Option
 
 /// `base`, or `base2`, `base3`… whichever no action has.
 pub(super) fn free_name(actions: &Actions, base: &str) -> String {
-    (1..)
-        .map(|n| {
-            if n == 1 {
-                base.to_string()
-            } else {
-                format!("{base}{n}")
-            }
-        })
-        .find(|n| !actions.0.contains_key(n))
-        .unwrap_or_default()
+    game::names::free(base, |name| actions.0.contains_key(name))
 }
 
 /// `action` as the other kind: a button's inputs push an axis right (one

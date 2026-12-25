@@ -480,6 +480,44 @@ impl World {
         changed
     }
 
+    /// Calls the variable (or with `event`, the event) `was` of the module
+    /// `module` by its new name `now`: the values chosen for it, or the links
+    /// from it. Whether any changed.
+    pub fn rename_in_module(&mut self, module: &str, was: &str, now: &str, event: bool) -> bool {
+        let mut changed = false;
+        let mut values = |component: &mut crate::code::Component| {
+            if !event
+                && component.module == module
+                && let Some(value) = component.values.remove(was)
+            {
+                component.values.insert(now.to_string(), value);
+                changed = true;
+            }
+        };
+        self.level_code.iter_mut().for_each(&mut values);
+        let ids: Vec<EntityId> = self.iter().map(|(id, _)| id).collect();
+        let mut linked = false;
+        for id in ids {
+            let has = self.get(id).is_some_and(|e| match event {
+                false => (e.code.iter()).any(|c| c.module == module && c.values.contains_key(was)),
+                true => (e.links.iter()).any(|l| l.from == module && l.event == was),
+            });
+            if !has {
+                continue;
+            }
+            if let Some(entity) = self.state_mut(id) {
+                entity.code.iter_mut().for_each(&mut values);
+                for link in &mut entity.links {
+                    if event && link.from == module && link.event == was {
+                        link.event = now.to_string();
+                        linked = true;
+                    }
+                }
+            }
+        }
+        changed || linked
+    }
+
     /// Renames the pieces of the picture `picture` (by key) its entities
     /// show, as `renames` says (old name to new): looks showing a piece of
     /// it, and tile maps of it. Whether any changed.

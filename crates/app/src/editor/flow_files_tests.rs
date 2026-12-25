@@ -125,6 +125,77 @@ fn a_renamed_flow_is_followed_everywhere() {
 }
 
 #[test]
+fn a_variable_and_an_event_renamed_are_followed_once_saved() {
+    use game::flow::naming::Thing;
+    use game::flow::{Event, Variable, Wire};
+    let root = project("renamed-in");
+    let mut slime = says("hello");
+    slime.variables = vec![Variable::new("gold", "whole")];
+    slime.events = vec![Event {
+        name: "Paid".into(),
+    }];
+    std::fs::write(root.join("code/Slime.cflow"), write(&slime)).expect("a flow");
+    let mut other = starter();
+    let of = |id: &str, kind: &str, of: &str| Node {
+        id: id.into(),
+        kind: kind.into(),
+        of: of.into(),
+        module: "Slime".into(),
+        ..Node::default()
+    };
+    other.page.nodes.extend([
+        of("n7", "module", ""),
+        of("n8", "setModule", "gold"),
+        of("n9", "hear", "Paid"),
+    ]);
+    other.page.wires.push(Wire {
+        from: "n7.gold".into(),
+        to: "n8.to".into(),
+        ..Wire::default()
+    });
+    std::fs::write(root.join("code/Other.cflow"), write(&other)).expect("a flow");
+    level(&root, &["Slime"]);
+    let mut cave = crate::level_file::read(&root.join("main.clevel")).expect("a level");
+    let id = cave.iter().next().expect("one").0;
+    let on = cave.get_mut(id).expect("there");
+    on.code[0]
+        .values
+        .insert("gold".into(), game::code::Saved::Int(5));
+    on.links = vec![game::links::Link {
+        from: "Slime".into(),
+        event: "Paid".into(),
+        to: id,
+        module: "Slime".into(),
+        method: "hello".into(),
+    }];
+    crate::level_file::save(&root.join("cave.clevel"), &cave).expect("saved");
+    let mut editor = Editor::headless();
+    editor.open_project(&root).expect("it opens");
+    editor.open_flow("code/Slime.cflow");
+    let page = &mut editor.flows[0];
+    let gold = Thing::Variable("gold".into());
+    for (thing, now) in [
+        (gold.clone(), "money"),
+        (Thing::Variable("money".into()), "coins"),
+        (Thing::Event("Paid".into()), "Done"),
+    ] {
+        assert_eq!(super::super::flow_page::rename(page, &thing, now), None);
+    }
+    let file = || read(&std::fs::read_to_string(root.join("code/Other.cflow")).unwrap()).unwrap();
+    assert_eq!(file().page.node("n8").unwrap().of, "gold", "not yet");
+    assert!(editor.save_flow());
+    let now = file();
+    assert_eq!(now.page.node("n8").unwrap().of, "coins");
+    assert_eq!(now.page.node("n9").unwrap().of, "Done");
+    assert_eq!(now.page.wires.last().unwrap().from, "n7.coins");
+    let cave = crate::level_file::read(&root.join("cave.clevel")).expect("a level");
+    let on = cave.iter().next().expect("one").1;
+    assert_eq!(on.code[0].values["coins"], game::code::Saved::Int(5));
+    assert_eq!(on.links[0].event, "Done");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn a_new_flow_is_made_and_goes_on_the_entity_it_s_for() {
     let root = project("new");
     level(&root, &[]);

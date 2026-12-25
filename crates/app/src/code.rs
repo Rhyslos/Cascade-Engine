@@ -1,4 +1,4 @@
-//! Game code in the editor (roadmap step 36): reading the game's code,
+//! Game code in the editor: reading the game's code,
 //! checking it, and what it offers as components.
 //!
 //! The game's code is the test scene's built-in `scene.cas` while the test
@@ -832,9 +832,41 @@ pub(crate) struct Checker {
     asked: Option<(Input, u64)>,
     /// Asked for again while a check was under way: started once it ends.
     again: bool,
-    waiting: Option<Receiver<Checked>>,
+    waiting: Option<Receiver<(Checked, Changed)>>,
+    /// What the check under way is of.
+    checking: Option<(Input, u64)>,
     /// The last result, once there is one.
     pub(crate) last: Option<Checked>,
+    /// What that was the check of, the Library's revision then, and when each
+    /// of its files was last changed.
+    of: Option<(Input, u64, Changed)>,
+}
+
+/// When each file a check reads was last changed, in their order.
+type Changed = Vec<Option<std::time::SystemTime>>;
+
+impl Input {
+    /// When each file it has read was last changed.
+    fn changed(&self) -> Changed {
+        let code = match &self.whose {
+            Whose::Scene => &[][..],
+            Whose::Project(files) => files,
+        };
+        let skeletons = self.skeleton_files.iter().map(|(_, _, path)| path);
+        [
+            code,
+            &self.screen_files,
+            &self.conversation_files,
+            &self.tables,
+            &self.lines_files,
+        ]
+        .into_iter()
+        .flatten()
+        .map(|(_, path)| path)
+        .chain(skeletons)
+        .map(|path| std::fs::metadata(path).and_then(|m| m.modified()).ok())
+        .collect()
+    }
 }
 
 impl Checker {
@@ -855,14 +887,17 @@ impl Checker {
     }
 
     fn start(&mut self) {
-        let Some((input, _)) = self.asked.clone() else {
+        let Some((input, revision)) = self.asked.clone() else {
             return;
         };
+        self.checking = Some((input.clone(), revision));
         let (send, receive) = channel();
         let started = std::thread::Builder::new()
             .name("checking game code".to_string())
             .spawn(move || {
-                let _ = send.send(check_and_leave(&input));
+                // Looked at first: one changed as it's read is read again.
+                let changed = input.changed();
+                let _ = send.send((check_and_leave(&input), changed));
             });
         if started.is_ok() {
             self.waiting = Some(receive);
@@ -873,8 +908,18 @@ impl Checker {
     /// result as if `want` had asked for it: for the command line, which
     /// can't wait on a thread.
     pub(crate) fn check_now(&mut self, input: Input, revision: u64) {
+        let changed = input.changed();
         self.last = Some(check_and_leave(&input));
+        self.of = Some((input.clone(), revision, changed));
         self.asked = Some((input, revision));
+    }
+
+    /// The last check, if it's of `input` at `revision` and none of its files
+    /// has changed since.
+    pub(crate) fn as_it_is(&self, input: &Input, revision: u64) -> Option<Checked> {
+        let (of, at, changed) = self.of.as_ref()?;
+        let same = of == input && *at == revision && *changed == input.changed();
+        same.then(|| self.last.clone())?
     }
 
     /// Takes in a finished check, if there is one; gives whether the last
@@ -889,12 +934,14 @@ impl Checker {
             Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
         };
         self.waiting = None;
+        let of = self.checking.take();
         if std::mem::take(&mut self.again) {
             self.start();
         }
-        let Some(checked) = checked else {
+        let Some((checked, times)) = checked else {
             return false;
         };
+        self.of = of.map(|(input, rev)| (input, rev, times));
         let changed = self.last.as_ref() != Some(&checked);
         self.last = Some(checked);
         changed

@@ -280,6 +280,7 @@ pub const CALLS: &[&str] = &[
     "set_part_look",
     // Sound: sounds and music asked for, played by the editor.
     "play_sound",
+    "stop_sound",
     "play_music",
     "set_music_volume",
     "stop_music",

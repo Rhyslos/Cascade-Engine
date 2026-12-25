@@ -1,4 +1,4 @@
-//! Other entities (roadmap step 44): making them from the project's saved
+//! Other entities: making them from the project's saved
 //! entity files, removing them, and reading the components on them. In
 //! game code, the state `EntityFile` (the project's saved entity files),
 //! `World.make(file, at)`, `entity.remove()`, `entity.get(Health)`,

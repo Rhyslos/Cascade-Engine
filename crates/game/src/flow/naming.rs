@@ -90,12 +90,9 @@ impl Flow {
     /// `base`, or the first of `base2`, `base3`… that `thing`'s list hasn't.
     pub fn free_name(&self, thing: &Thing, base: &str) -> String {
         let taken = self.names_beside(thing);
-        let base = base.trim_end_matches(|c: char| c.is_ascii_digit());
+        let base = crate::names::stem(base);
         let base = if base.is_empty() { "thing" } else { base };
-        std::iter::once(base.to_string())
-            .chain((2..).map(|n| format!("{base}{n}")))
-            .find(|n| !taken.contains(n))
-            .unwrap_or_default()
+        crate::names::free(base, |name| taken.contains(name))
     }
 
     /// Calls `thing` `now`, with every node, box and line that names it.
@@ -158,6 +155,71 @@ impl Flow {
                 self.each_page(|p| rename_end(p, "own", Some(&own), End::Out, &was, now));
             }
         }
+    }
+
+    /// Calls `thing` of another flow, `module`, `now` in the nodes about it.
+    /// Whether any changed.
+    pub fn rename_of(&mut self, module: &str, thing: &Thing, now: &str) -> bool {
+        let kinds: &[&str] = match thing {
+            Thing::Variable(_) => &["setModule"],
+            Thing::Event(_) => &["hear", "send"],
+            _ => return false,
+        };
+        let was = thing.name();
+        let mut changed = false;
+        self.each_page(|page| {
+            let mut giving = Vec::new();
+            for node in page.nodes.iter_mut().filter(|n| n.module == module) {
+                if node.of == was && kinds.contains(&node.kind.as_str()) {
+                    node.of = now.to_string();
+                    changed = true;
+                } else if node.kind == "module" {
+                    giving.push(node.id.clone());
+                }
+            }
+            if !matches!(thing, Thing::Variable(_)) {
+                return;
+            }
+            // A Module node gives each variable by its name.
+            for wire in page.wires.iter_mut().filter(|w| !w.is_next()) {
+                let (id, answer) = wire.leaves();
+                if answer == was && giving.iter().any(|g| g == id) {
+                    wire.from = format!("{id}.{now}");
+                    changed = true;
+                }
+            }
+        });
+        changed
+    }
+
+    /// What each variable and event of `before` is called now, for those
+    /// called something else since, by the renames `made` in order: ones
+    /// undone since are passed over.
+    pub fn renamed_since(&self, before: &Self, made: &[(Thing, String)]) -> Vec<(Thing, String)> {
+        let has = |flow: &Self, thing: &Thing| match thing {
+            Thing::Variable(name) => flow.variable(name).is_some(),
+            Thing::Event(name) => flow.events.iter().any(|e| e.name == *name),
+            _ => false,
+        };
+        let variables = before.variables.iter();
+        let variables = variables.map(|v| Thing::Variable(v.name.clone()));
+        let events = before.events.iter().map(|e| Thing::Event(e.name.clone()));
+        variables
+            .chain(events)
+            .filter(|was| !has(self, was))
+            .filter_map(|was| {
+                let mut now = was.clone();
+                for (thing, name) in made {
+                    if *thing == now {
+                        now = now.called(name);
+                    }
+                    if has(self, &now) {
+                        return Some((was, now.name().to_string()));
+                    }
+                }
+                None
+            })
+            .collect()
     }
 
     /// Takes `thing` out of its list. The nodes about it stay, and say it's

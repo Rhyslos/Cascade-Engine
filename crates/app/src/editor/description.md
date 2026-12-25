@@ -11,7 +11,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 - **Whether code is a flow, and its icon:** `is_flow` (`flow_files.rs`), `code_icon` (`code_cards.rs`)
 - **Changing a kind of file wherever it is:** `rewrite` (`piece_names.rs`)
 - **A new file and its name:** `ask_name` and `NewFile` (`new_files.rs`)
-- **A name code can use:** `code_name`, `usable` and `name_trouble` (`piece_names.rs`); `free_name` (`commands.rs`) for an entity's name not taken; other kinds each have their own beside them
+- **A name code can use:** `code_name`, `usable` and `name_trouble` (`piece_names.rs`); `game::names::free` for one not taken; `free_name` (`commands.rs`) for an entity's
 - **What's picked, and moving, copying or deleting it:** `Selection` and its functions (`selection.rs`)
 - **A key or menu command:** `Command` (`commands.rs`); `KeysOn` for whose the Delete key is
 - **Choices of a project's files:** `picture_choices`, `clips_choices`, `sound_choices` and the rest (`loading.rs`); lists by name in `code_cards.rs` (`sound_files`, `level_files`)

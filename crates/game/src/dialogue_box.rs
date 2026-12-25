@@ -1,4 +1,4 @@
-//! The dialogue box (Milestone 3.10): a screen like any other, made of the
+//! The dialogue box: a screen like any other, made of the
 //! parts screens already have, that the engine fills while a conversation
 //! runs. A box along the bottom holds the speaker's portrait, their name
 //! and their words, typing out; the choices sit above it on the right, a

@@ -178,15 +178,8 @@ pub(super) fn tiles_from_pieces(
 /// use and none of `tiles` has (`Grass1`, `Grass2`…).
 pub(super) fn free_tile_name(tiles: &[Tile], stem: &str) -> String {
     let start = piece_names::code_name(stem);
-    let start = if start.is_empty() {
-        "Tile".to_string()
-    } else {
-        start
-    };
-    (1..)
-        .map(|n| format!("{start}{n}"))
-        .find(|name| !tiles.iter().any(|t| &t.name == name))
-        .unwrap_or(start)
+    let start = if start.is_empty() { "Tile" } else { &start };
+    game::names::numbered(start, |name| tiles.iter().any(|t| t.name == name))
 }
 
 /// Adds every cell from `from` to `to` (corners, either way) of picture
@@ -2093,10 +2086,7 @@ const KINDS: [(game::tiles::ValueKind, &str); 3] = [
 
 /// A name for a new cell value no other has: `Value1`, `Value2`…
 pub(super) fn free_value_name(values: &[game::tiles::CellValueKind]) -> String {
-    (1..)
-        .map(|n| format!("Value{n}"))
-        .find(|name| !values.iter().any(|v| &v.name == name))
-        .unwrap_or_default()
+    game::names::numbered("Value", |name| values.iter().any(|v| v.name == name))
 }
 
 /// Properties' Cell values card: the values every cell of the map keeps,

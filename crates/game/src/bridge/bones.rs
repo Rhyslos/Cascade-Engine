@@ -1,4 +1,4 @@
-//! Bones in game code (2D bones, step 1): the state `Bone` (each
+//! Bones in game code: the state `Bone` (each
 //! skeleton's bones, `Bone.Soldier.Gun`), and an entity's skeleton turned
 //! and read: `entity.turnBone`, `boneTurn`, `aimBone`, `boneAt` and
 //! `boneEnd`, and the piece of its picture a bone shows, `setBonePiece`

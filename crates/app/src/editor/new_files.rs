@@ -326,15 +326,10 @@ impl Editor {
     /// `first`, or the first of "`first` 2", "`first` 3"… not taken in
     /// `folder` by a `new` file.
     fn free_name(&self, new: NewFile, first: &str, folder: &str) -> String {
-        let mut typed = first.to_string();
-        let mut n = 2;
         // A flow's name is one game code uses, so no space goes in it.
         let gap = if new == NewFile::Flow { "" } else { " " };
-        while self.name_taken(&format!("{typed}{}", new.ending()), folder) {
-            typed = format!("{first}{gap}{n}");
-            n += 1;
-        }
-        typed
+        let taken = |name: &str| self.name_taken(&format!("{name}{}", new.ending()), folder);
+        game::names::free_with(first, gap, taken)
     }
 
     /// The folder a file being made now goes in: the one its name was

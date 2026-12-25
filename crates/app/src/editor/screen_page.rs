@@ -1,4 +1,4 @@
-//! The Screen page (roadmap step 47): a screen file (`.cscreen`) opened on
+//! The Screen page: a screen file (`.cscreen`) opened on
 //! a tab of its own, as the mock-up the project lead approved: its
 //! elements listed down the left (+ Text, + Picture, + Bar), the game's
 //! picture in the middle with the screen drawn on it (a click picks an

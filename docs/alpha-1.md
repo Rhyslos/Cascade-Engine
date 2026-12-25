@@ -21,7 +21,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 4. **Tile maps rebuilt, then the farming game:** the biggest, using something from every milestone before it, in four playable slices.
 5. **Visual scripting next** (the project lead, 2026-12-21 and 22), once the 2D games' pieces are in place, so every engine call they added becomes a node; then sound, game feel and finished games, before anything 3D.
 
-**Left out of Alpha 1** (the project lead, 2026-12-10): the card battler, which comes after it. Making a game playable outside the editor was left out too, and is now Milestone 9 (the project lead, 2026-12-25).
+Making a game playable outside the editor was left out of Alpha 1 at first, and is now Milestone 9 (the project lead, 2026-12-25).
 
 ## Milestone 1: Firefight finished (about 6 features) ✅
 
@@ -329,7 +329,6 @@ Measured on 2026-12-24 on the build machine (2 cores).
 
 ## After Alpha 1, not planned yet
 
-- **The card battler,** rebuilding the project lead's Felor: dialogue's pieces will stand; it adds shapes drawn by game code, glowing particles, fast copies for its AI, right-click and long press.
-- **Networking,** and everything not purely 2D, built once for 2D and 3D. Felor's online play is its first user.
+- **Networking,** and everything not purely 2D, built once for 2D and 3D.
 - **Big worlds** and **strategy games with 1,000 units**, as the plan's direction.
 - **3D.**

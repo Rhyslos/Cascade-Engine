@@ -1,4 +1,4 @@
-//! The player's settings, kept between runs (Milestone 3.11): their
+//! The player's settings, kept between runs: their
 //! language, how fast words type out, and how loud the game is. Kept in
 //! `settings.toml` in the game's saves folder (in memory when it has
 //! none), read as the game starts and written whenever one changes.

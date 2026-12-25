@@ -1,4 +1,4 @@
-//! Saved games (roadmap step 48): the level the game is in and everything
+//! Saved games: the level the game is in and everything
 //! in it, as a file (`<name>.csave`, TOML) in the game's saves folder. It
 //! holds the level's entities as a level file holds them (their places
 //! and parts, as they are now), and every module on each entity as Cas

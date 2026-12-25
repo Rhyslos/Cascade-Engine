@@ -580,3 +580,50 @@ fn a_name_that_was_changed_says_what_it_s_called_now() {
     let other = "An `Entity` has no field or method called `clop`. Its fields are `position`.";
     assert_eq!(library_words(other), other);
 }
+
+#[test]
+fn the_last_check_is_used_again_until_a_file_changes() {
+    let (root, input) = project("again", &[("hero.cas", "module Hero {\n}\nend\n")]);
+    let mut checker = Checker::default();
+    assert_eq!(checker.as_it_is(&input, 1), None);
+    checker.check_now(input.clone(), 1);
+    assert!(checker.as_it_is(&input, 1).is_some());
+    assert_eq!(checker.as_it_is(&input, 2), None, "the Library changed");
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(root.join("hero.cas"), "module Hera {\n}\nend\n").unwrap();
+    assert_eq!(checker.as_it_is(&input, 1), None, "changed on disk");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// 300 files of code: what checking them takes, which Play no longer waits
+/// for when nothing changed, and what making them ready does.
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_playing_a_game_of_300_files_of_code() {
+    let files: Vec<(String, String)> = (0..300)
+        .map(|n| {
+            let methods: String = (0..12)
+                .map(|m| {
+                    format!(
+                        "    method int add{m}(int a) {{\n        int b: a * {m};\n        is b > 10? then {{ hp +: b; }}\n        return b + hp;\n    }}\n"
+                    )
+                })
+                .collect();
+            let text = format!("module M{n} {{\n    int hp: 3;\n{methods}}}\nend\n");
+            (format!("m{n}.cas"), text)
+        })
+        .collect();
+    let files: Vec<(&str, &str)> = files.iter().map(|(a, b)| (&**a, &**b)).collect();
+    let (root, input) = project("scale-play", &files);
+    let mut checker = Checker::default();
+    let start = std::time::Instant::now();
+    checker.check_now(input.clone(), 1);
+    println!(
+        "scale | checking 300 files | {:.0} ms",
+        start.elapsed().as_secs_f64() * 1e3
+    );
+    assert!(checker.last.as_ref().unwrap().mistakes.is_empty());
+    let ms = crate::scale_tests::time(5, || checker.as_it_is(&input, 1).unwrap());
+    println!("scale | using the last check again | {ms:.1} ms");
+    let _ = std::fs::remove_dir_all(root);
+}

@@ -1,4 +1,4 @@
-//! The game's languages and their lines in the editor (Milestone 3.7):
+//! The game's languages and their lines in the editor:
 //! what Project settings › Languages and the Translations page work on.
 //! Each language's lines are kept here as its file has them
 //! (`text/<code>.ctext`), and written back at every change. The working

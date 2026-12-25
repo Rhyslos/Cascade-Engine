@@ -1458,6 +1458,15 @@ in = ["sound|Sound|choice:SoundFile|", "volume|Volume|number|1.0|rare", "where|W
 cas = "Sound.play({sound}, {volume})"
 cas_with = ["where", "Sound.playAt({sound}, {where}, {volume})"]
 [[node]]
+key = "stopSound"
+name = "Stop sound"
+job = "sound"
+menu = "Sound"
+icon = "sound"
+says = "Stops a sound wherever it's playing: one that goes on until it's stopped, or a long one."
+in = ["sound|Sound|choice:SoundFile|", "fade|Fade|number|0|rare"]
+cas = "Sound.stopSound({sound}, {fade})"
+[[node]]
 key = "playMusic"
 name = "Play music"
 job = "sound"

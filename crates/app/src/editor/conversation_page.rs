@@ -1,4 +1,4 @@
-//! The Conversation page (Milestone 3.9b): a conversation file open on a
+//! The Conversation page: a conversation file open on a
 //! tab of its own, drawn on the shared graph editor (`ui/graph.rs`), as
 //! Solis's design lays it out. Down the left, the project's conversations
 //! (a click opens one) and its speakers (a click shows one in the right
@@ -1939,10 +1939,7 @@ enum SpeakerAct {
 /// A speaker name not taken among `speakers`, from `wanted`: `wanted2`,
 /// `wanted3` and on.
 fn free_speaker_name(speakers: &[Speaker], wanted: &str) -> String {
-    (2..)
-        .map(|n| format!("{wanted}{n}"))
-        .find(|name| !speakers.iter().any(|s| s.name == *name))
-        .unwrap_or_default()
+    game::names::numbered_from(2, wanted, |name| speakers.iter().any(|s| s.name == name))
 }
 
 /// The field renaming a list row in place over `row`: the name kept, once

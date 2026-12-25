@@ -1159,8 +1159,9 @@ The project lead signed off the mock-up and asked for the work to start; these w
 What a bug's fix had to choose, for the project lead to change.
 
 - **A game never goes where the project's own files are, nor over a file its export didn't make:** the export says so and stops. *Alternative:* asked each time.
-- **A sound set to go on until it's stopped plays once when code or a frame plays it,** as nothing could stop it. Placed in a level it goes on, as before. *Alternative:* a `Sound.stop` for game code.
+- **A sound set to go on until it's stopped goes on when code or a frame plays it,** until `Sound.stopSound` ends it (the project lead, 2026-12-25) or the game goes to another level. It's `stopSound`, as `stop` is one of Cas's own words. *Alternative:* it goes on into the next level.
 - **Slow motion waits behind a freeze, and goes on after it.** *Alternative:* the freeze ends it.
 - **Music is played without the small differences in pitch and loudness its sound says,** which are for footsteps and the like. *Alternative:* music differs too.
 - **The project's settings are written as a drag or typing ends,** not on each step. *Alternative:* a Save button.
 - **A picture a palette changes is kept exact in a finished game,** even where Smaller was chosen, as a palette finds its colours only in an exact one.
+- **A flow's variable or event renamed is followed by levels, links and other flows as the flow is saved,** so one undone before that changes nothing else. *Alternative:* at once.

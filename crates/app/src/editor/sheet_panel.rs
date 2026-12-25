@@ -146,10 +146,7 @@ pub(super) fn with_marked(cutting: &Cutting, rect: [u32; 4]) -> Vec<[u32; 4]> {
 
 /// A new tag's name: Tag1, Tag2… the first not taken.
 fn free_tag_name(tags: &[PieceTag]) -> String {
-    (1..)
-        .map(|n| format!("Tag{n}"))
-        .find(|name| !tags.iter().any(|t| t.name == *name))
-        .unwrap_or_default()
+    game::names::numbered("Tag", |name| tags.iter().any(|t| t.name == name))
 }
 
 impl Editor {

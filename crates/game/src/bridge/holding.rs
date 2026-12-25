@@ -1,4 +1,4 @@
-//! Holding the game still (Milestone 3.5): game code's `World.hold(why)`,
+//! Holding the game still: game code's `World.hold(why)`,
 //! `World.release(why)` and `World.isHeld()`, and an entity's
 //! `keepsRunning`. While anything holds the game, what doesn't keep running
 //! stands where it is: its modules (held through Cas's `Hosted::hold`, so
