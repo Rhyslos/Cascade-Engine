@@ -81,6 +81,8 @@ end
 
 `World.hold` stops the level, and the menu and this code go on.
 
+**A panel, a picture or a drawn shape can be clicked too:** give it a name to send under **When clicked**. **Reacts** gives a part another colour and size while it's pointed at or pressed.
+
 **By keys and gamepad:** while the game is held still, the game's own **Move** action goes from button to button, and **Accept** presses one, or **Jump** in a game with no Accept. The top button is lit as the menu opens. For a menu over a game that runs, such as a title screen, tick **Keys work while the game runs** on the screen itself.
 
 ## Lists

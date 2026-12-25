@@ -755,3 +755,33 @@ fn shapes_read_back_as_drawn_and_wild_ones_are_refused() {
     assert_ne!(wild, text);
     assert!(read(&wild).unwrap_err().0.contains("Sun"));
 }
+
+#[test]
+fn how_a_part_reacts_and_what_it_sends_read_back_and_wild_ones_are_refused() {
+    let mut flag = Element::ellipse("Flag");
+    flag.sends = "FairOpened".to_string();
+    flag.reacts.pointed = Some(Reaction {
+        colour: Some([1.0, 0.5, 0.4, 1.0]),
+        size: 1.08,
+    });
+    let screen = Screen {
+        elements: vec![flag.clone(), Element::ellipse("Plain")],
+        ..Screen::default()
+    };
+    let text = write(&screen);
+    assert_eq!(read(&text).unwrap(), screen);
+    assert_eq!(text.matches("takes = ").count(), 1, "only where it reacts");
+    assert_eq!(flag.heard(), Some("FairOpened"));
+    assert_eq!(screen.elements[1].heard(), None);
+    // A button is one even with nothing to say.
+    assert_eq!(Element::button("Go").heard(), Some(""));
+    for (good, bad) in [
+        ("sends = \"FairOpened\"", "sends = \"the fair\""),
+        ("size = 1.08", "size = 80.0"),
+        ("takes = 0.1", "takes = -1.0"),
+    ] {
+        let wild = text.replacen(good, bad, 1);
+        assert_ne!(wild, text, "{good} is in {text}");
+        assert!(read(&wild).unwrap_err().0.contains("Flag"), "{bad}");
+    }
+}

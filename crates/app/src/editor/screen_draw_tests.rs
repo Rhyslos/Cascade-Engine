@@ -1,6 +1,7 @@
 //! Tests of where a screen goes on the game's picture.
 
 use super::*;
+use crate::ui::test_window::Window;
 
 fn frame(rect: [f32; 2], seen: [u32; 2]) -> Frame {
     Frame {
@@ -36,4 +37,74 @@ fn a_stretched_picture_keeps_the_screen_s_shape_in_its_middle() {
     let ground = frame([960.0, 360.0], [320, 180]).ground(None);
     assert_eq!((ground.scale, ground.origin), (2.0, pos2(170.0, 20.0)));
     assert_eq!(ground.size, [320.0, 180.0]);
+}
+
+/// A round button in the middle of a window's picture, 40 across, that
+/// grows by half when it's pointed at.
+fn round() -> Screen {
+    let mut sun = Element::ellipse("Sun");
+    sun.sends = "SunPicked".to_string();
+    (sun.offset, sun.size) = ([100.0, 100.0], [40.0, 40.0]);
+    sun.reacts.pointed = Some(screens::Reaction {
+        colour: None,
+        size: 1.5,
+    });
+    sun.reacts.takes = 0.0;
+    Screen {
+        design: Some([320, 180]),
+        elements: vec![sun],
+        ..Screen::default()
+    }
+}
+
+#[test]
+fn a_shape_is_clicked_on_itself_not_the_box_round_it_and_grows_when_pointed_at() {
+    let mut window = Window::new();
+    let screen = round();
+    let frame = Frame {
+        rect: Rect::from_min_size(egui::Pos2::ZERO, vec2(320.0, 180.0)),
+        resolution: [320, 180],
+        seen: [320, 180],
+    };
+    let mut drawn = Vec::new();
+    let mut draw_at = |at: egui::Pos2| {
+        for _ in 0..3 {
+            window.frame(vec![egui::Event::PointerMoved(at)], |ui| {
+                let values = Values::default();
+                drawn = draw(ui, &frame, "Sky", &screen, &Pictures::new(), &values);
+            });
+        }
+        (drawn[0].rect, on_screen("Sky", &screen, &drawn, at))
+    };
+    // The box's corner is off the sun.
+    let (rect, on) = draw_at(pos2(102.0, 102.0));
+    assert_eq!((rect.width(), on), (40.0, None));
+    let (rect, on) = draw_at(pos2(120.0, 120.0));
+    assert_eq!(rect.width(), 60.0);
+    let on = on.unwrap();
+    assert_eq!(on.button, Some(("SunPicked".into(), "Sun".into())));
+}
+
+#[test]
+fn a_part_that_shrinks_when_pointed_at_stays_under_the_mouse() {
+    let mut screen = round();
+    screen.elements[0].reacts.pointed = Some(screens::Reaction {
+        colour: None,
+        size: 0.5,
+    });
+    let frame = Frame {
+        rect: Rect::from_min_size(egui::Pos2::ZERO, vec2(320.0, 180.0)),
+        resolution: [320, 180],
+        seen: [320, 180],
+    };
+    let mut window = Window::new();
+    // On it as made, but off it at half the size: still on it, every frame.
+    let at = pos2(120.0, 103.0);
+    for n in 0..6 {
+        window.frame(vec![egui::Event::PointerMoved(at)], |ui| {
+            let values = Values::default();
+            let drawn = draw(ui, &frame, "Sky", &screen, &Pictures::new(), &values);
+            assert!(on_screen("Sky", &screen, &drawn, at).is_some(), "frame {n}");
+        });
+    }
 }

@@ -49,6 +49,9 @@ pub(crate) struct OpenScreen {
     pub(super) trying: Trying,
     /// Where on the canvas a part began to be drawn, in the screen's pixels.
     pub(super) drawing: Option<egui::Pos2>,
+    /// Which of its looks the picked part's Reacts card shows: as made,
+    /// pointed at or pressed.
+    pub(super) reacting: usize,
     /// What the pen is doing.
     pub(super) pen: Pen,
     /// What's being dragged on the canvas.
@@ -85,6 +88,7 @@ impl OpenScreen {
             dragged: None,
             held: None,
             drawing: None,
+            reacting: 0,
             pen: Pen::default(),
             trying: Trying::default(),
             picked_size: None,

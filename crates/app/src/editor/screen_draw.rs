@@ -7,7 +7,7 @@ use crate::library::AssetId;
 use crate::ui::theme::{colour, size};
 use eframe::egui::{self, Color32, Rect, Ui, pos2, vec2};
 use game::screens::{self, Element, Screen, Shows};
-use game::shapes::{outline, triangles};
+use game::shapes::{is_on, outline, triangles};
 use std::collections::HashMap;
 
 /// What a screen shows from the game while it plays: the words set on a
@@ -32,6 +32,8 @@ pub(super) struct Values<'a> {
     pub(super) picked: Option<usize>,
     /// In the Screen page, the parts that what's tried there hides.
     pub(super) gone: Option<&'a std::collections::BTreeSet<String>>,
+    /// Whether nothing answers the mouse, as on the Screen page.
+    pub(super) still: bool,
     /// The button the player's keys are on, lit in place of the mouse's.
     pub(super) on_button: Option<&'a game::bridge::OnButton>,
 }
@@ -187,11 +189,22 @@ pub(super) fn draw(
         }
     };
     let items = |element: &Element| items_of(element).len();
+    // How much bigger a part reacting was as last drawn: by the list's item
+    // it's for, if it's in one.
+    let reacting = |element: &Element, item: Option<usize>| {
+        egui::Id::new(("screen reaction", path(element), item))
+    };
+    let grown = |id: egui::Id| ui.ctx().data(|d| d.get_temp::<f32>(id)).unwrap_or(1.0);
     let look = |element: &Element| {
-        values
+        let mut look = values
             .looks
             .and_then(|l| l.get(&path(element)).copied())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        // Here so what it holds grows with it; in a list each item on its own.
+        if element.reacts != screens::Reacts::default() && list_round(screen, element).is_none() {
+            look.scale *= grown(reacting(element, None));
+        }
+        look
     };
     let laid = screen.layout(
         design,
@@ -202,7 +215,6 @@ pub(super) fn draw(
             look: &look,
         },
     );
-    let pointer = ui.ctx().pointer_hover_pos();
     let mut waving = false;
     let mut boxes = Vec::with_capacity(laid.len());
     for at in laid {
@@ -213,6 +225,24 @@ pub(super) fn draw(
         let ink = |c: [f32; 4]| ink([c[0], c[1], c[2], c[3] * at.fade]);
         // The colour the game gives it, in place of its own.
         let tied = values.colours.and_then(|c| c.get(&path(element)).copied());
+        // Clicked where it's drawn, but never on less than it is as made: one
+        // that shrinks when it's pressed would slip from under the mouse.
+        let id = reacting(element, at.item);
+        let was = grown(id);
+        let more = match at.item {
+            Some(_) => was.max(1.0),
+            None => (1.0 / was.max(0.01)).max(1.0),
+        };
+        let hit = Rect::from_center_size(rect.center(), rect.size() * more);
+        let reaction = react(ui, element, &at, hit, id, values, &path);
+        let (rect, scale) = match at.item {
+            Some(_) => (
+                Rect::from_center_size(rect.center(), rect.size() * reaction.size),
+                scale * reaction.size,
+            ),
+            None => (rect, scale),
+        };
+        let filled_as = |own: [f32; 4]| reaction.colour(tied.unwrap_or(own));
         let scale = scale * at.scale;
         match &element.shows {
             Shows::Text {
@@ -292,7 +322,7 @@ pub(super) fn draw(
             } => {
                 let line = outline(points, *closed, box_of(rect));
                 // The game's colour is its fill, or an open one's line.
-                let fill = tied.unwrap_or(*fill);
+                let fill = filled_as(*fill);
                 let edge = tied.filter(|_| !closed).unwrap_or(*edge);
                 draw_shape(
                     &painter,
@@ -339,7 +369,7 @@ pub(super) fn draw(
                 painter.rect(
                     rect,
                     corners * scale,
-                    ink(tied.unwrap_or(*fill)),
+                    ink(filled_as(*fill)),
                     egui::Stroke::new(edge_width * scale, ink(*edge)),
                     egui::StrokeKind::Inside,
                 );
@@ -350,18 +380,10 @@ pub(super) fn draw(
                 colour,
                 font,
                 fill,
-                pointed,
                 corners,
                 ..
             } => {
-                // One button lit at a time: the keys', if they're on one.
-                let over = match values.on_button {
-                    Some(on) => on.item == at.item && on.part == path(element),
-                    None => pointer.is_some_and(|p| rect.contains(p)),
-                };
-                let fill = tied.unwrap_or(*fill);
-                let back = if over { *pointed } else { fill };
-                painter.rect_filled(rect, corners * scale, ink(back));
+                painter.rect_filled(rect, corners * scale, ink(filled_as(*fill)));
                 let lettering = Lettering {
                     size: (text_size * scale).max(1.0),
                     colour: ink(*colour),
@@ -400,7 +422,7 @@ pub(super) fn draw(
         };
         boxes.push(Drawn {
             element: at.element,
-            rect,
+            rect: hit,
             item: at.item,
             words,
             fade: at.fade,
@@ -410,6 +432,101 @@ pub(super) fn draw(
         ui.ctx().request_repaint();
     }
     boxes
+}
+
+/// How far a part has gone towards how it looks pointed at and pressed.
+struct Reacting {
+    /// How big it is now: 1 as made.
+    size: f32,
+    /// The colours it goes to, and how far.
+    to: [Option<([f32; 4], f32)>; 2],
+}
+
+impl Reacting {
+    /// `own`, its colour as made, as it is now.
+    fn colour(&self, own: [f32; 4]) -> [f32; 4] {
+        self.to.iter().flatten().fold(own, |from, (to, share)| {
+            [0, 1, 2, 3].map(|n| from[n] + (to[n] - from[n]) * share)
+        })
+    }
+}
+
+/// Moves `element`, clicked in `rect` as `at` says, on towards how it looks
+/// pointed at or pressed, or back, keeping how big it is by `id`.
+fn react(
+    ui: &Ui,
+    element: &Element,
+    at: &screens::Laid,
+    rect: Rect,
+    id: egui::Id,
+    values: &Values<'_>,
+    path: &impl Fn(&Element) -> String,
+) -> Reacting {
+    let reacts = element.reacts;
+    // A button's own colour for being pointed at, unless it has a reaction's.
+    let button = match &element.shows {
+        Shows::Button { pointed, .. } => Some(*pointed),
+        _ => None,
+    };
+    let plain = Reacting {
+        size: 1.0,
+        to: [None, None],
+    };
+    if (button.is_none() && reacts == screens::Reacts::default()) || values.still {
+        return plain;
+    }
+    // One part lit at a time: the keys', if they're on one.
+    let over = match values.on_button {
+        Some(on) => on.item == at.item && on.part == path(element),
+        None => ui
+            .ctx()
+            .pointer_hover_pos()
+            .is_some_and(|p| is_over(element, rect, p)),
+    };
+    let held = over
+        && ui.input(|i| {
+            let from = i.pointer.press_origin();
+            i.pointer.primary_down() && from.is_some_and(|p| is_over(element, rect, p))
+        });
+    let towards = |name: &str, on: bool| {
+        ui.ctx()
+            .animate_bool_with_time(id.with(name), on, reacts.takes)
+    };
+    let (pointed, pressed) = (towards("pointed", over), towards("pressed", held));
+    let size_of = |r: Option<screens::Reaction>| r.map(|r| r.size);
+    let first = 1.0 + (size_of(reacts.pointed).unwrap_or(1.0) - 1.0) * pointed;
+    let size = match size_of(reacts.pressed) {
+        Some(to) => first + (to - first) * pressed,
+        None => first,
+    };
+    ui.ctx().data_mut(|d| d.insert_temp(id, size));
+    let colour_of = |r: Option<screens::Reaction>| r.and_then(|r| r.colour);
+    let lit = colour_of(reacts.pointed).or(button);
+    Reacting {
+        size,
+        to: [
+            lit.map(|c| (c, pointed)),
+            colour_of(reacts.pressed).map(|c| (c, pressed)),
+        ],
+    }
+}
+
+/// Whether `at` is on `element` drawn in `rect`: a shape by its outline, not
+/// the box round it.
+fn is_over(element: &Element, rect: Rect, at: egui::Pos2) -> bool {
+    match &element.shows {
+        Shows::Shape {
+            points,
+            closed,
+            edge_width,
+            ..
+        } => {
+            let line = outline(points, *closed, box_of(rect));
+            rect.expand(edge_width + 2.0).contains(at)
+                && is_on(&line, *closed, at.into(), edge_width / 2.0 + 2.0)
+        }
+        _ => rect.contains(at),
+    }
 }
 
 /// `rect` as left, top, width and height.
@@ -799,7 +916,7 @@ pub(super) fn fitted(
     }
 }
 
-/// One part drawn by [`draw`]: which, its box on the screen, the list
+/// One part drawn by [`draw`]: which, its box on the screen (to click on), the list
 /// item it's drawn for, and a text's or button's words as shown.
 pub(super) struct Drawn {
     pub(super) element: usize,
@@ -811,8 +928,8 @@ pub(super) struct Drawn {
 }
 
 /// What the mouse at `at` is on, among `drawn` parts of `screen` (called
-/// `name`): the last drawn of those that take it (a panel, a button or a
-/// pop-up), if any.
+/// `name`): the last drawn of those that take it (a panel, a pop-up, and
+/// anything game code hears clicked), if any.
 pub(super) fn on_screen(
     name: &str,
     screen: &Screen,
@@ -821,17 +938,17 @@ pub(super) fn on_screen(
 ) -> Option<game::input::OnScreen> {
     drawn.iter().rev().find_map(|d| {
         let element = &screen.elements[d.element];
-        let takes = matches!(
-            element.shows,
-            Shows::Panel { .. } | Shows::Button { .. } | Shows::Popup { .. }
-        );
-        (takes && d.fade > 0.01 && d.rect.contains(at)).then(|| game::input::OnScreen {
+        let takes = element.is_box() || element.heard().is_some();
+        (takes && d.fade > 0.01 && is_over(element, d.rect, at)).then(|| game::input::OnScreen {
             part: format!("{name}.{}", element.name),
             item: d.item,
-            button: match &element.shows {
-                Shows::Button { heard, .. } => Some((heard.clone(), d.words.clone())),
-                _ => None,
-            },
+            button: element.heard().map(|heard| {
+                let words = match &element.shows {
+                    Shows::Button { .. } => d.words.clone(),
+                    _ => element.name.clone(),
+                };
+                (heard.to_string(), words)
+            }),
         })
     })
 }
@@ -894,6 +1011,7 @@ impl Editor {
             fonts: Some(&self.screen_fonts),
             picked: None,
             gone: None,
+            still: false,
             on_button: state.on_button.as_ref(),
         };
         let pointer = ui
