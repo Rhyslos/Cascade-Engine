@@ -103,6 +103,7 @@ impl Editor {
             );
         }
         self.start_watching();
+        self.stops.ran = 0;
         self.play.start(&self.world);
         let rules = self.level_rules();
         self.world.start_level(&rules, 0.0);
@@ -712,8 +713,10 @@ impl Editor {
             if !self.run_tick_due(tick, last) {
                 return;
             }
+            self.stops.ran += 1;
         }
-        self.after_ticks((last + 1).saturating_sub(first) as u32);
+        let ran = std::mem::take(&mut self.stops.ran);
+        self.after_ticks(ran);
     }
 
     /// What follows `ticks` ticks run: what they printed, played and asked
@@ -789,8 +792,9 @@ impl Editor {
     pub(super) fn tick_ended(&mut self, end: game::bridge::Finished) -> bool {
         self.world = end.world;
         self.game = Some(*end.bridge);
-        // Stops changed while it was stopped.
-        self.give_stops();
+        if self.stops.waiting_to_tell() {
+            self.give_stops();
+        }
         self.tick_ran(end.ran)
     }
 

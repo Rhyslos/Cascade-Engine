@@ -214,6 +214,14 @@ impl Frame {
         self.actions.get(action).copied().unwrap_or_default()
     }
 
+    /// The press that was just made counts for nothing more this tick: it
+    /// pressed a menu's button.
+    pub fn use_up_presses(&mut self) {
+        for action in self.actions.values_mut() {
+            action.pressed = false;
+        }
+    }
+
     /// Whether the game has the action `action`.
     pub fn has(&self, action: &str) -> bool {
         self.actions.contains_key(action)

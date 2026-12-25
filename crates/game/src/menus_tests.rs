@@ -152,6 +152,15 @@ fn accept_presses_the_button_the_keys_are_on_once() {
 }
 
 #[test]
+fn the_press_that_chose_a_button_does_nothing_else() {
+    let mut menu = Menu::new(pause(), false, true);
+    menu.devices.set("Space", true);
+    assert_eq!(menu.go(), ["Resume 0"]);
+    let c = menu.bridge.lua.app_data_ref::<Context>().unwrap();
+    assert!(!c.frame.get("Jump").pressed);
+}
+
+#[test]
 fn a_held_stick_goes_on_after_a_moment() {
     let many = (0..6)
         .map(|n| button(&format!("B{n}"), [10.0, 25.0 * n as f32], None))

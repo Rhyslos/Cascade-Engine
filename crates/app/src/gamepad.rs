@@ -95,11 +95,6 @@ impl Gamepads {
     #[cfg(windows)]
     pub(crate) fn rumble(&mut self, strength: f32) {
         use gilrs::ff::{BaseEffect, BaseEffectType, EffectBuilder, Replay, Ticks};
-        let was = self.rumbling.as_ref().map_or(0.0, |r| r.strength);
-        // Small steps aren't felt, and each is sent to the gamepad.
-        if strength == was || (strength > 0.0 && (strength - was).abs() < 0.02 && was > 0.0) {
-            return;
-        }
         let Some(gilrs) = self.gilrs.as_mut() else {
             return;
         };
@@ -109,6 +104,11 @@ impl Gamepads {
             .map(|(id, _)| id);
         if self.rumbling.as_ref().is_some_and(|r| Some(r.pad) != pad) {
             self.rumbling = None;
+        }
+        let was = self.rumbling.as_ref().map_or(0.0, |r| r.strength);
+        // Small steps aren't felt, and each is sent to the gamepad.
+        if strength == was || (strength > 0.0 && (strength - was).abs() < 0.02 && was > 0.0) {
+            return;
         }
         let Some(pad) = pad else {
             return;

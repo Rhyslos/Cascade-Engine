@@ -498,7 +498,8 @@ impl Editor {
     pub(super) fn run(&mut self, ui: &egui::Ui) {
         let real = ui.input(|i| i.unstable_dt);
         self.feed(ui);
-        let away = self.keep_away(!ui.input(|i| i.focused));
+        let behind = !ui.input(|i| i.focused);
+        let away = self.keep_away(behind);
         let ticks = if self.running() && !away {
             let speed = self.game.as_ref().map_or(1.0, |game| game.speed());
             self.clock.speed = speed;
@@ -507,7 +508,8 @@ impl Editor {
             {
                 game.time_passed(f64::from(real));
             }
-            self.clock.advance(f64::from(real))
+            let frames = if behind { self.graphics().most_away } else { 0 };
+            self.clock.advance_drawn(f64::from(real), frames)
         } else {
             0
         };

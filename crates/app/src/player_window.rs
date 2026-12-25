@@ -31,7 +31,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
 use winit::monitor::MonitorHandle;
 use winit::window::{
-    CursorGrabMode, CursorIcon, CustomCursor, Fullscreen, Window, WindowAttributes, WindowId,
+    CursorGrabMode, CursorIcon, CustomCursor, Fullscreen, Icon, Window, WindowAttributes, WindowId,
 };
 
 /// What a game being tried says once it's been played, with how long each
@@ -44,6 +44,8 @@ const MOST_LOST: usize = 4;
 const SOON: Duration = Duration::from_secs(60);
 /// How many frames shown make a mode one that works.
 const WORKS_AFTER: u32 = 30;
+/// How many of the pictures a game points with are kept ready.
+const MOST_POINTERS: usize = 8;
 /// How long until a window that can't be drawn in (put away, or covered) is
 /// tried again, the game played on by as much: short enough that every tick
 /// is run.
@@ -115,6 +117,7 @@ pub(crate) fn play(
         awake: Awake::default(),
         modifiers: Modifiers::default(),
         lost: Vec::new(),
+        icon: None,
         ended: None,
     };
     let events = EventLoop::new().map_err(|e| e.to_string())?;
@@ -157,6 +160,8 @@ struct Player {
     modifiers: Modifiers,
     /// When cards were lost, lately.
     lost: Vec<Instant>,
+    /// The project's icon, for every window it has.
+    icon: Option<Icon>,
     /// How it ended, once it has.
     ended: Option<Result<(), String>>,
 }
@@ -186,10 +191,16 @@ struct Drawn {
     config: wgpu::SurfaceConfiguration,
     /// Whether the window changed since the surface was set to it.
     stale: bool,
+    /// Whether the window's surface was lost, and setting it again is being
+    /// tried.
+    unwell: bool,
     /// The picture it points with, and whether the mouse came in since it was
     /// given to it.
     pointer: Option<PointerPicture>,
     entered: bool,
+    /// The pictures it has pointed with, ready to be pointed with again: none
+    /// for one that can't be.
+    pointers: Vec<(PointerPicture, Option<CustomCursor>)>,
     /// Whether the mouse is kept inside it.
     kept_inside: bool,
     /// Whether it moved or changed size since its place was noted.
@@ -220,6 +231,7 @@ enum Frame {
 impl Player {
     /// Ends the game, and says how.
     fn end(&mut self, events: &ActiveEventLoop, how: Result<(), String>) {
+        self.memory.never_mind();
         self.ended.get_or_insert(how);
         events.exit();
     }
@@ -318,10 +330,7 @@ impl Player {
                     game.alone_is_tried();
                 }
                 let own = &self.file.window;
-                let icon = game.picture_file(&own.icon).and_then(icon);
-                if icon.is_some() {
-                    drawn.window.set_window_icon(icon);
-                }
+                self.icon = game.picture_file(&own.icon).and_then(icon);
                 let picture = LoadingPicture::new(own, game.picture_file(&own.picture));
                 self.loading = Some(Loading {
                     picture,
@@ -337,6 +346,9 @@ impl Player {
     fn start(&mut self, events: &ActiveEventLoop, window: Option<(Mode, Arc<Window>)>) {
         let started = self.open(events, window).and_then(|mut drawn| {
             self.take_up(&drawn)?;
+            if self.icon.is_some() {
+                drawn.window.set_window_icon(self.icon.clone());
+            }
             if let Some(loading) = &mut self.loading {
                 loading.picture.let_go();
             }
@@ -361,7 +373,10 @@ impl Player {
             return;
         };
         if !self.file.graphics.recover || self.lost.len() > MOST_LOST {
-            return self.end(events, Err("the graphics card stopped".to_string()));
+            // Its mode counts as failed, if it was never seen to work.
+            self.ended
+                .get_or_insert(Err("the graphics card stopped".to_string()));
+            return events.exit();
         }
         log::say("WARN", "The graphics card stopped: drawing again");
         let window = (drawn.mode, Arc::clone(&drawn.window));
@@ -384,7 +399,10 @@ impl Player {
         let loading = &mut self.loading;
         let tried = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             drawn.show(|ui, gpu| match loading {
-                Some(loading) => loading.picture.show(ui),
+                Some(loading) => {
+                    game.alone_loads(ui.ctx());
+                    loading.picture.show(ui);
+                }
                 None => going = game.alone_frame(ui, gpu),
             })
         }));
@@ -410,8 +428,9 @@ impl Player {
         {
             return self.end(events, Err(why));
         }
-        let chosen = game.window_chosen();
-        if chosen != self.chosen {
+        if let Some(chosen) = game.window_chosen()
+            && chosen != self.chosen
+        {
             self.settings = self.file.graphics.chosen_by(&chosen);
             self.full_screen = chosen
                 .full_screen
@@ -424,8 +443,7 @@ impl Player {
         );
         let pointer = game.pointer_picture().cloned();
         if pointer != drawn.pointer || std::mem::take(&mut drawn.entered) {
-            let picture = pointer.as_ref().and_then(|p| game.picture_file(&p.id));
-            drawn.point_with(events, pointer, picture.as_ref());
+            drawn.point_with(events, pointer, |id| game.picture_file(id));
         }
         let forward = self.copy.as_mut().is_some_and(OneCopy::asked_forward);
         let in_front = drawn.window.has_focus();
@@ -438,6 +456,13 @@ impl Player {
                 drawn.window.set_minimized(false);
                 drawn.window.focus_window();
             }
+        }
+        // Counted whether or not it's still loading.
+        if matches!(shown, Frame::Shown)
+            && let Some(drawn) = &self.drawn
+            && drawn.frames == WORKS_AFTER
+        {
+            self.memory.worked();
         }
         if matches!(shown, Frame::Shown | Frame::Rests) && self.loading.is_some() {
             return self.load(events);
@@ -461,9 +486,6 @@ impl Player {
                         drawn.begun = now;
                         drawn.again(events);
                     }
-                }
-                if drawn.frames == WORKS_AFTER {
-                    self.memory.worked();
                 }
                 if self.loading.is_none() {
                     self.played += 1;
@@ -683,8 +705,10 @@ impl Drawn {
             surface,
             config,
             stale: true,
+            unwell: false,
             pointer: None,
             entered: false,
+            pointers: Vec::new(),
             kept_inside: false,
             moved: true,
             seen: false,
@@ -720,18 +744,29 @@ impl Drawn {
         }
     }
 
-    /// Points with `pixels` as `picture` says: with the computer's own pointer
-    /// without one, or when it can't be.
+    /// Points as `picture` says, its pixels from `read` the first time: with
+    /// the computer's own pointer without one, or when it can't be.
     fn point_with(
         &mut self,
         events: &ActiveEventLoop,
         picture: Option<PointerPicture>,
-        pixels: Option<&image::RgbaImage>,
+        read: impl FnOnce(&str) -> Option<image::RgbaImage>,
     ) {
-        let made = picture.as_ref().zip(pixels).and_then(|(picture, pixels)| {
-            let (pixels, [w, h], [x, y]) = drawn(pixels, picture)?;
-            let source = CustomCursor::from_rgba(pixels, w, h, x, y).ok()?;
-            Some(events.create_custom_cursor(source))
+        let made = picture.as_ref().and_then(|picture| {
+            if let Some((_, made)) = self.pointers.iter().find(|(p, _)| p == picture) {
+                return made.clone();
+            }
+            let make = || {
+                let (pixels, [w, h], [x, y]) = drawn(&read(&picture.id)?, picture)?;
+                let source = CustomCursor::from_rgba(pixels, w, h, x, y).ok()?;
+                Some(events.create_custom_cursor(source))
+            };
+            let made = make();
+            if self.pointers.len() >= MOST_POINTERS {
+                self.pointers.remove(0);
+            }
+            self.pointers.push((picture.clone(), made.clone()));
+            made
         });
         match made {
             Some(pointer) => self.window.set_cursor(pointer),
@@ -777,8 +812,18 @@ impl Drawn {
         let Some(next) = self.next.take() else {
             use wgpu::CurrentSurfaceTexture as Got;
             match self.surface.get_current_texture() {
-                Got::Success(next) | Got::Suboptimal(next) => self.next = Some(next),
-                Got::Outdated | Got::Lost => self.stale = true,
+                Got::Success(next) | Got::Suboptimal(next) => {
+                    self.unwell = false;
+                    self.next = Some(next);
+                }
+                // One that stays lost needs a new surface: all is opened
+                // again.
+                Got::Lost | Got::Validation if self.unwell => return Frame::Lost,
+                Got::Lost => {
+                    self.unwell = true;
+                    self.stale = true;
+                }
+                Got::Outdated => self.stale = true,
                 Got::Timeout | Got::Occluded | Got::Validation => return self.unseen(play),
             }
             return Frame::Ready;

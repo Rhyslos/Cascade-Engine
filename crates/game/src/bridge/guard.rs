@@ -65,13 +65,37 @@ impl Guard {
 
     /// A tick of game code starts: it has until the time limit.
     pub(super) fn start(&self) {
+        self.start_with(super::TIME_LIMIT);
+    }
+
+    fn start_with(&self, time: std::time::Duration) {
         self.tick.set(self.tick.get() + 1);
         let (lock, wake) = &*self.shared;
         let mut waiting = lock
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        waiting.deadline = Some((self.tick.get(), Instant::now() + super::TIME_LIMIT));
+        waiting.deadline = Some((self.tick.get(), Instant::now() + time));
         wake.notify_one();
+    }
+
+    /// The tick stands still while its code isn't running: how long it had
+    /// left, for [`Guard::go_on`].
+    pub(super) fn hold(&self) -> std::time::Duration {
+        let left = {
+            let waiting = self.shared.0.lock();
+            let waiting = waiting.unwrap_or_else(std::sync::PoisonError::into_inner);
+            waiting.deadline.map(|(_, at)| at)
+        };
+        self.end();
+        // With no deadline, it was late already.
+        left.map_or(std::time::Duration::ZERO, |at| {
+            at.saturating_duration_since(Instant::now())
+        })
+    }
+
+    /// The tick goes on with the time it had `left`.
+    pub(super) fn go_on(&self, left: std::time::Duration) {
+        self.start_with(left);
     }
 
     /// The tick's code ended, in time or not.

@@ -211,6 +211,8 @@ impl Editor {
         self.flows.clear();
         self.flow_cas = None;
         self.watching = super::flow_watch::Watching::default();
+        // Its stops are at lines of its own files.
+        self.stops = super::stops::Stops::default();
         // Left open, they'd be saved into this project.
         self.screen_page = None;
         self.screens_behind.clear();

@@ -19,6 +19,9 @@ pub(super) struct Laid {
     fade: Option<Fade>,
     flash: Option<Flash>,
     pub(super) slow: Option<Slow>,
+    /// How much longer nothing moves, in the player's seconds: slow motion
+    /// waits behind it.
+    frozen: f64,
     /// The moments' own flash, over the level, and fade, over everything.
     pub(super) of_moments: [Option<[f32; 4]>; 2],
     /// The level to go to once it's faded out, and over how many seconds
@@ -116,11 +119,22 @@ impl Laid {
 
     /// How fast the game runs now: 1 as usual, 0 frozen.
     pub(super) fn speed(&self) -> f64 {
+        if self.frozen > 0.0 {
+            return 0.0;
+        }
         self.slow.map_or(1.0, |s| s.speed)
+    }
+
+    /// Holds everything still for `seconds` of the player's.
+    pub(super) fn freeze(&mut self, seconds: f64) {
+        self.frozen = self.frozen.max(seconds);
     }
 
     /// `seconds` of the player's time have gone by.
     pub(super) fn time_passed(&mut self, seconds: f64) {
+        let still = self.frozen.min(seconds);
+        self.frozen -= still;
+        let seconds = seconds - still;
         if let Some(slow) = &mut self.slow {
             slow.left -= seconds;
             if slow.left <= 0.0 {
@@ -404,6 +418,11 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         let [speed] = real("World.slow", [speed])?;
         let left = f64::from(length("World.slow", seconds)?);
         context(lua, |c| {
+            if speed <= 0.0 && left > 0.0 {
+                c.laid.freeze(left);
+                return;
+            }
+            c.laid.frozen = 0.0;
             c.laid.slow = (left > 0.0).then_some(Slow {
                 speed: speed.clamp(0.0, 1.0),
                 left,
