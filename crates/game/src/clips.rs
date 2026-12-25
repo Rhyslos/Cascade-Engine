@@ -29,6 +29,8 @@ pub const MOST_CLIPS: usize = 1000;
 pub const MOST_FRAMES: usize = 1000;
 /// The most events in a clip.
 pub const MOST_EVENTS: usize = 1000;
+/// The most moments on a clip's frames.
+pub const MOST_MOMENTS: usize = 64;
 /// The most sounds on a clip's frames.
 pub const MOST_SOUNDS: usize = 200;
 /// The most hitboxes in a clip.
@@ -182,6 +184,19 @@ pub struct FrameSound {
     pub volume: f32,
 }
 
+/// A moment played on the entity as a frame of a clip shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameMoment {
+    /// The frame it's on, counted from 1.
+    pub frame: u32,
+    /// The moment, by its file's key.
+    pub moment: String,
+    /// How strong: 1 as the moment is.
+    #[serde(default = "one")]
+    pub strength: f32,
+}
+
 fn one() -> f32 {
     1.0
 }
@@ -214,6 +229,9 @@ pub struct Clip {
     /// The sounds its frames play.
     #[serde(default, rename = "sound", skip_serializing_if = "Vec::is_empty")]
     pub sounds: Vec<FrameSound>,
+    /// The moments its frames play, on the entity.
+    #[serde(default, rename = "moment", skip_serializing_if = "Vec::is_empty")]
+    pub moments: Vec<FrameMoment>,
     /// Its hitboxes, each on for some of its frames.
     #[serde(default, rename = "hitbox", skip_serializing_if = "Vec::is_empty")]
     pub hitboxes: Vec<Hitbox>,
@@ -278,6 +296,7 @@ impl Clip {
             }],
             events: Vec::new(),
             sounds: Vec::new(),
+            moments: Vec::new(),
             hitboxes: Vec::new(),
             holds: Vec::new(),
         }
@@ -754,6 +773,20 @@ pub fn read(text: &str) -> Result<Clips, ClipsError> {
         {
             return Err(ClipsError(format!(
                 "{}'s sounds are each 0 to 2 times as loud as made",
+                clip.name
+            )));
+        }
+        if clip.moments.len() > MOST_MOMENTS {
+            return Err(ClipsError(format!("{} has too many moments", clip.name)));
+        }
+        let strongest = crate::moments::STRONGEST;
+        if clip
+            .moments
+            .iter()
+            .any(|m| !m.strength.is_finite() || !(0.0..=strongest).contains(&m.strength))
+        {
+            return Err(ClipsError(format!(
+                "{}'s moments are each 0 to {strongest} times as strong as made",
                 clip.name
             )));
         }

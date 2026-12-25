@@ -1226,6 +1226,28 @@ says = "How fast words type out: 1 is as made."
 in = ["to|To|number|1.0"]
 cas = "Settings.setTextSpeed({to})"
 read = "Settings.textSpeed()"
+[[node]]
+key = "setShaking"
+name = "Set shaking"
+twin = "Shaking"
+job = "see"
+menu = "Light and effects"
+icon = "cam"
+says = "Whether the picture shakes, for players who can't play with it. It's kept between runs."
+in = ["to|To|bool|true"]
+cas = "Settings.setShaking({to})"
+read = "Settings.shaking()"
+[[node]]
+key = "setFlashes"
+name = "Set flashes"
+twin = "Flashes"
+job = "see"
+menu = "Light and effects"
+icon = "see"
+says = "Whether the whole picture flashes, for players who can't play with it. It's kept between runs."
+in = ["to|To|bool|true"]
+cas = "Settings.setFlashes({to})"
+read = "Settings.flashes()"
 
 # ---------------------------------------------------------------- The world
 [[node]]

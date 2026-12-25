@@ -102,7 +102,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `seasons.rs` | Everything shown in one look at once, such as a season's. |
 | `clips_page.rs` | The Animations page: an animations file's list, its frames playing, and its settings. |
 | `frame_picker.rs` | Picking an animation's frames from its sheet on that page, each row a direction, cutting a picture not cut yet; and the ring showing an animation every way it faces. |
-| `clip_sounds.rs` | Sounds on an animation's frames, on that page. |
+| `clip_sounds.rs` | Sounds and moments on an animation's frames, on that page. |
 | `clip_hitboxes.rs` | Hitboxes on the Clips page. |
 | `screen_page.rs` | The Screen page, and drawing a screen in the game. |
 | `screen_fonts.rs` | The project's fonts, for screens' words. |

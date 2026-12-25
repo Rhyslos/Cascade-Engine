@@ -1012,3 +1012,6 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **On its page a moment is shown on something in the level that's open,** twice as close as in the game, as if hit from the left. *Alternative:* a small scene of its own.
 - **A new moment called Hit, Bang or Hurt starts as that one;** another starts as a hit. *Alternative:* empty.
 - **At most 64 moments at once,** the oldest ending. *Alternative:* the weakest.
+- **A moment on an animation's frame is played on whoever is animated,** in every way it faces, and pushes nobody, as no hit came from anywhere. A swing that hits someone plays its own from code. *Alternative:* also played on whatever the frame's hitbox strikes.
+- **With Flashes off, the whole picture never flashes;** what a moment is on still changes colour for its blink, and a fade still fades. *Alternative:* those off too, which can hide that a hit landed.
+- **The options screen made by the editor has both switches;** one made before keeps what it had. *Alternative:* the old one changed.

@@ -432,7 +432,10 @@ impl Editor {
         }
         let picture_names = self.picture_choices();
         let layer_names = self.layer_names();
-        let sounds = self.sound_choices();
+        let sounds = clip_sounds::Choices {
+            sounds: self.sound_choices(),
+            moments: self.moment_choices(),
+        };
         let mut hear = Vec::new();
         let per_unit = self.pixels.per_unit;
         let Some(page) = &mut self.clips_page else {
@@ -720,7 +723,7 @@ fn playing(
     picture: Option<(egui::TextureId, [u32; 2])>,
     now: f64,
     per_unit: f32,
-    sounds: &clip_sounds::Names,
+    sounds: &clip_sounds::Choices,
 ) {
     use super::clip_hitboxes::{self as hitboxes, BAR_ROW, OnFrame};
     let Some(clip) = page.clips.clips.get(page.picked).cloned() else {
@@ -812,8 +815,9 @@ fn playing(
     {
         page.hitboxes.picked = Some(n);
     }
-    // The strip grows a row of bars for each hitbox, over the sounds' row.
-    let strip_h = size::CLIP_STRIP_H + clip.hitboxes.len() as f32 * BAR_ROW + clip_sounds::ROW_H;
+    // The strip grows a row of bars for each hitbox, over what its frames
+    // play.
+    let strip_h = size::CLIP_STRIP_H + clip.hitboxes.len() as f32 * BAR_ROW + clip_sounds::ROWS_H;
     // The frame playing, as large as fits.
     let stage = Rect::from_min_max(
         pos2(room.left(), bar.bottom() + size::GAP),
@@ -931,7 +935,7 @@ fn playing(
                     let (whole, _) = ui.allocate_exact_size(
                         vec2(
                             size::CLIP_FRAME,
-                            size::CLIP_STRIP_H - 16.0 + rows + clip_sounds::ROW_H,
+                            size::CLIP_STRIP_H - 16.0 + rows + clip_sounds::ROWS_H,
                         ),
                         Sense::hover(),
                     );
@@ -950,7 +954,7 @@ fn playing(
                     }
                     if let Some(editing) = page.clips.clips.get_mut(page.picked) {
                         hitboxes::bars_under(ui, tile, n, editing, &mut page.hitboxes.picked);
-                        clip_sounds::cell(ui, clip_sounds::under(tile, rows), n, editing, sounds);
+                        clip_sounds::cells(ui, clip_sounds::under(tile, rows), n, editing, sounds);
                     }
                     let square =
                         Rect::from_min_size(tile.min, vec2(size::CLIP_FRAME, size::CLIP_FRAME));
@@ -1059,12 +1063,12 @@ fn playing(
                 let response = widgets::add_tile(ui, size::CLIP_FRAME, "Add frames from the sheet");
                 let tile = response.rect;
                 if let Some(editing) = page.clips.clips.get(page.picked) {
-                    let at = pos2(
-                        tile.right() + size::GAP,
-                        tile.top() + size::CLIP_STRIP_H - 16.0,
-                    );
+                    // Level with the frames: this tile, shorter than they are
+                    // with their rows, sits lower.
+                    let top = tiles.first().map_or(tile.top(), |t| t.top());
+                    let at = pos2(tile.right() + size::GAP, top + size::CLIP_STRIP_H - 16.0);
                     hitboxes::names_after(ui, at, editing);
-                    clip_sounds::row_name(ui, at + vec2(0.0, 2.0 + rows));
+                    clip_sounds::row_names(ui, at + vec2(0.0, 2.0 + rows));
                 }
                 if response
                     .on_hover_text("Add frames from the sheet")
@@ -1222,7 +1226,7 @@ fn clip_settings(
     picture: frame_picker::Drawn,
     pictures: &[(String, String)],
     layer_names: &[String],
-    sounds: &clip_sounds::Names,
+    sounds: &clip_sounds::Choices,
 ) {
     let under = frame::column_head(
         ui,
@@ -1267,7 +1271,7 @@ fn clip_settings(
                     page.facing = facing;
                     page.frames_picked.clear();
                 }
-                clip_sounds::card(ui, clip, sounds, &mut page.hears);
+                clip_sounds::cards(ui, clip, sounds, &mut page.hears);
                 fields::card(ui, "Frame events", |ui| {
                     let mut remove = None;
                     for (n, event) in clip.events.iter().enumerate() {

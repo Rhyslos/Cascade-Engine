@@ -167,7 +167,13 @@ impl Context {
                 }
             }
             let before = one.moment.feel(from, one.strong).pushed;
-            let feel = one.moment.feel(one.gone, one.strong);
+            let mut feel = one.moment.feel(one.gone, one.strong);
+            if !self.settings.shaking {
+                feel.shake = 0.0;
+            }
+            if !self.settings.flashes {
+                feel.flash = None;
+            }
             self.world.feel(one.at, one.on, &feel);
             over[0] = feel.flash.or(over[0]);
             over[1] = feel.fade.or(over[1]);
