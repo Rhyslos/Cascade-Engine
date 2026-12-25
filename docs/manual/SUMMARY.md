@@ -24,6 +24,7 @@ It opens from **File › Documentation** in the editor, or with `F1`, and needs 
 - [Playing and changing as you play](playing.md)
 - [Finding problems: Problems, the Console and the speed test](finding-problems.md)
 - [Project settings: the picture, the keys, tags and layers](project-settings.md)
+- [Exporting: a game others can play](exporting.md)
 
 ## Building a level
 
@@ -42,6 +43,8 @@ It opens from **File › Documentation** in the editor, or with `F1`, and needs 
 - [Animations and hitboxes: frame by frame](clips.md)
 - [Skeletons: pictures on bones](skeletons.md)
 - [Effects: sparks, smoke and dust](effects.md)
+- [Moments: a hit that's felt](moments.md)
+- [Light, trails and palettes](light-trails-palettes.md)
 - [Sound and music](sound.md)
 
 ## Words and menus
@@ -57,6 +60,8 @@ It opens from **File › Documentation** in the editor, or with `F1`, and needs 
 - [Cas in ten minutes](cas.md)
 - [Writing code: the code page, mistakes and built-in code](code-page.md)
 - [Links: join things without code](links.md)
+- [Flows: code made of nodes](flows.md)
+- [Stopping code to look at it](stopping-code.md)
 
 ## How to
 

@@ -187,6 +187,7 @@ end
 - **One key can be in two actions,** such as W in both Move and Jump: pressing it sets off both, the same tick. The Input page notes it under the table, in case it's a slip, but it's never a mistake.
 - A misspelt action is a mistake before the game runs, since `Action` holds only the game's own actions.
 - **An action's name must be one Cas can use:** letters, digits and `_`, starting with a letter, and not one of Cas's own words (`end`, `is`, `wait` and the rest). One that isn't is left out of `Action`, with a note saying so; the others still work.
+- **`Input.rumble(strength, seconds)`** rumbles the gamepad, from 0 to 1, dying away.
 
 ### The mouse on game things
 
@@ -251,6 +252,18 @@ end
 - **`entity.visible`** (`true` as made, unless Visible is unticked on its Look card, for something hidden as the game starts, such as a secret door): `false` hides the entity and all its children. They're still there: they move, block and hear events as before, and only aren't drawn. Reading it gives the entity's own setting, not its parent's.
 - An entity with no picture (no look) has no tint, flash or piece: reading gives `nothing`, and setting changes nothing.
 - All of these are kept in saved games, and put back when the game stops, as everything it does is.
+- **`entity.palette`** is the palette its picture is drawn in, from the state `Palette` (File › Project settings › Palettes), or `nothing` for its own colours.
+- **`World.setLook(Look.Winter)`** shows everything whose sprite sheet or animations have a look by that name in it, and `World.setLook(nothing)` each one's own picture. **`World.look()`** reads it.
+
+## Light
+
+A Light (+ Component › Light) shows where the level is dark. `World.setLight(colour)` says how dark: the whole picture is multiplied by the colour, `[1, 1, 1]` for daylight, `[0.35, 0.4, 0.6]` for a blue evening. **`World.light()`** reads it. It stays from one level to the next, and is kept in saved games.
+
+- **`entity.lightOn`** (`bool`), **`entity.lightReach`** (`float`, in units) and **`entity.lightColour`** (`Colour`) read and set an entity's light.
+
+## Trails
+
+- **`entity.trailOn`** (`bool`) turns a Trail (+ Component › Trail) on and off: copies behind a dash, or a ribbon behind a sword. It starts off. Turned off, what's there fades away. An animation can turn it on by its frames instead, on the Animations page.
 
 ## Draw order
 
@@ -388,6 +401,7 @@ end
 - **What's at a cell:** `World.within(entity.cellMiddle(cell), 0.5, Tag.Crop)` finds what stands on it (Other entities).
 - `Tile` holds the names of the tiles of the level's tile maps, as their pages name them (an older map's are its picture's pieces), so a game can paint a tile no cell shows yet. A misspelt one is a mistake before the game runs, and a name Cas can't use is left out, with a note saying so, as with `Animation`. The Atlas window (right-click a picture › Atlas…) names a picture's pieces so game code can use them (`Grass1`, `Grass2`…, starting with what Names start with says), and a click on a piece renames it; a picture cut before that, whose names game code can't use, has Rename them for code there. A renamed piece is renamed wherever it's shown: looks, tile maps, animations and bones, in every level and file. A tile renamed on its tile map's page is renamed wherever a level paints it, as the tile map is saved.
 - An entity with no tile map has no tiles: `tileAt` gives `nothing`, and `setTile` changes nothing. What the game paints is put back when it stops, as everything it does is.
+- **`entity.fillTiles(from, to, tile)`** paints every cell from one corner to the other, or empties them with `nothing`: quicker than one by one, for a level made by code.
 
 ## Colliders
 
@@ -617,6 +631,32 @@ end
 - **`Camera.shake(intensity, seconds, camera)`**: shakes that camera entity instead, if it has a Camera.
 - **To feel the numbers,** pick the camera while playing: its card has **Try a shake**, a strength and seconds with a Shake button that does the same.
 - With no camera to shake, it's a problem that says how to make one.
+- **`Camera.pan(to, seconds)`** slides what's seen to a place and stays there, the camera going on following underneath; **`Camera.panBack(seconds)`** slides back. A pan may leave the room the camera is kept in.
+- **`Camera.zoom(times, seconds)`**: 2 is twice as close, 1 as made. It stays. **`Camera.isMoving()`** says whether a pan or a zoom is still on its way, and **`Camera.position()`** the middle of what's seen.
+- **`Camera.flash(seconds, colour)`** lays a colour over the level, under its screens, dying away: white, unless told.
+- **`Camera.fadeOut(seconds, colour)`** takes everything to a colour, screens and all, and stays there: black, unless told. **`Camera.fadeIn(seconds)`** brings it back.
+- These count the game's seconds, so they're slower in slow motion.
+
+## Moments
+
+A moment (File › New moment…) is a shake, a flash, a freeze, sparks and a sound made together. Game code plays one by the state `Moment`:
+
+```cas
+import Entity, Hitbox, Moment, Moments from "game";
+
+module Struck {
+    link entity.StruckBy: struck;
+    method struck(Entity attacker, Hitbox with) {
+        Moments.playOn(Moment.SwordHit, entity, attacker.position);
+    }
+}
+end
+```
+
+- **`Moments.play(moment, at, strength)`** plays it at a place, on nobody.
+- **`Moments.playOn(moment, who, from, strength)`** plays it on an entity, which flashes and is squashed, and is pushed away from the place `from`, if there's one.
+- A strength of 2 is twice as strong, 1 unless given.
+- **`World.slow(speed, seconds)`** runs the whole game at a share of its speed, and **`World.freeze(seconds)`** stops it. Both count the player's seconds. A freeze in the middle of slow motion waits before the rest of it.
 
 ### Camera areas
 
@@ -733,6 +773,7 @@ end
 - **`entity.get(Health)`** gives its Health (or one built on Health with `like`), or `nothing`; **`has(Health)`** says whether it has one; **`all(Health)`** gives every one.
 - **`World.tileMap()`**: the level's first tile map, or `nothing` when it has none.
 - **`World.having(Health)`**: every entity with a Health, in the level's order.
+- **`entity.walkTo(to, speed)`** sends it walking to a place, round what blocks, over the tile map it stands on, and gives whether there's a way. It goes at its character's run speed unless given one. **`entity.Arrived`** is sent as it comes there, **`entity.isWalking()`** says whether it's on its way, and **`entity.stopWalking()`** stops it.
 
 ## Text in the world
 
@@ -764,7 +805,7 @@ end
 
 ## Sound
 
-Game code plays the project's sound files (`.wav` and `.ogg` in the Library, where a double-click plays one) by the state `SoundFile`, and music through the same module:
+Game code plays the project's sounds (`.wav` and `.ogg` files, and those made on a page of their own, `.csound`) by the state `SoundFile`, and music through the same module:
 
 ```cas
 import Sound, SoundFile, Input, Action from "game";
@@ -785,7 +826,9 @@ end
 - **`Sound.play(sound, volume)`** plays a sound once, heard the same everywhere: a menu's click, a pickup. The volume is 1 as the file is unless given, 0 silent, and up to 2, twice as loud.
 - **`Sound.playAt(sound, at, volume)`** plays it at a place in the world. It's heard from the middle of the game's view: loudest there, fading evenly to nothing a view's width away (or as far as Project settings › Sound says), and to the left or right as it is. A sound too far away isn't played at all.
 - **A level's own music** is set on its Level card (Properties, with nothing picked): Music and Volume. It starts as the level does, at Play and when game code changes to it, as `Sound.playMusic` would; music its code starts straight away plays instead. A level with no music leaves what's playing alone.
-- **`Sound.playMusic(music, volume)`** loops a sound as the game's music. Another piece of music fades in as the one playing fades out; the same one again carries on at its new volume. **`Sound.setMusicVolume(volume)`** and **`Sound.stopMusic()`** change and end it.
+- **`Sound.stopSound(sound, fade)`** stops every one playing of a sound, fading over so many seconds, or at once. A sound with **Goes on until it's stopped** ticked on its page plays until then, or until the game goes to another level. It doesn't stop one placed on an entity.
+- **`entity.soundOn`** (`bool`) turns the sound placed on an entity (+ Component › Sound) on and off.
+- **`Sound.playMusic(music, volume, fade)`** loops a sound as the game's music. Another piece of music fades in as the one playing fades out; the same one again carries on at its new volume. **`Sound.setMusicVolume(volume)`** and **`Sound.stopMusic(fade)`** change and end it. Fades are half a second unless given.
 - Sounds and music pause with the game and fade out on Stop. At most 64 sounds play at once; past that, a louder one takes the place of the quietest. A sound whose file can't be read is a warning in the Console, and the game goes on.
 - **A game runs the same with no sound card:** game code only asks for sounds, and the editor plays them. Played from the command line, nothing is heard.
 - File names start with a capital, as for levels: `shot.wav` is `SoundFile.Shot`.
@@ -813,6 +856,7 @@ end
 - File names start with a capital, as for sounds: `sparks.ceffect` is `EffectFile.Sparks`.
 - **Each play is new:** an effect's particles come from new random numbers each time it plays, and each round an entity's effect plays again, so sparks never fly the same way twice. Tick **Baked** in its Effect card (Properties, with the effect open) to keep the play its preview shows: a baked effect plays exactly that way every time.
 - **Adds light** makes particles brighten what's behind them, in the game as in the effect's preview. In a dark level they're dimmed with everything else: give a torch a Light too.
+- **`entity.effectOn`** (`bool`) starts and stops the effect on an entity. Untick **Plays from the start** on its card for one that waits.
 
 ## Paths
 
@@ -919,6 +963,10 @@ end
 - **Built-in code** is code kept inside a saved entity's own file (`Slime.centity`) instead of a `.cas` file of its own, so it goes wherever the entity goes and every copy of it runs it. With the entity open on its tab and its top entity picked, + Code › Built-in code writes a module named after the file into it, puts it on the entity and opens it on its own code page, where `Ctrl + S` saves it into the file and its mistakes are listed under it (a click goes to the line). It's one of the game's files like any other, named after its entity file (`Slime.centity.cas` in Problems), and a component card's Open code opens it on the code page. Unlike a `.cas` file, it has no Open elsewhere: it lives inside the entity's file.
 - **Code in this level** is a plain `module` put on the level itself rather than an entity: a day and night, the level's own rules. With nothing picked, Properties shows it under Code in this level, with **+ Code for the level** and a card for each, its fields set there as an entity's are; it's saved in the level file. As the level starts playing it's put on an entity of its own called *Level code*, so it runs, is saved in saved games and ends with the level like any other component; pick that entity while playing to see its values.
 - **In the editor,** the game goes on in the other level, and nothing done there is kept, by the game or by hand; the Changes tab and the status bar say so. Stop comes back to the level you pressed Play in, as it was. To change the other level, open it.
+- **`World.changeLevel(level, fade)`** can take seconds to fade: the picture goes black first, the game held still, then comes back.
+- **`World.visit(level, who, at, fresh)`** takes an entity to another level and keeps this one as it is, to come back to. It stands where it last stood there, or on the entity with the tag `at`. With `fresh` as `true` the level starts over, the same one again too: the next floor of a mine. Going anywhere with `changeLevel` forgets the levels kept.
+- **`quit;`** closes the finished game. In the editor it's as pressing Stop.
+- **`Build.has(Feature.Demo)`** says whether this export of the game has a feature (File › Export…, Words your code can ask for). While playing in the editor, none do.
 
 ## Bones
 
@@ -1047,6 +1095,8 @@ end
 
 - **A part faded right out takes no clicks,** though it's still shown: hide it once it has faded, if nothing should be there.
 - **`Screens.setItems(list, items)`** gives a list its items, as words: `Screens.setItems(ScreenPart.Shop.Goods, ["Sword", "Shield"]);` shows its parts twice. A list shows at most 200.
+- **By keys and gamepad:** while the game is held still, Move goes between a shown screen's buttons and Accept (Jump without one) presses one, heard as a click is. A screen with **Keys work while the game runs** ticked does it always.
+- **`Screens.setSavePicture(part, name)`** shows the picture of the game saved under a name in a picture part, and **`Screens.setSavePictures(part, names)`** one for each item of a list.
 
 ## Translations
 
@@ -1182,6 +1232,10 @@ end
 - **`Settings.textSpeed()`** and **`setTextSpeed(speed)`**: how fast words type out, 1 as each text was made, 2 twice as fast, from 0.25 to 10.
 - **`Language.use(…)`** is kept too, so a game starts in the language the player chose last.
 - A number out of range is brought in, and a settings file that can't be read is set aside for the settings as made.
+- **`Settings.musicVolume()`**, **`setMusicVolume(loudness)`**, **`soundsVolume()`** and **`setSoundsVolume(loudness)`**: the same for the music and for the rest, under `volume`.
+- **`Settings.shaking()`**, **`setShaking(on)`**, **`flashes()`**, **`setFlashes(on)`**, **`rumble()`** and **`setRumble(on)`**: whether the picture shakes, the whole of it flashes, and the gamepad rumbles. Everything in the game follows them.
+- **In a finished game:** **`Settings.fullScreen()`** and **`setFullScreen(on)`**; **`verticalSync()`** and **`setVerticalSync(on)`**; **`mostFrames()`** and **`setMostFrames(frames)`**, 0 for no limit; **`graphicsMode()`** and **`setGraphicsMode(mode)`** (`GraphicsMode.Automatic`, `DirectX12`, `Vulkan`, `OpenGL` or `Compatibility`), which counts from the next start.
+- **Make the screen,** in File › Project settings › Sound, makes an options screen with all of these but the text speed and the language: `OptionsScreen.open()` shows it.
 
 ## Saving and loading
 
@@ -1208,6 +1262,7 @@ end
 - **`World.hasSave(name)`** says whether there's one. A name is letters, digits, spaces, `_` and `-`.
 - **Single modules aren't on entities,** so they save themselves with Cas's own `Save.write` and `Save.read`, kept in the same folder. A field holding an entity is kept, and holds the same entity after loading. A field holding another module is saved as `nothing`, as Cas's `Save` does.
 - **While playing in the editor,** saves go in the project's `.saves` folder, hidden from the Library; loading one keeps nothing done in it, as with going to another level.
+- **`World.savedGames()`** gives the names of the games saved, the latest first; **`World.savedOn(name)`** when one was saved, like `2026-05-31 14:05`; **`World.deleteSave(name)`** deletes one.
 
 ## States and timers
 

@@ -39,6 +39,8 @@ Look here when you wonder whether there's a quicker way. The keys that are singl
 | Line | `N` |
 | Pick the tile under the pointer | `I` |
 | Erase | `E` |
+| Turn the tile a quarter, or mirror it | `Z`, `X` |
+| Take an area to stamp | Drag over it with **Pick** |
 | Empty cells with any tool | The right button |
 | Several tiles, painted as a mix | `Ctrl + click` them in the drawer |
 | Put the tool down | `Esc` |
@@ -76,6 +78,14 @@ Look here when you wonder whether there's a quicker way. The keys that are singl
 |---|---|
 | Show the whole conversation | `F` |
 | Delete the picked node | `Delete` |
+
+## Flows
+| Action | Shortcut |
+|---|---|
+| Add a node | Right-click the page |
+| Show the whole flow | `F` |
+| Copy, cut and paste nodes | `Ctrl + C`, `Ctrl + X` and `Ctrl + V` |
+| Delete what's picked | `Delete` |
 
 ## Tables
 | Action | Shortcut |

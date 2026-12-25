@@ -22,6 +22,12 @@ At the bottom, pieces the grid's size are under **Cells**, and the rest under **
 
 **Tidy a big sheet:** right-click a piece to rename it, put a tag on it, or move it to a folder. The tags show as buttons that keep only their pieces.
 
+## Drawing on the sheet
+**Draw**, on the right, fixes a stray pixel without leaving Cascade: a **Pencil**, a **Fill** that stays inside the piece, and the picture's own colours to click. The right button erases. `Ctrl + S` saves the picture with the sheet.
+
+## Sheets that look pulled apart
+Some drawing tools save a small `.rip` file beside a picture, naming its parts. With one there, the page shows the sheet pulled apart in those parts, with room round each. **Plain** shows it as it is. The pieces you cut are the same either way.
+
 ## Moving tiles
 Water that ripples and torches that flicker are tiles with several frames:
 

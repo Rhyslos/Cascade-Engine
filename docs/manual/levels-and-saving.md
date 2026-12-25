@@ -23,7 +23,7 @@ module Exit {
 end
 ```
 
-Put it on an entity with a [zone](zones.md), and choose the level on its card. The game starts in the level you press **Play** in.
+Put it on an entity with a [zone](zones.md), and choose the level on its card. `World.changeLevel(leadsTo, 0.4)` fades to black and back instead of cutting. The game starts in the level you press **Play** in.
 
 ### What stays, and what doesn't
 | Goes with the level | Stays |
@@ -57,6 +57,25 @@ end
 
 Before `World.changeLevel`, the exit says `Travel.door: "left";`, and the arrival with that name takes the player to itself.
 
+### Go into a room and back
+`World.changeLevel` starts a level afresh. A house or a shop is better visited: the level outside waits as it was, and goes on when the player comes back.
+
+```cas
+import Entity, LevelFile, Tag, World from "game";
+
+module HouseDoor {
+    link entity.Entered: visit;
+    method visit(Entity who) {
+        is who.hasTag(Tag.Player)? then {
+            World.visit(LevelFile.House, who, Tag.FrontDoor);
+        }
+    }
+}
+end
+```
+
+The player stands on the entity with the tag you give. The door out of the house says `World.visit(LevelFile.Village, who);`, and they stand where they last stood there. Going anywhere with `World.changeLevel` forgets the levels that wait.
+
 ### Save the game
 ```cas
 import World from "game";
@@ -79,6 +98,8 @@ end
 
 - **`World.saveGame`** keeps the level as it is: every entity, where it is, and the values in the code on it.
 - **Single modules save themselves,** with Cas's own `Save.write` and `Save.read`.
+
+**A list of saves:** `World.savedGames()` gives their names, the latest first, `World.savedOn(name)` says when, and `World.deleteSave(name)` takes one away. Show them in a screen's [list](screens.md#lists), and `Screens.setSavePictures` puts a small picture of each beside its name.
 
 The player's settings, such as the volume and the language, are kept by themselves.
 
