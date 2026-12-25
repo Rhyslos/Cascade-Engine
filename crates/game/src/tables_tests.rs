@@ -29,7 +29,7 @@ fn items() -> Table {
                 Cell::Words(name.into()),
                 Cell::Whole(price),
                 Cell::Number(weight),
-                Cell::Clip(icon.into()),
+                Cell::Named(Kind::Clip, icon.into()),
             ],
         })
     };
@@ -81,7 +81,7 @@ fn a_table_file_is_written_a_row_a_line_and_read_back_whole() {
     let table = items();
     let text = tables::write(&table);
     assert!(
-        text.starts_with("format = 1\nrow = \"Item\"\ncolumns = [\n"),
+        text.starts_with("format = 2\nrow = \"Item\"\ncolumns = [\n"),
         "{text}"
     );
     assert!(
@@ -227,23 +227,32 @@ fn cells_are_typed_as_their_column_holds() {
     );
     assert_eq!(
         parse_cell(Kind::Clip, "Animation.Walk"),
-        Ok(Cell::Clip("Walk".into()))
+        Ok(Cell::Named(Kind::Clip, "Walk".into()))
     );
-    assert_eq!(parse_cell(Kind::Clip, ""), Ok(Cell::Clip(String::new())));
+    assert_eq!(
+        parse_cell(Kind::Clip, ""),
+        Ok(Cell::Named(Kind::Clip, String::new()))
+    );
     assert!(parse_cell(Kind::Clip, "two words").is_err());
 }
 
 #[test]
 fn changing_what_a_column_holds_keeps_the_cells_that_fit() {
     let mut table = items();
-    table.change_kind(1, Kind::Number);
+    table.change_kind(1, Kind::Number, "");
     assert_eq!(table.rows[0].cells[1], Cell::Number(5.0));
-    table.change_kind(2, Kind::Whole);
+    table.change_kind(2, Kind::Whole, "");
     assert_eq!(table.rows[1].cells[2], Cell::Whole(3));
     assert_eq!(table.rows[0].cells[2], Cell::Whole(0));
-    table.change_kind(0, Kind::Clip);
-    assert_eq!(table.rows[0].cells[0], Cell::Clip("Apple".into()));
-    assert_eq!(table.rows[1].cells[0], Cell::Clip(String::new()));
+    table.change_kind(0, Kind::Clip, "");
+    assert_eq!(
+        table.rows[0].cells[0],
+        Cell::Named(Kind::Clip, "Apple".into())
+    );
+    assert_eq!(
+        table.rows[1].cells[0],
+        Cell::Named(Kind::Clip, String::new())
+    );
 }
 
 #[test]
@@ -425,7 +434,7 @@ fn tables_named_as_another_or_as_the_engine_s_are_left_out_saying_so() {
 #[test]
 fn a_clip_no_clips_file_has_reads_as_nothing_with_a_note() {
     let mut table = items();
-    Arc::make_mut(&mut table.rows[0]).cells[3] = Cell::Clip("Jump".into());
+    Arc::make_mut(&mut table.rows[0]).cells[3] = Cell::Named(Kind::Clip, "Jump".into());
     let printed = run(
         "import Item from \"game\";\nprint(Item.Apple.icon);\nend\n",
         &[("items.ctable".into(), table)],
@@ -481,7 +490,7 @@ proptest! {
     ) {
         let mut table = items();
         Arc::make_mut(&mut table.rows[0]).cells =
-            vec![Cell::Words(words), Cell::Whole(whole), Cell::Number(number), Cell::Clip(String::new())];
+            vec![Cell::Words(words), Cell::Whole(whole), Cell::Number(number), Cell::Named(Kind::Clip, String::new())];
         prop_assert_eq!(tables::read(&tables::write(&table)).unwrap(), table);
     }
 }
@@ -497,18 +506,152 @@ fn the_data_tables_example_in_docs_game_code_md_runs() {
     );
 }
 
+/// Crops giving items, with everything a cell can name.
+fn crops() -> Table {
+    let mut table = Table::new("Crop");
+    table.columns = vec![
+        Column::new("regrows", Kind::YesNo),
+        Column::of_rows("gives", "Item"),
+        Column::new("grown", Kind::Tile),
+        Column::new("shown", Kind::Piece),
+        Column::new("picked", Kind::Sound),
+        Column::of_rows("next", "Crop"),
+    ];
+    let named = |kind, name: &str| Cell::Named(kind, name.to_string());
+    table.rows.push(Arc::new(Row {
+        id: "Tree".into(),
+        cells: vec![
+            Cell::YesNo(true),
+            named(Kind::Row, "Apple"),
+            named(Kind::Tile, "Tree3"),
+            named(Kind::Piece, "Fruit"),
+            named(Kind::Sound, "Rustle"),
+            named(Kind::Row, ""),
+        ],
+    }));
+    table
+}
+
+fn run_with(source: &str, tables: &[(String, Table)]) -> Vec<String> {
+    let names = Names {
+        pieces: vec!["Fruit".into()],
+        sounds: vec!["Rustle".into()],
+        ..Names::default()
+    };
+    let tiles = ["Tree3".to_string()];
+    let mut bridge = Bridge::cas_with_tables(
+        source,
+        "shop.cas",
+        1,
+        &[],
+        clips(),
+        &tiles,
+        &names,
+        tables,
+        &[],
+    )
+    .unwrap_or_else(|why| panic!("{}", why.0));
+    bridge.take_printed()
+}
+
 #[test]
-fn missing_clips_names_each_cell_naming_an_unknown_clip_and_skips_empty_ones() {
-    let table = items();
-    let known = vec!["Idle".to_string(), "Walk".to_string()];
-    assert!(tables::missing_clips(&table, &known).is_empty());
-    let only_idle = vec!["Idle".to_string()];
+fn cells_name_the_game_s_things_and_other_tables_rows() {
+    // Each names the other's rows, and the first comes before what it names.
+    let mut items = items();
+    items.columns.push(Column::of_rows("grows", "Crop"));
+    for row in &mut items.rows {
+        Arc::make_mut(row)
+            .cells
+            .push(Cell::Named(Kind::Row, "Tree".into()));
+    }
+    let crops = crops();
+    assert_eq!(tables::read(&tables::write(&crops)).unwrap(), crops);
+    let source = "import Crop from \"game\";
+print(\"{Crop.Tree.gives} {Crop.Tree.gives.grows} {Crop.Tree.regrows} {Crop.Tree.grown} {Crop.Tree.shown} {Crop.Tree.picked} {Crop.Tree.next == nothing}\");
+end
+";
+    let both = [
+        ("crops.ctable".into(), crops),
+        ("items.ctable".into(), items),
+    ];
+    let printed = run_with(source, &both);
     assert_eq!(
-        tables::missing_clips(&table, &only_idle),
-        vec!["row IronSword's icon names the animation Walk, which no animations file has"]
+        printed.join("\n"),
+        "Apple Tree true Tree3 Fruit Rustle true"
     );
-    assert_eq!(tables::missing_clips(&table, &[]).len(), 2);
-    assert!(tables::missing_clips(&Table::new("Item"), &[]).is_empty());
+}
+
+#[test]
+fn a_name_that_s_gone_is_nothing_and_a_table_that_s_gone_leaves_its_reader_out() {
+    let mut gone = crops();
+    let row = Arc::make_mut(&mut gone.rows[0]);
+    row.cells[1] = Cell::Named(Kind::Row, "Pear".into());
+    row.cells[4] = Cell::Named(Kind::Sound, "Snap".into());
+    let source = "import Crop from \"game\";\nprint(Crop.Tree.gives);\nend\n";
+    let both = [
+        ("crops.ctable".into(), gone),
+        ("items.ctable".into(), items()),
+    ];
+    let printed = run_with(source, &both).join("\n");
+    for said in [
+        "crops.ctable: row Tree's gives is Pear, which no Item is called; game code reads it as nothing.",
+        "row Tree's picked is the sound Snap, which isn't in the Library",
+    ] {
+        assert!(printed.contains(said), "{printed}");
+    }
+    let only = [("crops.ctable".to_string(), crops())];
+    let (text, notes) = library_with_tables(
+        &[],
+        &ClipNames::of(clips().values()),
+        &[],
+        &Names::default(),
+        &only,
+    );
+    assert!(!text.contains("state Crop"), "{notes:?}");
+    assert!(
+        notes[0].contains("its column gives holds rows of Item"),
+        "{notes:?}"
+    );
+}
+
+#[test]
+fn renames_are_taken_into_the_cells_that_name_them() {
+    let mut crops = crops();
+    let renames = [("Apple".to_string(), "Pear".to_string())].into();
+    assert!(!crops.rename_named(Kind::Row, "Crop", &renames));
+    assert!(crops.rename_named(Kind::Row, "Item", &renames));
+    assert_eq!(
+        crops.rows[0].cells[1],
+        Cell::Named(Kind::Row, "Pear".into())
+    );
+    assert!(crops.rename_whose("Item", "Thing"));
+    assert_eq!(crops.columns[1].of, "Thing");
+    assert_eq!(crops.columns[1].cas_type(), "Thing");
+}
+
+#[test]
+fn yes_and_no_are_read_from_a_spreadsheet() {
+    use tables_text::parse_cell;
+    for (text, yes) in [
+        ("Yes", true),
+        ("TRUE", true),
+        ("x", true),
+        ("no", false),
+        ("", false),
+    ] {
+        assert_eq!(
+            parse_cell(Kind::YesNo, text),
+            Ok(Cell::YesNo(yes)),
+            "{text}"
+        );
+    }
+    assert!(parse_cell(Kind::YesNo, "maybe").is_err());
+    let mut table = Table::starting("items");
+    tables_text::import_csv(&mut table, "id,sold,n\nA,yes,1\nB,no,2\n").unwrap();
+    assert_eq!(table.columns[0].kind, Kind::YesNo);
+    assert_eq!(table.find("A").unwrap().1.cells[0], Cell::YesNo(true));
+    let again = tables_text::to_csv(&table);
+    assert_eq!(again, "id,sold,n\r\nA,yes,1\r\nB,no,2\r\n");
 }
 
 #[test]

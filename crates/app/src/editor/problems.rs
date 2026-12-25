@@ -306,14 +306,12 @@ pub(crate) fn in_level<'c>(
 /// mistakes in a level other than the open one (`open_level`, by its
 /// place in the Library, which is checked live instead), and clips whose
 /// pictures or pieces are missing, or that have no frames. `read` gives a
-/// file's text by its entry, so tests needn't touch the disk. `names` are the
-/// project's animations' once one file needed them.
+/// file's text by its entry, so tests needn't touch the disk.
 pub(crate) fn file_problems(
     entry: &crate::library::Entry,
     library: &Library,
     open_level: Option<&str>,
     read: &mut impl FnMut(&crate::library::Entry) -> Result<String, String>,
-    names: &mut Option<Vec<String>>,
 ) -> Vec<Problem> {
     let mut found = Vec::new();
     {
@@ -360,26 +358,16 @@ pub(crate) fn file_problems(
                     }
                 }
             },
-            Kind::Table => match read(entry)
-                .and_then(|text| game::tables::read(&text).map_err(|e| e.to_string()))
-            {
-                Err(why) => problem(
-                    Weight::Error,
-                    format!("{} can't be read: {why}", entry.name()),
-                ),
-                Ok(table) => {
-                    let clips = names.get_or_insert_with(|| clip_names(library, read));
-                    for words in game::tables::missing_clips(&table, clips) {
-                        problem(
-                            Weight::Warning,
-                            format!(
-                                "In {}, {words}: game code reads it as nothing.",
-                                entry.name()
-                            ),
-                        );
-                    }
+            Kind::Table => {
+                if let Err(why) = read(entry)
+                    .and_then(|text| game::tables::read(&text).map_err(|e| e.to_string()))
+                {
+                    problem(
+                        Weight::Error,
+                        format!("{} can't be read: {why}", entry.name()),
+                    );
                 }
-            },
+            }
             Kind::Screen => {
                 if let Err(why) = read(entry)
                     .and_then(|text| game::screens::read(&text).map_err(|e| e.to_string()))
@@ -658,7 +646,6 @@ impl CheckedFiles {
             self.looked = Some((revision, what_s_there(library)));
         }
         let there = self.looked.map_or(0, |(_, there)| there);
-        let mut names = None;
         let mut all = Vec::new();
         let mut seen = HashSet::new();
         for entry in library.entries() {
@@ -678,7 +665,7 @@ impl CheckedFiles {
                     all.extend(problems.iter().cloned());
                 }
                 _ => {
-                    let problems = file_problems(entry, library, open_level, read, &mut names);
+                    let problems = file_problems(entry, library, open_level, read);
                     all.extend(problems.iter().cloned());
                     self.found
                         .insert(entry.path.clone(), (stamp.0, stamp.1, stamp.2, problems));
@@ -688,20 +675,6 @@ impl CheckedFiles {
         self.found.retain(|path, _| seen.contains(path.as_str()));
         all
     }
-}
-
-/// Every clip's name in the Library's clips files that can be read.
-fn clip_names(
-    library: &Library,
-    read: &mut impl FnMut(&crate::library::Entry) -> Result<String, String>,
-) -> Vec<String> {
-    let files: Vec<Clips> = library
-        .entries()
-        .iter()
-        .filter(|e| e.kind == Kind::Clips)
-        .filter_map(|e| game::clips::read(&read(e).ok()?).ok())
-        .collect();
-    game::bridge::ClipNames::of(&files).clips
 }
 
 /// The mistakes inside one clips file.
@@ -886,7 +859,8 @@ pub(crate) fn code_problems(checked: &crate::code::Checked, world: &World) -> Ve
             });
         }
     }
-    for note in &checked.notes {
+    let on_a_table = |note: &&String| note.ends_with(game::tables::READ_AS_NOTHING);
+    for note in checked.notes.iter().filter(|n| !on_a_table(n)) {
         found.push(Problem {
             weight: Weight::Warning,
             words: note.clone(),
@@ -956,6 +930,29 @@ pub(crate) fn code_problems(checked: &crate::code::Checked, world: &World) -> Ve
     found
 }
 
+/// The cells of the game's tables naming something that's gone, as `checked`
+/// found them, each on its table.
+fn table_problems(checked: &crate::code::Checked, library: &Library) -> Vec<Problem> {
+    let mut found = Vec::new();
+    for note in &checked.notes {
+        let Some(words) = note.strip_suffix(game::tables::READ_AS_NOTHING) else {
+            continue;
+        };
+        let table = library
+            .table_files()
+            .find_map(|e| Some((e, words.strip_prefix(e.name())?.strip_prefix(": ")?)));
+        if let Some((entry, words)) = table {
+            found.push(Problem {
+                weight: Weight::Error,
+                words: format!("In {}, {words}. Choose another there.", entry.name()),
+                place: entry.name().to_string(),
+                cause: Cause::File(entry.path.clone()),
+            });
+        }
+    }
+    found
+}
+
 /// How often problems are looked for again.
 const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
 
@@ -1012,6 +1009,9 @@ impl super::Editor {
         }
         if let Some(checked) = &self.code.last {
             found.extend(code_problems(checked, &self.world));
+            if let Some(library) = &self.library {
+                found.extend(table_problems(checked, library));
+            }
         }
         if self.project.is_some() {
             found.extend(super::tags::tag_problems(&self.world, &self.project_tags()));

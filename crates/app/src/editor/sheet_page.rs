@@ -662,6 +662,7 @@ impl Editor {
             self.follow_tile_files(&[id]);
         }
         self.rename_pieces_everywhere(&path, &renames);
+        self.follow_pieces_in_tables(&renames);
         // Cells painted with a renamed piece, and cells keeping a renamed
         // value, in every level painting with the sheet, follow.
         if let Some(id) = sheet_id {

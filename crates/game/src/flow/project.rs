@@ -78,7 +78,8 @@ pub fn known(
                         crate::tables::Kind::Whole => Type::one(Kind::Whole),
                         crate::tables::Kind::Number => Type::one(Kind::Number),
                         crate::tables::Kind::Words => Type::one(Kind::Words),
-                        crate::tables::Kind::Clip => Type::choice("Animation"),
+                        crate::tables::Kind::YesNo => Type::one(Kind::Bool),
+                        _ => Type::choice(c.cas_type()),
                     };
                     (c.name.clone(), ty)
                 })

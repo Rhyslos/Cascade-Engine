@@ -21,6 +21,7 @@ use super::Editor;
 use super::console::Level;
 use super::doc_tabs::Front;
 use super::steps::Steps;
+use super::table_things::{SEEN, TableThings};
 use crate::ui::fields;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{colour, mix, size, text};
@@ -39,8 +40,10 @@ const ROW_H: f32 = 30.0;
 const HEAD_H: f32 = 34.0;
 /// The IDs' column's width.
 const ID_W: f32 = 160.0;
-/// The most clips listed under a clip cell while typing.
-const MOST_LISTED: usize = 12;
+/// How much of the list under a cell being picked shows at once.
+const LIST_H: f32 = 280.0;
+/// How much of a yes or no's cell its box takes clicks in, from the left.
+const TICK_W: f32 = 36.0;
 /// The note under the grid's height.
 const NOTE_H: f32 = 30.0;
 
@@ -55,6 +58,9 @@ pub(super) struct Typing {
     pub(super) text: String,
     /// Whether the box has been given the keys yet.
     focused: bool,
+    /// For a cell naming a thing: the first of the game's that fits what's
+    /// typed, if any does, once the list has looked.
+    fits: Option<Option<String>>,
 }
 
 /// The column the rows are shown sorted by, and which way.
@@ -148,6 +154,9 @@ pub(super) struct OpenTable {
     pub(super) widths: std::collections::HashMap<usize, f32>,
     /// A heading or a row being dragged.
     held: Option<Held>,
+    /// Each row renamed, old ID and new, for the other tables to follow
+    /// once it's saved.
+    renamed: Vec<(String, String)>,
 }
 
 /// What's dragged in the grid by its heading or its ID.
@@ -186,7 +195,35 @@ impl OpenTable {
             reveal: false,
             widths: std::collections::HashMap::new(),
             held: None,
+            renamed: Vec::new(),
         }
+    }
+
+    /// Takes a change made in another table's name in, as one undo step,
+    /// without counting it as something to save.
+    pub(super) fn follow(&mut self, change: &dyn Fn(&mut Table) -> bool) {
+        self.change(change);
+    }
+
+    /// Its file's text is `text` now.
+    pub(super) fn is_written(&mut self, text: String) {
+        self.written = text;
+    }
+
+    /// What the other tables follow, now that it's saved: what each row was
+    /// and is called, and each renamed row, old ID to new.
+    fn renames(&self) -> (String, std::collections::BTreeMap<String, String>) {
+        let Ok(was) = tables::read(&self.written) else {
+            return (self.table.row_name.clone(), Default::default());
+        };
+        let ids = |table: &Table| table.rows.iter().map(|r| r.id.clone()).collect();
+        let (old, now): (Vec<String>, Vec<String>) = (ids(&was), ids(&self.table));
+        let set = |ids: &'_ [String]| -> std::collections::BTreeSet<String> {
+            ids.iter().cloned().collect()
+        };
+        let (old, now) = (set(&old), set(&now));
+        let renames = super::table_things::renames_since(&self.renamed, &old, &now);
+        (was.row_name, renames)
     }
 
     /// Its file's name, for its tab.
@@ -310,7 +347,8 @@ impl OpenTable {
     /// Adds a column of `kind` after the cursor's column (at the end when
     /// the cursor is on the rows' names, or nowhere), named `name`, or a
     /// free name for its kind when `name` is empty; or why it can't be.
-    pub(super) fn add_column(&mut self, kind: Kind, name: &str) -> Result<(), String> {
+    /// `of` is whose rows, for a column of rows.
+    pub(super) fn add_column(&mut self, kind: Kind, of: &str, name: &str) -> Result<(), String> {
         self.table.column_room()?;
         let name = name.trim();
         if !name.is_empty()
@@ -327,14 +365,23 @@ impl OpenTable {
             let base = match kind {
                 Kind::Whole | Kind::Number => "amount",
                 Kind::Words => "words",
+                Kind::YesNo => "isOn",
+                Kind::Row => &tables::field_suggestion(of),
                 Kind::Clip => "animation",
+                Kind::Tile => "tile",
+                Kind::Piece => "picture",
+                Kind::Sound => "sound",
             };
             let name = if name.is_empty() {
                 table.free_column(base)
             } else {
                 name.to_string()
             };
-            table.columns.insert(at, Column::new(name, kind));
+            let column = match kind {
+                Kind::Row => Column::of_rows(name, of),
+                _ => Column::new(name, kind),
+            };
+            table.columns.insert(at, column);
             for row in &mut table.rows {
                 Arc::make_mut(row).cells.insert(at, kind.empty());
             }
@@ -403,9 +450,9 @@ impl OpenTable {
     }
 
     /// Changes what a column holds, keeping the cells that fit.
-    pub(super) fn set_kind(&mut self, column: usize, kind: Kind) -> bool {
+    pub(super) fn set_kind(&mut self, column: usize, kind: Kind, of: &str) -> bool {
         self.change(|table| {
-            table.change_kind(column, kind);
+            table.change_kind(column, kind, of);
             true
         })
     }
@@ -417,7 +464,8 @@ impl OpenTable {
             return Err(why);
         }
         self.change(|table| {
-            name.clone_into(&mut table.row_name);
+            let was = std::mem::replace(&mut table.row_name, name.to_string());
+            table.rename_whose(&was, name);
             true
         });
         Ok(())
@@ -471,10 +519,15 @@ impl OpenTable {
             if let Some(why) = self.table.id_problem(id, Some(row)) {
                 return Err(why);
             }
+            let was = self.table.rows[row].id.clone();
             self.change(|table| {
                 id.clone_into(&mut Arc::make_mut(&mut table.rows[row]).id);
+                let of = table.row_name.clone();
+                let renames = [(was.clone(), id.to_string())].into();
+                table.rename_named(Kind::Row, &of, &renames);
                 true
             });
+            self.renamed.push((was, id.to_string()));
             return Ok(());
         }
         let Some(column) = self.table.columns.get(place - 1) else {
@@ -603,6 +656,7 @@ impl OpenTable {
             at,
             text,
             focused: false,
+            fits: None,
         });
     }
 
@@ -623,9 +677,82 @@ impl OpenTable {
         let Some(typing) = self.typing.clone() else {
             return Ok(());
         };
-        self.set_text(typing.at, &typing.text)?;
+        let text = match &typing.fits {
+            _ if typing.text.trim().is_empty() || typing.text == self.text_at(typing.at) => {
+                typing.text.as_str()
+            }
+            Some(Some(name)) => name,
+            Some(None) => {
+                return Err(format!(
+                    "Nothing there is called {}: choose from the list.",
+                    typing.text.trim()
+                ));
+            }
+            None => typing.text.as_str(),
+        };
+        self.set_text(typing.at, text)?;
         self.typing = None;
         Ok(())
+    }
+}
+
+impl OpenTable {
+    /// The kind of the cell at `at`; none for an ID.
+    fn kind_at(&self, (_, place): Place) -> Option<Kind> {
+        let column = place.checked_sub(1)?;
+        self.table.columns.get(column).map(|c| c.kind)
+    }
+
+    fn is_yes_or_no(&self, at: Place) -> bool {
+        self.kind_at(at) == Some(Kind::YesNo)
+    }
+
+    /// A click on the cell at `at`: a yes or no's box (`on_tick`) turns
+    /// over, a sound's icon plays it, and a cell naming a thing opens what
+    /// it can be.
+    fn click_on(&mut self, at: Place, on_tick: bool, out: &mut Out) {
+        match self.kind_at(at) {
+            Some(Kind::YesNo) if on_tick => out.changed |= self.turn_over(),
+            Some(Kind::Sound) if on_tick && !self.text_at(at).is_empty() => {
+                out.hear = Some(self.text_at(at));
+            }
+            Some(kind) if kind.names_things() => self.start_typing(None),
+            _ => {}
+        }
+    }
+
+    /// Turns every yes or no in the block over, all as the cursor's becomes;
+    /// whether any changed.
+    fn turn_over(&mut self) -> bool {
+        let Some((row, place)) = self.cursor else {
+            return false;
+        };
+        let now = self
+            .table
+            .rows
+            .get(row)
+            .and_then(|r| r.cells.get(place.checked_sub(1)?));
+        let Some(Cell::YesNo(now)) = now.cloned() else {
+            return false;
+        };
+        let Some((rows, places)) = self.block() else {
+            return false;
+        };
+        self.change(|table| {
+            for row in table
+                .rows
+                .iter_mut()
+                .skip(*rows.start())
+                .take(rows.clone().count())
+            {
+                for cell in places.clone().filter_map(|p| p.checked_sub(1)) {
+                    if let Some(Cell::YesNo(yes)) = Arc::make_mut(row).cells.get_mut(cell) {
+                        *yes = !now;
+                    }
+                }
+            }
+            true
+        })
     }
 }
 
@@ -664,6 +791,7 @@ fn compare(a: &Cell, b: &Cell) -> std::cmp::Ordering {
     match (a, b) {
         (Cell::Whole(x), Cell::Whole(y)) => x.cmp(y),
         (Cell::Number(x), Cell::Number(y)) => x.total_cmp(y),
+        (Cell::YesNo(x), Cell::YesNo(y)) => x.cmp(y),
         _ => sheet::cell_text(a)
             .to_lowercase()
             .cmp(&sheet::cell_text(b).to_lowercase()),
@@ -681,6 +809,8 @@ struct Out {
     import: bool,
     /// Export CSV was pressed.
     export: bool,
+    /// A sound's name to play.
+    hear: Option<String>,
 }
 
 /// The grid's own name: holding the keyboard, the keys are the grid's.
@@ -875,8 +1005,17 @@ impl Editor {
         let saved = crate::files::write_whole(&full, &text);
         match saved {
             Ok(()) => {
+                let (was, renames) = open.renames();
+                let now = open.table.row_name.clone();
                 open.written = text;
                 open.unsaved = false;
+                let path = open.path.clone();
+                if was != now || !renames.is_empty() {
+                    self.follow_in_tables(Some(&path), &|table| {
+                        let whose = table.rename_whose(&was, &now);
+                        table.rename_named(Kind::Row, &now, &renames) || whose
+                    });
+                }
                 true
             }
             Err(why) => {
@@ -893,28 +1032,19 @@ impl Editor {
         }
     }
 
-    /// The names of the game's clips, for a clip cell's list.
-    fn clip_names(&mut self) -> Vec<String> {
-        self.project_clip_names().clips
-    }
-
     /// Draws the table in front over `area`, the centre under its tabs.
     pub(super) fn table_page(&mut self, ui: &mut Ui, area: Rect) {
-        let typing_clip = self.front_table_mut().is_some_and(|open| {
-            open.typing.as_ref().is_some_and(|t| {
-                t.at.1 > 0
-                    && open
-                        .table
-                        .columns
-                        .get(t.at.1 - 1)
-                        .is_some_and(|c| c.kind == Kind::Clip)
-            })
-        });
-        let clips = if typing_clip {
-            self.clip_names()
-        } else {
-            Vec::new()
-        };
+        self.find_table_things(ui.ctx());
+        let things = std::mem::take(&mut self.table_things);
+        self.table_page_with(ui, area, &things);
+        // Something changed in it may have it looked for again.
+        if !self.table_things.looks_again() {
+            self.table_things = things;
+        }
+    }
+
+    /// [`Self::table_page`], its cells naming the game's `things`.
+    fn table_page_with(&mut self, ui: &mut Ui, area: Rect, things: &TableThings) {
         let Some(open) = self.front_table_mut() else {
             return;
         };
@@ -927,7 +1057,7 @@ impl Editor {
                 .max_rect(bar_rect)
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
         );
-        bar(&mut bar_ui, open, &mut out);
+        bar(&mut bar_ui, open, &things.tables, &mut out);
         let note = Rect::from_min_max(pos2(inner.left(), inner.bottom() - NOTE_H), inner.max);
         let grid_rect = Rect::from_min_max(
             pos2(inner.left(), bar_rect.bottom() + size::GAP + 4.0),
@@ -935,7 +1065,7 @@ impl Editor {
         );
         let mut grid_ui = ui.new_child(egui::UiBuilder::new().max_rect(grid_rect));
         grid_ui.set_clip_rect(grid_rect.intersect(ui.clip_rect()));
-        grid(&mut grid_ui, open, &clips, &mut out);
+        grid(&mut grid_ui, open, things, &mut out);
         how_code_reads(ui, note, &open.table);
         let said = std::mem::take(&mut open.said);
         let path = open.path.clone();
@@ -947,6 +1077,9 @@ impl Editor {
         }
         if out.changed {
             self.front_table_changed();
+        }
+        if let Some(file) = out.hear.and_then(|name| things.sounds.get(&name)) {
+            self.play_sound_file(file);
         }
         if out.export {
             self.export_csv(&path);
@@ -961,6 +1094,7 @@ impl Editor {
     /// cursor's column, its name and what it holds.
     pub(super) fn table_properties(&mut self, ui: &mut Ui, area: Rect) {
         ui.painter().rect_filled(area, 0.0, colour::PANEL);
+        let tables = self.table_things.tables.clone();
         let Some(open) = self.front_table_mut() else {
             return;
         };
@@ -989,20 +1123,29 @@ impl Editor {
                     fields::card(ui, "Column", |ui| {
                         fields::row(ui, "Name", |ui| column_name_box(ui, open, c, &mut out));
                         fields::row(ui, "Holds", |ui| {
-                            let holds: Vec<String> =
-                                Kind::ALL.iter().map(|k| capitalised(plural(*k))).collect();
+                            let now = &open.table.columns[c];
+                            let kinds = kinds_with_rows(&tables, now);
+                            let holds: Vec<String> = kinds
+                                .iter()
+                                .map(|(kind, of)| match kind {
+                                    Kind::Row => format!("Rows of {of}"),
+                                    kind => capitalised(plural(*kind)),
+                                })
+                                .collect();
                             let holds: Vec<&str> = holds.iter().map(String::as_str).collect();
-                            let now = open.table.columns[c].kind;
-                            let mut chosen = Kind::ALL.iter().position(|k| *k == now).unwrap_or(0);
+                            let mut chosen = kinds
+                                .iter()
+                                .position(|(k, of)| *k == now.kind && *of == now.of)
+                                .unwrap_or(0);
                             if fields::dropdown(
                                 ui,
                                 "What it holds",
                                 &mut chosen,
                                 &holds,
                                 f32::INFINITY,
-                            ) && let Some(kind) = Kind::ALL.get(chosen)
+                            ) && let Some((kind, of)) = kinds.get(chosen)
                             {
-                                out.changed |= open.set_kind(c, *kind);
+                                out.changed |= open.set_kind(c, *kind, of);
                             }
                         });
                     });
@@ -1067,7 +1210,7 @@ impl Editor {
 
 /// The bar over the grid: + Row, + Column, the search, what each row is,
 /// and at the right the row count and CSV in and out.
-fn bar(ui: &mut Ui, open: &mut OpenTable, out: &mut Out) {
+fn bar(ui: &mut Ui, open: &mut OpenTable, tables: &[String], out: &mut Out) {
     ui.spacing_mut().item_spacing.x = size::GAP + 2.0;
     if widgets::primary(ui, "+ Row").clicked() {
         match open.add_row() {
@@ -1081,7 +1224,7 @@ fn bar(ui: &mut Ui, open: &mut OpenTable, out: &mut Out) {
     egui::Popup::menu(&column)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
-            ui.set_min_width(size::FILE_MENU_W);
+            ui.set_width(size::FILE_MENU_W);
             let key = egui::Id::new(("new column name", open.path.clone()));
             let mut name: String = ui.memory(|m| m.data.get_temp(key)).unwrap_or_default();
             fields::text_box(ui, "The new column's name", &mut name, "Name: price", 180.0);
@@ -1092,17 +1235,21 @@ fn bar(ui: &mut Ui, open: &mut OpenTable, out: &mut Out) {
                 fields::tip_line_in(ui, why, colour::ERROR);
             }
             widgets::menu_line(ui);
-            for kind in Kind::ALL {
-                let label = capitalised(kind.label());
-                let row = ui.add_enabled_ui(why.is_none(), |ui| widgets::menu_row(ui, &label, ""));
-                if row.inner.clicked() {
-                    match open.add_column(kind, &name) {
-                        Ok(()) => out.changed = true,
-                        Err(why) => out.said = Some(why),
-                    }
-                    name.clear();
-                    ui.close();
+            let picked = ui
+                .add_enabled_ui(why.is_none(), |ui| {
+                    kind_rows(ui, tables, None, |kind| match kind {
+                        Kind::Whole | Kind::Number => capitalised(plural(kind)),
+                        _ => capitalised(kind.label()),
+                    })
+                })
+                .inner;
+            if let Some((kind, of)) = picked {
+                match open.add_column(kind, &of, &name) {
+                    Ok(()) => out.changed = true,
+                    Err(why) => out.said = Some(why),
                 }
+                name.clear();
+                ui.close();
             }
             ui.memory_mut(|m| m.data.insert_temp(key, name));
         });
@@ -1124,6 +1271,59 @@ fn bar(ui: &mut Ui, open: &mut OpenTable, out: &mut Out) {
         ui.add_space(size::GAP);
         widgets::label(ui, &words, text::row(), colour::TEXT_META);
     });
+}
+
+/// Every kind a column can hold, and for rows, each table's, `now` among
+/// them even if its table is gone.
+fn kinds_with_rows(tables: &[String], now: &Column) -> Vec<(Kind, String)> {
+    let mut rows = tables.to_vec();
+    if now.kind == Kind::Row && !rows.contains(&now.of) {
+        rows.push(now.of.clone());
+    }
+    Kind::ALL
+        .into_iter()
+        .flat_map(|kind| match kind {
+            Kind::Row => rows.iter().map(|of| (kind, of.clone())).collect(),
+            kind => vec![(kind, String::new())],
+        })
+        .collect()
+}
+
+/// A menu's rows of what a column can hold, each as `label` says, the rows of
+/// each of `tables` under one of their own; what `now` holds is greyed. The
+/// kind clicked, and whose rows.
+fn kind_rows(
+    ui: &mut Ui,
+    tables: &[String],
+    now: Option<&Column>,
+    label: impl Fn(Kind) -> String,
+) -> Option<(Kind, String)> {
+    let is_now = |kind: Kind, of: &str| now.is_some_and(|c| c.kind == kind && c.of == of);
+    let mut picked = None;
+    for kind in Kind::ALL {
+        if kind == Kind::Row {
+            widgets::menu_line(ui);
+            let row = widgets::menu_row(ui, &label(kind), "›");
+            egui::containers::menu::SubMenu::new().show(ui, &row, |ui| {
+                ui.set_width(size::FILE_MENU_W * 0.7);
+                for of in tables {
+                    let row =
+                        ui.add_enabled_ui(!is_now(kind, of), |ui| widgets::menu_row(ui, of, ""));
+                    if row.inner.clicked() {
+                        picked = Some((kind, of.clone()));
+                    }
+                }
+            });
+            continue;
+        }
+        let row = ui.add_enabled_ui(!is_now(kind, ""), |ui| {
+            widgets::menu_row(ui, &label(kind), "")
+        });
+        if row.inner.clicked() {
+            picked = Some((kind, String::new()));
+        }
+    }
+    picked
 }
 
 /// The note under the grid: how game code reads the table, with its own
@@ -1170,7 +1370,8 @@ fn how_code_reads(ui: &Ui, rect: Rect, table: &Table) {
 fn width_of(kind: Kind) -> f32 {
     match kind {
         Kind::Whole | Kind::Number => 130.0,
-        Kind::Clip => 170.0,
+        Kind::YesNo => 150.0,
+        Kind::Row | Kind::Clip | Kind::Tile | Kind::Piece | Kind::Sound => 180.0,
         Kind::Words => 260.0,
     }
 }
@@ -1336,7 +1537,7 @@ fn row_drop(count: usize, y: f32) -> usize {
 }
 
 /// The grid: headings held at the top, the rows in view drawn, the keys.
-fn grid(ui: &mut Ui, open: &mut OpenTable, clips: &[String], out: &mut Out) {
+fn grid(ui: &mut Ui, open: &mut OpenTable, things: &TableThings, out: &mut Out) {
     let places = places_of(&open.table, &open.widths);
     let width = places.last().map_or(ID_W, |(x, w)| x + w);
     let shown = open.shown().to_vec();
@@ -1394,7 +1595,7 @@ fn grid(ui: &mut Ui, open: &mut OpenTable, clips: &[String], out: &mut Out) {
                 (((view.max.y - HEAD_H) / ROW_H).ceil().max(0.0) as usize + 1).min(shown.len());
             let painter = ui.painter().clone();
             for (at, &row) in shown.iter().enumerate().take(last).skip(first) {
-                draw_row(&painter, open, row, at, &places, origin);
+                draw_row(&painter, open, things, row, at, &places, origin);
             }
             if shown.is_empty() {
                 let words = if open.table.rows.is_empty() {
@@ -1410,11 +1611,20 @@ fn grid(ui: &mut Ui, open: &mut OpenTable, clips: &[String], out: &mut Out) {
                     colour::TEXT_META,
                 );
             }
-            heads(ui, open, &places, origin, view, &response, out);
+            heads(
+                ui,
+                open,
+                &things.tables,
+                &places,
+                origin,
+                view,
+                &response,
+                out,
+            );
             if !head_drags(ui, open, &shown, &places, origin, &response, out) {
                 click(ui, open, &shown, &places, origin, &response, out);
             }
-            typing_box(ui, open, &shown, &cell_rect, clips, out);
+            typing_box(ui, open, &shown, &cell_rect, things, out);
         });
 }
 
@@ -1422,6 +1632,7 @@ fn grid(ui: &mut Ui, open: &mut OpenTable, clips: &[String], out: &mut Out) {
 fn draw_row(
     painter: &egui::Painter,
     open: &OpenTable,
+    things: &TableThings,
     row: usize,
     at: usize,
     places: &[(f32, f32)],
@@ -1460,8 +1671,18 @@ fn draw_row(
             );
             continue;
         }
-        if let Some(cell) = r.cells.get(place - 1) {
-            draw_cell(&clip, inner, cell);
+        if let (Some(cell), Some(column)) =
+            (r.cells.get(place - 1), open.table.columns.get(place - 1))
+        {
+            draw_cell(&clip, inner, column, cell, things);
+            // What a click opens, on the cell the keys are on.
+            if column.kind.names_things() && open.cursor == Some((row, place)) {
+                let spot = Rect::from_center_size(
+                    pos2(inner.max.x - 4.0, inner.center().y),
+                    vec2(size::ICON_SMALL, size::ICON_SMALL),
+                );
+                icons::icon(&clip, spot, Icon::ChevronDown, colour::TEXT_META);
+            }
         }
     }
     if cursor_row {
@@ -1489,9 +1710,16 @@ fn draw_row(
     }
 }
 
-/// A cell's value, drawn in `inner` as its kind shows it: a clip with
-/// its icon (none, quietly, for an empty one), words on their first line.
-fn draw_cell(painter: &egui::Painter, inner: Rect, cell: &Cell) {
+/// A cell's value, drawn in `inner` as its kind shows it: a thing with its
+/// picture (none, quietly, for an empty one; red for one that's gone), a yes
+/// or no as a tick box, words on their first line.
+fn draw_cell(
+    painter: &egui::Painter,
+    inner: Rect,
+    column: &Column,
+    cell: &Cell,
+    things: &TableThings,
+) {
     let words = |s: &str, ink, x: f32| {
         painter.text(
             pos2(x, inner.center().y),
@@ -1502,17 +1730,27 @@ fn draw_cell(painter: &egui::Painter, inner: Rect, cell: &Cell) {
         );
     };
     match cell {
-        Cell::Clip(name) => {
+        Cell::Named(_, name) if name.is_empty() => {
+            words("none", colour::TEXT_FAINT, inner.min.x + SEEN + 8.0);
+        }
+        Cell::Named(_, name) => {
             let spot = Rect::from_center_size(
-                pos2(inner.min.x + 7.0, inner.center().y),
-                vec2(size::ICON_SMALL, size::ICON_SMALL),
+                pos2(inner.min.x + SEEN / 2.0, inner.center().y),
+                vec2(SEEN, SEEN),
             );
-            icons::icon(painter, spot, Icon::Clips, colour::KIND_CLIPS);
-            if name.is_empty() {
-                words("none", colour::TEXT_FAINT, spot.max.x + 8.0);
+            things.draw(painter, spot, column, name);
+            let ink = if things.is_gone(column, cell) {
+                colour::ERROR_TEXT
             } else {
-                words(name, colour::TEXT_PRIMARY, spot.max.x + 8.0);
-            }
+                colour::TEXT_PRIMARY
+            };
+            words(name, ink, spot.max.x + 8.0);
+        }
+        Cell::YesNo(yes) => {
+            let side = size::CHECKBOX;
+            let middle = pos2(inner.min.x + side / 2.0, inner.center().y);
+            let spot = Rect::from_center_size(middle, vec2(side, side));
+            fields::tick_box(painter, spot, *yes, false);
         }
         Cell::Words(t) => {
             let first = t.lines().next().unwrap_or("");
@@ -1532,9 +1770,11 @@ fn draw_cell(painter: &egui::Painter, inner: Rect, cell: &Cell) {
 /// The headings, held at the top of the view: a column's name and what it
 /// holds; a click sorts by it (lowest first, then highest, then the
 /// file's order), a right-click offers its menu.
+#[allow(clippy::too_many_arguments)]
 fn heads(
     ui: &mut Ui,
     open: &mut OpenTable,
+    tables: &[String],
     places: &[(f32, f32)],
     origin: Pos2,
     view: Rect,
@@ -1556,7 +1796,7 @@ fn heads(
             0 => ("ID".to_string(), String::new()),
             p => {
                 let c = &open.table.columns[p - 1];
-                (c.label(), c.kind.label().to_string())
+                (c.label(), c.holds().to_string())
             }
         };
         let arrow = Sort::arrow(open.sort, place);
@@ -1610,7 +1850,7 @@ fn heads(
         open.sort = Sort::clicked(open.sort, place);
     }
     if let Some(column) = ui.memory(|m| m.data.get_temp::<usize>(menu_key)) {
-        column_menu(response, open, column, out);
+        column_menu(response, open, tables, column, out);
     }
 }
 
@@ -1670,12 +1910,18 @@ fn column_name_box(ui: &mut Ui, open: &mut OpenTable, column: usize, out: &mut O
 
 /// A column's right-click menu: its name, what it holds, moving it left
 /// or right, and deleting it.
-fn column_menu(response: &Response, open: &mut OpenTable, column: usize, out: &mut Out) {
+fn column_menu(
+    response: &Response,
+    open: &mut OpenTable,
+    tables: &[String],
+    column: usize,
+    out: &mut Out,
+) {
     // A click into the name box keeps the menu open.
     egui::Popup::context_menu(response)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
-            ui.set_min_width(size::FILE_MENU_W);
+            ui.set_width(size::FILE_MENU_W);
             let Some(c) = open.table.columns.get(column).cloned() else {
                 return;
             };
@@ -1697,14 +1943,12 @@ fn column_menu(response: &Response, open: &mut OpenTable, column: usize, out: &m
                 ui.memory_mut(|m| m.data.remove::<String>(key));
             }
             widgets::menu_line(ui);
-            for kind in Kind::ALL {
-                let label = format!("Holds {}", plural(kind));
-                let now = kind == c.kind;
-                let row = ui.add_enabled_ui(!now, |ui| widgets::menu_row(ui, &label, ""));
-                if row.inner.clicked() {
-                    out.changed |= open.set_kind(column, kind);
-                    ui.close();
-                }
+            let picked = kind_rows(ui, tables, Some(&c), |kind| {
+                format!("Holds {}", plural(kind))
+            });
+            if let Some((kind, of)) = picked {
+                out.changed |= open.set_kind(column, kind, &of);
+                ui.close();
             }
             widgets::menu_line(ui);
             if column > 0 && widgets::menu_row(ui, "Move left", "").clicked() {
@@ -1739,7 +1983,12 @@ fn plural(kind: Kind) -> &'static str {
         Kind::Whole => "whole numbers",
         Kind::Number => "numbers",
         Kind::Words => "words",
+        Kind::YesNo => "yes or no",
+        Kind::Row => "rows of a table",
         Kind::Clip => "animations",
+        Kind::Tile => "tiles",
+        Kind::Piece => "pictures",
+        Kind::Sound => "sounds",
     }
 }
 
@@ -1787,7 +2036,12 @@ fn click(
             open.anchor = open.anchor.or(open.cursor);
             open.cursor = Some(spot);
         }
-        if response.double_clicked() {
+        if response.clicked() && !shift {
+            let left = places.get(spot.1).map_or(0.0, |(x, _)| origin.x + x);
+            let on_tick = pointer.is_some_and(|p| p.x < left + TICK_W);
+            open.click_on(spot, on_tick, out);
+        }
+        if response.double_clicked() && !open.is_yes_or_no(spot) {
             open.start_typing(None);
         }
         if response.secondary_clicked() && !open.picked(spot) {
@@ -1846,14 +2100,14 @@ fn row_menu(response: &Response, open: &mut OpenTable, out: &mut Out) {
     });
 }
 
-/// The box typed in over the cell being typed in; for a clip, a list
-/// under it of the game's clips that fit what's typed.
+/// The box typed in over the cell being typed in; for a cell naming one of
+/// the game's `things`, a list under it of those that fit what's typed.
 fn typing_box(
     ui: &mut Ui,
     open: &mut OpenTable,
     shown: &[usize],
     cell_rect: &dyn Fn(usize, usize) -> Rect,
-    clips: &[String],
+    things: &TableThings,
     out: &mut Out,
 ) {
     let Some(Typing { at, .. }) = open.typing.clone() else {
@@ -1864,12 +2118,12 @@ fn typing_box(
         return;
     };
     let rect = cell_rect(index, at.1);
-    let is_clip = at.1 > 0
-        && open
-            .table
-            .columns
-            .get(at.1 - 1)
-            .is_some_and(|c| c.kind == Kind::Clip);
+    let column =
+        at.1.checked_sub(1)
+            .and_then(|c| open.table.columns.get(c))
+            .filter(|c| c.kind.names_things())
+            .cloned();
+    let kept = open.text_at(at);
     let Some(mut typing) = open.typing.take() else {
         return;
     };
@@ -1881,7 +2135,9 @@ fn typing_box(
         Stroke::new(2.0, colour::ACCENT),
         StrokeKind::Inside,
     );
+    let edit_id = grid_id().with("typing");
     let edit = egui::TextEdit::singleline(&mut typing.text)
+        .id(edit_id)
         .frame(egui::Frame::NONE)
         .font(text::tab())
         .text_color(colour::TEXT_PRIMARY)
@@ -1893,42 +2149,99 @@ fn typing_box(
     if !typing.focused {
         response.request_focus();
         typing.focused = true;
+        // What's picked now, all of it marked: a key typed takes its place.
+        if column.is_some() && typing.text == kept {
+            let mut state = egui::text_edit::TextEditState::default();
+            let all = egui::text::CCursorRange::two(
+                egui::text::CCursor::new(0),
+                egui::text::CCursor::new(typing.text.chars().count()),
+            );
+            state.cursor.set_char_range(Some(all));
+            state.store(ui.ctx(), edit_id);
+        }
     }
-    if !is_clip {
+    let Some(column) = column else {
         open.typing = Some(typing);
         return;
-    }
-    let words = typing.text.trim().to_lowercase();
-    let fits: Vec<&String> = clips
+    };
+    // As it opens, everything there is to pick; then what fits what's typed.
+    let words = if typing.text == kept {
+        String::new()
+    } else {
+        typing.text.trim().to_lowercase()
+    };
+    let names = things.names(&column);
+    let exact = |name: &&String| name.to_lowercase() == words;
+    let mut fits: Vec<&String> = names
         .iter()
-        .filter(|o| words.is_empty() || o.to_lowercase().contains(&words))
-        .take(MOST_LISTED)
+        .filter(|o| o.to_lowercase().contains(&words))
         .collect();
-    let mut picked = None;
-    egui::Area::new(egui::Id::new("table clips list"))
+    // Those that start so first, the shortest first of all.
+    if !words.is_empty() {
+        fits.sort_by_key(|name| (!name.to_lowercase().starts_with(&words), name.len()));
+    }
+    let first = names.iter().find(exact).or(fits.first().copied());
+    typing.fits = Some(first.cloned());
+    let mut picked: Option<String> = None;
+    let list = egui::Area::new(egui::Id::new("table things list"))
         .fixed_pos(rect.left_bottom() + vec2(0.0, 2.0))
         .order(egui::Order::Foreground)
         .show(ui.ctx(), |ui| {
             widgets::dialog_frame().show(ui, |ui| {
                 ui.set_width(rect.width().max(200.0) - 2.0 * size::DIALOG_PAD);
-                for clip in &fits {
-                    if widgets::menu_row(ui, clip, "").clicked() {
-                        picked = Some((*clip).clone());
-                    }
-                }
+                ui.spacing_mut().item_spacing.y = 0.0;
                 if fits.is_empty() {
-                    widgets::label(
-                        ui,
-                        "No animation fits what's typed.",
-                        text::row(),
-                        colour::TEXT_META,
-                    );
+                    let none = match names.is_empty() {
+                        true => "There are none in the project yet.",
+                        false => "Nothing there fits what's typed.",
+                    };
+                    widgets::label(ui, none, text::row(), colour::TEXT_META);
                 }
+                // None first, while everything shows.
+                let lead = usize::from(words.is_empty());
+                egui::ScrollArea::vertical().max_height(LIST_H).show_rows(
+                    ui,
+                    size::MENU_ROW_H,
+                    fits.len() + lead,
+                    |ui, rows| {
+                        for n in rows {
+                            let name = match n.checked_sub(lead) {
+                                Some(n) => fits[n].as_str(),
+                                None => "",
+                            };
+                            let label = if name.is_empty() { "None" } else { name };
+                            let row = widgets::menu_row_picture(ui, None, label, "");
+                            if !name.is_empty() {
+                                let spot = Rect::from_center_size(
+                                    pos2(
+                                        row.rect.min.x + size::MENU_ROW_PAD + 7.0,
+                                        row.rect.center().y,
+                                    ),
+                                    vec2(SEEN, SEEN),
+                                );
+                                things.draw(ui.painter(), spot, &column, name);
+                            }
+                            if row.clicked() {
+                                picked = Some(name.to_string());
+                            }
+                        }
+                    },
+                );
             });
         });
+    // A click anywhere else leaves the cell as it was.
+    let clicked = ui
+        .input(|i| i.pointer.any_click().then(|| i.pointer.interact_pos()))
+        .flatten();
+    if picked.is_none()
+        && clicked.is_some_and(|p| !rect.contains(p) && !list.response.rect.contains(p))
+    {
+        return;
+    }
     let done = picked.is_some();
-    if let Some(clip) = picked {
-        typing.text = clip;
+    if let Some(name) = picked {
+        typing.fits = Some(Some(name.clone()));
+        typing.text = name;
     }
     open.typing = Some(typing);
     if done {
@@ -1971,7 +2284,12 @@ fn keys(ui: &mut Ui, open: &mut OpenTable, shown: &[usize], out: &mut Out) {
         }
     }
     if pressed(ui, Key::Enter) || pressed(ui, Key::F2) {
-        open.start_typing(None);
+        // Yes or no has nothing to type: it turns over.
+        if open.cursor.is_some_and(|at| open.is_yes_or_no(at)) {
+            out.changed |= open.turn_over();
+        } else {
+            open.start_typing(None);
+        }
     }
     if pressed(ui, Key::Delete) {
         out.changed |= open.clear();
@@ -1998,7 +2316,11 @@ fn keys(ui: &mut Ui, open: &mut OpenTable, shown: &[usize], out: &mut Out) {
         paste(ui, open, out);
     }
     if let Some(first) = typed {
-        open.start_typing(Some(first));
+        if !open.cursor.is_some_and(|at| open.is_yes_or_no(at)) {
+            open.start_typing(Some(first));
+        } else if first == " " {
+            out.changed |= open.turn_over();
+        }
     }
 }
 

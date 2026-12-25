@@ -699,41 +699,37 @@ pub(crate) fn checkbox_row(ui: &mut Ui, label: &str, on: &mut bool) -> Response 
 /// `checked`, an outline otherwise (with a dash if `mixed`), and the ring
 /// when it has the focus.
 fn draw_checkbox(ui: &Ui, box_rect: Rect, response: &Response, checked: bool, mixed: bool) {
-    let side = size::CHECKBOX;
-    {
-        let radius = CornerRadius::same(size::radius::SMALL - 1);
-        if checked {
-            ui.painter().rect_filled(box_rect, radius, colour::ACCENT);
-            icons::icon(
-                ui.painter(),
-                box_rect.shrink(1.0),
-                Icon::Check,
-                colour::ON_ACCENT,
-            );
+    tick_box(ui.painter(), box_rect, checked, response.hovered());
+    if !checked && mixed && !response.clicked() {
+        let half = size::CHECKBOX / 4.0;
+        ui.painter().hline(
+            (box_rect.center().x - half)..=(box_rect.center().x + half),
+            box_rect.center().y,
+            Stroke::new(2.0 * size::LINE, colour::TEXT_PRIMARY),
+        );
+    }
+    let radius = CornerRadius::same(size::radius::SMALL - 1);
+    super::widgets::focus_ring(ui, box_rect.expand(2.0), response, radius);
+}
+
+/// A checkbox's box alone, drawn in `box_rect`: for a table's cell, whose
+/// clicks are the grid's.
+pub(crate) fn tick_box(painter: &egui::Painter, box_rect: Rect, checked: bool, lit: bool) {
+    let radius = CornerRadius::same(size::radius::SMALL - 1);
+    if checked {
+        painter.rect_filled(box_rect, radius, colour::ACCENT);
+        let mark = box_rect.shrink(1.0);
+        icons::icon(painter, mark, Icon::Check, colour::ON_ACCENT);
+    } else {
+        // Off, its outline stands out from the dark around it (at least 3
+        // to 1), brighter under the pointer.
+        let edge = if lit {
+            colour::TEXT_BODY
         } else {
-            // Off, its outline stands out from the dark around it (the
-            // review: at least 3 to 1), brighter under the pointer.
-            let edge = if response.hovered() {
-                colour::TEXT_BODY
-            } else {
-                colour::TEXT_META
-            };
-            ui.painter().rect_stroke(
-                box_rect,
-                radius,
-                Stroke::new(size::LINE, edge),
-                StrokeKind::Inside,
-            );
-            if mixed && !response.clicked() {
-                let half = side / 4.0;
-                ui.painter().hline(
-                    (box_rect.center().x - half)..=(box_rect.center().x + half),
-                    box_rect.center().y,
-                    Stroke::new(2.0 * size::LINE, colour::TEXT_PRIMARY),
-                );
-            }
-        }
-        super::widgets::focus_ring(ui, box_rect.expand(2.0), response, radius);
+            colour::TEXT_META
+        };
+        let line = Stroke::new(size::LINE, edge);
+        painter.rect_stroke(box_rect, radius, line, StrokeKind::Inside);
     }
 }
 

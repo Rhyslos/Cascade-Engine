@@ -4,7 +4,9 @@
 //! checked.
 //!
 //! A table's rows each have an ID (`IronSword`), and its columns hold
-//! whole numbers, numbers, words or clips. Game code reads a table
+//! whole numbers, numbers, words, yes or no, or one of the game's own
+//! things: another table's row, an animation, a tile, a picture's piece or
+//! a sound. Game code reads a table
 //! through Cas's own `attach` (its rulebook's section 13): the rows'
 //! IDs are a state named after what each row is (`Item`), and the
 //! columns a data block attached to it (`ItemRow`), so
@@ -14,12 +16,13 @@
 //! Spreadsheet text, CSV and the tab-separated text copied between
 //! spreadsheets, is [`crate::tables_text`]'s.
 
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 /// A table file's extension.
 pub const EXTENSION: &str = "ctable";
 /// The file's format: a file newer than this is refused.
-pub const FORMAT: u32 = 1;
+pub const FORMAT: u32 = 2;
 /// The most bytes a table file may have.
 pub const MAX_BYTES: usize = 16 << 20;
 /// The most rows a table may have.
@@ -63,13 +66,33 @@ pub enum Kind {
     Number,
     /// Words (Cas's `string`).
     Words,
+    /// Yes or no (Cas's `bool`).
+    YesNo,
+    /// A row of a table, by its ID, or none: the column says which table's.
+    Row,
     /// One of the game's clips, by name (game code's `Animation`), or none.
     Clip,
+    /// One of the game's tiles (`Tile`), or none.
+    Tile,
+    /// A piece of one of the game's pictures (`Piece`), or none.
+    Piece,
+    /// One of the game's sounds (`SoundFile`), or none.
+    Sound,
 }
 
 impl Kind {
     /// Every kind, in the order + Column lists them.
-    pub const ALL: [Kind; 4] = [Kind::Words, Kind::Whole, Kind::Number, Kind::Clip];
+    pub const ALL: [Kind; 9] = [
+        Kind::Words,
+        Kind::Whole,
+        Kind::Number,
+        Kind::YesNo,
+        Kind::Row,
+        Kind::Clip,
+        Kind::Tile,
+        Kind::Piece,
+        Kind::Sound,
+    ];
 
     /// Its word in the file.
     pub fn word(self) -> &'static str {
@@ -77,7 +100,12 @@ impl Kind {
             Self::Whole => "whole",
             Self::Number => "number",
             Self::Words => "words",
+            Self::YesNo => "yes-no",
+            Self::Row => "row",
             Self::Clip => "clip",
+            Self::Tile => "tile",
+            Self::Piece => "piece",
+            Self::Sound => "sound",
         }
     }
 
@@ -92,18 +120,21 @@ impl Kind {
             Self::Whole => "whole number",
             Self::Number => "number",
             Self::Words => "words",
+            Self::YesNo => "yes or no",
+            Self::Row => "row of a table",
             Self::Clip => "animation",
+            Self::Tile => "tile",
+            Self::Piece => "picture",
+            Self::Sound => "sound",
         }
     }
 
-    /// Its type in game code.
-    pub fn cas_type(self) -> &'static str {
-        match self {
-            Self::Whole => "int",
-            Self::Number => "float",
-            Self::Words => "string",
-            Self::Clip => "Animation",
-        }
+    /// Whether its cells name one of the game's things, picked from a list.
+    pub fn names_things(self) -> bool {
+        matches!(
+            self,
+            Self::Row | Self::Clip | Self::Tile | Self::Piece | Self::Sound
+        )
     }
 
     /// The cell a new row has in a column of this kind.
@@ -112,7 +143,10 @@ impl Kind {
             Self::Whole => Cell::Whole(0),
             Self::Number => Cell::Number(0.0),
             Self::Words => Cell::Words(String::new()),
-            Self::Clip => Cell::Clip(String::new()),
+            Self::YesNo => Cell::YesNo(false),
+            Self::Row | Self::Clip | Self::Tile | Self::Piece | Self::Sound => {
+                Cell::Named(self, String::new())
+            }
         }
     }
 }
@@ -125,6 +159,9 @@ pub struct Column {
     pub name: String,
     /// What it holds.
     pub kind: Kind,
+    /// Whose rows it holds, by what each is (`Item`): empty unless it holds
+    /// rows.
+    pub of: String,
 }
 
 impl Column {
@@ -133,6 +170,40 @@ impl Column {
         Self {
             name: name.into(),
             kind,
+            of: String::new(),
+        }
+    }
+
+    /// A column called `name` holding rows of the table whose rows are each
+    /// an `of`.
+    pub fn of_rows(name: impl Into<String>, of: impl Into<String>) -> Self {
+        Self {
+            of: of.into(),
+            ..Self::new(name, Kind::Row)
+        }
+    }
+
+    /// What it holds, as the Table tab heads it: `whole number`, or the
+    /// other table's `Item`.
+    pub fn holds(&self) -> &str {
+        match self.kind {
+            Kind::Row => &self.of,
+            kind => kind.label(),
+        }
+    }
+
+    /// Its type in game code.
+    pub fn cas_type(&self) -> &str {
+        match self.kind {
+            Kind::Whole => "int",
+            Kind::Number => "float",
+            Kind::Words => "string",
+            Kind::YesNo => "bool",
+            Kind::Row => &self.of,
+            Kind::Clip => "Animation",
+            Kind::Tile => "Tile",
+            Kind::Piece => "Piece",
+            Kind::Sound => "SoundFile",
         }
     }
 
@@ -169,8 +240,10 @@ pub enum Cell {
     Number(f64),
     /// Words.
     Words(String),
-    /// A clip's name, empty for none.
-    Clip(String),
+    /// Yes (true) or no.
+    YesNo(bool),
+    /// The name of one of the game's things, of this kind, empty for none.
+    Named(Kind, String),
 }
 
 impl Cell {
@@ -180,7 +253,8 @@ impl Cell {
             Self::Whole(_) => Kind::Whole,
             Self::Number(_) => Kind::Number,
             Self::Words(_) => Kind::Words,
-            Self::Clip(_) => Kind::Clip,
+            Self::YesNo(_) => Kind::YesNo,
+            Self::Named(kind, _) => *kind,
         }
     }
 }
@@ -371,15 +445,18 @@ impl Table {
     }
 
     /// Changes what column `at` holds, keeping each cell whose text fits
-    /// the new kind and emptying the rest.
-    pub fn change_kind(&mut self, at: usize, kind: Kind) {
+    /// the new kind and emptying the rest. `of` is whose rows, for a column
+    /// of rows.
+    pub fn change_kind(&mut self, at: usize, kind: Kind, of: &str) {
         let Some(column) = self.columns.get_mut(at) else {
             return;
         };
-        if column.kind == kind {
+        let of = if kind == Kind::Row { of } else { "" };
+        if column.kind == kind && column.of == of {
             return;
         }
         column.kind = kind;
+        column.of = of.to_string();
         for row in &mut self.rows {
             let row = Arc::make_mut(row);
             if let Some(cell) = row.cells.get_mut(at) {
@@ -544,8 +621,12 @@ pub fn write(table: &Table) -> String {
         quoted(&table.row_name)
     );
     for column in &table.columns {
+        let of = match column.kind {
+            Kind::Row => format!(", of = {}", quoted(&column.of)),
+            _ => String::new(),
+        };
         out.push_str(&format!(
-            "    {{ name = {}, kind = \"{}\" }},\n",
+            "    {{ name = {}, kind = \"{}\"{of} }},\n",
             quoted(&column.name),
             column.kind.word()
         ));
@@ -559,7 +640,8 @@ pub fn write(table: &Table) -> String {
             out.push_str(&match cell {
                 Cell::Whole(n) => n.to_string(),
                 Cell::Number(x) => toml::Value::Float(*x).to_string(),
-                Cell::Words(t) | Cell::Clip(t) => quoted(t),
+                Cell::YesNo(yes) => yes.to_string(),
+                Cell::Words(t) | Cell::Named(_, t) => quoted(t),
             });
         }
         out.push_str("],\n");
@@ -612,15 +694,24 @@ pub fn read(text: &str) -> Result<Table, TableError> {
             .and_then(Kind::of_word);
         let (Some(name), Some(kind)) = (name, kind) else {
             return fail(format!(
-                "its column {} has no name, or no kind Cascade knows (whole, number, words or \
-                 clip)",
+                "its column {} has no name, or no kind Cascade knows",
                 at + 1
             ));
         };
+        let of = column.get("of").and_then(toml::Value::as_str).unwrap_or("");
+        if kind == Kind::Row
+            && let Some(why) = option_problem(of, "Whose rows a column holds")
+        {
+            return fail(format!("its column {name}: {why}"));
+        }
         if let Some(why) = table.column_problem(name, None) {
             return fail(format!("its column {name}: {why}"));
         }
-        table.columns.push(Column::new(name, kind));
+        let mut column = Column::new(name, kind);
+        if kind == Kind::Row {
+            column.of = of.to_string();
+        }
+        table.columns.push(column);
     }
     let rows = match value.get("rows") {
         Some(toml::Value::Array(rows)) => rows,
@@ -634,7 +725,7 @@ pub fn read(text: &str) -> Result<Table, TableError> {
     }
     // The IDs so far, in small letters, so each is checked at once and not
     // against every other.
-    let mut seen = std::collections::HashSet::with_capacity(rows.len());
+    let mut seen = HashSet::with_capacity(rows.len());
     for (at, row) in rows.iter().enumerate() {
         let Some(fields) = row.as_array() else {
             return fail(format!("its row {} isn't a list", at + 1));
@@ -668,8 +759,9 @@ pub fn read(text: &str) -> Result<Table, TableError> {
                 (Kind::Words, toml::Value::String(t)) => {
                     crate::tables_text::parse_cell(Kind::Words, t).ok()
                 }
-                (Kind::Clip, toml::Value::String(t)) => {
-                    crate::tables_text::parse_cell(Kind::Clip, t).ok()
+                (Kind::YesNo, toml::Value::Boolean(yes)) => Some(Cell::YesNo(*yes)),
+                (kind, toml::Value::String(t)) if kind.names_things() => {
+                    crate::tables_text::parse_cell(kind, t).ok()
                 }
                 _ => None,
             };
@@ -681,7 +773,12 @@ pub fn read(text: &str) -> Result<Table, TableError> {
                         Kind::Whole => "a whole number Cas can hold",
                         Kind::Number => "a number",
                         Kind::Words => "words, within the most letters a cell may have",
+                        Kind::YesNo => "true or false",
+                        Kind::Row => "a row's ID",
                         Kind::Clip => "an animation's name",
+                        Kind::Tile => "a tile's name",
+                        Kind::Piece => "a piece's name",
+                        Kind::Sound => "a sound's name",
                     }
                 ));
             };
@@ -695,17 +792,68 @@ pub fn read(text: &str) -> Result<Table, TableError> {
     Ok(table)
 }
 
-/// What a table gives game code: its rows' IDs as a state named after
-/// what each row is, and its columns as a data block attached to it
-/// (`state Item = [Apple, IronSword];`, `data ItemRow { int price; }`,
-/// `attach ItemRow: Item { … }`), all exported, so `Item.IronSword.price`
-/// and `loop (Item i in Item)` read it, checked before the game runs and
-/// fixed while it plays. A table with no rows has one option standing in
-/// (`NoItemsYet`). `clips` are the clips game code's `Animation` holds: a clip
-/// cell naming any other is `nothing` in game code, with a note saying so.
-/// Gives the code and its notes.
-pub fn code(file: &str, table: &Table, clips: &[String]) -> (String, Vec<String>) {
-    let mut notes = Vec::new();
+/// The game's things a table's cells can name.
+#[derive(Debug, Default)]
+pub struct Things {
+    /// Each kind's names.
+    named: HashMap<Kind, HashSet<String>>,
+    /// Each table's rows, by what each is.
+    rows: HashMap<String, HashSet<String>>,
+}
+
+impl Things {
+    /// `names`, every one of the game's things of a `kind`, too.
+    pub fn with<'a>(mut self, kind: Kind, names: impl IntoIterator<Item = &'a String>) -> Self {
+        self.named
+            .insert(kind, names.into_iter().cloned().collect());
+        self
+    }
+
+    /// The rows of `tables` too.
+    pub fn with_rows<'a>(mut self, tables: impl IntoIterator<Item = &'a Table>) -> Self {
+        for table in tables {
+            let rows = table.rows.iter().map(|r| r.id.clone()).collect();
+            self.rows.insert(table.row_name.clone(), rows);
+        }
+        self
+    }
+
+    /// Whether there's one called `name` for a cell of `column`.
+    pub fn has(&self, column: &Column, name: &str) -> bool {
+        let names = match column.kind {
+            Kind::Row => self.rows.get(&column.of),
+            kind => self.named.get(&kind),
+        };
+        names.is_some_and(|names| names.contains(name))
+    }
+}
+
+/// What a table gives game code, in two parts, so tables can name each
+/// other's rows whatever order they come in: its rows' IDs as a state named
+/// after what each row is, with its columns as a data block (`state Item =
+/// [Apple, IronSword];`, `data ItemRow { int price; }`), then the values
+/// attached to it (`attach ItemRow: Item { … }`).
+#[derive(Debug, Default)]
+pub struct Code {
+    /// The state and the data block.
+    pub names: String,
+    /// What's attached.
+    pub values: String,
+    /// What was left out, and why.
+    pub notes: Vec<String>,
+}
+
+/// What a note about a cell naming something that's gone ends with: Problems
+/// says each of those on its table instead.
+pub const READ_AS_NOTHING: &str = "; game code reads it as nothing.";
+
+/// What `table` gives game code ([`Code`]), all exported, so
+/// `Item.IronSword.price` and `loop (Item i in Item)` read it, checked
+/// before the game runs and fixed while it plays. A table with no rows has
+/// one option standing in (`NoItemsYet`). A cell naming something not among
+/// the game's `things` is `nothing` in game code, with a note saying so.
+pub fn code(file: &str, table: &Table, things: &Things) -> Code {
+    let mut made = Code::default();
     let name = &table.row_name;
     let block = table.block_name();
     let none = format!("No{name}sYet");
@@ -714,7 +862,7 @@ pub fn code(file: &str, table: &Table, clips: &[String]) -> (String, Vec<String>
     } else {
         table.rows.iter().map(|r| r.id.as_str()).collect()
     };
-    let mut out = format!(
+    made.names = format!(
         "-- The table {file}: each row a{} {name}.\nexport state {name} = [{}];\n",
         if name.starts_with(['A', 'E', 'I', 'O', 'U']) {
             "n"
@@ -724,17 +872,15 @@ pub fn code(file: &str, table: &Table, clips: &[String]) -> (String, Vec<String>
         ids.join(", ")
     );
     if table.columns.is_empty() {
-        return (out, notes);
+        return made;
     }
-    out.push_str(&format!("export data {block} {{\n"));
+    made.names.push_str(&format!("export data {block} {{\n"));
     for column in &table.columns {
-        out.push_str(&format!(
-            "    {} {};\n",
-            column.kind.cas_type(),
-            column.name
-        ));
+        made.names
+            .push_str(&format!("    {} {};\n", column.cas_type(), column.name));
     }
-    out.push_str(&format!("}}\nattach {block}: {name} {{\n"));
+    made.names.push_str("}\n");
+    made.values = format!("attach {block}: {name} {{\n");
     let empty_row = table.new_row(none.clone());
     let rows: Vec<&Row> = if table.rows.is_empty() {
         vec![&empty_row]
@@ -751,46 +897,103 @@ pub fn code(file: &str, table: &Table, clips: &[String]) -> (String, Vec<String>
                     Cell::Whole(n) => n.to_string(),
                     Cell::Number(x) => float_text(*x),
                     Cell::Words(t) => cas_text(t),
-                    Cell::Clip(c) if c.is_empty() => "nothing".to_string(),
-                    Cell::Clip(c) if clips.iter().any(|known| known == c) => {
-                        format!("Animation.{c}")
+                    Cell::YesNo(yes) => yes.to_string(),
+                    Cell::Named(_, named) if named.is_empty() => "nothing".to_string(),
+                    Cell::Named(_, named) if things.has(column, named) => {
+                        format!("{}.{named}", column.cas_type())
                     }
-                    Cell::Clip(c) => {
-                        notes.push(format!(
-                            "{file}: {}; game code reads it as nothing.",
-                            missing_clip_words(&row.id, &column.name, c)
-                        ));
+                    Cell::Named(_, named) => {
+                        let gone = missing_words(&row.id, column, named);
+                        made.notes.push(format!("{file}: {gone}{READ_AS_NOTHING}"));
                         "nothing".to_string()
                     }
                 };
                 format!("{}: {value}", column.name)
             })
             .collect();
-        out.push_str(&format!("    {}: {{ {} }};\n", row.id, values.join(", ")));
+        made.values
+            .push_str(&format!("    {}: {{ {} }};\n", row.id, values.join(", ")));
     }
-    out.push_str("}\n");
-    (out, notes)
+    made.values.push_str("}\n");
+    made
 }
 
-/// Each clip cell naming a clip that isn't in `clips`, as words saying
-/// which row, column and clip, in the table's order.
-pub fn missing_clips(table: &Table, clips: &[String]) -> Vec<String> {
+/// Each cell naming something that isn't among the game's `things`, as
+/// words saying which row, column and thing, in the table's order.
+pub fn missing(table: &Table, things: &Things) -> Vec<String> {
     let mut found = Vec::new();
     for row in &table.rows {
         for (column, cell) in table.columns.iter().zip(&row.cells) {
-            if let Cell::Clip(c) = cell
-                && !c.is_empty()
-                && !clips.iter().any(|known| known == c)
+            if let Cell::Named(_, named) = cell
+                && !named.is_empty()
+                && !things.has(column, named)
             {
-                found.push(missing_clip_words(&row.id, &column.name, c));
+                found.push(missing_words(&row.id, column, named));
             }
         }
     }
     found
 }
 
-fn missing_clip_words(row: &str, column: &str, clip: &str) -> String {
-    format!("row {row}'s {column} names the animation {clip}, which no animations file has")
+fn missing_words(row: &str, column: &Column, named: &str) -> String {
+    let name = &column.name;
+    match column.kind {
+        Kind::Row => format!(
+            "row {row}'s {name} is {named}, which no {} is called",
+            column.of
+        ),
+        Kind::Tile => format!("row {row}'s {name} is the tile {named}, which no sprite sheet has"),
+        Kind::Piece => format!("row {row}'s {name} is the piece {named}, which no picture has"),
+        Kind::Sound => {
+            format!("row {row}'s {name} is the sound {named}, which isn't in the Library")
+        }
+        _ => {
+            format!("row {row}'s {name} names the animation {named}, which no animations file has")
+        }
+    }
+}
+
+impl Table {
+    /// Has every cell naming `was` name `now` in its place: those of `kind`,
+    /// and for rows, those of the table whose rows are each an `of`. Whether
+    /// any did.
+    pub fn rename_named(
+        &mut self,
+        kind: Kind,
+        of: &str,
+        renames: &BTreeMap<String, String>,
+    ) -> bool {
+        let at: Vec<usize> = (0..self.columns.len())
+            .filter(|c| self.columns[*c].kind == kind && self.columns[*c].of == of)
+            .collect();
+        let new = |cell: &Cell| match cell {
+            Cell::Named(_, name) => renames.get(name).filter(|now| *now != name).cloned(),
+            _ => None,
+        };
+        let mut changed = false;
+        for row in &mut self.rows {
+            for c in &at {
+                if let Some(now) = row.cells.get(*c).and_then(new) {
+                    Arc::make_mut(row).cells[*c] = Cell::Named(kind, now);
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+
+    /// Has every column holding rows of the table whose rows are each a
+    /// `was` say `now`. Whether any did.
+    pub fn rename_whose(&mut self, was: &str, now: &str) -> bool {
+        let mut changed = false;
+        for column in &mut self.columns {
+            if column.kind == Kind::Row && column.of == was {
+                column.of = now.to_string();
+                changed = true;
+            }
+        }
+        changed
+    }
 }
 
 /// A number as Cas writes it: always with a point, never with `e`.
