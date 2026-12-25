@@ -1,6 +1,7 @@
 //! The Screen page's middle: the game's picture with the screen drawn on
 //! it, where parts are picked, moved and resized.
 
+use super::screen_card::{Way, way_of};
 use super::screen_draw::{Drawn, Frame, Ground, Pictures, Values, draw};
 use super::screen_elements::{act_on, element_menu};
 use super::screen_page::{Focus, OpenScreen};
@@ -82,6 +83,7 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &Canvas<'_>) {
         Some(all.find(|d| d.item.is_none()).unwrap_or(first).rect)
     };
     let picked_rect = page.picked.and_then(own_box);
+    page.picked_size = picked_rect.map(|r| (r.size() / scale).into());
     // The picked part's handles, where it can be resized from.
     let handles: Vec<(Grab, Rect)> = picked_rect
         .filter(|_| {
@@ -153,10 +155,16 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &Canvas<'_>) {
             let element = &page.screen.elements[picked];
             let rect = own_box(picked)?;
             let corner = ((rect.min - ground.origin) / scale).to_pos2();
+            // One fitting what's in it is resized from how big that is.
+            let drawn = rect.size() / scale;
+            let size = |n: usize| match way_of(element, n) {
+                Way::Fit => drawn[n].round(),
+                _ => element.size[n],
+            };
             Some(Held {
                 grab,
                 offset: element.offset,
-                size: element.size,
+                size: [size(0), size(1)],
                 rect: Rect::from_min_size(corner, rect.size() / scale),
             })
         });
@@ -196,18 +204,30 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &Canvas<'_>) {
             moved = by;
             draw_snap_lines(ui.painter(), &ground, found);
         }
+        let flows = flows_in(page, at);
+        if held.grab.is_none()
+            && let Some(way) = flows
+            && let Some(pointer) = ui.input(|i| i.pointer.latest_pos())
+        {
+            let along = (pointer - ground.origin)[way] / scale;
+            reorder(page, at, way, along, &boxes, &ground);
+        }
+        let at = page.picked.unwrap_or(at);
         let element = &mut page.screen.elements[at];
         match held.grab {
             Some(grab) => {
+                for (n, side) in grab.sides().into_iter().enumerate() {
+                    element.fits[n] &= side == 0;
+                }
                 (element.offset, element.size) =
                     resized(element.pin, held.offset, held.size, grab, moved);
             }
             None => {
                 let [across, down] = pin_ways(element.pin);
-                element.offset = [
-                    (held.offset[0] + moved.x * across).round(),
-                    (held.offset[1] + moved.y * down).round(),
-                ];
+                let to = [moved.x * across, moved.y * down];
+                for n in (0..2).filter(|n| flows != Some(*n)) {
+                    element.offset[n] = (held.offset[n] + to[n]).round();
+                }
             }
         }
     }
@@ -217,6 +237,51 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &Canvas<'_>) {
         // Drawn where it now is: this frame drew it before it moved.
         ui.ctx().request_repaint();
     }
+}
+
+/// The way the part at `at` follows the others in what it sits in, if they
+/// go in a row or a column there.
+fn flows_in(page: &OpenScreen, at: usize) -> Option<usize> {
+    let elements = &page.screen.elements;
+    let parent = elements[at].parent.as_ref()?;
+    elements.iter().find(|e| e.name == *parent)?.flows()
+}
+
+/// Moves the part at `at` among those it follows, as it's dragged to
+/// `along` the way they go: before the first whose middle is past it.
+fn reorder(
+    page: &mut OpenScreen,
+    at: usize,
+    way: usize,
+    along: f32,
+    boxes: &[Drawn],
+    ground: &Ground,
+) {
+    let elements = &mut page.screen.elements;
+    let parent = elements[at].parent.clone();
+    let after = |d: &&Drawn| {
+        let middle = (d.rect.center() - ground.origin)[way] / ground.scale;
+        d.element != at && elements[d.element].parent == parent && middle > along
+    };
+    let next = boxes
+        .iter()
+        .find(after)
+        .map(|d| elements[d.element].name.clone());
+    let place = |elements: &[Element]| match &next {
+        Some(name) => elements.iter().position(|e| e.name == *name),
+        None => elements
+            .iter()
+            .rposition(|e| e.parent == parent)
+            .map(|n| n + 1),
+    };
+    let now = place(elements).unwrap_or(at);
+    if now == at || now == at + 1 {
+        return;
+    }
+    let moving = elements.remove(at);
+    let to = place(elements).unwrap_or(elements.len());
+    elements.insert(to, moving);
+    page.picked = Some(to);
 }
 
 /// How big the picked part is and how far from what it's pinned to, on a

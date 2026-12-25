@@ -302,6 +302,9 @@ pub(crate) mod size {
     /// A slider's knob, across; its track's thickness; the number box
     /// beside it, as Solis's.
     pub(crate) const SLIDER_KNOB: f32 = 13.0;
+    /// A place on the pad something is pinned to, and the room between two.
+    pub(crate) const PIN_CELL: f32 = 18.0;
+    pub(crate) const PIN_GAP: f32 = 3.0;
     pub(crate) const SLIDER_TRACK: f32 = 4.0;
     pub(crate) const SLIDER_NUMBER_W: f32 = 64.0;
     /// A checkbox's side, and an icon button's.

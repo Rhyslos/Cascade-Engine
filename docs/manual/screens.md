@@ -27,8 +27,11 @@ The middle is the game's picture, with the level that's open behind it. The word
 | Setting | What it does |
 |---|---|
 | **Pinned to** | A corner, an edge or the middle. The part keeps its distance from there on every screen. |
-| **Offset** | How far from its pin. From an edge it counts inward. |
-| **Offset share**, **Size share** | The same, as a share of what it sits in: 100 % wide fills it. |
+| **Width**, **Height** | **Set** is so many pixels. **Fill** is all of what it sits in. **Fit** is as big as what's in it, for a panel or a pop-up. |
+| **Away from it** | How far from its pin. From an edge it counts inward. |
+| **Inside space** | Room kept clear inside a panel, all round. |
+| **Parts inside** | **Row** or **Column** puts a panel's parts one after another, in the list's order; drag one along to change its place. **Free** leaves each where it's pinned. |
+| **As shares of what it's in** | Place and size as a share: 50 % wide is half of it. |
 | **Starts hidden** | It waits for code to show it. |
 | **Font** | One of the project's own fonts. |
 | **To fit** | What long words do: go on, wrap, get smaller, or end with "…". |
@@ -50,7 +53,7 @@ On the screen itself, with no part picked:
 | `[pause 0.5]` | Waits half a second, while the words type out. |
 
 ## Buttons
-A button's **Pressed** is a name code hears. This pause menu has a button whose **Pressed** is `ResumePressed`:
+What a button **Sends**, under **When clicked**, is a name code hears. This pause menu has a button that sends `ResumePressed`:
 
 ```cas
 import Action, Input, ResumePressed, ScreenFile, Screens, World from "game";

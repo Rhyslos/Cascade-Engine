@@ -1,6 +1,7 @@
 //! Tests of the Screen page: its parts, settings, saving and drawing.
 
 use super::super::screen_canvas::{Grab, resizable, resized};
+use super::super::screen_card::{Way, set_way, way_of};
 use super::super::screen_draw::{icon_key, words_with_pictures};
 use super::super::screen_elements::{drop_element, kind_name};
 use super::super::screen_pieces::DraggedPiece;
@@ -594,4 +595,100 @@ fn a_picture_only_code_names_is_loaded() {
             .contains_key(&key)
     );
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// A row called Row with parts A, B and C in it, 20 pixels a side.
+fn row_of_three() -> Vec<Element> {
+    let mut row = square("Row", [10.0, 10.0], 100.0);
+    row.flow = game::screens::Flow::Row;
+    let mut all = vec![row];
+    for name in ["A", "B", "C"] {
+        let mut part = square(name, [0.0, 0.0], 20.0);
+        part.parent = Some("Row".to_string());
+        all.push(part);
+    }
+    all
+}
+
+#[test]
+fn a_part_dragged_along_its_row_changes_places_and_only_moves_the_other_way() {
+    let (mut editor, area) = with_screen(row_of_three());
+    editor.screen_view.snap = false;
+    let mut window = Window::high(480.0);
+    let mut draw = |ui: &mut Ui| editor.screen_page(ui, area, None);
+    window.frame(vec![], &mut draw);
+    let a = window.find("part A");
+    let pixel = a.width() / 20.0;
+    // Past B's middle, not C's, and down a little.
+    drag(
+        &mut window,
+        a.center(),
+        a.center() + vec2(25.0, 4.0) * pixel,
+        &mut draw,
+    );
+    let page = editor.screen_page.as_ref().unwrap();
+    let names: Vec<&str> = page
+        .screen
+        .elements
+        .iter()
+        .map(|e| e.name.as_str())
+        .collect();
+    assert_eq!(names, ["Row", "B", "A", "C"]);
+    assert_eq!(page.picked, Some(2), "still the one dragged");
+    assert_eq!(page.screen.elements[2].offset, [0.0, 4.0]);
+    let [a, b] = ["part A", "part B"].map(|n| window.find(n));
+    assert!(a.left() > b.left());
+}
+
+#[test]
+fn resizing_a_box_that_fits_sets_the_side_dragged_from_how_big_it_was() {
+    let mut parts = row_of_three();
+    (parts[0].fits, parts[0].size) = ([true, true], [1.0, 1.0]);
+    let (mut editor, area) = with_screen(parts);
+    editor.screen_view.snap = false;
+    editor.screen_page.as_mut().unwrap().picked = Some(0);
+    let mut window = Window::high(480.0);
+    let mut draw = |ui: &mut Ui| editor.screen_page(ui, area, None);
+    window.frame(vec![], &mut draw);
+    let row = window.find("part Row");
+    let pixel = row.width() / 60.0;
+    drag(
+        &mut window,
+        row.right_center(),
+        row.right_center() + vec2(10.0, 0.0) * pixel,
+        &mut draw,
+    );
+    let row = &editor.screen_page.as_ref().unwrap().screen.elements[0];
+    assert_eq!((row.fits, row.size[0]), ([false, true], 70.0));
+}
+
+#[test]
+fn how_big_a_part_is_goes_from_one_way_to_another_and_back() {
+    let mut part = square("Box", [6.0, 7.0], 30.0);
+    set_way(&mut part, 0, Way::Fill, Some([30.0, 30.0]));
+    assert_eq!(way_of(&part, 0), Way::Fill);
+    assert_eq!((part.size, part.offset), ([0.0, 30.0], [0.0, 7.0]));
+    set_way(&mut part, 0, Way::Fit, Some([300.0, 30.0]));
+    assert_eq!([way_of(&part, 0), way_of(&part, 1)], [Way::Fit, Way::Set]);
+    // Set again from how big it's drawn, so nothing jumps.
+    set_way(&mut part, 0, Way::Set, Some([41.6, 30.0]));
+    assert_eq!((way_of(&part, 0), part.size[0]), (Way::Set, 42.0));
+    // Only a box can fit what's in it.
+    let mut coin = Element::picture("Coin");
+    coin.fits = [true, true];
+    assert_eq!(way_of(&coin, 0), Way::Set);
+}
+
+#[test]
+fn the_pad_pins_the_picked_part() {
+    let (mut editor, _) = with_screen(vec![square("Box", [0.0, 0.0], 30.0)]);
+    editor.screen_page.as_mut().unwrap().picked = Some(0);
+    let slot = Rect::from_min_size(pos2(0.0, 0.0), vec2(320.0, 780.0));
+    let mut window = Window::high(800.0);
+    let mut draw = |ui: &mut Ui| editor.screen_properties(ui, slot);
+    window.frame(vec![], &mut draw);
+    let corner = window.find("Pinned to: Bottom right");
+    click(&mut window, corner.center(), &mut draw);
+    let page = editor.screen_page.as_ref().unwrap();
+    assert_eq!(page.screen.elements[0].pin, Pin::BottomRight);
 }

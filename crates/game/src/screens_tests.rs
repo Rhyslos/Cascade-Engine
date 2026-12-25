@@ -558,3 +558,135 @@ fn game_code_in_words_keeps_its_own_quotes() {
     let wanted = r#""Say \"hi\", {Score.name("a}b")}\nand \"bye\"""#;
     assert!(text.contains(wanted), "{text}");
 }
+
+/// Where each of `screen`'s parts is laid out on 100 by 60, by name: a
+/// text is 10 by 5, and `hidden` parts aren't shown.
+fn laid_out(screen: &Screen) -> Vec<(&str, [f32; 4])> {
+    let asks = Asks {
+        text_size: &|_, _| [10.0, 5.0],
+        shown: &|e| !e.hidden,
+        items: &|_| 2,
+        look: &|_| PartLook::default(),
+    };
+    let laid = screen.layout([100.0, 60.0], &asks);
+    laid.iter()
+        .map(|l| (screen.elements[l.element].name.as_str(), l.rect))
+        .collect()
+}
+
+/// A panel in `parent`, `size` big, with no offset.
+fn boxed(name: &str, parent: Option<&str>, size: [f32; 2]) -> Element {
+    Element {
+        parent: parent.map(str::to_string),
+        offset: [0.0, 0.0],
+        size,
+        ..Element::panel(name)
+    }
+}
+
+#[test]
+fn parts_in_a_row_follow_each_other_and_one_hidden_leaves_no_gap() {
+    let mut row = boxed("Row", None, [80.0, 20.0]);
+    (row.flow, row.pad, row.apart) = (Flow::Row, 2.0, 3.0);
+    let mut low = boxed("Low", Some("Row"), [10.0, 6.0]);
+    low.pin = Pin::Bottom;
+    let mut gone = boxed("Gone", Some("Row"), [10.0, 6.0]);
+    gone.hidden = true;
+    let last = boxed("Last", Some("Row"), [12.0, 6.0]);
+    let mut screen = Screen {
+        elements: vec![row, low, gone, last],
+        ..Screen::default()
+    };
+    assert_eq!(
+        laid_out(&screen),
+        [
+            ("Row", [0.0, 0.0, 80.0, 20.0]),
+            ("Low", [2.0, 12.0, 10.0, 6.0]),
+            ("Last", [15.0, 2.0, 12.0, 6.0]),
+        ]
+    );
+    // Those that take a share split what's left.
+    screen.elements[1].size_share = [1.0, 0.0];
+    screen.elements[2].hidden = false;
+    screen.elements[2].size_share = [3.0, 0.0];
+    let laid = laid_out(&screen);
+    // 76 inside, less 6 of gaps and 12 for Last: 58, a quarter and the rest.
+    assert_eq!(laid[1].1, [2.0, 12.0, 14.5, 6.0]);
+    assert_eq!(laid[2].1, [19.5, 2.0, 43.5, 6.0]);
+    assert_eq!(laid[3].1, [66.0, 2.0, 12.0, 6.0]);
+}
+
+#[test]
+fn a_box_is_as_big_as_what_s_in_it_needs() {
+    let mut column = boxed("Column", None, [80.0, 99.0]);
+    (column.flow, column.pad, column.apart) = (Flow::Column, 4.0, 2.0);
+    column.fits = [true, true];
+    column.pin = Pin::BottomRight;
+    let mut words = Element::text("Words");
+    (words.parent, words.offset) = (Some("Column".to_string()), [0.0, 0.0]);
+    let wide = boxed("Wide", Some("Column"), [30.0, 8.0]);
+    let mut screen = Screen {
+        elements: vec![column, words, wide],
+        ..Screen::default()
+    };
+    // 30 and 5 + 2 + 8, with 4 all round, still in its corner.
+    assert_eq!(
+        laid_out(&screen),
+        [
+            ("Column", [62.0, 37.0, 38.0, 23.0]),
+            ("Words", [66.0, 41.0, 10.0, 5.0]),
+            ("Wide", [66.0, 48.0, 30.0, 8.0]),
+        ]
+    );
+    // Parts where they're pinned: as far as each reaches.
+    screen.elements[0].flow = Flow::Free;
+    screen.elements[2].offset = [5.0, 1.0];
+    assert_eq!(laid_out(&screen)[0].1, [57.0, 43.0, 43.0, 17.0]);
+    // Nothing in it: only its room.
+    screen.elements.truncate(1);
+    assert_eq!(laid_out(&screen)[0].1, [92.0, 52.0, 8.0, 8.0]);
+}
+
+#[test]
+fn a_box_fitting_boxes_that_fit_and_a_part_that_fills_it() {
+    let mut outer = boxed("Outer", None, [1.0, 30.0]);
+    (outer.fits, outer.pad) = ([true, false], 1.0);
+    let mut inner = boxed("Inner", Some("Outer"), [1.0, 1.0]);
+    (inner.fits, inner.pad) = ([true, true], 2.0);
+    let deep = boxed("Deep", Some("Inner"), [9.0, 9.0]);
+    let mut back = boxed("Back", Some("Outer"), [0.0, 0.0]);
+    back.size_share = [1.0, 1.0];
+    let screen = Screen {
+        elements: vec![outer, back, inner, deep],
+        ..Screen::default()
+    };
+    assert_eq!(
+        laid_out(&screen),
+        [
+            ("Outer", [0.0, 0.0, 15.0, 30.0]),
+            ("Back", [1.0, 1.0, 13.0, 28.0]),
+            ("Inner", [1.0, 1.0, 13.0, 13.0]),
+            ("Deep", [3.0, 3.0, 9.0, 9.0]),
+        ]
+    );
+}
+
+#[test]
+fn how_a_box_holds_its_parts_is_kept_in_its_file() {
+    let mut row = boxed("Row", None, [80.0, 20.0]);
+    (row.flow, row.pad, row.apart, row.fits) = (Flow::Row, 2.0, 3.0, [false, true]);
+    let screen = Screen {
+        elements: vec![row, boxed("Plain", None, [1.0, 1.0])],
+        ..Screen::default()
+    };
+    let text = write(&screen);
+    assert!(text.contains("flow = \"row\"") && text.contains("fits = [false, true]"));
+    assert_eq!(
+        text.matches("pad = ").count(),
+        1,
+        "only where it's set: {text}"
+    );
+    assert_eq!(read(&text).unwrap(), screen);
+    let broken = text.replace("pad = 2.0", "pad = -2.0");
+    assert!(read(&broken).is_err());
+}

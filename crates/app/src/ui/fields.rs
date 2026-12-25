@@ -1019,6 +1019,46 @@ pub(crate) fn kept_name(was: &str, typed: &str) -> Renamed {
     }
 }
 
+/// Nine places on a box, to pin something to: three by three, the `chosen`
+/// one lit, counted along each row from the top left. Whether another was
+/// clicked.
+pub(crate) fn pin_pad(ui: &mut Ui, name: &str, chosen: &mut usize, places: [&str; 9]) -> bool {
+    let step = size::PIN_CELL + size::PIN_GAP;
+    let side = 3.0 * step + size::PIN_GAP;
+    let (pad, _) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
+    paint_box(ui, pad, false);
+    let before = *chosen;
+    for (n, place) in places.into_iter().enumerate() {
+        let at = vec2((n % 3) as f32, (n / 3) as f32) * step;
+        let corner = pad.min + vec2(size::PIN_GAP, size::PIN_GAP) + at;
+        let cell = Rect::from_min_size(corner, vec2(size::PIN_CELL, size::PIN_CELL));
+        let id = ui.id().with((name, place));
+        let response = ui.interact(cell, id, Sense::click()).on_hover_text(place);
+        #[cfg(test)]
+        super::test_window::note(&response, &format!("{name}: {place}"));
+        if response.clicked() {
+            *chosen = n;
+        }
+        let on = *chosen == n;
+        response.widget_info(|| {
+            WidgetInfo::selected(WidgetType::RadioButton, ui.is_enabled(), on, place)
+        });
+        let (fill, dot) = if on {
+            (colour::ACCENT, colour::ON_ACCENT)
+        } else if response.hovered() {
+            (colour::PRESSED, colour::TEXT_BODY)
+        } else {
+            (colour::HOVER, colour::TEXT_FAINT)
+        };
+        let round = CornerRadius::same(size::radius::SMALL);
+        ui.painter().rect_filled(cell, round, fill);
+        let dot_side = size::PIN_CELL / 3.5;
+        let spot = Rect::from_center_size(cell.center(), vec2(dot_side, dot_side));
+        ui.painter().rect_filled(spot, 1.0, dot);
+    }
+    *chosen != before
+}
+
 /// A slider for `value` within `low..=high`, as wide as the room given, as
 /// Solis's: a thin track filled with the accent up to a round light knob.
 /// Dragging or clicking moves the knob, as do the arrow keys while it holds
@@ -1314,6 +1354,55 @@ pub(crate) fn card_folding<R: Default>(
     (inner.unwrap_or_default(), row, rect)
 }
 
+/// A card of settings few need, folded to its title until it's clicked
+/// (kept while the editor runs).
+pub(crate) fn card_put_away(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
+    let id = ui.id().with(("card opened", title));
+    let open = ui.data(|d| d.get_temp::<bool>(id)) == Some(true);
+    Frame::new()
+        .fill(colour::CARD)
+        .stroke(Stroke::new(size::LINE, colour::CARD_BORDER))
+        .corner_radius(CornerRadius::same(size::radius::CARD))
+        .inner_margin(Margin::same(size::PANEL_CARD_PAD as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = size::ROW_GAP;
+            let wanted = vec2(ui.available_width(), size::ICON_BUTTON);
+            let (head, response) = ui.allocate_exact_size(wanted, Sense::click());
+            named(&response, WidgetType::Button, title, "");
+            let spot = Rect::from_center_size(
+                pos2(head.left() + size::ICON_SMALL / 2.0, head.center().y),
+                vec2(size::ICON_SMALL, size::ICON_SMALL),
+            );
+            let chevron = if open {
+                Icon::ChevronDown
+            } else {
+                Icon::ChevronRight
+            };
+            icons::icon(ui.painter(), spot, chevron, colour::TEXT_META);
+            let room = head.with_min_x(spot.right() + size::GAP);
+            let ink = if response.hovered() {
+                colour::TEXT_EMPHASIS
+            } else {
+                colour::TEXT_PRIMARY
+            };
+            words(
+                ui,
+                room,
+                Align2::LEFT_CENTER,
+                title,
+                text::card_title(),
+                ink,
+            );
+            if response.clicked() {
+                ui.data_mut(|d| d.insert_temp(id, !open));
+            }
+            if open {
+                add(ui);
+            }
+        });
+}
+
 /// A card's frame and title row, with its ⋯ menu, the same menu on a
 /// right-click on the title row; folding by `fold` (the memory it's kept
 /// under) when given. Its insides' answer (none while folded), its title
@@ -1392,7 +1481,18 @@ fn card_framed<R>(
 /// A row of a card: its `label` on the left, in a column of its own, and
 /// what `add` puts in on the right.
 pub(crate) fn row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.horizontal(|ui| {
+    row_from(ui, label, egui::Align::Center, add)
+}
+
+/// A [`row`] of something taller than a field, its label at its top.
+pub(crate) fn tall_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    row_from(ui, label, egui::Align::Min, add)
+}
+
+fn row_from<R>(ui: &mut Ui, label: &str, align: egui::Align, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let wanted = vec2(ui.available_width(), size::FIELD_H);
+    let across = Layout::left_to_right(align);
+    ui.allocate_ui_with_layout(wanted, across, |ui| {
         ui.spacing_mut().item_spacing.x = size::GAP;
         let (rect, _) =
             ui.allocate_exact_size(vec2(size::FIELD_LABEL_W, size::FIELD_H), Sense::hover());
