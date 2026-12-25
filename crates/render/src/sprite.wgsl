@@ -36,6 +36,9 @@ struct Out {
     @location(1) tint: vec4<f32>,
     @location(2) flash: vec4<f32>,
     @location(3) adds: f32,
+    // The middles of the part's corner pixels: nothing is read past them, so
+    // a tile never shows its neighbour in the set.
+    @location(4) @interpolate(flat) inside: vec4<f32>,
 };
 
 @vertex
@@ -73,12 +76,17 @@ fn vs_main(@builtin(vertex_index) index: u32, sprite: Instance) -> Out {
         mix(sprite.part.x, sprite.part.z, c.x),
         mix(sprite.part.w, sprite.part.y, c.y),
     );
+    let half_pixel = vec2(0.5) / vec2<f32>(textureDimensions(picture));
+    let low = min(sprite.part.xy, sprite.part.zw) + half_pixel;
+    let high = max(sprite.part.xy, sprite.part.zw) - half_pixel;
+    out.inside = vec4(min(low, high), max(low, high));
     return out;
 }
 
 @fragment
 fn fs_main(in: Out) -> @location(0) vec4<f32> {
-    let colour = textureSample(picture, picture_sampler, in.uv) * in.tint;
+    let uv = clamp(in.uv, in.inside.xy, in.inside.zw);
+    let colour = textureSample(picture, picture_sampler, uv) * in.tint;
     if colour.a <= 0.0 {
         discard;
     }
