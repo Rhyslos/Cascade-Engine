@@ -20,7 +20,7 @@ pub const FORMAT: u32 = 5;
 /// The most bytes a saved game may have.
 pub const MAX_BYTES: usize = 64 << 20;
 /// The longest a save's name may be.
-pub const LONGEST_NAME: usize = 60;
+pub const LONGEST_NAME: usize = 64;
 
 /// A save's picture's extension, beside its file.
 pub const PICTURE_EXTENSION: &str = "png";

@@ -1199,3 +1199,4 @@ What a bug's fix had to choose, for the project lead to change.
 ## Fixes from the farming game's report (2026-12-25)
 
 - **Numbers read back as they were written up to six decimals** (`entity.position` set to 7.4 is 7.4). The engine still keeps about seven digits, so one worked out with more, such as a third, reads back a hair off. *Alternative:* everything kept with twice the digits, which takes more memory and time in big levels.
+- **A script points at a screen's part by its name,** and a click that lands on nothing is a warning, not an error, so a script can try that too. *Alternative:* places in pixels.

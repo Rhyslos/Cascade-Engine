@@ -6,7 +6,10 @@
 use super::Editor;
 use super::console::Level;
 use super::problems::Weight;
-use game::input_script::Script;
+use super::screen_draw::{Drawn, Frame, Pictures, Values, draw, on_screen};
+use eframe::egui::{self, Rect};
+use game::input::OnScreen;
+use game::input_script::{PartPlace, Script};
 use std::path::Path;
 
 /// The most ticks a game is played for from the command line.
@@ -206,11 +209,27 @@ impl Editor {
         if editor.game.is_none() {
             played.stopped = true;
         }
+        let script = &playing.script;
+        let glass = script.points_at_parts().then(|| Glass::new(&mut editor));
         for tick in 1..=ticks {
             if played.stopped {
                 break;
             }
-            playing.script.play(tick, &mut editor.devices);
+            let part = script.part_at(tick);
+            let pointed = glass
+                .as_ref()
+                .zip(part)
+                .map(|(g, p)| g.at(&editor, tick, p));
+            if let (Some(Err(why)), Some(part)) = (&pointed, part)
+                && script.presses(tick, "Mouse Left")
+            {
+                let words = format!("The script's click on {part} lands on nothing: {why}.");
+                editor.console.add(Level::Warning, &words);
+            }
+            script.play(tick, &mut editor.devices);
+            if glass.is_some() {
+                editor.devices.set_on_screen(pointed.and_then(Result::ok));
+            }
             let goes_on = editor.run_tick(tick);
             editor.take_printed();
             pass_on(&mut editor, tick, &mut played);
@@ -234,6 +253,102 @@ impl Editor {
             count(played.warnings, "warning"),
         ));
         Ok(played)
+    }
+}
+
+/// The screens laid out with no window to draw them in, for a script to point
+/// at their parts.
+struct Glass {
+    ctx: egui::Context,
+}
+
+/// The window they're laid out as if in, across and down.
+const GLASS: [f32; 2] = [1920.0, 1080.0];
+
+impl Glass {
+    fn new(editor: &mut Editor) -> Self {
+        let ctx = egui::Context::default();
+        crate::ui::theme::apply(&ctx);
+        editor.keep_screen_fonts(&ctx);
+        let glass = Self { ctx };
+        // The fonts are taken in on the first frame.
+        glass.frame(0, |_| {});
+        glass
+    }
+
+    fn frame(&self, tick: u64, mut draw: impl FnMut(&mut egui::Ui)) {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, GLASS.into())),
+            time: Some(tick as f64 / 60.0),
+            ..egui::RawInput::default()
+        };
+        let mut output = self.ctx.run_ui(input, |ui| draw(ui));
+        output.textures_delta.clear();
+    }
+
+    /// What a click in the middle of `part` lands on as the game is now, if
+    /// that's the part; why not, otherwise.
+    fn at(&self, editor: &Editor, tick: u64, part: &PartPlace) -> Result<OnScreen, String> {
+        let PartPlace { screen, part, item } = part;
+        let all = editor.play.shown_screens(|_| true);
+        let Some((_, made)) = all.iter().find(|(name, _)| name == screen) else {
+            return Err(format!("there's no screen called {screen}"));
+        };
+        let Some(element) = made.elements.iter().find(|e| e.name == *part) else {
+            return Err(format!("{screen} has no part called {part}"));
+        };
+        if !element.is_box() && element.heard().is_none() {
+            return Err(format!("{part} doesn't take clicks, as it sends nothing"));
+        }
+        let Some(bridge) = &editor.game else {
+            return Err("the game isn't running".to_string());
+        };
+        let state = bridge.screen_state();
+        let shown = editor.screens_shown(&state);
+        if !shown.iter().any(|(name, _)| name == screen) {
+            return Err(format!("{screen} isn't shown"));
+        }
+        let resolution = editor.pixels.resolution;
+        let [w, h] = resolution.map(|v| v.max(1) as f32);
+        let scale = (GLASS[0] / w).min(GLASS[1] / h);
+        let frame = Frame {
+            rect: Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h) * scale),
+            resolution,
+            seen: resolution,
+            dots: 1.0,
+            sizes: bridge.sizes(),
+        };
+        let values = Values::of(&state, &editor.screen_fonts);
+        let mut laid: Vec<Vec<Drawn>> = Vec::new();
+        self.frame(tick, |ui| {
+            laid = shown
+                .iter()
+                .map(|(name, made)| draw(ui, &frame, name, made, &Pictures::new(), &values))
+                .collect();
+        });
+        let screens = || shown.iter().zip(&laid);
+        let is_it = |made: &game::screens::Screen, d: &&Drawn| {
+            made.elements[d.element].name == *part && (item.is_none() || d.item == *item)
+        };
+        let spot = screens()
+            .find(|((name, _), _)| name == screen)
+            .and_then(|((_, made), drawn)| drawn.iter().find(|d| is_it(made, d)));
+        let Some(spot) = spot else {
+            return Err(match item {
+                Some(item) => format!("it's hidden, or its list has no item {item}"),
+                None => "it's hidden".to_string(),
+            });
+        };
+        let middle = spot.rect.center();
+        // A later screen is drawn over an earlier one.
+        let found = screens()
+            .rev()
+            .find_map(|((name, made), drawn)| on_screen(name, made, drawn, middle));
+        match found {
+            Some(on) if on.part == format!("{screen}.{part}") && on.item == spot.item => Ok(on),
+            Some(on) => Err(format!("{} is over it", on.part)),
+            None => Err("it's faded out".to_string()),
+        }
     }
 }
 
@@ -388,6 +503,115 @@ mod tests {
         assert!(aims[0].contains("[0.0, 0.0]"), "{said:?}");
         assert!(aims[1].contains("[12.0, 4.5]"), "{said:?}");
         assert!(aims[2].contains("[12.0, 4.5]"), "{said:?}");
+    }
+
+    /// A project with a menu shown by code: a button, one under a cover, and a
+    /// list of two.
+    fn with_a_menu() -> std::path::PathBuf {
+        let root = project(
+            "",
+            r#"import Screens, ScreenFile, ScreenPart, StartPressed, PickPressed from "game";
+
+export single module Menu {
+    link StartPressed: start;
+    link PickPressed: pick;
+    init {
+        after 0.05 {
+            Screens.show(ScreenFile.Title);
+            Screens.setItems(ScreenPart.Title.Slots, ["Ada", "Bo"]);
+        }
+    }
+    method start(int item, string words) {
+        print("start {words}");
+    }
+    method pick(int item, string words) {
+        print("pick {item} {words}");
+    }
+}
+end
+"#,
+        );
+        use game::screens::{Element, Screen, Shows};
+        let at = |offset: [f32; 2], size: [f32; 2], element: Element| Element {
+            offset,
+            size,
+            ..element
+        };
+        let button = |name: &str, says: &str, sends: &str| {
+            let mut made = Element::button(name);
+            if let Shows::Button { words, heard, .. } = &mut made.shows {
+                *words = says.to_string();
+                *heard = sends.to_string();
+            }
+            made
+        };
+        let slot = Element {
+            parent: Some("Slots".to_string()),
+            ..button("Slot", "{item}", "PickPressed")
+        };
+        let screen = game::screens::write(&Screen {
+            elements: vec![
+                at(
+                    [10.0, 10.0],
+                    [60.0, 16.0],
+                    button("Start", "New farm", "StartPressed"),
+                ),
+                at(
+                    [10.0, 40.0],
+                    [60.0, 16.0],
+                    button("Under", "Covered", "StartPressed"),
+                ),
+                at([0.0, 36.0], [100.0, 30.0], Element::panel("Cover")),
+                at([120.0, 10.0], [60.0, 80.0], Element::list("Slots")),
+                at([0.0, 0.0], [60.0, 16.0], slot),
+            ],
+            ..Screen::default()
+        });
+        std::fs::write(root.join("Title.cscreen"), screen).expect("a screen");
+        root
+    }
+
+    #[test]
+    fn a_script_clicks_the_buttons_of_a_screen() {
+        let root = with_a_menu();
+        let click = |at: u64, part: &str| {
+            format!(
+                "{at} point {part}\n{at} press Mouse Left\n{} release Mouse Left\n",
+                at + 2
+            )
+        };
+        let script = [
+            click(1, "Title.Start"),
+            click(10, "Title.Start"),
+            click(20, "Title.Slot 1"),
+            click(30, "Title.Under"),
+            click(40, "Title.Slot 7"),
+            click(50, "Title.Gone"),
+        ]
+        .concat();
+        let playing = Playing {
+            script: Script::read(&script).expect("a script"),
+            ..Playing::default()
+        };
+        let (played, said) = play(&root, &playing);
+        let lines: Vec<&str> = said
+            .iter()
+            .filter(|l| l.contains("start ") || l.contains("pick ") || l.contains("The script"))
+            .map(|l| l.split_once("  ").map_or(l.as_str(), |(_, rest)| rest))
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                "WARN  The script's click on Title.Start lands on nothing: Title isn't shown.",
+                "INFO  start New farm",
+                "INFO  pick 1 Bo",
+                "WARN  The script's click on Title.Under lands on nothing: Title.Cover is over it.",
+                "WARN  The script's click on Title.Slot 7 lands on nothing: it's hidden, or its list has no item 7.",
+                "WARN  The script's click on Title.Gone lands on nothing: Title has no part called Gone.",
+            ],
+            "{said:?}"
+        );
+        assert_eq!(played.warnings, 4);
     }
 
     #[test]
