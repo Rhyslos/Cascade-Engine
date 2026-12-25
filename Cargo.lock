@@ -676,8 +676,8 @@ dependencies = [
 
 [[package]]
 name = "cas"
-version = "0.44.0"
-source = "git+https://github.com/Rhyslos/Cas?rev=7dc08e93a968bce7952241bf9acc2a9daf4d707e#7dc08e93a968bce7952241bf9acc2a9daf4d707e"
+version = "0.45.0"
+source = "git+https://github.com/Rhyslos/Cas?rev=bdb6080ed08dbd14e81b6154625b5bd12b225da6#bdb6080ed08dbd14e81b6154625b5bd12b225da6"
 dependencies = [
  "mlua",
 ]
