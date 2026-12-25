@@ -36,7 +36,7 @@ end
   Setting `entity.parent` moves it to another parent, or to none with `nothing`. It keeps its place, turn and size relative to its parent, so it jumps along with it: set its `position` after to place it in the new parent's hand. A parent can't be the entity itself or one of its own children; the code stops saying so. What the game changes is put back when it stops.
 - **Turns are in degrees,** as every rotation in Cas is; the engine keeps its own measure underneath.
 - **A module put on entities is a plain `module`,** a template: the engine makes one for each entity it's on. Code that lives on its own, with no entity (a score keeper, a shop), is a `single module`, made once as the game starts and used by its name. Others use it once it's exported (`export single module Score`): screens and conversations then use it by its name, and another `.cas` file brings it in first (`import Score from "Score";`, the file's path without `.cas`); importing one that isn't exported is a mistake naming the file to add `export` to. Putting a single module on an entity stops the game with a message saying so.
-- **Written in Cas 0.41.** A game file can't be named `game.cas`, the library's own name. A module names itself `self` (`send Died(self);`, `destroy self;`). A state's option can be written without the state's name where Cas knows the state (`mood: Busy;`). A game can keep Cas libraries in a `libraries` folder in its project, each a folder with its own `main.cas`, used by name (`import Button from "cas-kit";`).
+- **Written in Cas 0.43.** A game file can't be named `game.cas`, the library's own name. A module names itself `self` (`send Died(self);`, `destroy self;`). A state's option can be written without the state's name where Cas knows the state (`mood: Busy;`). A game can keep Cas libraries in a `libraries` folder in its project, each a folder with its own `main.cas`, used by name (`import Button from "cas-kit";`).
 - **`Json.write(value)` and `Json.read(text)`** turn values into JSON text and back. `Json.read` given text that doesn't fit gives `nothing` and a warning in the Console, naming the file and line; it stops no code.
 - **Turned values:** a rotation may print as another way of writing the same turn, so compare rotations with `==`, never by their printed words.
 - **Slices** take where to start and where to stop, the stop included, for text and lists: `"blåbær".slice(2, 3)` is `åb`.
@@ -72,7 +72,7 @@ end
 - **An entity has one of each module.** The game's mistakes show in Problems before Play, and Play doesn't start while there are any.
 - **A `single module`** isn't a component: it's made once as the game starts.
 - **A mistake found while the game runs** (asking a bone of an entity with no skeleton, a cell of one with no tile map) stops that module's code there, and the game goes on: the Console says it in red, with the file and line, and so does the status bar. A player that stops moving has its reason there.
-- **While the game plays,** picking an entity shows each component on it as a live card (marked ● Live): every field, private ones too, with its value now, changing as the game runs. A number, a tickbox, words or a `Vector2` can be typed in to try it, as game code would set it; a value that doesn't fit changes nothing and the status bar says why. Like everything the game does, it's put back on Stop. Other values (lists, modules, timers…) are shown as words.
+- **While the game plays,** picking an entity shows each component on it as a live card (marked ● Live): every field, private ones too, with its value now, changing as the game runs. A number, a tickbox, words or a `Vector2` can be typed in to try it, as game code would set it; a value that doesn't fit changes nothing and the status bar says why. Like everything the game does, it's put back on Stop. Other values (modules, timers…) are shown as words, and a list, a grid or a data block opens with a click to show what's in it.
 - **A `.cas` file saved while playing goes into the running game** within a second or so, between two ticks: every module keeps its values, new fields get their starting values, and the top of the file doesn't run again. The Console says what changed. New code with mistakes changes nothing, and the game goes on with the code it had.
 
 ## Events
@@ -158,7 +158,7 @@ A link can also be kept with the level instead of written in code: one entity's 
 
 ## Input
 
-Read by the game's own action names, brought in with `import Action from "game";`. A new game has two, Move (an axis) and Jump (a button); File › Project settings › Input adds more, renames them and gives them keys, mouse buttons and gamepad buttons, each set by pressing it. They're kept in the project file, and `Action` follows at once. Renaming an action leaves the code using its old name with a mistake to fix, in Problems:
+Read by the game's own action names, brought in with `import Action from "game";`. A new game has two, Move (an axis) and Jump (a button); File › Project settings › Actions adds more, renames them and gives them keys, mouse buttons and gamepad buttons, each set by pressing it. They're kept in the project file, and `Action` follows at once. Renaming an action leaves the code using its old name with a mistake to fix, in Problems:
 
 ```cas
 import Input, Action from "game";
@@ -250,7 +250,7 @@ end
 - **`entity.stretch`** (a `Vector2`) stretches its picture across and up from the middle of its feet, on top of its size: `[1, 1]` as made, set on the Look card's Stretch row too. Only the picture stretches: its collider and children keep the entity's size. **A bar in the world** (a crop growing, a health bar over an enemy) is a child with a plain picture, its stretch set from code as it fills: `bar.stretch: [grown / ripe, 1];`. Stretched 0 to 1000 times either way.
 - **`entity.visible`** (`true` as made, unless Visible is unticked on its Look card, for something hidden as the game starts, such as a secret door): `false` hides the entity and all its children. They're still there: they move, block and hear events as before, and only aren't drawn. Reading it gives the entity's own setting, not its parent's.
 - An entity with no picture (no look) has no tint, flash or piece: reading gives `nothing`, and setting changes nothing.
-- All four are kept in saved games, and put back when the game stops, as everything it does is.
+- All of these are kept in saved games, and put back when the game stops, as everything it does is.
 
 ## Draw order
 
@@ -318,7 +318,7 @@ end
 - **`entity.animations`**: the animations file its look plays, from the state `AnimationsFile` (the project's animations files, by name). Setting another swaps every animation at once, such as a soldier changing class as they respawn: `entity.animations: AnimationsFile.Medic;`. The animation, look and way it faces carry on by their names, so give each class's file the same animation names (`Run`, `Idle`). On an entity whose look plays no animations, it stops the code saying to choose its animations in Properties first.
 - **`entity.facing`**: the way it faces (`Facing.Right`, `Facing.Down`, `Facing.UpLeft` and the rest), for animations made to face four or eight ways; the nearest way the animation has is shown.
 - **`entity.Frame`**: an event the entity sends as a frame with a frame event comes to show (a foot landing, a sword's swing hitting), once each time, carrying which (`FrameEvent which`). Hear it with Cas's own `link`, written in the module (`link entity.Frame: onFrame;`), to a method taking a `FrameEvent`. It's heard at the start of the tick the frame comes in, before `update`, so `update` sees what it changed. A frame event whose name Cas can't use isn't sent.
-- **`entity.AnimationEnded`**: an event the entity sends as an animation played once (not looping) comes to its end, its last frame's time up, carrying which animation (`Animation animation`): a swing done, back to standing. Heard like `Frame`, at the start of that tick, after the animation's last frame events. An animation that loops never ends; setting an animation again starts it over, so it ends again.
+- **`entity.AnimationEnded`**: an event the entity sends as an animation played once (not looping) comes to its end, its last frame's time up, carrying which animation (`Animation animation`): a swing done, back to standing. Heard like `Frame`, at the start of that tick, after the animation's last frame events. An animation that loops never ends. Setting the animation that's already on changes nothing, even after it has ended: to play it again, set another one first (`entity.animation: Animation.Idle;`), then set it again.
 - **A frame held longer:** on the Animations page, a frame's right-click menu sets how long it shows, 1 to 4 steps of the animation's speed (a wind-up held for 3, say). The strip shows it as `2 ×3`. Its frame event comes once, as it starts, and an animation played once ends when its last frame's time is up.
 
 ```cas part
@@ -377,13 +377,13 @@ end
 
 - **A cell is a `Vector2` of whole numbers,** across and up from the map's place: `[0, 0]` is the cell at its place, `[-1, 0]` the one to its left. A cell given in fractions is the one they fall in.
 - **`entity.tileAt(cell)`**: the tile the cell shows, or `nothing` for an empty cell, and for a tile `Tile` doesn't hold (a name Cas can't use, or one no longer a piece of the level's tile maps' pictures).
-- **`entity.setTile(cell, tile)`**: paints the cell with a tile, or empties it with `nothing`. A tile that joins a set (set on its tile map's page) becomes the tile of its set that fits its neighbours, and so do they, as painting in the editor does.
+- **`entity.setTile(cell, tile)`**: paints the cell with a tile, or empties it with `nothing`. A tile that joins a set (set on its sprite sheet's page) becomes the tile of its set that fits its neighbours, and so do they, as painting in the editor does.
 - **`entity.cellAt(point)`**: the cell a point in the world is in, however the map is moved, turned or sized: the cell under a player's feet, or where the mouse points. Asked of an entity with no tile map, it's a mistake that says so.
 - **`entity.cellMiddle(cell)`**: the middle of a cell, in the world, as `cellAt` finds it: where to put a seed, a crop or a cursor on a cell.
 - **`entity.cellSize()`**: a cell's size, across and up, in units.
-- **Code on a tile map:** a tile map's page has a Code card in Properties. The modules put there go on every entity showing the tile map as the game starts, as if put on each with + Code: a field's crops growing, written once for every field. Their `entity` is the tile map's entity.
-- **A cell's values:** the values a tile map's page sets up (Properties › Cell values: yes or no, a number, or words), each cell keeping its own, saved with the level and in a saved game. `entity.cellFlag(cell, CellFlag.Tilled)` reads a yes or no (`false` until set), `entity.cellNumber(cell, CellNumber.Days)` a number (`0` until set) and `entity.cellWord(cell, CellWord.Crop)` words (`""` until set); `setCellFlag`, `setCellNumber` and `setCellWord` set them: `entity.setCellFlag(cell, CellFlag.Watered, true);`. Brought in with `import CellFlag, CellNumber, CellWord from "game";`.
-- **`entity.tileHasTag(cell, tag)`**: whether the tile a cell shows has the tag its tile map's page gave it (`entity.tileHasTag(cell, Tag.Farmable)`), `false` for an empty cell or one with no tag. The tags are the project's own (File › Project settings › Tags).
+- **Code on a tile map:** a sprite sheet's page has a Code card in Properties. The modules put there go on every entity whose tile map is painted with the sheet as the game starts, as if put on each with + Code: a field's crops growing, written once for every field. Their `entity` is the tile map's entity.
+- **A cell's values:** the values a sprite sheet's page sets up (Properties › Cell values: yes or no, a number, or words), each cell keeping its own, saved with the level and in a saved game. `entity.cellFlag(cell, CellFlag.Tilled)` reads a yes or no (`false` until set), `entity.cellNumber(cell, CellNumber.Days)` a number (`0` until set) and `entity.cellWord(cell, CellWord.Crop)` words (`""` until set); `setCellFlag`, `setCellNumber` and `setCellWord` set them: `entity.setCellFlag(cell, CellFlag.Watered, true);`. Brought in with `import CellFlag, CellNumber, CellWord from "game";`.
+- **`entity.tileHasTag(cell, tag)`**: whether the tile a cell shows has the tag its sprite sheet's page gave it (`entity.tileHasTag(cell, Tag.Farmable)`), `false` for an empty cell or one with no tag. The tags are the project's own (File › Project settings › Tags).
 - **`entity.paintedCells()`**: every painted cell, row by row from the bottom, as an `Array(Vector2)`: a tile map's size, or every cell to water at once. A map of over 100,000 painted cells is too big to list: ask by cell instead.
 - **What's at a cell:** `World.within(entity.cellMiddle(cell), 0.5, Tag.Crop)` finds what stands on it (Other entities).
 - `Tile` holds the names of the tiles of the level's tile maps, as their pages name them (an older map's are its picture's pieces), so a game can paint a tile no cell shows yet. A misspelt one is a mistake before the game runs, and a name Cas can't use is left out, with a note saying so, as with `Animation`. The Atlas window (right-click a picture › Atlas…) names a picture's pieces so game code can use them (`Grass1`, `Grass2`…, starting with what Names start with says), and a click on a piece renames it; a picture cut before that, whose names game code can't use, has Rename them for code there. A renamed piece is renamed wherever it's shown: looks, tile maps, animations and bones, in every level and file. A tile renamed on its tile map's page is renamed wherever a level paints it, as the tile map is saved.
@@ -674,7 +674,7 @@ end
 
 ## Ticks
 
-The game moves in ticks: `update`, timers and waiting code run once a tick, not once a drawn frame, so a game plays the same however fast the screen draws. **60 ticks a second unless the game's settings (File › Project settings › General) say otherwise,** for a particular feel. `delta` is always one tick's length.
+The game moves in ticks: `update`, timers and waiting code run once a tick, not once a drawn frame, so a game plays the same however fast the screen draws. **60 ticks a second unless the game's settings (File › Project settings › Time) say otherwise,** for a particular feel. `delta` is always one tick's length.
 
 ## Tags
 
@@ -807,7 +807,7 @@ module Bullet {
 end
 ```
 
-- **`Effects.play(effect, at)`** plays an effect once at a place in the world. Its particles go once they've all lived out their lives; one that bursts again and again keeps going until the game stops.
+- **`Effects.play(effect, at)`** plays an effect once at a place in the world. Its particles go once they've all lived out their lives; one that bursts again and again keeps going until the game stops, goes to another level or loads a saved game.
 - Effects pause with the game and are gone on Stop. A hidden entity's effect isn't drawn.
 - An effect whose file can't be read isn't played (Problems says why). One asked for by a name the project no longer has is a warning in the Console, and the game goes on.
 - File names start with a capital, as for sounds: `sparks.ceffect` is `EffectFile.Sparks`.

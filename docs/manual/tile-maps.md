@@ -47,7 +47,7 @@ Grass has an edge, and an edge has corners. Tiles that **join** pick the right o
 **Corners count** is for sheets of 47 tiles, which have their inner corners drawn too.
 
 ## Values in cells
-Each cell can remember things for itself: *is it watered? how many days has it grown?* Add them on the map's page under **Cell values**, each a yes or no, a number, or words. Paint them in a level by choosing **Cell values** on the Brush card, or set them in code, where they're saved with the game:
+Each cell can remember things for itself: *is it watered? how many days has it grown?* Add them on the sprite sheet's page, under **Cell values**: each is a yes or no, a number, or words. Every map painted with that sheet gets them. Paint them in a level by choosing **Cell values** on the Brush card, or set them in code, where they're saved with the game:
 
 ```cas
 import CellFlag, CellNumber, Tile from "game";
@@ -72,7 +72,7 @@ module Field {
 end
 ```
 
-Code added on the map's page, under **Code**, goes on that map in every level.
+Code added on the sprite sheet's page, under **Code**, goes on every tile map painted with that sheet, in every level.
 
 ## Tips and common problems
 - **Problem:** the drawer is empty. **Why:** the sheet's pieces aren't the map's **Cell size**. **Fix:** make them the same on the map's page.

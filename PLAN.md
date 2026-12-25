@@ -57,18 +57,22 @@ Decided by the project lead (2026-12-02). Everything in a game is an **entity**:
 2. **Firefight finished,** the side-view shooter.
 3. **The platformer, with sword fighting:** the done list's combat game joins the platformer, standing on the same ground (the project lead, 2026-12-10).
 4. **Dialogue, built in full:** the one system worth going all out on. It builds first the interface pieces it stands on (screens as a system, pointer input, tweens, text that fits).
-5. **The farming game,** in four slices: the farm, the town, the mines, the seasons.
+5. **The farming game,** in four slices: the farm, the town, the mines, the seasons (done).
+6. **Cascade Flow,** visual scripting: nodes on a graph, turned into Cas (done). It's brought up to date as features come in.
+7. **The sound suite** (done).
+8. **Game feel:** moments, trails, effects that land, and stopping code (done).
+9. **Games of their own:** the player, graphics for any computer, and the Export page (done).
 
-**After Alpha 1** (the project lead, 2026-12-10): a game made playable outside the editor, and the card battler (the project lead's Felor), smaller than the farming game but left out of Alpha 1.
+**After Alpha 1** (the project lead, 2026-12-10): the card battler (the project lead's Felor), smaller than the farming game but left out of Alpha 1.
 
-Sound is played from recordings: synthesizing sound in the engine isn't planned.
+Sound is played from recordings, or made in the engine from a few numbers (a coin, a jump, a bang) on a sound's page.
 
 **Networking, and everything else that isn't purely 2D, is planned as its own thing once the 2D games' pieces are in place,** and built once for 2D and 3D alike rather than twice (the project lead, 2026-12-08). The card battler's online play waits for it.
 
 ## The Cas language
 
 - **Built for game code only,** not as a general-purpose language.
-- **Runs on Luau.** Cas's own compiler reads and checks the code, and turns it into Luau. While working, a change reloads at once. In a finished game, the code is compiled ahead and packed inside the executable.
+- **Runs on Luau.** Cas's own compiler reads and checks the code, and turns it into Luau. While working, a change reloads at once. In a finished game, the code is compiled ahead and kept in the game's pack, beside the program or inside it.
 - **The language stays apart from the engine:** the engine adds what game code can use as its own library ([docs/game-code.md](docs/game-code.md)), never as new words in Cas.
 - **Ready to be compiled to Rust later,** if it's ever needed. To keep that door open:
   - it stays statically typed;
@@ -80,7 +84,6 @@ Sound is played from recordings: synthesizing sound in the engine isn't planned.
 ## Not now
 
 - **3D** and **networking** are built later (see "Where it's headed"); only their ground is laid now.
-- **Visual scripting** is Alpha 1's last milestone, once 2D's pieces are in place and before 3D: nodes on a graph that are turned into Cas. After it, it's brought up to date in batches as features come in (the project lead, 2026-12-21 and 22).
 - **Game code on several cores:** game code runs on one core, which also keeps it the same on every machine. The engine's own heavy work (drawing, loading, finding paths) may use more cores later.
 - **Game code in Rust or Lua:** Cas is the only game language.
 

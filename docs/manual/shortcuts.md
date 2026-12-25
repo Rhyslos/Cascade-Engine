@@ -68,8 +68,8 @@ Look here when you wonder whether there's a quicker way. The keys that are singl
 ## Animations, effects and skeletons
 | Action | Shortcut |
 |---|---|
-| A frame back or on | `←` or `→` |
-| Key the pose, on a skeleton's animation | `Space` |
+| A frame back or on, for animations and effects | `←` or `→` |
+| Play or pause a skeleton's animation | `Space` |
 
 ## Conversations
 | Action | Shortcut |

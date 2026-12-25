@@ -16,6 +16,9 @@ The running game, apart from the editor and from drawing: everything a game need
 - **Undo:** `History`
 - **Writing a file:** `files::write_whole`
 - **Random numbers:** `Random`: seeded, never the computer's
+- **What a moment does at each time:** `Moment::feel` (`moments.rs`); given to the view with `World::feel` (`cameras.rs`)
+- **An effect's particles:** `Playing::step_with` (`effects.rs`), which meets the ground it's given
+- **Which placed sounds are heard:** `World::sounds_heard` (`placed_sounds.rs`)
 
 ## The files
 

@@ -1,5 +1,7 @@
 # Moving parts from Solis to Cascade, as cheaply as possible
 
+*Written before the rebuild began. Some parts it leaves behind have come since: the launcher and updater, the scale check, and the user guide's builder.*
+
 The earlier engine, Solis, is about 230,000 lines of code (and 100,000 of tests) in 18 crates. This note says, part by part, whether to **copy it**, **copy and cut it down**, **rebuild it with the old one beside you**, or **leave it behind**, and how to do each cheaply.
 
 ## Two findings that decide most of the cost

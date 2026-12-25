@@ -10,7 +10,7 @@ For villagers, signs that have a lot to say, and any story told in words.
 1. Choose **File › New conversation…** and name it after who speaks: `Mira`.
 2. Under **Speakers**, click **+ Speaker**. Name them, and choose a **Portrait**.
 3. Add nodes with the buttons over the graph: **+ Line**, **+ Choice**, **+ Branch**, **+ End**.
-4. Drag from a node's dot to the node that comes next. Let go on nothing, and a list offers a new one.
+4. Drag from a node's arrow to the node that comes next. Let go on nothing, and a list offers a new one.
 5. Pick a node to write its words on the right.
 6. Press `Ctrl + S`.
 

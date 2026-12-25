@@ -25,10 +25,10 @@ With **With an example** ticked, a new code file starts with a few lines to chan
 - Make folders with **New folder**, and drag files into them. Everything that uses a file still finds it.
 - Right-click a file for **Rename**, **Duplicate** and **Delete**. Deleting moves it to the Recycle Bin.
 
-New files find their own way: if the project's top folder has a folder called `code`, new code files go in it. The same goes for `art`, `sounds`, `fonts`, `levels`, `entities`, `screens`, `tables`, `conversations`, `effects`, `skeletons` and `tilemaps`. Without one, they go in the top folder.
+New files find their own way: if the project's top folder has a folder called `code`, new code files go in it. The same goes for `art`, `sounds`, `fonts`, `levels`, `entities`, `screens`, `tables`, `conversations`, `effects`, `moments`, `skeletons` and `tilemaps`. Without one, they go in the top folder.
 
 **Use them**
-- Double-click opens a file on a tab, or plays a sound.
+- Double-click opens a file on a tab. A `.wav` or `.ogg` file is played instead.
 - Drag a picture, a saved entity or a tile map into the view to place it.
 
 ## The kinds of file
@@ -44,11 +44,14 @@ New files find their own way: if the project's top folder has a folder called `c
 | Skeleton | `.cskeleton` | [Skeletons](skeletons.md) |
 | Effect | `.ceffect` | [Effects](effects.md) |
 | Sound | `.wav`, `.ogg` | [Sound and music](sound.md) |
+| Sound made in Cascade | `.csound` | [Sound and music](sound.md) |
+| Moment | `.cmoment` | |
 | Screen | `.cscreen` | [Screens](screens.md) |
 | Conversation | `.cconv` | [Conversations](conversations.md) |
 | Lines | `.ctext` | [Languages](languages.md) |
 | Table | `.ctable` | [Tables](tables.md) |
 | Code | `.cas` | [Game code](game-code-basics.md) |
+| Flow | `.cflow` | |
 | Font | `.ttf`, `.otf` | [Screens](screens.md) |
 
 > **Good to know:** give files names that start with a letter and have only letters and digits, such as `IronSword`. Game code can then use the name as it is. It always starts with a capital there: `coin.wav` is `SoundFile.Coin`.

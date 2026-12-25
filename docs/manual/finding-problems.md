@@ -3,7 +3,7 @@
 > The Problems tab, the Console and the speed test: what's wrong, where, and how to fix it.
 
 ## When to use it
-When Play does nothing, when something behaves oddly, or before you show the game to someone.
+When the game stands still after Play, when something behaves oddly, or before you show the game to someone.
 
 ## Problems
 The **Problems** tab lists every mistake Cascade can find by itself: mistakes in code, pictures that are missing, a link to something deleted. It looks again as you work, and the number is on its tab and in the status bar.
@@ -24,7 +24,7 @@ Each line has its time, and how serious it is.
 
 - `print("{speed}");` in code writes a line there. It's the simplest way to see what your code is doing.
 - **Errors** and the other buttons hide or show a kind of line, and the search box keeps the lines that hold its words.
-- A line about a file opens it with a click.
+- Double-click a line that names a code file to open that file.
 - The box at the bottom runs any of the editor's actions by name. `help` lists them.
 
 A mistake that only shows while the game runs stops that one piece of code. The rest of the game goes on, and the Console says it in red with the file and line.

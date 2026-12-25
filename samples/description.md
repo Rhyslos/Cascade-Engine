@@ -5,7 +5,7 @@ Small games made with Cascade's own tools, as anyone would make them: each is a 
 | Folder | What it is |
 | --- | --- |
 | `first-level/` | The level the manual's first chapter makes: a player, a slime that hurts, coins, and a door to a cave. |
-| `flow-level/` | The first level again, its code made with flows: Alpha 1's Milestone 6, played tick by tick beside the other. |
-| `platformer/` | Alpha 1's Milestone 2: two rooms to run and jump through with a sword. Its hero uses the ready-made character; a platform and a slime follow paths; the rooms are camera areas; the sword's hitbox is on its swing's frames; spikes, a checkpoint, coins, a key and its door come from the manual's recipes. |
-| `town/` | Milestone 3: a village green to walk, and two people to talk to through the dialogue box. Conversations with branches, choices (one locked until you carry seeds), conditions and effects in game code, portraits, and lines in English and Norsk. |
-| `farm/` | Milestone 5's farming game, growing slice by slice: a farm to dig, plant and water, and a town with villagers who keep a timetable, a shop with its hours, a dark mine of ten floors to dig and fight through, and a year of seasons and weather, played through. The light follows the clock, each place has its tune, and every morning is a saved game to load. |
+| `flow-level/` | The first level again, its code made with flows, played tick by tick beside the other. |
+| `platformer/` | Two rooms to run and jump through with a sword. Its hero uses the ready-made character; a platform and a slime follow paths; the rooms are camera areas; the sword's hitbox is on its swing's frames; spikes, a checkpoint, coins, a key and its door come from the manual's recipes. |
+| `town/` | A village green to walk, and two people to talk to through the dialogue box. Conversations with branches, choices (one locked until you carry seeds), conditions and effects in game code, portraits, and lines in English and Norsk. |
+| `farm/` | A farming game: a farm to dig, plant and water, and a town with villagers who keep a timetable, a shop with its hours, a dark mine of ten floors to dig and fight through, and a year of seasons and weather, played through. The light follows the clock, each place has its tune, and every morning is a saved game to load. |

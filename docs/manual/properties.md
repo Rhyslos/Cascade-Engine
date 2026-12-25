@@ -27,6 +27,9 @@ The parts an entity can have.
 | **Path**, **Follows a path** | A route, and going along it. | [Paths](paths.md) |
 | **Character** | Runs and jumps, or walks. | [Character](character.md) |
 | **Camera**, **Camera area**, **Parallax** | What the game sees. | [Camera](camera.md) |
+| **Light** | Lights up what's round it when the level is dark. | |
+| **Trail** | Leaves copies or a ribbon behind it as it moves. | |
+| **Sound** | A sound heard near it, such as a waterfall. | [Sound and music](sound.md) |
 
 **Typing numbers:** click a number to type it, or drag it left and right to change it. `Enter` keeps it, `Esc` leaves it as it was.
 

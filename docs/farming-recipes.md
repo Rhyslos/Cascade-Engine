@@ -374,7 +374,7 @@ export module Villager {
 end
 ```
 
-- **Give each villager** a box collider and a **Character** seen from above with no Moves, so they play their walking animation and never block each other.
+- **Give each villager** a box collider and a **Character** seen from above. In **Moves with**, pick an axis no key moves (make one in Project settings › Actions and leave it empty), or the villagers walk with the player's keys. They still play their walking animation, and never block each other.
 - **Days of their own:** a `day` column, and the sample's `code/villager.cas`, which looks for a stop on this weekday first.
 - **Tiles to keep off:** untick **Walk on it** for a flower bed on its sprite sheet, and villagers go round it.
 - **Many setting off at once** each look for a way in the same tick. With dozens, spread their hours in the table by a few minutes each (an `hour` kind of number takes 9.1).

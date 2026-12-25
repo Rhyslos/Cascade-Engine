@@ -6,6 +6,12 @@ Sound files read safely and played.
 
 - **A sound's file and its settings:** `Recipe` (`recipe.rs`), read with `recipe::read`
 - **Opening a sound file:** `read.rs`: never past its limits, never crashing on a damaged one
+- **Playing a sound or music:** `SoundDevice` (`device.rs`) with a `How` (`game.rs`), which keeps to 64 at once
+- **A sound's shape, to draw:** `Overview` (`overview.rs`)
+- **Trimming silence, making equally loud, a clean join:** `heard`, `equal_gains`, `clean_join` (`listening.rs`)
+- **A sound from a few numbers:** `Made` (`making.rs`)
+- **Which recording plays next:** `Chooser` (`choosing.rs`)
+- **A smaller file for a finished game:** `to_vorbis` (`squeeze.rs`)
 
 ## The files
 
