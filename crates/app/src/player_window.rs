@@ -466,7 +466,7 @@ impl Player {
                     let since = *self.first.get_or_insert_with(Instant::now);
                     if self.asked.try_out == Some(self.played) {
                         let each = since.elapsed().as_secs_f64() * 1000.0 / f64::from(self.played);
-                        for (n, name) in ["acquire", "layout", "paint", "present", "gpu"].iter().enumerate() {
+                        for (n, name) in ["acquire", "layout", "paint", "draw", "present"].iter().enumerate() {
                             let mut all = TIMES.lock().unwrap()[n].clone();
                             let first: Vec<String> = all.iter().take(4).map(|t| format!("{t:.1}")).collect();
                             all.sort_by(f64::total_cmp);
@@ -644,7 +644,7 @@ impl Drawn {
             color_space: Default::default(),
             view_formats: Vec::new(),
         };
-        let renderer = egui_wgpu::Renderer::new(&setup.device, format, Default::default());
+        let renderer = egui_wgpu::Renderer::new(&setup.device, format, egui_wgpu::RendererOptions { dithering: std::env::var_os("CDITHER").is_none(), ..Default::default() });
         let gpu = RenderState {
             adapter: setup.adapter,
             available_adapters: Vec::new(),
@@ -788,12 +788,15 @@ impl Drawn {
         let t = Instant::now();
         self.paint(out, &next);
         note(2, t);
+        let wait = || { if std::env::var_os("CWAIT").is_some() { let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely()); } };
         let t = Instant::now();
+        wait();
+        note(3, t);
         self.window.pre_present_notify();
         self.gpu.queue.present(next);
-        note(3, t);
         let t = Instant::now();
-        if std::env::var_os("CWAIT").is_some() { let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely()); }
+        self.gpu.queue.submit([self.gpu.device.create_command_encoder(&Default::default()).finish()]);
+        wait();
         note(4, t);
         self.frames = self.frames.saturating_add(1);
         self.be_seen();
@@ -875,7 +878,8 @@ impl Drawn {
                 ..Default::default()
             })
             .forget_lifetime();
-        renderer.render(&mut pass, &jobs, &screen);
+        if std::env::var_os("CNONE").is_none() { renderer.render(&mut pass, &jobs, &screen); }
+        if self.frames == 50 { for j in &jobs { if let egui::epaint::Primitive::Mesh(m) = &j.primitive { println!("JOB clip {:?} tris {} tex {:?}", j.clip_rect, m.indices.len() / 3, m.texture_id); } } }
         drop(pass);
         queue.submit(before.into_iter().chain([encoder.finish()]));
         drop(renderer);
