@@ -79,6 +79,20 @@ impl Editor {
         drawing_rows(ui, &mut now);
         fields::section_caps(ui, "Smoothness");
         smooth_rows(ui, &mut now);
+        fields::section_caps(ui, "Memory");
+        memory_rows(ui, &mut now);
+        fields::section_caps(ui, "For players");
+        if fields::setting_row(
+            ui,
+            "Players can choose",
+            "What a player picks on the options screen counts: the graphics mode, vertical sync, most frames and full screen. Off, the game keeps to what's set here.",
+            !now.players_choose,
+            |ui| {
+                fields::checkbox(ui, "Players can choose", &mut now.players_choose);
+            },
+        ) {
+            now.players_choose = true;
+        }
         if now == was {
             return;
         }
@@ -389,6 +403,57 @@ fn smooth_rows(ui: &mut Ui, now: &mut Settings) {
         },
     ) {
         now.frames_ahead = new.frames_ahead;
+    }
+    if fields::setting_row(
+        ui,
+        "Between ticks",
+        "Moves things smoothly between ticks on fast screens. They're drawn up to one tick later. In the editor's Game tab too.",
+        now.between_ticks,
+        |ui| {
+            fields::checkbox(ui, "Between ticks", &mut now.between_ticks);
+        },
+    ) {
+        now.between_ticks = false;
+    }
+}
+
+fn memory_rows(ui: &mut Ui, now: &mut Settings) {
+    let new = Settings::default();
+    if fields::setting_row(
+        ui,
+        "Biggest picture sheet",
+        "Pictures are drawn from shared sheets this big, in pixels a side. A card that can't take it uses smaller ones by itself.",
+        now.biggest_sheet != new.biggest_sheet,
+        |ui| {
+            let choices = graphics::SHEETS.map(|side| (side, side.to_string()));
+            let choices: Vec<(u32, &str)> = choices.iter().map(|(n, w)| (*n, w.as_str())).collect();
+            widgets::segmented(
+                ui,
+                "Biggest picture sheet",
+                &mut now.biggest_sheet,
+                &choices,
+            );
+        },
+    ) {
+        now.biggest_sheet = new.biggest_sheet;
+    }
+    if fields::setting_row(
+        ui,
+        "Pictures kept ready",
+        "Past this, pictures the level doesn't show are let go, and read again when a level needs them. 0 for no limit.",
+        now.pictures_kept != new.pictures_kept,
+        |ui| {
+            let most = Number::whole(0.0, f64::from(graphics::MOST_KEPT)).unit("MB");
+            fields::number_box(
+                ui,
+                "Pictures kept ready",
+                &mut now.pictures_kept,
+                &most,
+                f32::INFINITY,
+            );
+        },
+    ) {
+        now.pictures_kept = new.pictures_kept;
     }
 }
 

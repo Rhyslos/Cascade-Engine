@@ -21,6 +21,13 @@ pub(crate) struct Asked {
     pub(crate) lose_card_at: Option<u32>,
 }
 
+impl Asked {
+    /// Where the game's saves are, and what its player chose.
+    pub(crate) fn project_saves(&self) -> PathBuf {
+        crate::project::folder_of(&self.project).join(crate::editor::SAVES)
+    }
+}
+
 /// Reads the player's arguments (after its own name).
 pub(crate) fn read(args: impl IntoIterator<Item = OsString>) -> Result<Asked, String> {
     let mut asked = Asked::default();

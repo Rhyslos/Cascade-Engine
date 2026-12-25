@@ -384,9 +384,56 @@ impl Editor {
         self.loaded_stamp = Some(self.sights_stamp);
         self.load_clips(&ids);
         self.load_skeletons(&ids);
+        let mut wanted = self.pictures_of(&ids, true);
+        // The look everything's shown in, over the pictures it has one for.
+        let stand_ins = self.stand_ins();
+        for (_, other) in &stand_ins {
+            if other != NO_PICTURE && !self.pictures.contains_key(other) {
+                wanted.insert(other.clone());
+            }
+        }
+        let some = !wanted.is_empty();
         let Some(library) = &self.library else {
             return;
         };
+        for key in wanted {
+            let Some(entry) = crate::library::AssetId::parse(&key).and_then(|id| library.get(&id))
+            else {
+                continue;
+            };
+            let full = library.pixels_path(entry);
+            let uploaded = match library_panel::read_picture(&full) {
+                Ok(picture) => self.renderer.as_mut().and_then(|r| {
+                    let size = [picture.width(), picture.height()];
+                    let added = r.add_picture(&gpu.device, &gpu.queue, size, picture.as_raw());
+                    if added.is_none() {
+                        self.message = Some(format!(
+                            "Couldn't show {}: a picture drawn in a level can be up to {} pixels a side",
+                            entry.name(),
+                            r.most_picture()
+                        ));
+                    }
+                    added
+                }),
+                Err(why) => {
+                    self.message = Some(format!("Couldn't show {}: {why}", entry.name()));
+                    None
+                }
+            };
+            let when = library.pixels_modified(entry);
+            self.pictures.insert(key, (uploaded, when));
+            self.sights_stamp += 1;
+        }
+        if some {
+            self.let_pictures_go(&stand_ins);
+        }
+        self.wear(&stand_ins);
+        self.load_palettes(gpu, &ids);
+    }
+
+    /// The pictures `ids` show, and effects playing: with `new`, only those
+    /// not loaded yet.
+    fn pictures_of(&self, ids: &[EntityId], new: bool) -> std::collections::HashSet<String> {
         // Many entities show the same picture one after another: a key the
         // same as the last is passed over without looking it up.
         let mut wanted: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -397,7 +444,10 @@ impl Editor {
             }
             last.clear();
             last.push_str(key);
-            if key != NO_PICTURE && !self.pictures.contains_key(key) && !wanted.contains(key) {
+            if key != NO_PICTURE
+                && !(new && self.pictures.contains_key(key))
+                && !wanted.contains(key)
+            {
                 wanted.insert(key.to_string());
             }
         };
@@ -431,40 +481,51 @@ impl Editor {
         for key in self.particles.pictures() {
             want(key);
         }
-        // The look everything's shown in, over the pictures it has one for.
-        let stand_ins = self.stand_ins();
-        for (_, other) in &stand_ins {
-            want(other);
+        wanted
+    }
+
+    /// Lets go of pictures the level doesn't show, once they take more of
+    /// the graphics card's memory than the project keeps ready. They're read
+    /// again if a level needs them. `stand_ins` are kept.
+    fn let_pictures_go(&mut self, stand_ins: &[(String, String)]) {
+        let most = u64::from(self.graphics().pictures_kept) << 20;
+        let Some(renderer) = &mut self.renderer else {
+            return;
+        };
+        let room = |renderer: &Renderer, picture: PictureId| {
+            renderer
+                .picture_size(picture)
+                .map_or(0, |[w, h]| u64::from(w) * u64::from(h) * 4)
+        };
+        let all = self.pictures.values().filter_map(|(picture, _)| *picture);
+        let mut taken: u64 = all.map(|picture| room(renderer, picture)).sum();
+        if most == 0 || taken <= most {
+            return;
         }
-        for key in wanted {
-            let Some(entry) = crate::library::AssetId::parse(&key).and_then(|id| library.get(&id))
-            else {
-                continue;
-            };
-            let full = library.pixels_path(entry);
-            let uploaded = match library_panel::read_picture(&full) {
-                Ok(picture) => self.renderer.as_mut().and_then(|r| {
-                    let size = [picture.width(), picture.height()];
-                    let added = r.add_picture(&gpu.device, &gpu.queue, size, picture.as_raw());
-                    if added.is_none() {
-                        self.message = Some(format!(
-                            "Couldn't show {}: a picture drawn in a level can be up to {} pixels a side",
-                            entry.name(),
-                            r.most_picture()
-                        ));
-                    }
-                    added
-                }),
-                Err(why) => {
-                    self.message = Some(format!("Couldn't show {}: {why}", entry.name()));
-                    None
-                }
-            };
-            let when = library.pixels_modified(entry);
-            self.pictures.insert(key, (uploaded, when));
-            self.sights_stamp += 1;
+        let ids: Vec<EntityId> = self.world.iter().map(|(id, _)| id).collect();
+        let mut kept = self.pictures_of(&ids, false);
+        kept.extend(stand_ins.iter().map(|(_, other)| other.clone()));
+        let mut others: Vec<String> = self
+            .pictures
+            .keys()
+            .filter(|key| !kept.contains(*key))
+            .cloned()
+            .collect();
+        others.sort();
+        for key in others {
+            if taken <= most {
+                break;
+            }
+            if let (Some((Some(picture), _)), Some(renderer)) =
+                (self.pictures.remove(&key), &mut self.renderer)
+            {
+                taken -= room(renderer, picture);
+                super::palettes::forget_picture(renderer, &mut self.recoloured, picture);
+            }
         }
-        self.wear(&stand_ins);
-        self.load_palettes(gpu, &ids);
     }
 }
+
+#[cfg(test)]
+#[path = "loading_tests.rs"]
+mod tests;

@@ -52,6 +52,10 @@ fn the_settings_read_back_and_an_old_file_has_them_as_new() {
         most_frames: 144,
         most_away: 0,
         frames_ahead: 2,
+        between_ticks: true,
+        biggest_sheet: 4096,
+        pictures_kept: 512,
+        players_choose: false,
     };
     let text = toml::to_string(&settings).unwrap();
     assert!(text.contains("\"opengl\", \"directx-12\""), "{text}");
@@ -168,4 +172,34 @@ fn frames_last_at_least_as_long_as_the_limits_say() {
         "never more than in front"
     );
     assert_eq!(lasts(u32::MAX, 0, false), Some(1_000));
+}
+
+#[test]
+fn a_player_s_choices_count_over_the_project_s() {
+    let own = Settings::default();
+    assert_eq!(own.chosen_by(&Window::default()), own);
+    let chose = Window {
+        vertical_sync: Some(false),
+        most_frames: Some(30),
+        graphics: "OpenGL".into(),
+        ..Window::default()
+    };
+    let now = own.chosen_by(&chose);
+    assert_eq!((now.vsync, now.most_frames), (Vsync::Off, 30));
+    let first = own.modes_for(&chose);
+    assert_eq!(first[0], Mode::OpenGl);
+    assert_eq!(first.len(), 4, "the others are there if it fails");
+    // Waiting for the screen keeps the project's own way of it.
+    let quick = Settings {
+        vsync: Vsync::Quick,
+        ..Settings::default()
+    };
+    let waits = Window {
+        vertical_sync: Some(true),
+        ..Window::default()
+    };
+    assert_eq!(quick.chosen_by(&waits).vsync, Vsync::Quick);
+    for option in &game::bridge::MODES[1..] {
+        assert!(Mode::chosen(option).is_some(), "{option}");
+    }
 }

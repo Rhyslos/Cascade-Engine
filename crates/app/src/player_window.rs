@@ -12,6 +12,7 @@ use crate::project::ProjectFile;
 use crate::ui::theme;
 use eframe::egui_wgpu::{self, RenderState, ScreenDescriptor};
 use eframe::{egui, wgpu};
+use game::bridge::{Window as Choice, window_kept};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
@@ -37,10 +38,18 @@ pub(crate) fn play(
     file: ProjectFile,
     memory: graphics::Memory,
 ) -> Result<(), String> {
+    let chosen = if file.graphics.players_choose {
+        window_kept(&asked.project_saves())
+    } else {
+        Choice::default()
+    };
     let modes = asked
         .graphics
-        .map_or_else(|| file.graphics.modes(), |mode| vec![mode]);
+        .map_or_else(|| file.graphics.modes_for(&chosen), |mode| vec![mode]);
     let mut player = Player {
+        settings: file.graphics.chosen_by(&chosen),
+        full_screen: chosen.full_screen.unwrap_or(file.game.full_screen),
+        chosen,
         asked,
         file,
         memory,
@@ -59,6 +68,11 @@ pub(crate) fn play(
 struct Player {
     asked: Asked,
     file: ProjectFile,
+    /// What the player chose on the options screen, and the project's
+    /// settings with it.
+    chosen: Choice,
+    settings: graphics::Settings,
+    full_screen: bool,
     memory: graphics::Memory,
     /// The modes to try, but those whose window couldn't be drawn in.
     modes: Vec<Mode>,
@@ -125,7 +139,7 @@ impl Player {
                 None => self.window(events)?,
             };
             let mode = ready.mode;
-            match Drawn::new(here, ready, &self.file) {
+            match Drawn::new(here, ready, &self.settings) {
                 Ok(drawn) => return Ok(drawn),
                 Err(why) => {
                     self.memory.failed(mode);
@@ -139,9 +153,12 @@ impl Player {
 
     fn window(&self, events: &ActiveEventLoop) -> Result<Arc<Window>, String> {
         let ctx = egui::Context::default();
-        let as_asked = egui_winit::create_winit_window_attributes(&ctx, viewport(&self.file));
+        let as_asked = egui_winit::create_winit_window_attributes(
+            &ctx,
+            viewport(&self.file, self.full_screen),
+        );
         let window = events.create_window(as_asked).map_err(|e| e.to_string())?;
-        if !self.file.game.full_screen {
+        if !self.full_screen {
             centre(&window);
         }
         Ok(Arc::new(window))
@@ -216,6 +233,13 @@ impl Player {
         if going == Going::Quit {
             return self.end(events, Ok(()));
         }
+        let chosen = game.window_chosen();
+        if chosen != self.chosen {
+            self.settings = self.file.graphics.chosen_by(&chosen);
+            self.full_screen = chosen.full_screen.unwrap_or(self.file.game.full_screen);
+            self.chosen = chosen;
+            drawn.show_as(&self.settings, self.full_screen);
+        }
         match shown {
             Frame::Ready => drawn.window.request_redraw(),
             Frame::Shown => {
@@ -223,7 +247,7 @@ impl Player {
                 // now, so the limit is kept over a second too.
                 let away = !drawn.window.has_focus();
                 let now = Instant::now();
-                match self.file.graphics.shortest_frame(away) {
+                match self.settings.shortest_frame(away) {
                     Some(lasts) if drawn.begun + lasts > now => {
                         drawn.begun += lasts;
                         events.set_control_flow(ControlFlow::WaitUntil(drawn.begun));
@@ -281,7 +305,11 @@ impl ApplicationHandler for Player {
 
 impl Drawn {
     /// Draws in `window` with `ready`, or says why it can't.
-    fn new(window: Arc<Window>, ready: Ready, file: &ProjectFile) -> Result<Self, String> {
+    fn new(
+        window: Arc<Window>,
+        ready: Ready,
+        settings: &graphics::Settings,
+    ) -> Result<Self, String> {
         let mode = ready.mode;
         let (setup, trouble) = ready.take();
         let surface = setup
@@ -297,8 +325,8 @@ impl Drawn {
             format,
             width: size.width.max(1),
             height: size.height.max(1),
-            present_mode: file.graphics.vsync.of(&can.present_modes),
-            desired_maximum_frame_latency: file.graphics.frames_ahead.clamp(1, 3),
+            present_mode: settings.vsync.of(&can.present_modes),
+            desired_maximum_frame_latency: settings.frames_ahead.clamp(1, 3),
             alpha_mode: wgpu::CompositeAlphaMode::Auto,
             color_space: Default::default(),
             view_formats: Vec::new(),
@@ -342,6 +370,18 @@ impl Drawn {
             frames: 0,
             begun: Instant::now(),
         })
+    }
+
+    /// Shows frames as `settings` say from the next one, filling the screen
+    /// or not.
+    fn show_as(&mut self, settings: &graphics::Settings, full_screen: bool) {
+        let can = self.surface.get_capabilities(&self.gpu.adapter);
+        self.config.present_mode = settings.vsync.of(&can.present_modes);
+        self.stale = true;
+        if full_screen != self.window.fullscreen().is_some() {
+            let whole = winit::window::Fullscreen::Borderless(None);
+            self.window.set_fullscreen(full_screen.then_some(whole));
+        }
     }
 
     /// Waits for room for the next frame; or, once there is, has `play` lay
@@ -456,7 +496,7 @@ fn centre(window: &Window) {
 }
 
 /// The game's window, as its project's settings say.
-fn viewport(file: &ProjectFile) -> egui::ViewportBuilder {
+fn viewport(file: &ProjectFile, full_screen: bool) -> egui::ViewportBuilder {
     let game = &file.game;
     let size = game
         .resolution
@@ -465,7 +505,7 @@ fn viewport(file: &ProjectFile) -> egui::ViewportBuilder {
         .with_title(file.name.as_str())
         .with_inner_size(size)
         .with_resizable(game.resizable)
-        .with_fullscreen(game.full_screen)
+        .with_fullscreen(full_screen)
         .with_icon(crate::window_icon())
 }
 

@@ -647,8 +647,55 @@ fn many_pictures_fill_sheets_that_grow_and_each_draws_its_own_colour() {
             assert_eq!(got, &colour(n)[..3], "picture {n} at column {x}");
         }
     }
-    assert!(renderer.sheets() >= 1);
+    assert_eq!(renderer.sheets(), 1);
     assert_eq!(renderer.last().commands, 1);
+}
+
+#[test]
+fn a_sheet_grows_no_more_than_it_must_and_as_big_as_it_may() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    renderer.set_most_sheet(1024);
+    let pixels = vec![9; 100 * 100 * 4];
+    let mut sizes = Vec::new();
+    let mut all = Vec::new();
+    for _ in 0..180 {
+        let id = renderer.add_picture(&device, &queue, [100, 100], &pixels);
+        all.push(renderer.pictures[id.unwrap().0]);
+        let now: Vec<_> = renderer.sheets.iter().map(|s| s.size).collect();
+        if sizes.last() != Some(&now) {
+            sizes.push(now);
+        }
+    }
+    // Twice as big each time, never four times, and then another. The first
+    // holds nearly all it could: the room beside its first rows too.
+    assert_eq!(sizes[..3], [[[512, 512]], [[512, 1024]], [[1024, 1024]]]);
+    assert!(all.iter().filter(|p| p.sheet == 0).count() >= 72);
+    assert_eq!(
+        renderer.memory(),
+        sizes
+            .last()
+            .unwrap()
+            .iter()
+            .map(|[w, h]| u64::from(w * h * 4))
+            .sum::<u64>()
+    );
+    // None over another.
+    for (n, a) in all.iter().enumerate() {
+        for b in &all[n + 1..] {
+            let apart = (0..2).any(|v| a.at[v].abs_diff(b.at[v]) >= 100 + 2 * BORDER);
+            assert!(a.sheet != b.sheet || apart, "{a:?} {b:?}");
+        }
+    }
+    // No card is asked for more than it takes.
+    renderer.set_most_sheet(u32::MAX);
+    assert_eq!(
+        renderer.most_sheet,
+        device.limits().max_texture_dimension_2d
+    );
 }
 
 #[test]
@@ -666,7 +713,7 @@ fn a_picture_given_back_leaves_its_room_to_the_next() {
     };
     let still = add(&mut renderer, 40, 1);
     let mut changing = add(&mut renderer, 500, 2);
-    let sheets: Vec<u32> = renderer.sheets.iter().map(|s| s.side).collect();
+    let sheets: Vec<_> = renderer.sheets.iter().map(|s| s.size).collect();
     // Changed again and again, smaller each time, it takes no more room.
     for n in 0..200 {
         renderer.forget(changing);
@@ -678,7 +725,7 @@ fn a_picture_given_back_leaves_its_room_to_the_next() {
         };
         assert!(a.sheet != b.sheet || apart(0) || apart(1));
     }
-    let now: Vec<u32> = renderer.sheets.iter().map(|s| s.side).collect();
+    let now: Vec<_> = renderer.sheets.iter().map(|s| s.size).collect();
     assert_eq!(now, sheets);
 }
 

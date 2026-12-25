@@ -6,6 +6,7 @@
 //! holds them, nothing reads them back, and they're gone when it stops.
 //! Each is stepped as the game's ticks run, so pausing pauses them.
 
+use super::between::Between;
 use game::effects::{self, Blend, Effect, Emitter, Met, Playing, Shape, Where};
 use game::rays::{OneWay, Ray};
 use game::world::{EntityId, World};
@@ -319,17 +320,23 @@ impl Particles {
     /// `square` picture (one white pixel) for square pixels, the `dot`
     /// picture for soft dots, or the effect's picture, as `picture_of`
     /// finds it by its key (with its size), tinted its colour. A hidden
-    /// entity's effect isn't drawn. `per_unit` is the game's pixels a unit.
-    pub(crate) fn sprites(
+    /// entity's effect isn't drawn. `per_unit` is the game's pixels a unit;
+    /// they're drawn as far back as `between` says, a tick being `tick`
+    /// seconds.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn sprites_between(
         &self,
         world: &World,
         per_unit: f32,
+        between: &Between,
+        tick: f32,
         square: PictureId,
         dot: PictureId,
         picture_of: impl Fn(&str) -> Option<(PictureId, [u32; 2])>,
     ) -> Vec<Sprite> {
         let per_unit = per_unit.max(f32::EPSILON);
         let mut sprites = Vec::new();
+        let late = between.late(tick);
         let default = world.drawing().default;
         let default_by_feet = world
             .drawing()
@@ -364,7 +371,10 @@ impl Particles {
                 for (which, p) in particles.iter().enumerate() {
                     let now = p.size_now(emitter);
                     let scale = now / across;
-                    let at = p.seen(emitter);
+                    let mut at = p.seen(emitter);
+                    if late > 0.0 && !p.rests {
+                        at = [0, 1].map(|n| at[n] - p.moving[n] * late);
+                    }
                     let centre = in_world(emitter, at, origin, self.sees, per_unit);
                     let tint = emitter.colour.at(p.share());
                     // Its trail, each piece a stretched pixel under it.
@@ -428,7 +438,9 @@ impl Particles {
                         depth: IN_FRONT,
                         ..crate::level_sprites::drawn_at(world, &place, None)
                     });
-            draw(placed.position, drawn, effect, playing);
+            let by = between.shift(world, *id);
+            let at = [0, 1].map(|n| placed.position[n] + by[n]);
+            draw(at, drawn, effect, playing);
         }
         for loose in &self.loose {
             if let Some(effect) = self.files.get(&loose.key) {
@@ -436,6 +448,20 @@ impl Particles {
             }
         }
         sprites
+    }
+
+    /// As [`Particles::sprites_between`], right on a tick.
+    #[cfg(test)]
+    pub(crate) fn sprites(
+        &self,
+        world: &World,
+        per_unit: f32,
+        square: PictureId,
+        dot: PictureId,
+        picture_of: impl Fn(&str) -> Option<(PictureId, [u32; 2])>,
+    ) -> Vec<Sprite> {
+        let on_it = Between::default();
+        self.sprites_between(world, per_unit, &on_it, 0.0, square, dot, picture_of)
     }
 }
 

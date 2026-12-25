@@ -37,6 +37,43 @@ pub(super) struct Settings {
     pub(super) shaking: bool,
     /// Whether the whole picture flashes.
     pub(super) flashes: bool,
+    /// How they want the game's window and graphics.
+    pub(super) window: Window,
+}
+
+/// How a player wants the game's window and graphics: what they haven't
+/// chosen is the game's own.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Window {
+    /// Whether it fills the screen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub full_screen: Option<bool>,
+    /// Whether frames wait for the screen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vertical_sync: Option<bool>,
+    /// The most frames a second: 0 for no limit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub most_frames: Option<u32>,
+    /// What draws it, by its option's name ([`MODES`]): empty for whatever
+    /// works best.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub graphics: String,
+}
+
+/// The options of `GraphicsMode`: the first is whatever works best.
+pub const MODES: [&str; 5] = [
+    "Automatic",
+    "DirectX12",
+    "Vulkan",
+    "OpenGL",
+    "Compatibility",
+];
+
+/// How the player of the game whose saves folder is `folder` wants its
+/// window, before the game is there to ask.
+pub fn window_kept(folder: &Path) -> Window {
+    Settings::load(folder).window
 }
 
 impl Default for Settings {
@@ -49,6 +86,7 @@ impl Default for Settings {
             sounds_volume: 1.0,
             shaking: true,
             flashes: true,
+            window: Window::default(),
         }
     }
 }
@@ -69,6 +107,9 @@ impl Settings {
             &mut read.sounds_volume,
         ] {
             *volume = loudness(f64::from(*volume));
+        }
+        if !MODES.contains(&read.window.graphics.as_str()) {
+            read.window.graphics.clear();
         }
         read.language = read.language.chars().take(35).collect();
         read
@@ -118,6 +159,15 @@ impl super::context::Context {
         }
     }
 
+    /// Changes how the player wants the window.
+    fn keep_window(&mut self, change: impl FnOnce(&mut Window)) {
+        let was = self.settings.window.clone();
+        change(&mut self.settings.window);
+        if self.settings.window != was {
+            self.keep_settings();
+        }
+    }
+
     /// Turns one of the switches, `which`, on or off.
     fn keep_switch(&mut self, which: fn(&mut Settings) -> &mut bool, on: bool) {
         let kept = which(&mut self.settings);
@@ -137,7 +187,10 @@ impl super::context::Context {
 }
 
 /// Its module in game code's library.
-pub(super) const LIBRARY: &str = "-- The player's settings, kept between runs.
+pub(super) const LIBRARY: &str = "-- What a game can draw with. Automatic finds what works best.
+export state GraphicsMode = [Automatic, DirectX12, Vulkan, OpenGL, Compatibility];
+
+-- The player's settings, kept between runs.
 export single module Settings {
     -- How loud the game is, from 0 to 1.
     method float volume() { return 1; }
@@ -163,6 +216,22 @@ export single module Settings {
     method float textSpeed() { return 1; }
     -- Sets how fast words type out: 1 as made.
     method setTextSpeed(float speed) { }
+    -- Whether the game fills the screen.
+    method bool fullScreen() { return false; }
+    -- Sets whether the game fills the screen, when it's in a window of its own.
+    method setFullScreen(bool on) { }
+    -- Whether frames wait for the screen, so they never tear.
+    method bool verticalSync() { return true; }
+    -- Sets whether frames wait for the screen.
+    method setVerticalSync(bool on) { }
+    -- The most frames a second: 0 for no limit.
+    method int mostFrames() { return 0; }
+    -- Sets the most frames a second: 0 for no limit.
+    method setMostFrames(int frames) { }
+    -- What the player chose for the game to draw with.
+    method GraphicsMode graphicsMode() { return GraphicsMode.Automatic; }
+    -- Sets what the game draws with, from the next time it starts.
+    method setGraphicsMode(GraphicsMode mode) { }
 }
 ";
 
@@ -208,6 +277,30 @@ return {
 			end,
 			setTextSpeed = function(_, speed)
 				engine.set_text_speed(tonumber(speed) or 1)
+			end,
+			fullScreen = function(_)
+				return engine.full_screen()
+			end,
+			setFullScreen = function(_, on)
+				engine.set_full_screen(on == true)
+			end,
+			verticalSync = function(_)
+				return engine.vertical_sync()
+			end,
+			setVerticalSync = function(_, on)
+				engine.set_vertical_sync(on == true)
+			end,
+			mostFrames = function(_)
+				return engine.most_frames()
+			end,
+			setMostFrames = function(_, frames)
+				engine.set_most_frames(tonumber(frames) or 0)
+			end,
+			graphicsMode = function(_)
+				return E.option("GraphicsMode", engine.graphics_mode())
+			end,
+			setGraphicsMode = function(_, mode)
+				engine.set_graphics_mode(E.named(mode, "Settings.setGraphicsMode( … )", "ways to draw, like `GraphicsMode.Vulkan`"))
 			end,
 		},
 	},
@@ -261,6 +354,52 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 c.keep_settings();
             }
         })
+    });
+    call!(lua, engine, "full_screen", |lua, (): ()| {
+        context(lua, |c| {
+            let own = c.window_own.full_screen;
+            c.settings.window.full_screen.or(own).unwrap_or(false)
+        })
+    });
+    call!(lua, engine, "set_full_screen", |lua, on: bool| {
+        context(lua, |c| c.keep_window(|w| w.full_screen = Some(on)))
+    });
+    call!(lua, engine, "vertical_sync", |lua, (): ()| {
+        context(lua, |c| {
+            let own = c.window_own.vertical_sync;
+            c.settings.window.vertical_sync.or(own).unwrap_or(true)
+        })
+    });
+    call!(lua, engine, "set_vertical_sync", |lua, on: bool| {
+        context(lua, |c| c.keep_window(|w| w.vertical_sync = Some(on)))
+    });
+    call!(lua, engine, "most_frames", |lua, (): ()| {
+        context(lua, |c| {
+            let own = c.window_own.most_frames;
+            c.settings.window.most_frames.or(own).unwrap_or(0)
+        })
+    });
+    call!(lua, engine, "set_most_frames", |lua, frames: f64| {
+        let frames = if frames.is_finite() {
+            frames.clamp(0.0, 1000.0) as u32
+        } else {
+            0
+        };
+        context(lua, |c| c.keep_window(|w| w.most_frames = Some(frames)))
+    });
+    call!(lua, engine, "graphics_mode", |lua, (): ()| {
+        context(lua, |c| match c.settings.window.graphics.as_str() {
+            "" => MODES[0].to_string(),
+            mode => mode.to_string(),
+        })
+    });
+    call!(lua, engine, "set_graphics_mode", |lua, mode: String| {
+        let mode = if mode == MODES[0] {
+            String::new()
+        } else {
+            mode
+        };
+        context(lua, |c| c.keep_window(|w| w.graphics = mode))
     });
     Ok(())
 }

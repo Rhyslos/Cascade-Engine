@@ -75,6 +75,7 @@ impl Editor {
     /// the pointer.
     pub(super) fn viewport(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) {
         self.run(ui);
+        self.between.draw_at(1.0, self.camera.centre);
         self.draw_view(ui, gpu, Sight::Level);
     }
 
@@ -101,7 +102,20 @@ impl Editor {
         self.run(ui);
         std::mem::swap(&mut self.camera, &mut self.game_camera);
         self.camera.zoom = self.world.zoom();
+        // Drawn on the way from the last tick to the next, if asked to be:
+        // the camera too, so all else is seen through it where it's drawn.
+        let on_the_way = self.game.is_some() && !self.clock.paused && self.graphics().between_ticks;
+        let share = if on_the_way {
+            self.clock.between()
+        } else {
+            1.0
+        };
+        let is = self.camera.centre;
+        self.between.draw_at(share, is);
+        let by = self.between.camera_by();
+        self.camera.centre = [is[0] + by[0], is[1] + by[1]];
         self.draw_view(ui, gpu, Sight::Game);
+        self.camera.centre = is;
         std::mem::swap(&mut self.camera, &mut self.game_camera);
     }
 
@@ -209,7 +223,7 @@ impl Editor {
             self.clock.time(),
             self.pixels.per_unit,
             Some((seen, &found)),
-            self.camera_moved(),
+            [0, 1].map(|n| self.camera_moved()[n] + self.between.camera_by()[n]),
             slime,
             |key: &str, piece: Option<&str>| {
                 let picture = pictures.get(key).and_then(|(picture, _)| *picture)?;
@@ -234,6 +248,7 @@ impl Editor {
         let mut shown = shown;
         level_sprites::recolour(&self.world, &mut shown, &self.recoloured);
         level_sprites::feel(&self.world, &mut shown);
+        self.between.move_back(&self.world, &mut shown);
         shown.sort_by(|a, b| a.1.order(&b.1));
         if self.game.is_some() && !matches!(sight, Sight::Moment(_)) {
             let time = self.clock.time();
@@ -275,9 +290,11 @@ impl Editor {
                 sprites.extend(self.trails.sprites(&self.world, square));
             }
             let pictures = &self.pictures;
-            sprites.extend(self.particles.sprites(
+            sprites.extend(self.particles.sprites_between(
                 &self.world,
                 self.pixels.per_unit,
+                &self.between,
+                1.0 / self.ticks_per_second.max(1) as f32,
                 square,
                 dot,
                 |key| {
@@ -310,6 +327,9 @@ impl Editor {
         let light = if shade.is_some() { [1.0; 3] } else { light };
         level_sprites::light(&mut sprites, light);
         renderer.set_smooth_pictures(self.pixels.smooth_pictures);
+        if let Some(project) = &self.project {
+            renderer.set_most_sheet(project.file.graphics.biggest_sheet);
+        }
         renderer.set_detail(detail as f32);
         renderer.draw(
             &gpu.device,
@@ -335,6 +355,7 @@ impl Editor {
                 shade,
             );
         }
+        self.found_last = found.clone();
         let texture = target.texture;
         egui::Image::new((texture, picture.size())).paint_at(ui, picture);
         self.world_texts(ui, &view);
@@ -1142,7 +1163,9 @@ impl Editor {
             };
             // Its middle, moved from the entity's place by its offset,
             // turning and growing with it.
+            let by = self.between.shift(&self.world, id);
             let middle = placed.then(&Transform::at(text.offset)).position;
+            let middle = [middle[0] + by[0], middle[1] + by[1]];
             let at = view.screen_of(middle);
             let up = middle[1] + text.size / per_unit * placed.scale;
             let height = (view.screen_of([middle[0], up]) - at).length();

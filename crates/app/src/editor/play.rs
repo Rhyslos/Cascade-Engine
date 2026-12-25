@@ -243,6 +243,7 @@ impl Editor {
         self.world = world;
         self.particles.left_level();
         self.trails.clear();
+        self.between.clear();
         self.selection.keep_in(&self.world);
         self.play.elsewhere = Some(name.to_string());
         self.message = Some(format!(
@@ -637,6 +638,7 @@ impl Editor {
         self.stop_game_sounds();
         self.particles.stop();
         self.trails.clear();
+        self.between.clear();
         self.traces.clear();
         self.game_tab = false;
         self.put_behind(Front::Game);
@@ -677,6 +679,11 @@ impl Editor {
     /// follows them.
     pub(super) fn run_from(&mut self, first: u64, last: u64) {
         for tick in first..=last {
+            if tick == last && self.graphics().between_ticks {
+                let before = self.world.looking_at(tick.saturating_sub(1));
+                let camera = before.unwrap_or(self.game_camera.centre);
+                self.between.note(&self.world, &self.found_last, camera);
+            }
             if !self.run_tick_due(tick, last) {
                 return;
             }
@@ -834,6 +841,14 @@ impl Editor {
         } else {
             format!("{name} can't shake: it isn't a camera")
         });
+    }
+
+    /// What the project says of its graphics, or as a new one has them.
+    pub(super) fn graphics(&self) -> crate::graphics::Settings {
+        self.project
+            .as_ref()
+            .map(|p| p.file.graphics.clone())
+            .unwrap_or_default()
     }
 
     pub(super) fn look_through_game_camera(&mut self) {

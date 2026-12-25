@@ -2271,6 +2271,7 @@ end
             effects: Vec::new(),
             moments: Vec::new(),
             saves: None,
+            window: Default::default(),
             conversations: Vec::new(),
             speakers: Vec::new(),
         },
@@ -2328,6 +2329,7 @@ end
                 effects: Vec::new(),
                 moments: Vec::new(),
                 saves: None,
+                window: Default::default(),
                 conversations: Vec::new(),
                 speakers: Vec::new(),
             },
@@ -2402,6 +2404,7 @@ fn the_tags_example_in_the_docs_is_cas_the_engine_reads() {
             effects: Vec::new(),
             moments: Vec::new(),
             saves: None,
+            window: Default::default(),
             conversations: Vec::new(),
             speakers: Vec::new(),
         },
@@ -2503,6 +2506,7 @@ end
         effects: Vec::new(),
         moments: Vec::new(),
         saves: None,
+        window: Default::default(),
         conversations: Vec::new(),
         speakers: Vec::new(),
     };
@@ -2582,6 +2586,7 @@ end
         effects: Vec::new(),
         moments: Vec::new(),
         saves: None,
+        window: Default::default(),
         conversations: Vec::new(),
         speakers: Vec::new(),
     };
@@ -2705,6 +2710,7 @@ end
         effects: Vec::new(),
         moments: Vec::new(),
         saves: None,
+        window: Default::default(),
         conversations: Vec::new(),
         speakers: Vec::new(),
     };
@@ -2846,6 +2852,7 @@ end
     let _ = std::fs::remove_dir_all(&folder);
     let names = Names {
         saves: Some(folder.clone()),
+        window: Default::default(),
         ..Names::default()
     };
     let mut world = World::default();
@@ -2920,6 +2927,7 @@ end
     std::fs::write(folder.join("Player.save"), "x").unwrap();
     let names = Names {
         saves: Some(folder.clone()),
+        window: Default::default(),
         ..Names::default()
     };
     let mut world = World::default();

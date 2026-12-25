@@ -343,6 +343,7 @@ impl Editor {
                     .map(|(name, _)| name)
                     .collect(),
                 saves: self.saves_folder(),
+                window: self.window_own(),
                 conversations: Vec::new(),
                 speakers: self
                     .project

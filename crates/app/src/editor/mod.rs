@@ -11,6 +11,7 @@
 mod aligning;
 mod alone;
 mod atlas;
+mod between;
 mod camera_areas;
 mod changes_panel;
 mod character_card;
@@ -423,6 +424,10 @@ pub(crate) struct Editor {
     speed: speed_window::SpeedTest,
     /// Whether to close the window this frame, closing having been agreed.
     quit_now: bool,
+    /// Where things were a tick ago, for drawing between ticks.
+    between: between::Between,
+    /// What the view last found to draw.
+    found_last: Vec<game::world::EntityId>,
     /// This computer's graphics, for Project settings › Graphics.
     this_computer: graphics_page::ThisComputer,
     /// The game played with no editor round it, in the player.
@@ -685,6 +690,8 @@ impl Editor {
             unsaved: unsaved::Unsaved::default(),
             speed: speed_window::SpeedTest::default(),
             quit_now: false,
+            between: between::Between::default(),
+            found_last: Vec::new(),
             this_computer: graphics_page::ThisComputer::default(),
             alone: None,
             problems: Vec::new(),

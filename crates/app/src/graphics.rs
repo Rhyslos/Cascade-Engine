@@ -4,6 +4,7 @@
 
 use eframe::egui_wgpu;
 use eframe::wgpu;
+use game::bridge::Window;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -58,6 +59,17 @@ impl Mode {
     /// The one `word` names.
     pub(crate) fn named(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|m| m.word() == word)
+    }
+
+    /// The one a player chose, by its option's name in game code.
+    pub(crate) fn chosen(option: &str) -> Option<Self> {
+        match option {
+            "DirectX12" => Some(Self::DirectX12),
+            "Vulkan" => Some(Self::Vulkan),
+            "OpenGL" => Some(Self::OpenGl),
+            "Compatibility" => Some(Self::Compatibility),
+            _ => None,
+        }
     }
 
     /// Where the graphics library looks for its cards.
@@ -120,7 +132,21 @@ pub(crate) struct Settings {
     pub(crate) most_away: u32,
     /// How many frames may wait to be shown, 1 to 3.
     pub(crate) frames_ahead: u32,
+    /// Whether things are drawn on their way from one tick to the next.
+    pub(crate) between_ticks: bool,
+    /// The biggest sheet pictures share, in pixels a side.
+    pub(crate) biggest_sheet: u32,
+    /// How much of the card's memory pictures may take before those the level
+    /// doesn't show are let go, in megabytes: 0 for no limit.
+    pub(crate) pictures_kept: u32,
+    /// Whether what a player chose on the options screen counts.
+    pub(crate) players_choose: bool,
 }
+
+/// The sheets a project can choose between.
+pub(crate) const SHEETS: [u32; 3] = [4096, 8192, 16384];
+/// The most megabytes of pictures a project can say.
+pub(crate) const MOST_KEPT: u32 = 16_384;
 
 /// The most frames a second a limit can say.
 pub(crate) const MOST_FRAMES: u32 = 1000;
@@ -137,6 +163,10 @@ impl Default for Settings {
             most_frames: 0,
             most_away: 15,
             frames_ahead: 1,
+            between_ticks: false,
+            biggest_sheet: SHEETS[1],
+            pictures_kept: 0,
+            players_choose: true,
         }
     }
 }
@@ -145,6 +175,32 @@ impl Settings {
     /// Whether everything is as a new project has it.
     pub(crate) fn is_new(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// These with what a player `chose` in place of the project's own, where
+    /// they chose.
+    pub(crate) fn chosen_by(&self, chose: &Window) -> Self {
+        let mut now = self.clone();
+        match chose.vertical_sync {
+            Some(false) => now.vsync = Vsync::Off,
+            Some(true) if now.vsync == Vsync::Off => now.vsync = Vsync::On,
+            _ => {}
+        }
+        if let Some(most) = chose.most_frames {
+            now.most_frames = most;
+        }
+        now
+    }
+
+    /// The modes to try for a player who `chose`: theirs first, and the
+    /// others if it fails.
+    pub(crate) fn modes_for(&self, chose: &Window) -> Vec<Mode> {
+        let mut modes = self.modes();
+        if let Some(mode) = Mode::chosen(&chose.graphics) {
+            modes.retain(|m| *m != mode);
+            modes.insert(0, mode);
+        }
+        modes
     }
 
     /// How long a frame lasts at least, `away` while another window is in

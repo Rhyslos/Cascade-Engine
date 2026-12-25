@@ -1290,7 +1290,7 @@ fn scale_the_dialogue_box_laid_out_with_32_choices() {
 
 /// A GPU to draw on with no window, as the editor's own drawing gets it,
 /// or none on a machine without one.
-fn hidden_gpu() -> Option<eframe::egui_wgpu::RenderState> {
+pub(crate) fn hidden_gpu() -> Option<eframe::egui_wgpu::RenderState> {
     use eframe::egui_wgpu;
     let instance = eframe::wgpu::Instance::default();
     let adapter = pollster::block_on(

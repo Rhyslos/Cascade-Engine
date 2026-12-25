@@ -230,7 +230,8 @@ const MOST_SHEET: u32 = 4096;
 /// tall as its tallest picture.
 #[derive(Debug)]
 struct Sheet {
-    side: u32,
+    /// How wide and how tall it is.
+    size: [u32; 2],
     texture: wgpu::Texture,
     /// Bound with the sharp sampler, and with the smooth one.
     sharp: wgpu::BindGroup,
@@ -246,11 +247,11 @@ impl Sheet {
     /// Where a box `need` pixels fits in this sheet as it is, if it does,
     /// and the row it starts if it starts one.
     fn place(&self, need: [u32; 2]) -> Option<[u32; 2]> {
-        if self.row_along + need[0] <= self.side && self.row_top + need[1] <= self.side {
+        if self.row_along + need[0] <= self.size[0] && self.row_top + need[1] <= self.size[1] {
             return Some([self.row_along, self.row_top]);
         }
         let top = self.row_top + self.row_height;
-        (need[0] <= self.side && top + need[1] <= self.side).then_some([0, top])
+        (need[0] <= self.size[0] && top + need[1] <= self.size[1]).then_some([0, top])
     }
 
     /// Notes a box `need` pixels put at `at` (from [`Sheet::place`]).
@@ -382,7 +383,9 @@ pub struct Renderer {
     sheets: Vec<Sheet>,
     /// Places in the sheets given back, to use again.
     free: Vec<Free>,
-    /// The largest sheet this GPU allows, up to [`MOST_SHEET`].
+    /// The largest sheet this card can take.
+    card_takes: u32,
+    /// The largest one asked for: [`MOST_SHEET`] unless told.
     most_sheet: u32,
     /// The last frame drawn: how long getting its sprites ready took (in
     /// order, worked out and handed over), and how many draw commands it
@@ -519,6 +522,7 @@ impl Renderer {
             pictures: Vec::new(),
             sheets: Vec::new(),
             free: Vec::new(),
+            card_takes: device.limits().max_texture_dimension_2d.max(FIRST_SHEET),
             most_sheet: MOST_SHEET.min(device.limits().max_texture_dimension_2d),
             last: Last::default(),
             lights: None,
@@ -634,8 +638,12 @@ impl Renderer {
                     self.sheets[last].take(at, need);
                     return Some((last, at));
                 }
-                if self.sheets[last].side < self.most_sheet {
+                if self.sheets[last].size.iter().any(|v| *v < self.most_sheet) {
                     self.grow(device, queue, last);
+                    // The room beside its rows, if it grew wider.
+                    if let Some(there) = self.given_back(need) {
+                        return Some(there);
+                    }
                     continue;
                 }
             }
@@ -643,18 +651,18 @@ impl Renderer {
             while side < need[0].max(need[1]) {
                 side = (side * 2).min(self.most_sheet);
             }
-            let sheet = self.new_sheet(device, side);
+            let sheet = self.new_sheet(device, [side, side]);
             self.sheets.push(sheet);
         }
     }
 
-    /// An empty sheet `side` pixels a side, bound with both samplers.
-    fn new_sheet(&self, device: &wgpu::Device, side: u32) -> Sheet {
+    /// An empty sheet `size` pixels, bound with both samplers.
+    fn new_sheet(&self, device: &wgpu::Device, size: [u32; 2]) -> Sheet {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("sheet of pictures"),
             size: wgpu::Extent3d {
-                width: side,
-                height: side,
+                width: size[0],
+                height: size[1],
                 depth_or_array_layers: 1,
             },
             mip_level_count: 1,
@@ -684,7 +692,7 @@ impl Renderer {
             })
         };
         Sheet {
-            side,
+            size,
             sharp: bind(&self.sampler),
             smooth: bind(&self.smooth_sampler),
             texture,
@@ -694,12 +702,20 @@ impl Renderer {
         }
     }
 
-    /// Doubles sheet `n`, its pictures copied over where they were, so
-    /// they keep their places (in pixels; where they are from 0 to 1 is
-    /// worked out from the sheet's size as each frame is drawn).
+    /// Doubles sheet `n`, one way and then the other, its pictures copied
+    /// over where they were, so they keep their places (in pixels; where
+    /// they are from 0 to 1 is worked out from the sheet's size as each
+    /// frame is drawn). The room beside the rows of one grown wider is given
+    /// back.
     fn grow(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, n: usize) {
         let old = &self.sheets[n];
-        let mut grown = self.new_sheet(device, (old.side * 2).min(self.most_sheet));
+        let [w, h] = old.size;
+        let wider = h > w || h >= self.most_sheet;
+        let size = match wider {
+            true => [(w * 2).min(self.most_sheet), h],
+            false => [w, (h * 2).min(self.most_sheet)],
+        };
+        let mut grown = self.new_sheet(device, size);
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("sheet grown"),
         });
@@ -707,8 +723,8 @@ impl Renderer {
             old.texture.as_image_copy(),
             grown.texture.as_image_copy(),
             wgpu::Extent3d {
-                width: old.side,
-                height: old.side,
+                width: w,
+                height: h,
                 depth_or_array_layers: 1,
             },
         );
@@ -716,12 +732,31 @@ impl Renderer {
         grown.row_top = old.row_top;
         grown.row_along = old.row_along;
         grown.row_height = old.row_height;
+        if wider && grown.row_top > 0 {
+            self.free.push(Free {
+                sheet: n,
+                at: [w, 0],
+                size: [size[0] - w, grown.row_top],
+            });
+        }
         self.sheets[n] = grown;
     }
 
     /// The widest and tallest a picture can be, in pixels.
     pub fn most_picture(&self) -> u32 {
         self.most_sheet - 2 * BORDER
+    }
+
+    /// Has sheets grow to `side` pixels a side from now on, or as big as this
+    /// card can.
+    pub fn set_most_sheet(&mut self, side: u32) {
+        self.most_sheet = side.clamp(FIRST_SHEET, self.card_takes);
+    }
+
+    /// How much of the card's memory the sheets take, in bytes.
+    pub fn memory(&self) -> u64 {
+        let bytes = |s: &Sheet| u64::from(s.size[0]) * u64::from(s.size[1]) * 4;
+        self.sheets.iter().map(bytes).sum()
     }
 
     /// How many shared sheets the pictures are in (for tests and the
@@ -861,10 +896,10 @@ impl Renderer {
         let width = wide as f32 * units * sprite.stretch[0];
         let height = high as f32 * units * sprite.stretch[1];
         // Where the part is in its sheet, from 0 to 1.
-        let side = self.sheets[picture.sheet].side as f32;
+        let [across, down] = self.sheets[picture.sheet].size.map(|v| v as f32);
         let (left, top) = (picture.at[0] + left, picture.at[1] + top);
-        let (u0, u1) = (left as f32 / side, (left + wide) as f32 / side);
-        let (v0, v1) = (top as f32 / side, (top + high) as f32 / side);
+        let (u0, u1) = (left as f32 / across, (left + wide) as f32 / across);
+        let (v0, v1) = (top as f32 / down, (top + high) as f32 / down);
         let part = if sprite.flip_x {
             [u1, v0, u0, v1]
         } else {
