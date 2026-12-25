@@ -276,7 +276,7 @@ impl Editor {
                 .as_ref()
                 .map_or([None; 2], |g| [g.flashing(), g.faded()]);
             lay_over(ui, picture.intersect(area), flash);
-            self.hud(ui, &view);
+            self.hud(ui, &view, self.camera.zoom);
             lay_over(ui, picture.intersect(area), fade);
             self.debug_overlays(ui, &view, &found, &shapes);
             self.game_pill(ui, area);
@@ -285,7 +285,7 @@ impl Editor {
         self.draw_grid(ui, &view);
         draw_markers(ui, &markers);
         self.camera_frames(ui, &view);
-        self.hud(ui, &view);
+        self.hud(ui, &view, 1.0);
         self.zone_outlines(ui, &view, &found);
         self.zone_drawing(ui, &view);
         self.zone_shaping(ui, &view);
