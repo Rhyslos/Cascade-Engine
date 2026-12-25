@@ -9,6 +9,7 @@
 //! playing, kept or thrown away.
 
 mod aligning;
+mod alone;
 mod atlas;
 mod camera_areas;
 mod changes_panel;
@@ -115,6 +116,7 @@ mod unsaved;
 mod used_by;
 mod view_pills;
 
+pub(crate) use alone::Going;
 pub(crate) use headless::{MOST_TICKS, Played, Playing};
 pub(crate) use palettes::Recoloured;
 #[cfg(test)]
@@ -419,6 +421,8 @@ pub(crate) struct Editor {
     speed: speed_window::SpeedTest,
     /// Whether to close the window this frame, closing having been agreed.
     quit_now: bool,
+    /// The game played with no editor round it, in the player.
+    alone: Option<alone::Alone>,
     /// The problems found last, when, and the files' texts read for them.
     problems: Vec<problems::Problem>,
     problems_found: Option<std::time::Instant>,
@@ -664,6 +668,7 @@ impl Editor {
             unsaved: unsaved::Unsaved::default(),
             speed: speed_window::SpeedTest::default(),
             quit_now: false,
+            alone: None,
             problems: Vec::new(),
             problems_found: None,
             read_files: problems::ReadFiles::default(),

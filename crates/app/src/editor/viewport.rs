@@ -149,7 +149,12 @@ impl Editor {
         if !matches!(sight, Sight::Moment(_)) {
             self.claim_keys(ui, area, super::commands::KeysOn::Level);
         }
-        ui.painter().rect_filled(area, 0.0, colour::APP);
+        let round = if self.is_alone() {
+            egui::Color32::BLACK
+        } else {
+            colour::APP
+        };
+        ui.painter().rect_filled(area, 0.0, round);
         let per_point = ui.ctx().pixels_per_point();
         // Playing, the game fits the view as the project says for screens
         // of another shape; editing, the view is filled (the game's frame
@@ -346,8 +351,10 @@ impl Editor {
             lay_over(ui, picture.intersect(area), flash);
             self.hud(ui, &view, self.camera.zoom);
             lay_over(ui, picture.intersect(area), fade);
-            self.debug_overlays(ui, &view, &found, &shapes);
-            self.game_pill(ui, area);
+            if !self.is_alone() {
+                self.debug_overlays(ui, &view, &found, &shapes);
+                self.game_pill(ui, area);
+            }
             return;
         }
         self.draw_grid(ui, &view);

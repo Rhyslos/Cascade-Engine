@@ -21,7 +21,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 4. **Tile maps rebuilt, then the farming game:** the biggest, using something from every milestone before it, in four playable slices.
 5. **Visual scripting last** (the project lead, 2026-12-21 and 22): once the 2D games' pieces are in place, so every engine call they added becomes a node, and before anything 3D.
 
-**Left out of Alpha 1** (the project lead, 2026-12-10): the card battler, and making a game playable outside the editor. Both come after it.
+**Left out of Alpha 1** (the project lead, 2026-12-10): the card battler, which comes after it. Making a game playable outside the editor was left out too, and is now Milestone 9 (the project lead, 2026-12-25).
 
 ## Milestone 1: Firefight finished (about 6 features) ✅
 
@@ -278,7 +278,46 @@ Measured on 2026-12-24 on the build machine (2 cores).
 13. ✅ (pull request 493) **Stopping at a line, or at a mistake,** with every value there, how it got there, and new values tried. *Why:* “why does my slime do that?” answered by looking.
 14. ✅ (pull request 493) **Going on line by line,** into a method and out of it, and stops with a condition. *Why:* watching it go wrong.
 
-**Ends with:** the platformer sample given moments, trails and effects, the scale check, and a review of this milestone only. Alpha 1 is done: Cascade 1.0, a complete 2D engine.
+**Ends with:** the platformer sample given moments, trails and effects, the scale check, and a review of this milestone only.
+
+## Milestone 9: games of their own (18 features, in five slices)
+
+**What it is:** a finished game as a folder anyone can start, that draws well on whatever computer it lands on, and every project setting a 2D game needs. The look is the [signed-off mock-up](https://claude.ai/artifact/D27Azpi46aXhcXpMLpYSsx) (the project lead, 2026-12-25). **Why here:** a game nobody else can play isn't finished. **Rules:** a game plays the same in and out of the editor, because the same code plays it; its source is never in what's shared; and every feature brings its own speed test.
+
+### 9a. The game in a window of its own
+
+1. ✅ (pull request 497) **The player:** a second, smaller program that plays a project with none of the editor in it, from the first level to the last, saves and options too. *Why:* everything below is built on it.
+2. ⬜ **Play in its own window,** from the editor. *Why:* seeing the game as others will.
+
+### 9b. Drawing on any computer
+
+3. ⬜ **Graphics that find their way:** DirectX 12, then Vulkan, then OpenGL, then Compatibility, which needs no graphics card. What failed is remembered until the driver changes, and a project can choose its own order. *Why:* a black window is the most common way a game fails on someone else's computer.
+4. ⬜ **When the driver stops,** the game draws again where the player was. *Why:* drivers are updated while games run.
+5. ⬜ **Smoothness:** vertical sync, most frames a second, fewer when away, frames made ahead, and movement drawn between ticks. *Why:* the same game on a 60, a 144 and a 240 Hz screen.
+6. ⬜ **Memory:** how big a picture sheet may be, smaller by itself on cards that can't take it, and how many pictures are kept ready. *Why:* old cards, and big games.
+7. ⬜ **Players choose:** the graphics mode, vertical sync, most frames and full screen on the options screen and from code. *Why:* it's their computer.
+
+### 9c. The other settings
+
+8. ⬜ **The window and starting up:** smallest size, Alt + Enter, its place remembered, one copy at a time, the bars' colour, the first level, and a picture while it loads.
+9. ⬜ **Sound output, gamepad and mouse:** the sound card's rate and wait, headphones pulled out, triggers, rumble, the pointer's picture and when it hides.
+10. ⬜ **Who made it, and when something's wrong:** studio, website and copyright, the save folder's name, logs, a crash report the player can choose to send, and the most ticks caught up.
+
+### 9d. What a game is made of
+
+11. ⬜ **Compiled code:** the game's Cas as Luau's bytecode, loaded without Cas's translator. *Why:* it starts faster, and the source stays yours.
+12. ⬜ **The pack:** every file in one, squeezed, found at once, and in the same places from one export to the next. *Why:* quick to open, and small to update.
+13. ⬜ **Pictures and sounds made ready:** pictures packed on shared sheets with their empty edges cut, and sounds in the quality chosen.
+
+### 9e. The Export page
+
+14. ⬜ **File › Export…:** as many exports as a project needs, each with its settings, what to check first, and the size before it's made; from the command line too.
+15. ⬜ **The program:** its name, icon, version and maker, and signing. *Why:* so it looks like a game, and Windows knows whose.
+16. ⬜ **What goes in:** levels, languages, files nothing uses left out, and words code can ask for, so one project makes a game and its demo.
+17. ⬜ **Folder, one file or zip,** split packs, a locked pack, a check that it's whole, and files players may add.
+18. ⬜ **Tried when it's done:** the finished game started in every graphics mode it may use, and a report saying what it did.
+
+**Ends with:** the platformer sample exported and played outside the editor, the scale check, and a review of this milestone only. Alpha 1 is done: Cascade 1.0, a complete 2D engine.
 
 ## Every milestone, along the way
 
@@ -290,7 +329,6 @@ Measured on 2026-12-24 on the build machine (2 cores).
 
 ## After Alpha 1, not planned yet
 
-- **A game made playable outside the editor:** one folder to share. Until then, games are played in the editor.
 - **The card battler,** rebuilding the project lead's Felor: dialogue's pieces will stand; it adds shapes drawn by game code, glowing particles, fast copies for its AI, right-click and long press.
 - **Networking,** and everything not purely 2D, built once for 2D and 3D. Felor's online play is its first user.
 - **Big worlds** and **strategy games with 1,000 units**, as the plan's direction.

@@ -9,13 +9,16 @@ The program: the launcher, the editor's window, and what both stand on.
 - **The project's files and their IDs:** `library::Library`; `Library::valid_name` rules for names
 - **The project's settings:** `project::ProjectFile`
 - **Checking game code:** `code::check`; `code::Checker` on a thread of its own
+- **A game with no editor round it:** `Editor::alone` and `alone_frame`
 - **What a level draws:** `level_sprites::sprites`
 
 ## The files
 
 | File | What it's for |
 | --- | --- |
-| `main.rs` | Starts the launcher, the editor or the command line. |
+| `lib.rs` | What the two programs share, and starting each: the launcher, the editor or the command line; or the player. |
+| `main.rs`, `player_main.rs` | The two programs, a line each: the engine, and the player. |
+| `player.rs` | The player's window: a game and nothing else, opened as its project says. |
 | `branding.rs` | The program's name and everything spelled from it: the only place it's written. |
 | `command_line.rs` | Checking and playing a project with no window (`--check-project`, `--play`). |
 | `launcher.rs` | The launcher's window: its column of pages and the page in front. |
