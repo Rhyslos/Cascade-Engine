@@ -2770,6 +2770,8 @@ single module Hud {
             Screens.setBar(ScreenPart.Hud.Health, 3, 4);
             Screens.showPart(ScreenPart.Pause.Sure);
             Screens.hidePart(ScreenPart.Pause.Title);
+            Screens.showPart(ScreenPart.Pause.Goods, ticks > 1);
+            Screens.setColour(ScreenPart.Pause.Sure, [1, 0.5, 0]);
             Screens.setItems(ScreenPart.Pause.Goods, ["Sword", "Shield"]);
         }
     }
@@ -2808,6 +2810,8 @@ end
     assert_eq!(state.bars["Hud.Health"], (3.0, 4.0));
     assert!(state.parts["Pause.Sure"]);
     assert!(!state.parts["Pause.Title"]);
+    assert!(!state.parts["Pause.Goods"]);
+    assert_eq!(state.colours["Pause.Sure"], [1.0, 0.5, 0.0, 1.0]);
     assert_eq!(state.items["Pause.Goods"], ["Sword", "Shield"]);
     // A level change hides what code showed and shows the new level's.
     bridge.screens_for_new_level(&["Hud".to_string()]);

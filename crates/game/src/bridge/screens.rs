@@ -70,6 +70,9 @@ pub struct ScreenState {
     /// Parts shown (true) or hidden (false) by code, overriding how they
     /// start.
     pub parts: BTreeMap<String, bool>,
+    /// Colours set by code, in place of the parts' own: a fill, or a
+    /// text's words.
+    pub colours: BTreeMap<String, [f32; 4]>,
     /// Lists' items set by code.
     pub items: BTreeMap<String, Vec<String>>,
     /// Parts moved, faded and scaled by code (through a `ScreenLook`).
@@ -97,6 +100,7 @@ impl ScreenState {
         self.bars.retain(|path, _| !its(path));
         self.parts.retain(|path, _| !its(path));
         self.items.retain(|path, _| !its(path));
+        self.colours.retain(|path, _| !its(path));
         self.looks.retain(|path, _| !its(path));
         self.typing.retain(|path, _| !its(path));
         self.pictures.retain(|path, _| !its(path));
@@ -180,10 +184,12 @@ export single module Screens {{
     method setText(ScreenPart part, string words) {{ }}
     -- Sets how full a bar is: a value, out of the most.
     method setBar(ScreenPart part, float value, float most) {{ }}
-    -- Shows one part of a screen, and all it holds.
-    method showPart(ScreenPart part) {{ }}
+    -- Shows one part of a screen, and all it holds; or hides it, given false.
+    method showPart(ScreenPart part, bool shown: true) {{ }}
     -- Hides one part of a screen, and all it holds.
     method hidePart(ScreenPart part) {{ }}
+    -- Gives a part another colour: a panel's, button's or bar's fill, or a text's words.
+    method setColour(ScreenPart part, Colour colour) {{ }}
     -- Gives a list its items, as words.
     method setItems(ScreenPart list, Array(string) items) {{ }}
     -- Shows a saved game's picture in a picture part, by the save's name.
@@ -269,8 +275,15 @@ return {
 			setBar = function(_, part, value, most)
 				engine.set_bar(named(part, "Screens.setBar( … )", PARTS), value, most)
 			end,
-			showPart = function(_, part)
-				engine.show_part(named(part, "Screens.showPart( … )", PARTS), true)
+			showPart = function(_, part, shown)
+				engine.show_part(named(part, "Screens.showPart( … )", PARTS), shown ~= false)
+			end,
+			setColour = function(_, part, colour)
+				local path = named(part, "Screens.setColour( … )", PARTS)
+				if colour == nil then
+					V.stop("Screens.setColour( … ) was given nothing for the colour: give it one, like `[1, 0.85, 0.3]`.")
+				end
+				engine.set_part_colour(path, colour.r, colour.g, colour.b, colour.a)
 			end,
 			hidePart = function(_, part)
 				engine.show_part(named(part, "Screens.hidePart( … )", PARTS), false)
@@ -398,6 +411,20 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             })
         }
     );
+    call!(lua, engine, "set_part_colour", |lua,
+                                           (part, r, g, b, a): (
+        String,
+        f64,
+        f64,
+        f64,
+        f64
+    )| {
+        let colour = real("Screens.setColour", [r, g, b, a])?;
+        context(lua, |c| {
+            let colour = colour.map(|v| v.clamp(0.0, 1.0) as f32);
+            c.screens.colours.insert(part, colour);
+        })
+    });
     call!(lua, engine, "finish_typing", |lua, part: String| {
         context(lua, |c| {
             if let Some(typing) = c.screens.typing.get_mut(&part) {

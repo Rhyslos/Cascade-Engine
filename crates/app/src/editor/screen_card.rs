@@ -159,6 +159,7 @@ pub(super) fn settings_card(
     }
     look_card(ui, element);
     game_card(ui, element, sounds);
+    ties_card(ui, element);
     shares_card(ui, element);
 }
 
@@ -584,10 +585,30 @@ fn look_card(ui: &mut Ui, element: &mut Element) {
                 corners_row(ui, corners);
             });
         }
-        Shows::Bar { fill, back, .. } => {
+        Shows::Bar {
+            fill,
+            back,
+            low,
+            low_at,
+            ..
+        } => {
             fields::card(ui, "Look", |ui| {
                 colour_row(ui, "Filled", "Bar's filled colour", fill);
                 colour_row(ui, "Empty", "Bar's empty colour", back);
+                let mut own = low.is_some();
+                if fields::checkbox_row(ui, "Another colour when low", &mut own).changed() {
+                    *low = own.then_some([0.85, 0.33, 0.29, 1.0]);
+                }
+                if let Some(low) = low {
+                    colour_and(ui, "When low", "Bar's low colour", low, |ui, width| {
+                        let mut percent = (*low_at * 100.0).round();
+                        let number = Number::whole(0.0, 100.0).unit(" %");
+                        if fields::number_box(ui, "Low at", &mut percent, &number, width).changed()
+                        {
+                            *low_at = percent / 100.0;
+                        }
+                    });
+                }
             });
         }
         _ => {}
@@ -684,6 +705,41 @@ fn game_card(ui: &mut Ui, element: &mut Element, sounds: &[String]) {
         }
         _ => {}
     }
+}
+
+/// When the part is shown, and its colour, read from the game.
+fn ties_card(ui: &mut Ui, element: &mut Element) {
+    let popup = matches!(element.shows, Shows::Popup { .. });
+    let coloured = !matches!(element.shows, Shows::Picture { .. } | Shows::List { .. });
+    if popup && !coloured {
+        return;
+    }
+    let title = match element.shows {
+        Shows::Bar { .. } => "Also tied to the game",
+        _ => "Tied to the game",
+    };
+    fields::card(ui, title, |ui| {
+        if !popup {
+            fields::row(ui, "Shown while", |ui| {
+                let tie = &mut element.shown_while;
+                fields::text_box(ui, "Shown while", tie, "Always", f32::INFINITY);
+            });
+        }
+        if coloured {
+            fields::row(ui, "Colour", |ui| {
+                let tie = &mut element.colour_from;
+                fields::text_box(ui, "Colour from", tie, "Its own", f32::INFINITY);
+            });
+        }
+        let words = match (popup, coloured) {
+            (false, true) => {
+                "Read every tick: a yes or no, such as Bag.isFull(), and a colour, such as Clock.sky."
+            }
+            (false, false) => "Read every tick: a yes or no, such as Bag.isFull().",
+            _ => "Read every tick: a colour, such as Clock.sky.",
+        };
+        fields::tip_line(ui, words);
+    });
 }
 
 /// Its place and size as shares of what it sits in, folded away until

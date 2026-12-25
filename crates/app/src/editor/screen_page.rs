@@ -11,7 +11,7 @@ use super::screen_card::settings_card;
 use super::screen_draw::Frame;
 use super::screen_elements::{Act, act_on, element_list};
 use super::screen_pieces::drop_piece;
-use super::screen_values::Trying;
+use super::screen_values::{Trying, hidden_by};
 use super::screen_view::draw_safe_area;
 use super::steps::Steps;
 use crate::ui::theme::{colour, size};
@@ -428,6 +428,7 @@ impl Editor {
             response,
             pictures: &pictures,
             state: &state,
+            gone: hidden_by(&state),
             fonts,
             snap: view.snap,
         };
