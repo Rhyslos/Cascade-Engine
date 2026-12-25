@@ -24,6 +24,8 @@ struct Instance {
     @location(4) tint: vec4<f32>,
     // Laid over each pixel after the tint, by its own see-through.
     @location(5) flash: vec4<f32>,
+    // 1 to add its light to what's behind, 0 to cover it.
+    @location(6) adds: f32,
 };
 
 struct Out {
@@ -31,6 +33,7 @@ struct Out {
     @location(0) uv: vec2<f32>,
     @location(1) tint: vec4<f32>,
     @location(2) flash: vec4<f32>,
+    @location(3) adds: f32,
 };
 
 @vertex
@@ -57,6 +60,7 @@ fn vs_main(@builtin(vertex_index) index: u32, sprite: Instance) -> Out {
     );
     out.tint = sprite.tint;
     out.flash = sprite.flash;
+    out.adds = sprite.adds;
     return out;
 }
 
@@ -66,5 +70,6 @@ fn fs_main(in: Out) -> @location(0) vec4<f32> {
     if colour.a <= 0.0 {
         discard;
     }
-    return vec4(mix(colour.rgb, in.flash.rgb, in.flash.a), colour.a);
+    let shown = mix(colour.rgb, in.flash.rgb, in.flash.a) * colour.a;
+    return vec4(shown, colour.a * (1.0 - in.adds));
 }

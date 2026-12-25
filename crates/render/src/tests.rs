@@ -470,6 +470,40 @@ fn a_flash_lays_its_colour_over_the_picture_by_its_see_through() {
 }
 
 #[test]
+fn a_sprite_that_adds_its_light_brightens_what_s_behind_and_one_that_covers_hides_it() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    let white = [255; 4].repeat(4);
+    let picture = renderer
+        .add_picture(&device, &queue, [2, 2], &white)
+        .unwrap();
+    let target = Target::new(&device, [8, 8]);
+    let camera = Camera {
+        pixels_per_unit: 1.0,
+        ..Camera::default()
+    };
+    let mut middle = |adds| {
+        let sprite = Sprite {
+            tint: [1.0, 0.4, 0.0, 0.5],
+            adds,
+            ..Sprite::new(picture, [0.0, 0.0])
+        };
+        let behind = [0.0, 0.4, 0.2, 1.0];
+        renderer.draw(&device, &queue, &target, &camera, &[sprite], behind);
+        let shown = read(&device, &queue, &target);
+        let at = ((3 * 8 + 3) * 4) as usize;
+        [shown[at], shown[at + 1], shown[at + 2], shown[at + 3]]
+    };
+    let near = |a: [u8; 4], b: [u8; 4]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 1);
+    let (covers, adds) = (middle(false), middle(true));
+    assert!(near(covers, [128, 102, 26, 255]), "{covers:?}");
+    assert!(near(adds, [128, 153, 51, 255]), "{adds:?}");
+}
+
+#[test]
 fn the_speed_tests_drawing_times_frames_on_a_gpu() {
     let Some((device, queue)) = gpu() else {
         eprintln!("no GPU here: the speed test's drawing isn't timed");
