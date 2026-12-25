@@ -181,6 +181,16 @@ impl Editor {
             .collect()
     }
 
+    /// The project's moments, as their ID and the name people see.
+    pub(super) fn moment_choices(&self) -> Vec<(String, String)> {
+        self.library
+            .iter()
+            .flat_map(|library| library.entries())
+            .filter(|e| e.kind == crate::library::Kind::Moment)
+            .filter_map(|e| Some((e.id.as_ref()?.as_str().to_string(), e.stem().to_string())))
+            .collect()
+    }
+
     /// The project's sounds, as their ID and the name people see: those made
     /// here first, then the sound files.
     pub(super) fn sound_choices(&self) -> Vec<(String, String)> {

@@ -332,6 +332,8 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             let camera = camera.and_then(|n| from_number(&c.world, n));
             let ticks = (seconds.max(0.0) * f64::from(c.ticks_per_second)).round() as u64;
             let tick = c.tick;
+            // Asked all the same, so one with no camera is still said.
+            let intensity = if c.settings.shaking { intensity } else { 0.0 };
             c.world.shake(camera, intensity as f32, ticks, tick)
         })
     });
@@ -375,7 +377,8 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         let colour = real("Camera.flash", [r, g, b, a])?.map(|v| v.clamp(0.0, 1.0) as f32);
         let seconds = length("Camera.flash", seconds)?;
         context(lua, |c| {
-            c.laid.flash = (seconds > 0.0).then_some(Flash {
+            let shown = seconds > 0.0 && c.settings.flashes;
+            c.laid.flash = shown.then_some(Flash {
                 colour,
                 gone: 0.0,
                 seconds,

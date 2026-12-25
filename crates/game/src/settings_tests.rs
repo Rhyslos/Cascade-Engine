@@ -45,6 +45,8 @@ fn settings_read_back_and_numbers_out_of_range_come_in() {
         volume: 0.25,
         music_volume: 0.5,
         sounds_volume: 0.75,
+        shaking: false,
+        flashes: false,
     };
     assert_eq!(Settings::read(&toml::to_string(&made).unwrap()), made);
     let wild = Settings::read("text_speed = 900.0\nvolume = -3.0\nlanguage = 5\n");

@@ -22,8 +22,16 @@ const VOLUMES: [(&str, &str, &str, &str); 3] = [
     ("Sounds", "soundsVolume", "setSoundsVolume", "Sounds"),
 ];
 
+/// The switches it has, for players who can't play with a shaking or
+/// flashing picture: what each is called there, how code reads it, and how
+/// code sets it.
+const SWITCHES: [(&str, &str, &str); 2] = [
+    ("Shaking", "shaking", "setShaking"),
+    ("Flashes", "flashes", "setFlashes"),
+];
+
 /// The options screen: a panel with a row for each volume, its bar between
-/// a button down and one up, and Close.
+/// a button down and one up, one for each switch, and Close.
 fn options_screen() -> Screen {
     let ink = [1.0, 1.0, 1.0, 1.0];
     let inside = |name: String, offset: [f32; 2], size: [f32; 2], shows: Shows| Element {
@@ -63,7 +71,7 @@ fn options_screen() -> Screen {
         Element {
             pin: Pin::Middle,
             offset: [0.0, 0.0],
-            size: [200.0, 128.0],
+            size: [200.0, 164.0],
             shows: Shows::Panel {
                 fill: [0.09, 0.09, 0.11, 0.95],
                 edge: [0.3, 0.3, 0.35, 1.0],
@@ -111,9 +119,24 @@ fn options_screen() -> Screen {
             button("+", format!("{event}Up")),
         ));
     }
+    for (n, (name, ..)) in SWITCHES.iter().enumerate() {
+        let top = 32.0 + (VOLUMES.len() + n) as f32 * 20.0;
+        elements.push(inside(
+            format!("{name}Name"),
+            [12.0, top + 1.0],
+            [60.0, 10.0],
+            words(name, 9.0),
+        ));
+        elements.push(inside(
+            format!("{name}Switch"),
+            [82.0, top],
+            [102.0, 12.0],
+            button("On", format!("{name}Pressed")),
+        ));
+    }
     elements.push(inside(
         "Close".into(),
-        [70.0, 100.0],
+        [70.0, 138.0],
         [60.0, 16.0],
         button("Close", "OptionsClosed".to_string()),
     ));
@@ -130,9 +153,10 @@ fn options_code() -> String {
     let events: Vec<String> = VOLUMES
         .iter()
         .flat_map(|(.., event)| [format!("{event}Down"), format!("{event}Up")])
+        .chain(SWITCHES.iter().map(|(name, ..)| format!("{name}Pressed")))
         .collect();
     let mut code = format!(
-        "import Screens, ScreenFile, Settings, OptionsClosed, {} from \"game\";\n\n\
+        "import Screens, ScreenFile, ScreenPart, Settings, OptionsClosed, {} from \"game\";\n\n\
          -- The options screen. Open it with {OPTIONS_CODE}.open(), from a menu or a key.\n\
          export single module {OPTIONS_CODE} {{\n    link OptionsClosed: close;\n",
         events.join(", ")
@@ -143,8 +167,11 @@ fn options_code() -> String {
             "    link {event}Down: {method}Down;\n    link {event}Up: {method}Up;\n"
         ));
     }
+    for (name, reads, _) in SWITCHES {
+        code.push_str(&format!("    link {name}Pressed: {reads}Pressed;\n"));
+    }
     code.push_str(&format!(
-        "\n    method open() {{\n        Screens.show(ScreenFile.{OPTIONS});\n    }}\n\n    \
+        "\n    method open() {{\n        Screens.show(ScreenFile.{OPTIONS});\n        showSwitches();\n    }}\n\n    \
          method close(int item, string words) {{\n        Screens.hide(ScreenFile.{OPTIONS});\n    }}\n"
     ));
     for (_, reads, sets, event) in VOLUMES {
@@ -155,6 +182,19 @@ fn options_code() -> String {
                  Settings.{sets}(Settings.{reads}() {sign} 0.1);\n    }}\n"
             ));
         }
+    }
+    code.push_str("\n    method showSwitches() {\n");
+    for (name, reads, _) in SWITCHES {
+        code.push_str(&format!(
+            "        Screens.setText(ScreenPart.{OPTIONS}.{name}Switch, either Settings.{reads}()? \"On\" or \"Off\");\n"
+        ));
+    }
+    code.push_str("    }\n");
+    for (_, reads, sets) in SWITCHES {
+        code.push_str(&format!(
+            "\n    method {reads}Pressed(int item, string words) {{\n        \
+             Settings.{sets}(not Settings.{reads}());\n        showSwitches();\n    }}\n"
+        ));
     }
     code.push_str("}\nend\n");
     code

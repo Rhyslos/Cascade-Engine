@@ -6252,3 +6252,69 @@ fn a_moment_too_far_to_be_felt_shakes_nothing_and_leaving_the_level_ends_it() {
     seen(&mut bridge, &mut world, 4, 4);
     assert_eq!(world.looking_at(4), world.panned());
 }
+
+#[test]
+fn a_player_who_turned_shaking_and_flashes_off_gets_neither() {
+    use crate::moments::{Does, Moment};
+    let moment = Moment {
+        parts: vec![
+            does(0.0, 5.0, Does::Shake { strength: 1.0 }),
+            does(
+                0.0,
+                5.0,
+                Does::Flash {
+                    colour: [1.0; 4],
+                    whole: true,
+                },
+            ),
+        ],
+        ..Moment::default()
+    };
+    let play = "Moments.play(Moment.Hit, entity.position);";
+    let (mut bridge, mut world, _) = hit_by(moment.clone(), play);
+    seen(&mut bridge, &mut world, 2, 3);
+    assert!(bridge.flashing().is_some());
+    assert_ne!(world.looking_at(3), world.panned());
+    let (mut bridge, mut world, _) = hit_by(moment, play);
+    {
+        let mut c = bridge.lua.app_data_mut::<Context>().unwrap();
+        c.settings.shaking = false;
+        c.settings.flashes = false;
+    }
+    seen(&mut bridge, &mut world, 2, 3);
+    assert_eq!(bridge.flashing(), None);
+    assert_eq!(world.looking_at(3), world.panned());
+}
+
+#[test]
+fn a_frame_s_moment_is_played_on_its_entity_as_the_frame_comes() {
+    use crate::moments::{Does, Moment};
+    let (mut world, hero) = walking("Walk");
+    let mut clips = walker_clips();
+    for file in clips.values_mut() {
+        for clip in file.clips.iter_mut().filter(|c| c.name == "Walk") {
+            clip.moments.push(crate::clips::FrameMoment {
+                frame: 2,
+                moment: "k1".into(),
+                strength: 1.0,
+            });
+            clip.events.clear();
+        }
+    }
+    let moment = Moment {
+        parts: vec![does(0.0, 0.05, Does::Squash { by: 0.5 })],
+        ..Moment::default()
+    };
+    let mut bridge = Bridge::cas_with_clips("end\n", "test.cas", 1, &[], clips).unwrap();
+    bridge.set_moments(vec![("Step".into(), "k1".into(), moment)]);
+    let mut felt = Vec::new();
+    for tick in 1..=30 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+        if world.felt(hero).is_some() {
+            felt.push(tick);
+        }
+    }
+    // The frame comes at ticks 6 and 18, and is felt from the next.
+    assert!(!felt.contains(&6) && felt.contains(&7), "{felt:?}");
+    assert!(!felt.contains(&14) && felt.contains(&19), "{felt:?}");
+}

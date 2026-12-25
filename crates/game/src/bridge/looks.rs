@@ -519,6 +519,7 @@ impl Context {
     /// clip played once came to its end.
     pub(super) fn hear(&mut self) {
         self.told.clear();
+        let mut felt = Vec::new();
         // Both worked out the same way, so a frame is never heard twice.
         let now = self.time();
         let before = self.tick.saturating_sub(1) as f64 * self.delta();
@@ -536,13 +537,14 @@ impl Context {
             else {
                 continue;
             };
-            if clip.events.is_empty() && clip.sounds.is_empty() && clip.looping {
+            let quiet = clip.events.is_empty() && clip.sounds.is_empty() && clip.moments.is_empty();
+            if quiet && clip.looping {
                 continue; // nothing to hear, ever
             }
             let count = clip.frames(playing.facing).len();
             let after = (playing.started < before).then_some(before - playing.started);
             let upto = now - playing.started;
-            let frames = if clip.events.is_empty() && clip.sounds.is_empty() {
+            let frames = if quiet {
                 Vec::new()
             } else {
                 clip.frames_between(after, upto, count)
@@ -561,6 +563,12 @@ impl Context {
                     });
                 }
             }
+            felt.extend(
+                clip.moments
+                    .iter()
+                    .filter(|m| frames.iter().any(|f| f + 1 == m.frame as usize))
+                    .map(|m| (id, m.moment.clone(), m.strength)),
+            );
             let mut told: Vec<Told> = if clip.events.is_empty() {
                 Vec::new()
             } else {
@@ -590,6 +598,17 @@ impl Context {
                 });
             }
             self.told.extend(told.into_iter().map(|t| (id, t)));
+        }
+        for (id, moment, strong) in felt {
+            if let Some(placed) = self.world.world_transform(id) {
+                let play = super::moments::Play {
+                    at: placed.position,
+                    on: Some(id),
+                    from: None,
+                    strong,
+                };
+                self.play_moment(&moment, play);
+            }
         }
     }
 }

@@ -33,6 +33,10 @@ pub(super) struct Settings {
     pub(super) music_volume: f32,
     /// How loud its sounds are under that, 0 to 1.
     pub(super) sounds_volume: f32,
+    /// Whether the picture shakes.
+    pub(super) shaking: bool,
+    /// Whether the whole picture flashes.
+    pub(super) flashes: bool,
 }
 
 impl Default for Settings {
@@ -43,6 +47,8 @@ impl Default for Settings {
             volume: 1.0,
             music_volume: 1.0,
             sounds_volume: 1.0,
+            shaking: true,
+            flashes: true,
         }
     }
 }
@@ -112,6 +118,15 @@ impl super::context::Context {
         }
     }
 
+    /// Turns one of the switches, `which`, on or off.
+    fn keep_switch(&mut self, which: fn(&mut Settings) -> &mut bool, on: bool) {
+        let kept = which(&mut self.settings);
+        if *kept != on {
+            *kept = on;
+            self.keep_settings();
+        }
+    }
+
     /// Writes the settings to the saves folder, when the game has one.
     pub(super) fn write_settings(&self) {
         if let Some(folder) = &self.saves {
@@ -136,6 +151,14 @@ export single module Settings {
     method float soundsVolume() { return 1; }
     -- Sets how loud its sounds are, from 0 to 1.
     method setSoundsVolume(float loudness) { }
+    -- Whether the picture shakes: some people can't play with it.
+    method bool shaking() { return true; }
+    -- Sets whether the picture shakes, for the whole game.
+    method setShaking(bool on) { }
+    -- Whether the whole picture flashes: some people can't play with it.
+    method bool flashes() { return true; }
+    -- Sets whether the whole picture flashes, for the whole game.
+    method setFlashes(bool on) { }
     -- How fast words type out: 1 as made.
     method float textSpeed() { return 1; }
     -- Sets how fast words type out: 1 as made.
@@ -168,6 +191,18 @@ return {
 			setSoundsVolume = function(_, volume)
 				engine.set_sounds_volume(tonumber(volume) or 1)
 			end,
+			shaking = function(_)
+				return engine.shaking()
+			end,
+			setShaking = function(_, on)
+				engine.set_shaking(on == true)
+			end,
+			flashes = function(_)
+				return engine.flashes()
+			end,
+			setFlashes = function(_, on)
+				engine.set_flashes(on == true)
+			end,
 			textSpeed = function(_)
 				return engine.text_speed()
 			end,
@@ -198,6 +233,18 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     });
     call!(lua, engine, "set_sounds_volume", |lua, volume: f64| {
         context(lua, |c| c.keep_volume(|s| &mut s.sounds_volume, volume))
+    });
+    call!(lua, engine, "shaking", |lua, (): ()| {
+        context(lua, |c| c.settings.shaking)
+    });
+    call!(lua, engine, "flashes", |lua, (): ()| {
+        context(lua, |c| c.settings.flashes)
+    });
+    call!(lua, engine, "set_shaking", |lua, on: bool| {
+        context(lua, |c| c.keep_switch(|s| &mut s.shaking, on))
+    });
+    call!(lua, engine, "set_flashes", |lua, on: bool| {
+        context(lua, |c| c.keep_switch(|s| &mut s.flashes, on))
     });
     call!(lua, engine, "text_speed", |lua, (): ()| {
         context(lua, |c| f64::from(c.settings.text_speed))
