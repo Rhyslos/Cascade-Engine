@@ -1097,3 +1097,11 @@ The project lead signed off the mock-up and asked for the work to start; these w
 - **The pointer hides after 3 seconds still, and at once when a gamepad is used.** *Alternative:* always there.
 - **A pointer's picture is as big as the game's pixels are, up to 256 of the screen's pixels.** *Alternative:* its own size.
 - **The pointer is kept inside the window only in full screen.** *Alternative:* in a window too.
+
+## Who made it, logs and crashes (2026-12-25)
+
+- **A log is written by a game in a window of its own,** in its saves folder's `logs`, up to 4 MB each. *Alternative:* the editor's own playing too.
+- **A game stopped by the computer or its graphics gets its report the next time it starts,** as nothing of it was left to write one. *Alternative:* a second program watching over the first.
+- **A game that can't start at all says why in a window of the computer's,** as it may have none of its own. *Alternative:* only where it was started from.
+- **Project settings › Debugging is now When something's wrong,** with Logs and reports beside While playing. *Alternative:* the old name.
+- **The save folder's name is empty until the first export keeps the game's name there.** *Alternative:* written as the project is made.

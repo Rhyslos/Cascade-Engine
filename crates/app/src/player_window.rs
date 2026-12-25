@@ -10,6 +10,7 @@ use crate::editor::pointer::{PointerPicture, drawn};
 use crate::editor::{Editor, Going};
 use crate::graphics::{self, Mode, Ready, Trouble};
 use crate::loading_picture::LoadingPicture;
+use crate::log;
 use crate::one_copy::OneCopy;
 use crate::player::Asked;
 use crate::project::ProjectFile;
@@ -186,7 +187,10 @@ impl Player {
         let mut last = String::new();
         while !self.modes.is_empty() {
             let ready = graphics::find(&self.modes, self.file.graphics.card, &mut self.memory)?;
-            println!("drawing with {} on {}", ready.mode.name(), ready.card);
+            log::say(
+                "",
+                &format!("Drawing with {} on {}", ready.mode.name(), ready.card),
+            );
             // Another mode can't always draw in a window one has drawn in.
             let here = window.take().filter(|(mode, _)| *mode == ready.mode);
             let here = match here {
@@ -301,7 +305,7 @@ impl Player {
         if !self.file.graphics.recover || self.lost.len() > MOST_LOST {
             return self.end(events, Err("the graphics card stopped".to_string()));
         }
-        println!("the graphics card stopped: drawing again");
+        log::say("WARN", "The graphics card stopped: drawing again");
         let window = (drawn.mode, Arc::clone(&drawn.window));
         // Everything of the last card's goes before another draws there.
         drop(drawn);
@@ -314,7 +318,7 @@ impl Player {
             return;
         };
         if let Some(why) = drawn.trouble.take() {
-            eprintln!("graphics: {why}");
+            log::say("WARN", &format!("Graphics: {why}"));
         }
         let mut going = Going::On;
         // A card can go at any moment, which stops the drawing library with a
@@ -333,7 +337,7 @@ impl Player {
             Err(panic) => std::panic::resume_unwind(panic),
         };
         for (kind, words) in game.heard() {
-            println!("{kind}  {words}");
+            log::say(kind, &words);
         }
         if going == Going::Quit {
             return self.end(events, Ok(()));
@@ -392,6 +396,9 @@ impl Player {
                 }
                 if drawn.frames == WORKS_AFTER {
                     self.memory.worked();
+                }
+                if self.asked.crash_at == Some(drawn.frames) {
+                    crash();
                 }
                 if self.asked.lose_card_at == Some(drawn.frames) {
                     self.asked.lose_card_at = None;
@@ -783,6 +790,12 @@ impl Drawn {
         drop(renderer);
         self.let_textures_go(&mut out.textures_delta);
     }
+}
+
+/// Crashes, as `--crash-at` asks.
+#[allow(clippy::panic)]
+fn crash() {
+    panic!("asked to, by --crash-at");
 }
 
 /// Keeps the screen on while it's held.

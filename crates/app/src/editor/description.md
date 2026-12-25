@@ -97,6 +97,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `graphics_page.rs` | Project settings › Graphics, and beside it this computer's graphics and playing the game in its own window. |
 | `input_devices_page.rs` | Project settings › Gamepad and Mouse, and the game's rumble as it plays. |
 | `pointer.rs` | The game's pointer: the computer's own, a picture or none, and when it hides. |
+| `about_page.rs` | Project settings › Identity's who made it, and Logs and reports. |
 | `window_page.rs` | Project settings › Window and Starting: the game's own window, its first level, its loading picture and its icon. |
 | `between.rs` | Where things were a tick ago, so they can be drawn on their way between two ticks. |
 | `headless.rs` | The editor with no window: checking and playing a project from the command line. |

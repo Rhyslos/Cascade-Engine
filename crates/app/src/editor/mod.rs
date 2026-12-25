@@ -8,6 +8,7 @@
 //! test scene, and every change can be undone and redone, or, made while
 //! playing, kept or thrown away.
 
+mod about_page;
 mod aligning;
 mod alone;
 mod atlas;
@@ -750,7 +751,7 @@ impl Editor {
             .map_or(game::input::DEAD_ZONE, |p| p.file.game.stick_dead_zone())
     }
 
-    /// Project settings › Debugging: what's shown while playing.
+    /// Project settings › While playing: what's shown while playing.
     pub(super) fn debugging(&self) -> crate::project::Debugging {
         self.project
             .as_ref()
@@ -759,7 +760,7 @@ impl Editor {
     }
 
     /// Whether game code's line traces are drawn while playing: Show ›
-    /// Line traces, or Project settings › Debugging.
+    /// Line traces, or Project settings › While playing.
     pub(super) fn traces_shown(&self) -> bool {
         self.show_traces || self.debugging().traces
     }

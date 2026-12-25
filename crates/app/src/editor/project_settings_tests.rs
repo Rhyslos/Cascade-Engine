@@ -35,6 +35,7 @@ fn every_page_is_in_one_category_once() {
         SettingsPage::Layers,
         SettingsPage::Actions,
         SettingsPage::Gamepad,
+        SettingsPage::Logs,
         SettingsPage::Mouse,
         SettingsPage::Tags,
         SettingsPage::Languages,

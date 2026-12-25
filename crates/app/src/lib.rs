@@ -3,6 +3,7 @@
 //! plays a game with neither. The player is small because it only reaches
 //! the parts a playing game needs: the rest is left out as it's built.
 
+mod about;
 mod branding;
 mod code;
 mod command_line;
@@ -20,6 +21,7 @@ mod level_file;
 mod level_sprites;
 mod library;
 mod loading_picture;
+mod log;
 mod old_endings;
 mod one_copy;
 mod outside;

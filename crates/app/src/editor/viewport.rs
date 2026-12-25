@@ -1086,7 +1086,7 @@ impl Editor {
         }
     }
 
-    /// In the Game tab while playing, what Project settings › Debugging
+    /// In the Game tab while playing, what Project settings › While playing
     /// asks for: colliders and zones with their layers, line traces,
     /// paths and camera areas, and the frame rate.
     fn debug_overlays(
@@ -1116,7 +1116,7 @@ impl Editor {
     }
 
     /// The frames a second the editor draws, at the view's top left, while
-    /// playing with Project settings › Debugging › Show the frame rate.
+    /// playing with Project settings › While playing › Show the frame rate.
     fn frame_rate(&self, ui: &egui::Ui, view: &View) {
         if !self.running() || !self.debugging().frame_rate {
             return;
@@ -1137,7 +1137,7 @@ impl Editor {
         );
     }
 
-    /// While playing with Project settings › Debugging › Show colliders
+    /// While playing with Project settings › While playing › Show colliders
     /// and zones, the layers a collider or zone is on, over its top left
     /// corner `at`.
     fn layer_label(
