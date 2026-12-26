@@ -2,7 +2,7 @@
 //! pushes, rest, what they touch and how hard, what never meets, and why two
 //! things don't.
 
-use crate::bodies::{Bodies, Lent, What};
+use crate::bodies::{Bodies, Lent, Made, What};
 use crate::body::{FASTEST, Moves};
 use crate::colliders::{Collider, Shape};
 use crate::world::{EntityId, World, length};
@@ -329,27 +329,33 @@ impl World {
         let Some(known) = bodies.known.get(&id) else {
             return Vec::new();
         };
-        let part_of = |id: EntityId, part: u32| {
-            let made = bodies.known.get(&id).map(|k| &k.made);
+        let part_of = |made: Option<&Made>, id: EntityId, part: u32| {
             let owner = made.and_then(|m| m.owners.get(part as usize).copied());
             owner.unwrap_or(id)
         };
-        bodies
-            .space
-            .meetings(known.key)
-            .iter()
-            .filter_map(|m| {
-                let other = bodies.names.get(&m.other).copied()?;
-                Some(Contact {
-                    other,
-                    part: part_of(other, m.parts.1),
-                    own: part_of(id, m.parts.0),
-                    point: m.at.into(),
-                    normal: m.out.into(),
-                    push: m.push.0,
-                })
-            })
-            .collect()
+        // Those of one body come after each other, so each is looked up once.
+        let mut last: Option<(Key, EntityId, Option<&Made>)> = None;
+        let mut found = Vec::new();
+        for m in bodies.space.meetings(known.key) {
+            if last.is_none_or(|(key, ..)| key != m.other) {
+                last = bodies.names.get(&m.other).map(|other| {
+                    let made = bodies.known.get(other).map(|k| &k.made);
+                    (m.other, *other, made)
+                });
+            }
+            let Some((_, other, made)) = last else {
+                continue;
+            };
+            found.push(Contact {
+                other,
+                part: part_of(made, other, m.parts.1),
+                own: part_of(Some(&known.made), id, m.parts.0),
+                point: m.at.into(),
+                normal: m.out.into(),
+                push: m.push.0,
+            });
+        }
+        found
     }
 
     /// What `id` stands on and which way it faces there: by its feet for

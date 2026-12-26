@@ -613,4 +613,4 @@ impl World {
 
 #[cfg(test)]
 #[path = "limp_tests.rs"]
-mod tests;
+pub(crate) mod tests;

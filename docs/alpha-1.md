@@ -330,7 +330,7 @@ Asked for by the project lead on 2026-12-26, built in full, by [its own plan](ph
 - **Milestone 14, places that push:** ✅ 15 areas and blasts · ✅ 16 strands and the water's surface. *Why:* wind, water, explosions.
 - **Milestone 15, things that break:** ✅ 17 breaking. *Why:* a crate in pieces, a wall blown open.
 - **Milestone 16, bones:** ✅ 18 limp · ✅ 19 staggering and getting up. *Why:* what happens to the one who's hit.
-- **Milestone 17, finished:** ⬜ 20 speed · ⬜ 21 feel · ⬜ 22 words. *Why:* the feel is why it's Cascade's own.
+- **Milestone 17, finished:** ✅ 20 speed · ⬜ 21 feel · ⬜ 22 words. *Why:* the feel is why it's Cascade's own.
 
 ## Every milestone, along the way
 

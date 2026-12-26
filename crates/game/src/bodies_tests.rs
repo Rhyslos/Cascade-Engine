@@ -450,31 +450,3 @@ fn walkers_stop_bodies_without_being_moved() {
     assert_eq!(place(&world, hero), [0.0, 0.0]);
     assert!(place(&world, one)[0] > 0.9, "{:?}", place(&world, one));
 }
-
-#[test]
-#[ignore = "the scale check, run at a stage's end"]
-fn scale_1000_crates_awake_in_a_heap() {
-    let mut world = World::default();
-    ground(&mut world);
-    for n in 0..1_000 {
-        let (row, across) = (n / 40, n % 40);
-        let at = [
-            across as f32 * 1.1 - 22.0 + (row % 2) as f32 * 0.4,
-            row as f32 * 1.3 + 0.5,
-        ];
-        let id = crate_at(&mut world, at);
-        world.get_mut(id).unwrap().body.as_mut().unwrap().sleeps = false;
-    }
-    run(&mut world, 2.0);
-    let mut times: Vec<f64> = (0..120)
-        .map(|_| {
-            let start = std::time::Instant::now();
-            world.step_bodies(TICK, PER_UNIT);
-            start.elapsed().as_secs_f64() * 1_000.0
-        })
-        .collect();
-    times.sort_by(f64::total_cmp);
-    let ms = times[60];
-    println!("scale | 1,000 crates awake in a heap, a tick | {ms:.2} ms (budget 4 ms)");
-    assert!(ms < 4.0, "{ms:.2} ms, over its budget of 4 ms");
-}

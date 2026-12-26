@@ -24,6 +24,19 @@ impl EntityId {
         (u64::from(self.generation) << 32) | u64::from(self.index)
     }
 
+    /// Every entity that has lived or will live in `slot`, for looking among
+    /// them in order.
+    pub(crate) fn in_slot(slot: u32) -> std::ops::RangeInclusive<Self> {
+        let first = Self {
+            index: slot,
+            generation: 0,
+        };
+        first..=Self {
+            generation: u32::MAX,
+            ..first
+        }
+    }
+
     /// The number [`EntityId::to_bits`] gave.
     pub fn from_bits(bits: u64) -> Self {
         Self {
