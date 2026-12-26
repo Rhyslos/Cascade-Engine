@@ -319,6 +319,19 @@ Measured on 2026-12-24 on the build machine (2 cores).
 
 **Ends with:** the platformer sample exported and played outside the editor, the scale check, and a review of this milestone only. Alpha 1 is done: Cascade 1.0, a complete 2D engine.
 
+## Milestones 10 to 17: Cascade's own physics
+
+Asked for by the project lead on 2026-12-26, built in full, by [its own plan](physics-plan.md), where each step says what's in it and the test that ends it. Today's movement is kept beside it as legacy movement.
+
+- **Milestone 10, things fall and stack:** ⬜ 1 the numbers · ⬜ 2 falling and stacking · ⬜ 3 the ground and fast things · ⬜ 4 in the game. *Why:* crates that tumble and pile up, and the ground everything after stands on.
+- **Milestone 11, the hero among them:** ⬜ 5 every shape, and everyone who reads them · ⬜ 6 the new mover · ⬜ 7 pushing, riding, being shoved, being crushed. *Why:* a hero who pushes a crate to reach a ledge.
+- **Milestone 12, everything you can touch:** ⬜ 8 Cas and events · ⬜ 9 materials you can see and hear · ⬜ 10 asking the world · ⬜ 11 shapes by hand · ⬜ 12 the recorder. *Why:* a barrel that thuds, a throw that shows its arc.
+- **Milestone 13, joined together:** ⬜ 13 joints · ⬜ 14 made by hand. *Why:* doors, bridges, carts, and carrying things.
+- **Milestone 14, places that push:** ⬜ 15 areas and blasts · ⬜ 16 strands and the water's surface. *Why:* wind, water, explosions.
+- **Milestone 15, things that break:** ⬜ 17 breaking. *Why:* a crate in pieces, a wall blown open.
+- **Milestone 16, bones:** ⬜ 18 limp · ⬜ 19 staggering and getting up. *Why:* what happens to the one who's hit.
+- **Milestone 17, finished:** ⬜ 20 speed · ⬜ 21 feel · ⬜ 22 words. *Why:* the feel is why it's Cascade's own.
+
 ## Every milestone, along the way
 
 - Mock-ups first for anything new in the interface.

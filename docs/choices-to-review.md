@@ -1233,3 +1233,15 @@ What a bug's fix had to choose, for the project lead to change.
 - **The keyboard on the screen has the letters of languages written with Latin ones** (English, the Nordic ones, German, Dutch, French, Spanish, Portuguese, Italian, Polish, Czech, Slovak, Hungarian, Romanian and Turkish), by the game's own Settings language. *Alternative:* Greek, Cyrillic and others too, once a game is translated into one.
 - **It starts on capitals in an empty box, and goes on in small letters after one.** *Alternative:* always small, with ABC for each capital.
 - **Its buttons are the gamepad's own, whatever the game's actions use:** A, B, X, Y, Start, and the arrows or left stick. *Alternative:* the game's Accept, Cancel and Move.
+
+## Cascade's own physics (2026-12-26)
+
+The project lead gave the whole of it over ("this time I'll let you take the reins"), to look through afterwards. The plan is [physics-plan.md](physics-plan.md).
+
+- **Today's movement stays, as legacy movement,** and every project made until now keeps it unless it's switched. New projects start on full movement once the hero is at home among bodies. *Alternative:* legacy for everyone until each switches.
+- **The world's gravity is 50 as made,** to match the ready-made character's fall. *Alternative:* 9.8, as on Earth, which would make crates float down beside him.
+- **The hero is moved by rules, not forces,** as today, and pushes bodies no harder than he's set to. A character that's a full body is there for games built on it. *Alternative:* every hero a body.
+- **Sixteen layers and "share a layer to meet" stay,** with "never meets" beside them. *Alternative:* 32 layers and a table of who meets whom to fill in.
+- **Materials are a list in the project,** as tags and palettes are. *Alternative:* a file each.
+- **What happened is told after each step,** never in the middle of it. *Alternative:* code that runs as things touch, which can break the step it runs in.
+- **Left out:** liquids and sand, ropes that wrap round corners, rewinding a game, physics on several cores. *Alternative:* any of them, once a game asks.
