@@ -9,7 +9,7 @@ use crate::ui::widgets;
 use eframe::egui;
 use game::bodies::has_shape;
 use game::body::{HEAVIEST, MOST_GRAVITY, MOST_SLOWING, Moves};
-use game::colliders::{Collider, Shape};
+use game::colliders::{BIGGEST, Collider, Shape};
 use game::world::{EntityId, World};
 
 /// The lightest a weight typed on the card may be.
@@ -257,7 +257,12 @@ fn middle_rows(
     fields::row(ui, "Balances at", |ui| {
         let width = fields::share_of(ui, 2);
         for (n, axis, field) in [(0, Axis::X, "Balance across"), (1, Axis::Y, "Balance up")] {
-            let number = Number::default().on(axis);
+            let far = f64::from(BIGGEST);
+            let number = Number {
+                range: -far..=far,
+                ..Number::default()
+            }
+            .on(axis);
             let r = fields::number_box(ui, field, &mut middle[n], &number, width);
             *holding |= pending.note(&r, || whose("balance"));
         }
