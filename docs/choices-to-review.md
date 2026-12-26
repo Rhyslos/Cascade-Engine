@@ -1322,3 +1322,8 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A joint's least limit typed on its card is never more than its most,** as when they're dragged. *Alternative:* the other one moving along.
 - **On full movement, lifts and presses push, and `Touched` is sent, in a level with no Body in it too,** once someone walks there. *Alternative:* only once something in the level has a Body.
 - **Someone a lift came down on can stand on it once it's under their feet,** and is taken up. *Alternative:* passing through it until they walk away.
+- **A loose thing solid only from above lies on whatever is under it,** and what comes up from below, or walks into its side, still passes through it. *Alternative:* solid all round once it has a Body.
+- **Code that moves a body a little every tick takes it there with a speed,** so it knocks what's in its way and goes on when it's left alone. Moved farther than 3 units in a tick, it's simply put there. *Alternative:* put there every time, knocking nothing.
+- **A joint whose other thing is gone holds nothing,** also once the level is saved and opened, and Problems says so. *Alternative:* held by the place where it was.
+- **A copy hung from a place in the world hangs as far from that place wherever it stands.** *Alternative:* every copy hung from the same place.
+- **What someone carried stays behind, let go of, as they go to another level.** *Alternative:* carried again once they come back.
