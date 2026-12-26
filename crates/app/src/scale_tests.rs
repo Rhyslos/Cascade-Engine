@@ -1280,6 +1280,7 @@ fn scale_the_dialogue_box_laid_out_with_32_choices() {
         shown: &|_, _| true,
         items: &|_| 32,
         look: &|_| PartLook::default(),
+        button_height: &|_, _, _| None,
     };
     within(
         "laying out the dialogue box with 32 choices, a frame",

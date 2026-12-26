@@ -116,7 +116,7 @@ Settings.setTextSize(1.25);
 Settings.setScreenSize(1.1);
 ```
 
-Try them first with **Text 100%** in the bar at the top: words that run out of their box, or into each other, show there. What's pinned to an edge stays at it, however big the screen is.
+Try them first with **Text 100%** in the bar at the top: words that run out of their box, or into each other, show there. **A button grows taller** for bigger words, with long ones on more lines, and in a list the next ones move down: leave them room. What's pinned to an edge stays at it, however big the screen is.
 
 **Fits by** says how a screen grows with the window: smoothly, or in **Whole steps** (two, three, four times its size), so pixel pictures stay even.
 

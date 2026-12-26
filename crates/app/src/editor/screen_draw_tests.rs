@@ -144,3 +144,54 @@ fn a_part_that_shrinks_when_pointed_at_stays_under_the_mouse() {
         });
     }
 }
+
+#[test]
+fn a_button_is_as_tall_as_the_words_a_player_wants_bigger() {
+    let mut go = Element::button("Go");
+    (go.offset, go.size) = ([10.0, 10.0], [90.0, 16.0]);
+    let mut window = Window::new();
+    let mut tall = |words: &str, text: f32| {
+        let mut go = go.clone();
+        if let screens::Shows::Button {
+            words: its,
+            text_size,
+            ..
+        } = &mut go.shows
+        {
+            (*its, *text_size) = (words.to_string(), 12.0);
+        }
+        let screen = Screen {
+            design: Some([320, 180]),
+            elements: vec![go],
+            ..Screen::default()
+        };
+        let frame = Frame {
+            rect: Rect::from_min_size(egui::Pos2::ZERO, vec2(320.0, 180.0)),
+            resolution: [320, 180],
+            seen: [320, 180],
+            dots: 1.0,
+            sizes: Sizes {
+                text,
+                ..Sizes::default()
+            },
+        };
+        let mut tall = 0.0;
+        window.frame(Vec::new(), |ui| {
+            let values = Values::default();
+            let drawn = draw(ui, &frame, "Shop", &screen, &Pictures::new(), &values);
+            tall = drawn[0].rect.height();
+        });
+        tall
+    };
+    // As made, whatever they are: too many are drawn smaller.
+    assert_eq!(tall("Turnip", 1.0), 16.0);
+    assert_eq!(tall("Some very fresh eggs from the hens", 1.0), 16.0);
+    let one = tall("Turnip", 1.5);
+    assert!((20.0..30.0).contains(&one), "{one}");
+    let more = tall("Very fresh egg from here", 1.5);
+    assert!(more > one * 1.6, "{more} on more lines than {one}");
+    // A long word is made to fit rather than broken, and a picture alone
+    // stays as made.
+    assert!(tall("Strawberryjampancakes", 1.5) < one + 1.0);
+    assert_eq!(tall("[icon=Items.Egg]", 1.5), 16.0);
+}
