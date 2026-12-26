@@ -290,3 +290,47 @@ pub(super) fn strand_card(
     }
     pending.take()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use game::world::Transform;
+    use std::time::Instant;
+
+    #[test]
+    #[ignore = "the scale check, run at a stage's end"]
+    fn scale_200_tufts_and_20_pools_made_into_sprites() {
+        let mut world = World::default();
+        for n in 0..200 {
+            let id = world.spawn("Grass", Transform::at([n as f32 * 0.4 - 40.0, 0.0]));
+            world.get_mut(id).unwrap().strand = Some(Box::new(Strand::grass()));
+        }
+        for n in 0..20 {
+            let id = world.spawn("Pool", Transform::at([n as f32 * 4.0 - 40.0, 0.0]));
+            let water = game::areas::ZoneArea::new(game::areas::What::Water);
+            world.get_mut(id).unwrap().zone = Some(game::zones::Zone {
+                shape: game::zones::ZoneShape::Box {
+                    size: [3.8, 3.0],
+                    offset: [0.0, 0.0],
+                },
+                area: Some(Box::new(water)),
+                ..Default::default()
+            });
+        }
+        let mut soft = Soft::default();
+        soft.step(&world, 0.0, &[[-50.0, -20.0], [50.0, 20.0]], false);
+        let between = Between::default();
+        let mut times: Vec<f64> = (0..61)
+            .map(|n| {
+                let start = Instant::now();
+                let sprites = soft.sprites(&world, f64::from(n), &between, PictureId::nth(0));
+                assert!(sprites.len() > 5_000);
+                start.elapsed().as_secs_f64() * 1_000.0
+            })
+            .collect();
+        times.sort_by(f64::total_cmp);
+        let ms = times[30];
+        println!("scale | 200 tufts and 20 pools made into sprites, a frame | {ms:.3} ms");
+        assert!(ms < 2.0, "{ms}");
+    }
+}

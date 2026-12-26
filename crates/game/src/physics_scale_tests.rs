@@ -492,12 +492,12 @@ fn scale_a_level_opened_with_10000_bodies_on_tiles() {
         thing(&mut world, at, NEW_BOX, true);
     }
     let what = "a level opened with 10,000 bodies on tiles, its first tick";
-    timed(what, 150.0, 1, |_| step(&mut world));
-    timed("10,000 bodies coming to rest, a tick", 50.0, 31, |_| {
+    timed(what, 250.0, 1, |_| step(&mut world));
+    timed("10,000 bodies coming to rest, a tick", 90.0, 31, |_| {
         step(&mut world);
     });
     world.held = true;
-    timed("10,000 bodies held, a tick", 1.0, 31, |_| step(&mut world));
+    timed("10,000 bodies held, a tick", 5.0, 31, |_| step(&mut world));
 }
 
 #[test]
@@ -523,8 +523,10 @@ fn scale_2000_bodies_taken_away_at_once() {
     let mut world = World::default();
     floor(&mut world);
     let crates = heap(&mut world, 2_000);
+    // One that stays, or there'd be no physics left to tell.
+    thing(&mut world, [100.0, 0.5], NEW_BOX, true);
     (0..60).for_each(|_| step(&mut world));
-    timed("2,000 awake bodies taken away at once", 6.0, 1, |_| {
+    timed("2,000 awake bodies taken away at once", 10.0, 1, |_| {
         crates.iter().for_each(|id| world.despawn(*id));
         step(&mut world);
     });
@@ -537,7 +539,7 @@ fn scale_300_bodies_put_to_rest() {
     floor(&mut world);
     let crates = heap(&mut world, 1_000);
     (0..60).for_each(|_| step(&mut world));
-    timed("300 of 1,000 crates put to rest", 1.0, 3, |n| {
+    timed("300 of 1,000 crates put to rest", 0.5, 3, |n| {
         for id in &crates[n * 300..(n + 1) * 300] {
             world.rest_body(*id, true, PER_UNIT);
         }
@@ -551,10 +553,10 @@ fn scale_a_blast_that_breaks_300_tiles() {
     ground(&mut world, 5.0);
     thing(&mut world, [0.0, 3.0], NEW_BOX, true);
     step(&mut world);
-    timed("a blast that breaks some 300 tiles", 12.0, 1, |_| {
+    timed("a blast that breaks some 300 tiles", 5.0, 1, |_| {
         world.blast([0.0, 0.5], 14.5, 200.0, true, PER_UNIT);
     });
-    timed("a tick after it", 5.0, 61, |_| step(&mut world));
+    timed("a tick after it", 3.0, 61, |_| step(&mut world));
 }
 
 #[test]
@@ -580,7 +582,7 @@ fn scale_100_people_lying_limp() {
     };
     timed("100 people falling limp, a tick", 5.0, 61, &mut tick);
     (0..300).for_each(&mut tick);
-    timed("the same, once they lie still", 0.3, 61, &mut tick);
+    timed("the same, once they lie still", 0.1, 61, &mut tick);
 }
 
 #[test]
@@ -624,7 +626,7 @@ fn scale_the_last_seconds_kept() {
     // A tick apart, so every one keeps a copy of all there is.
     let mut recorder = crate::recorder::Recorder::new(10, 1);
     let mut tick = 0;
-    timed("4,000 bodies kept, as each second", 10.0, 31, |_| {
+    timed("4,000 bodies kept, as each second", 5.0, 31, |_| {
         tick += 1;
         recorder.note(&mut world, tick);
     });

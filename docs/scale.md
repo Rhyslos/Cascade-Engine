@@ -521,15 +521,17 @@ Bodies, joints, areas and all the rest of the physics, each as a whole tick of t
 
 ```
 cargo test --release -p game physics_scale -- --ignored --nocapture --test-threads 1
+cargo test --release -p app scale_200_tufts -- --ignored --nocapture
 ```
 
 | What | Time | Goal |
 | --- | --- | --- |
 | 1,000 crates awake in a heap, a tick | 2.05 ms | 3 ms |
 | 10,000 crates asleep, a tick | 0.002 ms | 0.1 ms |
+| The same, a tuft of grass among them, a frame | 0.003 ms | 0.1 ms |
 | The same, with a hero walking among them | 0.006 ms | 0.2 ms |
 | The same, with one held still by code | 0.003 ms | 0.1 ms |
-| 1,000 characters walking among 100 crates and 100 areas, a tick | 6.47 ms | 12 ms |
+| 1,000 characters walking among 100 crates and 100 areas, a tick | 5.07 ms | 12 ms |
 | 500 crates in 200 areas, a tick | 1.19 ms | 2.5 ms |
 | 1,000 crates landing, with code on each that hears nothing, a tick | 2.65 ms | 4 ms |
 | A body whose 500 children all move, a tick | 1.03 ms | 3 ms |
@@ -545,6 +547,21 @@ cargo test --release -p game physics_scale -- --ignored --nocapture --test-threa
 | Something shattered into 12 bits | 0.03 ms | 0.5 ms |
 | 480 bits lying about, a tick | 1.25 ms | 2.5 ms |
 | 200 tufts of grass, 1,400 blades, a frame | 0.53 ms | 1 ms |
+| The same, 1,000 things going past them | 0.89 ms | 2 ms |
+| 20 pools rippling, 1,000 things going past | 0.09 ms | 0.5 ms |
+| A level opened with 10,000 bodies on tiles, its first tick | 141 ms | 250 ms |
+| Those 10,000 coming to rest, a tick | 62.8 ms | 90 ms |
+| Those 10,000, all awake, held still with the game, a tick | 2.55 ms | 5 ms |
+| A saved game going on with 5,000 asleep, its first tick | 20.7 ms | 60 ms |
+| 2,000 awake bodies taken away in one tick | 6.02 ms | 10 ms |
+| 300 of 1,000 crates put to rest by code | 0.09 ms | 0.5 ms |
+| A blast that breaks some 300 tiles | 1.73 ms | 5 ms |
+| A tick after it | 1.41 ms | 3 ms |
+| 100 people falling limp, a tick | 2.43 ms | 5 ms |
+| The same, once they lie still | 0.015 ms | 0.1 ms |
+| 2,000 joints asleep, a tick | 0.001 ms | 0.05 ms |
+| 4,000 bodies kept for looking back, once a second | 1.35 ms | 5 ms |
+| 200 tufts and 20 pools made into sprites by the app, a frame | 0.66 ms | 2 ms |
 
 The first run found three slow paths, each now gone: things made and taken away looked through every body (5.56 ms), asking what something touches looked through every touch there is (2.72 ms), and falling asleep did so once for each pile instead of once.
 
@@ -563,4 +580,19 @@ A second look, at the worst a level could ask, found more, each measured before 
 | One body held still among 10,000: all were looked at | 0.92 ms | 0.003 ms |
 | 10,000 asleep: they were listed to see whether there were any | 0.03 ms | 0.002 ms |
 
-Not worth mending until a game asks: 1,000 characters cost about 4 ms more a tick once anything in the level has a body, as each stands among the bodies; a joint asleep costs 0.2 µs a tick; 2,000 bodies awake and all taken away in one tick take 15 ms; and a level opened with 10,000 bodies takes 95 ms for its first tick, then 33 ms a tick until they've come to rest.
+A third look, at what the second left and at what's drawn:
+
+| What | Before | After |
+| --- | --- | --- |
+| 100 limp people lying about: a hanging arm swung for fourteen seconds and kept all of them awake; now they sleep after four, and are left as they lie | 2.52 ms | 0.015 ms |
+| 2,000 awake bodies taken away at once: each looked through every pair near each other | 24.9 ms | 6.02 ms |
+| 300 crates put to rest by code: the same | 2.33 ms | 0.09 ms |
+| 10,000 awake bodies in a game that's held: each was still measured and written back every tick | 11.0 ms | 2.55 ms |
+| A saved game going on with 5,000 asleep, its first tick: the same as those put to rest | 91.3 ms | 20.7 ms |
+| A blast that breaks some 300 tiles: each copied its map's list of squares, and broke into four bits however many broke | 10.1 ms | 1.73 ms |
+| A tick after it: some 1,000 bits lay about, now 300 | 5.11 ms | 1.41 ms |
+| 2,000 joints asleep: each was looked at every step | 0.48 ms | 0.001 ms |
+| Grass in a level of 10,000 bodies asleep: every one was looked at each frame | 0.70 ms | 0.003 ms |
+| 1,000 things going past 200 tufts: every point of every blade was held against each | 3.65 ms | 0.89 ms |
+
+Not worth mending until a game asks: 1,000 characters cost about 4 ms more a tick once anything in the level has a body, as each stands among the bodies, spread over many small steps; and a level opened with 10,000 bodies awake costs what 10,000 awake cost, until they've come to rest. Let a pile settle in the editor and keep it so, and it's opened asleep: then it costs next to nothing.

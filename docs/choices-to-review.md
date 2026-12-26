@@ -1320,3 +1320,5 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A saved game's touches aren't told again as it's loaded:** `Parted` comes for each when it ends. *Alternative:* `Touched` once more for everything lying on something.
 - **Someone limp who goes to another level arrives on their feet.** *Alternative:* their limbs brought along.
 - **A joint's least limit typed on its card is never more than its most,** as when they're dragged. *Alternative:* the other one moving along.
+- **A big blast breaks every tile it reaches, but into fewer bits the more there are,** never more than the 300 that may lie about. *Alternative:* four bits each, however many, which slows the game down for a while.
+- **What still hangs from someone limp rubs in its joints after two seconds,** so a hanging arm comes to rest in a moment. *Alternative:* it swings on by itself for some fourteen seconds.
