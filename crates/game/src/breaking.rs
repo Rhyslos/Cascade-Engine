@@ -584,10 +584,17 @@ impl World {
                 look
             });
             let name = tile.map_or("Tile", |t| t.name.as_str()).to_string();
+            // Made of what it was in the map: its tile's material, or its map's.
+            let made_of = tile.filter(|t| !t.material.is_empty()).map(|tile| {
+                Box::new(crate::colliders::Surface {
+                    material: tile.material.clone(),
+                    ..Default::default()
+                })
+            });
             let own = Collider {
                 turns: true,
                 layers: collider.layers,
-                surface: collider.surface.clone(),
+                surface: made_of.or_else(|| collider.surface.clone()),
                 ..Collider::solid(Shape::Outline {
                     points,
                     holes: Vec::new(),

@@ -624,7 +624,7 @@ end
 **What it touches:**
 
 - **`entity.touching()`**: every entity it touches now. **`entity.touches(other)`**: whether it touches this one.
-- **`entity.contacts()`**: each place it's touched, as a `Contact`: `other`, `part` (the child of it that's touched), `own` (the part of this one), `point`, `normal` and `push`, how hard they press. Something resting presses with 50 for each weight.
+- **`entity.contacts()`**: each place it's touched, as a `Contact`: `contact.entity` (what's touched there, the child whose collider it is for a part of something bigger), `point`, `normal` and `push`, how hard they press. Something resting presses with 50 for each weight.
 - **`entity.standsOn()`**, **`entity.groundNormal()`**, **`entity.groundMaterial()`** (for footsteps) and **`entity.wallNormal()`**: what holds it up and what it went against, for a body and for a character alike. `nothing` when there's none.
 - **`entity.isPushing()`**: the body a character pushes, or `nothing`.
 - **`entity.speedAt(point)`**: how fast that place on it goes. A wheel's rim goes faster than its middle.
