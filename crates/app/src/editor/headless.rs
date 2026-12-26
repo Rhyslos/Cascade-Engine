@@ -40,6 +40,23 @@ pub(crate) struct Played {
     pub(crate) stopped: bool,
     /// The errors' and warnings' lines, with their ticks.
     pub(crate) troubles: Vec<String>,
+    /// Every entity's place after every tick, as one number, for tests to
+    /// see whether anything moved differently.
+    #[cfg(test)]
+    pub(crate) moved: u64,
+}
+
+#[cfg(test)]
+impl Played {
+    /// Adds where everything is in `world` to `moved`.
+    fn note_places(&mut self, world: &game::World) {
+        for (_, place, _) in world.iter_placed() {
+            let [x, y] = place.position;
+            for bits in [x, y, place.rotation, place.scale].map(f32::to_bits) {
+                self.moved = (self.moved ^ u64::from(bits)).wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+    }
 }
 
 /// What checking a project found.
@@ -231,6 +248,8 @@ impl Editor {
             let goes_on = editor.run_tick(tick);
             editor.take_printed();
             pass_on(&mut editor, tick, &mut played);
+            #[cfg(test)]
+            played.note_places(&editor.world);
             played.ticks = tick;
             // Code that quits ends the game, and isn't a mistake.
             if !goes_on && !editor.running() {
@@ -801,6 +820,32 @@ end
             !said.iter().any(|l| l.contains("level complete")),
             "{said:?}"
         );
+    }
+
+    /// Today's movement is kept as it is while bodies are built beside it:
+    /// every sample moves as it did when these numbers were noted, to the
+    /// last bit. A change here is a change to how made games play.
+    #[test]
+    fn the_samples_move_as_they_always_have() {
+        let noted = [
+            ("first-level", "playthrough.txt", 5_645_954_924_205_668_216),
+            ("platformer", "playthrough.txt", 16_543_738_177_511_266_905),
+            ("flow-level", "playthrough.txt", 5_645_954_924_205_668_216),
+            ("town", "playthrough.txt", 999_405_896_311_469_902),
+            ("farm", "mine.txt", 5_315_573_381_628_288_373),
+        ];
+        let now = noted.map(|(name, script, _)| {
+            let root = sample(name);
+            let text = std::fs::read_to_string(root.join(script)).expect("its script");
+            let playing = Playing {
+                script: Script::read(&text).expect("a script"),
+                ..Playing::default()
+            };
+            let (played, said) = play(&root, &playing);
+            assert_eq!(played.errors, 0, "{name}: {said:?}");
+            (name, script, played.moved)
+        });
+        assert_eq!(now, noted);
     }
 
     /// Every sample exported and played from its pack: it says what the
