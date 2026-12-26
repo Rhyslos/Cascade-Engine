@@ -225,7 +225,7 @@ impl World {
         let before = self.speed_of(id);
         let done = self.ask_body(id, per_unit, &Ask::Knock(knock, at));
         if let (Some((before, _)), Some((after, _))) = (before, self.speed_of(id)) {
-            self.note_knocked(id, after[0] - before[0]);
+            self.note_knocked(id, [0, 1].map(|n| after[n] - before[n]));
         }
         done
     }

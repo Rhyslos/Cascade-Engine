@@ -592,3 +592,38 @@ fn a_body_moved_a_little_each_tick_goes_only_that_far() {
     world.step_bodies(TICK, PER_UNIT);
     assert!((body(&world, by_place).moving[0] - 3.0).abs() < 0.6);
 }
+
+#[test]
+fn a_character_seen_from_above_with_a_body_runs_as_fast_as_one_without() {
+    use crate::input::{Actions, Devices};
+    let went = [false, true].map(|with_body| {
+        let mut world = World::default();
+        world.set_full_movement(true);
+        world.set_gravity([0.0, 0.0]);
+        let me = crate_at(&mut world, [0.0, 0.0]);
+        let entity = world.get_mut(me).unwrap();
+        entity.character = Some(Box::new(crate::character::Character {
+            top_down: true,
+            ..Default::default()
+        }));
+        if !with_body {
+            entity.body = None;
+        }
+        let mut devices = Devices::default();
+        devices.set("D", true);
+        let mut far = Vec::new();
+        for _ in 0..2 {
+            for _ in 0..60 {
+                world.step_bodies(TICK, PER_UNIT);
+                let frame = devices.sample(&Actions::default());
+                world.run_characters(&frame, TICK, PER_UNIT, 0.0);
+            }
+            far.push(place(&world, me)[0]);
+            devices.set("D", false);
+        }
+        far
+    });
+    for (plain, body) in went[0].iter().zip(&went[1]) {
+        assert!((plain - body).abs() < 0.3, "{went:?}");
+    }
+}
