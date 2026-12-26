@@ -20,6 +20,7 @@
 //! A skeleton's clips (`BoneClip`, a walk, a reload) are whole poses at
 //! moments, each bone turning smoothly from one pose to the next.
 
+use physics::maths::angle_of;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -323,7 +324,7 @@ pub struct Placed {
 
 /// A point turned `degrees` anticlockwise.
 pub fn turned(point: [f32; 2], degrees: f32) -> [f32; 2] {
-    let (sin, cos) = degrees.to_radians().sin_cos();
+    let (sin, cos) = crate::world::turn(degrees.to_radians());
     [
         point[0] * cos - point[1] * sin,
         point[0] * sin + point[1] * cos,
@@ -438,7 +439,7 @@ impl Skeleton {
         // The elbow sits at the hand's joint: its distance from the
         // shoulder and its angle off the upper bone's way stay as they are.
         let a = (bone.joint[0].powi(2) + bone.joint[1].powi(2)).sqrt();
-        let off = bone.joint[1].atan2(bone.joint[0]).to_degrees();
+        let off = angle_of(bone.joint[1], bone.joint[0]).to_degrees();
         let b = bone.length;
         let to = [grip[0] - shoulder.start[0], grip[1] - shoulder.start[1]];
         let d = (to[0].powi(2) + to[1].powi(2))
@@ -447,7 +448,7 @@ impl Skeleton {
         let toward = angle_to(shoulder.start, grip).unwrap_or(shoulder.angle);
         let elbow_way = if a > f32::EPSILON && d > f32::EPSILON {
             let cos = ((a * a + d * d - b * b) / (2.0 * a * d)).clamp(-1.0, 1.0);
-            let bend = cos.acos().to_degrees();
+            let bend = angle_of((1.0 - cos * cos).max(0.0).sqrt(), cos).to_degrees();
             match reach.bend {
                 Bend::Up => toward + bend,
                 Bend::Down => toward - bend,
@@ -621,7 +622,7 @@ impl Skeleton {
 /// none if they're the same point.
 fn angle_to(from: [f32; 2], to: [f32; 2]) -> Option<f32> {
     let (x, y) = (to[0] - from[0], to[1] - from[1]);
-    (x.abs() > f32::EPSILON || y.abs() > f32::EPSILON).then(|| y.atan2(x).to_degrees())
+    (x.abs() > f32::EPSILON || y.abs() > f32::EPSILON).then(|| angle_of(y, x).to_degrees())
 }
 
 /// The turn the bone at `bone` was placed with (placed as `at`): its

@@ -53,6 +53,7 @@ impl World {
             self.pull_by_code(pull);
         }
         self.camera_start = camera;
+        self.goes_on = true;
         let ids: Vec<EntityId> = self.iter().map(|(id, _)| id).collect();
         crate::clips::carry_clips_on(self, ids, now);
     }

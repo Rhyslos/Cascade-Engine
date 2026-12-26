@@ -385,6 +385,14 @@ end
 -- The library's modules, with the engine's methods in place of its stand-ins.
 V.hosted = hosted
 
+-- Whether anything's linked to the event `event` of the entity `e`: most of what bodies tell is
+-- told to nobody, and then nothing's made for it. (Cas keeps a thing's links in its `__events`.)
+local function heard(e, event: string): boolean
+	local links = rawget(e, "__events")
+	local list = links and links[event]
+	return list ~= nil and #list > 0
+end
+
 -- From the engine, between ticks (a clip's events, a zone's): `event` is the event's name
 -- (`Frame`), with what it carries: one of a library state's options (`FrameEvent`, `Step`), or
 -- an entity (`other`, its number), or with it how the two came together (`bump`). Each is heard by what's linked to it at once, as an event
@@ -394,7 +402,7 @@ local function tell(id: number, event: string, state, name, other, bump, madeOf)
 	local e = made[id]
 	-- Gone already (removed by code that heard an earlier event this tick):
 	-- what it was to send is dropped.
-	if e == nil or not engine.exists(id) then
+	if e == nil or not heard(e, event) or not engine.exists(id) then
 		return
 	end
 	if other ~= nil then

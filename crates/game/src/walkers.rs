@@ -114,10 +114,13 @@ impl Bodies {
                 continue;
             };
             let feet = world.feet.get(&id);
-            let on = feet
+            // The body it stands on, by a child's collider or its own.
+            let (on, on_body) = feet
                 .and_then(|f| f.on.as_ref())
-                .filter(|on| world.is_loose_body(on.entity));
-            let on_key = on.and_then(|on| self.known.get(&on.entity)).map(|k| k.key);
+                .map(|on| (on, Self::owner(world, on.entity)))
+                .filter(|(_, body)| world.is_loose_body(*body))
+                .unzip();
+            let on_key = on_body.and_then(|on| self.known.get(&on)).map(|k| k.key);
             let place = Place::from(now.position);
             let Some(known) = self.known.get_mut(&id) else {
                 continue;
@@ -133,7 +136,7 @@ impl Bodies {
             let stood_on = known.stood_on;
             known.placed = now;
             known.moving = (moving.into(), 0.0);
-            known.stood_on = on.map(|on| on.entity);
+            known.stood_on = on_body;
             let left = stood_on.filter(|was| known.stood_on != Some(*was));
             let left = left.and_then(|was| self.known.get(&was)).map(|k| k.key);
             // How hard what's on its head pressed, before it's stood anew.
@@ -161,14 +164,20 @@ impl Bodies {
             let wanted = V2::from(feet.map_or([0.0, 0.0], |f| f.wanted));
             let flat = world.is_flat(id);
             let level = |v: V2| if flat { v } else { v - up * v.dot(up) };
-            let pushing = feet.is_some_and(|f| f.pushing.is_some());
+            // What's pushed is something else than what it stands on: its
+            // hands and its feet would only undo each other.
+            let pushing = feet.is_some_and(|f| f.pushing.is_some() && f.pushing != on_body);
             let gain = if pushing {
                 // Weaker the nearer the thing goes to its own speed.
                 strength / level(wanted).length().max(1.0)
             } else {
                 strength
             };
-            let gain = gain.min(0.5 * weight / seconds);
+            // Slow ticks push for longer: no harder than speeds the two up.
+            let ahead = feet
+                .and_then(|f| self.known.get(&f.pushing?))
+                .and_then(|k| Some(self.space.state(k.key)?.weight));
+            let gain = gain.min(0.5 * (weight + ahead.unwrap_or(0.0)) / seconds);
             let short = level(wanted - moving) * gain;
             let (way, hard) = short.direction();
             let push = way * hard.min(strength);
@@ -179,7 +188,7 @@ impl Bodies {
                 let at = Place::from(on.at);
                 let back = if pushing { -push } else { V2::ZERO };
                 presses.push((on_key, pressed + back, at, pushing));
-                if stood_on != Some(on.entity) {
+                if stood_on != on_body {
                     // Landing.
                     let fall = (-before.dot(up)).max(0.0);
                     knocks.push((on_key, up * (-fall * weight), at));

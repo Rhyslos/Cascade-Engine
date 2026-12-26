@@ -217,6 +217,11 @@ impl Strands {
         } else {
             Vec::new()
         };
+        let winds = if steps > 0 {
+            world.winds()
+        } else {
+            Default::default()
+        };
         for id in having {
             let Some(strand) = world.get(id).and_then(|e| e.strand.as_deref()) else {
                 continue;
@@ -246,11 +251,7 @@ impl Strands {
             let Some(live) = self.live.get_mut(&id) else {
                 continue;
             };
-            let blows = if steps > 0 {
-                world.wind_at([x, y])
-            } else {
-                [0.0, 0.0]
-            };
+            let blows = winds.at([x, y]);
             for step in 0..steps {
                 let share = (step + 1) as f32 / steps as f32;
                 let now = live.placed.toward(&placed, share);

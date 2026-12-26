@@ -29,6 +29,8 @@ fn about(is: Is) -> &'static str {
 /// A row that's off until ticked, with its two numbers once it is.
 struct Pair {
     label: &'static str,
+    /// The first is never more than the second.
+    in_order: bool,
     names: [&'static str; 2],
     ranges: [[f64; 2]; 2],
     units: [&'static str; 2],
@@ -61,9 +63,15 @@ impl Pair {
             }
             if let Some(pair) = value {
                 let width = fields::share_of(ui, 2);
+                let [mut least, mut most] = self.ranges;
+                if self.in_order {
+                    // Never past the other, as when they're dragged.
+                    (least[1], most[0]) = (f64::from(pair[1]), f64::from(pair[0]));
+                }
                 for (n, one) in pair.iter_mut().enumerate() {
+                    let [low, high] = [least, most][n];
                     let number = Number {
-                        range: self.ranges[n][0]..=self.ranges[n][1],
+                        range: low..=high,
                         speed: 0.05,
                         ..Number::default()
                     }
@@ -169,6 +177,7 @@ pub(super) fn joint_card(
                         };
                         let pair = Pair {
                             label: "Limits",
+                            in_order: true,
                             names: ["Joint's least", "Joint's most"],
                             ranges: [range, range],
                             units: [unit, unit],
@@ -179,6 +188,7 @@ pub(super) fn joint_card(
                     if matches!(is, Is::Pin | Is::Slider | Is::Wheel) {
                         let pair = Pair {
                             label: "Motor",
+                            in_order: false,
                             names: ["Motor's speed", "Motor's strength"],
                             ranges: [[-1.0e5, 1.0e5], [0.0, f64::from(HARDEST)]],
                             units: [if turns { "°/s" } else { " units/s" }, " strong"],
@@ -189,6 +199,7 @@ pub(super) fn joint_card(
                     if !matches!(is, Is::Rod | Is::Rope) {
                         let pair = Pair {
                             label: "Springs",
+                            in_order: false,
                             names: ["Joint springs", "Joint stops springing"],
                             ranges: [[0.01, f64::from(STIFFEST)], [0.0, 10.0]],
                             units: [" a second", " stops"],

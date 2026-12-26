@@ -19,7 +19,7 @@ use crate::world::{Entity, EntityId, Transform, World};
 use physics::body::{Key, Kind as Goes, Part};
 use physics::maths::{Place, Turn, V2, v2};
 use physics::shapes::GroundPiece;
-use physics::space::{Settings, Space};
+use physics::space::{Hit, Settings, Space};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -99,6 +99,21 @@ impl Lent {
                 .is_some_and(|k| k.what == What::Moved || k.made.body.kind == Goes::Moved)
                 || b.maps.get(&id).is_some_and(|g| g.moves)
         })
+    }
+
+    /// How fast the place `at` of `id` went in the last step, as a part of its
+    /// body or its ground.
+    pub(crate) fn speed_there(&self, id: EntityId, at: [f32; 2]) -> Option<[f32; 2]> {
+        let bodies = self.0.as_ref()?;
+        let squares = |id| {
+            let ground = bodies.maps.get(id)?;
+            ground.squares.values().find_map(|t| t.key)
+        };
+        let key = match bodies.known.get(&id) {
+            Some(known) => known.key,
+            None => squares(&id)?,
+        };
+        Some(bodies.space.speed_at(key, Place::from(at))?.into())
     }
 
     /// The entity in `slot` changed in some way.
@@ -211,6 +226,8 @@ pub(crate) struct Made {
 struct Ground {
     squares: BTreeMap<(i32, i32), Traced>,
     tiles: Arc<Vec<crate::tiles::Tile>>,
+    /// The map's palette, which its cells' numbers are of.
+    palette: Vec<crate::tiles::Painted>,
     collider: Collider,
     cell: [f32; 2],
     placed: Transform,
@@ -238,6 +255,8 @@ pub(crate) struct Bodies {
     pub(crate) names: BTreeMap<Key, EntityId>,
     /// What was taken out since the last step.
     gone: BTreeMap<Key, EntityId>,
+    /// By how many of their bodies each two touch, as last told.
+    touches: BTreeMap<(EntityId, EntityId), u32>,
     /// A bit for each tag a collider never meets.
     tags: BTreeMap<String, u32>,
     /// Whose body each entity's collider is part of.
@@ -266,6 +285,8 @@ pub(crate) struct Bodies {
     /// Those known that walk, and those game code holds still.
     pub(crate) walkers: BTreeSet<EntityId>,
     frozen: BTreeSet<EntityId>,
+    /// Those just put in that are to sleep, once all are there.
+    sleepers: Vec<Key>,
     /// What's carried or pulled, as the physics holds it (`carrying.rs`).
     pub(crate) pulled: BTreeSet<EntityId>,
     /// The project's materials, as the world had them when last followed.
@@ -446,16 +467,76 @@ fn tile_shapes(
 }
 
 impl Bodies {
-    /// Every pair that touches, parting.
+    /// Every pair that was told to touch, parting.
     fn all_part(&self) -> Vec<Happened> {
-        let mut parted = Vec::new();
-        for (key, id) in &self.names {
-            for other in self.space.touching(*key).iter().filter(|o| *o > key) {
-                if let Some(other) = self.names.get(other) {
-                    parted.push(Happened::Parted(*id, *other));
-                }
+        let told = self.touches.keys();
+        told.map(|(a, b)| Happened::Parted(*a, *b)).collect()
+    }
+
+    /// `hits` as one for each two entities, the hardest, as strong as all of
+    /// them: something landing on two squares of a tile map hits it once.
+    fn one_each(&self, hits: &[Hit]) -> Vec<Hit> {
+        let mut found: Vec<Hit> = Vec::with_capacity(hits.len());
+        let mut at: BTreeMap<(Option<EntityId>, Option<EntityId>), usize> = BTreeMap::new();
+        for hit in hits {
+            let two = (self.name(hit.a), self.name(hit.b));
+            let Some(kept) = at.get(&two).and_then(|n| found.get_mut(*n)) else {
+                at.insert(two, found.len());
+                found.push(*hit);
+                continue;
+            };
+            let knock = kept.knock + hit.knock;
+            if hit.speed > kept.speed {
+                *kept = *hit;
+            }
+            kept.knock = knock;
+        }
+        found
+    }
+
+    /// Which entity's body `key` is, or was until this tick.
+    fn name(&self, key: Key) -> Option<EntityId> {
+        self.names.get(&key).or(self.gone.get(&key)).copied()
+    }
+
+    /// Counts the bodies of two that `ended` and `began` to touch: a tile map
+    /// is several, and what goes from one onto the next touches it still.
+    /// What's to be told of it.
+    fn count_touches(&mut self, ended: &[(Key, Key)], began: &[(Key, Key)]) -> Vec<Happened> {
+        type Two = (EntityId, EntityId);
+        let mut before: BTreeMap<Two, u32> = BTreeMap::new();
+        let mut told: Vec<(Two, Two)> = Vec::new();
+        let ended = ended.iter().map(|pair| (pair, false));
+        for ((a, b), more) in ended.chain(began.iter().map(|pair| (pair, true))) {
+            let (Some(a), Some(b)) = (self.name(*a), self.name(*b)) else {
+                continue;
+            };
+            let two = (a.min(b), a.max(b));
+            let count = self.touches.entry(two).or_default();
+            if let std::collections::btree_map::Entry::Vacant(new) = before.entry(two) {
+                new.insert(*count);
+                told.push((two, (a, b)));
+            }
+            *count = if more {
+                *count + 1
+            } else {
+                count.saturating_sub(1)
+            };
+        }
+        let (mut parted, mut touched) = (Vec::new(), Vec::new());
+        for (two, (a, b)) in told {
+            let was = before.get(&two).is_some_and(|n| *n > 0);
+            let is = self.touches.get(&two).is_some_and(|n| *n > 0);
+            if !is {
+                self.touches.remove(&two);
+            }
+            match (was, is) {
+                (true, false) => parted.push(Happened::Parted(a, b)),
+                (false, true) => touched.push(Happened::Touched(a, b)),
+                _ => {}
             }
         }
+        parted.append(&mut touched);
         parted
     }
 
@@ -492,6 +573,7 @@ impl Bodies {
             known: BTreeMap::new(),
             names: BTreeMap::new(),
             gone: BTreeMap::new(),
+            touches: BTreeMap::new(),
             tags: BTreeMap::new(),
             part_of: BTreeMap::new(),
             maps: BTreeMap::new(),
@@ -511,6 +593,7 @@ impl Bodies {
             pulled: BTreeSet::new(),
             walkers: BTreeSet::new(),
             frozen: BTreeSet::new(),
+            sleepers: Vec::new(),
             materials: crate::materials::Materials::default(),
         }
     }
@@ -778,7 +861,7 @@ impl Bodies {
             return;
         }
         if running.as_ref().is_some_and(|b| b.asleep) {
-            self.space.sleep(key);
+            self.sleepers.push(key);
         }
         self.names.insert(key, id);
         let known = Known {
@@ -829,6 +912,20 @@ impl Bodies {
 
     /// Takes in everything changed and moved since the last step.
     pub(crate) fn follow(&mut self, world: &mut World) {
+        let goes_on = std::mem::take(&mut world.goes_on);
+        let fresh = self.fresh;
+        self.take_in(world);
+        if fresh && goes_on {
+            self.trace_near(world, 0.0);
+            let touching = self.space.recall_touching();
+            self.count_touches(&[], &touching);
+        }
+        for key in std::mem::take(&mut self.sleepers) {
+            self.space.sleep(key);
+        }
+    }
+
+    fn take_in(&mut self, world: &mut World) {
         if self.materials != world.materials {
             self.materials = world.materials.clone();
         }
@@ -901,13 +998,14 @@ impl Bodies {
             self.tell(world, *id);
         }
         let mut seen = BTreeSet::new();
+        let mut reshaped = BTreeSet::new();
         for slot in changed.iter().chain(&moved) {
             let Some(id) = world.at_slot(*slot as usize) else {
                 continue;
             };
             for one in Self::branch(world, id) {
                 if seen.insert(one) {
-                    self.go_after(world, one);
+                    self.go_after(world, one, &mut reshaped);
                 }
             }
         }
@@ -945,8 +1043,9 @@ impl Bodies {
         }
     }
 
-    /// Has the body of `id` go where the entity went.
-    fn go_after(&mut self, world: &mut World, id: EntityId) {
+    /// Has the body of `id` go where the entity went; one whose collider is
+    /// part of another's body has that told, unless it's `reshaped` already.
+    fn go_after(&mut self, world: &mut World, id: EntityId, reshaped: &mut BTreeSet<EntityId>) {
         if let Some(ground) = self.maps.get(&id) {
             if world
                 .world_transform(id)
@@ -960,6 +1059,7 @@ impl Bodies {
             // Part of another's body: that's another shape now.
             if let Some(owner) = self.part_of.get(&id).copied()
                 && owner != id
+                && reshaped.insert(owner)
             {
                 self.tell(world, owner);
             }
@@ -1070,6 +1170,7 @@ impl Bodies {
             let ground = Ground {
                 squares: BTreeMap::new(),
                 tiles: Arc::clone(&map.tiles),
+                palette: map.palette().to_vec(),
                 collider: collider.clone(),
                 cell,
                 placed,
@@ -1082,15 +1183,27 @@ impl Bodies {
         let Some(ground) = self.maps.get_mut(&id) else {
             return;
         };
-        let changed: Vec<(i32, i32)> = ground
-            .squares
-            .iter()
-            .filter(|(at, traced)| {
-                let now = squares_round(map, **at);
-                traced.stale || !now.iter().zip(&traced.was).all(|(a, b)| a.is(b))
-            })
-            .map(|(at, _)| *at)
-            .collect();
+        // The cells' numbers mean what they did.
+        let alike = map.palette().starts_with(&ground.palette);
+        if map.palette().len() != ground.palette.len() || !alike {
+            ground.palette = map.palette().to_vec();
+        }
+        let mut changed: Vec<(i32, i32)> = Vec::new();
+        for (at, traced) in &mut ground.squares {
+            let now = squares_round(map, *at);
+            if !traced.stale && now.iter().zip(&traced.was).all(|(a, b)| a.is(b)) {
+                continue;
+            }
+            // Only what's next to it counts of those round it.
+            let same = |(n, (a, b)): (usize, (&Square, &Square))| {
+                a.is(b) || (n != MIDDLE && a.is_beside(b, side_of(n), crate::body_ground::DEEP))
+            };
+            if traced.stale || !alike || !now.iter().zip(&traced.was).enumerate().all(same) {
+                changed.push(*at);
+            } else {
+                traced.was = now;
+            }
+        }
         for at in changed {
             self.trace(id, map, at);
         }
@@ -1155,6 +1268,7 @@ impl Bodies {
         if let (Some(old), None) = (was, traced.key) {
             self.space.remove(old);
             self.names.remove(&old);
+            self.gone.insert(old, id);
         }
         if let Some(key) = traced.key {
             let own = self.materials.felt(ground.collider.surface.as_deref());
@@ -1231,6 +1345,7 @@ impl Bodies {
             for key in ground.squares.values().filter_map(|t| t.key) {
                 self.space.remove(key);
                 self.names.remove(&key);
+                self.gone.insert(key, id);
             }
         }
     }
@@ -1286,18 +1401,23 @@ impl Bodies {
     /// Holds still what doesn't run while the game is held, and lets it go
     /// after.
     fn hold(&mut self, world: &World) {
-        let frozen = !self.frozen.is_empty();
-        if !world.held && !self.held && !frozen {
-            return;
-        }
-        self.held = world.held || frozen;
-        for (id, known) in &self.known {
+        let all = world.held || self.held;
+        self.held = world.held;
+        let space = &mut self.space;
+        let mut hold = |id: &EntityId, known: &Known| {
             if known.what == What::Body {
-                let frozen = world
-                    .get(*id)
-                    .and_then(|e| e.body.as_deref())
-                    .is_some_and(|b| b.frozen);
-                self.space.hold(known.key, frozen || !world.runs(*id));
+                let body = world.get(*id).and_then(|e| e.body.as_deref());
+                let frozen = body.is_some_and(|b| b.frozen);
+                space.hold(known.key, frozen || !world.runs(*id));
+            }
+        };
+        if all {
+            self.known.iter().for_each(|(id, known)| hold(id, known));
+        } else {
+            for id in &self.frozen {
+                if let Some(known) = self.known.get(id) {
+                    hold(id, known);
+                }
             }
         }
     }
@@ -1452,10 +1572,18 @@ impl Bodies {
     }
 }
 
+/// Which of a square and those round it is the square itself.
+const MIDDLE: usize = 4;
+
+/// Which side of a square the `n`th of it and those round it is.
+fn side_of(n: usize) -> (i32, i32) {
+    (n as i32 % 3 - 1, n as i32 / 3 - 1)
+}
+
 /// The square at `at` and those round it, as they are.
 fn squares_round(map: &TileMap, at: (i32, i32)) -> [Square; 9] {
     std::array::from_fn(|n| {
-        let (x, y) = (n as i32 % 3 - 1, n as i32 / 3 - 1);
+        let (x, y) = side_of(n);
         map.square((at.0 + x, at.1 + y))
     })
 }
@@ -1533,7 +1661,7 @@ pub use physics::space::Counts;
 impl World {
     /// Whether anything in the world needs the physics.
     fn needs_physics(&self) -> bool {
-        !self.having(Kind::Body).is_empty()
+        self.has_any(Kind::Body)
     }
 
     /// How gravity pulls bodies, in units a second each second, across and
@@ -1594,6 +1722,7 @@ impl World {
     fn step_now(&mut self, seconds: f32, per_unit: f32) -> (Vec<EntityId>, Vec<Happened>) {
         self.area_time += f64::from(seconds);
         if !self.needs_physics() {
+            self.goes_on = false;
             // The last body's gone: what still touches no longer does.
             let left = self.bodies.0.take().map(|b| b.all_part());
             return (Vec::new(), left.unwrap_or_default());
@@ -1636,17 +1765,12 @@ impl World {
         self.note_sliding(&bodies);
         let broke = bodies.write_joints(self, &report.broke);
         let dropped = bodies.write_holds(self);
+        let mut happened = bodies.count_touches(&report.ended, &report.began);
+        let hits = bodies.one_each(&report.hits);
         let gone = std::mem::take(&mut bodies.gone);
         let name = |key: &Key| bodies.names.get(key).or(gone.get(key)).copied();
-        let mut happened = Vec::new();
         let pair = |a: &Key, b: &Key| Some((name(a)?, name(b)?));
-        for (a, b) in &report.ended {
-            happened.extend(pair(a, b).map(|(a, b)| Happened::Parted(a, b)));
-        }
-        for (a, b) in &report.began {
-            happened.extend(pair(a, b).map(|(a, b)| Happened::Touched(a, b)));
-        }
-        for hit in &report.hits {
+        for hit in &hits {
             if let Some((a, b)) = pair(&hit.a, &hit.b) {
                 let sides = [(hit.a, hit.parts.0, a), (hit.b, hit.parts.1, b)];
                 let made_of = sides.map(|(key, part, id)| bodies.made_of(self, key, part, id));

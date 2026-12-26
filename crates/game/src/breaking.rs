@@ -498,10 +498,12 @@ impl World {
                 round.insert((cell.0 + dx, cell.1 + dy));
             }
         }
+        let mut held = BTreeSet::new();
         for from in round {
-            let hanging = self
-                .get(id)
-                .and_then(|e| hanging(e.tiles.as_deref()?, e.collider.as_ref()?, from));
+            let hanging = self.get(id).and_then(|e| {
+                let (map, collider) = (e.tiles.as_deref()?, e.collider.as_ref()?);
+                hanging(map, collider, from, &mut held)
+            });
             let Some(cells) = hanging else {
                 continue;
             };
@@ -584,10 +586,17 @@ impl World {
                 look
             });
             let name = tile.map_or("Tile", |t| t.name.as_str()).to_string();
+            // Made of what it was in the map: its tile's material, or its map's.
+            let made_of = tile.filter(|t| !t.material.is_empty()).map(|tile| {
+                Box::new(crate::colliders::Surface {
+                    material: tile.material.clone(),
+                    ..Default::default()
+                })
+            });
             let own = Collider {
                 turns: true,
                 layers: collider.layers,
-                surface: collider.surface.clone(),
+                surface: made_of.or_else(|| collider.surface.clone()),
                 ..Collider::solid(Shape::Outline {
                     points,
                     holes: Vec::new(),
@@ -620,6 +629,9 @@ impl World {
         };
         let asked = crate::asking::Asked::Circle(at, radius);
         for id in self.within_shape(&asked, &looking, per_unit) {
+            if self.get(id).is_none_or(|e| e.breaks.is_none()) {
+                continue;
+            }
             let near = self.nearest_of(id, at, per_unit);
             let far = near.map_or(radius, |p| length([p[0] - at[0], p[1] - at[1]]));
             let felt = strength * (1.0 - far / radius.max(1.0e-3)).max(0.0);
@@ -642,8 +654,17 @@ fn strength(map: &TileMap, cell: (i32, i32)) -> Option<f32> {
 
 /// The tiles joined to the one in `from` that hold on to nothing: every one of
 /// them breaks, so nothing holds them up. None when something does, or there
-/// are too many.
-fn hanging(map: &TileMap, collider: &Collider, from: (i32, i32)) -> Option<Vec<(i32, i32)>> {
+/// are too many. `held` are those known to be held up, joined to by none that
+/// hangs: what's found held is added.
+fn hanging(
+    map: &TileMap,
+    collider: &Collider,
+    from: (i32, i32),
+    held: &mut BTreeSet<(i32, i32)>,
+) -> Option<Vec<(i32, i32)>> {
+    if held.contains(&from) {
+        return None;
+    }
     strength(map, from)?;
     let solid = crate::body_ground::Solid { map, collider };
     let mut seen: BTreeSet<(i32, i32)> = BTreeSet::from([from]);
@@ -654,10 +675,11 @@ fn hanging(map: &TileMap, collider: &Collider, from: (i32, i32)) -> Option<Vec<(
             if seen.contains(&next) || solid.corners(next).is_empty() {
                 continue;
             }
-            strength(map, next)?;
+            let breaks = strength(map, next).is_some() && !held.contains(&next);
             seen.insert(next);
             waiting.push(next);
-            if seen.len() > MOST_HANGING {
+            if !breaks || seen.len() > MOST_HANGING {
+                held.append(&mut seen);
                 return None;
             }
         }

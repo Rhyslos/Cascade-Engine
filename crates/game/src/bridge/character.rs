@@ -144,11 +144,8 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 Ok(id) => id,
                 Err(problem) => return Some(problem),
             };
-            let pushed = c
-                .world
-                .get_mut(id)
-                .and_then(|e| e.character.as_deref_mut())
-                .is_some_and(|ch| ch.push([x as f32, y as f32]));
+            let per_unit = c.per_unit;
+            let pushed = c.world.push_character(id, [x as f32, y as f32], per_unit);
             (!pushed).then(|| {
                     format!(
                         "entity.push takes units a second, up to {} either way, and was given [{x}, {y}].",

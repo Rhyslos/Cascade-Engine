@@ -34,3 +34,13 @@
 1065 release Space
 1105 press Space
 1125 release Space
+1165 press Space
+1185 release Space
+1225 press Space
+1245 release Space
+1285 press Space
+1305 release Space
+1345 press Space
+1365 release Space
+1400 press Space
+1420 release Space

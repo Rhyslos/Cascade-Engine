@@ -222,7 +222,12 @@ impl World {
         at: Option<[f32; 2]>,
         per_unit: f32,
     ) -> bool {
-        self.ask_body(id, per_unit, &Ask::Knock(knock, at))
+        let before = self.speed_of(id);
+        let done = self.ask_body(id, per_unit, &Ask::Knock(knock, at));
+        if let (Some((before, _)), Some((after, _))) = (before, self.speed_of(id)) {
+            self.note_knocked(id, after[0] - before[0]);
+        }
+        done
     }
 
     /// Knocks the body of `id` round: anticlockwise, over how hard it is to
@@ -362,7 +367,7 @@ impl World {
     /// something that walks, by what holds it up for a body.
     pub fn stands_on(&self, id: EntityId) -> Option<(EntityId, [f32; 2])> {
         if let Some(on) = self.feet.get(&id).and_then(|f| f.on.as_ref()) {
-            return Some((on.entity, on.normal));
+            return Some((Bodies::owner(self, on.entity), on.normal));
         }
         let pull = self.gravity();
         let long = length(pull).max(f32::EPSILON);

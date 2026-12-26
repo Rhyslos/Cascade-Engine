@@ -813,8 +813,11 @@ impl Space {
             }
             kept.weigh();
             kept.rested = 0.0;
+            // It may meet what it passed through until now.
+            kept.stirred = true;
         }
         self.wake_round(slot);
+        self.stir_round(slot);
     }
 
     /// Changes the surfaces of a body's parts, whatever sleeps on it woken.
@@ -1018,6 +1021,21 @@ impl Space {
         found
     }
 
+    /// Looks at what touches as everything stands, and counts it as told: for
+    /// a game going on, whose touches began before it was saved. Each two.
+    pub fn recall_touching(&mut self) -> Vec<(Key, Key)> {
+        let mut work = std::mem::take(&mut self.work);
+        self.find_near(&mut work);
+        self.work = work;
+        self.look_closer(1.0e-6);
+        self.changed.clear();
+        self.pairs.retain(|_, pair| {
+            pair.told = pair.touches > 0;
+            pair.told
+        });
+        self.pairs.keys().copied().collect()
+    }
+
     /// Whether the two bodies touch.
     pub fn touch(&self, a: Key, b: Key) -> bool {
         self.pairs
@@ -1080,6 +1098,8 @@ impl Space {
     /// the same: whether what it joins is there.
     pub fn put_joint(&mut self, key: JointKey, joint: Joint) -> bool {
         self.take_joint(key);
+        // Joined again before the step, it's no longer broken.
+        self.broke.retain(|broke| *broke != key);
         let there = self.has(joint.b) && joint.a.is_none_or(|a| self.has(a) && a != joint.b);
         if !there {
             return false;

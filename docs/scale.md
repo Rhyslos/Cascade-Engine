@@ -526,8 +526,17 @@ cargo test --release -p game physics_scale -- --ignored --nocapture --test-threa
 | What | Time | Goal |
 | --- | --- | --- |
 | 1,000 crates awake in a heap, a tick | 2.05 ms | 3 ms |
-| 10,000 crates asleep, a tick | 0.03 ms | 0.1 ms |
-| The same, with a hero walking among them | 0.04 ms | 0.2 ms |
+| 10,000 crates asleep, a tick | 0.002 ms | 0.1 ms |
+| The same, with a hero walking among them | 0.006 ms | 0.2 ms |
+| The same, with one held still by code | 0.003 ms | 0.1 ms |
+| 1,000 characters walking among 100 crates and 100 areas, a tick | 6.47 ms | 12 ms |
+| 500 crates in 200 areas, a tick | 1.19 ms | 2.5 ms |
+| 1,000 crates landing, with code on each that hears nothing, a tick | 2.65 ms | 4 ms |
+| A body whose 500 children all move, a tick | 1.03 ms | 3 ms |
+| A tile dug each tick from 100,000, with 2,000 crates lying on them | 0.83 ms | 2.5 ms |
+| A blast that breaks 60 tiles of 100,000 | 3.22 ms | 6 ms |
+| 100 lines 30 units long through 1,000 crates | 2.75 ms | 6 ms |
+| A line 250 units long through a tile map of 100,000 | 0.16 ms | 0.5 ms |
 | 50 things made and taken away among 5,000, a tick | 0.18 ms | 1 ms |
 | Asking 500 of 1,000 crates what they touch and how hard | 0.90 ms | 1 ms |
 | 25 chains of 20 links swinging, a tick | 0.79 ms | 1 ms |
@@ -538,3 +547,20 @@ cargo test --release -p game physics_scale -- --ignored --nocapture --test-threa
 | 200 tufts of grass, 1,400 blades, a frame | 0.53 ms | 1 ms |
 
 The first run found three slow paths, each now gone: things made and taken away looked through every body (5.56 ms), asking what something touches looked through every touch there is (2.72 ms), and falling asleep did so once for each pile instead of once.
+
+A second look, at the worst a level could ask, found more, each measured before and after:
+
+| What | Before | After |
+| --- | --- | --- |
+| 1,000 characters among 100 crates and 100 areas: each looked at every area anew | 64.4 ms | 6.47 ms |
+| 500 crates in 200 areas: each was measured against every one | 14.8 ms | 1.19 ms |
+| A blast in a tile map of 100,000: every cell was measured | 20.5 ms | 3.22 ms |
+| 500 children of one body moving: it was made anew for each | 15.1 ms | 1.03 ms |
+| 100 slanted lines through 1,000 crates: everything in the box round the line was looked at | 14.0 ms | 2.75 ms |
+| A line 250 units long through a tile map: the same, with its cells | 3.09 ms | 0.16 ms |
+| 1,000 crates landing, code on each hearing nothing: each touch was sent all the same | 4.67 ms | 2.65 ms |
+| A tile dug from a big map: the nine squares round it were traced again | 1.30 ms | 0.83 ms |
+| One body held still among 10,000: all were looked at | 0.92 ms | 0.003 ms |
+| 10,000 asleep: they were listed to see whether there were any | 0.03 ms | 0.002 ms |
+
+Not worth mending until a game asks: 1,000 characters cost about 4 ms more a tick once anything in the level has a body, as each stands among the bodies; a joint asleep costs 0.2 µs a tick; 2,000 bodies awake and all taken away in one tick take 15 ms; and a level opened with 10,000 bodies takes 95 ms for its first tick, then 33 ms a tick until they've come to rest.

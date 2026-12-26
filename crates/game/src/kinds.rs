@@ -215,6 +215,17 @@ impl Kinds {
         lists
     }
 
+    /// Whether anything has a `kind` of part.
+    pub(crate) fn any<'a>(
+        &mut self,
+        kind: Kind,
+        slots: usize,
+        entity_at: impl Fn(usize) -> Option<&'a Entity>,
+    ) -> bool {
+        let n = Kind::ALL.iter().position(|k| *k == kind).unwrap_or(0);
+        !self.current(slots, entity_at).kinds[n].is_empty()
+    }
+
     /// The slots with a `kind` of part, in order.
     pub(crate) fn slots<'a>(
         &mut self,
