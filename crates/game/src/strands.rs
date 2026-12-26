@@ -293,7 +293,7 @@ pub(crate) fn passing(world: &World, seen: &Area) -> Vec<Passing> {
     for id in world
         .having(Kind::Character)
         .into_iter()
-        .chain(world.having(Kind::Body))
+        .chain(world.bodies_on_the_move())
     {
         let Some((moving, _)) = world.speed_of(id) else {
             continue;
@@ -396,8 +396,7 @@ impl Live {
         let made = self.made.clone();
         let mut blades = std::mem::take(&mut self.blades);
         let time = step as f32 * STEP;
-        for (which, blade) in blades.iter_mut().enumerate() {
-            let last = blade.points.len() - 1;
+        for blade in &mut blades {
             let start = self.rest(blade, placed, 0);
             let by = [0, 1].map(|n| start[n] - blade.points[0][n]);
             if length(by) > JUMP {
@@ -405,6 +404,23 @@ impl Live {
                     *p = add(*p, by, 1.0);
                 }
             }
+        }
+        // Only what's by them brushes them.
+        let mut round = [[f32::INFINITY; 2], [f32::NEG_INFINITY; 2]];
+        for p in blades.iter().flat_map(|b| &b.points) {
+            for x in 0..2 {
+                round[0][x] = round[0][x].min(p[x]);
+                round[1][x] = round[1][x].max(p[x]);
+            }
+        }
+        let by_them = |one: &&Passing| {
+            let [low, high] = one.area;
+            (0..2).all(|x| low[x] - 0.05 < round[1][x] && high[x] + 0.05 > round[0][x])
+        };
+        let passing: Vec<&Passing> = passing.iter().filter(by_them).collect();
+        for (which, blade) in blades.iter_mut().enumerate() {
+            let last = blade.points.len() - 1;
+            let start = self.rest(blade, placed, 0);
             let ripple = time * 1.9 + start[0] * 0.7 + which as f32 * 0.4;
             for n in 1..=last {
                 let (at, was) = (blade.points[n], blade.was[n]);
@@ -435,7 +451,7 @@ impl Live {
                     let hard = length(blows) * made.catches * 0.8;
                     gains[1] += (time * 11.0 - share * 5.0 + which as f32).sin() * hard;
                 }
-                for one in passing {
+                for one in &passing {
                     let [low, high] = one.area;
                     let inside = at[0] > low[0] - 0.05
                         && at[0] < high[0] + 0.05

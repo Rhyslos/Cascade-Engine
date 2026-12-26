@@ -261,7 +261,19 @@ pub struct Space {
     pairs: BTreeMap<(Key, Key), Pair>,
     /// Pairs whose touching may have changed since it was last told.
     changed: BTreeSet<(Key, Key)>,
+    /// Something in `near` may be of a body that's gone.
+    strays: bool,
+    /// Groups put to sleep by hand, in order, whose near pairs are still in
+    /// `near`.
+    unparked: Vec<u32>,
     pub(crate) joints: BTreeMap<JointKey, KeptJoint>,
+    /// The joints of each body that has any.
+    joints_of: BTreeMap<Key, BTreeSet<JointKey>>,
+    /// Those that may hold something that goes by itself: each is looked at to
+    /// see whether it went.
+    led: BTreeSet<JointKey>,
+    /// Those worked out in the last step, some more than once.
+    worked: Vec<JointKey>,
     /// Which bodies are joined, and by how many joints that keep them from
     /// meeting.
     joined: BTreeMap<(Key, Key), u32>,
@@ -375,6 +387,7 @@ impl Space {
             ));
         }
         self.take_out(key, false);
+        self.tidy_near();
         let slot = self.free.pop().unwrap_or(self.slots.len() as u32);
         let mut kept = Kept {
             key,
@@ -417,6 +430,8 @@ impl Space {
             *room = Some(kept);
         }
         self.names.insert(key, slot);
+        self.led
+            .extend(self.joints_of.get(&key).into_iter().flatten());
         self.wake_round(slot);
         self.stir_round(slot);
         Ok(())
@@ -452,7 +467,7 @@ impl Space {
         };
         self.wake_slot(slot);
         self.wake_round(slot);
-        self.forget_near(slot);
+        self.let_go(key);
         let Some(kept) = self.slots.get_mut(slot as usize).and_then(Option::take) else {
             return false;
         };
@@ -467,13 +482,7 @@ impl Space {
         self.up.remove(&(key, slot));
         self.free.push(slot);
         if for_good {
-            let lost: Vec<JointKey> = self
-                .joints
-                .iter()
-                .filter(|(_, j)| j.made.a == Some(key) || j.made.b == key)
-                .map(|(k, _)| *k)
-                .collect();
-            for joint in lost {
+            for joint in self.joints_of.get(&key).cloned().unwrap_or_default() {
                 self.take_joint(joint);
                 self.broke.push(joint);
             }
@@ -481,17 +490,44 @@ impl Space {
         true
     }
 
-    /// Everything near `slot` forgotten, what touched it told so.
-    fn forget_near(&mut self, slot: u32) {
-        let mut near = std::mem::take(&mut self.near);
-        near.retain(|n| {
-            let is_its = n.a == slot || n.b == slot;
-            if is_its && n.holds {
-                self.count(n.id, false);
+    /// Whatever touches the body called `key` no longer does. Its near pairs
+    /// go when they're next tidied.
+    fn let_go(&mut self, key: Key) {
+        self.strays = true;
+        for other in self.touching(key) {
+            let pair = pair_of(key, other);
+            let Some(kept) = self.pairs.get_mut(&pair) else {
+                continue;
+            };
+            kept.touches = 0;
+            if kept.told {
+                self.changed.insert(pair);
+            } else {
+                self.changed.remove(&pair);
+                self.pairs.remove(&pair);
+                self.backs.remove(&(pair.1, pair.0));
             }
-            !is_its
-        });
-        self.near = near;
+        }
+    }
+
+    /// Whether both bodies of `n` are still there.
+    fn is_whole(&self, n: &Near) -> bool {
+        let is = |slot: u32, key: Key| self.kept(slot).is_some_and(|k| k.key == key);
+        is(n.a, n.id.a) && is(n.b, n.id.b)
+    }
+
+    /// The near pairs of bodies that are gone let go of, and those of what was
+    /// put to sleep by hand put with it: all at once, however many there are.
+    fn tidy_near(&mut self) {
+        if std::mem::take(&mut self.strays) {
+            let mut near = std::mem::take(&mut self.near);
+            near.retain(|n| self.is_whole(n));
+            self.near = near;
+        }
+        if !self.unparked.is_empty() {
+            let groups = std::mem::take(&mut self.unparked);
+            self.park_near(&groups, true);
+        }
     }
 
     /// One more or one fewer place two bodies touch.
@@ -607,7 +643,7 @@ impl Space {
             && kept.awake
         {
             let group = self.fall_asleep(vec![slot]);
-            self.park_near(&[group]);
+            self.unparked.push(group);
         }
     }
 
@@ -620,6 +656,7 @@ impl Space {
         if !place.is_finite() {
             return;
         }
+        self.tidy_near();
         self.wake_slot(slot);
         self.wake_round(slot);
         for near in self.near.iter_mut().filter(|n| n.a == slot || n.b == slot) {
@@ -683,7 +720,8 @@ impl Space {
             kept.moving = moving;
             kept.spinning = 0.0;
             kept.stands_on = on;
-            self.rehang(slot, false, V2::ZERO);
+            // With room for the step to come, so it's put in the tree once.
+            self.rehang(slot, false, moving * (1.0 / 60.0));
         }
     }
 
@@ -784,6 +822,9 @@ impl Space {
         let Some(slot) = self.slot(key) else {
             return;
         };
+        if self.kept(slot).is_some_and(|k| k.made.held != held) {
+            self.tidy_near();
+        }
         if let Some(kept) = self.kept_mut(slot)
             && kept.made.held != held
         {
@@ -924,6 +965,23 @@ impl Space {
             .map(|(key, _)| *key)
     }
 
+    /// The keys of what's awake, falls and isn't held still, in order.
+    pub fn falling(&self) -> impl Iterator<Item = Key> + '_ {
+        self.up
+            .iter()
+            .filter(|(_, slot)| {
+                self.kept(*slot)
+                    .is_some_and(|k| k.made.kind == Kind::Falls && k.is_active())
+            })
+            .map(|(key, _)| *key)
+    }
+
+    /// The keys of all that's thought about each step, in order: what's awake,
+    /// what walks, and what's moved by hand and still going.
+    pub fn on_the_move(&self) -> impl Iterator<Item = Key> + '_ {
+        self.up.iter().map(|(key, _)| *key)
+    }
+
     /// Everything awake that goes along what it presses on, at least as fast
     /// as `least`.
     pub fn sliding(&self, least: f32) -> Vec<Slide> {
@@ -1024,6 +1082,7 @@ impl Space {
     /// Looks at what touches as everything stands, and counts it as told: for
     /// a game going on, whose touches began before it was saved. Each two.
     pub fn recall_touching(&mut self) -> Vec<(Key, Key)> {
+        self.tidy_near();
         let mut work = std::mem::take(&mut self.work);
         self.find_near(&mut work);
         self.work = work;
@@ -1111,6 +1170,10 @@ impl Space {
             *self.joined.entry(pair_of(a, joint.b)).or_default() += 1;
             self.part_pair(a, joint.b);
         }
+        for body in [joint.a, Some(joint.b)].into_iter().flatten() {
+            self.joints_of.entry(body).or_default().insert(key);
+        }
+        self.led.insert(key);
         let turn = |k: Option<Key>| {
             k.and_then(|k| self.kept(self.slot(k)?))
                 .map_or(Turn::NONE, |k| k.turn)
@@ -1143,13 +1206,19 @@ impl Space {
     /// Wakes what's joined to something that went somewhere by itself.
     fn wake_joined(&mut self) {
         let mut wakes = Vec::new();
-        for (key, joint) in &self.joints {
+        let mut led = std::mem::take(&mut self.led);
+        led.retain(|key| {
+            let Some(joint) = self.joints.get(key) else {
+                return false;
+            };
             let two = [joint.made.a, Some(joint.made.b)];
             let now = two.map(|k| self.goes_alone(k?));
             if now != joint.was {
                 wakes.push((*key, now, two));
             }
-        }
+            now != [None, None]
+        });
+        self.led = led;
         for (key, now, two) in wakes {
             if let Some(joint) = self.joints.get_mut(&key) {
                 joint.was = now;
@@ -1196,6 +1265,12 @@ impl Space {
             return false;
         };
         for body in [joint.made.a, Some(joint.made.b)].into_iter().flatten() {
+            if let Some(joints) = self.joints_of.get_mut(&body) {
+                joints.remove(&key);
+                if joints.is_empty() {
+                    self.joints_of.remove(&body);
+                }
+            }
             self.wake(body);
             if let Some(kept) = self.slot(body).and_then(|s| self.kept_mut(s)) {
                 kept.stirred = true;
@@ -1240,6 +1315,12 @@ impl Space {
         self.joints.get(&key).map(|j| j.now)
     }
 
+    /// The joints that weren't asleep in the last step, some of them more than
+    /// once.
+    pub fn worked_joints(&self) -> &[JointKey] {
+        &self.worked
+    }
+
     /// Where the joint's two ends are in the world.
     pub fn joint_ends(&self, key: JointKey) -> Option<(Place, Place)> {
         let joint = &self.joints.get(&key)?.made;
@@ -1259,7 +1340,7 @@ impl Space {
         Counts {
             bodies: self.names.len(),
             awake: self.awake().count(),
-            near: self.near.len(),
+            near: self.near.iter().filter(|n| self.is_whole(n)).count(),
             asleep: self.groups.iter().flatten().count(),
             joints: self.joints.len(),
         }
@@ -1292,9 +1373,11 @@ impl Space {
     /// looked for often enough.
     pub fn step(&mut self, seconds: f32) -> &Report {
         self.report.clear();
+        self.worked.clear();
         if !(seconds > 0.0 && seconds.is_finite()) {
             return &self.report;
         }
+        self.tidy_near();
         let parts = within((seconds * 60.0 - 0.01).ceil(), 1.0, 600.0) as u32;
         for part in 0..parts {
             self.step_part(seconds / parts as f32, parts - part);
@@ -1402,6 +1485,9 @@ impl Space {
             let Some(kept) = self.kept_mut(slot) else {
                 continue;
             };
+            if kept.made.kind == Kind::Falls && kept.made.held {
+                continue;
+            }
             if kept.made.kind == Kind::Moved {
                 let Some((place, turn)) = kept.glides else {
                     continue;
@@ -1426,6 +1512,9 @@ impl Space {
             .map(|(_, slot)| *slot)
             .filter(|slot| self.kept(*slot).is_some_and(|k| k.stirred))
             .collect();
+        // Of two that both look round, the lesser finds the other.
+        let looks =
+            |k: &Kept| k.made.kind == Kind::Walks || (k.made.kind == Kind::Falls && k.awake);
         for slot in &stirred {
             let Some(kept) = self.kept(*slot) else {
                 continue;
@@ -1435,6 +1524,7 @@ impl Space {
                     let (other_slot, other_n) = slot_and_bit(holds);
                     if let Some(other) = self.kept(other_slot)
                         && let Some(other_bit) = other.bits.get(other_n)
+                        && !(other.stirred && looks(other) && other.key < kept.key)
                         && self.may_meet(kept, bit.part, other, other_bit.part)
                     {
                         let (n, m) = (n as u32, other_n as u32);
@@ -1980,10 +2070,28 @@ impl Space {
         self.ready_joints(work, small);
     }
 
-    fn ready_joints(&mut self, work: &mut Work, small: f32) {
+    fn ready_joints(&self, work: &mut Work, small: f32) {
         let settings = self.settings;
         work.joints.clear();
-        for (key, joint) in &self.joints {
+        if self.joints.is_empty() {
+            return;
+        }
+        // Those of what's awake, in order: by what's awake, if that's fewer.
+        let mut up: Vec<(&JointKey, &KeptJoint)> = Vec::new();
+        if work.active.len() < self.joints.len() {
+            let keys = work.active.iter().filter_map(|s| Some(self.kept(*s)?.key));
+            let mut joints: Vec<JointKey> = keys
+                .filter_map(|key| self.joints_of.get(&key))
+                .flatten()
+                .copied()
+                .collect();
+            joints.sort_unstable();
+            joints.dedup();
+            up.extend(joints.iter().filter_map(|k| self.joints.get_key_value(k)));
+        } else {
+            up.extend(&self.joints);
+        }
+        for (key, joint) in up {
             let made = &joint.made;
             let Some(b) = self.slot(made.b) else {
                 continue;
@@ -2127,6 +2235,7 @@ impl Space {
             }
         }
         let mut broke: Vec<JointKey> = Vec::new();
+        self.worked.extend(work.joints.iter().map(|j| j.key));
         for ready in &work.joints {
             let now = ready.now(&work.quick, small);
             if let Some(joint) = self.joints.get_mut(&ready.key) {
@@ -2455,7 +2564,10 @@ impl Space {
         for near in self.near.iter().filter(|n| !n.touch.is_none()) {
             join(place[near.a as usize], place[near.b as usize]);
         }
-        for joint in self.joints.values() {
+        for ready in &work.joints {
+            let Some(joint) = self.joints.get(&ready.key) else {
+                continue;
+            };
             let of = |k: Option<Key>| {
                 k.and_then(|k| self.slot(k))
                     .map_or(u32::MAX, |s| place[s as usize])
@@ -2493,7 +2605,7 @@ impl Space {
             .into_values()
             .map(|bodies| self.fall_asleep(bodies))
             .collect();
-        self.park_near(&groups);
+        self.park_near(&groups, false);
     }
 
     /// `bodies` put to sleep as one group.
@@ -2523,26 +2635,33 @@ impl Space {
     }
 
     /// What's near those in `groups`, just asleep, and as still goes with
-    /// them.
-    fn park_near(&mut self, groups: &[u32]) {
+    /// them: what's near two of them with the later, if they slept `in_turn`.
+    fn park_near(&mut self, groups: &[u32], in_turn: bool) {
         if groups.is_empty() {
             return;
         }
-        let new: BTreeSet<u32> = groups.iter().copied().collect();
+        let when = groups.iter().enumerate();
+        let new: BTreeMap<u32, usize> = when
+            .map(|(n, group)| (*group, if in_turn { n } else { 0 }))
+            .collect();
         self.put_in_order();
         let mut near = std::mem::take(&mut self.near);
         let mut parked: BTreeMap<u32, Vec<Near>> = BTreeMap::new();
         let group_of = |slot: u32| {
             let kept = self.kept(slot).filter(|k| !k.awake)?;
-            kept.group.filter(|g| new.contains(g))
+            let group = kept.group?;
+            Some((*new.get(&group)?, group))
         };
+        // Held still counts as up: let go, it goes on touching what it did.
         let is_up = |slot: u32| {
             self.kept(slot)
-                .is_some_and(|k| k.is_active() || (k.awake && k.is_loose()))
+                .is_some_and(|k| k.is_active() || (k.awake && k.made.kind == Kind::Falls))
         };
         near.retain(|n| {
-            let Some(group) = group_of(n.a).or(group_of(n.b)) else {
-                return true;
+            let group = match (group_of(n.a), group_of(n.b)) {
+                (Some(a), Some(b)) if b.0 > a.0 => b.1,
+                (Some((_, group)), _) | (None, Some((_, group))) => group,
+                (None, None) => return true,
             };
             if is_up(n.a) || is_up(n.b) {
                 return true;
@@ -2577,7 +2696,7 @@ impl Space {
             }
         }
         // Asleep again within the step isn't waking.
-        let slept = &self.report.slept;
+        let slept: BTreeSet<Key> = self.report.slept.iter().copied().collect();
         let mut woke = std::mem::take(&mut self.woke);
         woke.sort_unstable();
         woke.dedup();
@@ -2618,7 +2737,8 @@ impl Space {
             }
             add(u64::from(kept.awake));
         }
-        for near in self.near.iter().filter(|n| !n.touch.is_none()) {
+        let near = self.near.iter().filter(|n| !n.touch.is_none());
+        for near in near.filter(|n| self.is_whole(n)) {
             add(near.id.a ^ near.id.b.rotate_left(32));
             for (out, along) in near.forces {
                 add(small(out));

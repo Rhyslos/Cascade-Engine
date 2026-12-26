@@ -20,6 +20,12 @@ pub const THICK: f32 = 0.35;
 pub const BENDS: f32 = 50.0;
 /// How quickly a limb stops spinning by itself.
 const SPIN_SLOWS: f32 = 5.0;
+/// How long someone limp has fallen by, in seconds: what still hangs from them
+/// then rubs in its joints, or it'd swing on and on and keep them awake.
+const FALLEN: f32 = 2.0;
+/// How hard a limb rubs in its joint, as a share of its weight held out at its
+/// length.
+const RUBS: f32 = 0.08;
 /// How often a second a limb as stiff as can be springs back.
 const STIFFEST: f32 = 9.0;
 /// How far below it someone getting up looks for ground, in units.
@@ -42,6 +48,11 @@ pub struct Limp {
     /// Going back: how long is left and how long it takes, in seconds, and
     /// where its entity comes from and goes.
     pub rising: Option<Rising>,
+    /// How long they've been limp, in seconds, since the game was opened.
+    pub been: f32,
+    /// Where its entity stood when it was last turned as its limbs are, for
+    /// one whose limbs all slept by then.
+    pub lay: Option<Transform>,
     /// Its collider and its character were on.
     pub was_on: [bool; 2],
 }
@@ -455,7 +466,13 @@ impl World {
             let (Some(limp), Some(skeleton)) = (on.limp.as_deref(), skeletons(&on.file)) else {
                 continue;
             };
-            if limp.rising.is_some() || (limp.whole && limp.stiff <= 0.0) {
+            if limp.rising.is_some() {
+                continue;
+            }
+            if limp.whole && limp.stiff <= 0.0 {
+                if limp.been >= FALLEN {
+                    self.rub_limbs(limp.limbs.values().copied().collect());
+                }
                 continue;
             }
             let animated = crate::skeletons::OnEntity {
@@ -498,6 +515,26 @@ impl World {
         }
     }
 
+    /// Has `limbs`, those awake, rub in their joints if they don't yet.
+    fn rub_limbs(&mut self, limbs: Vec<EntityId>) {
+        let pull = crate::world::length(self.gravity());
+        for limb in limbs {
+            let Some(entity) = self.get(limb) else {
+                continue;
+            };
+            let swings =
+                !self.sleeps(limb) && entity.joint.as_ref().is_some_and(|j| j.motor.is_none());
+            let long = match entity.collider.as_ref().map(|c| &c.shape) {
+                Some(Shape::Pill { size, .. }) if swings => size[0],
+                _ => continue,
+            };
+            let weight = self.weight_of(limb).map_or(0.0, |(weight, _)| weight);
+            if let Some(joint) = self.get_mut(limb).and_then(|e| e.joint.as_mut()) {
+                joint.motor = Some([0.0, weight * pull * long * RUBS]);
+            }
+        }
+    }
+
     /// After the physics steps: turns the bones as their limbs are, takes
     /// their entities along, and brings those getting up back to their
     /// animation, over a tick of `seconds`. Whose bones moved.
@@ -521,13 +558,14 @@ impl World {
         }
         let mut moved = Vec::new();
         for id in self.having(Kind::Limp) {
-            if !self.runs(id) {
+            if !self.runs(id) || self.lies_still(id) {
                 continue;
             }
             let Some(mut limp) = self.limp_of(id).cloned() else {
                 continue;
             };
             moved.push(id);
+            limp.been += seconds;
             if let Some(mut rising) = limp.rising {
                 rising.left -= seconds;
                 limp.rising = Some(rising);
@@ -544,6 +582,25 @@ impl World {
             self.follow_own_limbs(id, limp, skeletons, time, per_unit);
         }
         moved
+    }
+
+    /// Whether all of `id` is limp and asleep, and it's already as its limbs
+    /// lie.
+    fn lies_still(&self, id: EntityId) -> bool {
+        self.limp_of(id).is_some_and(|l| {
+            l.whole
+                && l.rising.is_none()
+                && l.lasts.is_none()
+                && l.lay.is_some()
+                && l.lay == self.world_transform(id)
+                && l.limbs.values().all(|limb| self.sleeps(*limb))
+        })
+    }
+
+    /// Whether `id` has a body that's asleep.
+    fn sleeps(&self, id: EntityId) -> bool {
+        let body = self.get(id).and_then(|e| e.body.as_deref());
+        body.is_some_and(|b| b.asleep)
     }
 
     /// `id`, getting up, a moment on.
@@ -644,6 +701,8 @@ impl World {
                 );
             }
         }
+        let all_sleep = limp.limbs.values().all(|limb| self.sleeps(*limb));
+        limp.lay = self.world_transform(id).filter(|_| all_sleep);
         if let Some(on) = self.get_mut(id).and_then(|e| e.skeleton.as_deref_mut()) {
             on.limp = (!limp.limbs.is_empty()).then(|| Box::new(limp));
         }

@@ -505,9 +505,11 @@ impl Bodies {
         world: &mut World,
         broke: &[rows::JointKey],
     ) -> Vec<EntityId> {
-        for id in self.joints.keys() {
-            let now = self.space.joint_now(key_of(*id));
-            let held = world.state_mut(*id).and_then(|e| e.joint.as_mut());
+        for key in self.space.worked_joints() {
+            let now = self.space.joint_now(*key);
+            let held = world
+                .state_mut(EntityId::from_bits(*key))
+                .and_then(|e| e.joint.as_mut());
             if let (Some(now), Some(held)) = (now, held.and_then(|j| j.held.as_mut())) {
                 held.turned = now.angle;
             }

@@ -86,6 +86,15 @@ impl Lent {
         }
     }
 
+    /// What was on the move in the last step: bodies awake, what walks, and
+    /// what's moved by code.
+    pub(crate) fn on_the_move(&self) -> Vec<EntityId> {
+        self.0.as_ref().map_or_else(Vec::new, |b| {
+            let named = |key| b.names.get(&key).copied();
+            b.space.on_the_move().filter_map(named).collect()
+        })
+    }
+
     /// How many pixels a unit it goes by.
     pub(crate) fn per_unit(&self) -> f32 {
         self.0.as_ref().map_or(16.0, |b| b.per_unit)
@@ -271,6 +280,8 @@ pub(crate) struct Bodies {
     next_born: Key,
     per_unit: f32,
     held: bool,
+    /// Something changed since what's to be held still was last looked at.
+    unsure: bool,
     pub(crate) tick: u64,
     /// How long a tick is.
     seconds: f32,
@@ -584,6 +595,7 @@ impl Bodies {
             next_born: 1,
             per_unit,
             held: false,
+            unsure: false,
             tick: 0,
             seconds: 1.0 / 60.0,
             fresh: true,
@@ -962,6 +974,7 @@ impl Bodies {
         if changed.is_empty() && moved.is_empty() {
             return;
         }
+        self.unsure = true;
         // What's gone.
         let mut gone: Vec<EntityId> = Vec::new();
         for slot in &changed {
@@ -1359,7 +1372,7 @@ impl Bodies {
             .walkers
             .iter()
             .filter_map(|id| Some(self.known.get(id)?.key));
-        let keys: Vec<Key> = self.space.awake().chain(walks).collect();
+        let keys: Vec<Key> = self.space.falling().chain(walks).collect();
         let mut wanted: BTreeSet<(EntityId, (i32, i32))> = BTreeSet::new();
         for key in keys {
             let (Some(area), Some(state)) = (self.space.bounds(key), self.space.state(key)) else {
@@ -1401,7 +1414,8 @@ impl Bodies {
     /// Holds still what doesn't run while the game is held, and lets it go
     /// after.
     fn hold(&mut self, world: &World) {
-        let all = world.held || self.held;
+        let unsure = std::mem::take(&mut self.unsure);
+        let all = world.held != self.held || (world.held && unsure);
         self.held = world.held;
         let space = &mut self.space;
         let mut hold = |id: &EntityId, known: &Known| {
@@ -1428,7 +1442,7 @@ impl Bodies {
         if self.maps.is_empty() {
             return;
         }
-        let keys: Vec<Key> = self.space.awake().collect();
+        let keys: Vec<Key> = self.space.falling().collect();
         for key in keys {
             let Some(state) = self.space.state(key) else {
                 continue;
@@ -1497,12 +1511,13 @@ impl Bodies {
         })
     }
 
-    /// Where everything went, written in the world: which entities moved.
-    fn write(&mut self, world: &mut World, slept: &[Key]) -> Vec<EntityId> {
+    /// Where everything went, written in the world, and that `others` slept
+    /// or woke: which entities moved.
+    fn write(&mut self, world: &mut World, others: [&[Key]; 2]) -> Vec<EntityId> {
         let mut went: Vec<(usize, EntityId, Key)> = self
             .space
-            .awake()
-            .chain(slept.iter().copied())
+            .falling()
+            .chain(others.into_iter().flatten().copied())
             .filter_map(|key| {
                 let id = *self.names.get(&key)?;
                 Some((0, id, key))
@@ -1518,6 +1533,7 @@ impl Bodies {
             }
         }
         went.sort_unstable();
+        went.dedup();
         // What's below something that went, and has a body of its own, stays
         // where it is in the world.
         let going: BTreeSet<EntityId> = went.iter().map(|(_, id, _)| *id).collect();
@@ -1760,7 +1776,7 @@ impl World {
         bodies.follow_holds(self);
         bodies.push_areas(self, seconds);
         let report = bodies.space.step(seconds).clone();
-        let mut moved = bodies.write(self, &report.slept);
+        let mut moved = bodies.write(self, [&report.slept, &report.woke]);
         moved.extend(&bodies.driven);
         self.note_sliding(&bodies);
         let broke = bodies.write_joints(self, &report.broke);
@@ -1909,6 +1925,13 @@ impl World {
             place.position = local.position;
             place.rotation = local.rotation;
         }
+    }
+
+    /// The bodies that moved in the last tick, or may have.
+    pub(crate) fn bodies_on_the_move(&self) -> Vec<EntityId> {
+        let mut found = self.bodies.on_the_move();
+        found.retain(|id| self.get(*id).is_some_and(|e| e.body.is_some()));
+        found
     }
 
     /// How much the physics is doing: nothing while nothing needs it.

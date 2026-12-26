@@ -331,3 +331,30 @@ fn someone_limp_goes_to_another_level_on_their_feet_and_takes_nothing_there_away
     }
     assert_eq!(house.iter().count(), count + 1);
 }
+
+#[test]
+fn arms_left_hanging_come_to_rest_and_whoever_sleeps_is_left_as_they_lie() {
+    let skeleton = person();
+    let mut world = World::default();
+    floor(&mut world);
+    let all: Vec<EntityId> = (0..30)
+        .map(|n| stood(&mut world, [n as f32 * 1.2 - 18.0, 0.0], n % 2 == 0))
+        .collect();
+    for id in &all {
+        assert!(go(&mut world, *id, &skeleton, Which::All, 0.0));
+    }
+    (0..360).for_each(|_| tick(&mut world, &skeleton));
+    assert_eq!(world.body_counts().awake, 0);
+    let of = |_: &str| Some(&skeleton);
+    assert!(world.follow_limbs(&of, 0.0, TICK, PER_UNIT).is_empty());
+    // Knocked, or put elsewhere, they go where their limbs go again.
+    let limb = world.limb(all[3], "Head").unwrap();
+    world.knock(limb, [2.0, 0.0], None, PER_UNIT);
+    world.place_mut(all[5]).unwrap().position[0] += 1.0;
+    let moved = world.follow_limbs(&of, 0.0, TICK, PER_UNIT);
+    assert_eq!(moved, [all[3], all[5]]);
+    let first = world.limb(all[5], "Body").unwrap();
+    let at = world.world_transform(first).unwrap().position;
+    let start = pose(&world, all[5], &skeleton)[0].start;
+    assert!(crate::world::length([at[0] - start[0], at[1] - start[1]]) < 0.01);
+}

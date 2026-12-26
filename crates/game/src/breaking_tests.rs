@@ -238,3 +238,31 @@ fn broken_tiles_are_made_of_what_they_were_in_the_map() {
     }
     assert!(bits > 1 && tiles == 3, "{bits} bits, {tiles} tiles");
 }
+
+#[test]
+fn a_big_blast_breaks_every_tile_but_leaves_no_more_bits_than_may_lie_about() {
+    let mut world = World::default();
+    let row = "b".repeat(30);
+    let wall = bricks(&mut world, &vec![row.as_str(); 20]);
+    let count = world.break_tiles([15.0, 10.0], 9.0, f32::INFINITY, PER_UNIT);
+    assert!(count > 200);
+    assert!(left(&world, wall) <= 600 - count);
+    assert!(
+        (150..=MOST_LYING).contains(&world.lying.len()),
+        "{}",
+        world.lying.len()
+    );
+    // And one after another, soon none but the last.
+    for n in 0..5 {
+        let wall = bricks(&mut world, &vec![row.as_str(); 20]);
+        world.place_mut(wall).unwrap().position[0] = 100.0 * n as f32 + 100.0;
+        world.break_tiles(
+            [100.0 * n as f32 + 115.0, 10.0],
+            9.0,
+            f32::INFINITY,
+            PER_UNIT,
+        );
+        run(&mut world, 1);
+        assert!(world.lying.len() <= 2 * MOST_LYING, "{}", world.lying.len());
+    }
+}

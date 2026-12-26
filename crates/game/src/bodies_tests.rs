@@ -450,3 +450,86 @@ fn walkers_stop_bodies_without_being_moved() {
     assert_eq!(place(&world, hero), [0.0, 0.0]);
     assert!(place(&world, one)[0] > 0.9, "{:?}", place(&world, one));
 }
+
+#[test]
+fn whats_set_to_keep_running_while_the_game_is_held_does_and_stops() {
+    let mut world = World::default();
+    let all: Vec<EntityId> = (0..3)
+        .map(|n| crate_at(&mut world, [n as f32 * 3.0, 50.0]))
+        .collect();
+    let high =
+        |world: &World| [0, 1, 2].map(|n| world.world_transform(all[n]).unwrap().position[1]);
+    let falls = |world: &mut World| {
+        let before = high(world);
+        (0..3).for_each(|_| drop(world.step_bodies(TICK, PER_UNIT)));
+        let after = high(world);
+        [0, 1, 2].map(|n| after[n] < before[n])
+    };
+    assert_eq!(falls(&mut world), [true; 3]);
+    world.held = true;
+    assert_eq!(falls(&mut world), [false; 3]);
+    world.get_mut(all[1]).unwrap().keeps_running = true;
+    assert_eq!(falls(&mut world), [false, true, false]);
+    world.get_mut(all[1]).unwrap().keeps_running = false;
+    // Asked something meanwhile, it's held all the same.
+    world.get_mut(all[2]).unwrap().body.as_mut().unwrap().weight = Some(4.0);
+    world.knock(all[2], [1.0, 0.0], None, PER_UNIT);
+    assert_eq!(falls(&mut world), [false; 3]);
+    world.held = false;
+    assert_eq!(falls(&mut world), [true; 3]);
+}
+
+#[test]
+fn ground_not_traced_again_after_a_tile_changes_would_be_the_same() {
+    let mut random = crate::random::Random::new(3);
+    let plain = crate::body_ground::tests::plain_tile();
+    let tile = |name: &str, change: &dyn Fn(&mut Tile)| {
+        let mut tile = Tile {
+            name: name.to_string(),
+            ..plain.clone()
+        };
+        change(&mut tile);
+        tile
+    };
+    let kinds = vec![
+        tile("Whole", &|_| {}),
+        tile("Slope", &|t| {
+            t.outline = vec![[0.0, 16.0], [16.0, 16.0], [16.0, 0.0]]
+        }),
+        tile("Half", &|t| {
+            t.outline = vec![[0.0, 8.0], [16.0, 8.0], [16.0, 16.0], [0.0, 16.0]];
+        }),
+        tile("Plank", &|t| t.one_way = true),
+        tile("Ice", &|t| t.material = "Ice".to_string()),
+        tile("Air", &|t| t.solid = false),
+    ];
+    let mut map = TileMap::new("tiles", [16, 16]);
+    map.tiles = std::sync::Arc::new(kinds.clone());
+    let mut spots = 0;
+    for step in 0..4_000 {
+        let before = map.clone();
+        // Mostly by the borders of the square at 0, 0.
+        let near = |random: &mut crate::random::Random| match random.int(0, 2) {
+            0 => random.int(-4, 3) as i32,
+            1 => random.int(12, 19) as i32,
+            _ => random.int(-4, 19) as i32,
+        };
+        let at = (near(&mut random), near(&mut random));
+        let which = random.int(0, 8) as usize;
+        map.set(at, kinds.get(which).map(|t| t.name.as_str()));
+        let (was, now) = (squares_round(&before, (0, 0)), squares_round(&map, (0, 0)));
+        let same = (now.iter().zip(&was).enumerate()).all(|(n, (a, b))| {
+            a.is(b) || (n != MIDDLE && a.is_beside(b, side_of(n), crate::body_ground::DEEP))
+        });
+        if same && step > 200 {
+            let collider = Collider::solid(Shape::Tiles);
+            let traced = |map: &TileMap| {
+                let collider = &collider;
+                format!("{:?}", Solid { map, collider }.trace((0, 0)))
+            };
+            assert_eq!(traced(&before), traced(&map), "{at:?}");
+            spots += 1;
+        }
+    }
+    assert!(spots > 500, "{spots}");
+}
