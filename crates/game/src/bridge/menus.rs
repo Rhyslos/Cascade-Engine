@@ -40,7 +40,7 @@ pub(super) struct Menus {
     /// The game's picture, in pixels.
     pub(super) resolution: Option<[u32; 2]>,
     /// What the mouse was on at the last tick.
-    pointed: Option<OnButton>,
+    pub(super) pointed: Option<OnButton>,
     /// The way Move is held, and how long until it goes on.
     held: Option<([i8; 2], f64)>,
     /// The button game code sent the keys to, and the tick it did, until
@@ -68,7 +68,7 @@ impl Context {
         });
         let moved = pointed != self.menus.pointed;
         self.menus.pointed.clone_from(&pointed);
-        let way = self.menu_way();
+        let way = self.menu_way(self.frame.get("Move").axis);
         let buttons = self.menu_buttons();
         // Forgotten once its screen is hidden, or the player goes elsewhere.
         let sent = self.menus.sent.take().filter(|(sent, _)| {
@@ -170,10 +170,9 @@ impl Context {
         })
     }
 
-    /// The way to go this tick, across and down, if any: as Move is pushed,
-    /// then again and again while it's held.
-    fn menu_way(&mut self) -> Option<[i8; 2]> {
-        let [x, y] = self.frame.get("Move").axis;
+    /// The way to go this tick, across and down, if any: as it's pushed, `x`
+    /// and `y`, then again and again while it's held.
+    pub(super) fn menu_way(&mut self, [x, y]: [f32; 2]) -> Option<[i8; 2]> {
         let way = if x.abs().max(y.abs()) < LEANS {
             self.menus.held = None;
             return None;
@@ -220,6 +219,12 @@ impl Context {
             .unwrap_or_default()
     }
 
+    /// How big `screen` is laid out.
+    pub(super) fn design_of(&self, screen: &Screen) -> [f32; 2] {
+        let picture = self.menus.resolution.unwrap_or(PICTURE);
+        screen.design.unwrap_or(picture).map(|v| v.max(1) as f32)
+    }
+
     /// The buttons of `screen`, called `name`, as it's shown.
     pub(super) fn buttons_of(&self, name: &str, screen: &Screen) -> Vec<Button> {
         let path = |element: &Element| format!("{name}.{}", element.name);
@@ -229,9 +234,8 @@ impl Context {
                 .get(&path(element))
                 .map_or(&[], Vec::as_slice)
         };
-        let picture = self.menus.resolution.unwrap_or(PICTURE);
         let laid = screen.layout(
-            screen.design.unwrap_or(picture).map(|v| v.max(1) as f32),
+            self.design_of(screen),
             &Asks {
                 // Only where a list's text is its first part does its size
                 // move a button, so its letters needn't be measured.
@@ -333,7 +337,7 @@ impl Iterator for Ups<'_> {
 
 /// The button `way` from button `now`: the nearest in line with it that
 /// way, or else the nearest to the side; past the last, round to the first.
-fn next(buttons: &[Button], now: usize, way: [i8; 2]) -> usize {
+pub(super) fn next(buttons: &[Button], now: usize, way: [i8; 2]) -> usize {
     let from = buttons[now].middle;
     // How far along the way each is, and how far to its side.
     let place = |b: &Button| {

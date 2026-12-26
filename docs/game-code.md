@@ -1103,7 +1103,7 @@ export single module Shop {
 end
 ```
 
-- **Text boxes** (+ › Text box) take words the player types, one line, up to the letters its **Longest** says. A click on it or Accept starts, Enter keeps, Esc puts back what was there, and Tab keeps and goes to the next part. Going on to click elsewhere keeps too. While a player types, the game hears none of the keys. Kept, the words are heard as the event under **When kept** (`FarmNamed`), and **`Screens.wordsIn(part)`** is what's in it at any time. `Screens.setText` puts words in it, and `Screens.setHint` changes what it says while it's empty:
+- **Text boxes** (+ › Text box) take words the player types, one line, up to the letters its **Longest** says. A click on it or Accept starts, Enter keeps, Esc puts back what was there, and Tab keeps and goes to the next part. Going on to click elsewhere keeps too. With a gamepad, Accept brings up a keyboard on the screen, in the box's colours and with the letters of the player's language: A types, X deletes, Y is a space, B puts back and Start keeps. A second click on the box brings it up for the mouse. While a player types, the game hears none of the keys. Kept, the words are heard as the event under **When kept** (`FarmNamed`), and **`Screens.wordsIn(part)`** is what's in it at any time. `Screens.setText` puts words in it, and `Screens.setHint` changes what it says while it's empty:
 
 ```cas
 import FarmNamed from "game";

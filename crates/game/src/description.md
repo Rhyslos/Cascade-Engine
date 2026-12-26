@@ -73,6 +73,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `shapes.rs` | Drawn shapes: points and bends, their outline, filling it with triangles, and whether a place is on one. |
 | `conversations.rs` | Conversations: their nodes, and the way through. |
 | `dialogue_box.rs` | The dialogue box, as a screen. |
+| `keyboard.rs` | The keyboard on the screen a gamepad types on, and each language's letters. |
 | `typing.rs` | A line of words being typed, and which keys do what to it. |
 | `placed_sounds.rs` | Sounds placed in a level, on an entity or all over its zone: which are heard from somewhere, and how. |
 | `trails.rs` | An entity's trail: copies or a ribbon, how long and which colour. |

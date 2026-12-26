@@ -128,7 +128,9 @@ export single module Farm {
 end
 ```
 
-A click, or Accept with the box lit, starts typing. `Enter` keeps the words, `Esc` puts back what was there, and `Tab` keeps them and goes to the next part. The game hears none of the keys meanwhile, so an E in a name opens no bag.
+A click, or Accept with the box lit, starts typing. `Enter` keeps the words, `Esc` puts back what was there, and `Tab` keeps them and goes to the next part. **With a gamepad,** a keyboard comes up on the screen, in the box's own colours and with the letters of the player's language. `A` types, `X` deletes, `Y` is a space, `B` puts back what was there and `Start` keeps. A second click on the box brings it up too, for a player with only a mouse.
+
+The game hears none of the keys meanwhile, so an E in a name opens no bag.
 
 `Screens.wordsIn(ScreenPart.Title.Name)` reads the box at any time, such as when **Start** is pressed.
 
