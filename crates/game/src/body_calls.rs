@@ -367,7 +367,7 @@ impl World {
     /// something that walks, by what holds it up for a body.
     pub fn stands_on(&self, id: EntityId) -> Option<(EntityId, [f32; 2])> {
         if let Some(on) = self.feet.get(&id).and_then(|f| f.on.as_ref()) {
-            return Some((on.entity, on.normal));
+            return Some((Bodies::owner(self, on.entity), on.normal));
         }
         let pull = self.gravity();
         let long = length(pull).max(f32::EPSILON);

@@ -562,3 +562,58 @@ fn run_keys(world: &mut World, ticks: u32) {
         world.run_characters(&frame, TICK, PER_UNIT, 0.0);
     }
 }
+
+/// A cart whose only collider is its child's, a unit square with its feet at
+/// its place.
+fn cart(world: &mut World, at: [f32; 2], weight: f32) -> (EntityId, EntityId) {
+    let cart = world.spawn("Cart", Transform::at(at));
+    world.get_mut(cart).unwrap().body = Some(Box::new(Part {
+        weight: Some(weight),
+        ..Part::default()
+    }));
+    let part = world.spawn_child(cart, "Bed", Transform::default());
+    world.get_mut(part).unwrap().collider = Some(Collider::solid(Shape::Box {
+        size: [1.0, 1.0],
+        offset: [0.0, 0.5],
+    }));
+    (cart, part)
+}
+
+#[test]
+fn a_body_s_child_is_pushed_ridden_and_passed_through_as_the_body_is() {
+    let mut world = wide();
+    let me = hero(&mut world, [0.0, 0.0]);
+    let (one, _) = cart(&mut world, [1.5, 0.0], 0.3);
+    walk(&mut world, me, 6.0, 1.0);
+    let went = place(&world, one)[0];
+    assert!(went > 4.0, "pushed by its child to {went}");
+    assert_eq!(world.pushed_by(me), Some(one));
+
+    // On top of it, he weighs on it and goes where it goes.
+    let mut world = wide();
+    let me = hero(&mut world, [0.0, 1.0]);
+    let (one, _) = cart(&mut world, [0.0, 0.0], 5.0);
+    walk(&mut world, me, 0.0, 0.2);
+    for _ in 0..60 {
+        world.set_speed(one, Some([3.0, 0.0]), None, PER_UNIT);
+        walk(&mut world, me, 0.0, TICK);
+    }
+    let [x, y] = place(&world, me);
+    let carried = place(&world, one)[0];
+    assert!(carried > 2.0, "{carried}");
+    assert!(
+        (x - carried).abs() < 0.1 && (y - 1.0).abs() < 0.05,
+        "{x} {y}"
+    );
+    assert_eq!(world.stands_on(me).unwrap().0, one);
+    let pressed: f32 = world.contacts(one).iter().map(|c| c.push).sum();
+    assert!(pressed > 5.5 * 50.0, "he weighs on it: {pressed}");
+
+    // Told to pass through the cart, he passes through all of it.
+    let mut world = wide();
+    let me = hero(&mut world, [0.0, 0.0]);
+    let (one, _) = cart(&mut world, [1.5, 0.0], 5.0);
+    world.set_never_meet(me, one, true);
+    walk(&mut world, me, 6.0, 1.0);
+    assert!(place(&world, me)[0] > 5.5, "{:?}", place(&world, me));
+}

@@ -114,10 +114,13 @@ impl Bodies {
                 continue;
             };
             let feet = world.feet.get(&id);
-            let on = feet
+            // The body it stands on, by a child's collider or its own.
+            let (on, on_body) = feet
                 .and_then(|f| f.on.as_ref())
-                .filter(|on| world.is_loose_body(on.entity));
-            let on_key = on.and_then(|on| self.known.get(&on.entity)).map(|k| k.key);
+                .map(|on| (on, Self::owner(world, on.entity)))
+                .filter(|(_, body)| world.is_loose_body(*body))
+                .unzip();
+            let on_key = on_body.and_then(|on| self.known.get(&on)).map(|k| k.key);
             let place = Place::from(now.position);
             let Some(known) = self.known.get_mut(&id) else {
                 continue;
@@ -133,7 +136,7 @@ impl Bodies {
             let stood_on = known.stood_on;
             known.placed = now;
             known.moving = (moving.into(), 0.0);
-            known.stood_on = on.map(|on| on.entity);
+            known.stood_on = on_body;
             let left = stood_on.filter(|was| known.stood_on != Some(*was));
             let left = left.and_then(|was| self.known.get(&was)).map(|k| k.key);
             // How hard what's on its head pressed, before it's stood anew.
@@ -179,7 +182,7 @@ impl Bodies {
                 let at = Place::from(on.at);
                 let back = if pushing { -push } else { V2::ZERO };
                 presses.push((on_key, pressed + back, at, pushing));
-                if stood_on != Some(on.entity) {
+                if stood_on != on_body {
                     // Landing.
                     let fall = (-before.dot(up)).max(0.0);
                     knocks.push((on_key, up * (-fall * weight), at));

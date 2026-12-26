@@ -11,6 +11,7 @@
 //! It works in its own frame, where its up is up, so walking round a planet
 //! is walking.
 
+use crate::bodies::Bodies;
 use crate::body_ground::Solid;
 use crate::colliders::{Block, Shape};
 use crate::grid::{Area, around};
@@ -67,7 +68,7 @@ pub(crate) struct Feet {
 /// What something stands on.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Footing {
-    /// Whose collider.
+    /// Whose collider: a child's, for a part of a body.
     pub(crate) entity: EntityId,
     /// The cell of its tile map, for a tile.
     pub(crate) cell: Option<(i32, i32)>,
@@ -617,6 +618,7 @@ impl World {
             going.go(&feet, going.frame.see_way(shift), carrier);
         }
         going.get_out(&mut feet);
+        feet.crushed = feet.crushed.map(|by| Bodies::owner(self, by));
         let by = by.map(|v| if v.is_finite() { v } else { 0.0 });
         let mut touched = going.go(&feet, going.frame.see_way(by), None);
         feet.wanted = by.map(|v| v / seconds);
@@ -626,7 +628,7 @@ impl World {
             && feet
                 .on
                 .as_ref()
-                .is_some_and(|on| self.is_loose_body(on.entity))
+                .is_some_and(|on| self.is_loose_body(Bodies::owner(self, on.entity)))
         {
             feet.on = None;
             touched.ground = false;
@@ -634,7 +636,7 @@ impl World {
         let outward = |out: V2| going.frame.back_way(out.into());
         feet.wall = going.wall.map(|(e, out)| (e, outward(out)));
         feet.ceiling = going.ceiling.map(|(e, out)| (e, outward(out)));
-        feet.pushing = going.pushing;
+        feet.pushing = going.pushing.map(|on| Bodies::owner(self, on));
         touched.pushing = going.pushing.is_some();
         going.clear_of(&mut feet);
         let moved = going.moved();
@@ -1381,7 +1383,7 @@ impl World {
     /// Whether `id` takes along whoever walks on it: bodies do, and what's
     /// ticked to.
     fn carries_walkers(&self, id: EntityId) -> bool {
-        self.is_loose_body(id)
+        self.is_loose_body(Bodies::owner(self, id))
             || self
                 .get(id)
                 .and_then(crate::world::Entity::blocking)
@@ -1416,19 +1418,25 @@ impl World {
             let Some(collider) = entity.blocking() else {
                 continue;
             };
+            // What a child's collider is part of goes and meets as one.
+            let whole = Bodies::owner(self, *other);
             if collider.layers & layers == 0
-                || id.is_some_and(|id| self.is_family(id, *other) || self.never_meet(id, *other))
+                || id.is_some_and(|id| {
+                    self.is_family(id, *other)
+                        || self.never_meet(id, *other)
+                        || (whole != *other && self.never_meet(id, whole))
+                })
             {
                 continue;
             }
-            let loose = self.is_loose_body(*other);
+            let loose = self.is_loose_body(whole);
             let thing = |form: Form, cell: Option<(i32, i32)>| Thing {
                 entity: *other,
                 cell,
                 one_way: collider.one_way || matches!(form, Form::Line(..)),
                 form,
                 loose,
-                moves: loose || self.bodies.is_moved(*other),
+                moves: loose || self.bodies.is_moved(whole),
             };
             let place = |p: [f32; 2]| V2::from(frame.see(p));
             let area_form = |own: Area| match frame.turn {
