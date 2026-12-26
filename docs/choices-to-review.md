@@ -1315,3 +1315,4 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A load heavier than its carrier can push hangs a little lower and drags behind.** *Alternative:* everything carried as if it weighed nothing.
 - **`entity.carriedBy()`** says who carries something, beside `carried()`.
 - **The sample Yard holds everything the physics does in one level,** as its playground and its example. *Alternative:* a small sample for each part.
+- **The manual has four new pages:** Physics, Joints, Wind water and blasts, and Breaking things, with pictures from the sample yard. What code can do is five new sections of `docs/game-code.md`.

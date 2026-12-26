@@ -26,7 +26,8 @@ The small pictures under **Other shapes** show how the game would look on differ
 | **Draw layers** | What's in front of what ([Draw order](draw-order.md)). |
 | **Palettes** | Sets of colours a picture can be shown in ([Palettes](light-trails-palettes.md#palettes)). |
 | **Sound** | How loud the game is made, how music changes, and how far off sounds are heard ([Sound](sound.md)). |
-| **Slopes** | The steepest ground a walker walks up. |
+| **Physics** | The steepest ground a walker walks up, how hard gravity pulls bodies, and Full or Legacy movement ([Physics](physics.md)). |
+| **Materials** | What things are made of: how they grip, bounce, weigh and sound ([Materials](physics.md#materials)). |
 | **Layers** | Names for the collision layers ([Colliders](colliders.md#layers)). |
 | **Actions** | The game's keys ([below](#the-games-keys)). |
 | **Gamepad** | How far a stick leans before it counts, and rumble. |

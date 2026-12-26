@@ -37,6 +37,7 @@ The right mouse button empties cells with any tool. `Ctrl + click` several tiles
 
 **Make it solid**
 - **+ Component › Collider**. Every painted cell blocks, but those whose tile isn't **Solid** on its sheet. **+ Floor tile** names tiles that are walked over in this map alone.
+- On the sheet's **Collision** tab, draw a tile's own shape (a slope, half a block, several pieces), make it solid only from above, and say what it's made of and how hard a hit [breaks it](breaking.md#break-tiles).
 
 **More layers:** **New layer above**, on the Tile map card, adds an empty copy of the map drawn over it. Paint fences and flowers on that, so each can be erased on its own.
 

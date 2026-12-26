@@ -7,7 +7,7 @@
 #                                                  # its Export page as people
 #                                                  # see it, with real sizes
 #   tools/guide-pictures/take-pictures.sh town     # one part: first-level,
-#                                                  # platformer, town, newer or tour
+#                                                  # platformer, town, newer, yard or tour
 #
 # Needs Xvfb, xdotool, xclip, ImageMagick and a Vulkan driver (Mesa's
 # software one will do). It draws on a screen of its own, 1440 x 900, with a
@@ -226,6 +226,15 @@ part_newer() {
     find_ "Hero.cflow"; sleep 1.5; for _ in 1 2 3; do xdotool mousemove 270 330 click 4; sleep .15; done; sleep .5; shot flow 0 44 1440 590 1100
 }
 
+part_yard() {
+    open_sample yard
+    find_ "Crate5"; zoom_ 169; shot crates 250 74 870 560; down 9; shot body-card 1120 74 320 560; up
+    find_ "Seesaw"; zoom_ 169; down 20; shot joint-card 1120 74 320 560; up
+    find_ "Fan"; zoom_ 169; shot wind 250 74 870 560
+    find_ "Glass2"; down 24; shot breaks-card 1120 74 320 560; up
+    c 1174 22; sleep 3; f; xdotool keydown d; sleep .8; xdotool keyup d; sleep 1; shot yard-playing 0 0 1440 900 1100
+}
+
 part_tour() {
     open_sample first-level
     shot tour 0 0 1440 900 1100; label_ tour 60 22 1 250 22 2 560 22 3 960 22 4 1240 22 5 150 59 6 470 59 7 660 93 8 520 601 9 1290 100 10 700 649 11 640 888 12
@@ -233,7 +242,7 @@ part_tour() {
     sed -i 's/entity.position.x</entity.positon.x</; s/entity.mirrored/entity.mirored/' "$EDHOME/Games/first-level/Hero.cas"; sleep 4; c 480 649; sleep 1; shot problems 250 632 870 245
 }
 
-for part in ${1:-first-level platformer town newer tour}; do
+for part in ${1:-first-level platformer town newer yard tour}; do
     echo "$part"
     "part_${part//-/_}"
 done

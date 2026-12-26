@@ -17,3 +17,7 @@ Tests hold it to the truth: every example in Cas loads, and the first chapter's 
 | `game-code-basics.md`, `cas.md`, `code-page.md`, `links.md`, `flows.md`, `stopping-code.md` | The chapters under **Game code**. |
 | `moving-a-player.md`, `enemies.md`, `health-coins-hud.md`, `levels-and-saving.md` | The chapters under **How to**. |
 | `shortcuts.md` | The chapters under **Reference**. |
+| `physics.md` | Bodies that fall, stack and roll: weight, materials, settling, looking back. |
+| `joints.md` | Doors, bridges and carts, and carrying things. |
+| `areas.md` | Wind, water, gravity and pulls, strands of grass and rope, and blasts. |
+| `breaking.md` | Entities and tiles that break, and people who fall limp. |

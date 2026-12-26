@@ -26,9 +26,23 @@ The numbers a new character has.
 | **After edge** | A jump still works this long after running off an edge. Players never notice it, and miss it when it's gone. |
 | **Early press** | A jump pressed this long before landing happens as it lands. |
 | **Falls at** | The fastest it falls. |
+| **Climbs** | How high a step it walks up without jumping. A lip of two pixels never stops it. |
+| **Its own steepest slope** | Steeper is a wall to it. Without one, the project's counts. |
+| **As fast along slopes** | The same speed up and down a hill as on the flat. |
+| **Its up is the way it's turned** | For walking round a planet. |
+| **Pushes** | The heaviest thing it can push along level ground. |
+| **Weight**, **Stands firm** | What it takes to shove it, and how hard it presses on a seesaw. |
+| **Keeps** | The speed it leaves a moving platform with. |
 | **Moves with**, **Jump** | The [actions](project-settings.md#the-games-keys) it listens to. |
 
 Down and Jump together drops through a one-way platform.
+
+## Among bodies
+It pushes [crates](physics.md) that aren't too heavy, stands on piles, rides lifts and swims in [water](areas.md). Something heavy coming at it shoves it, and a lift that would crush it sends `Crushed`. It slides on whatever grips less than 0.4, such as Ice.
+
+To be thrown about as a crate is, give it a **Body** as well.
+
+This is **Full** movement, which new projects have. A project from before there were bodies is on **Legacy**, and plays as it did, until you change it in **File › Project settings › Physics**.
 
 ## In code
 ```cas
