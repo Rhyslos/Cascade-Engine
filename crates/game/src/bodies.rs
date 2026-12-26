@@ -1576,6 +1576,7 @@ impl World {
     }
 
     fn step_now(&mut self, seconds: f32, per_unit: f32) -> (Vec<EntityId>, Vec<Happened>) {
+        self.area_time += f64::from(seconds);
         if !self.needs_physics() {
             // The last body's gone: what still touches no longer does.
             let left = self.bodies.0.take().map(|b| b.all_part());
@@ -1612,6 +1613,7 @@ impl World {
         bodies.trace_near(self, seconds);
         bodies.ease_out(self, seconds);
         bodies.follow_holds(self);
+        bodies.push_areas(self, seconds);
         let report = bodies.space.step(seconds).clone();
         let mut moved = bodies.write(self, &report.slept);
         moved.extend(&bodies.driven);

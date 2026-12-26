@@ -33,6 +33,7 @@ pub(super) fn name_row(
     let has_camera = first.camera.is_some();
     let has_parallax = first.parallax.is_some();
     let has_zone = first.zone.is_some();
+    let has_area = first.zone.as_ref().is_some_and(|z| z.area.is_some());
     let has_projectile = first.projectile.is_some();
     let has_skeleton = first.skeleton.is_some();
     let has_effect = first.effect.is_some();
@@ -122,6 +123,7 @@ pub(super) fn name_row(
             let can_layer = !many && has_look && !has_parallax;
             let can_fall = if many { lacking.body } else { !has_body };
             let can_zone = if many { lacking.zone } else { !has_zone };
+            let can_push = !many && !has_area;
             let can_shoot = if many {
                 lacking.projectile
             } else {
@@ -163,6 +165,7 @@ pub(super) fn name_row(
                     || can_collide
                     || can_fall
                     || can_zone
+                    || can_push
                     || can_shoot
                     || can_bone
                     || can_spark
@@ -209,6 +212,7 @@ pub(super) fn name_row(
                 adding.collider |= row(ui, can_collide, "Collider");
                 adding.body |= row(ui, can_fall, "Body");
                 adding.zone |= row(ui, can_zone, "Zone");
+                adding.area |= row(ui, can_push, "Area");
                 adding.projectile |= row(ui, can_shoot, "Projectile");
                 adding.skeleton |= row(ui, can_bone, "Skeleton");
                 adding.effect |= row(ui, can_spark, "Effect");
@@ -392,6 +396,7 @@ pub(super) struct Adding {
     pub(super) camera: bool,
     pub(super) parallax: bool,
     pub(super) zone: bool,
+    pub(super) area: bool,
     pub(super) projectile: bool,
     pub(super) skeleton: bool,
     pub(super) effect: bool,

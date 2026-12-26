@@ -109,6 +109,8 @@ pub struct Character {
     /// The speed across it keeps in the air from what it left, in units a
     /// second.
     pub drift: f32,
+    /// How fast the areas it's in blow it along, in units a second.
+    pub blown: [f32; 2],
 }
 
 /// What of the speed of what it stood on a character keeps, leaving it.
@@ -184,6 +186,7 @@ impl Default for Character {
             from_speed: 0.0,
             pushed: [0.0, 0.0],
             drift: 0.0,
+            blown: [0.0, 0.0],
         }
     }
 }
@@ -313,6 +316,14 @@ fn toward(speed: f32, target: f32, rate: f32, seconds: f32) -> f32 {
     }
 }
 
+/// How quickly what blows a character along lets go of it, a second: a push
+/// that would speed it up by 6 a second blows it along at 1.
+const BLOWN_FADES: f32 = 6.0;
+/// How much of what blows a character along moves it while it stands.
+const BLOWN_STANDING: f32 = 0.5;
+/// How much of it must be under water for it to swim: a jump is a stroke.
+const SWIMS: f32 = 0.5;
+
 /// Ground that grips less than this is slid on.
 const SLIPPERY: f32 = 0.4;
 
@@ -334,7 +345,48 @@ impl World {
     }
 }
 
+impl Character {
+    /// Blown along by `gains`, in units a second each second.
+    fn blow(&mut self, gains: [f32; 2], seconds: f32) {
+        for (blown, gains) in self.blown.iter_mut().zip(gains) {
+            *blown = (*blown + gains * seconds) / (1.0 + BLOWN_FADES * seconds);
+        }
+    }
+}
+
 impl World {
+    /// How the areas `id` is in move it as its own `up` is, going across and
+    /// up at `moving`: how fast it's blown each second, its share of its own
+    /// gravity, and how much of it is under water. None in no area.
+    fn feels_as_up(
+        &mut self,
+        id: EntityId,
+        c: &Character,
+        moving: [f32; 2],
+        seconds: f32,
+        per_unit: f32,
+    ) -> Option<([f32; 2], f32, f32)> {
+        let turned = self.world_transform(id)?.rotation;
+        let turn = physics::maths::Turn::by(if c.leans { turned } else { 0.0 });
+        let going = turn.turn(moving.into());
+        let felt = self.character_feels(id, going.into(), seconds, per_unit)?;
+        let mut gains = turn.back(felt.gains.into());
+        let gravity = turn.back(felt.gravity.into());
+        let usual = self.gravity();
+        let mut share = 1.0;
+        if felt.gravity != usual {
+            let hard = crate::world::length(usual);
+            let hard = if hard > 0.0 {
+                hard
+            } else {
+                -crate::world::GRAVITY[1]
+            };
+            share = -gravity.y / hard;
+            gains.x += gravity.x;
+        }
+        Some((gains.into(), share, felt.under))
+    }
+
     /// Runs every character that's on for a tick `seconds` long, on the
     /// input `frame`: moving, jumping, falling and dropping through as
     /// its card says, against colliders at `per_unit` pixels a unit.
@@ -380,7 +432,10 @@ impl World {
             let down = axis[1] < -0.5;
             let jump = frame.get(&c.jump);
             let grounded = c.touched.is_some_and(|t| t.ground);
-            c.since_ground = if grounded {
+            let going = [c.moving[0] + c.blown[0], c.moving[1]];
+            let felt = self.feels_as_up(id, &c, going, seconds, per_unit);
+            let (gains, share, under) = felt.unwrap_or(([0.0, 0.0], 1.0, 0.0));
+            c.since_ground = if grounded || under > SWIMS {
                 0.0
             } else {
                 c.since_ground + seconds
@@ -421,12 +476,15 @@ impl World {
                 }
                 c.rising = false;
             }
-            c.moving[1] = (c.moving[1] - c.gravity() * seconds).max(-c.fastest_fall);
+            c.moving[1] = (c.moving[1] - c.gravity() * share * seconds).max(-c.fastest_fall);
+            c.moving[1] += gains[1] * seconds;
+            let stands = if grounded { BLOWN_STANDING } else { 1.0 };
+            c.blow([gains[0] * stands, 0.0], seconds);
 
             let was_grounded = grounded && !c.rising;
             let leaving = self.kept_speed(id, &c);
             let by = [
-                (c.moving[0] + c.pushed[0] + c.drift) * seconds,
+                (c.moving[0] + c.pushed[0] + c.drift + c.blown[0]) * seconds,
                 c.moving[1] * seconds,
             ];
             c.pushed = c.faded(seconds);
@@ -449,6 +507,7 @@ impl World {
             if touched.wall {
                 c.moving[0] = 0.0;
                 c.pushed[0] = 0.0;
+                c.blown[0] = 0.0;
             }
             if touched.wall || touched.ground {
                 c.drift = 0.0;
@@ -655,10 +714,15 @@ impl World {
             c.moving[n] = toward(c.moving[n], target, rate, seconds);
         }
         c.rising = false;
-        let by = [
-            (c.moving[0] + c.pushed[0]) * seconds,
-            (c.moving[1] + c.pushed[1]) * seconds,
-        ];
+        let going = [0, 1].map(|n| c.moving[n] + c.blown[n]);
+        let usual = self.gravity();
+        let gains = self
+            .character_feels(id, going, seconds, per_unit)
+            .map_or([0.0, 0.0], |f| {
+                [0, 1].map(|n| f.gains[n] + f.gravity[n] - usual[n])
+            });
+        c.blow(gains, seconds);
+        let by = [0, 1].map(|n| (c.moving[n] + c.pushed[n] + c.blown[n]) * seconds);
         c.pushed = c.faded(seconds);
         let touched = self.move_by(id, by, per_unit)?;
         let against = touched.wall || touched.ground || touched.ceiling;

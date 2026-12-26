@@ -15,6 +15,7 @@ fn a_circle_notices_a_box_overlapping_it_but_not_one_only_near_its_corner() {
         },
         layers: 1,
         zones: false,
+        area: None,
     };
     let placed = zone.placed(&Transform::at([0.0, 0.0]));
     assert!(placed.overlaps(&boxed(0.5, -0.1, 2.0, 0.1)));
@@ -51,6 +52,7 @@ fn u_shape() -> Zone {
         },
         layers: 1,
         zones: false,
+        area: None,
     }
 }
 
@@ -132,6 +134,7 @@ fn a_zone_with_no_shape_notices_nothing() {
         shape: ZoneShape::Freeform { points: vec![] },
         layers: 1,
         zones: false,
+        area: None,
     });
     let thing = world.spawn("Thing", Transform::default());
     world.get_mut(thing).unwrap().collider = Some(Collider::solid(NEW_BOX));

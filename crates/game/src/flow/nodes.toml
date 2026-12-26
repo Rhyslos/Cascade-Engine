@@ -949,6 +949,48 @@ who = true
 in = ["pull|Pull|number||optional"]
 cas = "{who}.setJointBreaks({pull})"
 [[node]]
+key = "setAreaOn"
+name = "Set area on"
+twin = "Area on"
+job = "entities"
+menu = "Areas"
+icon = "zone"
+says = "Whether its area moves what's in it: a fan, a magnet, a pool."
+who = true
+in = ["to|To|bool|true"]
+set = ["{who}.areaOn=to"]
+[[node]]
+key = "setAreaStrength"
+name = "Set area strength"
+twin = "Area strength"
+job = "entities"
+menu = "Areas"
+icon = "zone"
+says = "How strong its area is: 1 as it's made, 2 twice, 0 nothing."
+who = true
+in = ["to|To|number|1.0"]
+set = ["{who}.areaStrength=to"]
+[[node]]
+key = "setAreaWay"
+name = "Set area way"
+twin = "Area way"
+job = "entities"
+menu = "Areas"
+icon = "zone"
+says = "Its area's wind, current or gravity, across and up."
+who = true
+in = ["to|To|place|10, 0"]
+set = ["{who}.areaWay=to"]
+[[node]]
+key = "blast"
+name = "Blast"
+job = "world"
+menu = "Areas"
+icon = "hit"
+says = "Pushes everything out from a place at once, hardest at its middle. Walls shelter what's behind them."
+in = ["at|At|place", "radius|Radius|number|4.0", "strength|Strength|number|15.0", "sheltered|Walls shelter|bool|true|rare"]
+cas = "World.blast({at}, {radius}, {strength}, {sheltered})"
+[[node]]
 key = "setJointOn"
 name = "Set joint on"
 twin = "Joint on"
@@ -2354,6 +2396,14 @@ menu = "Bodies"
 says = "What it carries, or nothing."
 who = true
 value = ["what|what|entity|{who}.carried()"]
+[[node]]
+key = "feltThere"
+name = "What it feels"
+job = "values"
+menu = "Areas"
+says = "The gravity it feels, and how much of it is under water, from 0 to 1."
+who = true
+value = ["gravity|gravity|place|{who}.feltGravity()", "under|under water|number|{who}.underwater()"]
 [[node]]
 key = "groundMaterial"
 name = "Ground's material"

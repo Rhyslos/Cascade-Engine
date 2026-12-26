@@ -131,7 +131,7 @@ export single module World {{
     method slow(float speed, float seconds) {{ }}
     -- Stops everything for so many of the player's seconds, for a hit that's felt: 0.06 is plenty.
     method freeze(float seconds) {{ }}
-{}{}}}
+{}{}{}}}
 
 -- Sent on coming back to a level that `World.visit` kept, before anything else happens
 -- there, with how many seconds it was left: for catching up on what it missed.
@@ -140,6 +140,7 @@ export event CameBack(LevelFile level, float seconds);
         options(things, NO_THINGS),
         options(levels, NO_LEVELS),
         super::bodies::WORLD_METHODS,
+        super::areas::WORLD_METHODS,
         super::asking::WORLD_METHODS,
     )
 }

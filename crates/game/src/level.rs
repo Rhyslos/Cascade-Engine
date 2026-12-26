@@ -322,6 +322,8 @@ struct SavedZone {
     layers: Option<Vec<i64>>,
     #[serde(default, skip_serializing_if = "is_false")]
     zones: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    area: Option<Box<crate::areas::ZoneArea>>,
 }
 
 /// A path as written: its points, and whether it's closed.
@@ -1294,6 +1296,7 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                     offset: None,
                     layers: saved_layers(zone.layers),
                     zones: zone.zones,
+                    area: zone.area.clone(),
                 };
                 match &zone.shape {
                     ZoneShape::Box { size, offset } => {
@@ -1892,6 +1895,13 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
                 shape,
                 layers,
                 zones: zone.zones,
+                area: match &zone.area {
+                    Some(area) => match crate::areas::area_problem(area) {
+                        Some(why) => return Err(LevelError(format!("entity {n}'s area: {why}"))),
+                        None => Some(area.clone()),
+                    },
+                    None => None,
+                },
             });
         }
     }

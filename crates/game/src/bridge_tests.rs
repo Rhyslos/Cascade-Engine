@@ -1760,6 +1760,7 @@ fn zoned() -> (World, EntityId, EntityId) {
         },
         layers: 1,
         zones: false,
+        area: None,
     });
     let boxed = |world: &mut World, name: &str, at: [f32; 2], layers: u16| {
         let id = world.spawn(name, Transform::at(at));

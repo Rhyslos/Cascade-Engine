@@ -25,6 +25,7 @@
 | `solver.rs` | One tick's pushes worked out one contact at a time: small steps, bounces, and the order contacts go in. |
 | `fours.rs` | The same, four contacts at a time, to the last bit the same. |
 | `four.rs` | Four numbers worked on together. |
+| `areas.rs` | How hard wind, gravity, a pull, thick air and water push something, from its outlines. |
 | `joints.rs` | Pins, ropes, rods, springs, slides, wheels, welds and pulls. |
 | `asking.rs` | Asking what's where: lines, sweeps, places and the nearest. |
 | `scenes_tests.rs` | Whole scenes with known answers: stacks, slopes, bounces, seams, lifts, fast things, and one noted fingerprint for every computer. |

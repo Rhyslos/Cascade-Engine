@@ -28,6 +28,8 @@ pub struct Zone {
     pub layers: u16,
     /// Whether it notices other zones too.
     pub zones: bool,
+    /// What it does to what's in it, for one that's an area.
+    pub area: Option<Box<crate::areas::ZoneArea>>,
 }
 
 /// A zone's shape.
@@ -70,6 +72,7 @@ impl Default for Zone {
             },
             layers: crate::colliders::FIRST_LAYER,
             zones: false,
+            area: None,
         }
     }
 }

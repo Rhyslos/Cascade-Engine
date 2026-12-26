@@ -383,6 +383,10 @@ pub struct World {
     pub(crate) never: crate::body_calls::Never,
     /// What's carried and pulled; what's carried is saved with a game.
     pub(crate) holds: crate::carrying::Holds,
+    /// The areas as last looked at (`areas.rs`).
+    pub(crate) areas: crate::areas::KnownAreas,
+    /// How long the physics has gone on, for gusts to come and go by.
+    pub(crate) area_time: f64,
     /// Whether things move by full movement rather than legacy movement.
     /// Never saved with a level: the project's settings say.
     pub(crate) full_movement: bool,
@@ -1265,7 +1269,8 @@ mod record_size {
         // 680 with its light, 688 with its sound and 696 with its trail, the same.
         // 728 with its body, and what its collider is like to touch, the same.
         // 752 with the tags its collider never meets; 760 with its Trace;
-        // 776 with the holes of a drawn collider; 784 with its joint.
-        assert!(size <= 784, "an entity's record is {size} bytes");
+        // 776 with the holes of a drawn collider; 784 with its joint;
+        // 792 with what its zone does.
+        assert!(size <= 792, "an entity's record is {size} bytes");
     }
 }

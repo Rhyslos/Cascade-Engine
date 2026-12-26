@@ -14,6 +14,7 @@ fn pointable() -> (World, EntityId, EntityId) {
         },
         layers: 1,
         zones: false,
+        area: None,
     });
     let coin = world.spawn("Coin", Transform::at([5.0, 2.0]));
     world.get_mut(coin).unwrap().collider = Some(Collider::solid(NEW_BOX));

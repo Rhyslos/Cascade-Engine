@@ -550,3 +550,41 @@ fn cas_carries_tosses_and_drags() {
     let [x, y] = place(&world, load);
     assert!((x - 5.0).abs() < 0.1 && (y - 5.0).abs() < 0.2, "{x} {y}");
 }
+
+#[test]
+fn cas_turns_a_fan_up_and_sets_off_a_blast() {
+    let mut world = World::default();
+    let fan = world.spawn("Fan", Transform::at([0.0, 0.0]));
+    world.get_mut(fan).unwrap().zone = Some(crate::zones::Zone {
+        shape: crate::zones::ZoneShape::Box {
+            size: [20.0, 20.0],
+            offset: [0.0, 0.0],
+        },
+        area: Some(Box::new(crate::areas::ZoneArea::new(
+            crate::areas::What::Gravity,
+        ))),
+        ..Default::default()
+    });
+    let load = crate_at(&mut world, "Load", [3.0, 0.0]);
+    let said = played(
+        &mut world,
+        fan,
+        r#"
+    init {
+        entity.areaWay: [0, 10];
+        entity.areaStrength: 2;
+        print(entity.areaOn, entity.areaWay, entity.areaStrength, entity.feltGravity());
+        after 0.5 {
+            entity.areaWay: [0, 0];
+            Array(Entity) pushed: World.blast([0, 0], 30, 5);
+            print(pushed.count(), pushed[0].moving.x > 1, pushed[0].underwater());
+            entity.areaOn: false;
+        }
+    }
+"#,
+        40,
+    );
+    let first = "true [0.0, 10.0] 2.0 [0.0, -50.0]";
+    assert_eq!(said, [first, "1 true 0.0"]);
+    assert!(place(&world, load)[0] > 3.05);
+}

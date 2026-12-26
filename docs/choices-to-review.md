@@ -1288,3 +1288,10 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **`entity.toss(speed)` throws what's carried,** as `throw` is one of the words Cas keeps. *Alternative:* `throwCarried`.
 - **A joint never moves someone who walks:** a rope tied to a character pulls what's on its other end only. *Alternative:* the rope pulls them too, which only a character with a Body does.
 - **Magnets come with areas,** as they're a pull towards a point. *Alternative:* a part of their own.
+- **An area is a zone that does something** (+ Component › Area), one of Wind, Gravity, Pull, Thick air and Water, chosen on its card. Two effects in one place are two zones. *Alternative:* one zone with all five at once.
+- **Wind pushes by the side turned to it and never blows anything past its own speed,** so a plank flies and a pebble hardly moves. *Alternative:* the same push for everything.
+- **A pull takes the heavy as fast as the light,** as gravity does. A magnet is a pull that moves only what's tagged, or made of Metal.
+- **A character swims once more than half of it is under water:** a jump is a stroke, and it floats by its weight. *Alternative:* swimming as a setting of its own.
+- **What's blown stands half as hard against wind on the ground.** *Alternative:* no wind for characters unless ticked.
+- **Gusts come and go by the area's own rhythm, the same every time the level is played.** *Alternative:* different each play.
+- **A blast is a call, `World.blast(at, radius, strength)`,** and walls shelter what's behind them. *Alternative:* a part of a moment.

@@ -6,6 +6,7 @@
 //! It knows nothing of drawing or the editor: games ship without the
 //! editor, and the renderer only draws what it's handed.
 
+pub mod areas;
 pub mod asking;
 pub mod bodies;
 pub mod body;

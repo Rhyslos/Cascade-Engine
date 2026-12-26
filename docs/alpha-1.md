@@ -327,7 +327,7 @@ Asked for by the project lead on 2026-12-26, built in full, by [its own plan](ph
 - **Milestone 11, the hero among them:** ✅ 5 every shape, and everyone who reads them · ✅ 6 the new mover · ✅ 7 pushing, riding, being shoved, being crushed. *Why:* a hero who pushes a crate to reach a ledge.
 - **Milestone 12, everything you can touch:** ✅ 8 Cas and events · ✅ 9 materials you can see and hear · ✅ 10 asking the world · ✅ 11 shapes by hand · ✅ 12 the recorder. *Why:* a barrel that thuds, a throw that shows its arc.
 - **Milestone 13, joined together:** ✅ 13 joints · ✅ 14 made by hand. *Why:* doors, bridges, carts, and carrying things.
-- **Milestone 14, places that push:** ⬜ 15 areas and blasts · ⬜ 16 strands and the water's surface. *Why:* wind, water, explosions.
+- **Milestone 14, places that push:** ✅ 15 areas and blasts · ⬜ 16 strands and the water's surface. *Why:* wind, water, explosions.
 - **Milestone 15, things that break:** ⬜ 17 breaking. *Why:* a crate in pieces, a wall blown open.
 - **Milestone 16, bones:** ⬜ 18 limp · ⬜ 19 staggering and getting up. *Why:* what happens to the one who's hit.
 - **Milestone 17, finished:** ⬜ 20 speed · ⬜ 21 feel · ⬜ 22 words. *Why:* the feel is why it's Cascade's own.

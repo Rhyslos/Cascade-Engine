@@ -30,6 +30,7 @@ macro_rules! call {
     };
 }
 
+mod areas;
 mod asking;
 mod bodies;
 mod bones;
@@ -229,6 +230,10 @@ pub const CALLS: &[&str] = &[
     "carried",
     "drop",
     "pull_to",
+    "area_number",
+    "set_area",
+    "felt_there",
+    "blast",
     // Asking the world: along lines, with shapes, and the way a throw goes.
     "trace_all",
     "sweep_shape",
