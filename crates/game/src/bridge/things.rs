@@ -219,9 +219,7 @@ return {
 			return V.list(found, blueprint.__shown)
 		end,
 		remove = function(e)
-			for _, n in engine.remove(ids[e]) do
-				E.forget(n)
-			end
+			E.take_away(ids[e])
 		end,
 	},
 	hosted = {
@@ -633,6 +631,13 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 ))
             })
         })?
+    });
+    call!(lua, engine, "family", |lua, id: f64| {
+        context(lua, |c| {
+            let entity = from_number(&c.world, id);
+            let all = entity.map_or(Vec::new(), |entity| family(&c.world, entity));
+            all.into_iter().map(to_number).collect::<Vec<f64>>()
+        })
     });
     call!(lua, engine, "remove", |lua, id: f64| {
         context(lua, |c| {

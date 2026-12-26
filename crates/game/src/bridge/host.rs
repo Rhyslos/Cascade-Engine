@@ -84,7 +84,9 @@ pub(super) struct Calls {
     pub(super) entity: Function,
     pub(super) tell: Function,
     pub(super) own: Function,
+    pub(super) finish: Function,
     pub(super) forget: Function,
+    pub(super) take_away: Function,
     pub(super) owned: Function,
     pub(super) tell_wide: Function,
     pub(super) tell_game: Function,
@@ -98,8 +100,10 @@ pub(super) struct Calls {
 /// `tell(id, event, state, name, other)`, which sends the engine's events
 /// on an entity (`Frame`, with a `FrameEvent`; `Entered`, with an entity),
 /// and `own(id, module)`, which notes a module put on an entity, for
-/// `entity.get` and its kin to find, `forget(id)`, which destroys the
-/// modules on an entity taken away, and `owned(id)`, the modules on an
+/// `entity.get` and its kin to find, `finish(id, quiet)`, which destroys the
+/// modules on an entity about to go, while it's still there (`quiet`, their
+/// `exit` doesn't run), `forget(id)`, which lets go of one that's gone, `take_away(id)`,
+/// which does both round taking it out of the world with its children, and `owned(id)`, the modules on an
 /// entity, in order.
 pub(super) fn load(lua: &Lua, helpers: mlua::Table) -> mlua::Result<Calls> {
     let parts = lua.create_table()?;
@@ -117,12 +121,27 @@ pub(super) fn load(lua: &Lua, helpers: mlua::Table) -> mlua::Result<Calls> {
             Function,
             Function,
             Function,
+            Function,
+            Function,
         )>((helpers, parts))
         .map(
-            |(entity, tell, own, forget, owned, tell_wide, tell_game, everyone)| Calls {
+            |(
                 entity,
                 tell,
                 own,
+                finish,
+                forget,
+                take_away,
+                owned,
+                tell_wide,
+                tell_game,
+                everyone,
+            )| Calls {
+                entity,
+                tell,
+                own,
+                finish,
+                take_away,
                 forget,
                 owned,
                 tell_wide,
@@ -207,19 +226,70 @@ local function own(id: number, m)
 	table.insert(on, m)
 end
 
--- Destroys the modules on an entity taken away, as Cas's `destroy` does.
-local function forget(id: number)
-	local on = owned[id]
-	owned[id] = nil
-	for _, m in on or {} do
-		V.destroy(m)
+-- Has a module, and the modules in its fields, end without its `exit`: what it's in goes
+-- on elsewhere, as it is.
+local function hush(m)
+	rawset(m, "__path", nil)
+	for _, part in rawget(m, "__parts") or {} do
+		hush(part)
 	end
+end
+
+-- Destroys the modules on an entity about to go, as Cas's `destroy` does: their `exit` runs
+-- while it's still there, unless it's `quiet`. One that goes wrong never keeps the rest:
+-- the first mistake is told once they've all ended.
+local function finish(id: number, quiet: boolean?)
+	local on = owned[id]
+	if on == nil then
+		return
+	end
+	local fine, first = true, nil
+	for _, m in table.clone(on) do
+		if quiet then
+			hush(m)
+		end
+		local ended, why = pcall(V.destroy, m)
+		if fine and not ended then
+			fine, first = false, why
+		end
+	end
+	owned[id] = nil
+	if not fine then
+		error(first, 0)
+	end
+end
+
+-- Lets go of an entity that's gone, its modules destroyed.
+local function forget(id: number)
+	local fine, why = pcall(finish, id)
 	-- Its stand-in is let go, and stays `nothing` for code still holding it:
 	-- another level gives its number to something else.
 	local e = made[id]
 	if e ~= nil then
 		ids[e] = -1
 		made[id] = nil
+	end
+	if not fine then
+		error(why, 0)
+	end
+end
+
+-- Takes an entity out of the world with its children, their modules destroyed first, while
+-- they're all still there.
+local function take_away(id: number)
+	local fine, first = true, nil
+	local function each(all, what)
+		for _, n in all do
+			local done, why = pcall(what, n)
+			if fine and not done then
+				fine, first = false, why
+			end
+		end
+	end
+	each(engine.family(id), finish)
+	each(engine.remove(id), forget)
+	if not fine then
+		error(first, 0)
 	end
 end
 
@@ -260,7 +330,7 @@ local E = {
 	send = send,
 	parts = owned,
 	own = own,
-	forget = forget,
+	take_away = take_away,
 }
 
 -- Each area's part, put together: an entity's fields (each given the entity's number) as
@@ -377,5 +447,5 @@ local function tell_game(event: string, state, name, words)
 	end)
 end
 
-return entity, tell, own, forget, owned_of, tell_wide, tell_game, everyone
+return entity, tell, own, finish, forget, take_away, owned_of, tell_wide, tell_game, everyone
 "#;

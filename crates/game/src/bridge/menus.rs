@@ -43,8 +43,9 @@ pub(super) struct Menus {
     pointed: Option<OnButton>,
     /// The way Move is held, and how long until it goes on.
     held: Option<([i8; 2], f64)>,
-    /// The button game code sent the keys to, until they're there.
-    sent: Option<OnButton>,
+    /// The button game code sent the keys to, and the tick it did, until
+    /// they're there: it may show up a moment after its list gets its items.
+    sent: Option<(OnButton, u64)>,
 }
 
 /// A button the keys can go to.
@@ -67,7 +68,17 @@ impl Context {
         self.menus.pointed.clone_from(&pointed);
         let way = self.menu_way();
         let buttons = self.menu_buttons();
-        let sent = self.menus.sent.take();
+        // Forgotten once its screen is hidden, or the player goes elsewhere.
+        let sent = self.menus.sent.take().filter(|(sent, _)| {
+            let screen = sent.part.split('.').next().unwrap_or_default();
+            let went = way.is_some() || (moved && pointed.is_some());
+            self.screens.shown.contains(screen) && !(went && self.screens.on_button.is_some())
+        });
+        let there = |on: &OnButton| buttons.iter().position(|b| on.is(&b.on));
+        let found = sent.as_ref().and_then(|(sent, _)| there(sent));
+        if found.is_none() {
+            self.menus.sent = sent;
+        }
         if buttons.is_empty() {
             self.screens.on_button = None;
             return;
@@ -76,9 +87,7 @@ impl Context {
             on.as_ref()
                 .and_then(|on| buttons.iter().position(|b| b.on == *on))
         };
-        if let Some(sent) = sent
-            && let Some(n) = buttons.iter().position(|b| sent.is(&b.on))
-        {
+        if let Some(n) = found {
             self.screens.on_button = Some(buttons[n].on.clone());
             return;
         }
@@ -133,15 +142,18 @@ impl Context {
             })
         };
         let keys = || self.screens.on_button.clone();
-        self.menus.sent.clone().or_else(keys).or_else(mouse)
+        let sent = self.menus.sent.as_ref();
+        let sent = sent.filter(|(_, tick)| *tick == self.tick);
+        sent.map(|(on, _)| on.clone()).or_else(keys).or_else(mouse)
     }
 
     /// Sends the keys to the button `part`, for its list's `item`.
     pub(super) fn send_keys(&mut self, part: String, item: usize) {
-        self.menus.sent = Some(OnButton {
+        let on = OnButton {
             part,
             item: Some(item),
-        });
+        };
+        self.menus.sent = Some((on, self.tick));
     }
 
     /// Whether the part `path` (`Shop.Buy`) is something to press.

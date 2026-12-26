@@ -59,11 +59,24 @@ fn the_game_hears_a_quick_click_where_it_was_made_and_never_one_outside_its_pict
         ],
         |ui| editor.feed(ui),
     );
-    let frame = editor.devices.sample(&game::input::Actions::default());
-    assert_eq!(frame.pointer, Some(view.world_at(there)));
-    assert!(frame.button.pressed);
-    window.frame(vec![button(there, false)], |ui| editor.feed(ui));
-    editor.devices.sample(&game::input::Actions::default());
+    let none = game::input::Actions::default();
+    let frame = editor.devices.sample(&none);
+    assert!(!frame.button.pressed, "not till it's known what it's on");
+    editor.devices.set_on_screen(None);
+    window.frame(
+        vec![
+            egui::Event::PointerMoved(egui::pos2(310.0, 170.0)),
+            button(there, false),
+        ],
+        |ui| editor.feed(ui),
+    );
+    let frame = editor.devices.sample(&none);
+    assert!(frame.button.pressed && frame.button.released);
+    assert_eq!(
+        frame.pointer,
+        Some(view.world_at(there)),
+        "where it was made"
+    );
     // A click on Stop, outside the game's picture, never reaches it.
     let stop = egui::pos2(900.0, 20.0);
     window.frame(

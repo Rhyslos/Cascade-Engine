@@ -271,6 +271,39 @@ fn code_sends_the_keys_to_a_button_and_asks_which_they_are_on() {
 }
 
 #[test]
+fn a_button_sent_to_before_its_list_has_its_items_is_gone_to_once_they_re_there() {
+    let mut list = Element::list("Rows");
+    list.offset = [0.0, 60.0];
+    let parts = vec![
+        button("Close", [0.0, 0.0], None),
+        list,
+        button("Row", [0.0, 0.0], Some("Rows")),
+    ];
+    let set = |menu: &Menu, change: &dyn Fn(&mut Context)| {
+        change(&mut menu.bridge.lua.app_data_mut::<Context>().unwrap());
+    };
+    let items = |c: &mut Context| {
+        let items = ["a", "b"].map(String::from).to_vec();
+        c.screens.items.insert("Menu.Rows".into(), items);
+    };
+    let mut menu = Menu::new(parts.clone(), Keys::WhileHeld, true);
+    set(&menu, &|c| c.send_keys("Menu.Row".into(), 1));
+    menu.go();
+    assert_eq!(menu.on().as_deref(), Some("Menu.Close"), "no rows yet");
+    set(&menu, &items);
+    menu.go();
+    assert_eq!(menu.on().as_deref(), Some("Menu.Row 1"));
+    // The player going elsewhere first is let be.
+    let mut menu = Menu::new(parts, Keys::WhileHeld, true);
+    set(&menu, &|c| c.send_keys("Menu.Row".into(), 1));
+    menu.go();
+    menu.tap("Down");
+    set(&menu, &items);
+    menu.go();
+    assert_eq!(menu.on().as_deref(), Some("Menu.Close"));
+}
+
+#[test]
 fn a_loop_of_parents_and_no_buttons_at_all_are_nothing_to_go_to() {
     let mut parts = vec![
         button("A", [0.0, 0.0], Some("B")),

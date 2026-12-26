@@ -227,9 +227,7 @@ impl Editor {
                 editor.console.add(Level::Warning, &words);
             }
             script.play(tick, &mut editor.devices);
-            if glass.is_some() {
-                editor.devices.set_on_screen(pointed.and_then(Result::ok));
-            }
+            editor.devices.set_on_screen(pointed.and_then(Result::ok));
             let goes_on = editor.run_tick(tick);
             editor.take_printed();
             pass_on(&mut editor, tick, &mut played);

@@ -1216,3 +1216,9 @@ What a bug's fix had to choose, for the project lead to change.
 - **A list's items are one line of code, and what each is is chosen once** (filled in by itself for a list a single module keeps). *Alternative:* working the type out each time, which can't be done for a list a method gives.
 - **An empty place in a list keeps its parts and shows no words,** so a bag shows its empty slots. *Alternative:* leaving it out.
 - **`[icon=Turnip]` finds a piece by its own name** when no picture is called that, and `[icon=nothing]` shows none. *Alternative:* always the picture's name first (`Items.Turnip`).
+
+## Fixes from the farming game's second report (2026-12-26)
+
+- **`exit` runs only where something ends:** in a level that's left for good or started over, and for what's removed. A level kept by `World.visit`, whoever goes along, and loading a saved game run none, as nothing left its state. *Alternative:* `exit` as they're left and `enter` as they're come back to.
+- **A click made in the same moment the mouse moves waits for the screens to be drawn,** at most a frame, so it's known what it's on; one made with the mouse at rest is heard at once. *Alternative:* where the mouse was a frame before.
+- **`Screens.pointAt` waits for a button that isn't there yet,** until its screen is hidden or the player moves. *Alternative:* a mistake saying it isn't there.
