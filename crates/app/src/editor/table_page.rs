@@ -371,6 +371,8 @@ impl OpenTable {
                 Kind::Tile => "tile",
                 Kind::Piece => "picture",
                 Kind::Sound => "sound",
+                Kind::Entity => "makes",
+                Kind::Tag => "tag",
             };
             let name = if name.is_empty() {
                 table.free_column(base)
@@ -1371,8 +1373,8 @@ fn width_of(kind: Kind) -> f32 {
     match kind {
         Kind::Whole | Kind::Number => 130.0,
         Kind::YesNo => 150.0,
-        Kind::Row | Kind::Clip | Kind::Tile | Kind::Piece | Kind::Sound => 180.0,
         Kind::Words => 260.0,
+        _ => 180.0,
     }
 }
 
@@ -1989,6 +1991,8 @@ fn plural(kind: Kind) -> &'static str {
         Kind::Tile => "tiles",
         Kind::Piece => "pictures",
         Kind::Sound => "sounds",
+        Kind::Entity => "saved entities",
+        Kind::Tag => "tags",
     }
 }
 

@@ -5,9 +5,8 @@
 //!
 //! A table's rows each have an ID (`IronSword`), and its columns hold
 //! whole numbers, numbers, words, yes or no, or one of the game's own
-//! things: another table's row, an animation, a tile, a picture's piece or
-//! a sound. Game code reads a table
-//! through Cas's own `attach` (its rulebook's section 13): the rows'
+//! things: another table's row, an animation, a tile, a picture's piece,
+//! a sound, a saved entity or a tag. Game code reads a table through Cas's own `attach` (its rulebook's section 13): the rows'
 //! IDs are a state named after what each row is (`Item`), and the
 //! columns a data block attached to it (`ItemRow`), so
 //! `Item.IronSword.price` is checked before the game runs, and a table is
@@ -78,11 +77,15 @@ pub enum Kind {
     Piece,
     /// One of the game's sounds (`SoundFile`), or none.
     Sound,
+    /// One of the game's saved entities (`EntityFile`), or none.
+    Entity,
+    /// One of the game's tags (`Tag`), or none.
+    Tag,
 }
 
 impl Kind {
     /// Every kind, in the order + Column lists them.
-    pub const ALL: [Kind; 9] = [
+    pub const ALL: [Kind; 11] = [
         Kind::Words,
         Kind::Whole,
         Kind::Number,
@@ -92,6 +95,8 @@ impl Kind {
         Kind::Tile,
         Kind::Piece,
         Kind::Sound,
+        Kind::Entity,
+        Kind::Tag,
     ];
 
     /// Its word in the file.
@@ -106,6 +111,8 @@ impl Kind {
             Self::Tile => "tile",
             Self::Piece => "piece",
             Self::Sound => "sound",
+            Self::Entity => "entity",
+            Self::Tag => "tag",
         }
     }
 
@@ -126,15 +133,14 @@ impl Kind {
             Self::Tile => "tile",
             Self::Piece => "picture",
             Self::Sound => "sound",
+            Self::Entity => "saved entity",
+            Self::Tag => "tag",
         }
     }
 
     /// Whether its cells name one of the game's things, picked from a list.
     pub fn names_things(self) -> bool {
-        matches!(
-            self,
-            Self::Row | Self::Clip | Self::Tile | Self::Piece | Self::Sound
-        )
+        !matches!(self, Self::Whole | Self::Number | Self::Words | Self::YesNo)
     }
 
     /// The cell a new row has in a column of this kind.
@@ -144,9 +150,7 @@ impl Kind {
             Self::Number => Cell::Number(0.0),
             Self::Words => Cell::Words(String::new()),
             Self::YesNo => Cell::YesNo(false),
-            Self::Row | Self::Clip | Self::Tile | Self::Piece | Self::Sound => {
-                Cell::Named(self, String::new())
-            }
+            _ => Cell::Named(self, String::new()),
         }
     }
 }
@@ -204,6 +208,8 @@ impl Column {
             Kind::Tile => "Tile",
             Kind::Piece => "Piece",
             Kind::Sound => "SoundFile",
+            Kind::Entity => "EntityFile",
+            Kind::Tag => "Tag",
         }
     }
 
@@ -779,6 +785,8 @@ pub fn read(text: &str) -> Result<Table, TableError> {
                         Kind::Tile => "a tile's name",
                         Kind::Piece => "a piece's name",
                         Kind::Sound => "a sound's name",
+                        Kind::Entity => "a saved entity's name",
+                        Kind::Tag => "a tag",
                     }
                 ));
             };
@@ -946,6 +954,12 @@ fn missing_words(row: &str, column: &Column, named: &str) -> String {
         Kind::Piece => format!("row {row}'s {name} is the piece {named}, which no picture has"),
         Kind::Sound => {
             format!("row {row}'s {name} is the sound {named}, which isn't in the Library")
+        }
+        Kind::Entity => {
+            format!("row {row}'s {name} is the saved entity {named}, which isn't in the Library")
+        }
+        Kind::Tag => {
+            format!("row {row}'s {name} is the tag {named}, which isn't in Project settings › Tags")
         }
         _ => {
             format!("row {row}'s {name} names the animation {named}, which no animations file has")

@@ -1,5 +1,5 @@
 //! What a table's cells can name: another table's rows, animations, tiles,
-//! pieces and sounds, each with its picture, and following them when
+//! pieces, sounds, saved entities and tags, each with its picture, and following them when
 //! they're renamed.
 
 use super::Editor;
@@ -114,6 +114,8 @@ impl TableThings {
         let (icon, ink) = match column.kind {
             Kind::Clip => (Icon::Clips, colour::KIND_CLIPS),
             Kind::Sound => (Icon::Play, colour::TEXT_META),
+            Kind::Entity => (Icon::EntityFile, colour::KIND_ENTITY),
+            Kind::Tag => (Icon::Tag, colour::TEXT_META),
             _ => return,
         };
         let side = size::ICON_SMALL;
@@ -258,6 +260,8 @@ impl Editor {
                 .with(Kind::Tile, &input.tiles)
                 .with(Kind::Piece, &input.names.pieces)
                 .with(Kind::Sound, &input.names.sounds)
+                .with(Kind::Entity, &input.names.things)
+                .with(Kind::Tag, &input.names.tags)
                 .with_rows(tables.iter().copied());
             for table in &tables {
                 let shown_by = |c: &Column| matches!(c.kind, Kind::Piece | Kind::Tile);
@@ -283,6 +287,8 @@ impl Editor {
                 (Kind::Tile, input.tiles),
                 (Kind::Piece, input.names.pieces),
                 (Kind::Sound, input.names.sounds),
+                (Kind::Entity, input.names.things),
+                (Kind::Tag, input.names.tags),
             ] {
                 things.names.insert((kind, String::new()), sorted(names));
             }
@@ -368,8 +374,9 @@ impl Editor {
         self.rename_in_tables(Kind::Clip, &renames);
     }
 
-    /// Has every table's cells follow a sound's file, `from` renamed to `to`.
-    pub(super) fn follow_sound_in_tables(&mut self, from: &str, to: &str) {
+    /// Has every table's cells follow a sound's or saved entity's file, `from`
+    /// renamed to `to`.
+    pub(super) fn follow_file_in_tables(&mut self, from: &str, to: &str) {
         let name = |path: &str| {
             let file = path.rsplit('/').next().unwrap_or(path);
             super::code_cards::game_name(file.split('.').next().unwrap_or(file))
@@ -377,11 +384,20 @@ impl Editor {
         let (Some(was), Some(now), Some(library)) = (name(from), name(to), &self.library) else {
             return;
         };
-        let sounds = super::code_cards::sound_files(library);
-        // Another file may still be called so, or this may be no sound.
-        let has = |name: &str| sounds.iter().any(|(n, _)| n == name);
-        if was != now && has(&now) && !has(&was) {
-            self.rename_in_tables(Kind::Sound, &[(was, now)].into());
+        if was == now {
+            return;
+        }
+        let kind = |path: &str| library.at(path).map(|e| e.kind);
+        let (kind, files) = match kind(to) {
+            Some(kind) if kind.is_entity() => {
+                (Kind::Entity, super::code_cards::thing_files(library))
+            }
+            _ => (Kind::Sound, super::code_cards::sound_files(library)),
+        };
+        // Another file may still be called so, or this may be neither.
+        let has = |name: &str| files.iter().any(|(n, _)| n == name);
+        if has(&now) && !has(&was) {
+            self.rename_in_tables(kind, &[(was, now)].into());
         }
     }
 }
