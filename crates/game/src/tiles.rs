@@ -67,6 +67,21 @@ impl Square {
             _ => false,
         }
     }
+
+    /// Whether its cells within `deep` of the square it's the neighbour of,
+    /// `side` of that one, are as `other`'s, both of one map.
+    pub(crate) fn is_beside(&self, other: &Square, side: (i32, i32), deep: i32) -> bool {
+        if self.is(other) {
+            return true;
+        }
+        let near = |side: i32| match side {
+            -1 => CHUNK - deep..CHUNK,
+            1 => 0..deep,
+            _ => 0..CHUNK,
+        };
+        let cell = |square: &Square, at| square.0.as_ref().and_then(|c| c.get(in_chunk(at)));
+        near(side.0).all(|x| near(side.1).all(|y| cell(self, (x, y)) == cell(other, (x, y))))
+    }
 }
 
 /// The most cells a chunk keeps as a short list; past it, it's a full

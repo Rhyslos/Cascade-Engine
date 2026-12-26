@@ -211,6 +211,8 @@ pub(crate) struct Made {
 struct Ground {
     squares: BTreeMap<(i32, i32), Traced>,
     tiles: Arc<Vec<crate::tiles::Tile>>,
+    /// The map's palette, which its cells' numbers are of.
+    palette: Vec<crate::tiles::Painted>,
     collider: Collider,
     cell: [f32; 2],
     placed: Transform,
@@ -1073,6 +1075,7 @@ impl Bodies {
             let ground = Ground {
                 squares: BTreeMap::new(),
                 tiles: Arc::clone(&map.tiles),
+                palette: map.palette().to_vec(),
                 collider: collider.clone(),
                 cell,
                 placed,
@@ -1085,15 +1088,27 @@ impl Bodies {
         let Some(ground) = self.maps.get_mut(&id) else {
             return;
         };
-        let changed: Vec<(i32, i32)> = ground
-            .squares
-            .iter()
-            .filter(|(at, traced)| {
-                let now = squares_round(map, **at);
-                traced.stale || !now.iter().zip(&traced.was).all(|(a, b)| a.is(b))
-            })
-            .map(|(at, _)| *at)
-            .collect();
+        // The cells' numbers mean what they did.
+        let alike = map.palette().starts_with(&ground.palette);
+        if map.palette().len() != ground.palette.len() || !alike {
+            ground.palette = map.palette().to_vec();
+        }
+        let mut changed: Vec<(i32, i32)> = Vec::new();
+        for (at, traced) in &mut ground.squares {
+            let now = squares_round(map, *at);
+            if !traced.stale && now.iter().zip(&traced.was).all(|(a, b)| a.is(b)) {
+                continue;
+            }
+            // Only what's next to it counts of those round it.
+            let same = |(n, (a, b)): (usize, (&Square, &Square))| {
+                a.is(b) || (n != MIDDLE && a.is_beside(b, side_of(n), crate::body_ground::DEEP))
+            };
+            if traced.stale || !alike || !now.iter().zip(&traced.was).enumerate().all(same) {
+                changed.push(*at);
+            } else {
+                traced.was = now;
+            }
+        }
         for at in changed {
             self.trace(id, map, at);
         }
@@ -1460,10 +1475,18 @@ impl Bodies {
     }
 }
 
+/// Which of a square and those round it is the square itself.
+const MIDDLE: usize = 4;
+
+/// Which side of a square the `n`th of it and those round it is.
+fn side_of(n: usize) -> (i32, i32) {
+    (n as i32 % 3 - 1, n as i32 / 3 - 1)
+}
+
 /// The square at `at` and those round it, as they are.
 fn squares_round(map: &TileMap, at: (i32, i32)) -> [Square; 9] {
     std::array::from_fn(|n| {
-        let (x, y) = (n as i32 % 3 - 1, n as i32 / 3 - 1);
+        let (x, y) = side_of(n);
         map.square((at.0 + x, at.1 + y))
     })
 }
