@@ -151,6 +151,9 @@ pub(crate) struct Given {
 /// A joint as it's kept.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct KeptJoint {
+    /// Where each of its two was, for those that go by themselves: moved, it
+    /// wakes the other.
+    pub(crate) was: [Option<(Place, Turn)>; 2],
     pub(crate) made: Joint,
     pub(crate) given: Given,
     /// How far it's turned, whole turns counted.
@@ -179,6 +182,9 @@ pub(crate) struct Ready {
     pub(crate) soft: Soft,
     pub(crate) given: Given,
     pub(crate) fastest: f32,
+    /// Which of its two walk: a joint takes them as they go, and never moves
+    /// them.
+    pub(crate) walks: [bool; 2],
 }
 
 /// How far the joint `made` has turned: the nearest whole turn to `was`.
@@ -277,6 +283,15 @@ impl Rail {
     }
 }
 
+/// `alone`, which nothing moves, in place of `body` if it `walks`.
+fn unmoved<'a>(body: &'a mut Quick, alone: &'a mut Quick, walks: bool) -> &'a mut Quick {
+    if !walks {
+        return body;
+    }
+    (alone.ease, alone.turn_ease) = (V2::ZERO, 0.0);
+    alone
+}
+
 fn over(ease: f32) -> f32 {
     if ease > 1.0e-12 { 1.0 / ease } else { 0.0 }
 }
@@ -303,6 +318,9 @@ impl Ready {
         let Some((a, b)) = two(all, self.a, self.b) else {
             return;
         };
+        let (mut alone_a, mut alone_b) = (*a, *b);
+        let a = unmoved(a, &mut alone_a, self.walks[0]);
+        let b = unmoved(b, &mut alone_b, self.walks[1]);
         let (ra, rb, apart) = self.ends(a, b);
         let g = &self.given;
         match self.hold {
@@ -336,6 +354,9 @@ impl Ready {
         let Some((a, b)) = two(all, self.a, self.b) else {
             return;
         };
+        let (mut alone_a, mut alone_b) = (*a, *b);
+        let a = unmoved(a, &mut alone_a, self.walks[0]);
+        let b = unmoved(b, &mut alone_b, self.walks[1]);
         let stiff = if putting_right {
             self.soft
         } else {

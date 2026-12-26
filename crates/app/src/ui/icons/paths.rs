@@ -445,6 +445,35 @@ icons! {
     /// A barrel with two hoops: the barrel's template, drawn for Cascade.
     Barrel = "barrel", Line,
         lines: ["M4.5 2h7c1.6 4 1.6 8 0 12h-7c-1.6 -4 -1.6 -8 0 -12z", "M3.6 5.5h8.8M3.6 10.5h8.8"];
+    /// A plank tipped over a point: the seesaw's template, drawn for Cascade.
+    Seesaw = "seesaw", Line,
+        lines: ["M1.5 9.5l13-5", "M8 7.5l3 6H5z"];
+    /// Planks hung between two posts: the bridge's template, drawn for
+    /// Cascade.
+    Bridge = "bridge", Line,
+        lines: ["M1.5 3v10M14.5 3v10", "M1.5 6.5c4 3.5 9 3.5 13 0", "M5 8.7v2.3M8 9.2v2.3M11 8.7v2.3"];
+    /// Three links hanging: the chain's template, drawn for Cascade.
+    Chain = "chain", Line,
+        lines: [
+            "M6 2.8a2 1.8 0 1 0 4 0a2 1.8 0 1 0 -4 0z",
+            "M6 8a2 1.8 0 1 0 4 0a2 1.8 0 1 0 -4 0z",
+            "M6 13.2a2 1.8 0 1 0 4 0a2 1.8 0 1 0 -4 0z",
+        ];
+    /// A box on two wheels: the cart's template, drawn for Cascade.
+    Cart = "cart", Line,
+        lines: [
+            "M1.5 4h13v5h-13z",
+            "M2.7 11.5a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0z",
+            "M9.7 11.5a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0z",
+        ];
+    /// A bar with arrows up and down by it: the lift's template, drawn for
+    /// Cascade.
+    Lift = "lift", Line,
+        lines: ["M1.5 9h8v2.5h-8z", "M12.5 2v12M12.5 2l-2 2M12.5 2l2 2M12.5 14l-2-2M12.5 14l2-2"];
+    /// A blade on a long handle: the swinging axe's template, drawn for
+    /// Cascade.
+    Axe = "axe", Line,
+        lines: ["M8 1.5V10", "M2.5 9c1.5 6 9.5 6 11 0l-4 1.2h-3z"];
     /// A flag on a pole: the checkpoint's template, drawn for Cascade.
     Flag = "flag", Line,
         lines: ["M4 14.5V1.5", "M4 2.5h8.5l-2 2.5 2 2.5H4"];

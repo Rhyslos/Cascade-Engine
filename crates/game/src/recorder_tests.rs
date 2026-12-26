@@ -90,6 +90,16 @@ impl Busy {
             }
             2 => self.crates.push(put(world, [0.0, 7.0], NEW_BOX, true)),
             3 => *world.place_mut(one).unwrap() = Transform::at([2.0, 6.0]),
+            10 => {
+                let hero = world.having(crate::kinds::Kind::Character)[0];
+                let _ = world.carry(hero, one, [0.0, 1.2]);
+            }
+            11 => {
+                world.drop_held(one);
+            }
+            12 => {
+                world.pull_to(one, [0.0, 8.0], [0.2, 0.2]);
+            }
             4 => world.get_mut(one).unwrap().body.as_mut().unwrap().gravity = -0.3,
             5 => {
                 world.set_speed(one, Some([-5.0, 5.0]), Some(3.0), PER_UNIT);

@@ -208,3 +208,91 @@ fn a_level_with_a_copy_of_every_template_plays_without_a_mistake() {
     );
     let _ = std::fs::remove_dir_all(&inside);
 }
+
+#[test]
+fn the_joined_templates_do_what_they_say_in_a_level() {
+    let (mut editor, inside) = project_open("joined");
+    let all = [
+        Template::Door,
+        Template::Seesaw,
+        Template::Bridge,
+        Template::Chain,
+        Template::Cart,
+        Template::Lift,
+        Template::SwingingAxe,
+    ];
+    for template in all {
+        editor.new_entity_file(template.label(), template);
+    }
+    let main = editor.project.as_ref().unwrap().main_level();
+    editor.open(main, false);
+    let library = editor.library.as_mut().unwrap();
+    library.rescan();
+    let placed = all.map(|template| {
+        let path = format!("{}.centity", template.label());
+        let entry = library.at(&path).unwrap();
+        crate::editor::library_panel::Dragged {
+            id: entry.id,
+            name: template.label().to_string(),
+            kind: crate::library::Kind::Entity,
+            path,
+        }
+    });
+    for (n, dragged) in placed.iter().enumerate() {
+        editor.place_copy(dragged, [n as f32 * 12.0, 5.0]);
+    }
+    let mut thing = |name: &str, at: [f32; 2], size: [f32; 2], falls: bool| {
+        let id = editor.world.spawn(name, Transform::at(at));
+        let entity = editor.world.get_mut(id).unwrap();
+        entity.collider = Some(Collider {
+            turns: falls,
+            ..Collider::solid(game::colliders::Shape::Box {
+                size,
+                offset: [0.0, 0.0],
+            })
+        });
+        entity.body = falls.then(Box::default);
+    };
+    thing("Weight", [14.0, 6.0], [1.0, 1.0], true);
+    thing("Walker", [24.0, 6.0], [1.0, 1.0], true);
+    thing("Rider", [60.0, 6.0], [1.0, 1.0], true);
+    thing("Slope", [48.0, 4.0], [10.0, 0.5], false);
+    editor.play();
+    assert!(editor.game.is_some(), "it started: {:?}", editor.message);
+    let find = |editor: &Editor, name: &str| {
+        let found = editor.world.iter().find(|(_, e)| e.name == name);
+        let id = found.unwrap_or_else(|| panic!("no {name}")).0;
+        editor.world.world_transform(id).unwrap()
+    };
+    let (mut high, mut least, mut most) = (0.0_f32, 0.0_f32, 0.0_f32);
+    for tick in 0..300 {
+        assert!(editor.run_tick(tick), "{:?}", editor.message);
+        high = high.max(find(&editor, "Rider").position[1]);
+        let axe = find(&editor, "Swinging axe").rotation.to_degrees();
+        (least, most) = (least.min(axe), most.max(axe));
+    }
+    assert!(
+        editor.game.is_some(),
+        "it still plays: {:?}",
+        editor.message
+    );
+    let tipped = find(&editor, "Seesaw").rotation.to_degrees();
+    assert!(tipped < -15.0, "the seesaw tips under its weight: {tipped}");
+    let held = find(&editor, "Walker").position[1];
+    assert!((3.0..6.0).contains(&held), "the bridge holds it: {held}");
+    let last = find(&editor, "Link8").position;
+    assert!((last[0] - 36.0).abs() < 0.3 && last[1] < 2.0, "{last:?}");
+    let cart = find(&editor, "Cart").position;
+    assert!(
+        (4.1..4.3).contains(&cart[1]),
+        "the cart's on its wheels: {cart:?}"
+    );
+    assert!(high > 8.5, "the lift takes it up: {high}");
+    assert!(
+        least < -50.0 && most > 50.0,
+        "the axe swings: {least} {most}"
+    );
+    let door = find(&editor, "Door").rotation.to_degrees();
+    assert!(door.abs() < 2.0, "the door hangs: {door}");
+    let _ = std::fs::remove_dir_all(&inside);
+}

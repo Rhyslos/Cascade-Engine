@@ -516,3 +516,37 @@ fn cas_joins_drives_reads_and_breaks_a_joint() {
     assert_eq!(said, ["3 true", "broke false", "9", "0.0 false"]);
     assert!(world.get(post).is_some());
 }
+
+#[test]
+fn cas_carries_tosses_and_drags() {
+    let mut world = World::default();
+    let hand = crate_at(&mut world, "Hand", [0.0, 0.0]);
+    let load = crate_at(&mut world, "Load", [0.0, 1.0]);
+    world.get_mut(hand).unwrap().body.as_mut().unwrap().moves = Moves::ByHand;
+    world.set_parent(load, Some(hand)).unwrap();
+    let said = played(
+        &mut world,
+        hand,
+        r#"
+    private Entity load: nothing;
+    init {
+        load: entity.children()[0];
+        entity.carry(load, [0, 2]);
+        after 1.0 {
+            print(entity.carried() == load, load.position.y.round());
+            entity.toss([3, 10]);
+            print(entity.carried(), load.moving);
+        }
+    }
+    update {
+        is entity.carried() == nothing && load.position.x > 2? then {
+            load.pullTo([5, 5]);
+        }
+    }
+"#,
+        240,
+    );
+    assert_eq!(said, ["true 2", "nothing [3.0, 10.0]"]);
+    let [x, y] = place(&world, load);
+    assert!((x - 5.0).abs() < 0.1 && (y - 5.0).abs() < 0.2, "{x} {y}");
+}

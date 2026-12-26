@@ -20,6 +20,8 @@ pub(super) fn library() -> String {
 /// Its event in game code's `Entity`.
 pub(super) const ENTITY_EVENTS: &str = "    -- Sent when its joint is pulled apart.
     event JointBroke();
+    -- Sent as what it carries is left too far behind, and let go of.
+    event Dropped(Entity what);
 ";
 
 /// Its fields in game code's `Entity`.
@@ -53,6 +55,18 @@ pub(super) const ENTITY_METHODS: &str = "    -- Joins its body to another's as t
     method setJointSpring(float often, float stops: 0.5) { }
     -- How hard its joint is pulled when it breaks: nothing for never.
     method setJointBreaks(float pull: nothing) { }
+    -- Carries something whose body falls, held at a place from its own. Walls still stop it, and the
+    -- two pass through each other. It carries one thing at a time.
+    method carry(Entity what, Vector2 at: [0, 1]) { }
+    -- What it carries, or nothing.
+    method Entity carried() { return nothing; }
+    -- Lets go of what it carries.
+    method drop() { }
+    -- Lets go of what it carries, going this fast: World.throwPath shows the way it will go.
+    method toss(Vector2 speed) { }
+    -- Pulls its body to a place in the world for this tick, as the mouse drags something: use it in
+    -- update. Grip is where on it it's held.
+    method pullTo(Vector2 place, Vector2 grip: [0, 0]) { }
 ";
 
 /// Its side of game code's library in Luau.
@@ -130,6 +144,39 @@ return {
 		end,
 		setJointSpring = function(e, often, stops)
 			check(engine.set_joint(ids[e], "springs", often or 0, stops or 0.5))
+		end,
+		carry = function(e, what, at)
+			if what == nil then
+				V.stop("entity.carry( … ) was given nothing: give it the entity to carry.")
+			end
+			local x, y = 0, 1
+			if at ~= nil then
+				x, y = at.x, at.y
+			end
+			check(engine.carry(ids[e], ids[what], x, y))
+		end,
+		carried = function(e)
+			local what = engine.carried(ids[e])
+			return if what == nil then nil else E.entity(what)
+		end,
+		drop = function(e)
+			engine.drop(ids[e], nil, nil)
+		end,
+		toss = function(e, speed)
+			if speed == nil then
+				V.stop("entity.toss( … ) was given nothing: give it a speed across and up, like `[8, 6]`.")
+			end
+			engine.drop(ids[e], speed.x, speed.y)
+		end,
+		pullTo = function(e, place, grip)
+			if place == nil then
+				V.stop("entity.pullTo( … ) was given nothing: give it a place in the world, like `Input.pointer()`.")
+			end
+			local x, y = 0, 0
+			if grip ~= nil then
+				x, y = grip.x, grip.y
+			end
+			check(engine.pull_to(ids[e], place.x, place.y, x, y))
 		end,
 		setJointBreaks = function(e, pull)
 			check(engine.set_joint(ids[e], "breaks", pull, nil))
@@ -260,6 +307,71 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 ..Joint::new(Is::named(&kind).unwrap_or_default())
             };
             keep(c, id, joint)
+        })
+    });
+    call!(lua, engine, "carry", |lua,
+                                 (by, what, x, y): (
+        f64,
+        f64,
+        f64,
+        f64
+    )| {
+        let at = real("entity.carry", [x, y])?;
+        context(lua, |c| {
+            let by = from_number(&c.world, by)?;
+            let Some(what) = from_number(&c.world, what) else {
+                return Some(
+                    "entity.carry( … ) was given something that isn't there any more.".to_string(),
+                );
+            };
+            let done = c.world.carry(by, what, at.map(|v| v as f32));
+            done.err().map(|why| format!("entity.carry( … ): {why}."))
+        })
+    });
+    call!(lua, engine, "carried", |lua, id: f64| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            c.world.carried_by(id).map(to_number)
+        })
+    });
+    // Lets go of what it carries, at a speed or as it was going.
+    call!(lua, engine, "drop", |lua,
+                                (id, x, y): (
+        f64,
+        Option<f64>,
+        Option<f64>
+    )| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            let what = c.world.carried_by(id)?;
+            c.world.drop_held(what);
+            if let (Some(x), Some(y)) = (x, y) {
+                let speed = Some([x as f32, y as f32]);
+                c.world.set_speed(what, speed, None, c.per_unit);
+            }
+            Some(())
+        })
+        .map(|_| ())
+    });
+    call!(lua, engine, "pull_to", |lua,
+                                   (id, x, y, on_x, on_y): (
+        f64,
+        f64,
+        f64,
+        f64,
+        f64
+    )| {
+        let [x, y, on_x, on_y] = real("entity.pullTo", [x, y, on_x, on_y])?;
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            let (to, on) = ([x as f32, y as f32], [on_x as f32, on_y as f32]);
+            let done = c.world.pull_to(id, to, on);
+            (!done).then(|| {
+                    let name = c.world.get(id).map_or("It", |e| e.name.as_str());
+                    format!(
+                        "entity.pullTo( … ): {name} has no body that falls: give it one with + Component › Body."
+                    )
+                })
         })
     });
     call!(lua, engine, "unjoin", |lua, id: f64| {

@@ -13,6 +13,7 @@ pub mod body_calls;
 mod body_ground;
 pub mod bridge;
 pub mod cameras;
+pub mod carrying;
 pub mod character;
 pub mod clips;
 mod clock;

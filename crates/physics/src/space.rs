@@ -1048,6 +1048,7 @@ impl Space {
         self.joints.insert(
             key,
             KeptJoint {
+                was: [joint.a, Some(joint.b)].map(|k| self.goes_alone(k?)),
                 given: Given::default(),
                 turned,
                 closing: true,
@@ -1059,6 +1060,33 @@ impl Space {
             },
         );
         true
+    }
+
+    /// Where `key` is, for one nothing pushes: moved by hand, or walking.
+    fn goes_alone(&self, key: Key) -> Option<(Place, Turn)> {
+        let kept = self.kept(self.slot(key)?)?;
+        let alone = matches!(kept.made.kind, Kind::Moved | Kind::Walks);
+        alone.then_some((kept.at, kept.turn))
+    }
+
+    /// Wakes what's joined to something that went somewhere by itself.
+    fn wake_joined(&mut self) {
+        let mut wakes = Vec::new();
+        for (key, joint) in &self.joints {
+            let two = [joint.made.a, Some(joint.made.b)];
+            let now = two.map(|k| self.goes_alone(k?));
+            if now != joint.was {
+                wakes.push((*key, now, two));
+            }
+        }
+        for (key, now, two) in wakes {
+            if let Some(joint) = self.joints.get_mut(&key) {
+                joint.was = now;
+            }
+            for body in two.into_iter().flatten() {
+                self.wake(body);
+            }
+        }
     }
 
     /// Whatever `a` and `b` touch each other with, forgotten.
@@ -1224,6 +1252,7 @@ impl Space {
         }
         let mut work = std::mem::take(&mut self.work);
         self.set_going(seconds, left);
+        self.wake_joined();
         self.find_near(&mut work);
         self.look_closer(seconds);
         work.active.clear();
@@ -1931,6 +1960,10 @@ impl Space {
                 } else {
                     JOINT_FASTEST
                 },
+                walks: [a, Some(b)].map(|k| {
+                    let kept = k.and_then(|k| self.kept(k));
+                    kept.is_some_and(|k| k.made.kind == Kind::Walks)
+                }),
             });
         }
     }

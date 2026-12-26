@@ -29,3 +29,31 @@ fn a_joint_is_given_motored_and_never_joined_to_its_own_body() {
     assert_eq!(joint.motor, Some([180.0, 200.0]));
     assert_eq!(steps, ["Give Wheel a joint", "Change Wheel's joint"]);
 }
+
+#[test]
+fn a_joint_s_limits_are_put_where_they_re_dragged_never_past_each_other() {
+    let mut world = World::default();
+    let door = world.spawn("Door", Transform::at([1.0, 0.0]));
+    let joint = |is, limits| Joint {
+        at: [-1.0, 0.0],
+        limits: Some(limits),
+        ..Joint::new(is)
+    };
+    world.get_mut(door).unwrap().joint = Some(Box::new(joint(Is::Pin, [-30.0, 90.0])));
+    let [low, high] = limits_shown(&world, door).map(Option::unwrap);
+    assert!(low[0] > 1.0 && low[1] < -0.5, "{low:?}");
+    assert!(high[0].abs() < 0.01 && high[1] > 1.4, "{high:?}");
+    let now = |world: &World| world.get(door).unwrap().joint.as_ref().unwrap().limits;
+    set_limit(&mut world, door, 0, [0.0, -3.0]);
+    assert_eq!(now(&world), Some([-90.0, 90.0]));
+    set_limit(&mut world, door, 0, [-1.0, 0.1]);
+    assert_eq!(
+        now(&world),
+        Some([-186.0, 90.0]),
+        "round the way it was going"
+    );
+    world.get_mut(door).unwrap().joint = Some(Box::new(joint(Is::Slider, [-1.0, 2.0])));
+    set_limit(&mut world, door, 1, [5.0, 9.0]);
+    set_limit(&mut world, door, 0, [7.0, 0.0]);
+    assert_eq!(now(&world), Some([5.0, 5.0]));
+}

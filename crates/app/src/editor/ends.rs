@@ -23,6 +23,8 @@ enum End {
     Joint,
     /// Its joint's other end, dragged from where it would be found.
     JointThere,
+    /// How far its joint goes, the less or the more.
+    Limit(usize),
 }
 
 impl End {
@@ -31,6 +33,7 @@ impl End {
             End::Trace(_) => format!("Move {name}'s Trace"),
             End::Ribbon(_) => format!("Move an end of {name}'s trail"),
             End::Joint | End::JointThere => format!("Move {name}'s joint"),
+            End::Limit(_) => format!("Change how far {name}'s joint goes"),
         }
     }
 }
@@ -52,6 +55,11 @@ fn ends_of(world: &World, id: EntityId) -> Vec<(End, [f32; 2])> {
             ends.push((End::JointThere, placed.into_local(there)));
         }
         ends.push((End::Joint, joint.at));
+        let shown = super::joint_card::limits_shown(world, id);
+        if let Some(placed) = world.world_transform(id) {
+            let shown = shown.into_iter().enumerate();
+            ends.extend(shown.filter_map(|(n, p)| Some((End::Limit(n), placed.into_local(p?)))));
+        }
     }
     if let Some(trace) = entity.trace.as_deref() {
         ends.extend([(End::Trace(1), trace.to), (End::Trace(0), trace.from)]);
@@ -71,10 +79,16 @@ fn set_end(world: &mut World, id: EntityId, end: End, at: [f32; 2]) {
         let seen_by = to.and_then(|to| world.world_transform(to));
         seen_by.map_or(there, |seen| seen.into_local(there))
     });
+    if let (End::Limit(which), Some(placed)) = (end, world.world_transform(id)) {
+        let place = placed.then(&Transform::at(at)).position;
+        super::joint_card::set_limit(world, id, which, place);
+        return;
+    }
     let Some(entity) = world.get_mut(id) else {
         return;
     };
     match end {
+        End::Limit(_) => {}
         End::Trace(which) => {
             if let Some(trace) = entity.trace.as_deref_mut() {
                 *(if which == 0 {

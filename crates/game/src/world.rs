@@ -381,6 +381,8 @@ pub struct World {
     pub(crate) feet: crate::mover::AllFeet,
     /// The pairs game code said never meet; saved with a game.
     pub(crate) never: crate::body_calls::Never,
+    /// What's carried and pulled; what's carried is saved with a game.
+    pub(crate) holds: crate::carrying::Holds,
     /// Whether things move by full movement rather than legacy movement.
     /// Never saved with a level: the project's settings say.
     pub(crate) full_movement: bool,

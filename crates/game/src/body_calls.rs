@@ -93,7 +93,7 @@ impl World {
     /// Whether `a` and `b` never meet: game code said so, or a collider's tags
     /// do.
     pub(crate) fn never_meet(&self, a: EntityId, b: EntityId) -> bool {
-        if self.never.contains(&pair(a, b)) {
+        if self.never.contains(&pair(a, b)) || self.holds.apart(a, b) {
             return true;
         }
         let (Some(a), Some(b)) = (self.get(a), self.get(b)) else {

@@ -5,6 +5,7 @@
 //! again: what its code did is what the physics is told.
 
 use crate::body_calls::{Ask, Never};
+use crate::carrying::Holds;
 use crate::materials::Materials;
 use crate::mover::AllFeet;
 use crate::world::{EntityId, Slot, Transform, World};
@@ -22,6 +23,8 @@ pub(crate) enum Told {
     Set(Vec<(usize, Slot, Transform)>, Vec<(usize, Transform)>),
     /// Which pairs never meet, from then on.
     Never(Never),
+    /// What's carried and pulled, from then on.
+    Holds(Holds),
     /// Game code asked something of a body.
     Asked(EntityId, Ask),
     /// It stepped, with what else there is to know.
@@ -36,6 +39,7 @@ pub(crate) struct Stepped {
     feet: AllFeet,
     walked: BTreeMap<EntityId, u64>,
     never: Never,
+    holds: Holds,
     gravity: [f32; 2],
     materials: Materials,
     held: bool,
@@ -113,6 +117,13 @@ impl World {
         }
     }
 
+    /// Writes down what's carried and pulled now.
+    pub(crate) fn note_holds(&mut self) {
+        if let Some(log) = &mut self.recording.0 {
+            log.told.push(Told::Holds(self.holds.clone()));
+        }
+    }
+
     /// Writes down that game code asks `ask` of the body of `id`.
     pub(crate) fn note_ask(&mut self, id: EntityId, ask: &Ask) {
         if self.recording.is_on() {
@@ -135,6 +146,7 @@ impl World {
                 feet: self.feet.clone(),
                 walked: self.bodies.walked_map(),
                 never: self.never.clone(),
+                holds: self.holds.clone(),
                 gravity: self.gravity(),
                 materials: self.materials.clone(),
                 held: self.held,
@@ -175,6 +187,7 @@ impl World {
                 }
             }
             Told::Never(never) => self.never.clone_from(never),
+            Told::Holds(holds) => self.holds.clone_from(holds),
             Told::Asked(id, ask) => {
                 let per_unit = self.bodies.per_unit();
                 self.ask_body(*id, per_unit, ask);
@@ -182,6 +195,7 @@ impl World {
             Told::Stepped(by) => {
                 self.feet = by.feet.clone();
                 self.never = by.never.clone();
+                self.holds = by.holds.clone();
                 self.held = by.held;
                 self.full_movement = by.full_movement;
                 self.tick = by.seconds;

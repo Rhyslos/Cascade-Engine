@@ -142,6 +142,13 @@ pub enum Happened {
     },
     /// Its joint broke.
     Broke(EntityId),
+    /// Something carried was left too far behind, and let go of.
+    Dropped {
+        /// Who carried it.
+        by: EntityId,
+        /// What it was.
+        what: EntityId,
+    },
     /// It came to rest.
     Rested(EntityId),
     /// Something woke it.
@@ -256,6 +263,8 @@ pub(crate) struct Bodies {
     pub(crate) joints: BTreeMap<EntityId, crate::joints::KnownJoint>,
     /// The joints each slot has to do with.
     pub(crate) watching: BTreeMap<u32, BTreeSet<EntityId>>,
+    /// What's carried or pulled, as the physics holds it (`carrying.rs`).
+    pub(crate) pulled: BTreeSet<EntityId>,
     /// The project's materials, as the world had them when last followed.
     materials: crate::materials::Materials,
 }
@@ -496,6 +505,7 @@ impl Bodies {
             driven: BTreeSet::new(),
             joints: BTreeMap::new(),
             watching: BTreeMap::new(),
+            pulled: BTreeSet::new(),
             materials: crate::materials::Materials::default(),
         }
     }
@@ -663,7 +673,9 @@ impl Bodies {
                 () => None,
             });
             made.body.never = others
-                .filter_map(|o| Some(self.known.get(o)?.key))
+                .copied()
+                .chain(world.holds.passing(id))
+                .filter_map(|o| Some(self.known.get(&o)?.key))
                 .collect();
             (what, made)
         });
@@ -1599,11 +1611,13 @@ impl World {
         bodies.stand_walkers(self, seconds);
         bodies.trace_near(self, seconds);
         bodies.ease_out(self, seconds);
+        bodies.follow_holds(self);
         let report = bodies.space.step(seconds).clone();
         let mut moved = bodies.write(self, &report.slept);
         moved.extend(&bodies.driven);
         self.note_sliding(&bodies);
         let broke = bodies.write_joints(self, &report.broke);
+        let dropped = bodies.write_holds(self);
         let gone = std::mem::take(&mut bodies.gone);
         let name = |key: &Key| bodies.names.get(key).or(gone.get(key)).copied();
         let mut happened = Vec::new();
@@ -1635,6 +1649,8 @@ impl World {
             }
         }
         happened.extend(broke.into_iter().map(Happened::Broke));
+        let slipped = |(by, what)| Happened::Dropped { by, what };
+        happened.extend(dropped.into_iter().map(slipped));
         happened.extend(report.slept.iter().filter_map(name).map(Happened::Rested));
         happened.extend(report.woke.iter().filter_map(name).map(Happened::Woke));
         happened.extend(report.lost.iter().filter_map(name).map(Happened::Lost));
