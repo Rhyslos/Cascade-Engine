@@ -965,6 +965,17 @@ impl Space {
             .map(|(key, _)| *key)
     }
 
+    /// The keys of what's awake, falls and isn't held still, in order.
+    pub fn falling(&self) -> impl Iterator<Item = Key> + '_ {
+        self.up
+            .iter()
+            .filter(|(_, slot)| {
+                self.kept(*slot)
+                    .is_some_and(|k| k.made.kind == Kind::Falls && k.is_active())
+            })
+            .map(|(key, _)| *key)
+    }
+
     /// The keys of all that's thought about each step, in order: what's awake,
     /// what walks, and what's moved by hand and still going.
     pub fn on_the_move(&self) -> impl Iterator<Item = Key> + '_ {
@@ -1474,6 +1485,9 @@ impl Space {
             let Some(kept) = self.kept_mut(slot) else {
                 continue;
             };
+            if kept.made.kind == Kind::Falls && kept.made.held {
+                continue;
+            }
             if kept.made.kind == Kind::Moved {
                 let Some((place, turn)) = kept.glides else {
                     continue;

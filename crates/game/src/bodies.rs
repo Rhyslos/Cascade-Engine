@@ -1372,7 +1372,7 @@ impl Bodies {
             .walkers
             .iter()
             .filter_map(|id| Some(self.known.get(id)?.key));
-        let keys: Vec<Key> = self.space.awake().chain(walks).collect();
+        let keys: Vec<Key> = self.space.falling().chain(walks).collect();
         let mut wanted: BTreeSet<(EntityId, (i32, i32))> = BTreeSet::new();
         for key in keys {
             let (Some(area), Some(state)) = (self.space.bounds(key), self.space.state(key)) else {
@@ -1442,7 +1442,7 @@ impl Bodies {
         if self.maps.is_empty() {
             return;
         }
-        let keys: Vec<Key> = self.space.awake().collect();
+        let keys: Vec<Key> = self.space.falling().collect();
         for key in keys {
             let Some(state) = self.space.state(key) else {
                 continue;
@@ -1511,12 +1511,13 @@ impl Bodies {
         })
     }
 
-    /// Where everything went, written in the world: which entities moved.
-    fn write(&mut self, world: &mut World, slept: &[Key]) -> Vec<EntityId> {
+    /// Where everything went, written in the world, and that `others` slept
+    /// or woke: which entities moved.
+    fn write(&mut self, world: &mut World, others: [&[Key]; 2]) -> Vec<EntityId> {
         let mut went: Vec<(usize, EntityId, Key)> = self
             .space
-            .awake()
-            .chain(slept.iter().copied())
+            .falling()
+            .chain(others.into_iter().flatten().copied())
             .filter_map(|key| {
                 let id = *self.names.get(&key)?;
                 Some((0, id, key))
@@ -1532,6 +1533,7 @@ impl Bodies {
             }
         }
         went.sort_unstable();
+        went.dedup();
         // What's below something that went, and has a body of its own, stays
         // where it is in the world.
         let going: BTreeSet<EntityId> = went.iter().map(|(_, id, _)| *id).collect();
@@ -1774,7 +1776,7 @@ impl World {
         bodies.follow_holds(self);
         bodies.push_areas(self, seconds);
         let report = bodies.space.step(seconds).clone();
-        let mut moved = bodies.write(self, &report.slept);
+        let mut moved = bodies.write(self, [&report.slept, &report.woke]);
         moved.extend(&bodies.driven);
         self.note_sliding(&bodies);
         let broke = bodies.write_joints(self, &report.broke);
