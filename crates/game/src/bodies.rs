@@ -446,17 +446,12 @@ fn tile_shapes(
 }
 
 impl Bodies {
-    /// Every pair that touches, parting.
+    /// Every pair that was told to touch, parting.
     fn all_part(&self) -> Vec<Happened> {
-        let mut parted = Vec::new();
-        for (key, id) in &self.names {
-            for other in self.space.touching(*key).iter().filter(|o| *o > key) {
-                if let Some(other) = self.names.get(other) {
-                    parted.push(Happened::Parted(*id, *other));
-                }
-            }
-        }
-        parted
+        let name = |key: &Key| self.names.get(key).or(self.gone.get(key)).copied();
+        let told = self.space.told_touching();
+        told.filter_map(|(a, b)| Some(Happened::Parted(name(&a)?, name(&b)?)))
+            .collect()
     }
 
     /// The tags `tags`, a bit each: only those some collider never meets.

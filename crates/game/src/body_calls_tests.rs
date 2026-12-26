@@ -611,3 +611,20 @@ fn two_side_by_side_told_to_meet_again_do_at_once() {
     }
     assert!(deepest > -0.02, "{deepest} into each other");
 }
+
+#[test]
+fn the_last_body_s_end_is_told_whatever_is_asked_before_the_next_tick() {
+    let mut world = World::default();
+    floor(&mut world);
+    let one = crate_at(&mut world, "Crate", [0.0, 0.0]);
+    let begun = run(&mut world, 5);
+    assert!(begun.iter().any(|h| matches!(h, Happened::Touched(..))));
+    world.despawn(one);
+    // Any question of the physics takes in what's gone.
+    world.ask_body(one, PER_UNIT, &Ask::Rest(false));
+    let ended = run(&mut world, 1);
+    assert!(
+        ended.iter().any(|h| matches!(h, Happened::Parted(..))),
+        "{ended:?}"
+    );
+}

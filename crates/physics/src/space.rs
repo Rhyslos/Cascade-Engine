@@ -1021,6 +1021,12 @@ impl Space {
         found
     }
 
+    /// Each two last told to touch, whether or not they still do.
+    pub fn told_touching(&self) -> impl Iterator<Item = (Key, Key)> + '_ {
+        let told = self.pairs.iter().filter(|(_, p)| p.told);
+        told.map(|(pair, _)| *pair)
+    }
+
     /// Whether the two bodies touch.
     pub fn touch(&self, a: Key, b: Key) -> bool {
         self.pairs
