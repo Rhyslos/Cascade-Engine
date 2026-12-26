@@ -832,7 +832,7 @@ end
             ("platformer", "playthrough.txt", 16_543_738_177_511_266_905),
             ("flow-level", "playthrough.txt", 5_645_954_924_205_668_216),
             ("town", "playthrough.txt", 999_405_896_311_469_902),
-            ("farm", "mine.txt", 5_315_573_381_628_288_373),
+            ("farm", "mine.txt", 2_865_598_389_666_753_993),
         ];
         let now = noted.map(|(name, script, _)| {
             let root = sample(name);

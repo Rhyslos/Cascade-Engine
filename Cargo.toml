@@ -16,6 +16,7 @@ updater = { path = "crates/updater" }
 render = { path = "crates/render" }
 game = { path = "crates/game" }
 sound = { path = "crates/sound" }
+physics = { path = "crates/physics" }
 
 # The window and frame loop, drawing with wgpu.
 eframe = { version = "0.36", features = ["persistence", "wgpu"] }
@@ -31,6 +32,8 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 # Waits for the graphics card to answer.
 pollster = "1.0"
 rustc-hash = "2"
+# Four sums at once, with no unsafe code of our own, for the physics.
+wide = { version = "1.8", default-features = false }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 ron = "0.12"

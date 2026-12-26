@@ -115,7 +115,8 @@ impl World {
 
     /// How far up the steepest walkable slope rises for each unit across.
     fn steepest_rise(&self) -> f32 {
-        self.steepest_slope().to_radians().tan()
+        let (sin, cos) = crate::world::turn(self.steepest_slope() * (std::f32::consts::PI / 180.0));
+        sin / cos
     }
 }
 

@@ -12,7 +12,7 @@
 
 use crate::colliders::Block;
 use crate::rays::{OneWay, Ray};
-use crate::world::{EntityId, World};
+use crate::world::{EntityId, World, length};
 
 /// The fastest a projectile goes, in units a second, and the furthest it may
 /// be set to go.
@@ -77,7 +77,7 @@ fn heading(world: &World, id: EntityId) -> [f32; 2] {
     let Some(place) = world.world_transform(id) else {
         return [1.0, 0.0];
     };
-    let [x, y] = [place.rotation.cos(), place.rotation.sin()];
+    let (y, x) = crate::world::turn(place.rotation);
     if place.flip_x { [-x, -y] } else { [x, y] }
 }
 
@@ -221,7 +221,7 @@ fn fly_one(world: &mut World, id: EntityId, seconds: f32, per_unit: f32) -> Flig
             break;
         }
     }
-    let moved = (reached[0] - from[0]).hypot(reached[1] - from[1]);
+    let moved = length([reached[0] - from[0], reached[1] - from[1]]);
     projectile.gone += moved;
     if limit && projectile.gone >= projectile.range - 0.0001 {
         flight.done = true;

@@ -1,0 +1,422 @@
+//! An outline made into plain pieces: tidied, its holes joined to its
+//! edge, cut into triangles, and those put back together while they still
+//! bend outwards everywhere.
+
+use crate::maths::{V2, v2};
+use crate::shapes::{Bit, MOST_CORNERS, MOST_POINTS, SLOP, Unfit};
+
+/// The area `points` go round: over 0 if they run anticlockwise.
+pub fn area(points: &[V2]) -> f32 {
+    let Some(from) = points.first().copied() else {
+        return 0.0;
+    };
+    let twice: f32 = (0..points.len())
+        .map(|n| (points[n] - from).cross(points[(n + 1) % points.len()] - from))
+        .sum();
+    twice * 0.5
+}
+
+/// How far `p` is from the line through `a` and `b`, over 0 on its left.
+fn off_line(a: V2, b: V2, p: V2) -> f64 {
+    let (dx, dy) = (
+        f64::from(b.x) - f64::from(a.x),
+        f64::from(b.y) - f64::from(a.y),
+    );
+    let (px, py) = (
+        f64::from(p.x) - f64::from(a.x),
+        f64::from(p.y) - f64::from(a.y),
+    );
+    dx * py - dy * px
+}
+
+/// `points` without those too close to the one before, or in the middle
+/// of a straight side.
+pub fn tidied(points: &[V2]) -> Vec<V2> {
+    let mut kept: Vec<V2> = Vec::with_capacity(points.len());
+    for p in points {
+        if kept.last().is_none_or(|last| (*p - *last).length() >= SLOP) {
+            kept.push(*p);
+        }
+    }
+    while kept.len() > 1 && (kept[0] - kept[kept.len() - 1]).length() < SLOP {
+        kept.pop();
+    }
+    let mut n = 0;
+    while kept.len() > 3 && n < kept.len() {
+        let count = kept.len();
+        let (a, p, b) = (
+            kept[(n + count - 1) % count],
+            kept[n],
+            kept[(n + 1) % count],
+        );
+        let (way, long) = (b - a).direction();
+        let straight = long > 0.0 && way.cross(p - a).abs() < SLOP * 0.2;
+        if straight && (p - a).dot(b - p) > 0.0 {
+            kept.remove(n);
+            n = n.saturating_sub(1);
+        } else {
+            n += 1;
+        }
+    }
+    kept
+}
+
+/// Whether the lines `a` to `b` and `c` to `d` cross or touch.
+fn cross(a: V2, b: V2, c: V2, d: V2) -> bool {
+    let (abc, abd) = (off_line(a, b, c), off_line(a, b, d));
+    let (cda, cdb) = (off_line(c, d, a), off_line(c, d, b));
+    if ((abc > 0.0) != (abd > 0.0)) && ((cda > 0.0) != (cdb > 0.0)) {
+        return true;
+    }
+    let on = |a: V2, b: V2, p: V2, off: f64| {
+        off == 0.0
+            && p.x >= a.x.min_of(b.x)
+            && p.x <= a.x.max_of(b.x)
+            && p.y >= a.y.min_of(b.y)
+            && p.y <= a.y.max_of(b.y)
+    };
+    on(a, b, c, abc) || on(a, b, d, abd) || on(c, d, a, cda) || on(c, d, b, cdb)
+}
+
+trait Of {
+    fn min_of(self, other: Self) -> Self;
+    fn max_of(self, other: Self) -> Self;
+}
+
+impl Of for f32 {
+    fn min_of(self, other: f32) -> f32 {
+        crate::maths::least(self, other)
+    }
+    fn max_of(self, other: f32) -> f32 {
+        crate::maths::most(self, other)
+    }
+}
+
+/// Where `rings` first cross themselves or each other, if they do.
+pub fn crossing(rings: &[&[V2]]) -> Option<V2> {
+    let sides: Vec<(usize, usize, usize, V2, V2)> = rings
+        .iter()
+        .enumerate()
+        .flat_map(|(r, ring)| {
+            let count = ring.len();
+            (0..count).map(move |n| (r, n, count, ring[n], ring[(n + 1) % count]))
+        })
+        .collect();
+    for (i, (ring, n, count, a, b)) in sides.iter().enumerate() {
+        for (other, m, _, c, d) in &sides[i + 1..] {
+            let neighbours = ring == other && (n + 1 == *m || (*n == 0 && *m + 1 == *count));
+            if !neighbours && cross(*a, *b, *c, *d) {
+                return Some(*c);
+            }
+            // Neighbours cross only by folding straight back.
+            if neighbours {
+                let (p, q, joint) = if n + 1 == *m {
+                    (*a, *d, *b)
+                } else {
+                    (*b, *c, *a)
+                };
+                let (u, v) = (p - joint, q - joint);
+                if u.cross(v) == 0.0 && u.dot(v) > 0.0 {
+                    return Some(joint);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Whether `p` is inside `ring`.
+pub fn is_inside(ring: &[V2], p: V2) -> bool {
+    let mut inside = false;
+    for n in 0..ring.len() {
+        let (a, b) = (ring[n], ring[(n + 1) % ring.len()]);
+        if (a.y > p.y) != (b.y > p.y) && (off_line(a, b, p) > 0.0) == (b.y > a.y) {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+/// The bits filling `points` less its `holes`.
+pub(crate) fn cut(points: &[V2], holes: &[Vec<V2>]) -> Result<Vec<Bit>, Unfit> {
+    if points.len() + holes.iter().map(Vec::len).sum::<usize>() > MOST_POINTS {
+        return Err(Unfit(format!(
+            "The outline has more than {MOST_POINTS} points: draw it with fewer."
+        )));
+    }
+    let mut ring = tidied(points);
+    let crossed = |rings: &[&[V2]]| match crossing(rings) {
+        Some(at) => Err(Unfit(format!(
+            "The outline crosses itself near {:.2}, {:.2}: move a point there.",
+            at.x, at.y
+        ))),
+        None => Ok(()),
+    };
+    crossed(&[&ring])?;
+    if ring.len() < 3 || area(&ring).abs() < SLOP * SLOP {
+        return Err(Unfit::new(
+            "The outline has no inside: give it more points.",
+        ));
+    }
+    if area(&ring) < 0.0 {
+        ring.reverse();
+    }
+    let mut inner: Vec<Vec<V2>> = holes
+        .iter()
+        .map(|h| tidied(h))
+        .filter(|h| h.len() >= 3 && area(h).abs() > SLOP * SLOP)
+        .collect();
+    for hole in &mut inner {
+        if area(hole) > 0.0 {
+            hole.reverse();
+        }
+    }
+    let mut rings: Vec<&[V2]> = vec![&ring];
+    rings.extend(inner.iter().map(Vec::as_slice));
+    crossed(&rings)?;
+    if inner.iter().any(|h| !is_inside(&ring, h[0])) {
+        return Err(Unfit::new("A hole is outside the outline: move it in."));
+    }
+    let whole: f32 = area(&ring) + inner.iter().map(|h| area(h)).sum::<f32>();
+    let (joined, bridges) = with_holes(ring, inner);
+    let pieces = joined_up(&joined, triangles(&joined));
+    let count = joined.len();
+    let bits: Vec<Bit> = pieces
+        .iter()
+        .map(|piece| {
+            let corners: Vec<V2> = piece.iter().map(|n| joined[*n]).collect();
+            let mut bit = Bit::from_points(&corners, 0.0);
+            for (n, from) in piece.iter().enumerate() {
+                let to = piece[(n + 1) % piece.len()];
+                let is_edge = to == (from + 1) % count && !bridges.contains(from);
+                if !is_edge {
+                    bit.inside |= 1 << n;
+                }
+            }
+            bit
+        })
+        .collect();
+    let filled: f32 = pieces
+        .iter()
+        .map(|p| area(&p.iter().map(|n| joined[*n]).collect::<Vec<_>>()))
+        .sum();
+    if (filled - whole).abs() > whole * 0.01 {
+        return Err(Unfit::new(
+            "The outline is too tangled to fill: draw it with fewer, clearer points.",
+        ));
+    }
+    Ok(bits)
+}
+
+/// One ring round everything, each hole joined to it by a bridge there and
+/// back; and the ring's sides that are bridges, by their first point.
+fn with_holes(mut ring: Vec<V2>, mut holes: Vec<Vec<V2>>) -> (Vec<V2>, Vec<usize>) {
+    // The rightmost first, so each bridge meets only what's joined already.
+    let rightmost = |hole: &[V2]| {
+        let mut best = 0;
+        for (n, p) in hole.iter().enumerate() {
+            if p.x > hole[best].x {
+                best = n;
+            }
+        }
+        best
+    };
+    holes.sort_by(|a, b| b[rightmost(b)].x.total_cmp(&a[rightmost(a)].x));
+    let mut bridges: Vec<usize> = Vec::new();
+    for hole in holes {
+        let from = rightmost(&hole);
+        let start = hole[from];
+        // The nearest corner of the ring that nothing stands between.
+        let mut order: Vec<usize> = (0..ring.len()).collect();
+        order.sort_by(|a, b| {
+            let far = |n: usize| (ring[n] - start).length_squared();
+            far(*a).total_cmp(&far(*b)).then(a.cmp(b))
+        });
+        let clear = |to: usize| {
+            let end = ring[to];
+            let crosses = |r: &[V2]| {
+                (0..r.len()).any(|n| {
+                    let (a, b) = (r[n], r[(n + 1) % r.len()]);
+                    a != end && b != end && a != start && b != start && cross(start, end, a, b)
+                })
+            };
+            // Into the ring's inside at that corner.
+            let count = ring.len();
+            let (before, after) = (ring[(to + count - 1) % count], ring[(to + 1) % count]);
+            let into = if off_line(before, end, after) >= 0.0 {
+                off_line(before, end, start) > 0.0 && off_line(end, after, start) > 0.0
+            } else {
+                off_line(before, end, start) > 0.0 || off_line(end, after, start) > 0.0
+            };
+            into && !crosses(&ring) && !crosses(&hole)
+        };
+        let Some(to) = order.into_iter().find(|n| clear(*n)) else {
+            continue;
+        };
+        let mut joined: Vec<V2> = Vec::with_capacity(ring.len() + hole.len() + 2);
+        joined.extend_from_slice(&ring[..=to]);
+        joined.extend((0..=hole.len()).map(|n| hole[(from + n) % hole.len()]));
+        joined.extend_from_slice(&ring[to..]);
+        let added = hole.len() + 2;
+        for b in &mut bridges {
+            if *b >= to {
+                *b += added;
+            }
+        }
+        bridges.push(to);
+        bridges.push(to + hole.len() + 1);
+        ring = joined;
+    }
+    (ring, bridges)
+}
+
+/// The ring cut into triangles, each by its corners' numbers.
+fn triangles(ring: &[V2]) -> Vec<Vec<usize>> {
+    let mut left: Vec<usize> = (0..ring.len()).collect();
+    let mut found = Vec::with_capacity(ring.len());
+    while left.len() > 3 {
+        let count = left.len();
+        // The ear with the widest thinnest corner, so there are few slivers.
+        let mut best: Option<(usize, f64)> = None;
+        for n in 0..count {
+            let (a, b, c) = (
+                left[(n + count - 1) % count],
+                left[n],
+                left[(n + 1) % count],
+            );
+            let (pa, pb, pc) = (ring[a], ring[b], ring[c]);
+            let twice = off_line(pa, pb, pc);
+            if twice <= 0.0 {
+                continue;
+            }
+            let holds_one = left.iter().any(|o| {
+                let p = ring[*o];
+                if p == pa || p == pb || p == pc {
+                    return false;
+                }
+                off_line(pa, pb, p) >= 0.0
+                    && off_line(pb, pc, p) >= 0.0
+                    && off_line(pc, pa, p) >= 0.0
+            });
+            if holds_one {
+                continue;
+            }
+            let longest = [pb - pa, pc - pb, pa - pc]
+                .map(|side| f64::from(side.length_squared()))
+                .into_iter()
+                .fold(0.0, |a: f64, b| if b > a { b } else { a });
+            let good = twice / longest;
+            if best.is_none_or(|(_, g)| good > g) {
+                best = Some((n, good));
+            }
+        }
+        // None that's an ear: a flat corner goes, or the first.
+        let n = best.map_or_else(
+            || {
+                (0..count)
+                    .find(|n| {
+                        let at = |k: usize| ring[left[k % count]];
+                        off_line(at(n + count - 1), at(*n), at(n + 1)) == 0.0
+                    })
+                    .unwrap_or(0)
+            },
+            |(n, _)| n,
+        );
+        if best.is_some() {
+            found.push(vec![
+                left[(n + count - 1) % count],
+                left[n],
+                left[(n + 1) % count],
+            ]);
+        }
+        left.remove(n);
+    }
+    if let [a, b, c] = left[..]
+        && off_line(ring[a], ring[b], ring[c]) > 0.0
+    {
+        found.push(left);
+    }
+    found
+}
+
+/// `pieces` put together two by two while what's made bends outwards at
+/// every corner and has few enough of them.
+fn joined_up(ring: &[V2], mut pieces: Vec<Vec<usize>>) -> Vec<Vec<usize>> {
+    let bends_out = |piece: &[usize]| {
+        let count = piece.len();
+        (0..count).all(|n| {
+            let (a, b, c) = (
+                ring[piece[n]],
+                ring[piece[(n + 1) % count]],
+                ring[piece[(n + 2) % count]],
+            );
+            let (way, _) = (b - a).direction();
+            way.cross(c - b) > -1.0e-5 && way.dot(c - b) > -(c - b).length() * 0.9999
+        })
+    };
+    let mut i = 0;
+    while i < pieces.len() {
+        let mut grew = false;
+        'other: for j in i + 1..pieces.len() {
+            let (p, q) = (&pieces[i], &pieces[j]);
+            if p.len() + q.len() - 2 > MOST_CORNERS {
+                continue;
+            }
+            for n in 0..p.len() {
+                let (a, b) = (p[n], p[(n + 1) % p.len()]);
+                let Some(m) = (0..q.len()).find(|m| q[*m] == b && q[(m + 1) % q.len()] == a) else {
+                    continue;
+                };
+                let mut both: Vec<usize> = (1..=p.len()).map(|k| p[(n + k) % p.len()]).collect();
+                both.extend((2..q.len()).map(|k| q[(m + k) % q.len()]));
+                if bends_out(&both) {
+                    pieces[i] = both;
+                    pieces.remove(j);
+                    grew = true;
+                    break 'other;
+                }
+                break;
+            }
+        }
+        if !grew {
+            i += 1;
+        }
+    }
+    pieces
+}
+
+/// The corners round all of `points`, anticlockwise: what a string pulled
+/// tight round them touches.
+pub fn wrapped(points: &[V2]) -> Vec<V2> {
+    let mut sorted: Vec<V2> = points.iter().copied().filter(|p| p.is_finite()).collect();
+    sorted.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
+    sorted.dedup();
+    if sorted.len() < 3 {
+        return sorted;
+    }
+    let half = |points: &mut dyn Iterator<Item = V2>| {
+        let mut kept: Vec<V2> = Vec::new();
+        for p in points {
+            while kept.len() > 1 && off_line(kept[kept.len() - 2], kept[kept.len() - 1], p) <= 0.0 {
+                kept.pop();
+            }
+            kept.push(p);
+        }
+        kept.pop();
+        kept
+    };
+    let mut all = half(&mut sorted.iter().copied());
+    all.extend(half(&mut sorted.iter().rev().copied()));
+    all
+}
+
+/// A circle's outline with `corners` corners.
+pub fn ring_of(at: V2, radius: f32, corners: usize) -> Vec<V2> {
+    (0..corners)
+        .map(|n| {
+            let angle = 2.0 * crate::maths::HALF_TURN * n as f64 / corners as f64;
+            let (s, c) = crate::maths::sine_and_cosine(angle);
+            at + v2(c as f32, s as f32) * radius
+        })
+        .collect()
+}

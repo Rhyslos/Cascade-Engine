@@ -1,0 +1,19 @@
+[package]
+name = "physics"
+description = "Cascade's own 2D physics: bodies that fall, stack, roll, swing and break, the same on every computer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+wide.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true
