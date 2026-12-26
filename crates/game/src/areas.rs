@@ -229,7 +229,7 @@ pub(crate) struct KnownAreas {
     /// What was in water, and which.
     wet: BTreeMap<EntityId, EntityId>,
     /// The bounds of those that changed, to wake what's in them.
-    stirred: Vec<Bounds>,
+    pub(crate) stirred: Vec<Bounds>,
     /// The slots of those with areas and of what they hang from: when one of
     /// them moves, the areas are looked at again.
     watched: BTreeSet<u32>,

@@ -450,3 +450,62 @@ fn walkers_stop_bodies_without_being_moved() {
     assert_eq!(place(&world, hero), [0.0, 0.0]);
     assert!(place(&world, one)[0] > 0.9, "{:?}", place(&world, one));
 }
+
+/// A pile of twelve on the ground, come to rest.
+fn sleeping_pile(world: &mut World) -> Vec<EntityId> {
+    ground(world);
+    let pile: Vec<EntityId> = (0..12)
+        .map(|n| {
+            let (row, x) = (n / 4, (n % 4) as f32);
+            crate_at(world, [x * 1.02 + row as f32 * 0.4, row as f32])
+        })
+        .collect();
+    run(world, 4.0);
+    assert!(pile.iter().all(|id| body(world, *id).asleep));
+    pile
+}
+
+/// A pool round the pile, and a ball rolling by, which never sleeps.
+fn pool_and_ball(world: &mut World) -> EntityId {
+    let pool = world.spawn("Pool", Transform::at([1.0, 0.0]));
+    world.get_mut(pool).unwrap().zone = Some(crate::zones::Zone {
+        shape: crate::zones::ZoneShape::Box {
+            size: [8.0, 1.0],
+            offset: [0.0, 0.0],
+        },
+        area: Some(Box::new(crate::areas::ZoneArea::new(
+            crate::areas::What::Slow,
+        ))),
+        ..Default::default()
+    });
+    let ball = crate_at(world, [7.0, 0.0]);
+    world.get_mut(ball).unwrap().body.as_mut().unwrap().sleeps = false;
+    ball
+}
+
+#[test]
+fn a_sleeping_pile_sleeps_on_in_a_copy_and_a_loaded_game() {
+    let mut world = World::default();
+    let ball = pool_and_ball(&mut world);
+    let pile = sleeping_pile(&mut world);
+    let mut copy = world.clone();
+    let (moved, told) = copy.step_bodies(TICK, PER_UNIT);
+    assert!(pile.iter().all(|id| body(&copy, *id).asleep), "{told:?}");
+    assert!(moved == [ball] && copy.body_counts().awake == 1);
+    let (text, _) = crate::level::write_played(&world, 0.0).unwrap();
+    let (mut again, _) = crate::level::read_numbered(&text).unwrap();
+    again.goes_on = true;
+    let (_, told) = again.step_bodies(TICK, PER_UNIT);
+    let ids = again.having(Kind::Body);
+    let ids: Vec<EntityId> = ids
+        .into_iter()
+        .filter(|id| body(&again, *id).sleeps)
+        .collect();
+    assert!(ids.iter().all(|id| body(&again, *id).asleep), "{told:?}");
+    assert_eq!((ids.len(), told), (12, Vec::new()));
+    // It still wakes, all of it, as what it lies on goes.
+    let tiles = again.iter().find(|(_, e)| e.tiles.is_some()).unwrap().0;
+    again.despawn(tiles);
+    run(&mut again, 0.5);
+    assert!(ids.iter().all(|id| place(&again, *id)[1] < -1.0));
+}

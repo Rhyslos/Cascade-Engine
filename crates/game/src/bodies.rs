@@ -915,8 +915,14 @@ impl Bodies {
         let goes_on = std::mem::take(&mut world.goes_on);
         let fresh = self.fresh;
         self.take_in(world);
-        if fresh && goes_on {
+        if fresh && (goes_on || !self.sleepers.is_empty()) {
+            // What sleeps isn't woken by the ground and the areas it's in
+            // coming after it.
             self.trace_near(world, 0.0);
+            world.know_areas();
+            world.areas.stirred.clear();
+        }
+        if fresh && goes_on {
             let touching = self.space.recall_touching();
             self.count_touches(&[], &touching);
         }
