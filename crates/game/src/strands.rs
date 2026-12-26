@@ -239,10 +239,9 @@ impl Strands {
                 self.live.remove(&id);
                 continue;
             }
-            let fresh = self
-                .live
-                .get(&id)
-                .is_none_or(|live| live.made != *strand || (still && live.placed != placed));
+            let fresh = self.live.get(&id).is_none_or(|live| {
+                live.made != *strand || ((still || back) && live.placed != placed)
+            });
             if fresh {
                 let mut live = Live::new(strand, &placed, id.slot() as u64);
                 live.settle(world);

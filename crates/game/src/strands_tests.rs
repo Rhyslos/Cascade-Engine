@@ -185,3 +185,17 @@ fn a_flag_streams_in_a_level_with_nothing_that_falls_or_walks() {
     assert!(tip(&strands, id)[0] > 0.6, "{:?}", tip(&strands, id));
     assert!(world.areas.stirred.is_empty(), "nothing's kept for later");
 }
+
+#[test]
+fn a_cape_is_where_its_wearer_was_as_time_goes_back() {
+    let (mut world, id) = with(Strand::cloth(), [0.0, 5.0]);
+    let mut strands = Strands::default();
+    for n in 0..60 {
+        world.place_mut(id).unwrap().position[0] = n as f32 * 0.2;
+        strands.step(&world, f64::from(n) / 60.0, &SEEN, false);
+    }
+    world.place_mut(id).unwrap().position[0] = 0.0;
+    strands.step(&world, 0.0, &SEEN, false);
+    let (_, _, points) = strands.each().next().unwrap();
+    assert!(points.iter().all(|p| p[0].abs() < 0.3), "{points:?}");
+}
