@@ -639,11 +639,7 @@ impl World {
         let size: f32 = bits.iter().map(physics::shapes::area_of).sum();
         let entity = self.get(id)?;
         let weight = entity.character.as_deref().and_then(|c| c.weight);
-        let material = entity
-            .collider
-            .as_ref()
-            .and_then(|c| c.surface.as_deref())
-            .map_or(String::new(), |s| s.material.clone());
+        let material = self.material_name(id);
         let going = Going {
             middle: Place::from(at),
             moving: moving.into(),
@@ -658,6 +654,14 @@ impl World {
             gains: (felt.push * (1.0 / going.weight)).into(),
             under: felt.share,
             any: true,
+        })
+    }
+
+    /// What the collider of `id` is made of, by name: empty for no material.
+    fn material_name(&self, id: EntityId) -> String {
+        let collider = self.get(id).and_then(|e| e.collider.as_ref());
+        collider.map_or(String::new(), |c| {
+            crate::materials::material_of(c).to_string()
         })
     }
 
@@ -684,8 +688,9 @@ impl World {
         let (pulls, others): (Vec<_>, Vec<_>) = areas
             .iter()
             .partition(|p| matches!(p.area.does, Does::Pull { .. } | Does::Gravity { .. }));
-        let (gravity, felt) = self.feels(&pulls, id, "", (&outlines, &going), 1.0 / 60.0);
-        let under = self.feels(&others, id, "", (&outlines, &going), 1.0 / 60.0);
+        let (material, of) = (self.material_name(id), (&outlines[..], &going));
+        let (gravity, felt) = self.feels(&pulls, id, &material, of, 1.0 / 60.0);
+        let under = self.feels(&others, id, &material, of, 1.0 / 60.0);
         ((gravity + felt.push).into(), under.1.share)
     }
 
