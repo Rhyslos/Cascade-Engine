@@ -138,7 +138,7 @@ fn an_outline_that_crosses_itself_says_where() {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(300))]
+    #![proptest_config(crate::same_cases(300))]
 
     /// Any star drawn round a point is filled whole, by pieces that bend
     /// outwards everywhere.
