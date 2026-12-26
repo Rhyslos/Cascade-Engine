@@ -866,3 +866,59 @@ fn what_is_let_go_on_something_asleep_rests_on_it_still() {
         assert!((1.48..1.52).contains(&y), "{y}");
     }
 }
+
+#[test]
+fn many_taken_away_at_once_part_from_what_stays_once_each() {
+    let mut space = space(50.0, true);
+    floor(&mut space);
+    for key in 0..40 {
+        let at = (key as f64 * 0.5 * 1.1, f64::from(key as u32 % 2) + 0.5);
+        falls(&mut space, key + 2, at, boxed(0.5, 1.0));
+    }
+    (0..20).for_each(|_| drop(space.step(TICK).clone()));
+    let on_floor = space.touching(1);
+    assert!(on_floor.len() > 15);
+    let gone: Vec<Key> = (2..42).filter(|k| k % 3 != 0).collect();
+    for key in &gone {
+        space.remove(*key);
+        assert!(space.touching(*key).is_empty());
+    }
+    assert!(
+        on_floor
+            .iter()
+            .all(|k| !gone.contains(k) || !space.touch(1, *k))
+    );
+    let left = space.counts().near;
+    // One of them back at once, somewhere else.
+    falls(&mut space, gone[0], (300.0, 9.0), boxed(0.5, 1.0));
+    assert_eq!(space.counts().near, left);
+    let mut parted = space.step(TICK).ended.clone();
+    parted.retain(|pair| pair.0 == 1);
+    let wanted = on_floor.iter().filter(|k| gone.contains(k));
+    assert_eq!(parted.len(), wanted.count());
+}
+
+#[test]
+fn a_pile_put_to_sleep_one_by_one_wakes_as_it_was() {
+    let mut space = space(50.0, true);
+    floor(&mut space);
+    for key in 2..12 {
+        falls(&mut space, key, (0.0, key as f64 - 1.5), boxed(1.0, 1.0));
+    }
+    (0..10).for_each(|_| drop(space.step(TICK).clone()));
+    for key in 2..12 {
+        space.set_moving(key, V2::ZERO, 0.0);
+        space.sleep(key);
+        assert!(!space.meetings(key).is_empty());
+    }
+    let told = space.step(TICK).clone();
+    assert!(told.ended.is_empty() && told.began.is_empty(), "{told:?}");
+    assert_eq!((space.counts().awake, space.counts().near), (0, 0));
+    space.knock(6, v2(0.0, -0.5), None);
+    for _ in 0..120 {
+        let told = space.step(TICK).clone();
+        assert!(told.ended.is_empty() && told.began.is_empty(), "{told:?}");
+    }
+    let top = space.state(11).unwrap();
+    assert!((top.place.y - 9.5).abs() < 0.02 && !top.awake, "{top:?}");
+}
