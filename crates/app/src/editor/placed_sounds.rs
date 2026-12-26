@@ -13,6 +13,8 @@ use std::collections::HashMap;
 
 /// The most sounds always playing in a level at once: the nearest.
 const MOST_ALWAYS: usize = 16;
+/// The most things heard sliding at once: the loudest.
+const MOST_SLIDING: usize = 6;
 /// How long one fades out as it's left behind, in seconds.
 const LEFT_BEHIND: f32 = 0.2;
 /// How often Listen follows the view, in seconds.
@@ -37,6 +39,8 @@ struct Near {
 #[derive(Debug, Default)]
 pub(super) struct PlacedSounds {
     near: HashMap<EntityId, Near>,
+    /// Those of what slides along something.
+    sliding: HashMap<EntityId, Near>,
     chance: u32,
 }
 
@@ -44,7 +48,7 @@ impl PlacedSounds {
     /// Fades every one out: the level is left, the game stops, or Listen is
     /// turned off.
     pub(super) fn leave(&mut self, sounds: &mut Sounds) {
-        for (_, near) in self.near.drain() {
+        for (_, near) in self.near.drain().chain(self.sliding.drain()) {
             if let (Some(id), Some(device)) = (near.playing, sounds.device.as_mut()) {
                 device.stop_sound(id, LEFT_BEHIND);
             }
@@ -142,6 +146,52 @@ impl PlacedSounds {
         });
     }
 
+    /// Plays what's heard sliding in `world` from `listener`, as loud as it
+    /// goes fast.
+    pub(super) fn follow_sliding(
+        &mut self,
+        world: &World,
+        listener: [f32; 2],
+        now: f64,
+        sounds: &mut Sounds,
+        library: &Library,
+    ) {
+        let mut heard = world.sliding_heard(listener);
+        if heard.is_empty() && self.sliding.is_empty() {
+            return;
+        }
+        for near in self.sliding.values_mut() {
+            near.heard = false;
+        }
+        heard.sort_by(|(_, a), (_, b)| b.volume.total_cmp(&a.volume));
+        for (key, one) in heard.into_iter().take(MOST_SLIDING) {
+            let near = self.sliding.entry(one.id).or_insert_with(|| Near {
+                key: key.clone(),
+                playing: None,
+                own: 1.0,
+                next: None,
+                heard: true,
+            });
+            if near.key != key {
+                if let (Some(id), Some(device)) = (near.playing.take(), sounds.device.as_mut()) {
+                    device.stop_sound(id, LEFT_BEHIND);
+                }
+                near.key = key;
+            }
+            near.heard = true;
+            always_playing(near, &one, now, sounds, library);
+        }
+        let device = &mut sounds.device;
+        self.sliding.retain(|_, near| {
+            if !near.heard
+                && let (Some(id), Some(device)) = (near.playing, device.as_mut())
+            {
+                device.stop_sound(id, LEFT_BEHIND);
+            }
+            near.heard
+        });
+    }
+
     /// Plays a sound that comes now and then, once: somewhere in its zone,
     /// if it has one.
     fn play_once(
@@ -191,6 +241,13 @@ impl Editor {
         };
         let listener = self.world.looking_at(0).unwrap_or(self.game_camera.centre);
         self.placed_sounds.follow(
+            &self.world,
+            listener,
+            self.clock.time(),
+            &mut self.sounds,
+            library,
+        );
+        self.placed_sounds.follow_sliding(
             &self.world,
             listener,
             self.clock.time(),

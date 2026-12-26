@@ -279,6 +279,9 @@ pub struct Tile {
     /// Whether it stops light, throwing a shadow, solid or not.
     #[serde(default, skip_serializing_if = "is_false")]
     pub stops_light: bool,
+    /// The project's material it's made of, by name; empty for its map's.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub material: String,
     /// One of the project's tags, which game code asks a cell about
     /// (`entity.tileHasTag`); empty for none.
     #[serde(default, skip_serializing_if = "String::is_empty")]

@@ -1044,6 +1044,7 @@ fn a_saved_game_keeps_copies_whole_and_what_moves_where_it_was() {
     let rules = crate::starting::Rules {
         gravity: crate::world::GRAVITY,
         full_movement: false,
+        materials: crate::materials::Materials::default(),
         steepest_slope: 50.0,
         drawing: Default::default(),
     };

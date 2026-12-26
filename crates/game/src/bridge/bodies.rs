@@ -24,6 +24,8 @@ export module Bump {
     float speed: 0;
     -- How hard: the weight it stopped, times how fast.
     float strength: 0;
+    -- What it bumped into is made of, or nothing.
+    Material material: nothing;
 }
 
 -- A place something is touched; its `entity` is what's touched there.
@@ -75,6 +77,8 @@ pub(super) const ENTITY_FIELDS: &str =
         float bounce: 0;
         -- Whether its collider is solid only from above.
         bool oneWay: false;
+        -- What its collider is made of, or nothing.
+        Material material: nothing;
 ";
 
 /// Its methods in game code's `Entity`, stand-ins for the engine's own.
@@ -107,6 +111,8 @@ pub(super) const ENTITY_METHODS: &str = "    -- Knocks it once, as a hit does: t
     method Entity standsOn() { return nothing; }
     -- Which way what it stands on faces: straight up on level ground, nothing in the air.
     method Vector2 groundNormal() { return nothing; }
+    -- What the ground under it is made of, or nothing: for footsteps.
+    method Material groundMaterial() { return nothing; }
     -- Which way the wall it last went against faces, or nothing.
     method Vector2 wallNormal() { return nothing; }
     -- The body it's pushing, or nothing.
@@ -191,6 +197,13 @@ set.moving = function(id, value)
 	check(engine.set_body_moving(id, value.x, value.y))
 end
 
+get.material = function(id)
+	return E.option("Material", engine.material_of(id))
+end
+set.material = function(id, value)
+	check(engine.set_material(id, if value == nil then nil else V.option_path(value)))
+end
+
 local function entity_or_nothing(id)
 	return if id == nil then nil else E.entity(id)
 end
@@ -267,6 +280,9 @@ return {
 		groundNormal = function(e)
 			local _, x, y = engine.stands_on(ids[e])
 			return way_or_nothing(x, y)
+		end,
+		groundMaterial = function(e)
+			return E.option("Material", engine.ground_material(ids[e]))
 		end,
 		wallNormal = function(e)
 			return way_or_nothing(engine.wall_normal(ids[e]))
@@ -368,9 +384,8 @@ fn read_number(c: &Context, id: f64, name: &str) -> Result<f64, String> {
     let id = whose(c, id, name)?;
     let gone = || "That entity isn't there any more.".to_string();
     let entity = c.world.get(id).ok_or_else(gone)?;
-    let surface = entity.collider.as_ref().and_then(|c| c.surface.as_deref());
-    let made = Surface::default();
-    let surface = surface.unwrap_or(&made);
+    let own = entity.collider.as_ref().and_then(|c| c.surface.as_deref());
+    let surface = c.world.materials().felt(own);
     let body = entity.body.as_deref();
     let value = match name {
         "spinning" => {
@@ -431,6 +446,8 @@ fn set_number(c: &mut Context, id: f64, name: &str, value: Option<f64>) -> Resul
             .set_speed(id, None, Some(value.to_radians()), per_unit);
         return Ok(());
     }
+    // A number set by itself is no longer its material's.
+    let felt = c.world.felt_at(id, None);
     let Some(entity) = c.world.get_mut(id) else {
         return Ok(());
     };
@@ -447,6 +464,12 @@ fn set_number(c: &mut Context, id: f64, name: &str, value: Option<f64>) -> Resul
         _ => {
             if let Some(collider) = &mut entity.collider {
                 let surface = collider.surface.get_or_insert_default();
+                if !felt.material.is_empty() {
+                    **surface = Surface {
+                        material: String::new(),
+                        ..felt
+                    };
+                }
                 if name == "grip" {
                     surface.grip = value;
                 } else {
@@ -774,6 +797,36 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             None => (None, None, None),
         })
     });
+    call!(lua, engine, "material_of", |lua, id: f64| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            let material = c.world.felt_at(id, None).material;
+            Some(material).filter(|m| !m.is_empty())
+        })
+    });
+    call!(lua, engine, "set_material", |lua,
+                                        (id, material): (
+        f64,
+        Option<String>
+    )| {
+        context(lua, |c| {
+            let id = match with_collider(c, id, "entity.material") {
+                Ok(id) => id,
+                Err(why) => return Some(why),
+            };
+            if let Some(collider) = c.world.get_mut(id).and_then(|e| e.collider.as_mut()) {
+                let surface = collider.surface.get_or_insert_default();
+                surface.material = material.unwrap_or_default();
+            }
+            None
+        })
+    });
+    call!(lua, engine, "ground_material", |lua, id: f64| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            c.world.ground_material(id, c.per_unit)
+        })
+    });
     call!(lua, engine, "wall_normal", |lua, id: f64| {
         context(lua, |c| c.world.wall_of(from_number(&c.world, id)?)).map(|found| match found {
             Some((_, [x, y])) => (Some(f64::from(x)), Some(f64::from(y))),
@@ -854,6 +907,15 @@ impl Context {
         self.world.tick = seconds;
         let (moved, happened) = self.world.step_bodies(seconds, self.per_unit);
         self.changed.extend(moved);
+        for hit in self.world.take_felt(self.tick) {
+            let play = super::moments::Play {
+                at: hit.at,
+                on: Some(hit.on),
+                strong: 1.0,
+                ..super::moments::Play::default()
+            };
+            self.play_moment(&hit.moment, play);
+        }
         let mut tell = |who, event, carries| self.told.push((who, Told { event, carries }));
         for what in happened {
             match what {
@@ -872,13 +934,16 @@ impl Context {
                     way,
                     speed,
                     knock,
+                    made_of,
                 } => {
-                    let bump = |other, normal: [f32; 2]| Carried::Bump {
+                    let bump = |other, normal: [f32; 2], made_of| Carried::Bump {
                         other,
                         how: [at[0], at[1], normal[0], normal[1], speed, knock],
+                        made_of,
                     };
-                    tell(a, "Bumped", bump(b, way.map(|v| -v)));
-                    tell(b, "Bumped", bump(a, way));
+                    let [of_a, of_b] = made_of;
+                    tell(a, "Bumped", bump(b, way.map(|v| -v), of_b));
+                    tell(b, "Bumped", bump(a, way, of_a));
                 }
                 Happened::Rested(id) => tell(id, "Rested", Carried::Nothing),
                 Happened::Woke(id) => tell(id, "Woke", Carried::Nothing),

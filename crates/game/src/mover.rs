@@ -78,6 +78,8 @@ pub(crate) struct Footing {
     carries: bool,
     /// How fast its surface goes along, to the right as it's stood on.
     along: f32,
+    /// How well it grips.
+    pub(crate) grip: f32,
 }
 
 impl Footing {
@@ -91,6 +93,7 @@ impl Footing {
             local,
             carries: true,
             along: 0.0,
+            grip: 1.0,
         }
     }
 }
@@ -1314,7 +1317,8 @@ impl Going {
         let thing = &self.things[n];
         let at = self.frame.back([hold.at, at]);
         let placed = world.world_transform(thing.entity)?;
-        let collider = world.get(thing.entity)?.blocking()?;
+        world.get(thing.entity)?.blocking()?;
+        let felt = world.felt_at(thing.entity, thing.cell);
         Some(Footing {
             entity: thing.entity,
             cell: thing.cell,
@@ -1322,7 +1326,8 @@ impl Going {
             at,
             local: placed.into_local(at),
             carries,
-            along: collider.surface.as_deref().map_or(0.0, |s| s.along),
+            along: felt.along,
+            grip: felt.grip,
         })
     }
 

@@ -25,6 +25,9 @@ pub(crate) struct Solid<'a> {
 struct Edge {
     from: V2,
     to: V2,
+    /// The first of the map's tiles made of the same material, from 1: 0 for
+    /// none.
+    of: usize,
 }
 
 impl Edge {
@@ -122,6 +125,7 @@ impl Solid<'_> {
         let Some(corners) = self.corners(at) else {
             return;
         };
+        let of = self.made_of(at);
         let base = v2((at.0 - origin.0) as f32, (at.1 - origin.1) as f32);
         for n in 0..corners.len() {
             let (a, b) = (corners[n], corners[(n + 1) % corners.len()]);
@@ -141,6 +145,7 @@ impl Solid<'_> {
                 found.push(Edge {
                     from: base + a,
                     to: base + b,
+                    of,
                 });
                 continue;
             };
@@ -177,14 +182,28 @@ impl Solid<'_> {
                 found.push(Edge {
                     from: base + place(from),
                     to: base + place(to),
+                    of,
                 });
             }
         }
     }
 
+    /// The first of the map's tiles made of what the tile in the cell `at`
+    /// is, from 1: 0 for one with no material.
+    fn made_of(&self, at: Cell) -> usize {
+        let tile = self.map.get(at).and_then(|name| self.map.tile(name));
+        let Some(tile) = tile.filter(|t| !t.material.is_empty()) else {
+            return 0;
+        };
+        let mut all = self.map.tiles.iter();
+        all.position(|t| t.material == tile.material)
+            .map_or(0, |n| n + 1)
+    }
+
     /// The ground of the square of cells at `square`, in cells from its
-    /// lower left cell.
-    pub(crate) fn trace(&self, square: Cell) -> Vec<GroundPiece> {
+    /// lower left cell, each piece with the tile whose material it is
+    /// ([`Edge::of`]).
+    pub(crate) fn trace(&self, square: Cell) -> Vec<(GroundPiece, usize)> {
         let origin = (square.0 * CHUNK, square.1 * CHUNK);
         let mut edges = Vec::new();
         for y in 0..CHUNK {
@@ -208,7 +227,7 @@ impl Solid<'_> {
 
 /// The first `own` of `edges` as pieces of ground, straight runs made one,
 /// each knowing the points beyond its ends.
-fn joined(edges: &[Edge], own: usize) -> Vec<GroundPiece> {
+fn joined(edges: &[Edge], own: usize) -> Vec<(GroundPiece, usize)> {
     let spot = |p: V2| {
         (
             (p.x * 1_024.0).round() as i32,
@@ -253,7 +272,9 @@ fn joined(edges: &[Edge], own: usize) -> Vec<GroundPiece> {
                 .then(a.cmp(b))
         })
     };
-    let straight = |a: usize, b: usize| turn(&edges[a], &edges[b]).abs() < 1.0e-3;
+    let straight = |a: usize, b: usize| {
+        edges[a].of == edges[b].of && turn(&edges[a], &edges[b]).abs() < 1.0e-3
+    };
     // What it goes straight on to, of its own square.
     let on = |n: usize| next(n).filter(|m| *m < own && straight(n, *m) && last(*m) == Some(n));
     let mut pieces = Vec::new();
@@ -269,12 +290,13 @@ fn joined(edges: &[Edge], own: usize) -> Vec<GroundPiece> {
             }
             end = more;
         }
-        pieces.push(GroundPiece {
+        let piece = GroundPiece {
             from: edges[n].from,
             to: edges[end].to,
             before: last(n).map(|m| edges[m].from),
             after: next(end).map(|m| edges[m].to),
-        });
+        };
+        pieces.push((piece, edges[n].of));
     }
     pieces
 }

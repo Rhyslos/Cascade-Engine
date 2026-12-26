@@ -174,6 +174,7 @@ pub(super) enum SettingsPage {
     DrawLayers,
     Palettes,
     Physics,
+    Materials,
     Layers,
     Actions,
     Gamepad,
@@ -212,7 +213,11 @@ pub(super) const CATEGORIES: [(&str, &[SettingsPage]); 8] = [
     ("Sound", &[SettingsPage::Sound]),
     (
         "Moving and colliding",
-        &[SettingsPage::Physics, SettingsPage::Layers],
+        &[
+            SettingsPage::Physics,
+            SettingsPage::Materials,
+            SettingsPage::Layers,
+        ],
     ),
     (
         "Input",
@@ -247,6 +252,7 @@ impl SettingsPage {
             Self::Gamepad => "Gamepad",
             Self::Mouse => "Mouse",
             Self::Physics => "Physics",
+            Self::Materials => "Materials",
             Self::Layers => "Layers",
             Self::Actions => "Actions",
             Self::Tags => "Tags",
@@ -287,6 +293,9 @@ impl SettingsPage {
             }
             Self::Palettes => "palettes colours recolour swap",
             Self::Physics => "steepest slope walk wall gravity fall body",
+            Self::Materials => {
+                "materials wood metal stone ice rubber grip bounce friction weight slide hit sound conveyor"
+            }
             Self::Layers => "collision layers names",
             Self::Actions => "input actions keys gamepad mouse buttons axis",
             Self::Gamepad => "gamepad stick dead zone controller trigger rumble vibration away",
@@ -519,6 +528,7 @@ impl Editor {
             SettingsPage::Layers => self.layers_tab(ui),
             SettingsPage::DrawLayers => self.draw_layers_tab(ui),
             SettingsPage::Palettes => self.palettes_tab(ui),
+            SettingsPage::Materials => self.materials_tab(ui),
             SettingsPage::Actions => self.input_tab(ui),
             SettingsPage::Tags => self.tags_tab(ui),
             SettingsPage::Languages => self.languages_tab(ui),

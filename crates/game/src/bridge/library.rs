@@ -100,6 +100,8 @@ pub struct Names {
     pub pieces: Vec<String>,
     /// The project's palettes' names.
     pub palettes: Vec<String>,
+    /// The project's materials' names.
+    pub materials: Vec<String>,
     /// The sprite sheets' looks' names, beside the clips files'.
     pub looks: Vec<String>,
     /// The project's clips files, each by its name and its file's ID.
@@ -219,7 +221,7 @@ export module Entity {{
         looks::library(clips, &names.looks),
         looks::pieces_library(&names.pieces, &names.clips_files, &names.palettes),
         tiles::library(tiles, &names.cell_values),
-        colliders::library(),
+        colliders::library(&names.materials),
         colliders::layers_library(&names.layers),
         camera::LIBRARY,
         input::library(actions),
@@ -254,6 +256,7 @@ const LIBRARY_NAMES: &[&str] = &[
     "CellWord",
     "Piece",
     "Palette",
+    "Material",
     "AnimationsFile",
     "SoundFile",
     "EffectFile",

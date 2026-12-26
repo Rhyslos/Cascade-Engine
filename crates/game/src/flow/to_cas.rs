@@ -71,6 +71,10 @@ const HELPERS: &[(&str, &str)] = &[
         "method float flowHitDistance(Hit hit) { is hit == nothing? then { return 0; } return hit.distance; }",
     ),
     (
+        "flowHitMaterial(",
+        "method Material flowHitMaterial(Hit hit) { is hit == nothing? then { return nothing; } return hit.material; }",
+    ),
+    (
         "flowHitAll(",
         "method Array(Entity) flowHitAll(Array(Hit) hits) { Array(Entity) all: []; loop (Hit hit in hits) { all.add(hit.entity); } return all; }",
     ),

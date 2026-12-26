@@ -251,6 +251,7 @@ impl Editor {
             steepest_slope: self.rules.steepest_slope,
             gravity: self.rules.gravity,
             full_movement: self.rules.full_movement,
+            materials: game::materials::Materials::new(self.project_materials()),
             drawing: self.project_drawing(),
         }
     }

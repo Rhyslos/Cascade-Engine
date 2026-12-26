@@ -73,6 +73,7 @@ mod live_cards;
 mod loading;
 mod look_card;
 mod looks_rows;
+mod materials;
 mod opening;
 mod paint_drawer;
 mod palettes;
@@ -250,6 +251,8 @@ pub(crate) struct Editor {
     input_page: input_page::InputPage,
     tags_page: tags::TagsPage,
     palettes_page: palettes::PalettesPage,
+    /// Project settings › Materials' own state.
+    materials_page: materials::MaterialsPage,
     /// The scatter brush, and its ring to draw this frame: its middle and
     /// how far it reaches, in the window's points.
     scattering: scattering::Scattering,
@@ -648,6 +651,7 @@ impl Editor {
             input_page: input_page::InputPage::default(),
             tags_page: tags::TagsPage::default(),
             palettes_page: palettes::PalettesPage::default(),
+            materials_page: materials::MaterialsPage::default(),
             scattering: scattering::Scattering::default(),
             scatter_ring: None,
             palette_window: None,

@@ -313,6 +313,27 @@ fn toward(speed: f32, target: f32, rate: f32, seconds: f32) -> f32 {
     }
 }
 
+/// Ground that grips less than this is slid on.
+const SLIPPERY: f32 = 0.4;
+
+impl World {
+    /// `rate`, how fast `c` of `id` changes speed, as what it stands on lets
+    /// it: less the less that grips, for one on slippery ground.
+    fn gripped(&self, id: EntityId, grounded: bool, rate: f32, c: &Character) -> f32 {
+        let feet = self
+            .feet
+            .get(&id)
+            .filter(|_| grounded && self.full_movement);
+        let grip = feet.and_then(|f| f.on.as_ref()).map_or(1.0, |on| on.grip);
+        if grip >= SLIPPERY {
+            return rate;
+        }
+        // Even one that starts and stops at once takes a while here.
+        let quickest = c.run_speed / 0.1;
+        rate.min(quickest) * (grip / SLIPPERY).max(0.02)
+    }
+}
+
 impl World {
     /// Runs every character that's on for a tick `seconds` long, on the
     /// input `frame`: moving, jumping, falling and dropping through as
@@ -377,7 +398,7 @@ impl World {
                 && target.signum() == c.moving[0].signum()
                 || c.moving[0] == 0.0;
             let time = if faster { c.speed_up } else { c.slow_down };
-            let rate = c.rate(time);
+            let rate = self.gripped(id, grounded, c.rate(time), &c);
             c.moving[0] = toward(c.moving[0], target, rate, seconds);
 
             // Dropping through, or jumping.

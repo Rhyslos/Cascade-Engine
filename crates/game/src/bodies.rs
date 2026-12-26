@@ -90,7 +90,7 @@ impl Lent {
 }
 
 /// What a tick's step did to a body, for game code and the editor.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Happened {
     /// Two bodies began to touch.
     Touched(EntityId, EntityId),
@@ -110,6 +110,8 @@ pub enum Happened {
         speed: f32,
         /// The weight it stopped times how fast.
         knock: f32,
+        /// What each is made of there, by name: empty for no material.
+        made_of: [String; 2],
     },
     /// It came to rest.
     Rested(EntityId),
@@ -185,6 +187,10 @@ struct Ground {
 #[derive(Debug, Clone)]
 struct Traced {
     key: Option<Key>,
+    /// To be traced again, whatever its cells are.
+    stale: bool,
+    /// What each of its parts is made of: empty for its map's own.
+    made_of: Vec<String>,
     was: [Square; 9],
 }
 
@@ -217,6 +223,8 @@ pub(crate) struct Bodies {
     fresh: bool,
     /// Bodies moved by hand that go on by themselves, at a speed set.
     driven: BTreeSet<EntityId>,
+    /// The project's materials, as the world had them when last followed.
+    materials: crate::materials::Materials,
 }
 
 /// `size` a box may be, each way, so it's never nothing.
@@ -225,15 +233,9 @@ fn thick(size: [f32; 2], scale: f32) -> V2 {
     v2(side(size[0]), side(size[1]))
 }
 
-fn surface_of(collider: &Collider) -> (physics::body::Surface, f32) {
-    let own;
-    let s = match collider.surface.as_deref() {
-        Some(s) => s,
-        None => {
-            own = Surface::default();
-            &own
-        }
-    };
+/// `felt` as the physics has it, and what a square unit of it weighs.
+fn surface_of(felt: &Surface) -> (physics::body::Surface, f32) {
+    let s = felt;
     let surface = physics::body::Surface {
         grip: s.grip,
         bounce: s.bounce,
@@ -316,11 +318,12 @@ fn parts_of(
     turns: bool,
     frame: f32,
     per_unit: f32,
+    materials: &crate::materials::Materials,
 ) -> Vec<Part> {
     let Some(collider) = entity.blocking() else {
         return Vec::new();
     };
-    let (surface, weight) = surface_of(collider);
+    let (surface, weight) = surface_of(&materials.felt(collider.surface.as_deref()));
     let is_line = matches!(collider.shape, Shape::Line { .. });
     let one_way = (collider.one_way || is_line).then(|| up_of(frame));
     let part = |shape| Part {
@@ -457,6 +460,7 @@ impl Bodies {
             seconds: 1.0 / 60.0,
             fresh: true,
             driven: BTreeSet::new(),
+            materials: crate::materials::Materials::default(),
         }
     }
 
@@ -506,7 +510,7 @@ impl Bodies {
         let place = Place::from(placed.position);
         if let Some(body) = entity.body.as_deref().filter(|b| b.on) {
             let turn = placed.rotation;
-            let mut parts = parts_of(entity, &frame, true, turn, self.per_unit);
+            let mut parts = parts_of(entity, &frame, true, turn, self.per_unit, &world.materials);
             let mut owners = vec![id; parts.len()];
             let mut waiting: Vec<(EntityId, Transform)> = entity
                 .children()
@@ -522,7 +526,14 @@ impl Bodies {
                     continue;
                 }
                 let seen = above.then(&local);
-                parts.extend(parts_of(entity, &seen, true, turn, self.per_unit));
+                parts.extend(parts_of(
+                    entity,
+                    &seen,
+                    true,
+                    turn,
+                    self.per_unit,
+                    &world.materials,
+                ));
                 owners.resize(parts.len(), child);
                 waiting.extend(entity.children().iter().rev().map(|c| (*c, seen)));
             }
@@ -564,7 +575,7 @@ impl Bodies {
             }
         };
         let turn = if turns { placed.rotation } else { 0.0 };
-        let parts = parts_of(entity, &seen, turns, turn, self.per_unit);
+        let parts = parts_of(entity, &seen, turns, turn, self.per_unit, &world.materials);
         if parts.is_empty() {
             return None;
         }
@@ -753,6 +764,9 @@ impl Bodies {
 
     /// Takes in everything changed and moved since the last step.
     pub(crate) fn follow(&mut self, world: &mut World) {
+        if self.materials != world.materials {
+            self.materials = world.materials.clone();
+        }
         if std::mem::take(&mut self.fresh) {
             // The numbers saved bodies were born with are theirs.
             for id in world.having(Kind::Body) {
@@ -1006,7 +1020,7 @@ impl Bodies {
             .iter()
             .filter(|(at, traced)| {
                 let now = squares_round(map, **at);
-                !now.iter().zip(&traced.was).all(|(a, b)| a.is(b))
+                traced.stale || !now.iter().zip(&traced.was).all(|(a, b)| a.is(b))
             })
             .map(|(at, _)| *at)
             .collect();
@@ -1034,10 +1048,9 @@ impl Bodies {
             v2(x * w * scale, p.y * h * scale)
         };
         // Mirrored, what was solid on its left would be on its right.
-        let pieces: Vec<GroundPiece> = solid
-            .trace(at)
-            .into_iter()
-            .map(|p| {
+        let mut by_material: BTreeMap<usize, Vec<GroundPiece>> = BTreeMap::new();
+        for (p, of) in solid.trace(at) {
+            let piece = {
                 let p = GroundPiece {
                     from: seen(p.from),
                     to: seen(p.to),
@@ -1054,10 +1067,17 @@ impl Bodies {
                 } else {
                     p
                 }
-            })
-            .collect();
+            };
+            by_material.entry(of).or_default().push(piece);
+        }
+        let named = |of: usize| of.checked_sub(1).and_then(|n| map.tiles.get(n));
         let traced = Traced {
-            key: (!pieces.is_empty()).then(|| {
+            stale: false,
+            made_of: by_material
+                .keys()
+                .map(|of| named(*of).map_or(String::new(), |t| t.material.clone()))
+                .collect(),
+            key: (!by_material.is_empty()).then(|| {
                 was.unwrap_or_else(|| {
                     self.next_firm += 1;
                     self.next_firm - 1
@@ -1070,10 +1090,14 @@ impl Bodies {
             self.names.remove(&old);
         }
         if let Some(key) = traced.key {
-            let (surface, _) = surface_of(&ground.collider);
-            let part = Part {
+            let own = self.materials.felt(ground.collider.surface.as_deref());
+            let part = |(pieces, made_of): (Vec<GroundPiece>, &String)| Part {
                 shape: physics::shapes::Shape::Ground(pieces),
-                surface,
+                surface: surface_of(&match self.materials.get(made_of) {
+                    Some(material) => material.surface(),
+                    None => own.clone(),
+                })
+                .0,
                 weight: 0.0,
                 layers: u32::from(ground.collider.layers),
                 one_way: ground
@@ -1092,7 +1116,8 @@ impl Bodies {
                 turn,
                 ..physics::body::Body::default()
             };
-            if self.space.put(key, body, vec![part]).is_ok() {
+            let parts = by_material.into_values().zip(&traced.made_of).map(part);
+            if self.space.put(key, body, parts.collect()).is_ok() {
                 self.names.insert(key, id);
             }
         }
@@ -1263,6 +1288,26 @@ impl Bodies {
                 break;
             }
         }
+    }
+
+    /// The material of the part `part` of the body `key`, which is `id`'s:
+    /// empty for none.
+    pub(crate) fn made_of(&self, world: &World, key: Key, part: u32, id: EntityId) -> String {
+        let part = part as usize;
+        let known = self.known.get(&id).filter(|k| k.key == key);
+        let owner = known.and_then(|k| k.made.owners.get(part)).copied();
+        if owner.is_none()
+            && let Some(ground) = self.maps.get(&id)
+            && let Some(square) = ground.squares.values().find(|t| t.key == Some(key))
+            && let Some(made_of) = square.made_of.get(part).filter(|m| !m.is_empty())
+        {
+            return made_of.clone();
+        }
+        let collider = world.get(owner.unwrap_or(id));
+        let collider = collider.and_then(|e| e.collider.as_ref());
+        collider.map_or(String::new(), |c| {
+            crate::materials::material_of(c).to_string()
+        })
     }
 
     /// Where everything went, written in the world: which entities moved.
@@ -1510,6 +1555,7 @@ impl World {
         let report = bodies.space.step(seconds).clone();
         let mut moved = bodies.write(self, &report.slept);
         moved.extend(&bodies.driven);
+        self.note_sliding(&bodies);
         let gone = std::mem::take(&mut bodies.gone);
         let name = |key: &Key| bodies.names.get(key).or(gone.get(key)).copied();
         let mut happened = Vec::new();
@@ -1522,6 +1568,13 @@ impl World {
         }
         for hit in &report.hits {
             if let Some((a, b)) = pair(&hit.a, &hit.b) {
+                let sides = [(hit.a, hit.parts.0, a), (hit.b, hit.parts.1, b)];
+                let made_of = sides.map(|(key, part, id)| bodies.made_of(self, key, part, id));
+                for (made_of, (_, _, id)) in made_of.iter().zip(sides) {
+                    if !made_of.is_empty() {
+                        self.feel_hit(made_of, id, hit.at.into(), hit.speed);
+                    }
+                }
                 happened.push(Happened::Bumped {
                     a,
                     b,
@@ -1529,6 +1582,7 @@ impl World {
                     way: hit.way.into(),
                     speed: hit.speed,
                     knock: hit.knock,
+                    made_of,
                 });
             }
         }
@@ -1541,6 +1595,53 @@ impl World {
         }
         self.bodies = Lent(Some(bodies));
         (moved, happened)
+    }
+
+    /// Has the physics made anew from everything as it is, going on as it
+    /// goes.
+    pub(crate) fn forget_told(&mut self) {
+        let ids: Vec<EntityId> = self
+            .iter()
+            .filter(|(_, e)| e.collider.is_some() || e.body.is_some())
+            .map(|(id, _)| id)
+            .collect();
+        if let Some(bodies) = &mut self.bodies.0 {
+            bodies.changed.extend(ids.iter().map(|id| id.slot() as u32));
+            for ground in bodies.maps.values_mut() {
+                ground.squares.values_mut().for_each(|s| s.stale = true);
+            }
+        }
+    }
+
+    /// Notes what's heard sliding: whatever's made of a material with a
+    /// sound for it, and goes along something fast enough.
+    fn note_sliding(&mut self, bodies: &Bodies) {
+        self.sliding.clear();
+        if !self.materials.any_slides() {
+            return;
+        }
+        for slide in bodies.space.sliding(crate::materials::SLIDES[0]) {
+            let name = |key| bodies.names.get(&key).copied();
+            let (Some(a), Some(b)) = (name(slide.a), name(slide.b)) else {
+                continue;
+            };
+            let loud = crate::materials::slide_loudness(slide.speed);
+            for (key, part, id) in [(slide.a, slide.parts.0, a), (slide.b, slide.parts.1, b)] {
+                let made_of = bodies.made_of(self, key, part, id);
+                let Some(material) = self.materials.get(&made_of) else {
+                    continue;
+                };
+                if material.slides.is_empty() {
+                    continue;
+                }
+                // Heard from what moves, of the two.
+                let on = if bodies.known.contains_key(&a) { a } else { b };
+                let heard = self.sliding.entry(on).or_default();
+                if heard.1 < loud {
+                    *heard = (material.slides.clone(), loud);
+                }
+            }
+        }
     }
 
     /// Moves `driven`, moved by hand and with a speed, on by it for this

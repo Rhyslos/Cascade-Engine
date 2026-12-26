@@ -310,6 +310,7 @@ fn a_tile_that_isn_t_solid_is_walked_over() {
             picture: "tiles".into(),
             at: [0, 0],
             solid: true,
+            material: String::new(),
             tag: String::new(),
         },
         Tile {
@@ -335,6 +336,7 @@ fn a_tile_that_isn_t_solid_is_walked_over() {
             picture: "tiles".into(),
             at: [1, 0],
             solid: false,
+            material: String::new(),
             tag: String::new(),
         },
     ]);
@@ -383,6 +385,7 @@ fn a_tile_s_outline_moves_with_its_pivot() {
         picture: "tiles".into(),
         at: [0, 0],
         solid: true,
+        material: String::new(),
         tag: String::new(),
     };
     map.tiles = std::sync::Arc::new(vec![post(None)]);

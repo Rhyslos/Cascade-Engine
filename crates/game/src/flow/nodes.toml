@@ -148,7 +148,7 @@ icon = "hit"
 says = "Runs when it comes together with something fast enough to bounce."
 link = "entity.Bumped"
 in = ["only|Only|choice:FlowOnly||typed,optional", "while|While|choice:FlowState||typed,rare,optional"]
-out = ["who|who|entity", "how||choice:Bump||hidden", "speed|speed|number|{how}.speed", "strength|strength|number|{how}.strength|rare", "where|where|place|{how}.point|rare", "faces|faces|place|{how}.normal|rare"]
+out = ["who|who|entity", "how||choice:Bump||hidden", "speed|speed|number|{how}.speed", "strength|strength|number|{how}.strength|rare", "where|where|place|{how}.point|rare", "faces|faces|place|{how}.normal|rare", "material|material|choice:Material|{how}.material|rare"]
 [[node]]
 key = "rested"
 name = "Came to rest"
@@ -755,6 +755,17 @@ says = "How much of its speed something bounces off its collider with, from 0 to
 who = true
 in = ["to|To|number|0.0"]
 set = ["{who}.bounce=to"]
+[[node]]
+key = "setMaterial"
+name = "Set material"
+twin = "Material"
+job = "entities"
+menu = "Bodies"
+icon = "col"
+says = "What its collider is made of: how it grips, bounces, weighs and sounds."
+who = true
+in = ["to|To|choice:Material||optional"]
+set = ["{who}.material=to"]
 [[node]]
 key = "setBodyOn"
 name = "Set body on"
@@ -2165,6 +2176,14 @@ says = "What it stands on, and which way that faces."
 who = true
 value = ["who|who|entity|{who}.standsOn()", "faces|faces|place|{who}.groundNormal()|rare"]
 [[node]]
+key = "groundMaterial"
+name = "Ground's material"
+job = "values"
+menu = "Bodies"
+says = "What the ground under it is made of, or nothing: for footsteps."
+who = true
+value = ["value||choice:Material|{who}.groundMaterial()"]
+[[node]]
 key = "wallNormal"
 name = "The wall's way"
 job = "values"
@@ -2212,7 +2231,7 @@ menu = "Finding things"
 says = "The first thing a circle meets going from one place to another."
 in = ["from|From|place||needed", "to|To|place||needed", "radius|Radius|number|0.5", "layers|Layers|whole[]||rare,optional", "but|All but|entity[]||rare,optional", "inside|From inside too|bool|false|rare"]
 call = "Colliders.sweepCircle({from}, {to}, {radius}, {layers}, {but}, {inside})"
-value = ["hit|hit|bool|{call} != nothing", "who|who|entity|flowHitWho({call})", "where|where|place|flowHitWhere({call})", "faces|faces|place|flowHitFaces({call})", "distance|distance|number|flowHitDistance({call})"]
+value = ["hit|hit|bool|{call} != nothing", "who|who|entity|flowHitWho({call})", "where|where|place|flowHitWhere({call})", "faces|faces|place|flowHitFaces({call})", "distance|distance|number|flowHitDistance({call})", "material|material|choice:Material|flowHitMaterial({call})|rare"]
 [[node]]
 key = "sweepBox"
 name = "Sweep a box"
@@ -2221,7 +2240,7 @@ menu = "Finding things"
 says = "The first thing a box meets going from one place to another."
 in = ["from|From|place||needed", "to|To|place||needed", "size|Size|place|1, 1", "turn|Turned|number|0.0|rare", "layers|Layers|whole[]||rare,optional", "but|All but|entity[]||rare,optional", "inside|From inside too|bool|false|rare"]
 call = "Colliders.sweepBox({from}, {to}, {size}, {turn}, {layers}, {but}, {inside})"
-value = ["hit|hit|bool|{call} != nothing", "who|who|entity|flowHitWho({call})", "where|where|place|flowHitWhere({call})", "faces|faces|place|flowHitFaces({call})", "distance|distance|number|flowHitDistance({call})"]
+value = ["hit|hit|bool|{call} != nothing", "who|who|entity|flowHitWho({call})", "where|where|place|flowHitWhere({call})", "faces|faces|place|flowHitFaces({call})", "distance|distance|number|flowHitDistance({call})", "material|material|choice:Material|flowHitMaterial({call})|rare"]
 [[node]]
 key = "sweep"
 name = "Sweep it"
@@ -2231,7 +2250,7 @@ says = "The first thing it would meet going this far."
 who = true
 in = ["distance|This far|place|1, 0", "layers|Layers|whole[]||rare,optional", "but|All but|entity[]||rare,optional"]
 call = "{who}.sweep({distance}, {layers}, {but})"
-value = ["hit|hit|bool|{call} != nothing", "who|who|entity|flowHitWho({call})", "where|where|place|flowHitWhere({call})", "faces|faces|place|flowHitFaces({call})", "distance|distance|number|flowHitDistance({call})"]
+value = ["hit|hit|bool|{call} != nothing", "who|who|entity|flowHitWho({call})", "where|where|place|flowHitWhere({call})", "faces|faces|place|flowHitFaces({call})", "distance|distance|number|flowHitDistance({call})", "material|material|choice:Material|flowHitMaterial({call})|rare"]
 [[node]]
 key = "allAt"
 name = "Everything at a place"
@@ -2264,7 +2283,7 @@ menu = "Finding things"
 says = "The nearest place on anything within a distance."
 in = ["point|Where|place||needed", "within|Within|number|5.0", "layers|Layers|whole[]||rare,optional", "but|All but|entity[]||rare,optional"]
 call = "Colliders.nearest({point}, {within}, {layers}, {but})"
-value = ["hit|hit|bool|{call} != nothing", "who|who|entity|flowHitWho({call})", "where|where|place|flowHitWhere({call})", "faces|faces|place|flowHitFaces({call})", "distance|distance|number|flowHitDistance({call})"]
+value = ["hit|hit|bool|{call} != nothing", "who|who|entity|flowHitWho({call})", "where|where|place|flowHitWhere({call})", "faces|faces|place|flowHitFaces({call})", "distance|distance|number|flowHitDistance({call})", "material|material|choice:Material|flowHitMaterial({call})|rare"]
 [[node]]
 key = "distanceTo"
 name = "Distance to"
@@ -2298,7 +2317,7 @@ menu = "Finding things"
 says = "What its Trace meets first now."
 who = true
 call = "{who}.trace()"
-value = ["hit|hit|bool|{call} != nothing", "who|who|entity|flowHitWho({call})", "where|where|place|flowHitWhere({call})", "faces|faces|place|flowHitFaces({call})", "distance|distance|number|flowHitDistance({call})"]
+value = ["hit|hit|bool|{call} != nothing", "who|who|entity|flowHitWho({call})", "where|where|place|flowHitWhere({call})", "faces|faces|place|flowHitFaces({call})", "distance|distance|number|flowHitDistance({call})", "material|material|choice:Material|flowHitMaterial({call})|rare"]
 [[node]]
 key = "whatBlocks"
 name = "What blocks"
@@ -2316,7 +2335,7 @@ says = "The first thing a straight line meets: whether it hit, who, where, which
 who = true
 in = ["from|From|place|its place", "to|To|place||needed", "layers|Layers|whole[]||rare,optional", "oneWay|One-way|choice:TraceOneWay|FromAbove|rare", "infinite|No end|bool|false|rare"]
 call = "{who}.lineTrace({from}, {to}, {layers}, {oneWay}, {infinite})"
-value = ["hit|hit|bool|{call} != nothing", "who|who|entity|flowHitWho({call})", "where|where|place|flowHitWhere({call})", "faces|faces|place|flowHitFaces({call})", "distance|distance|number|flowHitDistance({call})"]
+value = ["hit|hit|bool|{call} != nothing", "who|who|entity|flowHitWho({call})", "where|where|place|flowHitWhere({call})", "faces|faces|place|flowHitFaces({call})", "distance|distance|number|flowHitDistance({call})", "material|material|choice:Material|flowHitMaterial({call})|rare"]
 [[node]]
 key = "tileAt"
 name = "Tile at"

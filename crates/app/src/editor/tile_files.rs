@@ -146,6 +146,7 @@ pub(super) fn fill_from_sheets(library: &Library, map: &mut TileMap) {
                     cell.kept_off = tile.kept_off;
                     cell.stops_light = tile.stops_light;
                     cell.tag.clone_from(&tile.tag);
+                    cell.material.clone_from(&tile.material);
                     cell.asset = Some(tiles::AssetPart {
                         name: piece.name.clone(),
                         at: [i, j],

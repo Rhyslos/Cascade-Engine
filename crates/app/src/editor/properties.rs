@@ -191,6 +191,7 @@ impl Editor {
         self.tile_map_card(ui, id);
         let layer_names = self.layer_names();
         let tags = self.project_tags();
+        let materials = self.material_names();
         let fit = self.look_units(id);
         let kept = collider_card(
             ui,
@@ -202,6 +203,7 @@ impl Editor {
             Named {
                 layers: &layer_names,
                 tags: &tags,
+                materials: &materials,
             },
         );
         self.keep_step(kept);

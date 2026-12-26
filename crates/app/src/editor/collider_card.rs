@@ -14,6 +14,8 @@ pub(super) struct Named<'a> {
     pub(super) layers: &'a [String],
     /// The tags.
     pub(super) tags: &'a [String],
+    /// The materials.
+    pub(super) materials: &'a [String],
 }
 
 /// The Collider card of the entity `id`, picked alone: its shape (a box, a
@@ -321,7 +323,7 @@ pub(super) fn collider_card(
                         }
                     });
                     widgets::sentence(ui, "Things block each other only on a layer they share.");
-                    holding |= touch_rows(ui, pending, &mut shown.surface, &whose);
+                    holding |= touch_rows(ui, pending, &mut shown.surface, names.materials, &whose);
                 },
             );
             if remove_asked.get() {
@@ -358,12 +360,23 @@ fn touch_rows(
     ui: &mut egui::Ui,
     pending: &mut Pending,
     surface: &mut Option<Box<game::colliders::Surface>>,
+    materials: &[String],
     whose: &dyn Fn(&str) -> String,
 ) -> bool {
     use game::colliders::{FASTEST_ALONG, HEAVIEST_UNIT, MOST_GRIP, Surface};
     fields::group_heading(ui, "Touched by bodies");
     let mut feel = surface.as_deref().cloned().unwrap_or_default();
     let mut holding = false;
+    if super::materials::material_row(
+        ui,
+        &mut feel.material,
+        materials,
+        super::materials::NO_MATERIAL,
+    ) {
+        pending.step = Some(whose("collider's material"));
+    }
+    // A material's numbers are the material's: only a conveyor is its own.
+    let is_made = !feel.material.is_empty();
     for (label, value, least, most) in [
         ("Grip", &mut feel.grip, 0.0, MOST_GRIP),
         ("Bounce", &mut feel.bounce, 0.0, 1.0),
@@ -375,7 +388,10 @@ fn touch_rows(
             FASTEST_ALONG,
         ),
         ("Heaviness", &mut feel.heavy, 0.0, HEAVIEST_UNIT),
-    ] {
+    ]
+    .into_iter()
+    .filter(|(label, ..)| !is_made || *label == "Carries along")
+    {
         fields::row(ui, label, |ui| {
             let number = Number {
                 range: f64::from(least)..=f64::from(most),
@@ -386,11 +402,17 @@ fn touch_rows(
             holding |= pending.note(&r, || whose("collider's touch"));
         });
     }
-    let r = fields::checkbox_row(ui, "Its own grip and bounce always count", &mut feel.wins);
-    pending.note(&r, || whose("collider's touch"));
+    if !is_made {
+        let r = fields::checkbox_row(ui, "Its own grip and bounce always count", &mut feel.wins);
+        pending.note(&r, || whose("collider's touch"));
+    }
     widgets::sentence(
         ui,
-        "Grip: 0 is ice, 1 rubber. Bounce: 1 comes back as high. Carries along is a conveyor, in units a second. Heaviness is what each square unit weighs.",
+        if is_made {
+            "Its material says how it grips, bounces, weighs and sounds: File › Project settings › Materials. Carries along is a conveyor of its own, in units a second."
+        } else {
+            "Grip: 0 is ice, 1 rubber. Bounce: 1 comes back as high. Carries along is a conveyor, in units a second. Heaviness is what each square unit weighs."
+        },
     );
     *surface = (feel != Surface::default()).then(|| Box::new(feel));
     holding

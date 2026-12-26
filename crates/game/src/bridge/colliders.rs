@@ -27,6 +27,8 @@ export module Hit {
     Vector2 normal: [0, 0];
     -- How far along the line it is, in units.
     float distance: 0;
+    -- What the surface it met is made of, or nothing.
+    Material material: nothing;
 }
 
 -- What blocks, asked from anywhere in the world.
@@ -39,9 +41,13 @@ export single module Colliders {
 
 /// Its states and modules in game code's library, with those of bodies and
 /// of asking the world.
-pub(super) fn library() -> String {
+pub(super) fn library(materials: &[String]) -> String {
     let asking = super::asking::COLLIDERS_METHODS;
-    format!("{LIBRARY}{asking}}}\n\n{}", super::bodies::LIBRARY)
+    let materials = super::library::options(materials, "NoMaterialsYet");
+    format!(
+        "-- The game's materials, as named in Project settings › Materials.\nexport state Material = [{materials}];\n\n{LIBRARY}{asking}}}\n\n{}",
+        super::bodies::LIBRARY
+    )
 }
 
 /// The collision layers by name, as named in Project settings › Layers:
@@ -255,7 +261,12 @@ local function cast(caster, from, to, layers, oneWay, infinite, tool: string)
 	return V.attach_with(
 		"Hit",
 		{ entity = E.entity(id) },
-		{ point = E.v2(px, py), normal = E.v2(nx, ny), distance = distance }
+		{
+			point = E.v2(px, py),
+			normal = E.v2(nx, ny),
+			distance = distance,
+			material = E.option("Material", engine.material_at(id, px, py, nx, ny)),
+		}
 	)
 end
 

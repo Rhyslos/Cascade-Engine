@@ -107,6 +107,7 @@ fn load(code: &str, all: &str) -> Result<(), String> {
         bone_clips: pairs("BoneAnimation"),
         pieces: list("Piece"),
         palettes: list("Palette"),
+        materials: list("Material"),
         looks: Vec::new(),
         clips_files: list("AnimationsFile")
             .into_iter()
