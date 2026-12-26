@@ -1,4 +1,5 @@
 use super::*;
+use crate::bodies::Happened;
 use crate::body::Body as Part;
 use crate::colliders::{Collider, NEW_BOX, Shape};
 use crate::world::{Transform, World};
@@ -724,4 +725,35 @@ fn down_between_two_steep_things_it_stands_and_can_jump() {
     }
     assert!(landed > 30, "{landed} at {:?}", place(&world, hero));
     assert!(place(&world, hero)[1] > -3.0);
+}
+
+#[test]
+fn a_lift_presses_on_someone_and_is_touched_in_a_level_with_no_body_in_it() {
+    let mut world = wide();
+    let me = hero(&mut world, [0.0, 0.0]);
+    let lift = world.spawn("Lift", Transform::at([0.0, 3.0]));
+    let entity = world.get_mut(lift).unwrap();
+    entity.collider = Some(Collider {
+        carries: true,
+        ..Collider::solid(Shape::Box {
+            size: [2.0, 0.5],
+            offset: [0.0, -0.25],
+        })
+    });
+    let mut happened = Vec::new();
+    for n in 0..400 {
+        // Down onto him and into the floor, and up again.
+        let up: f32 = if n < 200 { -1.0 } else { 1.0 };
+        let y = &mut world.place_mut(lift).unwrap().position[1];
+        *y = (*y + up * 2.0 * TICK).clamp(0.0, 2.0);
+        happened.extend(world.step_bodies(TICK, PER_UNIT).1);
+        world.move_by(me, [0.0, -0.05], PER_UNIT);
+    }
+    let crushed = |h: &&Happened| **h == Happened::Crushed { who: me, by: lift };
+    assert_eq!(happened.iter().filter(crushed).count(), 1);
+    let touched = |h: &Happened| matches!(h, Happened::Touched(a, b) if (*a, *b) == (me, lift) || (*a, *b) == (lift, me));
+    assert!(happened.iter().any(touched), "{happened:?}");
+    // It passed through him, and then took him up.
+    let [_, y] = place(&world, me);
+    assert!((y - 2.0).abs() < 0.05, "{y}");
 }

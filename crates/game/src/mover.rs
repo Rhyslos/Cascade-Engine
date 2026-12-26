@@ -1541,8 +1541,15 @@ impl Going {
         let still: Vec<&Thing> = self.things.iter().filter(|t| t.meets_area(&near)).collect();
         feet.dropping
             .retain(|p| still.iter().any(|t| t.piece() == *p));
-        feet.through
-            .retain(|e| still.iter().any(|t| t.entity == *e));
+        // What it passes through may be stood on once it's only touched, as a
+        // lift that came down on it is.
+        let within = [
+            [low[0] + 2.0 * TOUCHING, low[1] + 2.0 * TOUCHING],
+            [high[0] - 2.0 * TOUCHING, high[1] - 2.0 * TOUCHING],
+        ];
+        let inside = |t: &&&Thing| t.meets_area(&within);
+        let still: Vec<EntityId> = still.iter().filter(inside).map(|t| t.entity).collect();
+        feet.through.retain(|e| still.contains(e));
     }
 }
 

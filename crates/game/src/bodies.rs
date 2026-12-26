@@ -1664,9 +1664,11 @@ fn made_body(body: &Body, frame: &Transform) -> physics::body::Body {
 pub use physics::space::Counts;
 
 impl World {
-    /// Whether anything in the world needs the physics.
+    /// Whether anything in the world needs the physics: a body, or by full
+    /// movement someone who walks, for a lift to press on and to be touched.
     fn needs_physics(&self) -> bool {
         self.has_any(Kind::Body)
+            || (self.full_movement && (self.has_any(Kind::Character) || !self.feet.is_empty()))
     }
 
     /// How gravity pulls bodies, in units a second each second, across and

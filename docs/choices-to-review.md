@@ -1320,3 +1320,5 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A saved game's touches aren't told again as it's loaded:** `Parted` comes for each when it ends. *Alternative:* `Touched` once more for everything lying on something.
 - **Someone limp who goes to another level arrives on their feet.** *Alternative:* their limbs brought along.
 - **A joint's least limit typed on its card is never more than its most,** as when they're dragged. *Alternative:* the other one moving along.
+- **On full movement, lifts and presses push, and `Touched` is sent, in a level with no Body in it too,** once someone walks there. *Alternative:* only once something in the level has a Body.
+- **Someone a lift came down on can stand on it once it's under their feet,** and is taken up. *Alternative:* passing through it until they walk away.

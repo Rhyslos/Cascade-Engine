@@ -9,7 +9,7 @@ Bodies that fall, stack, roll, swing, float and break, worked out by an engine o
 1. **Lively and quiet at once.** Things swing, bounce and topple with their energy kept, and piles come to rest and stay there.
 2. **Weighted like the hero.** The ready-made character falls at 49 units a second each second, so the world's gravity is 50 as made. At a gentler one, crates would look like balloons beside him.
 3. **The same every time, on every computer:** the same start, build and input give the same result to the last bit, in the physics and in the engine's own movement. What game code works out with its own maths is a later job.
-4. **Nothing for games that don't use it.** A level with no bodies runs exactly today's code.
+4. **Nothing for games that don't use it.** On legacy movement, a level with no bodies runs exactly today's code. On full movement it does until someone walks in it: then lifts press on them, and touches are told, as among bodies.
 5. **Explained in a game maker's words:** material, weight, grip, bounce. Nothing about iterations or stiffness is on screen.
 
 ## Today's movement is kept
