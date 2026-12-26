@@ -1226,3 +1226,7 @@ What a bug's fix had to choose, for the project lead to change.
 - **`number` counts from 0,** as a list's places do in code. *Alternative:* from 1, as people count.
 - **What a saved game says is in it is a line of words,** at most 500 letters, given as it's saved and read without the rest of the file. *Alternative:* any values, by name, for a load screen that lays them out in parts.
 - **Buttons grow only for words a player asked to be bigger:** as made, words too long for a button are still drawn smaller. A button showing only a picture never grows. *Alternative:* grow for long words at any size, which would move things on screens already made.
+- **A text box's words are in it as they're typed,** so `Screens.wordsIn` and a Start button read them without waiting for Enter; Esc puts them back. *Alternative:* only once they're kept.
+- **Clicking elsewhere keeps the words,** as Tab does. *Alternative:* it puts them back, as Esc does.
+- **A text box is one line, with a caret but no marking of words,** and a click puts the caret at the end. *Alternative:* a caret where it's clicked, marking and copying, once a game needs longer words.
+- **A text box can't be in a list:** it's a mistake that says to drag it out. *Alternative:* words of its own for each item.

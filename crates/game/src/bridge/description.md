@@ -44,6 +44,7 @@ Between game code and the engine. Game code reaches the engine only through the 
 | `things.rs` | `World`: making and removing entities, components on them, changing level and saving games. |
 | `moments.rs` | Moments, played at a place or on an entity. |
 | `menus.rs` | The button of a menu the keys or gamepad are on, moved and pressed. |
+| `typing.rs` | The text box a player is typing in, and its words once they're kept. |
 | `holding.rs` | Holding the game still. |
 | `routes.rs` | Walking to a place: `entity.walkTo`, `Arrived`. |
 | `screens.rs` | Showing screens and setting what's on them. |

@@ -347,6 +347,10 @@ pub(super) fn settings_card(
         Shows::Text { .. } | Shows::Button { .. } => {
             words_card(ui, element, fonts, focus == Some(Focus::Words), in_list);
         }
+        Shows::TextBox { .. } => {
+            let words = focus == Some(Focus::Words);
+            text_box_card(ui, element, fonts, words, &page.name);
+        }
         Shows::Picture { .. } => picture_card(ui, element, pictures, pieces),
         _ => {}
     }
@@ -730,6 +734,55 @@ fn words_card(ui: &mut Ui, element: &mut Element, fonts: &[String], focus: bool,
     });
 }
 
+/// What a text box says while it's empty, how much it takes and what game
+/// code hears. `screen` is its screen's name.
+fn text_box_card(ui: &mut Ui, element: &mut Element, fonts: &[String], focus: bool, screen: &str) {
+    let name = element.name.clone();
+    let Shows::TextBox {
+        hint,
+        longest,
+        text_size,
+        colour,
+        font,
+        heard,
+        ..
+    } = &mut element.shows
+    else {
+        return;
+    };
+    let least = f64::from(screens::TEXT_SIZE.0);
+    let size = Number::whole(least, f64::from(screens::TEXT_SIZE.1)).unit(" px");
+    fields::card(ui, "Text box", |ui| {
+        fields::row(ui, "While empty", |ui| {
+            let field = fields::text_box(ui, "While empty", hint, "Your name", f32::INFINITY);
+            if focus {
+                field.request_focus();
+            }
+        });
+        fields::row(ui, "Longest", |ui| {
+            let mut letters = *longest as f32;
+            let number = Number::whole(1.0, f64::from(screens::LONGEST_TYPED)).unit(" letters");
+            if fields::number_box(ui, "Longest", &mut letters, &number, f32::INFINITY).changed() {
+                *longest = letters.round() as u32;
+            }
+        });
+        fields::row(ui, "When kept", |ui| {
+            fields::text_box(ui, "Words are heard as", heard, "NameTyped", f32::INFINITY);
+        });
+        let sent = if heard.is_empty() { "NameTyped" } else { heard };
+        fields::tip_line(
+            ui,
+            &format!(
+                "Game code hears {sent}(string words) as the player keeps them. Screens.wordsIn(ScreenPart.{screen}.{name}) is what's in it at any time."
+            ),
+        );
+        font_row(ui, font, fonts);
+        colour_and(ui, "Colour", "Words colour", colour, |ui, width| {
+            fields::number_box(ui, "Text size", text_size, &size, width);
+        });
+    });
+}
+
 /// A row with a colour, and a narrow field after it for `beside`, given how
 /// wide it is.
 fn colour_and(
@@ -882,6 +935,23 @@ fn look_card(ui: &mut Ui, element: &mut Element) {
         Shows::Button { fill, corners, .. } => {
             fields::card(ui, "Look", |ui| {
                 colour_row(ui, "Fill", "Fill", fill);
+                corners_row(ui, corners);
+            });
+        }
+        Shows::TextBox {
+            fill,
+            edge,
+            typed_edge,
+            edge_width,
+            corners,
+            ..
+        } => {
+            fields::card(ui, "Look", |ui| {
+                colour_row(ui, "Fill", "Fill", fill);
+                colour_and(ui, "Edge", "Edge colour", edge, |ui, width| {
+                    fields::number_box(ui, "Edge width", edge_width, &pixels, width);
+                });
+                colour_row(ui, "Typed in", "Edge colour while typed in", typed_edge);
                 corners_row(ui, corners);
             });
         }

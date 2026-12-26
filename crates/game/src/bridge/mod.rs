@@ -65,6 +65,7 @@ mod texts;
 mod things;
 mod tiles;
 mod trails;
+mod typing;
 mod zones;
 
 /// A field of a module written in game code, and a value in game code, as
@@ -89,6 +90,7 @@ pub use stops::{
 };
 pub use tags::{nearest, within};
 pub use things::{MOST_MADE, Part, SaveWanted, Thing, Things, Values};
+pub use typing::TypingIn;
 
 use crate::TICKS_PER_SECOND;
 use crate::clips::Clips;
@@ -217,6 +219,8 @@ pub const CALLS: &[&str] = &[
     "set_part_colour",
     "set_items",
     "set_item_words",
+    "set_hint",
+    "words_in",
     "set_items_shown",
     "set_item_colours",
     "set_save_pictures",
@@ -1762,6 +1766,8 @@ impl Bridge {
             spent: Vec::new(),
             level_wanted: None,
             menus: Default::default(),
+            in_box: None,
+            kept_words: Vec::new(),
             laid: Default::default(),
             moments_made: Default::default(),
             visit_wanted: None,
@@ -1925,7 +1931,7 @@ impl Bridge {
             context.hold_still();
             context.show_box();
             context.type_out();
-            context.menus();
+            context.menus_or_typing();
             context.hear();
             context.strike();
             context.notice();
@@ -2144,6 +2150,20 @@ impl Bridge {
             });
             self.guard.end();
             pressed?;
+            // Then the words kept in text boxes.
+            let kept = self
+                .lua
+                .app_data_mut::<Context>()
+                .map(|mut c| std::mem::take(&mut c.kept_words))
+                .unwrap_or_default();
+            self.guard.start();
+            let kept = kept.iter().try_for_each(|(heard, words)| {
+                let none = mlua::Value::Nil;
+                cas.tell_game
+                    .call::<()>((heard.as_str(), none.clone(), none, words.as_str()))
+            });
+            self.guard.end();
+            kept?;
             // Then the screens' texts that finished typing out.
             let typed: Vec<String> = self
                 .lua

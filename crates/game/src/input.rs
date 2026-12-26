@@ -7,6 +7,7 @@
 //! of [`PAD_BUTTONS`]. `Pad LeftStick` and `Pad RightStick` are sticks in
 //! an axis and presses in a button.
 
+use crate::typing::Typed;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The gamepad's buttons, by the names inputs use (after `Pad `): the
@@ -34,6 +35,8 @@ pub const PAD_BUTTONS: [&str; 16] = [
 pub const MOST_ACTIONS: usize = 200;
 /// The most inputs in one of an action's lists.
 pub const MOST_INPUTS: usize = 16;
+/// The most things typed between two ticks that are heard.
+const MOST_TYPED: usize = 1000;
 /// The longest an input's name is.
 pub const LONGEST_INPUT: usize = 40;
 /// The sticks an axis can follow.
@@ -209,6 +212,8 @@ pub struct Frame {
     pub button: ActionState,
     /// Screens' buttons pressed since the last tick, in order.
     pub pressed: Vec<Pressed>,
+    /// What was typed since the last tick, in order, for a text box.
+    pub typed: Vec<Typed>,
 }
 
 impl Frame {
@@ -223,6 +228,14 @@ impl Frame {
         for action in self.actions.values_mut() {
             action.pressed = false;
         }
+    }
+
+    /// Lets every action and the mouse's button go: the player is typing.
+    pub fn quiet(&mut self) {
+        for action in self.actions.values_mut() {
+            *action = ActionState::default();
+        }
+        self.button = ActionState::default();
     }
 
     /// Whether the game has the action `action`.
@@ -277,6 +290,8 @@ pub struct Devices {
     /// The mouse's buttons that went down on a screen that keeps clicks,
     /// until they come up: the game's actions don't hear them.
     screens_own: BTreeSet<String>,
+    /// What was typed since the last tick.
+    typed: Vec<Typed>,
     /// How far a stick must lean before it counts, if not [`DEAD_ZONE`]:
     /// the game's own, from its settings.
     dead_zone: Option<f32>,
@@ -306,8 +321,25 @@ impl Devices {
             if self.down.insert(input.to_string()) {
                 self.went_down.insert(input.to_string());
             }
+            if let Some(typed) = Typed::of_key(input) {
+                self.type_in(typed);
+            }
         } else if self.down.remove(input) && input == POINTER_BUTTON {
             self.button_went_up = true;
+        }
+    }
+
+    /// The key `input` is still held, and its typing goes on.
+    pub fn again(&mut self, input: &str) {
+        if let Some(typed) = Typed::of_key(input).filter(Typed::repeats) {
+            self.type_in(typed);
+        }
+    }
+
+    /// Something was typed: heard if the player is in a text box.
+    pub fn type_in(&mut self, typed: Typed) {
+        if self.typed.len() < MOST_TYPED {
+            self.typed.push(typed);
         }
     }
 
@@ -387,6 +419,7 @@ impl Devices {
         self.sticks = Sticks::default();
         self.pressing = None;
         self.clicks.clear();
+        self.typed.clear();
         self.on_screen = None;
     }
 
@@ -454,6 +487,7 @@ impl Devices {
         frame.pointed = self.on_screen.as_ref().map(|o| o.part.clone());
         frame.pointed_item = self.on_screen.as_ref().and_then(|o| o.item);
         frame.pressed = std::mem::take(&mut self.pressed);
+        frame.typed = std::mem::take(&mut self.typed);
         frame
     }
 

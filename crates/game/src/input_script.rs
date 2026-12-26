@@ -12,6 +12,7 @@
 //! 90 press Mouse Left
 //! 92 release Mouse Left
 //! 120 point Title.NewFarm
+//! 130 type Rosehill
 //! ```
 //!
 //! the tick first (the game's first tick is 1), then `press` or
@@ -20,10 +21,12 @@
 //! in units, where the mouse points from then on (`30 point 12, 4.5`), as
 //! game code's `Input.pointer()` reads it; or `point` and a part of a
 //! screen, `Title.NewFarm`, with a list's item after it if it's in one,
-//! counted from 0 (`Shop.Buy 2`). Empty lines and lines starting with `#`
+//! counted from 0 (`Shop.Buy 2`); or `type` and what's typed in the text box
+//! the player is in. Empty lines and lines starting with `#`
 //! are passed over.
 
 use crate::input::{Devices, valid_input};
+use crate::typing::Typed;
 
 /// The most steps a script has.
 pub const MOST_STEPS: usize = 100_000;
@@ -40,6 +43,8 @@ pub enum Does {
     Point([f32; 2]),
     /// The mouse points at this part of a screen.
     PointPart(PartPlace),
+    /// These letters are typed.
+    Type(String),
 }
 
 /// A part of a screen to point at.
@@ -132,7 +137,7 @@ impl Script {
             }
             let mistake = |what: &str| {
                 format!(
-                    "Line {}: {what}. Write a tick, press or release, then an input, such as `60 press Space`; or a tick, point and a place in the world, such as `60 point 12, 4.5`, or a part of a screen, such as `60 point Title.Start`.",
+                    "Line {}: {what}. Write a tick, press or release, then an input, such as `60 press Space`; or a tick, point and a place in the world, such as `60 point 12, 4.5`, or a part of a screen, such as `60 point Title.Start`; or a tick, type and some words.",
                     at + 1
                 )
             };
@@ -160,7 +165,13 @@ impl Script {
                         )));
                     }
                 },
-                _ => return Err(mistake("after the tick comes press, release or point")),
+                Some("type") if !rest.is_empty() => Does::Type(rest.to_string()),
+                Some("type") => return Err(mistake("after type comes what's typed")),
+                _ => {
+                    return Err(mistake(
+                        "after the tick comes press, release, point or type",
+                    ));
+                }
             };
             if steps.len() >= MOST_STEPS {
                 return Err(mistake(&format!("a script has at most {MOST_STEPS} steps")));
@@ -183,7 +194,7 @@ impl Script {
         so_far.iter().rev().find_map(|s| match &s.does {
             Does::PointPart(part) => Some(Some(part)),
             Does::Point(_) => Some(None),
-            Does::Input(..) => None,
+            Does::Input(..) | Does::Type(_) => None,
         })?
     }
 
@@ -208,6 +219,7 @@ impl Script {
                 Does::Point(at) => devices.set_pointer(*at),
                 // Where that is, only whoever lays the screens out knows.
                 Does::PointPart(_) => {}
+                Does::Type(letters) => devices.type_in(Typed::Letters(letters.clone())),
             }
         }
     }

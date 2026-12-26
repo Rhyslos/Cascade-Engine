@@ -42,6 +42,10 @@ pub(super) struct Values<'a> {
     pub(super) still: bool,
     /// The button the player's keys are on, lit in place of the mouse's.
     pub(super) on_button: Option<&'a game::bridge::OnButton>,
+    /// What text boxes say while they're empty, by path.
+    pub(super) hints: Option<&'a std::collections::BTreeMap<String, String>>,
+    /// The text box the player is typing in.
+    pub(super) typing_in: Option<&'a game::bridge::TypingIn>,
 }
 
 /// The pictures screens show, ready to draw: by picture and piece, its
@@ -198,14 +202,18 @@ pub(super) fn draw(
     };
     // A button grows for words the player wants bigger than made.
     let button_height = |element: &Element, item: Option<usize>, width: f32| {
-        let Shows::Button {
-            words,
-            text_size,
-            font,
-            ..
-        } = &element.shows
-        else {
-            return None;
+        let (words, text_size, font) = match &element.shows {
+            Shows::Button {
+                words,
+                text_size,
+                font,
+                ..
+            } => (words.as_str(), text_size, font),
+            // One line, whatever is typed.
+            Shows::TextBox {
+                text_size, font, ..
+            } => ("A", text_size, font),
+            _ => return None,
         };
         let lettering = Lettering {
             size: (text_size * worded * scale).max(1.0) / shrunk,
@@ -481,6 +489,71 @@ pub(super) fn draw(
                 brush.words(&galley, origin, shrunk, lettering.colour);
                 let place = Placed { at: origin, shrunk };
                 waving |= draw_extras(&brush, ui, place, &galley, &words, &lettering, pictures);
+            }
+            Shows::TextBox {
+                hint,
+                text_size,
+                colour,
+                font,
+                fill,
+                edge,
+                typed_edge,
+                edge_width,
+                corners,
+                ..
+            } => {
+                let its = path(element);
+                let caret = values.typing_in.filter(|t| t.part == its).map(|t| t.caret);
+                let on = values.on_button.is_some_and(|b| b.part == its);
+                let edge = match on || caret.is_some() {
+                    true => typed_edge,
+                    false => edge,
+                };
+                brush.boxed(rect, *corners, filled_as(*fill), (*edge, *edge_width));
+                let words = values.texts.and_then(|t| t.get(&its));
+                let words = words.map_or("", String::as_str);
+                let hint = values.hints.and_then(|h| h.get(&its)).unwrap_or(hint);
+                let empty = words.is_empty();
+                let faint = [colour[0], colour[1], colour[2], colour[3] * HINT];
+                let font = egui::FontId::new(
+                    (text_size * worded * scale).max(1.0) / shrunk,
+                    families(font).0,
+                );
+                let shade = ink(if empty { faint } else { *colour });
+                let line =
+                    |words: &str| painter.layout_no_wrap(words.to_string(), font.clone(), shade);
+                // As it's typed: no markup in it.
+                let galley = line(if empty { hint } else { words });
+                let room = rect.shrink2(vec2(screens::Align::Left.side() * scale, 0.0));
+                let before: String = words.chars().take(caret.unwrap_or(0)).collect();
+                let to_caret = line(&before).size().x * shrunk;
+                // Long words slide, so the caret is always seen.
+                let slid = (to_caret + scale - room.width()).max(0.0);
+                let top = rect.center().y - galley.size().y * shrunk / 2.0;
+                let inside = painter.with_clip_rect(painter.clip_rect().intersect(room));
+                let brush = Brush {
+                    painter: &inside,
+                    ..brush
+                };
+                brush.words(&galley, pos2(room.left() - slid, top), shrunk, shade);
+                if caret.is_some() {
+                    let tall = galley.size().y * shrunk;
+                    let at = pos2(room.left() - slid + to_caret, top);
+                    let caret = Rect::from_min_size(at, vec2(scale.max(1.0), tall));
+                    if ui.input(|i| i.time) % BLINKS < BLINKS / 2.0 {
+                        inside.rect_filled(caret, 0.0, ink(*colour));
+                    }
+                    waving = true;
+                    // Where the computer shows letters being put together.
+                    ui.output_mut(|o| {
+                        o.ime = Some(egui::output::IMEOutput {
+                            purpose: egui::IMEPurpose::Normal,
+                            rect,
+                            cursor_rect: caret,
+                            should_interrupt_composition: false,
+                        });
+                    });
+                }
             }
             Shows::List { .. } => {}
         }
@@ -986,6 +1059,11 @@ pub(super) fn fitted(
     }
 }
 
+/// How solid what an empty text box says is, of its words' colour.
+const HINT: f32 = 0.5;
+/// How long a caret takes to go and come back, in seconds.
+const BLINKS: f64 = 1.0;
+
 /// How far a button's words stay from its top and bottom.
 const ABOVE: f32 = 2.0;
 
@@ -1053,12 +1131,13 @@ pub(super) fn on_screen(
         (takes && d.fade > 0.01 && is_over(element, d.rect, at)).then(|| game::input::OnScreen {
             part: format!("{name}.{}", element.name),
             item: d.item,
-            button: element.heard().map(|heard| {
-                let words = match &element.shows {
-                    Shows::Button { .. } => d.words.clone(),
-                    _ => element.name.clone(),
-                };
-                (heard.to_string(), words)
+            button: element.heard().map(|heard| match &element.shows {
+                Shows::Button { .. } => (heard.to_string(), d.words.clone()),
+                Shows::TextBox { .. } => {
+                    let path = format!("{name}.{}", element.name);
+                    (game::typing::heard_as(&path), element.name.clone())
+                }
+                _ => (heard.to_string(), element.name.clone()),
             }),
             keeps_clicks,
         })
@@ -1088,6 +1167,8 @@ impl<'a> Values<'a> {
             gone: None,
             still: false,
             on_button: state.on_button.as_ref(),
+            hints: Some(&state.hints),
+            typing_in: state.typing_in.as_ref(),
         }
     }
 }

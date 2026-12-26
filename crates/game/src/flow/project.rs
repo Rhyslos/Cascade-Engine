@@ -54,6 +54,7 @@ pub fn known(
 ) -> Known {
     let mut known = Known::from_library(library);
     known.buttons = names.screen_events.clone();
+    known.boxes = names.kept_events.clone();
     known.cells = names
         .cell_values
         .iter()

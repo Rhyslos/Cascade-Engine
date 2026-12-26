@@ -38,6 +38,7 @@ fn names() -> Names {
         levels: vec!["Farm".into()],
         screens: vec![("Hud".into(), vec!["Clock".into(), "Health".into()])],
         screen_events: vec!["Picked".into()],
+        kept_events: vec!["Named".into()],
         text_keys: vec!["Welcome".into()],
         languages: vec!["en".into()],
         bones: vec![("Soldier".into(), vec!["Arm".into()])],
@@ -101,6 +102,7 @@ fn known() -> Known {
             ("Crop".into(), Kind::Words),
         ],
         buttons: vec!["Picked".into()],
+        boxes: vec!["Named".into()],
         ..Known::from_library(&library())
     }
 }
@@ -242,6 +244,7 @@ fn everything_the_engine_offers_has_a_node() {
             || list.contains(&format!("\"{name}\""))
             || code.contains(&format!("hit.{name}"))
             || (name == "Picked" && list.contains("{button}"))
+            || (name == "Named" && list.contains("{box}"))
             || (name.starts_with("cell") && code.contains("cell{kind}"))
             || (name.starts_with("setCell") && code.contains("setCell{kind}"));
         if !there && !NO_NODE.iter().any(|(n, _)| *n == whole) {

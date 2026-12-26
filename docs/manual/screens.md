@@ -108,6 +108,30 @@ With no part picked, **Look of the whole screen** says how all of it is drawn:
 
 **Colour**, **Reach** and **Strength** change the line or the light.
 
+## Let the player type
+Add a part with **+ › Text box**: a name for a farm, a hero, a saved game.
+
+1. **While empty** is what it says before anything's typed: `Your farm's name`.
+2. **Longest** is the most letters it takes.
+3. **When kept** is a name code hears, with the words:
+
+```cas
+import FarmNamed from "game";
+
+export single module Farm {
+    string name: "";
+    link FarmNamed: named;
+    method named(string words) {
+        name: words;
+    }
+}
+end
+```
+
+A click, or Accept with the box lit, starts typing. `Enter` keeps the words, `Esc` puts back what was there, and `Tab` keeps them and goes to the next part. The game hears none of the keys meanwhile, so an E in a name opens no bag.
+
+`Screens.wordsIn(ScreenPart.Title.Name)` reads the box at any time, such as when **Start** is pressed.
+
 ## Sizes a player can choose
 Some players need bigger words, or a bigger screen. **For the player** says how small and how big yours may get, and your settings menu sets it, kept between runs:
 

@@ -581,6 +581,12 @@ impl Editor {
         if pad_only {
             self.devices.release_keys();
         }
+        // Tab goes to the editor's own buttons, where Enter would press one.
+        ui.memory_mut(|m| {
+            if let Some(id) = m.focused() {
+                m.surrender_focus(id);
+            }
+        });
         let used = events.iter().any(|event| {
             matches!(
                 event,
@@ -601,6 +607,14 @@ impl Editor {
                     repeat: false,
                     ..
                 } => self.devices.set(key.name(), pressed),
+                egui::Event::Key {
+                    key, pressed: true, ..
+                } => self.devices.again(key.name()),
+                egui::Event::Text(letters)
+                | egui::Event::Paste(letters)
+                | egui::Event::Ime(egui::ImeEvent::Commit(letters)) => {
+                    self.devices.type_in(game::typing::Typed::Letters(letters));
+                }
                 egui::Event::PointerMoved(at) => {
                     if let Some((_, view)) = inside(at) {
                         self.devices.set_pointer(view.world_at(at));

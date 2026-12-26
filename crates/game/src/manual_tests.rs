@@ -100,6 +100,7 @@ fn load(code: &str, all: &str) -> Result<(), String> {
         levels: list("LevelFile"),
         screens: screens.into_iter().collect(),
         screen_events: vec!["BuyPressed".into(), "ResumePressed".into()],
+        kept_events: vec!["FarmNamed".into()],
         text_keys: names_of(all, "Text", true).into_iter().collect(),
         languages: vec!["en".into(), "nb".into()],
         bones: pairs("Bone"),

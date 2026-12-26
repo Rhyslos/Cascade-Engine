@@ -56,6 +56,7 @@ pub mod texts;
 pub mod tiles;
 pub mod trails;
 pub mod turns;
+pub mod typing;
 pub mod visiting;
 pub mod world;
 pub mod zones;

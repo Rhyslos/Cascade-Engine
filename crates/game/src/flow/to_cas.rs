@@ -2173,19 +2173,27 @@ impl<'a> Maker<'a> {
                     }
                 }
                 _ => {
-                    let event = if row.link == "{button}" {
-                        let button = node.values.get("button").map_or("", Value::text);
-                        if button.is_empty() {
-                            let _ = self.wrong(
-                                &ctx,
-                                &node.id,
-                                "No button chosen. Pick one in the Button box. A button is here once Heard as is filled in on its screen.".to_string(),
-                            );
-                            continue;
+                    let chosen = match row.link.as_str() {
+                        "{button}" => Some((
+                            "button",
+                            "No button chosen. Pick one in the Button box. A button is here once Sends is filled in on its screen.",
+                        )),
+                        "{box}" => Some((
+                            "box",
+                            "No text box chosen. Pick one in the Text box box. One is here once When kept is filled in on its screen.",
+                        )),
+                        _ => None,
+                    };
+                    let event = match chosen {
+                        Some((slot, none)) => {
+                            let picked = node.values.get(slot).map_or("", Value::text);
+                            if picked.is_empty() {
+                                let _ = self.wrong(&ctx, &node.id, none.to_string());
+                                continue;
+                            }
+                            picked.to_string()
                         }
-                        button.to_string()
-                    } else {
-                        row.link.clone()
+                        None => row.link.clone(),
                     };
                     links.push((node, format!("link {event}: {name};")));
                 }

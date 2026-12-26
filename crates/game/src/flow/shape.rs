@@ -39,6 +39,8 @@ pub struct Known {
     pub cells: Vec<(String, Kind)>,
     /// What the screens' buttons are heard as.
     pub buttons: Vec<String>,
+    /// What the words of the screens' text boxes are heard as.
+    pub boxes: Vec<String>,
     /// Everything the engine's library exports, by name.
     pub library: BTreeSet<String>,
 }
@@ -547,6 +549,9 @@ impl<'a> View<'a> {
         }
         if of == "FlowButton" {
             return self.known.buttons.clone();
+        }
+        if of == "FlowBox" {
+            return self.known.boxes.clone();
         }
         if of == "FlowCell" {
             return self.known.cells.iter().map(|(n, _)| n.clone()).collect();
