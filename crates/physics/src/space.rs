@@ -1080,6 +1080,8 @@ impl Space {
     /// the same: whether what it joins is there.
     pub fn put_joint(&mut self, key: JointKey, joint: Joint) -> bool {
         self.take_joint(key);
+        // Joined again before the step, it's no longer broken.
+        self.broke.retain(|broke| *broke != key);
         let there = self.has(joint.b) && joint.a.is_none_or(|a| self.has(a) && a != joint.b);
         if !there {
             return false;

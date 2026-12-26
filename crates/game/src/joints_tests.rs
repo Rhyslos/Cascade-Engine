@@ -292,3 +292,27 @@ fn a_body_switched_off_and_on_is_joined_as_before() {
     let now = place(&world, load);
     assert!((now[1] - there[1]).abs() < 0.05, "{there:?} {now:?}");
 }
+
+#[test]
+fn one_whose_other_is_gone_can_be_joined_to_something_else_at_once() {
+    let mut world = World::default();
+    let still = |world: &mut World, at: [f32; 2]| {
+        let id = world.spawn("Ledge", Transform::at(at));
+        world.get_mut(id).unwrap().collider = Some(Collider::solid(NEW_BOX));
+        id
+    };
+    let (first, next) = (still(&mut world, [0.0, 5.0]), still(&mut world, [1.0, 5.0]));
+    let one = body(&mut world, [0.0, 0.0], boxed([0.5, 0.5]));
+    let rope = |to| Joint {
+        to: Some(to),
+        ..Joint::new(Is::Rope)
+    };
+    join(&mut world, one, rope(first));
+    run(&mut world, 30);
+    world.despawn(first);
+    join(&mut world, one, rope(next));
+    let happened = run(&mut world, 60);
+    assert!(!happened.contains(&Happened::Broke(one)), "it never broke");
+    assert!(!world.get(one).unwrap().joint.as_ref().unwrap().off);
+    assert!(place(&world, one)[1] > -1.0, "it hangs by the next");
+}
