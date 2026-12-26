@@ -669,3 +669,77 @@ fn it_walks_up_a_tile_s_outlined_slope_onto_a_half_block() {
         "{at:?}"
     );
 }
+
+/// A random world of boxes, platforms, lines, slopes and tiles, with
+/// movers walked and dropped through it: where they all end up, as one
+/// number.
+fn a_random_walk(seed: u64) -> u64 {
+    let mut random = crate::random::Random::new(seed);
+    let mut world = ground();
+    let mut between = |low: i64, high: i64| random.int(low, high) as f32 / 8.0;
+    let mut lifts = Vec::new();
+    for n in 0..24 {
+        let at = [between(-80, 80), between(0, 80)];
+        let id = world.spawn("Thing", Transform::at(at));
+        let shape = if n % 4 == 3 {
+            let mut x = 0.0;
+            let points = (0..5).map(|_| {
+                x += between(4, 16);
+                [x, between(-8, 8)]
+            });
+            Shape::Line {
+                points: points.collect(),
+            }
+        } else {
+            Shape::Box {
+                size: [between(2, 24), between(1, 12)],
+                offset: [0.0, between(-4, 4)],
+            }
+        };
+        let mut collider = Collider::solid(shape);
+        collider.one_way = n % 4 == 1;
+        collider.carries = n % 3 == 0;
+        collider.layers = if n % 7 == 6 { 2 } else { 1 };
+        world.get_mut(id).unwrap().collider = Some(collider);
+        if n % 3 == 0 {
+            lifts.push((id, [between(-1, 1), between(-1, 1)]));
+        }
+    }
+    let heroes: Vec<_> = (0..6)
+        .map(|n| character(&mut world, [n as f32 * 2.0 - 5.0, 6.0]))
+        .collect();
+    let mut seen = 0xcbf2_9ce4_8422_2325_u64;
+    for tick in 0..240 {
+        for (lift, by) in &lifts {
+            let way = if tick / 60 % 2 == 0 { 1.0 } else { -1.0 };
+            let place = world.place_mut(*lift).unwrap();
+            place.position[0] += by[0] * way;
+            place.position[1] += by[1] * way;
+        }
+        for hero in &heroes {
+            let by = [between(-3, 3), between(-6, 3)];
+            if between(0, 80) < 0.5 {
+                world.drop_down(*hero, PER_UNIT);
+            }
+            let touched = world.move_by(*hero, by, PER_UNIT).unwrap();
+            let [x, y] = place(&world, *hero);
+            let sides = [touched.ground, touched.wall, touched.ceiling];
+            for bits in [x.to_bits(), y.to_bits()]
+                .into_iter()
+                .chain(sides.map(u32::from))
+            {
+                seen = (seen ^ u64::from(bits)).wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+    }
+    seen
+}
+
+/// Today's movement is kept as it is while bodies are built beside it: a
+/// change here is a change to how made games play.
+#[test]
+fn random_walks_go_as_they_always_have() {
+    let all = (0..300).map(a_random_walk);
+    let seen = all.fold(0_u64, |all, one| all.rotate_left(5) ^ one);
+    assert_eq!(seen, 5_734_722_365_537_574_639);
+}
