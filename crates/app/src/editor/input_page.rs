@@ -200,6 +200,8 @@ impl InputPage {
         }
         self.pad_was = pad_down.to_vec();
         self.devices.set_dead_zone(dead_zone);
+        // There are no screens here to keep a click.
+        self.devices.set_on_screen(None);
         self.frame = self.devices.sample(actions);
     }
 

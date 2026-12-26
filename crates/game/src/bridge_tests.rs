@@ -6594,3 +6594,76 @@ fn a_number_of_a_few_decimals_reads_as_written_and_any_goes_back_unchanged() {
     assert!(wide(f32::NAN).is_nan());
     assert_eq!(wide(f32::INFINITY), f64::INFINITY);
 }
+
+/// A hen and its chick roosting, hidden, and shown again by `exit`; the hen
+/// takes itself away on its third tick if it `goes`.
+fn hens(goes: bool) -> (Bridge, World, crate::world::EntityId) {
+    let source = format!(
+        r#"import Entity from "game";
+state Hour = [Roaming, Roosting];
+module Hen {{
+    state: Hour.Roosting;
+    int n: 0;
+    enter Roosting {{ entity.visible: false; }}
+    exit Roosting {{
+        entity.visible: true;
+        print("out, here {{entity != nothing}}");
+    }}
+    update {{
+        n +: 1;
+        is {goes} && n == 3? then {{
+            entity.remove();
+            print("never");
+        }}
+    }}
+}}
+end
+"#
+    );
+    let mut world = World::default();
+    let hen = world.spawn("Hen", Transform::default());
+    let chick = world.spawn_child(hen, "Chick", Transform::default());
+    let mut bridge = Bridge::cas(&source, "hens.cas", 1, &[]).unwrap();
+    bridge.put_on(hen, "Hen");
+    bridge.put_on(chick, "Hen");
+    for tick in 1..=2 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    assert!(world.get(hen).unwrap().hidden);
+    (bridge, world, hen)
+}
+
+#[test]
+fn an_exit_runs_while_its_entity_is_still_there() {
+    let out = ["out, here true", "out, here true"];
+    let (mut bridge, world, hen) = hens(false);
+    bridge.leave_level(&world).unwrap();
+    assert_eq!(bridge.take_printed(), out);
+    assert!(
+        world.get(hen).unwrap().hidden,
+        "the level left is as it was"
+    );
+    // Taken away by its own code, which ends there, its child with it.
+    let (mut bridge, mut world, _) = hens(true);
+    for tick in 3..=5 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    assert_eq!(bridge.take_printed(), out);
+    assert_eq!(world.iter().count(), 0);
+}
+
+#[test]
+fn nothing_leaves_its_state_in_a_level_that_waits_or_by_going_along() {
+    let visit = |goes: Option<&BTreeSet<crate::world::EntityId>>| {
+        let (mut bridge, world, _) = hens(false);
+        let mut there = World::default();
+        bridge
+            .visit(&world, &mut there, &[], &BTreeSet::new(), false, goes)
+            .unwrap();
+        bridge.take_printed().len()
+    };
+    assert_eq!(visit(None), 0, "the level waits");
+    // Started over, it ends for all but those who go.
+    let hen = hens(false).2;
+    assert_eq!(visit(Some(&[hen].into())), 1);
+}

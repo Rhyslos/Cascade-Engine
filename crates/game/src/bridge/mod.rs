@@ -195,6 +195,7 @@ pub const CALLS: &[&str] = &[
     // Other entities: made from a saved entity file, and removed.
     "make",
     "remove",
+    "family",
     // Going to another level once the tick's code has run.
     "change_level",
     "visit",
@@ -464,8 +465,13 @@ struct Cas {
     tell: Function,
     /// Notes a module put on an entity, for `entity.get` (`host.rs`).
     own: Function,
-    /// Destroys the modules on an entity taken away (`host.rs`).
+    /// Destroys the modules on an entity about to go (`host.rs`).
+    finish: Function,
+    /// Lets go of an entity that's gone (`host.rs`).
     forget: Function,
+    /// Takes an entity out of the world, its modules destroyed first
+    /// (`host.rs`).
+    take_away: Function,
     /// The modules on an entity, in order (`host.rs`).
     owned: Function,
     /// Sends a game-wide event from the engine (`host.rs`).
@@ -836,7 +842,9 @@ impl Bridge {
             entity,
             tell,
             own,
+            finish,
             forget,
+            take_away,
             owned,
             tell_wide,
             tell_game,
@@ -861,7 +869,9 @@ impl Bridge {
             entity,
             tell,
             own,
+            finish,
             forget,
+            take_away,
             owned,
             tell_wide,
             tell_game,
@@ -1122,7 +1132,8 @@ impl Bridge {
     /// of `world` (`ids`, by their numbers in the level file) at once, its
     /// `init` run, then its saved fields and state put back as Cas keeps
     /// them. What doesn't fit the game's code now is said, and passed over.
-    /// The links made in the editor are made at the next tick.
+    /// The links made in the editor are made at the next tick. No `exit`
+    /// runs: everything is as it was saved, code for the whole game too.
     pub fn load_game(
         &mut self,
         left: &World,
@@ -1132,7 +1143,7 @@ impl Bridge {
         light: [f32; 3],
         look: Option<String>,
     ) -> Result<(), ScriptError> {
-        self.leave_level(left)?;
+        self.leave(left, &|_| true)?;
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
             context.let_go();
             // Nothing laid over the game before is left over the one loaded.
@@ -1167,7 +1178,9 @@ impl Bridge {
     /// entities by their numbers, none for one left behind). What `arrived`
     /// already stands in hasn't just come in, so coming out of a door never
     /// goes straight back through it; nor has anything in a level `kept`
-    /// as it was, whose links are made again too.
+    /// as it was, whose links are made again too. The modules' `exit` runs
+    /// only in a level that's thrown away, and not for `ends_without`, those
+    /// who go on: nothing leaves its state by waiting, or by going along.
     pub fn visit(
         &mut self,
         left: &World,
@@ -1175,8 +1188,9 @@ impl Bridge {
         modules: &[(&[Option<EntityId>], &[crate::saves::SavedEntity])],
         arrived: &BTreeSet<EntityId>,
         kept: bool,
+        ends_without: Option<&BTreeSet<EntityId>>,
     ) -> Result<(), ScriptError> {
-        self.leave_level(left)?;
+        self.leave(left, &|id| ends_without.is_none_or(|on| on.contains(&id)))?;
         self.put_back(world, modules)?;
         if kept {
             self.link_all(world);
@@ -1509,11 +1523,34 @@ impl Bridge {
     }
 
     /// Leaves the level `world` was: every module on its entities is
-    /// destroyed (their `exit` runs), as Cas's `destroy` does. Single
+    /// destroyed (their `exit` runs, their entities still there), as Cas's
+    /// `destroy` does. Single
     /// modules, code for the whole game, are kept. The caller then gives
     /// the next level's entities their components ([`Bridge::put_on_with`])
     /// and links, made at the next tick.
     pub fn leave_level(&mut self, world: &World) -> Result<(), ScriptError> {
+        self.leave(world, &|_| false)
+    }
+
+    /// [`Self::leave_level`], with no `exit` for those `quiet` says.
+    fn leave(
+        &mut self,
+        world: &World,
+        quiet: &dyn Fn(EntityId) -> bool,
+    ) -> Result<(), ScriptError> {
+        // What an `exit` does to entities is done to a copy: the level is
+        // over, or waits as it was.
+        let mut leaving = world.clone();
+        self.lend(&mut leaving);
+        let mut ended = Ok(());
+        if let Some(cas) = &self.cas {
+            self.guard.start();
+            for (id, _) in world.iter() {
+                ended = ended.and(cas.finish.call::<()>((to_number(id), quiet(id))));
+            }
+            self.guard.end();
+        }
+        self.lend(&mut leaving);
         let Some(cas) = &mut self.cas else {
             return Ok(());
         };
@@ -1521,11 +1558,13 @@ impl Bridge {
         cas.linking.clear();
         cas.on.clear();
         self.guard.start();
-        let forgot = world
-            .iter()
-            .try_for_each(|(id, _)| cas.forget.call::<()>(to_number(id)));
+        // Those an `exit` made too.
+        let all = leaving.iter().chain(world.iter());
+        for (id, _) in all {
+            ended = ended.and(cas.forget.call::<()>(to_number(id)));
+        }
         self.guard.end();
-        forgot?;
+        ended?;
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
             context.forget_level_change();
             context.moments_made.leave();
@@ -2135,21 +2174,10 @@ impl Bridge {
                 .map(|mut c| std::mem::take(&mut c.spent))
                 .unwrap_or_default();
             for projectile in spent {
-                let gone = self
-                    .lua
-                    .app_data_mut::<Context>()
-                    .map(|mut c| {
-                        let family = things::family(&c.world, projectile);
-                        c.world.despawn(projectile);
-                        family
-                    })
-                    .unwrap_or_default();
                 self.guard.start();
-                let forgot = gone
-                    .into_iter()
-                    .try_for_each(|id| cas.forget.call::<()>(to_number(id)));
+                let gone = cas.take_away.call::<()>(to_number(projectile));
                 self.guard.end();
-                forgot?;
+                gone?;
             }
         }
         let delta = self

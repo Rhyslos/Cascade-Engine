@@ -475,9 +475,12 @@ impl Editor {
             return;
         };
         let kept = known.is_some();
+        // Started over, this one ends for all but those who go.
+        let goers = made.keys().copied().collect();
+        let over = (level == visit.level && !kept).then_some(&goers);
         let away = known.as_ref().map(|kept| kept.away);
         self.sounds.leave_level();
-        if let Err(error) = bridge.visit(&self.world, &mut world, &groups, &arrived, kept) {
+        if let Err(error) = bridge.visit(&self.world, &mut world, &groups, &arrived, kept, over) {
             return self.game_code_failed(&error);
         }
         if !kept {

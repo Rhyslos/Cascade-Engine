@@ -292,6 +292,53 @@ fn a_click_on_a_screen_with_something_to_click_is_not_the_game_s() {
 }
 
 #[test]
+fn a_click_is_the_screen_s_though_ticks_run_before_the_screens_are_drawn_again() {
+    let actions = Actions([("Use".to_string(), Action::Button(vec!["Mouse Left".into()]))].into());
+    let mut devices = Devices::default();
+    // Resting on the hotbar: known at once.
+    devices.set_pointer([1.0, 1.0]);
+    devices.set_on_screen(Some(buy(None)));
+    devices.set("Mouse Left", true);
+    let frame = devices.sample(&actions);
+    assert_eq!(frame.get("Use"), ActionState::default());
+    devices.set("Mouse Left", false);
+    let frame = devices.sample(&actions);
+    assert_eq!((frame.pressed.len(), frame.get("Use").released), (1, false));
+    // Resting on the world: heard at once.
+    devices.set_pointer([5.0, 5.0]);
+    devices.set_on_screen(None);
+    devices.set("Mouse Left", true);
+    let frame = devices.sample(&actions);
+    assert!(frame.get("Use").pressed && frame.button.pressed);
+    devices.set("Mouse Left", false);
+    devices.sample(&actions);
+    // Moved onto the hotbar and pressed in one go: several ticks pass, and
+    // nothing's heard until the screens say.
+    devices.set_pointer([1.0, 1.0]);
+    devices.set("Mouse Left", true);
+    for _ in 0..3 {
+        let frame = devices.sample(&actions);
+        assert_eq!(frame.get("Use"), ActionState::default());
+        assert_eq!(frame.button, ActionState::default());
+    }
+    devices.set_on_screen(Some(buy(None)));
+    assert!(!devices.sample(&actions).get("Use").held);
+    devices.set("Mouse Left", false);
+    devices.set_on_screen(Some(buy(None)));
+    devices.sample(&actions);
+    // The same onto the world, a quick one: heard whole, a moment after.
+    devices.set_pointer([5.0, 5.0]);
+    devices.set("Mouse Left", true);
+    devices.set("Mouse Left", false);
+    assert!(!devices.sample(&actions).get("Use").pressed);
+    devices.set_on_screen(None);
+    let frame = devices.sample(&actions);
+    assert!(frame.get("Use").pressed && frame.get("Use").released);
+    assert!(frame.button.pressed && frame.button.released);
+    assert!(!devices.sample(&actions).get("Use").pressed);
+}
+
+#[test]
 fn the_left_button_is_pressed_held_and_released_on_the_ticks() {
     let actions = Actions::default();
     let mut devices = Devices::default();
