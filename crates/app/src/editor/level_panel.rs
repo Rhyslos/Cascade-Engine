@@ -825,6 +825,17 @@ impl Editor {
             *command = Some(Command::Scatter);
             ui.close();
         }
+        let has_body = self.world.get(id).is_some_and(|e| e.body.is_some());
+        if has_body
+            && widgets::menu_row(ui, "Let it settle", "")
+                .on_hover_text(
+                    "It falls, tumbles and lies where it comes to rest; with several picked, each",
+                )
+                .clicked()
+        {
+            *command = Some(Command::Settle);
+            ui.close();
+        }
         if is_copy {
             if widgets::menu_row(ui, "Open its file", "").clicked() {
                 *command = Some(Command::OpenCopyFile);

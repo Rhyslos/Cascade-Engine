@@ -358,6 +358,9 @@ pub struct World {
     /// The physics, while anything in the world needs it (`bodies.rs`).
     /// Never copied with the world.
     pub(crate) bodies: crate::bodies::Lent,
+    /// What the physics is told, while the last seconds of play are kept
+    /// (`recorder.rs`). Never copied with the world.
+    pub(crate) recording: crate::recorder::Recording,
     /// How gravity pulls bodies: units a second each second, across and up.
     /// Never saved with a level: the project's settings give it.
     pub(crate) gravity: Gravity,
@@ -718,6 +721,7 @@ impl World {
             kept.mark_moved(id.index as usize);
         }
         self.bodies.mark_moved(id.index);
+        self.recording.mark_moved(id.index);
         if let Some(kept) = self.colliders.as_mut() {
             kept.mark_moved(id.index as usize);
         }
@@ -745,6 +749,23 @@ impl World {
         if let (Some(record), Some(link)) = (self.slots.get(slot), self.links.get_mut(slot)) {
             *link = Link::of(record);
         }
+    }
+
+    /// Puts `record` in slot `n`, standing at `place`: all there was in it
+    /// goes.
+    pub(crate) fn put_slot(&mut self, n: usize, record: Slot, place: Transform) {
+        while self.slots.len() <= n {
+            self.slots.push(Slot {
+                generation: 0,
+                entity: None,
+            });
+            self.places.push(Transform::default());
+            self.links.push(Link::of(&self.slots[self.slots.len() - 1]));
+        }
+        self.slots[n] = record;
+        self.places[n] = place;
+        self.relink(n);
+        self.mark(n);
     }
 
     /// Whether the packed links agree with every record (for tests).
@@ -804,6 +825,7 @@ impl World {
         self.kinds_mut().mark(slot);
         self.changed.mark(slot);
         self.bodies.mark(slot as u32);
+        self.recording.mark(slot as u32);
     }
 
     /// Forgets the cells known free or not, as the entity in `slot` is about
@@ -1121,6 +1143,7 @@ impl World {
                 }
                 self.kinds.get_mut().mark(at.index as usize);
                 self.bodies.mark(at.index);
+                self.recording.mark(at.index);
                 going.extend(entity.children);
                 slot.generation = slot.generation.wrapping_add(1);
                 self.links[at.index as usize] = Link::of(slot);

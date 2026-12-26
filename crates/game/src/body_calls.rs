@@ -35,6 +35,46 @@ fn pair(a: EntityId, b: EntityId) -> (EntityId, EntityId) {
     if a < b { (a, b) } else { (b, a) }
 }
 
+/// Something asked of a body.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Ask {
+    /// To go this fast, spin this fast, or both.
+    Speed(Option<[f32; 2]>, Option<f32>),
+    /// To be knocked, at a place.
+    Knock([f32; 2], Option<[f32; 2]>),
+    /// To be knocked round.
+    KnockRound(f32),
+    /// To be pushed through the next tick, at a place.
+    Push([f32; 2], Option<[f32; 2]>),
+    /// To be twisted through the next tick.
+    Twist(f32),
+    /// To rest, or to wake.
+    Rest(bool),
+}
+
+impl Ask {
+    fn of(&self, space: &mut Space, key: Key) {
+        match *self {
+            Ask::Speed(moving, spinning) => {
+                let Some(state) = space.state(key) else {
+                    return;
+                };
+                let moving = moving.map_or(state.moving, V2::from);
+                space.set_moving(key, moving, spinning.unwrap_or(state.spinning));
+            }
+            Ask::Knock(knock, at) => space.knock(key, knock.into(), at.map(Place::from)),
+            Ask::KnockRound(knock) => space.spin(key, knock),
+            Ask::Push(push, at) => space.push(key, push.into(), at.map(Place::from), true),
+            Ask::Twist(twist) => space.twist(key, twist),
+            Ask::Rest(true) => {
+                space.set_moving(key, V2::ZERO, 0.0);
+                space.sleep(key);
+            }
+            Ask::Rest(false) => space.wake(key),
+        }
+    }
+}
+
 /// Whether `own`, tagged `tags`, never meets what's tagged `others`, or the
 /// other way round, as their colliders say.
 fn tags_never(
@@ -73,8 +113,11 @@ impl World {
             self.never.remove(&pair(a, b))
         };
         if changed {
-            self.bodies.mark(a.slot() as u32);
-            self.bodies.mark(b.slot() as u32);
+            for id in [a, b] {
+                self.bodies.mark(id.slot() as u32);
+                self.recording.mark(id.slot() as u32);
+            }
+            self.note_never();
         }
     }
 
@@ -91,19 +134,16 @@ impl World {
         Some(made)
     }
 
-    /// Changes the body of `id` in the physics, and writes how it goes then.
-    fn on_body(
-        &mut self,
-        id: EntityId,
-        per_unit: f32,
-        change: impl FnOnce(&mut Space, Key),
-    ) -> bool {
+    /// Has the body of `id` do what `ask` says, and writes how it goes then:
+    /// whether it has one.
+    pub(crate) fn ask_body(&mut self, id: EntityId, per_unit: f32, ask: &Ask) -> bool {
+        self.note_ask(id, ask);
         self.with_bodies(per_unit, |bodies, world| {
             let Some(known) = bodies.known.get(&id).filter(|k| k.what == What::Body) else {
                 return false;
             };
             let key = known.key;
-            change(&mut bodies.space, key);
+            ask.of(&mut bodies.space, key);
             let Some(state) = bodies.space.state(key) else {
                 return false;
             };
@@ -167,14 +207,8 @@ impl World {
             }
             return true;
         }
-        self.on_body(id, per_unit, |space, key| {
-            let Some(state) = space.state(key) else {
-                return;
-            };
-            let moving = moving.map_or(state.moving, |v| V2::from(v.map(limit)));
-            let spinning = spinning.map_or(state.spinning, limit);
-            space.set_moving(key, moving, spinning);
-        })
+        let speed = Ask::Speed(moving.map(|v| v.map(limit)), spinning.map(limit));
+        self.ask_body(id, per_unit, &speed)
     }
 
     /// Knocks the body of `id`: `knock` over its weight is how much faster it
@@ -186,15 +220,13 @@ impl World {
         at: Option<[f32; 2]>,
         per_unit: f32,
     ) -> bool {
-        self.on_body(id, per_unit, |space, key| {
-            space.knock(key, knock.into(), at.map(Place::from));
-        })
+        self.ask_body(id, per_unit, &Ask::Knock(knock, at))
     }
 
     /// Knocks the body of `id` round: anticlockwise, over how hard it is to
     /// turn.
     pub fn knock_round(&mut self, id: EntityId, knock: f32, per_unit: f32) -> bool {
-        self.on_body(id, per_unit, |space, key| space.spin(key, knock))
+        self.ask_body(id, per_unit, &Ask::KnockRound(knock))
     }
 
     /// Pushes the body of `id` all through the next tick, at `at` in the world
@@ -206,26 +238,17 @@ impl World {
         at: Option<[f32; 2]>,
         per_unit: f32,
     ) -> bool {
-        self.on_body(id, per_unit, |space, key| {
-            space.push(key, push.into(), at.map(Place::from), true);
-        })
+        self.ask_body(id, per_unit, &Ask::Push(push, at))
     }
 
     /// Twists the body of `id` all through the next tick.
     pub fn twist_body(&mut self, id: EntityId, twist: f32, per_unit: f32) -> bool {
-        self.on_body(id, per_unit, |space, key| space.twist(key, twist))
+        self.ask_body(id, per_unit, &Ask::Twist(twist))
     }
 
     /// Puts the body of `id` to rest at once, or wakes it.
     pub fn rest_body(&mut self, id: EntityId, rests: bool, per_unit: f32) -> bool {
-        self.on_body(id, per_unit, |space, key| {
-            if rests {
-                space.set_moving(key, V2::ZERO, 0.0);
-                space.sleep(key);
-            } else {
-                space.wake(key);
-            }
-        })
+        self.ask_body(id, per_unit, &Ask::Rest(rests))
     }
 
     /// Sends the body of `id` so it's at `to`, turned `turn` if given, once

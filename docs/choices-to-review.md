@@ -1276,3 +1276,6 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A tile can be solid in up to eight places,** drawn one at a time (Another shape, Next). *Alternative:* all of them drawn together.
 - **A tile can be solid only from above,** ticked on its sheet's Collision tab, beside solid ones on the same map. *Alternative:* a tile map of its own for platforms, as before.
 - **A line or shape of more than twelve points is dragged in the view and not typed.** *Alternative:* a row for every point.
+- **Pausing shows a bar to look back through the last ten seconds,** in levels of up to 5,000 entities. Only what's seen goes back; the game goes on from where it was paused. *Alternative:* rewinding the game itself, which its code can't do.
+- **From any past moment the physics alone can go on,** to see what would happen, without game code. *Alternative:* only looking.
+- **Let it settle** (right-click, or Search) lets picked bodies fall and lie where they come to rest, everything else held still, as one undo step. *Alternative:* settling every time the level's saved.

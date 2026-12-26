@@ -640,6 +640,7 @@ impl Editor {
                             }
                         }
                     });
+                    self.who_meets_whom(ui, &names);
                 });
         });
         let Some(project) = &mut self.project else {

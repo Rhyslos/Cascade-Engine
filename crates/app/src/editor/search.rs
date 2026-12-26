@@ -24,6 +24,7 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::Stop, "Stop", ""),
     (Command::Pause, "Pause", ""),
     (Command::Step, "Step one tick", ""),
+    (Command::Settle, "Let bodies settle", ""),
     (Command::Undo, "Undo", "Ctrl + Z"),
     (Command::Redo, "Redo", "Ctrl + Y"),
     (Command::Save, "Save the level", "Ctrl + S"),
@@ -216,6 +217,7 @@ impl Editor {
         match command {
             Command::Play => !self.running(),
             Command::Stop | Command::Pause | Command::Step => self.running(),
+            Command::Settle => !self.running(),
             _ => true,
         }
     }

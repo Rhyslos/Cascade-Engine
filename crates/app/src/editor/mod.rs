@@ -73,6 +73,7 @@ mod links_tab;
 mod live_cards;
 mod loading;
 mod look_card;
+mod looking_back;
 mod looks_rows;
 mod materials;
 mod opening;
@@ -254,6 +255,8 @@ pub(crate) struct Editor {
     palettes_page: palettes::PalettesPage,
     /// Project settings › Materials' own state.
     materials_page: materials::MaterialsPage,
+    /// The last seconds of play, and the past being looked at.
+    looking_back: looking_back::LookingBack,
     /// The scatter brush, and its ring to draw this frame: its middle and
     /// how far it reaches, in the window's points.
     scattering: scattering::Scattering,
@@ -655,6 +658,7 @@ impl Editor {
             tags_page: tags::TagsPage::default(),
             palettes_page: palettes::PalettesPage::default(),
             materials_page: materials::MaterialsPage::default(),
+            looking_back: looking_back::LookingBack::default(),
             scattering: scattering::Scattering::default(),
             scatter_ring: None,
             palette_window: None,
@@ -793,7 +797,11 @@ impl Editor {
     /// Keeps a change to the level called `step`: an undo step, or while
     /// the game runs, a change in the review list.
     fn commit(&mut self, step: &str) {
-        if let Some(level) = self.play.elsewhere() {
+        if self.looks_back() {
+            self.message = Some(
+                "That's how it was then, and isn't kept: Back to now to change things".to_string(),
+            );
+        } else if let Some(level) = self.play.elsewhere() {
             // Playing in another level: there's nothing of the editor's to
             // keep it in, so it says so.
             self.message = Some(play::not_kept_in(level));

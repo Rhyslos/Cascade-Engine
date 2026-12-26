@@ -92,6 +92,16 @@ impl Clock {
         self.ticks as f64 * self.delta()
     }
 
+    /// It held as it was after `ticks` ticks, for looking back.
+    pub fn at(&self, ticks: u64) -> Self {
+        Self {
+            ticks,
+            waiting: 0.0,
+            paused: true,
+            ..self.clone()
+        }
+    }
+
     /// Ticks run since the start.
     pub fn ticks(&self) -> u64 {
         self.ticks

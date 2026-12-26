@@ -134,6 +134,7 @@ impl Editor {
         // What Listen plays counts its time from the editor's start.
         self.placed_sounds.leave(&mut self.sounds);
         self.play.start(&self.world);
+        self.keep_seconds();
         let rules = self.level_rules();
         self.world.start_level(&rules, 0.0);
         self.review.start(&self.world);
@@ -714,6 +715,7 @@ impl Editor {
         if self.stops.now.is_some() {
             self.go_on(game::bridge::Go::Continue);
         } else if self.running() {
+            self.back_to_now();
             self.clock.paused = !self.clock.paused;
             self.pause_game_sounds(self.clock.paused);
         }
@@ -738,6 +740,7 @@ impl Editor {
         if self.stops.now.is_some() {
             self.go_on(game::bridge::Go::StepOver);
         } else if self.running() && self.clock.paused {
+            self.back_to_now();
             let ticks = self.clock.step();
             self.run_ticks(ticks);
         }
@@ -746,6 +749,7 @@ impl Editor {
     /// Stops the game, putting the level back as it was when Play was
     /// pressed.
     pub(super) fn stop(&mut self) {
+        self.back_to_now();
         let Some(before) = self.play.stop() else {
             return;
         };
@@ -894,6 +898,10 @@ impl Editor {
     /// Does what a tick of game code, which came to `ran`, asked for;
     /// whether the game goes on.
     fn tick_ran(&mut self, ran: Result<Vec<EntityId>, ScriptError>) -> bool {
+        let tick = self
+            .game
+            .as_ref()
+            .map_or(0, game::bridge::Bridge::last_tick);
         match ran {
             Ok(mut changed) => {
                 // Cameras follow what they follow, after game code.
@@ -902,6 +910,7 @@ impl Editor {
                 let [w, h] = self.pixels.resolution;
                 let view = [w as f32 / per_unit, h as f32 / per_unit];
                 changed.extend(self.world.follow_cameras(seconds, view, per_unit));
+                self.note_second(tick);
                 // In another level, nothing is kept: there's no
                 // level of the editor's to keep it in.
                 if self.play.elsewhere.is_none() {
