@@ -1564,7 +1564,7 @@ pub use physics::space::Counts;
 impl World {
     /// Whether anything in the world needs the physics.
     fn needs_physics(&self) -> bool {
-        !self.having(Kind::Body).is_empty()
+        self.has_any(Kind::Body)
     }
 
     /// How gravity pulls bodies, in units a second each second, across and

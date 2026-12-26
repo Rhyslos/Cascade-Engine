@@ -908,6 +908,14 @@ impl World {
             .collect()
     }
 
+    /// Whether any entity has a `kind` of part, without listing them.
+    pub fn has_any(&self, kind: crate::kinds::Kind) -> bool {
+        let mut kinds = self.kinds.lock();
+        kinds.any(kind, self.slots.len(), |slot| {
+            self.slots.get(slot)?.entity.as_ref()
+        })
+    }
+
     /// The entities changed in any way but their place since this was last
     /// asked: every one the first time, and in a copy of the world. For one
     /// asker, as asking lets them go.
