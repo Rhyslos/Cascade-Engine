@@ -84,6 +84,59 @@ fn legacy_among_bodies(world: &World) -> Option<Problem> {
     })
 }
 
+/// Joints that hold nothing, and those between a body and one more than a
+/// hundred times as heavy, which it can't hold well.
+fn joint_problems(world: &World) -> Vec<Problem> {
+    let weighs = |id: EntityId| {
+        let body = world.get(id)?.body.as_deref()?;
+        body.weight.filter(|_| body.is_loose())
+    };
+    let mut found = Vec::new();
+    for (id, entity) in world.iter() {
+        let Some(joint) = entity.joint.as_deref().filter(|j| !j.off) else {
+            continue;
+        };
+        // Whose body it is: its own, or its nearest parent's.
+        let body_of = |id: EntityId| {
+            let mut at = Some(id);
+            while let Some(here) = at {
+                let entity = world.get(here)?;
+                if entity.body.is_some() {
+                    return Some(here);
+                }
+                at = entity.parent();
+            }
+            None
+        };
+        let other = joint.to.filter(|to| world.get(*to).is_some());
+        let other = other.and_then(body_of);
+        // What has only a collider can hold something that has a body.
+        let own = body_of(id).or(other.filter(|_| entity.collider.is_some()));
+        let uneven = own
+            .and_then(weighs)
+            .zip(other.and_then(weighs))
+            .map(|(a, b)| a.max(b) / a.min(b).max(f32::EPSILON));
+        let words = match (own, uneven) {
+            (None, _) => format!(
+                "{}'s joint holds nothing, as neither it nor a parent has a Body: give it one with + Component › Body",
+                entity.name
+            ),
+            (_, Some(uneven)) if uneven > 100.0 => format!(
+                "{} is joined to something {uneven:.0} times heavier or lighter, which its joint can't hold well: bring their weights nearer, on their Body cards",
+                entity.name
+            ),
+            _ => continue,
+        };
+        found.push(Problem {
+            weight: Weight::Warning,
+            words,
+            place: entity.name.clone(),
+            cause: Cause::Entity(id),
+        });
+    }
+    found
+}
+
 /// The level's problems: looks and tile maps whose pictures are missing,
 /// can't be read (`unreadable`, by look key), or whose pieces are gone,
 /// and looks whose clips file is missing, or whose clip or look isn't in
@@ -1048,6 +1101,7 @@ impl super::Editor {
         if !self.rules.full_movement {
             found.extend(legacy_among_bodies(&self.world));
         }
+        found.extend(joint_problems(&self.world));
         if let Some(library) = &self.library {
             found.extend(super::code_cards::name_clashes(library));
         }

@@ -231,16 +231,11 @@ impl Editor {
             Some(Asked::Tick(tick)) => self.look_at(tick),
             Some(Asked::Now) => self.back_to_now(),
             Some(Asked::Alone) => {
-                if let Some(past) = &mut self.looking_back.past {
-                    past.alone = match past.alone {
-                        Some(_) => None,
-                        None => Some(0),
-                    };
-                    // Held again, it's looked at as it was.
-                    let tick = past.tick;
-                    if past.alone.is_none() {
-                        self.look_at(tick);
-                    }
+                // Held again, it's looked at as it was.
+                if alone.is_some() {
+                    self.look_at(tick);
+                } else if let Some(past) = &mut self.looking_back.past {
+                    past.alone = Some(0);
                 }
             }
             None => {}
@@ -259,6 +254,12 @@ impl Editor {
 
 /// How long bodies are let fall as they settle, in seconds.
 const SETTLES_IN: u32 = 20;
+
+/// Whether `now` is further from `was` than something at rest settles.
+fn moved_far(was: &game::world::Transform, now: &game::world::Transform) -> bool {
+    let by = [0, 1].map(|n| now.position[n] - was.position[n]);
+    by[0].hypot(by[1]) > 0.005 || (now.rotation - was.rotation).abs() > 0.005
+}
 
 /// Lets the bodies `ids` of `world` (all of them if none) fall, tumble and
 /// come to rest, everything else as it is, and leaves them so: how many went
@@ -304,7 +305,7 @@ pub(super) fn settle(
     let mut moved = 0;
     for id in &picked {
         if let (Some(now), Some(was)) = (tried.local(*id), world.local(*id))
-            && now != was
+            && moved_far(&was, &now)
             && let Some(place) = world.place_mut(*id)
         {
             *place = now;

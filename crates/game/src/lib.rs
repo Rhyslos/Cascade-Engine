@@ -32,6 +32,7 @@ pub mod history;
 pub mod hitboxes;
 pub mod input;
 pub mod input_script;
+pub mod joints;
 pub mod keyboard;
 pub mod kinds;
 #[cfg(test)]

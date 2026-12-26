@@ -7,8 +7,8 @@
 use super::looks::ClipNames;
 use super::{
     asking, bodies, bones, build, camera, character, colliders, dialogue, drawing, entity, flows,
-    holding, input, language, lights, looks, moments, particles, paths, projectiles, routes,
-    screens, settings, sounds, tags, texts, things, tiles, trails, zones,
+    holding, input, joints, language, lights, looks, moments, particles, paths, projectiles,
+    routes, screens, settings, sounds, tags, texts, things, tiles, trails, zones,
 };
 use crate::tables::{Cell, Kind, Things};
 use std::collections::{BTreeMap, BTreeSet};
@@ -145,6 +145,7 @@ pub fn library_tagged(
         looks::ENTITY_FIELDS,
         colliders::ENTITY_FIELDS,
         bodies::ENTITY_FIELDS,
+        joints::ENTITY_FIELDS,
         asking::ENTITY_FIELDS,
         projectiles::ENTITY_FIELDS,
         texts::ENTITY_FIELDS,
@@ -168,6 +169,7 @@ pub fn library_tagged(
         looks::ENTITY_EVENTS,
         colliders::ENTITY_EVENTS,
         bodies::ENTITY_EVENTS,
+        joints::ENTITY_EVENTS,
         zones::ENTITY_EVENTS,
         input::ENTITY_EVENTS,
         projectiles::ENTITY_EVENTS,
@@ -182,6 +184,7 @@ pub fn library_tagged(
         tiles::ENTITY_METHODS,
         colliders::ENTITY_METHODS,
         bodies::ENTITY_METHODS,
+        joints::ENTITY_METHODS,
         asking::ENTITY_METHODS,
         zones::ENTITY_METHODS,
         tags::ENTITY_METHODS,
@@ -222,7 +225,11 @@ export module Entity {{
         looks::pieces_library(&names.pieces, &names.clips_files, &names.palettes),
         tiles::library(tiles, &names.cell_values),
         colliders::library(&names.materials),
-        colliders::layers_library(&names.layers),
+        format_args!(
+            "{}\n{}",
+            colliders::layers_library(&names.layers),
+            joints::library()
+        ),
         camera::LIBRARY,
         input::library(actions),
         tags::library(&names.tags),
@@ -273,6 +280,7 @@ const LIBRARY_NAMES: &[&str] = &[
     "Colliders",
     "Bump",
     "Contact",
+    "JointKind",
     "Action",
     "Input",
     "Tag",

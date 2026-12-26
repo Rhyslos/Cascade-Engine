@@ -7,8 +7,8 @@
 
 use super::{
     asking, bodies, bones, build, camera, character, clock, colliders, dialogue, drawing, entity,
-    flows, holding, input, language, lights, looks, moments, particles, paths, projectiles, routes,
-    screens, settings, sounds, tags, texts, things, tiles, trails, zones,
+    flows, holding, input, joints, language, lights, looks, moments, particles, paths, projectiles,
+    routes, screens, settings, sounds, tags, texts, things, tiles, trails, zones,
 };
 use cas::mlua::{self, Function, Lua};
 
@@ -20,6 +20,7 @@ const PARTS: &[&str] = &[
     colliders::LUAU,
     bodies::LUAU,
     asking::LUAU,
+    joints::LUAU,
     zones::LUAU,
     tags::LUAU,
     bones::LUAU,
@@ -55,6 +56,7 @@ pub(super) fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
     colliders::calls(lua, &engine)?;
     bodies::calls(lua, &engine)?;
     asking::calls(lua, &engine)?;
+    joints::calls(lua, &engine)?;
     zones::calls(lua, &engine)?;
     tags::calls(lua, &engine)?;
     bones::calls(lua, &engine)?;

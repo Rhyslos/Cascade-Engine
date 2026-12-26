@@ -1279,3 +1279,7 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Pausing shows a bar to look back through the last ten seconds,** in levels of up to 5,000 entities. Only what's seen goes back; the game goes on from where it was paused. *Alternative:* rewinding the game itself, which its code can't do.
 - **From any past moment the physics alone can go on,** to see what would happen, without game code. *Alternative:* only looking.
 - **Let it settle** (right-click, or Search) lets picked bodies fall and lie where they come to rest, everything else held still, as one undo step. *Alternative:* settling every time the level's saved.
+- **An entity has one joint;** a child without a body joins its parent's body, so a body can have as many as it has children. *Alternative:* a list of joints on one card.
+- **Eight kinds of joint in one part, chosen on its card:** Pin, Rod, Rope, Elastic, Slider, Weld, Wheel and Pull. A spring is called Elastic, as `spring` is one of Cas's own words. *Alternative:* a part for each.
+- **What's joined passes through each other** unless "The two still block each other" is ticked. *Alternative:* the other way round.
+- **A broken joint is switched off, not taken away,** so code can switch it on again where the two stand. *Alternative:* gone for good.

@@ -202,6 +202,11 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
                 mine.follows.as_deref().map(settings) != theirs.follows.as_deref().map(settings)
             }
             Part::Trace => mine.trace != theirs.trace,
+            Part::Joint => {
+                let settings =
+                    |e: &game::world::Entity| e.joint.as_deref().map(game::joints::Joint::settings);
+                settings(mine) != settings(theirs)
+            }
             Part::Text => mine.text != theirs.text,
             Part::Code => mine.code != theirs.code,
             Part::Tags => mine.tags != theirs.tags,
@@ -231,6 +236,7 @@ fn part_name(part: Part) -> &'static str {
         Part::Character => "Character",
         Part::Body => "Body",
         Part::Trace => "Trace",
+        Part::Joint => "Joint",
         Part::Text => "Text",
         Part::Code => "Code",
         Part::Tags => "Tags",
@@ -465,6 +471,14 @@ impl Editor {
                     Part::CameraArea => mine.camera_area = theirs.camera_area,
                     Part::Character => mine.character.clone_from(&theirs.character),
                     Part::Trace => mine.trace.clone_from(&theirs.trace),
+                    // What it's joined to stays one of its own entities.
+                    Part::Joint => {
+                        let to = mine.joint.as_deref().and_then(|j| j.to);
+                        mine.joint = theirs.joint.clone().map(|mut joint| {
+                            joint.to = to;
+                            joint
+                        });
+                    }
                     Part::Text => mine.text.clone_from(&theirs.text),
                     Part::Draw => mine.draw.clone_from(&theirs.draw),
                     Part::Code => mine.code.clone_from(&theirs.code),
@@ -710,6 +724,9 @@ impl Editor {
             }
             if let Some(follows) = entity.follows.as_deref_mut() {
                 follows.path = follows.path.and_then(|p| mapped.get(&p).copied());
+            }
+            if let Some(joint) = entity.joint.as_deref_mut() {
+                joint.to = joint.to.and_then(|to| mapped.get(&to).copied());
             }
             // Links within the family point at its own copies; links out of
             // it can't be kept in a file of its own.

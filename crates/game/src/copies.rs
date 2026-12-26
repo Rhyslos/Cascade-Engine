@@ -51,6 +51,8 @@ pub enum Part {
     Body,
     /// Its Trace: a line that says what's first in its way.
     Trace,
+    /// Its Joint: what holds its body to another's, or to a place.
+    Joint,
     /// Its text in the world.
     Text,
     /// Its components written in code, with their values, as one part.
@@ -63,7 +65,7 @@ pub enum Part {
 
 impl Part {
     /// Every part, in order.
-    pub const ALL: [Part; 22] = [
+    pub const ALL: [Part; 23] = [
         Part::Look,
         Part::Tiles,
         Part::Collider,
@@ -82,6 +84,7 @@ impl Part {
         Part::Character,
         Part::Body,
         Part::Trace,
+        Part::Joint,
         Part::Text,
         Part::Code,
         Part::Tags,
@@ -109,6 +112,7 @@ impl Part {
             Part::Character => "character",
             Part::Body => "body",
             Part::Trace => "trace",
+            Part::Joint => "joint",
             Part::Text => "text",
             Part::Code => "code",
             Part::Tags => "tags",
@@ -213,6 +217,9 @@ impl World {
             if !own.contains(&Part::Trace) {
                 copy.trace.clone_from(&top.trace);
             }
+            if !own.contains(&Part::Joint) {
+                copy.joint.clone_from(&top.joint);
+            }
             if !own.contains(&Part::Text) {
                 copy.text.clone_from(&top.text);
             }
@@ -275,6 +282,7 @@ impl World {
             // What the copy has as its own points into its own world already.
             let theirs = |part| *id != onto || !own.contains(&part);
             let (camera, follows) = (theirs(Part::Camera), theirs(Part::Follows));
+            let joint = theirs(Part::Joint);
             let Some(entity) = self.get_mut(*id) else {
                 continue;
             };
@@ -284,6 +292,9 @@ impl World {
             }
             if let Some(kept) = entity.follows.as_deref_mut().filter(|_| follows) {
                 kept.path = kept.path.and_then(|p| made.get(&p).copied());
+            }
+            if let Some(kept) = entity.joint.as_deref_mut().filter(|_| joint) {
+                kept.to = kept.to.and_then(|to| made.get(&to).copied());
             }
         }
         // A path inside the copy isn't written with it, so one of its own

@@ -65,6 +65,7 @@ mod graphics_page;
 mod headless;
 mod importing;
 mod input_devices_page;
+mod joint_card;
 mod level_card;
 mod level_panel;
 mod library_panel;

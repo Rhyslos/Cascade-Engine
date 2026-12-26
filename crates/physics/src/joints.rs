@@ -4,7 +4,7 @@
 //! motors.
 
 use crate::body::Key;
-use crate::maths::{Place, Turn, V2, angle_of, most, within};
+use crate::maths::{Place, Turn, V2, angle_of, least, most, within};
 use crate::solver::{Quick, Soft, both_ways, two};
 
 /// What a joint is called.
@@ -237,6 +237,18 @@ struct Drive {
     spring: Option<(Spring, f32)>,
     motor: Option<Motor>,
     limits: Option<(f32, f32)>,
+}
+
+impl Drive {
+    /// How fast the motor turning at `speed` goes from `at` in a step of `h`:
+    /// no farther than its limit, so the two never push against each other.
+    fn toward(&self, speed: f32, at: f32, h: f32) -> f32 {
+        match self.limits {
+            Some((_, high)) if speed > 0.0 => least(speed, most((high - at) / h, 0.0)),
+            Some((low, _)) => most(speed, least((low - at) / h, 0.0)),
+            None => speed,
+        }
+    }
 }
 
 /// A line pushes go along: which way, from each middle to its end, and
@@ -514,7 +526,8 @@ impl Ready {
         if let Some(motor) = drive.motor {
             let was = self.given.motor;
             let limit = pass.h * motor.strength;
-            self.given.motor = within(was - mass * (b.w - a.w - motor.speed), -limit, limit);
+            let speed = b.w - a.w - drive.toward(motor.speed, angle, pass.h);
+            self.given.motor = within(was - mass * speed, -limit, limit);
             twisted(a, b, self.given.motor - was);
         }
         if let Some((low, high)) = drive.limits {
@@ -545,7 +558,7 @@ impl Ready {
         if let Some(motor) = drive.motor {
             let was = self.given.motor;
             let limit = pass.h * motor.strength;
-            let speed = rail.speed(a, b) - motor.speed;
+            let speed = rail.speed(a, b) - drive.toward(motor.speed, at, pass.h);
             self.given.motor = within(was - mass * speed, -limit, limit);
             rail.push(a, b, self.given.motor - was);
         }

@@ -168,6 +168,15 @@ says = "Runs when something wakes its body."
 link = "entity.Woke"
 in = ["while|While|choice:FlowState||typed,rare,optional"]
 [[node]]
+key = "jointBroke"
+name = "Joint broke"
+job = "starts"
+menu = "Bodies"
+icon = "hit"
+says = "Runs when its joint is pulled apart."
+link = "entity.JointBroke"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+[[node]]
 key = "crushed"
 name = "Crushed"
 job = "starts"
@@ -841,6 +850,99 @@ says = "Where its Trace ends, from its own place."
 who = true
 in = ["to|To|place|3, 0"]
 set = ["{who}.traceTo=to"]
+[[node]]
+key = "joinTo"
+name = "Join"
+job = "entities"
+menu = "Joints"
+icon = "own"
+says = "Joins its body to another's as the two stand, or to the world where it is."
+who = true
+in = ["other|To|entity||optional", "kind|Kind|choice:JointKind|Pin", "at|At|place|0, 0|rare"]
+cas = "{who}.joinTo({other}, {kind}, {at})"
+[[node]]
+key = "unjoin"
+name = "Take its joint away"
+job = "entities"
+menu = "Joints"
+icon = "own"
+says = "It's joined to nothing any more."
+who = true
+cas = "{who}.unjoin()"
+[[node]]
+key = "setJointLimits"
+name = "Set joint limits"
+job = "entities"
+menu = "Joints"
+icon = "own"
+says = "How far its joint goes: degrees for one that turns, units for the rest."
+who = true
+in = ["least|Least|number|-45.0", "most|Most|number|45.0"]
+cas = "{who}.setJointLimits({least}, {most})"
+[[node]]
+key = "setJointSpring"
+name = "Set joint spring"
+job = "entities"
+menu = "Joints"
+icon = "own"
+says = "How its joint springs: how many times a second, and how quickly it stops."
+who = true
+in = ["often|Times a second|number|2.0", "stops|Stops|number|0.5"]
+cas = "{who}.setJointSpring({often}, {stops})"
+[[node]]
+key = "setJointBreaks"
+name = "Set what breaks its joint"
+job = "entities"
+menu = "Joints"
+icon = "own"
+says = "How hard its joint is pulled when it breaks: empty for never."
+who = true
+in = ["pull|Pull|number||optional"]
+cas = "{who}.setJointBreaks({pull})"
+[[node]]
+key = "setJointOn"
+name = "Set joint on"
+twin = "Joint on"
+job = "entities"
+menu = "Joints"
+icon = "own"
+says = "Whether its joint holds. Off, it lets go; on again, it joins them as they stand then."
+who = true
+in = ["to|To|bool|true"]
+set = ["{who}.jointOn=to"]
+[[node]]
+key = "setJointTo"
+name = "Set what it's joined to"
+twin = "Joined to"
+job = "entities"
+menu = "Joints"
+icon = "own"
+says = "What its joint joins it to."
+who = true
+in = ["to|To|entity||optional"]
+set = ["{who}.jointTo=to"]
+[[node]]
+key = "setMotorSpeed"
+name = "Set motor speed"
+twin = "Motor speed"
+job = "entities"
+menu = "Joints"
+icon = "own"
+says = "How fast its joint's motor goes: degrees a second for one that turns, units for one that slides."
+who = true
+in = ["to|To|number|90.0"]
+set = ["{who}.motorSpeed=to"]
+[[node]]
+key = "setMotorStrength"
+name = "Set motor strength"
+twin = "Motor strength"
+job = "entities"
+menu = "Joints"
+icon = "own"
+says = "How hard its joint's motor pushes."
+who = true
+in = ["to|To|number|100.0"]
+set = ["{who}.motorStrength=to"]
 [[node]]
 key = "setPosition"
 name = "Set position"
@@ -2236,6 +2338,38 @@ says = "Why it and another don't touch, in words, for finding out while making t
 who = true
 in = ["other|What|entity||needed"]
 value = ["value||words|{who}.whyApart({other})"]
+[[node]]
+key = "jointAngle"
+name = "Joint's angle"
+job = "values"
+menu = "Joints"
+says = "How far its joint has turned since it was joined, in degrees."
+who = true
+value = ["value||number|{who}.jointAngle()"]
+[[node]]
+key = "jointLength"
+name = "Joint's length"
+job = "values"
+menu = "Joints"
+says = "How long its joint is, or how far along it's slid."
+who = true
+value = ["value||number|{who}.jointLength()"]
+[[node]]
+key = "jointPull"
+name = "Joint's pull"
+job = "values"
+menu = "Joints"
+says = "How hard its joint is pulled."
+who = true
+value = ["value||number|{who}.jointPull()"]
+[[node]]
+key = "jointAtLimit"
+name = "Joint at its limit"
+job = "values"
+menu = "Joints"
+says = "Whether its joint is as far as it goes."
+who = true
+value = ["value||bool|{who}.jointAtLimit()"]
 [[node]]
 key = "gravityNow"
 name = "Gravity"

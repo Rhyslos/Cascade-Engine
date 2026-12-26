@@ -12,6 +12,7 @@ use super::Editor;
 use super::camera_card::{camera_card, parallax_card};
 use super::collider_card::{Named, collider_card, zone_card};
 use super::component_menu::{Adding, name_row};
+use super::joint_card::joint_card;
 use super::light_card::light_card;
 use super::look_card::{Choices, LookChange, look_card};
 use super::part_cards::{effect_card, projectile_card, skeleton_card, text_card};
@@ -227,6 +228,8 @@ impl Editor {
             fit,
             running,
         );
+        self.keep_step(kept);
+        let kept = joint_card(ui, &mut self.world, &mut self.pending, id, adding.joint);
         self.keep_step(kept);
         let mut live = self.game.as_ref().map(|game| Live {
             inside: game
