@@ -1295,3 +1295,6 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **What's blown stands half as hard against wind on the ground.** *Alternative:* no wind for characters unless ticked.
 - **Gusts come and go by the area's own rhythm, the same every time the level is played.** *Alternative:* different each play.
 - **A blast is a call, `World.blast(at, radius, strength)`,** and walls shelter what's behind them. *Alternative:* a part of a moment.
+- **Strands are one part for ropes, vines, hair, grass, capes and flags,** drawn in two colours and for looks alone: nothing stands on them or is held by them. A rope that holds something is a chain of joints. *Alternative:* a picture along them, once a game asks.
+- **Water draws itself, with a line along its top and ripples,** unless "Drawn" is unticked on its card; only a zone that's a box is. *Alternative:* always left to the game's own pictures.
+- **A splash is one of the project's moments,** played where something comes in faster than 3 units a second.

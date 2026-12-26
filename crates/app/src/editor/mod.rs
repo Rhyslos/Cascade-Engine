@@ -125,6 +125,7 @@ mod sounds;
 mod speed_window;
 mod status_bar;
 mod steps;
+mod strands;
 mod table_page;
 mod table_things;
 mod tags;
@@ -218,6 +219,8 @@ pub(crate) struct Editor {
     stops: stops::Stops,
     /// The trails of what moves, while the game runs.
     trails: trails::Trails,
+    /// Strands and the water's surface.
+    soft: strands::Soft,
     /// The level being edited.
     world: World,
     /// Its undo and redo.
@@ -627,6 +630,7 @@ impl Editor {
         self.worn = seasons::Worn::default();
         self.loaded_stamp = None;
         self.trails.clear();
+        self.soft.clear();
         self.save_pictures.forget_shown();
         self.library_panel.forget_pictures();
         self.screen_fonts = screen_fonts::ScreenFonts::default();
@@ -645,6 +649,7 @@ impl Editor {
             dot: None,
             particles: particles::Particles::default(),
             trails: trails::Trails::default(),
+            soft: strands::Soft::default(),
             stops: stops::Stops::default(),
             world: World::default(),
             history: History::new(&World::default()),

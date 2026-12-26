@@ -33,6 +33,7 @@ fn about(does: What) -> &'static str {
 pub(super) struct Names<'n> {
     pub(super) tags: &'n [String],
     pub(super) materials: &'n [String],
+    pub(super) moments: &'n [(String, String)],
 }
 
 /// The Area card of the entity `id`, if its zone is one (or one is being
@@ -204,6 +205,12 @@ fn rows(
             holding |= way(ui, pending, "Current", &mut shown.way, whose);
             let thick = ([0.0, MOST], " a second");
             holding |= number(ui, pending, "Thick", &mut shown.strength, thick, whose);
+            let was = shown.splash.clone();
+            super::materials::file_row(ui, "Splash", &mut shown.splash, names.moments);
+            if shown.splash != was {
+                pending.step = Some(whose());
+            }
+            holding |= water_look(ui, pending, shown, whose);
         }
     }
     if shown.does != What::Water {
@@ -239,6 +246,39 @@ fn rows(
     let r = fields::checkbox_row(ui, "On", &mut on);
     pending.note(&r, whose);
     shown.off = !on;
+    holding
+}
+
+/// How water's drawn: whether a number's being held.
+fn water_look(
+    ui: &mut egui::Ui,
+    pending: &mut Pending,
+    shown: &mut ZoneArea,
+    whose: &dyn Fn() -> String,
+) -> bool {
+    let mut holding = false;
+    let mut seen = shown.drawn.is_some();
+    let r = fields::checkbox_row(ui, "Drawn, with ripples", &mut seen);
+    pending.note(&r, whose);
+    if seen != shown.drawn.is_some() {
+        shown.drawn = seen.then(game::ripples::Drawn::default);
+    }
+    let Some(drawn) = &mut shown.drawn else {
+        return holding;
+    };
+    for (label, colour) in [("Colour", &mut drawn.colour), ("Its top", &mut drawn.top)] {
+        fields::row(ui, label, |ui| {
+            let (changed, held) = fields::colour_box(ui, label, colour, false);
+            if changed {
+                pending.step = Some(whose());
+            }
+            holding |= held;
+        });
+    }
+    let small = ([0.0, 10.0], " units");
+    holding |= number(ui, pending, "Top's line", &mut drawn.line, small, whose);
+    holding |= number(ui, pending, "Waves", &mut drawn.waves, small, whose);
+    widgets::sentence(ui, "Drawn for a zone that's a box.");
     holding
 }
 

@@ -250,9 +250,11 @@ impl Editor {
             live.as_mut(),
         );
         self.keep_step(kept);
+        let moments = self.moment_choices();
         let names = super::area_card::Names {
             tags: &tags,
             materials: &materials,
+            moments: &moments,
         };
         let kept = super::area_card::area_card(
             ui,
@@ -346,6 +348,9 @@ impl Editor {
             tall,
             adding.trail,
         );
+        self.keep_step(kept);
+        let kept =
+            super::strands::strand_card(ui, &mut self.world, &mut self.pending, id, adding.strand);
         self.keep_step(kept);
         let kept = trace_card(
             ui,

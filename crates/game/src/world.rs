@@ -233,6 +233,8 @@ pub struct Entity {
     pub light: Option<Box<crate::lights::Light>>,
     /// Its trail: what it leaves behind it as it goes.
     pub trail: Option<Box<crate::trails::Trail>>,
+    /// Its strands: a rope, grass or a cape, for looks alone.
+    pub strand: Option<Box<crate::strands::Strand>>,
     /// Its Joint: what holds its body to another's, or to a place.
     pub joint: Option<Box<crate::joints::Joint>>,
     /// Its Trace: a line that says what's first in its way.
@@ -649,6 +651,7 @@ impl World {
             effect_off: false,
             light: None,
             trail: None,
+            strand: None,
             trace: None,
             joint: None,
             sound: None,
@@ -1270,7 +1273,7 @@ mod record_size {
         // 728 with its body, and what its collider is like to touch, the same.
         // 752 with the tags its collider never meets; 760 with its Trace;
         // 776 with the holes of a drawn collider; 784 with its joint;
-        // 792 with what its zone does.
-        assert!(size <= 792, "an entity's record is {size} bytes");
+        // 792 with what its zone does; 800 with its strands.
+        assert!(size <= 800, "an entity's record is {size} bytes");
     }
 }

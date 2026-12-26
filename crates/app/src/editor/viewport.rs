@@ -300,6 +300,11 @@ impl Editor {
             trails.note(&self.world, time, &shown, |id| self.trail_frame(id, time));
             self.trails = trails;
         }
+        if !sight.on_a_page() {
+            let still = self.game.is_none();
+            let time = if still { 0.0 } else { self.clock.time() };
+            self.soft.step(&self.world, time, &seen, still);
+        }
         let per_unit = self.pixels.per_unit;
         let markers = self.markers(&view, &found);
         let mut shapes = selection::in_drawing_order(
@@ -334,6 +339,9 @@ impl Editor {
         if let (Some(square), Some(dot)) = (self.square, self.dot) {
             if !sight.on_a_page() {
                 sprites.extend(self.trails.sprites(&self.world, square));
+                let time = self.clock.time();
+                let soft = &self.soft;
+                sprites.extend(soft.sprites(&self.world, time, &self.between, square));
             }
             let pictures = &self.pictures;
             sprites.extend(self.particles.sprites_between(

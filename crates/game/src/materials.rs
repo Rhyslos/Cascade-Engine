@@ -314,6 +314,20 @@ impl World {
         }
     }
 
+    /// Has `moment` played at `at`, for `id` that came there at `speed`: of
+    /// those in one tick, the hardest.
+    pub(crate) fn play_felt(&mut self, moment: &str, id: EntityId, at: [f32; 2], speed: f32) {
+        let knocked = Knocked {
+            moment: moment.to_string(),
+            at,
+            on: id,
+        };
+        let felt = &mut self.felt_hits;
+        if felt.now.get(moment).is_none_or(|(s, _)| speed > *s) {
+            felt.now.insert(moment.to_string(), (speed, knocked));
+        }
+    }
+
     /// The hits felt in the tick `tick`.
     pub(crate) fn take_felt(&mut self, tick: u64) -> Vec<Knocked> {
         let felt = &mut self.felt_hits;

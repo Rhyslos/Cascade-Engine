@@ -91,6 +91,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `flow_cards.rs` | What a flow's page shows in Properties: a node, a variable, or the flow itself. |
 | `flow_watch.rs` | A flow as it runs while the game plays: its lit lines, its state and values, and the node that stopped it. |
 | `flow_cas.rs` | A flow shown as Cas, and turned into a code file for good. |
+| `strands.rs` | The Strands card, and strands and the water's surface drawn. |
 | `templates_joined.rs` | The templates made of bodies joined together: door, seesaw, bridge, chain, cart, lift and axe. |
 | `templates.rs` | Ready-made entities to start a new one from. |
 | `importing.rs` | Bringing pictures, sounds and fonts into the project. |
