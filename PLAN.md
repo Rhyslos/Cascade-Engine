@@ -61,6 +61,7 @@ Decided by the project lead (2026-12-02). Everything in a game is an **entity**:
 7. **The sound suite** (done).
 8. **Game feel:** moments, trails, effects that land, and stopping code (done).
 9. **Games of their own:** the player, graphics for any computer, and the Export page (done).
+10. **Cascade's own physics:** bodies that fall, stack, roll, swing, float and break, in eight milestones ([docs/physics-plan.md](docs/physics-plan.md)). Like dialogue, it's built in full (the project lead, 2026-12-26).
 
 Sound is played from recordings, or made in the engine from a few numbers (a coin, a jump, a bang) on a sound's page.
 

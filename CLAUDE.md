@@ -46,7 +46,7 @@ They're there so nothing is built twice: whoever works here next finds what alre
    Work that helps one of them comes first. Anything else waits until a game asks for it, but isn't forbidden. The list is a guide, changed whenever ideas change.
 3. **Tiny features, solid foundations.** Each feature is built in its smallest useful version, and grows later when a game needs more. What game code can do reasonably is a recipe for the manual (made later), not an engine feature. The ground systems everything stands on (drawing, draw order and depth, coordinates, the camera, the frame loop, entities) are built properly from the start.
 4. **Cheapest game first.** The games are made possible in order of cost, so one can be made as soon as possible instead of all waiting for the most expensive.
-5. **Dialogue is the exception:** when its time comes, it's built in full.
+5. **Dialogue and physics are the exceptions:** each is built in full. For physics, its complete version is its smallest (the project lead, 2026-12-26; [docs/physics-plan.md](docs/physics-plan.md)).
 6. **Games are made *with* Cascade, never built into it.** Engine features are general tools any game can use. A particular game is only ever an example.
 7. **Game-specific systems stay out of the engine.** Squads, campaigns, inventories, quests and shops belong in games.
 8. **2D first.** Parts that aren't purely 2D are built so 3D can use them later, but nothing is designed for 3D yet.
