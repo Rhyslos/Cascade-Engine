@@ -247,6 +247,20 @@ impl Character {
         true
     }
 
+    /// How fast it goes on its own, pushed and blown along: units a second,
+    /// across and up.
+    pub(crate) fn going(&self) -> [f32; 2] {
+        let across = self.moving[0] + self.pushed[0] + self.drift + self.blown[0];
+        [across, self.moving[1] + self.pushed[1] + self.blown[1]]
+    }
+
+    /// Has it stand still, whatever pushed it forgotten.
+    pub(crate) fn stop(&mut self) {
+        (self.moving, self.pushed) = ([0.0; 2], [0.0; 2]);
+        (self.blown, self.drift) = ([0.0; 2], 0.0);
+        self.rising = false;
+    }
+
     /// How much its speed changes a second, to change by all of it in
     /// `time` seconds.
     fn rate(&self, time: f32) -> f32 {
