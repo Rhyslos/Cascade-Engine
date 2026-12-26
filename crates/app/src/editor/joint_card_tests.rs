@@ -98,3 +98,30 @@ fn what_s_typed_on_the_cards_can_always_be_opened_again() {
     assert_eq!(typed("Joint's least", "120").0, [90.0, 90.0]);
     assert_eq!(typed("Balance up", "50000").1, [0.0, 10_000.0]);
 }
+
+#[test]
+fn a_joint_s_other_end_is_set_from_where_it_s_found() {
+    let mut world = World::default();
+    let post = world.spawn("Post", Transform::at([10.0, 2.0]));
+    let door = world.spawn("Door", Transform::at([12.0, 5.0]));
+    let mut joint = Joint {
+        at: [1.0, 0.0],
+        ..Joint::new(Is::Pin)
+    };
+    for (to, wanted) in [(None, [13.0, 5.0]), (Some(post), [3.0, 3.0])] {
+        joint.to = to;
+        world.get_mut(door).unwrap().joint = Some(Box::new(joint.clone()));
+        let mut pending = Pending::default();
+        let mut window = Window::new();
+        let mut draw = |ui: &mut egui::Ui| {
+            joint_card(ui, &mut world, &mut pending, door, false);
+        };
+        window.frame(vec![], &mut draw);
+        window.frame(vec![], &mut draw);
+        let set = window.find("Other end: Set").center();
+        click(&mut window, set, &mut draw);
+        window.frame(vec![], &mut draw);
+        let there = world.get(door).unwrap().joint.as_ref().unwrap().there;
+        assert_eq!(there, Some(wanted));
+    }
+}

@@ -467,6 +467,7 @@ impl Bodies {
             for slot in Self::watched(world, id) {
                 self.watching.entry(slot).or_default().insert(id);
             }
+            let was_held = world.get(id).and_then(|e| e.joint.as_ref()?.held).is_some();
             let wanted = self.joint_of(world, id);
             let key = key_of(id);
             match (wanted, self.joints.get(&id)) {
@@ -477,9 +478,11 @@ impl Bodies {
                 }
                 (Some(made), Some(known))
                     if known.made == made && self.space.joint(key).is_some() => {}
+                // One joined anew hasn't turned yet, nor is it pulled.
                 (Some(made), Some(known))
-                    if (known.made.a, known.made.b, known.made.meet)
-                        == (made.a, made.b, made.meet)
+                    if was_held
+                        && (known.made.a, known.made.b, known.made.meet)
+                            == (made.a, made.b, made.meet)
                         && self.space.joint(key).is_some() =>
                 {
                     self.space.change_joint(key, |joint| *joint = made.clone());
@@ -505,9 +508,11 @@ impl Bodies {
         world: &mut World,
         broke: &[rows::JointKey],
     ) -> Vec<EntityId> {
-        for id in self.joints.keys() {
-            let now = self.space.joint_now(key_of(*id));
-            let held = world.state_mut(*id).and_then(|e| e.joint.as_mut());
+        for key in self.space.worked_joints() {
+            let now = self.space.joint_now(*key);
+            let held = world
+                .state_mut(EntityId::from_bits(*key))
+                .and_then(|e| e.joint.as_mut());
             if let (Some(now), Some(held)) = (now, held.and_then(|j| j.held.as_mut())) {
                 held.turned = now.angle;
             }
@@ -573,6 +578,23 @@ impl World {
         Some([there, at])
     }
 
+    /// Has the joint of `id`, copied from something that stood at `was`, held
+    /// by the same place from where it stands: one held by a place in the
+    /// world that was set.
+    pub fn hang_as(&mut self, id: EntityId, was: &Transform) {
+        let Some(now) = self.world_transform(id) else {
+            return;
+        };
+        let joint = self.get(id).and_then(|e| e.joint.as_deref());
+        let Some(there) = joint.filter(|j| j.to.is_none()).and_then(|j| j.there) else {
+            return;
+        };
+        let there = from(&now, was.into_local(there));
+        if let Some(joint) = self.get_mut(id).and_then(|e| e.joint.as_mut()) {
+            joint.there = Some(there);
+        }
+    }
+
     /// Switches the joint of `id` on, joined as the two stand now, or off:
     /// whether it has one.
     pub fn set_joint_on(&mut self, id: EntityId, on: bool) -> bool {
@@ -582,6 +604,10 @@ impl World {
         if joint.off == on {
             joint.off = !on;
             joint.held = None;
+            // Only one with a length has its ends apart.
+            if on && !joint.is.has_length() {
+                joint.there = None;
+            }
         }
         true
     }

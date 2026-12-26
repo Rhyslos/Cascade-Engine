@@ -238,3 +238,63 @@ fn broken_tiles_are_made_of_what_they_were_in_the_map() {
     }
     assert!(bits > 1 && tiles == 3, "{bits} bits, {tiles} tiles");
 }
+
+#[test]
+fn a_big_blast_breaks_every_tile_but_leaves_no_more_bits_than_may_lie_about() {
+    let mut world = World::default();
+    let row = "b".repeat(30);
+    let wall = bricks(&mut world, &vec![row.as_str(); 20]);
+    let count = world.break_tiles([15.0, 10.0], 9.0, f32::INFINITY, PER_UNIT);
+    assert!(count > 200);
+    assert!(left(&world, wall) <= 600 - count);
+    assert!(
+        (150..=MOST_LYING).contains(&world.lying.len()),
+        "{}",
+        world.lying.len()
+    );
+    // And one after another, soon none but the last.
+    for n in 0..5 {
+        let wall = bricks(&mut world, &vec![row.as_str(); 20]);
+        world.place_mut(wall).unwrap().position[0] = 100.0 * n as f32 + 100.0;
+        world.break_tiles(
+            [100.0 * n as f32 + 115.0, 10.0],
+            9.0,
+            f32::INFINITY,
+            PER_UNIT,
+        );
+        run(&mut world, 1);
+        assert!(world.lying.len() <= 2 * MOST_LYING, "{}", world.lying.len());
+    }
+}
+
+#[test]
+fn what_s_left_hanging_comes_down_with_every_place_it_s_solid_in() {
+    let mut world = World::default();
+    let wall = bricks(&mut world, &["r...", "rbbb", "rrrr"]);
+    // Only the bricks' top and bottom quarters are solid.
+    let map = world.get_mut(wall).unwrap().tiles.as_mut().unwrap();
+    let mut tiles = map.tiles.to_vec();
+    let strip = |from: f32| {
+        vec![
+            [0.0, from],
+            [16.0, from],
+            [16.0, from + 4.0],
+            [0.0, from + 4.0],
+        ]
+    };
+    for tile in tiles.iter_mut().filter(|t| t.strength > 0.0) {
+        (tile.outline, tile.others) = (strip(0.0), vec![strip(12.0)]);
+    }
+    map.tiles = std::sync::Arc::new(tiles);
+    for x in 1..4 {
+        map.set((x, 0), None);
+    }
+    world.break_tiles([1.5, 1.5], 0.1, f32::INFINITY, PER_UNIT);
+    let (chunk, _) = world.iter().find(|(_, e)| e.name == "WallChunk").unwrap();
+    world.step_bodies(1.0 / 60.0, PER_UNIT);
+    let (weight, _) = world.weight_of(chunk).unwrap();
+    assert!(
+        (weight - 1.0).abs() < 0.01,
+        "two tiles, half solid: {weight}"
+    );
+}

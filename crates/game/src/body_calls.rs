@@ -225,7 +225,7 @@ impl World {
         let before = self.speed_of(id);
         let done = self.ask_body(id, per_unit, &Ask::Knock(knock, at));
         if let (Some((before, _)), Some((after, _))) = (before, self.speed_of(id)) {
-            self.note_knocked(id, after[0] - before[0]);
+            self.note_knocked(id, [0, 1].map(|n| after[n] - before[n]));
         }
         done
     }
@@ -455,6 +455,21 @@ impl World {
         }
     }
 
+    /// Whether a joint holds the bodies `a` and `b` together and has them pass
+    /// through each other.
+    fn joined_through(&self, a: EntityId, b: EntityId) -> bool {
+        self.having(crate::kinds::Kind::Joint)
+            .into_iter()
+            .any(|id| {
+                let joint = self.get(id).and_then(|e| e.joint.as_deref());
+                let Some(to) = joint.filter(|j| !j.off && !j.meet).and_then(|j| j.to) else {
+                    return false;
+                };
+                let two = (Bodies::owner(self, id), Bodies::owner(self, to));
+                two == (a, b) || two == (b, a)
+            })
+    }
+
     /// Why `a` and `b` don't touch, in words for whoever makes the game: the
     /// first thing that keeps them apart, and how to mend it.
     pub fn why_apart(&mut self, a: EntityId, b: EntityId, per_unit: f32) -> String {
@@ -487,13 +502,33 @@ impl World {
                 return format!("{name}'s body is switched off: tick On on its Body card.");
             }
         }
-        if self.is_family(a, b) {
+        if self.touching(a).contains(&b) {
+            return format!("{one} and {two} are touching now.");
+        }
+        let (whose, others) = (Bodies::owner(self, a), Bodies::owner(self, b));
+        // A child that falls by itself meets its parent as anything does.
+        let falls = whose != others && (self.is_loose_body(whose) || self.is_loose_body(others));
+        if self.is_family(a, b) && !falls {
             return format!(
                 "{one} and {two} are one family, a parent and its children, and those never meet."
             );
         }
         if self.never.contains(&pair(a, b)) {
             return format!("Game code said {one} and {two} never meet, with passThrough.");
+        }
+        if self.holds.apart(whose, others) {
+            return format!(
+                "One of {one} and {two} carries the other, or has only just let go of it: they meet once they're apart."
+            );
+        }
+        if self.joined_through(whose, others) {
+            return format!(
+                "{one} and {two} are joined, and what's joined passes through each other: tick The two still block each other on the Joint card."
+            );
+        }
+        let limb = |id| self.kin.contains_key(&id);
+        if self.never_meet(a, b) && (limb(a) || limb(b)) {
+            return format!("{one} and {two} are of one limp body, whose limbs never meet.");
         }
         if self.never_meet(a, b) {
             return format!(
@@ -519,9 +554,6 @@ impl World {
             return format!(
                 "Neither {one} nor {two} moves, and two things standing still are never looked at: give one a Body that falls, or move it."
             );
-        }
-        if self.touching(a).contains(&b) {
-            return format!("{one} and {two} are touching now.");
         }
         match self.between(a, b, per_unit) {
             Some((far, ..)) if far > 0.02 => {

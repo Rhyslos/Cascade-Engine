@@ -174,15 +174,19 @@ impl Bodies {
                 strength
             };
             // Slow ticks push for longer: no harder than speeds the two up.
-            let ahead = feet
-                .and_then(|f| self.known.get(&f.pushing?))
-                .and_then(|k| Some(self.space.state(k.key)?.weight));
+            let pushed = feet.and_then(|f| self.known.get(&f.pushing?));
+            let pushed = pushed.map(|k| k.key);
+            let ahead = pushed.and_then(|key| Some(self.space.state(key)?.weight));
             let gain = gain.min(0.5 * (weight + ahead.unwrap_or(0.0)) / seconds);
             let short = level(wanted - moving) * gain;
             let (way, hard) = short.direction();
             let push = way * hard.min(strength);
             if feet.is_some() && hard > 0.0 {
                 self.space.push(key, push, None, true);
+                // It fell asleep against them, so they aren't going into it.
+                if let Some(pushed) = pushed {
+                    self.space.wake(pushed);
+                }
             }
             if let (Some(on), Some(on_key)) = (on, on_key) {
                 let at = Place::from(on.at);

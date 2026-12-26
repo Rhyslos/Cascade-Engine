@@ -450,3 +450,320 @@ fn walkers_stop_bodies_without_being_moved() {
     assert_eq!(place(&world, hero), [0.0, 0.0]);
     assert!(place(&world, one)[0] > 0.9, "{:?}", place(&world, one));
 }
+
+#[test]
+fn whats_set_to_keep_running_while_the_game_is_held_does_and_stops() {
+    let mut world = World::default();
+    let all: Vec<EntityId> = (0..3)
+        .map(|n| crate_at(&mut world, [n as f32 * 3.0, 50.0]))
+        .collect();
+    let high =
+        |world: &World| [0, 1, 2].map(|n| world.world_transform(all[n]).unwrap().position[1]);
+    let falls = |world: &mut World| {
+        let before = high(world);
+        (0..3).for_each(|_| drop(world.step_bodies(TICK, PER_UNIT)));
+        let after = high(world);
+        [0, 1, 2].map(|n| after[n] < before[n])
+    };
+    assert_eq!(falls(&mut world), [true; 3]);
+    world.held = true;
+    assert_eq!(falls(&mut world), [false; 3]);
+    world.get_mut(all[1]).unwrap().keeps_running = true;
+    assert_eq!(falls(&mut world), [false, true, false]);
+    world.get_mut(all[1]).unwrap().keeps_running = false;
+    // Asked something meanwhile, it's held all the same.
+    world.get_mut(all[2]).unwrap().body.as_mut().unwrap().weight = Some(4.0);
+    world.knock(all[2], [1.0, 0.0], None, PER_UNIT);
+    assert_eq!(falls(&mut world), [false; 3]);
+    world.held = false;
+    assert_eq!(falls(&mut world), [true; 3]);
+}
+
+#[test]
+fn ground_not_traced_again_after_a_tile_changes_would_be_the_same() {
+    let mut random = crate::random::Random::new(3);
+    let plain = crate::body_ground::tests::plain_tile();
+    let tile = |name: &str, change: &dyn Fn(&mut Tile)| {
+        let mut tile = Tile {
+            name: name.to_string(),
+            ..plain.clone()
+        };
+        change(&mut tile);
+        tile
+    };
+    let kinds = vec![
+        tile("Whole", &|_| {}),
+        tile("Slope", &|t| {
+            t.outline = vec![[0.0, 16.0], [16.0, 16.0], [16.0, 0.0]]
+        }),
+        tile("Half", &|t| {
+            t.outline = vec![[0.0, 8.0], [16.0, 8.0], [16.0, 16.0], [0.0, 16.0]];
+        }),
+        tile("Plank", &|t| t.one_way = true),
+        tile("Ice", &|t| t.material = "Ice".to_string()),
+        tile("Air", &|t| t.solid = false),
+    ];
+    let mut map = TileMap::new("tiles", [16, 16]);
+    map.tiles = std::sync::Arc::new(kinds.clone());
+    let mut spots = 0;
+    for step in 0..4_000 {
+        let before = map.clone();
+        // Mostly by the borders of the square at 0, 0.
+        let near = |random: &mut crate::random::Random| match random.int(0, 2) {
+            0 => random.int(-4, 3) as i32,
+            1 => random.int(12, 19) as i32,
+            _ => random.int(-4, 19) as i32,
+        };
+        let at = (near(&mut random), near(&mut random));
+        let which = random.int(0, 8) as usize;
+        map.set(at, kinds.get(which).map(|t| t.name.as_str()));
+        let (was, now) = (squares_round(&before, (0, 0)), squares_round(&map, (0, 0)));
+        let same = (now.iter().zip(&was).enumerate()).all(|(n, (a, b))| {
+            a.is(b) || (n != MIDDLE && a.is_beside(b, side_of(n), crate::body_ground::DEEP))
+        });
+        if same && step > 200 {
+            let collider = Collider::solid(Shape::Tiles);
+            let traced = |map: &TileMap| {
+                let collider = &collider;
+                format!("{:?}", Solid { map, collider }.trace((0, 0)))
+            };
+            assert_eq!(traced(&before), traced(&map), "{at:?}");
+            spots += 1;
+        }
+    }
+    assert!(spots > 500, "{spots}");
+}
+
+/// A pile of twelve on the ground, come to rest.
+fn sleeping_pile(world: &mut World) -> Vec<EntityId> {
+    ground(world);
+    let pile: Vec<EntityId> = (0..12)
+        .map(|n| {
+            let (row, x) = (n / 4, (n % 4) as f32);
+            crate_at(world, [x * 1.02 + row as f32 * 0.4, row as f32])
+        })
+        .collect();
+    run(world, 4.0);
+    assert!(pile.iter().all(|id| body(world, *id).asleep));
+    pile
+}
+
+/// A pool round the pile, and a ball rolling by, which never sleeps.
+fn pool_and_ball(world: &mut World) -> EntityId {
+    let pool = world.spawn("Pool", Transform::at([1.0, 0.0]));
+    world.get_mut(pool).unwrap().zone = Some(crate::zones::Zone {
+        shape: crate::zones::ZoneShape::Box {
+            size: [8.0, 1.0],
+            offset: [0.0, 0.0],
+        },
+        area: Some(Box::new(crate::areas::ZoneArea::new(
+            crate::areas::What::Slow,
+        ))),
+        ..Default::default()
+    });
+    let ball = crate_at(world, [7.0, 0.0]);
+    world.get_mut(ball).unwrap().body.as_mut().unwrap().sleeps = false;
+    ball
+}
+
+#[test]
+fn a_sleeping_pile_sleeps_on_in_a_copy_and_a_loaded_game() {
+    let mut world = World::default();
+    let ball = pool_and_ball(&mut world);
+    let pile = sleeping_pile(&mut world);
+    let mut copy = world.clone();
+    let (moved, told) = copy.step_bodies(TICK, PER_UNIT);
+    assert!(pile.iter().all(|id| body(&copy, *id).asleep), "{told:?}");
+    assert!(moved == [ball] && copy.body_counts().awake == 1);
+    let (text, _) = crate::level::write_played(&world, 0.0).unwrap();
+    let (mut again, _) = crate::level::read_numbered(&text).unwrap();
+    again.goes_on = true;
+    let (_, told) = again.step_bodies(TICK, PER_UNIT);
+    let ids = again.having(Kind::Body);
+    let ids: Vec<EntityId> = ids
+        .into_iter()
+        .filter(|id| body(&again, *id).sleeps)
+        .collect();
+    assert!(ids.iter().all(|id| body(&again, *id).asleep), "{told:?}");
+    assert_eq!((ids.len(), told), (12, Vec::new()));
+    // It still wakes, all of it, as what it lies on goes.
+    let tiles = again.iter().find(|(_, e)| e.tiles.is_some()).unwrap().0;
+    again.despawn(tiles);
+    run(&mut again, 0.5);
+    assert!(ids.iter().all(|id| place(&again, *id)[1] < -1.0));
+}
+
+#[test]
+fn a_loose_thing_solid_only_from_above_lies_on_the_floor() {
+    let mut world = World::default();
+    ground(&mut world);
+    let plank = crate_at(&mut world, [0.0, 3.0]);
+    world
+        .get_mut(plank)
+        .unwrap()
+        .collider
+        .as_mut()
+        .unwrap()
+        .one_way = true;
+    let under = crate_at(&mut world, [6.0, 0.0]);
+    let upper = crate_at(&mut world, [6.2, 3.0]);
+    world
+        .get_mut(upper)
+        .unwrap()
+        .collider
+        .as_mut()
+        .unwrap()
+        .one_way = true;
+    run(&mut world, 2.0);
+    assert!(
+        place(&world, plank)[1].abs() < 0.02,
+        "{:?}",
+        place(&world, plank)
+    );
+    assert!((world.weight_of(plank).unwrap().0 - 1.0).abs() < 0.01);
+    let over = place(&world, upper)[1] - place(&world, under)[1];
+    assert!((over - 1.0).abs() < 0.02, "it lies on the other: {over}");
+    // What comes up from below still goes through it, and lands on it.
+    let ball = crate_at(&mut world, [0.0, -8.0]);
+    world
+        .get_mut(ball)
+        .unwrap()
+        .collider
+        .as_mut()
+        .unwrap()
+        .layers = 2;
+    world
+        .get_mut(plank)
+        .unwrap()
+        .collider
+        .as_mut()
+        .unwrap()
+        .layers = 3;
+    world.step_bodies(TICK, PER_UNIT);
+    world.set_speed(ball, Some([0.0, 36.0]), None, PER_UNIT);
+    run(&mut world, 3.0);
+    let (ball, plank) = (place(&world, ball)[1], place(&world, plank)[1]);
+    assert!(
+        plank.abs() < 0.05 && (ball - 1.0).abs() < 0.05,
+        "{ball} {plank}"
+    );
+}
+
+#[test]
+fn a_body_moved_a_little_each_tick_goes_only_that_far() {
+    let mut world = World::default();
+    world.set_full_movement(true);
+    ground(&mut world);
+    let by_place = crate_at(&mut world, [0.0, 0.0]);
+    let by_move = crate_at(&mut world, [0.0, 5.0]);
+    let shelf = tiles(&mut world, [0.0, 5.0], (-9..9).map(|x| (x, -1)));
+    let frozen = crate_at(&mut world, [20.0, 3.0]);
+    world.get_mut(frozen).unwrap().body.as_mut().unwrap().frozen = true;
+    for _ in 0..60 {
+        world.step_bodies(TICK, PER_UNIT);
+        world.place_mut(by_place).unwrap().position[0] += 3.0 * TICK;
+        world.move_by(by_move, [3.0 * TICK, 0.0], PER_UNIT);
+        world.place_mut(frozen).unwrap().position[0] += 3.0 * TICK;
+    }
+    for (id, from) in [(by_place, 0.0), (by_move, 0.0), (frozen, 20.0)] {
+        let went = place(&world, id)[0] - from;
+        // The ground grips it a little on its way.
+        assert!((2.5..3.1).contains(&went), "it went {went}");
+    }
+    let _ = shelf;
+    // Let go, it goes on as fast as it was taken.
+    world.step_bodies(TICK, PER_UNIT);
+    assert!((body(&world, by_place).moving[0] - 3.0).abs() < 0.6);
+}
+
+#[test]
+fn a_character_seen_from_above_with_a_body_runs_as_fast_as_one_without() {
+    use crate::input::{Actions, Devices};
+    let went = [false, true].map(|with_body| {
+        let mut world = World::default();
+        world.set_full_movement(true);
+        world.set_gravity([0.0, 0.0]);
+        let me = crate_at(&mut world, [0.0, 0.0]);
+        let entity = world.get_mut(me).unwrap();
+        entity.character = Some(Box::new(crate::character::Character {
+            top_down: true,
+            ..Default::default()
+        }));
+        if !with_body {
+            entity.body = None;
+        }
+        let mut devices = Devices::default();
+        devices.set("D", true);
+        let mut far = Vec::new();
+        for _ in 0..2 {
+            for _ in 0..60 {
+                world.step_bodies(TICK, PER_UNIT);
+                let frame = devices.sample(&Actions::default());
+                world.run_characters(&frame, TICK, PER_UNIT, 0.0);
+            }
+            far.push(place(&world, me)[0]);
+            devices.set("D", false);
+        }
+        far
+    });
+    for (plain, body) in went[0].iter().zip(&went[1]) {
+        assert!((plain - body).abs() < 0.3, "{went:?}");
+    }
+}
+
+/// Whatever numbers game code gives, nothing hangs, is lost or can't be saved.
+#[test]
+fn odd_numbers_from_game_code_lose_nothing() {
+    use crate::random::Random;
+    let odd = [
+        0.0,
+        1e-30,
+        1e-6,
+        -1.0,
+        0.5,
+        3.0,
+        1e4,
+        1e6,
+        1e9,
+        -1e20,
+        1e30,
+        f32::MAX,
+        -f32::MAX,
+    ];
+    let looking = crate::asking::Looking::default();
+    for seed in 0..24 {
+        let mut random = Random::new(seed);
+        let mut world = World::default();
+        world.set_full_movement(true);
+        let mut ids = vec![ground(&mut world)];
+        ids.extend((0..8).map(|n| crate_at(&mut world, [n as f32 * 0.8, 1.0 + (n % 3) as f32])));
+        for _ in 0..80 {
+            let mut one = |of: usize| (random.float() * of as f64) as usize;
+            let (id, other, what) = (ids[one(ids.len())], ids[one(ids.len())], one(14));
+            let [a, b, c] = std::array::from_fn(|_| odd[one(odd.len())]);
+            match what {
+                0 => _ = world.knock(id, [a, b], Some([c, a]), PER_UNIT),
+                1 => _ = world.push_body(id, [a, b], Some([c, a]), PER_UNIT),
+                2 => _ = world.set_speed(id, Some([a, b]), Some(c), PER_UNIT),
+                3 => _ = world.glide_body(id, [a, b], Some(c), PER_UNIT),
+                4 => world.place_mut(id).unwrap().position = [a, b],
+                5 => world.place_mut(id).unwrap().scale = a,
+                6 => world.place_mut(id).unwrap().rotation = a,
+                7 => world.pull_by_code([a, b]),
+                8 => _ = world.blast([a, b], c.abs(), a, true, PER_UNIT),
+                9 => _ = world.carry(id, other, [a, b]),
+                10 => ids.extend(world.shatter(id, 7, Some([a, b]), PER_UNIT)),
+                11 => _ = world.move_by(id, [a, b], PER_UNIT),
+                12 => _ = world.nearest_on([a, b], c, &looking, PER_UNIT),
+                _ => _ = world.sweep_entity(id, [a, b], &looking, PER_UNIT),
+            }
+            world.step_bodies(TICK, PER_UNIT);
+        }
+        let lost = |t: &Transform| t.position.iter().any(|v| !v.is_finite());
+        let all: Vec<Transform> = world.iter().filter_map(|(id, _)| world.local(id)).collect();
+        assert!(!all.iter().any(lost), "seed {seed}: {all:?}");
+        let written = crate::level::write_played(&world, 0.0);
+        let read = written.and_then(|(text, _)| crate::level::read(&text));
+        assert!(read.is_ok(), "seed {seed}: {:?}", read.err());
+    }
+}

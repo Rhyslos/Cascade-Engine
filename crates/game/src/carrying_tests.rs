@@ -186,3 +186,30 @@ fn a_game_saved_goes_on_carrying() {
     assert!(back.carry(now(hero), still, [0.0, 1.0]).is_err());
     assert!(back.carry(now(load), now(hero), [0.0, 1.0]).is_err());
 }
+
+#[test]
+fn a_game_saved_keeps_who_holds_on_and_what_s_let_go_of_inside_them() {
+    let mut world = World::default();
+    let me = hero(&mut world);
+    let load = crate_of(&mut world, [0.0, 0.2], 1.0);
+    world.carry(me, load, [0.0, 0.2]).unwrap();
+    run(&mut world, 10, &[]);
+    world.drop_held(load);
+    let lift = world.spawn("Lift", Transform::at([6.0, 3.0]));
+    let rider = world.spawn("Rider", Transform::at([6.0, 1.0]));
+    world.get_mut(rider).unwrap().collider = Some(Collider::solid(crate::colliders::NEW_BOX));
+    assert!(world.hold_on(rider, lift));
+    let (text, order) = crate::level::write_played(&world, 0.0).unwrap();
+    let (mut back, ids) = crate::level::read_numbered(&text).unwrap();
+    back.set_full_movement(true);
+    let now = |id: EntityId| ids[order.iter().position(|o| *o == id).unwrap()];
+    back.step_bodies(TICK, 16.0);
+    assert!(back.holds.apart(now(me), now(load)), "in each other still");
+    back.place_mut(now(lift)).unwrap().position = [6.5, 3.5];
+    back.move_by(now(rider), [0.0, 0.0], 16.0);
+    let [x, y] = place(&back, now(rider));
+    assert!((x - 6.5).abs() < 0.01 && (y - 1.5).abs() < 0.01, "{x} {y}");
+    // Only a saved game keeps them.
+    let (level, _) = crate::level::write_numbered(&world);
+    assert!(!level.contains("leaving") && !level.contains("holding_on"));
+}

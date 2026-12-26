@@ -107,10 +107,9 @@ pub(super) fn own_parts(
                 Err(_) => continue,
             },
         };
-        let (Some(mine), Some(theirs)) = (world.get(copy), file_world.get(top)) else {
+        let Some(own) = differing_at(world, copy, file_world, top) else {
             continue;
         };
-        let own = differing(mine, theirs);
         if let Some(link) = world.get_mut(copy).and_then(|e| e.link.as_mut()) {
             link.own = own;
         }
@@ -129,6 +128,29 @@ pub(super) fn copy_of(world: &World, id: EntityId) -> Option<EntityId> {
         at = entity.parent();
     }
     None
+}
+
+/// The parts of the copy `id` that differ from its file's, whose top is `top`
+/// of `file`: none if either's gone. One held by a place in the world is as
+/// its file has it as long as it's held as far from it.
+fn differing_at(world: &World, id: EntityId, file: &World, top: EntityId) -> Option<Vec<Part>> {
+    let (mine, theirs) = (world.get(id)?, file.get(top)?);
+    let mut own = differing(mine, theirs);
+    let hung = |world: &World, id: EntityId| {
+        let mut joint = world.get(id)?.joint.as_deref()?.settings();
+        let there = joint.there.take()?;
+        Some((joint, world.world_transform(id)?.into_local(there)))
+    };
+    let to = |e: &game::world::Entity| e.joint.as_deref().and_then(|j| j.to);
+    if to(mine).is_none()
+        && to(theirs).is_none()
+        && let (Some((mine, a)), Some((theirs, b))) = (hung(world, id), hung(file, top))
+        && mine == theirs
+        && (a[0] - b[0]).abs() + (a[1] - b[1]).abs() < 1.0e-3
+    {
+        own.retain(|part| *part != Part::Joint);
+    }
+    Some(own)
 }
 
 /// The parts of `mine` that differ from `theirs`, a copy's and its file's.
@@ -203,9 +225,8 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
             }
             Part::Trace => mine.trace != theirs.trace,
             Part::Joint => {
-                let settings =
-                    |e: &game::world::Entity| e.joint.as_deref().map(game::joints::Joint::settings);
-                settings(mine) != settings(theirs)
+                let settings = |j: &game::joints::Joint| (j.to.is_some(), j.settings());
+                mine.joint.as_deref().map(settings) != theirs.joint.as_deref().map(settings)
             }
             Part::Strand => mine.strand != theirs.strand,
             Part::Breaks => mine.breaks != theirs.breaks,
@@ -309,13 +330,8 @@ impl Editor {
                 continue;
             }
             for copy in copies {
-                let own = match (
-                    self.copy_files.get(&file).and_then(|(w, top)| w.get(*top)),
-                    self.world.get(copy),
-                ) {
-                    (Some(theirs), Some(mine)) => Some(differing(mine, theirs)),
-                    _ => None,
-                };
+                let own = (self.copy_files.get(&file))
+                    .and_then(|(w, top)| differing_at(&self.world, copy, w, *top));
                 if let (Some(own), Some(link)) =
                     (own, self.world.get_mut(copy).and_then(|e| e.link.as_mut()))
                 {
@@ -372,10 +388,10 @@ impl Editor {
         let theirs = self
             .copy_file(&file)
             .and_then(|(w, top)| w.get(*top).cloned());
-        let changed = match (&theirs, self.world.get(id)) {
-            (Some(theirs), Some(mine)) => differing(mine, theirs),
-            _ => Vec::new(),
-        };
+        let last_read = self.copy_files.get(&file);
+        let changed = last_read.and_then(|(w, top)| differing_at(&self.world, id, w, *top));
+        let changed = changed.unwrap_or_default();
+        let stood = last_read.and_then(|(w, top)| w.world_transform(*top));
         let mut reset = None;
         let mut open = false;
         let update = std::cell::Cell::new(false);
@@ -479,7 +495,7 @@ impl Editor {
                     Part::Joint => {
                         let to = mine.joint.as_deref().and_then(|j| j.to);
                         mine.joint = theirs.joint.clone().map(|mut joint| {
-                            joint.to = to;
+                            joint.to = joint.to.and(to);
                             joint
                         });
                     }
@@ -493,6 +509,9 @@ impl Editor {
                 if let Some(link) = mine.link.as_mut() {
                     link.own.retain(|p| *p != part);
                 }
+            }
+            if let Some(stood) = stood.filter(|_| part == Part::Joint) {
+                self.world.hang_as(id, &stood);
             }
             let step = format!("Reset {name}'s {}", part_name(part).to_lowercase());
             self.commit(&step);
@@ -524,13 +543,8 @@ impl Editor {
         // (never the file now, which would count the file's own changes as
         // the copy's), stays its own; with no such reading, what the level
         // last kept as its own.
-        let own = match (
-            self.copy_files.get(&file).and_then(|(w, top)| w.get(*top)),
-            self.world.get(id),
-        ) {
-            (Some(theirs), Some(mine)) => Some(differing(mine, theirs)),
-            _ => None,
-        };
+        let own = (self.copy_files.get(&file))
+            .and_then(|(w, top)| differing_at(&self.world, id, w, *top));
         let Some(library) = &self.library else {
             return;
         };
@@ -720,7 +734,10 @@ impl Editor {
             mapped.insert(child, made);
             waiting.extend(entity.children().iter().rev().map(|c| (*c, made)));
         }
-        for made in mapped.values() {
+        for (id, made) in &mapped {
+            if let Some(stood) = self.world.world_transform(*id) {
+                alone.hang_as(*made, &stood);
+            }
             let Some(entity) = alone.get_mut(*made) else {
                 continue;
             };

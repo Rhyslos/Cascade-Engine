@@ -15,7 +15,7 @@
 
 use crate::grid::{Area, around, meet};
 use crate::tiles::TileMap;
-use crate::world::{Entity, EntityId, Transform};
+use crate::world::{Entity, EntityId, Transform, World};
 
 /// An entity's collider.
 #[derive(Debug, Clone, PartialEq)]
@@ -211,8 +211,10 @@ impl Collider {
 pub struct Block {
     /// The entity it belongs to.
     pub entity: EntityId,
-    /// The cell of its tile map, for a tile.
+    /// The cell of its tile map, for a tile: the first of `run`.
     pub cell: Option<(i32, i32)>,
+    /// How many whole tiles side by side it is.
+    pub run: i32,
     /// For a piece of a line: its number along the line (0 is from the
     /// first point to the second), and its two ends in the world.
     pub line: Option<(usize, [[f32; 2]; 2])>,
@@ -393,6 +395,25 @@ pub fn pill_ends(size: [f32; 2], offset: [f32; 2]) -> ([[f32; 2]; 2], f32) {
     )
 }
 
+/// Which of the `run` tiles side by side from `first` on, on the map `id`
+/// stands with, is at `at` in the world: the nearest to it.
+pub(crate) fn cell_of_run(
+    world: &World,
+    id: EntityId,
+    (first, run): (Option<(i32, i32)>, i32),
+    at: [f32; 2],
+    per_unit: f32,
+) -> Option<(i32, i32)> {
+    let (x, y) = first?;
+    if run <= 1 {
+        return first;
+    }
+    let map = world.get(id)?.tiles.as_deref()?;
+    let placed = world.world_transform(id)?;
+    let (there, _) = crate::tiles::cell_at(&placed, cell_size(map, per_unit), at);
+    Some((there.clamp(x, x + run - 1), y))
+}
+
 /// A line collider's points in the world, for its entity standing at
 /// `placed`.
 pub fn line_points(placed: &Transform, points: &[[f32; 2]]) -> Vec<[f32; 2]> {
@@ -478,7 +499,7 @@ pub(crate) fn area_of(entity: &Entity, placed: &Transform, per_unit: f32) -> Opt
 
 /// Past this many cells, a tile map's cells under a box are found chunk
 /// by chunk instead of one by one.
-const MOST_CELLS_LOOKED_AT: i64 = 4_096;
+pub(crate) const MOST_CELLS_LOOKED_AT: i64 = 4_096;
 
 /// What blocks within `area` of `entity`'s collider (its number `id`,
 /// standing at `placed`), added to `found`: its box, or each of its
@@ -501,6 +522,7 @@ pub(crate) fn blocks(
                 found.push(Block {
                     entity: id,
                     cell: None,
+                    run: 1,
                     line: None,
                     plain: collider.rounded == 0.0 && !(collider.turns && placed.rotation != 0.0),
                     area: own,
@@ -517,6 +539,7 @@ pub(crate) fn blocks(
                 found.push(Block {
                     entity: id,
                     cell: None,
+                    run: 1,
                     line: None,
                     plain: false,
                     area: own,
@@ -567,6 +590,7 @@ pub(crate) fn blocks(
                     found.push(Block {
                         entity: id,
                         cell: Some(start),
+                        run: last - start.0 + 1,
                         line: None,
                         plain: true,
                         area: own,
@@ -604,6 +628,7 @@ pub(crate) fn blocks(
                                 found.push(Block {
                                     entity: id,
                                     cell: Some(at),
+                                    run: 1,
                                     line: None,
                                     plain: true,
                                     area: own,
@@ -621,6 +646,7 @@ pub(crate) fn blocks(
                                 found.push(Block {
                                     entity: id,
                                     cell: Some(at),
+                                    run: 1,
                                     line: Some((n, [a, b])),
                                     plain: true,
                                     area: piece_area(a, b),
@@ -684,6 +710,7 @@ pub(crate) fn blocks(
                     found.push(Block {
                         entity: id,
                         cell: None,
+                        run: 1,
                         line: Some((n, [w[0], w[1]])),
                         plain: true,
                         area: piece_area(w[0], w[1]),

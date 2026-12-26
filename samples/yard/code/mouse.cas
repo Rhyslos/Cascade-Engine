@@ -1,6 +1,6 @@
 -- Drags whatever's loose with the mouse, by where it was taken hold of.
 
-import Entity, World, Input, Action, Tag from "game";
+import Entity, Colliders, Input, Action, Tag from "game";
 
 module Mouse {
     private Entity held: nothing;
@@ -8,9 +8,11 @@ module Mouse {
     update {
         Vector2 at: Input.pointer();
         is Input.isPressed(Action.Drag)? then {
-            held: World.nearest(at, Tag.Loose);
-            is held != nothing && held.position.distanceTo(at) > 0.8? then {
-                held: nothing;
+            loop (Entity thing in Colliders.allAt(at)) {
+                is thing.hasTag(Tag.Loose)? then {
+                    held: thing;
+                    grip: (at - thing.position).rotated(-thing.turn);
+                }
             }
         }
         is not Input.isHeld(Action.Drag)? then {

@@ -355,3 +355,28 @@ fn a_chain_duplicated_is_another_chain_and_its_end_stays_on_its_hook() {
         [Some(hook), Some(copies[0]), Some(copies[1])]
     );
 }
+
+#[test]
+fn a_grid_of_joined_things_is_joined_each_in_itself() {
+    use game::joints::{Is, Joint};
+    let mut world = World::default();
+    let cart = world.spawn("Cart", Transform::at([1.0, 0.0]));
+    let wheel = world.spawn_child(cart, "Wheel", Transform::at([0.5, 0.0]));
+    let axle = Joint {
+        to: Some(cart),
+        ..Joint::new(Is::Wheel)
+    };
+    world.get_mut(wheel).unwrap().joint = Some(Box::new(axle));
+    let hung = Joint {
+        there: Some([1.0, 4.0]),
+        ..Joint::new(Is::Rope)
+    };
+    world.get_mut(cart).unwrap().joint = Some(Box::new(hung));
+    let copies = copies_in_grid(&mut world, cart, 3, 1, [10.0, 0.0]);
+    for (n, copy) in copies.iter().enumerate() {
+        let joint = |id: EntityId| world.get(id).unwrap().joint.as_deref().unwrap();
+        let wheel = world.get(*copy).unwrap().children()[0];
+        assert_eq!(joint(wheel).to, Some(*copy), "its own cart's");
+        assert_eq!(joint(*copy).there, Some([11.0 + n as f32 * 10.0, 4.0]));
+    }
+}

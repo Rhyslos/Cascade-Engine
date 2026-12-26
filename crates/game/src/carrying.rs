@@ -147,6 +147,16 @@ impl World {
         true
     }
 
+    /// Has `id` let go of whatever it carries and holds on to, and be let go
+    /// of: it's elsewhere now.
+    pub(crate) fn let_all_go(&mut self, id: EntityId) {
+        if let Some(what) = self.carried_by(id) {
+            self.drop_held(what);
+        }
+        self.drop_held(id);
+        self.feet.remove(&id);
+    }
+
     /// Pulls the body of `id` to `to` in the world for the next tick, by the
     /// place `on` it: whether it has one that falls.
     pub fn pull_to(&mut self, id: EntityId, to: [f32; 2], on: [f32; 2]) -> bool {

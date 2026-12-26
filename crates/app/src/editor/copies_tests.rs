@@ -356,3 +356,32 @@ fn a_copy_s_own_camera_and_skeleton_clip_are_kept() {
     entity.skeleton.as_mut().unwrap().clip = Some("Walk".into());
     assert_eq!(own(&mine), [Part::Camera, Part::Skeleton]);
 }
+
+#[test]
+fn a_copy_s_joint_is_its_file_s_until_it_s_joined_or_hung_elsewhere() {
+    use game::joints::{Is, Joint};
+    let mut file = World::default();
+    let top = file.spawn("Lamp", Transform::default());
+    file.get_mut(top).unwrap().joint = Some(Box::new(Joint {
+        there: Some([0.0, 3.0]),
+        ..Joint::new(Is::Rope)
+    }));
+    let mut world = World::default();
+    let post = world.spawn("Post", Transform::default());
+    let lamp = world.spawn("Lamp", Transform::at([20.0, 7.0]));
+    world.graft(&file, top, lamp);
+    let own = |world: &World| differing_at(world, lamp, &file, top).unwrap();
+    assert_eq!(
+        own(&world),
+        [],
+        "it hangs three units up, as its file's does"
+    );
+    fn joint(world: &mut World, id: EntityId) -> &mut Joint {
+        world.get_mut(id).unwrap().joint.as_mut().unwrap()
+    }
+    joint(&mut world, lamp).there = Some([20.0, 11.0]);
+    assert_eq!(own(&world), [Part::Joint]);
+    joint(&mut world, lamp).there = Some([20.0, 10.0]);
+    joint(&mut world, lamp).to = Some(post);
+    assert_eq!(own(&world), [Part::Joint]);
+}

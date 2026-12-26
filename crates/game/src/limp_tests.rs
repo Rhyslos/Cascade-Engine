@@ -331,3 +331,127 @@ fn someone_limp_goes_to_another_level_on_their_feet_and_takes_nothing_there_away
     }
     assert_eq!(house.iter().count(), count + 1);
 }
+
+#[test]
+fn arms_left_hanging_come_to_rest_and_whoever_sleeps_is_left_as_they_lie() {
+    let skeleton = person();
+    let mut world = World::default();
+    floor(&mut world);
+    let all: Vec<EntityId> = (0..30)
+        .map(|n| stood(&mut world, [n as f32 * 1.2 - 18.0, 0.0], n % 2 == 0))
+        .collect();
+    for id in &all {
+        assert!(go(&mut world, *id, &skeleton, Which::All, 0.0));
+    }
+    (0..360).for_each(|_| tick(&mut world, &skeleton));
+    assert_eq!(world.body_counts().awake, 0);
+    let of = |_: &str| Some(&skeleton);
+    assert!(world.follow_limbs(&of, 0.0, TICK, PER_UNIT).is_empty());
+    // Knocked, or put elsewhere, they go where their limbs go again.
+    let limb = world.limb(all[3], "Head").unwrap();
+    world.knock(limb, [2.0, 0.0], None, PER_UNIT);
+    world.place_mut(all[5]).unwrap().position[0] += 1.0;
+    let moved = world.follow_limbs(&of, 0.0, TICK, PER_UNIT);
+    assert_eq!(moved, [all[3], all[5]]);
+    let first = world.limb(all[5], "Body").unwrap();
+    let at = world.world_transform(first).unwrap().position;
+    let start = pose(&world, all[5], &skeleton)[0].start;
+    assert!(crate::world::length([at[0] - start[0], at[1] - start[1]]) < 0.01);
+}
+
+#[test]
+fn someone_limp_lies_on_the_crate_that_was_made_after_them() {
+    let skeleton = person();
+    let mut world = World::default();
+    floor(&mut world);
+    let id = stood(&mut world, [0.0, 1.0], false);
+    let under = world.spawn("Crate", Transform::at([0.0, 0.0]));
+    let entity = world.get_mut(under).unwrap();
+    entity.collider = Some(Collider::solid(Shape::Box {
+        size: [6.0, 1.0],
+        offset: [0.0, 0.5],
+    }));
+    entity.body = Some(Box::default());
+    go(&mut world, id, &skeleton, Which::All, 0.0);
+    for _ in 0..120 {
+        tick(&mut world, &skeleton);
+    }
+    let limb = world.limb(id, "Body").unwrap();
+    let [_, y] = world.world_transform(limb).unwrap().position;
+    assert!(y > 0.9, "he lies at {y}, in the crate");
+}
+
+#[test]
+fn someone_limp_is_looked_back_at_as_they_lay() {
+    let skeleton = person();
+    let mut world = World::default();
+    floor(&mut world);
+    let id = stood(&mut world, [0.0, 0.0], false);
+    let mut recorder = crate::recorder::Recorder::new(10, 60);
+    let mut prints = Vec::new();
+    for n in 1..=160 {
+        tick(&mut world, &skeleton);
+        match n {
+            20 => assert!(go(&mut world, id, &skeleton, Which::All, 0.2)),
+            110 => assert!(world.get_up(id, 0.5, PER_UNIT)),
+            _ => {}
+        }
+        recorder.note(&mut world, n);
+        prints.push(world.physics_print());
+    }
+    for n in [30, 60, 100, 115, 160] {
+        let then = recorder.at(n, None).unwrap();
+        assert_eq!(then.physics_print(), prints[n as usize - 1], "tick {n}");
+    }
+}
+
+#[test]
+fn a_blow_leaves_who_lies_lying_and_finds_who_gets_up_on_their_feet() {
+    let skeleton = person();
+    let mut world = World::default();
+    floor(&mut world);
+    let id = stood(&mut world, [0.0, 0.0], false);
+    go(&mut world, id, &skeleton, Which::All, 0.0);
+    let stagger = |world: &mut World| {
+        let how = (0.6, Some(0.5));
+        world.go_limp(id, &skeleton, Which::About("Head"), how, 0.0, PER_UNIT)
+    };
+    for n in 0..180 {
+        tick(&mut world, &skeleton);
+        if n == 60 {
+            assert!(stagger(&mut world));
+        }
+    }
+    assert!(world.is_limp(id), "they lie as they did");
+    assert!(world.get_up(id, 0.5, PER_UNIT));
+    for _ in 0..10 {
+        tick(&mut world, &skeleton);
+    }
+    assert!(stagger(&mut world));
+    let on = |world: &World| {
+        let entity = world.get(id).unwrap();
+        entity.collider.as_ref().unwrap().on && entity.character.as_deref().unwrap().on
+    };
+    assert!(on(&world), "on their feet, struck");
+    for _ in 0..90 {
+        tick(&mut world, &skeleton);
+    }
+    assert!(on(&world) && !world.is_limp(id));
+    let [_, y] = world.world_transform(id).unwrap().position;
+    assert!(y.abs() < 0.05, "{y}");
+}
+
+#[test]
+fn someone_limp_goes_on_falling_with_only_the_physics() {
+    let skeleton = person();
+    let mut world = World::default();
+    floor(&mut world);
+    let id = stood(&mut world, [0.0, 3.0], false);
+    go(&mut world, id, &skeleton, Which::All, 0.0);
+    let of = |_: &str| Some(&skeleton);
+    for _ in 0..90 {
+        world.step_alone(&of, 0.0, TICK, PER_UNIT);
+    }
+    let lies = pose(&world, id, &skeleton);
+    assert!(lies.iter().all(|b| b.start[1] < 1.6), "{lies:?}");
+}
