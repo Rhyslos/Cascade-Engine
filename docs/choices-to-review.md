@@ -1308,3 +1308,4 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **While it's all limp, its character and collider are off,** and come back as it gets up.
 - **Jiggling is a number on a bone,** for tails and hair, worked out without the physics, so a hundred cost next to nothing. *Alternative:* limp bones that pull back.
 - **Steps 18 and 19 are one pull request,** as getting up is the end of falling down.
+- **The physics' speed is checked by its own cases,** each a whole tick with a goal that fails if it's passed (`docs/scale.md`, The physics). A thousand crates awake take an eighth of a 60th of a second on the slow machine it's measured on. *Alternative:* only trusting the feel.

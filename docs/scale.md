@@ -514,3 +514,27 @@ The whole check, run on the code before this milestone (pull request 496) and af
 | The farm sample, with words and panels on the screen | not measured | 15 to 16.5 ms |
 
 A graphics card gains from the first two as well: the window is filled once a frame where it was filled twice.
+
+### The physics (2026-12-26)
+
+Bodies, joints, areas and all the rest of the physics, each as a whole tick of the game: the bodies told what changed, the physics itself, and everything's place written back. Run with:
+
+```
+cargo test --release -p game physics_scale -- --ignored --nocapture --test-threads 1
+```
+
+| What | Time | Goal |
+| --- | --- | --- |
+| 1,000 crates awake in a heap, a tick | 2.05 ms | 3 ms |
+| 10,000 crates asleep, a tick | 0.03 ms | 0.1 ms |
+| The same, with a hero walking among them | 0.04 ms | 0.2 ms |
+| 50 things made and taken away among 5,000, a tick | 0.18 ms | 1 ms |
+| Asking 500 of 1,000 crates what they touch and how hard | 0.90 ms | 1 ms |
+| 25 chains of 20 links swinging, a tick | 0.79 ms | 1 ms |
+| 300 crates afloat, a tick | 0.31 ms | 1 ms |
+| 20 people falling limp, a tick | 0.41 ms | 1.5 ms |
+| Something shattered into 12 bits | 0.03 ms | 0.5 ms |
+| 480 bits lying about, a tick | 1.25 ms | 2.5 ms |
+| 200 tufts of grass, 1,400 blades, a frame | 0.53 ms | 1 ms |
+
+The first run found three slow paths, each now gone: things made and taken away looked through every body (5.56 ms), asking what something touches looked through every touch there is (2.72 ms), and falling asleep did so once for each pile instead of once.

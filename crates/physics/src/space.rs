@@ -253,6 +253,9 @@ pub struct Space {
     up: BTreeSet<(Key, u32)>,
     near: Vec<Near>,
     in_order: bool,
+    /// The pairs there are, the greater first, to find those named before a
+    /// body.
+    backs: BTreeSet<(Key, Key)>,
     groups: Vec<Option<Group>>,
     free_groups: Vec<u32>,
     pairs: BTreeMap<(Key, Key), Pair>,
@@ -290,6 +293,15 @@ struct Work {
     found: Vec<(Id, u32, u32)>,
     roots: Vec<u32>,
     rest: Vec<f32>,
+}
+
+/// The bits touching between the two bodies of `pair`, of `near` in order.
+fn nears_between(near: &[Near], pair: (Key, Key)) -> impl Iterator<Item = &Near> {
+    let from = near.partition_point(|n| (n.id.a, n.id.b) < pair);
+    near[from..]
+        .iter()
+        .take_while(move |n| (n.id.a, n.id.b) == pair)
+        .filter(|n| n.holds)
 }
 
 fn pair_of(a: Key, b: Key) -> (Key, Key) {
@@ -485,7 +497,10 @@ impl Space {
     /// One more or one fewer place two bodies touch.
     fn count(&mut self, id: Id, more: bool) {
         let pair = pair_of(id.a, id.b);
-        let kept = self.pairs.entry(pair).or_default();
+        let kept = self.pairs.entry(pair).or_insert_with(|| {
+            self.backs.insert((pair.1, pair.0));
+            Pair::default()
+        });
         if more {
             kept.touches += 1;
         } else {
@@ -497,6 +512,7 @@ impl Space {
             self.changed.remove(&pair);
             if kept.touches == 0 {
                 self.pairs.remove(&pair);
+                self.backs.remove(&(pair.1, pair.0));
             }
         }
     }
@@ -590,7 +606,8 @@ impl Space {
             && kept.made.kind == Kind::Falls
             && kept.awake
         {
-            self.fall_asleep(&[slot]);
+            let group = self.fall_asleep(vec![slot]);
+            self.park_near(&[group]);
         }
     }
 
@@ -948,21 +965,8 @@ impl Space {
         let Some(slot) = self.slot(key) else {
             return found;
         };
-        let asleep = self
-            .kept(slot)
-            .and_then(|k| k.group)
-            .and_then(|g| self.groups.get(g as usize)?.as_ref());
-        let parked = asleep.map(|g| g.near.as_slice()).unwrap_or_default();
-        // Something still may be touched by what sleeps anywhere.
-        let others = self.groups.iter().flatten().flat_map(|g| &g.near);
-        let still = self.kept(slot).is_some_and(|k| k.made.kind != Kind::Falls);
-        let all = self
-            .near
-            .iter()
-            .chain(parked)
-            .chain(others.filter(|_| still));
         let per = 1.0 / self.small;
-        for near in all.filter(|n| n.holds && (n.a == slot || n.b == slot)) {
+        for near in self.nears_of(key) {
             let (Some(a), Some(b)) = (self.kept(near.a), self.kept(near.b)) else {
                 continue;
             };
@@ -989,6 +993,31 @@ impl Space {
         found
     }
 
+    /// Each two bits touching, of the body called `key` and each other, in
+    /// order: looked for by who it touches, not among all there are.
+    fn nears_of(&self, key: Key) -> Vec<&Near> {
+        let mut found = Vec::new();
+        for other in self.touching(key) {
+            let (a, b) = pair_of(key, other);
+            if self.in_order {
+                found.extend(nears_between(&self.near, (a, b)));
+            } else {
+                let theirs = |n: &&Near| (n.id.a, n.id.b) == (a, b) && n.holds;
+                found.extend(self.near.iter().filter(theirs));
+            }
+            let mut groups = [a, b].map(|k| self.kept(self.slot(k)?)?.group);
+            if groups[0] == groups[1] {
+                groups[1] = None;
+            }
+            for group in groups.into_iter().flatten() {
+                if let Some(Some(group)) = self.groups.get(group as usize) {
+                    found.extend(nears_between(&group.near, (a, b)));
+                }
+            }
+        }
+        found
+    }
+
     /// Whether the two bodies touch.
     pub fn touch(&self, a: Key, b: Key) -> bool {
         self.pairs
@@ -1003,13 +1032,12 @@ impl Space {
             .filter(|(_, p)| p.touches > 0)
             .map(|(k, _)| k.1)
             .collect();
-        // Those named before it are looked for among its neighbours.
-        let before = self.pairs.range(..(key, 0));
-        found.extend(
-            before
-                .filter(|(k, p)| k.1 == key && p.touches > 0)
-                .map(|(k, _)| k.0),
-        );
+        let before = self.backs.range((key, 0)..=(key, Key::MAX));
+        found.extend(before.map(|(_, other)| *other).filter(|other| {
+            self.pairs
+                .get(&(*other, key))
+                .is_some_and(|p| p.touches > 0)
+        }));
         found.sort_unstable();
         found
     }
@@ -2441,15 +2469,17 @@ impl Space {
         }
         work.rest = rest;
         work.index = place;
-        for bodies in sleeping.values() {
-            self.fall_asleep(bodies);
-        }
+        let groups: Vec<u32> = sleeping
+            .into_values()
+            .map(|bodies| self.fall_asleep(bodies))
+            .collect();
+        self.park_near(&groups);
     }
 
     /// `bodies` put to sleep as one group.
-    fn fall_asleep(&mut self, bodies: &[u32]) {
+    fn fall_asleep(&mut self, bodies: Vec<u32>) -> u32 {
         let group = self.free_groups.pop().unwrap_or(self.groups.len() as u32);
-        for slot in bodies {
+        for slot in &bodies {
             if let Some(kept) = self.kept_mut(*slot) {
                 kept.awake = false;
                 kept.group = Some(group);
@@ -2460,33 +2490,51 @@ impl Space {
                 self.report.slept.push(key);
             }
         }
-        // What's near them and as still goes with them.
+        let made = Group {
+            bodies,
+            near: Vec::new(),
+        };
+        if group as usize == self.groups.len() {
+            self.groups.push(Some(made));
+        } else if let Some(room) = self.groups.get_mut(group as usize) {
+            *room = Some(made);
+        }
+        group
+    }
+
+    /// What's near those in `groups`, just asleep, and as still goes with
+    /// them.
+    fn park_near(&mut self, groups: &[u32]) {
+        if groups.is_empty() {
+            return;
+        }
+        let new: BTreeSet<u32> = groups.iter().copied().collect();
+        self.put_in_order();
         let mut near = std::mem::take(&mut self.near);
-        let mut parked = Vec::new();
-        let is_theirs = |slot: u32| {
-            self.kept(slot)
-                .is_some_and(|k| k.group == Some(group) && !k.awake)
+        let mut parked: BTreeMap<u32, Vec<Near>> = BTreeMap::new();
+        let group_of = |slot: u32| {
+            let kept = self.kept(slot).filter(|k| !k.awake)?;
+            kept.group.filter(|g| new.contains(g))
         };
         let is_up = |slot: u32| {
             self.kept(slot)
                 .is_some_and(|k| k.is_active() || (k.awake && k.is_loose()))
         };
         near.retain(|n| {
-            let goes = (is_theirs(n.a) || is_theirs(n.b)) && !is_up(n.a) && !is_up(n.b);
-            if goes {
-                parked.push(n.clone());
+            let Some(group) = group_of(n.a).or(group_of(n.b)) else {
+                return true;
+            };
+            if is_up(n.a) || is_up(n.b) {
+                return true;
             }
-            !goes
+            parked.entry(group).or_default().push(n.clone());
+            false
         });
         self.near = near;
-        let made = Group {
-            bodies: bodies.to_vec(),
-            near: parked,
-        };
-        if group as usize == self.groups.len() {
-            self.groups.push(Some(made));
-        } else if let Some(room) = self.groups.get_mut(group as usize) {
-            *room = Some(made);
+        for (group, near) in parked {
+            if let Some(Some(room)) = self.groups.get_mut(group as usize) {
+                room.near = near;
+            }
         }
     }
 
@@ -2505,6 +2553,7 @@ impl Space {
             kept.told = now;
             if !now {
                 self.pairs.remove(&pair);
+                self.backs.remove(&(pair.1, pair.0));
             }
         }
         // Asleep again within the step isn't waking.
