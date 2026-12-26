@@ -76,6 +76,12 @@ impl World {
             if let Some(follows) = entity.follows.as_deref_mut() {
                 follows.path = follows.path.and_then(|p| made.get(&p).copied());
             }
+            // A place it was held by was the other level's: held by one here.
+            if let Some(joint) = entity.joint.as_deref_mut()
+                && joint.to.is_none()
+            {
+                (joint.there, joint.held) = (None, None);
+            }
             // Joined to what stayed behind, it holds nothing.
             if let Some(joint) = entity.joint.as_deref_mut()
                 && let Some(to) = joint.to
@@ -92,6 +98,28 @@ impl World {
 mod tests {
     use super::*;
     use crate::world::Transform;
+
+    #[test]
+    fn a_lamp_held_by_a_place_hangs_where_it_arrives() {
+        use crate::joints::{Is, Joint};
+        let mut town = World::default();
+        let lamp = town.spawn("Lamp", Transform::at([100.0, 0.0]));
+        let entity = town.get_mut(lamp).unwrap();
+        entity.collider = Some(crate::colliders::Collider::solid(crate::colliders::NEW_BOX));
+        entity.body = Some(Box::default());
+        entity.joint = Some(Box::new(Joint::new(Is::Rope)));
+        for _ in 0..5 {
+            town.step_bodies(1.0 / 60.0, 16.0);
+        }
+        let mut house = World::default();
+        house.spawn("Lamp", Transform::at([2.0, 0.0]));
+        let here = house.arrive(&town, lamp)[&lamp];
+        for _ in 0..60 {
+            house.step_bodies(1.0 / 60.0, 16.0);
+        }
+        let [x, y] = house.world_transform(here).unwrap().position;
+        assert!((x - 2.0).abs() < 0.1 && y.abs() < 0.1, "{x} {y}");
+    }
 
     #[test]
     fn one_arriving_takes_the_place_of_its_name_and_the_camera_follows_it() {
