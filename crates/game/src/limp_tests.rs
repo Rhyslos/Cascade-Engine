@@ -353,3 +353,27 @@ fn someone_limp_lies_on_the_crate_that_was_made_after_them() {
     let [_, y] = world.world_transform(limb).unwrap().position;
     assert!(y > 0.9, "he lies at {y}, in the crate");
 }
+
+#[test]
+fn someone_limp_is_looked_back_at_as_they_lay() {
+    let skeleton = person();
+    let mut world = World::default();
+    floor(&mut world);
+    let id = stood(&mut world, [0.0, 0.0], false);
+    let mut recorder = crate::recorder::Recorder::new(10, 60);
+    let mut prints = Vec::new();
+    for n in 1..=160 {
+        tick(&mut world, &skeleton);
+        match n {
+            20 => assert!(go(&mut world, id, &skeleton, Which::All, 0.2)),
+            110 => assert!(world.get_up(id, 0.5, PER_UNIT)),
+            _ => {}
+        }
+        recorder.note(&mut world, n);
+        prints.push(world.physics_print());
+    }
+    for n in [30, 60, 100, 115, 160] {
+        let then = recorder.at(n, None).unwrap();
+        assert_eq!(then.physics_print(), prints[n as usize - 1], "tick {n}");
+    }
+}
