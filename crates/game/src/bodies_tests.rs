@@ -509,3 +509,59 @@ fn a_sleeping_pile_sleeps_on_in_a_copy_and_a_loaded_game() {
     run(&mut again, 0.5);
     assert!(ids.iter().all(|id| place(&again, *id)[1] < -1.0));
 }
+
+#[test]
+fn a_loose_thing_solid_only_from_above_lies_on_the_floor() {
+    let mut world = World::default();
+    ground(&mut world);
+    let plank = crate_at(&mut world, [0.0, 3.0]);
+    world
+        .get_mut(plank)
+        .unwrap()
+        .collider
+        .as_mut()
+        .unwrap()
+        .one_way = true;
+    let under = crate_at(&mut world, [6.0, 0.0]);
+    let upper = crate_at(&mut world, [6.2, 3.0]);
+    world
+        .get_mut(upper)
+        .unwrap()
+        .collider
+        .as_mut()
+        .unwrap()
+        .one_way = true;
+    run(&mut world, 2.0);
+    assert!(
+        place(&world, plank)[1].abs() < 0.02,
+        "{:?}",
+        place(&world, plank)
+    );
+    assert!((world.weight_of(plank).unwrap().0 - 1.0).abs() < 0.01);
+    let over = place(&world, upper)[1] - place(&world, under)[1];
+    assert!((over - 1.0).abs() < 0.02, "it lies on the other: {over}");
+    // What comes up from below still goes through it, and lands on it.
+    let ball = crate_at(&mut world, [0.0, -8.0]);
+    world
+        .get_mut(ball)
+        .unwrap()
+        .collider
+        .as_mut()
+        .unwrap()
+        .layers = 2;
+    world
+        .get_mut(plank)
+        .unwrap()
+        .collider
+        .as_mut()
+        .unwrap()
+        .layers = 3;
+    world.step_bodies(TICK, PER_UNIT);
+    world.set_speed(ball, Some([0.0, 36.0]), None, PER_UNIT);
+    run(&mut world, 3.0);
+    let (ball, plank) = (place(&world, ball)[1], place(&world, plank)[1]);
+    assert!(
+        plank.abs() < 0.05 && (ball - 1.0).abs() < 0.05,
+        "{ball} {plank}"
+    );
+}
