@@ -428,6 +428,20 @@ fn a_screen_s_values_are_read_from_the_game_and_misspelt_ones_are_its_mistakes()
         "{}",
         checked.mistakes[0].words
     );
+    // `item` and `number` in a part that's in no list say what to do.
+    hud.elements.truncate(1);
+    for (tie, says) in [
+        ("item.count > 0", "Gold: `item` is one of the items"),
+        ("number == 1", "Gold: `number` is an item's place"),
+    ] {
+        hud.elements[0].shown_while = tie.to_string();
+        std::fs::write(&path, game::screens::write(&hud)).unwrap();
+        let checked = check(&input);
+        assert_eq!(checked.mistakes.len(), 1, "{:?}", checked.mistakes);
+        let words = &checked.mistakes[0].words;
+        assert!(words.starts_with(says), "{words}");
+        assert!(words.contains("Put this part in a list"), "{words}");
+    }
     let _ = std::fs::remove_dir_all(folder);
 }
 

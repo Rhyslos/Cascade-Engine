@@ -78,6 +78,12 @@ pub struct ScreenState {
     /// The words of a part in a list, one for each of the list's items, set
     /// by code or the game's own: in place of the part's own.
     pub item_words: BTreeMap<String, Vec<String>>,
+    /// Whether a part in a list is shown, for each of the list's items, in
+    /// place of `parts`.
+    pub item_shown: BTreeMap<String, Vec<bool>>,
+    /// The colour of a part in a list for each of the list's items, none for
+    /// its own, in place of `colours`.
+    pub item_colours: BTreeMap<String, Vec<Option<[f32; 4]>>>,
     /// Parts moved, faded and scaled by code (through a `ScreenLook`).
     pub looks: BTreeMap<String, crate::screens::PartLook>,
     /// Texts typing out, or typed out, by path.
@@ -104,11 +110,29 @@ impl ScreenState {
         self.parts.retain(|path, _| !its(path));
         self.items.retain(|path, _| !its(path));
         self.item_words.retain(|path, _| !its(path));
+        self.item_shown.retain(|path, _| !its(path));
+        self.item_colours.retain(|path, _| !its(path));
         self.colours.retain(|path, _| !its(path));
         self.looks.retain(|path, _| !its(path));
         self.typing.retain(|path, _| !its(path));
         self.pictures.retain(|path, _| !its(path));
         self.save_pictures.retain(|path, _| !its(path));
+    }
+}
+
+impl ScreenState {
+    /// Whether code shows (true) or hides the part at `path`, for its list's
+    /// `item` if it's in one; none where it says neither.
+    pub fn shows(&self, path: &str, item: Option<usize>) -> Option<bool> {
+        let each = item.and_then(|n| self.item_shown.get(path)?.get(n).copied());
+        each.or_else(|| self.parts.get(path).copied())
+    }
+
+    /// The colour code gives the part at `path`, for its list's `item` if
+    /// it's in one.
+    pub fn colour(&self, path: &str, item: Option<usize>) -> Option<[f32; 4]> {
+        let each = item.and_then(|n| self.item_colours.get(path)?.get(n).copied().flatten());
+        each.or_else(|| self.colours.get(path).copied())
     }
 }
 
@@ -198,6 +222,10 @@ export single module Screens {{
     method setItems(ScreenPart list, Array(string) items) {{ }}
     -- Gives a text or button in a list its own words for each of the list's items.
     method setItemWords(ScreenPart part, Array(string) words) {{ }}
+    -- Shows or hides a part in a list, for each of the list's items.
+    method setItemsShown(ScreenPart part, Array(bool) shown) {{ }}
+    -- Gives a part in a list a colour for each of the list's items; nothing is its own.
+    method setItemColours(ScreenPart part, Array(Colour) colours) {{ }}
     -- Shows a saved game's picture in a picture part, by the save's name.
     method setSavePicture(ScreenPart part, string name) {{ }}
     -- Shows saved games' pictures in a list's picture part, one for each of its items.
@@ -340,6 +368,20 @@ return {
 			end,
 			setItemWords = function(_, part, words)
 				engine.set_item_words(named(part, "Screens.setItemWords( … )", PARTS), words_of(words))
+			end,
+			setItemsShown = function(_, part, shown)
+				local all = {}
+				for _, one in V.each(shown or V.list({}, "bool")) do
+					all[#all + 1] = one == true
+				end
+				engine.set_items_shown(named(part, "Screens.setItemsShown( … )", PARTS), all)
+			end,
+			setItemColours = function(_, part, colours)
+				local all = {}
+				for _, c in V.each(colours or V.list({}, "Colour")) do
+					all[#all + 1] = if c == nil then {} else { c.r, c.g, c.b, c.a }
+				end
+				engine.set_item_colours(named(part, "Screens.setItemColours( … )", PARTS), all)
 			end,
 			setItems = function(_, list, items)
 				engine.set_items(named(list, "Screens.setItems( … )", PARTS), words_of(items))
@@ -526,6 +568,35 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     )| {
         context(lua, |c| {
             c.screens.items.insert(list, within_limits(items));
+        })
+    });
+    call!(lua, engine, "set_items_shown", |lua,
+                                           (part, mut shown): (
+        String,
+        Vec<bool>
+    )| {
+        shown.truncate(MOST_ITEMS);
+        context(lua, |c| {
+            c.screens.item_shown.insert(part, shown);
+        })
+    });
+    call!(lua, engine, "set_item_colours", |lua,
+                                            (part, colours): (
+        String,
+        Vec<Vec<f64>>
+    )| {
+        let mut all = Vec::with_capacity(colours.len().min(MOST_ITEMS));
+        for one in colours.into_iter().take(MOST_ITEMS) {
+            all.push(match one[..] {
+                [r, g, b, a] => {
+                    let colour = real("Screens.setItemColours", [r, g, b, a])?;
+                    Some(colour.map(|v| v.clamp(0.0, 1.0) as f32))
+                }
+                _ => None,
+            });
+        }
+        context(lua, |c| {
+            c.screens.item_colours.insert(part, all);
         })
     });
     call!(lua, engine, "set_item_words", |lua,

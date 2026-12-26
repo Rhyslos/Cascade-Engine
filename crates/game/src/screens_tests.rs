@@ -148,7 +148,7 @@ fn lay(
     screen: &Screen,
     design: [f32; 2],
     text_size: &dyn Fn(&Element, Option<usize>) -> [f32; 2],
-    shown: &dyn Fn(&Element) -> bool,
+    shown: &dyn Fn(&Element, Option<usize>) -> bool,
     items: &dyn Fn(&Element) -> usize,
 ) -> Vec<Laid> {
     screen.layout(
@@ -166,7 +166,7 @@ fn no_text(_: &Element, _: Option<usize>) -> [f32; 2] {
     [20.0, 8.0]
 }
 
-fn all_shown(e: &Element) -> bool {
+fn all_shown(e: &Element, _: Option<usize>) -> bool {
     !e.hidden
 }
 
@@ -222,14 +222,14 @@ fn a_hidden_part_hides_what_it_holds_and_popups_go_on_top() {
     let laid = lay(&screen, [200.0, 100.0], &no_text, &all_shown, &|_| 1);
     assert_eq!(names(laid), ["Shop", "Title", "Goods", "Good"]);
     // Shown, it's drawn last, though it's first in the file.
-    let laid = lay(&screen, [200.0, 100.0], &no_text, &|_| true, &|_| 1);
+    let laid = lay(&screen, [200.0, 100.0], &no_text, &|_, _| true, &|_| 1);
     assert_eq!(names(laid).last().unwrap(), "Sure");
     // The shop hidden hides all in it.
     let laid = lay(
         &screen,
         [200.0, 100.0],
         &no_text,
-        &|e| e.name != "Shop",
+        &|e, _| e.name != "Shop",
         &|_| 1,
     );
     assert_eq!(names(laid), ["Sure"]);
@@ -573,7 +573,7 @@ fn game_code_in_words_keeps_its_own_quotes() {
 fn laid_out(screen: &Screen) -> Vec<(&str, [f32; 4])> {
     let asks = Asks {
         text_size: &|_, _| [10.0, 5.0],
-        shown: &|e| !e.hidden,
+        shown: &|e, _| !e.hidden,
         items: &|_| 2,
         look: &|_| PartLook::default(),
     };
@@ -907,7 +907,7 @@ fn slots(screen: &Screen, many: usize) -> Vec<[f32; 2]> {
         [200.0, 200.0],
         &Asks {
             text_size: &|_, _| [5.0, 5.0],
-            shown: &|_| true,
+            shown: &|_, _| true,
             items: &|_| many,
             look: &|_| PartLook::default(),
         },

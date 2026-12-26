@@ -141,9 +141,10 @@ end
 
 1. Pick the list, and under **Its items** write `Bag.slots` in **Items**. **Each is a** says `Slot` by itself.
 2. In the words of a text or button in the list, `item` is the slot: `{item.count}` shows how many, `{item.kind.price}` the price in its table, and `[icon={item.kind.icon}]` its picture.
-3. **Items go** across, down or in a **Grid**, which fills its box across and goes on below.
+3. To make one item look different, tie a part in the list to it under **Tied to the game**: **Shown while** `item.count > 1` shows the number only where there's more than one, and `number == Bag.held` shows a frame round the one in hand (`number` is the item's place, the first being 0). **Colour** works the same way.
+4. **Items go** across, down or in a **Grid**, which fills its box across and goes on below.
 
-It follows the bag as it changes. An empty place shows the parts with no words. A table's rows work too: write `Item`, and the list shows every item there is.
+It follows the bag as it changes. An empty place shows the parts without the words that read `item`. A table's rows work too: write `Item`, and the list shows every item there is.
 
 **Or give it words from code:** leave **Items** empty, write `{item}` in a text or a button, and code fills it:
 

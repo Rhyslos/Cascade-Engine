@@ -866,8 +866,17 @@ fn lists_unsaid(screens: &[(String, game::screens::Screen)]) -> Vec<Mistake> {
 /// A mistake's `words` as they help where the code is on a screen: there's no
 /// file to bring a name into, and `item` is a list's.
 fn words_on_a_screen(words: &str) -> String {
-    if words.starts_with("Cas doesn't know `item`") {
-        return "`item` is one of its list's own items: write what the list shows under Items on the list, like `Bag.slots`.".to_string();
+    let unknown = ["item", "number"]
+        .into_iter()
+        .find(|name| words.starts_with(&format!("Cas doesn't know `{name}`")));
+    if let Some(name) = unknown {
+        let what = match name {
+            "item" => "is one of the items of the list a part is in",
+            _ => "is an item's place in the list a part is in, from 0",
+        };
+        return format!(
+            "`{name}` {what}. Put this part in a list, and write what the list shows in the list's own Items, like `Bag.slots`."
+        );
     }
     let exported = words.split_once(", then bring it in at the top of this file");
     exported.map_or_else(|| words.to_string(), |(there, _)| format!("{there}."))

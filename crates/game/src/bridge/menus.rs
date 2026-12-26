@@ -238,8 +238,8 @@ impl Context {
                     } => [words.chars().count() as f32 * text_size / 2.0, *text_size],
                     _ => [0.0; 2],
                 },
-                shown: &|element| {
-                    let set = self.screens.parts.get(&path(element)).copied();
+                shown: &|element, item| {
+                    let set = self.screens.shows(&path(element), item);
                     set.unwrap_or(!element.hidden)
                 },
                 items: &|element| items(element).len(),

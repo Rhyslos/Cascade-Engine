@@ -262,8 +262,16 @@ impl Trying {
         for element in &page.screen.elements {
             let path = format!("{}.{}", page.name, element.name);
             let tie = element.shown_while.trim();
-            if known(tie).is_some_and(|shown| shown == NO) {
+            let own = page.screen.items_from(element).is_some();
+            if own && !self.values.contains_key(tie) {
+                if let Some(shown) = played.item_shown.get(&path) {
+                    state.item_shown.insert(path.clone(), shown.clone());
+                }
+            } else if known(tie).is_some_and(|shown| shown == NO) {
                 state.parts.insert(path.clone(), false);
+            }
+            if let Some(colours) = played.item_colours.get(&path).filter(|_| own) {
+                state.item_colours.insert(path.clone(), colours.clone());
             }
             if !element.colour_from.trim().is_empty()
                 && let Some(colour) = played.colours.get(&path)
