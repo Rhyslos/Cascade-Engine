@@ -1628,11 +1628,9 @@ fn made_body(body: &Body, frame: &Transform) -> physics::body::Body {
 pub use physics::space::Counts;
 
 impl World {
-    /// Whether anything in the world needs the physics: a body, or by full
-    /// movement someone who walks, for a lift to press on.
+    /// Whether anything in the world needs the physics.
     fn needs_physics(&self) -> bool {
-        let walks = || !self.feet.is_empty() || !self.having(Kind::Character).is_empty();
-        !self.having(Kind::Body).is_empty() || (self.full_movement && walks())
+        !self.having(Kind::Body).is_empty()
     }
 
     /// How gravity pulls bodies, in units a second each second, across and
@@ -1693,6 +1691,7 @@ impl World {
     fn step_now(&mut self, seconds: f32, per_unit: f32) -> (Vec<EntityId>, Vec<Happened>) {
         self.area_time += f64::from(seconds);
         if !self.needs_physics() {
+            self.goes_on = false;
             // The last body's gone: what still touches no longer does.
             let left = self.bodies.0.take().map(|b| b.all_part());
             return (Vec::new(), left.unwrap_or_default());

@@ -1,5 +1,4 @@
 use super::*;
-use crate::bodies::Happened;
 use crate::body::Body as Part;
 use crate::colliders::{Collider, NEW_BOX, Shape};
 use crate::world::{Transform, World};
@@ -620,25 +619,6 @@ fn a_body_s_child_is_pushed_ridden_and_passed_through_as_the_body_is() {
 }
 
 #[test]
-fn a_press_crushes_someone_in_a_level_with_no_body_in_it() {
-    let mut world = wide();
-    let me = hero(&mut world, [0.0, 0.0]);
-    let press = world.spawn("Press", Transform::at([0.0, 3.0]));
-    world.get_mut(press).unwrap().collider = Some(Collider::solid(NEW_BOX));
-    let mut crushed = 0;
-    for _ in 0..90 {
-        world.place_mut(press).unwrap().position[1] -= 2.0 * TICK;
-        let (_, happened) = world.step_bodies(TICK, PER_UNIT);
-        crushed += happened
-            .iter()
-            .filter(|h| matches!(h, Happened::Crushed { .. }))
-            .count();
-        world.move_by(me, [0.0, -0.05], PER_UNIT);
-    }
-    assert_eq!(crushed, 1);
-}
-
-#[test]
 fn pushing_goes_as_fast_whatever_the_ticks_a_second() {
     let went = [10, 30, 60, 240].map(|ticks| {
         let tick = 1.0 / ticks as f32;
@@ -663,6 +643,7 @@ fn pushing_goes_as_fast_whatever_the_ticks_a_second() {
 fn something_solid_from_above_that_rises_always_catches_who_falls_on_it() {
     for (up, from) in (0..10).flat_map(|n| [2.0, 4.0, 8.0].map(|up| (up, n as f32 * 0.013))) {
         let mut world = wide();
+        boxed(&mut world, [30.0, 0.0], [1.0, 1.0], 1.0);
         let hero = hero(&mut world, [0.0, 4.0 + from]);
         let lift = world.spawn("Lift", Transform::at([0.0, 0.5]));
         world.get_mut(lift).unwrap().collider = Some(Collider {
@@ -689,4 +670,30 @@ fn something_solid_from_above_that_rises_always_catches_who_falls_on_it() {
         let over = place(&world, hero)[1] - place(&world, lift)[1] - 0.125;
         assert!(over.abs() < 0.01, "{up} {from}: {over} over it");
     }
+}
+
+#[test]
+fn walking_into_the_side_of_what_it_stands_on_goes_nowhere() {
+    let mut world = wide();
+    let hero = hero(&mut world, [0.0, 0.5]);
+    let raft = boxed(&mut world, [0.0, 0.0], [6.0, 0.5], 4.0);
+    world
+        .get_mut(raft)
+        .unwrap()
+        .collider
+        .as_mut()
+        .unwrap()
+        .surface = Some(Box::new(crate::colliders::Surface {
+        grip: 0.0,
+        ..Default::default()
+    }));
+    let side = world.spawn_child(raft, "Side", Transform::at([2.0, 0.5]));
+    world.get_mut(side).unwrap().collider = Some(Collider::solid(Shape::Box {
+        size: [0.5, 2.0],
+        offset: [0.0, 1.0],
+    }));
+    walk(&mut world, hero, 6.0, 3.0);
+    let ([went, _], [me, _]) = (place(&world, raft), place(&world, hero));
+    assert!(went.abs() < 0.5, "the raft went to {went}");
+    assert!((me - went - 1.25).abs() < 0.05, "he's at its side: {me}");
 }

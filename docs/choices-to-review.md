@@ -1317,7 +1317,6 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **The sample Yard holds everything the physics does in one level,** as its playground and its example. *Alternative:* a small sample for each part.
 - **The manual has four new pages:** Physics, Joints, Wind water and blasts, and Breaking things, with pictures from the sample yard. What code can do is five new sections of `docs/game-code.md`.
 - **A hero seen from above slides along what's round or slanted, alike from every side.** *Alternative:* stopping dead at it, as at a flat wall.
-- **On full movement, lifts and presses push, and `Touched` is told, in a level with no body too,** as soon as someone walks in it. *Alternative:* only once something in the level has a Body.
 - **A saved game's touches aren't told again as it's loaded:** `Parted` comes for each when it ends. *Alternative:* `Touched` once more for everything lying on something.
 - **Someone limp who goes to another level arrives on their feet.** *Alternative:* their limbs brought along.
 - **A joint's least limit typed on its card is never more than its most,** as when they're dragged. *Alternative:* the other one moving along.
