@@ -72,6 +72,23 @@ pub struct Character {
     pub walk_clip: String,
     /// Top-down: the clip shown while it stands.
     pub stand_clip: String,
+    /// How high a step it climbs without jumping, in units. This and the
+    /// next few only count by full movement.
+    pub climbs: f32,
+    /// The steepest slope it walks, in degrees: none for the project's.
+    pub steepest: Option<f32>,
+    /// It walks as fast along a slope as on level ground, not as fast across.
+    pub even: bool,
+    /// Its up is the way it's turned, for walking round a planet.
+    pub leans: bool,
+    /// The weight it can push along level ground: nothing heavier moves.
+    pub pushes: f32,
+    /// Its own weight: none for its size's.
+    pub weight: Option<f32>,
+    /// It stands firm: nothing shoves it.
+    pub firm: bool,
+    /// What it keeps of the speed of what it stood on, leaving it.
+    pub keeps: Keeps,
     /// How fast it's moving, across and up, while the game runs.
     pub moving: [f32; 2],
     /// Seconds since it last stood on the ground.
@@ -89,6 +106,40 @@ pub struct Character {
     /// by [`PUSH_FADE`] on top of its own moving: knock-back. Side-view,
     /// only its part across: a push up goes into its fall at once.
     pub pushed: [f32; 2],
+    /// The speed across it keeps in the air from what it left, in units a
+    /// second.
+    pub drift: f32,
+}
+
+/// What of the speed of what it stood on a character keeps, leaving it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Keeps {
+    /// Its speed across, and up if it was rising.
+    #[default]
+    All,
+    /// Only how fast it was rising.
+    Up,
+    /// None of it.
+    Nothing,
+}
+
+impl Keeps {
+    /// Every one, in the order they're shown.
+    pub const ALL: [Keeps; 3] = [Keeps::All, Keeps::Up, Keeps::Nothing];
+
+    /// Its name, in a level file.
+    pub fn word(self) -> &'static str {
+        match self {
+            Keeps::All => "all",
+            Keeps::Up => "up",
+            Keeps::Nothing => "nothing",
+        }
+    }
+
+    /// The one a level file calls `word`.
+    pub fn named(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.word() == word)
+    }
 }
 
 /// How fast a push slows, in units a second each second: a push of 10
@@ -117,6 +168,14 @@ impl Default for Character {
             turns: true,
             walk_clip: String::new(),
             stand_clip: String::new(),
+            climbs: 0.0,
+            steepest: None,
+            even: false,
+            leans: false,
+            pushes: crate::walkers::PUSHES,
+            weight: None,
+            firm: false,
+            keeps: Keeps::All,
             moving: [0.0, 0.0],
             since_ground: f32::INFINITY,
             since_press: f32::INFINITY,
@@ -124,6 +183,7 @@ impl Default for Character {
             touched: None,
             from_speed: 0.0,
             pushed: [0.0, 0.0],
+            drift: 0.0,
         }
     }
 }
@@ -148,6 +208,14 @@ impl Character {
             turns: self.turns,
             walk_clip: self.walk_clip.clone(),
             stand_clip: self.stand_clip.clone(),
+            climbs: self.climbs,
+            steepest: self.steepest,
+            even: self.even,
+            leans: self.leans,
+            pushes: self.pushes,
+            weight: self.weight,
+            firm: self.firm,
+            keeps: self.keeps,
             ..Self::default()
         }
     }
@@ -282,6 +350,11 @@ impl World {
                 }
                 continue;
             }
+            if self.is_body_character(id) {
+                self.run_as_body(id, *c, axis, frame, seconds, &mut did);
+                moved.push(id);
+                continue;
+            }
             let across = axis[0].clamp(-1.0, 1.0);
             let down = axis[1] < -0.5;
             let jump = frame.get(&c.jump);
@@ -313,7 +386,9 @@ impl World {
                     c.since_press = f32::INFINITY;
                 }
             } else if c.since_press <= c.early_press && c.since_ground <= c.grace {
-                c.moving[1] = c.jump_speed();
+                let [x, y] = self.kept_speed(id, &c);
+                c.drift = x;
+                c.moving[1] = c.jump_speed() + y;
                 c.rising = true;
                 c.since_press = f32::INFINITY;
                 c.since_ground = f32::INFINITY;
@@ -327,7 +402,12 @@ impl World {
             }
             c.moving[1] = (c.moving[1] - c.gravity() * seconds).max(-c.fastest_fall);
 
-            let by = [(c.moving[0] + c.pushed[0]) * seconds, c.moving[1] * seconds];
+            let was_grounded = grounded && !c.rising;
+            let leaving = self.kept_speed(id, &c);
+            let by = [
+                (c.moving[0] + c.pushed[0] + c.drift) * seconds,
+                c.moving[1] * seconds,
+            ];
             c.pushed = c.faded(seconds);
             let Some(touched) = self.move_by(id, by, per_unit) else {
                 continue;
@@ -349,6 +429,12 @@ impl World {
                 c.moving[0] = 0.0;
                 c.pushed[0] = 0.0;
             }
+            if touched.wall || touched.ground {
+                c.drift = 0.0;
+            } else if was_grounded {
+                // Walked off what carried it.
+                c.drift = leaving[0];
+            }
             c.touched = Some(touched);
             // Its speed and what it touched are its running state: its
             // place was moved, and marked, by `move_by`.
@@ -358,6 +444,95 @@ impl World {
             }
         }
         (moved, did)
+    }
+}
+
+impl World {
+    /// One tick of a character that's a body all through: it speeds its body
+    /// up towards where its keys go and jumps with it, and the physics does
+    /// the rest.
+    fn run_as_body(
+        &mut self,
+        id: EntityId,
+        mut c: Character,
+        axis: [f32; 2],
+        frame: &Frame,
+        seconds: f32,
+        did: &mut Vec<(EntityId, Did)>,
+    ) {
+        let (ground, wall) = self.body_stands(id);
+        let Some(body) = self.get(id).and_then(|e| e.body.as_deref()) else {
+            return;
+        };
+        let was = body.moving;
+        let mut moving = was;
+        let jump = frame.get(&c.jump);
+        c.since_ground = if ground {
+            0.0
+        } else {
+            c.since_ground + seconds
+        };
+        c.since_press = if jump.pressed {
+            0.0
+        } else {
+            c.since_press + seconds
+        };
+        let target = axis[0].clamp(-1.0, 1.0) * c.run_speed;
+        let time = if target == 0.0 {
+            c.slow_down
+        } else {
+            c.speed_up
+        };
+        c.from_speed = c.run_speed.max(moving[0].abs());
+        moving[0] = toward(moving[0], target, c.rate(time), seconds);
+        // No harder against a wall than into the air beside it: it would hang
+        // there.
+        if !ground && wall.is_some_and(|out| out * target < 0.0) {
+            moving[0] = was[0];
+        }
+        let pull = -self.gravity()[1] * body.gravity;
+        if c.since_press <= c.early_press && c.since_ground <= c.grace {
+            moving[1] = if pull > 0.0 {
+                (2.0 * pull * c.jump_height).sqrt()
+            } else {
+                c.jump_speed()
+            };
+            c.rising = true;
+            (c.since_press, c.since_ground) = (f32::INFINITY, f32::INFINITY);
+            did.push((id, Did::Jumped));
+        }
+        if c.rising && (moving[1] <= 0.0 || !jump.held) {
+            if c.lower_jump && moving[1] > 0.0 {
+                moving[1] *= 0.5;
+            }
+            c.rising = false;
+        }
+        moving[1] = moving[1].max(-c.fastest_fall);
+        if ground && c.touched.is_some_and(|t| !t.ground) {
+            did.push((id, Did::Landed));
+        }
+        let is_wall = wall.is_some();
+        if is_wall && c.touched.is_none_or(|t| !t.wall) {
+            did.push((id, Did::HitWall));
+        }
+        c.touched = Some(Touched {
+            ground,
+            wall: is_wall,
+            ..Touched::default()
+        });
+        c.moving = moving;
+        let changes = moving != was;
+        let entity = if changes {
+            self.get_mut(id)
+        } else {
+            self.state_mut(id)
+        };
+        if let Some(entity) = entity {
+            if let Some(body) = entity.body.as_deref_mut() {
+                body.moving = moving;
+            }
+            entity.character = Some(Box::new(c));
+        }
     }
 }
 
@@ -502,6 +677,18 @@ pub fn character_problem(c: &Character) -> Option<String> {
         return Some(format!(
             "its times can be 0 to {LONGEST} seconds, its jump's time up at least 0.01"
         ));
+    }
+    if !fine(c.climbs, HIGHEST) {
+        return Some(format!(
+            "the steps it climbs can be 0 to {HIGHEST} units high"
+        ));
+    }
+    if c.steepest.is_some_and(|s| !fine(s, 89.0)) {
+        return Some("its steepest slope can be 0 to 89 degrees".to_string());
+    }
+    let heaviest = crate::body::HEAVIEST;
+    if !fine(c.pushes, heaviest) || c.weight.is_some_and(|w| !fine(w, heaviest) || w == 0.0) {
+        return Some(format!("what it weighs and pushes can be up to {heaviest}"));
     }
     if [&c.moves, &c.jump].iter().any(|a| a.chars().count() > 64) {
         return Some("an action's name is too long: up to 64 letters".to_string());

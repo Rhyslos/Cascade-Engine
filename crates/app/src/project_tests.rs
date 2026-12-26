@@ -359,6 +359,7 @@ fn the_game_s_seed_and_steepest_slope_are_kept_and_left_out_when_as_made() {
         new_seed_each_play: true,
         steepest_slope: 35.0,
         gravity: [0.0, -20.0],
+        full_movement: true,
     };
     made.file.game = made.file.game.with_rules(rules);
     made.save().unwrap();

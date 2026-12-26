@@ -37,6 +37,7 @@ pub mod lights;
 pub mod lines;
 pub mod links;
 pub mod moments;
+mod mover;
 pub mod moving;
 pub mod names;
 pub mod palettes;
@@ -63,6 +64,7 @@ pub mod trails;
 pub mod turns;
 pub mod typing;
 pub mod visiting;
+pub mod walkers;
 pub mod world;
 pub mod zones;
 

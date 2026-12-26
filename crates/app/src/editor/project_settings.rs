@@ -847,6 +847,19 @@ impl Editor {
                 ) {
                     rules.steepest_slope = new_rules.steepest_slope;
                 }
+                fields::section_caps(ui, "Moving");
+                if fields::setting_row(
+                    ui,
+                    "Movement",
+                    "Full: characters meet real shapes, stand on bodies, ride them and push them. Legacy: only upright boxes and tiles, as before there were bodies, so older games play as they did.",
+                    rules.full_movement != new_rules.full_movement,
+                    |ui| {
+                        let choices = [(true, "Full"), (false, "Legacy")];
+                        widgets::segmented(ui, "Movement", &mut rules.full_movement, &choices);
+                    },
+                ) {
+                    rules.full_movement = new_rules.full_movement;
+                }
                 fields::section_caps(ui, "Gravity");
                 if fields::setting_row(
                     ui,

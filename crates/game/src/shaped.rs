@@ -85,6 +85,17 @@ impl Real {
         }
     }
 
+    /// Its points in the world.
+    pub fn in_world(&self) -> impl Iterator<Item = [f32; 2]> + '_ {
+        let at = self.middle;
+        self.points.iter().map(move |p| [at[0] + p.x, at[1] + p.y])
+    }
+
+    /// How far round its points it reaches.
+    pub fn round(&self) -> f32 {
+        self.round
+    }
+
     fn seen(&self, p: [f32; 2]) -> V2 {
         v2(p[0] - self.middle[0], p[1] - self.middle[1])
     }

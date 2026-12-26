@@ -1038,6 +1038,7 @@ fn a_saved_game_keeps_copies_whole_and_what_moves_where_it_was() {
     assert_eq!((order.len(), ids.len()), (2, 2));
     let rules = crate::starting::Rules {
         gravity: crate::world::GRAVITY,
+        full_movement: false,
         steepest_slope: 50.0,
         drawing: Default::default(),
     };

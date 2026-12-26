@@ -27,7 +27,13 @@ pub struct Walk {
     pub ahead: Vec<[f32; 2]>,
     /// How fast, in units a second.
     pub speed: f32,
+    /// How long something's been in its way, in seconds.
+    pub stuck: f32,
 }
+
+/// How long something may be in someone's way before they look for another,
+/// in seconds.
+const WAITS: f32 = 0.5;
 
 type Cell = (i32, i32);
 
@@ -322,14 +328,21 @@ impl World {
     }
 
     /// Whether `id` is someone who walks about.
-    fn walks(&self, id: EntityId) -> bool {
+    pub(crate) fn walks(&self, id: EntityId) -> bool {
         self.get(id)
             .is_some_and(|e| e.character.is_some() || e.walk.is_some())
     }
 
     /// Moves everyone walking a way on by `seconds`, at game time `now`:
     /// who moved, and who came to the end of theirs.
-    pub fn walk_ways(&mut self, seconds: f32, now: f64) -> (Vec<EntityId>, Vec<EntityId>) {
+    /// By full movement they stop at what's in their way, and after a while
+    /// go round it.
+    pub fn walk_ways(
+        &mut self,
+        seconds: f32,
+        now: f64,
+        per_unit: f32,
+    ) -> (Vec<EntityId>, Vec<EntityId>) {
         let (mut moved, mut arrived) = (Vec::new(), Vec::new());
         for id in self.having(Kind::Walk) {
             if !self.runs(id) {
@@ -341,6 +354,7 @@ impl World {
             ) else {
                 continue;
             };
+            let start = walk.ahead.clone();
             let mut at = placed.position;
             let mut left = walk.speed.max(0.0) * seconds.max(0.0);
             let mut way = [0.0, 0.0];
@@ -359,6 +373,28 @@ impl World {
                 at = next;
                 walk.ahead.pop();
             }
+            if self.full_movement && self.is_stopped(id, at, per_unit) {
+                // As it was, but for how far it got.
+                walk.ahead = start;
+                walk.stuck += seconds;
+                moved.push(id);
+                if walk.stuck >= WAITS
+                    && let Some(to) = walk.ahead.first().copied()
+                {
+                    walk.stuck = 0.0;
+                    self.known_cells = None;
+                    if let Some(mut ahead) = self.find_way(id, to, per_unit) {
+                        ahead.reverse();
+                        walk.ahead = ahead;
+                    }
+                }
+                self.show_way(id, way, now);
+                if let Some(entity) = self.state_mut(id) {
+                    entity.walk = Some(walk);
+                }
+                continue;
+            }
+            walk.stuck = 0.0;
             let parent = self.get(id).and_then(|e| e.parent());
             let local = match parent.and_then(|p| self.world_transform(p)) {
                 Some(up) => up.into_local(at),
@@ -377,6 +413,19 @@ impl World {
             }
         }
         (moved, arrived)
+    }
+
+    /// Goes with `id` towards `at` by full movement: whether something stopped
+    /// it on the way.
+    fn is_stopped(&mut self, id: EntityId, at: [f32; 2], per_unit: f32) -> bool {
+        let Some(from) = self.world_transform(id).map(|t| t.position) else {
+            return false;
+        };
+        let by = [at[0] - from[0], at[1] - from[1]];
+        self.go_by(id, by, per_unit);
+        let to = self.world_transform(id).map_or(from, |t| t.position);
+        let short = length([at[0] - to[0], at[1] - to[1]]);
+        short > crate::moving::TOUCHING.max(length(by) * 0.5)
     }
 
     /// Stops `id` walking its way, standing as its character does: whether

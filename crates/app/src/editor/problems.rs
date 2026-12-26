@@ -67,6 +67,23 @@ fn picture_in<'a>(library: Option<&'a Library>, key: &str) -> Option<&'a crate::
     library?.get(&id).filter(|e| e.kind.is_picture())
 }
 
+/// On legacy movement, characters among bodies: a body they may fall through.
+fn legacy_among_bodies(world: &World) -> Option<Problem> {
+    let (id, body) = world
+        .iter()
+        .find(|(_, e)| e.body.as_deref().is_some_and(game::body::Body::is_loose))?;
+    world.iter().find(|(_, e)| e.character.is_some())?;
+    Some(Problem {
+        weight: Weight::Warning,
+        words: format!(
+            "Characters may fall through bodies such as {}, as this game moves by legacy movement: choose Full in File › Project settings › Physics",
+            body.name
+        ),
+        place: body.name.clone(),
+        cause: Cause::Entity(id),
+    })
+}
+
 /// The level's problems: looks and tile maps whose pictures are missing,
 /// can't be read (`unreadable`, by look key), or whose pieces are gone,
 /// and looks whose clips file is missing, or whose clip or look isn't in
@@ -1027,6 +1044,9 @@ impl super::Editor {
                         read_files.text(library, entry)
                     }),
             );
+        }
+        if !self.rules.full_movement {
+            found.extend(legacy_among_bodies(&self.world));
         }
         if let Some(library) = &self.library {
             found.extend(super::code_cards::name_clashes(library));

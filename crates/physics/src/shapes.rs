@@ -131,6 +131,12 @@ impl Bit {
         Self::from_points(&[at], radius)
     }
 
+    /// The bit with these corners (up to eight), anticlockwise, each bending
+    /// outwards.
+    pub fn plain(points: &[V2]) -> Self {
+        Self::from_points(points, 0.0)
+    }
+
     /// The bit with these corners, anticlockwise, each bending outwards.
     pub(crate) fn from_points(points: &[V2], radius: f32) -> Self {
         let mut bit = Self {

@@ -29,7 +29,7 @@ const FIRM: Key = 1 << 48;
 
 /// Going farther than this in a tick, in units, is a move to another place,
 /// which pushes nothing.
-const JUMP: f32 = 3.0;
+pub(crate) const JUMP: f32 = 3.0;
 
 /// The physics of a world, if it's needed: never copied with the world, but
 /// made anew.
@@ -43,6 +43,30 @@ impl Clone for Lent {
 }
 
 impl Lent {
+    /// The physics, if it's there.
+    pub(crate) fn get(&self) -> Option<&Bodies> {
+        self.0.as_deref()
+    }
+
+    /// `id` moved itself: it's something that walks, for a while.
+    pub(crate) fn walked(&mut self, id: EntityId) {
+        if let Some(bodies) = &mut self.0
+            && bodies.walked.insert(id, bodies.tick).is_none()
+        {
+            bodies.changed.insert(id.slot() as u32);
+        }
+    }
+
+    /// Whether `id` is moved by code or a path, pushing what's in its way.
+    pub(crate) fn is_moved(&self, id: EntityId) -> bool {
+        self.0.as_ref().is_some_and(|b| {
+            b.known
+                .get(&id)
+                .is_some_and(|k| k.what == What::Moved || k.made.body.kind == Goes::Moved)
+                || b.maps.get(&id).is_some_and(|g| g.moves)
+        })
+    }
+
     /// The entity in `slot` changed in some way.
     pub(crate) fn mark(&mut self, slot: u32) {
         if let Some(bodies) = &mut self.0 {
@@ -86,11 +110,18 @@ pub enum Happened {
     Woke(EntityId),
     /// Something went wrong with it: it was put back and stopped.
     Lost(EntityId),
+    /// Something that walks was pressed between things with nowhere to go.
+    Crushed {
+        /// Who.
+        who: EntityId,
+        /// What pressed it.
+        by: EntityId,
+    },
 }
 
 /// What a body in the physics stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum What {
+pub(crate) enum What {
     /// An entity's Body part.
     Body,
     /// A collider with no body, standing still.
@@ -103,23 +134,25 @@ enum What {
 
 /// An entity as the physics knows it.
 #[derive(Debug, Clone)]
-struct Known {
-    key: Key,
-    what: What,
-    made: Made,
+pub(crate) struct Known {
+    pub(crate) key: Key,
+    pub(crate) what: What,
+    pub(crate) made: Made,
     /// Where it was in the world as last told or written.
-    placed: Transform,
+    pub(crate) placed: Transform,
     /// Its speed and spin as last written.
-    moving: ([f32; 2], f32),
+    pub(crate) moving: ([f32; 2], f32),
     /// The tick it was last placed by hand.
     by_hand: u64,
+    /// For something that walks: the body it stood on last.
+    pub(crate) stood_on: Option<EntityId>,
 }
 
 /// What an entity's body is made as.
 #[derive(Debug, Clone, PartialEq)]
-struct Made {
-    body: physics::body::Body,
-    parts: Vec<Part>,
+pub(crate) struct Made {
+    pub(crate) body: physics::body::Body,
+    pub(crate) parts: Vec<Part>,
     /// It turns with its entity.
     turns: bool,
 }
@@ -147,20 +180,22 @@ struct Traced {
 /// The physics of a world, and which entity is which body.
 #[derive(Debug)]
 pub(crate) struct Bodies {
-    space: Space,
-    known: BTreeMap<EntityId, Known>,
-    names: BTreeMap<Key, EntityId>,
+    pub(crate) space: Space,
+    pub(crate) known: BTreeMap<EntityId, Known>,
+    pub(crate) names: BTreeMap<Key, EntityId>,
     /// Whose body each entity's collider is part of.
     part_of: BTreeMap<EntityId, EntityId>,
     maps: BTreeMap<EntityId, Ground>,
+    /// What moved itself lately, and the tick it did.
+    pub(crate) walked: BTreeMap<EntityId, u64>,
     /// The entities changed, and moved, since the last step, by slot.
-    changed: BTreeSet<u32>,
+    pub(crate) changed: BTreeSet<u32>,
     moved: BTreeSet<u32>,
     next_firm: Key,
     next_born: Key,
     per_unit: f32,
     held: bool,
-    tick: u64,
+    pub(crate) tick: u64,
     /// How long a tick is.
     seconds: f32,
     /// Everything is to be looked at: it's new.
@@ -344,6 +379,7 @@ impl Bodies {
             names: BTreeMap::new(),
             part_of: BTreeMap::new(),
             maps: BTreeMap::new(),
+            walked: BTreeMap::new(),
             changed: BTreeSet::new(),
             moved: BTreeSet::new(),
             next_firm: FIRM,
@@ -423,7 +459,9 @@ impl Bodies {
             if parts.is_empty() {
                 return None;
             }
-            let walks = entity.character.is_some() || entity.walk.is_some();
+            // Full movement has room for a character that's a body all through.
+            let walks =
+                self.is_walker(entity, id) && !(world.full_movement && body.moves == Moves::Falls);
             let what = if walks { What::Walks } else { What::Body };
             let mut made = made_body(body, &frame);
             if walks {
@@ -459,7 +497,7 @@ impl Bodies {
         if parts.is_empty() {
             return None;
         }
-        let walks = entity.character.is_some() || entity.walk.is_some();
+        let walks = self.is_walker(entity, id);
         let (what, kind) = if walks {
             (What::Walks, Goes::Walks)
         } else if self.known.get(&id).is_some_and(|k| k.what == What::Moved) {
@@ -467,13 +505,17 @@ impl Bodies {
         } else {
             (What::Firm, Goes::Still)
         };
-        let body = physics::body::Body {
+        let mut parts = parts;
+        let mut body = physics::body::Body {
             kind,
             place,
             turn: Turn::by(turn),
             gravity: 0.0,
             ..physics::body::Body::default()
         };
+        if walks {
+            crate::walkers::made_walker(world, id, &mut body, &mut parts);
+        }
         Some((what, Made { body, parts, turns }))
     }
 
@@ -561,8 +603,15 @@ impl Bodies {
             placed,
             moving,
             by_hand: 0,
+            stood_on: None,
         };
         self.known.insert(id, known);
+    }
+
+    /// Whether `id` walks: a character, someone sent somewhere, or what has
+    /// moved itself lately.
+    fn is_walker(&self, entity: &Entity, id: EntityId) -> bool {
+        entity.character.is_some() || entity.walk.is_some() || self.walked.contains_key(&id)
     }
 
     /// The number the body of `id` was born with, given now if it hasn't
@@ -1028,27 +1077,6 @@ impl Bodies {
         }
     }
 
-    /// Stands everything that walks where it is, going as fast as it went.
-    fn stand_walkers(&mut self, world: &World, seconds: f32) {
-        for (id, known) in &mut self.known {
-            if known.what != What::Walks {
-                continue;
-            }
-            let Some(now) = world.world_transform(*id) else {
-                continue;
-            };
-            let place = Place::from(now.position);
-            let went = place.seen_from(Place::from(known.placed.position));
-            let moving = if went.length() > JUMP {
-                V2::ZERO
-            } else {
-                went * (1.0 / seconds)
-            };
-            known.placed = now;
-            self.space.stand(known.key, place, Turn::NONE, moving);
-        }
-    }
-
     /// Holds still what doesn't run while the game is held, and lets it go
     /// after.
     fn hold(&mut self, world: &World) {
@@ -1319,6 +1347,7 @@ impl World {
             };
             bodies.space.set_settings(settings);
         }
+        bodies.forget_walked();
         bodies.follow(self);
         bodies.hold(self);
         bodies.stand_walkers(self, seconds);
@@ -1350,6 +1379,10 @@ impl World {
         happened.extend(report.slept.iter().filter_map(name).map(Happened::Rested));
         happened.extend(report.woke.iter().filter_map(name).map(Happened::Woke));
         happened.extend(report.lost.iter().filter_map(name).map(Happened::Lost));
+        for (id, feet) in &mut self.feet {
+            let crushed = feet.crushed.take();
+            happened.extend(crushed.map(|by| Happened::Crushed { who: *id, by }));
+        }
         self.bodies = Lent(Some(bodies));
         (moved, happened)
     }

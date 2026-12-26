@@ -375,6 +375,7 @@ impl Space {
             spun: 0.0,
             glides: None,
             passes: Vec::new(),
+            stands_on: None,
             stirred: true,
             made: body,
             parts,
@@ -626,8 +627,9 @@ impl Space {
     }
 
     /// Stands something that walks at `place`, turned `turn`, going at
-    /// `moving`: nothing round it wakes until it presses on it.
-    pub fn stand(&mut self, key: Key, place: Place, turn: Turn, moving: V2) {
+    /// `moving`, on the body `on`, whose weight on it whoever stands it gives
+    /// it as a push: nothing round it wakes until it presses on it.
+    pub fn stand(&mut self, key: Key, place: Place, turn: Turn, moving: V2, on: Option<Key>) {
         let Some(slot) = self.slot(key) else {
             return;
         };
@@ -639,6 +641,8 @@ impl Space {
             kept.turn = turn.tidied();
             kept.at = place.moved(kept.turn.turn(kept.middle));
             kept.moving = moving;
+            kept.spinning = 0.0;
+            kept.stands_on = on;
             self.rehang(slot, false, V2::ZERO);
         }
     }
@@ -1680,6 +1684,9 @@ impl Space {
             if !(a.is_loose() && a.is_active() || b.is_loose() && b.is_active()) {
                 continue;
             }
+            if a.stands_on == Some(b.key) || b.stands_on == Some(a.key) {
+                continue;
+            }
             let (ia, ib) = (work.index[n.a as usize], work.index[n.b as usize]);
             let (qa, qb) = (work.quick[ia as usize], work.quick[ib as usize]);
             let (Some(bit_a), Some(bit_b)) = (
@@ -1736,6 +1743,10 @@ impl Space {
             } else {
                 contact.roll = 0.0;
             }
+            // Something locked gives a hair's breadth along a way that's a
+            // hair off: that's no giving at all.
+            let gives = |q: &Quick| most(q.ease.x, q.ease.y) + q.turn_ease;
+            let least_gives = (gives(&qa) + gives(&qb)) * 1.0e-6;
             let between = b.at.seen_from(a.at);
             for ((held, p), force) in contact
                 .points
@@ -1750,7 +1761,13 @@ impl Space {
                 let edge_b = core_b - way * bit_b.bit.radius;
                 let middle = (edge_a + edge_b + between) * 0.5;
                 let (ra, rb) = (middle, middle - between);
-                let over = |gives: f32| if gives > 0.0 { 1.0 / gives } else { 0.0 };
+                let over = |gives: f32| {
+                    if gives > least_gives {
+                        1.0 / gives
+                    } else {
+                        0.0
+                    }
+                };
                 *held = Held {
                     ra,
                     rb,
@@ -1765,6 +1782,11 @@ impl Space {
                     total: 0.0,
                     came: (qb.at(rb) - qa.at(ra)).dot(way),
                 };
+            }
+            // Neither can give: they press on each other as they did.
+            let points = &contact.points[..contact.count as usize];
+            if points.iter().all(|p| p.normal_ease == 0.0) {
+                continue;
             }
             // What's bounced off is come to first, and bounced off next step.
             let least_bounce = self.least_bounce();

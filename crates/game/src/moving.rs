@@ -85,6 +85,9 @@ pub struct Touched {
     pub wall: bool,
     /// Something stopped it going up.
     pub ceiling: bool,
+    /// It's pushing a body across: neither a wall nor the ground. Only by
+    /// full movement.
+    pub pushing: bool,
 }
 
 /// How near two edges count as touching, in units: well under a pixel,
@@ -100,6 +103,21 @@ pub const STEEPEST: f32 = 50.0;
 pub const STEEPEST_RANGE: (f32, f32) = (0.0, 85.0);
 
 impl World {
+    /// Whether things move by full movement (`mover.rs`), at home among
+    /// bodies, or by legacy movement, as they did before there were any.
+    pub fn set_full_movement(&mut self, full: bool) {
+        self.full_movement = full;
+    }
+
+    /// How long a tick is, in seconds.
+    pub(crate) fn tick_seconds(&self) -> f32 {
+        if self.tick > 0.0 {
+            self.tick
+        } else {
+            1.0 / 60.0
+        }
+    }
+
     /// Sets the steepest slope walkers can walk, in degrees from flat, kept
     /// to [`STEEPEST_RANGE`]; a number that isn't one leaves [`STEEPEST`].
     pub fn set_steepest_slope(&mut self, degrees: f32) {
@@ -122,7 +140,7 @@ impl World {
 
 /// Where the piece of line from `a` to `b` is at `x`, if it's there
 /// (never for a piece standing straight up).
-fn height_at(piece: [[f32; 2]; 2], x: f32) -> Option<f32> {
+pub(crate) fn height_at(piece: [[f32; 2]; 2], x: f32) -> Option<f32> {
     let [a, b] = piece;
     let (low, high) = (a[0].min(b[0]), a[0].max(b[0]));
     if high - low <= f32::EPSILON || x < low - TOUCHING || x > high + TOUCHING {
@@ -160,6 +178,12 @@ impl World {
     /// A child is moved in its parent's terms, so it ends up where the
     /// world sees it moved to.
     pub fn move_by(&mut self, id: EntityId, by: [f32; 2], per_unit: f32) -> Option<Touched> {
+        if self.full_movement {
+            return self.go_by(id, by, per_unit);
+        }
+        if self.get(id)?.character.is_none() {
+            self.bodies.walked(id);
+        }
         // Carried first, by however far what carries it moved since.
         if let Some((carrier, shift)) = self.carried(id) {
             self.sweep(id, shift, per_unit, Some(carrier));
@@ -431,6 +455,9 @@ impl World {
     /// they stop holding it until it has fallen clear of them. Whether it
     /// stood on any.
     pub fn drop_down(&mut self, id: EntityId, per_unit: f32) -> bool {
+        if self.full_movement {
+            return self.go_down(id, per_unit);
+        }
         let Some((_, area, layers)) = self.mover(id) else {
             return false;
         };
@@ -552,7 +579,7 @@ fn overlap(a: &Area, b: &Area) -> bool {
 /// the line between two blocks meets the one after the line (above it, or
 /// right of it), so it never slips between them; one resting on a block's
 /// top or beside its right edge doesn't meet it.
-fn meets(b: &Area, area: &Area, axis: usize) -> bool {
+pub(crate) fn meets(b: &Area, area: &Area, axis: usize) -> bool {
     if area[1][axis] - area[0][axis] > 0.0 {
         return level(b, area, axis);
     }
@@ -562,10 +589,17 @@ fn meets(b: &Area, area: &Area, axis: usize) -> bool {
 
 /// Whether two boxes overlap by more than touching along `axis` (0 across,
 /// 1 up): side by side for 1, one over the other for 0.
-fn level(a: &Area, b: &Area, axis: usize) -> bool {
+pub(crate) fn level(a: &Area, b: &Area, axis: usize) -> bool {
     a[0][axis] < b[1][axis] - TOUCHING && b[0][axis] < a[1][axis] - TOUCHING
 }
 
+/// A world on legacy movement, for the tests both movers pass.
 #[cfg(test)]
+fn new_world() -> World {
+    World::default()
+}
+
+#[cfg(test)]
+#[allow(clippy::duplicate_mod)]
 #[path = "moving_tests.rs"]
 mod tests;
