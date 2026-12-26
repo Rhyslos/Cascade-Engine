@@ -528,6 +528,40 @@ impl World {
 }
 
 impl World {
+    /// Whether the character `c` of `id` goes by its body's own speed.
+    fn runs_as_body(&self, id: EntityId, c: &Character) -> bool {
+        c.on && !c.top_down && self.is_body_character(id)
+    }
+
+    /// Pushes the character of `id` as [`Character::push`] does, one that's a
+    /// body all through by its body: whether it has one, and the push is in
+    /// range.
+    pub fn push_character(&mut self, id: EntityId, speed: [f32; 2], per_unit: f32) -> bool {
+        let character = self.get_mut(id).and_then(|e| e.character.as_deref_mut());
+        if !character.is_some_and(|c| c.push(speed)) {
+            return false;
+        }
+        let character = self.get(id).and_then(|e| e.character.as_deref());
+        if character.is_some_and(|c| self.runs_as_body(id, c))
+            && let Some(([x, y], _)) = self.speed_of(id)
+        {
+            let up = if speed[1] == 0.0 { y } else { speed[1] };
+            self.set_speed(id, Some([x + speed[0], up]), None, per_unit);
+        }
+        true
+    }
+
+    /// Notes that a knock sped the body of the character of `id` up across by
+    /// `speed`, so its running doesn't end it at once.
+    pub(crate) fn note_knocked(&mut self, id: EntityId, speed: f32) {
+        let character = self.get(id).and_then(|e| e.character.as_deref());
+        if character.is_some_and(|c| self.runs_as_body(id, c))
+            && let Some(c) = self.state_mut(id).and_then(|e| e.character.as_deref_mut())
+        {
+            c.pushed[0] += speed;
+        }
+    }
+
     /// One tick of a character that's a body all through: it speeds its body
     /// up towards where its keys go and jumps with it, and the physics does
     /// the rest.
@@ -557,12 +591,13 @@ impl World {
         } else {
             c.since_press + seconds
         };
-        let target = axis[0].clamp(-1.0, 1.0) * c.run_speed;
-        let time = if target == 0.0 {
-            c.slow_down
-        } else {
-            c.speed_up
-        };
+        let runs = axis[0].clamp(-1.0, 1.0) * c.run_speed;
+        let target = runs + c.pushed[0];
+        c.pushed = c.faded(seconds);
+        if wall.is_some_and(|out| out * c.pushed[0] < 0.0) {
+            c.pushed[0] = 0.0;
+        }
+        let time = if runs == 0.0 { c.slow_down } else { c.speed_up };
         c.from_speed = c.run_speed.max(moving[0].abs());
         moving[0] = toward(moving[0], target, c.rate(time), seconds);
         // No harder against a wall than into the air beside it: it would hang

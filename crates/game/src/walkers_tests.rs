@@ -529,3 +529,36 @@ fn it_walks_onto_a_hanging_bridge_still_or_swinging() {
         assert!(x > 11.0 && y.abs() < 0.01, "swings: {swings}: {x} {y}");
     }
 }
+
+#[test]
+fn a_push_moves_a_character_that_is_a_body() {
+    let mut world = wide();
+    let me = hero(&mut world, [0.0, 0.0]);
+    let entity = world.get_mut(me).unwrap();
+    entity.character.as_mut().unwrap().on = true;
+    entity.body = Some(Box::default());
+    run_keys(&mut world, 10);
+    world.push_character(me, [0.0, 10.0], PER_UNIT);
+    run_keys(&mut world, 5);
+    assert!(place(&world, me)[1] > 0.3, "{:?}", place(&world, me));
+    run_keys(&mut world, 60);
+    // Along, it slows as any other character's does; and a knock is alike.
+    let from = place(&world, me)[0];
+    world.push_character(me, [8.0, 0.0], PER_UNIT);
+    run_keys(&mut world, 30);
+    let went = place(&world, me)[0] - from;
+    assert!((0.6..1.0).contains(&went), "pushed {went}");
+    let weight = world.weight_of(me).unwrap().0;
+    world.knock(me, [-8.0 * weight, 0.0], None, PER_UNIT);
+    run_keys(&mut world, 30);
+    let back = place(&world, me)[0] - from;
+    assert!(back.abs() < 0.1, "knocked back to {back}");
+}
+
+fn run_keys(world: &mut World, ticks: u32) {
+    let frame = crate::input::Devices::default().sample(&crate::input::Actions::default());
+    for _ in 0..ticks {
+        world.step_bodies(TICK, PER_UNIT);
+        world.run_characters(&frame, TICK, PER_UNIT, 0.0);
+    }
+}

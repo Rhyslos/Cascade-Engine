@@ -222,7 +222,12 @@ impl World {
         at: Option<[f32; 2]>,
         per_unit: f32,
     ) -> bool {
-        self.ask_body(id, per_unit, &Ask::Knock(knock, at))
+        let before = self.speed_of(id);
+        let done = self.ask_body(id, per_unit, &Ask::Knock(knock, at));
+        if let (Some((before, _)), Some((after, _))) = (before, self.speed_of(id)) {
+            self.note_knocked(id, after[0] - before[0]);
+        }
+        done
     }
 
     /// Knocks the body of `id` round: anticlockwise, over how hard it is to
