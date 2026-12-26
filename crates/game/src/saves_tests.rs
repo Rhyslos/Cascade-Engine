@@ -12,6 +12,7 @@ fn sample() -> GameSave {
         light: [0.5, 0.25, 1.0],
         look: Some("Winter".to_string()),
         format: FORMAT,
+        about: "Spring 5, year 1".to_string(),
         level: "Cave".to_string(),
         world: "format = 1\n".to_string(),
         camera_start: Some([3.0, -4.5]),
@@ -53,6 +54,35 @@ fn a_saved_game_reads_back_as_it_was_written() {
     let save = sample();
     let text = write(&save).unwrap();
     assert_eq!(read(&text).unwrap(), save);
+}
+
+#[test]
+fn what_a_save_says_about_itself_is_read_without_the_rest() {
+    let folder = std::env::temp_dir().join(format!("cascade-about-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let longest = "\u{1}".repeat(LONGEST_ABOUT);
+    for about in [
+        "Spring 5, year 1",
+        "",
+        "Åse's \"farm\"\nlevel = 3\n",
+        &longest,
+    ] {
+        let save = GameSave {
+            about: about.to_string(),
+            world: "x".repeat(20_000),
+            ..sample()
+        };
+        std::fs::write(file(&folder, "Slot 1"), write(&save).unwrap()).unwrap();
+        assert_eq!(saved_about(&folder, "Slot 1").as_deref(), Some(about));
+    }
+    // One from before, one that's no save, and none.
+    std::fs::write(file(&folder, "Old"), "format = 6\nlevel = \"A\"\n").unwrap();
+    std::fs::write(file(&folder, "Odd"), "nonsense").unwrap();
+    assert_eq!(saved_about(&folder, "Old").as_deref(), Some(""));
+    assert_eq!(saved_about(&folder, "Odd"), None);
+    assert_eq!(saved_about(&folder, "Gone"), None);
+    let _ = std::fs::remove_dir_all(folder);
 }
 
 #[test]

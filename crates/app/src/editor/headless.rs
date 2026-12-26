@@ -1172,7 +1172,10 @@ end
         // Loaded after its camera moved, it's seen as it was saved.
         let camera = editor.world.active_camera().expect("a camera");
         editor.world.place_mut(camera).expect("there").position = [130.0, 0.0];
-        editor.save_game("Slot 1");
+        editor.save_game("Slot 1", "In the cave");
+        let saves = editor.saves_folder().expect("a project's");
+        let about = game::saves::saved_about(&saves, "Slot 1");
+        assert_eq!(about.as_deref(), Some("In the cave"));
         editor.load_game("Slot 1");
         assert_eq!(editor.camera_moved(), [30.0, 0.0]);
         assert_eq!(editor.world.steepest_slope(), 20.0);
@@ -1280,7 +1283,7 @@ end
         assert_eq!(places(&editor), [50.0], "one hero, where the room's stood");
         play_ticks(&mut editor, 5..=8);
         // Saved in the room, and loaded: what's outside is still kept.
-        editor.save_game("Inside");
+        editor.save_game("Inside", "");
         editor.play.forget_kept();
         editor.load_game("Inside");
         stand(&mut editor, 70.0);
@@ -1363,7 +1366,7 @@ end
         play_ticks(&mut editor, 1..=4);
         assert_eq!(editor.play.elsewhere(), Some("Cave"));
         assert_eq!(light(&editor), [0.5, 0.25, 1.0]);
-        editor.save_game("Dusk");
+        editor.save_game("Dusk", "");
         play_ticks(&mut editor, 5..=6);
         assert_eq!(light(&editor), [1.0; 3]);
         editor.load_game("Dusk");
@@ -1478,7 +1481,7 @@ end
         editor.save_as_entity_file(enemy);
         editor.play();
         play_ticks(&mut editor, 1..=4);
-        editor.save_game("One");
+        editor.save_game("One", "");
         heard(&mut editor);
         editor.load_game("One");
         assert_eq!(heard(&mut editor), ["Loaded the saved game One"]);
@@ -1505,7 +1508,7 @@ end
         // One that couldn't be loaded again isn't said to be saved.
         let door = named(&editor, "Door");
         editor.world.place_mut(door).expect("there").position = [f32::INFINITY, 0.0];
-        editor.save_game("One");
+        editor.save_game("One", "");
         assert_eq!(
             heard(&mut editor),
             ["Couldn't save the game as One: Door's position isn't a number that fits"]
@@ -1545,7 +1548,7 @@ end
         editor.open_project(&root).expect("it opens");
         editor.console.echo();
         editor.play();
-        editor.save_game("One");
+        editor.save_game("One", "");
         play_ticks(&mut editor, 1..=3);
         assert!(editor.game.as_ref().expect("playing").is_held());
         editor.load_game("One");
@@ -1673,7 +1676,7 @@ end
             go(&mut editor, "Town")
         });
         time("coming back to it", &mut || go(&mut editor, "Farm"));
-        time("saving the year", &mut || editor.save_game("Year"));
+        time("saving the year", &mut || editor.save_game("Year", ""));
         let folder = root.join(crate::editor::code_cards::SAVES);
         let file = game::saves::file(&folder, "Year");
         let size = std::fs::metadata(&file).expect("saved").len();

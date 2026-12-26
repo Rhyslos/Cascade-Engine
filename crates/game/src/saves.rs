@@ -17,11 +17,17 @@ use std::time::SystemTime;
 /// A saved game's extension.
 pub const EXTENSION: &str = "csave";
 /// The file's format: a newer one is refused.
-pub const FORMAT: u32 = 6;
+pub const FORMAT: u32 = 7;
 /// The most bytes a saved game may have.
 pub const MAX_BYTES: usize = 64 << 20;
 /// The longest a save's name may be.
 pub const LONGEST_NAME: usize = 64;
+
+/// The longest what a save says about itself may be, in letters.
+pub const LONGEST_ABOUT: usize = 500;
+/// How much of a save's start is read for it, in bytes: more than the longest
+/// takes, each letter written the longest way.
+const ABOUT_WITHIN: u64 = 8 << 10;
 
 /// A save's picture's extension, beside its file.
 pub const PICTURE_EXTENSION: &str = "png";
@@ -44,6 +50,10 @@ impl std::error::Error for SaveError {}
 pub struct GameSave {
     /// The file's format.
     pub format: u32,
+    /// What the game said is in it, for a list of saves (`World.savedAbout`):
+    /// near the start, to be read without the rest.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub about: String,
     /// The level it was in, by name.
     pub level: String,
     /// The level's entities, as a level file's text.
@@ -370,6 +380,25 @@ pub fn saved_on(folder: &Path, name: &str) -> Option<String> {
     let when = jiff::Timestamp::try_from(when).ok()?;
     let local = when.to_zoned_datetime(jiff::tz::TimeZone::system());
     Some(local.strftime("%Y-%m-%d %H:%M").to_string())
+}
+
+/// What the game saved as `name` in `folder` says is in it, read without the
+/// rest: `None` when there's none, or it can't be read.
+pub fn saved_about(folder: &Path, name: &str) -> Option<String> {
+    use std::io::Read;
+    #[derive(Deserialize)]
+    struct Start {
+        #[serde(default)]
+        about: String,
+    }
+    let mut start = Vec::new();
+    let file = std::fs::File::open(file(folder, name)).ok()?;
+    file.take(ABOUT_WITHIN).read_to_end(&mut start).ok()?;
+    let start = String::from_utf8_lossy(&start);
+    // Words on several lines may have one that looks like the next field.
+    let ends = start.match_indices("\nlevel = ").map(|(at, _)| at);
+    let mut read = ends.filter_map(|at| toml::from_str::<Start>(&start[..at]).ok());
+    read.next().map(|start| start.about)
 }
 
 /// Deletes the game saved as `name` in `folder`, and its picture. None

@@ -557,8 +557,9 @@ impl Editor {
 
     /// Game code asked to save the game as `name`: the level as it is now,
     /// every module on its entities and the code for the whole game, written
-    /// in the project's saves folder. Said in the Console.
-    pub(super) fn save_game(&mut self, name: &str) {
+    /// in the project's saves folder, `about` saying what's in it. Said in
+    /// the Console.
+    pub(super) fn save_game(&mut self, name: &str, about: &str) {
         let Some(file) = self.save_file(name) else {
             return;
         };
@@ -587,6 +588,7 @@ impl Editor {
         let played = self.played();
         let save = game::saves::GameSave {
             format: game::saves::FORMAT,
+            about: about.to_string(),
             level,
             world,
             camera_start: self.world.camera_start(),
@@ -911,8 +913,8 @@ impl Editor {
                 if let Some(visit) = self.game.as_mut().and_then(|b| b.take_visit_wanted()) {
                     self.visit_level(&visit);
                 }
-                if let Some(name) = self.game.as_mut().and_then(|b| b.take_save_wanted()) {
-                    self.save_game(&name);
+                if let Some(save) = self.game.as_mut().and_then(|b| b.take_save_wanted()) {
+                    self.save_game(&save.name, &save.about);
                 }
                 if let Some(name) = self.game.as_mut().and_then(|b| b.take_load_wanted()) {
                     self.load_game(&name);

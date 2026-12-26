@@ -88,7 +88,7 @@ pub use stops::{
     Stopped, when_trouble,
 };
 pub use tags::{nearest, within};
-pub use things::{MOST_MADE, Part, Thing, Things, Values};
+pub use things::{MOST_MADE, Part, SaveWanted, Thing, Things, Values};
 
 use crate::TICKS_PER_SECOND;
 use crate::clips::Clips;
@@ -206,6 +206,7 @@ pub const CALLS: &[&str] = &[
     "tile_map",
     "saved_games",
     "saved_on",
+    "saved_about",
     "delete_save",
     // Screens: shown and hidden, and their texts and bars set.
     "show_screen",
@@ -886,9 +887,9 @@ impl Bridge {
         Ok(())
     }
 
-    /// The saved game game code asked to save, by name, once its tick has
+    /// The saved game game code asked to save, once its tick has
     /// run: the caller writes it ([`Bridge::saved_modules`] gives what to keep).
-    pub fn take_save_wanted(&mut self) -> Option<String> {
+    pub fn take_save_wanted(&mut self) -> Option<SaveWanted> {
         self.lua
             .app_data_mut::<Context>()
             .and_then(|mut c| c.save_wanted.take())

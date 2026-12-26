@@ -86,8 +86,9 @@ export single module World {{
     -- starts over: the same one again too, for the next floor of a mine.
     method visit(LevelFile level, Entity who, Tag at: nothing, bool fresh: false) {{ }}
     -- Saves the game under a name: the level, its entities and their code's values,
-    -- and the single modules, but for those left out in Project settings.
-    method saveGame(string name) {{ }}
+    -- and the single modules, but for those left out in Project settings. About is
+    -- what `savedAbout` says of it, for a list of saves.
+    method saveGame(string name, string about: \"\") {{ }}
     -- Loads the game saved under a name.
     method loadGame(string name) {{ }}
     -- Whether there's a game saved under this name.
@@ -96,6 +97,9 @@ export single module World {{
     method Array(string) savedGames() {{ return []; }}
     -- When the game under this name was saved, like 2026-05-31 14:05: empty if there's none.
     method string savedOn(string name) {{ return \"\"; }}
+    -- What the game under this name was saved with to say what's in it, read without
+    -- loading it: empty if nothing was, or there's none.
+    method string savedAbout(string name) {{ return \"\"; }}
     -- Deletes the game saved under a name.
     method deleteSave(string name) {{ }}
     -- Every entity with a component of this module.
@@ -294,8 +298,8 @@ return {
 			look = function(_)
 				return E.option("Look", engine.world_look())
 			end,
-			saveGame = function(_, name)
-				engine.save_game(name)
+			saveGame = function(_, name, about)
+				engine.save_game(name, about or "")
 			end,
 			loadGame = function(_, name)
 				engine.load_game(name)
@@ -305,6 +309,9 @@ return {
 			end,
 			savedOn = function(_, name)
 				return engine.saved_on(name)
+			end,
+			savedAbout = function(_, name)
+				return engine.saved_about(name)
 			end,
 			deleteSave = function(_, name)
 				engine.delete_save(name)
@@ -584,9 +591,20 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         context(lua, |c| c.look.clone())
     });
     // Saved games, made and loaded once the tick's code has run.
-    call!(lua, engine, "save_game", |lua, name: Option<String>| {
+    call!(lua, engine, "save_game", |lua,
+                                     (name, about): (
+        Option<String>,
+        String
+    )| {
         let name = usable_save(name, "World.saveGame")?;
-        context(lua, |c| c.save_wanted = Some(name))
+        let letters = about.chars().count();
+        if letters > crate::saves::LONGEST_ABOUT {
+            return Err(mlua::Error::runtime(format!(
+                "World.saveGame( … ) was given {letters} letters about the game: at most {} fit, as it's a line for a list of saves, like \"Spring 5, year 1\".",
+                crate::saves::LONGEST_ABOUT
+            )));
+        }
+        context(lua, |c| c.save_wanted = Some(SaveWanted { name, about }))
     });
     call!(lua, engine, "load_game", |lua, name: Option<String>| {
         let name = usable_save(name, "World.loadGame")?;
@@ -617,11 +635,20 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 .unwrap_or_default()
         })
     });
+    call!(lua, engine, "saved_about", |lua, name: Option<String>| {
+        let name = usable_save(name, "World.savedAbout")?;
+        context(lua, |c| {
+            c.saves
+                .as_ref()
+                .and_then(|folder| crate::saves::saved_about(folder, &name))
+                .unwrap_or_default()
+        })
+    });
     call!(lua, engine, "delete_save", |lua, name: Option<String>| {
         let name = usable_save(name, "World.deleteSave")?;
         context(lua, |c| {
             // One asked for earlier this tick isn't made after all.
-            c.save_wanted.take_if(|wanted| *wanted == name);
+            c.save_wanted.take_if(|wanted| wanted.name == name);
             let Some(folder) = &c.saves else {
                 return Ok(());
             };
@@ -653,6 +680,15 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         })
     });
     Ok(())
+}
+
+/// A saved game game code asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveWanted {
+    /// Its name.
+    pub name: String,
+    /// What it says is in it, for a list of saves.
+    pub about: String,
 }
 
 /// The project's saved entities, by name, as given to the bridge.

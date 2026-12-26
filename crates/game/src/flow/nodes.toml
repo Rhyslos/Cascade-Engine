@@ -1417,8 +1417,8 @@ job = "world"
 menu = "Saving and holding still"
 icon = "save"
 says = "Saves the game under a name."
-in = ["name|Name|words|Save 1"]
-cas = "World.saveGame({name})"
+in = ["name|Name|words|Save 1", "about|About|words||rare"]
+cas = "World.saveGame({name}, {about})"
 [[node]]
 key = "loadGame"
 name = "Load game"
@@ -1954,6 +1954,14 @@ menu = "The game"
 says = "When a game was saved, like 2026-05-31 14:05. Empty if there's none."
 in = ["name|Name|words|Save 1"]
 value = ["value||words|World.savedOn({name})"]
+[[node]]
+key = "savedAbout"
+name = "Saved about"
+job = "values"
+menu = "The game"
+says = "What a game was saved with to say what's in it, read without loading it."
+in = ["name|Name|words|Save 1"]
+value = ["value||words|World.savedAbout({name})"]
 [[node]]
 key = "isShown"
 name = "Is shown"

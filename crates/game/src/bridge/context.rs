@@ -59,7 +59,7 @@ pub(super) struct Context {
     /// The game's saves folder, if it has one.
     pub(super) saves: Option<std::path::PathBuf>,
     /// The saved game game code asked to save, and to load, this tick.
-    pub(super) save_wanted: Option<String>,
+    pub(super) save_wanted: Option<super::SaveWanted>,
     pub(super) load_wanted: Option<String>,
     /// What game code asked of sound since the editor last took it.
     pub(super) sounds: Vec<super::sounds::SoundAsk>,
