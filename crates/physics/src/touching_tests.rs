@@ -239,7 +239,9 @@ proptest! {
                 prop_assert!(there.far.abs() < 2.0e-3, "{} apart at the end", there.far);
                 let just = apart(&a, &b.placed(by * (met.part * 0.99), Turn::NONE));
                 prop_assert!(just.far > -1.0e-3);
-                prop_assert!((met.out - there.way).length() < 0.05 || there.far < 1.0e-3);
+                // Corner to corner a hair apart, any way out will do.
+                let hair = there.far.abs() + a.radius + b.radius < 5.0e-3;
+                prop_assert!((met.out - there.way).length() < 0.05 || there.far < 1.0e-3 || hair);
             }
             None => prop_assert!(least > -2.0e-3, "it went {least} deep and met nothing"),
         }

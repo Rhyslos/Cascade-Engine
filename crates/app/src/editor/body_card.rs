@@ -25,12 +25,12 @@ fn about(moves: Moves) -> &'static str {
     }
 }
 
-/// The Body card of the entity `id`, if it has one (or it's `add`ed, asked by
-/// + Component, with a collider round its picture, `fit`, when neither it nor
-/// what's in it has one): how it moves, its weight, its share of gravity, how
-/// it slows down, what holds it, and the settings few need. While the game
-/// runs (`running`) it says how it's moving. Its ⋯ menu removes it. Gives
-/// back an undo step's name when a change is to be kept.
+/// The Body card of the entity `id`, if it has one: how it moves, its weight,
+/// its share of gravity, how it slows down, what holds it, and the settings
+/// few need. `add`, asked by the component menu, gives it one, with a collider
+/// round its picture (`fit`) when neither it nor what's in it has one. While
+/// the game runs (`running`) it says how it's moving. Its ⋯ menu removes it.
+/// Gives back an undo step's name when a change is to be kept.
 pub(super) fn body_card(
     ui: &mut egui::Ui,
     world: &mut World,

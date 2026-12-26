@@ -298,11 +298,8 @@ fn a_hold_stops_it_and_it_goes_on_as_it_was_going() {
 #[test]
 fn every_setting_takes_whether_its_awake_asleep_or_touching() {
     type Change = fn(&mut World, EntityId);
-    let with = |w: &mut World, id, f: fn(&mut Body)| {
-        f(w.get_mut(id).unwrap().body.as_mut().unwrap());
-    };
-    let _ = with;
-    let changes: [(&str, Change, fn([f32; 2], &World, EntityId) -> bool); 7] = [
+    type Came = fn([f32; 2], &World, EntityId) -> bool;
+    let changes: [(&str, Change, Came); 7] = [
         (
             "no gravity and a speed up",
             |w, id| {
