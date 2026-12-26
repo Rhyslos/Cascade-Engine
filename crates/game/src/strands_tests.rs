@@ -159,3 +159,43 @@ fn a_level_plays_the_same_without_its_strands() {
     };
     assert_eq!(run(true), run(false));
 }
+
+#[test]
+fn a_flag_streams_in_a_level_with_nothing_that_falls_or_walks() {
+    let (mut world, id) = with(Strand::cloth(), [0.0, 5.0]);
+    let fan = world.spawn("Fan", Transform::at([0.0, 5.0]));
+    let wind = ZoneArea {
+        way: [12.0, 0.0],
+        ..ZoneArea::new(What::Wind)
+    };
+    world.get_mut(fan).unwrap().zone = Some(Zone {
+        shape: ZoneShape::Circle {
+            radius: 5.0,
+            offset: [0.0, 0.0],
+        },
+        area: Some(Box::new(wind)),
+        ..Default::default()
+    });
+    let mut strands = Strands::default();
+    for n in 0..120 {
+        world.step_bodies(1.0 / 60.0, 16.0);
+        world.place_mut(fan).unwrap().position[1] = 5.0 + f32::from(n as u8) * 0.001;
+        strands.step(&world, f64::from(n) / 60.0, &SEEN, false);
+    }
+    assert!(tip(&strands, id)[0] > 0.6, "{:?}", tip(&strands, id));
+    assert!(world.areas.stirred.is_empty(), "nothing's kept for later");
+}
+
+#[test]
+fn a_cape_is_where_its_wearer_was_as_time_goes_back() {
+    let (mut world, id) = with(Strand::cloth(), [0.0, 5.0]);
+    let mut strands = Strands::default();
+    for n in 0..60 {
+        world.place_mut(id).unwrap().position[0] = n as f32 * 0.2;
+        strands.step(&world, f64::from(n) / 60.0, &SEEN, false);
+    }
+    world.place_mut(id).unwrap().position[0] = 0.0;
+    strands.step(&world, 0.0, &SEEN, false);
+    let (_, _, points) = strands.each().next().unwrap();
+    assert!(points.iter().all(|p| p[0].abs() < 0.3), "{points:?}");
+}

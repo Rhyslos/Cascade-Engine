@@ -13,7 +13,7 @@ use crate::library::Piece;
 use crate::ui::fields;
 use crate::ui::theme::colour;
 use crate::ui::widgets;
-use eframe::egui::{self, Rect, Ui, pos2, vec2};
+use eframe::egui::{self, Rect, Ui, vec2};
 use std::sync::Arc;
 
 /// The blue laid over a colliding piece.
@@ -107,24 +107,23 @@ pub(super) fn draw_collision<'a>(
             painter.rect_stroke(rect, 0.0, edge, egui::StrokeKind::Inside);
             continue;
         }
-        for (row, spans) in outline_rows(&tile.outline, [piece.w, piece.h]) {
-            for [a, b] in spans {
-                painter.rect_filled(
-                    Rect::from_min_max(
-                        rect.min + vec2(a * zoom, row as f32 * zoom),
-                        rect.min + vec2(b * zoom, (row + 1) as f32 * zoom),
-                    ),
-                    0.0,
-                    fill,
-                );
+        for outline in tile.outlines() {
+            for (row, spans) in outline_rows(outline, [piece.w, piece.h]) {
+                for [a, b] in spans {
+                    painter.rect_filled(
+                        Rect::from_min_max(
+                            rect.min + vec2(a * zoom, row as f32 * zoom),
+                            rect.min + vec2(b * zoom, (row + 1) as f32 * zoom),
+                        ),
+                        0.0,
+                        fill,
+                    );
+                }
             }
+            let place = |p: &[f32; 2]| rect.min + vec2(p[0], p[1]) * zoom;
+            let points: Vec<egui::Pos2> = outline.iter().map(place).collect();
+            painter.add(egui::Shape::closed_line(points, edge));
         }
-        let points: Vec<egui::Pos2> = tile
-            .outline
-            .iter()
-            .map(|p| pos2(rect.left() + p[0] * zoom, rect.top() + p[1] * zoom))
-            .collect();
-        painter.add(egui::Shape::closed_line(points, edge));
     }
 }
 

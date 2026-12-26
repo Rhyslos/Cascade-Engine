@@ -283,6 +283,9 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 let to = to.and_then(|to| from_number(&c.world, to));
                 let joint = Joint {
                     to,
+                    // Where on the one before it was joined says nothing of
+                    // this one.
+                    there: joint.there.filter(|_| joint.to == to),
                     held: None,
                     ..joint
                 };

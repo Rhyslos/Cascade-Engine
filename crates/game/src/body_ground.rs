@@ -121,18 +121,32 @@ impl Solid<'_> {
             (low.floor() as i32, high.floor() as i32)
         });
         let mut points = Vec::new();
-        for y in cells[1].0..=cells[1].1 {
-            for x in cells[0].0..=cells[0].1 {
-                for corners in self.corners((x, y)) {
-                    points.clear();
-                    points.extend(corners.iter().map(|c| {
-                        let local = [(x as f32 + c.x) * side[0], (y as f32 + c.y) * side[1]];
-                        V2::from(placed.then(&crate::world::Transform::at(local)).position)
-                    }));
-                    found((x, y), &points);
-                }
+        let mut look = |(x, y): Cell| {
+            for corners in self.corners((x, y)) {
+                points.clear();
+                points.extend(corners.iter().map(|c| {
+                    let local = [(x as f32 + c.x) * side[0], (y as f32 + c.y) * side[1]];
+                    V2::from(placed.then(&crate::world::Transform::at(local)).position)
+                }));
+                found((x, y), &points);
             }
+        };
+        let [(left, right), (bottom, top)] = cells;
+        let many = [(left, right), (bottom, top)].map(|(a, b)| i64::from(b) - i64::from(a) + 1);
+        if many[0] * many[1] <= crate::colliders::MOST_CELLS_LOOKED_AT {
+            let row = |y| (left..=right).map(move |x| (x, y));
+            (bottom..=top).flat_map(row).for_each(look);
+            return;
         }
+        // So wide, only what's painted is gone through, in the same order.
+        let within = |(x, y): &Cell| (left..=right).contains(x) && (bottom..=top).contains(y);
+        let near = |low: Cell, high: Cell| {
+            low.0 <= right && left <= high.0 && low.1 <= top && bottom <= high.1
+        };
+        let painted = self.map.cells_in_chunks(near).map(|(at, _)| at);
+        let mut painted: Vec<Cell> = painted.filter(within).collect();
+        painted.sort_unstable_by_key(|(x, y)| (*y, *x));
+        painted.into_iter().for_each(&mut look);
     }
 
     /// Whether the place `at`, in cells across the map, is in something

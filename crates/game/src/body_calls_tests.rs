@@ -758,3 +758,36 @@ fn a_touch_is_heard_from_when_its_linked_until_its_unlinked() {
     let said = played(&mut world, one, code, 180);
     assert_eq!(said, ["touched", "touched", "touched"]);
 }
+
+#[test]
+fn why_two_don_t_touch_knows_of_joints_carrying_and_a_child_that_falls_by_itself() {
+    let mut world = World::default();
+    floor(&mut world);
+    let cart = crate_at(&mut world, "Cart", [0.0, 0.0]);
+    let wheel = crate_at(&mut world, "Wheel", [0.2, 0.2]);
+    let joint = crate::joints::Joint {
+        to: Some(cart),
+        ..crate::joints::Joint::new(crate::joints::Is::Weld)
+    };
+    world.get_mut(wheel).unwrap().joint = Some(Box::new(joint));
+    run(&mut world, 2);
+    let words = world.why_apart(cart, wheel, PER_UNIT);
+    assert!(words.contains("joined"), "{words}");
+    let me = world.spawn("Me", Transform::at([9.0, 0.0]));
+    world.get_mut(me).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    let load = crate_at(&mut world, "Load", [9.0, 0.5]);
+    world.carry(me, load, [0.0, 0.5]).unwrap();
+    run(&mut world, 2);
+    let words = world.why_apart(me, load, PER_UNIT);
+    assert!(words.contains("carries"), "{words}");
+    // A child with a body of its own lies on its parent as on anything.
+    let shelf = crate_at(&mut world, "Shelf", [-9.0, 0.0]);
+    let vase = crate_at(&mut world, "Vase", [0.0, 1.5]);
+    world.set_parent(vase, Some(shelf)).unwrap();
+    let words = world.why_apart(shelf, vase, PER_UNIT);
+    assert!(words.contains("units apart"), "{words}");
+    run(&mut world, 60);
+    assert!((place(&world, vase)[1] - 1.0).abs() < 0.02);
+    let words = world.why_apart(shelf, vase, PER_UNIT);
+    assert!(words.contains("touching"), "{words}");
+}

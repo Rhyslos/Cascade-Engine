@@ -167,3 +167,11 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn an_angle_however_big_is_still_a_turn() {
+    for angle in [1.0e12, 1.0e15, -3.0e20, 1.0e30, f64::from(f32::MAX)] {
+        let (s, c) = sine_and_cosine(angle);
+        assert!((s * s + c * c - 1.0).abs() < 1.0e-9, "{angle}: {s} {c}");
+    }
+}

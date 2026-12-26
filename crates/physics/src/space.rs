@@ -380,7 +380,7 @@ impl Space {
 
     /// Puts a body in, made of `parts`, in place of any called the same.
     pub fn put(&mut self, key: Key, body: Body, parts: Vec<Part>) -> Result<(), Unfit> {
-        let bits = made_bits(&parts)?;
+        let bits = made_bits(&parts, body.kind == Kind::Falls)?;
         if !body.place.is_finite() || !body.moving.is_finite() || !body.spinning.is_finite() {
             return Err(Unfit::new(
                 "A body's place and speed must be ordinary numbers.",
@@ -1676,8 +1676,12 @@ impl Space {
             }
         }
         // One-way parts let through whatever came from their other side.
-        let one_way = |k: &Kept, bit: &KeptBit| k.parts[bit.part as usize].one_way;
-        let (way_a, way_b) = (one_way(a, bit_a), one_way(b, bit_b));
+        // Something loose lies on what stands firm, whatever its own parts.
+        let one_way = |k: &Kept, bit: &KeptBit, on: &Kept| {
+            let lies = k.is_loose() && matches!(on.made.kind, Kind::Still | Kind::Moved);
+            k.parts[bit.part as usize].one_way.filter(|_| !lies)
+        };
+        let (way_a, way_b) = (one_way(a, bit_a, b), one_way(b, bit_b, a));
         let mut passes = None;
         if way_a.is_some() || way_b.is_some() {
             let (platform, on, bit) = if way_a.is_some() {
@@ -1703,7 +1707,10 @@ impl Space {
                 let came = (platform.went - on.went).dot(up);
                 let speed = (on.moving - platform.moving).dot(up);
                 let from_front = deepest + most(came, 0.0) > -2.0 * SLOP;
-                if out.dot(up) < 0.25 || !from_front || speed > 1.0 {
+                // Loose, it lies on what's under it that doesn't come up.
+                let lies = platform.is_loose() && out.dot(up) < -0.25;
+                let meets = lies && on.moving.dot(up) <= 1.0;
+                if !meets && (out.dot(up) < 0.25 || !from_front || speed > 1.0) {
                     passes = Some((if way_a.is_some() { n.b } else { n.a }, which));
                     now = Touch::NONE;
                 }
@@ -2758,10 +2765,10 @@ impl Space {
 }
 
 /// The parts' bits, each knowing whose it is.
-fn made_bits(parts: &[Part]) -> Result<Vec<KeptBit>, Unfit> {
+fn made_bits(parts: &[Part], falls: bool) -> Result<Vec<KeptBit>, Unfit> {
     let mut all = Vec::new();
     for (n, part) in parts.iter().enumerate() {
-        all.extend(bits_of(part)?.into_iter().map(|bit| KeptBit {
+        all.extend(bits_of(part, falls)?.into_iter().map(|bit| KeptBit {
             bit,
             part: n as u32,
             leaf: 0,

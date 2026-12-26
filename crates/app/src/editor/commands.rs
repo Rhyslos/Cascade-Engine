@@ -283,6 +283,7 @@ impl Editor {
         self.area_shaping.let_go();
         self.shaping.let_go();
         self.collider_shaping.let_go();
+        self.ends_dragged.let_go();
         if let Some(page) = &mut self.clips_page {
             page.hitboxes.let_go();
         }

@@ -359,6 +359,15 @@ impl World {
                 let fast = (knock / heavy * 0.6).min(FLIES) * flies / (1.0 + far);
                 moving = [0, 1].map(|x| moving[x] + by[x] / far * fast);
             }
+            // Far off, sums run out of numbers.
+            let fastest = crate::body::FASTEST;
+            let moving = moving.map(|v| {
+                if v.is_finite() {
+                    v.clamp(-fastest, fastest)
+                } else {
+                    0.0
+                }
+            });
             let Some(kept) = self.get_mut(bit) else {
                 continue;
             };
@@ -549,14 +558,15 @@ impl World {
         let (map, collider) = (entity.tiles.as_deref()?, entity.collider.as_ref()?);
         let size = cell_size(map, per_unit);
         let (draw, chunk) = (entity.draw.clone(), format!("{}Chunk", entity.name));
-        // Each as it'll be: its name, where it stands, its look and collider.
-        let mut each: Vec<(String, Transform, Option<Look>, Collider)> = Vec::new();
+        // Each as it'll be: its name, where it stands, its look and
+        // what's solid of it.
+        let mut each: Vec<(String, Transform, Option<Look>, Vec<Collider>)> = Vec::new();
         for cell in cells {
             let solid = crate::body_ground::Solid { map, collider };
             let corners = solid.corners(*cell);
-            let Some(ring) = corners.first() else {
+            if corners.is_empty() {
                 continue;
-            };
+            }
             let tile = map.tile(map.get(*cell)?);
             let turn = map.turn(*cell);
             // Where its picture's feet go: turned round the cell's middle.
@@ -577,16 +587,13 @@ impl World {
                 position: [middle[0] + feet[0], middle[1] + feet[1]],
                 ..turned
             });
-            let points = ring
-                .iter()
-                .map(|p| {
-                    let at = [
-                        (cell.0 as f32 + p.x) * size[0],
-                        (cell.1 as f32 + p.y) * size[1],
-                    ];
-                    standing.into_local(placed.then(&Transform::at(at)).position)
-                })
-                .collect();
+            let place = |p: &V2| {
+                let at = [
+                    (cell.0 as f32 + p.x) * size[0],
+                    (cell.1 as f32 + p.y) * size[1],
+                ];
+                standing.into_local(placed.then(&Transform::at(at)).position)
+            };
             let look = tile.map(|tile| {
                 let mut look = Look::new(&tile.picture);
                 look.set_cut(Some(map.part_of(tile)));
@@ -600,16 +607,19 @@ impl World {
                     ..Default::default()
                 })
             });
-            let own = Collider {
+            let surface = made_of.or_else(|| collider.surface.clone());
+            // Solid in several places, it's one thing still.
+            let solids = corners.iter().map(|ring| Collider {
                 turns: true,
                 layers: collider.layers,
-                surface: made_of.or_else(|| collider.surface.clone()),
+                surface: surface.clone(),
                 ..Collider::solid(Shape::Outline {
-                    points,
+                    points: ring.iter().map(place).collect(),
                     holes: Vec::new(),
                 })
-            };
-            each.push((name, standing, look, own));
+            });
+            let solids = solids.collect();
+            each.push((name, standing, look, solids));
         }
         let body = || Some(Box::new(Body::default()));
         let whole = match cells {
@@ -622,12 +632,18 @@ impl World {
             }
         };
         let mut made = None;
-        for (name, standing, look, own) in each {
+        for (name, standing, look, solids) in each {
+            let mut solids = solids.into_iter();
             let one = self.spawn(&name, standing);
             let kept = self.get_mut(one)?;
             kept.look = look;
             kept.draw.clone_from(&draw);
-            kept.collider = Some(own);
+            kept.collider = solids.next();
+            for more in solids {
+                let child = self.spawn_child(one, &name, Transform::default());
+                self.get_mut(child)?.collider = Some(more);
+            }
+            let kept = self.get_mut(one)?;
             match whole {
                 Some(whole) => {
                     let above = self.world_transform(whole)?;

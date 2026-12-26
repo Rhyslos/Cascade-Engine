@@ -206,10 +206,22 @@ impl World {
         id: EntityId,
         skeleton: &Skeleton,
         which: Which,
-        (stiff, lasts): (f32, Option<f32>),
+        (mut stiff, mut lasts): (f32, Option<f32>),
         time: f64,
         per_unit: f32,
     ) -> bool {
+        match self.limp_of(id).filter(|l| l.whole && which != Which::All) {
+            // Getting up, they're on their feet at once, for only some of
+            // them to go limp.
+            Some(limp) if limp.rising.is_some() => {
+                let mut limp = limp.clone();
+                limp.rising = limp.rising.map(|r| Rising { left: 0.0, ..r });
+                self.rise(id, limp);
+            }
+            // All limp already, a blow doesn't have them get up.
+            Some(limp) => (stiff, lasts) = (limp.stiff, limp.lasts),
+            None => {}
+        }
         let Some(placed) = self.world_transform(id) else {
             return false;
         };
@@ -601,6 +613,25 @@ impl World {
     fn sleeps(&self, id: EntityId) -> bool {
         let body = self.get(id).and_then(|e| e.body.as_deref());
         body.is_some_and(|b| b.asleep)
+    }
+
+    /// Has the physics go on by itself for a tick of `seconds` at the game's
+    /// `time`, with whoever's limp and what breaks: no one walks, and no game
+    /// code runs.
+    pub fn step_alone<'a>(
+        &mut self,
+        skeletons: &'a dyn Fn(&str) -> Option<&'a Skeleton>,
+        time: f64,
+        seconds: f32,
+        per_unit: f32,
+    ) {
+        self.hold_limbs(skeletons, time, per_unit);
+        self.step_bodies(seconds, per_unit);
+        self.follow_limbs(skeletons, time, seconds, per_unit);
+        let broke = self.break_due(seconds, per_unit);
+        for id in broke.broken.into_iter().chain(broke.faded) {
+            self.despawn(id);
+        }
     }
 
     /// `id`, getting up, a moment on.

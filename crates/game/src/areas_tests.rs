@@ -332,3 +332,25 @@ fn areas_kept_as_looked_at_are_as_looked_at_anew_whatever_changes() {
         }
     }
 }
+
+#[test]
+fn a_magnet_is_counted_in_the_gravity_of_what_it_pulls() {
+    let mut world = World::default();
+    let materials = crate::materials::Material::ready_made();
+    world.set_materials(crate::materials::Materials::new(&materials));
+    let magnet = ZoneArea {
+        material: "Metal".into(),
+        ..ZoneArea::new(What::Pull)
+    };
+    zone(&mut world, [0.0, 0.0], [8.0, 8.0], magnet);
+    let [plain, metal] = ["", "Metal"].map(|made_of| {
+        let one = loose(&mut world, [0.0, -2.0]);
+        let collider = world.get_mut(one).unwrap().collider.as_mut().unwrap();
+        collider.surface = Some(Box::new(crate::colliders::Surface {
+            material: made_of.into(),
+            ..Default::default()
+        }));
+        world.felt_there(one, PER_UNIT).0[1]
+    });
+    assert!(plain == -50.0 && metal > plain + 10.0, "{plain} {metal}");
+}

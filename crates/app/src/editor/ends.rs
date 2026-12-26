@@ -49,6 +49,13 @@ impl End {
 #[derive(Debug, Default)]
 pub(super) struct EndsDragged(Option<(EntityId, End, [f32; 2])>);
 
+impl EndsDragged {
+    /// Lets go of a drag going on, as something's undone in the middle of it.
+    pub(super) fn let_go(&mut self) {
+        self.0 = None;
+    }
+}
+
 /// Every end of `id`'s, each from its entity's place.
 fn ends_of(world: &World, id: EntityId) -> Vec<(End, [f32; 2])> {
     let Some(entity) = world.get(id) else {
@@ -82,8 +89,14 @@ fn ends_of(world: &World, id: EntityId) -> Vec<(End, [f32; 2])> {
     ends
 }
 
-/// Puts an end of `id`'s at `at`, from its entity's place.
+/// Puts an end of `id`'s at `at`, from its entity's place, as far off as it
+/// may be.
 fn set_end(world: &mut World, id: EntityId, end: End, at: [f32; 2]) {
+    let far = match end {
+        End::Strand(_) => game::strands::LONGEST,
+        _ => game::colliders::BIGGEST,
+    };
+    let at = at.map(|v| v.clamp(-far, far));
     // The other end is kept as the other sees it.
     let to = world.get(id).and_then(|e| e.joint.as_ref()?.to);
     let there = world.world_transform(id).map(|placed| {
@@ -241,5 +254,16 @@ mod tests {
         let ends = ends_of(&world, id);
         assert_eq!(ends.len(), 6);
         assert!(ends.iter().all(|(_, at)| *at == [5.0, 6.0]));
+    }
+
+    #[test]
+    fn a_strand_s_end_dragged_far_off_can_be_opened_again() {
+        let mut world = World::default();
+        let id = world.spawn("Vine", Transform::default());
+        world.get_mut(id).unwrap().strand = Some(Box::default());
+        set_end(&mut world, id, End::Strand(1), [5_000.0, 6.0]);
+        let strand = world.get(id).unwrap().strand.as_ref().unwrap();
+        assert_eq!(strand.to, Some([100.0, 6.0]));
+        assert!(game::level::read(&game::level::write(&world)).is_ok());
     }
 }

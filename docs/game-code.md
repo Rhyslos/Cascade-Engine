@@ -498,7 +498,7 @@ is entity.isOnGround() && Input.isPressed(Action.Jump)? then {
     }
 }
 ```
-- **Moving platforms:** a collider with "Carries what stands on it" ticked (Properties' Collider card) takes along whatever ends its `move` standing on it, by however far the platform moved this tick, however it was moved: by its own code setting `entity.position`, by its parent, or by hand. The carrying happens at the start of the carried one's next `move`, before its own distance, so move every tick, as above. Walls still stop it while carried. On **Full** movement, in a level with something with a Body in it, a moving platform pushes it from the side too, and it's `Crushed` when it has nowhere to go; otherwise it isn't pushed.
+- **Moving platforms:** a collider with "Carries what stands on it" ticked (Properties' Collider card) takes along whatever ends its `move` standing on it, by however far the platform moved this tick, however it was moved: by its own code setting `entity.position`, by its parent, or by hand. The carrying happens at the start of the carried one's next `move`, before its own distance, so move every tick, as above. Walls still stop it while carried. On **Full** movement a moving platform pushes it from the side too, and it's `Crushed` when it has nowhere to go: it passes through that platform then, until it's clear of it, and can stand on it again. On **Legacy** it isn't pushed.
 - **Something it's already inside doesn't hold it,** so it can always get out (after being moved by hand, say).
 - **Lines (hills and slopes):** a line is met by the middle of the entity's feet. It walks along a line up and down slopes as steep as the game's **Steepest slope** (File › Project settings, 50° as made), staying on the ground, so `isOnGround()` stays `true` going downhill. A steeper slope stops it like a wall while it walks (`hitWall()`); from the air it lands on any slope. Like a one-way platform, a line lets it jump up through from below, and `dropDown()` drops through it.
 
@@ -618,7 +618,7 @@ end
 - **`entity.knock(strength)`** pushes it once, as a hit does: a strength of 6 gives a weight of 1 a speed of 6, and a weight of 2 a speed of 3. With a place (`entity.knock([6, 0], hit.point)`) it spins it too. **`entity.knockRound(strength)`** only spins it.
 - **`entity.pushOn(strength)`** and **`entity.twist(strength)`** push and twist it for this tick, as an engine does: use them in `update`. A weight of 1 needs 50 to hold it up against the world's gravity.
 - Both take a third value, `true` for a strength in the body's own way round: a rocket pushes the way it points.
-- **`entity.glideTo(place)`** sends one moved **By hand** to a place over the next tick, pushing what's in its way and carrying what stands on it. A second value is how it's turned there, in degrees. Setting `entity.position` instead puts it there at once, whatever is in the way.
+- **`entity.glideTo(place)`** sends one moved **By hand** to a place over the next tick, pushing what's in its way and carrying what stands on it. A second value is how it's turned there, in degrees. Setting `entity.position` instead puts it there at once, whatever is in the way; set a little on every tick, a body that falls is taken along at that speed instead, and stopped by walls.
 - **`entity.rest()`** puts it to rest until something wakes it, **`entity.wake()`** wakes it, and **`entity.isResting()`** says which.
 
 **What it touches:**

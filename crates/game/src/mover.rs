@@ -23,6 +23,8 @@ use physics::maths::{Turn, V2, v2};
 use physics::shapes::Bit;
 use std::collections::BTreeMap;
 
+/// The farthest one move goes, in units.
+const FARTHEST: f32 = 1.0e6;
 /// A lip this low is walked over whatever its card says: a plank lying on
 /// the ground, two tiles a hair apart.
 const LIP: f32 = 0.13;
@@ -120,7 +122,9 @@ type Piece = (EntityId, Option<i32>, Option<usize>);
 #[derive(Debug, Clone)]
 pub(crate) struct Thing {
     pub(crate) entity: EntityId,
+    /// Its cell, for a tile: the first of `run` side by side.
     pub(crate) cell: Option<(i32, i32)>,
+    pub(crate) run: i32,
     pub(crate) form: Form,
     pub(crate) one_way: bool,
     /// A body that falls: it's pushed, not walked into as a wall is.
@@ -149,6 +153,7 @@ impl Thing {
         Self {
             entity,
             cell: None,
+            run: 1,
             form,
             one_way: false,
             loose: false,
@@ -636,6 +641,14 @@ impl World {
         if self.get(id)?.character.is_none() {
             self.bodies.walked(id);
         }
+        let sane = |v: f32| {
+            if v.is_finite() {
+                v.clamp(-FARTHEST, FARTHEST)
+            } else {
+                0.0
+            }
+        };
+        let by = by.map(sane);
         let mut feet = self.feet.remove(&id).unwrap_or_default();
         feet.crushed = None;
         let shift = self.carry_of(&feet);
@@ -650,13 +663,13 @@ impl World {
         }
         going.get_out(&mut feet);
         feet.crushed = feet.crushed.map(|by| Bodies::owner(self, by));
-        let by = by.map(|v| if v.is_finite() { v } else { 0.0 });
         let wanted = going.frame.see_way(by);
         let mut touched = going.go(&feet, wanted, None);
         feet.wanted = by.map(|v| v / seconds);
-        feet.on = going.footing(self, &feet);
+        feet.on = going.footing(self, &feet, per_unit);
         // Down between two steep things and not falling, it stands as well.
-        let stays = wanted[1] < -TOUCHING && going.gone.iter().all(|v| v.abs() < TOUCHING);
+        let still = going.gone.iter().all(|v| v.abs() < TOUCHING);
+        let stays = wanted[1] < 0.0 && still && going.gone[1] > wanted[1] * 0.5;
         let wedged = stays && feet.on.is_none() && !going.ways.flat;
         feet.wedged = if wedged {
             (feet.wedged + 1).min(WEDGED)
@@ -1480,7 +1493,7 @@ impl Going {
     }
 
     /// What it stands on now.
-    fn footing(&self, world: &World, feet: &Feet) -> Option<Footing> {
+    fn footing(&self, world: &World, feet: &Feet, per_unit: f32) -> Option<Footing> {
         let at = self.own.feet();
         let counts = |t: &Thing| self.counts(feet, t, None);
         let near = [at - TOUCHING, at + TOUCHING];
@@ -1510,10 +1523,12 @@ impl Going {
         let at = self.frame.back([hold.at, at]);
         let placed = world.world_transform(thing.entity)?;
         world.get(thing.entity)?.blocking()?;
-        let felt = world.felt_at(thing.entity, thing.cell);
+        let run = (thing.cell, thing.run);
+        let cell = crate::colliders::cell_of_run(world, thing.entity, run, at, per_unit);
+        let felt = world.felt_at(thing.entity, cell);
         Some(Footing {
             entity: thing.entity,
-            cell: thing.cell,
+            cell,
             normal: self.frame.back_way(hold.out.into()),
             at,
             local: placed.into_local(at),
@@ -1536,8 +1551,15 @@ impl Going {
         let still: Vec<&Thing> = self.things.iter().filter(|t| t.meets_area(&near)).collect();
         feet.dropping
             .retain(|p| still.iter().any(|t| t.piece() == *p));
-        feet.through
-            .retain(|e| still.iter().any(|t| t.entity == *e));
+        // What it passes through may be stood on once it's only touched, as a
+        // lift that came down on it is.
+        let within = [
+            [low[0] + 2.0 * TOUCHING, low[1] + 2.0 * TOUCHING],
+            [high[0] - 2.0 * TOUCHING, high[1] - 2.0 * TOUCHING],
+        ];
+        let inside = |t: &&&Thing| t.meets_area(&within);
+        let still: Vec<EntityId> = still.iter().filter(inside).map(|t| t.entity).collect();
+        feet.through.retain(|e| still.contains(e));
     }
 }
 
@@ -1677,6 +1699,7 @@ impl World {
             let thing = |form: Form, cell: Option<(i32, i32)>| Thing {
                 entity: *other,
                 cell,
+                run: 1,
                 one_way: collider.one_way || matches!(form, Form::Line(..)),
                 form,
                 loose,
@@ -1718,6 +1741,7 @@ impl World {
                         });
                         found.extend(blocks.iter().map(|b| Thing {
                             one_way: b.one_way,
+                            run: b.run,
                             ..thing(area_form(b.area), b.cell)
                         }));
                         continue;

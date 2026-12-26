@@ -429,6 +429,11 @@ impl World {
             let axis = frame.get(&c.moves).axis;
             if c.top_down {
                 self.show_walking(id, &c, axis, now);
+                if self.is_body_character(id) {
+                    self.walk_as_body(id, *c, axis, seconds, &mut did);
+                    moved.push(id);
+                    continue;
+                }
                 if let Some(c) = self.walk_top_down(id, *c, axis, seconds, per_unit, &mut did)
                     && let Some(entity) = self.state_mut(id)
                 {
@@ -544,7 +549,7 @@ impl World {
 impl World {
     /// Whether the character `c` of `id` goes by its body's own speed.
     fn runs_as_body(&self, id: EntityId, c: &Character) -> bool {
-        c.on && !c.top_down && self.is_body_character(id)
+        c.on && self.is_body_character(id)
     }
 
     /// Pushes the character of `id` as [`Character::push`] does, one that's a
@@ -556,23 +561,30 @@ impl World {
             return false;
         }
         let character = self.get(id).and_then(|e| e.character.as_deref());
-        if character.is_some_and(|c| self.runs_as_body(id, c))
-            && let Some(([x, y], _)) = self.speed_of(id)
+        let character = character.filter(|c| self.runs_as_body(id, c));
+        if let Some((top_down, ([x, y], _))) = character.map(|c| c.top_down).zip(self.speed_of(id))
         {
-            let up = if speed[1] == 0.0 { y } else { speed[1] };
+            let up = match (top_down, speed[1]) {
+                (true, by) => y + by,
+                (false, 0.0) => y,
+                (false, up) => up,
+            };
             self.set_speed(id, Some([x + speed[0], up]), None, per_unit);
         }
         true
     }
 
-    /// Notes that a knock sped the body of the character of `id` up across by
+    /// Notes that a knock sped the body of the character of `id` up by
     /// `speed`, so its running doesn't end it at once.
-    pub(crate) fn note_knocked(&mut self, id: EntityId, speed: f32) {
+    pub(crate) fn note_knocked(&mut self, id: EntityId, speed: [f32; 2]) {
         let character = self.get(id).and_then(|e| e.character.as_deref());
         if character.is_some_and(|c| self.runs_as_body(id, c))
             && let Some(c) = self.state_mut(id).and_then(|e| e.character.as_deref_mut())
         {
-            c.pushed[0] += speed;
+            c.pushed[0] += speed[0];
+            if c.top_down {
+                c.pushed[1] += speed[1];
+            }
         }
     }
 
@@ -665,7 +677,82 @@ impl World {
     }
 }
 
+impl World {
+    /// One tick of a character seen from above that's a body all through: it
+    /// speeds its body up the way `axis` points, and the physics does the
+    /// rest.
+    fn walk_as_body(
+        &mut self,
+        id: EntityId,
+        mut c: Character,
+        axis: [f32; 2],
+        seconds: f32,
+        did: &mut Vec<(EntityId, Did)>,
+    ) {
+        let Some(was) = self.get(id).and_then(|e| Some(e.body.as_deref()?.moving)) else {
+            return;
+        };
+        let way = c.way_of(axis);
+        c.moving = was;
+        c.note_speed();
+        let mut wants = [0.0, 0.0];
+        for n in 0..2 {
+            wants[n] = way[n] * c.run_speed + c.pushed[n];
+            let time = if way[n] == 0.0 {
+                c.slow_down
+            } else {
+                c.speed_up
+            };
+            c.moving[n] = toward(was[n], wants[n], c.rate(time), seconds);
+        }
+        c.pushed = c.faded(seconds);
+        // What it goes against that doesn't give is a wall, whichever way.
+        let stops = |at: &crate::body_calls::Contact| {
+            let into = at.normal[0] * wants[0] + at.normal[1] * wants[1];
+            into < -0.5 * crate::world::length(wants) && !self.is_loose_body(at.other)
+        };
+        let wall = self.contacts(id).iter().any(stops);
+        if wall && c.touched.is_none_or(|t| !t.wall) {
+            did.push((id, Did::HitWall));
+        }
+        c.touched = Some(Touched {
+            wall,
+            ..Touched::default()
+        });
+        let moving = c.moving;
+        let entity = if moving == was {
+            self.state_mut(id)
+        } else {
+            self.get_mut(id)
+        };
+        if let Some(entity) = entity {
+            if let Some(body) = entity.body.as_deref_mut() {
+                body.moving = moving;
+            }
+            entity.character = Some(Box::new(c));
+        }
+    }
+}
+
 impl Character {
+    /// The way `axis` points, for one seen from above: never faster
+    /// diagonally.
+    fn way_of(&self, axis: [f32; 2]) -> [f32; 2] {
+        let way = axis.map(|v| {
+            if v.is_finite() {
+                v.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            }
+        });
+        let length = (way[0] * way[0] + way[1] * way[1]).sqrt();
+        if length > 1.0 {
+            way.map(|v| v / length)
+        } else {
+            way
+        }
+    }
+
     /// Whether it changes its look's clip itself: its walking and standing
     /// clips are both chosen.
     fn plays_clips(&self) -> bool {
@@ -741,17 +828,7 @@ impl World {
         per_unit: f32,
         did: &mut Vec<(EntityId, Did)>,
     ) -> Option<Character> {
-        let mut way = axis.map(|v| {
-            if v.is_finite() {
-                v.clamp(-1.0, 1.0)
-            } else {
-                0.0
-            }
-        });
-        let length = (way[0] * way[0] + way[1] * way[1]).sqrt();
-        if length > 1.0 {
-            way = way.map(|v| v / length);
-        }
+        let way = c.way_of(axis);
         c.note_speed();
         for (n, way) in way.into_iter().enumerate() {
             let target = way * c.run_speed;

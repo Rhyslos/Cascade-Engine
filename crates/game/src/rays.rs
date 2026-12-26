@@ -113,12 +113,14 @@ impl World {
             }
         }
         let (t, block, normal) = best?;
+        let point = [from[0] + way[0] * t, from[1] + way[1] * t];
+        let run = (block.cell, block.run);
         Some(Hit {
             entity: block.entity,
-            point: [from[0] + way[0] * t, from[1] + way[1] * t],
+            point,
             normal,
             distance: long * t,
-            cell: block.cell,
+            cell: crate::colliders::cell_of_run(self, block.entity, run, point, per_unit),
         })
     }
 }

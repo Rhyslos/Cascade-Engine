@@ -97,6 +97,7 @@ pub(super) fn joint_card(
     let entity = world.get(id)?;
     let name = entity.name.clone();
     let before = entity.joint.as_deref().cloned();
+    let found = found_there(world, id).unwrap_or_default();
     let mut joint = before.clone();
     let mut holding = false;
     let whose = || format!("Change {name}'s joint");
@@ -151,7 +152,7 @@ pub(super) fn joint_card(
                             "Joined to nothing, it's held by a place in the world.",
                         );
                     }
-                    holding |= ends(ui, pending, shown, &whose);
+                    holding |= ends(ui, pending, shown, found, &whose);
                     let is = shown.is;
                     let far = f64::from(BIGGEST);
                     let turns = is.turns();
@@ -308,11 +309,22 @@ fn is_above(world: &World, id: EntityId, other: EntityId) -> bool {
     false
 }
 
-/// The rows for where a joint's two ends are.
+/// Where the other end of the joint of `id` is found, from what it's joined
+/// to, or in the world.
+fn found_there(world: &World, id: EntityId) -> Option<[f32; 2]> {
+    let [there, _] = world.joint_ends(id)?;
+    let to = world.get(id)?.joint.as_deref()?.to;
+    let placed = to.and_then(|to| world.world_transform(to));
+    Some(placed.map_or(there, |placed| placed.into_local(there)))
+}
+
+/// The rows for where a joint's two ends are, its other's `found` there until
+/// it's set.
 fn ends(
     ui: &mut egui::Ui,
     pending: &mut Pending,
     shown: &mut Joint,
+    found: [f32; 2],
     whose: &dyn Fn() -> String,
 ) -> bool {
     let mut holding = false;
@@ -335,7 +347,7 @@ fn ends(
     fields::row(ui, "Other end", |ui| {
         let choices = [(false, "Found as it starts"), (true, "Set")];
         if widgets::segmented(ui, "Other end", &mut set, &choices) {
-            shown.there = set.then_some([0.0, 0.0]);
+            shown.there = set.then_some(found);
             pending.step = Some(whose());
         }
     });

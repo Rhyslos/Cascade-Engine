@@ -40,6 +40,7 @@ pub(crate) struct Stepped {
     walked: BTreeMap<EntityId, u64>,
     never: Never,
     holds: Holds,
+    kin: BTreeMap<EntityId, EntityId>,
     gravity: [f32; 2],
     materials: Materials,
     held: bool,
@@ -147,6 +148,7 @@ impl World {
                 walked: self.bodies.walked_map(),
                 never: self.never.clone(),
                 holds: self.holds.clone(),
+                kin: self.kin.clone(),
                 gravity: self.gravity(),
                 materials: self.materials.clone(),
                 held: self.held,
@@ -196,6 +198,7 @@ impl World {
                 self.feet = by.feet.clone();
                 self.never = by.never.clone();
                 self.holds = by.holds.clone();
+                self.kin.clone_from(&by.kin);
                 self.held = by.held;
                 self.full_movement = by.full_movement;
                 self.tick = by.seconds;

@@ -694,7 +694,6 @@ impl Bodies {
             if walks {
                 made.kind = Goes::Walks;
             }
-            made.family = id.to_bits();
             (made.place, made.turn) = (place, Turn::by(turn));
             let turns = true;
             return Some((
@@ -769,7 +768,7 @@ impl Bodies {
             made.body.tags = entity.map_or(0, |e| self.tag_bits(&e.tags));
             let kin = world.kin.get(&id).copied().unwrap_or(id);
             if !world.kin.is_empty() && (kin != id || world.kin.values().any(|k| *k == id)) {
-                made.body.family = u64::from(kin.slot() as u32) + 1;
+                made.body.family = kin.to_bits() | 1 << 63;
             }
             let others = world.never.iter().filter_map(|(a, b)| match () {
                 () if *a == id => Some(b),
@@ -927,8 +926,14 @@ impl Bodies {
         let goes_on = std::mem::take(&mut world.goes_on);
         let fresh = self.fresh;
         self.take_in(world);
-        if fresh && goes_on {
+        if fresh && (goes_on || !self.sleepers.is_empty()) {
+            // What sleeps isn't woken by the ground and the areas it's in
+            // coming after it.
             self.trace_near(world, 0.0);
+            world.know_areas();
+            world.areas.stirred.clear();
+        }
+        if fresh && goes_on {
             let touching = self.space.recall_touching();
             self.count_touches(&[], &touching);
         }
@@ -1148,10 +1153,14 @@ impl Bodies {
                 // it's dragged, instead of saving up its fall.
                 let dragged = self.tick - known.by_hand <= 2 && known.by_hand > 0;
                 known.by_hand = self.tick;
-                self.space.place(key, place, turn);
-                if dragged {
-                    let speed = place.seen_from(Place::from(was.position)) * (1.0 / self.seconds);
+                if dragged && far <= JUMP && !known.frozen && world.runs(id) {
+                    // The step takes it there from where it was.
+                    let was = Place::from(was.position);
+                    let speed = place.seen_from(was) * (1.0 / self.seconds);
+                    self.space.place(key, was, turn);
                     self.space.set_moving(key, speed, 0.0);
+                } else {
+                    self.space.place(key, place, turn);
                 }
             }
             What::Walks => {}
@@ -1675,9 +1684,11 @@ fn made_body(body: &Body, frame: &Transform) -> physics::body::Body {
 pub use physics::space::Counts;
 
 impl World {
-    /// Whether anything in the world needs the physics.
+    /// Whether anything in the world needs the physics: a body, or by full
+    /// movement someone who walks, for a lift to press on and to be touched.
     fn needs_physics(&self) -> bool {
         self.has_any(Kind::Body)
+            || (self.full_movement && (self.has_any(Kind::Character) || !self.feet.is_empty()))
     }
 
     /// How gravity pulls bodies, in units a second each second, across and
@@ -1739,6 +1750,9 @@ impl World {
         self.area_time += f64::from(seconds);
         if !self.needs_physics() {
             self.goes_on = false;
+            // Looked at still, for the wind in the grass, but nothing's woken.
+            self.know_areas();
+            self.areas.stirred.clear();
             // The last body's gone: what still touches no longer does.
             let left = self.bodies.0.take().map(|b| b.all_part());
             return (Vec::new(), left.unwrap_or_default());

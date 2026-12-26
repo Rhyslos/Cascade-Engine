@@ -350,10 +350,11 @@ impl Kept {
     }
 }
 
-/// A part's bits: a one-way part's are the sides that face its way.
-pub(crate) fn bits_of(part: &Part) -> Result<Vec<Bit>, Unfit> {
+/// A part's bits: a one-way part's are the sides that face its way, but for
+/// one that `falls`, which must lie on something too.
+pub(crate) fn bits_of(part: &Part, falls: bool) -> Result<Vec<Bit>, Unfit> {
     let bits = part.shape.bits()?;
-    let Some(way) = part.one_way else {
+    let Some(way) = part.one_way.filter(|_| !falls) else {
         return Ok(bits);
     };
     let (way, long) = way.direction();

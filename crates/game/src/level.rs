@@ -180,6 +180,12 @@ struct File {
     /// In a saved game: what's carried, by its number and its carrier's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     carried: Vec<(usize, usize, crate::carrying::Hold)>,
+    /// In a saved game: what was let go of, and who by, still in each other.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    leaving: Vec<[usize; 2]>,
+    /// In a saved game: who holds on to what.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    holding_on: Vec<[usize; 2]>,
     /// In a saved game: the gravity game code set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     gravity: Option<[f32; 2]>,
@@ -1426,8 +1432,12 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
             trail: entity.trail.as_deref().map(trail_written),
             trace: entity.trace.clone(),
             joint: entity.joint.as_deref().map(|joint| {
+                // Joined to what's gone, it holds nothing: not the world.
+                let gone = joint.to.is_some_and(|to| world.get(to).is_none());
                 Box::new(crate::joints::Joint {
-                    held: joint.held.filter(|_| played.is_some()),
+                    held: joint.held.filter(|_| played.is_some() && !gone),
+                    there: joint.there.filter(|_| !gone),
+                    off: joint.off || gone,
                     ..joint.clone()
                 })
             }),
@@ -1564,6 +1574,14 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
             }),
         })
         .collect();
+    // Pairs of entities by their numbers, kept only by a saved game.
+    let pairs = |all: &mut dyn Iterator<Item = (EntityId, EntityId)>| {
+        let both = |(a, b)| Some([*number.get(&a)?, *number.get(&b)?]);
+        let mut pairs: Vec<[usize; 2]> =
+            all.filter(|_| played.is_some()).filter_map(both).collect();
+        pairs.sort_unstable();
+        pairs
+    };
     let file = File {
         format: FORMAT,
         categories: world.categories.clone(),
@@ -1574,18 +1592,12 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
         }),
         level_code: world.level_code.iter().map(saved_component).collect(),
         built_in,
-        never: if played.is_some() {
-            let mut pairs = Vec::new();
-            for (a, b) in &world.never {
-                if let (Some(a), Some(b)) = (number.get(a), number.get(b)) {
-                    pairs.push([*a, *b]);
-                }
-            }
-            pairs.sort_unstable();
-            pairs
-        } else {
-            Vec::new()
-        },
+        never: pairs(&mut world.never.iter().copied()),
+        leaving: pairs(&mut world.holds.leaving.iter().copied()),
+        holding_on: pairs(&mut world.feet.iter().filter_map(|(id, feet)| {
+            let on = feet.holds.as_ref()?;
+            Some((*id, on.entity))
+        })),
         carried: if played.is_some() {
             let held = world.holds.held.iter();
             held.filter_map(|(what, h)| Some((*number.get(what)?, *number.get(&h.by?)?, *h)))
@@ -2589,6 +2601,18 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
             )));
         };
         world.set_never_meet(a, b, true);
+    }
+    for [a, b] in &file.leaving {
+        if let (Some(&a), Some(&b)) = (ids.get(*a), ids.get(*b))
+            && a != b
+        {
+            world.holds.leaving.insert((a.min(b), a.max(b)));
+        }
+    }
+    for [who, on] in &file.holding_on {
+        if let (Some(&who), Some(&on)) = (ids.get(*who), ids.get(*on)) {
+            world.hold_on(who, on);
+        }
     }
     for (n, left) in &file.lying {
         let left = (*left as f32).clamp(0.0, crate::breaking::LONGEST * 2.0);

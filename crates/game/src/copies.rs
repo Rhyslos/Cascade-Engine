@@ -292,6 +292,13 @@ impl World {
                 }
             }
         }
+        for (theirs, id) in &made {
+            // Held by a place in the world, it's held as far from it there.
+            let own = *id == onto && own.contains(&Part::Joint);
+            if let Some(stood) = from.world_transform(*theirs).filter(|_| !own) {
+                self.hang_as(*id, &stood);
+            }
+        }
         for id in made.values() {
             // What the copy has as its own points into its own world already.
             let theirs = |part| *id != onto || !own.contains(&part);

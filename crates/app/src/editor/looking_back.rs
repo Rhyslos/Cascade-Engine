@@ -121,13 +121,15 @@ impl Editor {
     /// each drawing.
     fn go_on_alone(&mut self) {
         let seconds = 1.0 / self.ticks_per_second.max(1) as f32;
-        let per_unit = self.pixels.per_unit;
+        let (per_unit, time) = (self.pixels.per_unit, self.clock.time());
         let Some(past) = &mut self.looking_back.past else {
             return;
         };
         if let Some(ran) = &mut past.alone {
             *ran += 1;
-            self.world.step_bodies(seconds, per_unit);
+            let files = &self.skeleton_files;
+            let of = |file: &str| files.get(file)?.0.as_ref();
+            self.world.step_alone(&of, time, seconds, per_unit);
         }
     }
 
@@ -261,8 +263,8 @@ fn moved_far(was: &game::world::Transform, now: &game::world::Transform) -> bool
     by[0].hypot(by[1]) > 0.005 || (now.rotation - was.rotation).abs() > 0.005
 }
 
-/// Lets the bodies `ids` of `world` (all of them if none) fall, tumble and
-/// come to rest, everything else as it is, and leaves them so: how many went
+/// Lets the bodies `ids` of `world`, and those below them (all there are if
+/// none is given), fall, tumble and come to rest, everything else as it is, and leaves them so: how many went
 /// somewhere, and whether all came to rest.
 pub(super) fn settle(
     world: &mut World,
@@ -279,11 +281,18 @@ pub(super) fn settle(
         .map(|(id, _)| id)
         .filter(|id| falls(world, *id))
         .collect();
-    let picked: Vec<_> = if ids.iter().any(|id| all.contains(id)) {
-        ids.iter().copied().filter(|id| all.contains(id)).collect()
-    } else {
-        all.clone()
+    // A cart settles with its wheels, and a bridge with its planks.
+    let below = |id: &game::world::EntityId| {
+        let mut at = Some(*id);
+        while let Some(here) = at.filter(|here| !ids.contains(here)) {
+            at = world.get(here).and_then(|e| e.parent());
+        }
+        at.is_some()
     };
+    let mut picked: Vec<_> = all.iter().copied().filter(below).collect();
+    if picked.is_empty() {
+        picked.clone_from(&all);
+    }
     for id in &all {
         if let Some(body) = tried.get_mut(*id).and_then(|e| e.body.as_mut()) {
             body.frozen = !picked.contains(id);

@@ -253,6 +253,12 @@ pub fn sine_and_cosine(angle: f64) -> (f64, f64) {
     if !angle.is_finite() {
         return (0.0, 1.0);
     }
+    // So far round that quarters can't be told apart, whole turns go first.
+    let angle = if angle.abs() > 1.0e12 {
+        angle % (2.0 * HALF_TURN)
+    } else {
+        angle
+    };
     let quarters = (angle / (HALF_TURN / 2.0)).round();
     let left = angle - quarters * (HALF_TURN / 2.0);
     let square = left * left;

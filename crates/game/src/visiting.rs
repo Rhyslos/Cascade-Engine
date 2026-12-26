@@ -21,6 +21,7 @@ impl World {
             None => self.spawn(&top.name, stood),
             Some(id) => {
                 self.drop_limbs(id);
+                self.let_all_go(id);
                 let _ = self.set_parent(id, None);
                 let children = self.get(id).map(|e| e.children().to_vec());
                 for child in children.unwrap_or_default() {
@@ -119,6 +120,25 @@ mod tests {
         }
         let [x, y] = house.world_transform(here).unwrap().position;
         assert!((x - 2.0).abs() < 0.1 && y.abs() < 0.1, "{x} {y}");
+    }
+
+    #[test]
+    fn who_comes_back_isn_t_still_carrying_what_they_left() {
+        let mut town = World::default();
+        let hero = town.spawn("Hero", Transform::at([0.0, 0.0]));
+        let load = town.spawn("Load", Transform::at([0.0, 1.0]));
+        let entity = town.get_mut(load).unwrap();
+        entity.collider = Some(crate::colliders::Collider::solid(crate::colliders::NEW_BOX));
+        entity.body = Some(Box::default());
+        let lift = town.spawn("Lift", Transform::at([3.0, 0.0]));
+        town.carry(hero, load, [0.0, 1.0]).unwrap();
+        town.hold_on(hero, lift);
+        let mut house = World::default();
+        let inside = house.arrive(&town, hero)[&hero];
+        assert_eq!(house.carried_by(inside), None);
+        let back = town.arrive(&house, inside)[&inside];
+        assert_eq!((back, town.carried_by(back)), (hero, None));
+        assert!(!town.feet.contains_key(&back));
     }
 
     #[test]
