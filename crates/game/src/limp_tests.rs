@@ -273,3 +273,61 @@ fn limp_goes_on_in_a_saved_game_and_limbs_go_with_their_owner() {
     tick(&mut back, &skeleton);
     assert_eq!(back.iter().count(), 1);
 }
+
+#[test]
+fn someone_pushed_and_then_limp_goes_flying_and_isn_t_pushed_again_as_they_get_up() {
+    let skeleton = person();
+    let mut world = World::default();
+    world.set_full_movement(true);
+    floor(&mut world);
+    let id = stood(&mut world, [0.0, 0.0], false);
+    let frame = crate::input::Devices::default().sample(&crate::input::Actions::default());
+    for _ in 0..10 {
+        tick(&mut world, &skeleton);
+        world.run_characters(&frame, TICK, PER_UNIT, 0.0);
+    }
+    let character = |world: &mut World| world.get_mut(id).unwrap().character.clone().unwrap();
+    let mut pushed = character(&mut world);
+    pushed.push([-8.0, 6.0]);
+    world.get_mut(id).unwrap().character = Some(pushed);
+    go(&mut world, id, &skeleton, Which::All, 0.0);
+    let limb = world.limb(id, "Body").unwrap();
+    let [x, y] = world.speed_of(limb).unwrap().0;
+    assert!(x < -7.0 && y > 5.0, "{x} {y}");
+    world.get_up(id, 0.1, PER_UNIT);
+    for _ in 0..12 {
+        tick(&mut world, &skeleton);
+    }
+    let from = world.world_transform(id).unwrap().position[0];
+    for _ in 0..30 {
+        tick(&mut world, &skeleton);
+        world.run_characters(&frame, TICK, PER_UNIT, 0.0);
+    }
+    let to = world.world_transform(id).unwrap().position[0];
+    assert!((to - from).abs() < 0.01, "pushed from {from} to {to}");
+}
+
+#[test]
+fn someone_limp_goes_to_another_level_on_their_feet_and_takes_nothing_there_away() {
+    let skeleton = person();
+    let mut town = World::default();
+    floor(&mut town);
+    let id = stood(&mut town, [0.0, 0.0], false);
+    go(&mut town, id, &skeleton, Which::All, 0.0);
+    tick(&mut town, &skeleton);
+    let mut house = World::default();
+    for _ in 0..30 {
+        floor(&mut house);
+    }
+    let count = house.iter().count();
+    let made = house.arrive(&town, id);
+    let here = made[&id];
+    assert!(!house.is_limp(here));
+    assert!(house.get(here).unwrap().collider.as_ref().unwrap().on);
+    assert!(house.get(here).unwrap().character.as_ref().unwrap().on);
+    house.get_up(here, 0.1, PER_UNIT);
+    for _ in 0..30 {
+        tick(&mut house, &skeleton);
+    }
+    assert_eq!(house.iter().count(), count + 1);
+}

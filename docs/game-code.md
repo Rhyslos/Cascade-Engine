@@ -498,7 +498,7 @@ is entity.isOnGround() && Input.isPressed(Action.Jump)? then {
     }
 }
 ```
-- **Moving platforms:** a collider with "Carries what stands on it" ticked (Properties' Collider card) takes along whatever ends its `move` standing on it, by however far the platform moved this tick, however it was moved: by its own code setting `entity.position`, by its parent, or by hand. The carrying happens at the start of the carried one's next `move`, before its own distance, so move every tick, as above. Walls still stop it while carried. Being pushed from the side by a moving platform comes later.
+- **Moving platforms:** a collider with "Carries what stands on it" ticked (Properties' Collider card) takes along whatever ends its `move` standing on it, by however far the platform moved this tick, however it was moved: by its own code setting `entity.position`, by its parent, or by hand. The carrying happens at the start of the carried one's next `move`, before its own distance, so move every tick, as above. Walls still stop it while carried. On **Full** movement, in a level with something with a Body in it, a moving platform pushes it from the side too, and it's `Crushed` when it has nowhere to go; otherwise it isn't pushed.
 - **Something it's already inside doesn't hold it,** so it can always get out (after being moved by hand, say).
 - **Lines (hills and slopes):** a line is met by the middle of the entity's feet. It walks along a line up and down slopes as steep as the game's **Steepest slope** (File › Project settings, 50° as made), staying on the ground, so `isOnGround()` stays `true` going downhill. A steeper slope stops it like a wall while it walks (`hitWall()`); from the air it lands on any slope. Like a one-way platform, a line lets it jump up through from below, and `dropDown()` drops through it.
 
@@ -624,7 +624,7 @@ end
 **What it touches:**
 
 - **`entity.touching()`**: every entity it touches now. **`entity.touches(other)`**: whether it touches this one.
-- **`entity.contacts()`**: each place it's touched, as a `Contact`: `other`, `part` (the child of it that's touched), `own` (the part of this one), `point`, `normal` and `push`, how hard they press. Something resting presses with 50 for each weight.
+- **`entity.contacts()`**: each place it's touched, as a `Contact`: `contact.entity` (what's touched there, the child whose collider it is for a part of something bigger), `point`, `normal` and `push`, how hard they press. Something resting presses with 50 for each weight.
 - **`entity.standsOn()`**, **`entity.groundNormal()`**, **`entity.groundMaterial()`** (for footsteps) and **`entity.wallNormal()`**: what holds it up and what it went against, for a body and for a character alike. `nothing` when there's none.
 - **`entity.isPushing()`**: the body a character pushes, or `nothing`.
 - **`entity.speedAt(point)`**: how fast that place on it goes. A wheel's rim goes faster than its middle.

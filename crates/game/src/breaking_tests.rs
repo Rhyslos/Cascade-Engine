@@ -215,3 +215,26 @@ fn bits_go_on_in_a_saved_game() {
     run(&mut back, 600);
     assert_eq!(back.iter().count(), 1, "only the floor's left");
 }
+
+#[test]
+fn broken_tiles_are_made_of_what_they_were_in_the_map() {
+    let mut world = World::default();
+    let wall = bricks(&mut world, &["r....", "rbbbb", "r....", "rrrrr"]);
+    let map = world.get_mut(wall).unwrap().tiles.as_mut().unwrap();
+    Arc::make_mut(&mut map.tiles)[0].material = "Glass".to_string();
+    world.break_tiles([1.5, 2.5], 0.1, f32::INFINITY, PER_UNIT);
+    let (mut bits, mut tiles) = (0, 0);
+    for (id, entity) in world.iter().filter(|(id, _)| *id != wall) {
+        let Some(collider) = &entity.collider else {
+            continue;
+        };
+        let made_of = collider.surface.as_ref().map(|s| s.material.as_str());
+        assert_eq!(made_of, Some("Glass"), "{}", entity.name);
+        match entity.parent() {
+            Some(_) => tiles += 1,
+            None => bits += 1,
+        }
+        assert!(world.lives(id));
+    }
+    assert!(bits > 1 && tiles == 3, "{bits} bits, {tiles} tiles");
+}

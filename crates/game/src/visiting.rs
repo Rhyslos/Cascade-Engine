@@ -20,6 +20,7 @@ impl World {
         let onto = match holding.map(|(id, _)| id) {
             None => self.spawn(&top.name, stood),
             Some(id) => {
+                self.drop_limbs(id);
                 let _ = self.set_parent(id, None);
                 let children = self.get(id).map(|e| e.children().to_vec());
                 for child in children.unwrap_or_default() {
@@ -51,9 +52,14 @@ impl World {
             waiting.extend(entity.children().iter().rev().map(|c| (*c, id)));
         }
         for id in made.values() {
+            self.stand_up(*id);
             let Some(entity) = self.get_mut(*id) else {
                 continue;
             };
+            // Nothing it lay on came along.
+            if let Some(body) = entity.body.as_deref_mut() {
+                body.asleep = false;
+            }
             // The way it was walking is on the other level's ground.
             entity.walk = None;
             entity.links.retain_mut(|link| match made.get(&link.to) {
@@ -69,6 +75,12 @@ impl World {
             }
             if let Some(follows) = entity.follows.as_deref_mut() {
                 follows.path = follows.path.and_then(|p| made.get(&p).copied());
+            }
+            // A place it was held by was the other level's: held by one here.
+            if let Some(joint) = entity.joint.as_deref_mut()
+                && joint.to.is_none()
+            {
+                (joint.there, joint.held) = (None, None);
             }
             // Joined to what stayed behind, it holds nothing.
             if let Some(joint) = entity.joint.as_deref_mut()
@@ -86,6 +98,28 @@ impl World {
 mod tests {
     use super::*;
     use crate::world::Transform;
+
+    #[test]
+    fn a_lamp_held_by_a_place_hangs_where_it_arrives() {
+        use crate::joints::{Is, Joint};
+        let mut town = World::default();
+        let lamp = town.spawn("Lamp", Transform::at([100.0, 0.0]));
+        let entity = town.get_mut(lamp).unwrap();
+        entity.collider = Some(crate::colliders::Collider::solid(crate::colliders::NEW_BOX));
+        entity.body = Some(Box::default());
+        entity.joint = Some(Box::new(Joint::new(Is::Rope)));
+        for _ in 0..5 {
+            town.step_bodies(1.0 / 60.0, 16.0);
+        }
+        let mut house = World::default();
+        house.spawn("Lamp", Transform::at([2.0, 0.0]));
+        let here = house.arrive(&town, lamp)[&lamp];
+        for _ in 0..60 {
+            house.step_bodies(1.0 / 60.0, 16.0);
+        }
+        let [x, y] = house.world_transform(here).unwrap().position;
+        assert!((x - 2.0).abs() < 0.1 && y.abs() < 0.1, "{x} {y}");
+    }
 
     #[test]
     fn one_arriving_takes_the_place_of_its_name_and_the_camera_follows_it() {

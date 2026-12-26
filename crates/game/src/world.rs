@@ -387,6 +387,8 @@ pub struct World {
     /// What the physics is told, while the last seconds of play are kept
     /// (`recorder.rs`). Never copied with the world.
     pub(crate) recording: crate::recorder::Recording,
+    /// It goes on from a saved game: what touches then began to before.
+    pub(crate) goes_on: bool,
     /// How gravity pulls bodies: units a second each second, across and up.
     /// Never saved with a level: the project's settings give it.
     pub(crate) gravity: Gravity,

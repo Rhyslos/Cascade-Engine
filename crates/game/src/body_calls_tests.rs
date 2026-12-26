@@ -20,6 +20,19 @@ fn floor(world: &mut World) -> EntityId {
     id
 }
 
+/// Ground of tiles from -40 to 40, its top at 0.
+fn tiled(world: &mut World) -> EntityId {
+    let id = world.spawn("Ground", Transform::default());
+    let mut map = crate::tiles::TileMap::new("tiles", [16, 16]);
+    for x in -40..40 {
+        map.set((x, -1), Some("Grass"));
+    }
+    let entity = world.get_mut(id).unwrap();
+    entity.tiles = Some(Box::new(map));
+    entity.collider = Some(Collider::solid(Shape::Tiles));
+    id
+}
+
 fn crate_at(world: &mut World, name: &str, at: [f32; 2]) -> EntityId {
     let id = world.spawn(name, Transform::at(at));
     let entity = world.get_mut(id).unwrap();
@@ -62,9 +75,14 @@ fn played(world: &mut World, who: EntityId, code: &str, ticks: u64) -> Vec<Strin
 #[test]
 fn every_beginning_gets_exactly_one_end_whatever_is_done() {
     let mut random = Random::new(5);
-    for _ in 0..20 {
+    for round in 0..20 {
         let mut world = World::default();
-        let floor = floor(&mut world);
+        let is_tiles = round % 2 == 0;
+        let floor = if is_tiles {
+            tiled(&mut world)
+        } else {
+            floor(&mut world)
+        };
         let mut ids: Vec<EntityId> = (0..10)
             .map(|n| crate_at(&mut world, "Crate", [n as f32 % 3.0 - 1.0, 1.0 + n as f32]))
             .collect();
@@ -125,6 +143,15 @@ fn every_beginning_gets_exactly_one_end_whatever_is_done() {
                 }
                 9 => {
                     let _ = world.set_parent(one, on.then_some(two));
+                }
+                10 if is_tiles => {
+                    let tiles = world.get_mut(floor).unwrap().tiles.as_mut().unwrap();
+                    let x = (random.float() * 8.0) as i32 - 4;
+                    tiles.set((x, -1), on.then_some("Grass"));
+                }
+                11 => {
+                    let collider = world.get_mut(floor).unwrap().collider.as_mut();
+                    collider.unwrap().surface.get_or_insert_default().grip = random.float() as f32;
                 }
                 _ => {}
             }
@@ -587,4 +614,127 @@ fn cas_turns_a_fan_up_and_sets_off_a_blast() {
     let first = "true [0.0, 10.0] 2.0 [0.0, -50.0]";
     assert_eq!(said, [first, "1 true 0.0"]);
     assert!(place(&world, load)[0] > 3.05);
+}
+
+#[test]
+fn two_side_by_side_told_to_meet_again_do_at_once() {
+    let mut world = World::default();
+    world.set_gravity([0.0, 0.0]);
+    let one = crate_at(&mut world, "One", [0.0, 0.0]);
+    let two = crate_at(&mut world, "Two", [1.05, 0.0]);
+    for id in [one, two] {
+        let body = world.get_mut(id).unwrap().body.as_mut().unwrap();
+        body.sleeps = false;
+    }
+    world.set_never_meet(one, two, true);
+    run(&mut world, 10);
+    world.set_never_meet(one, two, false);
+    world.set_speed(one, Some([0.5, 0.0]), None, PER_UNIT);
+    let mut deepest = 0.0_f32;
+    for _ in 0..30 {
+        run(&mut world, 1);
+        let gap = place(&world, two)[0] - place(&world, one)[0] - 1.0;
+        deepest = deepest.min(gap);
+    }
+    assert!(deepest > -0.02, "{deepest} into each other");
+}
+
+#[test]
+fn the_last_body_s_end_is_told_whatever_is_asked_before_the_next_tick() {
+    let mut world = World::default();
+    floor(&mut world);
+    let one = crate_at(&mut world, "Crate", [0.0, 0.0]);
+    let begun = run(&mut world, 5);
+    assert!(begun.iter().any(|h| matches!(h, Happened::Touched(..))));
+    world.despawn(one);
+    // Any question of the physics takes in what's gone.
+    world.ask_body(one, PER_UNIT, &Ask::Rest(false));
+    let ended = run(&mut world, 1);
+    assert!(
+        ended.iter().any(|h| matches!(h, Happened::Parted(..))),
+        "{ended:?}"
+    );
+}
+
+#[test]
+fn what_touched_in_a_saved_game_isn_t_told_again_and_parts_once() {
+    for (settled, asleep) in [(10, false), (120, true)] {
+        let mut world = World::default();
+        tiled(&mut world);
+        let low = crate_at(&mut world, "Low", [0.5, 0.0]);
+        let high = crate_at(&mut world, "High", [0.5, 1.0]);
+        run(&mut world, settled);
+        assert_eq!(
+            world.get(low).unwrap().body.as_ref().unwrap().asleep,
+            asleep
+        );
+        let (text, order) = crate::level::write_played(&world, 0.0).unwrap();
+        let (mut back, ids) = crate::level::read_numbered(&text).unwrap();
+        let rules = crate::starting::Rules {
+            steepest_slope: 50.0,
+            gravity: crate::world::GRAVITY,
+            full_movement: true,
+            materials: crate::materials::Materials::default(),
+            drawing: crate::drawing::Drawing::default(),
+        };
+        back.start_saved(&rules, 0.0, None);
+        let now = |id| ids[order.iter().position(|o| *o == id).unwrap()];
+        let told = |all: Vec<Happened>| -> Vec<Happened> {
+            let mine = |h: &Happened| matches!(h, Happened::Touched(..) | Happened::Parted(..));
+            all.into_iter().filter(mine).collect()
+        };
+        assert_eq!(told(run(&mut back, 10)), [], "{settled}");
+        assert_eq!(back.touching(now(low)).len(), 2, "{settled}");
+        back.despawn(now(high));
+        let all = told(run(&mut back, 1));
+        assert_eq!(all.len(), 1, "{settled}: {all:?}");
+        *back.place_mut(now(low)).unwrap() = Transform::at([0.5, 5.0]);
+        let all = told(run(&mut back, 1));
+        assert_eq!(all.len(), 1, "{settled}: {all:?}");
+    }
+}
+
+#[test]
+fn ground_of_tiles_is_touched_once_however_far_something_goes_along_it() {
+    let mut world = World::default();
+    let ground = tiled(&mut world);
+    let one = crate_at(&mut world, "One", [-0.5, 0.0]);
+    let told = |all: Vec<Happened>| -> Vec<Happened> {
+        let mine = |h: &Happened| matches!(h, Happened::Touched(..) | Happened::Parted(..));
+        all.into_iter().filter(mine).collect()
+    };
+    let mut all = told(run(&mut world, 5));
+    for _ in 0..240 {
+        world.set_speed(one, Some([8.0, 0.0]), None, PER_UNIT);
+        all.extend(told(run(&mut world, 1)));
+    }
+    assert!(place(&world, one)[0] > 25.0);
+    assert_eq!(all, [Happened::Touched(one, ground)]);
+    // Its tiles all dug away, it's parted from them, once.
+    let tiles = world.get_mut(ground).unwrap().tiles.as_mut().unwrap();
+    for x in -40..40 {
+        tiles.set((x, -1), None);
+    }
+    let ended = told(run(&mut world, 5));
+    assert_eq!(ended, [Happened::Parted(one, ground)]);
+}
+
+#[test]
+fn landing_on_two_squares_of_tiles_is_one_hit_as_hard_as_on_one() {
+    let mut knocks = Vec::new();
+    for x in [5.5, 0.0] {
+        let mut world = World::default();
+        tiled(&mut world);
+        crate_at(&mut world, "One", [x, 3.0]);
+        let hits: Vec<f32> = run(&mut world, 40)
+            .into_iter()
+            .filter_map(|h| match h {
+                Happened::Bumped { knock, .. } => Some(knock),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(hits.len(), 1, "at {x}: {hits:?}");
+        knocks.extend(hits);
+    }
+    assert!((knocks[0] - knocks[1]).abs() < 0.5, "{knocks:?}");
 }

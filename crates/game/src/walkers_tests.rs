@@ -529,3 +529,199 @@ fn it_walks_onto_a_hanging_bridge_still_or_swinging() {
         assert!(x > 11.0 && y.abs() < 0.01, "swings: {swings}: {x} {y}");
     }
 }
+
+#[test]
+fn a_push_moves_a_character_that_is_a_body() {
+    let mut world = wide();
+    let me = hero(&mut world, [0.0, 0.0]);
+    let entity = world.get_mut(me).unwrap();
+    entity.character.as_mut().unwrap().on = true;
+    entity.body = Some(Box::default());
+    run_keys(&mut world, 10);
+    world.push_character(me, [0.0, 10.0], PER_UNIT);
+    run_keys(&mut world, 5);
+    assert!(place(&world, me)[1] > 0.3, "{:?}", place(&world, me));
+    run_keys(&mut world, 60);
+    // Along, it slows as any other character's does; and a knock is alike.
+    let from = place(&world, me)[0];
+    world.push_character(me, [8.0, 0.0], PER_UNIT);
+    run_keys(&mut world, 30);
+    let went = place(&world, me)[0] - from;
+    assert!((0.6..1.0).contains(&went), "pushed {went}");
+    let weight = world.weight_of(me).unwrap().0;
+    world.knock(me, [-8.0 * weight, 0.0], None, PER_UNIT);
+    run_keys(&mut world, 30);
+    let back = place(&world, me)[0] - from;
+    assert!(back.abs() < 0.1, "knocked back to {back}");
+}
+
+fn run_keys(world: &mut World, ticks: u32) {
+    let frame = crate::input::Devices::default().sample(&crate::input::Actions::default());
+    for _ in 0..ticks {
+        world.step_bodies(TICK, PER_UNIT);
+        world.run_characters(&frame, TICK, PER_UNIT, 0.0);
+    }
+}
+
+/// A cart whose only collider is its child's, a unit square with its feet at
+/// its place.
+fn cart(world: &mut World, at: [f32; 2], weight: f32) -> (EntityId, EntityId) {
+    let cart = world.spawn("Cart", Transform::at(at));
+    world.get_mut(cart).unwrap().body = Some(Box::new(Part {
+        weight: Some(weight),
+        ..Part::default()
+    }));
+    let part = world.spawn_child(cart, "Bed", Transform::default());
+    world.get_mut(part).unwrap().collider = Some(Collider::solid(Shape::Box {
+        size: [1.0, 1.0],
+        offset: [0.0, 0.5],
+    }));
+    (cart, part)
+}
+
+#[test]
+fn a_body_s_child_is_pushed_ridden_and_passed_through_as_the_body_is() {
+    let mut world = wide();
+    let me = hero(&mut world, [0.0, 0.0]);
+    let (one, _) = cart(&mut world, [1.5, 0.0], 0.3);
+    walk(&mut world, me, 6.0, 1.0);
+    let went = place(&world, one)[0];
+    assert!(went > 4.0, "pushed by its child to {went}");
+    assert_eq!(world.pushed_by(me), Some(one));
+
+    // On top of it, he weighs on it and goes where it goes.
+    let mut world = wide();
+    let me = hero(&mut world, [0.0, 1.0]);
+    let (one, _) = cart(&mut world, [0.0, 0.0], 5.0);
+    walk(&mut world, me, 0.0, 0.2);
+    for _ in 0..60 {
+        world.set_speed(one, Some([3.0, 0.0]), None, PER_UNIT);
+        walk(&mut world, me, 0.0, TICK);
+    }
+    let [x, y] = place(&world, me);
+    let carried = place(&world, one)[0];
+    assert!(carried > 2.0, "{carried}");
+    assert!(
+        (x - carried).abs() < 0.1 && (y - 1.0).abs() < 0.05,
+        "{x} {y}"
+    );
+    assert_eq!(world.stands_on(me).unwrap().0, one);
+    let pressed: f32 = world.contacts(one).iter().map(|c| c.push).sum();
+    assert!(pressed > 5.5 * 50.0, "he weighs on it: {pressed}");
+
+    // Told to pass through the cart, he passes through all of it.
+    let mut world = wide();
+    let me = hero(&mut world, [0.0, 0.0]);
+    let (one, _) = cart(&mut world, [1.5, 0.0], 5.0);
+    world.set_never_meet(me, one, true);
+    walk(&mut world, me, 6.0, 1.0);
+    assert!(place(&world, me)[0] > 5.5, "{:?}", place(&world, me));
+}
+
+#[test]
+fn pushing_goes_as_fast_whatever_the_ticks_a_second() {
+    let went = [10, 30, 60, 240].map(|ticks| {
+        let tick = 1.0 / ticks as f32;
+        let mut world = wide();
+        world.tick = tick;
+        let hero = hero(&mut world, [0.0, 0.0]);
+        let one = boxed(&mut world, [1.5, 0.0], [1.0, 1.0], 1.0);
+        for _ in 0..ticks * 3 {
+            world.step_bodies(tick, PER_UNIT);
+            world.move_by(hero, [6.0 * tick, -0.1], PER_UNIT);
+        }
+        place(&world, one)[0]
+    });
+    let usual = went[2];
+    assert!(
+        went.iter().all(|w| (w - usual).abs() < 0.1 * usual),
+        "{went:?}"
+    );
+}
+
+#[test]
+fn something_solid_from_above_that_rises_always_catches_who_falls_on_it() {
+    for (up, from) in (0..10).flat_map(|n| [2.0, 4.0, 8.0].map(|up| (up, n as f32 * 0.013))) {
+        let mut world = wide();
+        boxed(&mut world, [30.0, 0.0], [1.0, 1.0], 1.0);
+        let hero = hero(&mut world, [0.0, 4.0 + from]);
+        let lift = world.spawn("Lift", Transform::at([0.0, 0.5]));
+        world.get_mut(lift).unwrap().collider = Some(Collider {
+            one_way: true,
+            carries: true,
+            ..Collider::solid(Shape::Box {
+                size: [4.0, 0.25],
+                offset: [0.0, 0.0],
+            })
+        });
+        let mut fall = 0.0;
+        for _ in 0..90 {
+            world.place_mut(lift).unwrap().position[1] += up * TICK;
+            world.step_bodies(TICK, PER_UNIT);
+            fall -= 30.0 * TICK;
+            if world
+                .move_by(hero, [0.0, fall * TICK], PER_UNIT)
+                .unwrap()
+                .ground
+            {
+                fall = 0.0;
+            }
+        }
+        let over = place(&world, hero)[1] - place(&world, lift)[1] - 0.125;
+        assert!(over.abs() < 0.01, "{up} {from}: {over} over it");
+    }
+}
+
+#[test]
+fn walking_into_the_side_of_what_it_stands_on_goes_nowhere() {
+    let mut world = wide();
+    let hero = hero(&mut world, [0.0, 0.5]);
+    let raft = boxed(&mut world, [0.0, 0.0], [6.0, 0.5], 4.0);
+    world
+        .get_mut(raft)
+        .unwrap()
+        .collider
+        .as_mut()
+        .unwrap()
+        .surface = Some(Box::new(crate::colliders::Surface {
+        grip: 0.0,
+        ..Default::default()
+    }));
+    let side = world.spawn_child(raft, "Side", Transform::at([2.0, 0.5]));
+    world.get_mut(side).unwrap().collider = Some(Collider::solid(Shape::Box {
+        size: [0.5, 2.0],
+        offset: [0.0, 1.0],
+    }));
+    walk(&mut world, hero, 6.0, 3.0);
+    let ([went, _], [me, _]) = (place(&world, raft), place(&world, hero));
+    assert!(went.abs() < 0.5, "the raft went to {went}");
+    assert!((me - went - 1.25).abs() < 0.05, "he's at its side: {me}");
+}
+
+#[test]
+fn down_between_two_steep_things_it_stands_and_can_jump() {
+    let mut world = World::default();
+    world.set_full_movement(true);
+    for side in [-1.0_f32, 1.0] {
+        let at = Transform {
+            rotation: side * 1.2,
+            ..Transform::at([side * 1.6, 0.0])
+        };
+        let slab = world.spawn("Slab", at);
+        world.get_mut(slab).unwrap().collider = Some(Collider {
+            turns: true,
+            ..Collider::solid(Shape::Box {
+                size: [6.0, 1.0],
+                offset: [0.0, 0.0],
+            })
+        });
+    }
+    let hero = hero(&mut world, [0.1, 3.0]);
+    let mut landed = 0;
+    for _ in 0..120 {
+        let touched = world.move_by(hero, [0.0, -0.1], PER_UNIT).unwrap();
+        landed = if touched.ground { landed + 1 } else { 0 };
+    }
+    assert!(landed > 30, "{landed} at {:?}", place(&world, hero));
+    assert!(place(&world, hero)[1] > -3.0);
+}

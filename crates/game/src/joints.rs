@@ -262,7 +262,7 @@ fn rows_of(joint: &Joint, held: &Held) -> rows::Hold {
         strength,
     });
     let limits = joint.limits.map(|[low, high]| (low, high));
-    let (sin, cos) = turned(joint.way).sin_cos();
+    let (sin, cos) = crate::world::turn(turned(joint.way));
     let way = physics::maths::v2(cos, sin);
     match joint.is {
         Is::Pin => rows::Hold::Pin {

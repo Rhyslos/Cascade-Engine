@@ -57,3 +57,44 @@ fn a_joint_s_limits_are_put_where_they_re_dragged_never_past_each_other() {
     set_limit(&mut world, door, 0, [7.0, 0.0]);
     assert_eq!(now(&world), Some([5.0, 5.0]));
 }
+
+#[test]
+fn what_s_typed_on_the_cards_can_always_be_opened_again() {
+    let mut world = World::default();
+    let door = world.spawn("Door", Transform::default());
+    let entity = world.get_mut(door).unwrap();
+    entity.joint = Some(Box::new(Joint {
+        limits: Some([-45.0, 45.0]),
+        ..Joint::new(Is::Pin)
+    }));
+    entity.body = Some(Box::new(game::body::Body {
+        middle: Some([0.0, 0.0]),
+        ..Default::default()
+    }));
+    let mut typed = |name: &str, text: &str| {
+        let mut pending = Pending::default();
+        let mut window = Window::high(2_000.0);
+        let mut draw = |ui: &mut egui::Ui| {
+            pending.start_frame();
+            joint_card(ui, &mut world, &mut pending, door, false);
+            let (body, fit) = (super::super::body_card::body_card, None);
+            body(ui, &mut world, &mut pending, door, false, fit, false);
+        };
+        window.frame(vec![], &mut draw);
+        window.frame(vec![], &mut draw);
+        let at = window.find(name).center();
+        click(&mut window, at, &mut draw);
+        window.frame(vec![], &mut draw);
+        window.frame(vec![egui::Event::Text(text.into())], &mut draw);
+        let enter = crate::ui::test_window::key(egui::Key::Enter);
+        window.frame(enter, &mut draw);
+        window.frame(vec![], &mut draw);
+        game::level::read(&game::level::write(&world)).unwrap();
+        let entity = world.get(door).unwrap();
+        let limits = entity.joint.as_ref().unwrap().limits.unwrap();
+        (limits, entity.body.as_ref().unwrap().middle.unwrap())
+    };
+    assert_eq!(typed("Joint's most", "90").0, [-45.0, 90.0]);
+    assert_eq!(typed("Joint's least", "120").0, [90.0, 90.0]);
+    assert_eq!(typed("Balance up", "50000").1, [0.0, 10_000.0]);
+}

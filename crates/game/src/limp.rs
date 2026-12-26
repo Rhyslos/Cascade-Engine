@@ -154,7 +154,7 @@ impl World {
     }
 
     /// Takes `id`'s limbs away, keeping how they had its bones turned.
-    fn drop_limbs(&mut self, id: EntityId) {
+    pub(crate) fn drop_limbs(&mut self, id: EntityId) {
         let limbs: Vec<EntityId> = self
             .limp_of(id)
             .map(|l| l.limbs.values().copied().collect())
@@ -162,6 +162,27 @@ impl World {
         for limb in limbs {
             self.kin.remove(&limb);
             self.despawn(limb);
+        }
+    }
+
+    /// Has `id` stand as it's animated, at once: what it had limp stayed in
+    /// another level.
+    pub(crate) fn stand_up(&mut self, id: EntityId) {
+        let Some(entity) = self.get_mut(id) else {
+            return;
+        };
+        let on = entity.skeleton.as_deref_mut();
+        let Some(limp) = on.and_then(|on| on.limp.take()) else {
+            return;
+        };
+        if limp.whole {
+            let [collides, walks] = limp.was_on;
+            if let Some(collider) = entity.collider.as_mut() {
+                collider.on = collides;
+            }
+            if let Some(character) = entity.character.as_deref_mut() {
+                character.on = walks;
+            }
         }
     }
 
@@ -218,7 +239,7 @@ impl World {
             .flat_map(|w| &w.limbs)
             .filter_map(|(name, limb)| Some((name.clone(), self.speed_of(*limb)?)))
             .collect();
-        let going = self.speed_of(id).unwrap_or_default();
+        let going = self.sets_off(id);
         self.drop_limbs(id);
         let mut limp = Limp {
             whole,
@@ -336,7 +357,10 @@ impl World {
                 }
                 if let Some(character) = entity.character.as_deref_mut() {
                     character.on = false;
-                    character.moving = [0.0, 0.0];
+                    character.stop();
+                }
+                if let Some(body) = entity.body.as_deref_mut() {
+                    (body.moving, body.spinning) = ([0.0, 0.0], 0.0);
                 }
             }
             if let Some(on) = entity.skeleton.as_deref_mut() {
@@ -344,6 +368,21 @@ impl World {
             }
         }
         true
+    }
+
+    /// How fast `id` would go on, and spin: for a character that runs, with
+    /// what pushes it, even since its last move.
+    fn sets_off(&self, id: EntityId) -> ([f32; 2], f32) {
+        let entity = self
+            .get(id)
+            .filter(|e| e.body.is_none() && e.walk.is_none());
+        let character = entity.and_then(|e| e.character.as_deref());
+        let Some(c) = character.filter(|c| c.on) else {
+            return self.speed_of(id).unwrap_or_default();
+        };
+        let carried = self.feet.get(&id).map_or([0.0, 0.0], |f| f.carried);
+        let own = c.going();
+        ([0, 1].map(|n| own[n] + carried[n]), 0.0)
     }
 
     /// A pin that joins something standing at `at` to `to` there.
