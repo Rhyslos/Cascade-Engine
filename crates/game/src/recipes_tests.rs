@@ -69,6 +69,7 @@ fn zone(world: &mut World, name: &str, at: [f32; 2], size: [f32; 2]) -> EntityId
         },
         layers: 1,
         zones: false,
+        area: None,
     });
     id
 }

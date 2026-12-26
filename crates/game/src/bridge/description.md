@@ -17,6 +17,7 @@ Between game code and the engine. Game code reaches the engine only through the 
 | File | What it's for |
 | --- | --- |
 | `mod.rs` | `Bridge`: loading, reloading and ticking game code, and what the editor asks of it. |
+| `areas.rs` | Areas switched on, off and up, what's felt in them, and blasts. |
 | `joints.rs` | Joints: joining, letting go, motors, limits, and how one is. |
 | `bodies.rs` | Bodies: speed, knocks, pushes, what they touch, what never meets, gravity, and the events of the physics, which it steps once a tick. |
 | `asking.rs` | Asking the world: sweeps, what's in a shape, the nearest place, a throw's path, and an entity's Trace. |

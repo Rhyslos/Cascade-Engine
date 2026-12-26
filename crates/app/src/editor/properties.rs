@@ -250,6 +250,19 @@ impl Editor {
             live.as_mut(),
         );
         self.keep_step(kept);
+        let names = super::area_card::Names {
+            tags: &tags,
+            materials: &materials,
+        };
+        let kept = super::area_card::area_card(
+            ui,
+            &mut self.world,
+            &mut self.pending,
+            id,
+            adding.area,
+            &names,
+        );
+        self.keep_step(kept);
         let kept = projectile_card(
             ui,
             &mut self.world,

@@ -316,6 +316,15 @@ fn bulk_round(at: V2, radius: f32) -> Bulk {
     }
 }
 
+/// How big a bit is, in square units: nothing for a line's.
+pub fn area_of(bit: &Bit) -> f32 {
+    if bit.is_line() {
+        0.0
+    } else {
+        bulk_of(bit).area
+    }
+}
+
 /// The bulk of a bit: its corners' inside, its round edge along each side,
 /// and a slice of a circle at each corner, which make one circle between
 /// them.

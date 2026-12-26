@@ -440,6 +440,7 @@ impl Editor {
         self.camera_frames(ui, &view);
         self.hud(ui, &view, 1.0, self.pixels.resolution);
         self.zone_outlines(ui, &view, &found);
+        self.area_marks(ui, &view, &found);
         self.zone_drawing(ui, &view);
         self.zone_shaping(ui, &view);
         self.light_ring(ui, &view);

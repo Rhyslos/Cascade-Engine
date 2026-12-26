@@ -6,8 +6,8 @@
 
 use super::looks::ClipNames;
 use super::{
-    asking, bodies, bones, build, camera, character, colliders, dialogue, drawing, entity, flows,
-    holding, input, joints, language, lights, looks, moments, particles, paths, projectiles,
+    areas, asking, bodies, bones, build, camera, character, colliders, dialogue, drawing, entity,
+    flows, holding, input, joints, language, lights, looks, moments, particles, paths, projectiles,
     routes, screens, settings, sounds, tags, texts, things, tiles, trails, zones,
 };
 use crate::tables::{Cell, Kind, Things};
@@ -146,6 +146,7 @@ pub fn library_tagged(
         colliders::ENTITY_FIELDS,
         bodies::ENTITY_FIELDS,
         joints::ENTITY_FIELDS,
+        areas::ENTITY_FIELDS,
         asking::ENTITY_FIELDS,
         projectiles::ENTITY_FIELDS,
         texts::ENTITY_FIELDS,
@@ -185,6 +186,7 @@ pub fn library_tagged(
         colliders::ENTITY_METHODS,
         bodies::ENTITY_METHODS,
         joints::ENTITY_METHODS,
+        areas::ENTITY_METHODS,
         asking::ENTITY_METHODS,
         zones::ENTITY_METHODS,
         tags::ENTITY_METHODS,

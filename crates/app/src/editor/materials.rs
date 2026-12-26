@@ -94,15 +94,30 @@ fn made_of(entity: &game::world::Entity) -> &str {
     surface.map_or("", |s| s.material.as_str())
 }
 
+/// The one material an entity's area moves things made of, if it has one.
+fn moves(entity: &game::world::Entity) -> Option<&str> {
+    let area = entity.zone.as_ref()?.area.as_deref()?;
+    Some(area.material.as_str()).filter(|m| !m.is_empty())
+}
+
 /// Gives every collider in `world` made of `was` the material `now` instead,
 /// or none. Whether any was.
 fn remake(world: &mut World, was: &str, now: &str) -> bool {
     let ids: Vec<EntityId> = world
         .iter()
-        .filter(|(_, e)| made_of(e) == was)
+        .filter(|(_, e)| made_of(e) == was || moves(e) == Some(was))
         .map(|(id, _)| id)
         .collect();
     for id in &ids {
+        if let Some(entity) = world.get_mut(*id)
+            && moves(entity) == Some(was)
+            && let Some(area) = entity.zone.as_mut().and_then(|z| z.area.as_deref_mut())
+        {
+            area.material = now.to_string();
+        }
+        if world.get(*id).is_none_or(|e| made_of(e) != was) {
+            continue;
+        }
         let collider = world.get_mut(*id).and_then(|e| e.collider.as_mut());
         if let Some(surface) = collider.and_then(|c| c.surface.as_mut()) {
             surface.material = now.to_string();
@@ -124,6 +139,17 @@ pub(super) fn material_problems(world: &World, materials: &[Material]) -> Vec<Pr
             .find(|name| gone(name))
             .map(|name| (name, "has a tile", "on its sheet's Collision tab"));
         let collider = gone(own).then_some((own, "is", "on its Collider card"));
+        if let Some(name) = moves(entity).filter(|m| gone(m)) {
+            found.push(Problem {
+                weight: Weight::Warning,
+                words: format!(
+                    "{} moves only what's made of {name}, a material the project doesn't have, so it moves nothing: choose another on its Area card.",
+                    entity.name
+                ),
+                place: entity.name.clone(),
+                cause: Cause::Entity(id),
+            });
+        }
         let Some((name, is, place)) = collider.or(tile) else {
             continue;
         };

@@ -501,15 +501,25 @@ impl Space {
         }
     }
 
-    /// What's within `area` and sleeps, woken.
-    fn wake_in(&mut self, area: &Bounds) {
-        let mut found: Vec<u32> = Vec::new();
+    /// The slots of what falls and is near `area`, in order, put in `found`.
+    pub(crate) fn loose_slots(&self, area: &Bounds, found: &mut Vec<u32>) {
         self.loose.near(area, &mut |holds| {
             found.push(slot_and_bit(holds).0);
             true
         });
         found.sort_unstable();
         found.dedup();
+    }
+
+    /// What's near `area` and sleeps, woken: what held it there may be gone.
+    pub fn wake_near(&mut self, area: &Bounds) {
+        self.wake_in(area);
+    }
+
+    /// What's within `area` and sleeps, woken.
+    fn wake_in(&mut self, area: &Bounds) {
+        let mut found: Vec<u32> = Vec::new();
+        self.loose_slots(area, &mut found);
         for slot in found {
             self.wake_slot(slot);
         }
@@ -725,6 +735,19 @@ impl Space {
     pub fn twist(&mut self, key: Key, twist: f32) {
         if twist.is_finite() && twist != 0.0 {
             self.change(key, |kept| kept.twisted += twist);
+        }
+    }
+
+    /// Pushed and twisted all through the next step by where it is, as wind
+    /// and water do: only what's awake, and it's not kept from falling asleep.
+    pub fn bear(&mut self, key: Key, push: V2, twist: f32) {
+        let kept = self.slot(key).and_then(|slot| self.kept_mut(slot));
+        if let Some(kept) = kept.filter(|k| k.awake)
+            && push.is_finite()
+            && twist.is_finite()
+        {
+            kept.pushed += push;
+            kept.twisted += twist;
         }
     }
 

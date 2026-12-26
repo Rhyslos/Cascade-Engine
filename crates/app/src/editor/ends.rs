@@ -1,5 +1,6 @@
 //! Ends dragged in the view, while their entity is picked alone and the game
-//! is stopped: a Trace's two, a ribbon trail's, and a joint's. Each is a round handle;
+//! is stopped: a Trace's two, a ribbon trail's, a joint's, and the point an
+//! area pulls to. Each is a round handle;
 //! a drag moves it, onto the snapping step while snapping is on, as one undo
 //! step.
 
@@ -25,6 +26,8 @@ enum End {
     JointThere,
     /// How far its joint goes, the less or the more.
     Limit(usize),
+    /// Its area's point, which it pulls to.
+    Pull,
 }
 
 impl End {
@@ -33,6 +36,7 @@ impl End {
             End::Trace(_) => format!("Move {name}'s Trace"),
             End::Ribbon(_) => format!("Move an end of {name}'s trail"),
             End::Joint | End::JointThere => format!("Move {name}'s joint"),
+            End::Pull => format!("Move the point {name} pulls to"),
             End::Limit(_) => format!("Change how far {name}'s joint goes"),
         }
     }
@@ -61,6 +65,7 @@ fn ends_of(world: &World, id: EntityId) -> Vec<(End, [f32; 2])> {
             ends.extend(shown.filter_map(|(n, p)| Some((End::Limit(n), placed.into_local(p?)))));
         }
     }
+    ends.extend(super::area_card::pulls_to(world, id).map(|at| (End::Pull, at)));
     if let Some(trace) = entity.trace.as_deref() {
         ends.extend([(End::Trace(1), trace.to), (End::Trace(0), trace.from)]);
     }
@@ -89,6 +94,12 @@ fn set_end(world: &mut World, id: EntityId, end: End, at: [f32; 2]) {
     };
     match end {
         End::Limit(_) => {}
+        End::Pull => {
+            let zone = entity.zone.as_mut();
+            if let Some(area) = zone.and_then(|z| z.area.as_deref_mut()) {
+                area.at = at;
+            }
+        }
         End::Trace(which) => {
             if let Some(trace) = entity.trace.as_deref_mut() {
                 *(if which == 0 {

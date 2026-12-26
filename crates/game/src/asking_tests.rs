@@ -189,6 +189,7 @@ fn zones_are_met_only_when_asked() {
         },
         layers: 1,
         zones: false,
+        area: None,
     });
     let line = Asked::Point([0.0, 0.0]);
     let plain = Looking::default();

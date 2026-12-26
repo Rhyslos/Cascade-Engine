@@ -371,6 +371,7 @@ fn zones_are_saved_and_read_back_and_damaged_ones_refused() {
         },
         layers: 0b110,
         zones: false,
+        area: None,
     });
     let pool = world.spawn("Pool", Transform::default());
     world.get_mut(pool).unwrap().zone = Some(Zone {
@@ -380,6 +381,7 @@ fn zones_are_saved_and_read_back_and_damaged_ones_refused() {
         },
         layers: 1,
         zones: true,
+        area: None,
     });
     let cave = world.spawn("Cave", Transform::default());
     world.get_mut(cave).unwrap().zone = Some(Zone {
@@ -388,12 +390,14 @@ fn zones_are_saved_and_read_back_and_damaged_ones_refused() {
         },
         layers: 1,
         zones: false,
+        area: None,
     });
     let blank = world.spawn("To draw", Transform::default());
     world.get_mut(blank).unwrap().zone = Some(Zone {
         shape: ZoneShape::Freeform { points: vec![] },
         layers: 1,
         zones: false,
+        area: None,
     });
     let text = write(&world);
     for written in [

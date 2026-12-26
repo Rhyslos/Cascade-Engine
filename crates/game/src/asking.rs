@@ -165,7 +165,7 @@ impl World {
     }
 
     /// The plain pieces `id`'s own collider is made of, where it stands.
-    fn own_bits(&mut self, id: EntityId, per_unit: f32) -> Vec<Bit> {
+    pub(crate) fn own_bits(&mut self, id: EntityId, per_unit: f32) -> Vec<Bit> {
         let Some(placed) = self.world_transform(id) else {
             return Vec::new();
         };

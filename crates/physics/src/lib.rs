@@ -4,6 +4,7 @@
 //!
 //! The same start, build and calls go the same way on every computer.
 
+pub mod areas;
 pub mod asking;
 pub mod body;
 pub mod cutting;

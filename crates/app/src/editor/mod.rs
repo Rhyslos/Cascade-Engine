@@ -11,6 +11,7 @@
 mod about_page;
 mod aligning;
 mod alone;
+mod area_card;
 mod atlas;
 mod between;
 mod camera_areas;
