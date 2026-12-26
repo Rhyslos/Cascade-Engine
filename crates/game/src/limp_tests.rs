@@ -331,3 +331,25 @@ fn someone_limp_goes_to_another_level_on_their_feet_and_takes_nothing_there_away
     }
     assert_eq!(house.iter().count(), count + 1);
 }
+
+#[test]
+fn someone_limp_lies_on_the_crate_that_was_made_after_them() {
+    let skeleton = person();
+    let mut world = World::default();
+    floor(&mut world);
+    let id = stood(&mut world, [0.0, 1.0], false);
+    let under = world.spawn("Crate", Transform::at([0.0, 0.0]));
+    let entity = world.get_mut(under).unwrap();
+    entity.collider = Some(Collider::solid(Shape::Box {
+        size: [6.0, 1.0],
+        offset: [0.0, 0.5],
+    }));
+    entity.body = Some(Box::default());
+    go(&mut world, id, &skeleton, Which::All, 0.0);
+    for _ in 0..120 {
+        tick(&mut world, &skeleton);
+    }
+    let limb = world.limb(id, "Body").unwrap();
+    let [_, y] = world.world_transform(limb).unwrap().position;
+    assert!(y > 0.9, "he lies at {y}, in the crate");
+}

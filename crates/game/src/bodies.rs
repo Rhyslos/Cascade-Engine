@@ -682,7 +682,6 @@ impl Bodies {
             if walks {
                 made.kind = Goes::Walks;
             }
-            made.family = id.to_bits();
             (made.place, made.turn) = (place, Turn::by(turn));
             let turns = true;
             return Some((
@@ -757,7 +756,7 @@ impl Bodies {
             made.body.tags = entity.map_or(0, |e| self.tag_bits(&e.tags));
             let kin = world.kin.get(&id).copied().unwrap_or(id);
             if !world.kin.is_empty() && (kin != id || world.kin.values().any(|k| *k == id)) {
-                made.body.family = u64::from(kin.slot() as u32) + 1;
+                made.body.family = kin.to_bits() | 1 << 63;
             }
             let others = world.never.iter().filter_map(|(a, b)| match () {
                 () if *a == id => Some(b),
