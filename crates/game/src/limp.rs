@@ -195,10 +195,22 @@ impl World {
         id: EntityId,
         skeleton: &Skeleton,
         which: Which,
-        (stiff, lasts): (f32, Option<f32>),
+        (mut stiff, mut lasts): (f32, Option<f32>),
         time: f64,
         per_unit: f32,
     ) -> bool {
+        match self.limp_of(id).filter(|l| l.whole && which != Which::All) {
+            // Getting up, they're on their feet at once, for only some of
+            // them to go limp.
+            Some(limp) if limp.rising.is_some() => {
+                let mut limp = limp.clone();
+                limp.rising = limp.rising.map(|r| Rising { left: 0.0, ..r });
+                self.rise(id, limp);
+            }
+            // All limp already, a blow doesn't have them get up.
+            Some(limp) => (stiff, lasts) = (limp.stiff, limp.lasts),
+            None => {}
+        }
         let Some(placed) = self.world_transform(id) else {
             return false;
         };

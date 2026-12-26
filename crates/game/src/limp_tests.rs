@@ -377,3 +377,39 @@ fn someone_limp_is_looked_back_at_as_they_lay() {
         assert_eq!(then.physics_print(), prints[n as usize - 1], "tick {n}");
     }
 }
+
+#[test]
+fn a_blow_leaves_who_lies_lying_and_finds_who_gets_up_on_their_feet() {
+    let skeleton = person();
+    let mut world = World::default();
+    floor(&mut world);
+    let id = stood(&mut world, [0.0, 0.0], false);
+    go(&mut world, id, &skeleton, Which::All, 0.0);
+    let stagger = |world: &mut World| {
+        let how = (0.6, Some(0.5));
+        world.go_limp(id, &skeleton, Which::About("Head"), how, 0.0, PER_UNIT)
+    };
+    for n in 0..180 {
+        tick(&mut world, &skeleton);
+        if n == 60 {
+            assert!(stagger(&mut world));
+        }
+    }
+    assert!(world.is_limp(id), "they lie as they did");
+    assert!(world.get_up(id, 0.5, PER_UNIT));
+    for _ in 0..10 {
+        tick(&mut world, &skeleton);
+    }
+    assert!(stagger(&mut world));
+    let on = |world: &World| {
+        let entity = world.get(id).unwrap();
+        entity.collider.as_ref().unwrap().on && entity.character.as_deref().unwrap().on
+    };
+    assert!(on(&world), "on their feet, struck");
+    for _ in 0..90 {
+        tick(&mut world, &skeleton);
+    }
+    assert!(on(&world) && !world.is_limp(id));
+    let [_, y] = world.world_transform(id).unwrap().position;
+    assert!(y.abs() < 0.05, "{y}");
+}
