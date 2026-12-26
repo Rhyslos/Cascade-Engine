@@ -901,13 +901,14 @@ impl Bodies {
             self.tell(world, *id);
         }
         let mut seen = BTreeSet::new();
+        let mut reshaped = BTreeSet::new();
         for slot in changed.iter().chain(&moved) {
             let Some(id) = world.at_slot(*slot as usize) else {
                 continue;
             };
             for one in Self::branch(world, id) {
                 if seen.insert(one) {
-                    self.go_after(world, one);
+                    self.go_after(world, one, &mut reshaped);
                 }
             }
         }
@@ -945,8 +946,9 @@ impl Bodies {
         }
     }
 
-    /// Has the body of `id` go where the entity went.
-    fn go_after(&mut self, world: &mut World, id: EntityId) {
+    /// Has the body of `id` go where the entity went; one whose collider is
+    /// part of another's body has that told, unless it's `reshaped` already.
+    fn go_after(&mut self, world: &mut World, id: EntityId, reshaped: &mut BTreeSet<EntityId>) {
         if let Some(ground) = self.maps.get(&id) {
             if world
                 .world_transform(id)
@@ -960,6 +962,7 @@ impl Bodies {
             // Part of another's body: that's another shape now.
             if let Some(owner) = self.part_of.get(&id).copied()
                 && owner != id
+                && reshaped.insert(owner)
             {
                 self.tell(world, owner);
             }
