@@ -59,3 +59,18 @@ fn things_are_grouped_by_their_layers() {
     assert_eq!(groups[0].said(), "Ground, Crate and 4 more");
     assert_eq!(groups[1].said(), "Ghost");
 }
+
+#[test]
+fn what_s_below_what_s_picked_settles_with_it() {
+    let mut world = World::default();
+    put(&mut world, "Ground", [0.0, 0.0], false);
+    let other = put(&mut world, "Other", [9.0, 3.0], true);
+    // A bridge's top has no body, only its planks.
+    let top = world.spawn("Bridge", Transform::at([0.0, 4.0]));
+    let plank = put(&mut world, "Plank", [0.0, 0.0], true);
+    world.set_parent(plank, Some(top)).unwrap();
+    let (moved, rested) = settle(&mut world, &[top], 16.0);
+    assert_eq!((moved, rested), (1, true));
+    assert!(world.world_transform(plank).unwrap().position[1].abs() < 0.02);
+    assert_eq!(world.local(other).unwrap().position, [9.0, 3.0]);
+}
