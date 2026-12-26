@@ -1013,6 +1013,7 @@ impl Context {
                     tell(a, "Bumped", bump(b, way.map(|v| -v), of_b));
                     tell(b, "Bumped", bump(a, way, of_a));
                 }
+                Happened::Dropped { by, what } => tell(by, "Dropped", Carried::Entity(what)),
                 Happened::Broke(id) => tell(id, "JointBroke", Carried::Nothing),
                 Happened::Rested(id) => tell(id, "Rested", Carried::Nothing),
                 Happened::Woke(id) => tell(id, "Woke", Carried::Nothing),

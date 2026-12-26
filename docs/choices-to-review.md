@@ -1283,3 +1283,8 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Eight kinds of joint in one part, chosen on its card:** Pin, Rod, Rope, Elastic, Slider, Weld, Wheel and Pull. A spring is called Elastic, as `spring` is one of Cas's own words. *Alternative:* a part for each.
 - **What's joined passes through each other** unless "The two still block each other" is ticked. *Alternative:* the other way round.
 - **A broken joint is switched off, not taken away,** so code can switch it on again where the two stand. *Alternative:* gone for good.
+- **Seven more ready-made entities in Create:** door, seesaw, bridge, chain, cart, lift and swinging axe. The lift and the axe carry a little code of their own. *Alternative:* a page of examples to copy from.
+- **What's carried is pulled to its place, never glued:** a wall stops it, it and its carrier pass through each other, and it's let go of when it's left 2.5 units behind (`Dropped`). It carries one thing at a time. *Alternative:* it becomes a child of who carries it, and goes through walls.
+- **`entity.toss(speed)` throws what's carried,** as `throw` is one of the words Cas keeps. *Alternative:* `throwCarried`.
+- **A joint never moves someone who walks:** a rope tied to a character pulls what's on its other end only. *Alternative:* the rope pulls them too, which only a character with a Body does.
+- **Magnets come with areas,** as they're a pull towards a point. *Alternative:* a part of their own.

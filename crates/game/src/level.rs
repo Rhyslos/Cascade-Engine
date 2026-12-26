@@ -174,6 +174,9 @@ struct File {
     /// In a saved game: the pairs that never meet, by their numbers here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     never: Vec<[usize; 2]>,
+    /// In a saved game: what's carried, by its number and its carrier's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    carried: Vec<(usize, usize, crate::carrying::Hold)>,
     /// In a saved game: the gravity game code set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     gravity: Option<[f32; 2]>,
@@ -1518,6 +1521,13 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
         } else {
             Vec::new()
         },
+        carried: if played.is_some() {
+            let held = world.holds.held.iter();
+            held.filter_map(|(what, h)| Some((*number.get(what)?, *number.get(&h.by?)?, *h)))
+                .collect()
+        } else {
+            Vec::new()
+        },
         gravity: played.and(world.gravity_by_code()),
         entities,
     };
@@ -2415,6 +2425,22 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
             )));
         };
         world.set_never_meet(a, b, true);
+    }
+    for (what, by, hold) in &file.carried {
+        let numbers = hold.at.iter().chain(&hold.on).chain([&hold.angle]);
+        let fine = numbers.into_iter().all(|v| v.is_finite());
+        let (Some(&what), Some(&by)) = (ids.get(*what), ids.get(*by)) else {
+            return Err(LevelError(format!(
+                "entity {by} carries entity {what}, and one isn't in the level"
+            )));
+        };
+        if fine && what != by {
+            let by = Some(by);
+            world
+                .holds
+                .held
+                .insert(what, crate::carrying::Hold { by, ..*hold });
+        }
     }
     if let Some(gravity) = file.gravity {
         if !gravity

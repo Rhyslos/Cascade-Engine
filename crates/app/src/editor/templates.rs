@@ -34,11 +34,18 @@ pub(super) enum Template {
     Crate,
     Ball,
     Barrel,
+    Door,
+    Seesaw,
+    Bridge,
+    Chain,
+    Cart,
+    Lift,
+    SwingingAxe,
 }
 
 impl Template {
     /// In the window's order.
-    pub(super) const ALL: [Self; 11] = [
+    pub(super) const ALL: [Self; 18] = [
         Self::Empty,
         Self::PlatformerPlayer,
         Self::TopDownPlayer,
@@ -50,6 +57,13 @@ impl Template {
         Self::Crate,
         Self::Ball,
         Self::Barrel,
+        Self::Door,
+        Self::Seesaw,
+        Self::Bridge,
+        Self::Chain,
+        Self::Cart,
+        Self::Lift,
+        Self::SwingingAxe,
     ];
 
     /// Its name on its tile.
@@ -66,6 +80,13 @@ impl Template {
             Self::Crate => "Crate",
             Self::Ball => "Ball",
             Self::Barrel => "Barrel",
+            Self::Door => "Door",
+            Self::Seesaw => "Seesaw",
+            Self::Bridge => "Bridge",
+            Self::Chain => "Chain",
+            Self::Cart => "Cart",
+            Self::Lift => "Lift",
+            Self::SwingingAxe => "Swinging axe",
         }
     }
 
@@ -83,6 +104,13 @@ impl Template {
             Self::Crate => Icon::Crate,
             Self::Ball => Icon::Ball,
             Self::Barrel => Icon::Barrel,
+            Self::Door => Icon::Door,
+            Self::Seesaw => Icon::Seesaw,
+            Self::Bridge => Icon::Bridge,
+            Self::Chain => Icon::Chain,
+            Self::Cart => Icon::Cart,
+            Self::Lift => Icon::Lift,
+            Self::SwingingAxe => Icon::Axe,
         }
     }
 
@@ -99,6 +127,13 @@ impl Template {
             Self::Crate => "Crate",
             Self::Ball => "Ball",
             Self::Barrel => "Barrel",
+            Self::Door => "Door",
+            Self::Seesaw => "Seesaw",
+            Self::Bridge => "Bridge",
+            Self::Chain => "Chain",
+            Self::Cart => "Cart",
+            Self::Lift => "Lift",
+            Self::SwingingAxe => "Axe",
         }
     }
 
@@ -124,6 +159,19 @@ impl Template {
             Self::Crate => "Falls, stacks, slides and tips over.",
             Self::Ball => "Falls, rolls and bounces.",
             Self::Barrel => "Stands as a crate does, and rolls once it's tipped over.",
+            Self::Door => "Swings on its hinge when it's walked into, and closes by itself.",
+            Self::Seesaw => "A plank that tips to the side with more weight on it.",
+            Self::Bridge => {
+                "Planks joined end to end, held at both ends. It sags under what walks on it."
+            }
+            Self::Chain => "Links that hang from the first. Join something to the last.",
+            Self::Cart => {
+                "Rolls on two wheels that give over bumps. Its wheels' joints have a motor to turn on."
+            }
+            Self::Lift => "Goes up and down, waiting at each end, and carries what stands on it.",
+            Self::SwingingAxe => {
+                "Swings from side to side, and knocks what's in its way. Its Touched says what."
+            }
         }
     }
 
@@ -141,6 +189,25 @@ impl Template {
             Self::Crate => &["Sprite", "Box collider", "Body"],
             Self::Ball => &["Sprite", "Circle collider", "Body"],
             Self::Barrel => &["Sprite", "Freeform collider", "Body"],
+            Self::Door => &["Sprite", "Box collider", "Body", "Pin joint"],
+            Self::Seesaw => &["Sprite", "Box collider", "Body", "Pin joint"],
+            Self::Bridge => &["8 planks", "9 pin joints"],
+            Self::Chain => &["8 links", "8 pin joints"],
+            Self::Cart => &["Sprite", "Box collider", "Body", "2 wheels"],
+            Self::Lift => &[
+                "Sprite",
+                "Box collider",
+                "Body",
+                "Slider joint",
+                "Built-in code",
+            ],
+            Self::SwingingAxe => &[
+                "Sprite",
+                "Freeform collider",
+                "Body",
+                "Pin joint",
+                "Built-in code",
+            ],
         }
     }
 
@@ -174,11 +241,18 @@ impl Template {
             | Self::MovingPlatform
             | Self::Crate
             | Self::Ball
-            | Self::Barrel => return None,
+            | Self::Barrel
+            | Self::Door
+            | Self::Seesaw
+            | Self::Bridge
+            | Self::Chain
+            | Self::Cart => return None,
             Self::WalkingEnemy => WALKER,
             Self::Coin => COIN,
             Self::Trigger => TRIGGER,
             Self::Checkpoint => CHECKPOINT,
+            Self::Lift => super::templates_joined::LIFT,
+            Self::SwingingAxe => super::templates_joined::AXE,
         };
         Some(text.replace("{M}", module))
     }
@@ -245,7 +319,15 @@ impl Template {
             }
             let sprite = Some(Look::new(NO_PICTURE));
             match self {
-                Self::Empty | Self::MovingPlatform => {}
+                Self::Empty
+                | Self::MovingPlatform
+                | Self::Door
+                | Self::Seesaw
+                | Self::Bridge
+                | Self::Chain
+                | Self::Cart
+                | Self::Lift
+                | Self::SwingingAxe => {}
                 Self::PlatformerPlayer => {
                     entity.look = sprite;
                     entity.collider = Some(Collider::solid(NEW_BOX));
@@ -287,14 +369,14 @@ impl Template {
         match self {
             Self::PlatformerPlayer => follow_with_camera(&mut world, top),
             Self::MovingPlatform => platform_on_a_path(&mut world, top),
-            _ => {}
+            _ => super::templates_joined::fill(self, &mut world, top),
         }
         world
     }
 }
 
 /// Makes an entity called `name` at `at` under `parent`, as `set` sets it.
-fn child(
+pub(super) fn child(
     world: &mut World,
     parent: EntityId,
     name: &str,

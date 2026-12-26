@@ -177,6 +177,16 @@ says = "Runs when its joint is pulled apart."
 link = "entity.JointBroke"
 in = ["while|While|choice:FlowState||typed,rare,optional"]
 [[node]]
+key = "dropped"
+name = "Dropped"
+job = "starts"
+menu = "Bodies"
+icon = "land"
+says = "Runs as what it carries is left too far behind, and let go of."
+link = "entity.Dropped"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+out = ["what|what|entity"]
+[[node]]
 key = "crushed"
 name = "Crushed"
 job = "starts"
@@ -620,6 +630,45 @@ says = "Pushes its body for this tick, as an engine does: join it to Update."
 who = true
 in = ["strength|Strength|place|0, 60", "at|At|place||rare,optional", "turned|Its own way round|bool|false|rare"]
 cas = "{who}.pushOn({strength}, {at}, {turned})"
+[[node]]
+key = "carry"
+name = "Carry"
+job = "entities"
+menu = "Bodies"
+icon = "own"
+says = "Carries something whose body falls, held at a place from its own. Walls still stop it."
+who = true
+in = ["what|What|entity", "at|At|place|0, 1|rare"]
+cas = "{who}.carry({what}, {at})"
+[[node]]
+key = "drop"
+name = "Drop"
+job = "entities"
+menu = "Bodies"
+icon = "land"
+says = "Lets go of what it carries."
+who = true
+cas = "{who}.drop()"
+[[node]]
+key = "toss"
+name = "Toss"
+job = "entities"
+menu = "Bodies"
+icon = "push"
+says = "Lets go of what it carries, going this fast."
+who = true
+in = ["speed|Speed|place|8, 6"]
+cas = "{who}.toss({speed})"
+[[node]]
+key = "pullTo"
+name = "Pull to"
+job = "entities"
+menu = "Bodies"
+icon = "push"
+says = "Pulls its body to a place in the world for this tick, as the mouse drags something: join it to Update."
+who = true
+in = ["place|Place|place", "grip|Grip|place|0, 0|rare"]
+cas = "{who}.pullTo({place}, {grip})"
 [[node]]
 key = "twist"
 name = "Twist"
@@ -2297,6 +2346,14 @@ menu = "Bodies"
 says = "What it stands on, and which way that faces."
 who = true
 value = ["who|who|entity|{who}.standsOn()", "faces|faces|place|{who}.groundNormal()|rare"]
+[[node]]
+key = "carried"
+name = "Carried"
+job = "values"
+menu = "Bodies"
+says = "What it carries, or nothing."
+who = true
+value = ["what|what|entity|{who}.carried()"]
 [[node]]
 key = "groundMaterial"
 name = "Ground's material"

@@ -225,6 +225,10 @@ pub const CALLS: &[&str] = &[
     "join_to",
     "unjoin",
     "joint_now",
+    "carry",
+    "carried",
+    "drop",
+    "pull_to",
     // Asking the world: along lines, with shapes, and the way a throw goes.
     "trace_all",
     "sweep_shape",

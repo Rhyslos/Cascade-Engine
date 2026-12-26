@@ -180,7 +180,7 @@ impl Joint {
             is,
             springs: match is {
                 Is::Elastic => Some([2.0, 0.2]),
-                Is::Wheel => Some([4.0, 0.7]),
+                Is::Wheel => Some([8.0, 0.7]),
                 Is::Pull => Some([5.0, 1.0]),
                 _ => None,
             },
@@ -306,13 +306,18 @@ fn rows_of(joint: &Joint, held: &Held) -> rows::Hold {
 }
 
 /// `p` in the world, from the place of something standing at `placed`.
-fn from(placed: &Transform, p: [f32; 2]) -> [f32; 2] {
+pub(crate) fn from(placed: &Transform, p: [f32; 2]) -> [f32; 2] {
     placed.then(&Transform::at(p)).position
 }
 
 /// Where `p` of `id` is on the body of `owner`, one of its parents or itself,
 /// unturned and standing at the middle of the world.
-fn on_body(world: &World, id: EntityId, owner: EntityId, p: [f32; 2]) -> Option<[f32; 2]> {
+pub(crate) fn on_body(
+    world: &World,
+    id: EntityId,
+    owner: EntityId,
+    p: [f32; 2],
+) -> Option<[f32; 2]> {
     let mut way = Vec::new();
     let mut at = id;
     while at != owner {
@@ -333,7 +338,7 @@ fn on_body(world: &World, id: EntityId, owner: EntityId, p: [f32; 2]) -> Option<
 impl Bodies {
     /// Whose body holds the collider of `id`, for a joint: none for something
     /// the physics doesn't know.
-    fn joined(&self, world: &World, id: EntityId) -> Option<(EntityId, Key)> {
+    pub(crate) fn joined(&self, world: &World, id: EntityId) -> Option<(EntityId, Key)> {
         let owner = Self::owner(world, id);
         Some((owner, self.known.get(&owner)?.key))
     }

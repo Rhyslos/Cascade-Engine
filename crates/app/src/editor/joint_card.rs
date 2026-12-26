@@ -359,7 +359,7 @@ impl Editor {
     }
 
     /// How far the picked `joint` of `id` goes: an arc for one that turns, a
-    /// line for one that slides.
+    /// line for one that slides, a ring for a rope.
     fn joint_reach(
         &self,
         painter: &egui::Painter,
@@ -370,55 +370,134 @@ impl Editor {
         line: Stroke,
     ) {
         let thin = Stroke::new(1.0, line.color.gamma_multiply(0.7));
-        let toward = |degrees: f32, far: f32| {
-            let (sin, cos) = degrees.to_radians().sin_cos();
-            from + egui::vec2(cos, -sin) * far
+        let Some(reach) = Reach::of(&self.world, id) else {
+            return;
         };
-        let turned = |id: EntityId| {
-            let placed = self.world.world_transform(id);
-            placed.map_or(0.0, |t| t.rotation.to_degrees())
-        };
-        let base = joint.to.map_or(0.0, turned);
+        let at = |amount: f32| view.screen_of(reach.place(amount));
         match (joint.is, joint.limits) {
             (Is::Pin, Some([low, high])) => {
-                // Seen where its middle is from the pin, or, pinned in its
-                // middle, its right side; as it stood when it was joined.
-                let since = joint.held.map_or(0.0, |held| held.turned.to_degrees());
-                let ends = self.world.joint_ends(id).unwrap_or_default();
-                let middle = self.world.world_transform(id).map(|t| t.position);
-                let by = middle.map_or([0.0; 2], |m| [m[0] - ends[1][0], m[1] - ends[1][1]]);
-                let own = match by[0].hypot(by[1]) > 0.05 {
-                    true => by[1].atan2(by[0]).to_degrees(),
-                    false => turned(id),
-                } - since;
-                let far = 26.0;
                 let steps = 24;
-                let arc = (0..=steps).map(|n| {
-                    let part = n as f32 / steps as f32;
-                    toward(own + low + (high - low) * part, far)
-                });
+                let arc = (0..=steps).map(|n| at(low + (high - low) * n as f32 / steps as f32));
                 painter.add(egui::Shape::line(arc.collect(), thin));
                 for end in [low, high] {
-                    painter.line_segment([from, toward(own + end, far)], thin);
+                    painter.line_segment([from, at(end)], thin);
                 }
             }
             (Is::Slider | Is::Wheel, limits) => {
-                let way = (base + joint.way).to_radians();
                 let [low, high] = limits.unwrap_or([-1.0, 1.0]);
-                let ends = self.world.joint_ends(id).unwrap_or_default();
-                let at = |far: f32| {
-                    let [x, y] = ends[0];
-                    view.screen_of([x + way.cos() * far, y + way.sin() * far])
-                };
                 let shape = egui::Shape::dashed_line(&[at(low), at(high)], thin, 4.0, 3.0);
                 painter.extend(shape);
-                if limits.is_some() {
-                    for end in [low, high] {
-                        painter.circle_stroke(at(end), 3.0, thin);
-                    }
-                }
+            }
+            (Is::Rope | Is::Elastic, Some([_, most])) => {
+                let far = from.distance(at(most));
+                painter.circle_stroke(from, far, thin);
             }
             _ => {}
+        }
+    }
+}
+
+/// How a joint's limits lie in the world.
+struct Reach {
+    /// Where it's held.
+    from: [f32; 2],
+    /// Which way nought is, in degrees.
+    own: f32,
+    /// It turns, rather than goes along.
+    turns: bool,
+}
+
+/// How far from its pin a turning joint's limits are drawn, in units.
+const ARC: f32 = 1.5;
+
+impl Reach {
+    fn of(world: &World, id: EntityId) -> Option<Self> {
+        let joint = world.get(id)?.joint.as_deref()?;
+        let [there, at] = world.joint_ends(id)?;
+        let placed = world.world_transform(id)?;
+        let way_of = |by: [f32; 2]| by[1].atan2(by[0]).to_degrees();
+        let own = match joint.is {
+            Is::Pin => {
+                // Where its middle is from the pin, or, pinned in its middle,
+                // its right side; as it stood when it was joined.
+                let since = joint.held.map_or(0.0, |held| held.turned.to_degrees());
+                let by = [0, 1].map(|n| placed.position[n] - at[n]);
+                let now = match by[0].hypot(by[1]) > 0.05 {
+                    true => way_of(by),
+                    false => placed.rotation.to_degrees(),
+                };
+                now - since
+            }
+            Is::Slider | Is::Wheel => {
+                let to = joint.to.and_then(|to| world.world_transform(to));
+                to.map_or(0.0, |t| t.rotation.to_degrees()) + joint.way
+            }
+            _ => match [0, 1].map(|n| at[n] - there[n]) {
+                [0.0, 0.0] => -90.0,
+                by => way_of(by),
+            },
+        };
+        Some(Self {
+            from: there,
+            own,
+            turns: joint.is == Is::Pin,
+        })
+    }
+
+    /// Where the limit `amount` is shown.
+    fn place(&self, amount: f32) -> [f32; 2] {
+        let (way, far) = match self.turns {
+            true => (self.own + amount, ARC),
+            false => (self.own, amount),
+        };
+        let (sin, cos) = way.to_radians().sin_cos();
+        [self.from[0] + cos * far, self.from[1] + sin * far]
+    }
+
+    /// The limit shown nearest `place`: of the turns it could be, the one
+    /// nearest `was`.
+    fn amount(&self, place: [f32; 2], was: f32) -> f32 {
+        let by = [0, 1].map(|n| place[n] - self.from[n]);
+        if self.turns {
+            let now = by[1].atan2(by[0]).to_degrees() - self.own;
+            return (now + ((was - now) / 360.0).round() * 360.0).round();
+        }
+        let (sin, cos) = self.own.to_radians().sin_cos();
+        by[0] * cos + by[1] * sin
+    }
+}
+
+/// Where the limits of the joint of `id` are in the view, the less first:
+/// none for one without, and for what's always so for its kind.
+pub(super) fn limits_shown(world: &World, id: EntityId) -> [Option<[f32; 2]>; 2] {
+    let joint = world.get(id).and_then(|e| e.joint.as_deref());
+    let Some((joint, [low, high])) = joint.and_then(|j| Some((j, j.limits?))) else {
+        return [None, None];
+    };
+    let Some(reach) = Reach::of(world, id) else {
+        return [None, None];
+    };
+    match joint.is {
+        Is::Pin | Is::Slider | Is::Elastic => [Some(reach.place(low)), Some(reach.place(high))],
+        Is::Rope => [None, Some(reach.place(high))],
+        _ => [None, None],
+    }
+}
+
+/// Has the limit `which` of the joint of `id` be where `place` is, never past
+/// the other.
+pub(super) fn set_limit(world: &mut World, id: EntityId, which: usize, place: [f32; 2]) {
+    let Some(reach) = Reach::of(world, id) else {
+        return;
+    };
+    let Some(joint) = world.get_mut(id).and_then(|e| e.joint.as_mut()) else {
+        return;
+    };
+    let least = if joint.is.has_length() { 0.0 } else { f32::MIN };
+    if let Some([low, high]) = &mut joint.limits {
+        match which {
+            0 => *low = reach.amount(place, *low).max(least).min(*high),
+            _ => *high = reach.amount(place, *high).max(*low),
         }
     }
 }

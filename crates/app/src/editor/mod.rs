@@ -128,6 +128,7 @@ mod table_page;
 mod table_things;
 mod tags;
 mod templates;
+mod templates_joined;
 mod tile_files;
 mod tile_map_page;
 mod tile_map_sheets;
