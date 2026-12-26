@@ -39,7 +39,7 @@ ron = "0.12"
 # no system libraries) on the engine's frame loop, and read and write a
 # module's fields by name. `run` also brings in mlua, which the engine uses
 # only as `cas::mlua`, never directly, so the two always share one Luau.
-cas = { git = "https://github.com/Rhyslos/Cas", rev = "ed0a7829528c3c3ccbe8a33a3e519b5f4a90c590", default-features = false, features = ["run"] }
+cas = { git = "https://github.com/Rhyslos/Cas", rev = "3103d1cb7a7593fa53d7d97760c1d4ce82e8e37a", default-features = false, features = ["run"] }
 # Level files are TOML.
 toml = "1.1"
 # Deleting files to the Recycle Bin.

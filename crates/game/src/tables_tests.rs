@@ -573,7 +573,7 @@ fn cells_name_the_game_s_things_and_other_tables_rows() {
     let crops = crops();
     assert_eq!(tables::read(&tables::write(&crops)).unwrap(), crops);
     let source = "import Crop, Tag from \"game\";
-print(\"{Crop.Tree.gives} {Crop.Tree.gives.grows} {Crop.Tree.regrows} {Crop.Tree.grown} {Crop.Tree.shown} {Crop.Tree.picked} {Crop.Tree.next == nothing} {Crop.Tree.makes} {Crop.Tree.eatenBy == Tag.Crow}\");
+print(\"{Crop.Tree.gives} {Crop.Tree.gives.grows} {Crop.Tree.regrows} {Crop.Tree.grown} {Crop.Tree.shown} {Crop.Tree.picked} {Crop.Tree.next == nothing} {Crop.Tree.makes} {Crop.Tree.eatenBy == Tag.Crow} {Crop.from(0)} {Crop.from(0).gives} {Crop.from(0 + 1) == nothing}\");
 end
 ";
     let both = [
@@ -583,7 +583,7 @@ end
     let printed = run_with(source, &both);
     assert_eq!(
         printed.join("\n"),
-        "Apple Tree true Tree3 Fruit Rustle true Sapling true"
+        "Apple Tree true Tree3 Fruit Rustle true Sapling true Tree Apple true"
     );
 }
 
