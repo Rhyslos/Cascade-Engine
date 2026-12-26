@@ -1728,6 +1728,9 @@ impl World {
         self.area_time += f64::from(seconds);
         if !self.needs_physics() {
             self.goes_on = false;
+            // Looked at still, for the wind in the grass, but nothing's woken.
+            self.know_areas();
+            self.areas.stirred.clear();
             // The last body's gone: what still touches no longer does.
             let left = self.bodies.0.take().map(|b| b.all_part());
             return (Vec::new(), left.unwrap_or_default());
