@@ -113,6 +113,18 @@ fn scale_10000_crates_asleep() {
     // Someone walking about beside them.
     let mut devices = Devices::default();
     devices.set("A", true);
+    let grass = world.spawn("Grass", Transform::default());
+    world.get_mut(grass).unwrap().strand = Some(Box::new(Strand::grass()));
+    let mut strands = Strands::default();
+    let seen = [[-20.0, -20.0], [20.0, 20.0]];
+    timed(
+        "the same, a tuft of grass among them, a frame",
+        0.5,
+        121,
+        |n| {
+            strands.step(&world, n as f64 / 60.0, &seen, false);
+        },
+    );
     timed("the same, with a hero walking", 0.2, 121, |_| {
         step(&mut world);
         let frame = devices.sample(&Actions::default());
@@ -468,4 +480,192 @@ fn scale_1000_crates_with_code_that_hears_nothing() {
     timed(what, 4.0, 60, |n| {
         bridge.tick(&mut world, &frame, n as u64 + 1).unwrap();
     });
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_a_level_opened_with_10000_bodies_on_tiles() {
+    let mut world = World::default();
+    ground(&mut world, 0.0);
+    for n in 0..10_000 {
+        let at = [(n / 10) as f32 * 0.99 - 495.0, (n % 10) as f32 + 0.5];
+        thing(&mut world, at, NEW_BOX, true);
+    }
+    let what = "a level opened with 10,000 bodies on tiles, its first tick";
+    timed(what, 150.0, 1, |_| step(&mut world));
+    timed("10,000 bodies coming to rest, a tick", 50.0, 31, |_| {
+        step(&mut world);
+    });
+    world.held = true;
+    timed("10,000 bodies held, a tick", 1.0, 31, |_| step(&mut world));
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_a_saved_game_going_on_with_5000_asleep() {
+    let mut world = World::default();
+    floor(&mut world);
+    for n in 0..5_000 {
+        let at = [(n / 5) as f32 * 1.5 - 900.0, (n % 5) as f32 + 0.5];
+        thing(&mut world, at, NEW_BOX, true);
+    }
+    (0..240).for_each(|_| step(&mut world));
+    let mut opened = world.clone();
+    opened.goes_on = true;
+    let what = "a saved game going on with 5,000 asleep, its first tick";
+    timed(what, 60.0, 1, |_| step(&mut opened));
+    assert_eq!(opened.body_counts().awake, 0);
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_2000_bodies_taken_away_at_once() {
+    let mut world = World::default();
+    floor(&mut world);
+    let crates = heap(&mut world, 2_000);
+    (0..60).for_each(|_| step(&mut world));
+    timed("2,000 awake bodies taken away at once", 6.0, 1, |_| {
+        crates.iter().for_each(|id| world.despawn(*id));
+        step(&mut world);
+    });
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_300_bodies_put_to_rest() {
+    let mut world = World::default();
+    floor(&mut world);
+    let crates = heap(&mut world, 1_000);
+    (0..60).for_each(|_| step(&mut world));
+    timed("300 of 1,000 crates put to rest", 1.0, 3, |n| {
+        for id in &crates[n * 300..(n + 1) * 300] {
+            world.rest_body(*id, true, PER_UNIT);
+        }
+    });
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_a_blast_that_breaks_300_tiles() {
+    let mut world = World::default();
+    ground(&mut world, 5.0);
+    thing(&mut world, [0.0, 3.0], NEW_BOX, true);
+    step(&mut world);
+    timed("a blast that breaks some 300 tiles", 12.0, 1, |_| {
+        world.blast([0.0, 0.5], 14.5, 200.0, true, PER_UNIT);
+    });
+    timed("a tick after it", 5.0, 61, |_| step(&mut world));
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_100_people_lying_limp() {
+    let skeleton = crate::limp::tests::person();
+    let mut world = World::default();
+    floor(&mut world);
+    for n in 0..100 {
+        let id = world.spawn("Person", Transform::at([n as f32 * 1.2, 1.0]));
+        world.get_mut(id).unwrap().skeleton = Some(Box::new(crate::skeletons::OnEntity {
+            file: "person".to_string(),
+            ..Default::default()
+        }));
+        let which = crate::limp::Which::All;
+        world.go_limp(id, &skeleton, which, (0.0, None), 0.0, PER_UNIT);
+    }
+    let of = |_: &str| Some(&skeleton);
+    let mut tick = |_| {
+        world.hold_limbs(&of, 0.0, PER_UNIT);
+        step(&mut world);
+        world.follow_limbs(&of, 0.0, TICK, PER_UNIT);
+    };
+    timed("100 people falling limp, a tick", 5.0, 61, &mut tick);
+    (0..300).for_each(&mut tick);
+    timed("the same, once they lie still", 0.3, 61, &mut tick);
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_2000_joints_asleep() {
+    let mut world = World::default();
+    floor(&mut world);
+    for chain in 0..500 {
+        let mut last = None;
+        for n in 0..5 {
+            let at = [chain as f32 * 3.8 - 990.0 + n as f32 * 0.6, 0.3];
+            let (size, offset) = ([0.5, 0.5], [0.0, 0.0]);
+            let link = thing(&mut world, at, Shape::Box { size, offset }, true);
+            world.get_mut(link).unwrap().joint = last.map(|to| {
+                Box::new(Joint {
+                    to: Some(to),
+                    at: [-0.3, 0.0],
+                    ..Joint::new(Is::Pin)
+                })
+            });
+            last = Some(link);
+        }
+    }
+    (0..240).for_each(|_| step(&mut world));
+    assert_eq!(world.body_counts().awake, 0);
+    timed("2,000 joints asleep, a tick", 0.05, 121, |_| {
+        step(&mut world)
+    });
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_the_last_seconds_kept() {
+    let mut world = World::default();
+    floor(&mut world);
+    heap(&mut world, 1_000);
+    for n in 0..3_000 {
+        let at = [(n / 5) as f32 * 1.5 + 50.0, (n % 5) as f32 + 0.5];
+        thing(&mut world, at, NEW_BOX, true);
+    }
+    // A tick apart, so every one keeps a copy of all there is.
+    let mut recorder = crate::recorder::Recorder::new(10, 1);
+    let mut tick = 0;
+    timed("4,000 bodies kept, as each second", 10.0, 31, |_| {
+        tick += 1;
+        recorder.note(&mut world, tick);
+    });
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_1000_things_going_past_grass_and_water() {
+    let mut world = World::default();
+    for n in 0..20 {
+        let pool = world.spawn("Pool", Transform::at([n as f32 * 4.0 - 40.0, 0.0]));
+        let (size, offset) = ([3.8, 3.0], [0.0, 0.0]);
+        world.get_mut(pool).unwrap().zone = Some(Zone {
+            shape: ZoneShape::Box { size, offset },
+            area: Some(Box::new(ZoneArea::new(What::Water))),
+            ..Zone::default()
+        });
+    }
+    for n in 0..1_000 {
+        let at = [n as f32 * 0.08 - 40.0, 4.0 + (n % 7) as f32 * 1.5];
+        let (size, offset) = ([0.4, 0.4], [0.0, 0.0]);
+        let id = thing(&mut world, at, Shape::Box { size, offset }, true);
+        world.get_mut(id).unwrap().body.as_mut().unwrap().sleeps = false;
+    }
+    for n in 0..200 {
+        let id = world.spawn("Grass", Transform::at([n as f32 * 0.4 - 40.0, 0.0]));
+        world.get_mut(id).unwrap().strand = Some(Box::new(Strand::grass()));
+    }
+    (0..20).for_each(|_| step(&mut world));
+    let seen = [[-40.0, -20.0], [40.0, 20.0]];
+    let mut ripples = crate::ripples::Ripples::default();
+    timed("20 pools, 1,000 things going past, a frame", 0.5, 61, |n| {
+        ripples.step(&world, n as f64 / 60.0, &seen, false);
+    });
+    let mut strands = Strands::default();
+    timed(
+        "200 tufts, 1,000 things going past, a frame",
+        2.0,
+        61,
+        |n| {
+            strands.step(&world, n as f64 / 60.0, &seen, false);
+        },
+    );
 }
