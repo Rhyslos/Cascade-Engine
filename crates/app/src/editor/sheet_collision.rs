@@ -283,6 +283,32 @@ pub(super) fn collision_card(
             }
             open.map.tiles = Arc::new(kept);
         }
+        let mut strength = open.map.tiles[marked[0]].strength;
+        let same = marked
+            .iter()
+            .all(|n| open.map.tiles[*n].strength == strength);
+        let changed = fields::row(ui, "Breaks at", |ui| {
+            let number = fields::Number {
+                range: 0.0..=f64::from(game::body::HEAVIEST),
+                speed: 0.2,
+                ..fields::Number::default()
+            }
+            .unit(" strong")
+            .mixed(!same);
+            fields::number_box(ui, "Tile breaks at", &mut strength, &number, f32::INFINITY)
+                .changed()
+        });
+        if changed {
+            let mut kept = open.map.tiles.to_vec();
+            for n in &marked {
+                kept[*n].strength = strength;
+            }
+            open.map.tiles = Arc::new(kept);
+        }
+        fields::tip_line(
+            ui,
+            "0 never breaks. Broken out, what's left holding on to nothing comes down.",
+        );
         let stopping = marked.iter().filter(|n| open.map.tiles[**n].stops_light);
         let stopping = stopping.count();
         let some = stopping != 0 && stopping != marked.len();

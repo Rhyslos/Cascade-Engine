@@ -234,6 +234,9 @@ pub const CALLS: &[&str] = &[
     "set_area",
     "felt_there",
     "blast",
+    "break_apart",
+    "slice",
+    "break_tiles",
     // Asking the world: along lines, with shapes, and the way a throw goes.
     "trace_all",
     "sweep_shape",

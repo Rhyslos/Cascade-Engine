@@ -187,6 +187,15 @@ link = "entity.Dropped"
 in = ["while|While|choice:FlowState||typed,rare,optional"]
 out = ["what|what|entity"]
 [[node]]
+key = "broken"
+name = "Broken"
+job = "starts"
+menu = "Bodies"
+icon = "hit"
+says = "Runs as a hit breaks it, just before it's gone: its bits are there already."
+link = "entity.Broken"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+[[node]]
 key = "crushed"
 name = "Crushed"
 job = "starts"
@@ -669,6 +678,35 @@ says = "Pulls its body to a place in the world for this tick, as the mouse drags
 who = true
 in = ["place|Place|place", "grip|Grip|place|0, 0|rare"]
 cas = "{who}.pullTo({place}, {grip})"
+[[node]]
+key = "breakApart"
+name = "Break apart"
+job = "entities"
+menu = "Bodies"
+icon = "hit"
+says = "Breaks it into bits, more of them near a place, and takes it away."
+who = true
+in = ["bits|Bits|int|6", "at|At|place||rare,optional"]
+cas = "{who}.breakApart({bits}, {at})"
+[[node]]
+key = "slice"
+name = "Slice"
+job = "entities"
+menu = "Bodies"
+icon = "hit"
+says = "Slices it along the line through a place going a way."
+who = true
+in = ["at|At|place", "along|Along|place|1, 0"]
+cas = "{who}.slice({at}, {along})"
+[[node]]
+key = "breakTiles"
+name = "Break tiles"
+job = "world"
+menu = "Areas"
+icon = "tiles"
+says = "Breaks the tiles with strength near a place, whatever their strength if none's given."
+in = ["at|At|place", "radius|Radius|number|0.1", "strength|Strength|number||rare,optional"]
+cas = "World.breakTiles({at}, {radius}, {strength})"
 [[node]]
 key = "twist"
 name = "Twist"

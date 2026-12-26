@@ -174,6 +174,9 @@ struct File {
     /// In a saved game: the pairs that never meet, by their numbers here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     never: Vec<[usize; 2]>,
+    /// In a saved game: the bits lying about, and how long each has left.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    lying: Vec<(usize, f64)>,
     /// In a saved game: what's carried, by its number and its carrier's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     carried: Vec<(usize, usize, crate::carrying::Hold)>,
@@ -232,6 +235,9 @@ struct Saved {
     trace: Option<Box<crate::traces::Trace>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     joint: Option<Box<crate::joints::Joint>>,
+    /// How it breaks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    breaks: Option<Box<crate::breaking::Breaks>>,
     /// Its strands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     strand: Option<Box<crate::strands::Strand>>,
@@ -946,6 +952,9 @@ struct SavedLook {
     stretch: [f64; 2],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     palette: Option<Box<str>>,
+    /// In a saved game: the only pieces of it that show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shard: Option<Vec<Vec<[f64; 2]>>>,
 }
 
 fn unstretched() -> [f64; 2] {
@@ -1219,6 +1228,12 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                 }),
                 stretch: look.stretch.map(written),
                 palette: look.palette.clone(),
+                shard: look.shard.as_ref().map(|shard| {
+                    let pieces = shard.iter();
+                    pieces
+                        .map(|p| p.iter().map(|c| c.map(written)).collect())
+                        .collect()
+                }),
             }),
             collider: entity.collider.as_ref().map(|collider| {
                 let points =
@@ -1375,6 +1390,7 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                 })
             }),
             strand: entity.strand.clone(),
+            breaks: entity.breaks.clone(),
             joined_to: entity
                 .joint
                 .as_deref()
@@ -1531,6 +1547,14 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
         carried: if played.is_some() {
             let held = world.holds.held.iter();
             held.filter_map(|(what, h)| Some((*number.get(what)?, *number.get(&h.by?)?, *h)))
+                .collect()
+        } else {
+            Vec::new()
+        },
+        lying: if played.is_some() {
+            let lying = world.lying.iter();
+            lying
+                .filter_map(|(id, left)| Some((*number.get(id)?, written(*left))))
                 .collect()
         } else {
             Vec::new()
@@ -1713,6 +1737,21 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
                 }),
                 stretch,
                 palette: look.palette.clone(),
+                shard: match &look.shard {
+                    None => None,
+                    Some(pieces) => {
+                        let mut shard = Vec::new();
+                        for piece in pieces {
+                            let corner = |c: &[f64; 2]| {
+                                Ok([read_number(c[0], "look", n)?, read_number(c[1], "look", n)?])
+                            };
+                            let corners: Result<Vec<_>, LevelError> =
+                                piece.iter().map(corner).collect();
+                            shard.push(corners?);
+                        }
+                        Some(std::sync::Arc::new(shard))
+                    }
+                },
             });
         }
         if let (Some(tiles), Some(entity)) = (&saved.tiles, world.get_mut(id)) {
@@ -2078,6 +2117,14 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
             }
             if let Some(entity) = world.get_mut(ids[n]) {
                 entity.strand = Some(strand.clone());
+            }
+        }
+        if let Some(breaks) = &saved.breaks {
+            if let Some(why) = crate::breaking::breaks_problem(breaks) {
+                return Err(LevelError(format!("entity {n} breaks: {why}")));
+            }
+            if let Some(entity) = world.get_mut(ids[n]) {
+                entity.breaks = Some(breaks.clone());
             }
         }
         if let Some(joint) = &saved.joint {
@@ -2448,6 +2495,12 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
         };
         world.set_never_meet(a, b, true);
     }
+    for (n, left) in &file.lying {
+        let left = (*left as f32).clamp(0.0, crate::breaking::LONGEST * 2.0);
+        if let Some(id) = ids.get(*n).filter(|_| left.is_finite()) {
+            world.lying.insert(*id, left);
+        }
+    }
     for (what, by, hold) in &file.carried {
         let numbers = hold.at.iter().chain(&hold.on).chain([&hold.angle]);
         let fine = numbers.into_iter().all(|v| v.is_finite());
@@ -2550,6 +2603,9 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     }
     if !own(Part::Strand) {
         kept.strand = None;
+    }
+    if !own(Part::Breaks) {
+        kept.breaks = None;
     }
     if !own(Part::Text) {
         kept.text = None;

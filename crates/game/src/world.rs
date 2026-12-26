@@ -165,7 +165,13 @@ pub struct Look {
     /// The project's palette it's drawn in, by name; its picture's own
     /// colours if none.
     pub palette: Option<Box<str>>,
+    /// The only pieces of its picture that show, plain and going round, from
+    /// its entity's place: a bit of something broken. All of it if none.
+    pub shard: Option<std::sync::Arc<Shard>>,
 }
+
+/// The pieces of a picture that a bit of something broken shows.
+pub type Shard = Vec<Vec<[f32; 2]>>;
 
 /// The most a look is stretched either way.
 pub const MOST_STRETCH: f32 = 1000.0;
@@ -182,6 +188,7 @@ impl Look {
             clips: None,
             stretch: [1.0, 1.0],
             palette: None,
+            shard: None,
         }
     }
 
@@ -233,6 +240,8 @@ pub struct Entity {
     pub light: Option<Box<crate::lights::Light>>,
     /// Its trail: what it leaves behind it as it goes.
     pub trail: Option<Box<crate::trails::Trail>>,
+    /// How it breaks: how hard a hit, into how many bits.
+    pub breaks: Option<Box<crate::breaking::Breaks>>,
     /// Its strands: a rope, grass or a cape, for looks alone.
     pub strand: Option<Box<crate::strands::Strand>>,
     /// Its Joint: what holds its body to another's, or to a place.
@@ -389,6 +398,15 @@ pub struct World {
     pub(crate) areas: crate::areas::KnownAreas,
     /// How long the physics has gone on, for gusts to come and go by.
     pub(crate) area_time: f64,
+    /// Hits that break something, and tiles, since they were last seen to.
+    pub(crate) breaking: Vec<crate::breaking::Hit>,
+    pub(crate) tile_hits: Vec<((i32, i32), crate::breaking::Hit)>,
+    pub(crate) broken_maps: Vec<EntityId>,
+    /// The bits of what broke that go by themselves, and how long each has
+    /// left, in seconds; saved with a game.
+    pub(crate) lying: std::collections::BTreeMap<EntityId, f32>,
+    /// How many things have broken, so no two break alike.
+    pub(crate) broken_so_far: u64,
     /// Whether things move by full movement rather than legacy movement.
     /// Never saved with a level: the project's settings say.
     pub(crate) full_movement: bool,
@@ -651,6 +669,7 @@ impl World {
             effect_off: false,
             light: None,
             trail: None,
+            breaks: None,
             strand: None,
             trace: None,
             joint: None,
@@ -1274,6 +1293,7 @@ mod record_size {
         // 752 with the tags its collider never meets; 760 with its Trace;
         // 776 with the holes of a drawn collider; 784 with its joint;
         // 792 with what its zone does; 800 with its strands.
-        assert!(size <= 800, "an entity's record is {size} bytes");
+        // 808 with how it breaks; 816 with a bit's own piece of its picture.
+        assert!(size <= 816, "an entity's record is {size} bytes");
     }
 }

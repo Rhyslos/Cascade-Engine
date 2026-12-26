@@ -39,6 +39,7 @@ pub(super) fn name_row(
     let has_effect = first.effect.is_some();
     let has_light = first.light.is_some();
     let has_trail = first.trail.is_some();
+    let has_breaks = first.breaks.is_some();
     let has_strand = first.strand.is_some();
     let has_joint = first.joint.is_some();
     let has_trace = first.trace.is_some();
@@ -134,6 +135,7 @@ pub(super) fn name_row(
             let can_spark = !many && !has_effect;
             let can_shine = !many && !has_light;
             let can_trail = !many && !has_trail;
+            let can_breaks = !many && !has_breaks;
             let can_strand = !many && !has_strand;
             let can_joint = !many && !has_joint;
             let can_trace = !many && !has_trace;
@@ -174,6 +176,7 @@ pub(super) fn name_row(
                     || can_shine
                     || can_sound
                     || can_trail
+                    || can_breaks
                     || can_strand
                     || can_joint
                     || can_trace
@@ -221,6 +224,7 @@ pub(super) fn name_row(
                 adding.effect |= row(ui, can_spark, "Effect");
                 adding.light |= row(ui, can_shine, "Light");
                 adding.trail |= row(ui, can_trail, "Trail");
+                adding.breaks |= row(ui, can_breaks, "Breaks");
                 adding.strand |= row(ui, can_strand, "Strand");
                 adding.joint |= row(ui, can_joint, "Joint");
                 adding.trace |= row(ui, can_trace, "Trace");
@@ -406,6 +410,7 @@ pub(super) struct Adding {
     pub(super) effect: bool,
     pub(super) light: bool,
     pub(super) trail: bool,
+    pub(super) breaks: bool,
     pub(super) strand: bool,
     pub(super) joint: bool,
     pub(super) trace: bool,

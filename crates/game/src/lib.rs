@@ -12,6 +12,7 @@ pub mod bodies;
 pub mod body;
 pub mod body_calls;
 mod body_ground;
+pub mod breaking;
 pub mod bridge;
 pub mod cameras;
 pub mod carrying;

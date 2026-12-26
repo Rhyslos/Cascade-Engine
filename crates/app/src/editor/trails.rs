@@ -168,7 +168,7 @@ impl Trails {
                     sprites.extend(copy.sprites.iter().map(|sprite| {
                         let mut sprite = drawn.on(*sprite);
                         sprite.tint[3] *= a * far;
-                        if plain {
+                        if plain && !sprite.shard {
                             sprite.flash = [r, g, b, 1.0];
                         }
                         sprite.adds = trail.adds;

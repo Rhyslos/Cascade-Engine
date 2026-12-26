@@ -625,6 +625,7 @@ fn it_walks_up_a_tile_s_outlined_slope_onto_a_half_block() {
         at: [0, 0],
         solid: true,
         material: String::new(),
+        strength: 0.0,
         tag: String::new(),
     };
     {

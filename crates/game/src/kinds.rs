@@ -53,11 +53,13 @@ pub enum Kind {
     Area,
     /// Strands.
     Strand,
+    /// What breaks.
+    Breaks,
 }
 
 impl Kind {
     /// Every kind, in order.
-    const ALL: [Kind; 18] = [
+    const ALL: [Kind; 19] = [
         Kind::Clips,
         Kind::Zone,
         Kind::Projectile,
@@ -76,6 +78,7 @@ impl Kind {
         Kind::Joint,
         Kind::Area,
         Kind::Strand,
+        Kind::Breaks,
     ];
 
     /// Whether `entity` has this kind of part.
@@ -95,6 +98,7 @@ impl Kind {
             Kind::Sound => entity.sound.is_some(),
             Kind::Trail => entity.trail.is_some(),
             Kind::Body => entity.body.is_some(),
+            Kind::Breaks => entity.breaks.is_some(),
             Kind::Strand => entity.strand.is_some(),
             Kind::Joint => entity.joint.is_some(),
             Kind::Area => entity.zone.as_ref().is_some_and(|z| z.area.is_some()),

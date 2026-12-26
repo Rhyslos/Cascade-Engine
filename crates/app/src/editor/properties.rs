@@ -349,6 +349,15 @@ impl Editor {
             adding.trail,
         );
         self.keep_step(kept);
+        let kept = super::breaks_card::breaks_card(
+            ui,
+            &mut self.world,
+            &mut self.pending,
+            id,
+            adding.breaks,
+            &moments,
+        );
+        self.keep_step(kept);
         let kept =
             super::strands::strand_card(ui, &mut self.world, &mut self.pending, id, adding.strand);
         self.keep_step(kept);
