@@ -331,6 +331,13 @@ pub(crate) fn copies_in_grid(
                     start[1] + row as f32 * step[1],
                 ];
             }
+            let pairs = paired(world, id, copy);
+            for (one, copy) in &pairs {
+                if let Some(stood) = world.world_transform(*one) {
+                    world.hang_as(*copy, &stood);
+                }
+            }
+            join_among(world, &pairs);
             copies.push(copy);
         }
     }

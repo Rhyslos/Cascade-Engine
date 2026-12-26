@@ -576,6 +576,23 @@ impl World {
         Some([there, at])
     }
 
+    /// Has the joint of `id`, copied from something that stood at `was`, held
+    /// by the same place from where it stands: one held by a place in the
+    /// world that was set.
+    pub fn hang_as(&mut self, id: EntityId, was: &Transform) {
+        let Some(now) = self.world_transform(id) else {
+            return;
+        };
+        let joint = self.get(id).and_then(|e| e.joint.as_deref());
+        let Some(there) = joint.filter(|j| j.to.is_none()).and_then(|j| j.there) else {
+            return;
+        };
+        let there = from(&now, was.into_local(there));
+        if let Some(joint) = self.get_mut(id).and_then(|e| e.joint.as_mut()) {
+            joint.there = Some(there);
+        }
+    }
+
     /// Switches the joint of `id` on, joined as the two stand now, or off:
     /// whether it has one.
     pub fn set_joint_on(&mut self, id: EntityId, on: bool) -> bool {

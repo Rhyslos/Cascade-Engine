@@ -200,3 +200,28 @@ fn links_and_paths_inside_a_file_are_the_copy_s_own() {
         assert_eq!(there.links, [link(copy, "press")]);
     }
 }
+
+#[test]
+fn a_copy_hung_from_a_place_hangs_as_far_from_it_wherever_it_is() {
+    use crate::joints::{Is, Joint};
+    let mut file = World::default();
+    let lamp = file.spawn("Lamp", Transform::at([1.0, 1.0]));
+    file.get_mut(lamp).unwrap().joint = Some(Box::new(Joint {
+        there: Some([1.0, 4.0]),
+        ..Joint::new(Is::Rope)
+    }));
+    let mut world = World::default();
+    let copy = world.spawn("Lamp", Transform::at([50.0, 20.0]));
+    world.graft(&file, lamp, copy);
+    let there = |world: &World| world.get(copy).unwrap().joint.as_ref().unwrap().there;
+    assert_eq!(there(&world), Some([50.0, 23.0]));
+    // One of its own stays where it was put.
+    let own = world.get_mut(copy).unwrap();
+    own.joint.as_mut().unwrap().there = Some([49.0, 25.0]);
+    own.link = Some(Link {
+        file: "Lamp".into(),
+        own: vec![Part::Joint],
+    });
+    world.graft(&file, lamp, copy);
+    assert_eq!(there(&world), Some([49.0, 25.0]));
+}
