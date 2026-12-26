@@ -272,3 +272,63 @@ fn a_gust_goes_smoothly_between_nothing_and_all() {
     }
     assert!(least < 0.1 && most > 0.9, "{least} {most}");
 }
+
+#[test]
+fn areas_kept_as_looked_at_are_as_looked_at_anew_whatever_changes() {
+    let mut random = crate::random::Random::new(11);
+    for _ in 0..30 {
+        let mut world = World::default();
+        let mut all: Vec<EntityId> = Vec::new();
+        for step in 0..60 {
+            let any = |random: &mut crate::random::Random| {
+                (!all.is_empty()).then(|| all[random.int(0, all.len() as i64 - 1) as usize])
+            };
+            let (one, two) = (any(&mut random), any(&mut random));
+            let far = random.int(-9, 9) as f32;
+            match (random.int(0, 9), one, two) {
+                (0..=2, ..) | (_, None, _) => {
+                    let does = What::ALL[random.int(0, 4) as usize];
+                    let id = zone(&mut world, [far, 0.0], [4.0, 4.0], ZoneArea::new(does));
+                    if random.int(0, 2) == 0 {
+                        world.get_mut(id).unwrap().zone = None;
+                    }
+                    all.push(id);
+                }
+                (3, Some(one), _) => world.place_mut(one).unwrap().position[1] = far,
+                (4, Some(one), two) => drop(world.set_parent(one, two)),
+                (5, Some(one), _) => {
+                    world.despawn(one);
+                    all.retain(|id| world.get(*id).is_some());
+                }
+                (6, Some(one), _) => {
+                    let zone = world.get_mut(one).unwrap().zone.as_mut();
+                    if let Some(area) = zone.and_then(|z| z.area.as_deref_mut()) {
+                        area.off = !area.off;
+                        area.first = far as i32;
+                    }
+                }
+                (7, Some(one), _) => {
+                    let made = ZoneArea::new(What::Pull);
+                    let zone = world.get_mut(one).unwrap().zone.get_or_insert_default();
+                    zone.area = zone.area.is_none().then(|| Box::new(made));
+                }
+                // More than are listed one by one.
+                (8, ..) => (0..70).for_each(|_| {
+                    world.spawn("Leaf", Transform::default());
+                }),
+                _ => world.step_bodies(TICK, PER_UNIT).0.clear(),
+            }
+            let mut anew = world.clone();
+            anew.areas = KnownAreas::default();
+            assert_eq!(world.know_areas(), anew.know_areas(), "{step}");
+            assert_eq!(world.areas.known, anew.areas.known, "{step}");
+            let ids = |world: &mut World| -> Vec<(EntityId, String)> {
+                let now = world.areas_now();
+                now.iter()
+                    .map(|p| (p.id, format!("{:?}", p.area)))
+                    .collect()
+            };
+            assert_eq!(ids(&mut world), ids(&mut anew), "{step}");
+        }
+    }
+}

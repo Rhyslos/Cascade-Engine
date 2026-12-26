@@ -738,3 +738,23 @@ fn landing_on_two_squares_of_tiles_is_one_hit_as_hard_as_on_one() {
     }
     assert!((knocks[0] - knocks[1]).abs() < 0.5, "{knocks:?}");
 }
+
+#[test]
+fn a_touch_is_heard_from_when_its_linked_until_its_unlinked() {
+    let mut world = World::default();
+    floor(&mut world);
+    let one = crate_at(&mut world, "One", [0.0, 0.1]);
+    let code = r#"
+    Array(string) heard: [];
+    init {
+        after 0.5 { entity.moving: [0, 5]; }
+        after 1.0 { link entity.Touched: touched; entity.moving: [0, 5]; }
+        after 1.5 { unlink entity.Touched: touched; entity.moving: [0, 5]; }
+        after 2.0 { link entity.Touched: touched; entity.moving: [0, 5]; }
+        after 2.5 { entity.moving: [0, 5]; }
+    }
+    method touched(Entity other) { print("touched"); }
+"#;
+    let said = played(&mut world, one, code, 180);
+    assert_eq!(said, ["touched", "touched", "touched"]);
+}

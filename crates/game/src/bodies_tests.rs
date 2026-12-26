@@ -478,3 +478,58 @@ fn whats_set_to_keep_running_while_the_game_is_held_does_and_stops() {
     world.held = false;
     assert_eq!(falls(&mut world), [true; 3]);
 }
+
+#[test]
+fn ground_not_traced_again_after_a_tile_changes_would_be_the_same() {
+    let mut random = crate::random::Random::new(3);
+    let plain = crate::body_ground::tests::plain_tile();
+    let tile = |name: &str, change: &dyn Fn(&mut Tile)| {
+        let mut tile = Tile {
+            name: name.to_string(),
+            ..plain.clone()
+        };
+        change(&mut tile);
+        tile
+    };
+    let kinds = vec![
+        tile("Whole", &|_| {}),
+        tile("Slope", &|t| {
+            t.outline = vec![[0.0, 16.0], [16.0, 16.0], [16.0, 0.0]]
+        }),
+        tile("Half", &|t| {
+            t.outline = vec![[0.0, 8.0], [16.0, 8.0], [16.0, 16.0], [0.0, 16.0]];
+        }),
+        tile("Plank", &|t| t.one_way = true),
+        tile("Ice", &|t| t.material = "Ice".to_string()),
+        tile("Air", &|t| t.solid = false),
+    ];
+    let mut map = TileMap::new("tiles", [16, 16]);
+    map.tiles = std::sync::Arc::new(kinds.clone());
+    let mut spots = 0;
+    for step in 0..4_000 {
+        let before = map.clone();
+        // Mostly by the borders of the square at 0, 0.
+        let near = |random: &mut crate::random::Random| match random.int(0, 2) {
+            0 => random.int(-4, 3) as i32,
+            1 => random.int(12, 19) as i32,
+            _ => random.int(-4, 19) as i32,
+        };
+        let at = (near(&mut random), near(&mut random));
+        let which = random.int(0, 8) as usize;
+        map.set(at, kinds.get(which).map(|t| t.name.as_str()));
+        let (was, now) = (squares_round(&before, (0, 0)), squares_round(&map, (0, 0)));
+        let same = (now.iter().zip(&was).enumerate()).all(|(n, (a, b))| {
+            a.is(b) || (n != MIDDLE && a.is_beside(b, side_of(n), crate::body_ground::DEEP))
+        });
+        if same && step > 200 {
+            let collider = Collider::solid(Shape::Tiles);
+            let traced = |map: &TileMap| {
+                let collider = &collider;
+                format!("{:?}", Solid { map, collider }.trace((0, 0)))
+            };
+            assert_eq!(traced(&before), traced(&map), "{at:?}");
+            spots += 1;
+        }
+    }
+    assert!(spots > 500, "{spots}");
+}
