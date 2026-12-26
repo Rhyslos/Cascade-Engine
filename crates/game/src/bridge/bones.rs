@@ -53,7 +53,7 @@ pub(super) const ENTITY_METHODS: &str = "    -- Turns a bone, in degrees from it
     method loosen(Bone bone, float stiff: 0) { }
     -- Knocks a bone back, as a hit does: it and those round it bend with the blow, and go back to
     -- the animation in so many seconds.
-    method stagger(Bone bone, Vector2 knock, float seconds: 0.6) { }
+    method stagger(Bone bone, Vector2 blow, float seconds: 0.6) { }
     -- Has its limp bones go back to its animation over so many seconds, on its feet where it lies.
     method getUp(float seconds: 0.5) { }
     -- Whether any of its bones are limp.
