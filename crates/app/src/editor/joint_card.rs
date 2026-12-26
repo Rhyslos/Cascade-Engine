@@ -197,6 +197,20 @@ pub(super) fn joint_card(
                         let always = matches!(is, Is::Elastic | Is::Wheel | Is::Pull);
                         holding |= pair.show(ui, pending, &mut shown.springs, always, &whose);
                     }
+                    if is == Is::Pin && shown.springs.is_some() {
+                        fields::row(ui, "Springs to", |ui| {
+                            let number = Number {
+                                range: -36_000.0..=36_000.0,
+                                speed: 1.0,
+                                ..Number::default()
+                            }
+                            .unit("°");
+                            let rest = &mut shown.rest;
+                            let r =
+                                fields::number_box(ui, "Springs to", rest, &number, f32::INFINITY);
+                            holding |= pending.note(&r, whose);
+                        });
+                    }
                     if is == Is::Pull {
                         fields::row(ui, "Strength", |ui| {
                             let number = Number {

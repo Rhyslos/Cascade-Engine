@@ -1435,6 +1435,7 @@ fn bone_card(
                 ui,
                 "The pin is the picture's pixel that sits on the joint, from its top left.",
             );
+            loose_rows(ui, &mut page.skeleton.bones[at]);
             reach_rows(ui, &mut page.skeleton, at, &names);
             fields::row(ui, "Drawn", |ui| {
                 let mut words: Vec<String> = vec!["Behind the rest".to_string()];
@@ -1479,6 +1480,58 @@ fn reachable(skeleton: &Skeleton, at: usize) -> Vec<usize> {
     (0..skeleton.bones.len())
         .filter(|other| !skeleton.is_below(*other, turning))
         .collect()
+}
+
+/// The rows for how a bone goes when it isn't only animated: how much it
+/// jiggles, and how it bends and how thick it is once it's limp.
+fn loose_rows(ui: &mut Ui, bone: &mut skeletons::Bone) {
+    fields::group_heading(ui, "Loose");
+    fields::row(ui, "Jiggles", |ui| {
+        let number = Number {
+            range: 0.0..=1.0,
+            decimals: 2,
+            speed: 0.01,
+            ..Number::default()
+        };
+        fields::number_box(ui, "Jiggles", &mut bone.jiggles, &number, f32::INFINITY);
+    });
+    fields::row(ui, "Limp, bends", |ui| {
+        let bends = game::limp::BENDS;
+        let mut now = bone.bends.unwrap_or([-bends, bends]);
+        let width = fields::share_of(ui, 2);
+        let number = Number {
+            range: -180.0..=180.0,
+            decimals: 0,
+            speed: 0.5,
+            ..Number::default()
+        }
+        .unit("°");
+        let least = fields::number_box(ui, "Bends least", &mut now[0], &number, width);
+        let most = fields::number_box(ui, "Bends most", &mut now[1], &number, width);
+        if least.changed() || most.changed() {
+            bone.bends = (now != [-bends, bends]).then_some(now);
+        }
+    });
+    fields::row(ui, "Limp, thick", |ui| {
+        let mut now = bone
+            .thick
+            .unwrap_or(bone.length * game::limp::THICK)
+            .max(1.0);
+        let number = Number {
+            range: 1.0..=1_000.0,
+            decimals: 1,
+            speed: 0.1,
+            ..Number::default()
+        }
+        .unit(" px");
+        if fields::number_box(ui, "Thick when limp", &mut now, &number, f32::INFINITY).changed() {
+            bone.thick = Some(now);
+        }
+    });
+    fields::tip_line(
+        ui,
+        "Jiggling is for a tail or hair: 0 not at all, 1 loosely. Bends are from how the bone's drawn here, once game code has it go limp.",
+    );
 }
 
 /// The picked bone's reaching: what it reaches for (or nothing), and

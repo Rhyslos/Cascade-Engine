@@ -407,6 +407,8 @@ pub struct World {
     pub(crate) lying: std::collections::BTreeMap<EntityId, f32>,
     /// How many things have broken, so no two break alike.
     pub(crate) broken_so_far: u64,
+    /// Whose limb each limb is: a limb never meets its own.
+    pub(crate) kin: std::collections::BTreeMap<EntityId, EntityId>,
     /// Whether things move by full movement rather than legacy movement.
     /// Never saved with a level: the project's settings say.
     pub(crate) full_movement: bool,

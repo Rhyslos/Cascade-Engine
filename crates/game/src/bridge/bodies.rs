@@ -1062,8 +1062,16 @@ impl Context {
     pub(super) fn simulate(&mut self) {
         let seconds = self.delta() as f32;
         self.world.tick = seconds;
+        let time = self.time();
+        let skeletons = &self.skeletons;
+        let of = |file: &str| skeletons.get(file).map(|(_, skeleton)| skeleton);
+        self.world.hold_limbs(&of, time, self.per_unit);
         let (moved, happened) = self.world.step_bodies(seconds, self.per_unit);
         self.changed.extend(moved);
+        let limp = self.world.follow_limbs(&of, time, seconds, self.per_unit);
+        self.changed.extend(limp);
+        let swinging = self.world.jiggle(&of, time, seconds, self.per_unit);
+        self.changed.extend(swinging);
         for hit in self.world.take_felt(self.tick) {
             let play = super::moments::Play {
                 at: hit.at,

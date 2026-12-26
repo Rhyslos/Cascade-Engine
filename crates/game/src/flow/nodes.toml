@@ -1622,6 +1622,46 @@ who = true
 in = ["bone|Bone|choice:Bone|", "degrees|Degrees|number|0.0"]
 cas = "{who}.turnBone({bone}, {degrees})"
 [[node]]
+key = "goLimp"
+name = "Go limp"
+job = "see"
+menu = "Bones"
+icon = "bone"
+says = "Gives all its bones over to the physics: it falls down limp. Stiff, from 0 to 1, is how much it pulls back towards its animation."
+who = true
+in = ["stiff|Stiff|number|0.0|rare"]
+cas = "{who}.goLimp({stiff})"
+[[node]]
+key = "loosen"
+name = "Loosen a bone"
+job = "see"
+menu = "Bones"
+icon = "bone"
+says = "Has one bone, and what hangs from it, go limp while the rest goes on."
+who = true
+in = ["bone|Bone|choice:Bone|", "stiff|Stiff|number|0.0|rare"]
+cas = "{who}.loosen({bone}, {stiff})"
+[[node]]
+key = "stagger"
+name = "Stagger"
+job = "see"
+menu = "Bones"
+icon = "bone"
+says = "Knocks a bone back, as a hit does: those round it bend with the blow, and go back to the animation."
+who = true
+in = ["bone|Bone|choice:Bone|", "knock|Knock|place|4, 1", "seconds|Seconds|number|0.6"]
+cas = "{who}.stagger({bone}, {knock}, {seconds})"
+[[node]]
+key = "getUp"
+name = "Get up"
+job = "see"
+menu = "Bones"
+icon = "bone"
+says = "Has its limp bones go back to its animation, on its feet where it lies."
+who = true
+in = ["seconds|Seconds|number|0.5"]
+cas = "{who}.getUp({seconds})"
+[[node]]
 key = "aimBone"
 name = "Aim bone"
 job = "see"
@@ -2326,6 +2366,23 @@ says = "Where a bone starts, in the level."
 who = true
 in = ["bone|Bone|choice:Bone|"]
 value = ["value||place|{who}.boneAt({bone})"]
+[[node]]
+key = "isLimp"
+name = "Is limp"
+job = "values"
+menu = "About an entity"
+says = "Whether any of its bones are limp."
+who = true
+value = ["value||bool|{who}.isLimp()"]
+[[node]]
+key = "limb"
+name = "Limb"
+job = "values"
+menu = "About an entity"
+says = "A limp bone's body, to knock or hold it by, or nothing while it isn't limp."
+who = true
+in = ["bone|Bone|choice:Bone|"]
+value = ["limb|limb|entity|{who}.limb({bone})"]
 [[node]]
 key = "boneEnd"
 name = "Bone end"

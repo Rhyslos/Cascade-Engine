@@ -254,6 +254,8 @@ pub(crate) fn skeleton_area(
     // turning a bone each tick asks for the box again each tick.
     let moves = on.playing(skeleton).is_some()
         || !on.turns.is_empty()
+        || on.limp.is_some()
+        || skeleton.bones.iter().any(|b| b.jiggles > 0.0)
         || skeleton.bones.iter().any(|b| b.reach.is_some());
     if moves {
         let far = skeleton.furthest(|bone| {

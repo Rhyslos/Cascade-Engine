@@ -667,6 +667,10 @@ impl Bodies {
             let never = entity.and_then(|e| e.collider.as_ref()).map(|c| &c.never);
             made.body.never_tags = never.map_or(0, |n| self.tag_bits(n));
             made.body.tags = entity.map_or(0, |e| self.tag_bits(&e.tags));
+            let kin = world.kin.get(&id).copied().unwrap_or(id);
+            if !world.kin.is_empty() && (kin != id || world.kin.values().any(|k| *k == id)) {
+                made.body.family = u64::from(kin.slot() as u32) + 1;
+            }
             let others = world.never.iter().filter_map(|(a, b)| match () {
                 () if *a == id => Some(b),
                 () if *b == id => Some(a),

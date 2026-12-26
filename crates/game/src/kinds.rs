@@ -51,6 +51,10 @@ pub enum Kind {
     Joint,
     /// A zone that moves what's in it.
     Area,
+    /// Bones gone limp.
+    Limp,
+    /// A skeleton.
+    Skeleton,
     /// Strands.
     Strand,
     /// What breaks.
@@ -59,7 +63,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in order.
-    const ALL: [Kind; 19] = [
+    const ALL: [Kind; 21] = [
         Kind::Clips,
         Kind::Zone,
         Kind::Projectile,
@@ -77,6 +81,8 @@ impl Kind {
         Kind::Trace,
         Kind::Joint,
         Kind::Area,
+        Kind::Limp,
+        Kind::Skeleton,
         Kind::Strand,
         Kind::Breaks,
     ];
@@ -101,6 +107,8 @@ impl Kind {
             Kind::Breaks => entity.breaks.is_some(),
             Kind::Strand => entity.strand.is_some(),
             Kind::Joint => entity.joint.is_some(),
+            Kind::Skeleton => entity.skeleton.is_some(),
+            Kind::Limp => entity.skeleton.as_ref().is_some_and(|s| s.limp.is_some()),
             Kind::Area => entity.zone.as_ref().is_some_and(|z| z.area.is_some()),
             Kind::Trace => entity.trace.is_some(),
         }

@@ -24,6 +24,8 @@ fn slow(world: &World, kind: Kind) -> Vec<crate::world::EntityId> {
             Kind::Joint => e.joint.is_some(),
             Kind::Breaks => e.breaks.is_some(),
             Kind::Strand => e.strand.is_some(),
+            Kind::Skeleton => e.skeleton.is_some(),
+            Kind::Limp => e.skeleton.as_ref().is_some_and(|s| s.limp.is_some()),
             Kind::Area => e.zone.as_ref().is_some_and(|z| z.area.is_some()),
         })
         .map(|(id, _)| id)
