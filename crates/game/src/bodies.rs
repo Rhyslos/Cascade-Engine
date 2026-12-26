@@ -1289,18 +1289,23 @@ impl Bodies {
     /// Holds still what doesn't run while the game is held, and lets it go
     /// after.
     fn hold(&mut self, world: &World) {
-        let frozen = !self.frozen.is_empty();
-        if !world.held && !self.held && !frozen {
-            return;
-        }
-        self.held = world.held || frozen;
-        for (id, known) in &self.known {
+        let all = world.held || self.held;
+        self.held = world.held;
+        let space = &mut self.space;
+        let mut hold = |id: &EntityId, known: &Known| {
             if known.what == What::Body {
-                let frozen = world
-                    .get(*id)
-                    .and_then(|e| e.body.as_deref())
-                    .is_some_and(|b| b.frozen);
-                self.space.hold(known.key, frozen || !world.runs(*id));
+                let body = world.get(*id).and_then(|e| e.body.as_deref());
+                let frozen = body.is_some_and(|b| b.frozen);
+                space.hold(known.key, frozen || !world.runs(*id));
+            }
+        };
+        if all {
+            self.known.iter().for_each(|(id, known)| hold(id, known));
+        } else {
+            for id in &self.frozen {
+                if let Some(known) = self.known.get(id) {
+                    hold(id, known);
+                }
             }
         }
     }
