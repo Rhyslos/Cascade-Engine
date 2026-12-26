@@ -533,7 +533,7 @@ fn cas_carries_tosses_and_drags() {
         load: entity.children()[0];
         entity.carry(load, [0, 2]);
         after 1.0 {
-            print(entity.carried() == load, load.position.y.round());
+            print(entity.carried() == load, load.carriedBy() == entity, load.position.y.round());
             entity.toss([3, 10]);
             print(entity.carried(), load.moving);
         }
@@ -546,7 +546,7 @@ fn cas_carries_tosses_and_drags() {
 "#,
         240,
     );
-    assert_eq!(said, ["true 2", "nothing [3.0, 10.0]"]);
+    assert_eq!(said, ["true true 2", "nothing [3.0, 10.0]"]);
     let [x, y] = place(&world, load);
     assert!((x - 5.0).abs() < 0.1 && (y - 5.0).abs() < 0.2, "{x} {y}");
 }

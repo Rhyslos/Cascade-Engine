@@ -71,6 +71,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `recorder.rs` | The last seconds of play kept, and any tick of them made again to the last bit. |
 | `short.rs` | Numbers and layers in files, written as short as they read back. |
 | `drawn_tests.rs` | Drawn shapes with holes, and tiles solid in several places or only from above, met every way. |
+| `feel_tests.rs` | How the physics feels, held by numbers: falls, bounces, slopes, slides, loads, at every tick rate. Run it with `--nocapture` to see them. |
 | `physics_scale_tests.rs` | How long the physics takes, a tick at a time: piles, chains, water, limp people, breaking. Ignored; run with `docs/scale.md`'s command. |
 | `materials.rs` | The project's materials: how what's made of them grips, bounces and weighs, which hits are felt, and what's heard sliding. |
 | `traces.rs` | The Trace part: a line from an entity that says what's first in its way. |

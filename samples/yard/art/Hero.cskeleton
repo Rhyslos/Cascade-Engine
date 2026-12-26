@@ -1,0 +1,175 @@
+format = 1
+
+[[bone]]
+name = "ArmBack"
+parent = "Body"
+joint = [10.0, 0.0]
+length = 6.0
+turn = 180.0
+picture = "0fda163de04eac96"
+piece = "Arm"
+pin = [2.0, 2.0]
+bends = [-120.0, 120.0]
+
+[[bone]]
+name = "HandBack"
+parent = "ArmBack"
+joint = [6.0, 0.0]
+length = 6.0
+turn = 10.0
+picture = "0fda163de04eac96"
+piece = "Hand"
+pin = [1.0, 1.5]
+bends = [0.0, 130.0]
+
+[[bone]]
+name = "LegBack"
+joint = [0.0, 12.0]
+length = 6.0
+turn = -90.0
+picture = "0fda163de04eac96"
+piece = "Leg"
+pin = [2.0, 2.5]
+bends = [-60.0, 100.0]
+
+[[bone]]
+name = "FootBack"
+parent = "LegBack"
+joint = [6.0, 0.0]
+length = 6.0
+turn = 0.0
+picture = "0fda163de04eac96"
+piece = "Foot"
+pin = [1.0, 2.0]
+bends = [-120.0, 0.0]
+
+[[bone]]
+name = "LegFront"
+joint = [0.0, 12.0]
+length = 6.0
+turn = -90.0
+picture = "0fda163de04eac96"
+piece = "Leg"
+pin = [2.0, 2.5]
+bends = [-60.0, 100.0]
+
+[[bone]]
+name = "FootFront"
+parent = "LegFront"
+joint = [6.0, 0.0]
+length = 6.0
+turn = 0.0
+picture = "0fda163de04eac96"
+piece = "Foot"
+pin = [1.0, 2.0]
+bends = [-120.0, 0.0]
+
+[[bone]]
+name = "Body"
+joint = [0.0, 11.0]
+length = 11.0
+turn = 90.0
+picture = "0fda163de04eac96"
+piece = "Body"
+pin = [1.0, 4.5]
+
+[[bone]]
+name = "Head"
+parent = "Body"
+joint = [11.0, 0.0]
+length = 8.0
+turn = 0.0
+picture = "0fda163de04eac96"
+piece = "Head"
+pin = [0.0, 5.0]
+bends = [-40.0, 40.0]
+
+[[bone]]
+name = "ArmFront"
+parent = "Body"
+joint = [10.0, 0.0]
+length = 6.0
+turn = 180.0
+picture = "0fda163de04eac96"
+piece = "Arm"
+pin = [2.0, 2.0]
+bends = [-120.0, 120.0]
+
+[[bone]]
+name = "HandFront"
+parent = "ArmFront"
+joint = [6.0, 0.0]
+length = 6.0
+turn = 10.0
+picture = "0fda163de04eac96"
+piece = "Hand"
+pin = [1.0, 1.5]
+bends = [0.0, 130.0]
+
+[[clip]]
+name = "Idle"
+length = 1.6
+loop = true
+
+[[clip.pose]]
+at = 0.0
+turns = { ArmBack = 180.0, HandBack = 10.0, LegBack = -90.0, FootBack = 0.0, LegFront = -90.0, FootFront = 0.0, Body = 90.0, Head = 0.0, ArmFront = 180.0, HandFront = 10.0 }
+
+[[clip.pose]]
+at = 0.8
+turns = { ArmBack = 186.0, HandBack = 10.0, LegBack = -90.0, FootBack = 0.0, LegFront = -90.0, FootFront = 0.0, Body = 88.0, Head = 2.0, ArmFront = 176.0, HandFront = 10.0 }
+
+[[clip]]
+name = "Run"
+length = 0.56
+loop = true
+
+[[clip.pose]]
+at = 0.0
+turns = { ArmBack = 218.0, HandBack = 55.0, LegBack = -132.0, FootBack = -8.0, LegFront = -48.0, FootFront = -8.0, Body = 82.0, Head = 0.0, ArmFront = 142.0, HandFront = 55.0 }
+
+[[clip.pose]]
+at = 0.07
+turns = { ArmBack = 206.9, HandBack = 55.0, LegBack = -119.7, FootBack = -51.8, LegFront = -60.3, FootFront = -8.0, Body = 82.0, Head = 0.0, ArmFront = 153.1, HandFront = 55.0 }
+
+[[clip.pose]]
+at = 0.14
+turns = { ArmBack = 180.0, HandBack = 55.0, LegBack = -90.0, FootBack = -70.0, LegFront = -90.0, FootFront = -8.0, Body = 82.0, Head = 0.0, ArmFront = 180.0, HandFront = 55.0 }
+
+[[clip.pose]]
+at = 0.21
+turns = { ArmBack = 153.1, HandBack = 55.0, LegBack = -60.3, FootBack = -51.8, LegFront = -119.7, FootFront = -8.0, Body = 82.0, Head = 0.0, ArmFront = 206.9, HandFront = 55.0 }
+
+[[clip.pose]]
+at = 0.28
+turns = { ArmBack = 142.0, HandBack = 55.0, LegBack = -48.0, FootBack = -8.0, LegFront = -132.0, FootFront = -8.0, Body = 82.0, Head = 0.0, ArmFront = 218.0, HandFront = 55.0 }
+
+[[clip.pose]]
+at = 0.35
+turns = { ArmBack = 153.1, HandBack = 55.0, LegBack = -60.3, FootBack = -8.0, LegFront = -119.7, FootFront = -51.8, Body = 82.0, Head = 0.0, ArmFront = 206.9, HandFront = 55.0 }
+
+[[clip.pose]]
+at = 0.42
+turns = { ArmBack = 180.0, HandBack = 55.0, LegBack = -90.0, FootBack = -8.0, LegFront = -90.0, FootFront = -70.0, Body = 82.0, Head = 0.0, ArmFront = 180.0, HandFront = 55.0 }
+
+[[clip.pose]]
+at = 0.49
+turns = { ArmBack = 206.9, HandBack = 55.0, LegBack = -119.7, FootBack = -8.0, LegFront = -60.3, FootFront = -51.8, Body = 82.0, Head = 0.0, ArmFront = 153.1, HandFront = 55.0 }
+
+[[clip]]
+name = "Jump"
+length = 0.5
+loop = true
+
+[[clip.pose]]
+at = 0.0
+turns = { ArmBack = 120.0, HandBack = 30.0, LegBack = -110.0, FootBack = -30.0, LegFront = -50.0, FootFront = -70.0, Body = 90.0, Head = 0.0, ArmFront = 250.0, HandFront = 30.0 }
+
+[[clip]]
+name = "Hold"
+length = 1.0
+loop = true
+
+[[clip.pose]]
+at = 0.0
+turns = { ArmBack = -10.0, HandBack = 10.0, LegBack = -90.0, FootBack = 0.0, LegFront = -90.0, FootFront = 0.0, Body = 90.0, Head = 0.0, ArmFront = 20.0, HandFront = 20.0 }

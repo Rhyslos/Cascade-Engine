@@ -1,0 +1,36 @@
+# The yard crossed from start to end: run with
+#   cascade-engine --play samples/yard --inputs samples/yard/playthrough.txt
+# It says "a bomb went off", "the axe caught the hero" and "across the yard".
+
+# Over the crates, off the seesaw, and along the hanging bridge.
+1 press D
+30 press Space
+50 release Space
+128 press Space
+150 release Space
+# Onto the fan, and up in its wind to the hill.
+362 press Space
+380 release Space
+388 release D
+420 press D
+436 release D
+480 press D
+# Pick up a bomb, and push the cart down the slope with it.
+548 release D
+600 press E
+603 release E
+630 press D
+# Throw it at the wall.
+790 release D
+815 press E
+818 release E
+# Over what's left of it, and past the axe to the flag.
+900 press D
+925 press Space
+945 release Space
+985 press Space
+1005 release Space
+1045 press Space
+1065 release Space
+1105 press Space
+1125 release Space

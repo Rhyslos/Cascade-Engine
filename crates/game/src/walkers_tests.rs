@@ -455,3 +455,77 @@ fn it_leaves_a_moving_platform_with_the_speed_its_card_keeps() {
         assert!((least..=most).contains(&went), "{keeps:?}: {went}");
     }
 }
+
+#[test]
+fn a_lip_is_walked_over_and_a_block_isnt() {
+    for (high, over) in [(0.05, true), (0.12, true), (0.3, false)] {
+        for loose in [false, true] {
+            let mut world = wide();
+            let plank = boxed(&mut world, [4.0, 0.0], [3.0, high], 50.0);
+            if !loose {
+                world.get_mut(plank).unwrap().body = None;
+            }
+            let hero = hero(&mut world, [0.0, 0.0]);
+            walk(&mut world, hero, 6.0, 1.5);
+            let at = place(&world, hero)[0];
+            assert_eq!(at > 6.0, over, "{high}, a body: {loose}: {at}");
+        }
+    }
+}
+
+#[test]
+fn it_walks_onto_a_hanging_bridge_still_or_swinging() {
+    for swings in [false, true] {
+        let mut world = World::default();
+        world.set_full_movement(true);
+        for x in [-10.0, 21.0] {
+            let bank = world.spawn("Bank", Transform::at([x, -1.0]));
+            world.get_mut(bank).unwrap().collider = Some(Collider::solid(Shape::Box {
+                size: [22.0, 2.0],
+                offset: [0.0, 0.0],
+            }));
+        }
+        let mut last = None;
+        for n in 0..9 {
+            let [a, b] = [n, n + 1].map(|n| {
+                let along = n as f32 / 4.5 - 1.0;
+                [5.5 + along * 4.5, (along * along - 1.0) * 0.5 - 0.1]
+            });
+            let place = Transform {
+                rotation: (b[1] - a[1]).atan2(b[0] - a[0]),
+                ..Transform::at([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0])
+            };
+            let plank = world.spawn("Plank", place);
+            let pin = |at, to| {
+                Some(Box::new(crate::joints::Joint {
+                    at: [at, 0.0],
+                    to,
+                    ..crate::joints::Joint::new(crate::joints::Is::Pin)
+                }))
+            };
+            let entity = world.get_mut(plank).unwrap();
+            entity.collider = Some(Collider {
+                turns: true,
+                ..Collider::solid(Shape::Box {
+                    size: [1.0, 0.25],
+                    offset: [0.0, 0.0],
+                })
+            });
+            if swings {
+                entity.body = Some(Box::default());
+                entity.joint = pin(-0.5, last);
+            }
+            last = Some(plank);
+            if swings && n == 8 {
+                let end = world.spawn("End", Transform::at([0.0, 0.0]));
+                world.set_parent(end, last).unwrap();
+                *world.place_mut(end).unwrap() = Transform::at([0.0, 0.0]);
+                world.get_mut(end).unwrap().joint = pin(0.5, None);
+            }
+        }
+        let hero = hero(&mut world, [-1.0, 0.0]);
+        walk(&mut world, hero, 6.0, 2.5);
+        let [x, y] = place(&world, hero);
+        assert!(x > 11.0 && y.abs() < 0.01, "swings: {swings}: {x} {y}");
+    }
+}

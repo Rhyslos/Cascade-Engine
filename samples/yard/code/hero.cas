@@ -1,0 +1,67 @@
+-- The hero: the ready-made character runs and jumps them; this plays their
+-- skeleton's clips, picks things up and throws them (Grab), and has them
+-- fall down limp when the axe catches them, or when asked (Flop).
+
+import Entity, World, Input, Action, BoneAnimation, Tag from "game";
+
+module Hero {
+    float reach: 1.6 (0..5, "How far away something can be picked up from, in units");
+    float limpFor: 1.4 (0..10, "How long they lie there, in seconds");
+    private float facing: 1;
+    link entity.Touched: touched;
+    update {
+        is entity.isLimp()? then {
+            return;
+        }
+        float way: Input.axis(Action.Move).x;
+        is way < -0.1? then {
+            facing: -1;
+            entity.mirrored: true;
+        }
+        is way > 0.1? then {
+            facing: 1;
+            entity.mirrored: false;
+        }
+        is not entity.isOnGround()? then {
+            entity.boneAnimation: BoneAnimation.Hero.Jump;
+        } or is way > 0.1 || way < -0.1? then {
+            entity.boneAnimation: BoneAnimation.Hero.Run;
+        } or is entity.carried() != nothing? then {
+            entity.boneAnimation: BoneAnimation.Hero.Hold;
+        } or {
+            entity.boneAnimation: BoneAnimation.Hero.Idle;
+        }
+        is Input.isPressed(Action.Grab)? then {
+            grab();
+        }
+        is Input.isPressed(Action.Flop)? then {
+            fall([facing * 6, 5]);
+        }
+    }
+    method grab() {
+        is entity.carried() != nothing? then {
+            entity.toss([entity.moving.x + facing * 13, 9]);
+            return;
+        }
+        Vector2 hands: entity.position + [facing * 0.6, 0.8];
+        Entity thing: World.nearest(hands, Tag.Loose);
+        is thing != nothing && thing.position.distanceTo(hands) < reach? then {
+            entity.carry(thing, [0, 2.4]);
+        }
+    }
+    method touched(Entity other) {
+        is other.hasTag(Tag.Axe) && not entity.isLimp()? then {
+            print("the axe caught the hero");
+            fall(other.speedAt(entity.position) * 0.5 + [0, 8]);
+        }
+    }
+    method fall(Vector2 speed) {
+        entity.drop();
+        entity.push(speed);
+        entity.goLimp(0.05);
+        after limpFor {
+            entity.getUp(0.5);
+        }
+    }
+}
+end

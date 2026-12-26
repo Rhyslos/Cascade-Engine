@@ -1,0 +1,44 @@
+id = "0fda163de04eac96"
+hash = "667acec09c6264c32bb7388fd9451562e77de444e7d28d77009827e683f7d98b"
+
+[[piece]]
+name = "Body"
+x = 0
+y = 0
+w = 13
+h = 9
+
+[[piece]]
+name = "Head"
+x = 14
+y = 0
+w = 10
+h = 10
+
+[[piece]]
+name = "Arm"
+x = 25
+y = 0
+w = 9
+h = 4
+
+[[piece]]
+name = "Hand"
+x = 35
+y = 0
+w = 8
+h = 3
+
+[[piece]]
+name = "Leg"
+x = 44
+y = 0
+w = 10
+h = 5
+
+[[piece]]
+name = "Foot"
+x = 55
+y = 0
+w = 9
+h = 4

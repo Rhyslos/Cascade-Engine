@@ -1,0 +1,23 @@
+-- Lift: goes up and down on its joint's motor, waiting at each end.
+module Lift {
+    float height: 4 (0..200, "How far up it goes, in units");
+    float speed: 2 (0..20, "How fast it goes, in units a second");
+    float waits: 1 (0..60, "How long it waits at each end, in seconds");
+    private float way: 1;
+    init {
+        entity.setJointLimits(0, height);
+        entity.motorSpeed: speed;
+    }
+    update {
+        float along: entity.jointLength();
+        bool there: (way > 0 && along > height - 0.02) || (way < 0 && along < 0.02);
+        is there? then {
+            way: -way;
+            entity.motorSpeed: 0;
+            after waits {
+                entity.motorSpeed: way * speed;
+            }
+        }
+    }
+}
+end

@@ -1,0 +1,15 @@
+-- The flag at the end.
+
+import Entity, Tag from "game";
+
+module Goal {
+    private bool reached: false;
+    link entity.Entered: entered;
+    method entered(Entity who) {
+        is who.hasTag(Tag.Player) && not reached? then {
+            reached: true;
+            print("across the yard");
+        }
+    }
+}
+end

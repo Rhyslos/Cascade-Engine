@@ -1,0 +1,12 @@
+-- Axe: swings from side to side on its joint's motor.
+module Axe {
+    float swing: 60 (0..170, "How far it swings to each side, in degrees");
+    float seconds: 2 (0.2..30, "How long it takes there and back");
+    private float time: 0;
+    update {
+        time +: delta;
+        float to: Maths.sin(time * 360 / seconds) * swing;
+        entity.motorSpeed: (to - entity.jointAngle()) * 20;
+    }
+}
+end

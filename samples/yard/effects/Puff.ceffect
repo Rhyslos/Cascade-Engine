@@ -1,0 +1,32 @@
+format = 1
+
+[[emitter]]
+name = "Puff"
+on = true
+
+[emitter.burst]
+count = 40
+
+[emitter.particle]
+lifetime = [0.3, 0.9]
+speed = [30.0, 160.0]
+direction = 90.0
+spread = 360.0
+size = [2.0, 6.0]
+
+[emitter.gravity]
+pull = 20.0
+
+[emitter.colour]
+
+[[emitter.colour.stop]]
+at = 0.0
+colour = [1.0, 0.86, 0.5, 1.0]
+
+[[emitter.colour.stop]]
+at = 1.0
+colour = [0.4, 0.36, 0.38, 0.0]
+
+[emitter.look]
+shape = "dot"
+blend = "normal"

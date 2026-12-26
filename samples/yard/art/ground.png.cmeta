@@ -1,0 +1,44 @@
+id = "d70e3557393f3faf"
+hash = "244e3f7e7f6e0e3b755a8bc74b625f5799c30c1fe284a5a5d21f4e6d59c7ca09"
+
+[[piece]]
+name = "Grass"
+x = 0
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Dirt"
+x = 17
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Stone"
+x = 34
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Brick"
+x = 51
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Down1"
+x = 68
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Down2"
+x = 85
+y = 0
+w = 16
+h = 16

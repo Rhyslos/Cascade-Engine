@@ -228,6 +228,7 @@ pub const CALLS: &[&str] = &[
     "joint_now",
     "carry",
     "carried",
+    "carriedBy",
     "drop",
     "pull_to",
     "area_number",

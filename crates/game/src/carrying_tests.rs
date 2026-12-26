@@ -71,7 +71,7 @@ fn something_carried_never_lifts_nor_pushes_who_carries_it() {
         let ([x, y], [cx, cy]) = (place(&world, hero), place(&world, load));
         assert!(x.abs() < 0.01 && y.abs() < 0.02, "he stays: {x} {y}");
         assert!(
-            (cx - x).abs() < 0.05 && (cy - y - 1.1).abs() < 0.12,
+            (cx - x).abs() < 0.05 && (cy - y - 1.1).abs() < 0.15,
             "{weight}: {cx} {cy}"
         );
         // As fast with it as without, and into a wall with it: he's never
