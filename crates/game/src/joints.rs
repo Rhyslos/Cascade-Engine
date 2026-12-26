@@ -467,6 +467,7 @@ impl Bodies {
             for slot in Self::watched(world, id) {
                 self.watching.entry(slot).or_default().insert(id);
             }
+            let was_held = world.get(id).and_then(|e| e.joint.as_ref()?.held).is_some();
             let wanted = self.joint_of(world, id);
             let key = key_of(id);
             match (wanted, self.joints.get(&id)) {
@@ -477,9 +478,11 @@ impl Bodies {
                 }
                 (Some(made), Some(known))
                     if known.made == made && self.space.joint(key).is_some() => {}
+                // One joined anew hasn't turned yet, nor is it pulled.
                 (Some(made), Some(known))
-                    if (known.made.a, known.made.b, known.made.meet)
-                        == (made.a, made.b, made.meet)
+                    if was_held
+                        && (known.made.a, known.made.b, known.made.meet)
+                            == (made.a, made.b, made.meet)
                         && self.space.joint(key).is_some() =>
                 {
                     self.space.change_joint(key, |joint| *joint = made.clone());
@@ -582,6 +585,10 @@ impl World {
         if joint.off == on {
             joint.off = !on;
             joint.held = None;
+            // Only one with a length has its ends apart.
+            if on && !joint.is.has_length() {
+                joint.there = None;
+            }
         }
         true
     }

@@ -340,3 +340,36 @@ fn what_a_joint_and_a_bone_turn_by_is_the_engine_s_own_sines() {
         assert_eq!(bone, [cos, sin], "{degrees}");
     }
 }
+
+#[test]
+fn one_joined_again_is_held_where_they_stand_and_hasn_t_turned() {
+    let mut world = World::default();
+    let post = body(&mut world, [0.0, 0.0], boxed([0.2, 0.2]));
+    world.get_mut(post).unwrap().body.as_mut().unwrap().moves = Moves::Still;
+    let door = body(&mut world, [1.0, 0.0], boxed([1.0, 0.2]));
+    let hinge = Joint {
+        to: Some(post),
+        at: [-0.5, 0.0],
+        there: Some([0.5, 0.0]),
+        motor: Some([900.0, 1.0e5]),
+        ..Joint::new(Is::Pin)
+    };
+    join(&mut world, door, hinge.clone());
+    run(&mut world, 120);
+    assert!(world.joint_now(door).unwrap().angle > 1_500.0);
+    // Joined to the same again within a tick, it starts afresh.
+    let limits = Some([-20.0, 20.0]);
+    join(&mut world, door, Joint { limits, ..hinge });
+    run(&mut world, 1);
+    let angle = world.joint_now(door).unwrap().angle;
+    assert!(angle.abs() < 25.0, "{angle}");
+    // Let go, it falls away; switched on, it's held there and not flung back.
+    world.set_joint_on(door, false);
+    run(&mut world, 45);
+    let at = place(&world, door);
+    assert!(at[1] < -3.0, "{at:?}");
+    world.set_joint_on(door, true);
+    run(&mut world, 60);
+    let now = place(&world, door);
+    assert!((now[1] - at[1]).abs() < 1.1, "{at:?} {now:?}");
+}
