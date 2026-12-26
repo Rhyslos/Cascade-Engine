@@ -272,6 +272,13 @@ pub struct Tile {
     /// Whether it blocks: a tile that isn't is walked over, a floor.
     #[serde(default = "solid", skip_serializing_if = "is_solid")]
     pub solid: bool,
+    /// Whether it's solid only from above, as a platform is.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub one_way: bool,
+    /// Its other outlines, for one that's solid in several places: each as
+    /// its `outline`, which is the first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<Vec<[f32; 2]>>,
     /// Whether villagers sent somewhere keep off it, though it can be
     /// walked over: a flower bed.
     #[serde(default, skip_serializing_if = "is_false")]
@@ -346,6 +353,18 @@ pub struct Tile {
     /// with the map.
     #[serde(skip)]
     pub folder: String,
+}
+
+impl Tile {
+    /// Every outline it's solid in: none for one solid all over.
+    pub fn outlines(&self) -> impl Iterator<Item = &Vec<[f32; 2]>> {
+        let first = Some(&self.outline).filter(|o| o.len() >= 3);
+        let others = self
+            .others
+            .iter()
+            .filter(move |o| first.is_some() && o.len() >= 3);
+        first.into_iter().chain(others)
+    }
 }
 
 /// A round collision shape, in a cell's pixels from its top left: a

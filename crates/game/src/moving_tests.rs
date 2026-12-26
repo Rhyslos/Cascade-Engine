@@ -604,6 +604,8 @@ fn it_walks_up_a_tile_s_outlined_slope_onto_a_half_block() {
         random_start: false,
         folder: String::new(),
         pivot: None,
+        one_way: false,
+        others: Vec::new(),
         kept_off: false,
         stops_light: false,
         round: None,

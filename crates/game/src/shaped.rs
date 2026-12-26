@@ -20,6 +20,9 @@ pub struct Real {
     middle: [f32; 2],
     points: Vec<V2>,
     round: f32,
+    /// For one with holes: its outline and theirs, which `points` goes round
+    /// in one.
+    rings: Vec<Vec<V2>>,
 }
 
 /// What a zone may hold: which zone, the collider's entity, the box round it,
@@ -38,6 +41,7 @@ impl Real {
                 .map(|p| v2(p[0] - middle[0], p[1] - middle[1]))
                 .collect(),
             round,
+            rings: Vec::new(),
         }
     }
 
@@ -77,9 +81,19 @@ impl Real {
                 let (ends, radius) = pill_ends(*size, *offset);
                 Some(Self::new(&ends.map(place), radius * scale))
             }
-            Shape::Outline { points } => {
+            Shape::Outline { points, holes } => {
                 let points: Vec<[f32; 2]> = points.iter().map(|p| place(*p)).collect();
-                Some(Self::new(&points, 0.0))
+                let mut real = Self::new(&points, 0.0);
+                if !holes.is_empty() {
+                    let seen = |ring: &Vec<[f32; 2]>| -> Vec<V2> {
+                        ring.iter().map(|p| real.seen(place(*p))).collect()
+                    };
+                    let holes: Vec<Vec<V2>> = holes.iter().map(seen).collect();
+                    let outer = std::mem::take(&mut real.points);
+                    real.points = physics::cutting::one_ring(&outer, &holes);
+                    real.rings = std::iter::once(outer).chain(holes).collect();
+                }
+                Some(real)
             }
             Shape::Tiles | Shape::Line { .. } => None,
         }
@@ -89,6 +103,14 @@ impl Real {
     pub fn in_world(&self) -> impl Iterator<Item = [f32; 2]> + '_ {
         let at = self.middle;
         self.points.iter().map(move |p| [at[0] + p.x, at[1] + p.y])
+    }
+
+    /// Its outline and those of its holes in the world, `place`d: none for one
+    /// without holes.
+    pub(crate) fn rings(&self, place: impl Fn([f32; 2]) -> V2) -> Vec<Vec<V2>> {
+        let [x, y] = self.middle;
+        let placed = |ring: &Vec<V2>| ring.iter().map(|p| place([x + p.x, y + p.y])).collect();
+        self.rings.iter().map(placed).collect()
     }
 
     /// How far round its points it reaches.
@@ -136,6 +158,7 @@ impl Real {
             middle: self.middle,
             points: other.points.iter().map(|p| *p + by).collect(),
             round: other.round,
+            rings: Vec::new(),
         };
         let reach = self.round + theirs.round;
         if reach > 0.0 {

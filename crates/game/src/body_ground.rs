@@ -20,14 +20,18 @@ pub(crate) struct Solid<'a> {
     pub(crate) collider: &'a Collider,
 }
 
+/// What a piece of ground is of: the first of the map's tiles made of the
+/// same material, from 1 and 0 for none, and whether it's solid only from
+/// above.
+pub(crate) type Of = (usize, bool);
+
 /// A piece of edge, going with what's solid on its left.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Edge {
     from: V2,
     to: V2,
-    /// The first of the map's tiles made of the same material, from 1: 0 for
-    /// none.
-    of: usize,
+    /// What it's of.
+    of: Of,
 }
 
 impl Edge {
@@ -38,39 +42,49 @@ impl Edge {
 
 impl Solid<'_> {
     /// The corners of what's solid in the cell `at`, anticlockwise, in cells
-    /// from its lower left; none for an empty cell or a floor.
-    pub(crate) fn corners(&self, at: Cell) -> Option<Vec<V2>> {
-        let name = self.map.get(at)?;
+    /// from its lower left, for each place it's solid; none for an empty cell
+    /// or a floor.
+    pub(crate) fn corners(&self, at: Cell) -> Vec<Vec<V2>> {
+        let Some(name) = self.map.get(at) else {
+            return Vec::new();
+        };
         if self.collider.walked_over.iter().any(|w| w == name) {
-            return None;
+            return Vec::new();
         }
-        let whole = || vec![v2(0.0, 0.0), v2(1.0, 0.0), v2(1.0, 1.0), v2(0.0, 1.0)];
+        let whole = || vec![vec![v2(0.0, 0.0), v2(1.0, 0.0), v2(1.0, 1.0), v2(0.0, 1.0)]];
         let Some(tile) = self.map.tile(name) else {
-            return Some(whole());
+            return whole();
         };
         if !tile.solid {
-            return None;
+            return Vec::new();
         }
         if tile.outline.len() < 3 {
-            return Some(whole());
+            return whole();
         }
         let [nx, ny] = self.map.nudge(tile);
-        let moved = tile
-            .outline
-            .iter()
-            .map(|p| [p[0] + nx, p[1] + ny])
-            .collect();
-        let outline = self.map.turn(at).outline(moved, self.map.cell);
         let [w, h] = self.map.cell.map(|v| v.max(1) as f32);
-        let points: Vec<V2> = outline
-            .iter()
-            .map(|p| v2(p[0] / w, 1.0 - p[1] / h))
-            .collect();
-        let mut points = physics::cutting::tidied(&points);
-        if physics::cutting::area(&points) < 0.0 {
-            points.reverse();
-        }
-        (points.len() >= 3).then_some(points)
+        let cornered = |outline: &Vec<[f32; 2]>| {
+            let moved = outline.iter().map(|p| [p[0] + nx, p[1] + ny]).collect();
+            let outline = self.map.turn(at).outline(moved, self.map.cell);
+            let points: Vec<V2> = outline
+                .iter()
+                .map(|p| v2(p[0] / w, 1.0 - p[1] / h))
+                .collect();
+            let mut points = physics::cutting::tidied(&points);
+            if physics::cutting::area(&points) < 0.0 {
+                points.reverse();
+            }
+            points
+        };
+        let mut all: Vec<Vec<V2>> = tile.outlines().map(cornered).collect();
+        all.retain(|points| points.len() >= 3);
+        all
+    }
+
+    /// Whether what's in the cell `at` is solid only from above.
+    pub(crate) fn is_one_way(&self, at: Cell) -> bool {
+        let tile = self.map.get(at).and_then(|name| self.map.tile(name));
+        self.collider.one_way || tile.is_some_and(|t| t.one_way)
     }
 
     /// Gives `found` the corners in the world of what's solid in each cell
@@ -97,35 +111,42 @@ impl Solid<'_> {
         let mut points = Vec::new();
         for y in cells[1].0..=cells[1].1 {
             for x in cells[0].0..=cells[0].1 {
-                let Some(corners) = self.corners((x, y)) else {
-                    continue;
-                };
-                points.clear();
-                points.extend(corners.iter().map(|c| {
-                    let local = [(x as f32 + c.x) * side[0], (y as f32 + c.y) * side[1]];
-                    V2::from(placed.then(&crate::world::Transform::at(local)).position)
-                }));
-                found((x, y), &points);
+                for corners in self.corners((x, y)) {
+                    points.clear();
+                    points.extend(corners.iter().map(|c| {
+                        let local = [(x as f32 + c.x) * side[0], (y as f32 + c.y) * side[1]];
+                        V2::from(placed.then(&crate::world::Transform::at(local)).position)
+                    }));
+                    found((x, y), &points);
+                }
             }
         }
     }
 
     /// Whether the place `at`, in cells across the map, is in something
-    /// solid.
+    /// solid from every side.
     pub(crate) fn holds(&self, at: V2) -> bool {
         let cell = (at.x.floor() as i32, at.y.floor() as i32);
-        self.corners(cell).is_some_and(|corners| {
-            physics::cutting::is_inside(&corners, at - v2(cell.0 as f32, cell.1 as f32))
-        })
+        let at = at - v2(cell.0 as f32, cell.1 as f32);
+        if self.is_one_way(cell) {
+            return false;
+        }
+        let mut all = self.corners(cell).into_iter();
+        all.any(|corners| physics::cutting::is_inside(&corners, at))
     }
 
     /// The edges of the cell `at` that nothing solid stands against, from
     /// `origin`, a cell.
     fn edges(&self, at: Cell, origin: Cell, found: &mut Vec<Edge>) {
-        let Some(corners) = self.corners(at) else {
-            return;
-        };
-        let of = self.made_of(at);
+        for corners in self.corners(at) {
+            self.edges_of(&corners, at, origin, found);
+        }
+    }
+
+    /// The edges of `corners`, one place the cell `at` is solid.
+    fn edges_of(&self, corners: &[V2], at: Cell, origin: Cell, found: &mut Vec<Edge>) {
+        let from_above = self.is_one_way(at);
+        let of = (self.made_of(at), from_above);
         let base = v2((at.0 - origin.0) as f32, (at.1 - origin.1) as f32);
         for n in 0..corners.len() {
             let (a, b) = (corners[n], corners[(n + 1) % corners.len()]);
@@ -154,7 +175,10 @@ impl Solid<'_> {
             let along = |p: V2| if side.0 != 0 { p.y } else { p.x };
             let (start, end) = (along(a), along(b));
             let mut left = vec![(start.min(end), start.max(end))];
-            if let Some(theirs) = self.corners(next) {
+            // Something solid only from above covers nothing of what's solid
+            // all round.
+            let covers = from_above || !self.is_one_way(next);
+            for theirs in self.corners(next).into_iter().filter(|_| covers) {
                 let on = |p: V2| {
                     let across = if side.0 != 0 { p.x } else { p.y };
                     against(across, if side.0 + side.1 > 0 { 0.0 } else { 1.0 })
@@ -201,9 +225,8 @@ impl Solid<'_> {
     }
 
     /// The ground of the square of cells at `square`, in cells from its
-    /// lower left cell, each piece with the tile whose material it is
-    /// ([`Edge::of`]).
-    pub(crate) fn trace(&self, square: Cell) -> Vec<(GroundPiece, usize)> {
+    /// lower left cell, each piece with what it's of.
+    pub(crate) fn trace(&self, square: Cell) -> Vec<(GroundPiece, Of)> {
         let origin = (square.0 * CHUNK, square.1 * CHUNK);
         let mut edges = Vec::new();
         for y in 0..CHUNK {
@@ -227,7 +250,7 @@ impl Solid<'_> {
 
 /// The first `own` of `edges` as pieces of ground, straight runs made one,
 /// each knowing the points beyond its ends.
-fn joined(edges: &[Edge], own: usize) -> Vec<(GroundPiece, usize)> {
+fn joined(edges: &[Edge], own: usize) -> Vec<(GroundPiece, Of)> {
     let spot = |p: V2| {
         (
             (p.x * 1_024.0).round() as i32,

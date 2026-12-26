@@ -151,6 +151,8 @@ pub(super) fn tiles_from_pieces(
             random_start: false,
             folder: String::new(),
             pivot: None,
+            one_way: false,
+            others: Vec::new(),
             kept_off: false,
             stops_light: false,
             round: None,
@@ -204,6 +206,8 @@ pub(super) fn add_cells(
                 random_start: false,
                 folder: String::new(),
                 pivot: None,
+                one_way: false,
+                others: Vec::new(),
                 kept_off: false,
                 stops_light: false,
                 round: None,
@@ -1492,6 +1496,7 @@ pub(super) fn collision_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) 
             ShapeKind::WholeCell => {
                 let mut kept = page.map.tiles.to_vec();
                 kept[n].outline.clear();
+                kept[n].others.clear();
                 kept[n].round = None;
                 page.map.tiles = Arc::new(kept);
             }
@@ -1576,6 +1581,35 @@ pub(super) fn collision_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) 
                 page.trace_asked = vec![n];
             }
             if has {
+                let others = tile.others.len();
+                if others < MOST_SHAPES
+                    && widgets::dashed_button(ui, "Another shape")
+                        .on_hover_text("For a tile solid in several places, such as a fence")
+                        .clicked()
+                {
+                    let [_, _, cw, ch] = page.map.part_of(&tile);
+                    let (w, h) = (cw as f32, ch as f32);
+                    let (across, up) = ((w / 3.0).round().max(1.0), (h / 3.0).round().max(1.0));
+                    let fresh = vec![[0.0, h - up], [across, h - up], [across, h], [0.0, h]];
+                    turn_shapes(page, n, |tile| {
+                        let was = std::mem::replace(&mut tile.outline, fresh);
+                        tile.others.push(was);
+                    });
+                    page.outline = Some(OutlineEdit::of(n));
+                }
+                if others > 0
+                    && widgets::dashed_button(ui, &format!("Next of {}", others + 1)).clicked()
+                {
+                    turn_shapes(page, n, |tile| {
+                        let next = tile.others.remove(0);
+                        let was = std::mem::replace(&mut tile.outline, next);
+                        tile.others.push(was);
+                    });
+                    page.outline = Some(OutlineEdit::of(n));
+                }
+                if others > 0 && widgets::dashed_button(ui, "Take this one away").clicked() {
+                    turn_shapes(page, n, |tile| tile.outline = tile.others.remove(0));
+                }
                 let label = if editing { "Done" } else { "Change points" };
                 if widgets::dashed_button(ui, label).clicked() {
                     page.outline = (!editing).then_some(OutlineEdit::of(n));
@@ -1602,6 +1636,17 @@ pub(super) fn collision_settings(ui: &mut Ui, page: &mut OpenTileMap, n: usize) 
             (_, true) => "Its body blocks; its slopes and tops are walked on, from above.",
         },
     );
+}
+
+/// The most places besides its first a tile is solid in.
+const MOST_SHAPES: usize = 7;
+
+/// Changes which of tile `n`'s shapes is the one being changed.
+fn turn_shapes(page: &mut OpenTileMap, n: usize, change: impl FnOnce(&mut game::tiles::Tile)) {
+    let mut kept = page.map.tiles.to_vec();
+    change(&mut kept[n]);
+    kept[n].round = None;
+    page.map.tiles = Arc::new(kept);
 }
 
 /// The kinds of collision shape a tile can have, as its Shape switch
@@ -1877,6 +1922,11 @@ impl Editor {
         } else {
             colour::ACCENT
         };
+        for other in &tile.others {
+            let faint = egui::Stroke::new(1.5, colour::ACCENT.gamma_multiply(0.4));
+            let screen = other.iter().map(|p| to_screen(*p)).collect();
+            painter.add(egui::Shape::closed_line(screen, faint));
+        }
         let screen: Vec<egui::Pos2> = points.iter().map(|p| to_screen(*p)).collect();
         painter.add(egui::Shape::closed_line(
             screen.clone(),

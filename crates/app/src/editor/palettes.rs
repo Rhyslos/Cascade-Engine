@@ -261,7 +261,7 @@ impl Editor {
 
     /// The parts of its picture entity `id`'s look shows, one under another:
     /// the one showing now first, then its clips' others.
-    fn look_parts(&self, id: EntityId) -> Option<Vec<image::RgbaImage>> {
+    pub(super) fn look_parts(&self, id: EntityId) -> Option<Vec<image::RgbaImage>> {
         let look = self.world.get(id)?.look.as_ref()?;
         let clips = look
             .clips

@@ -4,7 +4,7 @@
 
 use crate::bodies::{Bodies, Lent, What};
 use crate::body::{FASTEST, Moves};
-use crate::colliders::Collider;
+use crate::colliders::{Collider, Shape};
 use crate::world::{EntityId, World, length};
 use physics::body::Key;
 use physics::maths::{Place, V2};
@@ -366,6 +366,50 @@ impl World {
         let held = crate::mover::Footing::held(other, at, placed.into_local(at));
         self.feet.entry(id).or_default().holds = Some(held);
         true
+    }
+
+    /// Gives `id`'s collider the shape going round `ring`, or cuts that out of
+    /// it as a `hole`: or why it can't.
+    pub fn shape_by_code(
+        &mut self,
+        id: EntityId,
+        ring: Vec<[f32; 2]>,
+        hole: bool,
+    ) -> Result<(), String> {
+        let most = crate::colliders::MOST_POINTS;
+        if !(3..=most).contains(&ring.len()) {
+            return Err(format!(
+                "a shape goes round 3 to {most} places, and was given {}",
+                ring.len()
+            ));
+        }
+        let Some(collider) = self.get(id).and_then(|e| e.collider.as_ref()) else {
+            return Err("it has no collider".to_string());
+        };
+        let mut changed = collider.clone();
+        if hole {
+            if !matches!(changed.shape, Shape::Outline { .. }) {
+                changed.shape = Shape::Outline {
+                    points: crate::colliders::points_of(&changed),
+                    holes: Vec::new(),
+                };
+            }
+            if let Shape::Outline { holes, .. } = &mut changed.shape {
+                holes.push(ring);
+            }
+        } else {
+            changed.shape = Shape::Outline {
+                points: ring,
+                holes: Vec::new(),
+            };
+        }
+        if let Some(why) = crate::bodies::shape_problem(&changed) {
+            return Err(why);
+        }
+        if let Some(entity) = self.get_mut(id) {
+            entity.collider = Some(changed);
+        }
+        Ok(())
     }
 
     /// Has `id` let go of what it holds on to.

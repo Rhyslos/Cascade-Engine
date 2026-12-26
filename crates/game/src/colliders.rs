@@ -151,6 +151,8 @@ pub enum Shape {
     Outline {
         /// Three or more.
         points: Vec<[f32; 2]>,
+        /// The outlines of its holes, inside it, each three or more.
+        holes: Vec<Vec<[f32; 2]>>,
     },
     /// Each painted cell of the entity's tile map; none for an entity with
     /// no tile map.
@@ -284,7 +286,7 @@ pub fn round_area(placed: &Transform, shape: &Shape) -> Option<Area> {
             let (ends, radius) = pill_ends(*size, *offset);
             round(&ends, radius)
         }
-        Shape::Outline { points } => round(points, 0.0),
+        Shape::Outline { points, .. } => round(points, 0.0),
         _ => None,
     }
 }
@@ -351,8 +353,29 @@ pub fn outline(placed: &Transform, collider: &Collider) -> Option<Vec<[f32; 2]>>
                 arc(from, radius, start, 0.5).chain(arc(to, radius, start + 2.0 * quarter, 0.5));
             Some(ends.map(place).collect())
         }
-        Shape::Outline { points } => Some(points.iter().map(|p| place(*p)).collect()),
+        Shape::Outline { points, .. } => Some(points.iter().map(|p| place(*p)).collect()),
         Shape::Tiles | Shape::Line { .. } => None,
+    }
+}
+
+/// The outlines of `collider`'s holes in the world, its entity standing at
+/// `placed`.
+pub fn holes(placed: &Transform, collider: &Collider) -> Vec<Vec<[f32; 2]>> {
+    let Shape::Outline { holes, .. } = &collider.shape else {
+        return Vec::new();
+    };
+    let place = |p: &[f32; 2]| placed.then(&Transform::at(*p)).position;
+    let placed = |hole: &Vec<[f32; 2]>| hole.iter().map(place).collect();
+    holes.iter().map(placed).collect()
+}
+
+/// The places `collider`'s shape goes round, each from its entity's place: a
+/// line's as they are, and none for tiles.
+pub fn points_of(collider: &Collider) -> Vec<[f32; 2]> {
+    match &collider.shape {
+        Shape::Line { points } => points.clone(),
+        Shape::Tiles => Vec::new(),
+        _ => outline(&Transform::at([0.0, 0.0]), collider).unwrap_or_default(),
     }
 }
 
@@ -527,9 +550,12 @@ pub(crate) fn blocks(
             let upright = placed.rotation == 0.0;
             // The run being gathered: its first cell and how far it reaches.
             let mut run: Option<((i32, i32), i32)> = None;
-            let one_way = collider.one_way;
+            let from_above = |tile: Option<&crate::tiles::Tile>| {
+                collider.one_way || tile.is_some_and(|t| t.one_way)
+            };
             let layers = collider.layers;
             let close_run = |found: &mut Vec<Block>, (start, last): ((i32, i32), i32)| {
+                let one_way = from_above(map.get(start).and_then(|name| map.tile(name)));
                 let own = around(
                     placed,
                     [
@@ -564,47 +590,56 @@ pub(crate) fn blocks(
                 {
                     // Moved with its picture by its pivot.
                     let [nx, ny] = map.nudge(tile);
-                    let outline: Vec<[f32; 2]> = tile
-                        .outline
-                        .iter()
-                        .map(|p| [p[0] + nx, p[1] + ny])
-                        .collect();
-                    let outline = map.turn(at).outline(outline, map.cell);
-                    let parts = crate::tiles::outline_collision(&outline, map.cell);
-                    let in_map = |p: [f32; 2]| [(at.0 as f32 + p[0]) * w, (at.1 as f32 + p[1]) * h];
-                    if let Some([low, high]) = parts.body {
-                        let own = around(placed, [in_map(low), in_map(high)]);
-                        if meet(&own, &area) {
-                            found.push(Block {
-                                entity: id,
-                                cell: Some(at),
-                                line: None,
-                                plain: true,
-                                area: own,
-                                one_way: collider.one_way,
-                                layers: collider.layers,
-                            });
+                    let mut line = 0;
+                    for outline in tile.outlines() {
+                        let outline: Vec<[f32; 2]> =
+                            outline.iter().map(|p| [p[0] + nx, p[1] + ny]).collect();
+                        let outline = map.turn(at).outline(outline, map.cell);
+                        let parts = crate::tiles::outline_collision(&outline, map.cell);
+                        let in_map =
+                            |p: [f32; 2]| [(at.0 as f32 + p[0]) * w, (at.1 as f32 + p[1]) * h];
+                        if let Some([low, high]) = parts.body {
+                            let own = around(placed, [in_map(low), in_map(high)]);
+                            if meet(&own, &area) {
+                                found.push(Block {
+                                    entity: id,
+                                    cell: Some(at),
+                                    line: None,
+                                    plain: true,
+                                    area: own,
+                                    one_way: from_above(Some(tile)),
+                                    layers: collider.layers,
+                                });
+                            }
                         }
-                    }
-                    for (n, [a, b]) in parts.lines.into_iter().enumerate() {
-                        let [a, b] =
-                            [a, b].map(|p| placed.then(&Transform::at(in_map(p))).position);
-                        if piece_meets(a, b, &area) {
-                            found.push(Block {
-                                entity: id,
-                                cell: Some(at),
-                                line: Some((n, [a, b])),
-                                plain: true,
-                                area: piece_area(a, b),
-                                one_way: true,
-                                layers: collider.layers,
-                            });
+                        for [a, b] in parts.lines {
+                            let n = line;
+                            line += 1;
+                            let [a, b] =
+                                [a, b].map(|p| placed.then(&Transform::at(in_map(p))).position);
+                            if piece_meets(a, b, &area) {
+                                found.push(Block {
+                                    entity: id,
+                                    cell: Some(at),
+                                    line: Some((n, [a, b])),
+                                    plain: true,
+                                    area: piece_area(a, b),
+                                    one_way: true,
+                                    layers: collider.layers,
+                                });
+                            }
                         }
                     }
                     return;
                 }
                 match &mut run {
-                    Some((start, last)) if upright && start.1 == at.1 && *last + 1 == at.0 => {
+                    Some((start, last))
+                        if upright
+                            && start.1 == at.1
+                            && *last + 1 == at.0
+                            && from_above(map.get(*start).and_then(|name| map.tile(name)))
+                                == from_above(map.get(at).and_then(|name| map.tile(name))) =>
+                    {
                         *last = at.0;
                     }
                     _ => {

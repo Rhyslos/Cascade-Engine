@@ -253,6 +253,25 @@ pub(super) fn collision_card(
             }
             open.map.tiles = Arc::new(kept);
         }
+        if solid || mixed {
+            let above = marked.iter().filter(|n| open.map.tiles[**n].one_way);
+            let above = above.count();
+            let some = above != 0 && above != marked.len();
+            let mut one_way = above == marked.len();
+            let changed = fields::row(ui, "One-way", |ui| {
+                let words = "Only from above";
+                let changed = fields::checkbox_of(ui, words, &mut one_way, some).changed();
+                widgets::label(ui, words, crate::ui::theme::text::row(), colour::TEXT_BODY);
+                changed
+            });
+            if changed {
+                let mut kept = open.map.tiles.to_vec();
+                for n in &marked {
+                    kept[*n].one_way = one_way;
+                }
+                open.map.tiles = Arc::new(kept);
+            }
+        }
         let first = open.map.tiles[marked[0]].material.clone();
         let same = marked.iter().all(|n| open.map.tiles[*n].material == first);
         let mut material = if same { first } else { String::new() };
@@ -320,6 +339,7 @@ pub(super) fn collision_card(
                 let mut kept = open.map.tiles.to_vec();
                 for n in &marked {
                     kept[*n].outline.clear();
+                    kept[*n].others.clear();
                     kept[*n].round = None;
                 }
                 open.map.tiles = Arc::new(kept);

@@ -838,6 +838,9 @@ struct SavedCollider {
     /// An outline's points, each from the entity's place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     outline: Option<Vec<[f64; 2]>>,
+    /// The outlines of its holes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    holes: Vec<Vec<[f64; 2]>>,
     /// A box that turns with its entity.
     #[serde(default, skip_serializing_if = "is_false")]
     turns: bool,
@@ -1212,6 +1215,7 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                     radius: None,
                     pill: false,
                     outline: None,
+                    holes: Vec::new(),
                     turns: collider.turns,
                     rounded: (collider.rounded != 0.0).then(|| written(collider.rounded)),
                     off: !collider.on,
@@ -1239,7 +1243,10 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                         saved.size = Some(size.map(written));
                         saved.offset = Some(offset.map(written));
                     }
-                    Shape::Outline { points: all } => saved.outline = points(all),
+                    Shape::Outline { points: all, holes } => {
+                        saved.outline = points(all);
+                        saved.holes = holes.iter().filter_map(|h| points(h)).collect();
+                    }
                     Shape::Tiles => {
                         saved.tiles = true;
                         saved.walked_over.clone_from(&collider.walked_over);
@@ -1733,8 +1740,12 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
                     points: read_points(line, "line", 2, n)?,
                 }
             } else if let Some(outline) = &saved.outline {
+                let holes = saved.holes.iter();
                 Shape::Outline {
                     points: read_points(outline, "outline", 3, n)?,
+                    holes: holes
+                        .map(|hole| read_points(hole, "hole", 3, n))
+                        .collect::<Result<_, _>>()?,
                 }
             } else {
                 let pair = |v: Option<[f64; 2]>, what: &str| -> Result<[f32; 2], LevelError> {

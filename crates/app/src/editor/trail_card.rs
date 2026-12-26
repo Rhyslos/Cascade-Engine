@@ -200,8 +200,5 @@ impl Editor {
         let painter = ui.painter().with_clip_rect(view.picture);
         painter.line_segment(ends, Stroke::new(3.0, colour::APP.gamma_multiply(0.5)));
         painter.line_segment(ends, Stroke::new(1.5, colour::ACCENT));
-        for end in ends {
-            painter.circle(end, 3.5, colour::ACCENT, Stroke::new(1.5, colour::APP));
-        }
     }
 }

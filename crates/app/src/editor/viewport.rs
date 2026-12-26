@@ -445,6 +445,7 @@ impl Editor {
         self.trace_marks(ui, &view, &found);
         self.sound_rings(ui, &view);
         self.collider_handles(ui, &view);
+        self.end_handles(ui, &view);
         self.camera_area_boxes(ui, &view);
         self.path_lines(ui, &view);
         self.follower_marks(ui, &view);
@@ -685,6 +686,7 @@ impl Editor {
                 || self.camera_area_in_view(ui, &response, view, shapes)
                 || self.draw_zone_in_view(&response, view)
                 || self.shape_zone_in_view(ui, &response, view, shapes)
+                || self.drag_ends_in_view(ui, &response, view, shapes)
                 || self.shape_collider_in_view(ui, &response, view, shapes)
                 || self.pick_by_line(ui, &response, view, shapes));
         if !painting && !drawing {
@@ -1428,6 +1430,10 @@ impl Editor {
         let Some(outline) = game::colliders::outline(placed, collider) else {
             return;
         };
+        for hole in game::colliders::holes(placed, collider) {
+            let hole = hole.into_iter().map(|p| view.screen_of(p)).collect();
+            painter.add(egui::Shape::closed_line(hole, egui::Stroke::new(1.25, ink)));
+        }
         let mut on_screen: Vec<egui::Pos2> =
             outline.into_iter().map(|p| view.screen_of(p)).collect();
         let Some(first) = on_screen.first().copied() else {

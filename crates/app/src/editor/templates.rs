@@ -209,7 +209,13 @@ impl Template {
                     [-0.38, 0.3],
                 ];
                 let points = points.to_vec();
-                (Shape::Outline { points }, 0.0)
+                (
+                    Shape::Outline {
+                        points,
+                        holes: Vec::new(),
+                    },
+                    0.0,
+                )
             }
             _ => return None,
         };

@@ -1272,3 +1272,7 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Each material is felt at most once every three ticks,** the hardest hit of it, so a falling pile is a rumble and not a wall of noise. *Alternative:* every hit.
 - **A character slides on what grips under 0.4,** on full movement. *Alternative:* a tick box on his card.
 - **A tile's material is set on its sheet's Collision tab,** beside what blocks. *Alternative:* on the tile map.
+- **A freeform shape can have holes,** cut, dragged and hollowed out from its card. *Alternative:* two colliders, one inside the other.
+- **A tile can be solid in up to eight places,** drawn one at a time (Another shape, Next). *Alternative:* all of them drawn together.
+- **A tile can be solid only from above,** ticked on its sheet's Collision tab, beside solid ones on the same map. *Alternative:* a tile map of its own for platforms, as before.
+- **A line or shape of more than twelve points is dragged in the view and not typed.** *Alternative:* a row for every point.

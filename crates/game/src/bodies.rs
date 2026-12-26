@@ -271,11 +271,11 @@ fn shape_of(collider: &Collider, seen: &Transform, turns: bool) -> Option<physic
                 radius: (radius * scale).max(0.01),
             })
         }
-        Shape::Outline { points } => {
-            let points = points.iter().map(|p| place(*p)).collect();
+        Shape::Outline { points, holes } => {
+            let placed = |ring: &Vec<[f32; 2]>| ring.iter().map(|p| place(*p)).collect();
             Some(Is::Outline {
-                points,
-                holes: Vec::new(),
+                points: placed(points),
+                holes: holes.iter().map(placed).collect(),
             })
         }
         Shape::Line { points } => Some(Is::Line {
@@ -373,10 +373,11 @@ fn tile_shapes(
             rounded: 0.0,
         }
     };
-    for at in cells {
-        let Some(corners) = solid.corners(at) else {
-            continue;
-        };
+    let all = cells.into_iter().flat_map(|at| {
+        let corners = solid.corners(at).into_iter();
+        corners.map(move |corners| (at, corners))
+    });
+    for (at, corners) in all {
         let is_whole = corners.len() == 4
             && corners
                 .iter()
@@ -1048,7 +1049,7 @@ impl Bodies {
             v2(x * w * scale, p.y * h * scale)
         };
         // Mirrored, what was solid on its left would be on its right.
-        let mut by_material: BTreeMap<usize, Vec<GroundPiece>> = BTreeMap::new();
+        let mut by_material: BTreeMap<crate::body_ground::Of, Vec<GroundPiece>> = BTreeMap::new();
         for (p, of) in solid.trace(at) {
             let piece = {
                 let p = GroundPiece {
@@ -1075,7 +1076,7 @@ impl Bodies {
             stale: false,
             made_of: by_material
                 .keys()
-                .map(|of| named(*of).map_or(String::new(), |t| t.material.clone()))
+                .map(|(of, _)| named(*of).map_or(String::new(), |t| t.material.clone()))
                 .collect(),
             key: (!by_material.is_empty()).then(|| {
                 was.unwrap_or_else(|| {
@@ -1091,7 +1092,11 @@ impl Bodies {
         }
         if let Some(key) = traced.key {
             let own = self.materials.felt(ground.collider.surface.as_deref());
-            let part = |(pieces, made_of): (Vec<GroundPiece>, &String)| Part {
+            let up = up_of(ground.placed.rotation);
+            let part = |(((_, from_above), pieces), made_of): (
+                (crate::body_ground::Of, Vec<GroundPiece>),
+                &String,
+            )| Part {
                 shape: physics::shapes::Shape::Ground(pieces),
                 surface: surface_of(&match self.materials.get(made_of) {
                     Some(material) => material.surface(),
@@ -1100,10 +1105,7 @@ impl Bodies {
                 .0,
                 weight: 0.0,
                 layers: u32::from(ground.collider.layers),
-                one_way: ground
-                    .collider
-                    .one_way
-                    .then(|| up_of(ground.placed.rotation)),
+                one_way: from_above.then_some(up),
             };
             let (place, turn) = square_place(ground, at);
             let body = physics::body::Body {
@@ -1116,7 +1118,7 @@ impl Bodies {
                 turn,
                 ..physics::body::Body::default()
             };
-            let parts = by_material.into_values().zip(&traced.made_of).map(part);
+            let parts = by_material.into_iter().zip(&traced.made_of).map(part);
             if self.space.put(key, body, parts.collect()).is_ok() {
                 self.names.insert(key, id);
             }
@@ -1412,7 +1414,7 @@ fn way_out(solid: &Solid, at: V2) -> Option<V2> {
     for y in -3..=3_i32 {
         for x in -3..=3_i32 {
             let next = (cell.0 + x, cell.1 + y);
-            if solid.corners(next).is_some() {
+            if !solid.corners(next).is_empty() {
                 continue;
             }
             // The nearest place in that cell.

@@ -32,7 +32,15 @@ fn place(world: &World, id: EntityId) -> [f32; 2] {
 fn hill(world: &mut World, degrees: f32) -> EntityId {
     let rise = degrees.to_radians().tan();
     let points = vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0 * rise]];
-    solid(world, [0.0, 0.0], 0.0, Shape::Outline { points })
+    solid(
+        world,
+        [0.0, 0.0],
+        0.0,
+        Shape::Outline {
+            points,
+            holes: Vec::new(),
+        },
+    )
 }
 
 const PILL: Shape = Shape::Pill {
