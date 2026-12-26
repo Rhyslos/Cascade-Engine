@@ -87,13 +87,24 @@ pub struct Sprite {
     /// pictures all sort by their entity's feet, so they keep their own
     /// order among themselves.
     pub sorted_at: Option<f32>,
-    /// A piece of ribbon ([`Sprite::ribbon`]) in place of its picture's
-    /// rectangle: `flash`, `stretch`, `scale` and `rotation` are its corners
-    /// and ends, so other sprites are no bigger for it.
-    pub ribbon: bool,
+    /// What of its picture it draws.
+    pub kind: Kind,
+    /// A shard's `flash`, each from 0 to 255: set by [`Sprite::set_flash`].
+    pub laid: [u8; 4],
+}
+
+/// What of its picture a sprite draws.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Its rectangle.
+    Whole,
+    /// A piece of ribbon ([`Sprite::ribbon`]) in place of it: `flash`,
+    /// `stretch`, `scale` and `rotation` are its corners and ends, so other
+    /// sprites are no bigger for it.
+    Ribbon(Slice),
     /// Only a piece of its rectangle ([`Sprite::shard`]): `flash` is that
-    /// piece's corners.
-    pub shard: bool,
+    /// piece's corners, and its own flash is in `laid`.
+    Shard,
 }
 
 /// A place in a picture's part as one number, with room for a 4,096th of it
@@ -101,6 +112,37 @@ pub struct Sprite {
 fn packed([x, y]: [f32; 2]) -> f32 {
     let whole = |v: f32| (v.clamp(0.0, 1.0) * 4095.0).round();
     whole(x) * 4096.0 + whole(y)
+}
+
+/// How much of its picture a piece of ribbon shows, as 65,535ths: a strand's
+/// picture is spread over many.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Slice {
+    /// From so far up the picture to so far up.
+    Up(u16, u16),
+    /// From so far across it to so far across.
+    Across(u16, u16),
+}
+
+impl Slice {
+    /// All of it.
+    const ALL: Self = Self::Up(0, u16::MAX);
+
+    /// The two ends, from 0 to 1.
+    fn ends(self) -> [f32; 2] {
+        let (Self::Up(from, to) | Self::Across(from, to)) = self;
+        [from, to].map(|v| f32::from(v) / f32::from(u16::MAX))
+    }
+}
+
+/// `share`, from 0 to 1, as a [`Slice`] keeps it.
+fn as_share(share: f32) -> u16 {
+    (share.clamp(0.0, 1.0) * f32::from(u16::MAX)).round() as u16
+}
+
+/// `value`, from 0 to 1, as a whole number up to 255.
+fn as_byte(value: f32) -> u8 {
+    (value.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
 /// A piece of ribbon: four corners anywhere, fading from one end to the
@@ -133,19 +175,38 @@ impl Sprite {
             adds: false,
             part: None,
             sorted_at: None,
-            ribbon: false,
-            shard: false,
+            kind: Kind::Whole,
+            laid: [0; 4],
         }
     }
 
     /// Only the piece of it between four corners, going round, each from 0 to
     /// 1 across and up its picture's part as it's drawn: what a broken thing's
-    /// bit shows. It has no `flash`.
+    /// bit shows. The flash it has goes with it.
     pub fn shard(self, [a, b, c, d]: [[f32; 2]; 4]) -> Self {
         Self {
+            laid: self.flash.map(as_byte),
             flash: [a, b, d, c].map(packed),
-            shard: true,
+            kind: Kind::Shard,
             ..self
+        }
+    }
+
+    /// The colour laid over it: none for a piece of ribbon.
+    pub fn flashed(&self) -> [f32; 4] {
+        match self.kind {
+            Kind::Whole => self.flash,
+            Kind::Ribbon(_) => [0.0; 4],
+            Kind::Shard => self.laid.map(|v| f32::from(v) / 255.0),
+        }
+    }
+
+    /// Lays `flash` over it, whatever kind it is but a piece of ribbon.
+    pub fn set_flash(&mut self, flash: [f32; 4]) {
+        match self.kind {
+            Kind::Whole => self.flash = flash,
+            Kind::Ribbon(_) => {}
+            Kind::Shard => self.laid = flash.map(as_byte),
         }
     }
 
@@ -157,15 +218,33 @@ impl Sprite {
             stretch: [x, y],
             scale: ribbon.solid[0],
             rotation: ribbon.solid[1],
-            ribbon: true,
+            kind: Kind::Ribbon(Slice::ALL),
             ..Self::new(picture, position)
+        }
+    }
+
+    /// The piece of ribbon showing only what's `from` one share of its
+    /// picture's part `to` another: up it, or `across` it.
+    pub fn sliced(self, across: bool, from: f32, to: f32) -> Self {
+        let (from, to) = (as_share(from), as_share(to));
+        let slice = if across {
+            Slice::Across(from, to)
+        } else {
+            Slice::Up(from, to)
+        };
+        match self.kind {
+            Kind::Ribbon(_) => Self {
+                kind: Kind::Ribbon(slice),
+                ..self
+            },
+            _ => self,
         }
     }
 
     /// The piece of ribbon it is, if it's one.
     pub fn as_ribbon(&self) -> Option<Ribbon> {
         let [a, b, c, d] = self.flash;
-        self.ribbon.then_some(Ribbon {
+        matches!(self.kind, Kind::Ribbon(_)).then_some(Ribbon {
             to: [[a, b], [c, d], self.stretch],
             solid: [self.scale, self.rotation],
         })
@@ -204,7 +283,9 @@ struct Instance {
     /// 1 for one that adds its light, 0 for one that covers; 2 more for a
     /// ribbon, whose corners are in `feet`, `size`, `turn` and the first
     /// half of `flash`, and how solid its ends are in the other half; 4 more
-    /// for a shard, its corners packed in `flash`.
+    /// for a shard, its corners packed in `flash`, and 8 more for each 255th
+    /// of its own flash: `turn` is its angle, then that flash's colour as one
+    /// number.
     adds: f32,
 }
 
@@ -1114,14 +1195,39 @@ impl Renderer {
             let [near, far, last] = ribbon.to;
             let mut corners = [sprite.position, near, far, last];
             let mut solid = ribbon.solid;
-            if !is_all_there {
+            let slice = match sprite.kind {
+                Kind::Ribbon(slice) => slice,
+                _ => Slice::ALL,
+            };
+            let mut part = part;
+            if !is_all_there || slice != Slice::ALL {
                 // What's there of its picture, between its corners.
                 let share = |at: u32, from: u32, long: u32| (at - from) as f32 / long.max(1) as f32;
                 let mut x = [seen_left, seen_left + seen_wide].map(|v| share(v, left, wide));
                 if sprite.flip_x {
                     x = [1.0 - x[1], 1.0 - x[0]];
                 }
-                let y = [seen_top + seen_high, seen_top].map(|v| 1.0 - share(v, top, high));
+                let mut y = [seen_top + seen_high, seen_top].map(|v| 1.0 - share(v, top, high));
+                // Of that, only its slice, spread over all of the ribbon.
+                let [from, to] = slice.ends();
+                let cut = |there: [f32; 2], ends: [f32; 2]| {
+                    let kept = [there[0].max(from), there[1].min(to)];
+                    let kept = [kept[0].min(kept[1]), kept[1]];
+                    let along = |v: f32| (v - from) / (to - from).max(1.0e-6);
+                    let seen = |v: f32| (v - there[0]) / (there[1] - there[0]).max(1.0e-6);
+                    let uv = |v: f32| ends[0] + (ends[1] - ends[0]) * seen(v);
+                    (kept.map(along), kept.map(uv))
+                };
+                match slice {
+                    Slice::Up(..) => {
+                        let (now, [low, high]) = cut(y, [part[3], part[1]]);
+                        (y, part[3], part[1]) = (now, low, high);
+                    }
+                    Slice::Across(..) => {
+                        let (now, [low, high]) = cut(x, [part[0], part[2]]);
+                        (x, part[0], part[2]) = (now, low, high);
+                    }
+                }
                 corners = [(x[0], y[0]), (x[1], y[0]), (x[0], y[1]), (x[1], y[1])]
                     .map(|(x, y)| between(&corners, x, y));
                 let ends = ribbon.solid;
@@ -1156,7 +1262,7 @@ impl Renderer {
             feet[1] += x * turn[1] + y * turn[0];
         }
         let mut sprite = *sprite;
-        if sprite.shard && !is_all_there {
+        if sprite.kind == Kind::Shard && !is_all_there {
             // Its corners as they are in what's there of its picture.
             let share = |v: f32, from: u32, long: u32, seen: u32, seen_long: u32| {
                 (from as f32 + v * long as f32 - seen as f32) / seen_long.max(1) as f32
@@ -1170,6 +1276,15 @@ impl Renderer {
                 packed([x, y])
             });
         }
+        let mut kind = f32::from(u8::from(sprite.adds));
+        let mut turn = turn;
+        if sprite.kind == Kind::Shard {
+            let [r, g, b, a] = sprite.laid.map(u32::from);
+            // Exact: an `f32` holds every whole number of 24 bits.
+            let angle = turn[1].atan2(turn[0]);
+            turn = [angle, (r << 16 | g << 8 | b) as f32];
+            kind += 4.0 + (a * 8) as f32;
+        }
         Instance {
             feet,
             size: [width, height],
@@ -1177,7 +1292,7 @@ impl Renderer {
             part,
             tint: sprite.tint,
             flash: sprite.flash,
-            adds: f32::from(u8::from(sprite.adds)) + if sprite.shard { 4.0 } else { 0.0 },
+            adds: kind,
         }
     }
 }

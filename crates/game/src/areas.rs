@@ -299,7 +299,7 @@ pub struct Feels {
 }
 
 /// The plain pieces of `zone`, from its entity's place, standing at `placed`.
-fn pieces_of(zone: &Zone, placed: &Transform) -> Vec<Vec<V2>> {
+pub(crate) fn pieces_of(zone: &Zone, placed: &Transform) -> Vec<Vec<V2>> {
     let from = placed.position;
     let seen = |p: [f32; 2]| v2(p[0] - from[0], p[1] - from[1]);
     let ring: Vec<V2> = match zone.placed(placed) {

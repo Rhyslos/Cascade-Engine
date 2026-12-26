@@ -66,6 +66,27 @@ pub struct Strand {
     /// How much it sways with no wind at all, from 0 to 1.
     #[serde(with = "crate::short")]
     pub sways: f32,
+    /// The picture along it: its colours alone if none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shows: Option<Shows>,
+}
+
+/// A picture along a strand, in its colours' tint.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Shows {
+    /// The picture, by its key.
+    pub picture: String,
+    /// The piece of it: all of it if none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub piece: Option<String>,
+    /// It lies along the strand, its left where that starts, as a flag's does
+    /// from its pole; or hangs down it, and stands up what grows.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub lies: bool,
+    /// It comes again every so many units: 0 for once, over all of it.
+    #[serde(with = "crate::short")]
+    pub every: f32,
 }
 
 impl Default for Strand {
@@ -83,6 +104,7 @@ impl Default for Strand {
             stiff: 0.0,
             catches: 1.0,
             sways: 0.1,
+            shows: None,
         }
     }
 }
@@ -131,6 +153,13 @@ pub fn strand_problem(strand: &Strand) -> Option<String> {
     }
     if !(1..=MOST).contains(&strand.count) {
         return Some(format!("it can have 1 to {MOST} side by side"));
+    }
+    if let Some(shows) = &strand.shows
+        && !(shows.every == 0.0 || within(shows.every, 0.05, LONGEST))
+    {
+        return Some(format!(
+            "its picture comes again every 0.05 to {LONGEST} units, or 0 for once"
+        ));
     }
     let colours = strand.colour.iter().chain(&strand.tip);
     if !colours.into_iter().all(|c| within(*c, 0.0, 1.0)) {

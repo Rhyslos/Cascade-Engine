@@ -27,7 +27,9 @@ struct Instance {
     // 1 to add its light to what's behind, 0 to cover it; 2 more for a piece
     // of ribbon, whose corners are `feet`, `size`, `turn` and `flash.xy`, its
     // two ends as solid as `flash.zw`; 4 more for a shard, only the piece of
-    // it between the four corners packed in `flash`.
+    // it between the four corners packed in `flash`, turned by the angle
+    // `turn.x`, with a flash of its own: the colour packed in `turn.y`, and 8
+    // more for each 255th of how much of it.
     @location(6) adds: f32,
 };
 
@@ -51,17 +53,19 @@ fn vs_main(@builtin(vertex_index) index: u32, sprite: Instance) -> Out {
         vec2(0.0, 1.0), vec2(1.0, 0.0), vec2(1.0, 1.0),
     );
     var c = corners[index];
+    var turn = sprite.turn;
     let is_shard = sprite.adds >= 4.0;
     if is_shard {
         var which = array<u32, 6>(0u, 1u, 2u, 2u, 1u, 3u);
         let both = sprite.flash[which[index]];
         let x = floor(both / 4096.0);
         c = vec2(x, both - x * 4096.0) / 4095.0;
+        turn = vec2(cos(sprite.turn.x), sin(sprite.turn.x));
     }
     let local = vec2(c.x - 0.5, c.y) * sprite.size;
     let turned = vec2(
-        local.x * sprite.turn.x - local.y * sprite.turn.y,
-        local.x * sprite.turn.y + local.y * sprite.turn.x,
+        local.x * turn.x - local.y * turn.y,
+        local.x * turn.y + local.y * turn.x,
     );
     var world = sprite.feet + turned;
     var out: Out;
@@ -69,8 +73,11 @@ fn vs_main(@builtin(vertex_index) index: u32, sprite: Instance) -> Out {
     out.flash = sprite.flash;
     out.adds = sprite.adds;
     if is_shard {
-        out.flash = vec4(0.0);
-        out.adds -= 4.0;
+        let much = floor(sprite.adds / 8.0);
+        let laid = u32(sprite.turn.y);
+        let colour = vec3<f32>(vec3(laid >> 16u, laid >> 8u, laid) & vec3(255u));
+        out.flash = vec4(colour, much) / 255.0;
+        out.adds -= much * 8.0 + 4.0;
     } else if sprite.adds >= 2.0 {
         world = mix(
             mix(sprite.feet, sprite.size, c.x),

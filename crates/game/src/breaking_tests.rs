@@ -298,3 +298,93 @@ fn what_s_left_hanging_comes_down_with_every_place_it_s_solid_in() {
         "two tiles, half solid: {weight}"
     );
 }
+
+/// A rock wall with a window three cells across and two up, painted `turn`.
+fn windowed(world: &mut World, turn: crate::turns::Turn) -> EntityId {
+    let wall = bricks(
+        world,
+        &["rrrrrrr", "r.....r", "r.....r", "r.....r", "rrrrrrr"],
+    );
+    let map = world.get_mut(wall).unwrap().tiles.as_mut().unwrap();
+    let mut tiles = map.tiles.to_vec();
+    for j in 0..2 {
+        for i in 0..3 {
+            let name = match [i, j] {
+                [0, 0] => "Window".to_string(),
+                at => crate::tiles::asset_cell_name("Window", at),
+            };
+            tiles.push(Tile {
+                name,
+                strength: if [i, j] == [0, 0] { 5.0 } else { 0.0 },
+                part: Some([0, 0, 48, 32]),
+                asset: Some(crate::tiles::AssetPart {
+                    name: "Window".into(),
+                    at: [i, j],
+                    span: [3, 2],
+                }),
+                ..crate::body_ground::tests::plain_tile()
+            });
+        }
+    }
+    map.tiles = Arc::new(tiles);
+    map.paint_turned((1, 1), Some("Window"), turn);
+    wall
+}
+
+#[test]
+fn a_tile_bigger_than_a_cell_breaks_whole_whichever_cell_is_hit() {
+    use crate::turns::Turn;
+    let quarter = Turn::default().then_turned();
+    for turn in [Turn::default(), quarter, Turn::default().then_mirrored()] {
+        for hit in [[1.5, 1.5], [2.5, 2.5]] {
+            let mut world = World::default();
+            let wall = windowed(&mut world, turn);
+            let before = left(&world, wall);
+            assert_eq!(world.break_tiles(hit, 0.1, f32::INFINITY, PER_UNIT), 1);
+            assert_eq!(before - left(&world, wall), 6, "all its cells go");
+            let bits: Vec<_> = world.iter().filter(|(_, e)| e.body.is_some()).collect();
+            assert!(bits.len() > 4, "{}", bits.len());
+            // Together they're as big as it was, where it was.
+            let size: f32 = bits.iter().map(|(_, e)| area(e)).sum();
+            assert!((size - 6.0).abs() < 0.1, "{size}");
+            let [w, h] = turn.span([3, 2]).map(|v| v as f32);
+            for (id, _) in &bits {
+                let [x, y] = world.middle_of(*id, PER_UNIT).unwrap();
+                assert!((1.0..=1.0 + w).contains(&x) && (1.0..=1.0 + h).contains(&y));
+            }
+        }
+    }
+}
+
+/// How big a bit's collider is.
+fn area(entity: &crate::world::Entity) -> f32 {
+    let Some(Shape::Outline { points, .. }) = entity.collider.as_ref().map(|c| &c.shape) else {
+        return 0.0;
+    };
+    let points: Vec<V2> = points.iter().map(|p| V2 { x: p[0], y: p[1] }).collect();
+    physics::cutting::area(&points).abs()
+}
+
+#[test]
+fn a_tile_solid_in_two_places_breaks_in_both() {
+    let mut world = World::default();
+    let wall = bricks(&mut world, &["b"]);
+    let map = world.get_mut(wall).unwrap().tiles.as_mut().unwrap();
+    let mut tiles = map.tiles.to_vec();
+    let bar = |from: f32| {
+        vec![
+            [from, 0.0],
+            [from + 4.0, 0.0],
+            [from + 4.0, 16.0],
+            [from, 16.0],
+        ]
+    };
+    tiles[0].outline = bar(0.0);
+    tiles[0].others = vec![bar(12.0)];
+    map.tiles = Arc::new(tiles);
+    world.break_tiles([0.1, 0.5], 0.1, f32::INFINITY, PER_UNIT);
+    let bits: Vec<_> = world.iter().filter(|(_, e)| e.body.is_some()).collect();
+    let size: f32 = bits.iter().map(|(_, e)| area(e)).sum();
+    assert!((size - 0.5).abs() < 0.02, "{size}");
+    assert!(bits.iter().all(|(_, e)| e.look.is_some()));
+}

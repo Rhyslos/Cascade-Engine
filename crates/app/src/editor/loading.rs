@@ -578,6 +578,9 @@ impl Editor {
                     }
                 }
             }
+            if let Some(shows) = e.strand.as_deref().and_then(|s| s.shows.as_ref()) {
+                want(&shows.picture);
+            }
             if let Some(tiles) = &e.tiles {
                 want(&tiles.picture);
                 for tile in tiles.tiles.iter() {
