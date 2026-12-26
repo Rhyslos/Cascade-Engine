@@ -5493,6 +5493,7 @@ fn game_code_asks_a_cell_s_tile_about_its_tag() {
         at: [0, 0],
         solid: false,
         material: String::new(),
+        strength: 0.0,
         tag: "Farmable".into(),
     }]);
     map.set((0, 0), Some("Soil"));

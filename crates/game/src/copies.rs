@@ -55,6 +55,8 @@ pub enum Part {
     Joint,
     /// Its strands: a rope, grass or a cape, for looks alone.
     Strand,
+    /// How it breaks: how hard a hit, into how many bits.
+    Breaks,
     /// Its text in the world.
     Text,
     /// Its components written in code, with their values, as one part.
@@ -67,7 +69,7 @@ pub enum Part {
 
 impl Part {
     /// Every part, in order.
-    pub const ALL: [Part; 24] = [
+    pub const ALL: [Part; 25] = [
         Part::Look,
         Part::Tiles,
         Part::Collider,
@@ -88,6 +90,7 @@ impl Part {
         Part::Trace,
         Part::Joint,
         Part::Strand,
+        Part::Breaks,
         Part::Text,
         Part::Code,
         Part::Tags,
@@ -117,6 +120,7 @@ impl Part {
             Part::Trace => "trace",
             Part::Joint => "joint",
             Part::Strand => "strand",
+            Part::Breaks => "breaks",
             Part::Text => "text",
             Part::Code => "code",
             Part::Tags => "tags",
@@ -226,6 +230,9 @@ impl World {
             }
             if !own.contains(&Part::Strand) {
                 copy.strand.clone_from(&top.strand);
+            }
+            if !own.contains(&Part::Breaks) {
+                copy.breaks.clone_from(&top.breaks);
             }
             if !own.contains(&Part::Text) {
                 copy.text.clone_from(&top.text);

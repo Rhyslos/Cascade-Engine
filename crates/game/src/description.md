@@ -56,6 +56,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `body_ground.rs` | A tile map's edges traced as ground for bodies, so nothing trips where two tiles meet. |
 | `moving.rs` | Legacy movement: moving against upright boxes, tiles and lines, as before there were bodies. Kept to the last bit. |
 | `areas.rs` | Zones that move what's in them, for bodies and characters; gusts; and blasts. |
+| `breaking.rs` | Things broken into bits that wear their part of the picture; tiles broken out of their map, and what's left hanging coming down. |
 | `carrying.rs` | Carrying, dropping and tossing things, and pulling a body to the mouse. |
 | `strands.rs` | Ropes, grass and capes for looks alone, bent by the wind and by what passes. |
 | `ripples.rs` | The surface of water, rippling, for looks alone. |

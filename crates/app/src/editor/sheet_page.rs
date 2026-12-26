@@ -187,6 +187,7 @@ pub(super) fn plain_tile(name: &str, picture: &str, part: Option<[u32; 4]>) -> T
         part,
         solid: true,
         material: String::new(),
+        strength: 0.0,
         tag: String::new(),
         joins: String::new(),
         sides: 0,

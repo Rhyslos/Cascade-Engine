@@ -1298,3 +1298,8 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Strands are one part for ropes, vines, hair, grass, capes and flags,** drawn in two colours and for looks alone: nothing stands on them or is held by them. A rope that holds something is a chain of joints. *Alternative:* a picture along them, once a game asks.
 - **Water draws itself, with a line along its top and ripples,** unless "Drawn" is unticked on its card; only a zone that's a box is. *Alternative:* always left to the game's own pictures.
 - **A splash is one of the project's moments,** played where something comes in faster than 3 units a second.
+- **Something that breaks is taken away and its bits are new entities,** each a body wearing its own part of the picture. Only its own collider breaks; its children go with it. *Alternative:* bits drawn by hand.
+- **Bits lie for five seconds and fade,** at most 300 at once. *Alternative:* for good.
+- **How hard a hit breaks it is weight times how fast it stops:** 15 as made, so a crate dropped from a table holds and one from a roof doesn't.
+- **A tile breaks at a strength set on its sheet's Collision tab** (0 is never), into four bits. What's left holding on to nothing but tiles that break comes down as one body, up to 200 tiles. A piece bigger than a cell doesn't break.
+- **Bits don't flash or take light of their own yet:** they keep their picture's colours and tint.

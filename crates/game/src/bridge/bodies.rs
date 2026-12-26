@@ -53,6 +53,8 @@ pub(super) const ENTITY_EVENTS: &str =
     event Woke();
     -- Sent when something pressed it with nowhere to go. It passes through that from then on.
     event Crushed(Entity by);
+    -- Sent as a hit breaks it, just before it's gone: its bits are there already.
+    event Broken();
 ";
 
 /// Its fields in game code's `Entity`.
@@ -130,6 +132,10 @@ pub(super) const ENTITY_METHODS: &str = "    -- Knocks it once, as a hit does: t
     method cutHole(Array(Vector2) points) { }
     -- The places its collider's shape goes round, each from its own place.
     method Array(Vector2) shape() { return []; }
+    -- Breaks it into bits, more of them near a place, and takes it away: the bits.
+    method Array(Entity) breakApart(int bits: 6, Vector2 at: nothing) { return []; }
+    -- Slices it along the line through a place going a way, and takes it away: its parts, or none if the line misses it.
+    method Array(Entity) slice(Vector2 at, Vector2 along) { return []; }
     -- Why it and another don't touch, in words, for finding out while making the game.
     method string whyApart(Entity other) { return \"\"; }
 ";
@@ -140,6 +146,8 @@ pub(super) const WORLD_METHODS: &str =
     method Vector2 gravity() { return [0, -50]; }
     -- Sets how gravity pulls bodies.
     method setGravity(Vector2 pull) { }
+    -- Breaks the tiles with strength near a place, whatever their strength if none's given: how many.
+    method int breakTiles(Vector2 at, float radius: 0.1, float strength: nothing) { return 0; }
 ";
 
 /// Its side of game code's library in Luau.
@@ -321,6 +329,23 @@ return {
 			needs(other, "entity.passThrough( … )", "the entity it's to pass through")
 			engine.pass_through(ids[e], ids[other], on ~= false)
 		end,
+		breakApart = function(e, bits, at)
+			local x, y = pair(at)
+			local found = {}
+			for _, n in engine.break_apart(ids[e], bits or 6, x, y) do
+				table.insert(found, E.entity(n))
+			end
+			return V.list(found, "Entity")
+		end,
+		slice = function(e, at, along)
+			needs(at, "entity.slice( … )", "a place in the world the line goes through")
+			needs(along, "entity.slice( … )", "the way the line goes, like `[1, 0]`")
+			local found = {}
+			for _, n in engine.slice(ids[e], at.x, at.y, along.x, along.y) do
+				table.insert(found, E.entity(n))
+			end
+			return V.list(found, "Entity")
+		end,
 		setShape = function(e, points)
 			check(engine.set_shape(ids[e], places(points, "entity.setShape( … )"), false))
 		end,
@@ -347,6 +372,10 @@ return {
 			setGravity = function(_, pull)
 				needs(pull, "World.setGravity( … )", "a pull across and up, like `[0, -50]`")
 				engine.set_gravity(pull.x, pull.y)
+			end,
+			breakTiles = function(_, at, radius, strength)
+				needs(at, "World.breakTiles( … )", "a place in the world, like `entity.position`")
+				return engine.break_tiles(at.x, at.y, radius or 0.1, strength or math.huge)
 			end,
 		},
 	},
@@ -959,6 +988,55 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             (x, y)
         })
     });
+    call!(lua, engine, "break_apart", |lua,
+                                       (id, bits, x, y): (
+        f64,
+        f64,
+        Option<f64>,
+        Option<f64>
+    )| {
+        context(lua, |c| {
+            let Some(id) = from_number(&c.world, id) else {
+                return Vec::new();
+            };
+            let at = x.zip(y).map(|(x, y)| [x as f32, y as f32]);
+            let at = at.filter(|at| at.iter().all(|v| v.is_finite()));
+            let made = c.world.shatter(id, bits as u32, at, c.per_unit);
+            c.broke(id, made)
+        })
+    });
+    call!(lua, engine, "slice", |lua,
+                                 (id, x, y, along, up): (
+        f64,
+        f64,
+        f64,
+        f64,
+        f64
+    )| {
+        let line = real("entity.slice", [x, y, along, up])?;
+        context(lua, |c| {
+            let Some(id) = from_number(&c.world, id) else {
+                return Vec::new();
+            };
+            let [x, y, along, up] = line.map(|v| v as f32);
+            let made = c.world.slice(id, [x, y], [along, up], c.per_unit);
+            c.broke(id, made)
+        })
+    });
+    call!(lua, engine, "break_tiles", |lua,
+                                       (x, y, radius, strength): (
+        f64,
+        f64,
+        f64,
+        f64
+    )| {
+        let [x, y, radius] = real("World.breakTiles", [x, y, radius])?;
+        context(lua, |c| {
+            let at = [x as f32, y as f32];
+            let radius = (radius as f32).clamp(0.0, 256.0);
+            c.world.break_tiles(at, radius, strength as f32, c.per_unit)
+        })
+    });
     call!(lua, engine, "set_gravity", |lua, (x, y): (f64, f64)| {
         let [x, y] = real("World.setGravity", [x, y])?;
         context(lua, |c| c.world.pull_by_code([x as f32, y as f32]))
@@ -967,6 +1045,17 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
 }
 
 impl Context {
+    /// Has `id`, broken into `made`, taken away once this tick's code is done:
+    /// the bits' numbers.
+    fn broke(&mut self, id: EntityId, made: Vec<EntityId>) -> Vec<f64> {
+        if !made.is_empty() {
+            self.spent.push(id);
+            self.changed.insert(id);
+            self.changed.extend(made.iter().copied());
+        }
+        made.into_iter().map(to_number).collect()
+    }
+
     /// Moves every body on by this tick, before characters go and game code
     /// runs, so both see where everything is, and tells game code what
     /// happened to them.
@@ -983,6 +1072,15 @@ impl Context {
                 ..super::moments::Play::default()
             };
             self.play_moment(&hit.moment, play);
+        }
+        let broke = self.world.break_due(seconds, self.per_unit);
+        self.changed.extend(broke.maps);
+        self.spent.extend(broke.faded);
+        for id in broke.broken {
+            let event = "Broken";
+            let carries = Carried::Nothing;
+            self.told.push((id, Told { event, carries }));
+            self.spent.push(id);
         }
         let mut tell = |who, event, carries| self.told.push((who, Told { event, carries }));
         for what in happened {

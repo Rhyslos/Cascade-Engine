@@ -539,6 +539,58 @@ fn a_piece_of_ribbon_fills_between_its_corners_and_fades_along() {
 }
 
 #[test]
+fn a_shard_shows_only_its_piece_of_the_picture_where_it_was() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    // Red on its left half and green on its right, with a see-through edge
+    // that's trimmed in the sheet.
+    let pixel = |x: u32, y: u32| match x {
+        _ if y < 2 => [0, 0, 0, 0],
+        0..=7 => [255, 0, 0, 255],
+        _ => [0, 255, 0, 255],
+    };
+    let pixels: Vec<u8> = (0..16)
+        .flat_map(|y| (0..16).flat_map(move |x| pixel(x, y)))
+        .collect();
+    let picture = renderer
+        .add_picture(&device, &queue, [16, 16], &pixels)
+        .unwrap();
+    let target = Target::new(&device, [16, 16]);
+    let camera = Camera {
+        pixels_per_unit: 1.0,
+        ..Camera::default()
+    };
+    let black = [0.0, 0.0, 0.0, 1.0];
+    for flip_x in [false, true] {
+        let whole = Sprite {
+            flip_x,
+            ..Sprite::new(picture, [0.0, -8.0])
+        };
+        // The triangle below the line from its bottom left to its top right.
+        let corners = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [1.0, 1.0]];
+        let shards = [whole.shard(corners)];
+        renderer.draw(&device, &queue, &target, &camera, &[whole], black);
+        let all = read(&device, &queue, &target);
+        renderer.draw(&device, &queue, &target, &camera, &shards, black);
+        let shown = read(&device, &queue, &target);
+        for y in 0..16_usize {
+            for x in 0..16_usize {
+                let at = (y * 16 + x) * 4;
+                let up = 15 - y;
+                if x > up + 1 {
+                    assert_eq!(shown[at..at + 3], all[at..at + 3], "{x} {up} {flip_x}");
+                } else if x + 1 < up {
+                    assert_eq!(shown[at..at + 3], [0, 0, 0], "{x} {up} {flip_x}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn the_speed_tests_drawing_times_frames_on_a_gpu() {
     let Some((device, queue)) = gpu() else {
         eprintln!("no GPU here: the speed test's drawing isn't timed");

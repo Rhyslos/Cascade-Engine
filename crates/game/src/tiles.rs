@@ -286,6 +286,9 @@ pub struct Tile {
     /// Whether it stops light, throwing a shadow, solid or not.
     #[serde(default, skip_serializing_if = "is_false")]
     pub stops_light: bool,
+    /// How hard a hit breaks it out of its map: 0 for never.
+    #[serde(default, with = "crate::short", skip_serializing_if = "is_nothing")]
+    pub strength: f32,
     /// The project's material it's made of, by name; empty for its map's.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub material: String,
@@ -683,6 +686,10 @@ const CORNERS: [(u8, u8, u8); 4] = [
 
 fn solid() -> bool {
     true
+}
+
+fn is_nothing(v: &f32) -> bool {
+    *v == 0.0
 }
 
 fn is_solid(solid: &bool) -> bool {

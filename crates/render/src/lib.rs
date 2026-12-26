@@ -91,6 +91,16 @@ pub struct Sprite {
     /// rectangle: `flash`, `stretch`, `scale` and `rotation` are its corners
     /// and ends, so other sprites are no bigger for it.
     pub ribbon: bool,
+    /// Only a piece of its rectangle ([`Sprite::shard`]): `flash` is that
+    /// piece's corners.
+    pub shard: bool,
+}
+
+/// A place in a picture's part as one number, with room for a 4,096th of it
+/// each way: exact, as an `f32` holds that many.
+fn packed([x, y]: [f32; 2]) -> f32 {
+    let whole = |v: f32| (v.clamp(0.0, 1.0) * 4095.0).round();
+    whole(x) * 4096.0 + whole(y)
 }
 
 /// A piece of ribbon: four corners anywhere, fading from one end to the
@@ -124,6 +134,18 @@ impl Sprite {
             part: None,
             sorted_at: None,
             ribbon: false,
+            shard: false,
+        }
+    }
+
+    /// Only the piece of it between four corners, going round, each from 0 to
+    /// 1 across and up its picture's part as it's drawn: what a broken thing's
+    /// bit shows. It has no `flash`.
+    pub fn shard(self, [a, b, c, d]: [[f32; 2]; 4]) -> Self {
+        Self {
+            flash: [a, b, d, c].map(packed),
+            shard: true,
+            ..self
         }
     }
 
@@ -181,7 +203,8 @@ struct Instance {
     flash: [f32; 4],
     /// 1 for one that adds its light, 0 for one that covers; 2 more for a
     /// ribbon, whose corners are in `feet`, `size`, `turn` and the first
-    /// half of `flash`, and how solid its ends are in the other half.
+    /// half of `flash`, and how solid its ends are in the other half; 4 more
+    /// for a shard, its corners packed in `flash`.
     adds: f32,
 }
 
@@ -1132,6 +1155,21 @@ impl Renderer {
             feet[0] += x * turn[0] - y * turn[1];
             feet[1] += x * turn[1] + y * turn[0];
         }
+        let mut sprite = *sprite;
+        if sprite.shard && !is_all_there {
+            // Its corners as they are in what's there of its picture.
+            let share = |v: f32, from: u32, long: u32, seen: u32, seen_long: u32| {
+                (from as f32 + v * long as f32 - seen as f32) / seen_long.max(1) as f32
+            };
+            sprite.flash = sprite.flash.map(|both| {
+                let (x, y) = ((both / 4096.0).floor() / 4095.0, both % 4096.0 / 4095.0);
+                let x = if sprite.flip_x { 1.0 - x } else { x };
+                let x = share(x, left, wide, seen_left, seen_wide);
+                let x = if sprite.flip_x { 1.0 - x } else { x };
+                let y = 1.0 - share(1.0 - y, top, high, seen_top, seen_high);
+                packed([x, y])
+            });
+        }
         Instance {
             feet,
             size: [width, height],
@@ -1139,7 +1177,7 @@ impl Renderer {
             part,
             tint: sprite.tint,
             flash: sprite.flash,
-            adds: f32::from(u8::from(sprite.adds)),
+            adds: f32::from(u8::from(sprite.adds)) + if sprite.shard { 4.0 } else { 0.0 },
         }
     }
 }

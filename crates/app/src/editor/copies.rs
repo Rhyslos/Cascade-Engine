@@ -208,6 +208,7 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
                 settings(mine) != settings(theirs)
             }
             Part::Strand => mine.strand != theirs.strand,
+            Part::Breaks => mine.breaks != theirs.breaks,
             Part::Text => mine.text != theirs.text,
             Part::Code => mine.code != theirs.code,
             Part::Tags => mine.tags != theirs.tags,
@@ -239,6 +240,7 @@ fn part_name(part: Part) -> &'static str {
         Part::Trace => "Trace",
         Part::Joint => "Joint",
         Part::Strand => "Strand",
+        Part::Breaks => "Breaks",
         Part::Text => "Text",
         Part::Code => "Code",
         Part::Tags => "Tags",
@@ -482,6 +484,7 @@ impl Editor {
                         });
                     }
                     Part::Strand => mine.strand.clone_from(&theirs.strand),
+                    Part::Breaks => mine.breaks.clone_from(&theirs.breaks),
                     Part::Text => mine.text.clone_from(&theirs.text),
                     Part::Draw => mine.draw.clone_from(&theirs.draw),
                     Part::Code => mine.code.clone_from(&theirs.code),

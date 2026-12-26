@@ -432,6 +432,23 @@ pub(crate) fn sprites<'a>(
             seen.position[1] += hop(time, root_id.slot() as u32);
         }
         let drawn = drawn_at(world, &place, own_ground);
+        if let Some(pieces) = &look.shard {
+            let whole = size_of(picture).unwrap_or([1, 1]);
+            let [_, _, w, h] = render::shown_part(part, whole);
+            let sprite = drawn.on(Sprite {
+                rotation: seen.rotation,
+                scale: seen.scale,
+                stretch: look.stretch,
+                flip_x: seen.flip_x != flips,
+                tint: look.tint,
+                part,
+                ..Sprite::new(picture, seen.position)
+            });
+            let size = [w as f32 / per_unit, h as f32 / per_unit];
+            let shards = shards_of(pieces, size, look.stretch, seen.flip_x);
+            sprites.extend(shards.map(|corners| (id, sprite.shard(corners))));
+            continue;
+        }
         sprites.push((
             id,
             drawn.on(Sprite {
@@ -468,6 +485,34 @@ pub(crate) fn sprites<'a>(
     sprites
 }
 
+/// The `pieces` a bit of something broken shows, from its entity's place, as
+/// four corners each on its picture, `size` units: across from its left and up
+/// from its feet, from 0 to 1, as it's drawn, its entity `mirrored` or not.
+fn shards_of<'a>(
+    pieces: &'a [Vec<[f32; 2]>],
+    size: [f32; 2],
+    stretch: [f32; 2],
+    mirrored: bool,
+) -> impl Iterator<Item = [[f32; 2]; 4]> + 'a {
+    let on_picture = move |p: &[f32; 2]| {
+        let across = p[0] / (size[0] * stretch[0]).max(1.0e-6);
+        let across = if mirrored { -across } else { across };
+        [across + 0.5, p[1] / (size[1] * stretch[1]).max(1.0e-6)]
+    };
+    pieces.iter().flat_map(move |piece| {
+        let corners: Vec<[f32; 2]> = piece.iter().map(on_picture).collect();
+        // A fan from its first corner, two sides at a time.
+        let steps = (1..corners.len().saturating_sub(1)).step_by(2);
+        let made: Vec<[[f32; 2]; 4]> = steps
+            .map(|n| {
+                let last = corners.get(n + 2).copied().unwrap_or(corners[n + 1]);
+                [corners[0], corners[n], corners[n + 1], last]
+            })
+            .collect();
+        made
+    })
+}
+
 /// Shows each look drawn in a palette with its picture's copy in those
 /// colours, from `recoloured`.
 pub(crate) fn recolour(
@@ -499,7 +544,9 @@ pub(crate) fn lit([r, g, b, a]: [f32; 4], light: [f32; 3]) -> [f32; 4] {
 pub(crate) fn feel(world: &World, sprites: &mut [(EntityId, Sprite)]) {
     for (id, sprite) in sprites {
         if let Some(felt) = world.felt(*id) {
-            sprite.flash = felt.flash.unwrap_or(sprite.flash);
+            if !sprite.shard {
+                sprite.flash = felt.flash.unwrap_or(sprite.flash);
+            }
             sprite.stretch[0] *= felt.stretch[0];
             sprite.stretch[1] *= felt.stretch[1];
             sprite.position[0] += felt.moved[0];
@@ -517,7 +564,7 @@ pub(crate) fn light(sprites: &mut [Sprite], light: [f32; 3]) {
     for sprite in sprites {
         sprite.tint = lit(sprite.tint, light);
         // A ribbon's corners are kept there.
-        if !sprite.ribbon {
+        if !sprite.ribbon && !sprite.shard {
             sprite.flash = lit(sprite.flash, light);
         }
     }

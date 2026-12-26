@@ -26,7 +26,8 @@ struct Instance {
     @location(5) flash: vec4<f32>,
     // 1 to add its light to what's behind, 0 to cover it; 2 more for a piece
     // of ribbon, whose corners are `feet`, `size`, `turn` and `flash.xy`, its
-    // two ends as solid as `flash.zw`.
+    // two ends as solid as `flash.zw`; 4 more for a shard, only the piece of
+    // it between the four corners packed in `flash`.
     @location(6) adds: f32,
 };
 
@@ -49,7 +50,14 @@ fn vs_main(@builtin(vertex_index) index: u32, sprite: Instance) -> Out {
         vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(0.0, 1.0),
         vec2(0.0, 1.0), vec2(1.0, 0.0), vec2(1.0, 1.0),
     );
-    let c = corners[index];
+    var c = corners[index];
+    let is_shard = sprite.adds >= 4.0;
+    if is_shard {
+        var which = array<u32, 6>(0u, 1u, 2u, 2u, 1u, 3u);
+        let both = sprite.flash[which[index]];
+        let x = floor(both / 4096.0);
+        c = vec2(x, both - x * 4096.0) / 4095.0;
+    }
     let local = vec2(c.x - 0.5, c.y) * sprite.size;
     let turned = vec2(
         local.x * sprite.turn.x - local.y * sprite.turn.y,
@@ -60,7 +68,10 @@ fn vs_main(@builtin(vertex_index) index: u32, sprite: Instance) -> Out {
     out.tint = sprite.tint;
     out.flash = sprite.flash;
     out.adds = sprite.adds;
-    if sprite.adds >= 2.0 {
+    if is_shard {
+        out.flash = vec4(0.0);
+        out.adds -= 4.0;
+    } else if sprite.adds >= 2.0 {
         world = mix(
             mix(sprite.feet, sprite.size, c.x),
             mix(sprite.turn, sprite.flash.xy, c.x),

@@ -1639,6 +1639,26 @@ impl World {
                         self.feel_hit(made_of, id, hit.at.into(), hit.speed);
                     }
                 }
+                for id in [a, b] {
+                    self.note_break(id, hit.at.into(), hit.knock);
+                }
+                if bodies.maps.contains_key(&a) || bodies.maps.contains_key(&b) {
+                    // Every tile under it feels it, not only where it's hardest.
+                    let (map, other) = if bodies.maps.contains_key(&a) {
+                        (a, hit.b)
+                    } else {
+                        (b, hit.a)
+                    };
+                    let own = |key: Key| bodies.names.get(&key) == Some(&map);
+                    let meetings = bodies.space.meetings(other);
+                    let places = meetings.iter().filter(|m| own(m.other));
+                    let mut places: Vec<[f32; 2]> = places.map(|m| m.at.into()).collect();
+                    places.push(hit.at.into());
+                    for at in places {
+                        let (way, per_unit) = (hit.way.into(), bodies.per_unit);
+                        self.note_tile_hit(map, at, way, hit.knock, per_unit);
+                    }
+                }
                 happened.push(Happened::Bumped {
                     a,
                     b,

@@ -609,6 +609,7 @@ impl World {
                 e.character.is_some() || e.body.as_deref().is_some_and(crate::body::Body::is_loose)
             })
         };
+        self.blast_breaks(at, radius, strength, per_unit);
         let mut pushed = Vec::new();
         for near in near {
             // What a child's collider is part of, or itself.
@@ -688,7 +689,12 @@ impl World {
     }
 
     /// The place on the collider of `id` nearest `at`.
-    fn nearest_of(&mut self, id: EntityId, at: [f32; 2], per_unit: f32) -> Option<[f32; 2]> {
+    pub(crate) fn nearest_of(
+        &mut self,
+        id: EntityId,
+        at: [f32; 2],
+        per_unit: f32,
+    ) -> Option<[f32; 2]> {
         let point = physics::shapes::Bit::round(V2::from(at), 0.0);
         let bits = self.own_bits(id, per_unit);
         let all = bits.iter().map(|b| physics::reaching::apart(&point, b));
