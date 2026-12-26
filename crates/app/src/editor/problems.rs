@@ -116,7 +116,12 @@ fn joint_problems(world: &World) -> Vec<Problem> {
             .and_then(weighs)
             .zip(other.and_then(weighs))
             .map(|(a, b)| a.max(b) / a.min(b).max(f32::EPSILON));
+        let gone = joint.to.is_some_and(|to| world.get(to).is_none());
         let words = match (own, uneven) {
+            _ if gone => format!(
+                "What {} was joined to is gone, so its joint holds nothing: choose another under Joined to on its Joint card, or remove the joint",
+                entity.name
+            ),
             (None, _) => format!(
                 "{}'s joint holds nothing, as neither it nor a parent has a Body: give it one with + Component › Body",
                 entity.name

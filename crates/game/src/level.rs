@@ -1432,8 +1432,12 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
             trail: entity.trail.as_deref().map(trail_written),
             trace: entity.trace.clone(),
             joint: entity.joint.as_deref().map(|joint| {
+                // Joined to what's gone, it holds nothing: not the world.
+                let gone = joint.to.is_some_and(|to| world.get(to).is_none());
                 Box::new(crate::joints::Joint {
-                    held: joint.held.filter(|_| played.is_some()),
+                    held: joint.held.filter(|_| played.is_some() && !gone),
+                    there: joint.there.filter(|_| !gone),
+                    off: joint.off || gone,
                     ..joint.clone()
                 })
             }),

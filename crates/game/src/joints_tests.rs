@@ -373,3 +373,31 @@ fn one_joined_again_is_held_where_they_stand_and_hasn_t_turned() {
     let now = place(&world, door);
     assert!((now[1] - at[1]).abs() < 1.1, "{at:?} {now:?}");
 }
+
+#[test]
+fn one_whose_other_is_gone_isn_t_held_by_the_world_once_saved() {
+    let mut world = World::default();
+    let post = body(&mut world, [5.0, 5.0], boxed([0.2, 0.2]));
+    world.get_mut(post).unwrap().body.as_mut().unwrap().moves = Moves::Still;
+    let lamp = body(&mut world, [5.0, 4.0], boxed([0.5, 0.5]));
+    let joint = Joint {
+        to: Some(post),
+        ..Joint::new(Is::Rope)
+    };
+    join(&mut world, lamp, joint);
+    run(&mut world, 10);
+    world.despawn(post);
+    run(&mut world, 1);
+    let (played, _) = crate::level::write_played(&world, 0.0).unwrap();
+    for text in [played, crate::level::write(&world)] {
+        let mut back = crate::level::read(&text).unwrap();
+        let lamp = back.having(Kind::Joint)[0];
+        let from = place(&back, lamp);
+        run(&mut back, 60);
+        let to = place(&back, lamp);
+        assert!(
+            (to[0] - from[0]).abs() < 0.01 && to[1] < from[1] - 10.0,
+            "{to:?}"
+        );
+    }
+}

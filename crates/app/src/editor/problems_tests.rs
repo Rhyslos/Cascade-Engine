@@ -634,4 +634,7 @@ fn a_joint_that_holds_nothing_or_too_much_is_said() {
     assert!(said[0].contains("500 times"), "{said:?}");
     world.get_mut(post).unwrap().body.as_mut().unwrap().weight = Some(20.0);
     assert!(joint_problems(&world).is_empty());
+    world.despawn(post);
+    let said = words(&joint_problems(&world));
+    assert!(said[0].contains("is gone"), "{said:?}");
 }
