@@ -725,6 +725,13 @@ fn down_between_two_steep_things_it_stands_and_can_jump() {
     }
     assert!(landed > 30, "{landed} at {:?}", place(&world, hero));
     assert!(place(&world, hero)[1] > -3.0);
+    // As surely at quick ticks, when each fall begins with a hair's breadth.
+    let slow = [0.0, -0.0008];
+    let stands = |world: &mut World| world.move_by(hero, slow, PER_UNIT).unwrap().ground;
+    (0..200).for_each(|_| _ = stands(&mut world));
+    assert!((0..30).all(|_| stands(&mut world)));
+    world.place_mut(hero).unwrap().position = [0.0, 9.0];
+    assert!(!(0..30).any(|_| stands(&mut world)), "it only falls slowly");
 }
 
 #[test]

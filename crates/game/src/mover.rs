@@ -668,7 +668,8 @@ impl World {
         feet.wanted = by.map(|v| v / seconds);
         feet.on = going.footing(self, &feet, per_unit);
         // Down between two steep things and not falling, it stands as well.
-        let stays = wanted[1] < -TOUCHING && going.gone.iter().all(|v| v.abs() < TOUCHING);
+        let still = going.gone.iter().all(|v| v.abs() < TOUCHING);
+        let stays = wanted[1] < 0.0 && still && going.gone[1] > wanted[1] * 0.5;
         let wedged = stays && feet.on.is_none() && !going.ways.flat;
         feet.wedged = if wedged {
             (feet.wedged + 1).min(WEDGED)
