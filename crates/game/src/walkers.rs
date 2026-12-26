@@ -164,7 +164,9 @@ impl Bodies {
             let wanted = V2::from(feet.map_or([0.0, 0.0], |f| f.wanted));
             let flat = world.is_flat(id);
             let level = |v: V2| if flat { v } else { v - up * v.dot(up) };
-            let pushing = feet.is_some_and(|f| f.pushing.is_some());
+            // What's pushed is something else than what it stands on: its
+            // hands and its feet would only undo each other.
+            let pushing = feet.is_some_and(|f| f.pushing.is_some() && f.pushing != on_body);
             let gain = if pushing {
                 // Weaker the nearer the thing goes to its own speed.
                 strength / level(wanted).length().max(1.0)
