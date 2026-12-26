@@ -413,3 +413,18 @@ fn a_blow_leaves_who_lies_lying_and_finds_who_gets_up_on_their_feet() {
     let [_, y] = world.world_transform(id).unwrap().position;
     assert!(y.abs() < 0.05, "{y}");
 }
+
+#[test]
+fn someone_limp_goes_on_falling_with_only_the_physics() {
+    let skeleton = person();
+    let mut world = World::default();
+    floor(&mut world);
+    let id = stood(&mut world, [0.0, 3.0], false);
+    go(&mut world, id, &skeleton, Which::All, 0.0);
+    let of = |_: &str| Some(&skeleton);
+    for _ in 0..90 {
+        world.step_alone(&of, 0.0, TICK, PER_UNIT);
+    }
+    let lies = pose(&world, id, &skeleton);
+    assert!(lies.iter().all(|b| b.start[1] < 1.6), "{lies:?}");
+}

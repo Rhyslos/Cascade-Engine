@@ -558,6 +558,25 @@ impl World {
         moved
     }
 
+    /// Has the physics go on by itself for a tick of `seconds` at the game's
+    /// `time`, with whoever's limp and what breaks: no one walks, and no game
+    /// code runs.
+    pub fn step_alone<'a>(
+        &mut self,
+        skeletons: &'a dyn Fn(&str) -> Option<&'a Skeleton>,
+        time: f64,
+        seconds: f32,
+        per_unit: f32,
+    ) {
+        self.hold_limbs(skeletons, time, per_unit);
+        self.step_bodies(seconds, per_unit);
+        self.follow_limbs(skeletons, time, seconds, per_unit);
+        let broke = self.break_due(seconds, per_unit);
+        for id in broke.broken.into_iter().chain(broke.faded) {
+            self.despawn(id);
+        }
+    }
+
     /// `id`, getting up, a moment on.
     fn rise(&mut self, id: EntityId, limp: Limp) {
         let done = limp.rising.is_none_or(|r| r.left <= 0.0);

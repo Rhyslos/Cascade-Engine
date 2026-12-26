@@ -127,7 +127,9 @@ impl Editor {
         };
         if let Some(ran) = &mut past.alone {
             *ran += 1;
-            self.world.step_bodies(seconds, per_unit);
+            let files = &self.skeleton_files;
+            let of = |file: &str| files.get(file)?.0.as_ref();
+            self.world.step_alone(&of, time, seconds, per_unit);
         }
     }
 
