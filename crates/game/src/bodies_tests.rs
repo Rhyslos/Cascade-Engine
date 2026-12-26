@@ -565,3 +565,30 @@ fn a_loose_thing_solid_only_from_above_lies_on_the_floor() {
         "{ball} {plank}"
     );
 }
+
+#[test]
+fn a_body_moved_a_little_each_tick_goes_only_that_far() {
+    let mut world = World::default();
+    world.set_full_movement(true);
+    ground(&mut world);
+    let by_place = crate_at(&mut world, [0.0, 0.0]);
+    let by_move = crate_at(&mut world, [0.0, 5.0]);
+    let shelf = tiles(&mut world, [0.0, 5.0], (-9..9).map(|x| (x, -1)));
+    let frozen = crate_at(&mut world, [20.0, 3.0]);
+    world.get_mut(frozen).unwrap().body.as_mut().unwrap().frozen = true;
+    for _ in 0..60 {
+        world.step_bodies(TICK, PER_UNIT);
+        world.place_mut(by_place).unwrap().position[0] += 3.0 * TICK;
+        world.move_by(by_move, [3.0 * TICK, 0.0], PER_UNIT);
+        world.place_mut(frozen).unwrap().position[0] += 3.0 * TICK;
+    }
+    for (id, from) in [(by_place, 0.0), (by_move, 0.0), (frozen, 20.0)] {
+        let went = place(&world, id)[0] - from;
+        // The ground grips it a little on its way.
+        assert!((2.5..3.1).contains(&went), "it went {went}");
+    }
+    let _ = shelf;
+    // Let go, it goes on as fast as it was taken.
+    world.step_bodies(TICK, PER_UNIT);
+    assert!((body(&world, by_place).moving[0] - 3.0).abs() < 0.6);
+}

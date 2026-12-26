@@ -1140,10 +1140,14 @@ impl Bodies {
                 // it's dragged, instead of saving up its fall.
                 let dragged = self.tick - known.by_hand <= 2 && known.by_hand > 0;
                 known.by_hand = self.tick;
-                self.space.place(key, place, turn);
-                if dragged {
-                    let speed = place.seen_from(Place::from(was.position)) * (1.0 / self.seconds);
+                if dragged && far <= JUMP && !known.frozen && world.runs(id) {
+                    // The step takes it there from where it was.
+                    let was = Place::from(was.position);
+                    let speed = place.seen_from(was) * (1.0 / self.seconds);
+                    self.space.place(key, was, turn);
                     self.space.set_moving(key, speed, 0.0);
+                } else {
+                    self.space.place(key, place, turn);
                 }
             }
             What::Walks => {}
