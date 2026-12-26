@@ -152,7 +152,7 @@ It follows the bag as it changes. An empty place shows the parts without the wor
 Screens.setItems(ScreenPart.Shop.Goods, ["Sword", "Shield", "Apple"]);
 ```
 
-A button in a list says which item was pressed, counting from 0.
+**Which one was pressed:** a button in a list sends its item's number, counting from 0. For your own list, `Bag.slots[item]` is the thing itself; for a table's rows, `Item.from(item)` is.
 
 ## Words in the world
 **+ Component › Text** puts words on an entity: a name over a head, a sign. They move, turn and hide with it, and are drawn over the game's pictures. In code, `entity.text: "{damage}";` changes them.
