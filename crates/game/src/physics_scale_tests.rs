@@ -8,6 +8,7 @@ use crate::colliders::{Collider, NEW_BOX, Shape};
 use crate::input::{Actions, Devices};
 use crate::joints::{Is, Joint};
 use crate::strands::{Strand, Strands};
+use crate::tiles::{Tile, TileMap};
 use crate::world::{EntityId, Transform, World};
 use crate::zones::{Zone, ZoneShape};
 use std::time::Instant;
@@ -116,6 +117,12 @@ fn scale_10000_crates_asleep() {
         step(&mut world);
         let frame = devices.sample(&Actions::default());
         world.run_characters(&frame, TICK, PER_UNIT, 0.0);
+    });
+    let one = thing(&mut world, [-1_880.0, 9.0], NEW_BOX, true);
+    let body = world.get_mut(one).unwrap().body.as_mut().unwrap();
+    body.frozen = true;
+    timed("the same, with one held still by code", 0.1, 121, |_| {
+        step(&mut world);
     });
 }
 
@@ -285,5 +292,180 @@ fn scale_40_things_shattered_at_once() {
     });
     timed("a tick with 480 bits lying about", 2.5, 61, |_| {
         step(&mut world)
+    });
+}
+
+/// A tile map of 1,000 by 100 cells, all solid, its top at 0, whose tiles
+/// break at `strength`.
+fn ground(world: &mut World, strength: f32) -> EntityId {
+    let mut map = TileMap::new("tiles", [16, 16]);
+    map.tiles = std::sync::Arc::new(vec![Tile {
+        name: "Brick".to_string(),
+        strength,
+        ..crate::body_ground::tests::plain_tile()
+    }]);
+    map.paint_area((-500, -100), (499, -1), Some("Brick"));
+    let id = world.spawn("Map", Transform::default());
+    let entity = world.get_mut(id).unwrap();
+    entity.tiles = Some(Box::new(map));
+    entity.collider = Some(Collider::solid(Shape::Tiles));
+    id
+}
+
+fn area(world: &mut World, at: [f32; 2], does: What) {
+    let id = world.spawn("Area", Transform::at(at));
+    let size = [8.0, 6.0];
+    let offset = [0.0, 0.0];
+    world.get_mut(id).unwrap().zone = Some(Zone {
+        shape: ZoneShape::Box { size, offset },
+        area: Some(Box::new(ZoneArea::new(does))),
+        ..Zone::default()
+    });
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_1000_characters_among_bodies_and_areas() {
+    let mut world = World::default();
+    world.set_full_movement(true);
+    ground(&mut world, 0.0);
+    for n in 0..1_000 {
+        let (size, offset) = ([0.6, 1.8], [0.0, 0.9]);
+        let at = [n as f32 * 0.9 - 450.0, 0.0];
+        let id = thing(&mut world, at, Shape::Box { size, offset }, false);
+        world.get_mut(id).unwrap().character = Some(Box::<Character>::default());
+    }
+    for n in 0..100 {
+        let x = n as f32 * 9.0 - 449.5;
+        thing(&mut world, [x, 3.0], NEW_BOX, true);
+        area(&mut world, [x, 50.0], What::Wind);
+    }
+    let mut devices = Devices::default();
+    devices.set("A", true);
+    let mut tick = |world: &mut World| {
+        step(world);
+        let frame = devices.sample(&Actions::default());
+        world.run_characters(&frame, TICK, PER_UNIT, 0.0);
+    };
+    (0..30).for_each(|_| tick(&mut world));
+    let what = "1,000 characters walking among 100 crates and 100 areas, a tick";
+    timed(what, 12.0, 61, |_| tick(&mut world));
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_500_crates_in_200_areas() {
+    let mut world = World::default();
+    floor(&mut world);
+    for n in 0..200 {
+        let does = if n % 2 == 0 { What::Water } else { What::Wind };
+        area(&mut world, [n as f32 * 10.0 - 1_000.0, 2.0], does);
+    }
+    for n in 0..500 {
+        let id = thing(&mut world, [n as f32 * 4.0 - 1_000.0, 2.0], NEW_BOX, true);
+        world.get_mut(id).unwrap().body.as_mut().unwrap().sleeps = false;
+    }
+    (0..60).for_each(|_| step(&mut world));
+    timed("500 crates in 200 areas, a tick", 2.5, 61, |_| {
+        step(&mut world);
+    });
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_sweeps_on_a_slant() {
+    use crate::asking::{Asked, Looking};
+    let mut world = World::default();
+    ground(&mut world, 0.0);
+    heap(&mut world, 1_000);
+    (0..120).for_each(|_| step(&mut world));
+    let looking = Looking::default();
+    timed(
+        "100 lines 30 units long through 1,000 crates",
+        6.0,
+        31,
+        |_| {
+            for n in 0..100 {
+                let from = Asked::Point([n as f32 - 50.0, 20.0]);
+                world.sweep_all(&from, [25.0, -15.0], &looking, PER_UNIT);
+            }
+        },
+    );
+    timed(
+        "a line 250 units long through a big tile map",
+        0.5,
+        31,
+        |_| {
+            let from = Asked::Point([-100.0, 60.0]);
+            world.sweep_all(&from, [200.0, -160.0], &looking, PER_UNIT);
+        },
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_digging_and_blasting_a_big_tile_map() {
+    let mut world = World::default();
+    let map = ground(&mut world, 5.0);
+    for n in 0..2_000 {
+        let (size, offset) = ([0.4, 0.4], [0.0, 0.2]);
+        let at = [n as f32 * 0.5 - 499.0, 0.0];
+        thing(&mut world, at, Shape::Box { size, offset }, true);
+    }
+    (0..120).for_each(|_| step(&mut world));
+    let what = "a tile dug each tick from 100,000, with 2,000 crates lying on them";
+    timed(what, 2.5, 121, |n| {
+        let map = world.get_mut(map).unwrap().tiles.as_deref_mut();
+        map.unwrap().paint((n as i32 * 3 - 200, -1), None);
+        step(&mut world);
+    });
+    timed("a blast that breaks 60 tiles of 100,000", 6.0, 5, |n| {
+        let at = [n as f32 * 30.0 + 200.0, 0.5];
+        world.blast(at, 6.0, 100.0, true, PER_UNIT);
+    });
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_a_body_of_500_children() {
+    let mut world = World::default();
+    floor(&mut world);
+    let (size, offset) = ([40.0, 1.0], [0.0, 0.0]);
+    let whole = thing(&mut world, [0.0, 0.5], Shape::Box { size, offset }, true);
+    let children: Vec<EntityId> = (0..500)
+        .map(|n| {
+            let at = Transform::at([n as f32 * 0.05 - 12.0, 1.0]);
+            let id = world.spawn_child(whole, "Child", at);
+            let size = [0.04, 0.4];
+            world.get_mut(id).unwrap().collider = Some(Collider {
+                turns: true,
+                ..Collider::solid(Shape::Box { size, offset })
+            });
+            id
+        })
+        .collect();
+    step(&mut world);
+    timed("a body whose 500 children all move, a tick", 3.0, 31, |n| {
+        for id in &children {
+            world.place_mut(*id).unwrap().position[1] = 1.0 + (n % 2) as f32 * 0.01;
+        }
+        step(&mut world);
+    });
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_1000_crates_with_code_that_hears_nothing() {
+    let mut world = World::default();
+    floor(&mut world);
+    let crates = heap(&mut world, 1_000);
+    let code = "module Crate { }\nend\n";
+    let mut bridge = crate::bridge::Bridge::cas(code, "crate.cas", 1, &[]).unwrap();
+    crates.iter().for_each(|id| bridge.put_on(*id, "Crate"));
+    let frame = crate::input::Frame::default();
+    bridge.tick(&mut world, &frame, 0).unwrap();
+    let what = "1,000 crates landing, with code on each that hears nothing, a tick";
+    timed(what, 4.0, 60, |n| {
+        bridge.tick(&mut world, &frame, n as u64 + 1).unwrap();
     });
 }
