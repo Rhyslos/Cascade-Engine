@@ -343,7 +343,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 .world
                 .blocks_in(near, c.per_unit)
                 .into_iter()
-                .filter(|b| b.line.is_some() || crate::grid::meet(&b.area, &[point, point]))
+                .filter(|b| b.line.is_some() || c.world.block_holds(b, point))
                 .collect();
             if found.iter().any(|b| !b.one_way) {
                 Some("Solid")

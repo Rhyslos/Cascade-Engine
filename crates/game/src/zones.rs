@@ -160,6 +160,16 @@ impl Placed {
         }
     }
 
+    /// It as a shape to compare with others.
+    fn real(&self) -> crate::shaped::Real {
+        use crate::shaped::Real;
+        match self {
+            Placed::Box(area) => Real::of_area(area),
+            Placed::Circle(middle, radius) => Real::new(&[*middle], *radius),
+            Placed::Outline(points) => Real::new(points, 0.0),
+        }
+    }
+
     /// Whether the point `p` is inside it.
     pub fn contains(&self, p: [f32; 2]) -> bool {
         match self {
@@ -385,7 +395,7 @@ fn folds_back(a: [f32; 2], b: [f32; 2], c: [f32; 2], d: [f32; 2]) -> bool {
 impl World {
     /// What's inside each zone now, as (zone, what's inside) pairs, in the
     /// order of the zones' numbers, then of what's inside. Something
-    /// inside is another entity's box collider sharing one of the zone's
+    /// inside is another entity's collider (not tiles or a line) sharing one of the zone's
     /// layers and overlapping its shape by more than touching, never the
     /// zone's own family. Found through the grid of colliders, so each
     /// zone costs what's around it. A tile map's cells are measured at
@@ -407,10 +417,16 @@ impl World {
         // Gathered as they come, then put in order once.
         let mut inside: Vec<(EntityId, EntityId)> = found
             .into_iter()
-            .filter_map(|(n, who, area, theirs)| {
+            .filter_map(|(n, who, area, real, theirs)| {
                 let (zone, shape, _, layers) = &zones[n];
-                (theirs & layers != 0 && shape.overlaps(&area) && !self.is_family(*zone, who))
-                    .then_some((*zone, who))
+                if theirs & layers == 0 || self.is_family(*zone, who) {
+                    return None;
+                }
+                let within = match real {
+                    Some(real) => shape.real().overlaps(&real),
+                    None => shape.overlaps(&area),
+                };
+                within.then_some((*zone, who))
             })
             .collect();
         inside.sort_unstable();

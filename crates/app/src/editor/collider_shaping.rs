@@ -372,7 +372,7 @@ fn dragged(placed: &Transform, turned: f32, drag: &ColliderDrag, to: [f32; 2]) -
             let middle = placed.then(&Transform::at(*offset)).position;
             let far = (to[0] - middle[0]).hypot(to[1] - middle[1]);
             Some(Shape::Circle {
-                radius: (far / placed.scale.abs().max(f32::EPSILON)).clamp(0.0, BIGGEST),
+                radius: (far / placed.scale.abs().max(f32::EPSILON)).clamp(0.0, BIGGEST / 2.0),
                 offset: *offset,
             })
         }

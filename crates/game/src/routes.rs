@@ -265,6 +265,7 @@ impl World {
                         || b.layers & layers == 0
                         || self.is_with(b.entity, who)
                         || self.walks(b.entity)
+                        || self.real(b).is_some_and(|real| !real.overlaps_area(&there))
                 })
             };
             let found = look();

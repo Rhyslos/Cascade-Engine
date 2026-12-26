@@ -1,5 +1,5 @@
 //! Hitboxes at work: each tick, each entity whose clip has hitboxes on the
-//! frame showing finds the colliders they strike: box colliders on the
+//! frame showing finds the colliders they strike: those of things on the
 //! hitbox's layers overlapping it by more than touching, never its own
 //! family's. Game code is told what each strikes once a swing (from when
 //! the hitbox comes on until it goes off), by the bridge.
@@ -78,6 +78,7 @@ impl World {
                         && b.line.is_none()
                         && b.layers & hitbox.layers != 0
                         && overlap(&b.area, &area)
+                        && self.real(b).is_none_or(|real| real.overlaps_area(&area))
                 })
                 .map(|b| b.entity)
                 .filter(|what| !self.is_family(by, *what))

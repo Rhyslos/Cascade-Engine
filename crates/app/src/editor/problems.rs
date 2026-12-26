@@ -101,6 +101,16 @@ pub(crate) fn in_level<'c>(
                 ),
             );
         }
+        if let Some(why) = entity
+            .collider
+            .as_ref()
+            .and_then(game::bodies::shape_problem)
+        {
+            problem(
+                Weight::Warning,
+                format!("{}'s collider can't be used as it is. {why}", entity.name),
+            );
+        }
         if entity
             .body
             .as_deref()

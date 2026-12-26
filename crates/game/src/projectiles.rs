@@ -106,7 +106,9 @@ fn along(world: &mut World, from: [f32; 2], to: [f32; 2], per_unit: f32) -> Vec<
 /// The things (not tiles or lines) whose colliders hold the point `at`.
 fn inside_at(world: &mut World, at: [f32; 2], per_unit: f32) -> Vec<Block> {
     let mut found = along(world, at, at, per_unit);
-    found.retain(|b| b.cell.is_none() && b.line.is_none());
+    found.retain(|b| {
+        b.cell.is_none() && b.line.is_none() && world.real(b).is_none_or(|real| real.holds(at))
+    });
     found
 }
 

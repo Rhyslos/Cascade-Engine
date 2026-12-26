@@ -277,6 +277,8 @@ fn colliders_are_saved_and_read_back() {
         layers: 0b1000_0000_0000_0101,
         carries: true,
         turns: false,
+        rounded: 0.0,
+        on: true,
         surface: None,
         walked_over: Vec::new(),
     });
@@ -284,7 +286,13 @@ fn colliders_are_saved_and_read_back() {
     world.get_mut(hill).unwrap().collider = Some(Collider::solid(Shape::Line {
         points: vec![[-1.0, 0.0], [0.5, 0.75], [2.0, 0.0]],
     }));
-    world.spawn("Cloud", Transform::default());
+    let cloud = world.spawn("Cloud", Transform::default());
+    world.get_mut(cloud).unwrap().collider = Some(Collider {
+        turns: true,
+        rounded: 0.25,
+        on: false,
+        ..Collider::solid(crate::colliders::NEW_BOX)
+    });
     let text = write(&world);
     assert!(
         text.contains(
@@ -919,6 +927,8 @@ fn a_collider_of_tiles_keeps_its_floor_tiles() {
     entity.tiles = Some(Box::new(crate::tiles::TileMap::new("tiles", [16, 16])));
     entity.collider = Some(crate::colliders::Collider {
         turns: false,
+        rounded: 0.0,
+        on: true,
         surface: None,
         walked_over: vec!["Grass".to_string(), "Path".to_string()],
         ..crate::colliders::Collider::solid(crate::colliders::Shape::Tiles)

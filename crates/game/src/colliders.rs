@@ -35,6 +35,10 @@ pub struct Collider {
     /// A box that turns with its entity, as one with a body does; upright
     /// however it's turned if not. The other shapes always turn.
     pub turns: bool,
+    /// How round a box's corners are, in units.
+    pub rounded: f32,
+    /// On: it blocks and is touched. Off: it's as if it weren't there.
+    pub on: bool,
     /// What it's like to touch, for the physics; none for as made.
     pub surface: Option<Box<Surface>>,
     /// For a collider of tiles: the tiles walked over rather than into (a
@@ -184,6 +188,8 @@ impl Collider {
             layers: FIRST_LAYER,
             carries: false,
             turns: false,
+            rounded: 0.0,
+            on: true,
             surface: None,
             walked_over: Vec::new(),
         }
@@ -203,6 +209,8 @@ pub struct Block {
     pub line: Option<(usize, [[f32; 2]; 2])>,
     /// Where it is: the upright box round it.
     pub area: Area,
+    /// Its area is all of it; if not, [`World::real`] is its shape.
+    pub plain: bool,
     /// Solid only from above.
     pub one_way: bool,
     /// The layers its collider is on.
@@ -223,6 +231,27 @@ pub fn box_area(placed: &Transform, size: [f32; 2], offset: [f32; 2]) -> Area {
         [middle[0] - half[0], middle[1] - half[1]],
         [middle[0] + half[0], middle[1] + half[1]],
     ]
+}
+
+/// The upright box round `collider`'s box, its entity standing at `placed`:
+/// the box itself unless it turns.
+pub fn box_round(
+    placed: &Transform,
+    collider: &Collider,
+    size: [f32; 2],
+    offset: [f32; 2],
+) -> Area {
+    if !collider.turns || placed.rotation == 0.0 {
+        return box_area(placed, size, offset);
+    }
+    let [x, y] = size.map(|v| v.clamp(0.0, BIGGEST) / 2.0);
+    around(
+        placed,
+        [
+            [offset[0] - x, offset[1] - y],
+            [offset[0] + x, offset[1] + y],
+        ],
+    )
 }
 
 /// The upright box round a circle, a pill or an outline, for its entity
@@ -270,18 +299,31 @@ pub fn outline(placed: &Transform, collider: &Collider) -> Option<Vec<[f32; 2]>>
         })
     };
     match &collider.shape {
-        Shape::Box { size, offset } if collider.turns => {
-            let [x, y] = size.map(|v| v.clamp(0.0, BIGGEST) / 2.0);
-            let corners = [[-x, -y], [x, -y], [x, y], [-x, y]];
-            Some(
-                corners
-                    .map(|c| place([offset[0] + c[0], offset[1] + c[1]]))
-                    .to_vec(),
-            )
-        }
         Shape::Box { size, offset } => {
-            let [[x0, y0], [x1, y1]] = box_area(placed, *size, *offset);
-            Some(vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
+            let half = size.map(|v| v.clamp(0.0, BIGGEST) / 2.0);
+            let round = collider.rounded.clamp(0.0, half[0].min(half[1]));
+            let [x, y] = half.map(|v| v - round);
+            let quarter = std::f32::consts::FRAC_PI_2;
+            let corners = [[-x, -y], [x, -y], [x, y], [-x, y]];
+            let points: Vec<[f32; 2]> = if round > 0.0 {
+                corners
+                    .into_iter()
+                    .enumerate()
+                    .flat_map(|(n, c)| arc(c, round, quarter * (n as f32 + 2.0), 0.25))
+                    .collect()
+            } else {
+                corners.to_vec()
+            };
+            let middle = place(*offset);
+            let scale = placed.scale.abs();
+            let stand = |p: [f32; 2]| {
+                if collider.turns {
+                    place([offset[0] + p[0], offset[1] + p[1]])
+                } else {
+                    [middle[0] + p[0] * scale, middle[1] + p[1] * scale]
+                }
+            };
+            Some(points.into_iter().map(stand).collect())
         }
         Shape::Circle { radius, offset } => Some(
             arc(*offset, radius.clamp(0.0, BIGGEST), 0.0, 1.0)
@@ -374,9 +416,9 @@ fn cell_size(map: &TileMap, per_unit: f32) -> [f32; 2] {
 /// The box round `entity`'s collider standing at `placed`, for the grid
 /// of what's where: none for no collider, or tiles with none painted.
 pub(crate) fn area_of(entity: &Entity, placed: &Transform, per_unit: f32) -> Option<Area> {
-    let collider = entity.collider.as_ref()?;
+    let collider = entity.blocking()?;
     match &collider.shape {
-        Shape::Box { size, offset } => Some(box_area(placed, *size, *offset)),
+        Shape::Box { size, offset } => Some(box_round(placed, collider, *size, *offset)),
         Shape::Circle { .. } | Shape::Pill { .. } | Shape::Outline { .. } => {
             round_area(placed, &collider.shape)
         }
@@ -419,17 +461,18 @@ pub(crate) fn blocks(
     per_unit: f32,
     found: &mut Vec<Block>,
 ) {
-    let Some(collider) = entity.collider.as_ref() else {
+    let Some(collider) = entity.blocking() else {
         return;
     };
     match &collider.shape {
         Shape::Box { size, offset } => {
-            let own = box_area(placed, *size, *offset);
+            let own = box_round(placed, collider, *size, *offset);
             if meet(&own, &area) {
                 found.push(Block {
                     entity: id,
                     cell: None,
                     line: None,
+                    plain: collider.rounded == 0.0 && !(collider.turns && placed.rotation != 0.0),
                     area: own,
                     one_way: collider.one_way,
                     layers: collider.layers,
@@ -445,6 +488,7 @@ pub(crate) fn blocks(
                     entity: id,
                     cell: None,
                     line: None,
+                    plain: false,
                     area: own,
                     one_way: collider.one_way,
                     layers: collider.layers,
@@ -491,6 +535,7 @@ pub(crate) fn blocks(
                         entity: id,
                         cell: Some(start),
                         line: None,
+                        plain: true,
                         area: own,
                         one_way,
                         layers,
@@ -527,6 +572,7 @@ pub(crate) fn blocks(
                                 entity: id,
                                 cell: Some(at),
                                 line: None,
+                                plain: true,
                                 area: own,
                                 one_way: collider.one_way,
                                 layers: collider.layers,
@@ -541,6 +587,7 @@ pub(crate) fn blocks(
                                 entity: id,
                                 cell: Some(at),
                                 line: Some((n, [a, b])),
+                                plain: true,
                                 area: piece_area(a, b),
                                 one_way: true,
                                 layers: collider.layers,
@@ -596,6 +643,7 @@ pub(crate) fn blocks(
                         entity: id,
                         cell: None,
                         line: Some((n, [w[0], w[1]])),
+                        plain: true,
                         area: piece_area(w[0], w[1]),
                         one_way: true,
                         layers: collider.layers,

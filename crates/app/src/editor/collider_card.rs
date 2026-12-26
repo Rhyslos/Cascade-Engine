@@ -10,7 +10,8 @@ use game::world::{EntityId, World};
 /// The Collider card of the entity `id`, picked alone: its shape (a box, a
 /// circle, a pill, a freeform shape, a line, or its tile map's cells, greyed
 /// without a tile map), its size and offset or its points (with Add a point
-/// and Remove the last), whether a box turns with its entity, whether it's one-way (not for a line, always stood on from
+/// and Remove the last), how round a box's corners are, whether
+/// it turns with its entity, whether it's on, whether it's one-way (not for a line, always stood on from
 /// above), whether it carries what stands on it,
 /// the layers it's on, what it's like to touch, and Remove the
 /// collider; or Add a collider for an entity without one (its tiles for a
@@ -199,7 +200,7 @@ pub(super) fn collider_card(
                     if let Shape::Circle { radius, .. } = &mut shown.shape {
                         fields::row(ui, "Radius", |ui| {
                             let number = Number {
-                                range: 0.0..=f64::from(BIGGEST),
+                                range: 0.0..=f64::from(BIGGEST / 2.0),
                                 ..Number::default()
                             };
                             let r = fields::number_box(
@@ -243,10 +244,29 @@ pub(super) fn collider_card(
                             }
                         });
                     }
+                    if let Shape::Box { size, .. } = shown.shape {
+                        fields::row(ui, "Round corners", |ui| {
+                            let number = Number {
+                                range: 0.0..=f64::from(size[0].min(size[1]) / 2.0),
+                                speed: 0.01,
+                                ..Number::default()
+                            };
+                            let r = fields::number_box(
+                                ui,
+                                "Round corners",
+                                &mut shown.rounded,
+                                &number,
+                                f32::INFINITY,
+                            );
+                            holding |= pending.note(&r, || whose("collider's corners"));
+                        });
+                    }
                     if matches!(shown.shape, Shape::Box { .. }) && !has_body {
                         let r = fields::checkbox_row(ui, "Turns with its entity", &mut shown.turns);
                         pending.note(&r, || whose("collider"));
                     }
+                    let r = fields::checkbox_row(ui, "On", &mut shown.on);
+                    pending.note(&r, || whose("collider"));
                     let is_line = matches!(shown.shape, Shape::Line { .. });
                     if !is_line {
                         fields::row(ui, "One-way", |ui| {

@@ -1,6 +1,6 @@
 //! Rays: what's along a line through the world. A ray goes from one point
-//! to another and stops at the first collider it meets: a box, a tile, or
-//! a line of ground, sharing one of its layers. It says where it hit, which
+//! to another and stops at the first collider it meets: any shape, a tile,
+//! or a line of ground, sharing one of its layers. It says where it hit, which
 //! way the surface there faces (its normal), how far along that was, and
 //! whose collider it was.
 //!
@@ -91,7 +91,10 @@ impl World {
             }
             let met = match block.line {
                 Some((_, piece)) => across_piece(from, way, piece),
-                None => into_box(from, way, &block.area),
+                None => match self.real(&block) {
+                    Some(real) => real.met(from, way),
+                    None => into_box(from, way, &block.area),
+                },
             };
             let Some((t, normal)) = met else {
                 continue;
