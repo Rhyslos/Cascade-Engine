@@ -227,9 +227,11 @@ impl World {
             // The ones with the least left go first.
             let mut left: Vec<(f32, EntityId)> = lying.iter().map(|(id, l)| (*l, *id)).collect();
             left.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-            for (_, id) in left.into_iter().take(over) {
+            // With twice as many as may lie about, the rest go at once.
+            let at_once = lying.len().saturating_sub(2 * MOST_LYING);
+            for (n, (_, id)) in left.into_iter().take(over).enumerate() {
                 let least = lying.entry(id).or_default();
-                *least = least.min(FADES);
+                *least = least.min(if n < at_once { 0.0 } else { FADES });
             }
         }
         for (id, left) in &mut lying {
@@ -478,14 +480,30 @@ impl World {
     /// they held up.
     fn break_cells(&mut self, id: EntityId, hits: &CellHits, per_unit: f32) {
         let mut round: BTreeSet<(i32, i32)> = BTreeSet::new();
-        for (cell, (at, knock)) in hits {
-            let Some(tile) = self.tile_thing(id, &[*cell], per_unit) else {
-                continue;
+        // No more bits than may lie about: many tiles break into fewer each,
+        // and the most of all leave none here and there.
+        let bits = (MOST_LYING / hits.len().max(1)).clamp(2, 4);
+        let leave = hits.len().min(MOST_LYING / bits);
+        for (n, (cell, (at, knock))) in hits.iter().enumerate() {
+            let leaves = n * leave / hits.len() != (n + 1) * leave / hits.len();
+            let tile = if leaves {
+                let Some(tile) = self.tile_thing(id, &[*cell], per_unit) else {
+                    continue;
+                };
+                Some(tile)
+            } else {
+                None
             };
             self.empty_cell(id, *cell);
-            let how = How::Bits(4, Some(*at));
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                round.insert((cell.0 + dx, cell.1 + dy));
+            }
+            let Some(tile) = tile else {
+                continue;
+            };
+            let how = How::Bits(bits as u32, Some(*at));
             let breaks = Breaks {
-                bits: 4,
+                bits: bits as u32,
                 lasts: 4.0,
                 ..Breaks::default()
             };
@@ -494,9 +512,6 @@ impl World {
             }
             self.break_up(tile, &how, Some((*at, *knock)), per_unit);
             self.despawn(tile);
-            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                round.insert((cell.0 + dx, cell.1 + dy));
-            }
         }
         let mut held = BTreeSet::new();
         for from in round {
@@ -529,21 +544,13 @@ impl World {
         cells: &[(i32, i32)],
         per_unit: f32,
     ) -> Option<EntityId> {
-        let entity = self.get(id)?.clone();
-        let (map, collider) = (entity.tiles.as_deref()?, entity.collider.as_ref()?);
         let placed = self.world_transform(id)?;
+        let entity = self.get(id)?;
+        let (map, collider) = (entity.tiles.as_deref()?, entity.collider.as_ref()?);
         let size = cell_size(map, per_unit);
-        let body = || Some(Box::new(Body::default()));
-        let whole = match cells {
-            [_] => None,
-            _ => {
-                let first = crate::tiles::cell_middle(&placed, size, *cells.first()?);
-                let whole = self.spawn(&format!("{}Chunk", entity.name), Transform::at(first));
-                self.get_mut(whole)?.body = body();
-                Some(whole)
-            }
-        };
-        let mut made = None;
+        let (draw, chunk) = (entity.draw.clone(), format!("{}Chunk", entity.name));
+        // Each as it'll be: its name, where it stands, its look and collider.
+        let mut each: Vec<(String, Transform, Option<Look>, Collider)> = Vec::new();
         for cell in cells {
             let solid = crate::body_ground::Solid { map, collider };
             let corners = solid.corners(*cell);
@@ -602,10 +609,24 @@ impl World {
                     holes: Vec::new(),
                 })
             };
+            each.push((name, standing, look, own));
+        }
+        let body = || Some(Box::new(Body::default()));
+        let whole = match cells {
+            [_] => None,
+            _ => {
+                let first = crate::tiles::cell_middle(&placed, size, *cells.first()?);
+                let whole = self.spawn(&chunk, Transform::at(first));
+                self.get_mut(whole)?.body = body();
+                Some(whole)
+            }
+        };
+        let mut made = None;
+        for (name, standing, look, own) in each {
             let one = self.spawn(&name, standing);
             let kept = self.get_mut(one)?;
             kept.look = look;
-            kept.draw.clone_from(&entity.draw);
+            kept.draw.clone_from(&draw);
             kept.collider = Some(own);
             match whole {
                 Some(whole) => {
