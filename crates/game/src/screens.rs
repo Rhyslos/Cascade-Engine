@@ -180,6 +180,14 @@ impl Align {
         }
     }
 
+    /// How far a button's words lined up so stay from its sides.
+    pub fn side(self) -> f32 {
+        match self {
+            Align::Middle => 2.0,
+            _ => 4.0,
+        }
+    }
+
     fn is_left(&self) -> bool {
         *self == Align::Left
     }
@@ -903,6 +911,9 @@ pub struct Laid {
     pub scale: f32,
     /// How solid it is, from 0 (gone) to 1.
     pub fade: f32,
+    /// How wide a button's words may be, before `scale`, where the player
+    /// wants them bigger than made; none where they're as made.
+    pub words: Option<f32>,
 }
 
 /// How game code has moved, faded and scaled a part while the game runs
@@ -927,6 +938,10 @@ impl Default for PartLook {
     }
 }
 
+/// How tall a button has to be, for its list's item if it's in one, with its
+/// words at most so wide.
+pub type ButtonHeight<'a> = dyn Fn(&Element, Option<usize>, f32) -> Option<f32> + 'a;
+
 /// What [`Screen::layout`] asks of the game about each element: a text's
 /// laid-out size for its words (for an item of a list, if it's in one),
 /// whether it's shown (one hidden hides all it holds), how many items a
@@ -940,6 +955,9 @@ pub struct Asks<'a> {
     pub items: &'a dyn Fn(&Element) -> usize,
     /// How it's moved, faded and scaled.
     pub look: &'a dyn Fn(&Element) -> PartLook,
+    /// How tall a button has to be for its words, so wide at most, where the
+    /// player wants them bigger than made; none where it's as made.
+    pub button_height: &'a ButtonHeight<'a>,
 }
 
 /// Where a part's box is drawn: its local box scaled by `scale` and moved
@@ -1413,6 +1431,9 @@ impl Family<'_> {
     fn size(&self, at: usize, within: [f32; 2], item: Option<usize>) -> [f32; 2] {
         let element = &self.screen.elements[at];
         let mut size = element.own_size(within, (self.asks.text_size)(element, item));
+        if let Some((_, tall)) = self.grown(at, size, item) {
+            size[1] = size[1].max(tall);
+        }
         if element.fits == [false, false] || !element.is_box() {
             return size;
         }
@@ -1449,6 +1470,43 @@ impl Family<'_> {
             }
         }
         size
+    }
+
+    /// For the button at `at`, `size` big as made, whose words the player wants
+    /// bigger: how wide they may be, clear of a text or picture at the other
+    /// end of it, and how tall it has to be for them.
+    fn grown(&self, at: usize, size: [f32; 2], item: Option<usize>) -> Option<(f32, f32)> {
+        let element = &self.screen.elements[at];
+        let Shows::Button { align, .. } = &element.shows else {
+            return None;
+        };
+        (self.asks.button_height)(element, item, size[0])?;
+        let mut ends = [align.side(); 2];
+        for child in self.children(at) {
+            let part = &self.screen.elements[child];
+            let end = match part.pin.share()[0] {
+                0 => 0,
+                2 => 1,
+                _ => continue,
+            };
+            if matches!(part.shows, Shows::Text { .. } | Shows::Picture { .. })
+                && (self.asks.shown)(part, item)
+            {
+                let wide = part.offset[0] + self.size(child, size, item)[0];
+                ends[end] = ends[end].max(wide + align.side());
+            }
+        }
+        let taken = match align {
+            Align::Left => align.side() + ends[1],
+            Align::Right => ends[0] + align.side(),
+            Align::Middle => 2.0 * ends[0].max(ends[1]),
+        };
+        // One laid over the words, as a frame is, leaves them all of it.
+        let all = size[0] - 2.0 * align.side();
+        let clear = size[0] - taken;
+        let wide = if clear < size[0] / 3.0 { all } else { clear };
+        let tall = (self.asks.button_height)(element, item, wide)?;
+        Some((wide, tall))
     }
 
     /// The boxes of the parts in the element at `at`, whose own box inside
@@ -1534,6 +1592,7 @@ impl Family<'_> {
             item,
             scale: placing.scale,
             fade: placing.fade,
+            words: self.grown(at, [rect[2], rect[3]], item).map(|(w, _)| w),
         });
         let inside = element.inside(rect);
         let Shows::List {
@@ -1558,13 +1617,33 @@ impl Family<'_> {
             (false, true) => MOST_ITEMS,
             _ => 1,
         };
-        for n in 0..(asks.items)(element).min(MOST_ITEMS) {
+        let many = (asks.items)(element).min(MOST_ITEMS);
+        // A row is as tall as its tallest button, whose words the player may
+        // want bigger.
+        let part = &self.screen.elements[first];
+        let (made, grows) = match part.shows {
+            Shows::Button { .. } => (part.own_size([inside[2], inside[3]], [0.0; 2])[1], true),
+            _ => (cell[3], false),
+        };
+        let more = |row: usize| {
+            let its = (row * abreast..many).take(abreast).filter(|_| grows);
+            let tall = its.map(|n| self.placed(first, inside, Some(n))[3] - made);
+            tall.fold(0.0, f32::max)
+        };
+        let more: Vec<f32> = (0..many.div_ceil(abreast)).map(more).collect();
+        // Pinned to the bottom, a list grows upwards.
+        let up = more.iter().sum::<f32>() * element.pin.share()[1] as f32 / 2.0;
+        let mut top = inside[1] - up;
+        for n in 0..many {
             let mut room = inside;
             room[0] += (n % abreast) as f32 * step[0];
-            room[1] += (n / abreast) as f32 * step[1];
+            room[1] = top;
             for &child in &children {
                 let rect = self.placed(child, room, Some(n));
                 self.lay(child, rect, Some(n), placing, laid);
+            }
+            if (n + 1) % abreast == 0 {
+                top += step[1] - cell[3] + made + more[n / abreast];
             }
         }
     }

@@ -247,6 +247,8 @@ impl Context {
                     let set = self.screens.looks.get(&path(element)).copied();
                     set.unwrap_or_default()
                 },
+                // Bigger words move buttons, but put none before another.
+                button_height: &|_, _, _| None,
             },
         );
         let ups = |at: usize| Ups {

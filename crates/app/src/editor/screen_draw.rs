@@ -196,6 +196,29 @@ pub(super) fn draw(
             _ => [0.0, 0.0],
         }
     };
+    // A button grows for words the player wants bigger than made.
+    let button_height = |element: &Element, item: Option<usize>, width: f32| {
+        let Shows::Button {
+            words,
+            text_size,
+            font,
+            ..
+        } = &element.shows
+        else {
+            return None;
+        };
+        let lettering = Lettering {
+            size: (text_size * worded * scale).max(1.0) / shrunk,
+            colour: Color32::WHITE,
+            fade: 1.0,
+            families: families(font),
+            align: screens::Align::Left,
+            typed: None,
+        };
+        let words = (worded > 1.0).then(|| words_of(element, words, item))?;
+        let (galley, _) = as_asked(&painter, &words, lettering, width * scale / shrunk)?;
+        Some(galley.size().y * shrunk / scale + 2.0 * ABOVE)
+    };
     let each = |element: &Element, item: Option<usize>| {
         let all = values.item_shown?.get(&path(element))?;
         all.get(item?).copied()
@@ -243,6 +266,7 @@ pub(super) fn draw(
             shown: &shown,
             items: &items,
             look: &look,
+            button_height: &button_height,
         },
     );
     let mut waving = false;
@@ -430,20 +454,19 @@ pub(super) fn draw(
                 };
                 let words = words_of(element, words, at.item);
                 // Its words always inside it: smaller, on more lines, where
-                // they'd run out (a long choice in a conversation).
-                let side = match align {
-                    screens::Align::Middle => 2.0,
-                    _ => 4.0,
-                };
-                let room = rect.shrink2(vec2(side, 2.0) * scale);
+                // they'd run out (a long choice in a conversation); or as big
+                // as the player wants them, in a button that grew for them.
+                let side = align.side();
+                let room = rect.shrink2(vec2(side, ABOVE) * scale);
                 let room = Rect::from_min_size(room.min, room.size() / shrunk);
-                let (galley, fitted_size) = fitted(
-                    &painter,
-                    &words,
-                    lettering.clone(),
-                    screens::Fit::Shrink,
-                    room,
-                );
+                let bigger = at.words.and_then(|width| {
+                    let width = width * scale / shrunk;
+                    as_asked(&painter, &words, lettering.clone(), width)
+                });
+                let (galley, fitted_size) = bigger.unwrap_or_else(|| {
+                    let fit = screens::Fit::Shrink;
+                    fitted(&painter, &words, lettering.clone(), fit, room)
+                });
                 let lettering = Lettering {
                     size: fitted_size,
                     ..lettering
@@ -961,6 +984,45 @@ pub(super) fn fitted(
             )
         }
     }
+}
+
+/// How far a button's words stay from its top and bottom.
+const ABOVE: f32 = 2.0;
+
+/// A button's words as big as `lettering` asks, broken to `width`, and the
+/// size they came to: smaller only where a word is wider than that by itself.
+/// None for pictures alone, which nobody has to read.
+fn as_asked(
+    painter: &egui::Painter,
+    words: &str,
+    lettering: Lettering,
+    width: f32,
+) -> Option<(std::sync::Arc<egui::Galley>, f32)> {
+    let whole = painter.layout_job(words_job(words, &lettering, None));
+    if whole.job.text.trim().is_empty() {
+        return None;
+    }
+    let mut widest = 1.0_f32;
+    for row in &whole.rows {
+        let mut from = None;
+        for glyph in &row.glyphs {
+            if glyph.chr.is_whitespace() {
+                from = None;
+                continue;
+            }
+            let start = *from.get_or_insert(glyph.pos.x);
+            widest = widest.max(glyph.pos.x + glyph.advance_width - start);
+        }
+    }
+    let width = width.max(1.0);
+    let size = match widest > width {
+        // A little less, as letters are set on whole pixels.
+        true => lettering.size * width / widest * 0.97,
+        false => lettering.size,
+    };
+    let lettering = Lettering { size, ..lettering };
+    let wrap = Some((width + 0.5, usize::MAX));
+    Some((painter.layout_job(words_job(words, &lettering, wrap)), size))
 }
 
 /// One part drawn by [`draw`]: which, its box on the screen (to click on), the list

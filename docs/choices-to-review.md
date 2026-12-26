@@ -1225,3 +1225,4 @@ What a bug's fix had to choose, for the project lead to change.
 - **A part in a list that reads `item` isn't shown where the item is `nothing`,** and keeps its own colour there; one that reads only `number` is, so an empty place can be the one in hand. *Alternative:* the part's own code says what an empty place does (`item != nothing && item.count > 1`).
 - **`number` counts from 0,** as a list's places do in code. *Alternative:* from 1, as people count.
 - **What a saved game says is in it is a line of words,** at most 500 letters, given as it's saved and read without the rest of the file. *Alternative:* any values, by name, for a load screen that lays them out in parts.
+- **Buttons grow only for words a player asked to be bigger:** as made, words too long for a button are still drawn smaller. A button showing only a picture never grows. *Alternative:* grow for long words at any size, which would move things on screens already made.

@@ -1261,7 +1261,7 @@ end
 
 - **`Settings.volume()`** and **`setVolume(loudness)`**: how loud everything is, from 0 (silent) to 1 (as made). Every sound and the music follow it at once.
 - **`Settings.textSpeed()`** and **`setTextSpeed(speed)`**: how fast words type out, 1 as each text was made, 2 twice as fast, from 0.25 to 10.
-- **`Settings.textSize()`** and **`setTextSize(size)`**, **`screenSize()`** and **`setScreenSize(size)`**: how big words on screens are, and whole screens, 1 as made. Each screen says how small and big its own may be, under **For the player** on its page.
+- **`Settings.textSize()`** and **`setTextSize(size)`**, **`screenSize()`** and **`setScreenSize(size)`**: how big words on screens are, and whole screens, 1 as made. Each screen says how small and big its own may be, under **For the player** on its page. A button grows taller for bigger words, long ones on more lines, clear of a text or picture at its other end; in a list, those after it move down, or up in a list pinned to the bottom.
 - **`Language.use(…)`** is kept too, so a game starts in the language the player chose last.
 - A number out of range is brought in, and a settings file that can't be read is set aside for the settings as made.
 - **`Settings.musicVolume()`**, **`setMusicVolume(loudness)`**, **`soundsVolume()`** and **`setSoundsVolume(loudness)`**: the same for the music and for the rest, under `volume`.

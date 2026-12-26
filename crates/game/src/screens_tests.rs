@@ -158,6 +158,7 @@ fn lay(
             shown,
             items,
             look: &|_| PartLook::default(),
+            button_height: &|_, _, _| None,
         },
     )
 }
@@ -346,6 +347,7 @@ fn a_part_moved_faded_and_scaled_carries_what_it_holds() {
             shown: &all_shown,
             items: &|_| 1,
             look: &look,
+            button_height: &|_, _, _| None,
         },
     );
     let at = |name: &str| {
@@ -377,6 +379,7 @@ fn a_part_moved_faded_and_scaled_carries_what_it_holds() {
             shown: &all_shown,
             items: &|_| 1,
             look: &wild,
+            button_height: &|_, _, _| None,
         },
     );
     assert!(
@@ -576,6 +579,7 @@ fn laid_out(screen: &Screen) -> Vec<(&str, [f32; 4])> {
         shown: &|e, _| !e.hidden,
         items: &|_| 2,
         look: &|_| PartLook::default(),
+        button_height: &|_, _, _| None,
     };
     let laid = screen.layout([100.0, 60.0], &asks);
     laid.iter()
@@ -910,6 +914,7 @@ fn slots(screen: &Screen, many: usize) -> Vec<[f32; 2]> {
             shown: &|_, _| true,
             items: &|_| many,
             look: &|_| PartLook::default(),
+            button_height: &|_, _, _| None,
         },
     );
     let slots = laid.iter().filter(|l| l.element == 1);
@@ -964,4 +969,56 @@ fn a_picture_of_nothing_is_none() {
     let shown = |words: &str| runs(words).iter().filter_map(|r| r.icon.clone()).count();
     assert_eq!((shown("[icon=Turnip]"), shown("[icon=nothing]")), (1, 0));
     assert_eq!(plain("a [icon=nothing]b"), "a b");
+}
+
+#[test]
+fn buttons_grow_for_bigger_words_and_what_s_below_moves_down() {
+    let mut screen = shop();
+    let price = Element {
+        parent: Some("Good".into()),
+        pin: Pin::Right,
+        offset: [6.0, 0.0],
+        ..Element::text("Price")
+    };
+    screen.elements.push(price);
+    let at = |name: &str| screen.elements.iter().position(|e| e.name == name).unwrap();
+    let (list, good) = (at("Goods"), at("Good"));
+    let laid = |screen: &Screen, bigger: bool| -> Vec<Laid> {
+        let asks = Asks {
+            text_size: &no_text,
+            shown: &all_shown,
+            items: &|_| 3,
+            look: &|_| PartLook::default(),
+            // The second item's words take two lines.
+            button_height: &|_, item, _| bigger.then_some([18.0, 30.0, 5.0][item.unwrap_or(0)]),
+        };
+        let laid = screen.layout([200.0, 100.0], &asks);
+        laid.into_iter().filter(|l| l.element == good).collect()
+    };
+    let rows =
+        |laid: &[Laid]| -> Vec<[f32; 2]> { laid.iter().map(|l| [l.rect[1], l.rect[3]]).collect() };
+    let as_made = laid(&screen, false);
+    assert_eq!(rows(&as_made), [[30.0, 12.0], [44.0, 12.0], [58.0, 12.0]]);
+    assert_eq!(as_made[0].words, None);
+    // Never less than it's made, each row as tall as it needs.
+    let grown = laid(&screen, true);
+    assert_eq!(rows(&grown), [[30.0, 18.0], [50.0, 30.0], [82.0, 12.0]]);
+    // Its words end before the price, 20 wide and 6 from the side.
+    let side = Align::Middle.side();
+    assert_eq!(grown[0].words, Some(164.0 - 2.0 * (26.0 + side)));
+    // Two abreast are as tall as the taller; pinned to the bottom, it all
+    // grows upwards.
+    let mut low = screen.clone();
+    low.elements[list].pin = Pin::Bottom;
+    let made = laid(&low, false)[0].rect[1];
+    assert_eq!(laid(&low, true)[0].rect[1], made - 24.0);
+    low.elements[good].size_share = [0.0, 0.0];
+    low.elements[good].size = [60.0, 12.0];
+    if let Shows::List { grid, .. } = &mut low.elements[list].shows {
+        *grid = true;
+    }
+    let made = laid(&low, false);
+    let grown = laid(&low, true);
+    assert_eq!(made[1].rect[1], made[0].rect[1]);
+    assert_eq!(grown[2].rect[1] - grown[0].rect[1], 32.0);
 }
