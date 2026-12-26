@@ -37,12 +37,16 @@ fn someone_walks_round_a_wall_and_arrives_where_they_were_sent() {
     assert_eq!(way.last(), Some(&to));
     let mut ahead = way;
     ahead.reverse();
-    world.get_mut(mira).unwrap().walk = Some(Box::new(Walk { ahead, speed: 3.0 }));
+    world.get_mut(mira).unwrap().walk = Some(Box::new(Walk {
+        ahead,
+        speed: 3.0,
+        stuck: 0.0,
+    }));
     let mut highest = 0.0_f32;
     let mut ticks = 0;
     loop {
         ticks += 1;
-        let (moved, arrived) = world.walk_ways(1.0 / 60.0, 0.0);
+        let (moved, arrived) = world.walk_ways(1.0 / 60.0, 0.0, 16.0);
         assert_eq!(moved, [mira]);
         let (_, area, layers) = world.mover(mira).unwrap();
         let hits = world.blocks_in(area, 16.0);
@@ -61,7 +65,7 @@ fn someone_walks_round_a_wall_and_arrives_where_they_were_sent() {
     assert_eq!(world.local(mira).unwrap().position, to);
     assert!(highest > 5.0, "over the top of the wall: {highest}");
     assert!(world.get(mira).unwrap().walk.is_none());
-    assert!(world.walk_ways(1.0, 0.0).0.is_empty(), "arrived once");
+    assert!(world.walk_ways(1.0, 0.0, 16.0).0.is_empty(), "arrived once");
 }
 
 #[test]

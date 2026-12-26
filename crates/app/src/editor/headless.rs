@@ -848,6 +848,43 @@ end
         assert_eq!(now, noted);
     }
 
+    /// The samples play through on full movement as they do on legacy.
+    #[test]
+    fn the_samples_play_through_on_full_movement() {
+        for (name, script) in [
+            ("first-level", "playthrough.txt"),
+            ("platformer", "playthrough.txt"),
+            ("town", "playthrough.txt"),
+            ("farm", "mine.txt"),
+        ] {
+            let root = sample(name);
+            let text = std::fs::read_to_string(root.join(script)).expect("its script");
+            let said = ["legacy", "full"].map(|movement| {
+                let mut project = crate::project::open(&root).expect("a project");
+                let mut rules = project.file.game.rules();
+                rules.full_movement = movement == "full";
+                rules.new_seed_each_play = false;
+                project.file.game = project.file.game.with_rules(rules);
+                project.save().expect("it's saved");
+                let playing = Playing {
+                    script: Script::read(&text).expect("a script"),
+                    ..Playing::default()
+                };
+                let (played, said) = play(&root, &playing);
+                assert_eq!(played.errors, 0, "{name}, {movement}: {said:?}");
+                said
+            });
+            if name == "farm" {
+                // The mine's slimes and those sent places go round each other
+                // a little differently, so its fights do too.
+                let bottom = |said: &[String]| said.iter().any(|l| l.contains("the bottom"));
+                assert!(said.iter().all(|said| bottom(said)), "{said:?}");
+                continue;
+            }
+            assert_eq!(said[1], said[0], "{name}: full, then legacy");
+        }
+    }
+
     /// Every sample exported and played from its pack: it says what the
     /// project says, tick for tick.
     #[test]

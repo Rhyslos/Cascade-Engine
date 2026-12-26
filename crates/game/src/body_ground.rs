@@ -70,6 +70,43 @@ impl Solid<'_> {
         (points.len() >= 3).then_some(points)
     }
 
+    /// Gives `found` the corners in the world of what's solid in each cell
+    /// near `area`, the map standing at `placed`, its cells measured at
+    /// `per_unit` pixels a unit.
+    pub(crate) fn near(
+        &self,
+        placed: &crate::world::Transform,
+        area: crate::grid::Area,
+        per_unit: f32,
+        mut found: impl FnMut(Cell, &[V2]),
+    ) {
+        let side = self.map.cell.map(|v| v as f32 / per_unit.max(f32::EPSILON));
+        let [low, high] = area;
+        let corners =
+            [low, [high[0], low[1]], high, [low[0], high[1]]].map(|p| placed.into_local(p));
+        let far = crate::tiles::FARTHEST as f32 + 1.0;
+        let cells = [0, 1].map(|n| {
+            let across = corners.map(|c| (c[n] / side[n].max(f32::EPSILON)).clamp(-far, far));
+            let low = across.iter().copied().fold(f32::INFINITY, f32::min);
+            let high = across.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+            (low.floor() as i32, high.floor() as i32)
+        });
+        let mut points = Vec::new();
+        for y in cells[1].0..=cells[1].1 {
+            for x in cells[0].0..=cells[0].1 {
+                let Some(corners) = self.corners((x, y)) else {
+                    continue;
+                };
+                points.clear();
+                points.extend(corners.iter().map(|c| {
+                    let local = [(x as f32 + c.x) * side[0], (y as f32 + c.y) * side[1]];
+                    V2::from(placed.then(&crate::world::Transform::at(local)).position)
+                }));
+                found((x, y), &points);
+            }
+        }
+    }
+
     /// Whether the place `at`, in cells across the map, is in something
     /// solid.
     pub(crate) fn holds(&self, at: V2) -> bool {

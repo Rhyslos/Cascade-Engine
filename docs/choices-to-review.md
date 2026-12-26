@@ -1247,7 +1247,12 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A box turns only when it's told to:** a new Body turns its box on by itself, and boxes in older levels stay upright as they always have. *Alternative:* every box turning, which would change how older levels play.
 - **A Body given to something without a collider gets one too,** round its picture, in the same undo step. *Alternative:* a Body alone, falling through everything until a collider is added.
 - **Things stop spinning by themselves a little** (0.3), and rolling is a little hard (0.02), so a ball on flat ground comes to rest. *Alternative:* balls that roll for ever.
-- **Until the new mover, characters are walked round by bodies, not pushed by them:** a crate lands on the hero and slides off. *Alternative:* no bodies in the game before the new mover.
+- **New projects are on full movement from now on; every project made before stays on legacy** until it's switched in Project settings › Physics. *Alternative:* switching everyone.
+- **A ready-made character pushes up to a weight of 2** (two crates a unit square), slower the heavier. *Alternative:* any weight, or none.
+- **He's crushed after three ticks pressed with nowhere to go,** and then passes through what crushed him. Game code decides what that means. *Alternative:* he dies, or the lift stops.
+- **He leaves a moving platform with its speed** ("Keeps": All, Up or None on his card). Legacy movement never did. *Alternative:* None as made.
+- **Someone sent somewhere stops at what's put in their way and looks for another way after half a second.** On legacy movement they walk through it, as before.
+- **A Body on a character makes it a body all through:** it runs and jumps by its body's own speed. *Alternative:* two parts that ignore each other.
 - **Project settings › Slopes is now Physics,** with gravity on it. *Alternative:* a page of its own for gravity.
 - **A drawn collider shape is called Freeform,** as a zone's is. *Alternative:* Outline, as on tiles.
 - **Zones, hitboxes, rays, projectiles, the mouse and villagers' ways now see a collider's real shape.** Upright boxes answer exactly as before.

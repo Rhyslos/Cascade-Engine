@@ -363,6 +363,14 @@ pub struct World {
     /// one-way platforms it's dropping through), while the game runs;
     /// never saved.
     pub(crate) moves: crate::moving::Moves,
+    /// The same for full movement (`mover.rs`): what each stands on, and
+    /// what's beside it.
+    pub(crate) feet: crate::mover::AllFeet,
+    /// Whether things move by full movement rather than legacy movement.
+    /// Never saved with a level: the project's settings say.
+    pub(crate) full_movement: bool,
+    /// How long a tick is, in seconds: 0 before the first.
+    pub(crate) tick: f32,
     /// The cameras' shakes going on, while the game runs; never saved.
     pub(crate) shakes: Vec<crate::cameras::Shake>,
     /// Where game code has panned and zoomed the picture to, while the game

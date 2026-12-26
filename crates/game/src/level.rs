@@ -593,11 +593,30 @@ struct SavedCharacter {
     walk_clip: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     stand_clip: String,
+    // Full movement: each left out as made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    climbs: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    steepest: Option<f64>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    even: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    leans: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pushes: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    weight: Option<f64>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    firm: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    keeps: Option<String>,
     // How it's moving, in a saved game.
     #[serde(default, skip_serializing_if = "is_origin")]
     moving: [f64; 2],
     #[serde(default, skip_serializing_if = "is_origin")]
     pushed: [f64; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    drift: Option<f64>,
     #[serde(default, skip_serializing_if = "is_false")]
     rising: bool,
 }
@@ -1369,6 +1388,16 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                 turns: c.top_down && c.turns,
                 walk_clip: c.walk_clip.clone(),
                 stand_clip: c.stand_clip.clone(),
+                climbs: (c.climbs != 0.0).then(|| written(c.climbs)),
+                steepest: c.steepest.map(written),
+                even: c.even,
+                leans: c.leans,
+                pushes: (c.pushes != crate::walkers::PUSHES).then(|| written(c.pushes)),
+                weight: c.weight.map(written),
+                firm: c.firm,
+                keeps: (c.keeps != crate::character::Keeps::All)
+                    .then(|| c.keeps.word().to_string()),
+                drift: played.and((c.drift != 0.0).then(|| written(c.drift))),
                 moving: played.map_or([0.0; 2], |_| c.moving.map(written)),
                 pushed: played.map_or([0.0; 2], |_| c.pushed.map(written)),
                 rising: played.is_some() && c.rising,
@@ -1988,6 +2017,25 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
             turns: c.turns || !c.top_down,
             walk_clip: c.walk_clip.clone(),
             stand_clip: c.stand_clip.clone(),
+            climbs: c.climbs.map_or(0.0, |v| v as f32),
+            steepest: c.steepest.map(|v| v as f32),
+            even: c.even,
+            leans: c.leans,
+            pushes: c.pushes.map_or(crate::walkers::PUSHES, |v| v as f32),
+            weight: c.weight.map(|v| v as f32),
+            firm: c.firm,
+            keeps: match c.keeps.as_deref() {
+                None => crate::character::Keeps::All,
+                Some(word) => crate::character::Keeps::named(word).ok_or_else(|| {
+                    LevelError(format!(
+                        "entity {n}'s character keeps \"{word}\", which is none of all, up and nothing"
+                    ))
+                })?,
+            },
+            drift: match c.drift {
+                Some(drift) => read_number(drift, "character's speed", n)?,
+                None => 0.0,
+            },
             moving: [
                 read_number(c.moving[0], "character's speed", n)?,
                 read_number(c.moving[1], "character's speed", n)?,
@@ -2062,6 +2110,7 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
         }
         if let Some(walk) = &saved.walk {
             let read = crate::routes::Walk {
+                stuck: 0.0,
                 ahead: walk.ahead.iter().map(|p| p.map(|v| v as f32)).collect(),
                 speed: walk.speed as f32,
             };

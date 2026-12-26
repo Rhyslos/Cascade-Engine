@@ -1,5 +1,6 @@
 use super::*;
 use crate::colliders::{Collider, NEW_BOX, Shape};
+use crate::moving::{STEEPEST, STEEPEST_RANGE};
 use crate::tiles::TileMap;
 use crate::world::Transform;
 
@@ -8,8 +9,8 @@ const PER_UNIT: f32 = 16.0;
 /// A world with ground: a tile map, solid, its cells a unit each, painted
 /// from -10 to 10 across at row -1 (its top at 0), and a wall at x = 5
 /// two cells high.
-fn ground() -> World {
-    let mut world = World::default();
+pub(crate) fn ground() -> World {
+    let mut world = new_world();
     let id = world.spawn("Ground", Transform::default());
     let mut map = TileMap::new("tiles", [16, 16]);
     for x in -10..=10 {
@@ -101,7 +102,7 @@ fn a_ceiling_stops_it_going_up() {
 
 #[test]
 fn one_way_platforms_block_only_from_above() {
-    let mut world = World::default();
+    let mut world = new_world();
     let shelf = world.spawn("Shelf", Transform::at([0.0, 2.0]));
     world.get_mut(shelf).unwrap().collider = Some(Collider {
         one_way: true,
@@ -190,7 +191,7 @@ fn lift(world: &mut World, carries: bool) -> EntityId {
 
 #[test]
 fn a_platform_that_carries_takes_what_stands_on_it_along() {
-    let mut world = World::default();
+    let mut world = new_world();
     let lift = lift(&mut world, true);
     let hero = character(&mut world, [0.5, 1.0]);
     assert!(world.move_by(hero, [0.0, -0.01], PER_UNIT).unwrap().ground);
@@ -219,7 +220,7 @@ fn a_platform_that_carries_takes_what_stands_on_it_along() {
 
 #[test]
 fn a_platform_that_doesnt_carry_leaves_what_stands_on_it_behind() {
-    let mut world = World::default();
+    let mut world = new_world();
     let lift = lift(&mut world, false);
     let hero = character(&mut world, [0.5, 1.0]);
     world.move_by(hero, [0.0, -0.01], PER_UNIT);
@@ -230,7 +231,7 @@ fn a_platform_that_doesnt_carry_leaves_what_stands_on_it_behind() {
 
 #[test]
 fn a_platform_moved_by_its_parent_carries_too_and_walls_still_stop() {
-    let mut world = World::default();
+    let mut world = new_world();
     let mover = world.spawn("Mover", Transform::default());
     let lift = world.spawn_child(mover, "Lift", Transform::at([0.0, 1.0]));
     world.get_mut(lift).unwrap().collider = Some(Collider {
@@ -324,7 +325,7 @@ fn its_own_children_dont_block_it_and_a_child_moves_in_its_parents_terms() {
 
 #[test]
 fn parents_and_grandparents_never_block_it_but_brothers_and_sisters_do() {
-    let mut world = World::default();
+    let mut world = new_world();
     // A grandparent and a parent, each a big solid box round the child.
     let grandparent = world.spawn("Ship", Transform::default());
     let parent = world.spawn_child(grandparent, "Deck", Transform::default());
@@ -346,7 +347,7 @@ fn parents_and_grandparents_never_block_it_but_brothers_and_sisters_do() {
     assert!(!touched.ground);
 
     // A brother still stands on his sister.
-    let mut world = World::default();
+    let mut world = new_world();
     let parent = world.spawn("Family", Transform::default());
     let sister = world.spawn_child(parent, "Sister", Transform::default());
     let brother = world.spawn_child(parent, "Brother", Transform::at([0.0, 3.0]));
@@ -566,7 +567,7 @@ fn something_with_no_collider_never_slips_between_two_blocks() {
 fn floor_tiles_are_walked_over_and_the_others_block() {
     // A floor of Grass seen from above, a Stone wall at x = 4, all on one
     // map; the walker in the middle of the grass.
-    let mut world = World::default();
+    let mut world = new_world();
     let room = world.spawn("Room", Transform::default());
     let mut map = TileMap::new("tiles", [16, 16]);
     for x in -2..=6 {
@@ -671,11 +672,10 @@ fn it_walks_up_a_tile_s_outlined_slope_onto_a_half_block() {
 }
 
 /// A random world of boxes, platforms, lines, slopes and tiles, with
-/// movers walked and dropped through it: where they all end up, as one
-/// number.
-fn a_random_walk(seed: u64) -> u64 {
+/// movers walked and dropped through it: where each is and what it touched,
+/// after every move.
+pub(crate) fn a_random_walk(seed: u64, mut world: World) -> Vec<([f32; 2], [bool; 3])> {
     let mut random = crate::random::Random::new(seed);
-    let mut world = ground();
     let mut between = |low: i64, high: i64| random.int(low, high) as f32 / 8.0;
     let mut lifts = Vec::new();
     for n in 0..24 {
@@ -708,7 +708,7 @@ fn a_random_walk(seed: u64) -> u64 {
     let heroes: Vec<_> = (0..6)
         .map(|n| character(&mut world, [n as f32 * 2.0 - 5.0, 6.0]))
         .collect();
-    let mut seen = 0xcbf2_9ce4_8422_2325_u64;
+    let mut went = Vec::new();
     for tick in 0..240 {
         for (lift, by) in &lifts {
             let way = if tick / 60 % 2 == 0 { 1.0 } else { -1.0 };
@@ -722,24 +722,29 @@ fn a_random_walk(seed: u64) -> u64 {
                 world.drop_down(*hero, PER_UNIT);
             }
             let touched = world.move_by(*hero, by, PER_UNIT).unwrap();
-            let [x, y] = place(&world, *hero);
             let sides = [touched.ground, touched.wall, touched.ceiling];
-            for bits in [x.to_bits(), y.to_bits()]
-                .into_iter()
-                .chain(sides.map(u32::from))
-            {
-                seen = (seen ^ u64::from(bits)).wrapping_mul(0x0100_0000_01b3);
-            }
+            went.push((place(&world, *hero), sides));
         }
     }
-    seen
+    went
 }
 
 /// Today's movement is kept as it is while bodies are built beside it: a
 /// change here is a change to how made games play.
 #[test]
 fn random_walks_go_as_they_always_have() {
-    let all = (0..300).map(a_random_walk);
+    let all = (0..300).map(|seed| {
+        let mut seen = 0xcbf2_9ce4_8422_2325_u64;
+        let mut world = ground();
+        world.set_full_movement(false);
+        for ([x, y], sides) in a_random_walk(seed, world) {
+            let sides = sides.map(u32::from);
+            for bits in [x.to_bits(), y.to_bits()].into_iter().chain(sides) {
+                seen = (seen ^ u64::from(bits)).wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+        seen
+    });
     let seen = all.fold(0_u64, |all, one| all.rotate_left(5) ^ one);
     assert_eq!(seen, 5_734_722_365_537_574_639);
 }

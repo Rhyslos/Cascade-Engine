@@ -598,3 +598,15 @@ fn scale_a_big_project_checked_after_one_save() {
     println!("scale | one file saved, all looked at | {ms:.1} ms");
     let _ = std::fs::remove_dir_all(folder);
 }
+
+#[test]
+fn characters_among_bodies_on_legacy_movement_are_told_of_it() {
+    let mut world = World::default();
+    let hero = world.spawn("Hero", game::world::Transform::default());
+    world.get_mut(hero).unwrap().character = Some(Box::default());
+    assert!(legacy_among_bodies(&world).is_none());
+    let one = world.spawn("Crate", game::world::Transform::default());
+    world.get_mut(one).unwrap().body = Some(Box::default());
+    let problem = legacy_among_bodies(&world).unwrap();
+    assert!(problem.words.contains("Crate"), "{}", problem.words);
+}

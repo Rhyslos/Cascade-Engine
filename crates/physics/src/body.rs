@@ -215,6 +215,9 @@ pub(crate) struct Kept {
     pub(crate) glides: Option<(Place, Turn)>,
     /// One-way parts it's passing through, by body and part.
     pub(crate) passes: Vec<(Key, u32)>,
+    /// For something that walks: what it stands on, which it weighs on by a
+    /// push at its feet and not by touching it.
+    pub(crate) stands_on: Option<Key>,
     /// Its bits' boxes are to be looked round for new neighbours.
     pub(crate) stirred: bool,
 }

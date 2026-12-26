@@ -9,7 +9,7 @@ use super::viewport::View;
 use crate::ui::fields::{self, Number};
 use crate::ui::widgets;
 use eframe::egui;
-use game::character::{Character, FASTEST, HIGHEST, LONGEST};
+use game::character::{Character, FASTEST, HIGHEST, Keeps, LONGEST};
 use game::input::{Action, Actions};
 use game::world::{EntityId, World};
 
@@ -41,7 +41,8 @@ pub(super) fn action_names(actions: &Actions, axis: bool, now: &str) -> Vec<Stri
 /// The Character card of the entity `id`, if it has one (or it's `add`ed,
 /// asked by + Component): Moving (run speed, and the times to speed up
 /// and slow down), Jumping (height, time up, a lower jump when let go,
-/// the grace after an edge, an early press, the fastest fall) and its
+/// the grace after an edge, an early press, the fastest fall), the slopes
+/// and steps it walks, how it is among bodies, and its
 /// Keys (the actions it moves and jumps with, from Project settings ›
 /// Input), and seen from above, its Look: whether it faces the way it
 /// walks, and which of `clips` (its look's, by name; none when its look
@@ -207,6 +208,76 @@ pub(super) fn character_card(
                         );
                     });
                     drop(jumping);
+                    fields::group_heading(ui, "Slopes and steps");
+                    number(
+                        ui,
+                        pending,
+                        "Climbs",
+                        &mut shown.climbs,
+                        HIGHEST,
+                        2,
+                        " units high",
+                        "steps climbed",
+                    );
+                    let mut own = shown.steepest.is_some();
+                    let r = fields::checkbox_row(ui, "Its own steepest slope", &mut own);
+                    pending.note(&r, || whose("steepest slope"));
+                    if own != shown.steepest.is_some() {
+                        shown.steepest = own.then_some(game::moving::STEEPEST);
+                    }
+                    if let Some(steepest) = &mut shown.steepest {
+                        let (_, most) = game::moving::STEEPEST_RANGE;
+                        let what = "steepest slope";
+                        number(ui, pending, "Steepest", steepest, most, 0, "°", what);
+                    }
+                    for (on, words, what) in [
+                        (&mut shown.even, "As fast along slopes", "speed on slopes"),
+                        (&mut shown.leans, "Its up is the way it's turned", "way up"),
+                    ] {
+                        let r = fields::checkbox_row(ui, words, on);
+                        pending.note(&r, || whose(what));
+                    }
+                    fields::group_heading(ui, "Among bodies");
+                    let heaviest = game::body::HEAVIEST;
+                    let what = "pushing";
+                    number(
+                        ui,
+                        pending,
+                        "Pushes",
+                        &mut shown.pushes,
+                        heaviest,
+                        1,
+                        " weight",
+                        what,
+                    );
+                    let mut from_size = shown.weight.is_none();
+                    let r =
+                        fields::checkbox_row(ui, "Weighs what its size makes it", &mut from_size);
+                    pending.note(&r, || whose("weight"));
+                    if from_size != shown.weight.is_none() {
+                        shown.weight = (!from_size).then_some(1.0);
+                    }
+                    if let Some(weight) = &mut shown.weight {
+                        number(ui, pending, "Weight", weight, heaviest, 2, "", "weight");
+                        *weight = weight.max(0.001);
+                    }
+                    let r =
+                        fields::checkbox_row(ui, "Stands firm: nothing shoves it", &mut shown.firm);
+                    pending.note(&r, || whose("standing firm"));
+                    fields::row(ui, "Keeps", |ui| {
+                        let choices = [
+                            (Keeps::All, "All"),
+                            (Keeps::Up, "Up"),
+                            (Keeps::Nothing, "None"),
+                        ];
+                        if widgets::segmented(ui, "Speed kept", &mut shown.keeps, &choices) {
+                            pending.step = Some(whose("speed kept"));
+                        }
+                    });
+                    widgets::sentence(
+                        ui,
+                        "Pushes is the heaviest thing it can move on level ground. Keeps is the speed it leaves a moving platform with. These and the slopes above count on full movement (Project settings › Physics).",
+                    );
                     fields::group_heading(ui, "Keys (Project settings › Actions)");
                     for (label, axis, value, what) in [
                         ("Moves with", true, &mut shown.moves, "moving keys"),

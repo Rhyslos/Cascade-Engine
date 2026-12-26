@@ -8,7 +8,7 @@ The running game, apart from the editor and from drawing: everything a game need
 - **Entities with a kind of part, or a tag:** `World::having(Kind::…)` and `World::tagged`, never a walk of the whole level
 - **What's changed since last asked:** `World::take_changed`
 - **What blocks, or is near:** `World::blocks_in`, `World::ray`; the grid behind them is `grid.rs`
-- **Moving against what blocks:** `World::move_by`
+- **Moving against what blocks:** `World::move_by`, by the project's movement (`mover.rs` or `moving.rs`)
 - **A way round what blocks:** `World::find_way`
 - **Boxes and points as something stands:** `Transform::then` and `into_local`; `grid::around`, `grid::meet`, `colliders::box_area`
 - **Starting a level:** `World::start_level`, `World::start_saved`
@@ -50,7 +50,9 @@ The running game, apart from the editor and from drawing: everything a game need
 | `body.rs` | The Body part: what makes an entity fall, stack, roll and be knocked about, and what's wrong with its settings. |
 | `bodies.rs` | The game's side of the physics (`crates/physics`): tells it about bodies, colliders and ground, steps it, and writes back where everything went and what happened. |
 | `body_ground.rs` | A tile map's edges traced as ground for bodies, so nothing trips where two tiles meet. |
-| `moving.rs` | Moving against colliders: walls, slopes, one-way platforms, being carried. |
+| `moving.rs` | Legacy movement: moving against upright boxes, tiles and lines, as before there were bodies. Kept to the last bit. |
+| `mover.rs` | Full movement: the same rules against real shapes, among bodies: slopes, steps, being carried, getting out of what moves into it. |
+| `walkers.rs` | How what walks presses on bodies and is pressed: pushing, weighing, being shoved; and characters that are bodies all through. |
 | `names.rs` | A name not taken yet: `Coin`, then `Coin2`. |
 | `rays.rs` | The first thing along a line. |
 | `zones.rs` | Trigger zones: who's inside. |

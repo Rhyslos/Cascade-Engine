@@ -71,7 +71,11 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 s if s > 0.0 => s.min(crate::paths::FASTEST),
                 _ => own.unwrap_or(crate::routes::SPEED),
             };
-            entity.walk = Some(Box::new(crate::routes::Walk { ahead, speed }));
+            entity.walk = Some(Box::new(crate::routes::Walk {
+                ahead,
+                speed,
+                stuck: 0.0,
+            }));
             true
         })
     });
@@ -100,7 +104,7 @@ impl Context {
     /// code who arrived.
     pub(super) fn walk_ways(&mut self) {
         let (seconds, now) = (self.delta() as f32, self.time());
-        let (moved, arrived) = self.world.walk_ways(seconds, now);
+        let (moved, arrived) = self.world.walk_ways(seconds, now, self.per_unit);
         self.changed.extend(moved);
         for id in arrived {
             self.told.push((

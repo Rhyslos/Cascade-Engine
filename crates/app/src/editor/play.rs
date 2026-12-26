@@ -250,6 +250,7 @@ impl Editor {
         game::starting::Rules {
             steepest_slope: self.rules.steepest_slope,
             gravity: self.rules.gravity,
+            full_movement: self.rules.full_movement,
             drawing: self.project_drawing(),
         }
     }

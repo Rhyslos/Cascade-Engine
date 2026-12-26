@@ -13,6 +13,8 @@ pub struct Rules {
     /// How gravity pulls bodies, in units a second each second, across and
     /// up.
     pub gravity: [f32; 2],
+    /// Whether things move by full movement, at home among bodies.
+    pub full_movement: bool,
     /// The draw layers.
     pub drawing: Drawing,
 }
@@ -33,6 +35,7 @@ impl World {
     fn follow_rules(&mut self, rules: &Rules) {
         self.set_steepest_slope(rules.steepest_slope);
         self.set_gravity(rules.gravity);
+        self.set_full_movement(rules.full_movement);
         self.set_drawing(rules.drawing.clone());
     }
 

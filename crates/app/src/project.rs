@@ -519,6 +519,10 @@ pub(crate) struct Game {
     /// up.
     #[serde(default = "gravity", skip_serializing_if = "is_gravity")]
     pub(crate) gravity: [f32; 2],
+    /// How things move against what blocks them. A file that says nothing
+    /// was made before there was a choice, and plays as it did.
+    #[serde(default, skip_serializing_if = "is_legacy")]
+    pub(crate) movement: SavedMovement,
     /// Whether the game's window opens filling the screen.
     /// Files from before `[window]` said this and `pause_when_away` here:
     /// moved there as they're read, and never written.
@@ -610,6 +614,10 @@ fn gravity() -> [f32; 2] {
     game::world::GRAVITY
 }
 
+fn is_legacy(movement: &SavedMovement) -> bool {
+    *movement == SavedMovement::Legacy
+}
+
 fn is_gravity(pull: &[f32; 2]) -> bool {
     *pull == gravity()
 }
@@ -629,6 +637,8 @@ pub(crate) struct PlayRules {
     pub(crate) steepest_slope: f32,
     /// How gravity pulls bodies, across and up.
     pub(crate) gravity: [f32; 2],
+    /// Whether things move by full movement, not legacy movement.
+    pub(crate) full_movement: bool,
 }
 
 impl Default for PlayRules {
@@ -640,8 +650,20 @@ impl Default for PlayRules {
             new_seed_each_play: true,
             steepest_slope: game::moving::STEEPEST,
             gravity: gravity(),
+            full_movement: true,
         }
     }
+}
+
+/// How things move against what blocks them, as written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum SavedMovement {
+    /// As before there were bodies.
+    #[default]
+    Legacy,
+    /// Against real shapes, at home among bodies.
+    Full,
 }
 
 /// What the game does on a screen of another shape, as written.
@@ -712,6 +734,8 @@ impl From<&PixelSettings> for Game {
             new_seed_each_play: true,
             steepest_slope: steepest_slope(),
             gravity: gravity(),
+            // A new project is at home among bodies.
+            movement: SavedMovement::Full,
             full_screen: false,
             window_times: window_times(),
             resizable: true,
@@ -740,6 +764,7 @@ impl Game {
             } else {
                 gravity()
             },
+            full_movement: self.movement == SavedMovement::Full,
         }
     }
 
@@ -772,6 +797,11 @@ impl Game {
         self.new_seed_each_play = rules.new_seed_each_play;
         self.steepest_slope = rules.steepest_slope;
         self.gravity = rules.gravity;
+        self.movement = if rules.full_movement {
+            SavedMovement::Full
+        } else {
+            SavedMovement::Legacy
+        };
         self
     }
 
