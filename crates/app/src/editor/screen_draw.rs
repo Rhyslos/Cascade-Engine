@@ -19,6 +19,8 @@ pub(super) struct Values<'a> {
     pub(super) bars: Option<&'a std::collections::BTreeMap<String, (f64, f64)>>,
     pub(super) parts: Option<&'a std::collections::BTreeMap<String, bool>>,
     pub(super) items: Option<&'a std::collections::BTreeMap<String, Vec<String>>>,
+    /// The words of parts in lists, for each item.
+    pub(super) item_words: Option<&'a std::collections::BTreeMap<String, Vec<String>>>,
     pub(super) looks: Option<&'a std::collections::BTreeMap<String, screens::PartLook>>,
     /// Colours in place of parts' own, by path.
     pub(super) colours: Option<&'a std::collections::BTreeMap<String, [f32; 4]>>,
@@ -144,7 +146,11 @@ pub(super) fn draw(
     let words_of = |element: &Element, words: &str, item: Option<usize>| -> String {
         let set = values.texts.and_then(|t| t.get(&path(element)));
         let words = set.map_or(words, String::as_str);
-        let item = list_round(screen, element).zip(item);
+        let own = values.item_words.and_then(|w| w.get(&path(element)));
+        if let Some((own, n)) = own.zip(item) {
+            return own.get(n).cloned().unwrap_or_default();
+        }
+        let item = screen.list_of(element).zip(item);
         match item {
             Some((list, n)) => {
                 let items = items_of(list);
@@ -219,7 +225,7 @@ pub(super) fn draw(
             .and_then(|l| l.get(&path(element)).copied())
             .unwrap_or_default();
         // Here so what it holds grows with it; in a list each item on its own.
-        if element.reacts != screens::Reacts::default() && list_round(screen, element).is_none() {
+        if element.reacts != screens::Reacts::default() && screen.list_of(element).is_none() {
             look.scale *= grown(reacting(element, None));
         }
         look
@@ -401,6 +407,7 @@ pub(super) fn draw(
                 font,
                 fill,
                 corners,
+                align,
                 ..
             } => {
                 brush.boxed(rect, *corners, filled_as(*fill), ([0.0; 4], 0.0));
@@ -409,13 +416,17 @@ pub(super) fn draw(
                     colour: ink(*colour),
                     fade: at.fade,
                     families: families(font),
-                    align: screens::Align::Middle,
+                    align: *align,
                     typed: None,
                 };
                 let words = words_of(element, words, at.item);
                 // Its words always inside it: smaller, on more lines, where
                 // they'd run out (a long choice in a conversation).
-                let room = rect.shrink(2.0 * scale);
+                let side = match align {
+                    screens::Align::Middle => 2.0,
+                    _ => 4.0,
+                };
+                let room = rect.shrink2(vec2(side, 2.0) * scale);
                 let room = Rect::from_min_size(room.min, room.size() / shrunk);
                 let (galley, fitted_size) = fitted(
                     &painter,
@@ -429,7 +440,12 @@ pub(super) fn draw(
                     ..lettering
                 };
                 let top = rect.center().y - galley.size().y * shrunk / 2.0;
-                let origin = pos2(rect.center().x, top);
+                let x = match align {
+                    screens::Align::Left => rect.left() + side * scale,
+                    screens::Align::Middle => rect.center().x,
+                    screens::Align::Right => rect.right() - side * scale,
+                };
+                let origin = pos2(x, top);
                 brush.words(&galley, origin, shrunk, lettering.colour);
                 let place = Placed { at: origin, shrunk };
                 waving |= draw_extras(&brush, ui, place, &galley, &words, &lettering, pictures);
@@ -822,22 +838,6 @@ fn draw_extras(
     waved
 }
 
-/// The list `element` is in, if it's in one.
-pub(super) fn list_round<'a>(screen: &'a Screen, element: &Element) -> Option<&'a Element> {
-    let mut up = element.parent.as_deref();
-    for _ in 0..screen.elements.len() {
-        let parent = screen
-            .elements
-            .iter()
-            .find(|e| Some(e.name.as_str()) == up)?;
-        if matches!(parent.shows, Shows::List { .. }) {
-            return Some(parent);
-        }
-        up = parent.parent.as_deref();
-    }
-    None
-}
-
 /// The words of `screen` (called `name`) that may have pictures among them,
 /// as they're shown: those the game has `set` in place of its own, and an
 /// item's in place of `{item}`.
@@ -853,11 +853,15 @@ pub(super) fn words_with_pictures(
         let (Shows::Text { words, .. } | Shows::Button { words, .. }) = &element.shows else {
             continue;
         };
+        if let Some(own) = set.and_then(|set| set.item_words.get(&path(element))) {
+            found.extend(own.iter().filter(|w| w.contains(MARK)).cloned());
+            continue;
+        }
         let words = set
             .and_then(|set| set.texts.get(&path(element)))
             .unwrap_or(words);
         let items = set
-            .zip(list_round(screen, element))
+            .zip(screen.list_of(element))
             .and_then(|(set, list)| set.items.get(&path(list)));
         match items {
             Some(items) if words.contains("{item}") => {
@@ -1001,6 +1005,7 @@ impl<'a> Values<'a> {
             bars: Some(&state.bars),
             parts: Some(&state.parts),
             items: Some(&state.items),
+            item_words: Some(&state.item_words),
             looks: Some(&state.looks),
             colours: Some(&state.colours),
             typing: Some(&state.typing),
@@ -1088,6 +1093,13 @@ impl Editor {
         self.devices.set_on_screen(on);
     }
 
+    /// The ID of the first picture with a piece called `piece`.
+    fn picture_with(&self, piece: &str) -> Option<String> {
+        let mut pictures = self.library.as_ref()?.pictures();
+        let entry = pictures.find(|e| e.pieces.iter().any(|p| p.name == piece))?;
+        Some(entry.id.as_ref()?.as_str().to_string())
+    }
+
     /// The pictures `screens` show, ready to draw: each the whole picture
     /// or the piece named. A missing picture or piece is left out, and
     /// drawn as an outline. `set` is what the game has set on them, whose
@@ -1129,10 +1141,16 @@ impl Editor {
                     Some((picture, piece)) => (picture, Some(piece.to_string())),
                     None => (icon.as_str(), None),
                 };
-                if let Some((key, _)) = named.iter().skip(1).find(|(_, name)| name == picture)
-                    && !icons.iter().any(|(n, _, _)| *n == icon)
-                {
+                if icons.iter().any(|(n, _, _)| *n == icon) {
+                    continue;
+                }
+                let whole = named.iter().skip(1).find(|(_, name)| name == picture);
+                if let Some((key, _)) = whole {
                     icons.push((icon.clone(), key.clone(), piece));
+                } else if piece.is_none()
+                    && let Some(key) = self.picture_with(&icon)
+                {
+                    icons.push((icon.clone(), key, Some(icon.clone())));
                 }
             }
         }

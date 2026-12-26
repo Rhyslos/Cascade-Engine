@@ -1046,7 +1046,7 @@ A screen is what's drawn over the game: a HUD, a pause screen, a shop. Make one 
 - **Text, pictures and bars**, which show the game.
 - **Panels**, boxes to put other parts in.
 - **Buttons**, words on a panel, lighter when the pointer is over them. Each can name what game code hears when it's pressed.
-- **Lists**, whose parts repeat once for each item game code gives them. A text or button in a list shows `{item}` as each item's words.
+- **Lists**, whose parts repeat once for each of their items, across, down or in a grid. **Items** in Properties is a list one of the game's single modules keeps (`Bag.slots`), or a table's rows (`Item`), read every tick: `item` in its parts' words is each one, with all it has (`{item.count}`, `[icon={item.kind.icon}]`), checked before the game runs. An item that's `nothing` shows no words. What the items are (their data block or module) must be exported. With Items empty, game code gives them as words, and `{item}` shows each.
 - **Pop-ups**, panels that start hidden until game code shows them, drawn over everything else.
 
 A part sits in the screen, or in a panel, list or pop-up picked when it's added (or chosen in its card's Sits in). Each part is pinned to a corner, an edge or the middle of what it sits in, so it keeps its place at any size.
@@ -1123,7 +1123,7 @@ end
 ```
 
 - **A part faded right out takes no clicks,** though it's still shown: hide it once it has faded, if nothing should be there.
-- **`Screens.setItems(list, items)`** gives a list its items, as words: `Screens.setItems(ScreenPart.Shop.Goods, ["Sword", "Shield"]);` shows its parts twice. A list shows at most 200.
+- **`Screens.setItems(list, items)`** gives a list its items, as words: `Screens.setItems(ScreenPart.Shop.Goods, ["Sword", "Shield"]);` shows its parts twice. A list shows at most 200. **`Screens.setItemWords(part, words)`** gives one text or button in it its own words for each item, so a name and a price can differ in one list.
 - **By keys and gamepad:** while the game is held still, Move goes between a shown screen's buttons and Accept (Jump without one) presses one, heard as a click is. **Keys** on the screen itself changes when: **Always** (a title screen) or **Never** (a hotbar, for the mouse alone).
 - **`Screens.pointedAt()`** is the button the player is on, by keys, gamepad or mouse, as a `ScreenPart` (`nothing` when they're on none), and **`Screens.pointedItem()`** the item of its list, from 0: for describing what's about to be bought. **`Screens.pointAt(button, item)`** sends the keys to a button, such as the one a menu should start on; the item can be left out.
 - **`Screens.setSavePicture(part, name)`** shows the picture of the game saved under a name in a picture part, and **`Screens.setSavePictures(part, names)`** one for each item of a list.

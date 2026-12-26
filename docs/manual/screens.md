@@ -121,7 +121,31 @@ Try them first with **Text 100%** in the bar at the top: words that run out of t
 **Fits by** says how a screen grows with the window: smoothly, or in **Whole steps** (two, three, four times its size), so pixel pictures stay even.
 
 ## Lists
-A list shows its parts once for each thing in it: a shop's goods, a save game each. Give a text or a button in it the words `{item}`, and code fills it:
+A list shows its parts once for each thing in it: what's in a bag, a shop's goods, a save game each.
+
+**Show a list your code keeps:** say you have this bag:
+
+```cas
+import Item from "game";
+
+export data Slot {
+    Item kind;
+    int count;
+}
+
+export single module Bag {
+    Array(Slot) slots: [];
+}
+end
+```
+
+1. Pick the list, and under **Its items** write `Bag.slots` in **Items**. **Each is a** says `Slot` by itself.
+2. In the words of a text or button in the list, `item` is the slot: `{item.count}` shows how many, `{item.kind.price}` the price in its table, and `[icon={item.kind.icon}]` its picture.
+3. **Items go** across, down or in a **Grid**, which fills its box across and goes on below.
+
+It follows the bag as it changes. An empty place shows the parts with no words. A table's rows work too: write `Item`, and the list shows every item there is.
+
+**Or give it words from code:** leave **Items** empty, write `{item}` in a text or a button, and code fills it:
 
 ```cas part
 Screens.setItems(ScreenPart.Shop.Goods, ["Sword", "Shield", "Apple"]);

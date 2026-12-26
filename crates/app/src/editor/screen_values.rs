@@ -124,6 +124,14 @@ fn read_back(words: &str, shown: &str) -> Vec<(String, String)> {
 
 /// A name for `code` to stand in for its value: `Bag.gold` shows as gold.
 fn stand_in(code: &str) -> String {
+    // Of a longer piece of code, the first thing it reads.
+    let reads = code
+        .split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.'))
+        .find(|w| w.contains('.') && w.starts_with(char::is_alphabetic));
+    let code = match code.contains(char::is_whitespace) {
+        true => reads.unwrap_or(code),
+        false => code,
+    };
     let name = code
         .split(['(', ':'])
         .next()
@@ -234,6 +242,12 @@ impl Trying {
         self.values.len() + self.items.len()
     }
 
+    /// Whether a value read in `words` is being tried.
+    fn has(&self, words: &str) -> bool {
+        let read = parts(words).0;
+        read.iter().any(|(_, code)| self.values.contains_key(code))
+    }
+
     /// The screen of `page` as it's shown there: its words, bars and lists
     /// with the values tried, and what the game last showed for the rest.
     pub(super) fn state(&self, page: &OpenScreen, played: &ScreenState) -> ScreenState {
@@ -261,6 +275,33 @@ impl Trying {
                     let shown = filled(words, |code| {
                         known(code).cloned().unwrap_or_else(|| stand_in(code))
                     });
+                    let own = page.screen.items_from(element).and_then(|_| {
+                        let list = page.screen.list_of(element)?;
+                        let last = played.items.get(&format!("{}.{}", page.name, list.name));
+                        Some((list, last.map(Vec::len)))
+                    });
+                    if let Some((list, last)) = own {
+                        // Each item's, as the game last had it.
+                        let many = self.items.get(&list.name).copied();
+                        let was = played.item_words.get(&path);
+                        let made = (0..many.unwrap_or(last.unwrap_or(some_items(list)))).map(|n| {
+                            let was = was.filter(|w| !w.is_empty()).map(|w| &w[n % w.len()]);
+                            let values = was.map_or(Vec::new(), |was| read_back(words, was));
+                            if was.is_some_and(String::is_empty) && !self.has(words) {
+                                return String::new();
+                            }
+                            filled(words, |code| {
+                                let read = values.iter().find(|(c, _)| c == code);
+                                let tried = self.values.get(code);
+                                tried
+                                    .or(read.map(|(_, v)| v))
+                                    .cloned()
+                                    .unwrap_or_else(|| stand_in(code))
+                            })
+                        });
+                        state.item_words.insert(path, made.collect());
+                        continue;
+                    }
                     // Words code itself set, where nothing's written.
                     let set = words.is_empty().then(|| played.texts.get(&path)).flatten();
                     state.texts.insert(path, set.cloned().unwrap_or(shown));
@@ -278,6 +319,7 @@ impl Trying {
                 Shows::List { .. } => {
                     let last = played.items.get(&path);
                     let many = self.items.get(&element.name).copied();
+                    let many = many.or(last.is_none().then(|| some_items(element)));
                     state.items.insert(path, items(many, last));
                 }
                 _ => {}
@@ -326,6 +368,14 @@ impl Trying {
         for (list, _) in &reads.lists {
             self.items.insert(list.clone(), 0);
         }
+    }
+}
+
+/// How many items `list` shows before the game has given it any.
+fn some_items(list: &screens::Element) -> usize {
+    match list.shows {
+        Shows::List { grid: true, .. } => MANY_ITEMS,
+        _ => SOME_ITEMS,
     }
 }
 

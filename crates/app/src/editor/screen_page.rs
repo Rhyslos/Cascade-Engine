@@ -405,6 +405,14 @@ impl Editor {
     pub(super) fn screen_properties(&mut self, ui: &mut Ui, area: Rect) {
         ui.painter().rect_filled(area, 0.0, colour::PANEL);
         let (picture_choices, pieces, sounds) = self.screen_choices();
+        let checked = self.code.last.as_ref();
+        let mut lists = checked.map_or_else(Default::default, |c| c.lists.clone());
+        // A table's rows are the game's own as well.
+        let tables = checked.map_or(&[][..], |c| &c.tables);
+        lists
+            .types
+            .extend(tables.iter().map(|(_, t)| t.row_name.clone()));
+        lists.types.sort();
         let Some(page) = &mut self.screen_page else {
             return;
         };
@@ -421,7 +429,15 @@ impl Editor {
             .id_salt("screen settings")
             .auto_shrink([false, false])
             .show(&mut side, |ui| {
-                settings_card(ui, page, &picture_choices, &pieces, fonts.names(), &sounds);
+                settings_card(
+                    ui,
+                    page,
+                    &picture_choices,
+                    &pieces,
+                    fonts.names(),
+                    &sounds,
+                    &lists,
+                );
             });
         page.keep(ui, before);
     }

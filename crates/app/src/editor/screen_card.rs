@@ -11,6 +11,7 @@ use crate::ui::fields::{self, Axis, Number};
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Rect, Ui, vec2};
+use game::code::Lists;
 use game::screens::{self, Drawing, Element, Flow, ForPlayer, Keys, Pin, Reaction, Shows, Style};
 use std::ops::RangeInclusive;
 
@@ -304,6 +305,7 @@ pub(super) fn settings_card(
     pieces: &[String],
     fonts: &[String],
     sounds: &[String],
+    lists: &Lists,
 ) {
     let Some(at) = page.picked.filter(|at| *at < page.screen.elements.len()) else {
         ui.spacing_mut().item_spacing.y = size::CARD_GAP;
@@ -338,11 +340,12 @@ pub(super) fn settings_card(
         flows: holder.and_then(Element::flows),
     };
     let drawn = page.picked_size;
+    let in_list = page.screen.items_from(&page.screen.elements[at]).is_some();
     let element = &mut page.screen.elements[at];
     place_card(ui, element, &holder, drawn);
     match &element.shows {
         Shows::Text { .. } | Shows::Button { .. } => {
-            words_card(ui, element, fonts, focus == Some(Focus::Words));
+            words_card(ui, element, fonts, focus == Some(Focus::Words), in_list);
         }
         Shows::Picture { .. } => picture_card(ui, element, pictures, pieces),
         _ => {}
@@ -352,7 +355,7 @@ pub(super) fn settings_card(
     }
     look_card(ui, element);
     reacts_card(ui, element, &mut page.reacting);
-    game_card(ui, element, sounds);
+    game_card(ui, element, sounds, lists);
     sends_card(ui, element);
     ties_card(ui, element);
     shares_card(ui, element);
@@ -643,8 +646,9 @@ fn place_card(ui: &mut Ui, element: &mut Element, holder: &Holder, drawn: Option
 }
 
 /// The words of a text or a button.
-fn words_card(ui: &mut Ui, element: &mut Element, fonts: &[String], focus: bool) {
-    let (text_size, tint, font, words, lines) = match &mut element.shows {
+/// `in_list` is for one in a list of the game's own things.
+fn words_card(ui: &mut Ui, element: &mut Element, fonts: &[String], focus: bool, in_list: bool) {
+    let (text_size, tint, font, words, align, lines) = match &mut element.shows {
         Shows::Text {
             text_size,
             colour,
@@ -654,21 +658,25 @@ fn words_card(ui: &mut Ui, element: &mut Element, fonts: &[String], focus: bool)
             align,
             curve,
             ..
-        } => (text_size, colour, font, words, Some((fit, align, curve))),
+        } => (text_size, colour, font, words, align, Some((fit, curve))),
         Shows::Button {
             text_size,
             colour,
             font,
             words,
+            align,
             ..
-        } => (text_size, colour, font, words, None),
+        } => (text_size, colour, font, words, align, None),
         _ => return,
     };
     let least = f64::from(screens::TEXT_SIZE.0);
     let number = Number::whole(least, f64::from(screens::TEXT_SIZE.1)).unit(" px");
     fields::card(ui, "Words", |ui| {
         fields::row(ui, "Words", |ui| {
-            let hint = "Gold {Score.coins}";
+            let hint = match in_list {
+                true => "{item.count}",
+                false => "Gold {Score.coins}",
+            };
             let field = fields::text_box(ui, "Words", words, hint, f32::INFINITY);
             if focus {
                 field.request_focus();
@@ -676,33 +684,40 @@ fn words_card(ui: &mut Ui, element: &mut Element, fonts: &[String], focus: bool)
         });
         fields::tip_line(
             ui,
-            "{Score.coins} shows a single module's field, as Cas text does. [b]bold[/b] and [colour=#e05050]red[/colour] change how words look.",
+            match in_list {
+                true => {
+                    "{item.count} shows what one of the list's items has, and [icon={item.kind.icon}] its picture. {Score.coins} works too."
+                }
+                false => {
+                    "{Score.coins} shows a single module's field, as Cas text does. [b]bold[/b] and [colour=#e05050]red[/colour] change how words look."
+                }
+            },
         );
         font_row(ui, font, fonts);
         colour_and(ui, "Colour", "Words colour", tint, |ui, width| {
             fields::number_box(ui, "Text size", text_size, &number, width);
         });
-        if let Some((fit, align, curve)) = lines {
+        let (mut fit, curve) = lines.unzip();
+        if let Some(fit) = &mut fit {
             fields::row(ui, "To fit", |ui| {
-                let mut chosen = screens::Fit::ALL.iter().position(|f| f == fit).unwrap_or(0);
+                let mut chosen = screens::Fit::ALL
+                    .iter()
+                    .position(|f| f == *fit)
+                    .unwrap_or(0);
                 let words = screens::Fit::ALL.map(screens::Fit::name);
                 if fields::dropdown(ui, "To fit", &mut chosen, &words, f32::INFINITY) {
-                    *fit = screens::Fit::ALL[chosen];
+                    **fit = screens::Fit::ALL[chosen];
                 }
             });
-            if *fit != screens::Fit::OneLine {
+            if **fit != screens::Fit::OneLine {
                 fields::tip_line(ui, "Fits the box its Size sets.");
             }
-            fields::row(ui, "Line up", |ui| {
-                let mut chosen = screens::Align::ALL
-                    .iter()
-                    .position(|a| a == align)
-                    .unwrap_or(0);
-                let words = screens::Align::ALL.map(screens::Align::name);
-                if fields::dropdown(ui, "Line up", &mut chosen, &words, f32::INFINITY) {
-                    *align = screens::Align::ALL[chosen];
-                }
-            });
+        }
+        fields::row(ui, "Line up", |ui| {
+            let ways = screens::Align::ALL.map(|a| (a, a.name()));
+            widgets::segmented(ui, "Line up", align, &ways);
+        });
+        if let Some(curve) = curve {
             let most = f64::from(screens::MOST_CURVE);
             slid_row(ui, "Curve", curve, -90.0..=90.0, -most..=most);
             if *curve != 0.0 {
@@ -902,7 +917,7 @@ fn look_card(ui: &mut Ui, element: &mut Element) {
 
 /// What the part has to do with the game: the value a bar shows, what code
 /// hears as a button is pressed, a list's items, and words typing out.
-fn game_card(ui: &mut Ui, element: &mut Element, sounds: &[String]) {
+fn game_card(ui: &mut Ui, element: &mut Element, sounds: &[String], lists: &Lists) {
     match &mut element.shows {
         Shows::Bar { value, most, .. } => {
             fields::card(ui, "Tied to the game", |ui| {
@@ -918,20 +933,68 @@ fn game_card(ui: &mut Ui, element: &mut Element, sounds: &[String]) {
                 );
             });
         }
-        Shows::List { gap, across } => {
+        Shows::List {
+            gap,
+            across,
+            grid,
+            from,
+            each,
+        } => {
             fields::card(ui, "Its items", |ui| {
-                fields::row(ui, "Items go", |ui| {
-                    let ways = [(true, "Across"), (false, "Down")];
-                    widgets::segmented(ui, "Items go", across, &ways);
+                fields::row(ui, "Items", |ui| {
+                    let field = fields::text_box(ui, "Items", from, "Bag.slots", f32::INFINITY);
+                    let kept = lists.kept.iter().find(|(list, _)| list == from.trim());
+                    if field.changed()
+                        && let Some((_, is)) = kept
+                    {
+                        each.clone_from(is);
+                    } else if field.changed() && lists.types.iter().any(|t| t == from.trim()) {
+                        // A table's rows, or a state's options.
+                        *each = from.trim().to_string();
+                    }
                 });
+                if !from.trim().is_empty() {
+                    fields::row(ui, "Each is a", |ui| {
+                        let mut types = lists.types.clone();
+                        if !types.contains(each) {
+                            types.insert(0, each.clone());
+                        }
+                        let mut chosen = types.iter().position(|t| t == each).unwrap_or(0);
+                        let shown: Vec<&str> = types.iter().map(String::as_str).collect();
+                        if fields::dropdown(ui, "Each is a", &mut chosen, &shown, f32::INFINITY) {
+                            each.clone_from(&types[chosen]);
+                        }
+                    });
+                }
+                fields::tip_line(
+                    ui,
+                    match from.trim().is_empty() {
+                        true => {
+                            "A list the game's code keeps, or a table's rows. Empty, code gives them as words with Screens.setItems, each {item}."
+                        }
+                        false => {
+                            "The game's own list, read as it changes. The parts in this list repeat for each, showing what it has: {item.count}."
+                        }
+                    },
+                );
+                fields::row(ui, "Items go", |ui| {
+                    let mut way = match (*grid, *across) {
+                        (true, _) => 2,
+                        (false, true) => 0,
+                        (false, false) => 1,
+                    };
+                    let ways = [(0, "Across"), (1, "Down"), (2, "Grid")];
+                    if widgets::segmented(ui, "Items go", &mut way, &ways) {
+                        (*across, *grid) = (way != 1, way == 2);
+                    }
+                });
+                if *grid {
+                    fields::tip_line(ui, "Fills its box across, then goes on below.");
+                }
                 fields::row(ui, "Between them", |ui| {
                     let pixels = Number::whole(0.0, 200.0).unit(" px");
                     fields::number_box(ui, "Gap", gap, &pixels, f32::INFINITY);
                 });
-                fields::tip_line(
-                    ui,
-                    "The parts in a list repeat for each item game code gives it. {item} in their words shows the item.",
-                );
             });
         }
         Shows::Text {

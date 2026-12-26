@@ -102,6 +102,8 @@ pub(crate) struct Checked {
     pub(crate) modules: Vec<game::code::Module>,
     /// The code for the whole game: its single modules.
     pub(crate) singles: Vec<game::code::Single>,
+    /// The game's own lists, for a screen's lists to show.
+    pub(crate) lists: game::code::Lists,
     /// The events every entity sends itself (`Entered`, `Landed`).
     pub(crate) entity_events: Vec<game::code::Signature>,
     /// The links written in the game's files.
@@ -453,6 +455,7 @@ pub(crate) fn check(input: &Input) -> Checked {
         singles,
         entity_events,
         mut links,
+        lists,
         ..
     } = found;
     // A flow's module is in the flow, not in a file of Cas.
@@ -468,7 +471,7 @@ pub(crate) fn check(input: &Input) -> Checked {
             file.clone_from(&flow.path);
         }
     }
-    let mistakes = found
+    let mut mistakes: Vec<Mistake> = found
         .into_iter()
         .map(|m| {
             let element = screen_lines.iter().find(|(line, _, _)| *line == m.line);
@@ -487,7 +490,7 @@ pub(crate) fn check(input: &Input) -> Checked {
                 Mistake {
                     file: format!("{screen}.{}", game::screens::EXTENSION),
                     line: 0,
-                    words: format!("{element}: {}", library_words(&m.words)),
+                    words: format!("{element}: {}", words_on_a_screen(&library_words(&m.words))),
                 }
             } else if m.file == game::code::ROOT {
                 Mistake {
@@ -504,6 +507,17 @@ pub(crate) fn check(input: &Input) -> Checked {
             }
         })
         .collect();
+    // A mistake in a list's items is found again in each of its parts.
+    let mut said: Vec<(String, String)> = Vec::new();
+    mistakes.retain(|m| {
+        let on_a_screen = m.file.ends_with(game::screens::EXTENSION);
+        let words = m.words.split_once(": ").map_or("", |(_, words)| words);
+        let known = (m.file.clone(), words.to_string());
+        let again = on_a_screen && said.contains(&known);
+        said.push(known);
+        !again
+    });
+    mistakes.extend(lists_unsaid(&screens));
     Checked {
         main,
         others,
@@ -516,6 +530,7 @@ pub(crate) fn check(input: &Input) -> Checked {
         skeletons,
         modules,
         singles,
+        lists,
         entity_events,
         links,
         mistakes,
@@ -823,6 +838,39 @@ fn root_mistake(message: &str) -> String {
          Rename one, or take `export` off one (a module needn't be exported to be a \
          component)."
     )
+}
+
+/// The lists of `screens` whose items don't say what each is.
+fn lists_unsaid(screens: &[(String, game::screens::Screen)]) -> Vec<Mistake> {
+    let mut found = Vec::new();
+    for (screen, shown) in screens {
+        for element in &shown.elements {
+            if let game::screens::Shows::List { from, each, .. } = &element.shows
+                && !from.trim().is_empty()
+                && each.trim().is_empty()
+            {
+                found.push(Mistake {
+                    file: format!("{screen}.{}", game::screens::EXTENSION),
+                    line: 0,
+                    words: format!(
+                        "{}: choose what each of its items is, under Each is a.",
+                        element.name
+                    ),
+                });
+            }
+        }
+    }
+    found
+}
+
+/// A mistake's `words` as they help where the code is on a screen: there's no
+/// file to bring a name into, and `item` is a list's.
+fn words_on_a_screen(words: &str) -> String {
+    if words.starts_with("Cas doesn't know `item`") {
+        return "`item` is one of its list's own items: write what the list shows under Items on the list, like `Bag.slots`.".to_string();
+    }
+    let exported = words.split_once(", then bring it in at the top of this file");
+    exported.map_or_else(|| words.to_string(), |(there, _)| format!("{there}."))
 }
 
 /// Checks the game's code on a thread of its own, keeping the last result.

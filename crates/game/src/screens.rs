@@ -457,7 +457,8 @@ impl Run {
 /// `[b]bold[/b]`, `[colour=#e05050]red[/colour]` (or `color`, and a colour
 /// with see-through as `#rrggbbaa`) and `[wave]waving[/wave]`, which can be
 /// inside each other; `[icon=Coin]`, a picture among the words (by its
-/// name, or `Ui.Coin` for a piece of one); and `[pause 0.5]` (or
+/// name, `Ui.Coin` for a piece of one, or the piece's name alone; with
+/// `nothing`, none); and `[pause 0.5]` (or
 /// `[pause=0.5]`), a wait while they type out, at most
 /// [`LONGEST_PAUSE`] seconds. `[[` is a plain `[`. Anything else in
 /// brackets is drawn as written, and so is a tag never closed (it carries
@@ -548,6 +549,8 @@ pub fn runs(words: &str) -> Vec<Run> {
                 flush(&mut now, &mut found, bold, wave, &colours);
                 if let Some(colour) = colour {
                     colours.push(colour);
+                } else if tag == "icon=nothing" {
+                    // What code shows has none: an empty place in a bag.
                 } else if let Some(icon) = icon {
                     found.push(Run {
                         icon: Some(icon.to_string()),
@@ -668,16 +671,30 @@ pub enum Shows {
         /// What game code hears when it's pressed: a name, like
         /// `ChoicePicked`; empty for nothing.
         heard: String,
+        /// Which way its words line up.
+        #[serde(default = "in_the_middle", skip_serializing_if = "is_in_the_middle")]
+        align: Align,
     },
-    /// A list: the parts in it, repeated once for each item game code
-    /// gives it (`Screens.setItems`), one under the other (or across),
-    /// `gap` pixels apart. A text or button in it shows `{item}` as each
-    /// item's words.
+    /// A list: the parts in it, repeated once for each of its items, `gap`
+    /// pixels apart. The items are the game's own ([`Shows::List::from`]),
+    /// each `item` in its parts' words (`{item.count}`), or given by game
+    /// code as words (`Screens.setItems`), each `{item}`.
     List {
         /// The gap between items, in pixels.
         gap: f32,
         /// Whether items go across rather than down.
         across: bool,
+        /// Whether they fill the box across, then go on below.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        grid: bool,
+        /// The items, as Cas: a list one of the game's modules keeps
+        /// (`Bag.slots`), or a table's rows (`Item`). Empty for those game
+        /// code gives.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        from: String,
+        /// What each of them is, as Cas's type: `Slot`.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        each: String,
     },
     /// A pop-up: a panel that starts hidden, shown by game code
     /// (`Screens.showPart`), drawn over everything else.
@@ -804,6 +821,14 @@ pub struct Element {
 
 /// How full a bar is when it's low, unless its file says.
 pub const LOW: f32 = 0.3;
+
+fn in_the_middle() -> Align {
+    Align::Middle
+}
+
+fn is_in_the_middle(align: &Align) -> bool {
+    *align == Align::Middle
+}
 
 fn low_share() -> f32 {
     LOW
@@ -1075,6 +1100,7 @@ impl Element {
                 pointed: [0.3, 0.36, 0.45, 1.0],
                 corners: 4.0,
                 heard: String::new(),
+                align: Align::Middle,
             },
         )
     }
@@ -1087,6 +1113,9 @@ impl Element {
             Shows::List {
                 gap: 2.0,
                 across: false,
+                grid: false,
+                from: String::new(),
+                each: String::new(),
             },
         )
     }
@@ -1261,6 +1290,28 @@ pub struct Screen {
 }
 
 impl Screen {
+    /// The list `element` is in, if it's in one.
+    pub fn list_of(&self, element: &Element) -> Option<&Element> {
+        let mut up = element.parent.as_deref();
+        for _ in 0..self.elements.len() {
+            let parent = self.elements.iter().find(|e| Some(e.name.as_str()) == up)?;
+            if matches!(parent.shows, Shows::List { .. }) {
+                return Some(parent);
+            }
+            up = parent.parent.as_deref();
+        }
+        None
+    }
+
+    /// The items the game's own list has for `element`, as code, and what
+    /// each is, if it's in a list that has them.
+    pub fn items_from(&self, element: &Element) -> Option<(&str, &str)> {
+        match &self.list_of(element)?.shows {
+            Shows::List { from, each, .. } => own_items(from, each),
+            _ => None,
+        }
+    }
+
     /// Every element shown laid out on a screen `design` pixels, in the
     /// order they're drawn: each after the one it sits in, the screen's
     /// own in the list's order, pop-ups last. A list's parts are laid out
@@ -1485,24 +1536,32 @@ impl Family<'_> {
             fade: placing.fade,
         });
         let inside = element.inside(rect);
-        let Shows::List { gap, across } = element.shows else {
+        let Shows::List {
+            gap, across, grid, ..
+        } = element.shows
+        else {
             for (child, rect) in self.boxes(at, inside, item) {
                 self.lay(child, rect, item, placing, laid);
             }
             return;
         };
         // One cell each item, as big as the first part laid in the list,
-        // one after the other.
+        // one after the other, or as many side by side as there's room for.
         let children = self.children(at);
         let Some(&first) = children.first() else {
             return;
         };
         let cell = self.placed(first, inside, Some(0));
-        let way = usize::from(!across);
-        let step = cell[way] - inside[way] + cell[way + 2] + gap;
+        let step = [0, 1].map(|way| cell[way] - inside[way] + cell[way + 2] + gap);
+        let abreast = match (grid, across) {
+            (true, _) if step[0] > 0.0 => ((inside[2] + gap + 0.01) / step[0]).max(1.0) as usize,
+            (false, true) => MOST_ITEMS,
+            _ => 1,
+        };
         for n in 0..(asks.items)(element).min(MOST_ITEMS) {
             let mut room = inside;
-            room[way] += n as f32 * step;
+            room[0] += (n % abreast) as f32 * step[0];
+            room[1] += (n / abreast) as f32 * step[1];
             for &child in &children {
                 let rect = self.placed(child, room, Some(n));
                 self.lay(child, rect, Some(n), placing, laid);
@@ -1710,6 +1769,7 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
                 pointed,
                 corners,
                 heard,
+                ..
             } => {
                 if !(TEXT_SIZE.0..=TEXT_SIZE.1).contains(text_size)
                     || !colour_ok(colour)
@@ -1728,11 +1788,13 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
                 }
                 words.chars().count().max(font.chars().count())
             }
-            Shows::List { gap, .. } => {
+            Shows::List {
+                gap, from, each, ..
+            } => {
                 if !gap.is_finite() || gap.abs() > FURTHEST {
                     return fail(format!("{name}'s gap is out of range"));
                 }
-                0
+                from.chars().count().max(each.chars().count())
             }
         };
         if !element.reacts.usable() {
@@ -1768,6 +1830,12 @@ fn pixels_ok(v: f32) -> bool {
     v.is_finite() && (0.0..=FURTHEST).contains(&v)
 }
 
+/// A list's own items, `from`, and what each is, if it says both.
+fn own_items<'a>(from: &'a str, each: &'a str) -> Option<(&'a str, &'a str)> {
+    let (from, each) = (from.trim(), each.trim());
+    (!from.is_empty() && !each.is_empty()).then_some((from, each))
+}
+
 /// `words` as shown for a list's `item`: `{item}` is its words.
 pub fn with_item(words: &str, item: Option<&str>) -> String {
     match item {
@@ -1797,7 +1865,9 @@ fn colour_ok(colour: &[f32; 4]) -> bool {
 /// Takes the game code out of `screen`, for a finished game, whose code is
 /// compiled ([`code`]): which of its elements have some is still known.
 pub fn leave_code_out(screen: &mut Screen) {
-    for element in &mut screen.elements {
+    let in_own_list = |e: &Element| screen.items_from(e).is_some();
+    let own: Vec<bool> = screen.elements.iter().map(in_own_list).collect();
+    for (element, own) in screen.elements.iter_mut().zip(own) {
         for tie in [&mut element.shown_while, &mut element.colour_from] {
             if !tie.trim().is_empty() {
                 *tie = "1".to_string();
@@ -1805,9 +1875,16 @@ pub fn leave_code_out(screen: &mut Screen) {
         }
         match &mut element.shows {
             Shows::Text { words, .. } | Shows::Button { words, .. }
-                if !words.contains("{item}") =>
+                if own || !words.contains("{item}") =>
             {
                 *words = without_code(words);
+            }
+            Shows::List { from, each, .. } => {
+                for code in [from, each] {
+                    if !code.trim().is_empty() {
+                        *code = "1".to_string();
+                    }
+                }
             }
             Shows::Bar { value, most, .. } => {
                 for number in [value, most] {
@@ -1848,8 +1925,8 @@ fn without_code(words: &str) -> String {
 
 /// Cas code reading every screen's values each tick, for the hidden file
 /// a project's code is loaded through: a single module whose `update`
-/// sets each text with words reading the game (`{…}`) and each bar with a
-/// value, through game code's `Screens`. `screens` are each screen's name
+/// sets each text with words reading the game (`{…}`), each bar with a
+/// value and each list with items of the game's own, through game code's `Screens`. `screens` are each screen's name
 /// (as `ScreenFile` names it) and the screen. Each line written is noted
 /// with the screen and element it's for, so a mistake Cas finds there can
 /// be said as the element's: the lines, counted from 1 within the text.
@@ -1866,11 +1943,28 @@ pub fn code(screens: &[(String, Screen)]) -> (String, Vec<(usize, String, String
                 let tie = one_line(tie.trim());
                 (!tie.is_empty()).then(|| format!("Screens.{call}({part}, {tie});"))
             };
-            let shown = tied(&element.shown_while, "showPart");
+            let seen = tied(&element.shown_while, "showPart");
             let colour = tied(&element.colour_from, "setColour");
             let set = match &element.shows {
                 // A list's `{item}` is filled in as it's drawn, not by game
                 // code.
+                Shows::List { from, each, .. } => own_items(from, each).map(|(from, each)| {
+                    let one = "Array(string) words: []; loop";
+                    let (from, each) = (one_line(from), one_line(each));
+                    format!(
+                        "loop 1 {{ {one} ({each} item in {from}) {{ words.add(\"\"); }} Screens.setItems({part}, words); }}"
+                    )
+                }),
+                Shows::Text { words, .. } | Shows::Button { words, .. }
+                    if words.contains('{') && shown.items_from(element).is_some() =>
+                {
+                    let (from, each) = shown.items_from(element).unwrap_or_default();
+                    let (from, each) = (one_line(from), one_line(each));
+                    Some(format!(
+                        "loop 1 {{ Array(string) words: []; loop ({each} item in {from}) {{ words.add(either item == nothing? \"\" or \"{}\"); }} Screens.setItemWords({part}, words); }}",
+                        cas_text(words)
+                    ))
+                }
                 Shows::Text { words, .. } | Shows::Button { words, .. }
                     if words.contains('{') && !words.contains("{item}") =>
                 {
@@ -1890,7 +1984,7 @@ pub fn code(screens: &[(String, Screen)]) -> (String, Vec<(usize, String, String
                 }
                 _ => None,
             };
-            for set in [set, shown, colour].into_iter().flatten() {
+            for set in [set, seen, colour].into_iter().flatten() {
                 text.push_str("        ");
                 text.push_str(&set);
                 text.push('\n');

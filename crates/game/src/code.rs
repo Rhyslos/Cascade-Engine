@@ -527,6 +527,7 @@ pub fn check(text: &str, shown: &str, others: &[(String, String)], library: &str
         singles: singles(&info, &ours),
         entity_events: entity_events(&info),
         links: code_links(&info, &ours),
+        lists: lists(&info, &ours),
         states: info
             .definitions
             .iter()
@@ -556,6 +557,54 @@ pub struct Found {
     pub links: Vec<CodeLink>,
     /// The states its files make.
     pub states: Vec<CodeState>,
+    /// The lists its single modules keep.
+    pub lists: Lists,
+}
+
+/// The game's own lists a screen's list can show.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Lists {
+    /// Each as game code names it (`Bag.slots`), and what each of its items
+    /// is (`Slot`).
+    pub kept: Vec<(String, String)>,
+    /// The types an item can be: the data blocks, states and modules files
+    /// export, sorted.
+    pub types: Vec<String>,
+}
+
+/// The lists every exported single module in the files numbered `ours` keeps.
+fn lists(info: &cas::info::Info, ours: &BTreeSet<usize>) -> Lists {
+    let by_id: BTreeMap<usize, &cas::info::Definition> =
+        info.definitions.iter().map(|d| (d.id, d)).collect();
+    let mut found = Lists::default();
+    let exported = |d: &&cas::info::Definition| d.exported && ours.contains(&d.at.file);
+    for made in info.definitions.iter().filter(exported) {
+        match made.kind {
+            "data" | "state" => found.types.push(made.name.clone()),
+            "module" if !made.single => found.types.push(made.name.clone()),
+            "module" => {
+                for field in made
+                    .members
+                    .iter()
+                    .filter(|m| m.kind == "field" && !m.private)
+                {
+                    let ty = field
+                        .definition
+                        .and_then(|id| by_id.get(&id))
+                        .map(|d| &d.ty);
+                    let each = ty.and_then(|ty| ty.strip_prefix("Array(")?.strip_suffix(')'));
+                    if let Some(each) = each {
+                        let list = format!("{}.{}", made.name, field.name);
+                        found.kept.push((list, each.to_string()));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    found.types.sort();
+    found.types.dedup();
+    found
 }
 
 /// A state one of the game's files makes (`state Tool = [Hoe, Can];`).

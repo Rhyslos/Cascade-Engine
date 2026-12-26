@@ -872,3 +872,96 @@ fn an_older_file_s_tick_for_keys_is_always() {
     assert_eq!(with("").unwrap(), Keys::WhileHeld);
     assert!(with("keys = \"often\"\n").is_err());
 }
+
+/// A list of `items`, `wide` across, of slots 20 by 20 with a count each.
+fn bag(grid: bool, across: bool, wide: f32) -> Screen {
+    let mut list = Element::list("Slots");
+    (list.offset, list.size) = ([0.0; 2], [wide, 60.0]);
+    if let Shows::List {
+        gap,
+        grid: g,
+        across: a,
+        from,
+        each,
+    } = &mut list.shows
+    {
+        (*gap, *g, *a) = (2.0, grid, across);
+        (*from, *each) = ("Bag.slots".into(), "Slot".into());
+    }
+    let mut slot = Element::button("Slot");
+    (slot.offset, slot.size) = ([0.0; 2], [20.0, 20.0]);
+    slot.parent = Some("Slots".into());
+    let mut count = Element::text("Count");
+    count.parent = Some("Slot".into());
+    if let Shows::Text { words, .. } = &mut count.shows {
+        *words = "{item.count} \"left\"".into();
+    }
+    Screen {
+        elements: vec![list, slot, count],
+        ..Screen::default()
+    }
+}
+
+fn slots(screen: &Screen, many: usize) -> Vec<[f32; 2]> {
+    let laid = screen.layout(
+        [200.0, 200.0],
+        &Asks {
+            text_size: &|_, _| [5.0, 5.0],
+            shown: &|_| true,
+            items: &|_| many,
+            look: &|_| PartLook::default(),
+        },
+    );
+    let slots = laid.iter().filter(|l| l.element == 1);
+    slots.map(|l| [l.rect[0], l.rect[1]]).collect()
+}
+
+#[test]
+fn a_grid_fills_its_box_across_then_goes_on_below() {
+    // Three fit in 64: 20 + 2 + 20 + 2 + 20.
+    let grid = slots(&bag(true, true, 64.0), 5);
+    let places = [
+        [0.0, 0.0],
+        [22.0, 0.0],
+        [44.0, 0.0],
+        [0.0, 22.0],
+        [22.0, 22.0],
+    ];
+    assert_eq!(grid, places);
+    // Too narrow for one, there's one in each row.
+    assert_eq!(slots(&bag(true, true, 5.0), 2), [[0.0, 0.0], [0.0, 22.0]]);
+    assert_eq!(slots(&bag(false, true, 20.0), 2), [[0.0, 0.0], [22.0, 0.0]]);
+    assert_eq!(
+        slots(&bag(false, false, 64.0), 2),
+        [[0.0, 0.0], [0.0, 22.0]]
+    );
+}
+
+#[test]
+fn a_list_of_the_game_s_own_reads_back_and_its_code_is_left_out_of_a_finished_game() {
+    let mut screen = bag(true, true, 64.0);
+    assert_eq!(read(&write(&screen)).unwrap(), screen);
+    assert_eq!(
+        screen.items_from(&screen.elements[2]),
+        Some(("Bag.slots", "Slot"))
+    );
+    assert_eq!(screen.items_from(&screen.elements[0]), None);
+    let (text, lines) = code(&[("Bag".to_string(), screen.clone())]);
+    assert!(text.contains("loop (Slot item in Bag.slots)"), "{text}");
+    let at = |name: &str| lines.iter().filter(|(_, _, e)| e == name).count();
+    assert_eq!((at("Slots"), at("Slot"), at("Count")), (1, 0, 1));
+    leave_code_out(&mut screen);
+    let written = write(&screen);
+    assert!(
+        !written.contains("Bag.slots") && !written.contains("item"),
+        "{written}"
+    );
+    assert!(screen.items_from(&screen.elements[2]).is_some());
+}
+
+#[test]
+fn a_picture_of_nothing_is_none() {
+    let shown = |words: &str| runs(words).iter().filter_map(|r| r.icon.clone()).count();
+    assert_eq!((shown("[icon=Turnip]"), shown("[icon=nothing]")), (1, 0));
+    assert_eq!(plain("a [icon=nothing]b"), "a b");
+}

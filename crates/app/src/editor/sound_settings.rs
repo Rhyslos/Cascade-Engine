@@ -96,6 +96,7 @@ fn options_screen() -> Screen {
         pointed: [0.36, 0.36, 0.42, 1.0],
         corners: 2.0,
         heard,
+        align: game::screens::Align::Middle,
     };
     let mut elements = vec![
         Element {

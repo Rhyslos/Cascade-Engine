@@ -282,3 +282,67 @@ fn a_loop_of_parents_and_no_buttons_at_all_are_nothing_to_go_to() {
     parts.iter_mut().for_each(|p| p.hidden = true);
     assert_eq!(Menu::new(parts, Keys::WhileHeld, true).on(), None);
 }
+
+#[test]
+fn a_list_shows_the_game_s_own_things_as_they_change() {
+    let mut list = Element::list("Slots");
+    if let Shows::List { from, each, .. } = &mut list.shows {
+        (*from, *each) = ("Bag.slots".into(), "Slot".into());
+    }
+    let mut slot = button("Slot", [0.0, 0.0], Some("Slots"));
+    if let Shows::Button { words, .. } = &mut slot.shows {
+        *words = "{item.kind} \"{item.count}\"".into();
+    }
+    let screen = Screen {
+        elements: vec![list, slot],
+        keys: Keys::Always,
+        ..Screen::default()
+    };
+    let shown = [("Menu".to_string(), screen)];
+    let (code, _) = crate::screens::code(&shown);
+    let source = format!(
+        r#"import Pressed from "game";
+data Slot {{ string kind; int count; }}
+single module Bag {{
+    Array(Slot) slots: [{{ kind: "Hoe", count: 1 }}, nothing];
+    link Pressed: used;
+    method used(int item, string words) {{
+        print("{{item}} {{words}}");
+        slots[0].count +: 1;
+        slots.add({{ kind: "Egg", count: 3 }});
+    }}
+}}
+{code}end
+"#
+    );
+    let names = Names {
+        screens: vec![("Menu".into(), vec!["Slots".into(), "Slot".into()])],
+        screen_events: vec!["Pressed".into()],
+        ..Names::default()
+    };
+    let tables = [];
+    let none = BTreeMap::new();
+    let mut bridge =
+        Bridge::cas_with_tables(&source, "bag.cas", 1, &[], none, &[], &names, &tables, &[])
+            .unwrap_or_else(|why| panic!("{}", why.0));
+    bridge.set_screens(&shown);
+    bridge.show_screens(&["Menu".to_string()]);
+    let mut menu = Menu {
+        bridge,
+        world: World::default(),
+        devices: Devices::default(),
+        tick: 0,
+    };
+    menu.go();
+    let words = |menu: &Menu| menu.bridge.screen_state().item_words["Menu.Slot"].clone();
+    assert_eq!(
+        words(&menu),
+        ["Hoe \"1\"", ""],
+        "an empty place shows nothing"
+    );
+    menu.go();
+    assert_eq!(menu.on().as_deref(), Some("Menu.Slot 0"));
+    assert_eq!(menu.tap("Space"), ["0 Hoe \"1\""]);
+    assert_eq!(words(&menu), ["Hoe \"2\"", "", "Egg \"3\""]);
+    assert_eq!(menu.bridge.screen_state().items["Menu.Slots"].len(), 3);
+}

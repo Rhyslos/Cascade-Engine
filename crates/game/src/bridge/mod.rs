@@ -214,6 +214,7 @@ pub const CALLS: &[&str] = &[
     "show_part",
     "set_part_colour",
     "set_items",
+    "set_item_words",
     "set_save_pictures",
     "finish_typing",
     "button_lit",
