@@ -214,6 +214,12 @@ pub struct Frame {
     pub pressed: Vec<Pressed>,
     /// What was typed since the last tick, in order, for a text box.
     pub typed: Vec<Typed>,
+    /// The gamepad's buttons that went down since the last tick.
+    pub pads: Vec<String>,
+    /// The way the gamepad's arrows or left stick are pushed, right and up.
+    pub lean: [f32; 2],
+    /// Whether the last thing pressed was the gamepad's.
+    pub by_pad: bool,
 }
 
 impl Frame {
@@ -292,6 +298,8 @@ pub struct Devices {
     screens_own: BTreeSet<String>,
     /// What was typed since the last tick.
     typed: Vec<Typed>,
+    /// Whether the last thing pressed was the gamepad's.
+    by_pad: bool,
     /// How far a stick must lean before it counts, if not [`DEAD_ZONE`]:
     /// the game's own, from its settings.
     dead_zone: Option<f32>,
@@ -321,6 +329,7 @@ impl Devices {
             if self.down.insert(input.to_string()) {
                 self.went_down.insert(input.to_string());
             }
+            self.by_pad = input.starts_with("Pad ");
             if let Some(typed) = Typed::of_key(input) {
                 self.type_in(typed);
             }
@@ -475,6 +484,10 @@ impl Devices {
         }
         self.button_was = held;
         self.button_went_up &= waits && !self.button_was;
+        frame.lean = self.lean();
+        frame.by_pad = self.by_pad;
+        let of_pad = self.went_down.iter().filter(|i| i.starts_with("Pad "));
+        frame.pads = of_pad.cloned().collect();
         let mut went_down = std::mem::take(&mut self.went_down);
         // A click counts where it was made, though the mouse has gone on.
         let clicked = |input: &String| input.starts_with("Mouse ") && !self.waits(input);
@@ -489,6 +502,21 @@ impl Devices {
         frame.pressed = std::mem::take(&mut self.pressed);
         frame.typed = std::mem::take(&mut self.typed);
         frame
+    }
+
+    /// The way the gamepad's arrows or left stick are pushed.
+    fn lean(&self) -> [f32; 2] {
+        let on = |input: &str| {
+            let down = self.down.contains(input) || self.went_down.contains(input);
+            f32::from(u8::from(down))
+        };
+        let arrows = [
+            on("Pad Right") - on("Pad Left"),
+            on("Pad Up") - on("Pad Down"),
+        ];
+        let dead = self.dead_zone.unwrap_or(DEAD_ZONE);
+        let stick = stick_lean(self.sticks.left, dead);
+        at_most_one([arrows[0] + stick[0], arrows[1] + stick[1]])
     }
 
     /// Whether the game's actions hear `input`: not one a screen keeps, or

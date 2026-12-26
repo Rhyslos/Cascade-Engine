@@ -1194,6 +1194,9 @@ impl Editor {
                 }
             }
         }
+        // The keyboard a player types on, over them all.
+        let keyboard = state.keyboard.as_deref().cloned();
+        screens.extend(keyboard.map(|made| (game::keyboard::SCREEN.to_string(), made)));
         screens
     }
 

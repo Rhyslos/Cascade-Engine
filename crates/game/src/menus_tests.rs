@@ -578,3 +578,84 @@ fn tab_a_click_elsewhere_and_a_hidden_screen_end_typing() {
     assert!(menu.go().is_empty());
     assert_eq!(menu.typing_in(), None);
 }
+
+#[test]
+fn a_gamepad_types_on_a_keyboard_on_the_screen() {
+    let mut menu = naming();
+    let keyboard = |menu: &Menu| menu.bridge.screen_state().keyboard.is_some();
+    // Keys bring none up; the gamepad's Accept does, on a letter.
+    menu.type_in(" ");
+    assert!(!keyboard(&menu));
+    menu.tap("Escape");
+    menu.tap("Pad A");
+    assert!(keyboard(&menu));
+    let key = |n: usize| Some(format!("On-screen keyboard.Letter {n}"));
+    assert_eq!(menu.on(), key(10));
+    let shift = |menu: &Menu| menu.words("On-screen keyboard.Shift");
+    assert_eq!(shift(&menu).as_deref(), Some("abc"));
+    // Capitals first, then small letters.
+    menu.tap("Pad A");
+    assert_eq!(shift(&menu).as_deref(), Some("ABC"));
+    menu.tap("Pad Right");
+    menu.tap("Pad A");
+    menu.tap("Pad Up");
+    assert_eq!(menu.on(), key(1));
+    menu.tap("Pad A");
+    menu.tap("Pad Y");
+    menu.tap("Pad A");
+    menu.tap("Pad X");
+    assert_eq!(menu.words("Menu.Name").as_deref(), Some("Qw2 "));
+    // Down past the letters to the wide keys.
+    for _ in 0..4 {
+        menu.tap("Pad Down");
+    }
+    assert_eq!(menu.on().as_deref(), Some("On-screen keyboard.Shift"));
+    for _ in 0..3 {
+        menu.tap("Pad Right");
+    }
+    assert_eq!(menu.on().as_deref(), Some("On-screen keyboard.Done"));
+    assert_eq!(menu.tap("Pad A"), ["named Qw2 , in it Qw2 "]);
+    assert!(!keyboard(&menu));
+    assert_eq!(menu.on().as_deref(), Some("Menu.Name"));
+    // B puts back, Start keeps.
+    menu.tap("Pad A");
+    menu.tap("Pad X");
+    menu.tap("Pad B");
+    assert_eq!(menu.words("Menu.Name").as_deref(), Some("Qw2 "));
+    menu.tap("Pad A");
+    menu.tap("Pad X");
+    assert_eq!(menu.tap("Pad Start"), ["named Qw2, in it Qw2"]);
+}
+
+#[test]
+fn the_keyboard_goes_for_real_keys_and_comes_for_a_mouse_s_second_click() {
+    use crate::typing::heard_as;
+    let mut menu = naming();
+    let keyboard = |menu: &Menu| menu.bridge.screen_state().keyboard.is_some();
+    menu.tap("Pad A");
+    assert!(keyboard(&menu));
+    menu.type_in("a");
+    assert!(!keyboard(&menu), "real keys are there");
+    assert!(menu.typing_in().is_some());
+    menu.tap("Pad A");
+    assert!(keyboard(&menu), "back with the gamepad");
+    menu.tap("Enter");
+    // A double-click brings none up; another click later does.
+    let click = heard_as("Menu.Name");
+    menu.click("Menu.Name", &click);
+    menu.click("Menu.Name", &click);
+    assert!(!keyboard(&menu));
+    for _ in 0..60 {
+        menu.go();
+    }
+    menu.click("Menu.Name", &click);
+    assert!(keyboard(&menu));
+    // Clicked on, it types, and it's no click elsewhere.
+    menu.click("On-screen keyboard.Space", "key space");
+    assert_eq!(menu.words("Menu.Name").as_deref(), Some("a "));
+    assert!(keyboard(&menu));
+    assert_eq!(
+        menu.click("On-screen keyboard.Done", "key done"),
+        ["named a , in it a "]
+    );
+}

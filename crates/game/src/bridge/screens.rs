@@ -98,6 +98,9 @@ pub struct ScreenState {
     pub hints: BTreeMap<String, String>,
     /// The text box the player is typing in.
     pub typing_in: Option<super::typing::TypingIn>,
+    /// The keyboard on the screen, while a player types on it: drawn over the
+    /// screens shown.
+    pub keyboard: Option<std::sync::Arc<Screen>>,
     /// The button the player's keys or gamepad are on, in a menu.
     pub on_button: Option<super::menus::OnButton>,
 }

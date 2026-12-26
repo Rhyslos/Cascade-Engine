@@ -1230,3 +1230,6 @@ What a bug's fix had to choose, for the project lead to change.
 - **Clicking elsewhere keeps the words,** as Tab does. *Alternative:* it puts them back, as Esc does.
 - **A text box is one line, with a caret but no marking of words,** and a click puts the caret at the end. *Alternative:* a caret where it's clicked, marking and copying, once a game needs longer words.
 - **A text box can't be in a list:** it's a mistake that says to drag it out. *Alternative:* words of its own for each item.
+- **The keyboard on the screen has the letters of languages written with Latin ones** (English, the Nordic ones, German, Dutch, French, Spanish, Portuguese, Italian, Polish, Czech, Slovak, Hungarian, Romanian and Turkish), by the game's own Settings language. *Alternative:* Greek, Cyrillic and others too, once a game is translated into one.
+- **It starts on capitals in an empty box, and goes on in small letters after one.** *Alternative:* always small, with ABC for each capital.
+- **Its buttons are the gamepad's own, whatever the game's actions use:** A, B, X, Y, Start, and the arrows or left stick. *Alternative:* the game's Accept, Cancel and Move.
