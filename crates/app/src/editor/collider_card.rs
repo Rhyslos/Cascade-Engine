@@ -7,13 +7,12 @@ use crate::ui::widgets;
 use eframe::egui::{self};
 use game::world::{EntityId, World};
 
-/// The Collider card of the entity `id`, picked alone: its shape (a box,
-/// a line, or its tile map's cells, greyed without a tile map, on a switch
-/// as the Zone card's), a
-/// box's size and offset or a line's points (with Add a point and Remove
-/// the last), whether it's one-way (not for a line, always stood on from
+/// The Collider card of the entity `id`, picked alone: its shape (a box, a
+/// circle, a pill, a freeform shape, a line, or its tile map's cells, greyed
+/// without a tile map), its size and offset or its points (with Add a point
+/// and Remove the last), whether a box turns with its entity, whether it's one-way (not for a line, always stood on from
 /// above), whether it carries what stands on it,
-/// the layers it's on, and Remove the
+/// the layers it's on, what it's like to touch, and Remove the
 /// collider; or Add a collider for an entity without one (its tiles for a
 /// tile map, otherwise a box a unit square standing on its feet, on layer
 /// 1). Once a field lets go, the
@@ -35,6 +34,7 @@ pub(super) fn collider_card(
     let entity = world.get(id)?;
     let name = entity.name.clone();
     let has_map = entity.tiles.is_some();
+    let has_body = entity.body.is_some();
     // The tiles painted, each once, for a collider of tiles' floor.
     let painted: Vec<String> = entity
         .tiles
@@ -65,27 +65,50 @@ pub(super) fn collider_card(
                     }
                 },
                 |ui| {
-                    fields::row(ui, "Shape", |ui| {
+                    fields::tall_row(ui, "Shape", |ui| {
                         let at = match shown.shape {
                             Shape::Box { .. } => 0,
-                            Shape::Line { .. } => 1,
-                            Shape::Tiles => 2,
+                            Shape::Circle { .. } => 1,
+                            Shape::Pill { .. } => 2,
+                            Shape::Outline { .. } => 3,
+                            Shape::Line { .. } => 4,
+                            Shape::Tiles => 5,
                         };
-                        // A switch as the Zone card's; Tiles greyed for
-                        // an entity with no tile map.
+                        // Two rows of a switch as the Zone card's; Tiles
+                        // greyed for an entity with no tile map.
                         let mut chosen = at;
-                        let choices = [(0, "Box"), (1, "Line"), (2, "Tiles")];
-                        if widgets::segmented_some(
-                            ui,
-                            "Collider shape",
-                            &mut chosen,
-                            &choices,
-                            |n| n != 2 || has_map || at == 2,
-                        ) && chosen != at
-                        {
+                        let rows = [
+                            [(0, "Box"), (1, "Circle"), (2, "Pill")],
+                            [(3, "Freeform"), (4, "Line"), (5, "Tiles")],
+                        ];
+                        ui.vertical(|ui| {
+                            for (n, choices) in rows.iter().enumerate() {
+                                ui.push_id(n, |ui| {
+                                    widgets::segmented_some(
+                                        ui,
+                                        "Collider shape",
+                                        &mut chosen,
+                                        choices,
+                                        |n| n != 5 || has_map || at == 5,
+                                    );
+                                });
+                            }
+                        });
+                        if chosen != at {
+                            let (size, offset) = fitted_box(fit, [1.0, 1.0]);
                             shown.shape = match chosen {
-                                1 => new_line(),
-                                2 => Shape::Tiles,
+                                1 => Shape::Circle {
+                                    radius: size[0].min(size[1]) / 2.0,
+                                    offset,
+                                },
+                                2 => Shape::Pill { size, offset },
+                                3 => {
+                                    let [w, h] = [size[0] / 2.0, size[1]];
+                                    let points = vec![[-w, 0.0], [w, 0.0], [w, h], [-w, h]];
+                                    Shape::Outline { points }
+                                }
+                                4 => new_line(),
+                                5 => Shape::Tiles,
                                 _ => new_box(),
                             };
                             pending.step = Some(whose("collider's shape"));
@@ -118,7 +141,9 @@ pub(super) fn collider_card(
                             "Every other painted tile blocks, but those set as not Solid on the tile map's page: one tile map holds the floor and its walls.",
                         );
                     }
-                    if let Shape::Line { points } = &mut shown.shape {
+                    let closed = matches!(shown.shape, Shape::Outline { .. });
+                    let least = if closed { 3 } else { 2 };
+                    if let Shape::Line { points } | Shape::Outline { points } = &mut shown.shape {
                         for (n, point) in points.iter_mut().enumerate() {
                             fields::row(ui, &format!("Point {}", n + 1), |ui| {
                                 let width = fields::share_of(ui, 2);
@@ -136,7 +161,7 @@ pub(super) fn collider_card(
                                         &number,
                                         width,
                                     );
-                                    holding |= pending.note(&r, || whose("collider's line"));
+                                    holding |= pending.note(&r, || whose("collider's points"));
                                 }
                             });
                         }
@@ -149,25 +174,45 @@ pub(super) fn collider_card(
                             {
                                 let last = points[points.len() - 1];
                                 points.push([last[0] + 1.0, last[1]]);
-                                pending.step = Some(whose("collider's line"));
+                                pending.step = Some(whose("collider's points"));
                             }
                             if ui
-                                .add_enabled_ui(points.len() > 2, |ui| {
+                                .add_enabled_ui(points.len() > least, |ui| {
                                     widgets::plain(ui, "Remove the last")
                                 })
                                 .inner
                                 .clicked()
                             {
                                 points.pop();
-                                pending.step = Some(whose("collider's line"));
+                                pending.step = Some(whose("collider's points"));
                             }
                         });
                         widgets::sentence(
                             ui,
-                            "Ground stood on from above: walked up and down slopes up to 50°, jumped up through from below.",
+                            if closed {
+                                "Solid inside its points, going round: drag them in the view, or the small + between two to add one."
+                            } else {
+                                "Ground stood on from above: walked up and down slopes up to 50°, jumped up through from below."
+                            },
                         );
                     }
-                    if let Shape::Box { size, offset } = &mut shown.shape {
+                    if let Shape::Circle { radius, .. } = &mut shown.shape {
+                        fields::row(ui, "Radius", |ui| {
+                            let number = Number {
+                                range: 0.0..=f64::from(BIGGEST),
+                                ..Number::default()
+                            };
+                            let r = fields::number_box(
+                                ui,
+                                "Collider radius",
+                                radius,
+                                &number,
+                                f32::INFINITY,
+                            );
+                            holding |= pending.note(&r, || whose("collider's size"));
+                        });
+                    }
+                    if let Shape::Box { size, .. } | Shape::Pill { size, .. } = &mut shown.shape {
                         fields::row(ui, "Size", |ui| {
                             let width = fields::share_of(ui, 2);
                             for (n, axis, field) in [(0, Axis::W, "Width"), (1, Axis::H, "Height")]
@@ -181,6 +226,11 @@ pub(super) fn collider_card(
                                 holding |= pending.note(&r, || whose("collider's size"));
                             }
                         });
+                    }
+                    if let Shape::Box { offset, .. }
+                    | Shape::Pill { offset, .. }
+                    | Shape::Circle { offset, .. } = &mut shown.shape
+                    {
                         fields::row(ui, "Offset", |ui| {
                             let width = fields::share_of(ui, 2);
                             for (n, axis, field) in
@@ -192,6 +242,10 @@ pub(super) fn collider_card(
                                 holding |= pending.note(&r, || whose("collider's offset"));
                             }
                         });
+                    }
+                    if matches!(shown.shape, Shape::Box { .. }) && !has_body {
+                        let r = fields::checkbox_row(ui, "Turns with its entity", &mut shown.turns);
+                        pending.note(&r, || whose("collider"));
                     }
                     let is_line = matches!(shown.shape, Shape::Line { .. });
                     if !is_line {
@@ -221,6 +275,7 @@ pub(super) fn collider_card(
                         }
                     });
                     widgets::sentence(ui, "Things block each other only on a layer they share.");
+                    holding |= touch_rows(ui, pending, &mut shown.surface, &whose);
                 },
             );
             if remove_asked.get() {
@@ -230,11 +285,11 @@ pub(super) fn collider_card(
         }
         None => {
             if add {
-                collider = Some(Collider::solid(if has_map {
-                    Shape::Tiles
-                } else {
-                    new_box()
-                }));
+                let shape = if has_map { Shape::Tiles } else { new_box() };
+                collider = Some(Collider {
+                    turns: has_body,
+                    ..Collider::solid(shape)
+                });
                 pending.step = Some(format!("Give {name} a collider"));
             }
         }
@@ -249,6 +304,50 @@ pub(super) fn collider_card(
         return None;
     }
     pending.take()
+}
+
+/// The Collider card's rows for what it's like to touch, for things with a
+/// Body: whether a number is being held.
+fn touch_rows(
+    ui: &mut egui::Ui,
+    pending: &mut Pending,
+    surface: &mut Option<Box<game::colliders::Surface>>,
+    whose: &dyn Fn(&str) -> String,
+) -> bool {
+    use game::colliders::{FASTEST_ALONG, HEAVIEST_UNIT, MOST_GRIP, Surface};
+    fields::group_heading(ui, "Touched by bodies");
+    let mut feel = surface.as_deref().cloned().unwrap_or_default();
+    let mut holding = false;
+    for (label, value, least, most) in [
+        ("Grip", &mut feel.grip, 0.0, MOST_GRIP),
+        ("Bounce", &mut feel.bounce, 0.0, 1.0),
+        ("Slows rolling", &mut feel.rolls, 0.0, MOST_GRIP),
+        (
+            "Carries along",
+            &mut feel.along,
+            -FASTEST_ALONG,
+            FASTEST_ALONG,
+        ),
+        ("Heaviness", &mut feel.heavy, 0.0, HEAVIEST_UNIT),
+    ] {
+        fields::row(ui, label, |ui| {
+            let number = Number {
+                range: f64::from(least)..=f64::from(most),
+                speed: 0.01,
+                ..Number::default()
+            };
+            let r = fields::number_box(ui, label, value, &number, f32::INFINITY);
+            holding |= pending.note(&r, || whose("collider's touch"));
+        });
+    }
+    let r = fields::checkbox_row(ui, "Its own grip and bounce always count", &mut feel.wins);
+    pending.note(&r, || whose("collider's touch"));
+    widgets::sentence(
+        ui,
+        "Grip: 0 is ice, 1 rubber. Bounce: 1 comes back as high. Carries along is a conveyor, in units a second. Heaviness is what each square unit weighs.",
+    );
+    *surface = (feel != Surface::default()).then(|| Box::new(feel));
+    holding
 }
 
 /// A new box's size and offset: `fit` (the picture the entity shows, in

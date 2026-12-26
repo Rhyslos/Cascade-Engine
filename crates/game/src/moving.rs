@@ -470,6 +470,11 @@ impl World {
                 Shape::Tiles | Shape::Line { .. } => {
                     ([placed.position, placed.position], collider.layers)
                 }
+                round => (
+                    crate::colliders::round_area(&upright, round)
+                        .unwrap_or([placed.position, placed.position]),
+                    collider.layers,
+                ),
             },
             None => ([placed.position, placed.position], FIRST_LAYER),
         };

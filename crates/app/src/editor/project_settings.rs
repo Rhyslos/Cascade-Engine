@@ -2,7 +2,7 @@
 //! own beside the levels, tables and screens, kept in its project file.
 //! While it's in front the left panel lists its categories and their pages
 //! (`settings_list`): Game (Picture, Time), Rendering (Pictures), Moving and
-//! colliding (Slopes, Layers), Input (Actions, `input_page.rs`), Tags
+//! colliding (Physics, Layers), Input (Actions, `input_page.rs`), Tags
 //! (`tags.rs`) and Languages. Plain settings are rows, as Solis's settings
 //! pages have them: a dot and Reset on one changed from how a new project
 //! has it.
@@ -173,7 +173,7 @@ pub(super) enum SettingsPage {
     Graphics,
     DrawLayers,
     Palettes,
-    Slopes,
+    Physics,
     Layers,
     Actions,
     Gamepad,
@@ -212,7 +212,7 @@ pub(super) const CATEGORIES: [(&str, &[SettingsPage]); 8] = [
     ("Sound", &[SettingsPage::Sound]),
     (
         "Moving and colliding",
-        &[SettingsPage::Slopes, SettingsPage::Layers],
+        &[SettingsPage::Physics, SettingsPage::Layers],
     ),
     (
         "Input",
@@ -246,7 +246,7 @@ impl SettingsPage {
             Self::Palettes => "Palettes",
             Self::Gamepad => "Gamepad",
             Self::Mouse => "Mouse",
-            Self::Slopes => "Slopes",
+            Self::Physics => "Physics",
             Self::Layers => "Layers",
             Self::Actions => "Actions",
             Self::Tags => "Tags",
@@ -286,7 +286,7 @@ impl SettingsPage {
                 "draw layers order depth z front back behind sort feet background foreground"
             }
             Self::Palettes => "palettes colours recolour swap",
-            Self::Slopes => "steepest slope walk wall",
+            Self::Physics => "steepest slope walk wall gravity fall body",
             Self::Layers => "collision layers names",
             Self::Actions => "input actions keys gamepad mouse buttons axis",
             Self::Gamepad => "gamepad stick dead zone controller trigger rumble vibration away",
@@ -477,7 +477,7 @@ impl Editor {
             SettingsPage::Picture
             | SettingsPage::Time
             | SettingsPage::Pictures
-            | SettingsPage::Slopes
+            | SettingsPage::Physics
             | SettingsPage::Identity
             | SettingsPage::Window
             | SettingsPage::Starting
@@ -826,7 +826,7 @@ impl Editor {
                     pixels.smooth_pictures = new.smooth_pictures;
                 }
             }
-            SettingsPage::Slopes => {
+            SettingsPage::Physics => {
                 fields::section_caps(ui, "Slopes");
                 if fields::setting_row(
                     ui,
@@ -846,6 +846,29 @@ impl Editor {
                     },
                 ) {
                     rules.steepest_slope = new_rules.steepest_slope;
+                }
+                fields::section_caps(ui, "Gravity");
+                if fields::setting_row(
+                    ui,
+                    "Gravity",
+                    "How what has a Body falls, in units a second faster each second, across and up. A game seen from above wants 0 and 0.",
+                    rules.gravity != new_rules.gravity,
+                    |ui| {
+                        let most = f64::from(crate::project::MOST_GRAVITY);
+                        for (n, axis, name) in
+                            [(0, Axis::X, "Gravity across"), (1, Axis::Y, "Gravity up")]
+                        {
+                            let number = Number {
+                                range: -most..=most,
+                                speed: 0.5,
+                                ..Number::default()
+                            }
+                            .on(axis);
+                            fields::number_box(ui, name, &mut rules.gravity[n], &number, SEED_W);
+                        }
+                    },
+                ) {
+                    rules.gravity = new_rules.gravity;
                 }
             }
             _ => {}

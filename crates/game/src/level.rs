@@ -26,7 +26,16 @@
 //! (`line = [[-1, 0], [1, 0.5]]`, each from the entity), with
 //! `one_way = true` for one solid only from above, `layers = [1, 3]` for the layers it's on (left out
 //! for layer 1 alone), and `carries = true` for one that carries what
-//! stands on it: `[entity.collider]` under its entity.
+//! stands on it: `[entity.collider]` under its entity. A circle has a `radius`
+//! and an `offset`; a pill is a box with `pill = true`; an outline is
+//! `outline = [[…], …]`. `turns = true` for a box that turns with its
+//! entity, and `surface = { grip = 0.6, bounce = 0.5 }` for what it's like to
+//! touch, each part left out as made.
+//!
+//! A body is `[entity.body]`, each of its settings left out as made: how it
+//! `moves` ("by hand" or "still"), its `weight`, share of `gravity`, and the
+//! rest of its card; in a saved game, how it's `moving` and `spinning`,
+//! whether it's `asleep`, and the number it was `born` with.
 //!
 //! A copy of a saved entity is `[entity.link]`: its file's ID, and the
 //! parts it has as its own (`own = ["look"]`); only those parts are written
@@ -99,7 +108,7 @@
 //! and kept so a saved game comes back as it was.
 
 use crate::clips::{Facing, Playing};
-use crate::colliders::{BIGGEST, Collider, FIRST_LAYER, LAYERS, MOST_POINTS, Shape};
+use crate::colliders::{BIGGEST, Collider, FIRST_LAYER, LAYERS, MOST_POINTS, Shape, Surface};
 use crate::world::{EntityId, Look, Transform, World};
 use crate::zones::ZoneShape;
 use serde::{Deserialize, Serialize};
@@ -221,6 +230,8 @@ struct Saved {
     camera_area: Option<SavedCameraArea>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     character: Option<SavedCharacter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    body: Option<SavedBody>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     text: Option<SavedText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -590,6 +601,178 @@ struct SavedCharacter {
     rising: bool,
 }
 
+/// A body as written: what's not as made, and how it's going in a saved
+/// game.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct SavedBody {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    moves: Option<String>,
+    #[serde(skip_serializing_if = "is_false")]
+    off: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    weight: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    gravity: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    slows: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    spin_slows: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    drag: Option<f64>,
+    #[serde(skip_serializing_if = "is_origin")]
+    push: [f64; 2],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    twist: Option<f64>,
+    #[serde(skip_serializing_if = "is_false")]
+    lock_across: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    lock_up: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    upright: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    fast: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    never_sleeps: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    middle: Option<[f64; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    turning: Option<f64>,
+    // How it's going, in a saved game.
+    #[serde(skip_serializing_if = "is_origin")]
+    moving: [f64; 2],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    spinning: Option<f64>,
+    #[serde(skip_serializing_if = "is_false")]
+    asleep: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    born: Option<u64>,
+}
+
+/// `body` as written, `played` for a saved game.
+fn saved_body(body: &crate::body::Body, played: bool) -> SavedBody {
+    let made = crate::body::Body::default();
+    let other = |v: f32, made: f32| (v != made).then(|| written(v));
+    SavedBody {
+        moves: (body.moves != made.moves).then(|| body.moves.word().to_string()),
+        off: !body.on,
+        weight: body.weight.map(written),
+        gravity: other(body.gravity, made.gravity),
+        slows: other(body.slows, made.slows),
+        spin_slows: other(body.spin_slows, made.spin_slows),
+        drag: other(body.drag, made.drag),
+        push: body.push.map(written),
+        twist: other(body.twist, made.twist),
+        lock_across: body.lock[0],
+        lock_up: body.lock[1],
+        upright: body.upright,
+        fast: body.fast,
+        never_sleeps: !body.sleeps,
+        middle: body.middle.map(|m| m.map(written)),
+        turning: body.turning.map(written),
+        moving: if played {
+            body.moving.map(written)
+        } else {
+            [0.0; 2]
+        },
+        spinning: if played {
+            other(body.spinning, 0.0)
+        } else {
+            None
+        },
+        asleep: played && body.asleep,
+        born: (played && body.born != 0).then_some(body.born),
+    }
+}
+
+/// The body `saved` of entity `n`.
+fn read_body(saved: &SavedBody, n: usize) -> Result<crate::body::Body, LevelError> {
+    use crate::body::{Body, Moves};
+    let made = Body::default();
+    let or = |v: Option<f64>, made: f32| v.map_or(made, |v| v as f32);
+    let moves = match &saved.moves {
+        None => Moves::Falls,
+        Some(word) => Moves::named(word).ok_or_else(|| {
+            LevelError(format!(
+                "entity {n}'s body moves \"{word}\", which is none of falls, by hand and still"
+            ))
+        })?,
+    };
+    let body = Body {
+        moves,
+        on: !saved.off,
+        weight: saved.weight.map(|v| v as f32),
+        gravity: or(saved.gravity, made.gravity),
+        slows: or(saved.slows, made.slows),
+        spin_slows: or(saved.spin_slows, made.spin_slows),
+        drag: or(saved.drag, made.drag),
+        push: saved.push.map(|v| v as f32),
+        twist: or(saved.twist, made.twist),
+        lock: [saved.lock_across, saved.lock_up],
+        upright: saved.upright,
+        fast: saved.fast,
+        sleeps: !saved.never_sleeps,
+        middle: saved.middle.map(|m| m.map(|v| v as f32)),
+        turning: saved.turning.map(|v| v as f32),
+        moving: saved.moving.map(|v| v as f32),
+        spinning: or(saved.spinning, 0.0),
+        asleep: saved.asleep,
+        born: saved.born.unwrap_or(0),
+    };
+    match crate::body::body_problem(&body) {
+        Some(why) => Err(LevelError(format!("entity {n}'s body: {why}"))),
+        None => Ok(body),
+    }
+}
+
+/// What a collider is like to touch, as written: what's not as made.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct SavedSurface {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    grip: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bounce: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rolls: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    along: Option<f64>,
+    #[serde(skip_serializing_if = "is_false")]
+    wins: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    heavy: Option<f64>,
+}
+
+fn saved_surface(surface: &Surface) -> SavedSurface {
+    let made = Surface::default();
+    let other = |v: f32, made: f32| (v != made).then(|| written(v));
+    SavedSurface {
+        grip: other(surface.grip, made.grip),
+        bounce: other(surface.bounce, made.bounce),
+        rolls: other(surface.rolls, made.rolls),
+        along: other(surface.along, made.along),
+        wins: surface.wins,
+        heavy: other(surface.heavy, made.heavy),
+    }
+}
+
+fn read_surface(saved: &SavedSurface, n: usize) -> Result<Surface, LevelError> {
+    let made = Surface::default();
+    let or = |v: Option<f64>, made: f32| v.map_or(made, |v| v as f32);
+    let surface = Surface {
+        grip: or(saved.grip, made.grip),
+        bounce: or(saved.bounce, made.bounce),
+        rolls: or(saved.rolls, made.rolls),
+        along: or(saved.along, made.along),
+        wins: saved.wins,
+        heavy: or(saved.heavy, made.heavy),
+    };
+    match surface.problem() {
+        Some(why) => Err(LevelError(format!("entity {n}'s collider: {why}"))),
+        None => Ok(surface),
+    }
+}
+
 /// A camera area as written.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -608,6 +791,21 @@ struct SavedCameraArea {
 struct SavedCollider {
     #[serde(default, skip_serializing_if = "is_false")]
     tiles: bool,
+    /// A circle's, from its middle to its edge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    radius: Option<f64>,
+    /// The box is a pill, its shorter ends round.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pill: bool,
+    /// An outline's points, each from the entity's place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    outline: Option<Vec<[f64; 2]>>,
+    /// A box that turns with its entity.
+    #[serde(default, skip_serializing_if = "is_false")]
+    turns: bool,
+    /// What it's like to touch, when it isn't as made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    surface: Option<SavedSurface>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     size: Option<[f64; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -743,6 +941,36 @@ fn is_clear(v: &[f64; 4]) -> bool {
 /// `f32`, so a file shows `0.1`, not `0.10000000149011612`.
 fn written(v: f32) -> f64 {
     format!("{v}").parse().unwrap_or(0.0)
+}
+
+/// A collider's points as read, at least `least` of them: `what` they are.
+fn read_points(
+    points: &[[f64; 2]],
+    what: &str,
+    least: usize,
+    n: usize,
+) -> Result<Vec<[f32; 2]>, LevelError> {
+    if !(least..=MOST_POINTS).contains(&points.len()) {
+        return Err(LevelError(format!(
+            "entity {n}'s collider {what} has {} points, and it has from {least} to {MOST_POINTS}",
+            points.len()
+        )));
+    }
+    points
+        .iter()
+        .map(|p| {
+            let point = [
+                read_number(p[0], "collider", n)?,
+                read_number(p[1], "collider", n)?,
+            ];
+            if point.iter().any(|v| v.abs() > BIGGEST) {
+                return Err(LevelError(format!(
+                    "entity {n}'s collider {what} goes farther than {BIGGEST} units from it"
+                )));
+            }
+            Ok(point)
+        })
+        .collect()
 }
 
 /// A number as read, refusing ones that aren't numbers or don't fit.
@@ -929,41 +1157,50 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                 stretch: look.stretch.map(written),
                 palette: look.palette.clone(),
             }),
-            collider: entity
-                .collider
-                .as_ref()
-                .map(|collider| match &collider.shape {
-                    Shape::Box { size, offset } => SavedCollider {
-                        tiles: false,
-                        size: Some(size.map(written)),
-                        offset: Some(offset.map(written)),
-                        line: None,
-                        one_way: collider.one_way,
-                        layers: saved_layers(collider.layers),
-                        carries: collider.carries,
-                        walked_over: Vec::new(),
-                    },
-                    Shape::Tiles => SavedCollider {
-                        tiles: true,
-                        size: None,
-                        offset: None,
-                        line: None,
-                        one_way: collider.one_way,
-                        layers: saved_layers(collider.layers),
-                        carries: collider.carries,
-                        walked_over: collider.walked_over.clone(),
-                    },
-                    Shape::Line { points } => SavedCollider {
-                        tiles: false,
-                        size: None,
-                        offset: None,
-                        line: Some(points.iter().map(|p| p.map(written)).collect()),
-                        one_way: false,
-                        layers: saved_layers(collider.layers),
-                        carries: collider.carries,
-                        walked_over: Vec::new(),
-                    },
-                }),
+            collider: entity.collider.as_ref().map(|collider| {
+                let points =
+                    |points: &[[f32; 2]]| Some(points.iter().map(|p| p.map(written)).collect());
+                let mut saved = SavedCollider {
+                    tiles: false,
+                    radius: None,
+                    pill: false,
+                    outline: None,
+                    turns: collider.turns,
+                    surface: collider.surface.as_deref().map(saved_surface),
+                    size: None,
+                    offset: None,
+                    line: None,
+                    one_way: collider.one_way,
+                    layers: saved_layers(collider.layers),
+                    carries: collider.carries,
+                    walked_over: Vec::new(),
+                };
+                match &collider.shape {
+                    Shape::Box { size, offset } => {
+                        saved.size = Some(size.map(written));
+                        saved.offset = Some(offset.map(written));
+                    }
+                    Shape::Circle { radius, offset } => {
+                        saved.radius = Some(written(*radius));
+                        saved.offset = Some(offset.map(written));
+                    }
+                    Shape::Pill { size, offset } => {
+                        saved.pill = true;
+                        saved.size = Some(size.map(written));
+                        saved.offset = Some(offset.map(written));
+                    }
+                    Shape::Outline { points: all } => saved.outline = points(all),
+                    Shape::Tiles => {
+                        saved.tiles = true;
+                        saved.walked_over.clone_from(&collider.walked_over);
+                    }
+                    Shape::Line { points: all } => {
+                        saved.one_way = false;
+                        saved.line = points(all);
+                    }
+                }
+                saved
+            }),
             code: entity.code.iter().map(saved_component).collect(),
             sends: entity
                 .links
@@ -1127,6 +1364,10 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                 pushed: played.map_or([0.0; 2], |_| c.pushed.map(written)),
                 rising: played.is_some() && c.rising,
             }),
+            body: entity
+                .body
+                .as_deref()
+                .map(|b| saved_body(b, played.is_some())),
             camera_area: entity.camera_area.map(|area| SavedCameraArea {
                 size: area.size.map(written),
                 offset: area.offset.map(written),
@@ -1413,26 +1654,13 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
                         "entity {n}'s collider is a line and a box at once"
                     )));
                 }
-                if !(2..=MOST_POINTS).contains(&line.len()) {
-                    return Err(LevelError(format!(
-                        "entity {n}'s collider line has {} points, and a line has from 2 to {MOST_POINTS}",
-                        line.len()
-                    )));
+                Shape::Line {
+                    points: read_points(line, "line", 2, n)?,
                 }
-                let mut points = Vec::with_capacity(line.len());
-                for p in line {
-                    let point = [
-                        read_number(p[0], "collider", n)?,
-                        read_number(p[1], "collider", n)?,
-                    ];
-                    if point.iter().any(|v| v.abs() > BIGGEST) {
-                        return Err(LevelError(format!(
-                            "entity {n}'s collider line goes farther than {BIGGEST} units from it"
-                        )));
-                    }
-                    points.push(point);
+            } else if let Some(outline) = &saved.outline {
+                Shape::Outline {
+                    points: read_points(outline, "outline", 3, n)?,
                 }
-                Shape::Line { points }
             } else {
                 let pair = |v: Option<[f64; 2]>, what: &str| -> Result<[f32; 2], LevelError> {
                     let v = v.ok_or_else(|| {
@@ -1443,15 +1671,27 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
                         read_number(v[1], "collider", n)?,
                     ])
                 };
-                let size = pair(saved.size, "size")?;
-                if size.iter().any(|v| !(0.0..=BIGGEST).contains(v)) {
-                    return Err(LevelError(format!(
-                        "entity {n}'s collider box is smaller than nothing or bigger than {BIGGEST} units"
-                    )));
-                }
-                Shape::Box {
-                    size,
-                    offset: pair(saved.offset, "offset")?,
+                let offset = pair(saved.offset, "offset")?;
+                if let Some(radius) = saved.radius {
+                    let radius = read_number(radius, "collider", n)?;
+                    if !(0.0..=BIGGEST / 2.0).contains(&radius) {
+                        return Err(LevelError(format!(
+                            "entity {n}'s collider circle is smaller than nothing or bigger than {BIGGEST} units"
+                        )));
+                    }
+                    Shape::Circle { radius, offset }
+                } else {
+                    let size = pair(saved.size, "size")?;
+                    if size.iter().any(|v| !(0.0..=BIGGEST).contains(v)) {
+                        return Err(LevelError(format!(
+                            "entity {n}'s collider box is smaller than nothing or bigger than {BIGGEST} units"
+                        )));
+                    }
+                    if saved.pill {
+                        Shape::Pill { size, offset }
+                    } else {
+                        Shape::Box { size, offset }
+                    }
                 }
             };
             let layers = read_layers(saved.layers.as_deref(), "collider", n)?;
@@ -1465,6 +1705,11 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
                 one_way: saved.one_way,
                 layers,
                 carries: saved.carries,
+                turns: saved.turns,
+                surface: match &saved.surface {
+                    Some(surface) => Some(Box::new(read_surface(surface, n)?)),
+                    None => None,
+                },
                 walked_over: saved.walked_over.clone(),
             });
         }
@@ -1745,6 +1990,16 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
         }
         if let Some(entity) = world.get_mut(ids[n]) {
             entity.character = Some(Box::new(read));
+        }
+    }
+    // Bodies.
+    for (n, saved) in file.entities.iter().enumerate() {
+        let Some(body) = &saved.body else {
+            continue;
+        };
+        let read = read_body(body, n)?;
+        if let Some(entity) = world.get_mut(ids[n]) {
+            entity.body = Some(Box::new(read));
         }
     }
     // Camera areas.
@@ -2046,6 +2301,9 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     }
     if !own(Part::Character) {
         kept.character = None;
+    }
+    if !own(Part::Body) {
+        kept.body = None;
     }
     if !own(Part::Draw) {
         kept.draw = None;

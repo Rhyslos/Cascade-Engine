@@ -436,6 +436,15 @@ icons! {
             "M3 10h10v2.5H3z",
             "M2 6h12M2 6l2-2M2 6l2 2M14 6l-2-2M14 6l-2 2",
         ];
+    /// A box with a cross of planks: the crate's template, drawn for Cascade.
+    Crate = "crate", Line,
+        lines: ["M2.5 2.5h11v11h-11z", "M2.5 2.5l11 11M13.5 2.5l-11 11"];
+    /// A ball with a curved seam: the ball's template, drawn for Cascade.
+    Ball = "ball", Line,
+        lines: ["M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0z", "M3.2 5.4c3 2.4 6.6 2.4 9.6 0"];
+    /// A barrel with two hoops: the barrel's template, drawn for Cascade.
+    Barrel = "barrel", Line,
+        lines: ["M4.5 2h7c1.6 4 1.6 8 0 12h-7c-1.6 -4 -1.6 -8 0 -12z", "M3.6 5.5h8.8M3.6 10.5h8.8"];
     /// A flag on a pole: the checkpoint's template, drawn for Cascade.
     Flag = "flag", Line,
         lines: ["M4 14.5V1.5", "M4 2.5h8.5l-2 2.5 2 2.5H4"];

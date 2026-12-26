@@ -4,9 +4,12 @@
 //!   moves it, a click picks it, and `Delete` takes the picked one away
 //!   (never below two). A small + between two points adds one there, a
 //!   drag moving it on.
-//! - **a box:** a square handle in the middle of each edge; a drag moves
-//!   that edge, the opposite one staying, changing the box's size and
+//! - **a freeform shape:** as a line, closed (never below three points).
+//! - **a box or a pill:** a square handle in the middle of each edge; a drag
+//!   moves that edge, the opposite one staying, changing its size and
 //!   offset together.
+//! - **a circle:** a square handle at its right edge, which a drag makes
+//!   bigger or smaller.
 //!
 //! Each change is one undo step. Points and edges land on the snapping step
 //! while snapping is on. The transform tools' handles keep their drags, and
@@ -17,7 +20,7 @@ use super::selection::Quad;
 use super::viewport::View;
 use crate::ui::theme::colour;
 use eframe::egui;
-use game::colliders::{BIGGEST, MOST_POINTS, Shape, box_area};
+use game::colliders::{BIGGEST, MOST_POINTS, Shape};
 use game::world::{EntityId, Transform};
 
 /// How near the pointer must be to a handle, in screen points, to take it.
@@ -25,18 +28,20 @@ pub(super) const HANDLE_REACH: f32 = 7.0;
 
 /// A drag going on, with the collider's shape as it began.
 #[derive(Debug, Clone, PartialEq)]
-enum ColliderDrag {
-    /// A line's point moving; `added` when the drag added it.
-    Point {
-        index: usize,
-        added: bool,
-        before: Vec<[f32; 2]>,
-    },
-    /// One of a box's edges moving.
-    Edge {
-        edge: Edge,
-        before: ([f32; 2], [f32; 2]),
-    },
+struct ColliderDrag {
+    what: Dragged,
+    before: Shape,
+}
+
+/// What of a collider is dragged.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Dragged {
+    /// A line's or a freeform shape's point; `added` when the drag added it.
+    Point { index: usize, added: bool },
+    /// One of a box's or a pill's edges.
+    Edge(Edge),
+    /// A circle's edge.
+    Radius,
 }
 
 /// One of a box's four edges.
@@ -67,7 +72,7 @@ impl ColliderShaping {
 
 impl Editor {
     /// The entity whose collider can be shaped in the view: the one picked,
-    /// while stopped, if its collider is a line or a box (and its zone isn't
+    /// while stopped, if its collider isn't its tiles (and its zone isn't
     /// being shaped instead).
     fn collider_to_shape(&self) -> Option<EntityId> {
         if self.running() {
@@ -86,16 +91,12 @@ impl Editor {
         if freeform_zone {
             return None;
         }
-        matches!(
-            entity.collider.as_ref()?.shape,
-            Shape::Line { .. } | Shape::Box { .. }
-        )
-        .then_some(*id)
+        (entity.collider.as_ref()?.shape != Shape::Tiles).then_some(*id)
     }
 
-    /// The collider being shaped, its entity's place and its shape,
-    /// forgetting what was picked on one no longer shaped.
-    fn collider_shaped(&mut self) -> Option<(EntityId, Transform, Shape)> {
+    /// The collider being shaped: its entity's place, how far it's turned and
+    /// its shape, forgetting what was picked on one no longer shaped.
+    fn collider_shaped(&mut self) -> Option<(EntityId, Transform, f32, Shape)> {
         let id = self.collider_to_shape();
         if self.collider_shaping.entity != id {
             self.collider_shaping = ColliderShaping {
@@ -105,8 +106,9 @@ impl Editor {
         }
         let id = id?;
         let placed = self.world.world_transform(id)?;
-        let shape = self.world.get(id)?.collider.as_ref()?.shape.clone();
-        Some((id, placed, shape))
+        let collider = self.world.get(id)?.collider.as_ref()?;
+        let turned = turned(collider, &placed);
+        Some((id, placed, turned, collider.shape.clone()))
     }
 
     /// Sets the shaped collider's shape.
@@ -138,7 +140,7 @@ impl Editor {
         view: &View,
         shapes: &[(EntityId, Quad)],
     ) -> bool {
-        let Some((id, placed, shape)) = self.collider_shaped() else {
+        let Some((id, placed, turned, shape)) = self.collider_shaped() else {
             return false;
         };
         let step = self.snapping.step(self.pixels.per_unit);
@@ -149,41 +151,21 @@ impl Editor {
                 && let Some(now) = pointer
             {
                 let to = world_at(now);
-                let moved = match &drag {
-                    ColliderDrag::Point { index, before, .. } => {
-                        let mut points = before.clone();
-                        points[*index] = placed.into_local(to);
-                        Shape::Line { points }
-                    }
-                    ColliderDrag::Edge { edge, before } => {
-                        let (size, offset) = edge_moved(&placed, *before, *edge, to);
-                        Shape::Box { size, offset }
-                    }
-                };
-                self.set_collider_shape(id, moved);
+                if let Some(moved) = dragged(&placed, turned, &drag, to) {
+                    self.set_collider_shape(id, moved);
+                }
             }
             if response.drag_stopped_by(egui::PointerButton::Primary) {
                 self.collider_shaping.drag = None;
-                let now = self.collider_shaped().map(|(_, _, s)| s);
-                let (changed, step): (bool, fn(&str) -> String) = match &drag {
-                    ColliderDrag::Point { added: true, .. } => {
-                        (true, |n| format!("Add a point to {n}'s collider"))
+                let now = self.collider_shaped().map(|(_, _, _, s)| s);
+                let step: fn(&str) -> String = match drag.what {
+                    Dragged::Point { added: true, .. } => {
+                        |n| format!("Add a point to {n}'s collider")
                     }
-                    ColliderDrag::Point { before, .. } => (
-                        now != Some(Shape::Line {
-                            points: before.clone(),
-                        }),
-                        |n| format!("Move a point of {n}'s collider"),
-                    ),
-                    ColliderDrag::Edge { before, .. } => (
-                        now != Some(Shape::Box {
-                            size: before.0,
-                            offset: before.1,
-                        }),
-                        |n| format!("Resize {n}'s collider"),
-                    ),
+                    Dragged::Point { .. } => |n| format!("Move a point of {n}'s collider"),
+                    Dragged::Edge(_) | Dragged::Radius => |n| format!("Resize {n}'s collider"),
                 };
-                if changed {
+                if now != Some(drag.before) {
                     self.keep_collider(id, step);
                 }
             }
@@ -203,73 +185,67 @@ impl Editor {
         if started && self.on_handle(view, shapes, at) {
             return false;
         }
-        match shape {
-            Shape::Line { points } => {
-                let screen = line_on_screen(view, &placed, &points);
-                if let Some(index) = super::zone_shaping::nearest_point(&screen, at, HANDLE_REACH) {
-                    self.collider_shaping.picked = Some(index);
-                    if started {
-                        self.collider_shaping.drag = Some(ColliderDrag::Point {
-                            index,
-                            added: false,
-                            before: points,
-                        });
-                    }
-                    return true;
-                }
-                let middles = middles(&screen);
-                if let Some(edge) = super::zone_shaping::nearest_point(&middles, at, HANDLE_REACH) {
-                    if points.len() >= MOST_POINTS {
-                        self.message = Some(format!(
-                            "A line has at most {MOST_POINTS} points: delete one to add another"
-                        ));
-                        return true;
-                    }
-                    let mut added = points.clone();
-                    added.insert(edge + 1, placed.into_local(world_at(middles[edge])));
-                    self.set_collider_shape(id, Shape::Line { points: added });
-                    self.collider_shaping.picked = Some(edge + 1);
-                    if started {
-                        self.collider_shaping.drag = Some(ColliderDrag::Point {
-                            index: edge + 1,
-                            added: true,
-                            before: points,
-                        });
-                    } else {
-                        self.keep_collider(id, |n| format!("Add a point to {n}'s collider"));
-                    }
-                    return true;
-                }
-                self.collider_shaping.picked = None;
-                false
-            }
-            Shape::Box { size, offset } => {
-                let Some(edge) = box_handles(view, &placed, size, offset)
-                    .into_iter()
-                    .find(|(_, spot)| spot.distance(at) <= HANDLE_REACH)
-                    .map(|(edge, _)| edge)
-                else {
-                    return false;
-                };
+        let start = |what: Dragged| ColliderDrag {
+            what,
+            before: shape.clone(),
+        };
+        if let Some((points, closed)) = points_of(&shape) {
+            let screen = line_on_screen(view, &placed, points);
+            if let Some(index) = super::zone_shaping::nearest_point(&screen, at, HANDLE_REACH) {
+                self.collider_shaping.picked = Some(index);
                 if started {
-                    self.collider_shaping.drag = Some(ColliderDrag::Edge {
-                        edge,
-                        before: (size, offset),
-                    });
+                    self.collider_shaping.drag = Some(start(Dragged::Point {
+                        index,
+                        added: false,
+                    }));
                 }
-                true
+                return true;
             }
-            Shape::Tiles => false,
+            let middles = middles_of(&screen, closed);
+            if let Some(edge) = super::zone_shaping::nearest_point(&middles, at, HANDLE_REACH) {
+                if points.len() >= MOST_POINTS {
+                    self.message = Some(format!(
+                        "A collider has at most {MOST_POINTS} points: delete one to add another"
+                    ));
+                    return true;
+                }
+                let mut added = points.to_vec();
+                added.insert(edge + 1, placed.into_local(world_at(middles[edge])));
+                self.set_collider_shape(id, with_points(added, closed));
+                self.collider_shaping.picked = Some(edge + 1);
+                if started {
+                    self.collider_shaping.drag = Some(start(Dragged::Point {
+                        index: edge + 1,
+                        added: true,
+                    }));
+                } else {
+                    self.keep_collider(id, |n| format!("Add a point to {n}'s collider"));
+                }
+                return true;
+            }
+            self.collider_shaping.picked = None;
+            return false;
         }
+        let what = size_handles(view, &placed, turned, &shape)
+            .into_iter()
+            .find(|(_, spot)| spot.distance(at) <= HANDLE_REACH)
+            .map(|(what, _)| what);
+        if let Some(what) = what.filter(|_| started) {
+            self.collider_shaping.drag = Some(start(what));
+        }
+        what.is_some()
     }
 
     /// The keys while a line's point is picked: `Delete` takes it away
-    /// (never below two), `Esc` picks none. Whether one was used.
+    /// (never below two, or three of a freeform shape), `Esc` picks none. Whether one was used.
     pub(super) fn collider_keys(&mut self, input: &egui::InputState) -> bool {
         if self.collider_shaping.picked.is_none() || !input.modifiers.is_none() {
             return false;
         }
-        let Some((id, _, Shape::Line { points })) = self.collider_shaped() else {
+        let Some((id, _, _, shape)) = self.collider_shaped() else {
+            return false;
+        };
+        let Some((points, closed)) = points_of(&shape) else {
             return false;
         };
         if input.key_pressed(egui::Key::Escape) {
@@ -282,26 +258,26 @@ impl Editor {
         let Some(index) = self.collider_shaping.picked else {
             return false;
         };
-        if points.len() <= 2 {
-            self.message = Some(
-                "A line keeps at least 2 points: remove the collider from its card's ⋯ menu instead"
-                    .into(),
-            );
+        let (least, what) = if closed { (3, "shape") } else { (2, "line") };
+        if points.len() <= least {
+            self.message = Some(format!(
+                "A {what} keeps at least {least} points: remove the collider from its card's ⋯ menu instead"
+            ));
             return true;
         }
-        let mut fewer = points;
+        let mut fewer = points.to_vec();
         if index < fewer.len() {
             fewer.remove(index);
         }
-        self.set_collider_shape(id, Shape::Line { points: fewer });
+        self.set_collider_shape(id, with_points(fewer, closed));
         self.collider_shaping.picked = None;
         self.keep_collider(id, |n| format!("Delete a point of {n}'s collider"));
         true
     }
 
     /// The shaped collider's handles over its outline: a ring on each of a
-    /// line's points (the picked one filled) and a small + between each
-    /// two; a square in the middle of each of a box's edges.
+    /// line's or a freeform shape's points (the picked one filled) and a
+    /// small + between each two; a square on each edge of the others.
     pub(super) fn collider_handles(&self, ui: &egui::Ui, view: &View) {
         let Some(id) = self.collider_to_shape() else {
             return;
@@ -314,50 +290,116 @@ impl Editor {
         };
         let painter = ui.painter().with_clip_rect(view.picture);
         let ring = egui::Stroke::new(1.5, colour::COLLIDER);
-        match &collider.shape {
-            Shape::Line { points } => {
-                let screen = line_on_screen(view, &placed, points);
-                for at in middles(&screen) {
-                    painter.circle(
-                        at,
-                        4.0,
-                        colour::VIEWPORT,
-                        egui::Stroke::new(1.0, colour::COLLIDER),
-                    );
-                    let plus = 2.0;
-                    let thin = egui::Stroke::new(1.0, colour::COLLIDER);
-                    painter.line_segment(
-                        [at - egui::vec2(plus, 0.0), at + egui::vec2(plus, 0.0)],
-                        thin,
-                    );
-                    painter.line_segment(
-                        [at - egui::vec2(0.0, plus), at + egui::vec2(0.0, plus)],
-                        thin,
-                    );
-                }
-                for (n, at) in screen.iter().enumerate() {
-                    if self.collider_shaping.picked == Some(n)
-                        && self.collider_shaping.entity == Some(id)
-                    {
-                        painter.circle(
-                            *at,
-                            5.0,
-                            colour::COLLIDER,
-                            egui::Stroke::new(1.5, colour::TEXT_EMPHASIS),
-                        );
-                    } else {
-                        painter.circle(*at, 4.0, colour::VIEWPORT, ring);
-                    }
+        if let Some((points, closed)) = points_of(&collider.shape) {
+            let screen = line_on_screen(view, &placed, points);
+            for at in middles_of(&screen, closed) {
+                let thin = egui::Stroke::new(1.0, colour::COLLIDER);
+                painter.circle(at, 4.0, colour::VIEWPORT, thin);
+                for arm in [egui::vec2(2.0, 0.0), egui::vec2(0.0, 2.0)] {
+                    painter.line_segment([at - arm, at + arm], thin);
                 }
             }
-            Shape::Box { size, offset } => {
-                for (_, at) in box_handles(view, &placed, *size, *offset) {
-                    let handle = egui::Rect::from_center_size(at, egui::vec2(7.0, 7.0));
-                    painter.rect_filled(handle, 1.0, colour::COLLIDER);
+            for (n, at) in screen.iter().enumerate() {
+                let shaping = &self.collider_shaping;
+                if shaping.picked == Some(n) && shaping.entity == Some(id) {
+                    let ring = egui::Stroke::new(1.5, colour::TEXT_EMPHASIS);
+                    painter.circle(*at, 5.0, colour::COLLIDER, ring);
+                } else {
+                    painter.circle(*at, 4.0, colour::VIEWPORT, ring);
                 }
             }
-            Shape::Tiles => {}
         }
+        let turned = turned(collider, &placed);
+        for (_, at) in size_handles(view, &placed, turned, &collider.shape) {
+            let handle = egui::Rect::from_center_size(at, egui::vec2(7.0, 7.0));
+            painter.rect_filled(handle, 1.0, colour::COLLIDER);
+        }
+    }
+}
+
+/// A line's or a freeform shape's points, and whether the last joins the
+/// first.
+fn points_of(shape: &Shape) -> Option<(&[[f32; 2]], bool)> {
+    match shape {
+        Shape::Line { points } => Some((points, false)),
+        Shape::Outline { points } => Some((points, true)),
+        _ => None,
+    }
+}
+
+/// The line, or the freeform shape if `closed`, of `points`.
+fn with_points(points: Vec<[f32; 2]>, closed: bool) -> Shape {
+    if closed {
+        Shape::Outline { points }
+    } else {
+        Shape::Line { points }
+    }
+}
+
+/// How far `collider`'s edges are turned, its entity standing at `placed`: a
+/// box stays upright unless it turns.
+fn turned(collider: &game::colliders::Collider, placed: &Transform) -> f32 {
+    if collider.turns || !matches!(collider.shape, Shape::Box { .. }) {
+        placed.rotation
+    } else {
+        0.0
+    }
+}
+
+/// The shape `drag` makes with the pointer at the world point `to`.
+fn dragged(placed: &Transform, turned: f32, drag: &ColliderDrag, to: [f32; 2]) -> Option<Shape> {
+    match (drag.what, &drag.before) {
+        (Dragged::Point { index, added }, before) => {
+            let (points, closed) = points_of(before)?;
+            let mut points = points.to_vec();
+            let to = placed.into_local(to);
+            if added {
+                points.insert(index, to);
+            } else {
+                *points.get_mut(index)? = to;
+            }
+            Some(with_points(points, closed))
+        }
+        (Dragged::Edge(edge), Shape::Box { size, offset }) => {
+            let (size, offset) = edge_moved(placed, turned, (*size, *offset), edge, to);
+            Some(Shape::Box { size, offset })
+        }
+        (Dragged::Edge(edge), Shape::Pill { size, offset }) => {
+            let (size, offset) = edge_moved(placed, turned, (*size, *offset), edge, to);
+            Some(Shape::Pill { size, offset })
+        }
+        (Dragged::Radius, Shape::Circle { offset, .. }) => {
+            let middle = placed.then(&Transform::at(*offset)).position;
+            let far = (to[0] - middle[0]).hypot(to[1] - middle[1]);
+            Some(Shape::Circle {
+                radius: (far / placed.scale.abs().max(f32::EPSILON)).clamp(0.0, BIGGEST),
+                offset: *offset,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The handles that size `shape`, on the screen: none for one with points.
+fn size_handles(
+    view: &View,
+    placed: &Transform,
+    turned: f32,
+    shape: &Shape,
+) -> Vec<(Dragged, egui::Pos2)> {
+    match shape {
+        Shape::Box { size, offset } | Shape::Pill { size, offset } => {
+            box_handles(view, placed, turned, *size, *offset)
+                .into_iter()
+                .map(|(edge, at)| (Dragged::Edge(edge), at))
+                .collect()
+        }
+        Shape::Circle { radius, offset } => {
+            let [x, y] = placed.then(&Transform::at(*offset)).position;
+            let edge = [x + radius * placed.scale.abs(), y];
+            vec![(Dragged::Radius, view.screen_of(edge))]
+        }
+        _ => Vec::new(),
     }
 }
 
@@ -385,35 +427,68 @@ pub(super) fn middles(screen: &[egui::Pos2]) -> Vec<egui::Pos2> {
         .collect()
 }
 
-/// A box's edge handles on the screen: the middle of each edge.
+/// The middle of each side between the points of `screen`, going round if
+/// `closed`.
+fn middles_of(screen: &[egui::Pos2], closed: bool) -> Vec<egui::Pos2> {
+    let mut found = middles(screen);
+    if closed && let (Some(first), Some(last)) = (screen.first(), screen.last()) {
+        found.push(*last + (*first - *last) / 2.0);
+    }
+    found
+}
+
+/// `[x, y]` turned by `by`.
+fn turn_by([x, y]: [f32; 2], by: f32) -> [f32; 2] {
+    let (sin, cos) = by.sin_cos();
+    [x * cos - y * sin, x * sin + y * cos]
+}
+
+/// A box's edge handles on the screen, the box turned by `turned`: the
+/// middle of each edge.
 pub(super) fn box_handles(
     view: &View,
     placed: &Transform,
+    turned: f32,
     size: [f32; 2],
     offset: [f32; 2],
 ) -> Vec<(Edge, egui::Pos2)> {
-    let [[x0, y0], [x1, y1]] = box_area(placed, size, offset);
-    let (mx, my) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
-    vec![
-        (Edge::Left, view.screen_of([x0, my])),
-        (Edge::Right, view.screen_of([x1, my])),
-        (Edge::Bottom, view.screen_of([mx, y0])),
-        (Edge::Top, view.screen_of([mx, y1])),
-    ]
+    let middle = placed.then(&Transform::at(offset)).position;
+    let [x, y] = half_of(placed, size);
+    let edges = [
+        (Edge::Left, [-x, 0.0]),
+        (Edge::Right, [x, 0.0]),
+        (Edge::Bottom, [0.0, -y]),
+        (Edge::Top, [0.0, y]),
+    ];
+    edges
+        .map(|(edge, at)| {
+            let [x, y] = turn_by(at, turned);
+            (edge, view.screen_of([middle[0] + x, middle[1] + y]))
+        })
+        .to_vec()
+}
+
+/// Half a box's size as it stands in the world.
+fn half_of(placed: &Transform, size: [f32; 2]) -> [f32; 2] {
+    size.map(|v| v.clamp(0.0, BIGGEST) * placed.scale.abs() / 2.0)
 }
 
 /// A box's size and offset with its `edge` moved to the world point `to`,
 /// the opposite edge staying, from `before` (its size and offset), for its
-/// entity standing at `placed`. An edge can't cross its opposite one: the
+/// entity standing at `placed`, the box turned by `turned`. An edge can't cross its opposite one: the
 /// box keeps no width or height there instead.
 pub(super) fn edge_moved(
     placed: &Transform,
+    turned: f32,
     before: ([f32; 2], [f32; 2]),
     edge: Edge,
     to: [f32; 2],
 ) -> ([f32; 2], [f32; 2]) {
     let (size, offset) = before;
-    let [[mut x0, mut y0], [mut x1, mut y1]] = box_area(placed, size, offset);
+    let from = placed.then(&Transform::at(offset)).position;
+    let to = turn_by([to[0] - from[0], to[1] - from[1]], -turned);
+    let [x, y] = half_of(placed, size);
+    let ([mut x0, mut y0], [mut x1, mut y1]) = ([-x, -y], [x, y]);
     match edge {
         Edge::Left => x0 = to[0].min(x1),
         Edge::Right => x1 = to[0].max(x0),
@@ -425,8 +500,8 @@ pub(super) fn edge_moved(
         ((x1 - x0) / scale).clamp(0.0, BIGGEST),
         ((y1 - y0) / scale).clamp(0.0, BIGGEST),
     ];
-    let middle = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
-    (new_size, placed.into_local(middle))
+    let [x, y] = turn_by([(x0 + x1) / 2.0, (y0 + y1) / 2.0], turned);
+    (new_size, placed.into_local([from[0] + x, from[1] + y]))
 }
 
 #[cfg(test)]
@@ -438,14 +513,14 @@ mod tests {
         let placed = Transform::at([10.0, 0.0]);
         // A box 2 across and 2 up, its middle 1 up: 9 to 11 across, 0 to 2 up.
         let before = ([2.0, 2.0], [0.0, 1.0]);
-        let (size, offset) = edge_moved(&placed, before, Edge::Right, [14.0, 0.5]);
+        let (size, offset) = edge_moved(&placed, 0.0, before, Edge::Right, [14.0, 0.5]);
         assert_eq!(size, [5.0, 2.0]);
         assert_eq!(offset, [1.5, 1.0]);
-        let (size, offset) = edge_moved(&placed, before, Edge::Top, [0.0, 3.0]);
+        let (size, offset) = edge_moved(&placed, 0.0, before, Edge::Top, [0.0, 3.0]);
         assert_eq!(size, [2.0, 3.0]);
         assert_eq!(offset, [0.0, 1.5]);
         // An edge pulled past its opposite one leaves no height, never less.
-        let (size, _) = edge_moved(&placed, before, Edge::Bottom, [0.0, 9.0]);
+        let (size, _) = edge_moved(&placed, 0.0, before, Edge::Bottom, [0.0, 9.0]);
         assert_eq!(size[1], 0.0);
     }
 
@@ -454,9 +529,55 @@ mod tests {
         let mut placed = Transform::at([0.0, 0.0]);
         placed.scale = 2.0;
         // Drawn 4 across at size 2: -2 to 2.
-        let (size, offset) = edge_moved(&placed, ([2.0, 1.0], [0.0, 0.0]), Edge::Left, [-4.0, 0.0]);
+        let (size, offset) = edge_moved(
+            &placed,
+            0.0,
+            ([2.0, 1.0], [0.0, 0.0]),
+            Edge::Left,
+            [-4.0, 0.0],
+        );
         assert_eq!(size, [3.0, 1.0]);
         assert_eq!(offset, [-0.5, 0.0]);
+    }
+
+    #[test]
+    fn a_turned_box_s_edge_moves_along_its_own_way() {
+        let mut placed = Transform::at([0.0, 0.0]);
+        placed.rotation = std::f32::consts::FRAC_PI_2;
+        // Turned a quarter, its right edge is up.
+        let before = ([2.0, 2.0], [0.0, 0.0]);
+        let (size, offset) = edge_moved(&placed, placed.rotation, before, Edge::Right, [0.3, 3.0]);
+        assert!((size[0] - 4.0).abs() < 1e-5 && size[1] == 2.0, "{size:?}");
+        assert!(
+            (offset[0] - 1.0).abs() < 1e-5 && offset[1].abs() < 1e-5,
+            "{offset:?}"
+        );
+    }
+
+    #[test]
+    fn a_dragged_point_goes_where_the_pointer_is_in_a_line_and_a_freeform_shape() {
+        let placed = Transform::at([1.0, 0.0]);
+        for closed in [false, true] {
+            let before = with_points(vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]], closed);
+            let mut drag = ColliderDrag {
+                what: Dragged::Point {
+                    index: 1,
+                    added: false,
+                },
+                before,
+            };
+            let to = [3.0, 0.5];
+            let moved = dragged(&placed, 0.0, &drag, to);
+            let points = vec![[0.0, 0.0], [2.0, 0.5], [1.0, 1.0]];
+            assert_eq!(moved, Some(with_points(points, closed)));
+            drag.what = Dragged::Point {
+                index: 1,
+                added: true,
+            };
+            let points = vec![[0.0, 0.0], [2.0, 0.5], [1.0, 0.0], [1.0, 1.0]];
+            let moved = dragged(&placed, 0.0, &drag, to);
+            assert_eq!(moved, Some(with_points(points, closed)));
+        }
     }
 
     #[test]

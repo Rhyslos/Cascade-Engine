@@ -88,6 +88,8 @@ fn one_way_is_said() {
             one_way: true,
             layers: crate::colliders::FIRST_LAYER,
             carries: false,
+            turns: false,
+            surface: None,
             walked_over: Vec::new(),
         },
     );
@@ -222,6 +224,8 @@ mod random {
                         one_way: *one_way,
                         layers: crate::colliders::FIRST_LAYER,
                         carries: false,
+                        turns: false,
+                        surface: None,
                         walked_over: Vec::new(),
                     })
                 })

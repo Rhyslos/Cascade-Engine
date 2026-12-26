@@ -53,6 +53,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `component_menu.rs` | Properties' top row: what's picked, + Component and + Code. Open it to offer a new part. |
 | `look_card.rs` | The Look card, and choosing pictures, pieces and clips. |
 | `camera_card.rs` | The Camera and Parallax cards. |
+| `body_card.rs` | The Body card: how an entity falls and is pushed about, and giving it a body with a shape. |
 | `collider_card.rs` | The Collider and Zone cards. |
 | `part_cards.rs` | The Skeleton, Effect, Text and Projectile cards. |
 | `character_card.rs` | The ready-made character's card, and its jump drawn in the view. |

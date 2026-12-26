@@ -181,8 +181,14 @@ fn negative(v: W4) -> W4 {
     W4 { x: -v.x, y: -v.y }
 }
 
-/// `contacts`, in their colours' order, put in fours.
-pub(crate) fn gather(contacts: &[Contact], all: &[Quick], room: &Room, fours: &mut Vec<Four>) {
+/// `contacts`, in their colours' order, put in fours: how many of them are
+/// of what's being landed on, which go first.
+pub(crate) fn gather(
+    contacts: &[Contact],
+    all: &[Quick],
+    room: &Room,
+    fours: &mut Vec<Four>,
+) -> usize {
     fours.clear();
     let contact = |n: u32| contacts.get(n as usize);
     let body = |c: Option<&Contact>, first: bool| {
@@ -239,24 +245,33 @@ pub(crate) fn gather(contacts: &[Contact], all: &[Quick], room: &Room, fours: &m
             points,
         }
     };
-    for colour in 0..=COLOURS {
-        let these = room.starts[colour]..room.starts[colour + 1];
-        // Those left over may share bodies, so each goes alone.
-        let lanes = if colour < COLOURS { 4 } else { 1 };
-        let mut n = these.start;
-        while n < these.end {
-            let last = (n + lanes).min(these.end);
-            let which = |lane: usize| {
-                if n + lane < last {
-                    (n + lane) as u32
-                } else {
-                    NONE
-                }
-            };
-            fours.push(made([which(0), which(1), which(2), which(3)]));
-            n += lanes;
+    let mut landing = 0;
+    let mut from = 0;
+    for (part, starts) in room.starts.iter().enumerate() {
+        for colour in 0..=COLOURS {
+            let these = from + starts[colour]..from + starts[colour + 1];
+            // Those left over may share bodies, so each goes alone.
+            let lanes = if colour < COLOURS { 4 } else { 1 };
+            let mut n = these.start;
+            while n < these.end {
+                let last = (n + lanes).min(these.end);
+                let which = |lane: usize| {
+                    if n + lane < last {
+                        (n + lane) as u32
+                    } else {
+                        NONE
+                    }
+                };
+                fours.push(made([which(0), which(1), which(2), which(3)]));
+                n += lanes;
+            }
+        }
+        from += starts[COLOURS + 1];
+        if part == 0 {
+            landing = fours.len();
         }
     }
+    landing
 }
 
 /// What the fours gave put back in `contacts`.

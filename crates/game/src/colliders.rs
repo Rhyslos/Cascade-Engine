@@ -32,9 +32,74 @@ pub struct Collider {
     /// is moved with it by however far it moved since, however it was
     /// moved (a moving platform).
     pub carries: bool,
+    /// A box that turns with its entity, as one with a body does; upright
+    /// however it's turned if not. The other shapes always turn.
+    pub turns: bool,
+    /// What it's like to touch, for the physics; none for as made.
+    pub surface: Option<Box<Surface>>,
     /// For a collider of tiles: the tiles walked over rather than into (a
     /// floor), which never block; every other painted tile does.
     pub walked_over: Vec<String>,
+}
+
+/// What a collider is like to touch.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Surface {
+    /// How well it grips: 0 is ice, 1 rubber.
+    pub grip: f32,
+    /// How much of its speed something bounces off with: 0 none, 1 all.
+    pub bounce: f32,
+    /// How hard it is to roll on.
+    pub rolls: f32,
+    /// How fast it carries what's on it along, to the right as it's stood
+    /// on: a conveyor.
+    pub along: f32,
+    /// Its own grip and bounce count, whatever it meets.
+    pub wins: bool,
+    /// What each square unit of it weighs.
+    pub heavy: f32,
+}
+
+impl Default for Surface {
+    fn default() -> Self {
+        Self {
+            grip: 0.6,
+            bounce: 0.0,
+            rolls: 0.02,
+            along: 0.0,
+            wins: false,
+            heavy: 1.0,
+        }
+    }
+}
+
+/// The most a surface may grip or be hard to roll on.
+pub const MOST_GRIP: f32 = 10.0;
+/// The fastest a surface may carry things along, in units a second.
+pub const FASTEST_ALONG: f32 = 400.0;
+/// The most a square unit may weigh.
+pub const HEAVIEST_UNIT: f32 = 10_000.0;
+
+impl Surface {
+    /// What's wrong with it, in words.
+    pub fn problem(&self) -> Option<String> {
+        let within = |v: f32, low: f32, high: f32| v.is_finite() && (low..=high).contains(&v);
+        if !within(self.grip, 0.0, MOST_GRIP) || !within(self.rolls, 0.0, MOST_GRIP) {
+            return Some(format!("its grip must be from 0 to {MOST_GRIP}"));
+        }
+        if !within(self.bounce, 0.0, 1.0) {
+            return Some("its bounce must be from 0 to 1".to_string());
+        }
+        if !within(self.along, -FASTEST_ALONG, FASTEST_ALONG) {
+            return Some(format!(
+                "it may carry along at most {FASTEST_ALONG} units a second"
+            ));
+        }
+        if !within(self.heavy, 0.0, HEAVIEST_UNIT) {
+            return Some(format!("a square unit may weigh from 0 to {HEAVIEST_UNIT}"));
+        }
+        None
+    }
 }
 
 /// How many layers there are.
@@ -55,6 +120,27 @@ pub enum Shape {
         size: [f32; 2],
         /// Its middle, from the entity's place.
         offset: [f32; 2],
+    },
+    /// A circle, its middle `offset` from the entity's place.
+    Circle {
+        /// From its middle to its edge, in units.
+        radius: f32,
+        /// Its middle, from the entity's place.
+        offset: [f32; 2],
+    },
+    /// A pill: a box `size` units across and up with its two shorter ends
+    /// round all the way.
+    Pill {
+        /// Across and up, in units.
+        size: [f32; 2],
+        /// Its middle, from the entity's place.
+        offset: [f32; 2],
+    },
+    /// Everything inside an outline of points going round, each from the
+    /// entity's place; it may bend inwards but never cross itself.
+    Outline {
+        /// Three or more.
+        points: Vec<[f32; 2]>,
     },
     /// Each painted cell of the entity's tile map; none for an entity with
     /// no tile map.
@@ -97,6 +183,8 @@ impl Collider {
             one_way: false,
             layers: FIRST_LAYER,
             carries: false,
+            turns: false,
+            surface: None,
             walked_over: Vec::new(),
         }
     }
@@ -135,6 +223,102 @@ pub fn box_area(placed: &Transform, size: [f32; 2], offset: [f32; 2]) -> Area {
         [middle[0] - half[0], middle[1] - half[1]],
         [middle[0] + half[0], middle[1] + half[1]],
     ]
+}
+
+/// The upright box round a circle, a pill or an outline, for its entity
+/// standing at `placed`.
+pub fn round_area(placed: &Transform, shape: &Shape) -> Option<Area> {
+    let round = |points: &[[f32; 2]], by: f32| {
+        let by = by * placed.scale.abs();
+        let world = points
+            .iter()
+            .map(|p| placed.then(&Transform::at(*p)).position);
+        world
+            .map(|[x, y]| [[x - by, y - by], [x + by, y + by]])
+            .reduce(|a: Area, b| {
+                [
+                    [a[0][0].min(b[0][0]), a[0][1].min(b[0][1])],
+                    [a[1][0].max(b[1][0]), a[1][1].max(b[1][1])],
+                ]
+            })
+    };
+    match shape {
+        Shape::Circle { radius, offset } => round(&[*offset], radius.clamp(0.0, BIGGEST)),
+        Shape::Pill { size, offset } => {
+            let (ends, radius) = pill_ends(*size, *offset);
+            round(&ends, radius)
+        }
+        Shape::Outline { points } => round(points, 0.0),
+        _ => None,
+    }
+}
+
+/// How many straight pieces a round shape is drawn with, all the way round.
+const ROUND_STEPS: usize = 32;
+
+/// The outline of `collider` in the world, going round, for showing it, its
+/// entity standing at `placed`: none for tiles or a line.
+pub fn outline(placed: &Transform, collider: &Collider) -> Option<Vec<[f32; 2]>> {
+    let place = |p: [f32; 2]| placed.then(&Transform::at(p)).position;
+    // Round `middle`, from the turn `from`, `share` of the way round.
+    let arc = |middle: [f32; 2], radius: f32, from: f32, share: f32| {
+        let steps = (ROUND_STEPS as f32 * share) as usize;
+        (0..=steps).map(move |n| {
+            let turn = from + std::f32::consts::TAU * share * n as f32 / steps.max(1) as f32;
+            let at = physics::maths::Turn::by(turn);
+            [middle[0] + at.c * radius, middle[1] + at.s * radius]
+        })
+    };
+    match &collider.shape {
+        Shape::Box { size, offset } if collider.turns => {
+            let [x, y] = size.map(|v| v.clamp(0.0, BIGGEST) / 2.0);
+            let corners = [[-x, -y], [x, -y], [x, y], [-x, y]];
+            Some(
+                corners
+                    .map(|c| place([offset[0] + c[0], offset[1] + c[1]]))
+                    .to_vec(),
+            )
+        }
+        Shape::Box { size, offset } => {
+            let [[x0, y0], [x1, y1]] = box_area(placed, *size, *offset);
+            Some(vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
+        }
+        Shape::Circle { radius, offset } => Some(
+            arc(*offset, radius.clamp(0.0, BIGGEST), 0.0, 1.0)
+                .map(place)
+                .collect(),
+        ),
+        Shape::Pill { size, offset } => {
+            let ([from, to], radius) = pill_ends(*size, *offset);
+            // Lying down, its ends are to the left and right; standing, below
+            // and above.
+            let quarter = std::f32::consts::FRAC_PI_2;
+            let start = if size[0] > size[1] {
+                quarter
+            } else {
+                2.0 * quarter
+            };
+            let ends =
+                arc(from, radius, start, 0.5).chain(arc(to, radius, start + 2.0 * quarter, 0.5));
+            Some(ends.map(place).collect())
+        }
+        Shape::Outline { points } => Some(points.iter().map(|p| place(*p)).collect()),
+        Shape::Tiles | Shape::Line { .. } => None,
+    }
+}
+
+/// The middles of a pill's two round ends, and how round they are.
+pub fn pill_ends(size: [f32; 2], offset: [f32; 2]) -> ([[f32; 2]; 2], f32) {
+    let [w, h] = size.map(|v| v.clamp(0.0, BIGGEST));
+    let radius = w.min(h) / 2.0;
+    let (x, y) = (w / 2.0 - radius, h / 2.0 - radius);
+    (
+        [
+            [offset[0] - x, offset[1] - y],
+            [offset[0] + x, offset[1] + y],
+        ],
+        radius,
+    )
 }
 
 /// A line collider's points in the world, for its entity standing at
@@ -193,6 +377,9 @@ pub(crate) fn area_of(entity: &Entity, placed: &Transform, per_unit: f32) -> Opt
     let collider = entity.collider.as_ref()?;
     match &collider.shape {
         Shape::Box { size, offset } => Some(box_area(placed, *size, *offset)),
+        Shape::Circle { .. } | Shape::Pill { .. } | Shape::Outline { .. } => {
+            round_area(placed, &collider.shape)
+        }
         Shape::Line { points } => line_points(placed, points)
             .windows(2)
             .map(|w| piece_area(w[0], w[1]))
@@ -239,6 +426,21 @@ pub(crate) fn blocks(
         Shape::Box { size, offset } => {
             let own = box_area(placed, *size, *offset);
             if meet(&own, &area) {
+                found.push(Block {
+                    entity: id,
+                    cell: None,
+                    line: None,
+                    area: own,
+                    one_way: collider.one_way,
+                    layers: collider.layers,
+                });
+            }
+        }
+        // As the box round it, for what knows only boxes.
+        Shape::Circle { .. } | Shape::Pill { .. } | Shape::Outline { .. } => {
+            if let Some(own) = round_area(placed, &collider.shape)
+                && meet(&own, &area)
+            {
                 found.push(Block {
                     entity: id,
                     cell: None,

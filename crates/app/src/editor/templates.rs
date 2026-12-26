@@ -9,7 +9,7 @@ use crate::ui::icons::Icon;
 use game::cameras::Camera;
 use game::character::Character;
 use game::code::Component;
-use game::colliders::{Collider, NEW_BOX};
+use game::colliders::{Collider, NEW_BOX, Shape, Surface};
 use game::paths::{Follows, Path};
 use game::world::{EntityId, Look, NO_PICTURE, Transform, World};
 use game::zones::{Zone, ZoneShape};
@@ -31,11 +31,14 @@ pub(super) enum Template {
     Trigger,
     MovingPlatform,
     Checkpoint,
+    Crate,
+    Ball,
+    Barrel,
 }
 
 impl Template {
     /// In the window's order.
-    pub(super) const ALL: [Self; 8] = [
+    pub(super) const ALL: [Self; 11] = [
         Self::Empty,
         Self::PlatformerPlayer,
         Self::TopDownPlayer,
@@ -44,6 +47,9 @@ impl Template {
         Self::Trigger,
         Self::MovingPlatform,
         Self::Checkpoint,
+        Self::Crate,
+        Self::Ball,
+        Self::Barrel,
     ];
 
     /// Its name on its tile.
@@ -57,6 +63,9 @@ impl Template {
             Self::Trigger => "Trigger",
             Self::MovingPlatform => "Moving platform",
             Self::Checkpoint => "Checkpoint",
+            Self::Crate => "Crate",
+            Self::Ball => "Ball",
+            Self::Barrel => "Barrel",
         }
     }
 
@@ -71,6 +80,9 @@ impl Template {
             Self::Trigger => Icon::Trigger,
             Self::MovingPlatform => Icon::Platform,
             Self::Checkpoint => Icon::Flag,
+            Self::Crate => Icon::Crate,
+            Self::Ball => Icon::Ball,
+            Self::Barrel => Icon::Barrel,
         }
     }
 
@@ -84,6 +96,9 @@ impl Template {
             Self::Trigger => "Trigger",
             Self::MovingPlatform => "Platform",
             Self::Checkpoint => "Checkpoint",
+            Self::Crate => "Crate",
+            Self::Ball => "Ball",
+            Self::Barrel => "Barrel",
         }
     }
 
@@ -106,6 +121,9 @@ impl Template {
                 "Goes back and forth along its path, carrying what stands on it."
             }
             Self::Checkpoint => "Remembers where the player last walked through one.",
+            Self::Crate => "Falls, stacks, slides and tips over.",
+            Self::Ball => "Falls, rolls and bounces.",
+            Self::Barrel => "Stands as a crate does, and rolls once it's tipped over.",
         }
     }
 
@@ -120,6 +138,9 @@ impl Template {
             Self::Trigger => &["Zone", "Built-in code"],
             Self::MovingPlatform => &["Path", "Sprite", "Box collider", "Follows a path"],
             Self::Checkpoint => &["Sprite", "Zone", "Built-in code"],
+            Self::Crate => &["Sprite", "Box collider", "Body"],
+            Self::Ball => &["Sprite", "Circle collider", "Body"],
+            Self::Barrel => &["Sprite", "Freeform collider", "Body"],
         }
     }
 
@@ -147,15 +168,60 @@ impl Template {
     /// Its built-in code, its module called `module`, if it has any.
     pub(super) fn code(self, module: &str) -> Option<String> {
         let text = match self {
-            Self::Empty | Self::PlatformerPlayer | Self::TopDownPlayer | Self::MovingPlatform => {
-                return None;
-            }
+            Self::Empty
+            | Self::PlatformerPlayer
+            | Self::TopDownPlayer
+            | Self::MovingPlatform
+            | Self::Crate
+            | Self::Ball
+            | Self::Barrel => return None,
             Self::WalkingEnemy => WALKER,
             Self::Coin => COIN,
             Self::Trigger => TRIGGER,
             Self::Checkpoint => CHECKPOINT,
         };
         Some(text.replace("{M}", module))
+    }
+
+    /// The collider of one that falls and is knocked about, turning with it.
+    fn loose_collider(self) -> Option<Collider> {
+        let (shape, bounce) = match self {
+            Self::Crate => (NEW_BOX, 0.0),
+            Self::Ball => {
+                let round = Shape::Circle {
+                    radius: 0.5,
+                    offset: [0.0, 0.5],
+                };
+                (round, 0.5)
+            }
+            Self::Barrel => {
+                // Wider at its middle than at its ends.
+                let points = [
+                    [-0.3, 0.0],
+                    [0.3, 0.0],
+                    [0.38, 0.3],
+                    [0.4, 0.6],
+                    [0.38, 0.9],
+                    [0.3, 1.2],
+                    [-0.3, 1.2],
+                    [-0.38, 0.9],
+                    [-0.4, 0.6],
+                    [-0.38, 0.3],
+                ];
+                let points = points.to_vec();
+                (Shape::Outline { points }, 0.0)
+            }
+            _ => return None,
+        };
+        let surface = Surface {
+            bounce,
+            ..Surface::default()
+        };
+        Some(Collider {
+            turns: true,
+            surface: (bounce > 0.0).then(|| Box::new(surface)),
+            ..Collider::solid(shape)
+        })
     }
 
     /// Its entities, the top one called `name`, its built-in code's
@@ -202,6 +268,11 @@ impl Template {
                     });
                 }
                 Self::Trigger => entity.zone = Some(Zone::default()),
+                Self::Crate | Self::Ball | Self::Barrel => {
+                    entity.look = sprite;
+                    entity.collider = self.loose_collider();
+                    entity.body = Some(Box::default());
+                }
             }
         };
         if let Some(entity) = world.get_mut(top) {
@@ -263,7 +334,7 @@ fn platform_on_a_path(world: &mut World, top: EntityId) {
             platform.collider = Some(Collider {
                 carries: true,
                 walked_over: Vec::new(),
-                ..Collider::solid(game::colliders::Shape::Box {
+                ..Collider::solid(Shape::Box {
                     size: [2.0, 0.5],
                     offset: [0.0, 0.25],
                 })

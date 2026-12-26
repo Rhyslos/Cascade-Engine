@@ -271,6 +271,8 @@ struct Work {
     contacts: Vec<Contact>,
     room: Room,
     fours: Vec<Four>,
+    /// How many of the contacts, or fours, are being landed on.
+    landing: usize,
     joints: Vec<Ready>,
     found: Vec<(Id, u32, u32)>,
     roots: Vec<u32>,
@@ -390,7 +392,7 @@ impl Space {
         }
         self.names.insert(key, slot);
         self.wake_round(slot);
-        // Its joints hold it again.
+        self.stir_round(slot);
         Ok(())
     }
 
@@ -621,6 +623,32 @@ impl Space {
             kept.glides = Some((place, turn.tidied()));
         }
         self.up.insert((key, slot));
+    }
+
+    /// Stands something that walks at `place`, turned `turn`, going at
+    /// `moving`: nothing round it wakes until it presses on it.
+    pub fn stand(&mut self, key: Key, place: Place, turn: Turn, moving: V2) {
+        let Some(slot) = self.slot(key) else {
+            return;
+        };
+        if let Some(kept) = self.kept_mut(slot)
+            && kept.made.kind == Kind::Walks
+            && place.is_finite()
+            && moving.is_finite()
+        {
+            kept.turn = turn.tidied();
+            kept.at = place.moved(kept.turn.turn(kept.middle));
+            kept.moving = moving;
+            self.rehang(slot, false, V2::ZERO);
+        }
+    }
+
+    /// The box round a body where it is.
+    pub fn bounds(&self, key: Key) -> Option<Bounds> {
+        let kept = self.kept(self.slot(key)?)?;
+        let mut boxes = kept.bits.iter().map(|b| kept.bounds_of(&b.bit));
+        let first = boxes.next()?;
+        Some(boxes.fold(first, |all, b| all.with(&b)))
     }
 
     /// Sets how fast a body goes and spins.
@@ -1128,7 +1156,7 @@ impl Space {
         self.ready(&mut work, small);
         solver::knock(&mut work.quick, &mut work.contacts, self.least_bounce());
         if !settings.one_by_one {
-            fours::gather(&work.contacts, &work.quick, &work.room, &mut work.fours);
+            work.landing = fours::gather(&work.contacts, &work.quick, &work.room, &mut work.fours);
         }
         for _ in 0..steps as u32 {
             self.pull(&mut work, small);
@@ -1693,6 +1721,7 @@ impl Space {
                 roll_ease: 0.0,
                 roll: n.roll,
                 points: [Held::default(); 2],
+                lands: false,
             };
             let round = if contact.count == 1 {
                 most(bit_a.bit.radius, bit_b.bit.radius)
@@ -1751,9 +1780,10 @@ impl Space {
                 work.arrives.push(from as u32);
                 continue;
             }
+            contact.lands = comes && n.forces.iter().all(|f| f.0 == 0.0);
             work.contacts.push(contact);
         }
-        solver::coloured(&mut work.contacts, &work.quick, &mut work.room);
+        work.landing = solver::coloured(&mut work.contacts, &work.quick, &mut work.room);
         self.ready_joints(work, small);
     }
 
@@ -1842,6 +1872,18 @@ impl Space {
             if made.slows > 0.0 {
                 q.v = q.v * (1.0 / (1.0 + small * made.slows));
             }
+            if made.drag > 0.0 {
+                let slower = |speed: f32, by: f32| {
+                    if speed > by {
+                        (speed - by) / speed
+                    } else {
+                        0.0
+                    }
+                };
+                let by = made.drag * small;
+                q.v = q.v * slower(q.v.length(), by);
+                q.w *= slower(q.w.abs() * kept.reach, 1.5 * by);
+            }
             if made.spin_slows > 0.0 {
                 q.w *= 1.0 / (1.0 + small * made.spin_slows);
             }
@@ -1855,8 +1897,16 @@ impl Space {
         let fastest = self.settings.push_apart;
         let (quick, per_step) = (&mut work.quick, 1.0 / small);
         if self.settings.one_by_one {
+            for _ in 0..if work.landing > 0 { solver::MORE } else { 0 } {
+                let landing = &mut work.contacts[..work.landing];
+                solver::solve(quick, landing, per_step, apart, fastest);
+            }
             solver::solve(quick, &mut work.contacts, per_step, apart, fastest);
         } else {
+            for _ in 0..if work.landing > 0 { solver::MORE } else { 0 } {
+                let landing = &mut work.fours[..work.landing];
+                fours::solve(quick, landing, per_step, apart, fastest);
+            }
             fours::solve(quick, &mut work.fours, per_step, apart, fastest);
         }
     }

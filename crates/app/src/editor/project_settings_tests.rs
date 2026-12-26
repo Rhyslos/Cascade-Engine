@@ -31,7 +31,7 @@ fn every_page_is_in_one_category_once() {
         SettingsPage::Pictures,
         SettingsPage::Graphics,
         SettingsPage::Starting,
-        SettingsPage::Slopes,
+        SettingsPage::Physics,
         SettingsPage::Layers,
         SettingsPage::Actions,
         SettingsPage::Gamepad,
@@ -57,7 +57,7 @@ fn the_search_finds_pages_by_their_settings_in_any_case() {
     assert!(SettingsPage::Time.found_by("random SEED"));
     assert!(SettingsPage::Picture.found_by("resolution"));
     assert!(!SettingsPage::Picture.found_by("seed"));
-    assert!(SettingsPage::Slopes.found_by("moving"));
+    assert!(SettingsPage::Physics.found_by("moving"));
     // Nothing typed finds every page.
     assert!(SettingsPage::Tags.found_by("  "));
 }

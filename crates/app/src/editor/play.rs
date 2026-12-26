@@ -249,6 +249,7 @@ impl Editor {
     fn level_rules(&self) -> game::starting::Rules {
         game::starting::Rules {
             steepest_slope: self.rules.steepest_slope,
+            gravity: self.rules.gravity,
             drawing: self.project_drawing(),
         }
     }

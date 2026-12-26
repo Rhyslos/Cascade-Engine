@@ -10,6 +10,9 @@ use crate::world::{EntityId, World};
 pub struct Rules {
     /// The steepest slope a walker can walk, in degrees.
     pub steepest_slope: f32,
+    /// How gravity pulls bodies, in units a second each second, across and
+    /// up.
+    pub gravity: [f32; 2],
     /// The draw layers.
     pub drawing: Drawing,
 }
@@ -29,6 +32,7 @@ impl World {
 
     fn follow_rules(&mut self, rules: &Rules) {
         self.set_steepest_slope(rules.steepest_slope);
+        self.set_gravity(rules.gravity);
         self.set_drawing(rules.drawing.clone());
     }
 

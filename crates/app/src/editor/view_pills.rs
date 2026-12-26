@@ -54,6 +54,7 @@ impl Editor {
                 for (name, on) in [
                     ("Grid", &mut self.snapping.show_grid),
                     ("Every collider", &mut self.show_colliders),
+                    ("Bodies", &mut self.show_bodies),
                     ("Line traces", &mut self.show_traces),
                 ] {
                     let mark = if *on { "✓" } else { "" };

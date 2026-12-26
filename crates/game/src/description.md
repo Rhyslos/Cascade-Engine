@@ -46,7 +46,10 @@ The running game, apart from the editor and from drawing: everything a game need
 | `input.rs` | Named actions, and the keys, mouse and gamepad behind them. |
 | `input_script.rs` | Playing a game with a script of input. |
 | `pointing.rs` | What the mouse points at in the world. |
-| `colliders.rs` | What blocks: boxes, tiles and lines. |
+| `colliders.rs` | What blocks: boxes, circles, pills, freeform shapes, tiles and lines, their outlines for showing them, and what they're like to touch. |
+| `body.rs` | The Body part: what makes an entity fall, stack, roll and be knocked about, and what's wrong with its settings. |
+| `bodies.rs` | The game's side of the physics (`crates/physics`): tells it about bodies, colliders and ground, steps it, and writes back where everything went and what happened. |
+| `body_ground.rs` | A tile map's edges traced as ground for bodies, so nothing trips where two tiles meet. |
 | `moving.rs` | Moving against colliders: walls, slopes, one-way platforms, being carried. |
 | `names.rs` | A name not taken yet: `Coin`, then `Coin2`. |
 | `rays.rs` | The first thing along a line. |

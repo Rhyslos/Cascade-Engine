@@ -6,6 +6,7 @@
 //! level, as an undo step) or thrown away (and Undo brings it back). A
 //! change picked in the list picks what it changed, in the game too.
 
+use game::body::Body;
 use game::cameras::Camera;
 use game::clips::{Facing, Playing};
 use game::colliders::Collider;
@@ -46,6 +47,8 @@ pub(super) enum Field {
     /// never keeps the cells the game painted.
     Cells(Vec<((i32, i32), Option<game::tiles::Painted>)>),
     Collider(Option<Collider>),
+    /// Its body given, taken away or its settings changed, whole.
+    Body(Option<Box<Body>>),
     /// Its camera given, taken away or changed, whole.
     Camera(Option<Camera>),
     /// Its parallax layer given, taken away or changed, whole.
@@ -65,6 +68,7 @@ pub(super) enum Edit {
         look: Option<Box<Look>>,
         tiles: Option<Box<TileMap>>,
         collider: Option<Box<Collider>>,
+        body: Option<Box<Body>>,
         camera: Option<Box<Camera>>,
         parallax: Option<Parallax>,
         zone: Option<game::zones::Zone>,
@@ -98,6 +102,7 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
                     look: now.look.clone().map(Box::new),
                     tiles: now.tiles.clone(),
                     collider: now.collider.clone().map(Box::new),
+                    body: settled(now.body.as_deref()),
                     camera: now.camera.clone(),
                     parallax: now.parallax,
                     zone: now.zone.clone(),
@@ -144,6 +149,12 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
         if was.collider != now.collider {
             fields.push(Field::Collider(now.collider.clone()));
         }
+        if was.body != now.body {
+            let body = settled(now.body.as_deref());
+            if settled(was.body.as_deref()) != body {
+                fields.push(Field::Body(body));
+            }
+        }
         if was.camera != now.camera {
             fields.push(Field::Camera(now.camera.as_deref().copied()));
         }
@@ -166,6 +177,11 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
         }
     }
     edits
+}
+
+/// A body as set on its card, without how it's moving in the game.
+fn settled(body: Option<&Body>) -> Option<Box<Body>> {
+    body.map(|b| Box::new(b.settings()))
 }
 
 /// The parts of a look that changed from `was` to `now`, each its own
@@ -247,9 +263,19 @@ impl Review {
         };
         if let Some((entity, place)) = self.seen.as_mut().and_then(|w| w.parts_mut(id)) {
             *place = local;
-            entity.look.clone_from(&now.look);
-            entity.tiles.clone_from(&now.tiles);
-            entity.collider = now.collider.clone();
+            // Most only moved: the rest is copied only when it changed.
+            if entity.look != now.look {
+                entity.look.clone_from(&now.look);
+            }
+            if entity.tiles != now.tiles {
+                entity.tiles.clone_from(&now.tiles);
+            }
+            if entity.collider != now.collider {
+                entity.collider.clone_from(&now.collider);
+            }
+            if entity.body != now.body {
+                entity.body.clone_from(&now.body);
+            }
         }
     }
 
@@ -348,6 +374,7 @@ impl Review {
                     look,
                     tiles,
                     collider,
+                    body,
                     camera,
                     parallax,
                     zone,
@@ -358,6 +385,7 @@ impl Review {
                         entity.look = look.as_deref().cloned();
                         entity.tiles.clone_from(tiles);
                         entity.collider = collider.as_deref().cloned();
+                        entity.body.clone_from(body);
                         entity.camera.clone_from(camera);
                         entity.parallax = *parallax;
                         entity.zone.clone_from(zone);
@@ -459,6 +487,7 @@ impl Review {
                                 }
                             }
                             Field::Collider(collider) => entity.collider = collider.clone(),
+                            Field::Body(body) => entity.body.clone_from(body),
                             Field::Camera(camera) => entity.camera = camera.map(Box::new),
                             Field::Parallax(layer) => entity.parallax = *layer,
                             Field::Zone(zone) => entity.zone.clone_from(zone),

@@ -515,6 +515,10 @@ pub(crate) struct Game {
     /// The steepest slope a walker can walk, in degrees from flat.
     #[serde(default = "steepest_slope", skip_serializing_if = "is_steepest_slope")]
     pub(crate) steepest_slope: f32,
+    /// How gravity pulls bodies, in units a second each second, across and
+    /// up.
+    #[serde(default = "gravity", skip_serializing_if = "is_gravity")]
+    pub(crate) gravity: [f32; 2],
     /// Whether the game's window opens filling the screen.
     /// Files from before `[window]` said this and `pause_when_away` here:
     /// moved there as they're read, and never written.
@@ -602,8 +606,19 @@ fn is_steepest_slope(degrees: &f32) -> bool {
     *degrees == game::moving::STEEPEST
 }
 
+fn gravity() -> [f32; 2] {
+    game::world::GRAVITY
+}
+
+fn is_gravity(pull: &[f32; 2]) -> bool {
+    *pull == gravity()
+}
+
+/// The strongest a project's gravity may pull, each way.
+pub(crate) const MOST_GRAVITY: f32 = 1_000.0;
+
 /// How the game plays that isn't its picture or clock: where its random
-/// numbers start, and how steep a slope can be walked.
+/// numbers start, how steep a slope can be walked, and gravity.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct PlayRules {
     /// The seed game code's random numbers start from.
@@ -612,6 +627,8 @@ pub(crate) struct PlayRules {
     pub(crate) new_seed_each_play: bool,
     /// The steepest walkable slope, in degrees from flat.
     pub(crate) steepest_slope: f32,
+    /// How gravity pulls bodies, across and up.
+    pub(crate) gravity: [f32; 2],
 }
 
 impl Default for PlayRules {
@@ -622,6 +639,7 @@ impl Default for PlayRules {
             // before keeps what its file says (the same seed, if nothing).
             new_seed_each_play: true,
             steepest_slope: game::moving::STEEPEST,
+            gravity: gravity(),
         }
     }
 }
@@ -693,6 +711,7 @@ impl From<&PixelSettings> for Game {
             seed: first_seed(),
             new_seed_each_play: true,
             steepest_slope: steepest_slope(),
+            gravity: gravity(),
             full_screen: false,
             window_times: window_times(),
             resizable: true,
@@ -716,10 +735,14 @@ impl Game {
             } else {
                 game::moving::STEEPEST
             },
+            gravity: if self.gravity.iter().all(|v| v.is_finite()) {
+                self.gravity.map(|v| v.clamp(-MOST_GRAVITY, MOST_GRAVITY))
+            } else {
+                gravity()
+            },
         }
     }
 
-    /// These settings with `rules` for how the game plays.
     /// These settings with the picture's from `pixels`, the rest kept.
     pub(crate) fn with_pixels(self, pixels: &PixelSettings) -> Self {
         let picture = Self::from(pixels);
@@ -743,10 +766,12 @@ impl Game {
         }
     }
 
+    /// These settings with `rules` for how the game plays.
     pub(crate) fn with_rules(mut self, rules: PlayRules) -> Self {
         self.seed = rules.seed;
         self.new_seed_each_play = rules.new_seed_each_play;
         self.steepest_slope = rules.steepest_slope;
+        self.gravity = rules.gravity;
         self
     }
 
