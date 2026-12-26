@@ -847,3 +847,22 @@ fn four_at_a_time_is_the_same_as_one() {
         assert_eq!(fours.fingerprint(), ones.fingerprint(), "at tick {tick}");
     }
 }
+
+#[test]
+fn what_is_let_go_on_something_asleep_rests_on_it_still() {
+    let mut space = space(50.0, true);
+    floor(&mut space);
+    falls(&mut space, 2, (0.0, 0.5), boxed(1.0, 1.0));
+    falls(&mut space, 3, (0.0, 1.5), boxed(1.0, 1.0));
+    (0..5).for_each(|_| drop(space.step(TICK).clone()));
+    space.hold(3, true);
+    (0..60).for_each(|_| drop(space.step(TICK).clone()));
+    assert!(!space.state(2).unwrap().awake);
+    space.hold(3, false);
+    for _ in 0..60 {
+        let told = space.step(TICK).clone();
+        assert!(told.ended.is_empty() && told.began.is_empty(), "{told:?}");
+        let y = space.state(3).unwrap().place.y;
+        assert!((1.48..1.52).contains(&y), "{y}");
+    }
+}

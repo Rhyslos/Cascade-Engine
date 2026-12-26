@@ -2536,9 +2536,10 @@ impl Space {
             let kept = self.kept(slot).filter(|k| !k.awake)?;
             kept.group.filter(|g| new.contains(g))
         };
+        // Held still counts as up: let go, it goes on touching what it did.
         let is_up = |slot: u32| {
             self.kept(slot)
-                .is_some_and(|k| k.is_active() || (k.awake && k.is_loose()))
+                .is_some_and(|k| k.is_active() || (k.awake && k.made.kind == Kind::Falls))
         };
         near.retain(|n| {
             let Some(group) = group_of(n.a).or(group_of(n.b)) else {
