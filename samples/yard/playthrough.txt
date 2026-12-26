@@ -16,7 +16,7 @@
 436 release D
 480 press D
 # Pick up a bomb, and push the cart down the slope with it.
-548 release D
+530 release D
 600 press E
 603 release E
 630 press D
@@ -40,7 +40,6 @@
 1245 release Space
 1285 press Space
 1305 release Space
-1345 press Space
-1365 release Space
-1400 press Space
-1420 release Space
+# Stand under the axe until it comes, get up, and go on to the flag.
+1318 release D
+1700 press D

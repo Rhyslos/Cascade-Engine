@@ -764,3 +764,26 @@ fn a_lift_presses_on_someone_and_is_touched_in_a_level_with_no_body_in_it() {
     let [_, y] = place(&world, me);
     assert!((y - 2.0).abs() < 0.05, "{y}");
 }
+
+#[test]
+fn whats_fallen_asleep_against_someone_is_pushed_again() {
+    for round in [false, true] {
+        let mut world = wide();
+        let load = boxed(&mut world, [2.0, 0.0], [0.8, 0.8], 0.8);
+        if round {
+            let collider = world.get_mut(load).unwrap().collider.as_mut().unwrap();
+            collider.shape = Shape::Circle {
+                radius: 0.4,
+                offset: [0.0, 0.4],
+            };
+        }
+        // In each other, they're eased apart, and left just touching.
+        let hero = hero(&mut world, [1.5, 0.0]);
+        walk(&mut world, hero, 0.0, 4.0);
+        assert!(world.get(load).unwrap().body.as_ref().unwrap().asleep);
+        let at = place(&world, hero)[0];
+        walk(&mut world, hero, 4.0, 1.0);
+        let went = place(&world, hero)[0] - at;
+        assert!(went > 2.0, "round: {round}: he went {went}");
+    }
+}
