@@ -88,6 +88,21 @@ pub struct Bone {
     /// What it reaches for: none if it only turns as set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reach: Option<Reach>,
+    /// How far it bends from how it's made while it's limp, least and most, in
+    /// degrees: as much as most do if none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bends: Option<[f32; 2]>,
+    /// How thick it is while it's limp, in pixels: by its length if none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thick: Option<f32>,
+    /// How much it jiggles as it's moved, as a tail or hair does: 0 not at
+    /// all, 1 loosely.
+    #[serde(default, skip_serializing_if = "is_still")]
+    pub jiggles: f32,
+}
+
+fn is_still(jiggles: &f32) -> bool {
+    *jiggles == 0.0
 }
 
 /// Which way an elbow bends: up is anticlockwise of the line from the
@@ -135,6 +150,9 @@ impl Bone {
             piece: None,
             pin: [0.0, 0.0],
             reach: None,
+            bends: None,
+            thick: None,
+            jiggles: 0.0,
         }
     }
 }
@@ -735,6 +753,16 @@ pub fn read(text: &str) -> Result<Skeleton, SkeletonError> {
                 "the bone `{name}` has a number that's too far or not a number"
             ));
         }
+        let loose = bone.bends.iter().flatten().chain(&bone.thick);
+        if !loose
+            .into_iter()
+            .all(|v| v.is_finite() && v.abs() <= FURTHEST)
+            || !(0.0..=1.0).contains(&bone.jiggles)
+        {
+            return fail(format!(
+                "the bone `{name}` jiggles from 0 to 1, and bends and is as thick as a number says"
+            ));
+        }
         if let Some(reach) = &bone.reach {
             let held = &reach.bone;
             let Some(found) = skeleton.find(held) else {
@@ -793,6 +821,10 @@ pub struct OnEntity {
     /// The pieces of their pictures bones show, set by game code: none
     /// for the whole picture.
     pub pieces: HashMap<String, Option<String>>,
+    /// Its limp bones, if any are (`limp.rs`).
+    pub limp: Option<Box<crate::limp::Limp>>,
+    /// How its bones that jiggle swing, by name (`jiggle.rs`).
+    pub swings: std::collections::BTreeMap<String, crate::jiggle::Swing>,
 }
 
 impl OnEntity {
@@ -805,6 +837,17 @@ impl OnEntity {
             .map(|clip| clip.turns_at(clip.moment(time - self.started)))
             .unwrap_or_default();
         turns.extend(self.turns.iter().map(|(n, t)| (n.clone(), *t)));
+        for (name, swing) in &self.swings {
+            let bone = skeleton.find(name).map_or(0.0, |n| skeleton.bones[n].turn);
+            *turns.entry(name.clone()).or_insert(bone) += swing.off;
+        }
+        if let Some(limp) = &self.limp {
+            for name in limp.turns.keys() {
+                let bone = skeleton.find(name).map_or(0.0, |n| skeleton.bones[n].turn);
+                let now = turns.get(name).copied().unwrap_or(bone);
+                turns.insert(name.clone(), limp.turn(name, now));
+            }
+        }
         turns
     }
 
@@ -819,6 +862,16 @@ impl OnEntity {
         for (name, turn) in &self.turns {
             if let Some(bone) = skeleton.find(name) {
                 turns[bone] = *turn;
+            }
+        }
+        for (name, swing) in &self.swings {
+            if let Some(bone) = skeleton.find(name) {
+                turns[bone] += swing.off;
+            }
+        }
+        if let Some(limp) = &self.limp {
+            for (turn, bone) in turns.iter_mut().zip(&skeleton.bones) {
+                *turn = limp.turn(&bone.name, *turn);
             }
         }
         turns

@@ -112,6 +112,10 @@ pub struct Joint {
     /// itself.
     #[serde(with = "crate::short", skip_serializing_if = "Option::is_none")]
     pub motor: Option<[f32; 2]>,
+    /// Where a pin springs back to, in degrees from how it stood as the game
+    /// started.
+    #[serde(with = "crate::short", skip_serializing_if = "is_nothing")]
+    pub rest: f32,
     /// How it springs, for one that does.
     #[serde(with = "crate::short", skip_serializing_if = "Option::is_none")]
     pub springs: Option<Springs>,
@@ -162,6 +166,7 @@ impl Default for Joint {
             there: None,
             limits: None,
             motor: None,
+            rest: 0.0,
             springs: None,
             way: 0.0,
             strength: 500.0,
@@ -223,6 +228,9 @@ pub fn joint_problem(joint: &Joint) -> Option<String> {
     if !joint.motor.is_none_or(fast) || !within(joint.strength, 0.0, HARDEST) {
         return Some("its motor is too fast or too strong".to_string());
     }
+    if !within(joint.rest, -36_000.0, 36_000.0) {
+        return Some("it springs back to an angle too far round".to_string());
+    }
     if !joint.breaks.is_none_or(|b| within(b, 0.0, HARDEST)) || !within(joint.way, -360.0, 360.0) {
         return Some("what breaks it, or its way, isn't a number it can have".to_string());
     }
@@ -260,7 +268,7 @@ fn rows_of(joint: &Joint, held: &Held) -> rows::Hold {
         Is::Pin => rows::Hold::Pin {
             limits: limits.map(|(low, high)| (turned(low), turned(high))),
             motor,
-            spring: spring.map(|s| (s, 0.0)),
+            spring: spring.map(|s| (s, turned(joint.rest))),
         },
         Is::Rod | Is::Rope | Is::Elastic => {
             let (least, most) = match (joint.is, limits) {

@@ -1303,3 +1303,8 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **How hard a hit breaks it is weight times how fast it stops:** 15 as made, so a crate dropped from a table holds and one from a roof doesn't.
 - **A tile breaks at a strength set on its sheet's Collision tab** (0 is never), into four bits. What's left holding on to nothing but tiles that break comes down as one body, up to 200 tiles. A piece bigger than a cell doesn't break.
 - **Bits don't flash or take light of their own yet:** they keep their picture's colours and tint.
+- **Limp is a call, not a part:** `entity.goLimp()`, on anything with a skeleton. Each bone becomes a body for as long as it lasts, as thick as a third of its length and bending 50 degrees either way unless its page says otherwise. *Alternative:* bodies drawn by hand for each skeleton.
+- **`entity.loosen(bone)`** lets only an arm or a tail go limp, `stagger(bone, knock)` bends it with a blow and brings it back, and `getUp()` stands it up where it lies.
+- **While it's all limp, its character and collider are off,** and come back as it gets up.
+- **Jiggling is a number on a bone,** for tails and hair, worked out without the physics, so a hundred cost next to nothing. *Alternative:* limp bones that pull back.
+- **Steps 18 and 19 are one pull request,** as getting up is the end of falling down.

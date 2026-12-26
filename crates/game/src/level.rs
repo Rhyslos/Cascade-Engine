@@ -490,6 +490,30 @@ struct SavedSkeleton {
     turns: BTreeMap<String, f64>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pieces: BTreeMap<String, String>,
+    // In a saved game: its limp bones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    limp: Option<SavedLimp>,
+}
+
+/// Limp bones, in a saved game.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedLimp {
+    /// Each one's limb, by its number.
+    limbs: BTreeMap<String, usize>,
+    turns: BTreeMap<String, f64>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    whole: bool,
+    stiff: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lasts: Option<f64>,
+    /// Getting up: seconds left and in all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rising: Option<[f64; 2]>,
+    /// Where it comes from and where it'll stand, getting up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    way: Option<[[f64; 2]; 2]>,
+    was_on: [bool; 2],
 }
 
 /// Text in the world as written: its words, its size (10 left out) and
@@ -1356,8 +1380,26 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                     played: since(skeleton.started),
                     turns: BTreeMap::new(),
                     pieces: BTreeMap::new(),
+                    limp: None,
                 };
                 if played.is_some() {
+                    saved.limp = skeleton.limp.as_deref().map(|limp| {
+                        let limbs = limp.limbs.iter();
+                        let turns = limp.turns.iter();
+                        let way = limp.rising.and_then(|r| Some([r.from?, r.to?]));
+                        SavedLimp {
+                            limbs: limbs
+                                .filter_map(|(b, id)| Some((b.clone(), *number.get(id)?)))
+                                .collect(),
+                            turns: turns.map(|(b, t)| (b.clone(), written(*t))).collect(),
+                            whole: limp.whole,
+                            stiff: written(limp.stiff),
+                            lasts: limp.lasts.map(written),
+                            rising: limp.rising.map(|r| [r.left, r.over].map(written)),
+                            way: way.map(|w| w.map(|p| p.map(written))),
+                            was_on: limp.was_on,
+                        }
+                    });
                     let turns = skeleton.turns.iter();
                     saved.turns = turns.map(|(bone, t)| (bone.clone(), written(*t))).collect();
                     let pieces = skeleton.pieces.iter();
@@ -1563,6 +1605,47 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
         entities,
     };
     (file, order)
+}
+
+/// `saved` limp bones of the entity `n`, the level's entities being `ids`.
+fn read_limp(
+    saved: &SavedLimp,
+    ids: &[EntityId],
+    n: usize,
+) -> Result<crate::limp::Limp, LevelError> {
+    let number = |v: f64| read_number(v, "limp bones", n);
+    let place = |p: [f64; 2]| Ok::<_, LevelError>([number(p[0])?, number(p[1])?]);
+    let mut limp = crate::limp::Limp {
+        whole: saved.whole,
+        stiff: number(saved.stiff)?.clamp(0.0, 1.0),
+        lasts: saved.lasts.map(number).transpose()?,
+        was_on: saved.was_on,
+        ..Default::default()
+    };
+    for (bone, limb) in &saved.limbs {
+        let Some(id) = ids.get(*limb).filter(|_| *limb != n) else {
+            return Err(LevelError(format!(
+                "entity {n}'s limb {bone} is entity {limb}, which isn't in the level"
+            )));
+        };
+        limp.limbs.insert(bone.clone(), *id);
+    }
+    for (bone, turn) in &saved.turns {
+        limp.turns.insert(bone.clone(), number(*turn)?);
+    }
+    if let Some([left, over]) = saved.rising {
+        let way = match saved.way {
+            Some([from, to]) => Some((place(from)?, place(to)?)),
+            None => None,
+        };
+        limp.rising = Some(crate::limp::Rising {
+            left: number(left)?,
+            over: number(over)?.max(0.01),
+            from: way.map(|w| w.0),
+            to: way.map(|w| w.1),
+        });
+    }
+    Ok(limp)
 }
 
 /// The world a level file's text holds, or why it can't be read.
@@ -2059,8 +2142,18 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
     // Skeletons.
     for (n, saved) in file.entities.iter().enumerate() {
         if let Some(skeleton) = &saved.skeleton
-            && let Some(entity) = world.get_mut(ids[n])
+            && world.get(ids[n]).is_some()
         {
+            let limp = match &skeleton.limp {
+                None => None,
+                Some(limp) => Some(Box::new(read_limp(limp, &ids, n)?)),
+            };
+            for limb in limp.iter().flat_map(|l| l.limbs.values()) {
+                world.kin.insert(*limb, ids[n]);
+            }
+            let Some(entity) = world.get_mut(ids[n]) else {
+                continue;
+            };
             let mut turns = HashMap::new();
             for (bone, turn) in &skeleton.turns {
                 turns.insert(bone.clone(), read_number(*turn, "bones' turn", n)?);
@@ -2075,6 +2168,8 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
                     .iter()
                     .map(|(bone, piece)| (bone.clone(), (!piece.is_empty()).then(|| piece.clone())))
                     .collect(),
+                limp,
+                swings: BTreeMap::new(),
             }));
         }
     }

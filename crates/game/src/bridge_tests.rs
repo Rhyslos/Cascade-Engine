@@ -3016,6 +3016,56 @@ fn soldier_skeleton() -> crate::skeletons::Skeleton {
 }
 
 #[test]
+fn game_code_has_someone_go_limp_stagger_and_get_up() {
+    let source = r#"
+import Bone, Entity from "game";
+
+module Soldier {
+    init {
+        entity.stagger(Bone.Soldier.Arm, [3, 0], 0.2);
+        print(entity.isLimp(), entity.limb(Bone.Soldier.Arm) != nothing, entity.limb(Bone.Soldier.Body) == nothing);
+        after 1.0 {
+            print(entity.isLimp());
+            entity.goLimp();
+            entity.limb(Bone.Soldier.Body).knock([2, 0]);
+        }
+        after 2.0 {
+            print(entity.isLimp(), entity.position.x > 0.5);
+            entity.getUp(0.3);
+            print(entity.isLimp());
+        }
+    }
+}
+end
+"#;
+    let names = Names {
+        bones: vec![("Soldier".into(), vec!["Body".into(), "Arm".into()])],
+        ..Names::default()
+    };
+    let none = BTreeMap::new();
+    let made = Bridge::cas_with_tables(source, "s.cas", 1, &[], none, &[], &names, &[], &[]);
+    let mut bridge = made.unwrap();
+    bridge.set_skeletons(BTreeMap::from([(
+        "s1".to_string(),
+        ("Soldier".to_string(), soldier_skeleton()),
+    )]));
+    let mut world = World::default();
+    let soldier = world.spawn("Soldier", Transform::default());
+    world.get_mut(soldier).unwrap().skeleton = Some(Box::new(crate::skeletons::OnEntity {
+        file: "s1".to_string(),
+        ..Default::default()
+    }));
+    bridge.put_on(soldier, "Soldier");
+    let frame = Frame::default();
+    for tick in 1..=180 {
+        bridge.tick(&mut world, &frame, tick).unwrap();
+    }
+    let said = bridge.take_printed();
+    assert_eq!(said, ["true true true", "false", "true true", "false"]);
+    assert_eq!(world.iter().count(), 1, "no limbs are left");
+}
+
+#[test]
 fn game_code_turns_aims_and_reads_bones() {
     let source = r#"
 import Bone, Input from "game";

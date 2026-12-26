@@ -46,6 +46,20 @@ pub(super) const ENTITY_METHODS: &str = "    -- Turns a bone, in degrees from it
     method setBonePiece(Bone bone, Piece piece) { }
     -- The piece of its picture a bone shows.
     method Piece bonePiece(Bone bone) { return nothing; }
+    -- Gives all its bones over to the physics: it falls down limp, from the pose and speed it has.
+    -- Stiff, from 0 to 1, is how much it pulls back towards its animation.
+    method goLimp(float stiff: 0) { }
+    -- Has one bone, and what hangs from it, go limp while the rest goes on: an arm, a tail.
+    method loosen(Bone bone, float stiff: 0) { }
+    -- Knocks a bone back, as a hit does: it and those round it bend with the blow, and go back to
+    -- the animation in so many seconds.
+    method stagger(Bone bone, Vector2 blow, float seconds: 0.6) { }
+    -- Has its limp bones go back to its animation over so many seconds, on its feet where it lies.
+    method getUp(float seconds: 0.5) { }
+    -- Whether any of its bones are limp.
+    method bool isLimp() { return false; }
+    -- A limp bone's body, to knock or hold it by, or nothing while it isn't limp.
+    method Entity limb(Bone bone) { return nothing; }
 ";
 
 /// Its states in game code's library: `skeletons` are each skeleton's
@@ -145,6 +159,33 @@ return {
 		setBonePiece = function(e, bone, piece)
 			local path = named(bone, "entity.setBonePiece( … )", LIKE)
 			check(engine.set_bone_piece(ids[e], path, if piece == nil then nil else V.option_path(piece)))
+		end,
+		goLimp = function(e, stiff)
+			check(engine.go_limp(ids[e], nil, "all", stiff or 0, nil))
+		end,
+		loosen = function(e, bone, stiff)
+			check(engine.go_limp(ids[e], named(bone, "entity.loosen( … )", LIKE), "from", stiff or 0, nil))
+		end,
+		stagger = function(e, bone, knock, seconds)
+			local path = named(bone, "entity.stagger( … )", LIKE)
+			if knock == nil then
+				V.stop("entity.stagger( … ) was given no knock: give it one across and up, like `[4, 1]`.")
+			end
+			check(engine.go_limp(ids[e], path, "about", 0.6, seconds or 0.6))
+			local limb = engine.limb(ids[e], path)
+			if limb ~= nil then
+				engine.body_knock(limb, knock.x, knock.y, nil, nil, false, false)
+			end
+		end,
+		getUp = function(e, seconds)
+			engine.get_up(ids[e], seconds or 0.5)
+		end,
+		isLimp = function(e)
+			return engine.is_limp(ids[e])
+		end,
+		limb = function(e, bone)
+			local limb = engine.limb(ids[e], named(bone, "entity.limb( … )", LIKE))
+			return if limb == nil then nil else E.entity(limb)
 		end,
 		bonePiece = function(e, bone)
 			local piece, problem = engine.bone_piece(ids[e], named(bone, "entity.bonePiece( … )", LIKE))
@@ -289,6 +330,70 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             }
             c.changed.insert(id);
             None
+        })
+    });
+    // Has bones go limp: all, one and what hangs from it, or those about it.
+    call!(
+        lua,
+        engine,
+        "go_limp",
+        |lua, (id, path, which, stiff, lasts): (f64, Option<String>, String, f64, Option<f64>)| {
+            let [stiff, lasts] = real("entity.goLimp", [stiff, lasts.unwrap_or(-1.0)])?;
+            context(lua, |c| {
+                use crate::limp::Which;
+                let Some(id) = from_number(&c.world, id) else {
+                    return Some("That entity isn't there any more.".to_string());
+                };
+                let on = c.world.get(id).and_then(|e| e.skeleton.as_deref());
+                let Some(on) = on else {
+                    let name = c.world.get(id).map_or("It", |e| e.name.as_str());
+                    return Some(format!(
+                        "{name} has no skeleton to go limp: give it one with + Component › Skeleton."
+                    ));
+                };
+                let file = on.file.clone();
+                let bone = match path.as_deref().map(|path| found(c, id, path)) {
+                    None => None,
+                    Some(Ok((skeleton, at))) => Some(skeleton.bones[at].name.clone()),
+                    Some(Err(why)) => return Some(why),
+                };
+                let (time, per_unit) = (c.time(), c.per_unit);
+                let Some((_, skeleton)) = c.skeletons.get(&file) else {
+                    return Some("Its skeleton file can't be read: see Problems.".to_string());
+                };
+                let which = match (bone.as_deref(), which.as_str()) {
+                    (Some(bone), "about") => Which::About(bone),
+                    (Some(bone), _) => Which::From(bone),
+                    (None, _) => Which::All,
+                };
+                let how = (stiff as f32, (lasts >= 0.0).then_some(lasts as f32));
+                c.world.go_limp(id, skeleton, which, how, time, per_unit);
+                c.changed.insert(id);
+                None
+            })
+        }
+    );
+    call!(lua, engine, "get_up", |lua, (id, seconds): (f64, f64)| {
+        let [seconds] = real("entity.getUp", [seconds])?;
+        context(lua, |c| {
+            if let Some(id) = from_number(&c.world, id) {
+                let per_unit = c.per_unit;
+                c.world
+                    .get_up(id, seconds.clamp(0.0, 60.0) as f32, per_unit);
+                c.changed.insert(id);
+            }
+        })
+    });
+    call!(lua, engine, "is_limp", |lua, id: f64| {
+        context(lua, |c| {
+            from_number(&c.world, id).is_some_and(|id| c.world.is_limp(id))
+        })
+    });
+    call!(lua, engine, "limb", |lua, (id, path): (f64, String)| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            let bone = path.rsplit('.').next().unwrap_or(&path);
+            c.world.limb(id, bone).map(super::context::to_number)
         })
     });
     call!(lua, engine, "turn_bone", |lua,
