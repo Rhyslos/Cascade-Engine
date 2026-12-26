@@ -20,6 +20,7 @@ impl World {
         let onto = match holding.map(|(id, _)| id) {
             None => self.spawn(&top.name, stood),
             Some(id) => {
+                self.drop_limbs(id);
                 let _ = self.set_parent(id, None);
                 let children = self.get(id).map(|e| e.children().to_vec());
                 for child in children.unwrap_or_default() {
@@ -51,9 +52,14 @@ impl World {
             waiting.extend(entity.children().iter().rev().map(|c| (*c, id)));
         }
         for id in made.values() {
+            self.stand_up(*id);
             let Some(entity) = self.get_mut(*id) else {
                 continue;
             };
+            // Nothing it lay on came along.
+            if let Some(body) = entity.body.as_deref_mut() {
+                body.asleep = false;
+            }
             // The way it was walking is on the other level's ground.
             entity.walk = None;
             entity.links.retain_mut(|link| match made.get(&link.to) {

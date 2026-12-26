@@ -154,7 +154,7 @@ impl World {
     }
 
     /// Takes `id`'s limbs away, keeping how they had its bones turned.
-    fn drop_limbs(&mut self, id: EntityId) {
+    pub(crate) fn drop_limbs(&mut self, id: EntityId) {
         let limbs: Vec<EntityId> = self
             .limp_of(id)
             .map(|l| l.limbs.values().copied().collect())
@@ -162,6 +162,27 @@ impl World {
         for limb in limbs {
             self.kin.remove(&limb);
             self.despawn(limb);
+        }
+    }
+
+    /// Has `id` stand as it's animated, at once: what it had limp stayed in
+    /// another level.
+    pub(crate) fn stand_up(&mut self, id: EntityId) {
+        let Some(entity) = self.get_mut(id) else {
+            return;
+        };
+        let on = entity.skeleton.as_deref_mut();
+        let Some(limp) = on.and_then(|on| on.limp.take()) else {
+            return;
+        };
+        if limp.whole {
+            let [collides, walks] = limp.was_on;
+            if let Some(collider) = entity.collider.as_mut() {
+                collider.on = collides;
+            }
+            if let Some(character) = entity.character.as_deref_mut() {
+                character.on = walks;
+            }
         }
     }
 

@@ -306,3 +306,28 @@ fn someone_pushed_and_then_limp_goes_flying_and_isn_t_pushed_again_as_they_get_u
     let to = world.world_transform(id).unwrap().position[0];
     assert!((to - from).abs() < 0.01, "pushed from {from} to {to}");
 }
+
+#[test]
+fn someone_limp_goes_to_another_level_on_their_feet_and_takes_nothing_there_away() {
+    let skeleton = person();
+    let mut town = World::default();
+    floor(&mut town);
+    let id = stood(&mut town, [0.0, 0.0], false);
+    go(&mut town, id, &skeleton, Which::All, 0.0);
+    tick(&mut town, &skeleton);
+    let mut house = World::default();
+    for _ in 0..30 {
+        floor(&mut house);
+    }
+    let count = house.iter().count();
+    let made = house.arrive(&town, id);
+    let here = made[&id];
+    assert!(!house.is_limp(here));
+    assert!(house.get(here).unwrap().collider.as_ref().unwrap().on);
+    assert!(house.get(here).unwrap().character.as_ref().unwrap().on);
+    house.get_up(here, 0.1, PER_UNIT);
+    for _ in 0..30 {
+        tick(&mut house, &skeleton);
+    }
+    assert_eq!(house.iter().count(), count + 1);
+}
