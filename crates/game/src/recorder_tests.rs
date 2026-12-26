@@ -1,0 +1,185 @@
+use super::*;
+use crate::body::Moves;
+use crate::character::Character;
+use crate::colliders::{Collider, NEW_BOX, Shape};
+use crate::input::{Actions, Devices};
+use crate::random::Random;
+
+const PER_UNIT: f32 = 16.0;
+const TICK: f32 = 1.0 / 60.0;
+
+fn put(world: &mut World, at: [f32; 2], shape: Shape, falls: bool) -> EntityId {
+    let id = world.spawn("Thing", Transform::at(at));
+    let entity = world.get_mut(id).unwrap();
+    entity.collider = Some(Collider {
+        turns: falls,
+        ..Collider::solid(shape)
+    });
+    entity.body = falls.then(Box::default);
+    id
+}
+
+/// A busy level: a floor, crates, a lift, someone running about, and code
+/// that knocks, makes, takes away and moves things.
+struct Busy {
+    world: World,
+    crates: Vec<EntityId>,
+    lift: EntityId,
+    random: Random,
+    devices: Devices,
+}
+
+impl Busy {
+    fn new() -> Self {
+        let mut world = World::default();
+        world.set_full_movement(true);
+        let size = [60.0, 1.0];
+        let offset = [0.0, -0.5];
+        put(&mut world, [0.0, 0.0], Shape::Box { size, offset }, false);
+        let crates = (0..30)
+            .map(|n| {
+                let at = [(n % 6) as f32 * 1.1 - 3.0, 0.5 + (n / 6) as f32 * 1.3];
+                put(&mut world, at, NEW_BOX, true)
+            })
+            .collect();
+        let lift = put(&mut world, [6.0, 0.0], NEW_BOX, true);
+        let body = world.get_mut(lift).unwrap().body.as_mut().unwrap();
+        body.moves = Moves::ByHand;
+        let hero = put(&mut world, [-8.0, 0.0], NEW_BOX, false);
+        world.get_mut(hero).unwrap().character = Some(Box::<Character>::default());
+        Self {
+            world,
+            crates,
+            lift,
+            random: Random::new(4),
+            devices: Devices::default(),
+        }
+    }
+
+    fn tick(&mut self, tick: u64) {
+        self.world.step_bodies(TICK, PER_UNIT);
+        self.devices.set("D", tick % 200 < 130);
+        self.devices.set("A", tick % 200 >= 130);
+        self.devices.set("Space", tick % 50 < 10);
+        let frame = self.devices.sample(&Actions::default());
+        self.world.run_characters(&frame, TICK, PER_UNIT, 0.0);
+        let pick = (self.random.float() * self.crates.len() as f64) as usize;
+        let one = self.crates[pick];
+        let world = &mut self.world;
+        match (self.random.float() * 24.0) as u32 {
+            0 => {
+                world.knock(one, [6.0, 9.0], Some([0.0, 1.0]), PER_UNIT);
+            }
+            1 => {
+                world.despawn(one);
+                self.crates.swap_remove(pick);
+            }
+            2 => self.crates.push(put(world, [0.0, 7.0], NEW_BOX, true)),
+            3 => *world.place_mut(one).unwrap() = Transform::at([2.0, 6.0]),
+            4 => world.get_mut(one).unwrap().body.as_mut().unwrap().gravity = -0.3,
+            5 => {
+                world.set_speed(one, Some([-5.0, 5.0]), Some(3.0), PER_UNIT);
+            }
+            6 => world.set_never_meet(one, self.crates[0], tick.is_multiple_of(2)),
+            7 => {
+                world.push_body(one, [40.0, 80.0], None, PER_UNIT);
+            }
+            _ => {}
+        }
+        let up = (tick as f32 / 40.0).sin() * 2.0 + 2.0;
+        world.glide_body(self.lift, [6.0, up], None, PER_UNIT);
+    }
+}
+
+#[test]
+fn going_on_from_any_second_comes_out_the_same_to_the_last_bit() {
+    let mut busy = Busy::new();
+    let mut recorder = Recorder::new(10, 60);
+    let mut prints = std::collections::BTreeMap::new();
+    let mut places = std::collections::BTreeMap::new();
+    for tick in 1..=900 {
+        busy.tick(tick);
+        recorder.note(&mut busy.world, tick);
+        prints.insert(tick, busy.world.physics_print());
+        let all: Vec<_> = busy
+            .world
+            .iter()
+            .map(|(id, _)| busy.world.local(id))
+            .collect();
+        places.insert(tick, all);
+    }
+    let (first, last) = recorder.kept().unwrap();
+    assert_eq!((first, last), (301, 900), "the last ten seconds");
+    for tick in (first..=last).step_by(37).chain([last]) {
+        let world = recorder.at(tick, None).unwrap();
+        assert_eq!(world.physics_print(), prints[&tick], "tick {tick}");
+        let all: Vec<_> = world.iter().map(|(id, _)| world.local(id)).collect();
+        assert_eq!(all, places[&tick], "tick {tick}");
+    }
+    // Stepped on from one already made again, it's the same too.
+    let mut from = None;
+    for tick in 420..480 {
+        let world = recorder.at(tick, from.take()).unwrap();
+        assert_eq!(world.physics_print(), prints[&tick], "tick {tick}");
+        from = Some((tick, world));
+    }
+    assert!(
+        recorder.at(first - 60, None).is_none(),
+        "longer ago is gone"
+    );
+}
+
+#[test]
+fn being_written_down_changes_nothing() {
+    let (mut plain, mut kept) = (Busy::new(), Busy::new());
+    let mut recorder = Recorder::new(2, 60);
+    for tick in 1..=300 {
+        plain.tick(tick);
+        kept.tick(tick);
+        recorder.note(&mut kept.world, tick);
+    }
+    assert_eq!(plain.world.physics_print(), kept.world.physics_print());
+}
+
+#[test]
+fn a_gap_or_another_world_starts_it_afresh() {
+    let mut busy = Busy::new();
+    let mut recorder = Recorder::new(5, 60);
+    for tick in 1..=100 {
+        busy.tick(tick);
+        recorder.note(&mut busy.world, tick);
+    }
+    assert_eq!(recorder.kept(), Some((1, 100)));
+    busy.tick(103);
+    recorder.note(&mut busy.world, 103);
+    assert_eq!(recorder.kept(), Some((103, 103)));
+    recorder.note(&mut Busy::new().world, 104);
+    assert_eq!(recorder.kept(), Some((104, 104)));
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_keeping_1000_crates_awake() {
+    let mut world = World::default();
+    let size = [400.0, 1.0];
+    let offset = [0.0, -0.5];
+    put(&mut world, [0.0, 0.0], Shape::Box { size, offset }, false);
+    for n in 0..1_000 {
+        let at = [(n % 50) as f32 * 1.05 - 26.0, 0.5 + (n / 50) as f32 * 1.2];
+        put(&mut world, at, NEW_BOX, true);
+    }
+    let mut recorder = Recorder::new(10, 60);
+    let (mut most, mut all) = (0.0_f64, 0.0);
+    for tick in 1..=240 {
+        world.step_bodies(TICK, PER_UNIT);
+        let began = std::time::Instant::now();
+        recorder.note(&mut world, tick);
+        let took = began.elapsed().as_secs_f64() * 1e3;
+        most = most.max(took);
+        all += took;
+    }
+    println!(
+        "keeping: {:.3} ms a tick, {most:.2} ms at a mark",
+        all / 240.0
+    );
+}

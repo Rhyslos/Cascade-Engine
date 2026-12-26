@@ -94,6 +94,10 @@ impl Editor {
             .map(|c| c.file.clone())
             .unwrap_or_default();
         let clips = self.clips_of(&playing).cloned();
+        if self.looks_back() {
+            widgets::sentence(ui, "As it was then: Back to now to change it.");
+            ui.disable();
+        }
         // A copy's children from its file are the file's:
         // shown, not changed here.
         if self.world.get(id).is_some_and(|e| e.in_copy) {

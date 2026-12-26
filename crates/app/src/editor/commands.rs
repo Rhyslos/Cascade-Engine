@@ -71,6 +71,8 @@ pub(super) enum Command {
     Duplicate,
     /// Takes up the scatter brush with what's picked.
     Scatter,
+    /// Lets the picked bodies, or all of them, settle where they fall.
+    Settle,
     /// Lines up what's picked.
     Align(super::aligning::Align),
     Frame,
@@ -376,6 +378,7 @@ impl Editor {
             (Command::Stop, _) => self.stop(),
             (Command::Pause, _) => self.pause(),
             (Command::Step, _) => self.step_once(),
+            (Command::Settle, _) => self.settle_bodies(),
             // Delete works on the list clicked in last; the others handle
             // their own.
             (Command::Delete, _) if self.keys_on == KeysOn::Level => self.delete_selection(),

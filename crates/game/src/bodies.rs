@@ -64,6 +64,33 @@ impl Lent {
         }
     }
 
+    /// The physics as it is, to go on by itself.
+    pub(crate) fn copy(&self) -> Self {
+        Self(self.0.clone())
+    }
+
+    /// What's walked, and when: for the recorder.
+    pub(crate) fn walked_map(&self) -> BTreeMap<EntityId, u64> {
+        self.0
+            .as_ref()
+            .map_or_else(BTreeMap::new, |b| b.walked.clone())
+    }
+
+    /// Has what's walked be `walked`, as it was then.
+    pub(crate) fn set_walked(&mut self, walked: &BTreeMap<EntityId, u64>) {
+        if let Some(bodies) = &mut self.0 {
+            for id in walked.keys().filter(|id| !bodies.walked.contains_key(id)) {
+                bodies.changed.insert(id.slot() as u32);
+            }
+            bodies.walked.clone_from(walked);
+        }
+    }
+
+    /// How many pixels a unit it goes by.
+    pub(crate) fn per_unit(&self) -> f32 {
+        self.0.as_ref().map_or(16.0, |b| b.per_unit)
+    }
+
     /// Whether `id` is moved by code or a path, pushing what's in its way.
     pub(crate) fn is_moved(&self, id: EntityId) -> bool {
         self.0.as_ref().is_some_and(|b| {
@@ -195,7 +222,7 @@ struct Traced {
 }
 
 /// The physics of a world, and which entity is which body.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Bodies {
     pub(crate) space: Space,
     pub(crate) known: BTreeMap<EntityId, Known>,
@@ -1519,6 +1546,13 @@ impl World {
     /// measured at `per_unit` pixels a unit: which entities it moved, and
     /// what happened.
     pub fn step_bodies(&mut self, seconds: f32, per_unit: f32) -> (Vec<EntityId>, Vec<Happened>) {
+        let recording = self.note_step(seconds, per_unit);
+        let done = self.step_now(seconds, per_unit);
+        self.noted_step(recording);
+        done
+    }
+
+    fn step_now(&mut self, seconds: f32, per_unit: f32) -> (Vec<EntityId>, Vec<Happened>) {
         if !self.needs_physics() {
             // The last body's gone: what still touches no longer does.
             let left = self.bodies.0.take().map(|b| b.all_part());

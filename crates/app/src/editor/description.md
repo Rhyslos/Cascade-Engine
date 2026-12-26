@@ -62,6 +62,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `draw_layers.rs` | The project's draw layers, and an entity's Draw order card. |
 | `tags.rs` | The project's tags, and an entity's as chips. |
 | `ends.rs` | A Trace's and a ribbon trail's ends, dragged in the view. |
+| `looking_back.rs` | Looking back at the last ten seconds of play while paused, letting bodies settle in the editor, and who meets whom on the Layers page. |
 | `materials.rs` | Project settings › Materials, the row a material is chosen in (`material_row`), and Problems for one that's gone. |
 | `palettes.rs` | The project's palettes: their list, the pop-up that changes one, and the pictures drawn in them. |
 | `level_card.rs` | The Level card, while nothing is picked. |
