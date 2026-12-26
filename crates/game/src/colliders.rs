@@ -499,7 +499,7 @@ pub(crate) fn area_of(entity: &Entity, placed: &Transform, per_unit: f32) -> Opt
 
 /// Past this many cells, a tile map's cells under a box are found chunk
 /// by chunk instead of one by one.
-const MOST_CELLS_LOOKED_AT: i64 = 4_096;
+pub(crate) const MOST_CELLS_LOOKED_AT: i64 = 4_096;
 
 /// What blocks within `area` of `entity`'s collider (its number `id`,
 /// standing at `placed`), added to `found`: its box, or each of its

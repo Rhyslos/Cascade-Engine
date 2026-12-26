@@ -405,3 +405,24 @@ fn a_sweep_on_a_slant_misses_nothing_looking_at_all_of_the_box_round_it_would_fi
     }
     assert!(met > 300, "met {met}");
 }
+
+#[test]
+fn asking_far_and_wide_over_turned_tiles_costs_what_s_painted() {
+    let mut world = World::default();
+    let id = world.spawn("Ground", Transform::at([0.0, 0.0]));
+    let mut map = crate::tiles::TileMap::new("tiles", [16, 16]);
+    for x in -40..40 {
+        map.set((x, -1), Some("Grass"));
+    }
+    let entity = world.get_mut(id).unwrap();
+    entity.tiles = Some(Box::new(map));
+    entity.collider = Some(crate::colliders::Collider::solid(Shape::Tiles));
+    world.place_mut(id).unwrap().rotation = 0.3;
+    let began = std::time::Instant::now();
+    let wide = Asked::Box([0.0, 0.0], [9_000.0, 9_000.0], 0.0);
+    assert_eq!(world.within_shape(&wide, &Looking::default(), 16.0), [id]);
+    let near = world.nearest_on([0.0, 4_000.0], 9_000.0, &Looking::default(), 16.0);
+    assert!(near.is_some_and(|h| h.distance < 4_000.0));
+    let took = began.elapsed();
+    assert!(took.as_millis() < 200, "{took:?}");
+}
