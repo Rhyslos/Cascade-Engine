@@ -627,3 +627,60 @@ fn a_character_seen_from_above_with_a_body_runs_as_fast_as_one_without() {
         assert!((plain - body).abs() < 0.3, "{went:?}");
     }
 }
+
+/// Whatever numbers game code gives, nothing hangs, is lost or can't be saved.
+#[test]
+fn odd_numbers_from_game_code_lose_nothing() {
+    use crate::random::Random;
+    let odd = [
+        0.0,
+        1e-30,
+        1e-6,
+        -1.0,
+        0.5,
+        3.0,
+        1e4,
+        1e6,
+        1e9,
+        -1e20,
+        1e30,
+        f32::MAX,
+        -f32::MAX,
+    ];
+    let looking = crate::asking::Looking::default();
+    for seed in 0..24 {
+        let mut random = Random::new(seed);
+        let mut world = World::default();
+        world.set_full_movement(true);
+        let mut ids = vec![ground(&mut world)];
+        ids.extend((0..8).map(|n| crate_at(&mut world, [n as f32 * 0.8, 1.0 + (n % 3) as f32])));
+        for _ in 0..80 {
+            let mut one = |of: usize| (random.float() * of as f64) as usize;
+            let (id, other, what) = (ids[one(ids.len())], ids[one(ids.len())], one(14));
+            let [a, b, c] = std::array::from_fn(|_| odd[one(odd.len())]);
+            match what {
+                0 => _ = world.knock(id, [a, b], Some([c, a]), PER_UNIT),
+                1 => _ = world.push_body(id, [a, b], Some([c, a]), PER_UNIT),
+                2 => _ = world.set_speed(id, Some([a, b]), Some(c), PER_UNIT),
+                3 => _ = world.glide_body(id, [a, b], Some(c), PER_UNIT),
+                4 => world.place_mut(id).unwrap().position = [a, b],
+                5 => world.place_mut(id).unwrap().scale = a,
+                6 => world.place_mut(id).unwrap().rotation = a,
+                7 => world.pull_by_code([a, b]),
+                8 => _ = world.blast([a, b], c.abs(), a, true, PER_UNIT),
+                9 => _ = world.carry(id, other, [a, b]),
+                10 => ids.extend(world.shatter(id, 7, Some([a, b]), PER_UNIT)),
+                11 => _ = world.move_by(id, [a, b], PER_UNIT),
+                12 => _ = world.nearest_on([a, b], c, &looking, PER_UNIT),
+                _ => _ = world.sweep_entity(id, [a, b], &looking, PER_UNIT),
+            }
+            world.step_bodies(TICK, PER_UNIT);
+        }
+        let lost = |t: &Transform| t.position.iter().any(|v| !v.is_finite());
+        let all: Vec<Transform> = world.iter().filter_map(|(id, _)| world.local(id)).collect();
+        assert!(!all.iter().any(lost), "seed {seed}: {all:?}");
+        let written = crate::level::write_played(&world, 0.0);
+        let read = written.and_then(|(text, _)| crate::level::read(&text));
+        assert!(read.is_ok(), "seed {seed}: {:?}", read.err());
+    }
+}

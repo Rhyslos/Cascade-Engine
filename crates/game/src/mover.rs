@@ -23,6 +23,8 @@ use physics::maths::{Turn, V2, v2};
 use physics::shapes::Bit;
 use std::collections::BTreeMap;
 
+/// The farthest one move goes, in units.
+const FARTHEST: f32 = 1.0e6;
 /// A lip this low is walked over whatever its card says: a plank lying on
 /// the ground, two tiles a hair apart.
 const LIP: f32 = 0.13;
@@ -639,6 +641,14 @@ impl World {
         if self.get(id)?.character.is_none() {
             self.bodies.walked(id);
         }
+        let sane = |v: f32| {
+            if v.is_finite() {
+                v.clamp(-FARTHEST, FARTHEST)
+            } else {
+                0.0
+            }
+        };
+        let by = by.map(sane);
         let mut feet = self.feet.remove(&id).unwrap_or_default();
         feet.crushed = None;
         let shift = self.carry_of(&feet);
@@ -653,7 +663,6 @@ impl World {
         }
         going.get_out(&mut feet);
         feet.crushed = feet.crushed.map(|by| Bodies::owner(self, by));
-        let by = by.map(|v| if v.is_finite() { v } else { 0.0 });
         let wanted = going.frame.see_way(by);
         let mut touched = going.go(&feet, wanted, None);
         feet.wanted = by.map(|v| v / seconds);

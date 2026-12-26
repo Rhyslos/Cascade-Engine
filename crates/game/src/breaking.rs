@@ -357,6 +357,15 @@ impl World {
                 let fast = (knock / heavy * 0.6).min(FLIES) * flies / (1.0 + far);
                 moving = [0, 1].map(|x| moving[x] + by[x] / far * fast);
             }
+            // Far off, sums run out of numbers.
+            let fastest = crate::body::FASTEST;
+            let moving = moving.map(|v| {
+                if v.is_finite() {
+                    v.clamp(-fastest, fastest)
+                } else {
+                    0.0
+                }
+            });
             let Some(kept) = self.get_mut(bit) else {
                 continue;
             };
