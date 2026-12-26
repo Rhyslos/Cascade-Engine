@@ -361,6 +361,12 @@ pub struct World {
     /// How gravity pulls bodies: units a second each second, across and up.
     /// Never saved with a level: the project's settings give it.
     pub(crate) gravity: Gravity,
+    /// The project's materials.
+    pub(crate) materials: crate::materials::Materials,
+    /// The hits of materials being felt.
+    pub(crate) felt_hits: crate::materials::Felt,
+    /// What's heard sliding: who, on what sound, how loud.
+    pub(crate) sliding: std::collections::BTreeMap<EntityId, (String, f32)>,
     /// What moving remembers about each entity between its moves (the
     /// one-way platforms it's dropping through), while the game runs;
     /// never saved.

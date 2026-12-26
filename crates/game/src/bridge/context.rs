@@ -193,6 +193,8 @@ pub(super) enum Carried {
         other: EntityId,
         /// The point, the normal, the speed and the strength.
         how: [f32; 6],
+        /// What the entity is made of there, by name.
+        made_of: String,
     },
 }
 

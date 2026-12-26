@@ -82,7 +82,12 @@ local function hit(found)
 	return V.attach_with(
 		"Hit",
 		{ entity = E.entity(found[1]) },
-		{ point = E.v2(found[2], found[3]), normal = E.v2(found[4], found[5]), distance = found[6] }
+		{
+			point = E.v2(found[2], found[3]),
+			normal = E.v2(found[4], found[5]),
+			distance = found[6],
+			material = E.option("Material", engine.material_at(table.unpack(found, 1, 5))),
+		}
 	)
 end
 
@@ -365,6 +370,23 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             let per_unit = c.per_unit;
             let found = c.world.sweep_entity(id, [x, y], &looking, per_unit);
             found.first().map(numbers)
+        })
+    });
+    // What's at a place something was hit is made of: just inside of where
+    // its surface faces.
+    call!(lua, engine, "material_at", |lua,
+                                       (id, x, y, nx, ny): (
+        f64,
+        f64,
+        f64,
+        f64,
+        f64
+    )| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            let inside = [(x - nx * 0.01) as f32, (y - ny * 0.01) as f32];
+            let material = c.world.material_there(id, inside, c.per_unit);
+            Some(material).filter(|m| !m.is_empty())
         })
     });
     call!(lua, engine, "traced", |lua, id: f64| {

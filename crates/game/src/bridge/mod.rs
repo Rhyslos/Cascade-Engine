@@ -204,6 +204,9 @@ pub const CALLS: &[&str] = &[
     "body_touches",
     "body_contacts",
     "stands_on",
+    "material_of",
+    "set_material",
+    "ground_material",
     "wall_normal",
     "pushing",
     "hold_onto",
@@ -220,6 +223,7 @@ pub const CALLS: &[&str] = &[
     "distance_between",
     "free_place",
     "throw_path",
+    "material_at",
     "traced",
     "trace_of",
     "set_trace",
@@ -2161,6 +2165,7 @@ impl Bridge {
             self.guard.start();
             let told = told.iter().try_for_each(|(id, t)| {
                 let mut bump = None;
+                let mut made_of = None;
                 let (state, name, other) = match &t.carries {
                     context::Carried::Option { state, name } => {
                         (Some(*state), Some(name.as_str()), None)
@@ -2172,13 +2177,18 @@ impl Bridge {
                         state,
                         name,
                     } => (Some(*state), Some(name.as_str()), Some(to_number(*entity))),
-                    context::Carried::Bump { other, how } => {
+                    context::Carried::Bump {
+                        other,
+                        how,
+                        made_of: of,
+                    } => {
+                        made_of = (!of.is_empty()).then_some(of.as_str());
                         bump = Some(how.map(f64::from).to_vec());
                         (None, None, Some(to_number(*other)))
                     }
                 };
                 cas.tell
-                    .call::<()>((to_number(*id), t.event, state, name, other, bump))
+                    .call::<()>((to_number(*id), t.event, state, name, other, bump, made_of))
             });
             self.guard.end();
             told?;

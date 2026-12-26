@@ -370,6 +370,7 @@ fn scale_a_tile_map_of_assets() {
                     span: [3, 3],
                 }),
                 solid: true,
+                material: String::new(),
                 tag: String::new(),
                 joins: String::new(),
                 sides: 0,

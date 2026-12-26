@@ -15,6 +15,8 @@ pub struct Rules {
     pub gravity: [f32; 2],
     /// Whether things move by full movement, at home among bodies.
     pub full_movement: bool,
+    /// The project's materials.
+    pub materials: crate::materials::Materials,
     /// The draw layers.
     pub drawing: Drawing,
 }
@@ -36,6 +38,7 @@ impl World {
         self.set_steepest_slope(rules.steepest_slope);
         self.set_gravity(rules.gravity);
         self.set_full_movement(rules.full_movement);
+        self.set_materials(rules.materials.clone());
         self.set_drawing(rules.drawing.clone());
     }
 

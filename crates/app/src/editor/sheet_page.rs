@@ -184,6 +184,7 @@ pub(super) fn plain_tile(name: &str, picture: &str, part: Option<[u32; 4]>) -> T
         at: [0, 0],
         part,
         solid: true,
+        material: String::new(),
         tag: String::new(),
         joins: String::new(),
         sides: 0,
@@ -1007,6 +1008,7 @@ impl Editor {
         // An outline asked to be traced last frame.
         self.trace_asked_outline();
         let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
+        let materials = self.material_names();
         let tags: Vec<String> = self
             .project
             .as_ref()
@@ -1208,7 +1210,9 @@ impl Editor {
                 }
                 // Collision: off, or editing, the other cards kept.
                 if let Some(open) = tiles.as_mut() {
-                    super::sheet_collision::collision_card(ui, cutting, open, collision);
+                    super::sheet_collision::collision_card(
+                        ui, cutting, open, collision, &materials,
+                    );
                 }
                 if *collision || making.is_some() || cutting.new_cell {
                     drawing.on = false;

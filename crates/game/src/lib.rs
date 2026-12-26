@@ -38,6 +38,7 @@ pub mod level;
 pub mod lights;
 pub mod lines;
 pub mod links;
+pub mod materials;
 pub mod moments;
 mod mover;
 pub mod moving;

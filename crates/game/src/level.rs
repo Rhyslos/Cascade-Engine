@@ -763,6 +763,8 @@ fn read_body(saved: &SavedBody, n: usize) -> Result<crate::body::Body, LevelErro
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct SavedSurface {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    material: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     grip: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -781,6 +783,7 @@ fn saved_surface(surface: &Surface) -> SavedSurface {
     let made = Surface::default();
     let other = |v: f32, made: f32| (v != made).then(|| written(v));
     SavedSurface {
+        material: surface.material.clone(),
         grip: other(surface.grip, made.grip),
         bounce: other(surface.bounce, made.bounce),
         rolls: other(surface.rolls, made.rolls),
@@ -794,6 +797,7 @@ fn read_surface(saved: &SavedSurface, n: usize) -> Result<Surface, LevelError> {
     let made = Surface::default();
     let or = |v: Option<f64>, made: f32| v.map_or(made, |v| v as f32);
     let surface = Surface {
+        material: saved.material.clone(),
         grip: or(saved.grip, made.grip),
         bounce: or(saved.bounce, made.bounce),
         rolls: or(saved.rolls, made.rolls),

@@ -45,6 +45,7 @@ fn names() -> Names {
         bone_clips: vec![("Soldier".into(), vec!["Run".into()])],
         pieces: vec!["Ore".into()],
         palettes: vec!["Frost".into()],
+        materials: vec!["Wood".into()],
         looks: vec!["Winter".into()],
         clips_files: vec![("Farmer".into(), "1".into())],
         sounds: vec!["Dig".into()],

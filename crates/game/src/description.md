@@ -17,6 +17,7 @@ The running game, apart from the editor and from drawing: everything a game need
 - **The games saved in a folder:** `saves::saved_in`, `saves::saved_on`, `saves::delete`
 - **Undo:** `History`
 - **A number written short in a file:** `#[serde(with = "crate::short")]`, and layers `crate::short::layers`
+- **What something is like to touch, its material counted:** `World::felt_at`, `Materials::felt` (`materials.rs`); what's under someone's feet, `World::ground_material`
 - **Writing a file:** `files::write_whole`
 - **A name not taken:** `names::free` and its kin
 - **Random numbers:** `Random`: seeded, never the computer's
@@ -60,6 +61,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `body_calls.rs` | What game code does with bodies: speed, knocks, pushes, rest, what they touch, what never meets, and why two don't touch. |
 | `asking.rs` | Asking the world: everything along a line, a shape swept, what's in a shape, the nearest place, room to stand, a throw's way. |
 | `short.rs` | Numbers and layers in files, written as short as they read back. |
+| `materials.rs` | The project's materials: how what's made of them grips, bounces and weighs, which hits are felt, and what's heard sliding. |
 | `traces.rs` | The Trace part: a line from an entity that says what's first in its way. |
 | `rays.rs` | The first thing along a line. |
 | `zones.rs` | Trigger zones: who's inside. |

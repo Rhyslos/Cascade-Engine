@@ -1,0 +1,472 @@
+//! Materials in the editor: the project's list in File › Project settings ›
+//! Materials, each opened to change how it grips, bounces, weighs and sounds;
+//! the row a material is chosen in, on the Collider card and a sheet's
+//! Collision tab; and Problems for one that's gone.
+
+use super::Editor;
+use super::problems::{Cause, Problem, Weight};
+use crate::ui::fields::{self, Number, Renamed};
+use crate::ui::icons::Icon;
+use crate::ui::theme::{colour, size, text};
+use crate::ui::widgets;
+use eframe::egui::{self, Align, Align2, Layout, Rect, Sense, Ui, vec2};
+use game::colliders::{FASTEST_ALONG, HEAVIEST_UNIT, MOST_GRIP};
+use game::materials::{MOST_MATERIALS, Material};
+use game::world::{EntityId, World};
+
+/// Project settings › Materials' own state: the material being renamed, as
+/// typed, and the one open.
+#[derive(Debug, Default)]
+pub(crate) struct MaterialsPage {
+    renaming: Option<(String, String, bool)>,
+    open: Option<String>,
+    /// Changed since it was last kept in the project's file.
+    changed: bool,
+}
+
+/// What's chosen when a collider or tile has no material of the project's.
+pub(super) const NO_MATERIAL: &str = "Its own";
+
+/// A row to choose one of `names` in: `material` empty for none, called
+/// `none`. Whether another was chosen.
+pub(super) fn material_row(
+    ui: &mut Ui,
+    material: &mut String,
+    names: &[String],
+    none: &str,
+) -> bool {
+    let missing = (!material.is_empty() && !names.contains(material))
+        .then(|| format!("{material} (missing)"));
+    let mut rows: Vec<&str> = vec![none];
+    rows.extend(names.iter().map(String::as_str));
+    let at = match &missing {
+        Some(words) => {
+            rows.push(words);
+            rows.len() - 1
+        }
+        None => rows
+            .iter()
+            .skip(1)
+            .position(|n| n == material)
+            .map_or(0, |n| n + 1),
+    };
+    let mut chosen = at;
+    let changed = fields::row(ui, "Material", |ui| {
+        fields::dropdown(ui, "Material", &mut chosen, &rows, f32::INFINITY)
+    });
+    if !changed || chosen == at {
+        return false;
+    }
+    *material = match chosen {
+        0 => String::new(),
+        n => names.get(n - 1).cloned().unwrap_or_default(),
+    };
+    true
+}
+
+/// Why `was` (empty for a new one) can't be called `name` among
+/// `materials`, if it can't.
+fn name_trouble(materials: &[Material], was: &str, name: &str) -> Option<String> {
+    if name == was && !name.is_empty() {
+        None
+    } else if name.is_empty() {
+        Some("A material needs a name, like Wood".to_string())
+    } else if materials.iter().any(|m| m.name == name) {
+        Some(format!("There's a material called {name} already"))
+    } else if !game::bridge::usable_action(name) {
+        Some(format!(
+            "A material can't be called {name}: use letters, digits and _, starting with a letter, and not one of Cas's own words"
+        ))
+    } else {
+        None
+    }
+}
+
+/// `stem`, or `stem2` and on: the first no material has.
+fn free_name(materials: &[Material], stem: &str) -> String {
+    game::names::free(game::names::stem(stem), |name| {
+        materials.iter().any(|m| m.name == name)
+    })
+}
+
+fn made_of(entity: &game::world::Entity) -> &str {
+    let surface = entity.collider.as_ref().and_then(|c| c.surface.as_deref());
+    surface.map_or("", |s| s.material.as_str())
+}
+
+/// Gives every collider in `world` made of `was` the material `now` instead,
+/// or none. Whether any was.
+fn remake(world: &mut World, was: &str, now: &str) -> bool {
+    let ids: Vec<EntityId> = world
+        .iter()
+        .filter(|(_, e)| made_of(e) == was)
+        .map(|(id, _)| id)
+        .collect();
+    for id in &ids {
+        let collider = world.get_mut(*id).and_then(|e| e.collider.as_mut());
+        if let Some(surface) = collider.and_then(|c| c.surface.as_mut()) {
+            surface.material = now.to_string();
+        }
+    }
+    !ids.is_empty()
+}
+
+/// The colliders and tiles in `world` made of a material the project's
+/// `materials` don't have.
+pub(super) fn material_problems(world: &World, materials: &[Material]) -> Vec<Problem> {
+    let gone = |name: &str| !name.is_empty() && !materials.iter().any(|m| m.name == name);
+    let mut found = Vec::new();
+    for (id, entity) in world.iter() {
+        let own = made_of(entity);
+        let tiles = entity.tiles.iter().flat_map(|map| map.tiles.iter());
+        let tile = tiles
+            .map(|t| t.material.as_str())
+            .find(|name| gone(name))
+            .map(|name| (name, "has a tile", "on its sheet's Collision tab"));
+        let collider = gone(own).then_some((own, "is", "on its Collider card"));
+        let Some((name, is, place)) = collider.or(tile) else {
+            continue;
+        };
+        found.push(Problem {
+            weight: Weight::Warning,
+            words: format!(
+                "{} {is} made of {name}, a material the project doesn't have, so it's as made: choose another {place}, or add {name} in File › Project settings › Materials.",
+                entity.name
+            ),
+            place: entity.name.clone(),
+            cause: Cause::Entity(id),
+        });
+    }
+    found
+}
+
+impl Editor {
+    /// The project's materials, by name.
+    pub(super) fn project_materials(&self) -> &[Material] {
+        self.project.as_ref().map_or(&[], |p| &p.file.materials)
+    }
+
+    /// Their names.
+    pub(super) fn material_names(&self) -> Vec<String> {
+        let all = self.project_materials().iter();
+        all.map(|m| m.name.clone()).collect()
+    }
+
+    /// Keeps `materials` as the project's, in its file and in the order of
+    /// their names; a game running has them at once.
+    fn set_materials(&mut self, mut materials: Vec<Material>) {
+        let Some(project) = &mut self.project else {
+            return;
+        };
+        materials.sort_by(|a, b| a.name.cmp(&b.name));
+        project.file.materials = materials;
+        if let Err(why) = project.save() {
+            self.message = Some(format!("Couldn't keep the game's materials: {why}"));
+        }
+        if self.running() {
+            let materials = game::materials::Materials::new(self.project_materials());
+            self.world.set_materials(materials);
+        }
+    }
+
+    /// Project settings › Materials: what they're for, + Add material, a row
+    /// for each, and the one open under them.
+    pub(super) fn materials_tab(&mut self, ui: &mut Ui) {
+        let room = vec2(
+            size::SETTINGS_W.min(ui.available_width()),
+            ui.available_height(),
+        );
+        ui.allocate_ui_with_layout(room, Layout::top_down(Align::Min), |ui| {
+            widgets::sentence(
+                ui,
+                "What things are made of: how well it grips and bounces, what it weighs, and what's felt and heard as it's hit or slides. Choose one on an entity's Collider card, or on a tile in its sheet's Collision tab.",
+            );
+            ui.add_space(size::CARD_GAP);
+            let bar = vec2(ui.available_width(), size::PAGE_BUTTON_H);
+            ui.allocate_ui_with_layout(bar, Layout::right_to_left(Align::Center), |ui| {
+                let materials = self.project_materials().to_vec();
+                if materials.len() < MOST_MATERIALS
+                    && widgets::primary(ui, "+ Add material").clicked()
+                {
+                    let name = free_name(&materials, "Material");
+                    self.add_materials(vec![Material {
+                        name: name.clone(),
+                        ..Material::default()
+                    }]);
+                    self.materials_page.renaming = Some((name.clone(), name.clone(), true));
+                    self.materials_page.open = Some(name);
+                }
+                let lacking: Vec<Material> = Material::ready_made()
+                    .into_iter()
+                    .filter(|made| !materials.iter().any(|m| m.name == made.name))
+                    .collect();
+                if !lacking.is_empty()
+                    && widgets::plain(ui, "Add the ready-made ones")
+                        .on_hover_text("Ice, Metal, Rubber, Stone and Wood: those the project lacks")
+                        .clicked()
+                {
+                    self.add_materials(lacking);
+                }
+            });
+            ui.add_space(size::CARD_GAP);
+            widgets::table_card(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let materials = self.project_materials().to_vec();
+                if materials.is_empty() {
+                    let (row, _) = ui.allocate_exact_size(
+                        vec2(ui.available_width(), size::INPUT_ROW_H),
+                        Sense::hover(),
+                    );
+                    widgets::words(
+                        ui,
+                        row.shrink2(vec2(size::ROW_PAD, 0.0)),
+                        Align2::LEFT_CENTER,
+                        "No materials yet.",
+                        text::row(),
+                        colour::TEXT_META,
+                    );
+                }
+                for material in &materials {
+                    self.material_line(ui, material);
+                }
+            });
+            ui.add_space(size::CARD_GAP);
+            self.open_material(ui);
+        });
+    }
+
+    fn add_materials(&mut self, added: Vec<Material>) {
+        let mut materials = self.project_materials().to_vec();
+        materials.extend(added);
+        self.set_materials(materials);
+    }
+
+    /// One material's row: its name, how it grips and bounces, and Delete; a
+    /// click opens it under the list, a right-click offers the rest.
+    fn material_line(&mut self, ui: &mut Ui, material: &Material) {
+        let name = material.name.as_str();
+        let is_open = self.materials_page.open.as_deref() == Some(name);
+        let (row, response) = crate::ui::frame::table_row(ui, size::INPUT_ROW_H, name, is_open);
+        let inside = row.shrink2(vec2(size::ROW_PAD, 0.0));
+        let name_room = inside.with_max_x(inside.left() + inside.width() * 0.4);
+        let page = &mut self.materials_page;
+        let renaming = page.renaming.clone().filter(|(was, _, _)| was == name);
+        if let Some((was, mut typed, first)) = renaming {
+            let field = name_room.shrink2(vec2(0.0, (row.height() - size::FIELD_H) / 2.0));
+            let id = egui::Id::new(("material", &was));
+            match fields::rename_in(ui, field, id, &was, &mut typed, first) {
+                Renamed::Typing => page.renaming = Some((was, typed, false)),
+                Renamed::Keep(now) => {
+                    page.renaming = None;
+                    self.rename_material(&was, &now);
+                }
+                Renamed::Leave => page.renaming = None,
+            }
+        } else {
+            widgets::words(
+                ui,
+                name_room,
+                Align2::LEFT_CENTER,
+                name,
+                text::row(),
+                colour::TEXT_PRIMARY,
+            );
+        }
+        let short = |v: f32| super::effects_tab::short(v);
+        widgets::words(
+            ui,
+            inside.with_max_x(inside.right() - size::ICON_BUTTON - size::ROW_GAP),
+            Align2::RIGHT_CENTER,
+            &format!(
+                "grip {} · bounce {} · weight {}",
+                short(material.grip),
+                short(material.bounce),
+                short(material.heavy)
+            ),
+            text::row(),
+            colour::TEXT_META,
+        );
+        let button = Rect::from_center_size(
+            egui::pos2(inside.right() - size::ICON_BUTTON / 2.0, row.center().y),
+            vec2(size::ICON_BUTTON, size::ICON_BUTTON),
+        );
+        let mut at = ui.new_child(egui::UiBuilder::new().max_rect(button));
+        let says = format!("Delete the material {name}");
+        let mut delete = fields::icon_button(&mut at, Icon::Trash, &says).clicked();
+        if response.double_clicked() {
+            self.materials_page.renaming = Some((name.to_string(), name.to_string(), true));
+        } else if response.clicked() {
+            self.materials_page.open = Some(name.to_string());
+        }
+        response.context_menu(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.set_width(size::FILE_MENU_W);
+            if widgets::menu_row(ui, "Rename", "").clicked() {
+                self.materials_page.renaming = Some((name.to_string(), name.to_string(), true));
+                ui.close();
+            }
+            if widgets::menu_row(ui, "Duplicate", "").clicked() {
+                let copy = free_name(self.project_materials(), name);
+                self.add_materials(vec![Material {
+                    name: copy.clone(),
+                    ..material.clone()
+                }]);
+                self.materials_page.renaming = Some((copy.clone(), copy, true));
+                ui.close();
+            }
+            if widgets::menu_row(ui, "Delete", "").clicked() {
+                delete = true;
+                ui.close();
+            }
+        });
+        if delete {
+            let mut materials = self.project_materials().to_vec();
+            materials.retain(|m| m.name != name);
+            self.set_materials(materials);
+            if remake(&mut self.world, name, "") {
+                self.commit(&format!("Delete material {name}"));
+            }
+            self.message = Some(format!("Deleted the material {name}"));
+        }
+    }
+
+    fn rename_material(&mut self, was: &str, now: &str) {
+        let mut materials = self.project_materials().to_vec();
+        if let Some(why) = name_trouble(&materials, was, now) {
+            self.message = Some(why);
+            return;
+        }
+        if let Some(material) = materials.iter_mut().find(|m| m.name == was) {
+            material.name = now.to_string();
+        }
+        self.set_materials(materials);
+        if self.materials_page.open.as_deref() == Some(was) {
+            self.materials_page.open = Some(now.to_string());
+        }
+        self.message = Some(format!("Renamed the material {was} to {now}"));
+        if was != now && remake(&mut self.world, was, now) {
+            self.commit(&format!("Rename material {was} to {now}"));
+        }
+    }
+
+    /// The open material's settings, kept once a number is let go of.
+    fn open_material(&mut self, ui: &mut Ui) {
+        let Some(name) = self.materials_page.open.clone() else {
+            return;
+        };
+        let found = self.project_materials().iter().find(|m| m.name == name);
+        let Some(mut material) = found.cloned() else {
+            self.materials_page.open = None;
+            return;
+        };
+        let before = material.clone();
+        let (moments, sounds) = (self.moment_choices(), self.sound_choices());
+        let mut held = false;
+        fields::card(ui, &name, |ui| {
+            held = material_settings(ui, &mut material, &moments, &sounds);
+        });
+        if material != before
+            && let Some(project) = &mut self.project
+            && let Some(kept) = project.file.materials.iter_mut().find(|m| m.name == name)
+        {
+            *kept = material;
+            self.materials_page.changed = true;
+        }
+        if self.materials_page.changed && !held {
+            self.materials_page.changed = false;
+            self.set_materials(self.project_materials().to_vec());
+        }
+    }
+}
+
+/// The settings of `material`: whether one's being dragged or typed in.
+fn material_settings(
+    ui: &mut Ui,
+    material: &mut Material,
+    moments: &[(String, String)],
+    sounds: &[(String, String)],
+) -> bool {
+    let mut held = false;
+    let numbers = [
+        ("Grip", &mut material.grip, 0.0, MOST_GRIP),
+        ("Bounce", &mut material.bounce, 0.0, 1.0),
+        ("Slows rolling", &mut material.rolls, 0.0, MOST_GRIP),
+        ("Heaviness", &mut material.heavy, 0.0, HEAVIEST_UNIT),
+        (
+            "Carries along",
+            &mut material.along,
+            -FASTEST_ALONG,
+            FASTEST_ALONG,
+        ),
+    ];
+    for (label, value, least, most) in numbers {
+        fields::row(ui, label, |ui| {
+            let number = Number {
+                range: f64::from(least)..=f64::from(most),
+                speed: 0.01,
+                ..Number::default()
+            };
+            let r = fields::number_box(ui, label, value, &number, f32::INFINITY);
+            held |= r.dragged() || r.has_focus();
+        });
+    }
+    fields::checkbox_row(
+        ui,
+        "Its own grip and bounce always count",
+        &mut material.wins,
+    );
+    widgets::sentence(
+        ui,
+        "Grip: 0 is ice, 1 rubber; under 0.4 a character slides on it. Bounce: 1 comes back as high. Heaviness is what each square unit weighs. Carries along is a conveyor, in units a second.",
+    );
+    fields::group_heading(ui, "Felt and heard");
+    let labels = ["Soft hit", "Middling hit", "Hard hit"];
+    for (n, label) in labels.into_iter().enumerate() {
+        file_row(ui, label, &mut material.hits[n], moments);
+    }
+    fields::row(ui, "From", |ui| {
+        let width = fields::share_of(ui, 3);
+        for (label, speed) in labels.into_iter().zip(&mut material.speeds) {
+            let number = Number {
+                range: 0.0..=1_000.0,
+                speed: 0.1,
+                ..Number::default()
+            };
+            let label = format!("{label} from");
+            let r = fields::number_box(ui, &label, speed, &number, width);
+            held |= r.dragged() || r.has_focus();
+        }
+    });
+    file_row(ui, "Slides", &mut material.slides, sounds);
+    widgets::sentence(
+        ui,
+        "A moment for each: its sound, its dust, its shake. From is how fast each hit is at least, in units a second. Slides is a sound that goes on while it's dragged along.",
+    );
+    held
+}
+
+/// A row to choose one of the project's `files`, by their keys, or none.
+fn file_row(ui: &mut Ui, label: &str, key: &mut String, files: &[(String, String)]) {
+    let mut rows: Vec<&str> = vec!["None"];
+    rows.extend(files.iter().map(|(_, name)| name.as_str()));
+    let place = files.iter().position(|(k, _)| k == key);
+    let mut chosen = place.map_or(0, |n| n + 1);
+    if place.is_none() && !key.is_empty() {
+        rows.push("A missing file");
+        chosen = rows.len() - 1;
+    }
+    let was = chosen;
+    fields::row(ui, label, |ui| {
+        fields::dropdown(ui, label, &mut chosen, &rows, f32::INFINITY);
+    });
+    if chosen != was {
+        *key = match chosen {
+            0 => String::new(),
+            n => files.get(n - 1).map_or(String::new(), |(k, _)| k.clone()),
+        };
+    }
+}
+
+#[cfg(test)]
+#[path = "materials_tests.rs"]
+mod tests;

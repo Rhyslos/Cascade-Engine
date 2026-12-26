@@ -44,7 +44,7 @@ fn traced(map: &TileMap, square: Cell) -> Vec<GroundPiece> {
         map,
         collider: &collider,
     };
-    solid.trace(square)
+    solid.trace(square).into_iter().map(|(p, _)| p).collect()
 }
 
 #[test]

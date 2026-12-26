@@ -1267,3 +1267,8 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Zones can notice other zones** when ticked on the card ("Notices zones too"). *Alternative:* always, which would change older games.
 - **A Trace part** (+ Component › Trace) shows its line in the view all the time and answers with `entity.trace()`. *Alternative:* only calls in code.
 - **Two things picked in the editor say whether they touch, and if not, why,** in Properties. *Alternative:* a button that asks.
+- **New projects have five materials:** Ice, Metal, Rubber, Stone and Wood, without sounds, to be given yours. *Alternative:* an empty list.
+- **A hit plays one of the project's moments** (soft, middling or hard, by how fast), so its sound, dust and shake are made where every other moment is. *Alternative:* a sound alone.
+- **Each material is felt at most once every three ticks,** the hardest hit of it, so a falling pile is a rumble and not a wall of noise. *Alternative:* every hit.
+- **A character slides on what grips under 0.4,** on full movement. *Alternative:* a tick box on his card.
+- **A tile's material is set on its sheet's Collision tab,** beside what blocks. *Alternative:* on the tile map.

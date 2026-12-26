@@ -341,6 +341,7 @@ impl Editor {
                     .iter()
                     .map(|p| p.name.clone())
                     .collect(),
+                materials: self.material_names(),
                 clips_files: clips_files(library),
                 effects: effect_files(library)
                     .into_iter()

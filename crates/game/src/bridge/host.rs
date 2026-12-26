@@ -386,7 +386,7 @@ V.hosted = hosted
 -- an entity (`other`, its number), or with it how the two came together (`bump`). Each is heard by what's linked to it at once, as an event
 -- sent at the top of a file is. Nothing is sent for an entity no Cas code has, nor for a name
 -- the state leaves out.
-local function tell(id: number, event: string, state, name, other, bump)
+local function tell(id: number, event: string, state, name, other, bump, madeOf)
 	local e = made[id]
 	-- Gone already (removed by code that heard an earlier event this tick):
 	-- what it was to send is dropped.
@@ -396,7 +396,13 @@ local function tell(id: number, event: string, state, name, other, bump)
 	if other ~= nil then
 		if bump ~= nil then
 			local x, y, nx, ny, speed, strength = table.unpack(bump)
-			local how = { point = v2(x, y), normal = v2(nx, ny), speed = speed, strength = strength }
+			local how = {
+				point = v2(x, y),
+				normal = v2(nx, ny),
+				speed = speed,
+				strength = strength,
+				material = option("Material", madeOf),
+			}
 			send(e, event, entity(other), V.attach_with("Bump", {}, how))
 		elseif state ~= nil then
 			send(e, event, entity(other), option(state, name))

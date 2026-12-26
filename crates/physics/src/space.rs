@@ -211,6 +211,19 @@ pub struct Meeting {
     pub gap: f32,
 }
 
+/// Something going along what it presses on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Slide {
+    /// The one.
+    pub a: Key,
+    /// The other.
+    pub b: Key,
+    /// Which part of each.
+    pub parts: (u32, u32),
+    /// How fast it goes along, in units a second.
+    pub speed: f32,
+}
+
 /// How much there is, for showing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Counts {
@@ -866,6 +879,44 @@ impl Space {
             .iter()
             .filter(|(_, slot)| self.kept(*slot).is_some_and(|k| k.made.kind == Kind::Falls))
             .map(|(key, _)| *key)
+    }
+
+    /// Everything awake that goes along what it presses on, at least as fast
+    /// as `least`.
+    pub fn sliding(&self, least: f32) -> Vec<Slide> {
+        let mut found = Vec::new();
+        for near in self.near.iter().filter(|n| n.holds) {
+            let (Some(a), Some(b)) = (self.kept(near.a), self.kept(near.b)) else {
+                continue;
+            };
+            let Some(point) = near.touch.points().first() else {
+                continue;
+            };
+            if near.forces.iter().all(|(out, _)| *out <= 0.0) {
+                continue;
+            }
+            let bits = (
+                &a.bits[near.id.bit_a as usize],
+                &b.bits[near.id.bit_b as usize],
+            );
+            let way = a.turn.turn(near.touch.way);
+            let along = way.left();
+            let from_a = a.turn.turn(point.on_a - a.middle) + way * bits.0.bit.radius;
+            let from_b = a.at.moved(from_a).seen_from(b.at);
+            let goes = |kept: &Kept, from: V2| kept.moving + from.left() * kept.spinning;
+            let surface = |kept: &Kept, part: u32| kept.parts[part as usize].surface.along;
+            let belt = surface(a, bits.0.part) + surface(b, bits.1.part);
+            let speed = ((goes(b, from_b) - goes(a, from_a)).dot(along) + belt).abs();
+            if speed >= least {
+                found.push(Slide {
+                    a: a.key,
+                    b: b.key,
+                    parts: (bits.0.part, bits.1.part),
+                    speed,
+                });
+            }
+        }
+        found
     }
 
     /// Everything the body called `key` touches, where and how hard.

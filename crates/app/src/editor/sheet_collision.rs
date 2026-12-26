@@ -215,6 +215,7 @@ pub(super) fn collision_card(
     cutting: &Cutting,
     open: &mut OpenTileMap,
     editing: &mut bool,
+    materials: &[String],
 ) {
     let marked = marked_tiles(cutting, open);
     let on = *editing;
@@ -249,6 +250,17 @@ pub(super) fn collision_card(
             let mut kept = open.map.tiles.to_vec();
             for n in &marked {
                 kept[*n].solid = solid;
+            }
+            open.map.tiles = Arc::new(kept);
+        }
+        let first = open.map.tiles[marked[0]].material.clone();
+        let same = marked.iter().all(|n| open.map.tiles[*n].material == first);
+        let mut material = if same { first } else { String::new() };
+        let none = if same { "Its map's own" } else { "Several" };
+        if super::materials::material_row(ui, &mut material, materials, none) {
+            let mut kept = open.map.tiles.to_vec();
+            for n in &marked {
+                kept[*n].material.clone_from(&material);
             }
             open.map.tiles = Arc::new(kept);
         }

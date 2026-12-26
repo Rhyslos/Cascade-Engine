@@ -1063,6 +1063,10 @@ impl super::Editor {
                 &self.world,
                 self.project_palettes(),
             ));
+            found.extend(super::materials::material_problems(
+                &self.world,
+                self.project_materials(),
+            ));
             found.extend(super::draw_layers::draw_layer_problems(&self.world));
         }
         found.sort_by_key(|p| p.weight);

@@ -51,6 +51,9 @@ pub struct Collider {
 /// What a collider is like to touch.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Surface {
+    /// The project's material it's made of, by name, whose numbers count
+    /// instead of its own: empty for its own.
+    pub material: String,
     /// How well it grips: 0 is ice, 1 rubber.
     pub grip: f32,
     /// How much of its speed something bounces off with: 0 none, 1 all.
@@ -69,6 +72,7 @@ pub struct Surface {
 impl Default for Surface {
     fn default() -> Self {
         Self {
+            material: String::new(),
             grip: 0.6,
             bounce: 0.0,
             rolls: 0.02,

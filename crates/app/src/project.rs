@@ -55,6 +55,9 @@ pub(crate) struct ProjectFile {
     /// The game's palettes: colours looks are drawn in.
     #[serde(default, rename = "palette", skip_serializing_if = "Vec::is_empty")]
     pub(crate) palettes: Vec<game::palettes::Palette>,
+    /// The game's materials: what things are made of.
+    #[serde(default, rename = "material", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) materials: Vec<game::materials::Material>,
     /// The game's input actions; none written means the ready-made Move
     /// and Jump.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1059,6 +1062,7 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
             default_draw_layer: None,
             layers: Vec::new(),
             palettes: Vec::new(),
+            materials: game::materials::Material::ready_made(),
             actions: None,
             languages: Vec::new(),
             speakers: Vec::new(),
