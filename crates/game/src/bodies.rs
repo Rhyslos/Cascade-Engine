@@ -101,6 +101,21 @@ impl Lent {
         })
     }
 
+    /// How fast the place `at` of `id` went in the last step, as a part of its
+    /// body or its ground.
+    pub(crate) fn speed_there(&self, id: EntityId, at: [f32; 2]) -> Option<[f32; 2]> {
+        let bodies = self.0.as_ref()?;
+        let squares = |id| {
+            let ground = bodies.maps.get(id)?;
+            ground.squares.values().find_map(|t| t.key)
+        };
+        let key = match bodies.known.get(&id) {
+            Some(known) => known.key,
+            None => squares(&id)?,
+        };
+        Some(bodies.space.speed_at(key, Place::from(at))?.into())
+    }
+
     /// The entity in `slot` changed in some way.
     pub(crate) fn mark(&mut self, slot: u32) {
         if let Some(bodies) = &mut self.0 {

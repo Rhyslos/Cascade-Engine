@@ -658,3 +658,35 @@ fn pushing_goes_as_fast_whatever_the_ticks_a_second() {
         "{went:?}"
     );
 }
+
+#[test]
+fn something_solid_from_above_that_rises_always_catches_who_falls_on_it() {
+    for (up, from) in (0..10).flat_map(|n| [2.0, 4.0, 8.0].map(|up| (up, n as f32 * 0.013))) {
+        let mut world = wide();
+        let hero = hero(&mut world, [0.0, 4.0 + from]);
+        let lift = world.spawn("Lift", Transform::at([0.0, 0.5]));
+        world.get_mut(lift).unwrap().collider = Some(Collider {
+            one_way: true,
+            carries: true,
+            ..Collider::solid(Shape::Box {
+                size: [4.0, 0.25],
+                offset: [0.0, 0.0],
+            })
+        });
+        let mut fall = 0.0;
+        for _ in 0..90 {
+            world.place_mut(lift).unwrap().position[1] += up * TICK;
+            world.step_bodies(TICK, PER_UNIT);
+            fall -= 30.0 * TICK;
+            if world
+                .move_by(hero, [0.0, fall * TICK], PER_UNIT)
+                .unwrap()
+                .ground
+            {
+                fall = 0.0;
+            }
+        }
+        let over = place(&world, hero)[1] - place(&world, lift)[1] - 0.125;
+        assert!(over.abs() < 0.01, "{up} {from}: {over} over it");
+    }
+}

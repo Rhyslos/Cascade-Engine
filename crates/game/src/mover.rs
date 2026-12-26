@@ -120,6 +120,9 @@ pub(crate) struct Thing {
     loose: bool,
     /// It moves, so it may have moved into the mover.
     moves: bool,
+    /// How far something solid only from above has just come up, in the
+    /// mover's frame.
+    rose: f32,
 }
 
 /// What a thing is shaped like, in the mover's frame.
@@ -143,6 +146,7 @@ impl Thing {
             one_way: false,
             loose: false,
             moves: false,
+            rose: 0.0,
         }
     }
 
@@ -1372,6 +1376,15 @@ impl Going {
         let mut stuck = None;
         for n in 0..self.things.len() {
             let thing = &self.things[n];
+            if thing.one_way && thing.rose > 0.0 && self.counts(feet, thing, None) {
+                // It came up past its feet: it's stood on now.
+                let hold = thing.hold(&self.own, &self.ways);
+                let up = hold.map_or(0.0, |h| h.height - self.own.feet());
+                if up > TOUCHING && up <= thing.rose + TOUCHING {
+                    self.go(feet, [0.0, up], Some(thing.entity));
+                }
+                continue;
+            }
             if !thing.moves
                 || thing.one_way
                 || thing.is_line()
@@ -1558,13 +1571,21 @@ impl World {
                 continue;
             }
             let loose = self.is_loose_body(whole);
+            let moves = loose || self.bodies.is_moved(whole);
+            let rose = id.filter(|_| moves).and_then(|_| {
+                let at = [0, 1].map(|n| (world_area[0][n] + world_area[1][n]) / 2.0);
+                let speed = self.bodies.speed_there(whole, at)?;
+                let tick = self.tick_seconds();
+                Some(frame.see_way(speed.map(|v| v * tick))[1].max(0.0))
+            });
             let thing = |form: Form, cell: Option<(i32, i32)>| Thing {
                 entity: *other,
                 cell,
                 one_way: collider.one_way || matches!(form, Form::Line(..)),
                 form,
                 loose,
-                moves: loose || self.bodies.is_moved(whole),
+                moves,
+                rose: rose.unwrap_or(0.0),
             };
             let place = |p: [f32; 2]| V2::from(frame.see(p));
             let area_form = |own: Area| match frame.turn {
