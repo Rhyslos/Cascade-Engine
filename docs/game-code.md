@@ -1103,6 +1103,21 @@ export single module Shop {
 end
 ```
 
+- **Text boxes** (+ › Text box) take words the player types, one line, up to the letters its **Longest** says. A click on it or Accept starts, Enter keeps, Esc puts back what was there, and Tab keeps and goes to the next part. Going on to click elsewhere keeps too. While a player types, the game hears none of the keys. Kept, the words are heard as the event under **When kept** (`FarmNamed`), and **`Screens.wordsIn(part)`** is what's in it at any time. `Screens.setText` puts words in it, and `Screens.setHint` changes what it says while it's empty:
+
+```cas
+import FarmNamed from "game";
+
+export single module Farm {
+    string name: "";
+    link FarmNamed: named;
+    method named(string words) {
+        name: words;
+    }
+}
+end
+```
+
 - **`Screens.look(part)`** gives the part's `ScreenLook`: its `offset` (pixels it's moved by, across and down), `fade` (how solid, 1 down to 0) and `scale` (how big, about its middle, 1 as made). Set them, or slide them with Cas's `tween`, and the part moves, fades or grows with everything in it, on the game's clock:
 
 ```cas

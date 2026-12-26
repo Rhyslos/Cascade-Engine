@@ -56,6 +56,11 @@ pub(super) struct Context {
     pub(super) screens: super::screens::ScreenState,
     /// The project's skeletons, by their files' IDs, each with its name.
     pub(super) skeletons: BTreeMap<String, (String, crate::skeletons::Skeleton)>,
+    /// The text box the player is typing in.
+    pub(super) in_box: Option<super::typing::InBox>,
+    /// Words kept in text boxes, each with what they're heard as, for this
+    /// tick's code.
+    pub(super) kept_words: Vec<(String, String)>,
     /// The game's saves folder, if it has one.
     pub(super) saves: Option<std::path::PathBuf>,
     /// The saved game game code asked to save, and to load, this tick.

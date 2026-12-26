@@ -210,6 +210,14 @@ fn reads(name: &str, screen: &Screen, played: &ScreenState) -> Reads {
                     add(code, value.map(|(_, v)| v.clone()));
                 }
             }
+            Shows::TextBox { hint, .. } => {
+                let shown = played.hints.get(&path);
+                let values = shown.map_or(Vec::new(), |shown| read_back(hint, shown));
+                for (_, code) in &parts(hint).0 {
+                    let value = values.iter().find(|(c, _)| c == code);
+                    add(code, value.map(|(_, v)| v.clone()));
+                }
+            }
             Shows::Bar { value, most, .. } => {
                 let shown = played.bars.get(&path);
                 for (code, value) in [(value, shown.map(|b| b.0)), (most, shown.map(|b| b.1))] {
@@ -313,6 +321,12 @@ impl Trying {
                     // Words code itself set, where nothing's written.
                     let set = words.is_empty().then(|| played.texts.get(&path)).flatten();
                     state.texts.insert(path, set.cloned().unwrap_or(shown));
+                }
+                Shows::TextBox { hint, .. } => {
+                    let shown = filled(hint, |code| {
+                        known(code).cloned().unwrap_or_else(|| stand_in(code))
+                    });
+                    state.hints.insert(path, shown);
                 }
                 Shows::Bar { value, most, .. } => {
                     let of = |code: &str| {
@@ -561,7 +575,7 @@ fn overlaps(screen: &Screen, drawn: &[Drawn]) -> Vec<(usize, usize, Rect)> {
     };
     let seen = |d: &Drawn| match screen.elements[d.element].shows {
         Shows::Text { .. } => !d.words.trim().is_empty(),
-        Shows::Picture { .. } | Shows::Button { .. } => true,
+        Shows::Picture { .. } | Shows::Button { .. } | Shows::TextBox { .. } => true,
         _ => false,
     };
     let seen: Vec<&Drawn> = drawn.iter().filter(|d| d.fade > 0.01 && seen(d)).collect();

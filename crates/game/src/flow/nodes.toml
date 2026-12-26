@@ -250,6 +250,16 @@ link = "{button}"
 in = ["button|Button|choice:FlowButton||typed", "while|While|choice:FlowState||typed,rare,optional"]
 out = ["item|item|whole", "words|words|words"]
 [[node]]
+key = "wordsKept"
+name = "Words typed"
+job = "starts"
+menu = "Screens and talking"
+icon = "screen"
+says = "Runs when the words a player types in a text box are kept. The box is known by what its words are heard as."
+link = "{box}"
+in = ["box|Text box|choice:FlowBox||typed", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["words|words|words"]
+[[node]]
 key = "cameBack"
 name = "Came back"
 job = "starts"
@@ -1183,6 +1193,15 @@ says = "Gives a text or button in a list its own words for each of the list's it
 in = ["part|Part|choice:ScreenPart|", "words|Words|words[]||needed"]
 cas = "Screens.setItemWords({part}, {words})"
 [[node]]
+key = "setHint"
+name = "Set what a text box says empty"
+job = "see"
+menu = "Screens"
+icon = "screen"
+says = "Sets what a text box says while nothing is typed in it."
+in = ["part|Part|choice:ScreenPart|", "words|Words|words|Your name"]
+cas = "Screens.setHint({part}, {words})"
+[[node]]
 key = "setPartLook"
 name = "Set part's look"
 job = "see"
@@ -1962,6 +1981,14 @@ menu = "The game"
 says = "What a game was saved with to say what's in it, read without loading it."
 in = ["name|Name|words|Save 1"]
 value = ["value||words|World.savedAbout({name})"]
+[[node]]
+key = "wordsIn"
+name = "Words in a text box"
+job = "values"
+menu = "The game"
+says = "What the player has typed in a text box."
+in = ["part|Part|choice:ScreenPart|"]
+value = ["value||words|Screens.wordsIn({part})"]
 [[node]]
 key = "isShown"
 name = "Is shown"

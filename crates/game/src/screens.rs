@@ -683,6 +683,35 @@ pub enum Shows {
         #[serde(default = "in_the_middle", skip_serializing_if = "is_in_the_middle")]
         align: Align,
     },
+    /// A text box: words the player types. Kept, game code hears `heard`
+    /// with them.
+    TextBox {
+        /// What it says while it's empty, as Cas text.
+        hint: String,
+        /// The most letters it takes.
+        longest: u32,
+        /// How tall its letters are, in pixels.
+        text_size: f32,
+        /// Its words' colour, fainter for `hint`.
+        colour: [f32; 4],
+        /// The project's font its words are in, by name: empty for the
+        /// editor's own.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        font: String,
+        /// Its fill.
+        fill: [f32; 4],
+        /// Its edge's colour.
+        edge: [f32; 4],
+        /// Its edge's colour while the player is on it or types in it.
+        typed_edge: [f32; 4],
+        /// Its edge's width, in pixels: 0 for none.
+        edge_width: f32,
+        /// How round its corners are, in pixels.
+        corners: f32,
+        /// What game code hears when its words are kept: a name, like
+        /// `FarmNamed`; empty for nothing.
+        heard: String,
+    },
     /// A list: the parts in it, repeated once for each of its items, `gap`
     /// pixels apart. The items are the game's own ([`Shows::List::from`]),
     /// each `item` in its parts' words (`{item.count}`), or given by game
@@ -826,6 +855,9 @@ pub struct Element {
     #[serde(flatten)]
     pub shows: Shows,
 }
+
+/// The most letters a text box can be made to take.
+pub const LONGEST_TYPED: u32 = 200;
 
 /// How full a bar is when it's low, unless its file says.
 pub const LOW: f32 = 0.3;
@@ -1123,6 +1155,27 @@ impl Element {
         )
     }
 
+    /// A new text box, `name`, at the top left.
+    pub fn text_box(name: &str) -> Self {
+        Self::new(
+            name,
+            [120.0, 18.0],
+            Shows::TextBox {
+                hint: "Type here".to_string(),
+                longest: 20,
+                text_size: 10.0,
+                colour: [1.0, 1.0, 1.0, 1.0],
+                font: String::new(),
+                fill: [0.08, 0.09, 0.11, 1.0],
+                edge: [0.3, 0.36, 0.45, 1.0],
+                typed_edge: [0.95, 0.79, 0.3, 1.0],
+                edge_width: 1.0,
+                corners: 3.0,
+                heard: String::new(),
+            },
+        )
+    }
+
     /// A new list, `name`, at the top left.
     pub fn list(name: &str) -> Self {
         Self::new(
@@ -1179,11 +1232,11 @@ impl Element {
         }
     }
 
-    /// What game code hears when it's clicked, if it takes clicks: a
-    /// button's, which may be empty, or what another part sends.
+    /// What game code hears from it, if it can be pressed: a button's or a
+    /// text box's, which may be empty, or what another part sends.
     pub fn heard(&self) -> Option<&str> {
         match &self.shows {
-            Shows::Button { heard, .. } => Some(heard),
+            Shows::Button { heard, .. } | Shows::TextBox { heard, .. } => Some(heard),
             _ => (!self.sends.is_empty()).then_some(self.sends.as_str()),
         }
     }
@@ -1477,8 +1530,14 @@ impl Family<'_> {
     /// end of it, and how tall it has to be for them.
     fn grown(&self, at: usize, size: [f32; 2], item: Option<usize>) -> Option<(f32, f32)> {
         let element = &self.screen.elements[at];
-        let Shows::Button { align, .. } = &element.shows else {
-            return None;
+        let align = match &element.shows {
+            Shows::Button { align, .. } => align,
+            Shows::TextBox { .. } => {
+                let wide = size[0] - 2.0 * Align::Left.side();
+                let tall = (self.asks.button_height)(element, item, wide)?;
+                return Some((wide, tall));
+            }
+            _ => return None,
         };
         (self.asks.button_height)(element, item, size[0])?;
         let mut ends = [align.side(); 2];
@@ -1867,6 +1926,39 @@ pub fn read(text: &str) -> Result<Screen, ScreenError> {
                 }
                 words.chars().count().max(font.chars().count())
             }
+            Shows::TextBox {
+                hint,
+                longest,
+                text_size,
+                colour,
+                font,
+                fill,
+                edge,
+                typed_edge,
+                edge_width,
+                corners,
+                heard,
+            } => {
+                let colours = [colour, fill, edge, typed_edge];
+                if !(TEXT_SIZE.0..=TEXT_SIZE.1).contains(text_size)
+                    || !colours.into_iter().all(colour_ok)
+                    || !pixels_ok(*edge_width)
+                    || !pixels_ok(*corners)
+                {
+                    return fail(format!("{name}'s size, colours or edges are out of range"));
+                }
+                if !(1..=LONGEST_TYPED).contains(longest) {
+                    return fail(format!(
+                        "{name} doesn't take from 1 to {LONGEST_TYPED} letters"
+                    ));
+                }
+                if !heard.is_empty() && !crate::bridge::usable_action(heard) {
+                    return fail(format!(
+                        "{name} is heard as \"{heard}\", which game code can't use as a name"
+                    ));
+                }
+                hint.chars().count().max(font.chars().count())
+            }
             Shows::List {
                 gap, from, each, ..
             } => {
@@ -1958,6 +2050,7 @@ pub fn leave_code_out(screen: &mut Screen) {
             {
                 *words = without_code(words);
             }
+            Shows::TextBox { hint, .. } => *hint = without_code(hint),
             Shows::List { from, each, .. } => {
                 for code in [from, each] {
                     if !code.trim().is_empty() {
@@ -2049,6 +2142,9 @@ pub fn code(screens: &[(String, Screen)]) -> (String, Vec<(usize, String, String
                     if words.contains('{') && !words.contains("{item}") =>
                 {
                     Some(format!("Screens.setText({part}, \"{}\");", cas_text(words)))
+                }
+                Shows::TextBox { hint, .. } if hint.contains('{') => {
+                    Some(format!("Screens.setHint({part}, \"{}\");", cas_text(hint)))
                 }
                 Shows::Bar { value, most, .. } if !value.trim().is_empty() => {
                     let most = if most.trim().is_empty() {

@@ -39,6 +39,7 @@ fn project(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Input) {
             levels: Vec::new(),
             screens: Vec::new(),
             screen_events: Vec::new(),
+            kept_events: Vec::new(),
             text_keys: Vec::new(),
             languages: Vec::new(),
             bones: Vec::new(),
@@ -442,6 +443,45 @@ fn a_screen_s_values_are_read_from_the_game_and_misspelt_ones_are_its_mistakes()
         assert!(words.starts_with(says), "{words}");
         assert!(words.contains("Put this part in a list"), "{words}");
     }
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn a_text_box_s_words_are_an_event_and_one_that_can_t_work_is_a_mistake() {
+    let code = "import FarmNamed, Screens, ScreenPart from \"game\";\nexport single module Farm {\n    string name: \"\";\n    link FarmNamed: named;\n    method named(string words) { name: words; }\n    update { print(Screens.wordsIn(ScreenPart.Title.Name)); }\n}\nend\n";
+    let (folder, mut input) = project("textboxes", &[("farm.cas", code)]);
+    let mut name = game::screens::Element::text_box("Name");
+    if let game::screens::Shows::TextBox { heard, hint, .. } = &mut name.shows {
+        (*heard, *hint) = ("FarmNamed".into(), "Now {Farm.name}".into());
+    }
+    let mut title = game::screens::Screen {
+        elements: vec![name],
+        ..Default::default()
+    };
+    let path = folder.join("Title.cscreen");
+    let mut mistakes = |title: &game::screens::Screen| {
+        let text = game::screens::write(title);
+        assert_eq!(&game::screens::read(&text).unwrap(), title);
+        std::fs::write(&path, text).unwrap();
+        input.screen_files = vec![("Title".to_string(), path.clone())];
+        let all = check(&input).mistakes;
+        all.into_iter().map(|m| m.words).collect::<Vec<_>>()
+    };
+    assert_eq!(mistakes(&title), Vec::<String>::new());
+    // In a list, and heard as a button is.
+    let mut go = game::screens::Element::button("Go");
+    if let game::screens::Shows::Button { heard, .. } = &mut go.shows {
+        *heard = "FarmNamed".into();
+    }
+    title.elements[0].parent = Some("Rows".into());
+    title.elements.push(game::screens::Element::list("Rows"));
+    title.elements.push(go);
+    let found = mistakes(&title).join("\n");
+    assert!(
+        found.contains("Name: a text box can't be in a list"),
+        "{found}"
+    );
+    assert!(found.contains("like FarmNamedTyped"), "{found}");
     let _ = std::fs::remove_dir_all(folder);
 }
 

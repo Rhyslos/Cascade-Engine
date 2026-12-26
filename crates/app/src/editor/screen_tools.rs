@@ -199,7 +199,10 @@ pub(super) fn put_down(
     }
     element.parent = holder;
     // Words are typed next.
-    if matches!(element.shows, Shows::Text { .. } | Shows::Button { .. }) {
+    if matches!(
+        element.shows,
+        Shows::Text { .. } | Shows::Button { .. } | Shows::TextBox { .. }
+    ) {
         page.focus = Some(Focus::Words);
     }
     page.screen.elements.push(element);

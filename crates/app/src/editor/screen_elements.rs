@@ -16,12 +16,13 @@ use std::collections::HashMap;
 pub(super) type MakePart = fn(&str) -> Element;
 
 /// The kinds of part, as + offers them: their words and how one is made.
-pub(super) const KINDS: [(&str, MakePart); 9] = [
+pub(super) const KINDS: [(&str, MakePart); 10] = [
     ("Text", Element::text),
     ("Picture", Element::picture),
     ("Bar", Element::bar),
     ("Panel", Element::panel),
     ("Button", Element::button),
+    ("Text box", Element::text_box),
     ("Ellipse", Element::ellipse),
     ("Line", Element::line),
     ("List", Element::list),
@@ -252,6 +253,7 @@ pub(super) fn kind_icon(shows: &Shows) -> Icon {
         }
         Shows::Shape { .. } => Icon::Pen,
         Shows::Button { .. } => Icon::Button,
+        Shows::TextBox { .. } => Icon::Pencil,
         Shows::List { .. } => Icon::Lines,
         Shows::Popup { .. } => Icon::Layers,
     }
@@ -275,6 +277,8 @@ fn beside(element: &Element) -> (String, bool) {
             None if !heard.is_empty() => (heard.clone(), true),
             None => (screens::plain(words), false),
         },
+        Shows::TextBox { heard, .. } if !heard.is_empty() => (heard.clone(), true),
+        Shows::TextBox { hint, .. } => (screens::plain(hint), false),
         Shows::Bar { value, .. } if !value.trim().is_empty() => (value.trim().to_string(), true),
         Shows::List { from, .. } if !from.trim().is_empty() => (from.trim().to_string(), true),
         Shows::List { across, grid, .. } => {

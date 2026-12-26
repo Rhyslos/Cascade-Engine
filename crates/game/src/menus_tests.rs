@@ -399,3 +399,182 @@ single module Bag {{
     assert_eq!(state.item_shown["Menu.Held"], [false, true, false]);
     assert_eq!(state.shows("Menu.Held", Some(1)), Some(true));
 }
+
+/// A game with a text box, `Name`, over a button and another box, printing
+/// what it hears, and `E` whenever a key it listens to goes down.
+fn naming() -> Menu {
+    let name = |at: [f32; 2], name: &str, heard_as: &str| {
+        let mut made = Element::text_box(name);
+        made.offset = at;
+        if let Shows::TextBox { heard, longest, .. } = &mut made.shows {
+            (*heard, *longest) = (heard_as.to_string(), 8);
+        }
+        made
+    };
+    let elements = vec![
+        name([10.0, 10.0], "Name", "Named"),
+        button("Start", [10.0, 40.0], None),
+        name([10.0, 70.0], "Dog", ""),
+    ];
+    let source = r#"
+import Pressed, Named, Input, Action, Screens, ScreenPart from "game";
+single module Hears {
+    link Pressed: pressed;
+    link Named: named;
+    method pressed(int item, string words) { print("pressed {words}"); }
+    method named(string words) {
+        print("named {words}, in it {Screens.wordsIn(ScreenPart.Menu.Name)}");
+        is words == "x"? then { Screens.setText(ScreenPart.Menu.Name, "Ola"); }
+    }
+    update {
+        is Input.isPressed(Action.Jump)? then { print("jumps"); }
+    }
+}
+end
+"#;
+    let names = Names {
+        screens: vec![(
+            "Menu".into(),
+            elements.iter().map(|e| e.name.clone()).collect(),
+        )],
+        screen_events: vec!["Pressed".into()],
+        kept_events: vec!["Named".into(), "Pressed".into()],
+        ..Names::default()
+    };
+    let actions = Actions::default().0.into_keys().collect::<Vec<_>>();
+    let none = BTreeMap::new();
+    let mut bridge =
+        Bridge::cas_with_tables(source, "name.cas", 1, &actions, none, &[], &names, &[], &[])
+            .unwrap_or_else(|why| panic!("{}", why.0));
+    let screen = Screen {
+        keys: Keys::Always,
+        elements,
+        ..Screen::default()
+    };
+    bridge.set_screens(&[("Menu".to_string(), screen)]);
+    bridge.show_screens(&["Menu".to_string()]);
+    let mut menu = Menu {
+        bridge,
+        world: World::default(),
+        devices: Devices::default(),
+        tick: 0,
+    };
+    menu.go();
+    menu
+}
+
+impl Menu {
+    /// Types `letters`, each a key the game may listen to as well.
+    fn type_in(&mut self, letters: &str) -> Vec<String> {
+        let mut said = Vec::new();
+        for letter in letters.chars() {
+            let typed = crate::typing::Typed::Letters(letter.to_string());
+            self.devices.type_in(typed);
+            let key = match letter {
+                ' ' => "Space".to_string(),
+                _ => letter.to_uppercase().to_string(),
+            };
+            said.extend(self.tap(&key));
+        }
+        said
+    }
+
+    fn words(&self, part: &str) -> Option<String> {
+        self.bridge.screen_state().texts.get(part).cloned()
+    }
+
+    fn typing_in(&self) -> Option<(String, usize)> {
+        let on = self.bridge.screen_state().typing_in?;
+        Some((on.part, on.caret))
+    }
+
+    /// Clicks `part`, heard as `heard`; what was printed.
+    fn click(&mut self, part: &str, heard: &str) -> Vec<String> {
+        self.devices.set_on_screen(Some(OnScreen {
+            part: part.to_string(),
+            item: None,
+            button: Some((heard.to_string(), "a click".to_string())),
+            keeps_clicks: true,
+        }));
+        self.tap("Mouse Left")
+    }
+}
+
+#[test]
+fn a_player_types_in_a_text_box_and_the_game_hears_only_the_words() {
+    let mut menu = naming();
+    assert_eq!(menu.on().as_deref(), Some("Menu.Name"));
+    // Typed letters go nowhere until the box is pressed.
+    menu.devices
+        .type_in(crate::typing::Typed::Letters("no".into()));
+    menu.go();
+    assert_eq!(menu.words("Menu.Name"), None);
+    // The space that presses it isn't typed in it.
+    assert!(menu.type_in(" ").is_empty());
+    assert_eq!(menu.typing_in(), Some(("Menu.Name".into(), 0)));
+    // W and the space bar move and jump elsewhere; here they're letters.
+    assert!(menu.type_in("w e").is_empty());
+    assert_eq!(menu.words("Menu.Name").as_deref(), Some("w e"));
+    menu.tap("Left");
+    menu.tap("Backspace");
+    menu.devices.set("Backspace", true);
+    menu.devices.again("Backspace");
+    menu.go();
+    menu.devices.set("Backspace", false);
+    assert_eq!(menu.words("Menu.Name").as_deref(), Some("e"));
+    menu.type_in("so many letters");
+    assert_eq!(menu.words("Menu.Name").as_deref(), Some("so manye"));
+    assert_eq!(
+        menu.tap("Enter"),
+        ["named so manye, in it so manye"],
+        "kept once"
+    );
+    assert_eq!(menu.typing_in(), None);
+    assert_eq!(menu.on().as_deref(), Some("Menu.Name"));
+    // Esc puts back what was there.
+    menu.type_in(" ");
+    menu.type_in("x");
+    menu.tap("Backspace");
+    menu.tap("Backspace");
+    assert_eq!(menu.words("Menu.Name").as_deref(), Some("so man"));
+    assert!(menu.tap("Escape").is_empty());
+    assert_eq!(menu.words("Menu.Name").as_deref(), Some("so manye"));
+    assert_eq!(menu.typing_in(), None);
+}
+
+#[test]
+fn tab_a_click_elsewhere_and_a_hidden_screen_end_typing() {
+    use crate::typing::heard_as;
+    let mut menu = naming();
+    let box_click = heard_as("Menu.Name");
+    assert!(menu.click("Menu.Name", &box_click).is_empty());
+    menu.type_in("x");
+    // Kept, and code's own words for it stay.
+    assert_eq!(menu.tap("Tab"), ["named x, in it x"]);
+    assert_eq!(menu.words("Menu.Name").as_deref(), Some("Ola"));
+    assert_eq!(menu.typing_in(), None, "a button comes after it");
+    assert_eq!(menu.on().as_deref(), Some("Menu.Start"));
+    // From the last box Tab goes round to the first, and into it.
+    menu.click("Menu.Dog", &heard_as("Menu.Dog"));
+    menu.type_in("Rex");
+    assert!(menu.tap("Tab").is_empty(), "heard as nothing");
+    assert_eq!(menu.words("Menu.Dog").as_deref(), Some("Rex"));
+    assert_eq!(menu.typing_in(), Some(("Menu.Name".into(), 3)));
+    // A click on the box itself goes on; one on a button keeps, and presses it.
+    menu.click("Menu.Name", &box_click);
+    assert!(menu.typing_in().is_some());
+    assert_eq!(
+        menu.click("Menu.Start", "Pressed"),
+        ["named Ola, in it Ola", "pressed a click"]
+    );
+    // Its screen gone, so is the typing, and nothing is heard.
+    menu.click("Menu.Name", &box_click);
+    menu.type_in("f");
+    let hide = |menu: &mut Menu| {
+        let mut c = menu.bridge.lua.app_data_mut::<Context>().unwrap();
+        c.screens.shown.remove("Menu");
+    };
+    hide(&mut menu);
+    assert!(menu.go().is_empty());
+    assert_eq!(menu.typing_in(), None);
+}

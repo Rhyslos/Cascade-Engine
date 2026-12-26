@@ -49,11 +49,13 @@ pub(super) struct Menus {
 }
 
 /// A button the keys can go to.
-struct Button {
-    on: OnButton,
-    middle: [f32; 2],
+pub(super) struct Button {
+    pub(super) on: OnButton,
+    /// Its middle, on its screen.
+    pub(super) middle: [f32; 2],
     size: [f32; 2],
-    heard: String,
+    /// What a press on it is heard as.
+    pub(super) heard: String,
     words: String,
 }
 
@@ -218,7 +220,8 @@ impl Context {
             .unwrap_or_default()
     }
 
-    fn buttons_of(&self, name: &str, screen: &Screen) -> Vec<Button> {
+    /// The buttons of `screen`, called `name`, as it's shown.
+    pub(super) fn buttons_of(&self, name: &str, screen: &Screen) -> Vec<Button> {
         let path = |element: &Element| format!("{name}.{}", element.name);
         let items = |element: &Element| -> &[String] {
             self.screens
@@ -274,6 +277,10 @@ impl Context {
                 return None;
             }
             let part = path(element);
+            let heard = match &element.shows {
+                Shows::TextBox { .. } => crate::typing::heard_as(&part),
+                _ => heard.to_string(),
+            };
             let words = match &element.shows {
                 Shows::Button { .. } => self.screens.texts.get(&part).unwrap_or(words),
                 _ => words,
@@ -296,7 +303,7 @@ impl Context {
                 on: OnButton { part, item: l.item },
                 middle: [x + w / 2.0, y + h / 2.0],
                 size: [w, h],
-                heard: heard.to_string(),
+                heard,
                 words,
             })
         };

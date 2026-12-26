@@ -325,6 +325,7 @@ impl Editor {
                     .collect(),
                 screens: Vec::new(),
                 screen_events: Vec::new(),
+                kept_events: Vec::new(),
                 text_keys: Vec::new(),
                 languages: Vec::new(),
                 bones: Vec::new(),

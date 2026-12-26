@@ -86,6 +86,8 @@ pub struct Names {
     /// game-wide event in the library, carrying the list item's number and
     /// the button's words.
     pub screen_events: Vec<String>,
+    /// What the screens' text boxes' words are heard as when they're kept.
+    pub kept_events: Vec<String>,
     /// The main language's lines' keys (`Shop.Welcome`).
     pub text_keys: Vec<String>,
     /// The game's languages' codes, the main one first.
@@ -219,7 +221,7 @@ export module Entity {{
         tags::library(&names.tags),
         bones::library(&names.bones, &names.bone_clips),
         things::library(&names.things, &names.levels),
-        screens::library(&names.screens, &names.screen_events),
+        screens::library(&names.screens, &names.screen_events, &names.kept_events),
         language::library(&names.text_keys, &names.languages),
         dialogue::library(&names.conversations, &names.speakers),
         format_args!("{}{}", settings::LIBRARY, build::library(&names.features)),

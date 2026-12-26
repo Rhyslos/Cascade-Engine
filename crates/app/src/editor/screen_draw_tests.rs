@@ -195,3 +195,45 @@ fn a_button_is_as_tall_as_the_words_a_player_wants_bigger() {
     assert!(tall("Strawberryjampancakes", 1.5) < one + 1.0);
     assert_eq!(tall("[icon=Items.Egg]", 1.5), 16.0);
 }
+
+#[test]
+fn a_text_box_is_pressed_as_one_and_shows_its_caret_only_while_typed_in() {
+    let screen = Screen {
+        design: Some([320, 180]),
+        elements: vec![Element::text_box("Name")],
+        ..Screen::default()
+    };
+    let frame = Frame {
+        rect: Rect::from_min_size(egui::Pos2::ZERO, vec2(320.0, 180.0)),
+        resolution: [320, 180],
+        seen: [320, 180],
+        dots: 1.0,
+        sizes: Sizes::default(),
+    };
+    let mut window = Window::new();
+    let mut state = game::bridge::ScreenState::default();
+    // Far longer than the box, and with what'd be markup elsewhere.
+    let words = "[b]".to_string() + &"wide words ".repeat(12);
+    state.texts.insert("Title.Name".into(), words.clone());
+    for typing in [false, true] {
+        state.typing_in = typing.then(|| game::bridge::TypingIn {
+            part: "Title.Name".into(),
+            caret: words.chars().count(),
+        });
+        window.frame(Vec::new(), |ui| {
+            let fonts = crate::editor::screen_fonts::ScreenFonts::default();
+            let values = Values::of(&state, &fonts);
+            let drawn = draw(ui, &frame, "Title", &screen, &Pictures::new(), &values);
+            let middle = drawn[0].rect.center();
+            let on = on_screen("Title", &screen, &drawn, middle).unwrap();
+            let (heard, _) = on.button.unwrap();
+            assert_eq!(game::typing::box_pressed(&heard), Some("Title.Name"));
+            let ime = ui.output(|o| o.ime);
+            assert_eq!(ime.is_some(), typing);
+            if let Some(ime) = ime {
+                let at = ime.cursor_rect;
+                assert!(drawn[0].rect.contains_rect(at), "{at:?} stays inside");
+            }
+        });
+    }
+}

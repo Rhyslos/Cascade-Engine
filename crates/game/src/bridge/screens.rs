@@ -94,6 +94,10 @@ pub struct ScreenState {
     /// Picture parts showing saved games' pictures, by path: the saves'
     /// names, one for each item in a list, the first elsewhere.
     pub save_pictures: BTreeMap<String, Vec<String>>,
+    /// What text boxes say while they're empty, set by code.
+    pub hints: BTreeMap<String, String>,
+    /// The text box the player is typing in.
+    pub typing_in: Option<super::typing::TypingIn>,
     /// The button the player's keys or gamepad are on, in a menu.
     pub on_button: Option<super::menus::OnButton>,
 }
@@ -106,6 +110,7 @@ impl ScreenState {
         let inside = format!("{name}.");
         let its = |path: &String| path == name || path.starts_with(&inside);
         self.texts.retain(|path, _| !its(path));
+        self.hints.retain(|path, _| !its(path));
         self.bars.retain(|path, _| !its(path));
         self.parts.retain(|path, _| !its(path));
         self.items.retain(|path, _| !its(path));
@@ -154,7 +159,11 @@ pub struct Typing {
 
 /// Its states and module in game code's library: `screens` are each
 /// screen's name and its elements' names.
-pub(super) fn library(screens: &[(String, Vec<String>)], heard: &[String]) -> String {
+pub(super) fn library(
+    screens: &[(String, Vec<String>)],
+    heard: &[String],
+    kept: &[String],
+) -> String {
     let usable = |n: &String| super::usable_action(n);
     let files: Vec<String> = screens
         .iter()
@@ -182,8 +191,17 @@ pub(super) fn library(screens: &[(String, Vec<String>)], heard: &[String]) -> St
     } else {
         groups.join(", ")
     };
-    // Each button's event once, those Cas can't use left out.
+    // Each button's event once, those Cas can't use left out; then each text
+    // box's, but for those that are a button's too.
     let heard: BTreeSet<&String> = heard.iter().filter(|n| usable(n)).collect();
+    let kept = kept.iter().filter(|n| usable(n) && !heard.contains(n));
+    let kept: BTreeSet<&String> = kept.collect();
+    let kept = kept.iter().map(|n| {
+        format!(
+            "-- Sent as the words of the text box {n} is heard from are kept, with them.
+export event {n}(string words);\n"
+        )
+    });
     let events: String = heard
         .iter()
         .map(|n| {
@@ -193,6 +211,7 @@ pub(super) fn library(screens: &[(String, Vec<String>)], heard: &[String]) -> St
 export event {n}(int item, string words);\n"
             )
         })
+        .chain(kept)
         .collect();
     format!(
         "-- The game's screens, as named in the Library.
@@ -208,10 +227,14 @@ export single module Screens {{
     method hide(ScreenFile screen) {{ }}
     -- Whether a screen is shown.
     method bool isShown(ScreenFile screen) {{ return false; }}
-    -- Sets a text's words.
+    -- Sets a text's words, or a text box's.
     method setText(ScreenPart part, string words) {{ }}
     -- Sets how full a bar is: a value, out of the most.
     method setBar(ScreenPart part, float value, float most) {{ }}
+    -- The words in a text box, as the player has them.
+    method string wordsIn(ScreenPart part) {{ return \"\"; }}
+    -- Sets what a text box says while it's empty.
+    method setHint(ScreenPart part, string words) {{ }}
     -- Shows one part of a screen, and all it holds; or hides it, given false.
     method showPart(ScreenPart part, bool shown: true) {{ }}
     -- Hides one part of a screen, and all it holds.
@@ -330,6 +353,17 @@ return {
 			end,
 			finishTyping = function(_, part)
 				engine.finish_typing(named(part, "Screens.finishTyping( … )", PARTS))
+			end,
+			setHint = function(_, part, words)
+				engine.set_hint(named(part, "Screens.setHint( … )", PARTS), words or "")
+			end,
+			wordsIn = function(_, part)
+				local path = named(part, "Screens.wordsIn( … )", PARTS)
+				local words = engine.words_in(path)
+				if words == nil then
+					V.stop(`Screens.wordsIn( … ) was given {path}, which isn't a text box: it gives the words a player types in one.`)
+				end
+				return words
 			end,
 			pointedAt = function(_)
 				local part = engine.button_lit()
@@ -568,6 +602,22 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     )| {
         context(lua, |c| {
             c.screens.items.insert(list, within_limits(items));
+        })
+    });
+    call!(lua, engine, "set_hint", |lua,
+                                    (part, words): (
+        String,
+        String
+    )| {
+        let words: String = words.chars().take(LONGEST).collect();
+        context(lua, |c| {
+            c.screens.hints.insert(part, words);
+        })
+    });
+    call!(lua, engine, "words_in", |lua, part: String| {
+        context(lua, |c| {
+            c.text_box(&part)?;
+            Some(c.screens.texts.get(&part).cloned().unwrap_or_default())
         })
     });
     call!(lua, engine, "set_items_shown", |lua,

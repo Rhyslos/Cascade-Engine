@@ -75,6 +75,7 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &mut Canvas<'_>) {
             bars: Some(&on.state.bars),
             items: Some(&on.state.items),
             item_words: Some(&on.state.item_words),
+            hints: Some(&on.state.hints),
             item_shown: Some(&on.state.item_shown),
             item_colours: Some(&on.state.item_colours),
             gone: Some(&on.gone),
@@ -247,7 +248,7 @@ pub(super) fn canvas(ui: &mut Ui, page: &mut OpenScreen, on: &mut Canvas<'_>) {
     {
         let words = matches!(
             page.screen.elements[at].shows,
-            Shows::Text { .. } | Shows::Button { .. }
+            Shows::Text { .. } | Shows::Button { .. } | Shows::TextBox { .. }
         );
         page.focus = Some(if words { Focus::Words } else { Focus::Name });
     }

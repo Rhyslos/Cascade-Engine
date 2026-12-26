@@ -297,13 +297,16 @@ fn read_data(input: &Input) -> Data {
             )
         })
         .collect();
-    names.screen_events = screens
-        .iter()
-        .flat_map(|(_, screen)| &screen.elements)
-        .filter_map(|e| e.heard())
-        .filter(|heard| !heard.is_empty())
-        .map(str::to_string)
-        .collect();
+    let elements = screens.iter().flat_map(|(_, screen)| &screen.elements);
+    for element in elements {
+        let kept = matches!(element.shows, game::screens::Shows::TextBox { .. });
+        let events = match kept {
+            true => &mut names.kept_events,
+            false => &mut names.screen_events,
+        };
+        let heard = element.heard().filter(|heard| !heard.is_empty());
+        events.extend(heard.map(str::to_string));
+    }
     Data {
         tables,
         screens,
@@ -518,6 +521,7 @@ pub(crate) fn check(input: &Input) -> Checked {
         !again
     });
     mistakes.extend(lists_unsaid(&screens));
+    mistakes.extend(boxes_amiss(&screens, &names.screen_events));
     Checked {
         main,
         others,
@@ -857,6 +861,40 @@ fn lists_unsaid(screens: &[(String, game::screens::Screen)]) -> Vec<Mistake> {
                         element.name
                     ),
                 });
+            }
+        }
+    }
+    found
+}
+
+/// A mistake for each text box that can't work: one in a list, whose items
+/// would all have the same words, and one heard as something pressed is
+/// (`pressed`), which carries other values.
+fn boxes_amiss(screens: &[(String, game::screens::Screen)], pressed: &[String]) -> Vec<Mistake> {
+    let mut found = Vec::new();
+    for (screen, shown) in screens {
+        for element in &shown.elements {
+            let game::screens::Shows::TextBox { heard, .. } = &element.shows else {
+                continue;
+            };
+            let name = &element.name;
+            let mut say = |words: String| {
+                found.push(Mistake {
+                    file: format!("{screen}.{}", game::screens::EXTENSION),
+                    line: 0,
+                    words,
+                });
+            };
+            if let Some(list) = shown.list_of(element) {
+                say(format!(
+                    "{name}: a text box can't be in a list, as every item would have the same words. Drag it out of {}, onto the panel round it.",
+                    list.name
+                ));
+            }
+            if pressed.contains(heard) {
+                say(format!(
+                    "{name}: a button sends {heard} too, with other values. Give the text box a name of its own under When kept, like {heard}Typed."
+                ));
             }
         }
     }
