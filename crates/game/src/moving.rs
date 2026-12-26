@@ -88,6 +88,9 @@ pub struct Touched {
     /// It's pushing a body across: neither a wall nor the ground. Only by
     /// full movement.
     pub pushing: bool,
+    /// Something slanted or round stopped it, and it went on along that: only
+    /// seen from above, by full movement.
+    pub slid: bool,
 }
 
 /// How near two edges count as touching, in units: well under a pixel,

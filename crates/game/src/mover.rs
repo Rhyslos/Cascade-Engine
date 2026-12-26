@@ -29,6 +29,9 @@ const JUMP: f32 = 3.0;
 /// A surface turned less than this from level is flat: the least its way out
 /// goes up (five degrees).
 const FLAT: f32 = 0.996_19;
+/// Something seen from above that faces this much both ways is slanted, and
+/// slid along.
+const SLANTS: f32 = 0.02;
 /// The most a body beside it moves it out of itself, in units a move.
 const EASED: f32 = 0.15;
 /// How many moves it may be stuck in something before it's crushed.
@@ -220,7 +223,7 @@ impl Own {
     fn core(&self, ways: &Ways) -> Bit {
         let [[left, right], [low, high]] = [self.band(0), self.band(1)];
         let half = (right - left) / 2.0;
-        if half <= TOUCHING {
+        if half <= TOUCHING || ways.flat {
             return self.bit();
         }
         let raised = (low + half * ways.rise).min(high);
@@ -488,6 +491,23 @@ impl Thing {
         })
     }
 
+    /// Its top under any part of `own`: how high the mover's feet could be, and
+    /// which way it faces.
+    fn top_side(&self, own: &Own) -> Option<(f32, V2)> {
+        let (corners, round) = match &self.form {
+            Form::Line(..) => return None,
+            Form::Area(area) if own.round == 0.0 => {
+                return meets(area, &own.area, 0).then(|| (area[1][1], v2(0.0, 1.0)));
+            }
+            Form::Area(area) => (&corners_of(area)[..], own.round),
+            Form::Bit(bit) => (bit.corners(), bit.radius() + own.round),
+        };
+        let [low, high] = own.band(0);
+        let slack = TOUCHING.min((high - low) / 2.0);
+        let (top, out) = edge(corners, round, 1, 1.0, [low + slack, high - slack])?;
+        Some((top - own.round, out))
+    }
+
     /// Its underside over `own`: how high the mover's top could be, and which
     /// way it faces.
     fn under_side(&self, own: &Own) -> Option<(f32, V2)> {
@@ -623,7 +643,7 @@ impl World {
         let mut touched = going.go(&feet, going.frame.see_way(by), None);
         feet.wanted = by.map(|v| v / seconds);
         feet.on = going.footing(self, &feet);
-        touched.ground = feet.on.is_some();
+        touched.ground = feet.on.is_some() || (going.ways.flat && touched.ground);
         if going.ways.flat
             && feet
                 .on
@@ -853,6 +873,9 @@ impl Going {
 
     /// Goes by `by`, in its frame, as far as what's in the way lets it.
     fn go(&mut self, feet: &Feet, by: [f32; 2], passing: Option<EntityId>) -> Touched {
+        if self.ways.flat {
+            return self.go_flat(feet, by, passing);
+        }
         let mut touched = Touched::default();
         let own = self.own;
         let (began, gone) = (self.own, self.gone);
@@ -946,12 +969,8 @@ impl Going {
                 && room < dy
             {
                 dy = room;
-                if self.ways.flat && self.is_loose(entity) {
-                    self.pushing = Some(entity);
-                } else {
-                    touched.ceiling = true;
-                    self.ceiling = Some((entity, out));
-                }
+                touched.ceiling = true;
+                self.ceiling = Some((entity, out));
             }
         } else if dy < 0.0 {
             let counts = |t: &Thing| self.counts(feet, t, passing);
@@ -961,15 +980,12 @@ impl Going {
             let gives = feet.on.as_ref().is_some_and(|on| self.is_loose(on.entity));
             let stays = gives || stepped;
             let low = feet_at + if stays { dy.min(-LIP) } else { dy };
-            if let Some((hold, n)) = self.held(&own, low, feet_at + TOUCHING, &counts) {
+            if let Some((hold, _)) = self.held(&own, low, feet_at + TOUCHING, &counts) {
                 dy = if stays {
                     hold.height - feet_at
                 } else {
                     dy.max(hold.height - feet_at)
                 };
-                if self.ways.flat && self.things[n].loose {
-                    self.pushing = Some(self.things[n].entity);
-                }
             }
         }
         self.shift([0.0, dy]);
@@ -977,6 +993,117 @@ impl Going {
             touched.wall |= by[0] != 0.0;
         }
         touched
+    }
+
+    /// Goes by `by` as in a game seen from above, every way alike: as far as
+    /// what's in the way lets it, and on along the side of what's slanted or
+    /// round.
+    fn go_flat(&mut self, feet: &Feet, by: [f32; 2], passing: Option<EntityId>) -> Touched {
+        let (began, gone) = (self.own, self.gone);
+        let (mut touched, slants) = self.go_straight(feet, by, passing);
+        let went = [0, 1].map(|n| self.gone[n] - gone[n]);
+        let left = V2::from(by) - V2::from(went);
+        if let Some(out) = slants.filter(|out| left.dot(*out) < 0.0) {
+            let along = left - out * left.dot(out);
+            if along.length() > TOUCHING {
+                let before = self.gone;
+                let kept = (self.wall, self.ceiling, self.pushing);
+                // Away from it first, or it'd only be stopped again.
+                for way in [[0.0, along.y], [along.x, 0.0], [0.0, along.y]] {
+                    let more = [0, 1].map(|n| {
+                        let went = self.gone[n] - before[n];
+                        if way[n] == 0.0 { 0.0 } else { way[n] - went }
+                    });
+                    self.go_straight(feet, more, passing);
+                }
+                (self.wall, self.ceiling, self.pushing) = kept;
+                let on = [0, 1].map(|n| self.gone[n] - before[n]);
+                touched.slid = length(on) > TOUCHING;
+            }
+        }
+        self.settle(feet, passing, began, gone);
+        touched
+    }
+
+    /// Goes by `by` across and then up or down, every way alike, and what it
+    /// touched: and which way the last thing that stopped it faces, if that's
+    /// neither across nor up.
+    fn go_straight(
+        &mut self,
+        feet: &Feet,
+        by: [f32; 2],
+        passing: Option<EntityId>,
+    ) -> (Touched, Option<V2>) {
+        let mut touched = Touched::default();
+        let mut slants = None;
+        let mut stopped = |out: V2| {
+            if out.x.abs() > SLANTS && out.y.abs() > SLANTS {
+                slants = Some(out);
+            }
+        };
+        let [mut dx, mut dy] = by;
+        if let Some((room, entity, out, loose)) = self.room(&self.own, feet, passing, None, dx) {
+            dx = room;
+            if loose {
+                self.pushing = Some(entity);
+            } else {
+                touched.wall = true;
+                self.wall = Some((entity, out));
+                stopped(out);
+            }
+        }
+        self.shift([dx, 0.0]);
+        let own = self.own;
+        if dy > 0.0 {
+            if let Some((room, entity, out)) = self.head_room(&own, feet, passing)
+                && room < dy
+            {
+                dy = room;
+                if self.is_loose(entity) {
+                    self.pushing = Some(entity);
+                } else {
+                    touched.ceiling = true;
+                    self.ceiling = Some((entity, out));
+                    stopped(out);
+                }
+            }
+        } else if dy < 0.0
+            && let Some((room, entity, out)) = self.foot_room(&own, feet, passing)
+            && room > dy
+        {
+            dy = room;
+            if self.is_loose(entity) {
+                self.pushing = Some(entity);
+            } else {
+                touched.ground = true;
+                stopped(out);
+            }
+        }
+        self.shift([0.0, dy]);
+        (touched, slants)
+    }
+
+    /// How far down `own` can go before something's right under any part of
+    /// it, under 0, what, and which way that faces.
+    fn foot_room(
+        &self,
+        own: &Own,
+        feet: &Feet,
+        passing: Option<EntityId>,
+    ) -> Option<(f32, EntityId, V2)> {
+        let at = own.feet();
+        self.things
+            .iter()
+            .filter(|t| self.counts(feet, t, passing))
+            .filter_map(|t| {
+                let (height, out) = if t.one_way {
+                    t.hold(own, &self.ways).map(|h| (h.height, h.out))?
+                } else {
+                    t.top_side(own)?
+                };
+                (height <= at + TOUCHING).then(|| ((height - at).min(0.0), t.entity, out))
+            })
+            .max_by(|a, b| a.0.total_cmp(&b.0))
     }
 
     /// How far up `own` can go before something is over it, what, and which
@@ -1106,7 +1233,8 @@ impl Going {
             } else {
                 gap <= TOUCHING
             };
-            if !ahead || gap.abs() >= dx.abs() || out.y >= self.ways.walkable {
+            let walked = out.y >= self.ways.walkable && !self.ways.flat;
+            if !ahead || gap.abs() >= dx.abs() || walked {
                 continue;
             }
             if on.is_some_and(|(_, n)| self.leads_onto(n, thing, at)) {

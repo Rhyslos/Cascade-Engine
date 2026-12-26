@@ -374,3 +374,54 @@ fn scale_1000_characters_by_full_movement() {
     println!("scale | 1,000 characters by full movement, a tick | {ms:.2} ms (budget 3 ms)");
     assert!(ms < 3.0, "{ms:.2} ms, over its budget of 3 ms");
 }
+
+#[test]
+fn seen_from_above_it_slides_round_things_alike_from_every_side() {
+    let boxed = |size: [f32; 2]| Shape::Box {
+        size,
+        offset: [0.0, 0.0],
+    };
+    let round = Shape::Circle {
+        radius: 2.0,
+        offset: [0.0, 0.0],
+    };
+    for (shape, turn) in [
+        (round, 0.0),
+        (boxed([6.0, 2.0]), 0.3),
+        (boxed([6.0, 2.0]), -0.3),
+        (boxed([6.0, 2.0]), 1.1),
+        (boxed([4.0, 2.0]), 0.0),
+    ] {
+        for go in [[0.1, 0.0], [0.1, -0.05], [0.05, -0.1], [0.0, -0.1]] {
+            let mut first: Option<V2> = None;
+            for quarter in 0..4 {
+                let by = Turn::by(quarter as f32 * std::f32::consts::FRAC_PI_2);
+                let turned = |p: [f32; 2]| <[f32; 2]>::from(by.turn(p.into()));
+                let mut world = World::default();
+                world.set_full_movement(true);
+                world.set_gravity([0.0, 0.0]);
+                let thing = solid(&mut world, [0.0, 0.0], turn + by.angle(), shape.clone());
+                let hero = hero(&mut world, turned([-2.0, 3.2]), boxed([0.8, 0.8]));
+                for n in 0..80 {
+                    let way = if n < 40 { [0.0, -0.1] } else { go };
+                    world.move_by(hero, turned(way), PER_UNIT);
+                    let middle = place(&world, hero);
+                    let own = Bit::plain(&corners_of(&[
+                        [middle[0] - 0.4, middle[1] - 0.4],
+                        [middle[0] + 0.4, middle[1] + 0.4],
+                    ]));
+                    let bit = world.own_bits(thing, PER_UNIT)[0];
+                    let apart = physics::reaching::apart(&bit, &own).far;
+                    assert!(apart > -0.01, "{apart} into it at {middle:?}");
+                }
+                let end = by.back(place(&world, hero).into());
+                let first = *first.get_or_insert(end);
+                let off = (end - first).length();
+                assert!(
+                    off < 0.15,
+                    "{turn} {go:?} {quarter}: {end:?}, not {first:?}"
+                );
+            }
+        }
+    }
+}

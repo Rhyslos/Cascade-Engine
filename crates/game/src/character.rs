@@ -779,14 +779,16 @@ impl World {
         if against && !was_against {
             did.push((id, Did::HitWall));
         }
-        if touched.wall {
+        if touched.wall && !touched.slid {
             c.moving[0] = 0.0;
             c.pushed[0] = 0.0;
         }
-        if (touched.ground && c.moving[1] < 0.0) || (touched.ceiling && c.moving[1] > 0.0) {
+        let stopped =
+            (touched.ground && c.moving[1] < 0.0) || (touched.ceiling && c.moving[1] > 0.0);
+        if stopped && !touched.slid {
             c.moving[1] = 0.0;
         }
-        if touched.ground || touched.ceiling {
+        if (touched.ground || touched.ceiling) && !touched.slid {
             c.pushed[1] = 0.0;
         }
         c.touched = Some(touched);
