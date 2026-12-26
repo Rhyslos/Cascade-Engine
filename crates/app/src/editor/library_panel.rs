@@ -994,7 +994,7 @@ impl Editor {
                 let to_full = library.root().join(&to);
                 self.follow_move(&from_full, &to_full);
                 self.follow_table_move(path, &to);
-                self.follow_sound_in_tables(path, &to);
+                self.follow_file_in_tables(path, &to);
                 self.follow_flow_path(path, &to);
                 self.follow_first_level(path, &to);
                 if super::flow_files::is_flow(path) {

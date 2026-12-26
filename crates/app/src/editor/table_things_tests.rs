@@ -55,15 +55,27 @@ fn farm(folder: &std::path::Path) -> Editor {
             vec![
                 Column::new("eaten", Kind::Sound),
                 Column::of_rows("next", "Item"),
+                Column::new("makes", Kind::Entity),
+                Column::new("scares", Kind::Tag),
             ],
             &[
                 (
                     "Turnip",
-                    vec![named(Kind::Sound, "Munch"), named(Kind::Row, "Seeds")],
+                    vec![
+                        named(Kind::Sound, "Munch"),
+                        named(Kind::Row, "Seeds"),
+                        named(Kind::Entity, "Sprout"),
+                        named(Kind::Tag, "Crow"),
+                    ],
                 ),
                 (
                     "Seeds",
-                    vec![named(Kind::Sound, ""), named(Kind::Row, "Turnip")],
+                    vec![
+                        named(Kind::Sound, ""),
+                        named(Kind::Row, "Turnip"),
+                        named(Kind::Entity, ""),
+                        named(Kind::Tag, ""),
+                    ],
                 ),
             ],
         ),
@@ -77,6 +89,9 @@ fn farm(folder: &std::path::Path) -> Editor {
         ),
     );
     std::fs::write(folder.join("munch.wav"), []).unwrap();
+    let mut sprout = game::world::World::default();
+    sprout.spawn("Sprout", Default::default());
+    crate::level_file::save(&folder.join("Sprout.centity"), &sprout).unwrap();
     let mut editor = Editor::headless();
     editor.open_project(folder).expect("it opens");
     editor
@@ -133,5 +148,14 @@ fn what_a_cell_names_is_followed_when_it_s_renamed() {
         .expect("renamed");
     assert_eq!(to, "crunch.wav");
     assert_eq!(cell("items.ctable", 0, 0), "Crunch");
+    // A saved entity's file, and a tag in Project settings.
+    editor
+        .rename_file("Sprout.centity", "Shoot.centity")
+        .expect("renamed");
+    assert_eq!(cell("items.ctable", 0, 2), "Shoot");
+    editor.set_tags(vec!["Crow".into()]);
+    editor.rename_tag("Crow", "Raven");
+    assert_eq!(cell("items.ctable", 0, 3), "Raven");
+    assert_eq!(cell("items.ctable", 1, 3), "");
     let _ = std::fs::remove_dir_all(&folder);
 }

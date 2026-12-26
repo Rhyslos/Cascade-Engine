@@ -375,6 +375,8 @@ pub fn library_with_tables(
         .with(Kind::Tile, &usable(tiles))
         .with(Kind::Piece, &usable(&names.pieces))
         .with(Kind::Sound, &usable(&names.sounds))
+        .with(Kind::Entity, &usable(&names.things))
+        .with(Kind::Tag, &usable(&names.tags))
         .with_rows(tables.iter().map(|(_, table)| table));
     let clip_state = looks::clip_state(clips);
     let mut taken: BTreeSet<String> = LIBRARY_NAMES.iter().map(|n| n.to_string()).collect();

@@ -43,7 +43,7 @@ impl Editor {
     }
 
     /// Keeps `tags` as the project's, in its file.
-    fn set_tags(&mut self, tags: Vec<String>) {
+    pub(super) fn set_tags(&mut self, tags: Vec<String>) {
         let Some(project) = &mut self.project else {
             return;
         };
@@ -216,7 +216,7 @@ impl Editor {
 
     /// Renames the tag `was` to `name`, on the open level's entities too
     /// (one undo step), unless game code can't use the name or it's taken.
-    fn rename_tag(&mut self, was: &str, name: &str) {
+    pub(super) fn rename_tag(&mut self, was: &str, name: &str) {
         let mut tags = self.project_tags();
         if let Some(why) = tag_name_trouble(&tags, was, name) {
             self.message = Some(why);
@@ -230,6 +230,8 @@ impl Editor {
         if retag(&mut self.world, was, Some(name)) {
             self.commit(&format!("Rename tag {was} to {name}"));
         }
+        let renames = [(was.to_string(), name.to_string())].into();
+        self.rename_in_tables(game::tables::Kind::Tag, &renames);
         self.message = Some(format!("Renamed the tag {was} to {name}"));
     }
 

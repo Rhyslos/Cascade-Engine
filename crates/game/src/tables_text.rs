@@ -70,7 +70,7 @@ pub fn parse_cell(kind: Kind, text: &str) -> Result<Cell, String> {
             "no" | "false" | "n" | "0" | "" => Ok(Cell::YesNo(false)),
             _ => Err("isn't yes or no".into()),
         },
-        Kind::Row | Kind::Clip | Kind::Tile | Kind::Piece | Kind::Sound => {
+        _ => {
             // `Animation.Walk` as written in game code, or the name after it.
             let name = trimmed.rsplit('.').next().unwrap_or(trimmed);
             let fits = name.starts_with(|c: char| c.is_ascii_alphabetic())

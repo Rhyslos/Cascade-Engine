@@ -516,6 +516,8 @@ fn crops() -> Table {
         Column::new("shown", Kind::Piece),
         Column::new("picked", Kind::Sound),
         Column::of_rows("next", "Crop"),
+        Column::new("makes", Kind::Entity),
+        Column::new("eatenBy", Kind::Tag),
     ];
     let named = |kind, name: &str| Cell::Named(kind, name.to_string());
     table.rows.push(Arc::new(Row {
@@ -527,6 +529,8 @@ fn crops() -> Table {
             named(Kind::Piece, "Fruit"),
             named(Kind::Sound, "Rustle"),
             named(Kind::Row, ""),
+            named(Kind::Entity, "Sapling"),
+            named(Kind::Tag, "Crow"),
         ],
     }));
     table
@@ -536,6 +540,8 @@ fn run_with(source: &str, tables: &[(String, Table)]) -> Vec<String> {
     let names = Names {
         pieces: vec!["Fruit".into()],
         sounds: vec!["Rustle".into()],
+        things: vec!["Sapling".into()],
+        tags: vec!["Crow".into()],
         ..Names::default()
     };
     let tiles = ["Tree3".to_string()];
@@ -566,8 +572,8 @@ fn cells_name_the_game_s_things_and_other_tables_rows() {
     }
     let crops = crops();
     assert_eq!(tables::read(&tables::write(&crops)).unwrap(), crops);
-    let source = "import Crop from \"game\";
-print(\"{Crop.Tree.gives} {Crop.Tree.gives.grows} {Crop.Tree.regrows} {Crop.Tree.grown} {Crop.Tree.shown} {Crop.Tree.picked} {Crop.Tree.next == nothing}\");
+    let source = "import Crop, Tag from \"game\";
+print(\"{Crop.Tree.gives} {Crop.Tree.gives.grows} {Crop.Tree.regrows} {Crop.Tree.grown} {Crop.Tree.shown} {Crop.Tree.picked} {Crop.Tree.next == nothing} {Crop.Tree.makes} {Crop.Tree.eatenBy == Tag.Crow}\");
 end
 ";
     let both = [
@@ -577,7 +583,7 @@ end
     let printed = run_with(source, &both);
     assert_eq!(
         printed.join("\n"),
-        "Apple Tree true Tree3 Fruit Rustle true"
+        "Apple Tree true Tree3 Fruit Rustle true Sapling true"
     );
 }
 
@@ -587,6 +593,8 @@ fn a_name_that_s_gone_is_nothing_and_a_table_that_s_gone_leaves_its_reader_out()
     let row = Arc::make_mut(&mut gone.rows[0]);
     row.cells[1] = Cell::Named(Kind::Row, "Pear".into());
     row.cells[4] = Cell::Named(Kind::Sound, "Snap".into());
+    row.cells[6] = Cell::Named(Kind::Entity, "Bush".into());
+    row.cells[7] = Cell::Named(Kind::Tag, "Hen".into());
     let source = "import Crop from \"game\";\nprint(Crop.Tree.gives);\nend\n";
     let both = [
         ("crops.ctable".into(), gone),
@@ -596,6 +604,8 @@ fn a_name_that_s_gone_is_nothing_and_a_table_that_s_gone_leaves_its_reader_out()
     for said in [
         "crops.ctable: row Tree's gives is Pear, which no Item is called; game code reads it as nothing.",
         "row Tree's picked is the sound Snap, which isn't in the Library",
+        "row Tree's makes is the saved entity Bush, which isn't in the Library",
+        "row Tree's eatenBy is the tag Hen, which isn't in Project settings › Tags",
     ] {
         assert!(printed.contains(said), "{printed}");
     }
