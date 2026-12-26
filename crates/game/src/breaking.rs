@@ -579,16 +579,14 @@ impl World {
                 position: [middle[0] + feet[0], middle[1] + feet[1]],
                 ..turned
             });
-            let points = ring
-                .iter()
-                .map(|p| {
-                    let at = [
-                        (cell.0 as f32 + p.x) * size[0],
-                        (cell.1 as f32 + p.y) * size[1],
-                    ];
-                    standing.into_local(placed.then(&Transform::at(at)).position)
-                })
-                .collect();
+            let place = |p: &V2| {
+                let at = [
+                    (cell.0 as f32 + p.x) * size[0],
+                    (cell.1 as f32 + p.y) * size[1],
+                ];
+                standing.into_local(placed.then(&Transform::at(at)).position)
+            };
+            let points = ring.iter().map(place).collect();
             let look = tile.map(|tile| {
                 let mut look = Look::new(&tile.picture);
                 look.set_cut(Some(map.part_of(tile)));
@@ -615,7 +613,19 @@ impl World {
             let kept = self.get_mut(one)?;
             kept.look = look;
             kept.draw.clone_from(&entity.draw);
-            kept.collider = Some(own);
+            kept.collider = Some(own.clone());
+            // Solid in several places, it's one thing still.
+            for ring in &corners[1..] {
+                let more = self.spawn_child(one, &name, Transform::default());
+                self.get_mut(more)?.collider = Some(Collider {
+                    shape: Shape::Outline {
+                        points: ring.iter().map(place).collect(),
+                        holes: Vec::new(),
+                    },
+                    ..own.clone()
+                });
+            }
+            let kept = self.get_mut(one)?;
             match whole {
                 Some(whole) => {
                     let above = self.world_transform(whole)?;
