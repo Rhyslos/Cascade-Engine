@@ -70,6 +70,13 @@ impl World {
             if let Some(follows) = entity.follows.as_deref_mut() {
                 follows.path = follows.path.and_then(|p| made.get(&p).copied());
             }
+            // Joined to what stayed behind, it holds nothing.
+            if let Some(joint) = entity.joint.as_deref_mut()
+                && let Some(to) = joint.to
+            {
+                joint.to = made.get(&to).copied();
+                joint.off |= joint.to.is_none();
+            }
         }
         made
     }

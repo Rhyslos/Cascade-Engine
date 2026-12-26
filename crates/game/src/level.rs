@@ -228,6 +228,11 @@ struct Saved {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     trace: Option<Box<crate::traces::Trace>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    joint: Option<Box<crate::joints::Joint>>,
+    /// Whose body its joint is joined to, by its number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    joined_to: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     sound: Option<SavedSound>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     path: Option<SavedPath>,
@@ -1354,6 +1359,16 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
             }),
             trail: entity.trail.as_deref().map(trail_written),
             trace: entity.trace.clone(),
+            joint: entity.joint.as_deref().map(|joint| {
+                Box::new(crate::joints::Joint {
+                    held: joint.held.filter(|_| played.is_some()),
+                    ..joint.clone()
+                })
+            }),
+            joined_to: entity
+                .joint
+                .as_deref()
+                .and_then(|joint| number.get(&joint.to?).copied()),
             light: entity.light.as_deref().map(|light| SavedLight {
                 reach: written(light.reach),
                 colour: light.colour.map(written),
@@ -2033,6 +2048,25 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
                 entity.trail = Some(Box::new(read));
             }
         }
+        if let Some(joint) = &saved.joint {
+            if let Some(why) = crate::joints::joint_problem(joint) {
+                return Err(LevelError(format!("entity {n}'s joint: {why}")));
+            }
+            let to = match saved.joined_to {
+                None => None,
+                Some(m) => Some(*ids.get(m).filter(|_| m != n).ok_or_else(|| {
+                    LevelError(format!(
+                        "entity {n} is joined to entity {m}, which isn't in the level"
+                    ))
+                })?),
+            };
+            if let Some(entity) = world.get_mut(ids[n]) {
+                entity.joint = Some(Box::new(crate::joints::Joint {
+                    to,
+                    ..(**joint).clone()
+                }));
+            }
+        }
         if let Some(trace) = &saved.trace {
             if let Some(why) = crate::traces::trace_problem(trace) {
                 return Err(LevelError(format!("entity {n}'s Trace: {why}")));
@@ -2462,6 +2496,9 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     }
     if !own(Part::Trace) {
         kept.trace = None;
+    }
+    if !own(Part::Joint) {
+        kept.joint = None;
     }
     if !own(Part::Text) {
         kept.text = None;

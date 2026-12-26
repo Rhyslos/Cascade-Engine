@@ -356,6 +356,9 @@ pub(super) fn points_at(
         to_entity("Follows", camera.follows);
         to_entity("Stays inside", camera.stay_inside);
     }
+    if let Some(joint) = &entity.joint {
+        to_entity("Joined to", joint.to);
+    }
     let mut to_file = |what: &'static str, key: &str| {
         if key.is_empty() {
             return;

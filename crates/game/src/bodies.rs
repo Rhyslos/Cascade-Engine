@@ -140,6 +140,8 @@ pub enum Happened {
         /// What each is made of there, by name: empty for no material.
         made_of: [String; 2],
     },
+    /// Its joint broke.
+    Broke(EntityId),
     /// It came to rest.
     Rested(EntityId),
     /// Something woke it.
@@ -250,6 +252,10 @@ pub(crate) struct Bodies {
     fresh: bool,
     /// Bodies moved by hand that go on by themselves, at a speed set.
     driven: BTreeSet<EntityId>,
+    /// The joints the physics has, by their entities (`joints.rs`).
+    pub(crate) joints: BTreeMap<EntityId, crate::joints::KnownJoint>,
+    /// The joints each slot has to do with.
+    pub(crate) watching: BTreeMap<u32, BTreeSet<EntityId>>,
     /// The project's materials, as the world had them when last followed.
     materials: crate::materials::Materials,
 }
@@ -488,13 +494,15 @@ impl Bodies {
             seconds: 1.0 / 60.0,
             fresh: true,
             driven: BTreeSet::new(),
+            joints: BTreeMap::new(),
+            watching: BTreeMap::new(),
             materials: crate::materials::Materials::default(),
         }
     }
 
     /// Whose body the collider of `id` is part of: the nearest of it and its
     /// parents with a body that's on, or its own.
-    fn owner(world: &World, id: EntityId) -> EntityId {
+    pub(crate) fn owner(world: &World, id: EntityId) -> EntityId {
         let mut at = Some(id);
         while let Some(here) = at {
             let Some(entity) = world.get(here) else {
@@ -820,6 +828,7 @@ impl Bodies {
             for id in owners {
                 self.tell(world, id);
             }
+            self.follow_joints(world, None);
             return;
         }
         let changed = std::mem::take(&mut self.changed);
@@ -874,6 +883,8 @@ impl Bodies {
                 }
             }
         }
+        let slots: Vec<u32> = changed.union(&moved).copied().collect();
+        self.follow_joints(world, Some(&slots));
     }
 
     /// Notes whose body `id`'s collider is part of, and that it's to be told.
@@ -1592,6 +1603,7 @@ impl World {
         let mut moved = bodies.write(self, &report.slept);
         moved.extend(&bodies.driven);
         self.note_sliding(&bodies);
+        let broke = bodies.write_joints(self, &report.broke);
         let gone = std::mem::take(&mut bodies.gone);
         let name = |key: &Key| bodies.names.get(key).or(gone.get(key)).copied();
         let mut happened = Vec::new();
@@ -1622,6 +1634,7 @@ impl World {
                 });
             }
         }
+        happened.extend(broke.into_iter().map(Happened::Broke));
         happened.extend(report.slept.iter().filter_map(name).map(Happened::Rested));
         happened.extend(report.woke.iter().filter_map(name).map(Happened::Woke));
         happened.extend(report.lost.iter().filter_map(name).map(Happened::Lost));

@@ -1119,6 +1119,23 @@ impl Space {
         self.joints.get(&key).map(|j| &j.made)
     }
 
+    /// Has the joint called `key` have turned `turned` already, whole turns
+    /// counted: as one joined again had.
+    pub fn recall_joint(&mut self, key: JointKey, turned: f32) {
+        let Some(joint) = self.joints.get(&key) else {
+            return;
+        };
+        let turn = |k: Option<Key>| {
+            k.and_then(|k| self.kept(self.slot(k)?))
+                .map_or(Turn::NONE, |k| k.turn)
+        };
+        let (a, b) = (turn(joint.made.a), turn(Some(joint.made.b)));
+        let turned = turned_now(&joint.made, a, b, turned);
+        if let Some(joint) = self.joints.get_mut(&key) {
+            (joint.turned, joint.now.angle) = (turned, turned);
+        }
+    }
+
     /// How the joint called `key` is.
     pub fn joint_now(&self, key: JointKey) -> Option<JointNow> {
         self.joints.get(&key).map(|j| j.now)

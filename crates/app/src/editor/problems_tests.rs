@@ -610,3 +610,28 @@ fn characters_among_bodies_on_legacy_movement_are_told_of_it() {
     let problem = legacy_among_bodies(&world).unwrap();
     assert!(problem.words.contains("Crate"), "{}", problem.words);
 }
+
+#[test]
+fn a_joint_that_holds_nothing_or_too_much_is_said() {
+    use game::joints::{Is, Joint};
+    let mut world = World::default();
+    let post = world.spawn("Post", Transform::default());
+    let load = world.spawn("Load", Transform::default());
+    let joint = Joint {
+        to: Some(post),
+        ..Joint::new(Is::Rope)
+    };
+    world.get_mut(load).unwrap().joint = Some(Box::new(joint));
+    let said = words(&joint_problems(&world));
+    assert!(said[0].contains("holds nothing"), "{said:?}");
+    for (id, weight) in [(post, 1.0), (load, 500.0)] {
+        world.get_mut(id).unwrap().body = Some(Box::new(game::body::Body {
+            weight: Some(weight),
+            ..Default::default()
+        }));
+    }
+    let said = words(&joint_problems(&world));
+    assert!(said[0].contains("500 times"), "{said:?}");
+    world.get_mut(post).unwrap().body.as_mut().unwrap().weight = Some(20.0);
+    assert!(joint_problems(&world).is_empty());
+}

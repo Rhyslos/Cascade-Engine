@@ -1,5 +1,5 @@
 //! Ends dragged in the view, while their entity is picked alone and the game
-//! is stopped: a Trace's two, and a ribbon trail's. Each is a round handle;
+//! is stopped: a Trace's two, a ribbon trail's, and a joint's. Each is a round handle;
 //! a drag moves it, onto the snapping step while snapping is on, as one undo
 //! step.
 
@@ -19,6 +19,10 @@ enum End {
     Trace(usize),
     /// One of its ribbon's.
     Ribbon(usize),
+    /// Its joint's end on it.
+    Joint,
+    /// Its joint's other end, dragged from where it would be found.
+    JointThere,
 }
 
 impl End {
@@ -26,6 +30,7 @@ impl End {
         match self {
             End::Trace(_) => format!("Move {name}'s Trace"),
             End::Ribbon(_) => format!("Move an end of {name}'s trail"),
+            End::Joint | End::JointThere => format!("Move {name}'s joint"),
         }
     }
 }
@@ -40,6 +45,14 @@ fn ends_of(world: &World, id: EntityId) -> Vec<(End, [f32; 2])> {
         return Vec::new();
     };
     let mut ends = Vec::new();
+    if let (Some(joint), Some([there, _])) = (entity.joint.as_deref(), world.joint_ends(id)) {
+        // One with both ends in one place is moved whole.
+        let apart = joint.there.is_some() || joint.is.has_length();
+        if let Some(placed) = world.world_transform(id).filter(|_| apart) {
+            ends.push((End::JointThere, placed.into_local(there)));
+        }
+        ends.push((End::Joint, joint.at));
+    }
     if let Some(trace) = entity.trace.as_deref() {
         ends.extend([(End::Trace(1), trace.to), (End::Trace(0), trace.from)]);
     }
@@ -51,6 +64,13 @@ fn ends_of(world: &World, id: EntityId) -> Vec<(End, [f32; 2])> {
 
 /// Puts an end of `id`'s at `at`, from its entity's place.
 fn set_end(world: &mut World, id: EntityId, end: End, at: [f32; 2]) {
+    // The other end is kept as the other sees it.
+    let to = world.get(id).and_then(|e| e.joint.as_ref()?.to);
+    let there = world.world_transform(id).map(|placed| {
+        let there = placed.then(&Transform::at(at)).position;
+        let seen_by = to.and_then(|to| world.world_transform(to));
+        seen_by.map_or(there, |seen| seen.into_local(there))
+    });
     let Some(entity) = world.get_mut(id) else {
         return;
     };
@@ -62,6 +82,16 @@ fn set_end(world: &mut World, id: EntityId, end: End, at: [f32; 2]) {
                 } else {
                     &mut trace.to
                 }) = at;
+            }
+        }
+        End::Joint => {
+            if let Some(joint) = entity.joint.as_mut() {
+                joint.at = at;
+            }
+        }
+        End::JointThere => {
+            if let Some(joint) = entity.joint.as_mut() {
+                joint.there = there;
             }
         }
         End::Ribbon(which) => {
@@ -156,7 +186,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_trace_s_and_a_ribbon_s_ends_are_found_and_put_elsewhere() {
+    fn a_trace_s_a_ribbon_s_and_a_joint_s_ends_are_found_and_put_elsewhere() {
         let mut world = World::default();
         let id = world.spawn("Sword", Transform::default());
         assert!(ends_of(&world, id).is_empty());
@@ -164,11 +194,12 @@ mod tests {
         entity.trace = Some(Box::default());
         let ribbon = game::trails::Trail::ribbon([[0.0, 0.0], [0.0, 1.0]]);
         entity.trail = Some(Box::new(ribbon));
+        entity.joint = Some(Box::new(game::joints::Joint::new(game::joints::Is::Rope)));
         for (end, _) in ends_of(&world, id) {
             set_end(&mut world, id, end, [5.0, 6.0]);
         }
         let ends = ends_of(&world, id);
-        assert_eq!(ends.len(), 4);
+        assert_eq!(ends.len(), 6);
         assert!(ends.iter().all(|(_, at)| *at == [5.0, 6.0]));
     }
 }

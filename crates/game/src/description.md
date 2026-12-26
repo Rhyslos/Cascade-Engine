@@ -55,6 +55,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `bodies.rs` | The game's side of the physics (`crates/physics`): tells it about bodies, colliders and ground, steps it, and writes back where everything went and what happened. |
 | `body_ground.rs` | A tile map's edges traced as ground for bodies, so nothing trips where two tiles meet. |
 | `moving.rs` | Legacy movement: moving against upright boxes, tiles and lines, as before there were bodies. Kept to the last bit. |
+| `joints.rs` | The Joint part: what holds a body to another or to a place, its limits, motor, spring and breaking, and the game's side of the physics' joints. |
 | `mover.rs` | Full movement: the same rules against real shapes, among bodies: slopes, steps, being carried, getting out of what moves into it. |
 | `walkers.rs` | How what walks presses on bodies and is pressed: pushing, weighing, being shoved; and characters that are bodies all through. |
 | `names.rs` | A name not taken yet: `Coin`, then `Coin2`. |

@@ -47,7 +47,7 @@ fn place(world: &World, id: EntityId) -> [f32; 2] {
 /// printed.
 fn played(world: &mut World, who: EntityId, code: &str, ticks: u64) -> Vec<String> {
     let source = format!(
-        "import Entity, World, Colliders, Hit, Bump, Contact from \"game\";\n\nmodule Own {{\n{code}\n}}\nend\n"
+        "import Entity, World, Colliders, Hit, Bump, Contact, JointKind from \"game\";\n\nmodule Own {{\n{code}\n}}\nend\n"
     );
     let mut bridge = Bridge::cas(&source, "own.cas", 1, &[]).unwrap_or_else(|e| panic!("{e}"));
     bridge.put_on(who, "Own");
@@ -475,4 +475,44 @@ fn a_knock_at_a_corner_spins_it_and_a_middling_one_doesn_t() {
     let top = world.speed_at(one, [middle[0], middle[1] + 0.5]).unwrap();
     assert!(top[0] > moving[0], "its top goes faster than its middle");
     let _ = Body::default();
+}
+
+#[test]
+fn cas_joins_drives_reads_and_breaks_a_joint() {
+    let mut world = World::default();
+    let post = world.spawn("Post", Transform::at([0.0, 4.0]));
+    let load = crate_at(&mut world, "Load", [0.0, 2.0]);
+    world.set_parent(load, Some(post)).unwrap();
+    let said = played(
+        &mut world,
+        load,
+        r#"
+    init {
+        link entity.JointBroke: broke;
+        entity.joinTo(entity.parent, JointKind.Rope, [0, 0]);
+        entity.setJointLimits(0, 3);
+        after 1.0 {
+            print(entity.jointLength().round(), entity.jointTo == entity.parent);
+            entity.setJointBreaks(10);
+        }
+        after 1.6 {
+            entity.unjoin();
+            entity.joinTo(nothing, JointKind.Pin, [0, 0]);
+            entity.motorStrength: 1000;
+            entity.motorSpeed: 90;
+        }
+        after 2.6 {
+            print((entity.jointAngle() / 10).round());
+            entity.jointOn: false;
+            print(entity.jointAngle(), entity.jointOn);
+        }
+    }
+    method broke() {
+        print("broke", entity.jointOn);
+    }
+"#,
+        200,
+    );
+    assert_eq!(said, ["3 true", "broke false", "9", "0.0 false"]);
+    assert!(world.get(post).is_some());
 }

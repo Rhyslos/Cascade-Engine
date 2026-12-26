@@ -331,3 +331,27 @@ fn a_stretched_sprite_s_outline_is_stretched() {
     let outline = quad(&sprite, [16, 16], 16.0);
     assert_eq!(outline, [[-1.0, 0.0], [1.0, 0.0], [1.0, 0.5], [-1.0, 0.5]]);
 }
+
+#[test]
+fn a_chain_duplicated_is_another_chain_and_its_end_stays_on_its_hook() {
+    use game::joints::{Is, Joint};
+    let mut world = World::default();
+    let hook = world.spawn("Hook", Transform::default());
+    let mut links = Vec::new();
+    for _ in 0..3 {
+        let link = world.spawn("Link", Transform::default());
+        let to = links.last().copied().or(Some(hook));
+        let joint = Joint {
+            to,
+            ..Joint::new(Is::Pin)
+        };
+        world.get_mut(link).unwrap().joint = Some(Box::new(joint));
+        links.push(link);
+    }
+    let copies = duplicate(&mut world, &links);
+    let to = |id| world.get(id).unwrap().joint.as_ref().unwrap().to;
+    assert_eq!(
+        copies.iter().map(|c| to(*c)).collect::<Vec<_>>(),
+        [Some(hook), Some(copies[0]), Some(copies[1])]
+    );
+}

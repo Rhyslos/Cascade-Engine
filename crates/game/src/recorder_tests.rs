@@ -3,6 +3,7 @@ use crate::body::Moves;
 use crate::character::Character;
 use crate::colliders::{Collider, NEW_BOX, Shape};
 use crate::input::{Actions, Devices};
+use crate::joints::{Is, Joint};
 use crate::random::Random;
 
 const PER_UNIT: f32 = 16.0;
@@ -45,6 +46,19 @@ impl Busy {
         let lift = put(&mut world, [6.0, 0.0], NEW_BOX, true);
         let body = world.get_mut(lift).unwrap().body.as_mut().unwrap();
         body.moves = Moves::ByHand;
+        let mut last = None;
+        for n in 0..6 {
+            let link = put(&mut world, [-1.0 + n as f32 * 0.6, 9.0], NEW_BOX, true);
+            let is = if n == 5 { Is::Elastic } else { Is::Pin };
+            let joint = Joint {
+                to: last,
+                at: [-0.3, 0.0],
+                breaks: (n == 3).then_some(4_000.0),
+                ..Joint::new(is)
+            };
+            world.get_mut(link).unwrap().joint = Some(Box::new(joint));
+            last = Some(link);
+        }
         let hero = put(&mut world, [-8.0, 0.0], NEW_BOX, false);
         world.get_mut(hero).unwrap().character = Some(Box::<Character>::default());
         Self {

@@ -260,12 +260,44 @@ pub(crate) fn copy_beside(world: &mut World, id: EntityId) -> Option<EntityId> {
 /// same parents, each named the next free name. The copies, in order.
 pub(crate) fn duplicate(world: &mut World, ids: &[EntityId]) -> Vec<EntityId> {
     let mut copies = Vec::new();
+    let mut pairs = Vec::new();
     for id in tops(world, ids) {
         if let Some(copy) = copy_beside(world, id) {
+            pairs.extend(paired(world, id, copy));
             copies.push(copy);
         }
     }
+    join_among(world, &pairs);
     copies
+}
+
+/// `id` and everything below it, each with its own in `copy`, made from it.
+fn paired(world: &World, id: EntityId, copy: EntityId) -> Vec<(EntityId, EntityId)> {
+    let mut pairs = vec![(id, copy)];
+    let below = |id| world.get(id).map(|e| e.children().to_vec());
+    for (one, other) in below(id)
+        .into_iter()
+        .flatten()
+        .zip(below(copy).into_iter().flatten())
+    {
+        pairs.extend(paired(world, one, other));
+    }
+    pairs
+}
+
+/// Has the copies in `pairs` whose joints join them to one that was copied
+/// with them join its copy: a chain copied is another chain.
+fn join_among(world: &mut World, pairs: &[(EntityId, EntityId)]) {
+    let copied: std::collections::HashMap<EntityId, EntityId> = pairs.iter().copied().collect();
+    for (_, copy) in pairs {
+        if world.get(*copy).is_none_or(|e| e.joint.is_none()) {
+            continue;
+        }
+        if let Some(joint) = world.get_mut(*copy).and_then(|e| e.joint.as_mut()) {
+            joint.held = None;
+            joint.to = joint.to.map(|to| copied.get(&to).copied().unwrap_or(to));
+        }
+    }
 }
 
 /// Copies `id` (with its children) into a grid `across` by `up`, itself

@@ -48,6 +48,7 @@ mod guard;
 mod holding;
 mod host;
 mod input;
+mod joints;
 mod language;
 mod library;
 mod lights;
@@ -216,6 +217,14 @@ pub const CALLS: &[&str] = &[
     "why_apart",
     "gravity",
     "set_gravity",
+    // Joints.
+    "joint_number",
+    "set_joint",
+    "joined_to",
+    "join_again",
+    "join_to",
+    "unjoin",
+    "joint_now",
     // Asking the world: along lines, with shapes, and the way a throw goes.
     "trace_all",
     "sweep_shape",

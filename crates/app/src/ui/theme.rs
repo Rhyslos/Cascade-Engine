@@ -97,6 +97,8 @@ pub(crate) mod colour {
     pub(crate) const COLLIDER: Color32 = Color32::from_rgb(0x7f, 0xe0, 0x9a);
     /// A trigger zone, outlined in the view: Solis's teal, apart from the
     /// colliders' green.
+    /// What joins two bodies, in the view.
+    pub(crate) const JOINT: Color32 = Color32::from_rgb(0xe8, 0xb1, 0x5c);
     pub(crate) const ZONE: Color32 = Color32::from_rgb(0x4f, 0xc2, 0xa8);
     /// A camera area, drawn in the view: orange.
     pub(crate) const CAMERA_AREA: Color32 = Color32::from_rgb(0xe0, 0x91, 0x3d);

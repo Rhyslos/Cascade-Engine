@@ -61,10 +61,11 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `camera_areas.rs` | The Camera area card, and the areas in the view. |
 | `draw_layers.rs` | The project's draw layers, and an entity's Draw order card. |
 | `tags.rs` | The project's tags, and an entity's as chips. |
-| `ends.rs` | A Trace's and a ribbon trail's ends, dragged in the view. |
+| `ends.rs` | A Trace's, a ribbon trail's and a joint's ends, dragged in the view. |
 | `looking_back.rs` | Looking back at the last ten seconds of play while paused, letting bodies settle in the editor, and who meets whom on the Layers page. |
 | `materials.rs` | Project settings › Materials, the row a material is chosen in (`material_row`), and Problems for one that's gone. |
 | `palettes.rs` | The project's palettes: their list, the pop-up that changes one, and the pictures drawn in them. |
+| `joint_card.rs` | A joint's card, and joints drawn in the view with how far they go. |
 | `level_card.rs` | The Level card, while nothing is picked. |
 | `entity_picker.rs` | Choosing another entity in a card, from a list or by a click in the view. |
 | `code_cards.rs` | Components written in code: their cards, New code and Open code, checking the game's code, and the project's files by name for game code. |

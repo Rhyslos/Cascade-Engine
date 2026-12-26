@@ -427,6 +427,7 @@ impl Editor {
             if !self.is_alone() {
                 if self.debugging().colliders {
                     self.trace_marks(ui, &view, &found);
+                    self.joint_marks(ui, &view, &found);
                 }
                 self.debug_overlays(ui, &view, &found, &shapes);
                 self.game_pill(ui, area);
@@ -444,6 +445,7 @@ impl Editor {
         self.light_ring(ui, &view);
         self.ribbon_line(ui, &view);
         self.trace_marks(ui, &view, &found);
+        self.joint_marks(ui, &view, &found);
         self.sound_rings(ui, &view);
         self.collider_handles(ui, &view);
         self.end_handles(ui, &view);
