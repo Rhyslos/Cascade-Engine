@@ -1021,10 +1021,19 @@ impl Space {
         found
     }
 
-    /// Each two last told to touch, whether or not they still do.
-    pub fn told_touching(&self) -> impl Iterator<Item = (Key, Key)> + '_ {
-        let told = self.pairs.iter().filter(|(_, p)| p.told);
-        told.map(|(pair, _)| *pair)
+    /// Looks at what touches as everything stands, and counts it as told: for
+    /// a game going on, whose touches began before it was saved. Each two.
+    pub fn recall_touching(&mut self) -> Vec<(Key, Key)> {
+        let mut work = std::mem::take(&mut self.work);
+        self.find_near(&mut work);
+        self.work = work;
+        self.look_closer(1.0e-6);
+        self.changed.clear();
+        self.pairs.retain(|_, pair| {
+            pair.told = pair.touches > 0;
+            pair.told
+        });
+        self.pairs.keys().copied().collect()
     }
 
     /// Whether the two bodies touch.

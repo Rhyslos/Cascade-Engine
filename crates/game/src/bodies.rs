@@ -238,6 +238,8 @@ pub(crate) struct Bodies {
     pub(crate) names: BTreeMap<Key, EntityId>,
     /// What was taken out since the last step.
     gone: BTreeMap<Key, EntityId>,
+    /// By how many of their bodies each two touch, as last told.
+    touches: BTreeMap<(EntityId, EntityId), u32>,
     /// A bit for each tag a collider never meets.
     tags: BTreeMap<String, u32>,
     /// Whose body each entity's collider is part of.
@@ -266,6 +268,8 @@ pub(crate) struct Bodies {
     /// Those known that walk, and those game code holds still.
     pub(crate) walkers: BTreeSet<EntityId>,
     frozen: BTreeSet<EntityId>,
+    /// Those just put in that are to sleep, once all are there.
+    sleepers: Vec<Key>,
     /// What's carried or pulled, as the physics holds it (`carrying.rs`).
     pub(crate) pulled: BTreeSet<EntityId>,
     /// The project's materials, as the world had them when last followed.
@@ -448,10 +452,54 @@ fn tile_shapes(
 impl Bodies {
     /// Every pair that was told to touch, parting.
     fn all_part(&self) -> Vec<Happened> {
-        let name = |key: &Key| self.names.get(key).or(self.gone.get(key)).copied();
-        let told = self.space.told_touching();
-        told.filter_map(|(a, b)| Some(Happened::Parted(name(&a)?, name(&b)?)))
-            .collect()
+        let told = self.touches.keys();
+        told.map(|(a, b)| Happened::Parted(*a, *b)).collect()
+    }
+
+    /// Which entity's body `key` is, or was until this tick.
+    fn name(&self, key: Key) -> Option<EntityId> {
+        self.names.get(&key).or(self.gone.get(&key)).copied()
+    }
+
+    /// Counts the bodies of two that `ended` and `began` to touch: a tile map
+    /// is several, and what goes from one onto the next touches it still.
+    /// What's to be told of it.
+    fn count_touches(&mut self, ended: &[(Key, Key)], began: &[(Key, Key)]) -> Vec<Happened> {
+        type Two = (EntityId, EntityId);
+        let mut before: BTreeMap<Two, u32> = BTreeMap::new();
+        let mut told: Vec<(Two, Two)> = Vec::new();
+        let ended = ended.iter().map(|pair| (pair, false));
+        for ((a, b), more) in ended.chain(began.iter().map(|pair| (pair, true))) {
+            let (Some(a), Some(b)) = (self.name(*a), self.name(*b)) else {
+                continue;
+            };
+            let two = (a.min(b), a.max(b));
+            let count = self.touches.entry(two).or_default();
+            if let std::collections::btree_map::Entry::Vacant(new) = before.entry(two) {
+                new.insert(*count);
+                told.push((two, (a, b)));
+            }
+            *count = if more {
+                *count + 1
+            } else {
+                count.saturating_sub(1)
+            };
+        }
+        let (mut parted, mut touched) = (Vec::new(), Vec::new());
+        for (two, (a, b)) in told {
+            let was = before.get(&two).is_some_and(|n| *n > 0);
+            let is = self.touches.get(&two).is_some_and(|n| *n > 0);
+            if !is {
+                self.touches.remove(&two);
+            }
+            match (was, is) {
+                (true, false) => parted.push(Happened::Parted(a, b)),
+                (false, true) => touched.push(Happened::Touched(a, b)),
+                _ => {}
+            }
+        }
+        parted.append(&mut touched);
+        parted
     }
 
     /// The tags `tags`, a bit each: only those some collider never meets.
@@ -487,6 +535,7 @@ impl Bodies {
             known: BTreeMap::new(),
             names: BTreeMap::new(),
             gone: BTreeMap::new(),
+            touches: BTreeMap::new(),
             tags: BTreeMap::new(),
             part_of: BTreeMap::new(),
             maps: BTreeMap::new(),
@@ -506,6 +555,7 @@ impl Bodies {
             pulled: BTreeSet::new(),
             walkers: BTreeSet::new(),
             frozen: BTreeSet::new(),
+            sleepers: Vec::new(),
             materials: crate::materials::Materials::default(),
         }
     }
@@ -773,7 +823,7 @@ impl Bodies {
             return;
         }
         if running.as_ref().is_some_and(|b| b.asleep) {
-            self.space.sleep(key);
+            self.sleepers.push(key);
         }
         self.names.insert(key, id);
         let known = Known {
@@ -824,6 +874,20 @@ impl Bodies {
 
     /// Takes in everything changed and moved since the last step.
     pub(crate) fn follow(&mut self, world: &mut World) {
+        let goes_on = std::mem::take(&mut world.goes_on);
+        let fresh = self.fresh;
+        self.take_in(world);
+        if fresh && goes_on {
+            self.trace_near(world, 0.0);
+            let touching = self.space.recall_touching();
+            self.count_touches(&[], &touching);
+        }
+        for key in std::mem::take(&mut self.sleepers) {
+            self.space.sleep(key);
+        }
+    }
+
+    fn take_in(&mut self, world: &mut World) {
         if self.materials != world.materials {
             self.materials = world.materials.clone();
         }
@@ -1150,6 +1214,7 @@ impl Bodies {
         if let (Some(old), None) = (was, traced.key) {
             self.space.remove(old);
             self.names.remove(&old);
+            self.gone.insert(old, id);
         }
         if let Some(key) = traced.key {
             let own = self.materials.felt(ground.collider.surface.as_deref());
@@ -1226,6 +1291,7 @@ impl Bodies {
             for key in ground.squares.values().filter_map(|t| t.key) {
                 self.space.remove(key);
                 self.names.remove(&key);
+                self.gone.insert(key, id);
             }
         }
     }
@@ -1633,16 +1699,10 @@ impl World {
         self.note_sliding(&bodies);
         let broke = bodies.write_joints(self, &report.broke);
         let dropped = bodies.write_holds(self);
+        let mut happened = bodies.count_touches(&report.ended, &report.began);
         let gone = std::mem::take(&mut bodies.gone);
         let name = |key: &Key| bodies.names.get(key).or(gone.get(key)).copied();
-        let mut happened = Vec::new();
         let pair = |a: &Key, b: &Key| Some((name(a)?, name(b)?));
-        for (a, b) in &report.ended {
-            happened.extend(pair(a, b).map(|(a, b)| Happened::Parted(a, b)));
-        }
-        for (a, b) in &report.began {
-            happened.extend(pair(a, b).map(|(a, b)| Happened::Touched(a, b)));
-        }
         for hit in &report.hits {
             if let Some((a, b)) = pair(&hit.a, &hit.b) {
                 let sides = [(hit.a, hit.parts.0, a), (hit.b, hit.parts.1, b)];
