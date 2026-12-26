@@ -20,6 +20,9 @@ pub const HARDEST: f32 = 10_000.0;
 /// The most slowing, strength and weight an area may have.
 pub const MOST: f32 = 1_000.0;
 
+/// The slowest that something splashes into water, in units a second.
+const SPLASHES: f32 = 3.0;
+
 /// What an area on a zone does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -104,6 +107,13 @@ pub struct ZoneArea {
     /// Only what's made of this material: empty for everything.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub material: String,
+    /// How water is drawn: none to draw it some other way.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drawn: Option<crate::ripples::Drawn>,
+    /// The moment played where something splashes into the water: empty for
+    /// none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub splash: String,
     /// Leaves characters alone.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub not_characters: bool,
@@ -157,6 +167,8 @@ impl ZoneArea {
             gusts: 2.0,
             tags: Vec::new(),
             material: String::new(),
+            drawn: (does == What::Water).then(crate::ripples::Drawn::default),
+            splash: String::new(),
             not_characters: false,
             off: false,
             share: 1.0,
@@ -183,6 +195,18 @@ pub fn area_problem(area: &ZoneArea) -> Option<String> {
     {
         return Some("its point is too far away".to_string());
     }
+    if let Some(drawn) = &area.drawn {
+        let colours = drawn.colour.iter().chain(&drawn.top);
+        let small = [drawn.line, drawn.waves];
+        if !colours.into_iter().all(|c| (0.0..=1.0).contains(c))
+            || !small.iter().all(|v| (0.0..=10.0).contains(v))
+        {
+            return Some("its water's colours go from 0 to 1, and its waves to 10".to_string());
+        }
+    }
+    if area.splash.chars().count() > 200 {
+        return Some("its splash's name is too long".to_string());
+    }
     if !(0.0..=1.0).contains(&area.varies) || !(0.05..=600.0).contains(&area.gusts) {
         return Some("its gusts take from 0.05 to 600 seconds".to_string());
     }
@@ -201,6 +225,8 @@ struct Known {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct KnownAreas {
     known: BTreeMap<EntityId, Known>,
+    /// What was in water, and which.
+    wet: BTreeMap<EntityId, EntityId>,
     /// The bounds of those that changed, to wake what's in them.
     stirred: Vec<physics::maths::Bounds>,
 }
@@ -394,6 +420,40 @@ impl World {
             && !self.is_family(on, id)
     }
 
+    /// Notes that `id`, going at `moving`, is in the water of one of `areas` or
+    /// in none, and plays its splash as it comes in fast enough.
+    fn note_wet(&mut self, id: EntityId, areas: &[(EntityId, Area)], moving: V2) {
+        let at = self.world_transform(id).map(|t| t.position);
+        let Some(area) = self
+            .get(id)
+            .zip(self.world_transform(id))
+            .and_then(|(e, placed)| crate::colliders::area_of(e, &placed, 16.0))
+        else {
+            return;
+        };
+        let water = areas.iter().find(|(on, a)| {
+            let known = self.areas.known.get(on);
+            matches!(a.does, Does::Water { .. })
+                && known.is_some_and(|k| k.zone.placed(&k.placed).overlaps(&area))
+        });
+        let Some((on, _)) = water else {
+            self.areas.wet.remove(&id);
+            return;
+        };
+        let new = self.areas.wet.insert(id, *on).is_none();
+        let known = self.areas.known.get(on);
+        let splash = known
+            .and_then(|k| k.zone.area.as_deref())
+            .map(|a| a.splash.clone())
+            .filter(|s| !s.is_empty());
+        let top = known.and_then(|k| Some(k.zone.area(&k.placed)?[1][1]));
+        if let (true, Some(splash), Some(top), Some(at)) =
+            (new && moving.length() > SPLASHES, splash, top, at)
+        {
+            self.play_felt(&splash, id, [at[0], top], moving.length());
+        }
+    }
+
     /// Everything `id` feels, going as `going`: `outlines` are its edges, and
     /// `share` how much of the world's gravity it takes.
     fn feels(
@@ -468,6 +528,7 @@ impl World {
             turning: 1.0,
         };
         let (gravity, felt) = self.feels(&areas, id, &material, (&outlines, &going), seconds);
+        self.note_wet(id, &areas, going.moving);
         Some(Feels {
             gravity: gravity.into(),
             gains: (felt.push * (1.0 / going.weight)).into(),
@@ -502,6 +563,28 @@ impl World {
         let (gravity, felt) = self.feels(&pulls, id, "", (&outlines, &going), 1.0 / 60.0);
         let under = self.feels(&others, id, "", (&outlines, &going), 1.0 / 60.0);
         ((gravity + felt.push).into(), under.1.share)
+    }
+
+    /// How the wind blows at `at`, in units a second: nothing where none does.
+    pub fn wind_at(&self, at: [f32; 2]) -> [f32; 2] {
+        let windy = self.areas.known.values().any(|k| {
+            let area = k.zone.area.as_deref();
+            area.is_some_and(|a| a.does == What::Wind)
+        });
+        if !windy {
+            return [0.0, 0.0];
+        }
+        let mut all = [0.0, 0.0];
+        for (id, area) in self.areas_now(self.area_time) {
+            let known = self.areas.known.get(&id);
+            let inside = known.is_some_and(|k| k.zone.placed(&k.placed).contains(at));
+            if let Does::Wind { speed, .. } = area.does
+                && inside
+            {
+                all = [all[0] + speed.x, all[1] + speed.y];
+            }
+        }
+        all
     }
 
     /// Pushes out from `at` everything no farther than `radius`, `strength`
@@ -666,6 +749,11 @@ impl Bodies {
                 found.insert(id, key);
             }
         }
+        let characters =
+            |id: &EntityId, world: &World| world.get(*id).is_some_and(|e| e.character.is_some());
+        let mut wet = std::mem::take(&mut world.areas.wet);
+        wet.retain(|id, _| found.contains_key(id) || characters(id, world));
+        world.areas.wet = wet;
         for (id, key) in found {
             let Some(state) = self.space.state(key) else {
                 continue;
@@ -687,6 +775,7 @@ impl Bodies {
                 .map_or(1.0, |b| b.gravity);
             let more = (gravity - V2::from(world.gravity())) * (state.weight * share);
             self.space.bear(key, felt.push + more, felt.twist);
+            world.note_wet(id, &areas, state.moving);
         }
     }
 }

@@ -57,6 +57,8 @@ The running game, apart from the editor and from drawing: everything a game need
 | `moving.rs` | Legacy movement: moving against upright boxes, tiles and lines, as before there were bodies. Kept to the last bit. |
 | `areas.rs` | Zones that move what's in them, for bodies and characters; gusts; and blasts. |
 | `carrying.rs` | Carrying, dropping and tossing things, and pulling a body to the mouse. |
+| `strands.rs` | Ropes, grass and capes for looks alone, bent by the wind and by what passes. |
+| `ripples.rs` | The surface of water, rippling, for looks alone. |
 | `joints.rs` | The Joint part: what holds a body to another or to a place, its limits, motor, spring and breaking, and the game's side of the physics' joints. |
 | `mover.rs` | Full movement: the same rules against real shapes, among bodies: slopes, steps, being carried, getting out of what moves into it. |
 | `walkers.rs` | How what walks presses on bodies and is pressed: pushing, weighing, being shoved; and characters that are bodies all through. |

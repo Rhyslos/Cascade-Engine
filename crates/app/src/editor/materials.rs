@@ -472,7 +472,7 @@ fn material_settings(
 }
 
 /// A row to choose one of the project's `files`, by their keys, or none.
-fn file_row(ui: &mut Ui, label: &str, key: &mut String, files: &[(String, String)]) {
+pub(super) fn file_row(ui: &mut Ui, label: &str, key: &mut String, files: &[(String, String)]) {
     let mut rows: Vec<&str> = vec!["None"];
     rows.extend(files.iter().map(|(_, name)| name.as_str()));
     let place = files.iter().position(|(k, _)| k == key);

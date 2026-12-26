@@ -11,6 +11,7 @@ fn an_area_brings_its_zone_and_its_rows_change_it() {
     let names = Names {
         tags: &[],
         materials: &[],
+        moments: &[],
     };
     let (mut add, mut steps) = (true, Vec::new());
     let mut draw = |ui: &mut egui::Ui| {

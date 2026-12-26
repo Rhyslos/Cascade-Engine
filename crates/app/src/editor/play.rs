@@ -294,6 +294,7 @@ impl Editor {
         self.world = world;
         self.particles.left_level();
         self.trails.clear();
+        self.soft.clear();
         self.between.clear();
         self.selection.keep_in(&self.world);
         self.play.elsewhere = Some(name.to_string());
@@ -761,6 +762,7 @@ impl Editor {
         self.stop_game_sounds();
         self.particles.stop();
         self.trails.clear();
+        self.soft.clear();
         self.between.clear();
         self.traces.clear();
         self.game_tab = false;

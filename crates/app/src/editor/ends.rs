@@ -28,6 +28,8 @@ enum End {
     Limit(usize),
     /// Its area's point, which it pulls to.
     Pull,
+    /// Where its strands start, or are held.
+    Strand(usize),
 }
 
 impl End {
@@ -36,6 +38,7 @@ impl End {
             End::Trace(_) => format!("Move {name}'s Trace"),
             End::Ribbon(_) => format!("Move an end of {name}'s trail"),
             End::Joint | End::JointThere => format!("Move {name}'s joint"),
+            End::Strand(_) => format!("Move an end of {name}'s strands"),
             End::Pull => format!("Move the point {name} pulls to"),
             End::Limit(_) => format!("Change how far {name}'s joint goes"),
         }
@@ -64,6 +67,10 @@ fn ends_of(world: &World, id: EntityId) -> Vec<(End, [f32; 2])> {
             let shown = shown.into_iter().enumerate();
             ends.extend(shown.filter_map(|(n, p)| Some((End::Limit(n), placed.into_local(p?)))));
         }
+    }
+    if let Some(strand) = &entity.strand {
+        ends.push((End::Strand(0), strand.at));
+        ends.extend(strand.to.map(|to| (End::Strand(1), to)));
     }
     ends.extend(super::area_card::pulls_to(world, id).map(|at| (End::Pull, at)));
     if let Some(trace) = entity.trace.as_deref() {
@@ -94,6 +101,14 @@ fn set_end(world: &mut World, id: EntityId, end: End, at: [f32; 2]) {
     };
     match end {
         End::Limit(_) => {}
+        End::Strand(which) => {
+            if let Some(strand) = entity.strand.as_mut() {
+                match which {
+                    0 => strand.at = at,
+                    _ => strand.to = Some(at),
+                }
+            }
+        }
         End::Pull => {
             let zone = entity.zone.as_mut();
             if let Some(area) = zone.and_then(|z| z.area.as_deref_mut()) {

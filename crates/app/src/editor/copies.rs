@@ -207,6 +207,7 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
                     |e: &game::world::Entity| e.joint.as_deref().map(game::joints::Joint::settings);
                 settings(mine) != settings(theirs)
             }
+            Part::Strand => mine.strand != theirs.strand,
             Part::Text => mine.text != theirs.text,
             Part::Code => mine.code != theirs.code,
             Part::Tags => mine.tags != theirs.tags,
@@ -237,6 +238,7 @@ fn part_name(part: Part) -> &'static str {
         Part::Body => "Body",
         Part::Trace => "Trace",
         Part::Joint => "Joint",
+        Part::Strand => "Strand",
         Part::Text => "Text",
         Part::Code => "Code",
         Part::Tags => "Tags",
@@ -479,6 +481,7 @@ impl Editor {
                             joint
                         });
                     }
+                    Part::Strand => mine.strand.clone_from(&theirs.strand),
                     Part::Text => mine.text.clone_from(&theirs.text),
                     Part::Draw => mine.draw.clone_from(&theirs.draw),
                     Part::Code => mine.code.clone_from(&theirs.code),

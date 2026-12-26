@@ -35,6 +35,16 @@ impl Short for [f32; 2] {
     }
 }
 
+impl Short for [f32; 4] {
+    type Written = [f64; 4];
+    fn written(&self) -> [f64; 4] {
+        [0, 1, 2, 3].map(|n: usize| self[n].written())
+    }
+    fn read(written: [f64; 4]) -> Self {
+        written.map(|v| v as f32)
+    }
+}
+
 impl<T: Short> Short for Option<T> {
     type Written = Option<T::Written>;
     fn written(&self) -> Self::Written {

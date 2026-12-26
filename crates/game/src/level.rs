@@ -232,6 +232,9 @@ struct Saved {
     trace: Option<Box<crate::traces::Trace>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     joint: Option<Box<crate::joints::Joint>>,
+    /// Its strands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    strand: Option<Box<crate::strands::Strand>>,
     /// Whose body its joint is joined to, by its number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     joined_to: Option<usize>,
@@ -1371,6 +1374,7 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                     ..joint.clone()
                 })
             }),
+            strand: entity.strand.clone(),
             joined_to: entity
                 .joint
                 .as_deref()
@@ -2068,6 +2072,14 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
                 entity.trail = Some(Box::new(read));
             }
         }
+        if let Some(strand) = &saved.strand {
+            if let Some(why) = crate::strands::strand_problem(strand) {
+                return Err(LevelError(format!("entity {n}'s strand: {why}")));
+            }
+            if let Some(entity) = world.get_mut(ids[n]) {
+                entity.strand = Some(strand.clone());
+            }
+        }
         if let Some(joint) = &saved.joint {
             if let Some(why) = crate::joints::joint_problem(joint) {
                 return Err(LevelError(format!("entity {n}'s joint: {why}")));
@@ -2535,6 +2547,9 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     }
     if !own(Part::Joint) {
         kept.joint = None;
+    }
+    if !own(Part::Strand) {
+        kept.strand = None;
     }
     if !own(Part::Text) {
         kept.text = None;
