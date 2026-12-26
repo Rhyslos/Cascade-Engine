@@ -211,6 +211,8 @@ pub(crate) struct Made {
 struct Ground {
     squares: BTreeMap<(i32, i32), Traced>,
     tiles: Arc<Vec<crate::tiles::Tile>>,
+    /// The map's palette, which its cells' numbers are of.
+    palette: Vec<crate::tiles::Painted>,
     collider: Collider,
     cell: [f32; 2],
     placed: Transform,
@@ -901,13 +903,14 @@ impl Bodies {
             self.tell(world, *id);
         }
         let mut seen = BTreeSet::new();
+        let mut reshaped = BTreeSet::new();
         for slot in changed.iter().chain(&moved) {
             let Some(id) = world.at_slot(*slot as usize) else {
                 continue;
             };
             for one in Self::branch(world, id) {
                 if seen.insert(one) {
-                    self.go_after(world, one);
+                    self.go_after(world, one, &mut reshaped);
                 }
             }
         }
@@ -945,8 +948,9 @@ impl Bodies {
         }
     }
 
-    /// Has the body of `id` go where the entity went.
-    fn go_after(&mut self, world: &mut World, id: EntityId) {
+    /// Has the body of `id` go where the entity went; one whose collider is
+    /// part of another's body has that told, unless it's `reshaped` already.
+    fn go_after(&mut self, world: &mut World, id: EntityId, reshaped: &mut BTreeSet<EntityId>) {
         if let Some(ground) = self.maps.get(&id) {
             if world
                 .world_transform(id)
@@ -960,6 +964,7 @@ impl Bodies {
             // Part of another's body: that's another shape now.
             if let Some(owner) = self.part_of.get(&id).copied()
                 && owner != id
+                && reshaped.insert(owner)
             {
                 self.tell(world, owner);
             }
@@ -1070,6 +1075,7 @@ impl Bodies {
             let ground = Ground {
                 squares: BTreeMap::new(),
                 tiles: Arc::clone(&map.tiles),
+                palette: map.palette().to_vec(),
                 collider: collider.clone(),
                 cell,
                 placed,
@@ -1082,15 +1088,27 @@ impl Bodies {
         let Some(ground) = self.maps.get_mut(&id) else {
             return;
         };
-        let changed: Vec<(i32, i32)> = ground
-            .squares
-            .iter()
-            .filter(|(at, traced)| {
-                let now = squares_round(map, **at);
-                traced.stale || !now.iter().zip(&traced.was).all(|(a, b)| a.is(b))
-            })
-            .map(|(at, _)| *at)
-            .collect();
+        // The cells' numbers mean what they did.
+        let alike = map.palette().starts_with(&ground.palette);
+        if map.palette().len() != ground.palette.len() || !alike {
+            ground.palette = map.palette().to_vec();
+        }
+        let mut changed: Vec<(i32, i32)> = Vec::new();
+        for (at, traced) in &mut ground.squares {
+            let now = squares_round(map, *at);
+            if !traced.stale && now.iter().zip(&traced.was).all(|(a, b)| a.is(b)) {
+                continue;
+            }
+            // Only what's next to it counts of those round it.
+            let same = |(n, (a, b)): (usize, (&Square, &Square))| {
+                a.is(b) || (n != MIDDLE && a.is_beside(b, side_of(n), crate::body_ground::DEEP))
+            };
+            if traced.stale || !alike || !now.iter().zip(&traced.was).enumerate().all(same) {
+                changed.push(*at);
+            } else {
+                traced.was = now;
+            }
+        }
         for at in changed {
             self.trace(id, map, at);
         }
@@ -1286,18 +1304,23 @@ impl Bodies {
     /// Holds still what doesn't run while the game is held, and lets it go
     /// after.
     fn hold(&mut self, world: &World) {
-        let frozen = !self.frozen.is_empty();
-        if !world.held && !self.held && !frozen {
-            return;
-        }
-        self.held = world.held || frozen;
-        for (id, known) in &self.known {
+        let all = world.held || self.held;
+        self.held = world.held;
+        let space = &mut self.space;
+        let mut hold = |id: &EntityId, known: &Known| {
             if known.what == What::Body {
-                let frozen = world
-                    .get(*id)
-                    .and_then(|e| e.body.as_deref())
-                    .is_some_and(|b| b.frozen);
-                self.space.hold(known.key, frozen || !world.runs(*id));
+                let body = world.get(*id).and_then(|e| e.body.as_deref());
+                let frozen = body.is_some_and(|b| b.frozen);
+                space.hold(known.key, frozen || !world.runs(*id));
+            }
+        };
+        if all {
+            self.known.iter().for_each(|(id, known)| hold(id, known));
+        } else {
+            for id in &self.frozen {
+                if let Some(known) = self.known.get(id) {
+                    hold(id, known);
+                }
             }
         }
     }
@@ -1452,10 +1475,18 @@ impl Bodies {
     }
 }
 
+/// Which of a square and those round it is the square itself.
+const MIDDLE: usize = 4;
+
+/// Which side of a square the `n`th of it and those round it is.
+fn side_of(n: usize) -> (i32, i32) {
+    (n as i32 % 3 - 1, n as i32 / 3 - 1)
+}
+
 /// The square at `at` and those round it, as they are.
 fn squares_round(map: &TileMap, at: (i32, i32)) -> [Square; 9] {
     std::array::from_fn(|n| {
-        let (x, y) = (n as i32 % 3 - 1, n as i32 / 3 - 1);
+        let (x, y) = side_of(n);
         map.square((at.0 + x, at.1 + y))
     })
 }
@@ -1533,7 +1564,7 @@ pub use physics::space::Counts;
 impl World {
     /// Whether anything in the world needs the physics.
     fn needs_physics(&self) -> bool {
-        !self.having(Kind::Body).is_empty()
+        self.has_any(Kind::Body)
     }
 
     /// How gravity pulls bodies, in units a second each second, across and

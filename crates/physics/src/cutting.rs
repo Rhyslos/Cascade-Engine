@@ -144,7 +144,68 @@ pub(crate) fn cut(points: &[V2], holes: &[Vec<V2>]) -> Result<Vec<Bit>, Unfit> {
             "The outline has more than {MOST_POINTS} points: draw it with fewer."
         )));
     }
-    let mut ring = tidied(points);
+    let ring = tidied(points);
+    if holes.is_empty()
+        && let Some(bit) = four_sided(&ring)
+    {
+        return Ok(vec![bit]);
+    }
+    cut_tidied(ring, holes)
+}
+
+/// The one bit `ring` is, for one of four corners that all bend outwards well
+/// enough: the very bit [`cut_tidied`] makes of it, found at once.
+fn four_sided(ring: &[V2]) -> Option<Bit> {
+    let mut ring: [V2; 4] = ring.try_into().ok()?;
+    if area(&ring).abs() < SLOP * SLOP {
+        return None;
+    }
+    if area(&ring) < 0.0 {
+        ring.reverse();
+    }
+    let mut best: Option<(usize, f64)> = None;
+    for n in 0..4 {
+        let (twice, longest) = ear(ring[(n + 3) % 4], ring[n], ring[(n + 1) % 4]);
+        let good = twice / longest;
+        // Not nearly straight, nor nearly folded back.
+        if good.is_nan() || good < 1.0e-3 {
+            return None;
+        }
+        if best.is_none_or(|(_, g)| good > g) {
+            best = Some((n, good));
+        }
+    }
+    let (n, _) = best?;
+    let piece = [0, 1, 2, 3].map(|k| (n + 3 + k) % 4);
+    bends_out(&ring, &piece).then(|| Bit::from_points(&piece.map(|n| ring[n]), 0.0))
+}
+
+/// Twice how big the corner `a` to `b` to `c` is, less than nothing for one
+/// that bends in, and its longest side by itself.
+fn ear(a: V2, b: V2, c: V2) -> (f64, f64) {
+    let longest = [b - a, c - b, a - c]
+        .map(|side| f64::from(side.length_squared()))
+        .into_iter()
+        .fold(0.0, |a: f64, b| if b > a { b } else { a });
+    (off_line(a, b, c), longest)
+}
+
+/// Whether the piece of `ring` with these corners bends outwards at each.
+fn bends_out(ring: &[V2], piece: &[usize]) -> bool {
+    let count = piece.len();
+    (0..count).all(|n| {
+        let (a, b, c) = (
+            ring[piece[n]],
+            ring[piece[(n + 1) % count]],
+            ring[piece[(n + 2) % count]],
+        );
+        let (way, _) = (b - a).direction();
+        way.cross(c - b) > -1.0e-5 && way.dot(c - b) > -(c - b).length() * 0.9999
+    })
+}
+
+/// As [`cut`], of points already tidied.
+fn cut_tidied(mut ring: Vec<V2>, holes: &[Vec<V2>]) -> Result<Vec<Bit>, Unfit> {
     let crossed = |rings: &[&[V2]]| match crossing(rings) {
         Some(at) => Err(Unfit(format!(
             "The outline crosses itself near {:.2}, {:.2}: move a point there.",
@@ -306,7 +367,7 @@ fn triangles(ring: &[V2]) -> Vec<Vec<usize>> {
                 left[(n + 1) % count],
             );
             let (pa, pb, pc) = (ring[a], ring[b], ring[c]);
-            let twice = off_line(pa, pb, pc);
+            let (twice, longest) = ear(pa, pb, pc);
             if twice <= 0.0 {
                 continue;
             }
@@ -322,10 +383,6 @@ fn triangles(ring: &[V2]) -> Vec<Vec<usize>> {
             if holds_one {
                 continue;
             }
-            let longest = [pb - pa, pc - pb, pa - pc]
-                .map(|side| f64::from(side.length_squared()))
-                .into_iter()
-                .fold(0.0, |a: f64, b| if b > a { b } else { a });
             let good = twice / longest;
             if best.is_none_or(|(_, g)| good > g) {
                 best = Some((n, good));
@@ -363,18 +420,6 @@ fn triangles(ring: &[V2]) -> Vec<Vec<usize>> {
 /// `pieces` put together two by two while what's made bends outwards at
 /// every corner and has few enough of them.
 fn joined_up(ring: &[V2], mut pieces: Vec<Vec<usize>>) -> Vec<Vec<usize>> {
-    let bends_out = |piece: &[usize]| {
-        let count = piece.len();
-        (0..count).all(|n| {
-            let (a, b, c) = (
-                ring[piece[n]],
-                ring[piece[(n + 1) % count]],
-                ring[piece[(n + 2) % count]],
-            );
-            let (way, _) = (b - a).direction();
-            way.cross(c - b) > -1.0e-5 && way.dot(c - b) > -(c - b).length() * 0.9999
-        })
-    };
     let mut i = 0;
     while i < pieces.len() {
         let mut grew = false;
@@ -390,7 +435,7 @@ fn joined_up(ring: &[V2], mut pieces: Vec<Vec<usize>>) -> Vec<Vec<usize>> {
                 };
                 let mut both: Vec<usize> = (1..=p.len()).map(|k| p[(n + k) % p.len()]).collect();
                 both.extend((2..q.len()).map(|k| q[(m + k) % q.len()]));
-                if bends_out(&both) {
+                if bends_out(ring, &both) {
                     pieces[i] = both;
                     pieces.remove(j);
                     grew = true;
@@ -440,4 +485,37 @@ pub fn ring_of(at: V2, radius: f32, corners: usize) -> Vec<V2> {
             at + v2(c as f32, s as f32) * radius
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        /// Four corners are cut at once into just what the long way makes.
+        #[test]
+        fn four_corners_are_cut_as_any_are(
+            points in prop::collection::vec((-9.0_f32..9.0, -9.0_f32..9.0), 4),
+            boxed in any::<bool>(),
+            turn in -4.0_f32..4.0,
+        ) {
+            let points: Vec<V2> = if boxed {
+                let turn = crate::maths::Turn::by(turn);
+                let (at, size) = (points[0], (points[1].0.abs() + 0.1, points[2].1.abs() + 0.1));
+                let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+                let corner = |(x, y)| turn.turn(crate::maths::v2(x * size.0, y * size.1));
+                corners.map(|c| corner(c) + crate::maths::v2(at.0, at.1)).to_vec()
+            } else {
+                points.iter().map(|p| crate::maths::v2(p.0, p.1)).collect()
+            };
+            let ring = tidied(&points);
+            if let Some(bit) = four_sided(&ring) {
+                let long = cut_tidied(ring, &[]).map_err(|why| why.0);
+                prop_assert_eq!(long, Ok(vec![bit]));
+            } else {
+                prop_assert!(!boxed);
+            }
+        }
+    }
 }

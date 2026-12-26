@@ -767,6 +767,7 @@ impl World {
             kept.mark_moved(id.index as usize);
         }
         self.bodies.mark_moved(id.index);
+        self.areas.mark_moved(id.index);
         self.recording.mark_moved(id.index);
         if let Some(kept) = self.colliders.as_mut() {
             kept.mark_moved(id.index as usize);
@@ -871,6 +872,7 @@ impl World {
         self.kinds_mut().mark(slot);
         self.changed.mark(slot);
         self.bodies.mark(slot as u32);
+        self.areas.mark(slot as u32);
         self.recording.mark(slot as u32);
     }
 
@@ -904,6 +906,14 @@ impl World {
             .into_iter()
             .filter_map(|slot| self.at_slot(slot as usize))
             .collect()
+    }
+
+    /// Whether any entity has a `kind` of part, without listing them.
+    pub fn has_any(&self, kind: crate::kinds::Kind) -> bool {
+        let mut kinds = self.kinds.lock();
+        kinds.any(kind, self.slots.len(), |slot| {
+            self.slots.get(slot)?.entity.as_ref()
+        })
     }
 
     /// The entities changed in any way but their place since this was last
@@ -1189,6 +1199,7 @@ impl World {
                 }
                 self.kinds.get_mut().mark(at.index as usize);
                 self.bodies.mark(at.index);
+                self.areas.mark(at.index);
                 self.recording.mark(at.index);
                 going.extend(entity.children);
                 slot.generation = slot.generation.wrapping_add(1);

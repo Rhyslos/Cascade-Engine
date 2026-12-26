@@ -11,6 +11,9 @@ use std::collections::BTreeMap;
 
 type Cell = (i32, i32);
 
+/// How many cells into the squares round it a square's ground depends on.
+pub(crate) const DEEP: i32 = 2;
+
 /// Closer than this, in cells, is the same place.
 const SAME: f32 = 1.0e-3;
 
@@ -79,6 +82,15 @@ impl Solid<'_> {
         let mut all: Vec<Vec<V2>> = tile.outlines().map(cornered).collect();
         all.retain(|points| points.len() >= 3);
         all
+    }
+
+    /// Whether the cell `at` is solid all over.
+    fn is_whole(&self, at: Cell) -> bool {
+        self.map.get(at).is_some_and(|name| {
+            let whole = |t: &crate::tiles::Tile| t.solid && t.outline.len() < 3;
+            self.map.tile(name).is_none_or(whole)
+                && !self.collider.walked_over.iter().any(|w| w == name)
+        })
     }
 
     /// Whether what's in the cell `at` is solid only from above.
@@ -178,6 +190,9 @@ impl Solid<'_> {
             // Something solid only from above covers nothing of what's solid
             // all round.
             let covers = from_above || !self.is_one_way(next);
+            if covers && self.is_whole(next) {
+                continue;
+            }
             for theirs in self.corners(next).into_iter().filter(|_| covers) {
                 let on = |p: V2| {
                     let across = if side.0 != 0 { p.x } else { p.y };

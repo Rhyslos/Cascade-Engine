@@ -6,7 +6,7 @@
 //! physics: tiles by their own outlines, turned boxes turned.
 
 use crate::grid::Area;
-use crate::mover::{Form, Thing};
+use crate::mover::{Form, Near, Thing};
 use crate::rays::{Hit, OneWay};
 use crate::world::{EntityId, Transform, World, length};
 use crate::zones::Placed;
@@ -78,6 +78,59 @@ fn bounds(bit: &Bit, by: V2) -> Area {
     [bounds.low.into(), bounds.high.into()]
 }
 
+/// The way a shape goes: the box round it where it starts, and how far.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Along {
+    from: Area,
+    by: [f32; 2],
+    /// The room left round it for rounding.
+    room: f32,
+}
+
+impl Along {
+    fn new(from: Area, by: [f32; 2]) -> Self {
+        let far = from.iter().flatten().chain(&by).map(|v| v.abs());
+        Self {
+            from,
+            by,
+            room: 0.02 + far.fold(0.0, f32::max) * 4.0e-6,
+        }
+    }
+
+    /// Whether the shape may come near `area` on its way.
+    pub(crate) fn meets(&self, area: &Area) -> bool {
+        let [low, high] = self.from;
+        let apart = [0, 1].map(|n| (area[0][n] + area[1][n] - low[n] - high[n]) * 0.5);
+        let half = [0, 1].map(|n| (area[1][n] - area[0][n] + high[n] - low[n]) * 0.5 + self.room);
+        // Seen from the side of its way.
+        let [x, y] = self.by;
+        (apart[1] * x - apart[0] * y).abs() <= half[0] * y.abs() + half[1] * x.abs()
+    }
+
+    /// How far across it goes while it's between `low` and `high` up:
+    /// nothing if it never is.
+    pub(crate) fn across(&self, low: f32, high: f32) -> Option<[f32; 2]> {
+        let [least, most] = self.from;
+        let (low, high) = (low - self.room - most[1], high + self.room - least[1]);
+        let (start, end) = match self.by[1] {
+            0.0 if low <= 0.0 && high >= 0.0 => (0.0, 1.0),
+            0.0 => return None,
+            up => {
+                let (a, b) = (low / up, high / up);
+                (a.min(b).max(0.0), a.max(b).min(1.0))
+            }
+        };
+        if start > end {
+            return None;
+        }
+        let (a, b) = (self.by[0] * start, self.by[0] * end);
+        Some([
+            least[0] + a.min(b) - self.room,
+            most[0] + a.max(b) + self.room,
+        ])
+    }
+}
+
 fn form_bit(form: &Form) -> Bit {
     match form {
         Form::Area([low, high]) => Bit::plain(&[
@@ -92,14 +145,20 @@ fn form_bit(form: &Form) -> Bit {
 }
 
 impl World {
-    /// Everything near `area` that `looking` looks for.
-    fn asked_near(&mut self, area: Area, looking: &Looking, per_unit: f32) -> Vec<Thing> {
+    /// Everything `looking` looks for near `bit` as it goes by `by`.
+    fn asked_near(&mut self, bit: &Bit, by: V2, looking: &Looking, per_unit: f32) -> Vec<Thing> {
+        let area = bounds(bit, by);
+        // Straight across or up, the box round it all is as good.
+        let slants = by.x != 0.0 && by.y != 0.0;
+        let along = slants.then(|| Along::new(bounds(bit, V2::ZERO), by.into()));
         let mut things = Vec::new();
         self.things_near(
             looking.caster,
             looking.layers,
-            None,
-            area,
+            Near {
+                along: along.as_ref(),
+                ..Near::area(area)
+            },
             per_unit,
             &mut things,
         );
@@ -176,7 +235,7 @@ impl World {
             return Vec::new();
         };
         let mut things = Vec::new();
-        self.things_near(None, u16::MAX, None, area, per_unit, &mut things);
+        self.things_near(None, u16::MAX, Near::area(area), per_unit, &mut things);
         things
             .iter()
             .filter(|t| t.entity == id)
@@ -198,7 +257,7 @@ impl World {
         let by = V2::from(by);
         let mut found: Vec<Hit> = Vec::new();
         for bit in bits {
-            for thing in self.asked_near(bounds(bit, by), looking, per_unit) {
+            for thing in self.asked_near(bit, by, looking, per_unit) {
                 if thing.one_way && looking.one_way == OneWay::Never {
                     continue;
                 }
@@ -258,7 +317,7 @@ impl World {
             _ => -crate::moving::TOUCHING,
         };
         let mut found: Vec<EntityId> = self
-            .asked_near(bounds(&bit.rounder(0.01), V2::ZERO), looking, per_unit)
+            .asked_near(&bit.rounder(0.01), V2::ZERO, looking, per_unit)
             .iter()
             .filter(|t| !(t.one_way && looking.one_way == OneWay::Never))
             .filter(|t| apart(&form_bit(&t.form), &bit).far <= least)
@@ -281,8 +340,7 @@ impl World {
     ) -> Option<Hit> {
         let point = Bit::round(at.into(), 0.0);
         let far = far.clamp(0.0, crate::colliders::BIGGEST);
-        let area = bounds(&point.rounder(far), V2::ZERO);
-        let things = self.asked_near(area, looking, per_unit);
+        let things = self.asked_near(&point.rounder(far), V2::ZERO, looking, per_unit);
         things
             .iter()
             .filter(|t| !(t.one_way && looking.one_way == OneWay::Never))

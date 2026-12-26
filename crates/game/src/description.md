@@ -5,7 +5,7 @@ The running game, apart from the editor and from drawing: everything a game need
 ## Already here, use it
 
 - **Everything in a level:** `World` (`world.rs`): `get`, `get_mut`, `spawn`, `despawn`, `set_parent`. Move things with `place_mut`; change running state with `state_mut`
-- **Entities with a kind of part, or a tag:** `World::having(Kind::…)` and `World::tagged`, never a walk of the whole level
+- **Entities with a kind of part, or a tag:** `World::having(Kind::…)` and `World::tagged`, never a walk of the whole level; whether there are any, `World::has_any`
 - **What's changed since last asked:** `World::take_changed`
 - **What blocks, or is near:** `World::blocks_in`, `World::ray`; the grid behind them is `grid.rs`
 - **What a line, a circle, a box or a whole entity meets, what's in a shape, the nearest place, room to stand:** `World::sweep_all`, `sweep_entity`, `within_shape`, `nearest_on`, `free_place` (`asking.rs`)
@@ -72,7 +72,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `short.rs` | Numbers and layers in files, written as short as they read back. |
 | `drawn_tests.rs` | Drawn shapes with holes, and tiles solid in several places or only from above, met every way. |
 | `feel_tests.rs` | How the physics feels, held by numbers: falls, bounces, slopes, slides, loads, at every tick rate. Run it with `--nocapture` to see them. |
-| `physics_scale_tests.rs` | How long the physics takes, a tick at a time: piles, chains, water, limp people, breaking. Ignored; run with `docs/scale.md`'s command. |
+| `physics_scale_tests.rs` | How long the physics takes, a tick at a time: piles, chains, water, limp people, breaking, crowds, areas, digging, asking. Ignored; run with `docs/scale.md`'s command. |
 | `materials.rs` | The project's materials: how what's made of them grips, bounces and weighs, which hits are felt, and what's heard sliding. |
 | `traces.rs` | The Trace part: a line from an entity that says what's first in its way. |
 | `rays.rs` | The first thing along a line. |
