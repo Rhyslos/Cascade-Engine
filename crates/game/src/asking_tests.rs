@@ -343,3 +343,65 @@ fn sweeping_an_entity_leaves_its_own_family_out() {
     assert_eq!(hits[0].entity, wall);
     assert!((hits[0].distance - 4.0).abs() < 1e-3, "{hits:?}");
 }
+
+#[test]
+fn a_sweep_on_a_slant_misses_nothing_looking_at_all_of_the_box_round_it_would_find() {
+    let mut random = Random::new(23);
+    let mut met = 0;
+    for round in 0..300 {
+        let mut world = scattered(&mut random, 20);
+        let mut map = crate::tiles::TileMap::new("tiles", [16, 16]);
+        let tile = |name: &str, outline: Vec<[f32; 2]>| crate::tiles::Tile {
+            name: name.to_string(),
+            outline,
+            ..crate::body_ground::tests::plain_tile()
+        };
+        let mut tiles = vec![tile("Whole", Vec::new())];
+        if round % 2 == 0 {
+            tiles.push(tile("Up", vec![[0.0, 16.0], [16.0, 16.0], [16.0, 0.0]]));
+        }
+        let names: Vec<String> = tiles.iter().map(|t| t.name.clone()).collect();
+        map.tiles = std::sync::Arc::new(tiles);
+        for _ in 0..60 {
+            let cell = [0, 1].map(|_| number(&mut random, -20.0, 20.0) as i32);
+            let name = &names[random.int(0, names.len() as i64 - 1) as usize];
+            map.set((cell[0], cell[1]), Some(name));
+        }
+        let id = put(
+            &mut world,
+            "Map",
+            [0.3, -0.7],
+            Collider::solid(Shape::Tiles),
+        );
+        world.get_mut(id).unwrap().tiles = Some(Box::new(map));
+        world.place_mut(id).unwrap().scale = number(&mut random, 0.3, 1.2);
+        let from = [0, 1].map(|_| number(&mut random, -12.0, 12.0));
+        let by = [0, 1].map(|_| number(&mut random, -20.0, 20.0));
+        let asked = match round % 3 {
+            0 => Asked::Point(from),
+            1 => Asked::Circle(from, number(&mut random, 0.0, 1.0)),
+            _ => Asked::Box(from, [number(&mut random, 0.1, 2.0), 0.4], 0.7),
+        };
+        let (bit, way) = (asked.bit(), V2::from(by));
+        let mut all = Vec::new();
+        let whole = Near::area(bounds(&bit, way));
+        world.things_near(None, u16::MAX, whole, PER_UNIT, &mut all);
+        let mut first: std::collections::BTreeMap<EntityId, f32> = Default::default();
+        for thing in &all {
+            let own = form_bit(&thing.form);
+            if apart(&own, &bit).far >= 0.0
+                && let Some(hit) = cast(&own, &bit, way)
+            {
+                let part = first.entry(thing.entity).or_insert(f32::INFINITY);
+                *part = part.min(length(by) * hit.part);
+            }
+        }
+        let looking = Looking::default();
+        let found = world.sweep_all(&asked, by, &looking, PER_UNIT);
+        let found: std::collections::BTreeMap<EntityId, f32> =
+            found.iter().map(|hit| (hit.entity, hit.distance)).collect();
+        assert_eq!(found, first, "round {round}: {asked:?} by {by:?}");
+        met += found.len();
+    }
+    assert!(met > 300, "met {met}");
+}

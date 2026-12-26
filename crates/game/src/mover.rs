@@ -11,10 +11,12 @@
 //! It works in its own frame, where its up is up, so walking round a planet
 //! is walking.
 
+use crate::asking::Along;
 use crate::body_ground::Solid;
 use crate::colliders::{Block, Shape};
 use crate::grid::{Area, around};
 use crate::moving::{TOUCHING, Touched, height_at, level, meets};
+use crate::tiles::TileMap;
 use crate::world::{EntityId, Transform, World, length};
 use physics::maths::{Turn, V2, v2};
 use physics::shapes::Bit;
@@ -765,7 +767,11 @@ impl Going {
             [area[1][0] + far[0], area[1][1] + far[1] + slopes],
         ];
         let mut things = Vec::new();
-        world.things_near(Some(id), layers, Some(&frame), near, per_unit, &mut things);
+        let near = Near {
+            frame: Some(&frame),
+            ..Near::area(near)
+        };
+        world.things_near(Some(id), layers, near, per_unit, &mut things);
         if ways.sent {
             things.retain(|t| !world.walks(t.entity));
         }
@@ -1377,6 +1383,76 @@ impl Going {
     }
 }
 
+/// Whether a tile of `map` is solid outside its own cell.
+fn pokes_out(map: &TileMap) -> bool {
+    let [w, h] = map.cell.map(|v| v as f32);
+    map.tiles.iter().filter(|t| t.outline.len() >= 3).any(|t| {
+        let [x, y] = map.nudge(t);
+        let within =
+            |p: &[f32; 2]| (0.0..=w).contains(&(p[0] + x)) && (0.0..=h).contains(&(p[1] + y));
+        w != h || !t.outlines().flatten().all(within)
+    })
+}
+
+/// Where to look for things.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Near<'a> {
+    pub(crate) area: Area,
+    /// Whose area it is: the world's own if none.
+    pub(crate) frame: Option<&'a Frame>,
+    /// Only what's by this way through the area, for the world's own.
+    pub(crate) along: Option<&'a Along>,
+}
+
+impl Near<'_> {
+    /// Near `area` of the world.
+    pub(crate) fn area(area: Area) -> Self {
+        Self {
+            area,
+            frame: None,
+            along: None,
+        }
+    }
+
+    /// Gives `each` the areas a tile map's cells are looked for in, the map
+    /// standing at `placed`, its cells `side` big: all of `whole`, or a row of
+    /// cells at a time where only some of each is by the way.
+    fn of_cells(
+        &self,
+        whole: Area,
+        (map, placed, side): (&TileMap, &Transform, [f32; 2]),
+        mut each: impl FnMut(Area),
+    ) {
+        let high = side[1] * placed.scale;
+        let rows = self.along.filter(|_| {
+            let long = whole[1][1] - whole[0][1] > 2.0 * high;
+            placed.rotation == 0.0 && high > 0.0 && long && !pokes_out(map)
+        });
+        let Some(along) = rows else {
+            each(whole);
+            return;
+        };
+        let Some((least, most)) = map.chunk_bounds() else {
+            return;
+        };
+        let row = |y: f32| {
+            let row = (y - placed.position[1]) / high;
+            row.clamp(-1.0e6, 1.0e6).floor() as i32
+        };
+        for row in row(whole[0][1]).max(least.1)..=row(whole[1][1]).min(most.1) {
+            let low = placed.position[1] + row as f32 * high;
+            let Some([left, right]) = along.across(low, low + high) else {
+                continue;
+            };
+            let (left, right) = (left.max(whole[0][0]), right.min(whole[1][0]));
+            let middle = low + high * 0.5;
+            if left <= right {
+                each([[left, middle], [right, middle]]);
+            }
+        }
+    }
+}
+
 impl World {
     /// Whether `id` takes along whoever walks on it: bodies do, and what's
     /// ticked to.
@@ -1388,23 +1464,22 @@ impl World {
                 .is_some_and(|c| c.carries)
     }
 
-    /// Everything on `layers` near `area` of `frame` (the world's own if
-    /// none) that isn't of `id`'s own family, nor never met by it, in that
-    /// frame, added to `found`.
+    /// Everything on `layers` near `near` that isn't of `id`'s own family,
+    /// nor never met by it, in its frame, added to `found`.
     pub(crate) fn things_near(
         &mut self,
         id: Option<EntityId>,
         layers: u16,
-        frame: Option<&Frame>,
-        area: Area,
+        near: Near,
         per_unit: f32,
         found: &mut Vec<Thing>,
     ) {
+        let area = near.area;
         let plain = Frame {
             at: [0.0, 0.0],
             turn: None,
         };
-        let frame = frame.unwrap_or(&plain);
+        let frame = near.frame.unwrap_or(&plain);
         let world_area = frame.back_area(area);
         let mut colliders = self.lend_colliders(per_unit);
         let parts = colliders.parts_near(self, world_area);
@@ -1416,7 +1491,13 @@ impl World {
             let Some(collider) = entity.blocking() else {
                 continue;
             };
+            let by_the_way = |along: &Along| {
+                matches!(collider.shape, Shape::Tiles)
+                    || crate::colliders::area_of(entity, placed, per_unit)
+                        .is_none_or(|own| along.meets(&own))
+            };
             if collider.layers & layers == 0
+                || !near.along.is_none_or(by_the_way)
                 || id.is_some_and(|id| self.is_family(id, *other) || self.never_meet(id, *other))
             {
                 continue;
@@ -1453,16 +1534,16 @@ impl World {
                     let Some(map) = entity.tiles.as_deref() else {
                         continue;
                     };
+                    let side = map.cell.map(|v| v as f32 / per_unit.max(f32::EPSILON));
+                    let cells = (map, placed, side);
                     if placed.rotation == 0.0 && !map.tiles.iter().any(|t| t.outline.len() >= 3) {
                         blocks.clear();
-                        crate::colliders::blocks(
-                            *other,
-                            entity,
-                            placed,
-                            world_area,
-                            per_unit,
-                            &mut blocks,
-                        );
+                        near.of_cells(world_area, cells, |area| {
+                            let blocks = &mut blocks;
+                            crate::colliders::blocks(
+                                *other, entity, placed, area, per_unit, blocks,
+                            );
+                        });
                         found.extend(blocks.iter().map(|b| Thing {
                             one_way: b.one_way,
                             ..thing(area_form(b.area), b.cell)
@@ -1470,7 +1551,7 @@ impl World {
                         continue;
                     }
                     let solid = Solid { map, collider };
-                    solid.near(placed, world_area, per_unit, |at, corners| {
+                    let mut cell = |at, corners: &[V2]| {
                         let thing = |form, cell| Thing {
                             one_way: solid.is_one_way(at),
                             ..thing(form, cell)
@@ -1490,6 +1571,9 @@ impl World {
                         for bit in bits_of(&points) {
                             found.push(thing(Form::Bit(bit), Some(at)));
                         }
+                    };
+                    near.of_cells(world_area, cells, |area| {
+                        solid.near(placed, area, per_unit, &mut cell);
                     });
                 }
                 _ => match crate::shaped::Real::of(placed, collider) {
