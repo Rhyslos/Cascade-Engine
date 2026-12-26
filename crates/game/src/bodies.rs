@@ -19,7 +19,7 @@ use crate::world::{Entity, EntityId, Transform, World};
 use physics::body::{Key, Kind as Goes, Part};
 use physics::maths::{Place, Turn, V2, v2};
 use physics::shapes::GroundPiece;
-use physics::space::{Settings, Space};
+use physics::space::{Hit, Settings, Space};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -454,6 +454,27 @@ impl Bodies {
     fn all_part(&self) -> Vec<Happened> {
         let told = self.touches.keys();
         told.map(|(a, b)| Happened::Parted(*a, *b)).collect()
+    }
+
+    /// `hits` as one for each two entities, the hardest, as strong as all of
+    /// them: something landing on two squares of a tile map hits it once.
+    fn one_each(&self, hits: &[Hit]) -> Vec<Hit> {
+        let mut found: Vec<Hit> = Vec::with_capacity(hits.len());
+        let mut at: BTreeMap<(Option<EntityId>, Option<EntityId>), usize> = BTreeMap::new();
+        for hit in hits {
+            let two = (self.name(hit.a), self.name(hit.b));
+            let Some(kept) = at.get(&two).and_then(|n| found.get_mut(*n)) else {
+                at.insert(two, found.len());
+                found.push(*hit);
+                continue;
+            };
+            let knock = kept.knock + hit.knock;
+            if hit.speed > kept.speed {
+                *kept = *hit;
+            }
+            kept.knock = knock;
+        }
+        found
     }
 
     /// Which entity's body `key` is, or was until this tick.
@@ -1700,10 +1721,11 @@ impl World {
         let broke = bodies.write_joints(self, &report.broke);
         let dropped = bodies.write_holds(self);
         let mut happened = bodies.count_touches(&report.ended, &report.began);
+        let hits = bodies.one_each(&report.hits);
         let gone = std::mem::take(&mut bodies.gone);
         let name = |key: &Key| bodies.names.get(key).or(gone.get(key)).copied();
         let pair = |a: &Key, b: &Key| Some((name(a)?, name(b)?));
-        for hit in &report.hits {
+        for hit in &hits {
             if let Some((a, b)) = pair(&hit.a, &hit.b) {
                 let sides = [(hit.a, hit.parts.0, a), (hit.b, hit.parts.1, b)];
                 let made_of = sides.map(|(key, part, id)| bodies.made_of(self, key, part, id));

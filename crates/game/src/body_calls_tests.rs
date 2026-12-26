@@ -718,3 +718,23 @@ fn ground_of_tiles_is_touched_once_however_far_something_goes_along_it() {
     let ended = told(run(&mut world, 5));
     assert_eq!(ended, [Happened::Parted(one, ground)]);
 }
+
+#[test]
+fn landing_on_two_squares_of_tiles_is_one_hit_as_hard_as_on_one() {
+    let mut knocks = Vec::new();
+    for x in [5.5, 0.0] {
+        let mut world = World::default();
+        tiled(&mut world);
+        crate_at(&mut world, "One", [x, 3.0]);
+        let hits: Vec<f32> = run(&mut world, 40)
+            .into_iter()
+            .filter_map(|h| match h {
+                Happened::Bumped { knock, .. } => Some(knock),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(hits.len(), 1, "at {x}: {hits:?}");
+        knocks.extend(hits);
+    }
+    assert!((knocks[0] - knocks[1]).abs() < 0.5, "{knocks:?}");
+}
