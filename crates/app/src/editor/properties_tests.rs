@@ -507,6 +507,61 @@ fn with_several_picked_their_looks_are_removed_together_and_only_theirs() {
 }
 
 #[test]
+fn a_collider_s_card_picks_the_tags_it_never_meets() {
+    let (mut world, mut history, mut pending, id) = level();
+    world.get_mut(id).unwrap().collider =
+        Some(game::colliders::Collider::solid(game::colliders::NEW_BOX));
+    history.commit(&world, "Give Slime a collider");
+    let mut window = Window::new();
+    let tags = ["Ghost".to_string(), "Player".to_string()];
+    let names = Named {
+        tags: &tags,
+        ..Named::default()
+    };
+    let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
+        if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false, None, names) {
+            history.commit(&world, &step);
+        }
+    };
+    window.frame(vec![], &mut draw);
+    let add = window.find("+ Never meets").center();
+    click(&mut window, add, &mut draw);
+    window.frame(vec![], &mut draw);
+    let ghost = window.find("Ghost").center();
+    click(&mut window, ghost, &mut draw);
+    window.frame(vec![], &mut draw);
+    let collider = world.get(id).unwrap().collider.clone().unwrap();
+    assert_eq!(collider.never, ["Ghost"]);
+    assert_eq!(
+        history.next_undo(),
+        Some("Change Slime's collider's Never meets")
+    );
+}
+
+#[test]
+fn a_trace_is_added_changed_and_removed_in_its_card() {
+    let (mut world, mut history, mut pending, id) = level();
+    let mut window = Window::new();
+    let mut adding = true;
+    let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
+        let add = std::mem::take(&mut adding);
+        if let Some(step) = trace_card(ui, &mut world, &mut pending, id, &[], add) {
+            history.commit(&world, &step);
+        }
+    };
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    let zones = window.find("Meets zones too").center();
+    click(&mut window, zones, &mut draw);
+    window.frame(vec![], &mut draw);
+    let trace = world.get(id).unwrap().trace.clone().unwrap();
+    assert!(trace.zones && !trace.off);
+    assert_eq!(history.next_undo(), Some("Change Slime's Trace"));
+}
+
+#[test]
 fn a_line_collider_gets_and_loses_points_in_its_card() {
     let (mut world, mut history, mut pending, id) = level();
     world.get_mut(id).unwrap().collider =
@@ -516,7 +571,15 @@ fn a_line_collider_gets_and_loses_points_in_its_card() {
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
         pending.start_frame();
-        if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false, None, &[]) {
+        if let Some(step) = collider_card(
+            ui,
+            &mut world,
+            &mut pending,
+            id,
+            false,
+            None,
+            Named::default(),
+        ) {
             history.commit(&world, &step);
             kept.push(step);
         }
@@ -560,7 +623,15 @@ fn a_collider_is_changed_in_its_card_one_step_at_a_time() {
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
         pending.start_frame();
-        if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false, None, &[]) {
+        if let Some(step) = collider_card(
+            ui,
+            &mut world,
+            &mut pending,
+            id,
+            false,
+            None,
+            Named::default(),
+        ) {
             history.commit(&world, &step);
             kept.push(step);
         }
@@ -689,7 +760,7 @@ fn a_new_collider_and_zone_fit_the_picture_standing_on_its_feet() {
     let mut draw = |ui: &mut egui::Ui| {
         pending.start_frame();
         let fit = Some([3.0, 1.5]);
-        collider_card(ui, &mut world, &mut pending, id, add, fit, &[]);
+        collider_card(ui, &mut world, &mut pending, id, add, fit, Named::default());
         zone_card(ui, &mut world, &mut pending, id, add, fit, &[], None);
         add = false;
     };
@@ -721,7 +792,15 @@ fn a_collider_s_shape_is_chosen_on_a_switch_as_a_zone_s_is_its_tiles_greyed_with
     let mut window = Window::new();
     let mut draw = |ui: &mut egui::Ui| {
         pending.start_frame();
-        collider_card(ui, &mut world, &mut pending, id, false, None, &[]);
+        collider_card(
+            ui,
+            &mut world,
+            &mut pending,
+            id,
+            false,
+            None,
+            Named::default(),
+        );
     };
     window.frame(vec![], &mut draw);
     let tiles = window.find("Collider shape: Tiles").center();
@@ -983,7 +1062,15 @@ fn ticking_one_way_never_moves_the_rows_under_it() {
     let mut window = Window::high(700.0);
     let mut draw = |ui: &mut egui::Ui| {
         pending.start_frame();
-        collider_card(ui, &mut world, &mut pending, id, false, None, &[]);
+        collider_card(
+            ui,
+            &mut world,
+            &mut pending,
+            id,
+            false,
+            None,
+            Named::default(),
+        );
     };
     window.frame(vec![], &mut draw);
     let layers = window.find("Layer 1").top();
@@ -1037,7 +1124,15 @@ fn a_collider_of_tiles_takes_floor_tiles_from_those_painted() {
     let mut steps = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
         pending.start_frame();
-        if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false, None, &[]) {
+        if let Some(step) = collider_card(
+            ui,
+            &mut world,
+            &mut pending,
+            id,
+            false,
+            None,
+            Named::default(),
+        ) {
             steps.push(step);
         }
     };
@@ -1159,7 +1254,15 @@ fn a_collider_can_be_round_and_say_what_it_s_like_to_touch() {
     let mut window = Window::high(1_400.0);
     let mut draw = |ui: &mut egui::Ui| {
         pending.start_frame();
-        collider_card(ui, &mut world, &mut pending, id, false, None, &[]);
+        collider_card(
+            ui,
+            &mut world,
+            &mut pending,
+            id,
+            false,
+            None,
+            Named::default(),
+        );
     };
     window.frame(vec![], &mut draw);
     assert_ne!(window.find("Bounce"), egui::Rect::NOTHING);

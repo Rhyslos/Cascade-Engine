@@ -6,9 +6,9 @@
 
 use super::looks::ClipNames;
 use super::{
-    bones, build, camera, character, colliders, dialogue, drawing, entity, flows, holding, input,
-    language, lights, looks, moments, particles, paths, projectiles, routes, screens, settings,
-    sounds, tags, texts, things, tiles, trails, zones,
+    asking, bodies, bones, build, camera, character, colliders, dialogue, drawing, entity, flows,
+    holding, input, language, lights, looks, moments, particles, paths, projectiles, routes,
+    screens, settings, sounds, tags, texts, things, tiles, trails, zones,
 };
 use crate::tables::{Cell, Kind, Things};
 use std::collections::{BTreeMap, BTreeSet};
@@ -142,6 +142,8 @@ pub fn library_tagged(
         entity::ENTITY_FIELDS,
         looks::ENTITY_FIELDS,
         colliders::ENTITY_FIELDS,
+        bodies::ENTITY_FIELDS,
+        asking::ENTITY_FIELDS,
         projectiles::ENTITY_FIELDS,
         texts::ENTITY_FIELDS,
         lights::ENTITY_FIELDS,
@@ -163,6 +165,7 @@ pub fn library_tagged(
     let events = [
         looks::ENTITY_EVENTS,
         colliders::ENTITY_EVENTS,
+        bodies::ENTITY_EVENTS,
         zones::ENTITY_EVENTS,
         input::ENTITY_EVENTS,
         projectiles::ENTITY_EVENTS,
@@ -176,6 +179,8 @@ pub fn library_tagged(
         entity::ENTITY_METHODS,
         tiles::ENTITY_METHODS,
         colliders::ENTITY_METHODS,
+        bodies::ENTITY_METHODS,
+        asking::ENTITY_METHODS,
         zones::ENTITY_METHODS,
         tags::ENTITY_METHODS,
         bones::ENTITY_METHODS,
@@ -214,7 +219,7 @@ export module Entity {{
         looks::library(clips, &names.looks),
         looks::pieces_library(&names.pieces, &names.clips_files, &names.palettes),
         tiles::library(tiles, &names.cell_values),
-        colliders::LIBRARY,
+        colliders::library(),
         colliders::layers_library(&names.layers),
         camera::LIBRARY,
         input::library(actions),
@@ -263,6 +268,8 @@ const LIBRARY_NAMES: &[&str] = &[
     "Hit",
     "Camera",
     "Colliders",
+    "Bump",
+    "Contact",
     "Action",
     "Input",
     "Tag",

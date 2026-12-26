@@ -131,6 +131,10 @@ pub struct Body {
     pub family: u64,
     /// The bodies it never meets.
     pub never: Vec<Key>,
+    /// What it is, a bit each, for `never_tags`.
+    pub tags: u32,
+    /// It never meets what's any of these.
+    pub never_tags: u32,
 }
 
 impl Default for Body {
@@ -158,6 +162,8 @@ impl Default for Body {
             held: false,
             family: 0,
             never: Vec::new(),
+            tags: 0,
+            never_tags: 0,
         }
     }
 }

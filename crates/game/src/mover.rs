@@ -40,6 +40,9 @@ pub(crate) struct Feet {
     dropping: Vec<Piece>,
     /// What it stands on.
     pub(crate) on: Option<Footing>,
+    /// What it holds on to, which takes it along until it stands on
+    /// something or lets go.
+    pub(crate) holds: Option<Footing>,
     /// How fast what it stands on last carried it, in units a second.
     pub(crate) carried: [f32; 2],
     /// How many moves in a row it's been stuck in something.
@@ -77,17 +80,32 @@ pub(crate) struct Footing {
     along: f32,
 }
 
+impl Footing {
+    /// Held on to at `at` in the world, `local` as `entity` sees it.
+    pub(crate) fn held(entity: EntityId, at: [f32; 2], local: [f32; 2]) -> Self {
+        Self {
+            entity,
+            cell: None,
+            normal: [0.0, 1.0],
+            at,
+            local,
+            carries: true,
+            along: 0.0,
+        }
+    }
+}
+
 /// Which thing, to tell it again: its entity, its cell's row and its line's
 /// piece.
 type Piece = (EntityId, Option<i32>, Option<usize>);
 
 /// Something near that may be in the way.
 #[derive(Debug, Clone)]
-struct Thing {
-    entity: EntityId,
-    cell: Option<(i32, i32)>,
-    form: Form,
-    one_way: bool,
+pub(crate) struct Thing {
+    pub(crate) entity: EntityId,
+    pub(crate) cell: Option<(i32, i32)>,
+    pub(crate) form: Form,
+    pub(crate) one_way: bool,
     /// A body that falls: it's pushed, not walked into as a wall is.
     loose: bool,
     /// It moves, so it may have moved into the mover.
@@ -96,7 +114,7 @@ struct Thing {
 
 /// What a thing is shaped like, in the mover's frame.
 #[derive(Debug, Clone)]
-enum Form {
+pub(crate) enum Form {
     /// An upright box.
     Area(Area),
     /// Anything else with an inside, one plain piece of it.
@@ -106,6 +124,18 @@ enum Form {
 }
 
 impl Thing {
+    /// A plain thing of `entity`'s shaped like `form`.
+    pub(crate) fn of(entity: EntityId, form: Form) -> Self {
+        Self {
+            entity,
+            cell: None,
+            form,
+            one_way: false,
+            loose: false,
+            moves: false,
+        }
+    }
+
     fn piece(&self) -> Piece {
         let line = match &self.form {
             Form::Line(n, _) => Some(*n),
@@ -500,7 +530,7 @@ fn corners_of([low, high]: &Area) -> [V2; 4] {
 
 /// The mover's frame: the world as it sees it, its up up.
 #[derive(Debug, Clone, Copy)]
-struct Frame {
+pub(crate) struct Frame {
     at: [f32; 2],
     turn: Option<Turn>,
 }
@@ -573,10 +603,11 @@ impl World {
         let shift = self.carry_of(&feet);
         let seconds = self.tick_seconds();
         feet.carried = shift.map(|v| v / seconds);
-        let carrier = feet.on.as_ref().filter(|on| on.carries).map(|on| on.entity);
+        let on = feet.holds.as_ref().or(feet.on.as_ref());
+        let carrier = on.filter(|on| on.carries).map(|on| on.entity);
         let mut going = Going::new(self, id, by, shift, carrier, per_unit)?;
         if shift != [0.0, 0.0] {
-            let carrier = feet.on.as_ref().map(|on| on.entity);
+            let carrier = on.map(|on| on.entity);
             going.go(&feet, going.frame.see_way(shift), carrier);
         }
         going.get_out(&mut feet);
@@ -611,6 +642,16 @@ impl World {
             };
             self.place_mut(id)?.position = local;
         }
+        if let Some(held) = &mut feet.holds {
+            // Held where it is now, wherever it climbed to.
+            match (feet.on.is_some(), self.world_transform(held.entity)) {
+                (false, Some(placed)) => {
+                    held.at = self.world_transform(id)?.position;
+                    held.local = placed.into_local(held.at);
+                }
+                _ => feet.holds = None,
+            }
+        }
         if feet != Feet::default() {
             self.feet.insert(id, feet);
         }
@@ -619,7 +660,7 @@ impl World {
 
     /// How far what `feet` stands on moved the place it's stood on since.
     fn carry_of(&self, feet: &Feet) -> [f32; 2] {
-        let Some(on) = &feet.on else {
+        let Some(on) = feet.holds.as_ref().or(feet.on.as_ref()) else {
             return [0.0, 0.0];
         };
         let mut shift = [0.0, 0.0];
@@ -718,7 +759,7 @@ impl Going {
             [area[1][0] + far[0], area[1][1] + far[1] + slopes],
         ];
         let mut things = Vec::new();
-        world.things_near(id, layers, &frame, near, per_unit, &mut things);
+        world.things_near(Some(id), layers, Some(&frame), near, per_unit, &mut things);
         if ways.sent {
             things.retain(|t| !world.walks(t.entity));
         }
@@ -1314,17 +1355,23 @@ impl World {
                 .is_some_and(|c| c.carries)
     }
 
-    /// Everything on `layers` near `area` of `frame` that isn't `id`'s own
-    /// family, in that frame, added to `found`.
-    fn things_near(
+    /// Everything on `layers` near `area` of `frame` (the world's own if
+    /// none) that isn't of `id`'s own family, nor never met by it, in that
+    /// frame, added to `found`.
+    pub(crate) fn things_near(
         &mut self,
-        id: EntityId,
+        id: Option<EntityId>,
         layers: u16,
-        frame: &Frame,
+        frame: Option<&Frame>,
         area: Area,
         per_unit: f32,
         found: &mut Vec<Thing>,
     ) {
+        let plain = Frame {
+            at: [0.0, 0.0],
+            turn: None,
+        };
+        let frame = frame.unwrap_or(&plain);
         let world_area = frame.back_area(area);
         let mut colliders = self.lend_colliders(per_unit);
         let parts = colliders.parts_near(self, world_area);
@@ -1336,7 +1383,9 @@ impl World {
             let Some(collider) = entity.blocking() else {
                 continue;
             };
-            if collider.layers & layers == 0 || self.is_family(id, *other) {
+            if collider.layers & layers == 0
+                || id.is_some_and(|id| self.is_family(id, *other) || self.never_meet(id, *other))
+            {
                 continue;
             }
             let loose = self.is_loose_body(*other);
@@ -1467,7 +1516,7 @@ fn is_whole(corners: &[V2]) -> bool {
 }
 
 /// The plain pieces of the shape going round `points`.
-fn bits_of(points: &[V2]) -> Vec<Bit> {
+pub(crate) fn bits_of(points: &[V2]) -> Vec<Bit> {
     physics::shapes::Shape::outline(points)
         .bits()
         .unwrap_or_default()

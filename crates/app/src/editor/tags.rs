@@ -366,16 +366,21 @@ pub(super) fn names_row(
 pub(super) fn retag(world: &mut World, was: &str, now: Option<&str>) -> bool {
     let ids: Vec<EntityId> = world
         .iter()
-        .filter(|(_, e)| e.tags.iter().any(|t| t == was))
+        .filter(|(_, e)| {
+            let never = e.collider.iter().flat_map(|c| &c.never);
+            e.tags.iter().chain(never).any(|t| t == was)
+        })
         .map(|(id, _)| id)
         .collect();
     for id in &ids {
         if let Some(entity) = world.get_mut(*id) {
-            entity.tags.retain(|t| t != was);
-            if let Some(now) = now
-                && !entity.tags.iter().any(|t| t == now)
-            {
-                entity.tags.push(now.to_string());
+            let never = entity.collider.as_mut().map(|c| &mut c.never);
+            for names in [Some(&mut entity.tags), never].into_iter().flatten() {
+                let had = names.iter().any(|t| t == was);
+                names.retain(|t| t != was);
+                if let Some(now) = now.filter(|now| had && !names.iter().any(|t| t == now)) {
+                    names.push(now.to_string());
+                }
             }
         }
     }

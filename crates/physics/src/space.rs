@@ -1112,6 +1112,9 @@ impl Space {
         if layers(a, part_a) & layers(b, part_b) == 0 {
             return false;
         }
+        if a.made.tags & b.made.never_tags != 0 || b.made.tags & a.made.never_tags != 0 {
+            return false;
+        }
         !(a.made.never.contains(&b.key)
             || b.made.never.contains(&a.key)
             || (!self.joined.is_empty() && self.joined.contains_key(&pair_of(a.key, b.key))))

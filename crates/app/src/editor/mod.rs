@@ -129,6 +129,7 @@ mod tile_map_page;
 mod tile_map_sheets;
 mod tile_paint;
 mod top_bar;
+mod trace_card;
 mod trail_card;
 pub(crate) mod trails;
 mod transform_tools;

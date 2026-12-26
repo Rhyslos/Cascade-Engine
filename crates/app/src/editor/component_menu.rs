@@ -2,7 +2,7 @@
 //! or several entities; and giving several their parts at once.
 
 use super::Editor;
-use super::collider_card::{collider_card, zone_card};
+use super::collider_card::{Named, collider_card, zone_card};
 use super::new_files::NewFile;
 use super::part_cards::{projectile_card, text_card};
 use super::properties::{Picked, RENAME_ASKED};
@@ -38,6 +38,7 @@ pub(super) fn name_row(
     let has_effect = first.effect.is_some();
     let has_light = first.light.is_some();
     let has_trail = first.trail.is_some();
+    let has_trace = first.trace.is_some();
     let has_sound = first.sound.is_some();
     let has_text = first.text.is_some();
     let has_path = first.path.is_some();
@@ -129,6 +130,7 @@ pub(super) fn name_row(
             let can_spark = !many && !has_effect;
             let can_shine = !many && !has_light;
             let can_trail = !many && !has_trail;
+            let can_trace = !many && !has_trace;
             let can_sound = !many && !has_sound;
             let can_write = if many { lacking.text } else { !has_text };
             let can_route = !many && !has_path;
@@ -165,6 +167,7 @@ pub(super) fn name_row(
                     || can_shine
                     || can_sound
                     || can_trail
+                    || can_trace
                     || can_write
                     || can_route
                     || can_follow
@@ -208,6 +211,7 @@ pub(super) fn name_row(
                 adding.effect |= row(ui, can_spark, "Effect");
                 adding.light |= row(ui, can_shine, "Light");
                 adding.trail |= row(ui, can_trail, "Trail");
+                adding.trace |= row(ui, can_trace, "Trace");
                 adding.sound |= row(ui, can_sound, "Sound");
                 adding.text |= row(ui, can_write, "Text");
                 adding.path |= row(ui, can_route, "Path");
@@ -375,6 +379,8 @@ pub(super) struct Adding {
     pub(super) atlas: bool,
     /// How the Transform card asked to line up what's picked.
     pub(super) align: Option<super::aligning::Align>,
+    /// Whether two things picked touch, and why not, given.
+    pub(super) why_apart: Option<String>,
     /// Whether the Look card's New… or Edit… beside Palette was clicked.
     pub(super) palette: bool,
     pub(super) collider: bool,
@@ -387,6 +393,7 @@ pub(super) struct Adding {
     pub(super) effect: bool,
     pub(super) light: bool,
     pub(super) trail: bool,
+    pub(super) trace: bool,
     pub(super) sound: bool,
     pub(super) text: bool,
     pub(super) path: bool,
@@ -437,7 +444,7 @@ impl Editor {
             let world = &mut self.world;
             let pending = &mut self.pending;
             let made = if adding.collider {
-                collider_card(&mut hidden, world, pending, id, true, fit, &layer_names)
+                collider_card(&mut hidden, world, pending, id, true, fit, Named::default())
             } else if adding.body {
                 super::body_card::body_card(&mut hidden, world, pending, id, true, fit, false)
             } else if adding.zone {

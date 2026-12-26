@@ -18,7 +18,7 @@ pub(super) const ENTITY_FIELDS: &str =
 
 /// Its methods in game code's `Entity`.
 pub(super) const ENTITY_METHODS: &str =
-    "    -- Pushes its ready-made character, in units a second, as a hit knocks it back.
+    "    -- Pushes it, in units a second, as a hit knocks it back: its ready-made character, or its body.
     method push(Vector2 speed) { }
 ";
 
@@ -136,6 +136,10 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         f64
     )| {
         context(lua, |c| {
+            if let Some(id) = super::bodies::loose(c, id) {
+                super::bodies::push(c, id, [x, y]);
+                return None;
+            }
             let id = match no_character_for(c, id, "entity.push") {
                 Ok(id) => id,
                 Err(problem) => return Some(problem),

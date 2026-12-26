@@ -30,6 +30,8 @@ const FIRM: Key = 1 << 48;
 /// Going farther than this in a tick, in units, is a move to another place,
 /// which pushes nothing.
 pub(crate) const JUMP: f32 = 3.0;
+/// The hardest gravity pulls, across or up.
+pub const MOST_PULL: f32 = 1_000.0;
 
 /// The physics of a world, if it's needed: never copied with the world, but
 /// made anew.
@@ -43,6 +45,11 @@ impl Clone for Lent {
 }
 
 impl Lent {
+    /// The physics, given back.
+    pub(crate) fn back(bodies: Box<Bodies>) -> Self {
+        Self(Some(bodies))
+    }
+
     /// The physics, if it's there.
     pub(crate) fn get(&self) -> Option<&Bodies> {
         self.0.as_deref()
@@ -146,6 +153,8 @@ pub(crate) struct Known {
     by_hand: u64,
     /// For something that walks: the body it stood on last.
     pub(crate) stood_on: Option<EntityId>,
+    /// Game code holds it still by itself.
+    frozen: bool,
 }
 
 /// What an entity's body is made as.
@@ -153,6 +162,8 @@ pub(crate) struct Known {
 pub(crate) struct Made {
     pub(crate) body: physics::body::Body,
     pub(crate) parts: Vec<Part>,
+    /// Whose collider each of its parts is.
+    pub(crate) owners: Vec<EntityId>,
     /// It turns with its entity.
     turns: bool,
 }
@@ -183,6 +194,10 @@ pub(crate) struct Bodies {
     pub(crate) space: Space,
     pub(crate) known: BTreeMap<EntityId, Known>,
     pub(crate) names: BTreeMap<Key, EntityId>,
+    /// What was taken out since the last step.
+    gone: BTreeMap<Key, EntityId>,
+    /// A bit for each tag a collider never meets.
+    tags: BTreeMap<String, u32>,
     /// Whose body each entity's collider is part of.
     part_of: BTreeMap<EntityId, EntityId>,
     maps: BTreeMap<EntityId, Ground>,
@@ -200,6 +215,8 @@ pub(crate) struct Bodies {
     seconds: f32,
     /// Everything is to be looked at: it's new.
     fresh: bool,
+    /// Bodies moved by hand that go on by themselves, at a speed set.
+    driven: BTreeSet<EntityId>,
 }
 
 /// `size` a box may be, each way, so it's never nothing.
@@ -266,6 +283,18 @@ fn shape_of(collider: &Collider, seen: &Transform, turns: bool) -> Option<physic
         }),
         Shape::Tiles => None,
     }
+}
+
+/// Whether the entity `id`, or one in it without a body of its own, has a
+/// collider to give a body its shape.
+pub fn has_shape(world: &World, id: EntityId) -> bool {
+    let Some(entity) = world.get(id) else {
+        return false;
+    };
+    entity.collider.is_some()
+        || entity.children().iter().any(|child| {
+            world.get(*child).is_some_and(|e| e.body.is_none()) && has_shape(world, *child)
+        })
 }
 
 /// What's wrong with `collider`'s shape, in words that say how to mend it.
@@ -368,6 +397,42 @@ fn tile_shapes(
 }
 
 impl Bodies {
+    /// Every pair that touches, parting.
+    fn all_part(&self) -> Vec<Happened> {
+        let mut parted = Vec::new();
+        for (key, id) in &self.names {
+            for other in self.space.touching(*key).iter().filter(|o| *o > key) {
+                if let Some(other) = self.names.get(other) {
+                    parted.push(Happened::Parted(*id, *other));
+                }
+            }
+        }
+        parted
+    }
+
+    /// The tags `tags`, a bit each: only those some collider never meets.
+    fn tag_bits(&self, tags: &[String]) -> u32 {
+        let bit = |tag: &String| self.tags.get(tag).copied();
+        tags.iter().filter_map(bit).fold(0, |all, bit| all | bit)
+    }
+
+    /// Gives every tag a collider never meets a bit, up to 32 of them: whether
+    /// there's a new one, so everything's to be told again.
+    fn learn_tags(&mut self, world: &World, id: EntityId) -> bool {
+        let Some(collider) = world.get(id).and_then(|e| e.collider.as_ref()) else {
+            return false;
+        };
+        let mut learnt = false;
+        for tag in &collider.never {
+            let next = self.tags.len();
+            if next < 32 && !self.tags.contains_key(tag) {
+                self.tags.insert(tag.clone(), 1 << next);
+                learnt = true;
+            }
+        }
+        learnt
+    }
+
     fn new(gravity: [f32; 2], per_unit: f32) -> Self {
         Self {
             space: Space::new(Settings {
@@ -377,6 +442,8 @@ impl Bodies {
             }),
             known: BTreeMap::new(),
             names: BTreeMap::new(),
+            gone: BTreeMap::new(),
+            tags: BTreeMap::new(),
             part_of: BTreeMap::new(),
             maps: BTreeMap::new(),
             walked: BTreeMap::new(),
@@ -389,6 +456,7 @@ impl Bodies {
             tick: 0,
             seconds: 1.0 / 60.0,
             fresh: true,
+            driven: BTreeSet::new(),
         }
     }
 
@@ -439,6 +507,7 @@ impl Bodies {
         if let Some(body) = entity.body.as_deref().filter(|b| b.on) {
             let turn = placed.rotation;
             let mut parts = parts_of(entity, &frame, true, turn, self.per_unit);
+            let mut owners = vec![id; parts.len()];
             let mut waiting: Vec<(EntityId, Transform)> = entity
                 .children()
                 .iter()
@@ -454,6 +523,7 @@ impl Bodies {
                 }
                 let seen = above.then(&local);
                 parts.extend(parts_of(entity, &seen, true, turn, self.per_unit));
+                owners.resize(parts.len(), child);
                 waiting.extend(entity.children().iter().rev().map(|c| (*c, seen)));
             }
             if parts.is_empty() {
@@ -475,6 +545,7 @@ impl Bodies {
                 Made {
                     body: made,
                     parts,
+                    owners,
                     turns,
                 },
             ));
@@ -516,12 +587,39 @@ impl Bodies {
         if walks {
             crate::walkers::made_walker(world, id, &mut body, &mut parts);
         }
-        Some((what, Made { body, parts, turns }))
+        let made = Made {
+            owners: vec![id; parts.len()],
+            body,
+            parts,
+            turns,
+        };
+        Some((what, made))
     }
 
     /// Tells the physics about `id` as it is now.
     fn tell(&mut self, world: &mut World, id: EntityId) {
-        let described = self.describe(world, id);
+        if self.learn_tags(world, id) {
+            // Everything known so far is told what it's tagged.
+            let all: Vec<EntityId> = self.known.keys().copied().collect();
+            for other in all {
+                self.changed.insert(other.slot() as u32);
+            }
+        }
+        let described = self.describe(world, id).map(|(what, mut made)| {
+            let entity = world.get(id);
+            let never = entity.and_then(|e| e.collider.as_ref()).map(|c| &c.never);
+            made.body.never_tags = never.map_or(0, |n| self.tag_bits(n));
+            made.body.tags = entity.map_or(0, |e| self.tag_bits(&e.tags));
+            let others = world.never.iter().filter_map(|(a, b)| match () {
+                () if *a == id => Some(b),
+                () if *b == id => Some(a),
+                () => None,
+            });
+            made.body.never = others
+                .filter_map(|o| Some(self.known.get(o)?.key))
+                .collect();
+            (what, made)
+        });
         let Some((what, mut made)) = described else {
             self.forget(id);
             return;
@@ -530,10 +628,23 @@ impl Bodies {
             return;
         };
         let running = world.get(id).and_then(|e| e.body.as_deref()).cloned();
+        let by_hand = made.body.kind == Goes::Moved;
+        if by_hand
+            && running
+                .as_ref()
+                .is_some_and(|b| b.moving != [0.0; 2] || b.spinning != 0.0)
+        {
+            self.driven.insert(id);
+        }
         let moving = running
             .as_ref()
+            .filter(|_| !by_hand)
             .map_or(([0.0; 2], 0.0), |b| (b.moving, b.spinning));
+        let frozen = running.as_ref().is_some_and(|b| b.frozen);
         if let Some(known) = self.known.get_mut(&id) {
+            if std::mem::replace(&mut known.frozen, frozen) != frozen {
+                self.space.hold(known.key, frozen || !world.runs(id));
+            }
             let same_parts = known.made.parts == made.parts;
             let mut was = known.made.body.clone();
             (was.place, was.turn) = (made.body.place, made.body.turn);
@@ -592,7 +703,7 @@ impl Bodies {
         {
             return;
         }
-        if running.is_some_and(|b| b.asleep) {
+        if running.as_ref().is_some_and(|b| b.asleep) {
             self.space.sleep(key);
         }
         self.names.insert(key, id);
@@ -604,6 +715,7 @@ impl Bodies {
             moving,
             by_hand: 0,
             stood_on: None,
+            frozen: running.is_some_and(|b| b.frozen),
         };
         self.known.insert(id, known);
     }
@@ -634,11 +746,13 @@ impl Bodies {
         if let Some(known) = self.known.remove(&id) {
             self.space.remove(known.key);
             self.names.remove(&known.key);
+            // What it touched is still told it no longer does.
+            self.gone.insert(known.key, id);
         }
     }
 
     /// Takes in everything changed and moved since the last step.
-    fn follow(&mut self, world: &mut World) {
+    pub(crate) fn follow(&mut self, world: &mut World) {
         if std::mem::take(&mut self.fresh) {
             // The numbers saved bodies were born with are theirs.
             for id in world.having(Kind::Body) {
@@ -1080,13 +1194,18 @@ impl Bodies {
     /// Holds still what doesn't run while the game is held, and lets it go
     /// after.
     fn hold(&mut self, world: &World) {
-        if !world.held && !self.held {
+        let frozen = self.known.values().any(|k| k.frozen);
+        if !world.held && !self.held && !frozen {
             return;
         }
-        self.held = world.held;
+        self.held = world.held || frozen;
         for (id, known) in &self.known {
             if known.what == What::Body {
-                self.space.hold(known.key, !world.runs(*id));
+                let frozen = world
+                    .get(*id)
+                    .and_then(|e| e.body.as_deref())
+                    .is_some_and(|b| b.frozen);
+                self.space.hold(known.key, frozen || !world.runs(*id));
             }
         }
     }
@@ -1314,8 +1433,22 @@ impl World {
     /// nothing.
     pub fn set_gravity(&mut self, gravity: [f32; 2]) {
         if gravity.iter().all(|v| v.is_finite()) {
-            self.gravity.0 = gravity;
+            self.gravity = crate::world::Gravity(gravity, false);
         }
+    }
+
+    /// Sets how gravity pulls bodies from game code, which a saved game
+    /// keeps.
+    pub fn pull_by_code(&mut self, gravity: [f32; 2]) {
+        if gravity.iter().all(|v| v.is_finite()) {
+            let within = gravity.map(|v| v.clamp(-MOST_PULL, MOST_PULL));
+            self.gravity = crate::world::Gravity(within, true);
+        }
+    }
+
+    /// The gravity game code set, if it has.
+    pub(crate) fn gravity_by_code(&self) -> Option<[f32; 2]> {
+        self.gravity.1.then_some(self.gravity.0)
     }
 
     /// The place of the body `id` to set as the physics says: known cells
@@ -1324,19 +1457,40 @@ impl World {
         self.place_mut(id)
     }
 
+    /// The physics out of the world, to read and write the world with: made if
+    /// anything needs it, none if nothing does.
+    pub(crate) fn take_bodies(&mut self, per_unit: f32) -> Option<Box<Bodies>> {
+        match self.bodies.0.take() {
+            Some(bodies) if bodies.per_unit == per_unit => Some(bodies),
+            _ => self
+                .needs_physics()
+                .then(|| Box::new(Bodies::new(self.gravity.0, per_unit))),
+        }
+    }
+
     /// Moves every body on by a tick of `seconds`, a tile map's cells
     /// measured at `per_unit` pixels a unit: which entities it moved, and
     /// what happened.
     pub fn step_bodies(&mut self, seconds: f32, per_unit: f32) -> (Vec<EntityId>, Vec<Happened>) {
         if !self.needs_physics() {
-            self.bodies = Lent(None);
-            return (Vec::new(), Vec::new());
+            // The last body's gone: what still touches no longer does.
+            let left = self.bodies.0.take().map(|b| b.all_part());
+            return (Vec::new(), left.unwrap_or_default());
         }
-        // Out of the world while it reads and writes the world.
-        let mut bodies = match self.bodies.0.take() {
-            Some(bodies) if bodies.per_unit == per_unit => bodies,
-            _ => Box::new(Bodies::new(self.gravity.0, per_unit)),
+        let Some(mut bodies) = self.take_bodies(per_unit) else {
+            return (Vec::new(), Vec::new());
         };
+        bodies.follow(self);
+        if !bodies.driven.is_empty() {
+            let driven = std::mem::take(&mut bodies.driven);
+            self.bodies = Lent(Some(bodies));
+            let driven = self.drive(driven, seconds);
+            let Some(back) = self.take_bodies(per_unit) else {
+                return (Vec::new(), Vec::new());
+            };
+            bodies = back;
+            bodies.driven = driven;
+        }
         bodies.tick += 1;
         bodies.seconds = seconds.max(1.0e-4);
         let gravity = V2::from(self.gravity.0);
@@ -1354,8 +1508,10 @@ impl World {
         bodies.trace_near(self, seconds);
         bodies.ease_out(self, seconds);
         let report = bodies.space.step(seconds).clone();
-        let moved = bodies.write(self, &report.slept);
-        let name = |key: &Key| bodies.names.get(key).copied();
+        let mut moved = bodies.write(self, &report.slept);
+        moved.extend(&bodies.driven);
+        let gone = std::mem::take(&mut bodies.gone);
+        let name = |key: &Key| bodies.names.get(key).or(gone.get(key)).copied();
         let mut happened = Vec::new();
         let pair = |a: &Key, b: &Key| Some((name(a)?, name(b)?));
         for (a, b) in &report.ended {
@@ -1385,6 +1541,46 @@ impl World {
         }
         self.bodies = Lent(Some(bodies));
         (moved, happened)
+    }
+
+    /// Moves `driven`, moved by hand and with a speed, on by it for this
+    /// tick: those still going.
+    fn drive(&mut self, driven: BTreeSet<EntityId>, seconds: f32) -> BTreeSet<EntityId> {
+        let mut going = BTreeSet::new();
+        for id in driven {
+            let Some(body) = self.get(id).and_then(|e| e.body.as_deref()) else {
+                continue;
+            };
+            let (moving, spinning) = (body.moving, body.spinning);
+            if body.moves != Moves::ByHand || (moving == [0.0; 2] && spinning == 0.0) {
+                continue;
+            }
+            going.insert(id);
+            let goes = body.on && !body.frozen && self.runs(id);
+            let Some(was) = self.world_transform(id).filter(|_| goes) else {
+                continue;
+            };
+            let to = Transform {
+                position: [0, 1].map(|n| was.position[n] + moving[n] * seconds),
+                rotation: was.rotation + spinning * seconds,
+                ..was
+            };
+            self.stand_at(id, &to);
+        }
+        going
+    }
+
+    /// Puts `id` where `to` is in the world.
+    pub(crate) fn stand_at(&mut self, id: EntityId, to: &Transform) {
+        let parent = self.get(id).and_then(Entity::parent);
+        let local = match parent.and_then(|p| self.world_transform(p)) {
+            Some(parent) => parent.inside(to),
+            None => *to,
+        };
+        if let Some(place) = self.place_mut(id) {
+            place.position = local.position;
+            place.rotation = local.rotation;
+        }
     }
 
     /// How much the physics is doing: nothing while nothing needs it.

@@ -445,6 +445,7 @@ impl<'a> View<'a> {
             ty,
             cas: String::new(),
             rare: false,
+            hidden: false,
         };
         match node.kind.as_str() {
             "get" => vec![named(
@@ -476,7 +477,10 @@ impl<'a> View<'a> {
                         .collect()
                 })
                 .unwrap_or_default(),
-            _ => row.answers.clone(),
+            _ => {
+                let shown = row.answers.iter().filter(|a| !a.hidden);
+                shown.cloned().collect()
+            }
         }
     }
 
@@ -593,7 +597,12 @@ impl<'a> View<'a> {
 
     fn answer_type_now(&self, node: &Node, key: &str, followed: &mut Followed) -> Type {
         let any = Type::one(Kind::Any);
-        let Some(answer) = self.answers(node).into_iter().find(|a| a.key == key) else {
+        let hidden = self.row(node).and_then(|r| {
+            let mut hidden = r.answers.iter().filter(|a| a.hidden);
+            hidden.find(|a| a.key == key).cloned()
+        });
+        let shown = || self.answers(node).into_iter().find(|a| a.key == key);
+        let Some(answer) = hidden.or_else(shown) else {
             return any;
         };
         if !answer.ty.is_open() || followed.deep > DEEPEST {

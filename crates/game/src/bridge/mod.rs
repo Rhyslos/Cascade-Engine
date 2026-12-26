@@ -30,6 +30,7 @@ macro_rules! call {
     };
 }
 
+mod asking;
 mod bodies;
 mod bones;
 mod build;
@@ -185,6 +186,43 @@ pub const CALLS: &[&str] = &[
     "set_layers",
     "collider_box",
     "set_collider_box",
+    // Bodies: their numbers and switches, knocks, pushes and rest, what they
+    // touch and stand on, what never meets, and gravity.
+    "body_number",
+    "set_body_number",
+    "body_switch",
+    "set_body_switch",
+    "body_moving",
+    "set_body_moving",
+    "body_knock",
+    "body_turn",
+    "body_glide",
+    "body_rest",
+    "body_resting",
+    "body_speed_at",
+    "body_touching",
+    "body_touches",
+    "body_contacts",
+    "stands_on",
+    "wall_normal",
+    "pushing",
+    "hold_onto",
+    "pass_through",
+    "why_apart",
+    "gravity",
+    "set_gravity",
+    // Asking the world: along lines, with shapes, and the way a throw goes.
+    "trace_all",
+    "sweep_shape",
+    "sweep_entity",
+    "in_shape",
+    "nearest_on",
+    "distance_between",
+    "free_place",
+    "throw_path",
+    "traced",
+    "trace_of",
+    "set_trace",
     // Trigger zones: what's inside one.
     "inside",
     // Tags: on an entity, added and taken off; the entities with one, near
@@ -2122,6 +2160,7 @@ impl Bridge {
                 .unwrap_or_default();
             self.guard.start();
             let told = told.iter().try_for_each(|(id, t)| {
+                let mut bump = None;
                 let (state, name, other) = match &t.carries {
                     context::Carried::Option { state, name } => {
                         (Some(*state), Some(name.as_str()), None)
@@ -2133,9 +2172,13 @@ impl Bridge {
                         state,
                         name,
                     } => (Some(*state), Some(name.as_str()), Some(to_number(*entity))),
+                    context::Carried::Bump { other, how } => {
+                        bump = Some(how.map(f64::from).to_vec());
+                        (None, None, Some(to_number(*other)))
+                    }
                 };
                 cas.tell
-                    .call::<()>((to_number(*id), t.event, state, name, other))
+                    .call::<()>((to_number(*id), t.event, state, name, other, bump))
             });
             self.guard.end();
             told?;

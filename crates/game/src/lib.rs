@@ -6,8 +6,10 @@
 //! It knows nothing of drawing or the editor: games ship without the
 //! editor, and the renderer only draws what it's handed.
 
+pub mod asking;
 pub mod bodies;
 pub mod body;
+pub mod body_calls;
 mod body_ground;
 pub mod bridge;
 pub mod cameras;
@@ -54,12 +56,14 @@ pub mod saves;
 pub mod screens;
 pub mod shaped;
 pub mod shapes;
+pub mod short;
 pub mod skeletons;
 pub mod starting;
 pub mod tables;
 pub mod tables_text;
 pub mod texts;
 pub mod tiles;
+pub mod traces;
 pub mod trails;
 pub mod turns;
 pub mod typing;

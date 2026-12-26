@@ -26,6 +26,8 @@ pub struct Zone {
     /// The layers it notices, one bit each (layer 1 is the lowest bit), as
     /// a collider's.
     pub layers: u16,
+    /// Whether it notices other zones too.
+    pub zones: bool,
 }
 
 /// A zone's shape.
@@ -67,6 +69,7 @@ impl Default for Zone {
                 offset: [0.0, 1.0],
             },
             layers: crate::colliders::FIRST_LAYER,
+            zones: false,
         }
     }
 }
@@ -397,28 +400,28 @@ impl World {
     /// order of the zones' numbers, then of what's inside. Something
     /// inside is another entity's collider (not tiles or a line) sharing one of the zone's
     /// layers and overlapping its shape by more than touching, never the
-    /// zone's own family. Found through the grid of colliders, so each
+    /// zone's own family; or another zone, for one that notices zones. Found through the grid of colliders, so each
     /// zone costs what's around it. A tile map's cells are measured at
     /// `per_unit` pixels a unit (they never count, but the grid is shared).
     pub fn inside(&mut self, per_unit: f32) -> BTreeSet<(EntityId, EntityId)> {
-        let zones: Vec<(EntityId, Placed, Area, u16)> = self
+        let zones: Vec<(EntityId, Placed, Area, u16, bool)> = self
             .having(crate::kinds::Kind::Zone)
             .into_iter()
             .filter_map(|id| {
                 let zone = self.get(id)?.zone.as_ref()?;
                 let placed = self.world_transform(id)?;
                 let area = zone.area(&placed)?;
-                Some((id, zone.placed(&placed), area, zone.layers))
+                Some((id, zone.placed(&placed), area, zone.layers, zone.zones))
             })
             .collect();
-        let areas: Vec<Area> = zones.iter().map(|(_, _, area, _)| *area).collect();
+        let areas: Vec<Area> = zones.iter().map(|(_, _, area, ..)| *area).collect();
         let mut found = Vec::new();
         self.boxes_in_each(&areas, per_unit, &mut found);
         // Gathered as they come, then put in order once.
         let mut inside: Vec<(EntityId, EntityId)> = found
             .into_iter()
             .filter_map(|(n, who, area, real, theirs)| {
-                let (zone, shape, _, layers) = &zones[n];
+                let (zone, shape, _, layers, _) = &zones[n];
                 if theirs & layers == 0 || self.is_family(*zone, who) {
                     return None;
                 }
@@ -429,6 +432,16 @@ impl World {
                 within.then_some((*zone, who))
             })
             .collect();
+        for (id, shape, area, layers, notices) in &zones {
+            let others = zones.iter().filter(|(other, _, at, theirs, _)| {
+                *notices && other != id && theirs & layers != 0 && overlap(area, at)
+            });
+            for (other, theirs, ..) in others {
+                if !self.is_family(*id, *other) && shape.real().overlaps(&theirs.real()) {
+                    inside.push((*id, *other));
+                }
+            }
+        }
         inside.sort_unstable();
         inside.dedup();
         let inside: BTreeSet<(EntityId, EntityId)> = inside.into_iter().collect();

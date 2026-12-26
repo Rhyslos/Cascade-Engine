@@ -7,6 +7,7 @@ use crate::ui::fields::{self, Axis, Number};
 use crate::ui::theme::{colour, text};
 use crate::ui::widgets;
 use eframe::egui;
+use game::bodies::has_shape;
 use game::body::{HEAVIEST, MOST_GRAVITY, MOST_SLOWING, Moves};
 use game::colliders::{Collider, Shape};
 use game::world::{EntityId, World};
@@ -278,16 +279,4 @@ fn give_body(world: &mut World, id: EntityId, fit: Option<[f32; 2]>) {
     if let Some(collider) = &mut entity.collider {
         collider.turns = true;
     }
-}
-
-/// Whether the entity `id`, or one in it without a body of its own, has a
-/// collider to give a body its shape.
-pub(crate) fn has_shape(world: &World, id: EntityId) -> bool {
-    let Some(entity) = world.get(id) else {
-        return false;
-    };
-    entity.collider.is_some()
-        || entity.children().iter().any(|child| {
-            world.get(*child).is_some_and(|e| e.body.is_none()) && has_shape(world, *child)
-        })
 }

@@ -1,0 +1,478 @@
+use super::*;
+use crate::bodies::Happened;
+use crate::body::Body;
+use crate::bridge::Bridge;
+use crate::colliders::{NEW_BOX, Shape};
+use crate::input::{Actions, Devices};
+use crate::random::Random;
+use crate::world::Transform;
+use std::collections::BTreeSet;
+
+const PER_UNIT: f32 = 16.0;
+const TICK: f32 = 1.0 / 60.0;
+
+fn floor(world: &mut World) -> EntityId {
+    let id = world.spawn("Floor", Transform::at([0.0, -0.5]));
+    world.get_mut(id).unwrap().collider = Some(Collider::solid(Shape::Box {
+        size: [40.0, 1.0],
+        offset: [0.0, 0.0],
+    }));
+    id
+}
+
+fn crate_at(world: &mut World, name: &str, at: [f32; 2]) -> EntityId {
+    let id = world.spawn(name, Transform::at(at));
+    let entity = world.get_mut(id).unwrap();
+    entity.collider = Some(Collider {
+        turns: true,
+        ..Collider::solid(NEW_BOX)
+    });
+    entity.body = Some(Box::default());
+    id
+}
+
+fn run(world: &mut World, ticks: u32) -> Vec<Happened> {
+    let mut all = Vec::new();
+    for _ in 0..ticks {
+        all.extend(world.step_bodies(TICK, PER_UNIT).1);
+    }
+    all
+}
+
+fn place(world: &World, id: EntityId) -> [f32; 2] {
+    world.world_transform(id).unwrap().position
+}
+
+/// Runs `code`, the inside of a module on `who`, for `ticks`: what it
+/// printed.
+fn played(world: &mut World, who: EntityId, code: &str, ticks: u64) -> Vec<String> {
+    let source = format!(
+        "import Entity, World, Colliders, Hit, Bump, Contact from \"game\";\n\nmodule Own {{\n{code}\n}}\nend\n"
+    );
+    let mut bridge = Bridge::cas(&source, "own.cas", 1, &[]).unwrap_or_else(|e| panic!("{e}"));
+    bridge.put_on(who, "Own");
+    let frame = Devices::default().sample(&Actions::default());
+    for tick in 1..=ticks {
+        let went = bridge.tick(world, &frame, tick);
+        went.unwrap_or_else(|e| panic!("tick {tick}: {e}"));
+    }
+    bridge.take_printed()
+}
+
+#[test]
+fn every_beginning_gets_exactly_one_end_whatever_is_done() {
+    let mut random = Random::new(5);
+    for _ in 0..20 {
+        let mut world = World::default();
+        let floor = floor(&mut world);
+        let mut ids: Vec<EntityId> = (0..10)
+            .map(|n| crate_at(&mut world, "Crate", [n as f32 % 3.0 - 1.0, 1.0 + n as f32]))
+            .collect();
+        let mut touching = BTreeSet::new();
+        let mut hear = |world: &mut World| {
+            for what in world.step_bodies(TICK, PER_UNIT).1 {
+                match what {
+                    Happened::Touched(a, b) => {
+                        assert!(touching.insert(pair(a, b)), "touched twice: {a:?} {b:?}");
+                    }
+                    Happened::Parted(a, b) => {
+                        assert!(touching.remove(&pair(a, b)), "parted alone: {a:?} {b:?}");
+                    }
+                    _ => {}
+                }
+            }
+            touching.len()
+        };
+        for _ in 0..240 {
+            hear(&mut world);
+            let pick = |random: &mut Random| (random.float() * ids.len() as f64) as usize;
+            let (one, two) = (pick(&mut random), pick(&mut random));
+            let (one, two) = (ids[one], ids[two]);
+            assert!(world.lives(one) && world.lives(two));
+            let on = random.float() > 0.5;
+            match (random.float() * 60.0) as u32 {
+                0 if ids.len() > 6 => {
+                    world.despawn(one);
+                    ids.retain(|id| world.lives(*id));
+                }
+                1 => world.get_mut(one).unwrap().collider.as_mut().unwrap().on = on,
+                2 | 3 => {
+                    if let Some(body) = &mut world.get_mut(one).unwrap().body {
+                        (body.on, body.frozen) = (on || random.float() > 0.5, !on);
+                    }
+                }
+                4 => world.set_never_meet(one, two, on),
+                5 => {
+                    let body = world.get_mut(one).unwrap().body.take();
+                    if body.is_none() {
+                        world.get_mut(one).unwrap().body = Some(Box::default());
+                    }
+                }
+                6 => {
+                    *world.place_mut(one).unwrap() = Transform::at([0.0, 6.0]);
+                }
+                7 => {
+                    world.knock(one, [random.float() as f32 * 9.0, 6.0], None, PER_UNIT);
+                }
+                8 => {
+                    world
+                        .get_mut(one)
+                        .unwrap()
+                        .collider
+                        .as_mut()
+                        .unwrap()
+                        .layers = 1 + u16::from(on)
+                }
+                9 => {
+                    let _ = world.set_parent(one, on.then_some(two));
+                }
+                _ => {}
+            }
+            for id in &ids {
+                let entity = world.get_mut(*id).unwrap();
+                if entity.body.is_none() && random.float() < 0.02 {
+                    entity.body = Some(Box::default());
+                }
+            }
+        }
+        for id in ids.iter().chain([&floor]) {
+            world.despawn(*id);
+        }
+        assert_eq!(
+            hear(&mut world),
+            0,
+            "everything's gone, and some still touch"
+        );
+    }
+}
+
+#[test]
+fn two_that_pass_through_each_other_do_until_told_to_meet_again() {
+    let mut world = World::default();
+    floor(&mut world);
+    let low = crate_at(&mut world, "Low", [0.0, 0.0]);
+    let high = crate_at(&mut world, "High", [0.0, 2.0]);
+    world.set_never_meet(low, high, true);
+    assert!(world.why_apart(low, high, PER_UNIT).contains("passThrough"));
+    run(&mut world, 90);
+    assert!(
+        place(&world, high)[1].abs() < 0.02,
+        "it fell through the low one"
+    );
+    *world.place_mut(high).unwrap() = Transform::at([0.0, 2.0]);
+    world.set_never_meet(low, high, false);
+    run(&mut world, 90);
+    assert!(
+        (place(&world, high)[1] - 1.0).abs() < 0.02,
+        "it stands on it"
+    );
+}
+
+#[test]
+fn what_never_meets_and_gravity_go_on_in_a_saved_game() {
+    let mut world = World::default();
+    let low = crate_at(&mut world, "Low", [0.0, 0.0]);
+    let high = crate_at(&mut world, "High", [0.0, 2.0]);
+    world.set_never_meet(low, high, true);
+    world.pull_by_code([1.0, -8.0]);
+    let (text, order) = crate::level::write_played(&world, 0.0).unwrap();
+    let (back, ids) = crate::level::read_numbered(&text).unwrap();
+    let now = |id| ids[order.iter().position(|o| *o == id).unwrap()];
+    assert!(back.never_meet(now(low), now(high)));
+    assert_eq!(back.gravity(), [1.0, -8.0]);
+    // A level's own file keeps neither.
+    let level = crate::level::read(&crate::level::write(&world)).unwrap();
+    assert!(level.never.is_empty());
+    assert_eq!(level.gravity(), crate::world::GRAVITY);
+}
+
+#[test]
+fn a_collider_never_meets_what_has_a_tag_it_names() {
+    let mut world = World::default();
+    floor(&mut world);
+    let low = crate_at(&mut world, "Low", [0.0, 0.0]);
+    let high = crate_at(&mut world, "High", [0.0, 2.0]);
+    world.get_mut(low).unwrap().tags = vec!["Ghost".into()];
+    world
+        .get_mut(high)
+        .unwrap()
+        .collider
+        .as_mut()
+        .unwrap()
+        .never = vec!["Ghost".into()];
+    run(&mut world, 90);
+    assert!(
+        place(&world, high)[1].abs() < 0.02,
+        "{:?}",
+        place(&world, high)
+    );
+    assert!(world.why_apart(low, high, PER_UNIT).contains("Never meets"));
+    // Without the tag, they meet: it's lifted out and stands on it.
+    *world.place_mut(high).unwrap() = Transform::at([0.0, 2.0]);
+    world.get_mut(low).unwrap().tags.clear();
+    run(&mut world, 90);
+    assert!((place(&world, high)[1] - 1.0).abs() < 0.02);
+}
+
+#[test]
+fn why_two_don_t_touch_is_said_in_words() {
+    let mut world = World::default();
+    let floor = floor(&mut world);
+    let wall = world.spawn("Wall", Transform::at([9.0, 0.0]));
+    let one = crate_at(&mut world, "One", [0.0, 5.0]);
+    let mut why = |a, b, said: &str| {
+        world.step_bodies(TICK, PER_UNIT);
+        let words = world.why_apart(a, b, PER_UNIT);
+        assert!(words.contains(said), "{words}");
+    };
+    why(one, wall, "Wall has no collider");
+    why(one, one, "one thing");
+    why(one, floor, "units apart");
+    world.get_mut(wall).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    let words = world.why_apart(wall, floor, PER_UNIT);
+    assert!(words.contains("moves"), "{words}");
+    world
+        .get_mut(one)
+        .unwrap()
+        .collider
+        .as_mut()
+        .unwrap()
+        .layers = 2;
+    let words = world.why_apart(one, floor, PER_UNIT);
+    assert!(words.contains("share no layer"), "{words}");
+    world.get_mut(one).unwrap().body.as_mut().unwrap().on = false;
+    let words = world.why_apart(one, floor, PER_UNIT);
+    assert!(words.contains("switched off"), "{words}");
+}
+
+#[test]
+fn a_glide_ends_where_it_was_sent_and_pushes_what_s_in_its_way() {
+    let mut world = World::default();
+    floor(&mut world);
+    let lift = crate_at(&mut world, "Lift", [0.0, 3.0]);
+    world.get_mut(lift).unwrap().body.as_mut().unwrap().moves = crate::body::Moves::ByHand;
+    let load = crate_at(&mut world, "Load", [0.0, 4.0]);
+    run(&mut world, 30);
+    for n in 1..=60 {
+        let to = [n as f32 * 0.05, 3.0];
+        world.glide_body(lift, to, None, PER_UNIT);
+        run(&mut world, 1);
+        let at = place(&world, lift);
+        assert!(
+            (at[0] - to[0]).abs() < 1e-3 && (at[1] - 3.0).abs() < 1e-3,
+            "{at:?}"
+        );
+    }
+    assert!(
+        place(&world, load)[0] > 2.0,
+        "it rides along: {:?}",
+        place(&world, load)
+    );
+}
+
+#[test]
+fn a_body_moved_by_hand_goes_on_by_itself_at_a_speed_set() {
+    let mut world = World::default();
+    let lift = crate_at(&mut world, "Lift", [0.0, 3.0]);
+    let load = crate_at(&mut world, "Load", [0.0, 4.0]);
+    let body = world.get_mut(lift).unwrap().body.as_mut().unwrap();
+    body.moves = crate::body::Moves::ByHand;
+    world.set_speed(lift, Some([2.0, 0.0]), None, PER_UNIT);
+    run(&mut world, 60);
+    assert!(
+        (place(&world, lift)[0] - 2.0).abs() < 1e-3,
+        "{:?}",
+        place(&world, lift)
+    );
+    assert_eq!(world.speed_of(lift).unwrap().0, [2.0, 0.0]);
+    let [x, y] = place(&world, load);
+    assert!(x > 1.5 && (y - 4.0).abs() < 0.05, "it rides along: {x} {y}");
+    world.set_speed(lift, Some([0.0, 0.0]), None, PER_UNIT);
+    run(&mut world, 10);
+    assert!((place(&world, lift)[0] - 2.0).abs() < 1e-3);
+}
+
+#[test]
+fn cas_sets_and_reads_how_a_body_goes() {
+    let mut world = World::default();
+    floor(&mut world);
+    let one = crate_at(&mut world, "One", [0.0, 5.0]);
+    let code = r#"
+    init {
+        entity.gravity: 0;
+        entity.moving: [3, 0];
+        entity.weight: 4;
+        entity.grip: 0.1;
+        entity.bounce: 0.5;
+        print(entity.moving, entity.gravity, entity.weight, entity.grip, entity.bounce);
+        print(entity.bodyOn, entity.colliderOn, entity.frozen, entity.oneWay);
+        after 1.0 {
+            print((entity.position.x * 10).round(), entity.spinning);
+            entity.spinning: 90;
+            print(entity.spinning);
+            entity.spinning: 0;
+            entity.frozen: true;
+        }
+        after 1.5 {
+            print((entity.position.x * 10).round(), entity.frozen);
+            entity.frozen: false;
+            entity.push([0, 2]);
+            print(entity.moving.x.round(), entity.moving.y.round());
+            entity.knock([-4, 0]);
+            print(entity.moving.x.round());
+            entity.rest();
+            print(entity.moving, entity.isResting());
+            entity.wake();
+            print(World.gravity());
+            World.setGravity([0, -9.5]);
+            print(World.gravity());
+        }
+    }
+"#;
+    let said = played(&mut world, one, code, 120);
+    let expected = [
+        "[3.0, 0.0] 0.0 4.0 0.1 0.5",
+        "true true false false",
+        "30 0.0",
+        "90.0",
+        "30 true",
+        "3 2",
+        "2",
+        "[0.0, 0.0] true",
+        "[0.0, -50.0]",
+        "[0.0, -9.5]",
+    ];
+    assert_eq!(said, expected);
+}
+
+#[test]
+fn cas_hears_a_crate_land_bump_rest_and_part() {
+    let mut world = World::default();
+    floor(&mut world);
+    let one = crate_at(&mut world, "One", [0.0, 3.0]);
+    let code = r#"
+    init {
+        link entity.Touched: touched;
+        link entity.Parted: parted;
+        link entity.Bumped: bumped;
+        link entity.Rested: rested;
+        link entity.Woke: woke;
+        after 2.0 {
+            print("on", entity.standsOn(), entity.groundNormal().y, entity.touching().count(), entity.touches(entity.standsOn()));
+            float all: 0;
+            loop (Contact place in entity.contacts()) {
+                all +: place.push;
+            }
+            print((all / entity.weight).round());
+            entity.moving: [0, 10];
+        }
+    }
+    method touched(Entity other) { print("touched", other); }
+    method parted(Entity other) { print("parted", other); }
+    method bumped(Entity other, Bump how) {
+        is how.speed > 10? then { print("bumped", other, how.normal, how.strength > 10); }
+    }
+    method rested() { print("rested"); }
+    method woke() { print("woke"); }
+"#;
+    let said = played(&mut world, one, code, 125);
+    assert_eq!(said[0], "touched Entity");
+    assert_eq!(said[1], "bumped Entity [0.0, 1.0] true");
+    assert!(said.contains(&"rested".to_string()), "{said:?}");
+    assert!(
+        said.contains(&"on Entity 1.0 1 true".to_string()),
+        "{said:?}"
+    );
+    assert!(said.contains(&"50".to_string()), "{said:?}");
+    assert!(said.contains(&"woke".to_string()), "{said:?}");
+    assert_eq!(said.last().unwrap(), "parted Entity");
+}
+
+#[test]
+fn cas_asks_the_world() {
+    let mut world = World::default();
+    floor(&mut world);
+    let one = crate_at(&mut world, "One", [0.0, 0.5]);
+    let wall = crate_at(&mut world, "Wall", [5.0, 0.0]);
+    world.get_mut(wall).unwrap().body = None;
+    world.get_mut(one).unwrap().trace = Some(Box::new(crate::traces::Trace {
+        to: [9.0, 0.5],
+        ..crate::traces::Trace::default()
+    }));
+    let code = r#"
+    init {
+        print(Colliders.lineTraceAll([-2, 0.5], [9, 0.5]).count(), Colliders.lineTraceAll([-2, 0.5], [9, 0.5], nothing, [entity]).count());
+        Hit hit: entity.sweep([9, 0]);
+        print(hit.distance, hit.normal);
+        print(Colliders.sweepCircle([2, 0.5], [9, 0.5], 0.5).distance);
+        print(Colliders.sweepBox([2, 0.5], [9, 0.5], [1, 0.5]).distance);
+        print(Colliders.allAt([5, 0.5]).count(), Colliders.inCircle([5, 3], 1).count(), Colliders.inBox([5, 0.5], [1, 0.2]).count());
+        print(Colliders.nearest([5, 3], 9).point, entity.distanceTo(hit.entity));
+        Vector2 free: Colliders.freePlace([5, 0.55], [0.9, 0.9], 3);
+        print(free != nothing, Colliders.inBox(free, [0.9, 0.9]).count());
+        print(World.throwPath([0, 3], [5, 5], 0.5, 1, 0, nothing, [entity]).count());
+        print(entity.whyApart(hit.entity));
+        print(entity.trace().entity == hit.entity, entity.traceOn);
+        entity.traceTo: [0, 3];
+        print(entity.trace() == nothing);
+        entity.passThrough(hit.entity);
+        print(entity.sweep([9, 0]) == nothing);
+    }
+"#;
+    let said = played(&mut world, one, code, 1);
+    assert_eq!(said[0], "2 1");
+    assert!(
+        said[1].starts_with("4.0") || said[1].starts_with("3.99"),
+        "{said:?}"
+    );
+    assert_eq!(said[2], "2.0");
+    assert_eq!(said[3], "2.0");
+    assert_eq!(said[4], "1 0 1");
+    assert!(said[5].starts_with("[5.0, 1.0]"), "{said:?}");
+    assert_eq!(said[6], "true 0");
+    assert_eq!(said[7], "29");
+    assert!(said[8].contains("units apart"), "{said:?}");
+    assert_eq!(said[9..], ["true true", "true", "true"]);
+}
+
+#[test]
+fn a_body_s_fields_without_one_say_how_to_give_it_one() {
+    let mut world = World::default();
+    let one = world.spawn("Bare", Transform::at([0.0, 0.0]));
+    let source = "import Entity from \"game\";\n\nmodule Own {\n    init {\n        entity.weight: 3;\n    }\n}\nend\n";
+    let mut bridge = Bridge::cas(source, "own.cas", 1, &[]).unwrap();
+    bridge.put_on(one, "Own");
+    let frame = Devices::default().sample(&Actions::default());
+    bridge.tick(&mut world, &frame, 1).unwrap();
+    let why = bridge.take_printed().concat();
+    assert!(
+        why.contains("Bare has none") && why.contains("+ Component"),
+        "{why}"
+    );
+}
+
+#[test]
+fn a_knock_at_a_corner_spins_it_and_a_middling_one_doesn_t() {
+    let mut world = World::default();
+    let one = crate_at(&mut world, "One", [0.0, 0.0]);
+    run(&mut world, 1);
+    let (weight, middle) = world.weight_of(one).unwrap();
+    world.set_speed(one, Some([0.0, 0.0]), Some(0.0), PER_UNIT);
+    world.knock(one, [weight, 0.0], Some(middle), PER_UNIT);
+    let (moving, spinning) = world.speed_of(one).unwrap();
+    assert!((moving[0] - 1.0).abs() < 1e-3 && spinning.abs() < 1e-3);
+    world.knock(
+        one,
+        [weight, 0.0],
+        Some([middle[0], middle[1] + 0.5]),
+        PER_UNIT,
+    );
+    let (moving, spinning) = world.speed_of(one).unwrap();
+    assert!(
+        (moving[0] - 2.0).abs() < 1e-3 && spinning < -1.0,
+        "{spinning}"
+    );
+    let top = world.speed_at(one, [middle[0], middle[1] + 0.5]).unwrap();
+    assert!(top[0] > moving[0], "its top goes faster than its middle");
+    let _ = Body::default();
+}

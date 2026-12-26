@@ -1,0 +1,459 @@
+//! What game code does to bodies and asks of them: their speed, knocks and
+//! pushes, rest, what they touch and how hard, what never meets, and why two
+//! things don't.
+
+use crate::bodies::{Bodies, Lent, What};
+use crate::body::{FASTEST, Moves};
+use crate::colliders::Collider;
+use crate::world::{EntityId, World, length};
+use physics::body::Key;
+use physics::maths::{Place, V2};
+use physics::space::Space;
+use std::collections::BTreeSet;
+
+/// A place two things touch.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Contact {
+    /// What's touched.
+    pub other: EntityId,
+    /// Whose collider it is there: the other's own, or a child's.
+    pub part: EntityId,
+    /// Whose collider touches it: its own, or a child's.
+    pub own: EntityId,
+    /// Where, in the world.
+    pub point: [f32; 2],
+    /// Which way what's touched faces there.
+    pub normal: [f32; 2],
+    /// How hard they press on each other.
+    pub push: f32,
+}
+
+/// The pairs that never meet, the lower first.
+pub(crate) type Never = BTreeSet<(EntityId, EntityId)>;
+
+fn pair(a: EntityId, b: EntityId) -> (EntityId, EntityId) {
+    if a < b { (a, b) } else { (b, a) }
+}
+
+/// Whether `own`, tagged `tags`, never meets what's tagged `others`, or the
+/// other way round, as their colliders say.
+fn tags_never(
+    own: Option<&Collider>,
+    tags: &[String],
+    other: Option<&Collider>,
+    others: &[String],
+) -> bool {
+    let never = |collider: Option<&Collider>, tags: &[String]| {
+        collider.is_some_and(|c| c.never.iter().any(|n| tags.contains(n)))
+    };
+    never(own, others) || never(other, tags)
+}
+
+impl World {
+    /// Whether `a` and `b` never meet: game code said so, or a collider's tags
+    /// do.
+    pub(crate) fn never_meet(&self, a: EntityId, b: EntityId) -> bool {
+        if self.never.contains(&pair(a, b)) {
+            return true;
+        }
+        let (Some(a), Some(b)) = (self.get(a), self.get(b)) else {
+            return false;
+        };
+        tags_never(a.collider.as_ref(), &a.tags, b.collider.as_ref(), &b.tags)
+    }
+
+    /// Has `a` and `b` never meet, or meet again.
+    pub fn set_never_meet(&mut self, a: EntityId, b: EntityId, never: bool) {
+        if a == b || self.get(a).is_none() || self.get(b).is_none() {
+            return;
+        }
+        let changed = if never {
+            self.never.insert(pair(a, b))
+        } else {
+            self.never.remove(&pair(a, b))
+        };
+        if changed {
+            self.bodies.mark(a.slot() as u32);
+            self.bodies.mark(b.slot() as u32);
+        }
+    }
+
+    /// Works on the physics as the world is now; nothing without it.
+    fn with_bodies<R>(
+        &mut self,
+        per_unit: f32,
+        work: impl FnOnce(&mut Bodies, &mut World) -> R,
+    ) -> Option<R> {
+        let mut bodies = self.take_bodies(per_unit)?;
+        bodies.follow(self);
+        let made = work(&mut bodies, self);
+        self.bodies = Lent::back(bodies);
+        Some(made)
+    }
+
+    /// Changes the body of `id` in the physics, and writes how it goes then.
+    fn on_body(
+        &mut self,
+        id: EntityId,
+        per_unit: f32,
+        change: impl FnOnce(&mut Space, Key),
+    ) -> bool {
+        self.with_bodies(per_unit, |bodies, world| {
+            let Some(known) = bodies.known.get(&id).filter(|k| k.what == What::Body) else {
+                return false;
+            };
+            let key = known.key;
+            change(&mut bodies.space, key);
+            let Some(state) = bodies.space.state(key) else {
+                return false;
+            };
+            let moving = (state.moving.into(), state.spinning);
+            if let Some(body) = world.state_mut(id).and_then(|e| e.body.as_mut()) {
+                (body.moving, body.spinning) = moving;
+                body.asleep = !state.awake;
+            }
+            if let Some(known) = bodies.known.get_mut(&id) {
+                known.moving = moving;
+            }
+            true
+        })
+        .unwrap_or(false)
+    }
+
+    /// How fast `id` goes, in units a second, and spins, in radians: a body as
+    /// the physics has it, anything that walks as it last really went. None
+    /// for what's neither.
+    pub fn speed_of(&self, id: EntityId) -> Option<([f32; 2], f32)> {
+        let bodies = self.bodies.get();
+        let known = bodies.and_then(|b| b.known.get(&id));
+        if let Some(body) = self.get(id)?.body.as_deref() {
+            let set = (body.moving, body.spinning);
+            if body.moves == Moves::ByHand && set == ([0.0; 2], 0.0) {
+                // Put here and there by code: as fast as that takes it.
+                let state = known.and_then(|k| bodies?.space.state(k.key));
+                return Some(state.map_or(set, |s| (s.moving.into(), s.spinning)));
+            }
+            return Some(set);
+        }
+        if let Some(known) = known.filter(|k| k.what == What::Walks) {
+            return Some(known.moving);
+        }
+        let character = self.get(id)?.character.as_deref()?;
+        Some((character.moving, 0.0))
+    }
+
+    /// Sets how fast the body of `id` goes, spins, or both: whether it has
+    /// one.
+    pub fn set_speed(
+        &mut self,
+        id: EntityId,
+        moving: Option<[f32; 2]>,
+        spinning: Option<f32>,
+        per_unit: f32,
+    ) -> bool {
+        let limit = |v: f32| {
+            if v.is_finite() {
+                v.clamp(-FASTEST, FASTEST)
+            } else {
+                0.0
+            }
+        };
+        let by_hand = self.get(id).and_then(|e| e.body.as_deref());
+        if by_hand.is_some_and(|b| b.moves == Moves::ByHand) {
+            let body = self.get_mut(id).and_then(|e| e.body.as_mut());
+            if let Some(body) = body {
+                body.moving = moving.map_or(body.moving, |v| v.map(limit));
+                body.spinning = spinning.map_or(body.spinning, limit);
+            }
+            return true;
+        }
+        self.on_body(id, per_unit, |space, key| {
+            let Some(state) = space.state(key) else {
+                return;
+            };
+            let moving = moving.map_or(state.moving, |v| V2::from(v.map(limit)));
+            let spinning = spinning.map_or(state.spinning, limit);
+            space.set_moving(key, moving, spinning);
+        })
+    }
+
+    /// Knocks the body of `id`: `knock` over its weight is how much faster it
+    /// goes; landing at `at` in the world, it spins too.
+    pub fn knock(
+        &mut self,
+        id: EntityId,
+        knock: [f32; 2],
+        at: Option<[f32; 2]>,
+        per_unit: f32,
+    ) -> bool {
+        self.on_body(id, per_unit, |space, key| {
+            space.knock(key, knock.into(), at.map(Place::from));
+        })
+    }
+
+    /// Knocks the body of `id` round: anticlockwise, over how hard it is to
+    /// turn.
+    pub fn knock_round(&mut self, id: EntityId, knock: f32, per_unit: f32) -> bool {
+        self.on_body(id, per_unit, |space, key| space.spin(key, knock))
+    }
+
+    /// Pushes the body of `id` all through the next tick, at `at` in the world
+    /// or at its middle.
+    pub fn push_body(
+        &mut self,
+        id: EntityId,
+        push: [f32; 2],
+        at: Option<[f32; 2]>,
+        per_unit: f32,
+    ) -> bool {
+        self.on_body(id, per_unit, |space, key| {
+            space.push(key, push.into(), at.map(Place::from), true);
+        })
+    }
+
+    /// Twists the body of `id` all through the next tick.
+    pub fn twist_body(&mut self, id: EntityId, twist: f32, per_unit: f32) -> bool {
+        self.on_body(id, per_unit, |space, key| space.twist(key, twist))
+    }
+
+    /// Puts the body of `id` to rest at once, or wakes it.
+    pub fn rest_body(&mut self, id: EntityId, rests: bool, per_unit: f32) -> bool {
+        self.on_body(id, per_unit, |space, key| {
+            if rests {
+                space.set_moving(key, V2::ZERO, 0.0);
+                space.sleep(key);
+            } else {
+                space.wake(key);
+            }
+        })
+    }
+
+    /// Sends the body of `id` so it's at `to`, turned `turn` if given, once
+    /// the next tick is done, as far as what's in its way lets it.
+    pub fn glide_body(
+        &mut self,
+        id: EntityId,
+        to: [f32; 2],
+        turned: Option<f32>,
+        per_unit: f32,
+    ) -> bool {
+        let Some(placed) = self.world_transform(id) else {
+            return false;
+        };
+        let by_hand = self.get(id).and_then(|e| e.body.as_deref());
+        if by_hand.is_some_and(|b| b.moves == Moves::ByHand) {
+            // The next tick takes it there from where it was.
+            let to = crate::world::Transform {
+                position: to,
+                rotation: turned.unwrap_or(placed.rotation),
+                ..placed
+            };
+            self.stand_at(id, &to);
+            return true;
+        }
+        let tick = self.tick_seconds();
+        let by = [0, 1].map(|n| (to[n] - placed.position[n]) / tick);
+        let around = std::f32::consts::TAU;
+        let spin = turned.map(|turned| {
+            let by = turned - placed.rotation;
+            (by - (by / around).round() * around) / tick
+        });
+        self.set_speed(id, Some(by), Some(spin.unwrap_or(0.0)), per_unit)
+    }
+
+    /// How fast the place `at` of the body of `id` goes: spinning, its edges
+    /// go faster than its middle.
+    pub fn speed_at(&self, id: EntityId, at: [f32; 2]) -> Option<[f32; 2]> {
+        let bodies = self.bodies.get();
+        let known = bodies.and_then(|b| Some((b, b.known.get(&id)?)));
+        let speed = known.and_then(|(b, k)| b.space.speed_at(k.key, Place::from(at)));
+        speed.map(Into::into).or_else(|| Some(self.speed_of(id)?.0))
+    }
+
+    /// What the body of `id` weighs, and where its middle is.
+    pub fn weight_of(&self, id: EntityId) -> Option<(f32, [f32; 2])> {
+        let bodies = self.bodies.get()?;
+        let state = bodies.space.state(bodies.known.get(&id)?.key)?;
+        Some((state.weight, state.middle.into()))
+    }
+
+    /// What touches `id`, in the physics, in order.
+    pub fn touching(&self, id: EntityId) -> Vec<EntityId> {
+        let Some(bodies) = self.bodies.get() else {
+            return Vec::new();
+        };
+        let Some(known) = bodies.known.get(&id) else {
+            return Vec::new();
+        };
+        let mut found: Vec<EntityId> = bodies
+            .space
+            .touching(known.key)
+            .iter()
+            .filter_map(|key| bodies.names.get(key).copied())
+            .collect();
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
+
+    /// Everywhere something touches `id`, and how hard.
+    pub fn contacts(&self, id: EntityId) -> Vec<Contact> {
+        let Some(bodies) = self.bodies.get() else {
+            return Vec::new();
+        };
+        let Some(known) = bodies.known.get(&id) else {
+            return Vec::new();
+        };
+        let part_of = |id: EntityId, part: u32| {
+            let made = bodies.known.get(&id).map(|k| &k.made);
+            let owner = made.and_then(|m| m.owners.get(part as usize).copied());
+            owner.unwrap_or(id)
+        };
+        bodies
+            .space
+            .meetings(known.key)
+            .iter()
+            .filter_map(|m| {
+                let other = bodies.names.get(&m.other).copied()?;
+                Some(Contact {
+                    other,
+                    part: part_of(other, m.parts.1),
+                    own: part_of(id, m.parts.0),
+                    point: m.at.into(),
+                    normal: m.out.into(),
+                    push: m.push.0,
+                })
+            })
+            .collect()
+    }
+
+    /// What `id` stands on and which way it faces there: by its feet for
+    /// something that walks, by what holds it up for a body.
+    pub fn stands_on(&self, id: EntityId) -> Option<(EntityId, [f32; 2])> {
+        if let Some(on) = self.feet.get(&id).and_then(|f| f.on.as_ref()) {
+            return Some((on.entity, on.normal));
+        }
+        let pull = self.gravity();
+        let long = length(pull).max(f32::EPSILON);
+        let up = pull.map(|v| -v / long);
+        let rises = |c: &Contact| c.normal[0] * up[0] + c.normal[1] * up[1];
+        self.contacts(id)
+            .into_iter()
+            .filter(|c| rises(c) > 0.5)
+            .max_by(|a, b| rises(a).total_cmp(&rises(b)))
+            .map(|c| (c.other, c.normal))
+    }
+
+    /// The wall `id` last went against, and which way it faces.
+    pub fn wall_of(&self, id: EntityId) -> Option<(EntityId, [f32; 2])> {
+        self.feet.get(&id)?.wall
+    }
+
+    /// The body `id` pushed in its last move.
+    pub fn pushed_by(&self, id: EntityId) -> Option<EntityId> {
+        self.feet.get(&id)?.pushing
+    }
+
+    /// Has `id`, which walks, hold on to `other`, going where it goes until
+    /// it's next moved on to something else: whether it could.
+    pub fn hold_on(&mut self, id: EntityId, other: EntityId) -> bool {
+        let Some(at) = self.world_transform(id).map(|t| t.position) else {
+            return false;
+        };
+        let Some(placed) = self.world_transform(other) else {
+            return false;
+        };
+        let held = crate::mover::Footing::held(other, at, placed.into_local(at));
+        self.feet.entry(id).or_default().holds = Some(held);
+        true
+    }
+
+    /// Has `id` let go of what it holds on to.
+    pub fn let_go(&mut self, id: EntityId) {
+        if let Some(feet) = self.feet.get_mut(&id) {
+            feet.holds = None;
+        }
+    }
+
+    /// Why `a` and `b` don't touch, in words for whoever makes the game: the
+    /// first thing that keeps them apart, and how to mend it.
+    pub fn why_apart(&mut self, a: EntityId, b: EntityId, per_unit: f32) -> String {
+        let name = |world: &World, id: EntityId| {
+            let name = world.get(id).map(|e| e.name.clone());
+            name.unwrap_or_else(|| "Something gone".to_string())
+        };
+        let (one, two) = (name(self, a), name(self, b));
+        if a == b {
+            return format!("{one} is one thing, and never meets itself.");
+        }
+        for (id, name) in [(a, &one), (b, &two)] {
+            let Some(entity) = self.get(id) else {
+                return format!("{name} isn't there any more.");
+            };
+            if entity.collider.is_none() && !crate::bodies::has_shape(self, id) {
+                return format!("{name} has no collider: give it one with + Component › Collider.");
+            }
+            if entity.collider.is_some() && entity.blocking().is_none() {
+                return format!("{name}'s collider is switched off: tick On on its Collider card.");
+            }
+            if let Some(why) = entity
+                .collider
+                .as_ref()
+                .and_then(crate::bodies::shape_problem)
+            {
+                return format!("{name}'s collider can't be used as it is. {why}");
+            }
+            if entity.body.as_deref().is_some_and(|b| !b.on) {
+                return format!("{name}'s body is switched off: tick On on its Body card.");
+            }
+        }
+        if self.is_family(a, b) {
+            return format!(
+                "{one} and {two} are one family, a parent and its children, and those never meet."
+            );
+        }
+        if self.never.contains(&pair(a, b)) {
+            return format!("Game code said {one} and {two} never meet, with passThrough.");
+        }
+        if self.never_meet(a, b) {
+            return format!(
+                "One of their Collider cards says it never meets a tag the other has: look at Never meets on {one} and {two}."
+            );
+        }
+        let layers = |world: &World, id: EntityId| {
+            let own = world.get(id).and_then(|e| e.collider.as_ref());
+            own.map_or(u16::MAX, |c| c.layers)
+        };
+        if layers(self, a) & layers(self, b) == 0 {
+            return format!(
+                "{one} and {two} share no layer: put both on one of the same under Layers on their Collider cards."
+            );
+        }
+        let moves = |world: &World, id: EntityId| {
+            world.is_loose_body(id)
+                || world.walks(id)
+                || world.feet.contains_key(&id)
+                || world.bodies.is_moved(id)
+        };
+        if !moves(self, a) && !moves(self, b) {
+            return format!(
+                "Neither {one} nor {two} moves, and two things standing still are never looked at: give one a Body that falls, or move it."
+            );
+        }
+        if self.touching(a).contains(&b) {
+            return format!("{one} and {two} are touching now.");
+        }
+        match self.between(a, b, per_unit) {
+            Some((far, ..)) if far > 0.02 => {
+                format!("{one} and {two} can meet: they're {far:.2} units apart.")
+            }
+            _ => format!(
+                "{one} and {two} can meet, and are next to each other: a one-way side, or one asleep, may be why nothing's told."
+            ),
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "body_calls_tests.rs"]
+mod tests;

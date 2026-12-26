@@ -44,7 +44,11 @@ impl World {
     /// they were at game time `now`, and where the camera was as the level
     /// first started.
     pub fn start_saved(&mut self, rules: &Rules, now: f64, camera: Option<[f32; 2]>) {
+        let pull = self.gravity_by_code();
         self.follow_rules(rules);
+        if let Some(pull) = pull {
+            self.pull_by_code(pull);
+        }
         self.camera_start = camera;
         let ids: Vec<EntityId> = self.iter().map(|(id, _)| id).collect();
         crate::clips::carry_clips_on(self, ids, now);

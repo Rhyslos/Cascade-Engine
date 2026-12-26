@@ -132,7 +132,7 @@ pub(crate) fn in_level<'c>(
             .body
             .as_deref()
             .is_some_and(game::body::Body::is_loose)
-            && !crate::editor::body_card::has_shape(world, id)
+            && !game::bodies::has_shape(world, id)
         {
             problem(
                 Weight::Warning,

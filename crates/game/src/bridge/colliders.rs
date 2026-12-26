@@ -11,7 +11,7 @@ use super::context::{change_entity, context, from_number, on_entity, real, to_nu
 use cas::mlua::{self, Lua};
 
 /// Its states and modules in game code's library.
-pub(super) const LIBRARY: &str = "-- What blocks at a point: solid from every side, or one-way (solid
+const LIBRARY: &str = "-- What blocks at a point: solid from every side, or one-way (solid
 -- only from above).
 export state Collider = [Solid, OneWay];
 
@@ -35,8 +35,14 @@ export single module Colliders {
     method Collider at(Vector2 point) { return nothing; }
     -- The first collider on the line between two points, or nothing if the way is clear.
     method Hit lineTrace(Vector2 from, Vector2 to, Array(int) onLayers: nothing, TraceOneWay oneWay: TraceOneWay.FromAbove, bool infinite: false) { return nothing; }
-}
 ";
+
+/// Its states and modules in game code's library, with those of bodies and
+/// of asking the world.
+pub(super) fn library() -> String {
+    let asking = super::asking::COLLIDERS_METHODS;
+    format!("{LIBRARY}{asking}}}\n\n{}", super::bodies::LIBRARY)
+}
 
 /// The collision layers by name, as named in Project settings › Layers:
 /// `Layer.Enemies` is that layer's number, so a name and a number can be

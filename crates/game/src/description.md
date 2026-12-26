@@ -8,12 +8,15 @@ The running game, apart from the editor and from drawing: everything a game need
 - **Entities with a kind of part, or a tag:** `World::having(Kind::…)` and `World::tagged`, never a walk of the whole level
 - **What's changed since last asked:** `World::take_changed`
 - **What blocks, or is near:** `World::blocks_in`, `World::ray`; the grid behind them is `grid.rs`
+- **What a line, a circle, a box or a whole entity meets, what's in a shape, the nearest place, room to stand:** `World::sweep_all`, `sweep_entity`, `within_shape`, `nearest_on`, `free_place` (`asking.rs`)
+- **A body's speed, knocks and what it touches:** `World::set_speed`, `knock`, `touching`, `contacts` (`body_calls.rs`)
 - **Moving against what blocks:** `World::move_by`, by the project's movement (`mover.rs` or `moving.rs`)
 - **A way round what blocks:** `World::find_way`
 - **Boxes and points as something stands:** `Transform::then` and `into_local`; `grid::around`, `grid::meet`, `colliders::box_area`
 - **Starting a level:** `World::start_level`, `World::start_saved`
 - **The games saved in a folder:** `saves::saved_in`, `saves::saved_on`, `saves::delete`
 - **Undo:** `History`
+- **A number written short in a file:** `#[serde(with = "crate::short")]`, and layers `crate::short::layers`
 - **Writing a file:** `files::write_whole`
 - **A name not taken:** `names::free` and its kin
 - **Random numbers:** `Random`: seeded, never the computer's
@@ -54,6 +57,10 @@ The running game, apart from the editor and from drawing: everything a game need
 | `mover.rs` | Full movement: the same rules against real shapes, among bodies: slopes, steps, being carried, getting out of what moves into it. |
 | `walkers.rs` | How what walks presses on bodies and is pressed: pushing, weighing, being shoved; and characters that are bodies all through. |
 | `names.rs` | A name not taken yet: `Coin`, then `Coin2`. |
+| `body_calls.rs` | What game code does with bodies: speed, knocks, pushes, rest, what they touch, what never meets, and why two don't touch. |
+| `asking.rs` | Asking the world: everything along a line, a shape swept, what's in a shape, the nearest place, room to stand, a throw's way. |
+| `short.rs` | Numbers and layers in files, written as short as they read back. |
+| `traces.rs` | The Trace part: a line from an entity that says what's first in its way. |
 | `rays.rs` | The first thing along a line. |
 | `zones.rs` | Trigger zones: who's inside. |
 | `character.rs` | The ready-made character, side-on and from above. |

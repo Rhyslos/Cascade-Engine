@@ -39,6 +39,8 @@ pub struct Collider {
     pub rounded: f32,
     /// On: it blocks and is touched. Off: it's as if it weren't there.
     pub on: bool,
+    /// The tags of what it never meets.
+    pub never: Vec<String>,
     /// What it's like to touch, for the physics; none for as made.
     pub surface: Option<Box<Surface>>,
     /// For a collider of tiles: the tiles walked over rather than into (a
@@ -190,6 +192,7 @@ impl Collider {
             turns: false,
             rounded: 0.0,
             on: true,
+            never: Vec::new(),
             surface: None,
             walked_over: Vec::new(),
         }
