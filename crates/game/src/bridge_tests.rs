@@ -2889,7 +2889,8 @@ end
     bridge.put_on(goblin, "Goblin");
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
     assert_eq!(bridge.take_printed(), ["has a save: false", "hp 10, Calm"]);
-    assert_eq!(bridge.take_save_wanted().as_deref(), Some("Slot 1"));
+    let wanted = bridge.take_save_wanted().map(|save| save.name);
+    assert_eq!(wanted.as_deref(), Some("Slot 1"));
     // Hurt it, then keep the game as the editor does.
     let (text, order) = crate::level::write_played(&world, 0.0).unwrap();
     let mut saved = bridge.saved_modules(&mut world, &order).unwrap();
@@ -2920,12 +2921,12 @@ single module Slots {
     update {
         ticks +: 1;
         loop (string name in World.savedGames()) {
-            print("{name}, {World.savedOn(name)}");
+            print("{name}, {World.savedOn(name)}, {World.savedAbout(name)}");
         }
-        print("none: '{World.savedOn("Slot 9")}'");
+        print("none: '{World.savedOn("Slot 9")}{World.savedAbout("Slot 9")}'");
         World.deleteSave("Slot 2");
         World.deleteSave("Slot 9");
-        World.saveGame("Slot 1");
+        World.saveGame("Slot 1", "Spring 6");
         World.deleteSave("Slot 1");
     }
 }
@@ -2937,7 +2938,9 @@ end
     let day =
         |days: u64| std::time::UNIX_EPOCH + std::time::Duration::from_secs(days * 86_400 + 43_200);
     for (name, days) in [("Slot 1", 20_000), ("Slot 2", 20_001)] {
-        let file = std::fs::File::create(crate::saves::file(&folder, name)).unwrap();
+        let path = crate::saves::file(&folder, name);
+        std::fs::write(&path, "format = 7\nabout = \"Spring 5\"\nlevel = \"A\"\n").unwrap();
+        let file = std::fs::File::options().append(true).open(path).unwrap();
         file.set_modified(day(days)).unwrap();
     }
     std::fs::write(crate::saves::picture_file(&folder, "Slot 2"), "x").unwrap();
@@ -2965,6 +2968,7 @@ end
     assert_eq!(printed.len(), 3, "{printed:?}");
     assert!(printed[0].starts_with("Slot 2, 2024-10-0"), "{printed:?}");
     assert!(printed[1].starts_with("Slot 1, 2024-10-0"), "{printed:?}");
+    assert!(printed[1].ends_with(", Spring 5"), "{printed:?}");
     assert_eq!(printed[2], "none: ''");
     assert_eq!(
         bridge.take_save_wanted(),

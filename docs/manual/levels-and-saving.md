@@ -99,7 +99,7 @@ end
 - **The code for the whole game is in it too:** every single module, such as the player's money and what's in their bag.
 - **Leave some out** in File › Project settings › Saved games: untick what belongs to the player's screen rather than their game, such as whether a menu is open. Loading leaves those as they are.
 
-**A list of saves:** `World.savedGames()` gives their names, the latest first, `World.savedOn(name)` says when, and `World.deleteSave(name)` takes one away. Show them in a screen's [list](screens.md#lists), and `Screens.setSavePictures` puts a small picture of each beside its name.
+**A list of saves:** `World.savedGames()` gives their names, the latest first, `World.savedOn(name)` says when, `World.savedAbout(name)` what's in it, and `World.deleteSave(name)` takes one away. What's in it is a line you give as you save: `World.saveGame("Slot 1", "Spring 5, year 1")`. Show them in a screen's [list](screens.md#lists), and `Screens.setSavePictures` puts a small picture of each beside its name.
 
 The player's settings, such as the volume and the language, are kept by themselves.
 

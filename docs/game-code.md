@@ -1287,12 +1287,12 @@ export single module Menu {
 end
 ```
 
-- **`World.saveGame(name)`** keeps the level as it is: its entities, where they are, their parts, and every module on them with its fields and state. It's written once the tick's code has run.
+- **`World.saveGame(name, about)`** keeps the level as it is: its entities, where they are, their parts, and every module on them with its fields and state. It's written once the tick's code has run. `about` is a line saying what's in it, at most 500 letters, and can be left out: `World.saveGame("Slot 1", "{Clock.season} {Clock.day}")`.
 - **`World.loadGame(name)`** puts it all back once the tick's code has run, as going to another level does: the modules now on entities end, and the saved ones are put on again, `init` run, then their saved values put back.
 - **`World.hasSave(name)`** says whether there's one. A name is up to 64 letters, digits, spaces, `_` and `-`, in any language, and `Save.write` takes the same ones, so one name does for both (`"Day 3"`, `"Åses gård"`).
 - **Single modules are kept too,** each with its fields and state, but for those unticked in File › Project settings › Saved games. They're put back before the level's code starts, so an `init` can read them. A field holding an entity holds the same one after loading, one holding another module and a `lock` with its value written out are left as they are, and a module the save doesn't have goes on as it was. What a game wants kept apart from its saves, such as the best score ever, it saves with Cas's own `Save.write`.
 - **While playing in the editor,** saves go in the project's `.saves` folder, hidden from the Library; loading one keeps nothing done in it, as with going to another level.
-- **`World.savedGames()`** gives the names of the games saved, the latest first; **`World.savedOn(name)`** when one was saved, like `2026-05-31 14:05`; **`World.deleteSave(name)`** deletes one.
+- **`World.savedGames()`** gives the names of the games saved, the latest first; **`World.savedOn(name)`** when one was saved, like `2026-05-31 14:05`; **`World.savedAbout(name)`** what it was saved with to say what's in it, without loading it; **`World.deleteSave(name)`** deletes one.
 
 ## States and timers
 
