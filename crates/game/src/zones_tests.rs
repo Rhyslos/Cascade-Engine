@@ -14,6 +14,7 @@ fn a_circle_notices_a_box_overlapping_it_but_not_one_only_near_its_corner() {
             offset: [0.0, 0.0],
         },
         layers: 1,
+        zones: false,
     };
     let placed = zone.placed(&Transform::at([0.0, 0.0]));
     assert!(placed.overlaps(&boxed(0.5, -0.1, 2.0, 0.1)));
@@ -49,6 +50,7 @@ fn u_shape() -> Zone {
             ],
         },
         layers: 1,
+        zones: false,
     }
 }
 
@@ -129,6 +131,7 @@ fn a_zone_with_no_shape_notices_nothing() {
     world.get_mut(zone).unwrap().zone = Some(Zone {
         shape: ZoneShape::Freeform { points: vec![] },
         layers: 1,
+        zones: false,
     });
     let thing = world.spawn("Thing", Transform::default());
     world.get_mut(thing).unwrap().collider = Some(Collider::solid(NEW_BOX));
@@ -156,4 +159,24 @@ fn a_point_that_would_cross_the_outline_being_drawn_is_refused() {
             .unwrap()
             .contains("last point")
     );
+}
+
+#[test]
+fn a_zone_notices_other_zones_only_when_it_says_so() {
+    let mut world = World::default();
+    let mut zone = |at: [f32; 2], zones: bool| {
+        let id = world.spawn("Zone", Transform::at(at));
+        world.get_mut(id).unwrap().zone = Some(Zone {
+            zones,
+            ..Zone::default()
+        });
+        id
+    };
+    let notices = zone([0.0, 0.0], true);
+    let quiet = zone([1.0, 0.0], false);
+    zone([9.0, 0.0], true);
+    let inside: Vec<_> = world.inside(16.0).into_iter().collect();
+    assert_eq!(inside, [(notices, quiet)]);
+    world.get_mut(quiet).unwrap().zone.as_mut().unwrap().layers = 2;
+    assert!(world.inside(16.0).is_empty());
 }

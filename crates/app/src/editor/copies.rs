@@ -201,6 +201,7 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
                 };
                 mine.follows.as_deref().map(settings) != theirs.follows.as_deref().map(settings)
             }
+            Part::Trace => mine.trace != theirs.trace,
             Part::Text => mine.text != theirs.text,
             Part::Code => mine.code != theirs.code,
             Part::Tags => mine.tags != theirs.tags,
@@ -229,6 +230,7 @@ fn part_name(part: Part) -> &'static str {
         Part::CameraArea => "Camera area",
         Part::Character => "Character",
         Part::Body => "Body",
+        Part::Trace => "Trace",
         Part::Text => "Text",
         Part::Code => "Code",
         Part::Tags => "Tags",
@@ -462,6 +464,7 @@ impl Editor {
                     }
                     Part::CameraArea => mine.camera_area = theirs.camera_area,
                     Part::Character => mine.character.clone_from(&theirs.character),
+                    Part::Trace => mine.trace.clone_from(&theirs.trace),
                     Part::Text => mine.text.clone_from(&theirs.text),
                     Part::Draw => mine.draw.clone_from(&theirs.draw),
                     Part::Code => mine.code.clone_from(&theirs.code),

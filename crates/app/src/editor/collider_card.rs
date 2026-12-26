@@ -7,6 +7,15 @@ use crate::ui::widgets;
 use eframe::egui::{self};
 use game::world::{EntityId, World};
 
+/// The project's names a collider's rows offer.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Named<'a> {
+    /// The layers', layer 1 first.
+    pub(super) layers: &'a [String],
+    /// The tags.
+    pub(super) tags: &'a [String],
+}
+
 /// The Collider card of the entity `id`, picked alone: its shape (a box, a
 /// circle, a pill, a freeform shape, a line, or its tile map's cells, greyed
 /// without a tile map), its size and offset or its points (with Add a point
@@ -25,7 +34,7 @@ pub(super) fn collider_card(
     id: EntityId,
     add: bool,
     fit: Option<[f32; 2]>,
-    layer_names: &[String],
+    names: Named<'_>,
 ) -> Option<String> {
     use game::colliders::{BIGGEST, Collider, MOST_POINTS, Shape, new_line};
     let new_box = || {
@@ -290,8 +299,25 @@ pub(super) fn collider_card(
                         "Carrying: what stands on it moves with it, however it's moved, as on a moving platform.",
                     );
                     fields::row(ui, "Layers", |ui| {
-                        if fields::layers(ui, &mut shown.layers, layer_names) {
+                        if fields::layers(ui, &mut shown.layers, names.layers) {
                             pending.step = Some(whose("collider's layers"));
+                        }
+                    });
+                    fields::row(ui, "Never meets", |ui| {
+                        let change = super::tags::names_row(
+                            ui,
+                            &shown.never,
+                            names.tags,
+                            "+ Never meets",
+                            "No other tags in the project",
+                            None,
+                        );
+                        if let Some((tag, on)) = change {
+                            shown.never.retain(|t| *t != tag);
+                            if on {
+                                shown.never.push(tag);
+                            }
+                            pending.step = Some(whose("collider's Never meets"));
                         }
                     });
                     widgets::sentence(ui, "Things block each other only on a layer they share.");
@@ -499,6 +525,8 @@ pub(super) fn zone_card(
                             pending.step = Some(whose("zone's layers"));
                         }
                     });
+                    let r = fields::checkbox_row(ui, "Notices zones too", &mut shown.zones);
+                    pending.note(&r, || whose("zone"));
                     widgets::sentence(
                         ui,
                         "Blocks nothing. Tells its code when a collider on these layers comes in (Entered) or goes out (Exited); what came in hears EnteredZone and LeftZone.",

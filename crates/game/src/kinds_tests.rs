@@ -20,6 +20,7 @@ fn slow(world: &World, kind: Kind) -> Vec<crate::world::EntityId> {
             Kind::Sound => e.sound.is_some(),
             Kind::Trail => e.trail.is_some(),
             Kind::Body => e.body.is_some(),
+            Kind::Trace => e.trace.is_some(),
         })
         .map(|(id, _)| id)
         .collect()

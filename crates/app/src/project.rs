@@ -623,7 +623,7 @@ fn is_gravity(pull: &[f32; 2]) -> bool {
 }
 
 /// The strongest a project's gravity may pull, each way.
-pub(crate) const MOST_GRAVITY: f32 = 1_000.0;
+pub(crate) const MOST_GRAVITY: f32 = game::bodies::MOST_PULL;
 
 /// How the game plays that isn't its picture or clock: where its random
 /// numbers start, how steep a slope can be walked, and gravity.

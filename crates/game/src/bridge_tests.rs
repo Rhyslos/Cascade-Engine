@@ -995,6 +995,7 @@ fn ledge() -> World {
         carries: false,
         turns: false,
         rounded: 0.0,
+        never: Vec::new(),
         on: true,
         surface: None,
         walked_over: Vec::new(),
@@ -1758,6 +1759,7 @@ fn zoned() -> (World, EntityId, EntityId) {
             offset: [0.0, 3.0],
         },
         layers: 1,
+        zones: false,
     });
     let boxed = |world: &mut World, name: &str, at: [f32; 2], layers: u16| {
         let id = world.spawn(name, Transform::at(at));

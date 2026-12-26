@@ -49,6 +49,8 @@ pub enum Part {
     Character,
     /// Its body.
     Body,
+    /// Its Trace: a line that says what's first in its way.
+    Trace,
     /// Its text in the world.
     Text,
     /// Its components written in code, with their values, as one part.
@@ -61,7 +63,7 @@ pub enum Part {
 
 impl Part {
     /// Every part, in order.
-    pub const ALL: [Part; 21] = [
+    pub const ALL: [Part; 22] = [
         Part::Look,
         Part::Tiles,
         Part::Collider,
@@ -79,6 +81,7 @@ impl Part {
         Part::CameraArea,
         Part::Character,
         Part::Body,
+        Part::Trace,
         Part::Text,
         Part::Code,
         Part::Tags,
@@ -105,6 +108,7 @@ impl Part {
             Part::CameraArea => "camera area",
             Part::Character => "character",
             Part::Body => "body",
+            Part::Trace => "trace",
             Part::Text => "text",
             Part::Code => "code",
             Part::Tags => "tags",
@@ -205,6 +209,9 @@ impl World {
             }
             if !own.contains(&Part::Body) {
                 copy.body.clone_from(&top.body);
+            }
+            if !own.contains(&Part::Trace) {
+                copy.trace.clone_from(&top.trace);
             }
             if !own.contains(&Part::Text) {
                 copy.text.clone_from(&top.text);

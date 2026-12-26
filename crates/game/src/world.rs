@@ -233,6 +233,8 @@ pub struct Entity {
     pub light: Option<Box<crate::lights::Light>>,
     /// Its trail: what it leaves behind it as it goes.
     pub trail: Option<Box<crate::trails::Trail>>,
+    /// Its Trace: a line that says what's first in its way.
+    pub trace: Option<Box<crate::traces::Trace>>,
     /// The sound it makes in the level.
     pub sound: Option<Box<crate::placed_sounds::PlacedSound>>,
     /// Its ready-made character: walking, jumping and falling by itself.
@@ -366,6 +368,8 @@ pub struct World {
     /// The same for full movement (`mover.rs`): what each stands on, and
     /// what's beside it.
     pub(crate) feet: crate::mover::AllFeet,
+    /// The pairs game code said never meet; saved with a game.
+    pub(crate) never: crate::body_calls::Never,
     /// Whether things move by full movement rather than legacy movement.
     /// Never saved with a level: the project's settings say.
     pub(crate) full_movement: bool,
@@ -410,9 +414,9 @@ pub struct World {
     pub held: bool,
 }
 
-/// How gravity pulls bodies.
+/// How gravity pulls bodies, and whether game code said so.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Gravity(pub(crate) [f32; 2]);
+pub(crate) struct Gravity(pub(crate) [f32; 2], pub(crate) bool);
 
 /// The world's gravity as made: about the ready-made character's own fall,
 /// so things fall beside it as fast as it does.
@@ -420,7 +424,7 @@ pub const GRAVITY: [f32; 2] = [0.0, -50.0];
 
 impl Default for Gravity {
     fn default() -> Self {
-        Self(GRAVITY)
+        Self(GRAVITY, false)
     }
 }
 
@@ -628,6 +632,7 @@ impl World {
             effect_off: false,
             light: None,
             trail: None,
+            trace: None,
             sound: None,
             path: None,
             follows: None,
@@ -1225,6 +1230,7 @@ mod record_size {
         // And to 672 with the way it walks, kept apart: a pointer is the least;
         // 680 with its light, 688 with its sound and 696 with its trail, the same.
         // 728 with its body, and what its collider is like to touch, the same.
-        assert!(size <= 728, "an entity's record is {size} bytes");
+        // 752 with the tags its collider never meets; 760 with its Trace.
+        assert!(size <= 760, "an entity's record is {size} bytes");
     }
 }

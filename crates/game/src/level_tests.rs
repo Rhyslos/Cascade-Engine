@@ -278,6 +278,7 @@ fn colliders_are_saved_and_read_back() {
         carries: true,
         turns: false,
         rounded: 0.0,
+        never: vec!["Ghost".into()],
         on: true,
         surface: None,
         walked_over: Vec::new(),
@@ -308,7 +309,7 @@ line = [[-1.0, 0.0], [0.5, 0.75], [2.0, 0.0]]
     );
     assert!(
         text.contains(
-            "[entity.collider]\ntiles = true\none_way = true\nlayers = [1, 3, 16]\ncarries = true\n"
+            "[entity.collider]\ntiles = true\nnever = [\"Ghost\"]\none_way = true\nlayers = [1, 3, 16]\ncarries = true\n"
         ),
         "{text}"
     );
@@ -369,6 +370,7 @@ fn zones_are_saved_and_read_back_and_damaged_ones_refused() {
             offset: [0.0, -0.25],
         },
         layers: 0b110,
+        zones: false,
     });
     let pool = world.spawn("Pool", Transform::default());
     world.get_mut(pool).unwrap().zone = Some(Zone {
@@ -377,6 +379,7 @@ fn zones_are_saved_and_read_back_and_damaged_ones_refused() {
             offset: [0.0, 0.5],
         },
         layers: 1,
+        zones: true,
     });
     let cave = world.spawn("Cave", Transform::default());
     world.get_mut(cave).unwrap().zone = Some(Zone {
@@ -384,11 +387,13 @@ fn zones_are_saved_and_read_back_and_damaged_ones_refused() {
             points: vec![[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [1.0, 1.0], [0.0, 2.0]],
         },
         layers: 1,
+        zones: false,
     });
     let blank = world.spawn("To draw", Transform::default());
     world.get_mut(blank).unwrap().zone = Some(Zone {
         shape: ZoneShape::Freeform { points: vec![] },
         layers: 1,
+        zones: false,
     });
     let text = write(&world);
     for written in [

@@ -16,7 +16,14 @@ fn tagged() -> (World, EntityId, EntityId) {
 #[test]
 fn renaming_or_deleting_a_tag_changes_the_level_s_entities() {
     let (mut world, a, b) = tagged();
+    let wall = world.spawn("Wall", Transform::default());
+    let never = |world: &World| world.get(wall).unwrap().collider.clone().unwrap().never;
+    world.get_mut(wall).unwrap().collider = Some(game::colliders::Collider {
+        never: vec!["Enemy".into()],
+        ..game::colliders::Collider::solid(game::colliders::NEW_BOX)
+    });
     assert!(retag(&mut world, "Enemy", Some("Foe")));
+    assert_eq!(never(&world), ["Foe"], "what a collider never meets too");
     assert_eq!(world.get(a).unwrap().tags, ["Foe"]);
     assert_eq!(world.get(b).unwrap().tags, ["Flying", "Foe"]);
     // Renamed to one it has already: kept once.
@@ -24,6 +31,7 @@ fn renaming_or_deleting_a_tag_changes_the_level_s_entities() {
     assert_eq!(world.get(b).unwrap().tags, ["Foe"]);
     assert!(retag(&mut world, "Foe", None));
     assert!(world.get(b).unwrap().tags.is_empty());
+    assert!(never(&world).is_empty());
     assert!(!retag(&mut world, "Nope", None));
 }
 

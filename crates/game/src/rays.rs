@@ -41,6 +41,8 @@ pub struct Hit {
     pub normal: [f32; 2],
     /// How far from where the ray started.
     pub distance: f32,
+    /// The cell of its tile map, for a tile.
+    pub cell: Option<(i32, i32)>,
 }
 
 /// What a ray looks at.
@@ -116,6 +118,7 @@ impl World {
             point: [from[0] + way[0] * t, from[1] + way[1] * t],
             normal,
             distance: long * t,
+            cell: block.cell,
         })
     }
 }

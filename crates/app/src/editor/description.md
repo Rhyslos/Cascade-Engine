@@ -68,6 +68,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `live_cards.rs` | Components' values while the game plays. |
 | `sound_card.rs` | A sound placed on an entity: its card, its rings in the view, and dropping one into the level. |
 | `placed_sounds.rs` | The level's own sounds playing, in the game and with Listen. |
+| `trace_card.rs` | A Trace's card, and every Trace drawn in the view with where it stops. |
 | `trail_card.rs` | A trail's card, and the line between a ribbon's ends in the view. |
 | `trails.rs` | Trails drawn while the game plays: fading copies, and ribbons. |
 | `light_card.rs` | A light's card, and its ring in the view, dragged by its dot. |

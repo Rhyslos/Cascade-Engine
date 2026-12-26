@@ -17,7 +17,8 @@ Between game code and the engine. Game code reaches the engine only through the 
 | File | What it's for |
 | --- | --- |
 | `mod.rs` | `Bridge`: loading, reloading and ticking game code, and what the editor asks of it. |
-| `bodies.rs` | Steps the physics once a tick. |
+| `bodies.rs` | Bodies: speed, knocks, pushes, what they touch, what never meets, gravity, and the events of the physics, which it steps once a tick. |
+| `asking.rs` | Asking the world: sweeps, what's in a shape, the nearest place, a throw's path, and an entity's Trace. |
 | `context.rs` | What game code works on during a tick, and the helpers every area's calls share. |
 | `library.rs` | Game code's library, `game.cas`, put together from each area's part. |
 | `host.rs` | The `engine` table and the Luau behind `entity`, put together from each area's part; which modules are on which entity. |

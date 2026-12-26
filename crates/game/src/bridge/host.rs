@@ -6,9 +6,9 @@
 //! whose stand-in methods are replaced here by the engine's own.
 
 use super::{
-    bones, build, camera, character, clock, colliders, dialogue, drawing, entity, flows, holding,
-    input, language, lights, looks, moments, particles, paths, projectiles, routes, screens,
-    settings, sounds, tags, texts, things, tiles, trails, zones,
+    asking, bodies, bones, build, camera, character, clock, colliders, dialogue, drawing, entity,
+    flows, holding, input, language, lights, looks, moments, particles, paths, projectiles, routes,
+    screens, settings, sounds, tags, texts, things, tiles, trails, zones,
 };
 use cas::mlua::{self, Function, Lua};
 
@@ -18,6 +18,8 @@ const PARTS: &[&str] = &[
     looks::LUAU,
     tiles::LUAU,
     colliders::LUAU,
+    bodies::LUAU,
+    asking::LUAU,
     zones::LUAU,
     tags::LUAU,
     bones::LUAU,
@@ -51,6 +53,8 @@ pub(super) fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
     looks::calls(lua, &engine)?;
     tiles::calls(lua, &engine)?;
     colliders::calls(lua, &engine)?;
+    bodies::calls(lua, &engine)?;
+    asking::calls(lua, &engine)?;
     zones::calls(lua, &engine)?;
     tags::calls(lua, &engine)?;
     bones::calls(lua, &engine)?;
@@ -348,8 +352,16 @@ for _, part in parts do
 	for name, f in adds.entity or {} do
 		hosted.Entity[name] = f
 	end
+	-- A module two areas add methods to has both's.
 	for name, module in adds.hosted or {} do
-		hosted[name] = module
+		local whole = hosted[name]
+		if whole == nil then
+			hosted[name] = module
+		else
+			for method, f in module do
+				whole[method] = f
+			end
+		end
 	end
 end
 for name, read in getters do
@@ -371,10 +383,10 @@ V.hosted = hosted
 
 -- From the engine, between ticks (a clip's events, a zone's): `event` is the event's name
 -- (`Frame`), with what it carries: one of a library state's options (`FrameEvent`, `Step`), or
--- an entity (`other`, its number). Each is heard by what's linked to it at once, as an event
+-- an entity (`other`, its number), or with it how the two came together (`bump`). Each is heard by what's linked to it at once, as an event
 -- sent at the top of a file is. Nothing is sent for an entity no Cas code has, nor for a name
 -- the state leaves out.
-local function tell(id: number, event: string, state, name, other)
+local function tell(id: number, event: string, state, name, other, bump)
 	local e = made[id]
 	-- Gone already (removed by code that heard an earlier event this tick):
 	-- what it was to send is dropped.
@@ -382,7 +394,11 @@ local function tell(id: number, event: string, state, name, other)
 		return
 	end
 	if other ~= nil then
-		if state ~= nil then
+		if bump ~= nil then
+			local x, y, nx, ny, speed, strength = table.unpack(bump)
+			local how = { point = v2(x, y), normal = v2(nx, ny), speed = speed, strength = strength }
+			send(e, event, entity(other), V.attach_with("Bump", {}, how))
+		elseif state ~= nil then
 			send(e, event, entity(other), option(state, name))
 		else
 			send(e, event, entity(other))

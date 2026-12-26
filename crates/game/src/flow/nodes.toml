@@ -120,6 +120,64 @@ link = "entity.HitBy"
 in = ["only|Only|choice:FlowOnly||typed,optional,rare", "while|While|choice:FlowState||typed,rare,optional"]
 out = ["who|projectile|entity"]
 [[node]]
+key = "touched"
+name = "Touched"
+job = "starts"
+menu = "Bodies"
+icon = "hit"
+says = "Runs when it begins to touch something, when one of the two has a body or walks."
+link = "entity.Touched"
+in = ["only|Only|choice:FlowOnly||typed,optional", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["who|who|entity"]
+[[node]]
+key = "parted"
+name = "Parted"
+job = "starts"
+menu = "Bodies"
+icon = "hit"
+says = "Runs when it no longer touches something: once for every Touched."
+link = "entity.Parted"
+in = ["only|Only|choice:FlowOnly||typed,optional", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["who|who|entity"]
+[[node]]
+key = "bumped"
+name = "Bumped"
+job = "starts"
+menu = "Bodies"
+icon = "hit"
+says = "Runs when it comes together with something fast enough to bounce."
+link = "entity.Bumped"
+in = ["only|Only|choice:FlowOnly||typed,optional", "while|While|choice:FlowState||typed,rare,optional"]
+out = ["who|who|entity", "how||choice:Bump||hidden", "speed|speed|number|{how}.speed", "strength|strength|number|{how}.strength|rare", "where|where|place|{how}.point|rare", "faces|faces|place|{how}.normal|rare"]
+[[node]]
+key = "rested"
+name = "Came to rest"
+job = "starts"
+menu = "Bodies"
+icon = "pause"
+says = "Runs when its body comes to rest and falls asleep."
+link = "entity.Rested"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+[[node]]
+key = "woke"
+name = "Woke"
+job = "starts"
+menu = "Bodies"
+icon = "play"
+says = "Runs when something wakes its body."
+link = "entity.Woke"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+[[node]]
+key = "crushed"
+name = "Crushed"
+job = "starts"
+menu = "Bodies"
+icon = "wall"
+says = "Runs when something presses it with nowhere to go. It passes through that from then on."
+link = "entity.Crushed"
+in = ["while|While|choice:FlowState||typed,rare,optional"]
+out = ["who|by|entity"]
+[[node]]
 key = "landed"
 name = "Landed"
 job = "starts"
@@ -499,7 +557,7 @@ name = "Push"
 job = "entities"
 menu = "Moving"
 icon = "push"
-says = "Pushes its ready-made character, as a hit knocks it back: units a second, across and up."
+says = "Pushes it, as a hit knocks it back: units a second, across and up. Its ready-made character, or its body."
 who = true
 in = ["speed|Speed|place|0, 0"]
 cas = "{who}.push({speed})"
@@ -523,6 +581,235 @@ says = "Turns its ready-made character on or off. Off, it stops where it is."
 who = true
 in = ["to|To|bool|true"]
 set = ["{who}.characterOn=to"]
+[[node]]
+key = "knock"
+name = "Knock"
+job = "entities"
+menu = "Bodies"
+icon = "push"
+says = "Knocks its body once, as a hit does: the strength over its weight is how much faster it goes. Landing at a place, it spins it too."
+who = true
+in = ["strength|Strength|place|0, 5", "at|At|place||rare,optional", "turned|Its own way round|bool|false|rare"]
+cas = "{who}.knock({strength}, {at}, {turned})"
+[[node]]
+key = "knockRound"
+name = "Knock round"
+job = "entities"
+menu = "Bodies"
+icon = "push"
+says = "Knocks its body round once, anticlockwise."
+who = true
+in = ["strength|Strength|number|1.0"]
+cas = "{who}.knockRound({strength})"
+[[node]]
+key = "pushOn"
+name = "Push on"
+job = "entities"
+menu = "Bodies"
+icon = "push"
+says = "Pushes its body for this tick, as an engine does: join it to Update."
+who = true
+in = ["strength|Strength|place|0, 60", "at|At|place||rare,optional", "turned|Its own way round|bool|false|rare"]
+cas = "{who}.pushOn({strength}, {at}, {turned})"
+[[node]]
+key = "twist"
+name = "Twist"
+job = "entities"
+menu = "Bodies"
+icon = "push"
+says = "Twists its body for this tick, anticlockwise: join it to Update."
+who = true
+in = ["strength|Strength|number|10.0"]
+cas = "{who}.twist({strength})"
+[[node]]
+key = "glideTo"
+name = "Glide to"
+job = "entities"
+menu = "Bodies"
+icon = "push"
+says = "Sends its body to a place over the next tick, pushing what's in its way."
+who = true
+in = ["to|To|place||needed", "turn|Turned|number||rare,optional"]
+cas = "{who}.glideTo({to}, {turn})"
+[[node]]
+key = "restNow"
+name = "Put to rest"
+job = "entities"
+menu = "Bodies"
+icon = "pause"
+says = "Puts its body to rest at once, until something wakes it."
+who = true
+cas = "{who}.rest()"
+[[node]]
+key = "wakeUp"
+name = "Wake"
+job = "entities"
+menu = "Bodies"
+icon = "play"
+says = "Wakes its body."
+who = true
+cas = "{who}.wake()"
+[[node]]
+key = "holdOnto"
+name = "Hold on to"
+job = "entities"
+menu = "Bodies"
+icon = "push"
+says = "It goes where something goes, until it stands on something else or lets go."
+who = true
+in = ["other|What|entity||needed"]
+cas = "{who}.holdOnto({other})"
+[[node]]
+key = "letGo"
+name = "Let go"
+job = "entities"
+menu = "Bodies"
+icon = "push"
+says = "It lets go of what it holds on to."
+who = true
+cas = "{who}.letGo()"
+[[node]]
+key = "passThrough"
+name = "Pass through"
+job = "entities"
+menu = "Bodies"
+icon = "push"
+says = "It and another pass through each other, or meet again."
+who = true
+in = ["other|What|entity||needed", "on|On|bool|true"]
+cas = "{who}.passThrough({other}, {on})"
+[[node]]
+key = "setMoving"
+name = "Set speed"
+twin = "Speed"
+job = "entities"
+menu = "Bodies"
+icon = "push"
+says = "How fast its body goes, in units a second, across and up."
+who = true
+in = ["to|To|place|0, 0"]
+set = ["{who}.moving=to"]
+[[node]]
+key = "setSpinning"
+name = "Set spinning"
+twin = "Spinning"
+job = "entities"
+menu = "Bodies"
+icon = "push"
+says = "How fast its body spins, in degrees a second, anticlockwise."
+who = true
+in = ["to|To|number|0.0"]
+set = ["{who}.spinning=to"]
+[[node]]
+key = "setFrozen"
+name = "Set frozen"
+twin = "Frozen"
+job = "entities"
+menu = "Bodies"
+icon = "push"
+says = "Holds its body still, or lets it go on as it was."
+who = true
+in = ["to|To|bool|true"]
+set = ["{who}.frozen=to"]
+[[node]]
+key = "setWeight"
+name = "Set weight"
+twin = "Weight"
+job = "entities"
+menu = "Bodies"
+icon = "push"
+says = "What its body weighs."
+who = true
+in = ["to|To|number|1.0"]
+set = ["{who}.weight=to"]
+[[node]]
+key = "setGravityShare"
+name = "Set gravity share"
+twin = "Gravity share"
+job = "entities"
+menu = "Bodies"
+icon = "push"
+says = "Its body's share of the world's gravity: 0 floats, under 0 rises."
+who = true
+in = ["to|To|number|1.0"]
+set = ["{who}.gravity=to"]
+[[node]]
+key = "setGrip"
+name = "Set grip"
+twin = "Grip"
+job = "entities"
+menu = "Bodies"
+icon = "push"
+says = "How well its collider grips: 0 is ice, 1 rubber."
+who = true
+in = ["to|To|number|0.6"]
+set = ["{who}.grip=to"]
+[[node]]
+key = "setBounce"
+name = "Set bounce"
+twin = "Bounce"
+job = "entities"
+menu = "Bodies"
+icon = "push"
+says = "How much of its speed something bounces off its collider with, from 0 to 1."
+who = true
+in = ["to|To|number|0.0"]
+set = ["{who}.bounce=to"]
+[[node]]
+key = "setBodyOn"
+name = "Set body on"
+twin = "Body on"
+job = "entities"
+menu = "Bodies"
+icon = "push"
+says = "Whether its body is part of the physics. Off, it passes through everything."
+who = true
+in = ["to|To|bool|true"]
+set = ["{who}.bodyOn=to"]
+[[node]]
+key = "setColliderOn"
+name = "Set collider on"
+twin = "Collider on"
+job = "entities"
+menu = "Bodies"
+icon = "col"
+says = "Whether its collider is on. Off, it's as if it had none."
+who = true
+in = ["to|To|bool|true"]
+set = ["{who}.colliderOn=to"]
+[[node]]
+key = "setOneWay"
+name = "Set one-way"
+twin = "One-way"
+job = "entities"
+menu = "Bodies"
+icon = "col"
+says = "Whether its collider is solid only from above."
+who = true
+in = ["to|To|bool|true"]
+set = ["{who}.oneWay=to"]
+[[node]]
+key = "setTraceOn"
+name = "Set Trace on"
+twin = "Trace on"
+job = "entities"
+menu = "Bodies"
+icon = "see"
+says = "Turns its Trace on or off."
+who = true
+in = ["to|To|bool|true"]
+set = ["{who}.traceOn=to"]
+[[node]]
+key = "setTraceTo"
+name = "Set Trace's end"
+twin = "Trace's end"
+job = "entities"
+menu = "Bodies"
+icon = "see"
+says = "Where its Trace ends, from its own place."
+who = true
+in = ["to|To|place|3, 0"]
+set = ["{who}.traceTo=to"]
 [[node]]
 key = "setPosition"
 name = "Set position"
@@ -1303,6 +1590,15 @@ in = ["to|To|number|1.0"]
 cas = "Settings.setTextSpeed({to})"
 read = "Settings.textSpeed()"
 [[node]]
+key = "setGravity"
+name = "Set gravity"
+job = "world"
+menu = "Time and chance"
+icon = "land"
+says = "How gravity pulls every body, in units a second faster each second, across and up."
+in = ["pull|Pull|place|0, -50"]
+cas = "World.setGravity({pull})"
+[[node]]
 key = "setRumble"
 name = "Set rumble"
 twin = "Rumble"
@@ -1818,6 +2114,191 @@ menu = "Finding things"
 says = "The nearest one with a tag, or nothing when there's none."
 in = ["tag|Tag|choice:Tag|", "where|Where|place|its place|rare"]
 value = ["value||entity|World.nearest({where}, {tag})"]
+[[node]]
+key = "isResting"
+name = "Is at rest"
+job = "values"
+menu = "Bodies"
+says = "Whether its body is at rest."
+who = true
+value = ["value||bool|{who}.isResting()"]
+[[node]]
+key = "speedAt"
+name = "Speed at a place"
+job = "values"
+menu = "Bodies"
+says = "How fast a place on it goes: spinning, its edges go faster than its middle."
+who = true
+in = ["point|Where|place||needed"]
+value = ["value||place|{who}.speedAt({point})"]
+[[node]]
+key = "touching"
+name = "Touching"
+job = "values"
+menu = "Bodies"
+says = "Everything it touches now, when one of the two has a body or walks."
+who = true
+value = ["value||entity[]|{who}.touching()"]
+[[node]]
+key = "touches"
+name = "Touches"
+job = "values"
+menu = "Bodies"
+says = "Whether it touches this now."
+who = true
+in = ["other|What|entity||needed"]
+value = ["value||bool|{who}.touches({other})"]
+[[node]]
+key = "pressedBy"
+name = "Pressed by"
+job = "values"
+menu = "Bodies"
+says = "How hard everything it touches presses on it, all together."
+who = true
+value = ["value||number|flowPress({who}.contacts())"]
+[[node]]
+key = "standsOn"
+name = "Stands on"
+job = "values"
+menu = "Bodies"
+says = "What it stands on, and which way that faces."
+who = true
+value = ["who|who|entity|{who}.standsOn()", "faces|faces|place|{who}.groundNormal()|rare"]
+[[node]]
+key = "wallNormal"
+name = "The wall's way"
+job = "values"
+menu = "Bodies"
+says = "Which way the wall it last went against faces, or nothing."
+who = true
+value = ["value||place|{who}.wallNormal()"]
+[[node]]
+key = "isPushing"
+name = "Pushing"
+job = "values"
+menu = "Bodies"
+says = "The body it's pushing, or nothing."
+who = true
+value = ["value||entity|{who}.isPushing()"]
+[[node]]
+key = "whyApart"
+name = "Why they don't touch"
+job = "values"
+menu = "Bodies"
+says = "Why it and another don't touch, in words, for finding out while making the game."
+who = true
+in = ["other|What|entity||needed"]
+value = ["value||words|{who}.whyApart({other})"]
+[[node]]
+key = "gravityNow"
+name = "Gravity"
+job = "values"
+menu = "Bodies"
+says = "How gravity pulls bodies, across and up."
+value = ["value||place|World.gravity()"]
+[[node]]
+key = "lineTraceAll"
+name = "Line trace, everything"
+job = "values"
+menu = "Finding things"
+says = "Everything on a straight line, the nearest first."
+in = ["from|From|place||needed", "to|To|place||needed", "layers|Layers|whole[]||rare,optional", "but|All but|entity[]||rare,optional", "zones|Zones too|bool|false|rare"]
+value = ["value||entity[]|flowHitAll(Colliders.lineTraceAll({from}, {to}, {layers}, {but}, {zones}))"]
+[[node]]
+key = "sweepCircle"
+name = "Sweep a circle"
+job = "values"
+menu = "Finding things"
+says = "The first thing a circle meets going from one place to another."
+in = ["from|From|place||needed", "to|To|place||needed", "radius|Radius|number|0.5", "layers|Layers|whole[]||rare,optional", "but|All but|entity[]||rare,optional", "inside|From inside too|bool|false|rare"]
+call = "Colliders.sweepCircle({from}, {to}, {radius}, {layers}, {but}, {inside})"
+value = ["hit|hit|bool|{call} != nothing", "who|who|entity|flowHitWho({call})", "where|where|place|flowHitWhere({call})", "faces|faces|place|flowHitFaces({call})", "distance|distance|number|flowHitDistance({call})"]
+[[node]]
+key = "sweepBox"
+name = "Sweep a box"
+job = "values"
+menu = "Finding things"
+says = "The first thing a box meets going from one place to another."
+in = ["from|From|place||needed", "to|To|place||needed", "size|Size|place|1, 1", "turn|Turned|number|0.0|rare", "layers|Layers|whole[]||rare,optional", "but|All but|entity[]||rare,optional", "inside|From inside too|bool|false|rare"]
+call = "Colliders.sweepBox({from}, {to}, {size}, {turn}, {layers}, {but}, {inside})"
+value = ["hit|hit|bool|{call} != nothing", "who|who|entity|flowHitWho({call})", "where|where|place|flowHitWhere({call})", "faces|faces|place|flowHitFaces({call})", "distance|distance|number|flowHitDistance({call})"]
+[[node]]
+key = "sweep"
+name = "Sweep it"
+job = "values"
+menu = "Finding things"
+says = "The first thing it would meet going this far."
+who = true
+in = ["distance|This far|place|1, 0", "layers|Layers|whole[]||rare,optional", "but|All but|entity[]||rare,optional"]
+call = "{who}.sweep({distance}, {layers}, {but})"
+value = ["hit|hit|bool|{call} != nothing", "who|who|entity|flowHitWho({call})", "where|where|place|flowHitWhere({call})", "faces|faces|place|flowHitFaces({call})", "distance|distance|number|flowHitDistance({call})"]
+[[node]]
+key = "allAt"
+name = "Everything at a place"
+job = "values"
+menu = "Finding things"
+says = "Everything whose collider is at a place."
+in = ["point|Where|place||needed", "layers|Layers|whole[]||rare,optional", "but|All but|entity[]||rare,optional", "zones|Zones too|bool|false|rare"]
+value = ["value||entity[]|Colliders.allAt({point}, {layers}, {but}, {zones})"]
+[[node]]
+key = "inCircle"
+name = "Everything in a circle"
+job = "values"
+menu = "Finding things"
+says = "Everything whose collider overlaps a circle."
+in = ["middle|Middle|place||needed", "radius|Radius|number|1.0", "layers|Layers|whole[]||rare,optional", "but|All but|entity[]||rare,optional", "zones|Zones too|bool|false|rare"]
+value = ["value||entity[]|Colliders.inCircle({middle}, {radius}, {layers}, {but}, {zones})"]
+[[node]]
+key = "inBox"
+name = "Everything in a box"
+job = "values"
+menu = "Finding things"
+says = "Everything whose collider overlaps a box."
+in = ["middle|Middle|place||needed", "size|Size|place|1, 1", "turn|Turned|number|0.0|rare", "layers|Layers|whole[]||rare,optional", "but|All but|entity[]||rare,optional", "zones|Zones too|bool|false|rare"]
+value = ["value||entity[]|Colliders.inBox({middle}, {size}, {turn}, {layers}, {but}, {zones})"]
+[[node]]
+key = "nearestCollider"
+name = "Nearest collider"
+job = "values"
+menu = "Finding things"
+says = "The nearest place on anything within a distance."
+in = ["point|Where|place||needed", "within|Within|number|5.0", "layers|Layers|whole[]||rare,optional", "but|All but|entity[]||rare,optional"]
+call = "Colliders.nearest({point}, {within}, {layers}, {but})"
+value = ["hit|hit|bool|{call} != nothing", "who|who|entity|flowHitWho({call})", "where|where|place|flowHitWhere({call})", "faces|faces|place|flowHitFaces({call})", "distance|distance|number|flowHitDistance({call})"]
+[[node]]
+key = "distanceTo"
+name = "Distance to"
+job = "values"
+menu = "Finding things"
+says = "How far its collider is from another's, in units: 0 when they touch."
+who = true
+in = ["other|What|entity||needed"]
+value = ["value||number|{who}.distanceTo({other})"]
+[[node]]
+key = "freePlace"
+name = "A free place"
+job = "values"
+menu = "Finding things"
+says = "The nearest place to this one, within a distance, where a box this size has room, or nothing."
+in = ["near|Near|place||needed", "size|Size|place|1, 1", "within|Within|number|5.0", "layers|Layers|whole[]||rare,optional", "but|All but|entity[]||rare,optional"]
+value = ["value||place|Colliders.freePlace({near}, {size}, {within}, {layers}, {but})"]
+[[node]]
+key = "throwPath"
+name = "A throw's path"
+job = "values"
+menu = "Finding things"
+says = "The way something thrown goes until it meets something: a place for every tick."
+in = ["from|From|place||needed", "speed|Speed|place|5, 10", "seconds|Seconds|number|1.0", "gravity|Gravity share|number|1.0|rare", "radius|Radius|number|0.0|rare", "layers|Layers|whole[]||rare,optional", "but|All but|entity[]||rare,optional"]
+value = ["value||place[]|World.throwPath({from}, {speed}, {seconds}, {gravity}, {radius}, {layers}, {but})"]
+[[node]]
+key = "trace"
+name = "Its Trace"
+job = "values"
+menu = "Finding things"
+says = "What its Trace meets first now."
+who = true
+call = "{who}.trace()"
+value = ["hit|hit|bool|{call} != nothing", "who|who|entity|flowHitWho({call})", "where|where|place|flowHitWhere({call})", "faces|faces|place|flowHitFaces({call})", "distance|distance|number|flowHitDistance({call})"]
 [[node]]
 key = "whatBlocks"
 name = "What blocks"

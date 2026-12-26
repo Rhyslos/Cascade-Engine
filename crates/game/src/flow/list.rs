@@ -94,6 +94,9 @@ pub struct Answer {
     pub cas: String,
     /// Waits in Properties until it's wanted.
     pub rare: bool,
+    /// Never shown: what an event carries that its other answers are read
+    /// from.
+    pub hidden: bool,
 }
 
 /// A way out: where a white line leaves.
@@ -266,7 +269,8 @@ fn answer(text: &str) -> Answer {
     let mut parts = text.splitn(4, '|');
     let mut next = || parts.next().unwrap_or_default().to_string();
     let (key, label, ty, rest) = (next(), next(), next(), next());
-    let (cas, rare) = match rest.strip_suffix("|rare") {
+    let hidden = rest == "|hidden";
+    let (cas, rare) = match rest.strip_suffix(if hidden { "|hidden" } else { "|rare" }) {
         Some(cas) => (cas.to_string(), true),
         None => (rest, false),
     };
@@ -276,6 +280,7 @@ fn answer(text: &str) -> Answer {
         label,
         cas,
         rare,
+        hidden,
     }
 }
 
@@ -382,6 +387,7 @@ fn row(raw: Raw) -> Vec<Row> {
                 ty,
                 cas: given,
                 rare: false,
+                hidden: false,
             }],
             ways: Vec::new(),
             takes_line: false,

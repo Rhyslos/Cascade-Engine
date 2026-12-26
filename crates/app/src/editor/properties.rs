@@ -10,12 +10,13 @@
 
 use super::Editor;
 use super::camera_card::{camera_card, parallax_card};
-use super::collider_card::{collider_card, zone_card};
+use super::collider_card::{Named, collider_card, zone_card};
 use super::component_menu::{Adding, name_row};
 use super::light_card::light_card;
 use super::look_card::{Choices, LookChange, look_card};
 use super::part_cards::{effect_card, projectile_card, skeleton_card, text_card};
 use super::sound_card::sound_card;
+use super::trace_card::trace_card;
 use super::trail_card::trail_card;
 use crate::ui::fields::{self, Axis, Number};
 use crate::ui::icons::Icon;
@@ -102,6 +103,7 @@ impl Editor {
             self.copy_card(ui, id);
         }
         let mut adding = Adding {
+            why_apart: self.why_two_are_apart(&ids),
             offered: if ids.len() == 1 {
                 super::code_cards::code_offers(self.code.last.as_ref(), &self.world, id)
             } else {
@@ -188,6 +190,7 @@ impl Editor {
     fn one_entity_cards(&mut self, ui: &mut egui::Ui, id: EntityId, adding: &mut Adding) {
         self.tile_map_card(ui, id);
         let layer_names = self.layer_names();
+        let tags = self.project_tags();
         let fit = self.look_units(id);
         let kept = collider_card(
             ui,
@@ -196,7 +199,10 @@ impl Editor {
             id,
             adding.collider,
             fit,
-            &layer_names,
+            Named {
+                layers: &layer_names,
+                tags: &tags,
+            },
         );
         self.keep_step(kept);
         let running = self.running();
@@ -311,6 +317,15 @@ impl Editor {
             id,
             tall,
             adding.trail,
+        );
+        self.keep_step(kept);
+        let kept = trace_card(
+            ui,
+            &mut self.world,
+            &mut self.pending,
+            id,
+            &layer_names,
+            adding.trace,
         );
         self.keep_step(kept);
         let sounds = self.sound_choices();
@@ -644,6 +659,19 @@ impl Editor {
     }
 }
 
+impl Editor {
+    /// For two things picked, both with a collider: whether they touch, and
+    /// why not.
+    fn why_two_are_apart(&mut self, ids: &[EntityId]) -> Option<String> {
+        let [one, two] = ids else {
+            return None;
+        };
+        let has = |id| self.world.get(id).is_some_and(|e| e.collider.is_some());
+        let per_unit = self.pixels.per_unit;
+        (has(*one) && has(*two)).then(|| self.world.why_apart(*one, *two, per_unit))
+    }
+}
+
 /// Where a double-click on the entity's name asks for it to be renamed.
 pub(super) const RENAME_ASKED: &str = "rename from properties";
 
@@ -686,6 +714,9 @@ pub(super) fn entity_cards(
     let mut local = before;
     let (mut holding, dragged) =
         transform_card(ui, world, &picked, &mut local, pending, &mut adding.align);
+    if let Some(why) = &adding.why_apart {
+        fields::card(ui, "Do they touch?", |ui| widgets::sentence(ui, why));
+    }
     let mut change = LookChange::None;
     match before_look.clone() {
         Some(mut shown) => {

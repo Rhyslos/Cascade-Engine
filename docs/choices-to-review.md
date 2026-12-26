@@ -1259,3 +1259,11 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A collider can be switched off** and stays on its entity. *Alternative:* taking it off and putting it back.
 - **The physics uses the small open library `wide`** to work four things out at once. *Alternative:* the same by hand, which needs unchecked code.
 - **Left out:** liquids and sand, ropes that wrap round corners, rewinding a game, physics on several cores. *Alternative:* any of them, once a game asks.
+- **`entity.moving` is a body's speed, set and read,** beside `spinning`, `weight`, `gravity`, `grip`, `bounce`, `frozen` and `oneWay`. *Alternative:* one `entity.body` with all of them in it.
+- **`knock` is once, `pushOn` lasts the tick,** and `push`, which a character had already, is in speed rather than strength for both. *Alternative:* one call with a mode.
+- **`Bumped` tells how with a `Bump`** (where, which way, how fast, how hard), so more can be added to it later. *Alternative:* four values after the entity.
+- **A body moved by hand goes on by itself once `moving` is set,** so a lift is one line. *Alternative:* moving it a little every tick.
+- **Pairs told to pass through each other, and gravity set by code, are kept by a saved game** and start again with the level. *Alternative:* lasting between levels.
+- **Zones can notice other zones** when ticked on the card ("Notices zones too"). *Alternative:* always, which would change older games.
+- **A Trace part** (+ Component › Trace) shows its line in the view all the time and answers with `entity.trace()`. *Alternative:* only calls in code.
+- **Two things picked in the editor say whether they touch, and if not, why,** in Properties. *Alternative:* a button that asks.

@@ -71,6 +71,14 @@ const HELPERS: &[(&str, &str)] = &[
         "method float flowHitDistance(Hit hit) { is hit == nothing? then { return 0; } return hit.distance; }",
     ),
     (
+        "flowHitAll(",
+        "method Array(Entity) flowHitAll(Array(Hit) hits) { Array(Entity) all: []; loop (Hit hit in hits) { all.add(hit.entity); } return all; }",
+    ),
+    (
+        "flowPress(",
+        "method float flowPress(Array(Contact) places) { float all: 0; loop (Contact place in places) { all +: place.push; } return all; }",
+    ),
+    (
         "flowSide(",
         "method FlowSide flowSide(Entity who) { Vector2 away: who.position - entity.position; is Maths.abs(away.x) > Maths.abs(away.y)? then { is away.x < 0? then { return FlowSide.Left; } return FlowSide.Right; } is away.y < 0? then { return FlowSide.Below; } return FlowSide.Above; }",
     ),

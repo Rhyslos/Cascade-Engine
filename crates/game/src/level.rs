@@ -171,6 +171,12 @@ struct File {
     level_code: Vec<SavedComponent>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     built_in: Option<String>,
+    /// In a saved game: the pairs that never meet, by their numbers here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    never: Vec<[usize; 2]>,
+    /// In a saved game: the gravity game code set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    gravity: Option<[f32; 2]>,
     #[serde(default, rename = "entity")]
     entities: Vec<Saved>,
 }
@@ -219,6 +225,8 @@ struct Saved {
     light: Option<SavedLight>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     trail: Option<SavedTrail>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    trace: Option<Box<crate::traces::Trace>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sound: Option<SavedSound>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -304,6 +312,8 @@ struct SavedZone {
     offset: Option<[f64; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     layers: Option<Vec<i64>>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    zones: bool,
 }
 
 /// A path as written: its points, and whether it's closed.
@@ -665,6 +675,8 @@ struct SavedBody {
     spinning: Option<f64>,
     #[serde(skip_serializing_if = "is_false")]
     asleep: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    frozen: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     born: Option<u64>,
 }
@@ -701,6 +713,7 @@ fn saved_body(body: &crate::body::Body, played: bool) -> SavedBody {
             None
         },
         asleep: played && body.asleep,
+        frozen: played && body.frozen,
         born: (played && body.born != 0).then_some(body.born),
     }
 }
@@ -737,6 +750,7 @@ fn read_body(saved: &SavedBody, n: usize) -> Result<crate::body::Body, LevelErro
         moving: saved.moving.map(|v| v as f32),
         spinning: or(saved.spinning, 0.0),
         asleep: saved.asleep,
+        frozen: saved.frozen,
         born: saved.born.unwrap_or(0),
     };
     match crate::body::body_problem(&body) {
@@ -829,6 +843,9 @@ struct SavedCollider {
     /// It's switched off, blocking nothing.
     #[serde(default, skip_serializing_if = "is_false")]
     off: bool,
+    /// The tags of what it never meets.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    never: Vec<String>,
     /// What it's like to touch, when it isn't as made.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     surface: Option<SavedSurface>,
@@ -1194,6 +1211,7 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                     turns: collider.turns,
                     rounded: (collider.rounded != 0.0).then(|| written(collider.rounded)),
                     off: !collider.on,
+                    never: collider.never.clone(),
                     surface: collider.surface.as_deref().map(saved_surface),
                     size: None,
                     offset: None,
@@ -1256,6 +1274,7 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                     points: None,
                     offset: None,
                     layers: saved_layers(zone.layers),
+                    zones: zone.zones,
                 };
                 match &zone.shape {
                     ZoneShape::Box { size, offset } => {
@@ -1323,6 +1342,7 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                 off: !sound.on,
             }),
             trail: entity.trail.as_deref().map(trail_written),
+            trace: entity.trace.clone(),
             light: entity.light.as_deref().map(|light| SavedLight {
                 reach: written(light.reach),
                 colour: light.colour.map(written),
@@ -1460,6 +1480,19 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
         }),
         level_code: world.level_code.iter().map(saved_component).collect(),
         built_in,
+        never: if played.is_some() {
+            let mut pairs = Vec::new();
+            for (a, b) in &world.never {
+                if let (Some(a), Some(b)) = (number.get(a), number.get(b)) {
+                    pairs.push([*a, *b]);
+                }
+            }
+            pairs.sort_unstable();
+            pairs
+        } else {
+            Vec::new()
+        },
+        gravity: played.and(world.gravity_by_code()),
         entities,
     };
     (file, order)
@@ -1749,6 +1782,7 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
                     None => 0.0,
                 },
                 on: !saved.off,
+                never: saved.never.clone(),
                 surface: match &saved.surface {
                     Some(surface) => Some(Box::new(read_surface(surface, n)?)),
                     None => None,
@@ -1814,7 +1848,11 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
         let shape = read_zone_shape(zone, n)?;
         let layers = read_layers(zone.layers.as_deref(), "zone", n)?;
         if let Some(entity) = world.get_mut(ids[n]) {
-            entity.zone = Some(crate::zones::Zone { shape, layers });
+            entity.zone = Some(crate::zones::Zone {
+                shape,
+                layers,
+                zones: zone.zones,
+            });
         }
     }
     // Projectiles.
@@ -1978,6 +2016,14 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
                 .map_err(|why| LevelError(format!("entity {n}'s trail: {why}")))?;
             if let Some(entity) = world.get_mut(ids[n]) {
                 entity.trail = Some(Box::new(read));
+            }
+        }
+        if let Some(trace) = &saved.trace {
+            if let Some(why) = crate::traces::trace_problem(trace) {
+                return Err(LevelError(format!("entity {n}'s Trace: {why}")));
+            }
+            if let Some(entity) = world.get_mut(ids[n]) {
+                entity.trace = Some(trace.clone());
             }
         }
         if let Some(light) = &saved.light {
@@ -2313,6 +2359,25 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
             ))
         })?;
     }
+    for [a, b] in &file.never {
+        let (Some(&a), Some(&b)) = (ids.get(*a), ids.get(*b)) else {
+            return Err(LevelError(format!(
+                "entities {a} and {b} pass through each other, and one isn't in the level"
+            )));
+        };
+        world.set_never_meet(a, b, true);
+    }
+    if let Some(gravity) = file.gravity {
+        if !gravity
+            .iter()
+            .all(|v| v.is_finite() && v.abs() <= crate::bodies::MOST_PULL)
+        {
+            return Err(LevelError(
+                "its gravity isn't a pull a level can have".to_string(),
+            ));
+        }
+        world.pull_by_code(gravity);
+    }
     Ok((world, ids))
 }
 
@@ -2379,6 +2444,9 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     }
     if !own(Part::Follows) {
         kept.follows = None;
+    }
+    if !own(Part::Trace) {
+        kept.trace = None;
     }
     if !own(Part::Text) {
         kept.text = None;

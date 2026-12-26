@@ -89,6 +89,9 @@ pub struct Body {
     pub spinning: f32,
     /// Asleep: still, and not worked out until something wakes it.
     pub asleep: bool,
+    /// Game code holds it still by itself: it goes on as it was once it's let
+    /// go.
+    pub frozen: bool,
     /// Its number among all bodies, given as it's first met and saved with
     /// it, so a loaded game works them out in the same order: 0 before.
     pub born: u64,
@@ -115,6 +118,7 @@ impl Default for Body {
             moving: [0.0, 0.0],
             spinning: 0.0,
             asleep: false,
+            frozen: false,
             born: 0,
         }
     }
@@ -127,6 +131,7 @@ impl Body {
             moving: [0.0, 0.0],
             spinning: 0.0,
             asleep: false,
+            frozen: false,
             born: 0,
             ..self.clone()
         }

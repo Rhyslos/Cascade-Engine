@@ -161,14 +161,14 @@ impl Context {
 
 /// One of the engine's events, sent to game code on an entity: the event's
 /// name in game code's `Entity` (`Frame`), and what it carries.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct Told {
     pub(super) event: &'static str,
     pub(super) carries: Carried,
 }
 
 /// What one of the engine's events carries.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) enum Carried {
     /// One of a library state's options (`FrameEvent`, `Step`).
     Option { state: &'static str, name: String },
@@ -185,6 +185,14 @@ pub(super) enum Carried {
         state: &'static str,
         /// The option's name.
         name: String,
+    },
+    /// An entity bumped into, and how: where, which way it faces there, how
+    /// fast and how hard.
+    Bump {
+        /// The entity.
+        other: EntityId,
+        /// The point, the normal, the speed and the strength.
+        how: [f32; 6],
     },
 }
 
