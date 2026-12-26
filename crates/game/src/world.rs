@@ -767,6 +767,7 @@ impl World {
             kept.mark_moved(id.index as usize);
         }
         self.bodies.mark_moved(id.index);
+        self.areas.mark_moved(id.index);
         self.recording.mark_moved(id.index);
         if let Some(kept) = self.colliders.as_mut() {
             kept.mark_moved(id.index as usize);
@@ -871,6 +872,7 @@ impl World {
         self.kinds_mut().mark(slot);
         self.changed.mark(slot);
         self.bodies.mark(slot as u32);
+        self.areas.mark(slot as u32);
         self.recording.mark(slot as u32);
     }
 
@@ -1189,6 +1191,7 @@ impl World {
                 }
                 self.kinds.get_mut().mark(at.index as usize);
                 self.bodies.mark(at.index);
+                self.areas.mark(at.index);
                 self.recording.mark(at.index);
                 going.extend(entity.children);
                 slot.generation = slot.generation.wrapping_add(1);

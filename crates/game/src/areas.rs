@@ -10,10 +10,11 @@ use crate::rays::OneWay;
 use crate::world::{EntityId, Transform, World, length};
 use crate::zones::{Placed, Zone, ZoneShape};
 use physics::areas::{Area, Does, Felt, Going, Outline};
-use physics::maths::{Place, V2, v2};
+use physics::maths::{Bounds, Place, V2, v2};
 use physics::shapes::Shape;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// The fastest wind and current, and the hardest pull, in units a second.
 pub const HARDEST: f32 = 10_000.0;
@@ -228,7 +229,60 @@ pub(crate) struct KnownAreas {
     /// What was in water, and which.
     wet: BTreeMap<EntityId, EntityId>,
     /// The bounds of those that changed, to wake what's in them.
-    stirred: Vec<physics::maths::Bounds>,
+    stirred: Vec<Bounds>,
+    /// The slots of those with areas and of what they hang from: when one of
+    /// them moves, the areas are looked at again.
+    watched: BTreeSet<u32>,
+    /// The slots changed since they were looked at.
+    changed: Vec<u32>,
+    /// They're as they were looked at, but for what's in `changed`.
+    looked: bool,
+    /// Those that are on as they push at a time.
+    now: Option<(f64, Arc<Vec<Pushing>>)>,
+}
+
+/// More changed than this, the areas are looked at again whatever it was.
+const MANY: usize = 64;
+
+impl KnownAreas {
+    /// The entity in `slot` may have changed in any way.
+    pub(crate) fn mark(&mut self, slot: u32) {
+        if !self.looked {
+            return;
+        }
+        if self.changed.len() >= MANY {
+            self.looked = false;
+            self.changed.clear();
+        } else {
+            self.changed.push(slot);
+        }
+    }
+
+    /// The entity in `slot` moved.
+    pub(crate) fn mark_moved(&mut self, slot: u32) {
+        if self.looked && !self.watched.is_empty() && self.watched.contains(&slot) {
+            self.looked = false;
+        }
+    }
+}
+
+/// An area that's on, as it pushes now.
+#[derive(Debug, Clone)]
+struct Pushing {
+    id: EntityId,
+    area: Area,
+    /// The box round it.
+    bounds: Option<Bounds>,
+}
+
+/// So near, in units, that how numbers are rounded may count.
+const NEARLY: f32 = 0.05;
+
+/// `round`, with room for rounding.
+fn nearly(round: Bounds) -> Bounds {
+    let far = [round.low.x, round.low.y, round.high.x, round.high.y];
+    let far = far.into_iter().map(f32::abs).fold(0.0, f32::max);
+    round.grown(NEARLY + far * 1.0e-6)
 }
 
 /// Everything something feels of the areas it's in.
@@ -292,9 +346,35 @@ impl World {
     /// Looks at the areas again, those that changed since last time worked
     /// out anew: whether there are any on.
     pub(crate) fn know_areas(&mut self) -> bool {
+        if self.areas.looked {
+            let changed = std::mem::take(&mut self.areas.changed);
+            let matters = |slot: &u32| {
+                let entity = self.slots.get(*slot as usize);
+                let zone = entity.and_then(|s| s.entity.as_ref()?.zone.as_ref());
+                self.areas.watched.contains(slot) || zone.is_some_and(|z| z.area.is_some())
+            };
+            if !changed.iter().any(matters) {
+                return !self.areas.known.is_empty();
+            }
+        }
+        self.look_at_areas();
+        !self.areas.known.is_empty()
+    }
+
+    /// Looks at every area again.
+    fn look_at_areas(&mut self) {
         let ids = self.having(Kind::Area);
-        if ids.is_empty() && self.areas.known.is_empty() {
-            return false;
+        self.areas.looked = true;
+        self.areas.changed.clear();
+        self.areas.watched.clear();
+        self.areas.now = None;
+        for id in &ids {
+            let mut at = Some(*id);
+            while let Some(here) = at
+                && self.areas.watched.insert(here.slot() as u32)
+            {
+                at = self.get(here).and_then(crate::world::Entity::parent);
+            }
         }
         let mut before = std::mem::take(&mut self.areas.known);
         let mut known = BTreeMap::new();
@@ -312,14 +392,13 @@ impl World {
             if !on {
                 continue;
             }
-            let was = before.remove(&id);
-            if let Some(was) = &was
-                && was.placed == placed
-                && was.zone == *zone
-            {
-                known.insert(id, was.clone());
-                continue;
-            }
+            let was = match before.remove(&id) {
+                Some(was) if was.placed == placed && was.zone == *zone => {
+                    known.insert(id, was);
+                    continue;
+                }
+                was => was,
+            };
             let zone = zone.clone();
             let pieces = pieces_of(&zone, &placed);
             let now = Known {
@@ -336,13 +415,25 @@ impl World {
             self.areas.stirred.extend(gone.bounds());
         }
         self.areas.known = known;
-        !self.areas.known.is_empty()
     }
 
-    /// The areas that are on, as the physics works them out at `time`:
-    /// gravity first, and of those the one that goes first.
-    fn areas_now(&self, time: f64) -> Vec<(EntityId, Area)> {
-        let mut found: Vec<(EntityId, Area)> = Vec::new();
+    /// The areas that are on, as the physics works them out now: gravity
+    /// first, and of those the one that goes first.
+    fn areas_now(&mut self) -> Arc<Vec<Pushing>> {
+        let time = self.area_time;
+        match &self.areas.now {
+            Some((at, now)) if *at == time => Arc::clone(now),
+            _ => {
+                let now = Arc::new(self.areas_at(time));
+                self.areas.now = Some((time, Arc::clone(&now)));
+                now
+            }
+        }
+    }
+
+    /// As [`World::areas_now`], worked out anew.
+    fn areas_at(&self, time: f64) -> Vec<Pushing> {
+        let mut found: Vec<Pushing> = Vec::new();
         let mut order: Vec<(&EntityId, &Known)> = self.areas.known.iter().collect();
         order.sort_by_key(|(id, known)| {
             let area = known.zone.area.as_deref();
@@ -394,7 +485,11 @@ impl World {
                 from: Place::from(known.placed.position),
                 does,
             };
-            found.push((*id, area));
+            found.push(Pushing {
+                id: *id,
+                bounds: area.bounds(),
+                area,
+            });
         }
         found
     }
@@ -422,7 +517,7 @@ impl World {
 
     /// Notes that `id`, going at `moving`, is in the water of one of `areas` or
     /// in none, and plays its splash as it comes in fast enough.
-    fn note_wet(&mut self, id: EntityId, areas: &[(EntityId, Area)], moving: V2) {
+    fn note_wet(&mut self, id: EntityId, areas: &[Pushing], moving: V2) {
         let at = self.world_transform(id).map(|t| t.position);
         let Some(area) = self
             .get(id)
@@ -431,12 +526,14 @@ impl World {
         else {
             return;
         };
-        let water = areas.iter().find(|(on, a)| {
-            let known = self.areas.known.get(on);
-            matches!(a.does, Does::Water { .. })
-                && known.is_some_and(|k| k.zone.placed(&k.placed).overlaps(&area))
+        let near = nearly(Bounds::new(area[0].into(), area[1].into()));
+        let water = areas.iter().find(|p| {
+            matches!(p.area.does, Does::Water { .. })
+                && p.bounds.is_none_or(|b| b.meets(&near))
+                && (self.areas.known.get(&p.id))
+                    .is_some_and(|k| k.zone.placed(&k.placed).overlaps(&area))
         });
-        let Some((on, _)) = water else {
+        let Some(Pushing { id: on, .. }) = water else {
             self.areas.wet.remove(&id);
             return;
         };
@@ -458,7 +555,7 @@ impl World {
     /// `share` how much of the world's gravity it takes.
     fn feels(
         &self,
-        areas: &[(EntityId, Area)],
+        areas: &[&Pushing],
         id: EntityId,
         material: &str,
         (outlines, going): (&[Outline], &Going),
@@ -467,8 +564,21 @@ impl World {
         let mut gravity = V2::from(self.gravity());
         let mut all = Felt::default();
         let mut replaced = false;
-        for (on, area) in areas {
-            if !self.area_takes(*on, id, material) {
+        // Where it'll be half way through, as `Area::felt` looks.
+        let middle = going.middle.moved(going.moving * (seconds * 0.5));
+        let middle = middle.seen_from(Place::new(0.0, 0.0));
+        let mut points = outlines.iter().flat_map(|o| &o.points).map(|p| *p + middle);
+        let Some(first) = points.next() else {
+            return (gravity, all);
+        };
+        let round = Bounds::new(first, first);
+        let round = points.fold(round, |b, p| b.with(&Bounds::new(p, p)));
+        let round = nearly(round);
+        for pushing in areas {
+            let (on, area) = (pushing.id, &pushing.area);
+            if !pushing.bounds.is_some_and(|b| b.meets(&round))
+                || !self.area_takes(on, id, material)
+            {
                 continue;
             }
             let instead = matches!(area.does, Does::Gravity { instead: true, .. });
@@ -507,10 +617,24 @@ impl World {
         if !self.know_areas() {
             return None;
         }
-        let time = self.area_time;
-        let areas = self.areas_now(time);
-        let bits = self.own_bits(id, per_unit);
+        let areas = self.areas_now();
         let at = self.middle_of(id, per_unit)?;
+        let placed = self.world_transform(id)?;
+        let round = crate::colliders::area_of(self.get(id)?, &placed, per_unit)?;
+        let round = Bounds::new(round[0].into(), round[1].into());
+        let round = nearly(round.swept(V2::from(moving) * seconds));
+        let near: Vec<&Pushing> = (areas.iter())
+            .filter(|p| p.bounds.is_some_and(|b| b.meets(&round)))
+            .collect();
+        if near.is_empty() {
+            self.note_wet(id, &areas, moving.into());
+            return Some(Feels {
+                gravity: self.gravity(),
+                any: true,
+                ..Feels::default()
+            });
+        }
+        let bits = self.own_bits(id, per_unit);
         let outlines = physics::areas::outlines_from(&bits, V2::from(at));
         let size: f32 = bits.iter().map(physics::shapes::area_of).sum();
         let entity = self.get(id)?;
@@ -527,7 +651,7 @@ impl World {
             weight: weight.unwrap_or(size).max(0.01),
             turning: 1.0,
         };
-        let (gravity, felt) = self.feels(&areas, id, &material, (&outlines, &going), seconds);
+        let (gravity, felt) = self.feels(&near, id, &material, (&outlines, &going), seconds);
         self.note_wet(id, &areas, going.moving);
         Some(Feels {
             gravity: gravity.into(),
@@ -556,35 +680,36 @@ impl World {
             weight: 1.0,
             turning: 1.0,
         };
-        let areas = self.areas_now(self.area_time);
+        let areas = self.areas_now();
         let (pulls, others): (Vec<_>, Vec<_>) = areas
-            .into_iter()
-            .partition(|(_, a)| matches!(a.does, Does::Pull { .. } | Does::Gravity { .. }));
+            .iter()
+            .partition(|p| matches!(p.area.does, Does::Pull { .. } | Does::Gravity { .. }));
         let (gravity, felt) = self.feels(&pulls, id, "", (&outlines, &going), 1.0 / 60.0);
         let under = self.feels(&others, id, "", (&outlines, &going), 1.0 / 60.0);
         ((gravity + felt.push).into(), under.1.share)
     }
 
-    /// How the wind blows at `at`, in units a second: nothing where none does.
-    pub fn wind_at(&self, at: [f32; 2]) -> [f32; 2] {
-        let windy = self.areas.known.values().any(|k| {
+    /// The winds that blow now.
+    pub(crate) fn winds(&self) -> Winds {
+        let is_wind = |k: &Known| {
             let area = k.zone.area.as_deref();
             area.is_some_and(|a| a.does == What::Wind)
-        });
-        if !windy {
-            return [0.0, 0.0];
+        };
+        if !self.areas.known.values().any(is_wind) {
+            return Winds::default();
         }
-        let mut all = [0.0, 0.0];
-        for (id, area) in self.areas_now(self.area_time) {
-            let known = self.areas.known.get(&id);
-            let inside = known.is_some_and(|k| k.zone.placed(&k.placed).contains(at));
-            if let Does::Wind { speed, .. } = area.does
-                && inside
-            {
-                all = [all[0] + speed.x, all[1] + speed.y];
+        let now = match &self.areas.now {
+            Some((at, now)) if *at == self.area_time => Arc::clone(now),
+            _ => Arc::new(self.areas_at(self.area_time)),
+        };
+        let blows = |p: &Pushing| {
+            let known = self.areas.known.get(&p.id)?;
+            match p.area.does {
+                Does::Wind { speed, .. } => Some((known.zone.placed(&known.placed), speed)),
+                _ => None,
             }
-        }
-        all
+        };
+        Winds(now.iter().filter_map(blows).collect())
     }
 
     /// Pushes out from `at` everything no farther than `radius`, `strength`
@@ -707,8 +832,23 @@ impl World {
     }
 }
 
+/// The winds that blow: where, and how fast.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Winds(Vec<(Placed, V2)>);
+
+impl Winds {
+    /// How the wind blows at `at`, in units a second: nothing where none does.
+    pub(crate) fn at(&self, at: [f32; 2]) -> [f32; 2] {
+        let mut all = [0.0, 0.0];
+        for (_, speed) in self.0.iter().filter(|(placed, _)| placed.contains(at)) {
+            all = [all[0] + speed.x, all[1] + speed.y];
+        }
+        all
+    }
+}
+
 impl Known {
-    fn bounds(&self) -> Option<physics::maths::Bounds> {
+    fn bounds(&self) -> Option<Bounds> {
         Area {
             pieces: self.pieces.clone(),
             from: Place::from(self.placed.position),
@@ -731,13 +871,14 @@ impl Bodies {
         if !any {
             return;
         }
-        let areas = world.areas_now(world.area_time);
+        let areas = world.areas_now();
+        let all: Vec<&Pushing> = areas.iter().collect();
         let mut found: BTreeMap<EntityId, physics::body::Key> = BTreeMap::new();
-        for (on, area) in &areas {
-            let Some(bounds) = area.bounds() else {
+        for one in areas.iter() {
+            let Some(bounds) = one.bounds else {
                 continue;
             };
-            let known = world.areas.known.get(on);
+            let known = world.areas.known.get(&one.id);
             let gusts = known
                 .and_then(|k| k.zone.area.as_deref())
                 .is_some_and(|a| a.varies > 0.0);
@@ -773,7 +914,7 @@ impl Bodies {
                 turning: state.turning,
             };
             let material = self.made_of(world, key, 0, id);
-            let felt = world.feels(&areas, id, &material, (&outlines, &going), seconds);
+            let felt = world.feels(&all, id, &material, (&outlines, &going), seconds);
             let (gravity, felt) = felt;
             let share = world
                 .get(id)
