@@ -177,6 +177,12 @@ impl Bit {
         self.line.is_some()
     }
 
+    /// It with everything within `more` of it too.
+    pub fn rounder(mut self, more: f32) -> Self {
+        self.radius += more;
+        self
+    }
+
     /// It moved by `by` after turning by `turn`.
     pub(crate) fn placed(&self, by: V2, turn: Turn) -> Bit {
         let mut bit = *self;

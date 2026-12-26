@@ -203,7 +203,7 @@ fn shape_of(collider: &Collider, seen: &Transform, turns: bool) -> Option<physic
             at: place(*offset),
             size: thick(*size, scale),
             angle: if turns { seen.rotation } else { 0.0 },
-            rounded: 0.0,
+            rounded: collider.rounded.max(0.0) * scale,
         }),
         Shape::Circle { radius, offset } => Some(Is::Round {
             at: place(*offset),
@@ -233,6 +233,12 @@ fn shape_of(collider: &Collider, seen: &Transform, turns: bool) -> Option<physic
     }
 }
 
+/// What's wrong with `collider`'s shape, in words that say how to mend it.
+pub fn shape_problem(collider: &Collider) -> Option<String> {
+    let shape = shape_of(collider, &Transform::at([0.0, 0.0]), true)?;
+    shape.bits().err().map(|unfit| unfit.0)
+}
+
 /// The way one-way things are solid from, for something turned by `turn`.
 fn up_of(turn: f32) -> V2 {
     Turn::by(turn).back(v2(0.0, 1.0))
@@ -247,7 +253,7 @@ fn parts_of(
     frame: f32,
     per_unit: f32,
 ) -> Vec<Part> {
-    let Some(collider) = &entity.collider else {
+    let Some(collider) = entity.blocking() else {
         return Vec::new();
     };
     let (surface, weight) = surface_of(collider);
@@ -435,7 +441,7 @@ impl Bodies {
                 },
             ));
         }
-        let collider = entity.collider.as_ref()?;
+        let collider = entity.blocking()?;
         if collider.shape == Shape::Tiles || Self::owner(world, id) != id {
             return None;
         }
@@ -802,7 +808,7 @@ impl Bodies {
             self.forget_ground(id);
             return;
         };
-        let (Some(map), Some(collider)) = (entity.tiles.as_deref(), &entity.collider) else {
+        let (Some(map), Some(collider)) = (entity.tiles.as_deref(), entity.blocking()) else {
             self.forget_ground(id);
             return;
         };

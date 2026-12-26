@@ -1352,7 +1352,11 @@ impl Editor {
             }
             let ink = self.collider_ink(entity);
             let (size, offset) = match collider.shape {
-                game::colliders::Shape::Box { size, offset } if !collider.turns => (size, offset),
+                game::colliders::Shape::Box { size, offset }
+                    if !collider.turns && collider.rounded == 0.0 =>
+                {
+                    (size, offset)
+                }
                 _ => {
                     self.shape_outline(painter, view, &placed, collider, ink);
                     continue;
@@ -1392,9 +1396,12 @@ impl Editor {
         }
     }
 
-    /// The colour a collider of `entity` is outlined in: fainter while its
-    /// body sleeps, with Show › Bodies.
+    /// The colour a collider of `entity` is outlined in: fainter while it's
+    /// switched off, or its body sleeps with Show › Bodies.
     fn collider_ink(&self, entity: &game::world::Entity) -> egui::Color32 {
+        if entity.blocking().is_none() {
+            return colour::COLLIDER.gamma_multiply(0.25);
+        }
         let sleeps = entity.body.as_deref().is_some_and(|b| b.asleep);
         if self.show_bodies && sleeps {
             colour::COLLIDER.gamma_multiply(0.45)

@@ -57,7 +57,7 @@ impl PointerEvent {
 
 impl World {
     /// The entity the mouse at `at` (in the world) points at: of those
-    /// whose zone, or else box collider, holds it, the smallest; none
+    /// whose zone, or else collider, holds it, the smallest; none
     /// hidden. `per_unit` is the game's pixels a unit.
     pub fn pointed_at(&mut self, at: [f32; 2], per_unit: f32) -> Option<EntityId> {
         let size = |a: &crate::grid::Area| (a[1][0] - a[0][0]) * (a[1][1] - a[0][1]);
@@ -83,9 +83,7 @@ impl World {
         let around = [[at[0] - tiny, at[1] - tiny], [at[0] + tiny, at[1] + tiny]];
         for block in self.blocks_in(around, per_unit) {
             let a = block.area;
-            let holds =
-                a[0][0] <= at[0] && at[0] <= a[1][0] && a[0][1] <= at[1] && at[1] <= a[1][1];
-            if holds
+            if self.block_holds(&block, at)
                 && block.cell.is_none()
                 && block.line.is_none()
                 && !found.iter().any(|(_, id)| *id == block.entity)

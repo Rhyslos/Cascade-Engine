@@ -89,6 +89,8 @@ fn one_way_is_said() {
             layers: crate::colliders::FIRST_LAYER,
             carries: false,
             turns: false,
+            rounded: 0.0,
+            on: true,
             surface: None,
             walked_over: Vec::new(),
         },
@@ -225,6 +227,8 @@ mod random {
                         layers: crate::colliders::FIRST_LAYER,
                         carries: false,
                         turns: false,
+                        rounded: 0.0,
+                        on: true,
                         surface: None,
                         walked_over: Vec::new(),
                     })
@@ -398,4 +402,43 @@ fn a_tile_s_outline_moves_with_its_pivot() {
     let map = world.get_mut(ground).unwrap().tiles.as_mut().unwrap();
     map.tiles = std::sync::Arc::new(vec![post(Some([4.0, 16.0]))]);
     assert!(!blocks(&mut world, 0.1) && blocks(&mut world, 0.4) && blocks(&mut world, 0.65));
+}
+
+#[test]
+fn a_shape_is_outlined_where_it_blocks() {
+    let mut placed = Transform::at([3.0, 1.0]);
+    placed.rotation = 0.7;
+    let size = [2.0, 1.0];
+    let offset = [0.5, 0.5];
+    let shapes = [
+        Shape::Box { size, offset },
+        Shape::Pill { size, offset },
+        Shape::Pill {
+            size: [1.0, 2.0],
+            offset,
+        },
+        Shape::Circle {
+            radius: 0.6,
+            offset,
+        },
+    ];
+    for shape in shapes {
+        for (turns, rounded) in [(true, 0.0), (true, 0.3), (false, 0.3)] {
+            let collider = Collider {
+                turns,
+                rounded,
+                ..Collider::solid(shape.clone())
+            };
+            let points = outline(&placed, &collider).unwrap();
+            let real = crate::shaped::Real::of(&placed, &collider).unwrap();
+            let middle = placed.then(&Transform::at(offset)).position;
+            for p in points {
+                let by = |t: f32| [0, 1].map(|n| middle[n] + (p[n] - middle[n]) * t);
+                assert!(
+                    real.holds(by(0.999)) && !real.holds(by(1.01)),
+                    "{collider:?}"
+                );
+            }
+        }
+    }
 }

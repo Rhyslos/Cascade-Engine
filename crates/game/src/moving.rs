@@ -168,7 +168,7 @@ impl World {
         // Standing on something that carries it: remembered with where
         // that is now.
         let on = under.iter().find_map(|b| {
-            let carries = self.get(b.entity)?.collider.as_ref()?.carries;
+            let carries = self.get(b.entity)?.blocking()?.carries;
             carries
                 .then(|| self.world_transform(b.entity))
                 .flatten()
@@ -200,7 +200,7 @@ impl World {
     /// moved.
     fn carried(&self, id: EntityId) -> Option<(EntityId, [f32; 2])> {
         let (carrier, was) = self.moves.get(&id)?.on?;
-        if !self.get(carrier)?.collider.as_ref()?.carries {
+        if !self.get(carrier)?.blocking()?.carries {
             return None;
         }
         let now = self.world_transform(carrier)?.position;
@@ -462,7 +462,7 @@ impl World {
             rotation: 0.0,
             ..placed
         };
-        let (area, layers) = match &entity.collider {
+        let (area, layers) = match entity.blocking() {
             Some(collider) => match &collider.shape {
                 Shape::Box { size, offset } => {
                     (box_area(&upright, *size, *offset), collider.layers)

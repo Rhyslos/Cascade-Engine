@@ -994,6 +994,8 @@ fn ledge() -> World {
         layers: crate::colliders::FIRST_LAYER,
         carries: false,
         turns: false,
+        rounded: 0.0,
+        on: true,
         surface: None,
         walked_over: Vec::new(),
     });

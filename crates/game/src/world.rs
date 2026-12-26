@@ -281,6 +281,11 @@ pub struct Entity {
 }
 
 impl Entity {
+    /// Its collider, unless it's switched off.
+    pub fn blocking(&self) -> Option<&crate::colliders::Collider> {
+        self.collider.as_ref().filter(|c| c.on)
+    }
+
     /// Its parent, if it has one.
     pub fn parent(&self) -> Option<EntityId> {
         self.parent
@@ -985,16 +990,15 @@ impl World {
         colliders.give_back(parts);
     }
 
-    /// For each of `areas` in turn, the box colliders meeting it, as
-    /// (which area, the collider's entity, its box, its layers): what a
-    /// zone can hold. The grid of colliders is brought up to date once for
+    /// For each of `areas` in turn, the colliders meeting it: what a zone
+    /// can hold. The grid of colliders is brought up to date once for
     /// them all, and tile maps and lines, which a zone never holds, aren't
     /// cut into cells.
     pub(crate) fn boxes_in_each(
         &mut self,
         areas: &[crate::grid::Area],
         per_unit: f32,
-        found: &mut Vec<(usize, EntityId, crate::grid::Area, u16)>,
+        found: &mut Vec<crate::shaped::Held>,
     ) {
         found.clear();
         let mut colliders = self.colliders.take().unwrap_or_default();
@@ -1003,14 +1007,23 @@ impl World {
         });
         for (n, area) in areas.iter().enumerate() {
             colliders.each_near(self, *area, |id, placed| {
-                let Some(collider) = self.get(id).and_then(|e| e.collider.as_ref()) else {
+                let Some(entity) = self.get(id) else {
                     return;
                 };
-                if let crate::colliders::Shape::Box { size, offset } = collider.shape {
-                    let own = crate::colliders::box_area(placed, size, offset);
-                    if crate::grid::meet(&own, area) {
-                        found.push((n, id, own, collider.layers));
-                    }
+                let Some(collider) = entity.blocking() else {
+                    return;
+                };
+                if matches!(
+                    collider.shape,
+                    crate::colliders::Shape::Tiles | crate::colliders::Shape::Line { .. }
+                ) {
+                    return;
+                }
+                if let Some(own) = crate::colliders::area_of(entity, placed, per_unit)
+                    && crate::grid::meet(&own, area)
+                {
+                    let real = crate::shaped::Real::of(placed, collider);
+                    found.push((n, id, own, real, collider.layers));
                 }
             });
         }
@@ -1203,7 +1216,7 @@ mod record_size {
         // And to 664 with a look's palette, kept there for the same reason.
         // And to 672 with the way it walks, kept apart: a pointer is the least;
         // 680 with its light, 688 with its sound and 696 with its trail, the same.
-        // 720 with its body, and what its collider is like to touch, the same.
-        assert!(size <= 720, "an entity's record is {size} bytes");
+        // 728 with its body, and what its collider is like to touch, the same.
+        assert!(size <= 728, "an entity's record is {size} bytes");
     }
 }

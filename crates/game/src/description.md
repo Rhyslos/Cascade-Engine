@@ -73,6 +73,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `tables_text.rs` | Data tables as files and as CSV. |
 | `texts.rs` | Text in the world. |
 | `screens.rs` | Screens: their parts, and where each goes. |
+| `shaped.rs` | The real shape of what blocks (circles, pills, freeform and turned boxes), for rays, zones, hitboxes, projectiles, the mouse and routes. |
 | `shapes.rs` | Drawn shapes: points and bends, their outline, filling it with triangles, and whether a place is on one. |
 | `conversations.rs` | Conversations: their nodes, and the way through. |
 | `dialogue_box.rs` | The dialogue box, as a screen. |

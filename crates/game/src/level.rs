@@ -29,7 +29,8 @@
 //! stands on it: `[entity.collider]` under its entity. A circle has a `radius`
 //! and an `offset`; a pill is a box with `pill = true`; an outline is
 //! `outline = [[…], …]`. `turns = true` for a box that turns with its
-//! entity, and `surface = { grip = 0.6, bounce = 0.5 }` for what it's like to
+//! entity, `rounded = 0.2` for round corners, `off = true` for one switched
+//! off, and `surface = { grip = 0.6, bounce = 0.5 }` for what it's like to
 //! touch, each part left out as made.
 //!
 //! A body is `[entity.body]`, each of its settings left out as made: how it
@@ -803,6 +804,12 @@ struct SavedCollider {
     /// A box that turns with its entity.
     #[serde(default, skip_serializing_if = "is_false")]
     turns: bool,
+    /// How round a box's corners are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rounded: Option<f64>,
+    /// It's switched off, blocking nothing.
+    #[serde(default, skip_serializing_if = "is_false")]
+    off: bool,
     /// What it's like to touch, when it isn't as made.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     surface: Option<SavedSurface>,
@@ -1166,6 +1173,8 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                     pill: false,
                     outline: None,
                     turns: collider.turns,
+                    rounded: (collider.rounded != 0.0).then(|| written(collider.rounded)),
+                    off: !collider.on,
                     surface: collider.surface.as_deref().map(saved_surface),
                     size: None,
                     offset: None,
@@ -1706,6 +1715,11 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
                 layers,
                 carries: saved.carries,
                 turns: saved.turns,
+                rounded: match saved.rounded {
+                    Some(rounded) => read_number(rounded, "collider", n)?.clamp(0.0, BIGGEST),
+                    None => 0.0,
+                },
+                on: !saved.off,
                 surface: match &saved.surface {
                     Some(surface) => Some(Box::new(read_surface(surface, n)?)),
                     None => None,

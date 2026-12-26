@@ -1249,5 +1249,8 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Things stop spinning by themselves a little** (0.3), and rolling is a little hard (0.02), so a ball on flat ground comes to rest. *Alternative:* balls that roll for ever.
 - **Until the new mover, characters are walked round by bodies, not pushed by them:** a crate lands on the hero and slides off. *Alternative:* no bodies in the game before the new mover.
 - **Project settings › Slopes is now Physics,** with gravity on it. *Alternative:* a page of its own for gravity.
+- **A drawn collider shape is called Freeform,** as a zone's is. *Alternative:* Outline, as on tiles.
+- **Zones, hitboxes, rays, projectiles, the mouse and villagers' ways now see a collider's real shape.** Upright boxes answer exactly as before.
+- **A collider can be switched off** and stays on its entity. *Alternative:* taking it off and putting it back.
 - **The physics uses the small open library `wide`** to work four things out at once. *Alternative:* the same by hand, which needs unchecked code.
 - **Left out:** liquids and sand, ropes that wrap round corners, rewinding a game, physics on several cores. *Alternative:* any of them, once a game asks.
