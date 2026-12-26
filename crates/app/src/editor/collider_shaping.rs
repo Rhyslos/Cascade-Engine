@@ -4,7 +4,8 @@
 //!   moves it, a click picks it, and `Delete` takes the picked one away
 //!   (never below two). A small + between two points adds one there, a
 //!   drag moving it on.
-//! - **a freeform shape:** as a line, closed (never below three points).
+//! - **a freeform shape:** as a line, closed (never below three points), and
+//!   each of its holes the same; a hole's third last point takes it away.
 //! - **a box or a pill:** a square handle in the middle of each edge; a drag
 //!   moves that edge, the opposite one staying, changing its size and
 //!   offset together.
@@ -131,6 +132,41 @@ impl Editor {
         self.message = Some(step);
     }
 
+    /// Gives `id`'s freeform collider the outline of what's seen of its
+    /// picture.
+    pub(super) fn trace_collider(&mut self, id: EntityId) {
+        let picture = self.look_parts(id).and_then(|p| p.into_iter().next());
+        let (Some(picture), Some([w, h])) = (picture, self.look_units(id)) else {
+            self.message =
+                Some("Its picture can't be read, so there's nothing to trace".to_string());
+            return;
+        };
+        let cell = [picture.width().max(1), picture.height().max(1)];
+        let alpha: Vec<u8> = picture.pixels().map(|p| p.0[3]).collect();
+        let outline = game::tiles::trace_outline(&alpha, cell);
+        // Standing on its entity's place, as its picture does.
+        let place = |p: [f32; 2]| {
+            [
+                (p[0] / cell[0] as f32 - 0.5) * w,
+                (1.0 - p[1] / cell[1] as f32) * h,
+            ]
+        };
+        let points = if outline.is_empty() {
+            vec![[-w / 2.0, 0.0], [w / 2.0, 0.0], [w / 2.0, h], [-w / 2.0, h]]
+        } else {
+            outline.into_iter().map(place).collect()
+        };
+        let count = points.len();
+        self.set_collider_shape(
+            id,
+            Shape::Outline {
+                points,
+                holes: Vec::new(),
+            },
+        );
+        self.keep_collider(id, |n| format!("Trace {n}'s collider: {count} points"));
+    }
+
     /// Takes the view's presses and drags on the shaped collider's handles.
     /// Whether it took them, so they don't pick or move things too.
     pub(super) fn shape_collider_in_view(
@@ -189,8 +225,8 @@ impl Editor {
             what,
             before: shape.clone(),
         };
-        if let Some((points, closed)) = points_of(&shape) {
-            let screen = line_on_screen(view, &placed, points);
+        if let Some((points, rings)) = points_of(&shape) {
+            let screen = line_on_screen(view, &placed, &points);
             if let Some(index) = super::zone_shaping::nearest_point(&screen, at, HANDLE_REACH) {
                 self.collider_shaping.picked = Some(index);
                 if started {
@@ -201,7 +237,8 @@ impl Editor {
                 }
                 return true;
             }
-            let middles = middles_of(&screen, closed);
+            let edges = with_room(edges_of(&rings), &screen);
+            let middles = middles_of(&screen, &edges);
             if let Some(edge) = super::zone_shaping::nearest_point(&middles, at, HANDLE_REACH) {
                 if points.len() >= MOST_POINTS {
                     self.message = Some(format!(
@@ -209,9 +246,12 @@ impl Editor {
                     ));
                     return true;
                 }
-                let mut added = points.to_vec();
-                added.insert(edge + 1, placed.into_local(world_at(middles[edge])));
-                self.set_collider_shape(id, with_points(added, closed));
+                let at = placed.into_local(world_at(middles[edge]));
+                let edge = edges[edge].0;
+                let Some(added) = with_added(&shape, edge, at) else {
+                    return true;
+                };
+                self.set_collider_shape(id, added);
                 self.collider_shaping.picked = Some(edge + 1);
                 if started {
                     self.collider_shaping.drag = Some(start(Dragged::Point {
@@ -245,7 +285,7 @@ impl Editor {
         let Some((id, _, _, shape)) = self.collider_shaped() else {
             return false;
         };
-        let Some((points, closed)) = points_of(&shape) else {
+        let Some((_, rings)) = points_of(&shape) else {
             return false;
         };
         if input.key_pressed(egui::Key::Escape) {
@@ -258,18 +298,17 @@ impl Editor {
         let Some(index) = self.collider_shaping.picked else {
             return false;
         };
-        let (least, what) = if closed { (3, "shape") } else { (2, "line") };
-        if points.len() <= least {
+        let Some(fewer) = without(&shape, index) else {
+            let (least, what) = match rings.first() {
+                Some(Ring { closed: false, .. }) => (2, "line"),
+                _ => (3, "shape"),
+            };
             self.message = Some(format!(
                 "A {what} keeps at least {least} points: remove the collider from its card's ⋯ menu instead"
             ));
             return true;
-        }
-        let mut fewer = points.to_vec();
-        if index < fewer.len() {
-            fewer.remove(index);
-        }
-        self.set_collider_shape(id, with_points(fewer, closed));
+        };
+        self.set_collider_shape(id, fewer);
         self.collider_shaping.picked = None;
         self.keep_collider(id, |n| format!("Delete a point of {n}'s collider"));
         true
@@ -290,9 +329,9 @@ impl Editor {
         };
         let painter = ui.painter().with_clip_rect(view.picture);
         let ring = egui::Stroke::new(1.5, colour::COLLIDER);
-        if let Some((points, closed)) = points_of(&collider.shape) {
-            let screen = line_on_screen(view, &placed, points);
-            for at in middles_of(&screen, closed) {
+        if let Some((points, rings)) = points_of(&collider.shape) {
+            let screen = line_on_screen(view, &placed, &points);
+            for at in middles_of(&screen, &with_room(edges_of(&rings), &screen)) {
                 let thin = egui::Stroke::new(1.0, colour::COLLIDER);
                 painter.circle(at, 4.0, colour::VIEWPORT, thin);
                 for arm in [egui::vec2(2.0, 0.0), egui::vec2(0.0, 2.0)] {
@@ -317,23 +356,100 @@ impl Editor {
     }
 }
 
-/// A line's or a freeform shape's points, and whether the last joins the
-/// first.
-fn points_of(shape: &Shape) -> Option<(&[[f32; 2]], bool)> {
+/// A line, an outline or one of its holes, among all a shape's points: where
+/// its own begin, how many they are, and whether the last joins the first.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Ring {
+    from: usize,
+    count: usize,
+    closed: bool,
+}
+
+/// A line's or a freeform shape's points, its holes' after its outline's, and
+/// which are whose.
+fn points_of(shape: &Shape) -> Option<(Vec<[f32; 2]>, Vec<Ring>)> {
+    let ring = |from: usize, count: usize, closed: bool| Ring {
+        from,
+        count,
+        closed,
+    };
     match shape {
-        Shape::Line { points } => Some((points, false)),
-        Shape::Outline { points } => Some((points, true)),
+        Shape::Line { points } => Some((points.clone(), vec![ring(0, points.len(), false)])),
+        Shape::Outline { points, holes } => {
+            let mut all = points.clone();
+            let mut rings = vec![ring(0, points.len(), true)];
+            for hole in holes {
+                rings.push(ring(all.len(), hole.len(), true));
+                all.extend(hole);
+            }
+            Some((all, rings))
+        }
         _ => None,
     }
 }
 
-/// The line, or the freeform shape if `closed`, of `points`.
-fn with_points(points: Vec<[f32; 2]>, closed: bool) -> Shape {
-    if closed {
-        Shape::Outline { points }
-    } else {
-        Shape::Line { points }
+/// The points the edges of `rings` go between, by their places among all.
+fn edges_of(rings: &[Ring]) -> Vec<(usize, usize)> {
+    let of = |r: &Ring| {
+        let (from, count) = (r.from, r.count);
+        let edges = if r.closed { count } else { count - 1 };
+        (0..edges).map(move |n| (from + n, from + (n + 1) % count))
+    };
+    rings.iter().flat_map(of).collect()
+}
+
+/// The line, outline or hole of `shape` the point `index` of all is one of,
+/// and which of it.
+fn ring_of(shape: &mut Shape, mut index: usize) -> Option<(&mut Vec<[f32; 2]>, usize)> {
+    match shape {
+        Shape::Line { points } => (index < points.len()).then_some((points, index)),
+        Shape::Outline { points, holes } => {
+            for ring in std::iter::once(points).chain(holes) {
+                if index < ring.len() {
+                    return Some((ring, index));
+                }
+                index -= ring.len();
+            }
+            None
+        }
+        _ => None,
     }
+}
+
+/// `shape` with a point at `at` after the point `index`.
+fn with_added(shape: &Shape, index: usize, at: [f32; 2]) -> Option<Shape> {
+    let mut shape = shape.clone();
+    let (ring, n) = ring_of(&mut shape, index)?;
+    ring.insert(n + 1, at);
+    Some(shape)
+}
+
+/// `shape` without its point `index`: a hole of three goes with it, and
+/// nothing's given if there'd be too few for a line or an outline.
+fn without(shape: &Shape, index: usize) -> Option<Shape> {
+    let mut shape = shape.clone();
+    let least = if matches!(shape, Shape::Line { .. }) {
+        2
+    } else {
+        3
+    };
+    let outer = match &shape {
+        Shape::Line { points } | Shape::Outline { points, .. } => points.len(),
+        _ => return None,
+    };
+    let (ring, n) = ring_of(&mut shape, index)?;
+    if ring.len() > least {
+        ring.remove(n);
+        return Some(shape);
+    }
+    if index < outer {
+        return None;
+    }
+    ring.clear();
+    if let Shape::Outline { holes, .. } = &mut shape {
+        holes.retain(|hole| !hole.is_empty());
+    }
+    Some(shape)
 }
 
 /// How far `collider`'s edges are turned, its entity standing at `placed`: a
@@ -350,15 +466,14 @@ fn turned(collider: &game::colliders::Collider, placed: &Transform) -> f32 {
 fn dragged(placed: &Transform, turned: f32, drag: &ColliderDrag, to: [f32; 2]) -> Option<Shape> {
     match (drag.what, &drag.before) {
         (Dragged::Point { index, added }, before) => {
-            let (points, closed) = points_of(before)?;
-            let mut points = points.to_vec();
             let to = placed.into_local(to);
             if added {
-                points.insert(index, to);
-            } else {
-                *points.get_mut(index)? = to;
+                return with_added(before, index.checked_sub(1)?, to);
             }
-            Some(with_points(points, closed))
+            let mut moved = before.clone();
+            let (ring, n) = ring_of(&mut moved, index)?;
+            ring[n] = to;
+            Some(moved)
         }
         (Dragged::Edge(edge), Shape::Box { size, offset }) => {
             let (size, offset) = edge_moved(placed, turned, (*size, *offset), edge, to);
@@ -404,7 +519,7 @@ fn size_handles(
 }
 
 /// `at` on the snapping `step` of the world, while snapping is on.
-fn snapped(at: [f32; 2], step: Option<f32>) -> [f32; 2] {
+pub(super) fn snapped(at: [f32; 2], step: Option<f32>) -> [f32; 2] {
     match step.filter(|s| *s > 0.0) {
         Some(step) => at.map(|v| (v / step).round() * step),
         None => at,
@@ -427,14 +542,16 @@ pub(super) fn middles(screen: &[egui::Pos2]) -> Vec<egui::Pos2> {
         .collect()
 }
 
-/// The middle of each side between the points of `screen`, going round if
-/// `closed`.
-fn middles_of(screen: &[egui::Pos2], closed: bool) -> Vec<egui::Pos2> {
-    let mut found = middles(screen);
-    if closed && let (Some(first), Some(last)) = (screen.first(), screen.last()) {
-        found.push(*last + (*first - *last) / 2.0);
-    }
-    found
+/// Those of `edges` long enough on the screen for a + between their points.
+fn with_room(mut edges: Vec<(usize, usize)>, screen: &[egui::Pos2]) -> Vec<(usize, usize)> {
+    edges.retain(|(a, b)| screen[*a].distance(screen[*b]) >= HANDLE_REACH * 3.0);
+    edges
+}
+
+/// The middle of each of `edges` between two points of `screen`.
+fn middles_of(screen: &[egui::Pos2], edges: &[(usize, usize)]) -> Vec<egui::Pos2> {
+    let middle = |(a, b): &(usize, usize)| screen[*a] + (screen[*b] - screen[*a]) / 2.0;
+    edges.iter().map(middle).collect()
 }
 
 /// `[x, y]` turned by `by`.
@@ -507,6 +624,42 @@ pub(super) fn edge_moved(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The line, or the freeform shape if `closed`, of `points`.
+    fn with_points(points: Vec<[f32; 2]>, closed: bool) -> Shape {
+        if closed {
+            Shape::Outline {
+                points,
+                holes: Vec::new(),
+            }
+        } else {
+            Shape::Line { points }
+        }
+    }
+
+    #[test]
+    fn a_hole_s_points_are_changed_after_its_outline_s_and_its_last_three_go_together() {
+        let square = |h: f32| vec![[-h, -h], [h, -h], [h, h], [-h, h]];
+        let room = Shape::Outline {
+            points: square(2.0),
+            holes: vec![square(1.0)],
+        };
+        let (points, rings) = points_of(&room).unwrap();
+        assert_eq!(points.len(), 8);
+        let edges = edges_of(&rings);
+        assert_eq!(
+            (edges[3], edges[7]),
+            ((3, 0), (7, 4)),
+            "each goes round itself"
+        );
+        let added = with_added(&room, 7, [-1.0, 0.0]).unwrap();
+        assert!(matches!(&added, Shape::Outline { holes, .. } if holes[0].len() == 5));
+        let fewer = without(&room, 5).unwrap();
+        let gone = without(&fewer, 4).unwrap();
+        assert!(matches!(&gone, Shape::Outline { holes, .. } if holes.is_empty()));
+        let three = with_points(vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]], true);
+        assert_eq!(without(&three, 1), None, "an outline keeps three");
+    }
 
     #[test]
     fn a_box_edge_moves_with_its_opposite_edge_staying() {

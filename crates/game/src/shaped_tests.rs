@@ -32,6 +32,7 @@ fn any(random: &mut Random) -> Collider {
                 [offset[0] + turn.cos() * far, offset[1] + turn.sin() * far]
             });
             Shape::Outline {
+                holes: Vec::new(),
                 points: points.collect(),
             }
         }

@@ -192,6 +192,8 @@ pub const CALLS: &[&str] = &[
     "set_body_number",
     "body_switch",
     "set_body_switch",
+    "set_shape",
+    "shape_of",
     "body_moving",
     "set_body_moving",
     "body_knock",

@@ -31,6 +31,7 @@ mod documents;
 mod effect_cards;
 mod effect_preview;
 mod effects_tab;
+mod ends;
 mod input_page;
 mod moment_page;
 mod new_files;
@@ -462,6 +463,8 @@ pub(crate) struct Editor {
     /// A freeform zone's shape being edited in the view: what's picked in it.
     shaping: zone_shaping::Shaping,
     /// Shaping a picked line or box collider in the view.
+    /// The end being dragged in the view.
+    ends_dragged: ends::EndsDragged,
     collider_shaping: collider_shaping::ColliderShaping,
     /// The level as it was when Play was pressed, while the game runs.
     play: play::PlayState,
@@ -755,6 +758,7 @@ impl Editor {
             placed_sounds: placed_sounds::PlacedSounds::default(),
             listening: false,
             shaping: zone_shaping::Shaping::default(),
+            ends_dragged: ends::EndsDragged::default(),
             collider_shaping: collider_shaping::ColliderShaping::default(),
             play: play::PlayState::default(),
             project: None,

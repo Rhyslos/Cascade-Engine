@@ -1236,7 +1236,8 @@ mod record_size {
         // And to 672 with the way it walks, kept apart: a pointer is the least;
         // 680 with its light, 688 with its sound and 696 with its trail, the same.
         // 728 with its body, and what its collider is like to touch, the same.
-        // 752 with the tags its collider never meets; 760 with its Trace.
-        assert!(size <= 760, "an entity's record is {size} bytes");
+        // 752 with the tags its collider never meets; 760 with its Trace;
+        // 776 with the holes of a drawn collider.
+        assert!(size <= 776, "an entity's record is {size} bytes");
     }
 }

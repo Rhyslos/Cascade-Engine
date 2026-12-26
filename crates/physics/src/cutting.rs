@@ -208,6 +208,27 @@ pub(crate) fn cut(points: &[V2], holes: &[Vec<V2>]) -> Result<Vec<Bit>, Unfit> {
     Ok(bits)
 }
 
+/// One outline going round `points` and in round each of `holes`, joined by
+/// bridges there and back: for whatever asks a shape's edge and inside point
+/// to point. `points` as they are without holes.
+pub fn one_ring(points: &[V2], holes: &[Vec<V2>]) -> Vec<V2> {
+    if holes.is_empty() {
+        return points.to_vec();
+    }
+    let mut ring = tidied(points);
+    if area(&ring) < 0.0 {
+        ring.reverse();
+    }
+    let mut inner: Vec<Vec<V2>> = holes.iter().map(|h| tidied(h)).collect();
+    inner.retain(|h| h.len() >= 3);
+    for hole in &mut inner {
+        if area(hole) > 0.0 {
+            hole.reverse();
+        }
+    }
+    with_holes(ring, inner).0
+}
+
 /// One ring round everything, each hole joined to it by a bridge there and
 /// back; and the ring's sides that are bridges, by their first point.
 fn with_holes(mut ring: Vec<V2>, mut holes: Vec<Vec<V2>>) -> (Vec<V2>, Vec<usize>) {

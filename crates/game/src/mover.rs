@@ -1435,11 +1435,18 @@ impl World {
                             per_unit,
                             &mut blocks,
                         );
-                        found.extend(blocks.iter().map(|b| thing(area_form(b.area), b.cell)));
+                        found.extend(blocks.iter().map(|b| Thing {
+                            one_way: b.one_way,
+                            ..thing(area_form(b.area), b.cell)
+                        }));
                         continue;
                     }
                     let solid = Solid { map, collider };
                     solid.near(placed, world_area, per_unit, |at, corners| {
+                        let thing = |form, cell| Thing {
+                            one_way: solid.is_one_way(at),
+                            ..thing(form, cell)
+                        };
                         // A whole cell standing upright is a plain box.
                         if placed.rotation == 0.0 && is_whole(corners) {
                             let area = [corners[0].into(), corners[2].into()];
@@ -1470,7 +1477,17 @@ impl World {
                             found.push(thing(Form::Bit(bit), None));
                             continue;
                         }
-                        for bit in bits_of(&points) {
+                        let rings = real.rings(place);
+                        let bits = match rings.split_first() {
+                            Some((outer, holes)) => physics::shapes::Shape::Outline {
+                                points: outer.clone(),
+                                holes: holes.to_vec(),
+                            }
+                            .bits()
+                            .unwrap_or_default(),
+                            None => bits_of(&points),
+                        };
+                        for bit in bits {
                             found.push(thing(Form::Bit(bit.rounder(real.round())), None));
                         }
                     }

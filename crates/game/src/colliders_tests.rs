@@ -292,6 +292,8 @@ fn a_tile_that_isn_t_solid_is_walked_over() {
             random_start: false,
             folder: String::new(),
             pivot: None,
+            one_way: false,
+            others: Vec::new(),
             kept_off: false,
             stops_light: false,
             round: None,
@@ -318,6 +320,8 @@ fn a_tile_that_isn_t_solid_is_walked_over() {
             random_start: false,
             folder: String::new(),
             pivot: None,
+            one_way: false,
+            others: Vec::new(),
             kept_off: false,
             stops_light: false,
             round: None,
@@ -363,6 +367,8 @@ fn a_tile_s_outline_moves_with_its_pivot() {
     let mut map = TileMap::new("tiles", [16, 16]);
     // A post: its left half of the cell, its art drawn from x 0 to 8.
     let post = |pivot| Tile {
+        one_way: false,
+        others: Vec::new(),
         kept_off: false,
         stops_light: false,
         plays: crate::tiles::Plays::Loop,

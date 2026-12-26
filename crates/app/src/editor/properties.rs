@@ -192,6 +192,8 @@ impl Editor {
         let layer_names = self.layer_names();
         let tags = self.project_tags();
         let materials = self.material_names();
+        let trace = std::cell::Cell::new(false);
+        let has_look = self.world.get(id).is_some_and(|e| e.look.is_some());
         let fit = self.look_units(id);
         let kept = collider_card(
             ui,
@@ -204,9 +206,13 @@ impl Editor {
                 layers: &layer_names,
                 tags: &tags,
                 materials: &materials,
+                trace: has_look.then_some(&trace),
             },
         );
         self.keep_step(kept);
+        if trace.get() {
+            self.trace_collider(id);
+        }
         let running = self.running();
         let kept = super::body_card::body_card(
             ui,

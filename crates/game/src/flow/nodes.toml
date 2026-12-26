@@ -669,6 +669,26 @@ says = "It lets go of what it holds on to."
 who = true
 cas = "{who}.letGo()"
 [[node]]
+key = "setShape"
+name = "Set shape"
+job = "entities"
+menu = "Bodies"
+icon = "col"
+says = "Gives its collider the shape going round these places, each from its own place."
+who = true
+in = ["points|Points|place[]||needed"]
+cas = "{who}.setShape({points})"
+[[node]]
+key = "cutHole"
+name = "Cut a hole"
+job = "entities"
+menu = "Bodies"
+icon = "col"
+says = "Cuts a hole in its collider's shape, going round these places inside it."
+who = true
+in = ["points|Points|place[]||needed"]
+cas = "{who}.cutHole({points})"
+[[node]]
 key = "passThrough"
 name = "Pass through"
 job = "entities"
@@ -2199,6 +2219,14 @@ menu = "Bodies"
 says = "The body it's pushing, or nothing."
 who = true
 value = ["value||entity|{who}.isPushing()"]
+[[node]]
+key = "shapeOf"
+name = "Its shape"
+job = "values"
+menu = "Bodies"
+says = "The places its collider's shape goes round, each from its own place."
+who = true
+value = ["value||place[]|{who}.shape()"]
 [[node]]
 key = "whyApart"
 name = "Why they don't touch"

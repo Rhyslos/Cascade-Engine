@@ -16,6 +16,9 @@ pub(super) struct Named<'a> {
     pub(super) tags: &'a [String],
     /// The materials.
     pub(super) materials: &'a [String],
+    /// Told when a freeform shape is to be traced from its picture; none
+    /// for one with no picture.
+    pub(super) trace: Option<&'a std::cell::Cell<bool>>,
 }
 
 /// The Collider card of the entity `id`, picked alone: its shape (a box, a
@@ -117,7 +120,10 @@ pub(super) fn collider_card(
                                 3 => {
                                     let [w, h] = [size[0] / 2.0, size[1]];
                                     let points = vec![[-w, 0.0], [w, 0.0], [w, h], [-w, h]];
-                                    Shape::Outline { points }
+                                    Shape::Outline {
+                                        points,
+                                        holes: Vec::new(),
+                                    }
                                 }
                                 4 => new_line(),
                                 5 => Shape::Tiles,
@@ -155,8 +161,17 @@ pub(super) fn collider_card(
                     }
                     let closed = matches!(shown.shape, Shape::Outline { .. });
                     let least = if closed { 3 } else { 2 };
-                    if let Shape::Line { points } | Shape::Outline { points } = &mut shown.shape {
-                        for (n, point) in points.iter_mut().enumerate() {
+                    if let Shape::Line { points } | Shape::Outline { points, .. } = &mut shown.shape
+                    {
+                        // Many are dragged in the view, not typed.
+                        let typed = if points.len() > MOST_TYPED {
+                            let count = format!("{} points, dragged in the view", points.len());
+                            widgets::label(ui, &count, text::row(), colour::TEXT_LABEL);
+                            0
+                        } else {
+                            points.len()
+                        };
+                        for (n, point) in points.iter_mut().take(typed).enumerate() {
                             fields::row(ui, &format!("Point {}", n + 1), |ui| {
                                 let width = fields::share_of(ui, 2);
                                 for (i, axis, field) in [(0, Axis::X, "across"), (1, Axis::Y, "up")]
@@ -223,6 +238,11 @@ pub(super) fn collider_card(
                             );
                             holding |= pending.note(&r, || whose("collider's size"));
                         });
+                    }
+                    if let Shape::Outline { points, holes } = &mut shown.shape
+                        && let Some(step) = outline_buttons(ui, points, holes, names.trace)
+                    {
+                        pending.step = Some(whose(step));
                     }
                     if let Shape::Box { size, .. } | Shape::Pill { size, .. } = &mut shown.shape {
                         fields::row(ui, "Size", |ui| {
@@ -310,7 +330,7 @@ pub(super) fn collider_card(
                             ui,
                             &shown.never,
                             names.tags,
-                            "+ Never meets",
+                            "+ Tag",
                             "No other tags in the project",
                             None,
                         );
@@ -352,6 +372,99 @@ pub(super) fn collider_card(
         return None;
     }
     pending.take()
+}
+
+/// The most points of a line or an outline the card has rows for.
+const MOST_TYPED: usize = 12;
+/// The most holes an outline has.
+const MOST_HOLES: usize = 32;
+/// How thick the walls of one hollowed out are, of its shorter side.
+const WALL: f32 = 0.12;
+
+/// A freeform shape's buttons: a hole, hollowing it out, and tracing its
+/// picture. What was changed, if anything.
+fn outline_buttons(
+    ui: &mut egui::Ui,
+    points: &[[f32; 2]],
+    holes: &mut Vec<Vec<[f32; 2]>>,
+    trace: Option<&std::cell::Cell<bool>>,
+) -> Option<&'static str> {
+    let mut changed = None;
+    let sides = game::zones::bounds(points).map(|[low, high]| [high[0] - low[0], high[1] - low[1]]);
+    let short = sides.map_or(0.0, |[w, h]| w.min(h));
+    ui.horizontal_wrapped(|ui| {
+        if let Some(asked) = trace
+            && widgets::plain(ui, "Trace its picture")
+                .on_hover_text("Goes round what's seen of its picture")
+                .clicked()
+        {
+            asked.set(true);
+        }
+        let inner = game::shapes::inset(points, short * WALL).filter(|_| holes.is_empty());
+        let hollow = ui.add_enabled_ui(inner.is_some(), |ui| {
+            widgets::plain(ui, "Hollow it out")
+                .on_hover_text("Leaves only its walls, for things to be inside it")
+        });
+        if hollow.inner.clicked()
+            && let Some(inner) = inner
+        {
+            holes.push(inner);
+            changed = Some("collider's hole");
+        }
+        if holes.len() < MOST_HOLES
+            && widgets::plain(ui, "Add a hole")
+                .on_hover_text("A small one in its middle, to drag where it goes")
+                .clicked()
+            && let Some(hole) = small_hole(points, holes)
+        {
+            holes.push(hole);
+            changed = Some("collider's hole");
+        }
+        if !holes.is_empty() && widgets::plain(ui, "Fill the holes").clicked() {
+            holes.clear();
+            changed = Some("collider's holes");
+        }
+    });
+    changed
+}
+
+/// A small square hole where there's room for one inside `points` and clear
+/// of `holes`: the nearest its middle.
+fn small_hole(points: &[[f32; 2]], holes: &[Vec<[f32; 2]>]) -> Option<Vec<[f32; 2]>> {
+    let [low, high] = game::zones::bounds(points)?;
+    let (w, h) = (high[0] - low[0], high[1] - low[1]);
+    let middle = [low[0] + w / 2.0, low[1] + h / 2.0];
+    let mut best: Option<(f32, Vec<[f32; 2]>)> = None;
+    for part in [6.0, 12.0, 24.0] {
+        let half = w.min(h) / part / 2.0;
+        for n in 1..16 {
+            for m in 1..16 {
+                let at = [low[0] + w * n as f32 / 16.0, low[1] + h * m as f32 / 16.0];
+                let hole = [[-half, -half], [half, -half], [half, half], [-half, half]]
+                    .map(|c| [at[0] + c[0], at[1] + c[1]]);
+                let around = [
+                    [-1.5, -1.5],
+                    [1.5, -1.5],
+                    [1.5, 1.5],
+                    [-1.5, 1.5],
+                    [0.0, 0.0],
+                ]
+                .map(|c| [at[0] + c[0] * half, at[1] + c[1] * half]);
+                let clear = around.iter().all(|p| {
+                    game::zones::inside_outline(points, *p)
+                        && !holes.iter().any(|h| game::zones::inside_outline(h, *p))
+                });
+                let far = (at[0] - middle[0]).hypot(at[1] - middle[1]);
+                if clear && best.as_ref().is_none_or(|(b, _)| far < *b) {
+                    best = Some((far, hole.to_vec()));
+                }
+            }
+        }
+        if best.is_some() {
+            break;
+        }
+    }
+    best.map(|(_, hole)| hole)
 }
 
 /// The Collider card's rows for what it's like to touch, for things with a

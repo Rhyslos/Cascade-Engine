@@ -2195,7 +2195,12 @@ impl Space {
                     Kind::Falls => other.made.held || (kept.made.fast && !other.made.fast),
                     Kind::Walks => kept.made.fast,
                 };
+                // One solid only from above is met only on the way down.
+                let up = other.parts[bit.part as usize].one_way;
+                let rises =
+                    up.is_some_and(|up| (kept.went - other.went).dot(other.turn.turn(up)) >= 0.0);
                 if is_wall
+                    && !rises
                     && self.may_meet(kept, own.part, other, bit.part)
                     && !kept.passes.contains(&(other.key, bit.part))
                     && let Some(part) = skips(kept, &own.bit, other, &bit.bit)

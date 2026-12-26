@@ -51,7 +51,6 @@ There's no button or field for these in the editor. That's often right (they hap
 | A camera's dead zone | Typed on the Camera card | `Camera::dead_zone`; `camera_card` | The dead zone drawn inside the camera's frame, its edges dragged. |
 | A camera's Stays inside | Picked on the Camera card | `Camera::stay_inside` | The map's edges drawn when the camera is picked. |
 | Parallax scroll | Typed on the Parallax card | `game::parallax::Parallax`; `parallax_card`; `level_sprites::layer_sprites` | A slider on the view that pans a pretend camera so layers can be seen drifting while stopped. |
-| A ribbon trail's ends | Typed on the Trail card, a line between them in the view | `game::trails::Kind::Ribbon`; `trail_card.rs` | The ends dragged in the view. |
 | A collider's layers | Sixteen numbered squares | `Collider::layers`; `fields::layers` | "Shows only layer N" in Show; names are in Project settings › Layers. |
 
 ## 4. In the editor, but only by key, search or Console

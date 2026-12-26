@@ -123,6 +123,13 @@ pub(super) const ENTITY_METHODS: &str = "    -- Knocks it once, as a hit does: t
     method letGo() { }
     -- Has it and another pass through each other, or meet again.
     method passThrough(Entity other, bool on: true) { }
+    -- Gives its collider the shape going round these places, each from its own place: three or
+    -- more, never crossing itself. Holes are cut out of it with cutHole.
+    method setShape(Array(Vector2) points) { }
+    -- Cuts a hole in its collider's shape, going round these places inside it.
+    method cutHole(Array(Vector2) points) { }
+    -- The places its collider's shape goes round, each from its own place.
+    method Array(Vector2) shape() { return []; }
     -- Why it and another don't touch, in words, for finding out while making the game.
     method string whyApart(Entity other) { return \"\"; }
 ";
@@ -202,6 +209,19 @@ get.material = function(id)
 end
 set.material = function(id, value)
 	check(engine.set_material(id, if value == nil then nil else V.option_path(value)))
+end
+
+-- A list of places as their numbers in a row.
+local function places(list, tool: string)
+	if list == nil then
+		V.stop(tool .. " was given nothing: give it a list of places, like `[[0, 0], [1, 0], [0, 1]]`.")
+	end
+	local numbers = {}
+	for _, place in V.each(list) do
+		table.insert(numbers, place.x)
+		table.insert(numbers, place.y)
+	end
+	return numbers
 end
 
 local function entity_or_nothing(id)
@@ -300,6 +320,19 @@ return {
 		passThrough = function(e, other, on)
 			needs(other, "entity.passThrough( … )", "the entity it's to pass through")
 			engine.pass_through(ids[e], ids[other], on ~= false)
+		end,
+		setShape = function(e, points)
+			check(engine.set_shape(ids[e], places(points, "entity.setShape( … )"), false))
+		end,
+		cutHole = function(e, points)
+			check(engine.set_shape(ids[e], places(points, "entity.cutHole( … )"), true))
+		end,
+		shape = function(e)
+			local numbers, found = engine.shape_of(ids[e]), {}
+			for n = 1, #numbers, 2 do
+				table.insert(found, E.v2(numbers[n], numbers[n + 1]))
+			end
+			return V.list(found, "Vector2")
 		end,
 		whyApart = function(e, other)
 			needs(other, "entity.whyApart( … )", "the other entity")
@@ -586,6 +619,41 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         bool
     )| {
         context(lua, |c| set_switch(c, id, &name, on).err())
+    });
+    // Its collider's shape round these places, or a hole cut in it.
+    call!(lua, engine, "set_shape", |lua,
+                                     (id, numbers, hole): (
+        f64,
+        Vec<f64>,
+        bool
+    )| {
+        context(lua, |c| {
+            let tool = if hole {
+                "entity.cutHole"
+            } else {
+                "entity.setShape"
+            };
+            let id = match with_collider(c, id, tool) {
+                Ok(id) => id,
+                Err(why) => return Some(why),
+            };
+            let pairs = numbers.chunks_exact(2);
+            let ring: Vec<[f32; 2]> = pairs.map(|p| [p[0] as f32, p[1] as f32]).collect();
+            c.world
+                .shape_by_code(id, ring, hole)
+                .err()
+                .map(|why| format!("{tool}: {why}"))
+        })
+    });
+    call!(lua, engine, "shape_of", |lua, id: f64| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id);
+            let collider = id.and_then(|id| c.world.get(id)?.collider.as_ref());
+            let points = collider
+                .map(crate::colliders::points_of)
+                .unwrap_or_default();
+            points.into_iter().flatten().map(wide).collect::<Vec<f64>>()
+        })
     });
     call!(lua, engine, "body_moving", |lua, id: f64| {
         context(lua, |c| {

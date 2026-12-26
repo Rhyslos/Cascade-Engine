@@ -22,6 +22,8 @@ pub mod conversations;
 pub mod copies;
 pub mod dialogue_box;
 pub mod drawing;
+#[cfg(test)]
+mod drawn_tests;
 pub mod effects;
 pub mod files;
 pub mod flow;

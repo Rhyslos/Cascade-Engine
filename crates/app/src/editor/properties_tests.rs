@@ -525,7 +525,7 @@ fn a_collider_s_card_picks_the_tags_it_never_meets() {
         }
     };
     window.frame(vec![], &mut draw);
-    let add = window.find("+ Never meets").center();
+    let add = window.find("+ Tag").center();
     click(&mut window, add, &mut draw);
     window.frame(vec![], &mut draw);
     let ghost = window.find("Ghost").center();

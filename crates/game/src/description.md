@@ -61,6 +61,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `body_calls.rs` | What game code does with bodies: speed, knocks, pushes, rest, what they touch, what never meets, and why two don't touch. |
 | `asking.rs` | Asking the world: everything along a line, a shape swept, what's in a shape, the nearest place, room to stand, a throw's way. |
 | `short.rs` | Numbers and layers in files, written as short as they read back. |
+| `drawn_tests.rs` | Drawn shapes with holes, and tiles solid in several places or only from above, met every way. |
 | `materials.rs` | The project's materials: how what's made of them grips, bounces and weighs, which hits are felt, and what's heard sliding. |
 | `traces.rs` | The Trace part: a line from an entity that says what's first in its way. |
 | `rays.rs` | The first thing along a line. |

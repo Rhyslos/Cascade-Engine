@@ -291,6 +291,46 @@ fn away(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
     (p[0] - near[0]).hypot(p[1] - near[1])
 }
 
+/// The outline `by` inside `outline`, for hollowing it out: none if it's too
+/// thin for that anywhere.
+pub fn inset(outline: &[[f32; 2]], by: f32) -> Option<Vec<[f32; 2]>> {
+    use physics::maths::V2;
+    let ring = physics::cutting::tidied(&outline.iter().map(|p| V2::from(*p)).collect::<Vec<_>>());
+    let whole = physics::cutting::area(&ring);
+    let n = ring.len();
+    if n < 3 || !(by > 0.0 && whole.is_finite()) {
+        return None;
+    }
+    // Each side moved in, and each corner where two of them meet.
+    let side = if whole > 0.0 { by } else { -by };
+    let moved = |k: usize| {
+        let (a, b) = (ring[k % n], ring[(k + 1) % n]);
+        let way = (b - a).direction().0;
+        (a + way.left() * side, way)
+    };
+    let points: Vec<V2> = (0..n)
+        .map(|k| {
+            let ((a, before), (b, after)) = (moved(k + n - 1), moved(k));
+            let across = before.cross(after);
+            if across.abs() < 1.0e-3 {
+                return b;
+            }
+            a + before * ((b - a).cross(after) / across)
+        })
+        .collect();
+    let fits = points.iter().all(|p| {
+        let near = (0..n).map(|k| {
+            let (a, b) = (ring[k], ring[(k + 1) % n]);
+            (*p - physics::reaching::nearest_on(a, b, *p)).length()
+        });
+        physics::cutting::is_inside(&ring, *p) && near.fold(f32::INFINITY, f32::min) > by * 0.98
+    });
+    let points: Vec<[f32; 2]> = points.into_iter().map(Into::into).collect();
+    let inner = physics::cutting::area(&points.iter().map(|p| V2::from(*p)).collect::<Vec<_>>());
+    let kept = inner * whole > 0.0 && crate::zones::outline_problem(&points).is_none();
+    (fits && kept).then_some(points)
+}
+
 #[cfg(test)]
 #[path = "shapes_tests.rs"]
 mod tests;
