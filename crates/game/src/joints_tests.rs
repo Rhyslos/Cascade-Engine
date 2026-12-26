@@ -316,3 +316,27 @@ fn one_whose_other_is_gone_can_be_joined_to_something_else_at_once() {
     assert!(!world.get(one).unwrap().joint.as_ref().unwrap().off);
     assert!(place(&world, one)[1] > -1.0, "it hangs by the next");
 }
+
+#[test]
+fn what_a_joint_and_a_bone_turn_by_is_the_engine_s_own_sines() {
+    for degrees in -720..=720 {
+        let degrees = degrees as f32 * 0.5;
+        let (sin, cos) = crate::world::turn(degrees.to_radians());
+        let joint = Joint {
+            way: degrees,
+            ..Joint::new(Is::Slider)
+        };
+        let held = Held {
+            there: [0.0, 0.0],
+            angle: 0.0,
+            long: 1.0,
+            turned: 0.0,
+        };
+        let rows::Hold::Slide { way, .. } = rows_of(&joint, &held) else {
+            panic!("a slider slides");
+        };
+        assert_eq!([way.x, way.y], [cos, sin], "{degrees}");
+        let bone = crate::skeletons::turned([1.0, 0.0], degrees);
+        assert_eq!(bone, [cos, sin], "{degrees}");
+    }
+}
