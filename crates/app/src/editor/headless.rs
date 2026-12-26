@@ -805,6 +805,29 @@ end
     }
 
     #[test]
+    fn the_sample_yard_is_crossed_from_start_to_end() {
+        let root = sample("yard");
+        let report = Editor::check_project(&root).expect("it opens");
+        assert_eq!(report.errors(), 0, "{}", report.text());
+        let text = std::fs::read_to_string(root.join("playthrough.txt")).expect("its script");
+        let playing = Playing {
+            script: Script::read(&text).expect("a script"),
+            ticks: Some(2_100),
+            ..Playing::default()
+        };
+        let (played, said) = play(&root, &playing);
+        assert_eq!((played.errors, played.warnings), (0, 0), "{said:?}");
+        let words = [
+            "a bomb went off",
+            "the axe caught the hero",
+            "across the yard",
+        ];
+        for words in words {
+            assert!(said.iter().any(|l| l.ends_with(words)), "{words}: {said:?}");
+        }
+    }
+
+    #[test]
     fn in_the_sample_platformer_the_door_holds_without_its_key() {
         // Running straight past the lift, missing the key on its ledge.
         let root = sample_platformer();
@@ -889,7 +912,7 @@ end
     /// project says, tick for tick.
     #[test]
     fn the_samples_play_the_same_once_exported() {
-        for name in ["platformer", "town", "farm"] {
+        for name in ["platformer", "town", "farm", "yard"] {
             let root = sample(name);
             let text = std::fs::read_to_string(root.join("playthrough.txt")).expect("its script");
             let playing = Playing {

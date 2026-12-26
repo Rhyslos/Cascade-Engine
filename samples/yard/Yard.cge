@@ -1,0 +1,82 @@
+format = 1
+name = "Yard"
+main = "level.clevel"
+tags = ["Player", "Loose", "Axe"]
+
+[game]
+movement = "full"
+resolution = [400, 225]
+per_unit = 16.0
+scaling = "pixel-perfect"
+ticks_per_second = 60
+
+[[actions]]
+name = "Move"
+kind = "axis"
+left = ["A", "Left"]
+right = ["D", "Right"]
+down = ["S", "Down"]
+up = ["W", "Up"]
+
+[[actions]]
+name = "Jump"
+kind = "button"
+inputs = ["Space"]
+
+[[actions]]
+name = "Grab"
+kind = "button"
+inputs = ["E"]
+
+[[actions]]
+name = "Flop"
+kind = "button"
+inputs = ["Q"]
+
+[[actions]]
+name = "Drag"
+kind = "button"
+inputs = ["Mouse Left"]
+
+[[material]]
+name = "Earth"
+grip = 0.7
+bounce = 0.0
+rolls = 0.03
+heavy = 2.0
+
+[[material]]
+name = "Glass"
+grip = 0.4
+bounce = 0.05
+rolls = 0.01
+heavy = 1.2
+
+[[material]]
+name = "Metal"
+grip = 0.4
+bounce = 0.1
+rolls = 0.01
+heavy = 4.0
+
+[[material]]
+name = "Rubber"
+grip = 1.0
+bounce = 0.75
+rolls = 0.01
+heavy = 0.6
+wins = true
+
+[[material]]
+name = "Stone"
+grip = 0.7
+bounce = 0.05
+rolls = 0.02
+heavy = 2.5
+
+[[material]]
+name = "Wood"
+grip = 0.55
+bounce = 0.15
+rolls = 0.02
+heavy = 0.7

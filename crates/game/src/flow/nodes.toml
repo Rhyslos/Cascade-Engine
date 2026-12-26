@@ -2488,9 +2488,9 @@ key = "carried"
 name = "Carried"
 job = "values"
 menu = "Bodies"
-says = "What it carries, or nothing."
+says = "What it carries, and who carries it, or nothing."
 who = true
-value = ["what|what|entity|{who}.carried()"]
+value = ["what|what|entity|{who}.carried()", "by|by|entity|{who}.carriedBy()|rare"]
 [[node]]
 key = "feltThere"
 name = "What it feels"

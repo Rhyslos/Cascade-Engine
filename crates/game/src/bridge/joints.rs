@@ -60,6 +60,8 @@ pub(super) const ENTITY_METHODS: &str = "    -- Joins its body to another's as t
     method carry(Entity what, Vector2 at: [0, 1]) { }
     -- What it carries, or nothing.
     method Entity carried() { return nothing; }
+    -- Who carries it, or nothing.
+    method Entity carriedBy() { return nothing; }
     -- Lets go of what it carries.
     method drop() { }
     -- Lets go of what it carries, going this fast: World.throwPath shows the way it will go.
@@ -157,6 +159,10 @@ return {
 		end,
 		carried = function(e)
 			local what = engine.carried(ids[e])
+			return if what == nil then nil else E.entity(what)
+		end,
+		carriedBy = function(e)
+			local what = engine.carriedBy(ids[e])
 			return if what == nil then nil else E.entity(what)
 		end,
 		drop = function(e)
@@ -332,6 +338,12 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         context(lua, |c| {
             let id = from_number(&c.world, id)?;
             c.world.carried_by(id).map(to_number)
+        })
+    });
+    call!(lua, engine, "carriedBy", |lua, id: f64| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            c.world.carrier_of(id).map(to_number)
         })
     });
     // Lets go of what it carries, at a speed or as it was going.

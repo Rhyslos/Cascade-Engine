@@ -5,6 +5,7 @@
 
 use crate::bodies::Bodies;
 use crate::joints::{from, on_body};
+use crate::walkers::PUSHES;
 use crate::world::{EntityId, World, length};
 use physics::joints as rows;
 use physics::maths::{Place, V2};
@@ -216,6 +217,12 @@ impl Bodies {
             (None, _) => Place::from(hold.at),
         };
         let strength = state.weight * PULLS;
+        // More than its carrier can push hangs and drags behind.
+        let hertz = hold.by.map_or(6.0, |by| {
+            let character = world.get(by).and_then(|e| e.character.as_deref());
+            let pushes = character.map_or(PUSHES, |c| c.pushes);
+            12.0 * (pushes / state.weight.max(0.01)).sqrt().clamp(0.25, 1.0)
+        });
         Some(rows::Joint {
             a: by.map(|(_, key)| key),
             b: known.key,
@@ -230,7 +237,7 @@ impl Bodies {
             },
             hold: rows::Hold::Pull {
                 spring: rows::Spring {
-                    hertz: if hold.by.is_some() { 12.0 } else { 6.0 },
+                    hertz,
                     damping: 1.0,
                 },
                 strength,

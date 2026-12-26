@@ -1309,3 +1309,9 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Jiggling is a number on a bone,** for tails and hair, worked out without the physics, so a hundred cost next to nothing. *Alternative:* limp bones that pull back.
 - **Steps 18 and 19 are one pull request,** as getting up is the end of falling down.
 - **The physics' speed is checked by its own cases,** each a whole tick with a goal that fails if it's passed (`docs/scale.md`, The physics). A thousand crates awake take an eighth of a 60th of a second on the slow machine it's measured on. *Alternative:* only trusting the feel.
+- **How the physics feels is held by numbers,** at 30 to 240 ticks a second: a crate falls as fast as a hero, a tilted one dropped from 3 units sleeps in just over a second, a ball bounces as high as its material says. They fail if a change moves them.
+- **A character walks over anything lower than 0.13 units** (two pixels at 16 to a unit), whatever its "Climbs" says, so a plank on the ground never stops it. *Alternative:* only what its card climbs.
+- **A character stays on something that gives under it,** a hanging bridge or a seesaw, unless it drops away faster than 8 units a second.
+- **A load heavier than its carrier can push hangs a little lower and drags behind.** *Alternative:* everything carried as if it weighed nothing.
+- **`entity.carriedBy()`** says who carries something, beside `carried()`.
+- **The sample Yard holds everything the physics does in one level,** as its playground and its example. *Alternative:* a small sample for each part.

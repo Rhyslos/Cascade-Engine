@@ -1,0 +1,15 @@
+format = 1
+strength = 1.0
+far = 40.0
+
+[[part]]
+at = 0.0
+lasts = 0.3
+does = "shake"
+strength = 0.3
+
+[[part]]
+at = 0.0
+lasts = 0.0
+does = "effect"
+effect = "7c0a89cbdb988d75"

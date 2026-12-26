@@ -1,0 +1,84 @@
+format = 9
+picture = "d70e3557393f3faf"
+by_hand = true
+
+[[setting]]
+name = "Grass"
+picture = ""
+at = [0, 0]
+material = "Earth"
+
+[[setting]]
+name = "Dirt"
+picture = ""
+at = [0, 0]
+material = "Earth"
+
+[[setting]]
+name = "Stone"
+picture = ""
+at = [0, 0]
+material = "Stone"
+
+[[setting]]
+name = "Brick"
+picture = ""
+at = [0, 0]
+strength = 9.0
+material = "Stone"
+
+[[setting]]
+name = "Down1"
+picture = ""
+at = [0, 0]
+material = "Earth"
+outline = [[0.0, 0.0], [16.0, 8.0], [16.0, 16.0], [0.0, 16.0]]
+
+[[setting]]
+name = "Down2"
+picture = ""
+at = [0, 0]
+material = "Earth"
+outline = [[0.0, 8.0], [16.0, 16.0], [0.0, 16.0]]
+
+[[piece]]
+name = "Grass"
+x = 0
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Dirt"
+x = 17
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Stone"
+x = 34
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Brick"
+x = 51
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Down1"
+x = 68
+y = 0
+w = 16
+h = 16
+
+[[piece]]
+name = "Down2"
+x = 85
+y = 0
+w = 16
+h = 16

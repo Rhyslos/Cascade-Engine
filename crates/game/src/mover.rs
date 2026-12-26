@@ -20,6 +20,9 @@ use physics::maths::{Turn, V2, v2};
 use physics::shapes::Bit;
 use std::collections::BTreeMap;
 
+/// A lip this low is walked over whatever its card says: a plank lying on
+/// the ground, two tiles a hair apart.
+const LIP: f32 = 0.13;
 /// Further than this in one go isn't being carried, but put elsewhere.
 const JUMP: f32 = 3.0;
 /// A surface turned less than this from level is flat: the least its way out
@@ -585,7 +588,7 @@ struct Ways {
     rise: f32,
     /// The least a walkable surface's way out goes up.
     walkable: f32,
-    /// How high a step it climbs.
+    /// How high a step it climbs, over a lip.
     climbs: f32,
     /// As fast along a slope as on level ground.
     even: bool,
@@ -868,9 +871,11 @@ impl Going {
         }
         let wanted = dx;
         let mut met = self.room(&own, feet, passing, standing.filter(|_| walking), dx);
+        let mut stepped = false;
         if let Some((room, ..)) = met {
             // A step it climbs, if it goes further from that much higher.
             let up = self.step_up(&own, feet, passing, wanted, room, walking);
+            stepped = up.is_some();
             if let Some((higher, further)) = up {
                 self.shift([0.0, higher]);
                 dx = further;
@@ -949,8 +954,17 @@ impl Going {
         } else if dy < 0.0 {
             let counts = |t: &Thing| self.counts(feet, t, passing);
             let feet_at = own.feet();
-            if let Some((hold, n)) = self.held(&own, feet_at + dy, feet_at + TOUCHING, &counts) {
-                dy = dy.max(hold.height - feet_at);
+            // It stays on a body that gives under it, as on a hanging bridge,
+            // and comes down onto what it stepped on.
+            let gives = feet.on.as_ref().is_some_and(|on| self.is_loose(on.entity));
+            let stays = gives || stepped;
+            let low = feet_at + if stays { dy.min(-LIP) } else { dy };
+            if let Some((hold, n)) = self.held(&own, low, feet_at + TOUCHING, &counts) {
+                dy = if stays {
+                    hold.height - feet_at
+                } else {
+                    dy.max(hold.height - feet_at)
+                };
                 if self.ways.flat && self.things[n].loose {
                     self.pushing = Some(self.things[n].entity);
                 }
@@ -1133,11 +1147,11 @@ impl Going {
         room: f32,
         walking: bool,
     ) -> Option<(f32, f32)> {
-        if self.ways.climbs <= 0.0 || !walking {
+        if !walking {
             return None;
         }
         // As high as there's room over its head.
-        let mut up = self.ways.climbs + TOUCHING;
+        let mut up = self.ways.climbs.max(LIP) + TOUCHING;
         for thing in self.things.iter().filter(|t| !t.one_way && !t.is_line()) {
             if let Some((under, _)) = thing.under_side(own) {
                 let gap = under - own.area[1][1];
@@ -1156,8 +1170,18 @@ impl Going {
         }
         raised.move_by([further, 0.0]);
         let counts = |t: &Thing| self.counts(feet, t, passing);
-        let (hold, _) = self.held(&raised, own.feet(), raised.feet(), &counts)?;
-        (hold.out.y >= self.ways.walkable).then_some((hold.height - own.feet(), further))
+        // Whatever's highest under any part of its feet, a slope's end too. Not
+        // the ground it's on: that'd be into a steep slope's foot.
+        let higher = self
+            .things
+            .iter()
+            .filter(|t| counts(t))
+            .filter_map(|t| t.hold(&raised, &self.ways))
+            .filter(|h| h.out.y >= self.ways.walkable)
+            .map(|h| h.height - own.feet())
+            .filter(|up| *up > TOUCHING && *up <= raised.feet() - own.feet())
+            .max_by(f32::total_cmp)?;
+        Some((higher, further))
     }
 
     /// Whether going from `own` to `there` goes into something too steep to
@@ -1243,6 +1267,10 @@ impl Going {
             // should.
             let hold = thing.hold(&self.own, &self.ways);
             if hold.is_some_and(|h| h.kind != Holds::Side && h.height <= at + TOUCHING) {
+                continue;
+            }
+            // Nor does the end of a slope a lip high: it's walked over.
+            if hold.is_none() && apart.way.y > 0.7 && deep <= LIP {
                 continue;
             }
             let aside = self.aside(thing);

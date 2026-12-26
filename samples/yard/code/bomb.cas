@@ -1,0 +1,35 @@
+-- A bomb: once it's been carried and let go of, it goes off on its first
+-- hard bump, or a little later.
+
+import Entity, World, Moment, Moments, Bump from "game";
+
+module Bomb {
+    float radius: 4 (0.5..20, "How far its blast reaches, in units");
+    float strength: 14 (0..200, "How hard its blast pushes");
+    private bool lit: false;
+    private bool carried: false;
+    link entity.Bumped: bumped;
+    update {
+        bool held: entity.carriedBy() != nothing;
+        is carried && not held && not lit? then {
+            lit: true;
+            after 1.5 {
+                goOff();
+            }
+        }
+        carried: held;
+    }
+    method bumped(Entity other, Bump how) {
+        is lit? then {
+            goOff();
+        }
+    }
+    method goOff() {
+        Vector2 at: entity.position;
+        World.blast(at, radius, strength);
+        print("a bomb went off");
+        Moments.play(Moment.Boom, at);
+        entity.remove();
+    }
+}
+end
