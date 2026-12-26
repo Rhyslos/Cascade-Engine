@@ -19,6 +19,9 @@ pub(super) struct Values<'a> {
     pub(super) bars: Option<&'a std::collections::BTreeMap<String, (f64, f64)>>,
     pub(super) parts: Option<&'a std::collections::BTreeMap<String, bool>>,
     pub(super) items: Option<&'a std::collections::BTreeMap<String, Vec<String>>>,
+    /// Whether parts in lists are shown, and their colours, for each item.
+    pub(super) item_shown: Option<&'a std::collections::BTreeMap<String, Vec<bool>>>,
+    pub(super) item_colours: Option<&'a std::collections::BTreeMap<String, Vec<Option<[f32; 4]>>>>,
     /// The words of parts in lists, for each item.
     pub(super) item_words: Option<&'a std::collections::BTreeMap<String, Vec<String>>>,
     pub(super) looks: Option<&'a std::collections::BTreeMap<String, screens::PartLook>>,
@@ -193,10 +196,13 @@ pub(super) fn draw(
             _ => [0.0, 0.0],
         }
     };
-    let shown = |element: &Element| match values.parts {
-        Some(parts) => parts
-            .get(&path(element))
-            .copied()
+    let each = |element: &Element, item: Option<usize>| {
+        let all = values.item_shown?.get(&path(element))?;
+        all.get(item?).copied()
+    };
+    let shown = |element: &Element, item: Option<usize>| match values.parts {
+        Some(parts) => each(element, item)
+            .or_else(|| parts.get(&path(element)).copied())
             .unwrap_or(!element.hidden),
         None => {
             // On its page, one shown only while something is so can be tried
@@ -248,7 +254,10 @@ pub(super) fn draw(
         // Faded and scaled with what it sits in, as game code set them.
         let ink = |c: [f32; 4]| ink([c[0], c[1], c[2], c[3] * at.fade]);
         // The colour the game gives it, in place of its own.
-        let tied = values.colours.and_then(|c| c.get(&path(element)).copied());
+        let each = values.item_colours.zip(at.item);
+        let each = each.and_then(|(c, n)| c.get(&path(element))?.get(n).copied().flatten());
+        let whole = || values.colours.and_then(|c| c.get(&path(element)).copied());
+        let tied = each.or_else(whole);
         // Clicked where it's drawn, but never on less than it is as made: one
         // that shrinks when it's pressed would slip from under the mouse.
         let id = reacting(element, at.item);
@@ -1006,6 +1015,8 @@ impl<'a> Values<'a> {
             parts: Some(&state.parts),
             items: Some(&state.items),
             item_words: Some(&state.item_words),
+            item_shown: Some(&state.item_shown),
+            item_colours: Some(&state.item_colours),
             looks: Some(&state.looks),
             colours: Some(&state.colours),
             typing: Some(&state.typing),

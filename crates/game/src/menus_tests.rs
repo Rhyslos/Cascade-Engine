@@ -326,8 +326,16 @@ fn a_list_shows_the_game_s_own_things_as_they_change() {
     if let Shows::Button { words, .. } = &mut slot.shows {
         *words = "{item.kind} \"{item.count}\"".into();
     }
+    // Shown and coloured by what each item is, and by its place.
+    let mut full = Element::panel("Full");
+    full.parent = Some("Slot".into());
+    full.shown_while = "item.count > 1".into();
+    full.colour_from = "either item.kind == \"Egg\"? [1, 1, 0] or nothing".into();
+    let mut held = Element::panel("Held");
+    held.parent = Some("Slots".into());
+    held.shown_while = "number == Bag.held".into();
     let screen = Screen {
-        elements: vec![list, slot],
+        elements: vec![list, slot, full, held],
         keys: Keys::Always,
         ..Screen::default()
     };
@@ -337,6 +345,7 @@ fn a_list_shows_the_game_s_own_things_as_they_change() {
         r#"import Pressed from "game";
 data Slot {{ string kind; int count; }}
 single module Bag {{
+    int held: 1;
     Array(Slot) slots: [{{ kind: "Hoe", count: 1 }}, nothing];
     link Pressed: used;
     method used(int item, string words) {{
@@ -349,7 +358,10 @@ single module Bag {{
 "#
     );
     let names = Names {
-        screens: vec![("Menu".into(), vec!["Slots".into(), "Slot".into()])],
+        screens: vec![(
+            "Menu".into(),
+            ["Slots", "Slot", "Full", "Held"].map(String::from).to_vec(),
+        )],
         screen_events: vec!["Pressed".into()],
         ..Names::default()
     };
@@ -377,5 +389,13 @@ single module Bag {{
     assert_eq!(menu.on().as_deref(), Some("Menu.Slot 0"));
     assert_eq!(menu.tap("Space"), ["0 Hoe \"1\""]);
     assert_eq!(words(&menu), ["Hoe \"2\"", "", "Egg \"3\""]);
-    assert_eq!(menu.bridge.screen_state().items["Menu.Slots"].len(), 3);
+    let state = menu.bridge.screen_state();
+    assert_eq!(state.items["Menu.Slots"].len(), 3);
+    assert_eq!(state.item_shown["Menu.Full"], [true, false, true]);
+    let yellow = Some([1.0, 1.0, 0.0, 1.0]);
+    assert_eq!(state.item_colours["Menu.Full"], [None, None, yellow]);
+    assert_eq!(state.colour("Menu.Full", Some(2)), yellow);
+    // An empty place can be the one in hand.
+    assert_eq!(state.item_shown["Menu.Held"], [false, true, false]);
+    assert_eq!(state.shows("Menu.Held", Some(1)), Some(true));
 }

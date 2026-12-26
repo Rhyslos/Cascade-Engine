@@ -934,8 +934,8 @@ impl Default for PartLook {
 pub struct Asks<'a> {
     /// A text's size for its words, at scale 1.
     pub text_size: &'a dyn Fn(&Element, Option<usize>) -> [f32; 2],
-    /// Whether it's shown.
-    pub shown: &'a dyn Fn(&Element) -> bool,
+    /// Whether it's shown, for its list's item if it's in one.
+    pub shown: &'a dyn Fn(&Element, Option<usize>) -> bool,
     /// How many items a list has.
     pub items: &'a dyn Fn(&Element) -> usize,
     /// How it's moved, faded and scaled.
@@ -1425,7 +1425,7 @@ impl Family<'_> {
         let mut shown = 0;
         for child in self.children(at) {
             let part = &self.screen.elements[child];
-            if !(self.asks.shown)(part) {
+            if !(self.asks.shown)(part, item) {
                 continue;
             }
             shown += 1;
@@ -1464,7 +1464,7 @@ impl Family<'_> {
         let room = [inside[2], inside[3]];
         let mut parts: Vec<(usize, [f32; 2])> = children
             .into_iter()
-            .filter(|c| (self.asks.shown)(&self.screen.elements[*c]))
+            .filter(|c| (self.asks.shown)(&self.screen.elements[*c], item))
             .map(|c| (c, self.size(c, room, item)))
             .collect();
         let share = |c: usize| self.screen.elements[c].size_share[way].max(0.0);
@@ -1502,7 +1502,7 @@ impl Family<'_> {
         laid: &mut Vec<Laid>,
     ) {
         let (element, asks) = (&self.screen.elements[at], self.asks);
-        if !(asks.shown)(element) {
+        if !(asks.shown)(element, item) {
             return;
         }
         let look = (asks.look)(element);
@@ -1926,8 +1926,11 @@ fn without_code(words: &str) -> String {
 /// Cas code reading every screen's values each tick, for the hidden file
 /// a project's code is loaded through: a single module whose `update`
 /// sets each text with words reading the game (`{…}`), each bar with a
-/// value and each list with items of the game's own, through game code's `Screens`. `screens` are each screen's name
-/// (as `ScreenFile` names it) and the screen. Each line written is noted
+/// value and each list with items of the game's own, through game code's
+/// `Screens`. A part in such a list has its words, whether it's shown and its
+/// colour worked out for each `item`, `number` being its place from 0.
+/// `screens` are each screen's name (as `ScreenFile` names it) and the screen.
+/// Each line written is noted
 /// with the screen and element it's for, so a mistake Cas finds there can
 /// be said as the element's: the lines, counted from 1 within the text.
 pub fn code(screens: &[(String, Screen)]) -> (String, Vec<(usize, String, String)>) {
@@ -1939,31 +1942,29 @@ pub fn code(screens: &[(String, Screen)]) -> (String, Vec<(usize, String, String
     for (screen, shown) in screens {
         for element in &shown.elements {
             let part = format!("ScreenPart.{screen}.{}", element.name);
-            let tied = |tie: &String, call: &str| {
+            let own = shown.items_from(element);
+            let tied = |tie: &String, call: &str, each: (&str, &str, &str)| {
                 let tie = one_line(tie.trim());
-                (!tie.is_empty()).then(|| format!("Screens.{call}({part}, {tie});"))
+                (!tie.is_empty()).then(|| match own {
+                    Some(own) => for_each(own, &part, &tie, each),
+                    None => format!("Screens.{call}({part}, {tie});"),
+                })
             };
-            let seen = tied(&element.shown_while, "showPart");
-            let colour = tied(&element.colour_from, "setColour");
+            let seen = ("bool", "false", "setItemsShown");
+            let seen = tied(&element.shown_while, "showPart", seen);
+            let colour = ("Colour", "nothing", "setItemColours");
+            let colour = tied(&element.colour_from, "setColour", colour);
             let set = match &element.shows {
                 // A list's `{item}` is filled in as it's drawn, not by game
                 // code.
-                Shows::List { from, each, .. } => own_items(from, each).map(|(from, each)| {
-                    let one = "Array(string) words: []; loop";
-                    let (from, each) = (one_line(from), one_line(each));
-                    format!(
-                        "loop 1 {{ {one} ({each} item in {from}) {{ words.add(\"\"); }} Screens.setItems({part}, words); }}"
-                    )
-                }),
+                Shows::List { from, each, .. } => own_items(from, each)
+                    .map(|own| for_each(own, &part, "\"\"", ("string", "\"\"", "setItems"))),
                 Shows::Text { words, .. } | Shows::Button { words, .. }
-                    if words.contains('{') && shown.items_from(element).is_some() =>
+                    if words.contains('{') && own.is_some() =>
                 {
-                    let (from, each) = shown.items_from(element).unwrap_or_default();
-                    let (from, each) = (one_line(from), one_line(each));
-                    Some(format!(
-                        "loop 1 {{ Array(string) words: []; loop ({each} item in {from}) {{ words.add(either item == nothing? \"\" or \"{}\"); }} Screens.setItemWords({part}, words); }}",
-                        cas_text(words)
-                    ))
+                    let words = format!("\"{}\"", cas_text(words));
+                    let set = ("string", "\"\"", "setItemWords");
+                    own.map(|own| for_each(own, &part, &words, set))
                 }
                 Shows::Text { words, .. } | Shows::Button { words, .. }
                     if words.contains('{') && !words.contains("{item}") =>
@@ -1995,6 +1996,31 @@ pub fn code(screens: &[(String, Screen)]) -> (String, Vec<(usize, String, String
     }
     text.push_str("    }\n}\n");
     (text, lines)
+}
+
+/// Cas code giving `part` `value`, worked out for each item of a list's own
+/// (`own`: the items, and what each is), all on one line, `item` and `number`
+/// being theirs. `set` is the value's type, what it is for an item that's
+/// `nothing` where `value` needs one, and the `Screens` call.
+fn for_each(own: (&str, &str), part: &str, value: &str, set: (&str, &str, &str)) -> String {
+    let (from, each) = (one_line(own.0), one_line(own.1));
+    let (ty, none, call) = set;
+    let add = match names_item(value) {
+        true => {
+            format!("is item == nothing? then {{ all.add({none}); }} or {{ all.add({value}); }}")
+        }
+        false => format!("all.add({value});"),
+    };
+    format!(
+        "loop 1 {{ int number: -1; Array({ty}) all: []; loop ({each} item in {from}) {{ number +: 1; {add} }} Screens.{call}({part}, all); }}"
+    )
+}
+
+/// Whether `code` reads `item`.
+fn names_item(code: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    code.split(|c| !word(c) && c != '.')
+        .any(|w| w.split('.').next() == Some("item"))
 }
 
 /// Words as they go between Cas's quotes, on one line.

@@ -1222,3 +1222,5 @@ What a bug's fix had to choose, for the project lead to change.
 - **`exit` runs only where something ends:** in a level that's left for good or started over, and for what's removed. A level kept by `World.visit`, whoever goes along, and loading a saved game run none, as nothing left its state. *Alternative:* `exit` as they're left and `enter` as they're come back to.
 - **A click made in the same moment the mouse moves waits for the screens to be drawn,** at most a frame, so it's known what it's on; one made with the mouse at rest is heard at once. *Alternative:* where the mouse was a frame before.
 - **`Screens.pointAt` waits for a button that isn't there yet,** until its screen is hidden or the player moves. *Alternative:* a mistake saying it isn't there.
+- **A part in a list that reads `item` isn't shown where the item is `nothing`,** and keeps its own colour there; one that reads only `number` is, so an empty place can be the one in hand. *Alternative:* the part's own code says what an empty place does (`item != nothing && item.count > 1`).
+- **`number` counts from 0,** as a list's places do in code. *Alternative:* from 1, as people count.

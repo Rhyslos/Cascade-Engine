@@ -20,6 +20,14 @@ const NO_NODE: &[(&str, &str)] = &[
     ("Dialogue.does", "the editor's own"),
     ("Dialogue.says", "the editor's own"),
     ("Flow.ran", "the editor's own"),
+    (
+        "Screens.setItemsShown",
+        "Shown while, on a part in a list, does it",
+    ),
+    (
+        "Screens.setItemColours",
+        "Colour, on a part in a list, does it",
+    ),
     ("World.tileMap", "every tile node's Map starts on it"),
 ];
 

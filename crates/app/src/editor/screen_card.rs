@@ -357,7 +357,7 @@ pub(super) fn settings_card(
     reacts_card(ui, element, &mut page.reacting);
     game_card(ui, element, sounds, lists);
     sends_card(ui, element);
-    ties_card(ui, element);
+    ties_card(ui, element, in_list);
     shares_card(ui, element);
 }
 
@@ -1198,8 +1198,9 @@ fn reaction_tile(
 /// How high a reaction's small picture is.
 const REACTION_H: f32 = 46.0;
 
-/// When the part is shown, and its colour, read from the game.
-fn ties_card(ui: &mut Ui, element: &mut Element) {
+/// When the part is shown, and its colour, read from the game; `in_list`, for
+/// each of its list's own items.
+fn ties_card(ui: &mut Ui, element: &mut Element, in_list: bool) {
     let popup = matches!(element.shows, Shows::Popup { .. });
     let coloured = !matches!(element.shows, Shows::Picture { .. } | Shows::List { .. });
     if popup && !coloured {
@@ -1223,6 +1224,9 @@ fn ties_card(ui: &mut Ui, element: &mut Element) {
             });
         }
         let words = match (popup, coloured) {
+            _ if in_list => {
+                "For each item in the list: item.count > 0, or number == Bag.held for the one in hand, number being its place from 0."
+            }
             (false, true) => {
                 "Read every tick: a yes or no, such as Bag.isFull(), and a colour, such as Clock.sky."
             }

@@ -1277,7 +1277,7 @@ fn scale_the_dialogue_box_laid_out_with_32_choices() {
     let screen = game::dialogue_box::ready_made();
     let asks = Asks {
         text_size: &|_, _| [120.0, 10.0],
-        shown: &|_| true,
+        shown: &|_, _| true,
         items: &|_| 32,
         look: &|_| PartLook::default(),
     };
