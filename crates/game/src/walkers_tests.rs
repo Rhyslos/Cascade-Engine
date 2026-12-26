@@ -1,4 +1,5 @@
 use super::*;
+use crate::bodies::Happened;
 use crate::body::Body as Part;
 use crate::colliders::{Collider, NEW_BOX, Shape};
 use crate::world::{Transform, World};
@@ -616,4 +617,23 @@ fn a_body_s_child_is_pushed_ridden_and_passed_through_as_the_body_is() {
     world.set_never_meet(me, one, true);
     walk(&mut world, me, 6.0, 1.0);
     assert!(place(&world, me)[0] > 5.5, "{:?}", place(&world, me));
+}
+
+#[test]
+fn a_press_crushes_someone_in_a_level_with_no_body_in_it() {
+    let mut world = wide();
+    let me = hero(&mut world, [0.0, 0.0]);
+    let press = world.spawn("Press", Transform::at([0.0, 3.0]));
+    world.get_mut(press).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    let mut crushed = 0;
+    for _ in 0..90 {
+        world.place_mut(press).unwrap().position[1] -= 2.0 * TICK;
+        let (_, happened) = world.step_bodies(TICK, PER_UNIT);
+        crushed += happened
+            .iter()
+            .filter(|h| matches!(h, Happened::Crushed { .. }))
+            .count();
+        world.move_by(me, [0.0, -0.05], PER_UNIT);
+    }
+    assert_eq!(crushed, 1);
 }
