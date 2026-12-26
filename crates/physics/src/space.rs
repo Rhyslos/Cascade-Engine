@@ -813,8 +813,11 @@ impl Space {
             }
             kept.weigh();
             kept.rested = 0.0;
+            // It may meet what it passed through until now.
+            kept.stirred = true;
         }
         self.wake_round(slot);
+        self.stir_round(slot);
     }
 
     /// Changes the surfaces of a body's parts, whatever sleeps on it woken.

@@ -588,3 +588,26 @@ fn cas_turns_a_fan_up_and_sets_off_a_blast() {
     assert_eq!(said, [first, "1 true 0.0"]);
     assert!(place(&world, load)[0] > 3.05);
 }
+
+#[test]
+fn two_side_by_side_told_to_meet_again_do_at_once() {
+    let mut world = World::default();
+    world.set_gravity([0.0, 0.0]);
+    let one = crate_at(&mut world, "One", [0.0, 0.0]);
+    let two = crate_at(&mut world, "Two", [1.05, 0.0]);
+    for id in [one, two] {
+        let body = world.get_mut(id).unwrap().body.as_mut().unwrap();
+        body.sleeps = false;
+    }
+    world.set_never_meet(one, two, true);
+    run(&mut world, 10);
+    world.set_never_meet(one, two, false);
+    world.set_speed(one, Some([0.5, 0.0]), None, PER_UNIT);
+    let mut deepest = 0.0_f32;
+    for _ in 0..30 {
+        run(&mut world, 1);
+        let gap = place(&world, two)[0] - place(&world, one)[0] - 1.0;
+        deepest = deepest.min(gap);
+    }
+    assert!(deepest > -0.02, "{deepest} into each other");
+}
