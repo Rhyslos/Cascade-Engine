@@ -10,7 +10,7 @@
 //! ([`World::travel`]); one that goes once and reaches the end tells game
 //! code (`PathEnded`).
 
-use crate::world::{EntityId, Transform, World};
+use crate::world::{EntityId, Transform, World, length};
 
 /// How close to a point counts as at it, in units.
 const HAIR: f32 = 1e-4;
@@ -142,7 +142,7 @@ pub fn world_points(path: &Path, placed: &Transform, round: bool) -> Vec<[f32; 2
 }
 
 fn distance(a: [f32; 2], b: [f32; 2]) -> f32 {
-    (b[0] - a[0]).hypot(b[1] - a[1])
+    length([b[0] - a[0], b[1] - a[1]])
 }
 
 /// How far along `points` each point is, from the first.

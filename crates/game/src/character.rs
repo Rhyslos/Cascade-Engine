@@ -208,7 +208,8 @@ impl Character {
     /// Its pull down, in units a second each second: what makes a jump
     /// reach its height in its time.
     pub fn gravity(&self) -> f32 {
-        2.0 * self.jump_height / self.time_up.max(0.01).powi(2)
+        let up = self.time_up.max(0.01);
+        2.0 * self.jump_height / (up * up)
     }
 
     /// How fast a jump starts, up, in units a second.

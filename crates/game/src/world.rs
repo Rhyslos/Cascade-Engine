@@ -53,14 +53,20 @@ impl Default for Transform {
     }
 }
 
-/// The sine and cosine of a turn: none is the common case, worked out
-/// without the sums.
+/// The sine and cosine of a turn, the same on every computer: none is the
+/// common case, worked out without the sums.
 pub(crate) fn turn(rotation: f32) -> (f32, f32) {
     if rotation == 0.0 {
         (0.0, 1.0)
     } else {
-        rotation.sin_cos()
+        let (sin, cos) = physics::maths::sine_and_cosine(f64::from(rotation));
+        (sin as f32, cos as f32)
     }
+}
+
+/// How long `v` is, the same on every computer.
+pub(crate) fn length([x, y]: [f32; 2]) -> f32 {
+    (x * x + y * y).sqrt()
 }
 
 impl Transform {
@@ -99,7 +105,7 @@ impl Transform {
     /// it: moved, turned, shrunk and mirrored back; [`Self::then`]'s
     /// position turned round.
     pub fn into_local(&self, world: [f32; 2]) -> [f32; 2] {
-        let (sin, cos) = (-self.rotation).sin_cos();
+        let (sin, cos) = turn(-self.rotation);
         let scale = if self.scale.abs() > f32::EPSILON {
             self.scale
         } else {

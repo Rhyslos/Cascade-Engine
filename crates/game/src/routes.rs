@@ -9,7 +9,7 @@
 
 use crate::kinds::Kind;
 use crate::tiles::{TileMap, cell_at, cell_middle};
-use crate::world::{Entity, EntityId, Transform, World};
+use crate::world::{Entity, EntityId, Transform, World, length};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 
@@ -344,7 +344,7 @@ impl World {
             let mut way = [0.0, 0.0];
             while let Some(next) = walk.ahead.last().copied() {
                 let by = [next[0] - at[0], next[1] - at[1]];
-                let far = by[0].hypot(by[1]);
+                let far = length(by);
                 if far > left {
                     way = by;
                     at = [at[0] + by[0] / far * left, at[1] + by[1] / far * left];

@@ -1550,6 +1550,7 @@ dependencies = [
  "cas",
  "corosensei",
  "jiff",
+ "physics",
  "proptest",
  "scoped-tls",
  "serde",
@@ -3129,6 +3130,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e57fef6bc5981e38c2ce2d63bfa546861309f875b8a75f092d1d54ae2d64f266"
 dependencies = [
  "siphasher",
+]
+
+[[package]]
+name = "physics"
+version = "0.0.1"
+dependencies = [
+ "proptest",
+ "wide",
 ]
 
 [[package]]
@@ -4938,6 +4947,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bae2f2b2b816647a1cab1acc91f5bd20812d53cb344382635ec2181940c8034f"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "wide"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bbd369bff78f02972ae98b7c4f78e737b626266f55d779fb1e40e91babb72a09"
+dependencies = [
+ "bytemuck",
 ]
 
 [[package]]

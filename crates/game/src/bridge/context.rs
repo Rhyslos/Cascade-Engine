@@ -234,7 +234,7 @@ pub(super) fn wide(n: f32) -> f64 {
 /// A turn the engine keeps in radians, as game code reads it: in degrees, as
 /// [`wide`] reads a number.
 pub(super) fn degrees(turn: f32) -> f64 {
-    let exact = f64::from(turn).to_degrees();
+    let exact = f64::from(turn) * (180.0 / std::f64::consts::PI);
     let whole = exact.round();
     if radians(whole) == turn {
         return whole;
@@ -244,7 +244,7 @@ pub(super) fn degrees(turn: f32) -> f64 {
 
 /// Degrees as the engine keeps a turn.
 pub(super) fn radians(degrees: f64) -> f32 {
-    degrees.to_radians() as f32
+    (degrees * (std::f64::consts::PI / 180.0)) as f32
 }
 
 /// `exact` with as few decimals as `same` says is still the same number to

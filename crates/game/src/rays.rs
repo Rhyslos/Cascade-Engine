@@ -15,7 +15,7 @@
 
 use crate::colliders::Block;
 use crate::moving::TOUCHING;
-use crate::world::{EntityId, World};
+use crate::world::{EntityId, World, length};
 
 /// How a ray meets one-way platforms and lines of ground.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -76,7 +76,7 @@ impl World {
             return self.endless(ray, per_unit);
         }
         let way = [to[0] - from[0], to[1] - from[1]];
-        let length = way[0].hypot(way[1]);
+        let long = length(way);
         let area = [
             [from[0].min(to[0]), from[1].min(to[1])],
             [from[0].max(to[0]), from[1].max(to[1])],
@@ -112,7 +112,7 @@ impl World {
             entity: block.entity,
             point: [from[0] + way[0] * t, from[1] + way[1] * t],
             normal,
-            distance: length * t,
+            distance: long * t,
         })
     }
 }
@@ -123,16 +123,16 @@ impl World {
     fn endless(&mut self, ray: Ray, per_unit: f32) -> Option<Hit> {
         let [from, to] = [ray.from, ray.to];
         let way = [to[0] - from[0], to[1] - from[1]];
-        let length = way[0].hypot(way[1]);
-        if length <= f32::EPSILON {
+        let long = length(way);
+        if long <= f32::EPSILON {
             return None;
         }
-        let dir = [way[0] / length, way[1] / length];
+        let dir = [way[0] / long, way[1] / long];
         // Past the farthest corner of every collider, nothing is left.
         let [[x0, y0], [x1, y1]] = self.colliders_bounds(per_unit)?;
         let farthest = [[x0, y0], [x0, y1], [x1, y0], [x1, y1]]
             .iter()
-            .map(|c| (c[0] - from[0]).hypot(c[1] - from[1]))
+            .map(|c| length([c[0] - from[0], c[1] - from[1]]))
             .fold(0.0f32, f32::max);
         let mut gone = 0.0;
         while gone <= farthest {
@@ -205,11 +205,11 @@ fn across_piece(from: [f32; 2], way: [f32; 2], piece: [[f32; 2]; 2]) -> Option<(
     let t = (gap[0] * edge[1] - gap[1] * edge[0]) / cross;
     let u = (gap[0] * way[1] - gap[1] * way[0]) / cross;
     // Starting on it doesn't count: it gets off it.
-    let start = TOUCHING / way[0].hypot(way[1]).max(f32::EPSILON);
+    let start = TOUCHING / length(way).max(f32::EPSILON);
     if !(start..=1.0).contains(&t) || !(0.0..=1.0).contains(&u) {
         return None;
     }
-    let size = edge[0].hypot(edge[1]);
+    let size = length(edge);
     let mut normal = [-edge[1] / size, edge[0] / size];
     if normal[0] * way[0] + normal[1] * way[1] > 0.0 {
         normal = [-normal[0], -normal[1]];
