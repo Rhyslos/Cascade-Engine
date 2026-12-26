@@ -32,6 +32,8 @@ Between the poses, every bone turns smoothly.
 | **Drawn** | Whether it's in front of or behind the others. |
 | **Reaches for** | Another bone its end holds on to. Its arm bends to reach it by itself, so two hands can hold one gun. |
 | **Elbow** | Which way that bend goes. |
+| **Limp, bends**, **Limp, thick** | How far it bends, and how thick it is, while it's [limp](breaking.md#fall-limp). |
+| **Jiggles** | It swings as it's moved: 0 not at all, 1 loosely. For tails and hair. |
 
 ## In code
 ```cas

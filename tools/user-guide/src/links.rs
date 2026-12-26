@@ -172,6 +172,9 @@ impl Places for PageLinks<'_> {
         if let Some(page) = beside.filter(|p| self.reach.anchors.contains_key(*p)) {
             return self.place(url, page, fragment);
         }
+        // From one of those, a page of the manual is written `manual/page.md`.
+        let within = path.strip_prefix("manual/").filter(|p| *p != "SUMMARY.md");
+        let path = within.unwrap_or(path);
         if let Some(page) = path.strip_suffix(".md").filter(|p| is_page_name(p)) {
             return self.place(url, page, fragment);
         }

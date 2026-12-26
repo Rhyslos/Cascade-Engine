@@ -107,6 +107,13 @@ end
 | `entity.StruckBy(Entity attacker, Hitbox with)` | another's hitbox strikes it | Animations |
 | `entity.Landed()` | a `move` comes down onto the ground after one in the air | Moving against colliders |
 | `entity.HitWall()` | a `move` starts touching a wall going across | Moving against colliders |
+| `entity.Touched(Entity other)`, `Parted(Entity other)` | it touches something, and no longer does | Bodies |
+| `entity.Bumped(Entity other, Bump how)` | it comes together with something at speed | Bodies |
+| `entity.Rested()`, `Woke()` | its body comes to rest, and wakes | Bodies |
+| `entity.Crushed(Entity by)` | something pressed it with nowhere to go | Bodies |
+| `entity.JointBroke()` | its joint is pulled too hard | Joints and carrying |
+| `entity.Dropped(Entity what)` | what it carries is left behind | Joints and carrying |
+| `entity.Broken()` | a hit breaks it | Breaking |
 | `entity.Jumped()` | its ready-made character jumps | The ready-made character |
 | `entity.Entered(Entity who)` | something comes into its zone | Trigger zones |
 | `entity.Exited(Entity who)` | something goes out of its zone | Trigger zones |
@@ -425,7 +432,7 @@ end
 ```
 
 - **`Colliders.at(point)`**: `Collider.Solid` if anything solid is at that point, `Collider.OneWay` if only one-way colliders are (solid only from above, like a platform to jump up through), `nothing` if nothing blocks there. It sees colliders on every layer.
-- Colliders are made in the editor (Properties' Collider card): a box, a tile map's painted cells, or a line. A collider of tiles can name tiles that are walked over, a floor (+ Floor tile on its card): those never block and every other painted tile does, so one tile map holds a room's floor and its walls. A box stays upright however its entity is turned. With the entity picked alone, its collider can be shaped in the view too: drag a box's edge handles to size it, or a line's points to move them; a + between two points adds one, and `Delete` takes the picked point away.
+- Colliders are made in the editor (Properties' Collider card): a box, a circle, a pill, a freeform shape (with holes if it needs them), a tile map's painted cells, or a line. A collider of tiles can name tiles that are walked over, a floor (+ Floor tile on its card): those never block and every other painted tile does, so one tile map holds a room's floor and its walls. A shape stays upright however its entity is turned, unless **Turns with its entity** is ticked on its card or it has a [body](#bodies). With the entity picked alone, its collider can be shaped in the view too: drag a box's edge handles to size it, or a line's or freeform shape's points to move them; a + between two points adds one, and `Delete` takes the picked point away.
 - **A line** is ground drawn from point to point, for hills and slopes: it's always stood on from above, like a one-way platform. `Colliders.at` gives `Collider.OneWay` on it, and nothing just under or over it.
 - **Layers:** each collider is on one or more of 16 layers (layer 1 as made), ticked in the Collider card. Two things block each other only if they share a layer: put the ground on layers 1 and 2, the player on layer 1 and enemies on layer 2, and both stand on the ground while the player and enemies pass through each other. Name the layers in File › Project settings › Layers (Ground, Player, Enemies): pointing at a layer square on a card says its name.
 - **`Layer.Enemies`**: a layer's number by its name (`import Layer from "game";`), so names and numbers can be used alike, anywhere a layer goes: `entity.layers: [Layer.Ground, 2]`, `hitsLayers: [Layer.Enemies]`, `onLayers: [Layer.Ground]`. It's a plain number (`Layer.Enemies == 3` when layer 3 is called Enemies), so what's read back is numbers. A name game code can't use (with a space, say) or one an earlier layer has already isn't there; the Layers tab says so under it. Renaming a layer changes its name in code too, as renaming a tag does.
@@ -476,7 +483,7 @@ end
 - **`entity.hitCeiling()`**: `true` if something stopped its last move going up.
 - The three say what the entity's last `move` found, and stay so until its next one; before its first, all three are `false`. So move every tick, even with nothing to add but falling: that's how it knows it's still on the ground.
 - **`entity.Landed`** and **`entity.HitWall`**: events the entity sends as a `move` comes down onto the ground after a move in the air, and as a move starts touching a wall going across (not again while it keeps pushing into it). Hear them with `link`, for a landing's dust or a bump's sound: `link entity.Landed: landed;` to `method landed() { … }`. They're heard when the code that moved it ends, as Cas's own `send` is. Its first move only finds where it stands, so standing on the ground from the start isn't landing.
-- **What moves is its collider's box,** upright on its place however the entity is turned, so leaning into a walk doesn't sink it into the ground. An entity with no box moves as a point at its place. It's blocked only by colliders sharing one of its layers (a point is on layer 1), and never by its family: its own, its parents', grandparents' and so on up, or its children's, grandchildren's and so on down. So a sword's box under a character doesn't hold it up, and a sailor walks on a ship's deck without the ship's own box holding it. Brothers and sisters (children of the same parent) still block each other.
+- **What moves is its collider's shape,** upright on its place however the entity is turned (unless its collider turns with it), so leaning into a walk doesn't sink it into the ground. On **Full** movement (File › Project settings › Physics; new projects have it) it meets every shape as it is, turned boxes and round ones too, stands on [bodies](#bodies), rides them and pushes them; on **Legacy** it's a box, and meets only upright boxes, tiles and lines, as before there were bodies. An entity with no box moves as a point at its place. It's blocked only by colliders sharing one of its layers (a point is on layer 1), and never by its family: its own, its parents', grandparents' and so on up, or its children's, grandchildren's and so on down. So a sword's box under a character doesn't hold it up, and a sailor walks on a ship's deck without the ship's own box holding it. Brothers and sisters (children of the same parent) still block each other.
 - **One-way colliders block only from above:** it lands on one coming down onto it, and jumps up through it from below. Walking into its side doesn't stop it.
 - **`entity.dropDown()`**: the one-way platforms it stands on stop holding it until it has fallen clear of them, so it drops through. Solid ground under it still holds it. Which key does it is the game's choice; Down and Jump together, say:
 
@@ -532,6 +539,7 @@ end
 - **`entity.isOnGround()`**, **`hitWall()`** and **`hitCeiling()`** say what its own last move touched while it's on.
 - **`entity.push(speed)`** pushes it, as a hit knocks it back: `speed` is units a second across and up (`entity.push([-8, 6]);`). Across, the push slows by 40 units a second each second on top of its own walking, and a wall ends it; up, it leaves the ground at once and falls as after a jump. A top-down character's push slows both ways. Up to 1000 either way.
 - **`entity.characterOn`** turns it off (`false`: it stops where it is, for code to move it, on a ladder, say) and on again. Turned on again, it finds where it stands afresh, so it can't jump from mid-air. Asked of an entity with no character, it's a mistake that says how to give it one.
+- **Among bodies** (on Full movement): it pushes what weighs no more than its card's **Pushes**, climbs steps as high as its **Climbs** and any lip two pixels high, is shoved by what's heavy unless it **Stands firm**, slides on what grips under 0.4, and swims in water. `Crushed` is sent when a lift or a press has it with nowhere to go.
 - **Seeing its jump:** while a character is picked, the view draws its jump the way it faces: how high, how far across at full run, and the grace after an edge, so a level is built to fit it.
 
 ## Line traces
@@ -571,6 +579,176 @@ Vector2 gun: entity.position + [0, 1];
 Hit aim: entity.lineTrace(gun, gun + [1, 0], [2], TraceOneWay.Never, true);
 ```
 - **Seeing them:** while the game plays, the view's **Show › Line traces** draws every trace game code makes, for a quarter of a second each, fading: green to its end when it hit nothing, red to where it hit, with a dot there and a short orange line the way the surface faces. Ground checks, aim and sight lines can be checked by eye.
+
+## Bodies
+
+An entity with a **Body** (+ Component › Body) and a collider falls, stacks, rolls and is pushed about by Cascade's own physics; one without a body that has a collider stands still. How it's set up is in the manual ([Physics](manual/physics.md)); this is what game code can do with it. Everything runs on the game's ticks and goes the same way every time.
+
+```cas
+import Entity, Bump, Material from "game";
+
+module Barrel {
+    link entity.Bumped: bumped;
+    link entity.Rested: rested;
+    init {
+        entity.moving: [8, 4];                    -- thrown as the game starts
+        entity.spinning: 180;
+    }
+    method bumped(Entity other, Bump how) {
+        is how.speed > 10 && how.material == Material.Stone? then {
+            entity.breakApart();
+        }
+    }
+    method rested() {
+        print("lying still at {entity.position.x}");
+    }
+}
+end
+```
+
+**To read and to set:**
+
+- **`entity.moving`**: how fast it goes, a `Vector2` in units a second. **`entity.spinning`**: how fast it spins, in degrees a second, anticlockwise.
+- **`entity.weight`** (`nothing` for what its size makes it) and **`entity.gravity`**, its share of the world's: 0 floats, under 0 rises.
+- **`entity.grip`**, **`entity.bounce`** and **`entity.material`** (`Material.Ice`, by the project's materials' names, or `nothing`): what its collider is like to touch.
+- **`entity.frozen`** holds its body still, and it goes on as it was once it's let go. **`entity.bodyOn`** and **`entity.colliderOn`** take it out of the physics and put it back.
+
+**To move it:**
+
+- **`entity.knock(strength)`** pushes it once, as a hit does: a strength of 6 gives a weight of 1 a speed of 6, and a weight of 2 a speed of 3. With a place (`entity.knock([6, 0], hit.point)`) it spins it too. **`entity.knockRound(strength)`** only spins it.
+- **`entity.pushOn(strength)`** and **`entity.twist(strength)`** push and twist it for this tick, as an engine does: use them in `update`. A weight of 1 needs 50 to hold it up against the world's gravity.
+- Both take a third value, `true` for a strength in the body's own way round: a rocket pushes the way it points.
+- **`entity.glideTo(place)`** sends one moved **By hand** to a place over the next tick, pushing what's in its way and carrying what stands on it. A second value is how it's turned there, in degrees. Setting `entity.position` instead puts it there at once, whatever is in the way.
+- **`entity.rest()`** puts it to rest until something wakes it, **`entity.wake()`** wakes it, and **`entity.isResting()`** says which.
+
+**What it touches:**
+
+- **`entity.touching()`**: every entity it touches now. **`entity.touches(other)`**: whether it touches this one.
+- **`entity.contacts()`**: each place it's touched, as a `Contact`: `other`, `part` (the child of it that's touched), `own` (the part of this one), `point`, `normal` and `push`, how hard they press. Something resting presses with 50 for each weight.
+- **`entity.standsOn()`**, **`entity.groundNormal()`**, **`entity.groundMaterial()`** (for footsteps) and **`entity.wallNormal()`**: what holds it up and what it went against, for a body and for a character alike. `nothing` when there's none.
+- **`entity.isPushing()`**: the body a character pushes, or `nothing`.
+- **`entity.speedAt(point)`**: how fast that place on it goes. A wheel's rim goes faster than its middle.
+
+**Its events:**
+
+- **`entity.Touched(Entity other)`** and **`entity.Parted(Entity other)`**: once as they touch, and once as they no longer do.
+- **`entity.Bumped(Entity other, Bump how)`**: they came together with some speed. `how.speed`, `how.strength` (the weight stopped, times how fast), `how.point`, `how.normal` and `how.material`.
+- **`entity.Rested()`** and **`entity.Woke()`**: it came to rest, and something woke it.
+- **`entity.Crushed(Entity by)`**: a character was pressed with nowhere to go. It passes through what pressed it from then on, so the game decides what that means.
+
+**What meets what:**
+
+- **`entity.passThrough(other)`** has two pass through each other, and `entity.passThrough(other, false)` meet again.
+- **`entity.holdOnto(other)`** has a character go where something goes, as on a moving wall, until it stands on something else or **`entity.letGo()`**.
+- **`entity.oneWay`** makes its collider solid only from above.
+- **`entity.setShape(points)`** gives its collider a new shape, going round places from its own place; **`entity.cutHole(points)`** cuts a hole in it, and **`entity.shape()`** reads it.
+- **`entity.whyApart(other)`** says in words why two don't touch, to print while making the game.
+
+**The world's gravity** is `World.gravity()`, `[0, -50]` as made, and `World.setGravity([0, 0])` changes it for everything with a body.
+
+## Asking the world
+
+Beside [line traces](#line-traces), `Colliders` answers what's in a place, or in the way:
+
+```cas
+import Entity, Colliders, Tag from "game";
+
+module Mine {
+    float reach: 3;
+    update {
+        loop (Entity near in Colliders.inCircle(entity.position, reach)) {
+            is near.hasTag(Tag.Player)? then {
+                print("boom");
+                entity.remove();
+                return;
+            }
+        }
+    }
+}
+end
+```
+
+- **`Colliders.inCircle(middle, radius)`**, **`inBox(middle, size, turn)`** and **`allAt(point)`**: every entity whose collider is there.
+- **`Colliders.sweepCircle(from, to, radius)`** and **`sweepBox(from, to, size, turn)`**: the first thing that shape meets on its way, as a `Hit`: whether something wide fits where a line would slip through. **`entity.sweep(distance)`** asks it for the entity's own collider.
+- **`Colliders.lineTraceAll(from, to)`**: everything along a line, the nearest first, for a shot that goes through people.
+- **`Colliders.nearest(point, distance)`**: the nearest place on any collider, as a `Hit`.
+- **`Colliders.freePlace(near, size, distance)`**: the nearest place where a box that size has room, or `nothing`: where to put a monster down.
+- **`entity.distanceTo(other)`**: how far apart two colliders are, 0 when they touch.
+- **`World.throwPath(from, speed)`**: the places something thrown goes through, one a tick, until it meets something: to draw a throw before it's made.
+- After those, each takes the layers it sees (`onLayers`, every one as made) and the entities it ignores (`but`); those that give a list see zones too with `zones`, their last value.
+- **The Trace part** (+ Component › Trace) is a line kept on an entity and seen in the view: **`entity.trace()`** is what it meets now, **`entity.traceTo`** where it ends, and **`entity.traceOn`** switches it.
+
+## Joints and carrying
+
+A **Joint** (+ Component › Joint) ties an entity's body to another's, or to a place in the world. [The manual](manual/joints.md) has the kinds. In code, by the state `JointKind`:
+
+```cas
+import Entity, World, Tag, JointKind from "game";
+
+module Grapple {
+    link entity.JointBroke: broke;
+    method hook() {
+        Entity ledge: World.nearest(entity.position, Tag.Ledge);
+        is ledge != nothing? then {
+            entity.joinTo(ledge, JointKind.Rope, [0, 1]);
+            entity.setJointBreaks(400);
+        }
+    }
+    method broke() {
+        print("snap");
+    }
+}
+end
+```
+
+- **`entity.joinTo(other, kind, at)`** joins it as the two stand, held at a place from its own; `nothing` for `other` joins it to the world. An entity has one joint, so this replaces it. **`entity.unjoin()`** takes it away.
+- **`entity.jointOn`** switches it, and **`entity.jointTo`** is what it's joined to.
+- **`entity.motorSpeed`** (degrees a second for one that turns, units for one that slides) and **`entity.motorStrength`** drive it.
+- **`entity.setJointLimits(least, most)`**, **`entity.setJointSpring(often, stops)`** and **`entity.setJointBreaks(pull)`** change it while playing.
+- **`entity.jointAngle()`** (whole turns counted), **`jointLength()`**, **`jointPull()`** and **`jointAtLimit()`** read it.
+- **`entity.JointBroke()`** is sent as it breaks. A broken joint is switched off, not gone: `entity.jointOn: true;` joins the two again where they are.
+
+**Carrying** is for whatever holds something, a character or not:
+
+- **`entity.carry(what, at)`** carries something whose body falls, held at a place from its own (`[0, 1]` as made). It's pulled there, so walls still stop it; the two pass through each other. One thing at a time. What weighs more than a character's Pushes hangs lower and drags behind.
+- **`entity.carried()`** is what it carries, and **`entity.carriedBy()`** who carries it, or `nothing`.
+- **`entity.drop()`** lets go, and **`entity.toss(speed)`** lets go at a speed. `World.throwPath` shows the way it will go.
+- **`entity.Dropped(Entity what)`** is sent as what it carries is left too far behind, and let go of.
+- **`entity.pullTo(place, grip)`** pulls a body to a place for this tick, as the mouse drags something: use it in `update`. `grip` is where on it it's held.
+
+## Areas, water and blasts
+
+An **Area** is a zone that does something to what's in it: wind, gravity, a pull, thick air or water ([the manual](manual/areas.md)).
+
+```cas
+import Entity from "game";
+
+module Fan {
+    float turnsUp: 2;
+    init {
+        entity.areaStrength: 0;
+    }
+    update {
+        is entity.areaStrength < 1? then {
+            entity.areaStrength +: delta / turnsUp;
+        }
+    }
+}
+end
+```
+
+- **`entity.areaOn`** switches its area, **`entity.areaStrength`** makes it stronger or weaker (1 as made, 2 twice), and **`entity.areaWay`** is its wind, current or gravity, across and up.
+- **`entity.feltGravity()`** is the gravity where it is, areas counted; **`entity.underwater()`** how much of it is under water, 0 to 1.
+- **`World.blast(at, radius, strength)`** pushes every body and character near away, harder the nearer, breaks whatever that's hard enough to, and gives back those it reached. Walls shelter what's behind them, unless its fourth value is `false`.
+
+## Breaking
+
+What has **Breaks** (+ Component › Breaks) breaks when it's hit hard enough. Code can break anything with a collider:
+
+- **`entity.breakApart(bits, at)`** breaks it into bits, more of them near a place, and takes it away. It gives back the bits, each an entity with a body.
+- **`entity.slice(at, along)`** cuts it along a line through a place, going a way, and gives back the parts: an empty list if the line misses it.
+- **`World.breakTiles(at, radius, strength)`** breaks the tiles near a place that have a strength (their sheet's Collision tab), and gives back how many. Without a strength, whatever theirs is.
+- **`entity.Broken()`** is sent as a hit breaks it, just before it's gone.
 
 ## Trigger zones
 
@@ -1033,6 +1211,28 @@ module Soldier {
         } or {
             entity.releaseBone(Bone.Soldier.Gun);     -- the walk swings it again
         }
+    }
+}
+end
+```
+- **Falling limp:** **`entity.goLimp(stiff)`** gives all its bones over to the physics, from the pose and the speed it has. `stiff`, 0 to 1, is how much it pulls back towards its animation. Its character and collider are off until it gets up. **`entity.getUp(seconds)`** brings the bones back to the animation over so long (0.5 as made), standing where it lies, and **`entity.isLimp()`** asks.
+- **`entity.loosen(bone, stiff)`** has one bone and what hangs from it go limp while the rest goes on: a hurt arm. **`entity.stagger(bone, blow, seconds)`** knocks a bone back, as a hit does, and it comes back by itself.
+- **`entity.limb(bone)`** is a limp bone's body, to `knock` or to hold it by, or `nothing` while it isn't limp:
+
+```cas
+import Bone, Entity, Hitbox from "game";
+
+module Guard {
+    int health: 3;
+    link entity.StruckBy: struck;
+    method struck(Entity attacker, Hitbox with) {
+        health -: 1;
+        is health > 0? then {
+            entity.stagger(Bone.Soldier.Body, [-5, 2]);
+            return;
+        }
+        entity.goLimp();
+        entity.limb(Bone.Soldier.Body).knock([-6, 4]);
     }
 }
 end

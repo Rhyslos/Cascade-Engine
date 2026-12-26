@@ -42,6 +42,11 @@ There's no button or field for these in the editor. That's often right (they hap
 | Rumble | `Input.rumble` | `bridge/input.rs`, `gamepad.rs` | A moment's Rumble part does this without code. |
 | The player's text speed and language | `Settings.setTextSpeed`, `Language.use` | `bridge/settings.rs`, `bridge/language.rs` | Rows on the ready-made options screen, which has neither. |
 | Turning bones while playing | `entity.turnBone`, `aimBone`, `boneAt`, `boneEnd`; `Input.pointer()` | `bridge/bones.rs`; `OnEntity::turns` | Nothing needed for aiming; poses that repeat are animations, made on the Skeleton page. |
+| Knocking, pushing and moving bodies, and asking what they touch | `entity.knock`, `pushOn`, `twist`, `glideTo`, `rest`, `wake`, `touching`, `contacts`, `standsOn`, `whyApart` | `body_calls.rs`, `bridge/bodies.rs` | Nothing needed: these happen while playing. |
+| Asking the world: what's in a circle or a box, what a shape meets, a throw's way | `Colliders.inCircle`, `inBox`, `sweepCircle`, `nearest`, `freePlace`; `World.throwPath` | `asking.rs`, `bridge/asking.rs` | A throw's way drawn from an entity in the view. |
+| Carrying, tossing and dragging | `entity.carry`, `drop`, `toss`, `pullTo` | `carrying.rs`, `bridge/joints.rs` | A ready-made pick-up on the Character card, when a game asks. |
+| Blasts, breaking and slicing | `World.blast`, `breakTiles`; `entity.breakApart`, `slice` | `areas.rs`, `breaking.rs` | A blast as a part of a moment. |
+| Falling limp, staggering and getting up | `entity.goLimp`, `loosen`, `stagger`, `getUp`, `limb` | `limp.rs`, `bridge/bones.rs` | A Try it on the Skeleton page: the figure dropped there. |
 | Changing a skeleton's animation while playing | `entity.boneAnimation` | `bridge/bones.rs`; `OnEntity::clip` | Nothing needed: the Skeleton card sets the one it starts with. |
 
 ## 3. Set in the editor, but only as numbers (not seen or dragged in the view)

@@ -8,7 +8,7 @@ Read it after your first level, to see how the pieces fit together, or whenever 
 ## Entities and components
 A **level** is a list of **entities**. An entity is a thing in the game: the player, a coin, a wall, the camera, or just a place. On its own it has only a name, a place, a turn and a size.
 
-What an entity *is* comes from its **components**, each a card in [Properties](properties.md). Give it a **Look** and it shows a picture. Give it a **Collider** and things bump into it. Give it a **Zone** and it notices what comes in. A component written in code works in just the same way, with its own card.
+What an entity *is* comes from its **components**, each a card in [Properties](properties.md). Give it a **Look** and it shows a picture. Give it a **Collider** and things bump into it. Give it a **Body** and it falls and is pushed about. Give it a **Zone** and it notices what comes in. A component written in code works in just the same way, with its own card.
 
 So a coin isn't a special kind of thing. It's an entity with a Look, a Zone and a few lines of code. Anything you can imagine is made by putting parts together.
 

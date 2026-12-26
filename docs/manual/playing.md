@@ -7,7 +7,7 @@ Often. The quickest way to get a number right, such as how high a jump is, is to
 
 ## How to use it
 1. Press **Play**. The game opens on a **Game** tab, and has the mouse and keys.
-2. **Pause** holds it, and the button after it runs one tick at a time, to see exactly what happens.
+2. **Pause** holds it, and the button after it runs one tick at a time, to see exactly what happens. The bar that appears looks back through the last ten seconds.
 3. **Stop** ends it, and puts the level back as it was.
 
 **Change things while it runs**
