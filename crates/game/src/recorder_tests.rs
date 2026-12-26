@@ -37,7 +37,7 @@ impl Busy {
         let size = [60.0, 1.0];
         let offset = [0.0, -0.5];
         put(&mut world, [0.0, 0.0], Shape::Box { size, offset }, false);
-        let crates = (0..30)
+        let crates: Vec<EntityId> = (0..30)
             .map(|n| {
                 let at = [(n % 6) as f32 * 1.1 - 3.0, 0.5 + (n / 6) as f32 * 1.3];
                 put(&mut world, at, NEW_BOX, true)
@@ -59,6 +59,26 @@ impl Busy {
             world.get_mut(link).unwrap().joint = Some(Box::new(joint));
             last = Some(link);
         }
+        // A pool under them, and every third of them a vase.
+        let pool = world.spawn("Pool", Transform::at([0.0, 0.0]));
+        world.get_mut(pool).unwrap().zone = Some(crate::zones::Zone {
+            shape: crate::zones::ZoneShape::Box {
+                size: [6.0, 3.0],
+                offset: [0.0, 1.0],
+            },
+            area: Some(Box::new(crate::areas::ZoneArea {
+                varies: 0.5,
+                ..crate::areas::ZoneArea::new(crate::areas::What::Water)
+            })),
+            ..Default::default()
+        });
+        for id in crates.iter().step_by(3) {
+            world.get_mut(*id).unwrap().breaks = Some(Box::new(crate::breaking::Breaks {
+                hard: 4.0,
+                lasts: 1.0,
+                ..Default::default()
+            }));
+        }
         let hero = put(&mut world, [-8.0, 0.0], NEW_BOX, false);
         world.get_mut(hero).unwrap().character = Some(Box::<Character>::default());
         Self {
@@ -72,6 +92,11 @@ impl Busy {
 
     fn tick(&mut self, tick: u64) {
         self.world.step_bodies(TICK, PER_UNIT);
+        let done = self.world.break_due(TICK, PER_UNIT);
+        for id in done.broken.iter().chain(&done.faded) {
+            self.world.despawn(*id);
+        }
+        self.crates.retain(|id| self.world.get(*id).is_some());
         self.devices.set("D", tick % 200 < 130);
         self.devices.set("A", tick % 200 >= 130);
         self.devices.set("Space", tick % 50 < 10);
