@@ -197,6 +197,12 @@ impl World {
         things
     }
 
+    /// Which cell of a tile map `thing` is at `at`.
+    fn cell_of(&self, thing: &Thing, at: [f32; 2], per_unit: f32) -> Option<(i32, i32)> {
+        let run = (thing.cell, thing.run);
+        crate::colliders::cell_of_run(self, thing.entity, run, at, per_unit)
+    }
+
     /// Everything `asked` meets as it goes by `by`, the nearest first, each
     /// thing once, where it's first met. A tile map's cells are measured at
     /// `per_unit` pixels a unit.
@@ -286,7 +292,7 @@ impl World {
                     point: at.into(),
                     normal: out.into(),
                     distance: long * part,
-                    cell: thing.cell,
+                    cell: self.cell_of(&thing, at.into(), per_unit),
                 };
                 match found.iter_mut().find(|f| f.entity == thing.entity) {
                     Some(was) if was.distance <= hit.distance => {}
@@ -352,7 +358,7 @@ impl World {
                 point: a.on_a.into(),
                 normal: a.way.into(),
                 distance: a.far.max(0.0),
-                cell: t.cell,
+                cell: self.cell_of(t, a.on_a.into(), per_unit),
             })
     }
 

@@ -120,7 +120,9 @@ type Piece = (EntityId, Option<i32>, Option<usize>);
 #[derive(Debug, Clone)]
 pub(crate) struct Thing {
     pub(crate) entity: EntityId,
+    /// Its cell, for a tile: the first of `run` side by side.
     pub(crate) cell: Option<(i32, i32)>,
+    pub(crate) run: i32,
     pub(crate) form: Form,
     pub(crate) one_way: bool,
     /// A body that falls: it's pushed, not walked into as a wall is.
@@ -149,6 +151,7 @@ impl Thing {
         Self {
             entity,
             cell: None,
+            run: 1,
             form,
             one_way: false,
             loose: false,
@@ -654,7 +657,7 @@ impl World {
         let wanted = going.frame.see_way(by);
         let mut touched = going.go(&feet, wanted, None);
         feet.wanted = by.map(|v| v / seconds);
-        feet.on = going.footing(self, &feet);
+        feet.on = going.footing(self, &feet, per_unit);
         // Down between two steep things and not falling, it stands as well.
         let stays = wanted[1] < -TOUCHING && going.gone.iter().all(|v| v.abs() < TOUCHING);
         let wedged = stays && feet.on.is_none() && !going.ways.flat;
@@ -1480,7 +1483,7 @@ impl Going {
     }
 
     /// What it stands on now.
-    fn footing(&self, world: &World, feet: &Feet) -> Option<Footing> {
+    fn footing(&self, world: &World, feet: &Feet, per_unit: f32) -> Option<Footing> {
         let at = self.own.feet();
         let counts = |t: &Thing| self.counts(feet, t, None);
         let near = [at - TOUCHING, at + TOUCHING];
@@ -1510,10 +1513,12 @@ impl Going {
         let at = self.frame.back([hold.at, at]);
         let placed = world.world_transform(thing.entity)?;
         world.get(thing.entity)?.blocking()?;
-        let felt = world.felt_at(thing.entity, thing.cell);
+        let run = (thing.cell, thing.run);
+        let cell = crate::colliders::cell_of_run(world, thing.entity, run, at, per_unit);
+        let felt = world.felt_at(thing.entity, cell);
         Some(Footing {
             entity: thing.entity,
-            cell: thing.cell,
+            cell,
             normal: self.frame.back_way(hold.out.into()),
             at,
             local: placed.into_local(at),
@@ -1677,6 +1682,7 @@ impl World {
             let thing = |form: Form, cell: Option<(i32, i32)>| Thing {
                 entity: *other,
                 cell,
+                run: 1,
                 one_way: collider.one_way || matches!(form, Form::Line(..)),
                 form,
                 loose,
@@ -1718,6 +1724,7 @@ impl World {
                         });
                         found.extend(blocks.iter().map(|b| Thing {
                             one_way: b.one_way,
+                            run: b.run,
                             ..thing(area_form(b.area), b.cell)
                         }));
                         continue;

@@ -322,3 +322,27 @@ fn a_hero_slides_on_ice_and_game_code_knows_what_it_s_on() {
     let (ice, _) = slid("Ice");
     assert!(stone < 1.0 && ice > stone + 1.0, "stone {stone}, ice {ice}");
 }
+
+#[test]
+fn what_s_under_the_feet_is_the_tile_there_not_the_first_beside_it() {
+    let mut world = World::default();
+    world.set_full_movement(true);
+    world.set_materials(Materials::new(&Material::ready_made()));
+    stone_and_ice(&mut world);
+    let hero = world.spawn("Hero", Transform::at([-0.2, 0.0]));
+    world.get_mut(hero).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    for (x, wanted) in [(-0.2, "Stone"), (0.2, "Ice"), (1.5, "Ice"), (-1.5, "Stone")] {
+        world.place_mut(hero).unwrap().position = [x, 0.0];
+        world.move_by(hero, [0.0, -0.1], PER_UNIT);
+        let made_of = world.ground_material(hero, PER_UNIT);
+        assert_eq!(made_of.as_deref(), Some(wanted), "at {x}");
+        let feet = &world.feet[&hero];
+        let grip = world.materials().get(wanted).unwrap().grip;
+        assert_eq!(feet.on.as_ref().unwrap().grip, grip, "at {x}");
+    }
+    let looking = crate::asking::Looking::default();
+    let ball = crate::asking::Asked::Circle([0.5, 3.0], 0.2);
+    let hits = world.sweep_all(&ball, [0.0, -5.0], &looking, PER_UNIT);
+    let ground = hits.iter().find(|h| h.entity != hero).unwrap();
+    assert_eq!(ground.cell, Some((0, -1)));
+}
