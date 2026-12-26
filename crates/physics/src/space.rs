@@ -965,6 +965,12 @@ impl Space {
             .map(|(key, _)| *key)
     }
 
+    /// The keys of all that's thought about each step, in order: what's awake,
+    /// what walks, and what's moved by hand and still going.
+    pub fn on_the_move(&self) -> impl Iterator<Item = Key> + '_ {
+        self.up.iter().map(|(key, _)| *key)
+    }
+
     /// Everything awake that goes along what it presses on, at least as fast
     /// as `least`.
     pub fn sliding(&self, least: f32) -> Vec<Slide> {

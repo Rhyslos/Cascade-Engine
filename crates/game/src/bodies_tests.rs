@@ -450,3 +450,31 @@ fn walkers_stop_bodies_without_being_moved() {
     assert_eq!(place(&world, hero), [0.0, 0.0]);
     assert!(place(&world, one)[0] > 0.9, "{:?}", place(&world, one));
 }
+
+#[test]
+fn whats_set_to_keep_running_while_the_game_is_held_does_and_stops() {
+    let mut world = World::default();
+    let all: Vec<EntityId> = (0..3)
+        .map(|n| crate_at(&mut world, [n as f32 * 3.0, 50.0]))
+        .collect();
+    let high =
+        |world: &World| [0, 1, 2].map(|n| world.world_transform(all[n]).unwrap().position[1]);
+    let falls = |world: &mut World| {
+        let before = high(world);
+        (0..3).for_each(|_| drop(world.step_bodies(TICK, PER_UNIT)));
+        let after = high(world);
+        [0, 1, 2].map(|n| after[n] < before[n])
+    };
+    assert_eq!(falls(&mut world), [true; 3]);
+    world.held = true;
+    assert_eq!(falls(&mut world), [false; 3]);
+    world.get_mut(all[1]).unwrap().keeps_running = true;
+    assert_eq!(falls(&mut world), [false, true, false]);
+    world.get_mut(all[1]).unwrap().keeps_running = false;
+    // Asked something meanwhile, it's held all the same.
+    world.get_mut(all[2]).unwrap().body.as_mut().unwrap().weight = Some(4.0);
+    world.knock(all[2], [1.0, 0.0], None, PER_UNIT);
+    assert_eq!(falls(&mut world), [false; 3]);
+    world.held = false;
+    assert_eq!(falls(&mut world), [true; 3]);
+}
