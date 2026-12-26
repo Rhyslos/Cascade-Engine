@@ -8,7 +8,7 @@
 //! It weighs on what it stands on, with whatever is on its head, and pushes
 //! back on it as hard as it pushes ahead.
 
-use crate::bodies::{Bodies, JUMP, What};
+use crate::bodies::{Bodies, JUMP};
 use crate::character::{Character, Keeps};
 use crate::world::{EntityId, World, turn};
 use physics::body::{Body, Key, Part};
@@ -108,12 +108,7 @@ impl Bodies {
         let pull = v2(pull[0] as f32, pull[1] as f32);
         let mut presses: Vec<(Key, V2, Place, bool)> = Vec::new();
         let mut knocks: Vec<(Key, V2, Place)> = Vec::new();
-        let ids: Vec<EntityId> = self
-            .known
-            .iter()
-            .filter(|(_, k)| k.what == What::Walks)
-            .map(|(id, _)| *id)
-            .collect();
+        let ids: Vec<EntityId> = self.walkers.iter().copied().collect();
         for id in ids {
             let Some(now) = world.world_transform(id) else {
                 continue;

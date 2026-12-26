@@ -156,3 +156,6 @@ mod zones_tests;
 #[cfg(test)]
 #[path = "stops_tests.rs"]
 mod stops_tests;
+
+#[cfg(test)]
+mod physics_scale_tests;

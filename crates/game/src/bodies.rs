@@ -263,6 +263,9 @@ pub(crate) struct Bodies {
     pub(crate) joints: BTreeMap<EntityId, crate::joints::KnownJoint>,
     /// The joints each slot has to do with.
     pub(crate) watching: BTreeMap<u32, BTreeSet<EntityId>>,
+    /// Those known that walk, and those game code holds still.
+    pub(crate) walkers: BTreeSet<EntityId>,
+    frozen: BTreeSet<EntityId>,
     /// What's carried or pulled, as the physics holds it (`carrying.rs`).
     pub(crate) pulled: BTreeSet<EntityId>,
     /// The project's materials, as the world had them when last followed.
@@ -506,6 +509,8 @@ impl Bodies {
             joints: BTreeMap::new(),
             watching: BTreeMap::new(),
             pulled: BTreeSet::new(),
+            walkers: BTreeSet::new(),
+            frozen: BTreeSet::new(),
             materials: crate::materials::Materials::default(),
         }
     }
@@ -704,6 +709,12 @@ impl Bodies {
             .filter(|_| !by_hand)
             .map_or(([0.0; 2], 0.0), |b| (b.moving, b.spinning));
         let frozen = running.as_ref().is_some_and(|b| b.frozen);
+        let keep = |set: &mut BTreeSet<EntityId>, is: bool| match is {
+            true => set.insert(id),
+            false => set.remove(&id),
+        };
+        keep(&mut self.walkers, what == What::Walks);
+        keep(&mut self.frozen, frozen);
         if let Some(known) = self.known.get_mut(&id) {
             if std::mem::replace(&mut known.frozen, frozen) != frozen {
                 self.space.hold(known.key, frozen || !world.runs(id));
@@ -806,6 +817,8 @@ impl Bodies {
     }
 
     fn forget(&mut self, id: EntityId) {
+        self.walkers.remove(&id);
+        self.frozen.remove(&id);
         if let Some(known) = self.known.remove(&id) {
             self.space.remove(known.key);
             self.names.remove(&known.key);
@@ -853,24 +866,23 @@ impl Bodies {
             return;
         }
         // What's gone.
-        let gone: Vec<EntityId> = self
-            .known
-            .keys()
-            .chain(self.maps.keys())
-            .filter(|id| changed.contains(&(id.slot() as u32)) && !world.lives(**id))
-            .copied()
-            .collect();
+        let mut gone: Vec<EntityId> = Vec::new();
+        for slot in &changed {
+            let known = self.known.range(EntityId::in_slot(*slot));
+            let maps = self.maps.range(EntityId::in_slot(*slot));
+            let ids = known.map(|(id, _)| *id).chain(maps.map(|(id, _)| *id));
+            gone.extend(ids.filter(|id| !world.lives(*id)));
+        }
         for id in gone {
             self.forget(id);
             self.forget_ground(id);
         }
         let mut owners = BTreeSet::new();
-        let lost: Vec<(EntityId, EntityId)> = self
-            .part_of
-            .iter()
-            .filter(|(id, _)| changed.contains(&(id.slot() as u32)))
-            .map(|(id, owner)| (*id, *owner))
-            .collect();
+        let mut lost: Vec<(EntityId, EntityId)> = Vec::new();
+        for slot in &changed {
+            let parts = self.part_of.range(EntityId::in_slot(*slot));
+            lost.extend(parts.map(|(id, owner)| (*id, *owner)));
+        }
         for (id, owner) in lost {
             self.part_of.remove(&id);
             if world.lives(owner) {
@@ -1229,10 +1241,9 @@ impl Bodies {
             return;
         }
         let walks = self
-            .known
-            .values()
-            .filter(|k| k.what == What::Walks)
-            .map(|k| k.key);
+            .walkers
+            .iter()
+            .filter_map(|id| Some(self.known.get(id)?.key));
         let keys: Vec<Key> = self.space.awake().chain(walks).collect();
         let mut wanted: BTreeSet<(EntityId, (i32, i32))> = BTreeSet::new();
         for key in keys {
@@ -1275,7 +1286,7 @@ impl Bodies {
     /// Holds still what doesn't run while the game is held, and lets it go
     /// after.
     fn hold(&mut self, world: &World) {
-        let frozen = self.known.values().any(|k| k.frozen);
+        let frozen = !self.frozen.is_empty();
         if !world.held && !self.held && !frozen {
             return;
         }
