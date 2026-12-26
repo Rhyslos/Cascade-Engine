@@ -171,7 +171,11 @@ impl Bodies {
             } else {
                 strength
             };
-            let gain = gain.min(0.5 * weight / seconds);
+            // Slow ticks push for longer: no harder than speeds the two up.
+            let ahead = feet
+                .and_then(|f| self.known.get(&f.pushing?))
+                .and_then(|k| Some(self.space.state(k.key)?.weight));
+            let gain = gain.min(0.5 * (weight + ahead.unwrap_or(0.0)) / seconds);
             let short = level(wanted - moving) * gain;
             let (way, hard) = short.direction();
             let push = way * hard.min(strength);

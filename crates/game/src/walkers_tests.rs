@@ -637,3 +637,24 @@ fn a_press_crushes_someone_in_a_level_with_no_body_in_it() {
     }
     assert_eq!(crushed, 1);
 }
+
+#[test]
+fn pushing_goes_as_fast_whatever_the_ticks_a_second() {
+    let went = [10, 30, 60, 240].map(|ticks| {
+        let tick = 1.0 / ticks as f32;
+        let mut world = wide();
+        world.tick = tick;
+        let hero = hero(&mut world, [0.0, 0.0]);
+        let one = boxed(&mut world, [1.5, 0.0], [1.0, 1.0], 1.0);
+        for _ in 0..ticks * 3 {
+            world.step_bodies(tick, PER_UNIT);
+            world.move_by(hero, [6.0 * tick, -0.1], PER_UNIT);
+        }
+        place(&world, one)[0]
+    });
+    let usual = went[2];
+    assert!(
+        went.iter().all(|w| (w - usual).abs() < 0.1 * usual),
+        "{went:?}"
+    );
+}
