@@ -1400,13 +1400,14 @@ impl Bodies {
         went.sort_unstable();
         // What's below something that went, and has a body of its own, stays
         // where it is in the world.
+        let going: BTreeSet<EntityId> = went.iter().map(|(_, id, _)| *id).collect();
         let mut below: Vec<(usize, EntityId, Key)> = Vec::new();
         for (depth, id, _) in &went {
             let has_children = world.get(*id).is_some_and(|e| !e.children().is_empty());
             if has_children {
                 for one in Self::branch(world, *id).into_iter().skip(1) {
                     if let Some(known) = self.known.get(&one).filter(|k| k.what == What::Body)
-                        && !went.iter().any(|(_, w, _)| *w == one)
+                        && !going.contains(&one)
                     {
                         below.push((depth + 1, one, known.key));
                     }

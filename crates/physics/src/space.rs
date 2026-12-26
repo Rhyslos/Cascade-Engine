@@ -295,6 +295,15 @@ struct Work {
     rest: Vec<f32>,
 }
 
+/// The bits touching between the two bodies of `pair`, of `near` in order.
+fn nears_between(near: &[Near], pair: (Key, Key)) -> impl Iterator<Item = &Near> {
+    let from = near.partition_point(|n| (n.id.a, n.id.b) < pair);
+    near[from..]
+        .iter()
+        .take_while(move |n| (n.id.a, n.id.b) == pair)
+        .filter(|n| n.holds)
+}
+
 fn pair_of(a: Key, b: Key) -> (Key, Key) {
     if a < b { (a, b) } else { (b, a) }
 }
@@ -990,16 +999,11 @@ impl Space {
         let mut found = Vec::new();
         for other in self.touching(key) {
             let (a, b) = pair_of(key, other);
-            let is_theirs = |n: &&Near| (n.id.a, n.id.b) == (a, b) && n.holds;
-            let within = |all: &[Near]| {
-                let from = all.partition_point(|n| (n.id.a, n.id.b) < (a, b));
-                let to = all.partition_point(|n| (n.id.a, n.id.b) <= (a, b));
-                from..to
-            };
             if self.in_order {
-                found.extend(self.near[within(&self.near)].iter().filter(is_theirs));
+                found.extend(nears_between(&self.near, (a, b)));
             } else {
-                found.extend(self.near.iter().filter(is_theirs));
+                let theirs = |n: &&Near| (n.id.a, n.id.b) == (a, b) && n.holds;
+                found.extend(self.near.iter().filter(theirs));
             }
             let mut groups = [a, b].map(|k| self.kept(self.slot(k)?)?.group);
             if groups[0] == groups[1] {
@@ -1007,8 +1011,7 @@ impl Space {
             }
             for group in groups.into_iter().flatten() {
                 if let Some(Some(group)) = self.groups.get(group as usize) {
-                    let theirs = &group.near[within(&group.near)];
-                    found.extend(theirs.iter().filter(is_theirs));
+                    found.extend(nears_between(&group.near, (a, b)));
                 }
             }
         }
