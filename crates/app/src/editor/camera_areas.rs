@@ -253,7 +253,8 @@ impl Editor {
                 && let Some(now) = ui.input(|i| i.pointer.latest_pos())
                 && let Some(placed) = placed
             {
-                let (size, offset) = edge_moved(&placed, before, edge, snap(view.world_at(now)));
+                let (size, offset) =
+                    edge_moved(&placed, 0.0, before, edge, snap(view.world_at(now)));
                 if let Some(area) = self.world.get_mut(id).and_then(|e| e.camera_area.as_mut()) {
                     area.size = size;
                     area.offset = offset;
@@ -299,7 +300,7 @@ impl Editor {
             if started && self.on_handle(view, shapes, at) {
                 return false;
             }
-            if let Some(edge) = box_handles(view, &placed, area.size, area.offset)
+            if let Some(edge) = box_handles(view, &placed, 0.0, area.size, area.offset)
                 .into_iter()
                 .find(|(_, spot)| spot.distance(at) <= REACH)
                 .map(|(edge, _)| edge)
@@ -374,7 +375,7 @@ impl Editor {
                 && let (Some(placed), Some(area)) =
                     (self.world.world_transform(id), entity.camera_area)
             {
-                for (_, at) in box_handles(view, &placed, area.size, area.offset) {
+                for (_, at) in box_handles(view, &placed, 0.0, area.size, area.offset) {
                     let handle = egui::Rect::from_center_size(at, egui::vec2(7.0, 7.0));
                     painter.rect_filled(handle, 1.0, colour::CAMERA_AREA);
                 }

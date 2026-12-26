@@ -41,6 +41,7 @@ mod stops_page;
 pub(crate) use conversation_page::{
     graph_nodes as conversation_page_nodes, problems as conversation_page_problems,
 };
+mod body_card;
 mod camera_card;
 mod collider_card;
 mod commands;
@@ -303,6 +304,9 @@ pub(crate) struct Editor {
     /// Whether every collider on screen is outlined (Show), not only the
     /// picked ones'.
     show_colliders: bool,
+    /// Whether bodies are drawn as the physics sees them: sleeping ones
+    /// faint, and a short line where each touches another.
+    show_bodies: bool,
     /// Whether game code's line traces are drawn while playing (Show ›
     /// Line traces), and its traces from the last few ticks, each with the
     /// tick it was made on.
@@ -674,6 +678,7 @@ impl Editor {
             keys_on: KeysOn::default(),
             snapping: snapping::Snapping::default(),
             show_colliders: false,
+            show_bodies: false,
             show_traces: false,
             tile_grid_hidden: false,
             traces: Vec::new(),

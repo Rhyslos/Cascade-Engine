@@ -133,7 +133,13 @@ pub(crate) struct Contact {
     pub(crate) roll_ease: f32,
     pub(crate) roll: f32,
     pub(crate) points: [Held; 2],
+    /// It's only now being landed on, with nothing from the last tick to go
+    /// by: it's gone over more than once.
+    pub(crate) lands: bool,
 }
+
+/// How many more times what's being landed on is gone over each step.
+pub(crate) const MORE: usize = 3;
 
 /// Last step's pushes given again, which is most of what this one needs.
 pub(crate) fn warm(all: &mut [Quick], contacts: &[Contact]) {
@@ -324,12 +330,32 @@ pub(crate) fn go(all: &mut [Quick], h: f32, fastest: f32) {
 
 /// The contacts put in an order where neighbours share no body, so each
 /// is worked out from what the last ones left without waiting: `room` is
-/// kept from tick to tick.
-pub(crate) fn coloured(contacts: &mut Vec<Contact>, bodies: &[Quick], room: &mut Room) {
+/// kept from tick to tick. What's being landed on goes first, and how many
+/// that is is given back.
+pub(crate) fn coloured(contacts: &mut Vec<Contact>, bodies: &[Quick], room: &mut Room) -> usize {
+    room.sorted.clear();
+    room.sorted
+        .extend(contacts.iter().filter(|c| c.lands).copied());
+    let landing = room.sorted.len();
+    room.sorted
+        .extend(contacts.iter().filter(|c| !c.lands).copied());
+    std::mem::swap(contacts, &mut room.sorted);
+    let mut from = 0;
+    for (n, to) in [landing, contacts.len()].into_iter().enumerate() {
+        if let Some(these) = contacts.get_mut(from..to) {
+            room.starts[n] = in_colours(these, bodies, room);
+        }
+        from = to;
+    }
+    landing
+}
+
+/// `contacts` sorted by colour, and where each colour starts.
+fn in_colours(contacts: &mut [Contact], bodies: &[Quick], room: &mut Room) -> Starts {
     room.used.clear();
     room.used.resize(bodies.len(), 0);
     room.colours.clear();
-    room.starts = [0; COLOURS + 2];
+    let mut starts = [0; COLOURS + 2];
     for c in contacts.iter() {
         // What nothing moves can be shared.
         let is_stiff = |n: u32| {
@@ -351,12 +377,12 @@ pub(crate) fn coloured(contacts: &mut Vec<Contact>, bodies: &[Quick], room: &mut
             }
         }
         room.colours.push(colour as u8);
-        room.starts[colour + 1] += 1;
+        starts[colour + 1] += 1;
     }
     for n in 0..=COLOURS {
-        room.starts[n + 1] += room.starts[n];
+        starts[n + 1] += starts[n];
     }
-    let mut next = room.starts;
+    let mut next = starts;
     room.sorted.clear();
     room.sorted.resize(contacts.len(), Contact::default());
     for (c, colour) in contacts.iter().zip(&room.colours) {
@@ -364,8 +390,12 @@ pub(crate) fn coloured(contacts: &mut Vec<Contact>, bodies: &[Quick], room: &mut
         room.sorted[*at] = *c;
         *at += 1;
     }
-    std::mem::swap(contacts, &mut room.sorted);
+    contacts.copy_from_slice(&room.sorted);
+    starts
 }
+
+/// Where each colour's contacts start, the last being those left over.
+pub(crate) type Starts = [usize; COLOURS + 2];
 
 /// How many colours there are before the rest go one after another.
 pub(crate) const COLOURS: usize = 24;
@@ -376,8 +406,8 @@ pub(crate) struct Room {
     used: Vec<u32>,
     colours: Vec<u8>,
     sorted: Vec<Contact>,
-    /// Where each colour's contacts start, the last being those left over.
-    pub(crate) starts: [usize; COLOURS + 2],
+    /// Where the colours start, of what's being landed on and of the rest.
+    pub(crate) starts: [Starts; 2],
 }
 
 /// The push that puts `speed` right for a point held both ways, the two

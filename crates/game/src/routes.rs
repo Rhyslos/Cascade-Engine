@@ -171,10 +171,11 @@ struct Whose {
     per_unit: u32,
 }
 
-/// Whether `entity` is a character with no parent and no children: someone
-/// who's never in the way of another's.
+/// Whether `entity` is a character with no parent and no children, or a
+/// loose body: something that's never in the way of another's.
 pub(crate) fn walks_alone(entity: &Entity) -> bool {
-    entity.character.is_some() && entity.parent().is_none() && entity.children().is_empty()
+    let moves = entity.character.is_some() || entity.body.as_ref().is_some_and(|b| b.is_loose());
+    moves && entity.parent().is_none() && entity.children().is_empty()
 }
 
 impl World {

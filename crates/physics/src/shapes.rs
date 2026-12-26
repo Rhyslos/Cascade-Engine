@@ -64,6 +64,22 @@ pub enum Shape {
         /// anticlockwise.
         both_sides: bool,
     },
+    /// Ground traced from something bigger: each piece solid from its right,
+    /// as it goes from its first point to its second.
+    Ground(Vec<GroundPiece>),
+}
+
+/// A piece of ground, and what it joins, which may be another shape's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GroundPiece {
+    /// Its first point.
+    pub from: V2,
+    /// Its second.
+    pub to: V2,
+    /// The point before its first, if the ground goes on there.
+    pub before: Option<V2>,
+    /// The point after its second.
+    pub after: Option<V2>,
 }
 
 /// Why a shape can't be made, in words that say how to mend it.
@@ -430,6 +446,18 @@ impl Shape {
                 }
                 line_bits(points, *closed, *both_sides)
             }
+            Shape::Ground(pieces) => Ok(pieces
+                .iter()
+                .filter(|p| fits(p.from) && fits(p.to))
+                .map(|p| {
+                    let joins = Joins {
+                        before: p.before,
+                        after: p.after,
+                        both_sides: false,
+                    };
+                    Bit::piece(p.from, p.to, joins)
+                })
+                .collect()),
         }
     }
 

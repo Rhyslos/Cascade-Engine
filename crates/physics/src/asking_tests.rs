@@ -46,7 +46,7 @@ fn places() -> impl Strategy<Value = Vec<(f32, f32, f32)>> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(400))]
+    #![proptest_config(crate::same_cases(400))]
 
     /// What a sweep finds is what looking all along the way finds.
     #[test]

@@ -538,8 +538,8 @@ fn a_line_collider_gets_and_loses_points_in_its_card() {
     assert_eq!(
         kept,
         vec![
-            "Change Slime's collider's line".to_string(),
-            "Change Slime's collider's line".to_string()
+            "Change Slime's collider's points".to_string(),
+            "Change Slime's collider's points".to_string()
         ]
     );
     let game::colliders::Shape::Line { points } =
@@ -1105,4 +1105,75 @@ fn shift_click_in_the_level_list_picks_the_rows_between() {
     assert_eq!(range(Some(rows[3]), rows[0]), rows[0..=3].to_vec());
     // Nothing clicked before: just the row.
     assert_eq!(range(None, rows[2]), vec![rows[2]]);
+}
+
+#[test]
+fn a_body_is_given_with_a_collider_round_the_picture_that_turns_with_it() {
+    use game::colliders::Shape;
+    let (mut world, mut history, mut pending, id) = level();
+    let mut window = Window::new();
+    let mut add = true;
+    let mut kept = Vec::new();
+    let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
+        let fit = Some([3.0, 1.5]);
+        let step =
+            crate::editor::body_card::body_card(ui, &mut world, &mut pending, id, add, fit, false);
+        if let Some(step) = step {
+            history.commit(&world, &step);
+            kept.push(step);
+        }
+        add = false;
+    };
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    let by_hand = window.find("Body moves: By hand").center();
+    click(&mut window, by_hand, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(kept, ["Give Slime a body", "Change Slime's body"]);
+    let entity = world.get(id).unwrap();
+    assert_eq!(
+        entity.body.as_ref().unwrap().moves,
+        game::body::Moves::ByHand
+    );
+    let collider = entity.collider.as_ref().unwrap();
+    assert!(collider.turns, "it turns as the body does");
+    let size = [3.0, 1.5];
+    let offset = [0.0, 0.75];
+    assert_eq!(collider.shape, Shape::Box { size, offset });
+    history.undo(&mut world);
+    history.undo(&mut world);
+    let entity = world.get(id).unwrap();
+    assert!(
+        entity.body.is_none() && entity.collider.is_none(),
+        "one step gave both"
+    );
+}
+
+#[test]
+fn a_collider_can_be_round_and_say_what_it_s_like_to_touch() {
+    use game::colliders::Shape;
+    let (mut world, _history, mut pending, id) = level();
+    world.get_mut(id).unwrap().collider =
+        Some(game::colliders::Collider::solid(game::colliders::NEW_BOX));
+    let mut window = Window::high(1_400.0);
+    let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
+        collider_card(ui, &mut world, &mut pending, id, false, None, &[]);
+    };
+    window.frame(vec![], &mut draw);
+    assert_ne!(window.find("Bounce"), egui::Rect::NOTHING);
+    let circle = window.find("Collider shape: Circle").center();
+    click(&mut window, circle, &mut draw);
+    window.frame(vec![], &mut draw);
+    let wins = window.find("Its own grip and bounce always count").center();
+    click(&mut window, wins, &mut draw);
+    window.frame(vec![], &mut draw);
+    let collider = world.get(id).unwrap().collider.clone().unwrap();
+    let round = Shape::Circle {
+        radius: 0.5,
+        offset: [0.0, 0.5],
+    };
+    assert_eq!(collider.shape, round);
+    assert!(collider.surface.unwrap().wins);
 }

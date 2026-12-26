@@ -1243,6 +1243,8 @@ impl Editor {
             };
             // Its middle, moved from the entity's place by its offset,
             // turning and growing with it.
+            let mut placed = placed;
+            placed.rotation += self.between.turn(&self.world, id);
             let by = self.between.shift(&self.world, id);
             let middle = placed.then(&Transform::at(text.offset)).position;
             let middle = [middle[0] + by[0], middle[1] + by[1]];
@@ -1304,13 +1306,14 @@ impl Editor {
         }
     }
 
-    /// The box colliders of what's picked, and with Show › Every collider
+    /// The colliders of what's picked, and with Show › Every collider
     /// of everything on screen (`shapes`), outlined: upright, as they
     /// block, the top edge of a one-way one drawn heavier, the side it
     /// blocks from. A tile map's collider is its cells, outlined already.
     fn collider_outlines(&self, painter: &egui::Painter, view: &View, shapes: &[(EntityId, Quad)]) {
         let mut ids: Vec<EntityId> = self.selection.ids().to_vec();
-        if self.show_colliders || (self.running() && self.debugging().colliders) {
+        if self.show_colliders || self.show_bodies || (self.running() && self.debugging().colliders)
+        {
             ids.extend(
                 shapes
                     .iter()
@@ -1347,8 +1350,13 @@ impl Editor {
                 }
                 continue;
             }
-            let game::colliders::Shape::Box { size, offset } = collider.shape else {
-                continue;
+            let ink = self.collider_ink(entity);
+            let (size, offset) = match collider.shape {
+                game::colliders::Shape::Box { size, offset } if !collider.turns => (size, offset),
+                _ => {
+                    self.shape_outline(painter, view, &placed, collider, ink);
+                    continue;
+                }
             };
             let [[x0, y0], [x1, y1]] = game::colliders::box_area(&placed, size, offset);
             let rect = egui::Rect::from_two_pos(view.screen_of([x0, y1]), view.screen_of([x1, y0]));
@@ -1360,15 +1368,67 @@ impl Editor {
             painter.rect_stroke(
                 rect,
                 0.0,
-                egui::Stroke::new(line, colour::COLLIDER),
+                egui::Stroke::new(line, ink),
                 egui::StrokeKind::Middle,
             );
             painter.line_segment(
                 [rect.left_top(), rect.right_top()],
-                egui::Stroke::new(top, colour::COLLIDER),
+                egui::Stroke::new(top, ink),
             );
-            self.layer_label(painter, rect.left_top(), collider.layers, colour::COLLIDER);
+            self.layer_label(painter, rect.left_top(), collider.layers, ink);
         }
+        if self.show_bodies && self.running() {
+            for (at, out, _) in self.world.body_touches() {
+                let from = view.screen_of(at);
+                if !view.picture.contains(from) {
+                    continue;
+                }
+                let way = view.screen_of([at[0] + out[0], at[1] + out[1]]) - from;
+                let tip = from + way.normalized() * 10.0;
+                let line = egui::Stroke::new(1.5, colour::WARNING);
+                painter.line_segment([from, tip], line);
+                painter.circle_filled(from, 2.0, colour::WARNING);
+            }
+        }
+    }
+
+    /// The colour a collider of `entity` is outlined in: fainter while its
+    /// body sleeps, with Show › Bodies.
+    fn collider_ink(&self, entity: &game::world::Entity) -> egui::Color32 {
+        let sleeps = entity.body.as_deref().is_some_and(|b| b.asleep);
+        if self.show_bodies && sleeps {
+            colour::COLLIDER.gamma_multiply(0.45)
+        } else {
+            colour::COLLIDER
+        }
+    }
+
+    /// Outlines a `collider` that isn't an upright box or a line, its entity
+    /// standing at `placed`: a circle with a line from its middle, so its
+    /// turning is seen.
+    fn shape_outline(
+        &self,
+        painter: &egui::Painter,
+        view: &View,
+        placed: &Transform,
+        collider: &game::colliders::Collider,
+        ink: egui::Color32,
+    ) {
+        let Some(outline) = game::colliders::outline(placed, collider) else {
+            return;
+        };
+        let mut on_screen: Vec<egui::Pos2> =
+            outline.into_iter().map(|p| view.screen_of(p)).collect();
+        let Some(first) = on_screen.first().copied() else {
+            return;
+        };
+        if let game::colliders::Shape::Circle { offset, .. } = collider.shape {
+            let middle = view.screen_of(placed.then(&Transform::at(offset)).position);
+            painter.line_segment([middle, first], egui::Stroke::new(1.0, ink));
+        }
+        on_screen.push(first);
+        painter.add(egui::Shape::line(on_screen, egui::Stroke::new(1.25, ink)));
+        self.layer_label(painter, first, collider.layers, ink);
     }
 
     /// The game's picture, made again when its size changes, and its

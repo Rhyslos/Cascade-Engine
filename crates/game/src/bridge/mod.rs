@@ -30,6 +30,7 @@ macro_rules! call {
     };
 }
 
+mod bodies;
 mod bones;
 mod build;
 mod camera;
@@ -1939,6 +1940,7 @@ impl Bridge {
             context.fly();
             context.travel();
             context.walk_ways();
+            context.simulate();
             context.walk();
             context.rooms();
         }

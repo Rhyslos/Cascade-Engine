@@ -276,6 +276,8 @@ fn colliders_are_saved_and_read_back() {
         one_way: true,
         layers: 0b1000_0000_0000_0101,
         carries: true,
+        turns: false,
+        surface: None,
         walked_over: Vec::new(),
     });
     let hill = world.spawn("Hill", Transform::default());
@@ -916,6 +918,8 @@ fn a_collider_of_tiles_keeps_its_floor_tiles() {
     let entity = world.get_mut(room).unwrap();
     entity.tiles = Some(Box::new(crate::tiles::TileMap::new("tiles", [16, 16])));
     entity.collider = Some(crate::colliders::Collider {
+        turns: false,
+        surface: None,
         walked_over: vec!["Grass".to_string(), "Path".to_string()],
         ..crate::colliders::Collider::solid(crate::colliders::Shape::Tiles)
     });
@@ -1023,6 +1027,7 @@ fn a_saved_game_keeps_copies_whole_and_what_moves_where_it_was() {
     let (mut back, ids) = read_numbered(&text).unwrap();
     assert_eq!((order.len(), ids.len()), (2, 2));
     let rules = crate::starting::Rules {
+        gravity: crate::world::GRAVITY,
         steepest_slope: 50.0,
         drawing: Default::default(),
     };

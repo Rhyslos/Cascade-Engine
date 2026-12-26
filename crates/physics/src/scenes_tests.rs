@@ -399,6 +399,28 @@ fn a_ball_rolls_down_as_fast_as_it_should() {
 }
 
 #[test]
+fn seen_from_above_the_ground_drags_things_to_a_stop() {
+    let mut s = space(0.0, true);
+    let body = Body {
+        moving: v2(6.0, 8.0),
+        spinning: 4.0,
+        drag: 20.0,
+        ..Body::default()
+    };
+    s.put(2, body, vec![boxed(1.0, 1.0)]).unwrap();
+    for _ in 0..90 {
+        s.step(TICK);
+    }
+    let state = s.state(2).unwrap();
+    let went = state.place.seen_from(Place::default());
+    assert!(
+        !state.awake && (went.length() - 2.5).abs() < 0.03,
+        "{state:?}"
+    );
+    assert!((went.x - 1.5).abs() < 0.03);
+}
+
+#[test]
 fn a_ball_that_is_hard_to_roll_stops() {
     let mut s = space(50.0, false);
     floor(&mut s);
@@ -717,7 +739,7 @@ fn the_same_start_goes_the_same_way() {
 /// things move is changed on purpose, and never otherwise.
 #[test]
 fn it_goes_the_same_way_on_every_computer() {
-    assert_eq!(busy(600, 60.0).fingerprint(), 11_347_875_681_224_130_192);
+    assert_eq!(busy(600, 60.0).fingerprint(), 13_086_406_933_305_174_240);
 }
 
 #[test]

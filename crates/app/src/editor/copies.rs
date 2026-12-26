@@ -176,6 +176,11 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
             Part::Sound => mine.sound != theirs.sound,
             Part::Path => mine.path != theirs.path,
             Part::CameraArea => mine.camera_area != theirs.camera_area,
+            Part::Body => {
+                let settings =
+                    |e: &game::world::Entity| e.body.as_deref().map(game::body::Body::settings);
+                settings(mine) != settings(theirs)
+            }
             Part::Character => {
                 mine.character
                     .as_deref()
@@ -223,6 +228,7 @@ fn part_name(part: Part) -> &'static str {
         Part::Follows => "Follows a path",
         Part::CameraArea => "Camera area",
         Part::Character => "Character",
+        Part::Body => "Body",
         Part::Text => "Text",
         Part::Code => "Code",
         Part::Tags => "Tags",
@@ -421,6 +427,7 @@ impl Editor {
                     Part::Look => mine.look.clone_from(&theirs.look),
                     Part::Tiles => mine.tiles.clone_from(&theirs.tiles),
                     Part::Collider => mine.collider.clone_from(&theirs.collider),
+                    Part::Body => mine.body.clone_from(&theirs.body),
                     // What it follows stays its own entities.
                     Part::Camera => {
                         let kept = mine.camera.as_deref().map(|c| (c.follows, c.stay_inside));

@@ -36,3 +36,14 @@ mod soak_tests;
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod touching_tests;
+
+/// How many random cases a test tries: the same ones every time, so it never
+/// fails on one computer and passes on another.
+#[cfg(test)]
+fn same_cases(cases: u32) -> proptest::test_runner::Config {
+    proptest::test_runner::Config {
+        rng_seed: proptest::test_runner::RngSeed::Fixed(2_026),
+        failure_persistence: None,
+        ..proptest::test_runner::Config::with_cases(cases)
+    }
+}

@@ -107,6 +107,9 @@ pub struct Body {
     pub slows: f32,
     /// How quickly it stops spinning by itself.
     pub spin_slows: f32,
+    /// How hard what it lies on drags on it, units a second each second,
+    /// for what's seen from above.
+    pub drag: f32,
     /// A push it's always given.
     pub push: V2,
     /// A twist it's always given.
@@ -144,6 +147,7 @@ impl Default for Body {
             gravity: 1.0,
             slows: 0.0,
             spin_slows: 0.0,
+            drag: 0.0,
             push: V2::ZERO,
             twist: 0.0,
             lock_across: false,

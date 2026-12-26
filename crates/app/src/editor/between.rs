@@ -11,10 +11,14 @@ use rustc_hash::FxHashMap;
 /// it isn't drawn on its way.
 const JUMP: f32 = 3.0;
 
-/// Where things were a tick ago.
+/// Turning further than this in a tick, in radians, isn't drawn on its way
+/// either: which way round it went can't be told.
+const SPUN: f32 = 2.5;
+
+/// Where things were a tick ago, and how they were turned.
 #[derive(Debug, Default)]
 pub(super) struct Between {
-    was: FxHashMap<EntityId, [f32; 2]>,
+    was: FxHashMap<EntityId, ([f32; 2], f32)>,
     camera: Option<[f32; 2]>,
     /// How far back the camera is drawn.
     camera_by: [f32; 2],
@@ -36,10 +40,10 @@ impl Between {
     /// just before a tick runs.
     pub(super) fn note(&mut self, world: &World, seen: &[EntityId], camera: [f32; 2]) {
         self.was.clear();
-        self.was.extend(
-            seen.iter()
-                .filter_map(|id| Some((*id, world.world_transform(*id)?.position))),
-        );
+        self.was.extend(seen.iter().filter_map(|id| {
+            let placed = world.world_transform(*id)?;
+            Some((*id, (placed.position, placed.rotation)))
+        }));
         self.camera = Some(camera);
     }
 
@@ -60,11 +64,21 @@ impl Between {
         // An entity's sprites come one after another: asked about once.
         let mut last = None;
         for (id, sprite) in shown {
-            let by = match last {
-                Some((same, by)) if same == *id => by,
-                _ => self.shift(world, *id),
+            let way = match last {
+                Some((same, way)) if same == *id => way,
+                _ => self.way_back(world, *id),
             };
-            last = Some((*id, by));
+            last = Some((*id, way));
+            let Some((by, turn, middle)) = way else {
+                continue;
+            };
+            if turn != 0.0 {
+                // Turned about its entity's place.
+                let (sin, cos) = turn.sin_cos();
+                let [x, y] = [0, 1].map(|n| sprite.position[n] - middle[n]);
+                sprite.position = [middle[0] + x * cos - y * sin, middle[1] + x * sin + y * cos];
+                sprite.rotation += turn;
+            }
             sprite.position[0] += by[0];
             sprite.position[1] += by[1];
         }
@@ -72,13 +86,36 @@ impl Between {
 
     /// How far back `id` is drawn from where it is in `world`.
     pub(super) fn shift(&self, world: &World, id: EntityId) -> [f32; 2] {
+        self.way_back(world, id).map_or([0.0; 2], |(by, _, _)| by)
+    }
+
+    /// How far back `id` is drawn turned from how it is in `world`.
+    pub(super) fn turn(&self, world: &World, id: EntityId) -> f32 {
+        self.way_back(world, id).map_or(0.0, |(_, turn, _)| turn)
+    }
+
+    /// How far back `id` is drawn, and turned, and where it is in `world`:
+    /// none for one that didn't move.
+    fn way_back(&self, world: &World, id: EntityId) -> Option<([f32; 2], f32, [f32; 2])> {
         if self.back == 0.0 {
-            return [0.0; 2];
+            return None;
         }
-        let (Some(was), Some(now)) = (self.was.get(&id), world.world_transform(id)) else {
-            return [0.0; 2];
+        let (was, turned) = self.was.get(&id)?;
+        let now = world.world_transform(id)?;
+        if now.position == *was && now.rotation == *turned {
+            return None;
+        }
+        let by = self.back_from(now.position, *was);
+        let around = std::f32::consts::TAU;
+        let turn = turned - now.rotation;
+        let turn = turn - (turn / around).round() * around;
+        let jumped = by == [0.0; 2] && now.position != *was;
+        let turn = if turn.abs() > SPUN || jumped {
+            0.0
+        } else {
+            turn * self.back
         };
-        self.back_from(now.position, *was)
+        Some((by, turn, now.position))
     }
 
     /// How far back the camera is drawn.
@@ -136,6 +173,29 @@ mod tests {
         between.clear();
         assert_eq!(between.shift(&world, walks), [0.0; 2]);
     }
+
+    #[test]
+    fn what_turns_is_drawn_on_its_way_the_short_way_round() {
+        use std::f32::consts::{FRAC_PI_2, TAU};
+        let mut world = World::default();
+        let wheel = world.spawn("Wheel", Transform::at([1.0, 0.0]));
+        world.place_mut(wheel).unwrap().rotation = TAU - 0.1;
+        let mut between = Between::default();
+        between.note(&world, &[wheel], [0.0, 0.0]);
+        world.place_mut(wheel).unwrap().rotation = 0.1;
+        between.draw_at(0.0, [0.0; 2]);
+        assert!((between.turn(&world, wheel) + 0.2).abs() < 1e-5);
+        // A picture off its middle goes round it.
+        world.place_mut(wheel).unwrap().rotation = TAU - 0.1 + FRAC_PI_2;
+        let mut sprite = Sprite::new(render::PictureId::nth(0), [1.0, 1.0]);
+        sprite.rotation = FRAC_PI_2;
+        let mut shown = [(wheel, sprite)];
+        between.move_back(&world, &mut shown);
+        let drawn = &shown[0].1;
+        assert!((drawn.position[0] - 2.0).abs() < 1e-5 && drawn.position[1].abs() < 1e-5);
+        assert!(drawn.rotation.abs() < 1e-5);
+    }
+
     #[test]
     #[ignore = "the scale check, run at a stage's end"]
     fn scale_drawing_2000_things_between_ticks() {

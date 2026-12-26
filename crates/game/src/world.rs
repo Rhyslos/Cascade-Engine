@@ -101,6 +101,18 @@ impl Transform {
         }
     }
 
+    /// `world`, standing in the world, as something standing as this sees it:
+    /// [`Self::then`] turned round, but for its size, which is kept as it's
+    /// given.
+    pub fn inside(&self, world: &Transform) -> Transform {
+        let turned = world.rotation - self.rotation;
+        Transform {
+            position: self.into_local(world.position),
+            rotation: if self.flip_x { -turned } else { turned },
+            ..*world
+        }
+    }
+
     /// `world`, a point in the world, as something standing as this sees
     /// it: moved, turned, shrunk and mirrored back; [`Self::then`]'s
     /// position turned round.
@@ -225,6 +237,8 @@ pub struct Entity {
     pub sound: Option<Box<crate::placed_sounds::PlacedSound>>,
     /// Its ready-made character: walking, jumping and falling by itself.
     pub character: Option<Box<crate::character::Character>>,
+    /// Its body: it falls, stacks and is knocked about (`body.rs`).
+    pub body: Option<Box<crate::body::Body>>,
     /// Its camera area: a room the camera stays inside.
     pub camera_area: Option<crate::cameras::CameraArea>,
     /// Its path: points another entity can follow.
@@ -334,6 +348,12 @@ pub struct World {
     kinds: crate::kinds::Shared,
     /// The entities changed since [`World::take_changed`] last gave them.
     changed: crate::kinds::Changed,
+    /// The physics, while anything in the world needs it (`bodies.rs`).
+    /// Never copied with the world.
+    pub(crate) bodies: crate::bodies::Lent,
+    /// How gravity pulls bodies: units a second each second, across and up.
+    /// Never saved with a level: the project's settings give it.
+    pub(crate) gravity: Gravity,
     /// What moving remembers about each entity between its moves (the
     /// one-way platforms it's dropping through), while the game runs;
     /// never saved.
@@ -375,6 +395,20 @@ pub struct World {
     /// `World.hold`): what doesn't keep running ([`World::runs`]) stands
     /// where it is. Never saved here: the bridge keeps why it's held.
     pub held: bool,
+}
+
+/// How gravity pulls bodies.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Gravity(pub(crate) [f32; 2]);
+
+/// The world's gravity as made: about the ready-made character's own fall,
+/// so things fall beside it as fast as it does.
+pub const GRAVITY: [f32; 2] = [0.0, -50.0];
+
+impl Default for Gravity {
+    fn default() -> Self {
+        Self(GRAVITY)
+    }
 }
 
 /// A level's music: a sound file, by its name in `SoundFile`, looped as the
@@ -587,6 +621,7 @@ impl World {
             walk: None,
             camera_area: None,
             character: None,
+            body: None,
             text: None,
             draw: None,
             links: Vec::new(),
@@ -658,6 +693,7 @@ impl World {
         if let Some(kept) = self.sights.as_mut() {
             kept.mark_moved(id.index as usize);
         }
+        self.bodies.mark_moved(id.index);
         if let Some(kept) = self.colliders.as_mut() {
             kept.mark_moved(id.index as usize);
         }
@@ -743,6 +779,7 @@ impl World {
         }
         self.kinds_mut().mark(slot);
         self.changed.mark(slot);
+        self.bodies.mark(slot as u32);
     }
 
     /// Forgets the cells known free or not, as the entity in `slot` is about
@@ -1051,6 +1088,7 @@ impl World {
                     kept.mark(at.index as usize);
                 }
                 self.kinds.get_mut().mark(at.index as usize);
+                self.bodies.mark(at.index);
                 going.extend(entity.children);
                 slot.generation = slot.generation.wrapping_add(1);
                 self.links[at.index as usize] = Link::of(slot);
@@ -1165,6 +1203,7 @@ mod record_size {
         // And to 664 with a look's palette, kept there for the same reason.
         // And to 672 with the way it walks, kept apart: a pointer is the least;
         // 680 with its light, 688 with its sound and 696 with its trail, the same.
-        assert!(size <= 696, "an entity's record is {size} bytes");
+        // 720 with its body, and what its collider is like to touch, the same.
+        assert!(size <= 720, "an entity's record is {size} bytes");
     }
 }

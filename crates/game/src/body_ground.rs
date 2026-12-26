@@ -1,0 +1,247 @@
+//! Painted tiles as ground for the physics: only the edges between what's
+//! solid and what isn't, joined along straight runs, each knowing what it
+//! joins, so nothing trips where two tiles meet. Traced a square of cells
+//! ([`CHUNK`]) at a time, as something comes near.
+
+use crate::colliders::Collider;
+use crate::tiles::{CHUNK, TileMap};
+use physics::maths::{V2, v2};
+use physics::shapes::GroundPiece;
+use std::collections::BTreeMap;
+
+type Cell = (i32, i32);
+
+/// Closer than this, in cells, is the same place.
+const SAME: f32 = 1.0e-3;
+
+/// What's solid of a tile map, as its collider says.
+pub(crate) struct Solid<'a> {
+    pub(crate) map: &'a TileMap,
+    pub(crate) collider: &'a Collider,
+}
+
+/// A piece of edge, going with what's solid on its left.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Edge {
+    from: V2,
+    to: V2,
+}
+
+impl Edge {
+    fn way(&self) -> V2 {
+        (self.to - self.from).direction().0
+    }
+}
+
+impl Solid<'_> {
+    /// The corners of what's solid in the cell `at`, anticlockwise, in cells
+    /// from its lower left; none for an empty cell or a floor.
+    pub(crate) fn corners(&self, at: Cell) -> Option<Vec<V2>> {
+        let name = self.map.get(at)?;
+        if self.collider.walked_over.iter().any(|w| w == name) {
+            return None;
+        }
+        let whole = || vec![v2(0.0, 0.0), v2(1.0, 0.0), v2(1.0, 1.0), v2(0.0, 1.0)];
+        let Some(tile) = self.map.tile(name) else {
+            return Some(whole());
+        };
+        if !tile.solid {
+            return None;
+        }
+        if tile.outline.len() < 3 {
+            return Some(whole());
+        }
+        let [nx, ny] = self.map.nudge(tile);
+        let moved = tile
+            .outline
+            .iter()
+            .map(|p| [p[0] + nx, p[1] + ny])
+            .collect();
+        let outline = self.map.turn(at).outline(moved, self.map.cell);
+        let [w, h] = self.map.cell.map(|v| v.max(1) as f32);
+        let points: Vec<V2> = outline
+            .iter()
+            .map(|p| v2(p[0] / w, 1.0 - p[1] / h))
+            .collect();
+        let mut points = physics::cutting::tidied(&points);
+        if physics::cutting::area(&points) < 0.0 {
+            points.reverse();
+        }
+        (points.len() >= 3).then_some(points)
+    }
+
+    /// Whether the place `at`, in cells across the map, is in something
+    /// solid.
+    pub(crate) fn holds(&self, at: V2) -> bool {
+        let cell = (at.x.floor() as i32, at.y.floor() as i32);
+        self.corners(cell).is_some_and(|corners| {
+            physics::cutting::is_inside(&corners, at - v2(cell.0 as f32, cell.1 as f32))
+        })
+    }
+
+    /// The edges of the cell `at` that nothing solid stands against, from
+    /// `origin`, a cell.
+    fn edges(&self, at: Cell, origin: Cell, found: &mut Vec<Edge>) {
+        let Some(corners) = self.corners(at) else {
+            return;
+        };
+        let base = v2((at.0 - origin.0) as f32, (at.1 - origin.1) as f32);
+        for n in 0..corners.len() {
+            let (a, b) = (corners[n], corners[(n + 1) % corners.len()]);
+            let against = |v: f32, side: f32| (v - side).abs() < SAME;
+            let side = if against(a.x, 0.0) && against(b.x, 0.0) {
+                Some((-1, 0))
+            } else if against(a.x, 1.0) && against(b.x, 1.0) {
+                Some((1, 0))
+            } else if against(a.y, 0.0) && against(b.y, 0.0) {
+                Some((0, -1))
+            } else if against(a.y, 1.0) && against(b.y, 1.0) {
+                Some((0, 1))
+            } else {
+                None
+            };
+            let Some(side) = side else {
+                found.push(Edge {
+                    from: base + a,
+                    to: base + b,
+                });
+                continue;
+            };
+            // What the neighbour covers of it isn't an edge at all.
+            let next = (at.0 + side.0, at.1 + side.1);
+            let along = |p: V2| if side.0 != 0 { p.y } else { p.x };
+            let (start, end) = (along(a), along(b));
+            let mut left = vec![(start.min(end), start.max(end))];
+            if let Some(theirs) = self.corners(next) {
+                let on = |p: V2| {
+                    let across = if side.0 != 0 { p.x } else { p.y };
+                    against(across, if side.0 + side.1 > 0 { 0.0 } else { 1.0 })
+                };
+                for m in 0..theirs.len() {
+                    let (c, d) = (theirs[m], theirs[(m + 1) % theirs.len()]);
+                    if on(c) && on(d) {
+                        let (low, high) = (along(c).min(along(d)), along(c).max(along(d)));
+                        left = left
+                            .into_iter()
+                            .flat_map(|(from, to)| [(from, to.min(low)), (from.max(high), to)])
+                            .filter(|(from, to)| to - from > SAME)
+                            .collect();
+                    }
+                }
+            }
+            left.sort_by(|a, b| a.0.total_cmp(&b.0));
+            for (low, high) in left {
+                let place = |v: f32| if side.0 != 0 { v2(a.x, v) } else { v2(v, a.y) };
+                let (from, to) = if start < end {
+                    (low, high)
+                } else {
+                    (high, low)
+                };
+                found.push(Edge {
+                    from: base + place(from),
+                    to: base + place(to),
+                });
+            }
+        }
+    }
+
+    /// The ground of the square of cells at `square`, in cells from its
+    /// lower left cell.
+    pub(crate) fn trace(&self, square: Cell) -> Vec<GroundPiece> {
+        let origin = (square.0 * CHUNK, square.1 * CHUNK);
+        let mut edges = Vec::new();
+        for y in 0..CHUNK {
+            for x in 0..CHUNK {
+                self.edges((origin.0 + x, origin.1 + y), origin, &mut edges);
+            }
+        }
+        let own = edges.len();
+        if own == 0 {
+            return Vec::new();
+        }
+        // And what they join in the squares round it.
+        for n in -1..=CHUNK {
+            for at in [(n, -1), (n, CHUNK), (-1, n), (CHUNK, n)] {
+                self.edges((origin.0 + at.0, origin.1 + at.1), origin, &mut edges);
+            }
+        }
+        joined(&edges, own)
+    }
+}
+
+/// The first `own` of `edges` as pieces of ground, straight runs made one,
+/// each knowing the points beyond its ends.
+fn joined(edges: &[Edge], own: usize) -> Vec<GroundPiece> {
+    let spot = |p: V2| {
+        (
+            (p.x * 1_024.0).round() as i32,
+            (p.y * 1_024.0).round() as i32,
+        )
+    };
+    let mut starts: BTreeMap<(i32, i32), Vec<usize>> = BTreeMap::new();
+    let mut ends: BTreeMap<(i32, i32), Vec<usize>> = BTreeMap::new();
+    for (n, edge) in edges.iter().enumerate() {
+        starts.entry(spot(edge.from)).or_default().push(n);
+        ends.entry(spot(edge.to)).or_default().push(n);
+    }
+    // Where two solid corners meet, the ground goes round the gap: the one
+    // that turns most to the right.
+    let turn = |a: &Edge, b: &Edge| {
+        let (a, b) = (a.way(), b.way());
+        physics::maths::angle_of(a.cross(b), a.dot(b))
+    };
+    let next = |n: usize| -> Option<usize> {
+        let from = &edges[n];
+        let all = starts
+            .get(&spot(from.to))?
+            .iter()
+            .copied()
+            .filter(|m| *m != n);
+        all.min_by(|a, b| {
+            turn(from, &edges[*a])
+                .total_cmp(&turn(from, &edges[*b]))
+                .then(a.cmp(b))
+        })
+    };
+    let last = |n: usize| -> Option<usize> {
+        let to = &edges[n];
+        let all = ends
+            .get(&spot(to.from))?
+            .iter()
+            .copied()
+            .filter(|m| *m != n);
+        all.min_by(|a, b| {
+            turn(&edges[*a], to)
+                .total_cmp(&turn(&edges[*b], to))
+                .then(a.cmp(b))
+        })
+    };
+    let straight = |a: usize, b: usize| turn(&edges[a], &edges[b]).abs() < 1.0e-3;
+    // What it goes straight on to, of its own square.
+    let on = |n: usize| next(n).filter(|m| *m < own && straight(n, *m) && last(*m) == Some(n));
+    let mut pieces = Vec::new();
+    for n in 0..own {
+        let goes_on_from = last(n).filter(|m| *m < own && straight(*m, n) && next(*m) == Some(n));
+        if goes_on_from.is_some() {
+            continue;
+        }
+        let mut end = n;
+        while let Some(more) = on(end) {
+            if more == n {
+                break;
+            }
+            end = more;
+        }
+        pieces.push(GroundPiece {
+            from: edges[n].from,
+            to: edges[end].to,
+            before: last(n).map(|m| edges[m].from),
+            after: next(end).map(|m| edges[m].to),
+        });
+    }
+    pieces
+}
+
+#[cfg(test)]
+#[path = "body_ground_tests.rs"]
+pub(crate) mod tests;

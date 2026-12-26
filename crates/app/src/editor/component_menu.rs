@@ -29,6 +29,7 @@ pub(super) fn name_row(
         .map(|p| p.name.clone());
     let mut add_look = false;
     let has_collider = first.collider.is_some();
+    let has_body = first.body.is_some();
     let has_camera = first.camera.is_some();
     let has_parallax = first.parallax.is_some();
     let has_zone = first.zone.is_some();
@@ -117,6 +118,7 @@ pub(super) fn name_row(
             };
             let can_film = !many && !has_camera;
             let can_layer = !many && has_look && !has_parallax;
+            let can_fall = if many { lacking.body } else { !has_body };
             let can_zone = if many { lacking.zone } else { !has_zone };
             let can_shoot = if many {
                 lacking.projectile
@@ -155,6 +157,7 @@ pub(super) fn name_row(
             let component = ui.add_enabled_ui(
                 lacks_look
                     || can_collide
+                    || can_fall
                     || can_zone
                     || can_shoot
                     || can_bone
@@ -198,6 +201,7 @@ pub(super) fn name_row(
                     add_look = true;
                 }
                 adding.collider |= row(ui, can_collide, "Collider");
+                adding.body |= row(ui, can_fall, "Body");
                 adding.zone |= row(ui, can_zone, "Zone");
                 adding.projectile |= row(ui, can_shoot, "Projectile");
                 adding.skeleton |= row(ui, can_bone, "Skeleton");
@@ -338,6 +342,7 @@ pub(super) fn code_menu(
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Lacking {
     pub(super) collider: bool,
+    pub(super) body: bool,
     pub(super) zone: bool,
     pub(super) projectile: bool,
     pub(super) text: bool,
@@ -352,6 +357,7 @@ impl Lacking {
         };
         Self {
             collider: any(|e| e.collider.is_none()),
+            body: any(|e| e.body.is_none()),
             zone: any(|e| e.zone.is_none()),
             projectile: any(|e| e.projectile.is_none()),
             text: any(|e| e.text.is_none()),
@@ -372,6 +378,7 @@ pub(super) struct Adding {
     /// Whether the Look card's New… or Edit… beside Palette was clicked.
     pub(super) palette: bool,
     pub(super) collider: bool,
+    pub(super) body: bool,
     pub(super) camera: bool,
     pub(super) parallax: bool,
     pub(super) zone: bool,
@@ -410,6 +417,7 @@ impl Editor {
     pub(super) fn add_to_many(&mut self, ui: &mut egui::Ui, ids: &[EntityId], adding: &Adding) {
         let asked = [
             (adding.collider, "a collider"),
+            (adding.body, "a body"),
             (adding.zone, "a zone"),
             (adding.projectile, "a projectile"),
             (adding.text, "a text"),
@@ -430,6 +438,8 @@ impl Editor {
             let pending = &mut self.pending;
             let made = if adding.collider {
                 collider_card(&mut hidden, world, pending, id, true, fit, &layer_names)
+            } else if adding.body {
+                super::body_card::body_card(&mut hidden, world, pending, id, true, fit, false)
             } else if adding.zone {
                 zone_card(
                     &mut hidden,

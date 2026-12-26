@@ -40,7 +40,7 @@ Name them in **File › Project settings › Layers**, and rest the pointer on a
 ## Tips and common problems
 - **Problem:** the player catches on the ground. **Why:** its box starts under the ground's edge. **Fix:** stand its feet on the grass, and check the box with **Show › Every collider**.
 - **Problem:** two things pass through each other. **Why:** they share no layer, or neither moves with `move` or a Character. Setting `entity.position` in code puts a thing somewhere, whatever is in the way. **Fix:** move it with `entity.move(…)`.
-- **Problem:** the player can't walk up a slope. **Why:** it's too steep. **Fix:** **File › Project settings › Slopes**.
+- **Problem:** the player can't walk up a slope. **Why:** it's too steep. **Fix:** **File › Project settings › Physics**.
 
 ## Related
 - [Character](character.md)

@@ -54,6 +54,21 @@ fn cell_of(place: (i32, i32), n: u8) -> (i32, i32) {
     )
 }
 
+/// A chunk of cells as it was, or nothing painted.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Square(Option<Arc<Chunk>>);
+
+impl Square {
+    /// Whether `other` is the same chunk, not painted on since.
+    pub(crate) fn is(&self, other: &Square) -> bool {
+        match (&self.0, &other.0) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+}
+
 /// The most cells a chunk keeps as a short list; past it, it's a full
 /// block of cells.
 const FEW: usize = 32;
@@ -1212,6 +1227,12 @@ impl TileMap {
     pub fn look(&self, at: (i32, i32)) -> Option<&Painted> {
         let n = self.chunks.get(&chunk_of(at))?.get(in_chunk(at))?;
         self.palette.get(n as usize)
+    }
+
+    /// The chunk at `place`, to tell later whether it's been painted on
+    /// since ([`Square::is`]).
+    pub(crate) fn square(&self, place: (i32, i32)) -> Square {
+        Square(self.chunks.get(&place).cloned())
     }
 
     /// How the tile at cell `at` is turned: as drawn for an empty one.

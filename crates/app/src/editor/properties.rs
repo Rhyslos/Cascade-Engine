@@ -199,6 +199,17 @@ impl Editor {
             &layer_names,
         );
         self.keep_step(kept);
+        let running = self.running();
+        let kept = super::body_card::body_card(
+            ui,
+            &mut self.world,
+            &mut self.pending,
+            id,
+            adding.body,
+            fit,
+            running,
+        );
+        self.keep_step(kept);
         let mut live = self.game.as_ref().map(|game| Live {
             inside: game
                 .inside(id)
