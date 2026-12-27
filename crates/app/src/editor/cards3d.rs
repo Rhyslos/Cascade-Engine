@@ -235,6 +235,7 @@ impl Editor {
             ("Area", after.area.is_none()),
             ("Collider", after.collider.is_none()),
             ("Trace", after.trace.is_none()),
+            ("Joint", !picked.many() && entity.joint.is_none()),
             ("Body", after.body.is_none() && after.character.is_none()),
             (
                 "Character",
@@ -287,6 +288,10 @@ impl Editor {
                             "Character" => after.character = Some(Box::default()),
                             "Sun and sky" => after.sun = Some(Sun3::default()),
                             "Camera" => after.camera = Some(Camera3::default()),
+                            "Joint" => {
+                                adding.joint = true;
+                                continue;
+                            }
                             _ => {
                                 adding.sound = true;
                                 continue;

@@ -294,7 +294,7 @@ fn join_among(world: &mut World, pairs: &[(EntityId, EntityId)]) {
             continue;
         }
         if let Some(joint) = world.get_mut(*copy).and_then(|e| e.joint.as_mut()) {
-            joint.held = None;
+            joint.let_go();
             joint.to = joint.to.map(|to| copied.get(&to).copied().unwrap_or(to));
         }
     }

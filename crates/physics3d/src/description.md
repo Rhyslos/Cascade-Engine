@@ -9,6 +9,7 @@
 - **Someone on their feet, walking, climbing stairs, pushing and swimming, any way up:** `Walker` (`walker.rs`)
 - **A solid round any points:** `Sided::wrapped` (`wrapping.rs`)
 - **Ground, caves and models to stand on:** `Ground` (`ground.rs`)
+- **Holding two bodies together:** `Space::put_joint` with a `Hold` (`joints.rs`)
 - **How far apart two shapes are, and what one meets as it moves:** `far_apart` and `cast` (`general.rs`)
 - **Finding what's near a place among many boxes:** `Tree` (`tree.rs`)
 - **Putting bodies in, stepping them and hearing what happened:** `Space` (`space.rs`)
@@ -36,6 +37,7 @@
 | `flow.rs` | What moving air or water does to a body's skin, and what's under a surface: how it's held up, slowed and righted. |
 | `space.rs` | The space bodies are in: putting them in, changing them, one step from start to end, sleep, and what's told after. Start here. |
 | `solver.rs` | One tick's pushes worked out in small steps: contacts, one or four at a time to the last bit the same, bounces, and the order they go in. |
+| `joints.rs` | What holds two bodies together, or one to a place: a ball, hinge, rod or rope, slide, wheel, weld or pull, with its limits, motor, spring and breaking. |
 | `lanes.rs` | One number, or four worked on together, so the solver is written once. |
 | `tree.rs` | A tree of boxes, for finding what's near. |
 | `scenes_tests.rs` | Whole scenes with known answers: stacks, slopes, rolling, skating, bounces, lifts, fast things, one noted fingerprint for every computer, and the scale check. |

@@ -43,6 +43,7 @@ pub mod input;
 pub mod input_script;
 pub mod jiggle;
 pub mod joints;
+pub mod joints3;
 pub mod keyboard;
 pub mod kinds;
 #[cfg(test)]

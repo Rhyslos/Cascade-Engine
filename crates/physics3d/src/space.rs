@@ -7,6 +7,7 @@ use crate::forces::{Felt, Force, Who};
 use crate::general::{self, Going};
 use crate::ground::{Ground, MOST_TOUCHES, OnGround};
 use crate::joins::{Still, mended};
+use crate::joints::{self, Given, Joint, JointKey, JointNow, KeptJoint, Ready as ReadyJoint};
 use crate::maths::{Bounds, M3, Place, S3, Turn, V3, least, most, v3, within};
 use crate::shapes::{Shape, Unfit};
 use crate::solver::{self, Contact, Heft, Pushes, Quick, Ready, Soft, four, three};
@@ -32,6 +33,10 @@ pub struct Settings {
     pub fastest: f32,
     /// The fastest anything spins, radians a second.
     pub fastest_spin: f32,
+    /// How stiff joints are, in swings a second.
+    pub joint_stiffness: f32,
+    /// How damped.
+    pub joint_damping: f32,
     /// Slower than this counts as still.
     pub still: f32,
     /// How long something is still before it sleeps, in seconds.
@@ -53,6 +58,8 @@ impl Default for Settings {
             push_apart: 3.0,
             fastest: 400.0,
             fastest_spin: 200.0,
+            joint_stiffness: 120.0,
+            joint_damping: 5.0,
             still: 0.05,
             sleep_after: 0.5,
             jump: 3.0,
@@ -271,6 +278,8 @@ pub struct Report {
     pub woke: Vec<Key>,
     /// What went wrong and was left where it was.
     pub lost: Vec<Key>,
+    /// The joints that broke, or lost a body they held.
+    pub broke: Vec<JointKey>,
 }
 
 /// How a body is now.
@@ -320,6 +329,8 @@ pub struct Counts {
     pub touching: usize,
     /// The points.
     pub points: usize,
+    /// Joints in all.
+    pub joints: usize,
 }
 
 /// Something pushed through a tick.
@@ -360,6 +371,7 @@ struct Work {
     hefts: Vec<Heft>,
     driven: Vec<Driven>,
     contacts: Vec<Contact>,
+    joints: Vec<ReadyJoint>,
     knocks: Vec<f32>,
     ready: Ready,
     found: Vec<(Id, u32, u32)>,
@@ -394,6 +406,15 @@ pub struct Space {
     changed: BTreeSet<(Key, Key)>,
     woke: Vec<Key>,
     forces: BTreeMap<u64, Box<dyn Force>>,
+    joints: BTreeMap<JointKey, KeptJoint>,
+    /// The joints of each body that has any.
+    joints_of: BTreeMap<Key, BTreeSet<JointKey>>,
+    /// Which bodies are joined, and by how many joints that keep them from
+    /// meeting.
+    joined: BTreeMap<(Key, Key), u32>,
+    /// The joints of what goes by itself.
+    led: BTreeSet<JointKey>,
+    broke: Vec<JointKey>,
     /// How long it's gone on, in seconds.
     now: f64,
     /// How long the last small steps were.
@@ -463,7 +484,7 @@ impl Space {
     /// stands wakes.
     pub fn put(&mut self, key: Key, body: Body, parts: Vec<Part>) -> Result<(), Unfit> {
         let mut kept = Kept::new(key, body, parts)?;
-        self.remove(key);
+        self.take_out(key);
         let slot = self.free.pop().unwrap_or(self.slots.len() as u32);
         self.hang(slot, &mut kept);
         let around =
@@ -475,6 +496,9 @@ impl Space {
             self.slots[slot as usize] = Some(kept);
         }
         self.names.insert(key, slot);
+        let joints = self.joints_of.get(&key).into_iter().flatten();
+        self.led.extend(joints);
+        self.forget_given(key);
         if is_up {
             self.up.insert((key, slot));
         } else {
@@ -520,6 +544,15 @@ impl Space {
 
     /// Takes a body out, and wakes what touched it. Whether it was there.
     pub fn remove(&mut self, key: Key) -> bool {
+        for joint in self.joints_of.get(&key).cloned().unwrap_or_default() {
+            self.take_joint(joint);
+            self.broke.push(joint);
+        }
+        self.take_out(key)
+    }
+
+    /// The same, its joints left for one put in its place.
+    fn take_out(&mut self, key: Key) -> bool {
         let Some(slot) = self.slot(key) else {
             return false;
         };
@@ -791,10 +824,24 @@ impl Space {
         }
         self.wake_round(slot);
         self.wake_slot(slot);
+        let mut is_other = false;
         if let Some(kept) = self.kept_mut(slot) {
+            let of = |kept: &Kept| {
+                (
+                    kept.weight,
+                    kept.middle,
+                    kept.made.locks,
+                    kept.made.turn_locks,
+                )
+            };
+            let was = of(kept);
             kept.made = made;
             kept.weigh();
             kept.stirred = true;
+            is_other = of(kept) != was;
+        }
+        if is_other {
+            self.forget_given(key);
         }
         self.rehang(slot, V3::ZERO);
     }
@@ -1020,6 +1067,7 @@ impl Space {
             near: self.near.len(),
             touching: touching.clone().count(),
             points: touching.map(|n| n.touch.points().len()).sum(),
+            joints: self.joints.len(),
         }
     }
 
@@ -1054,8 +1102,295 @@ impl Space {
             let along = near.pushes.along.three();
             along.iter().for_each(|v| add(small(*v)));
         }
+        for joint in self.joints.values() {
+            joint.given.each(|v| add(small(v)));
+            add(small(joint.now.angle));
+        }
         all
     }
+}
+
+/// What holds bodies together.
+impl Space {
+    /// Joins two bodies, or one to the world, in place of any joint called the
+    /// same: whether what it joins is there.
+    pub fn put_joint(&mut self, key: JointKey, joint: Joint) -> bool {
+        self.take_joint(key);
+        // Joined again before the step, it's no longer broken.
+        self.broke.retain(|broke| *broke != key);
+        let there = self.has(joint.b) && joint.a.is_none_or(|a| self.has(a) && a != joint.b);
+        if !there {
+            return false;
+        }
+        let bodies = [joint.a, Some(joint.b)];
+        for body in bodies.into_iter().flatten() {
+            self.wake(body);
+            self.joints_of.entry(body).or_default().insert(key);
+        }
+        if let (Some(a), false) = (joint.a, joint.meet) {
+            *self.joined.entry(pair_of(a, joint.b)).or_default() += 1;
+            self.part_pair(a, joint.b);
+        }
+        self.led.insert(key);
+        let angle = self.turned_now(&joint, 0.0);
+        let kept = KeptJoint {
+            was: bodies.map(|k| self.goes_alone(k?)),
+            given: Given::default(),
+            closing: true,
+            closes: false,
+            now: JointNow {
+                angle,
+                ..JointNow::default()
+            },
+            made: joint,
+        };
+        self.joints.insert(key, kept);
+        true
+    }
+
+    /// How far `joint` has turned as its bodies lie: the nearest whole turn to
+    /// `was`.
+    fn turned_now(&self, joint: &Joint, was: f32) -> f32 {
+        let turn = |k: Option<Key>| {
+            let kept = k.and_then(|k| self.kept(self.slot(k)?));
+            kept.map_or(Turn::NONE, |k| k.turn)
+        };
+        let a = turn(joint.a).then(joint.turn_a);
+        let b = turn(Some(joint.b)).then(joint.turn_b);
+        joints::turned_about_up(b.seen_from(a), was)
+    }
+
+    /// Where `key` is, for one nothing pushes: moved by hand.
+    fn goes_alone(&self, key: Key) -> Option<(Place, Turn)> {
+        let kept = self.kept(self.slot(key)?)?;
+        (kept.made.kind == Kind::Moved).then_some((kept.at, kept.turn))
+    }
+
+    /// Wakes what's joined to something that went somewhere by itself.
+    fn wake_joined(&mut self) {
+        let mut wakes = Vec::new();
+        let mut led = std::mem::take(&mut self.led);
+        led.retain(|key| {
+            let Some(joint) = self.joints.get(key) else {
+                return false;
+            };
+            let two = [joint.made.a, Some(joint.made.b)];
+            let now = two.map(|k| self.goes_alone(k?));
+            if now != joint.was {
+                wakes.push((*key, now, two));
+            }
+            now != [None, None]
+        });
+        self.led = led;
+        for (key, now, two) in wakes {
+            if let Some(joint) = self.joints.get_mut(&key) {
+                joint.was = now;
+            }
+            for body in two.into_iter().flatten() {
+                self.wake(body);
+            }
+        }
+    }
+
+    /// Whatever `a` and `b` touch each other with, forgotten.
+    fn part_pair(&mut self, a: Key, b: Key) {
+        let pair = pair_of(a, b);
+        let mut near = std::mem::take(&mut self.near);
+        near.retain(|n| {
+            let is_it = (n.id.a, n.id.b) == pair;
+            if is_it && n.holds {
+                self.count(n.id, false);
+            }
+            !is_it
+        });
+        self.near = near;
+    }
+
+    /// Changes what a joint does, keeping what it joins.
+    pub fn change_joint(&mut self, key: JointKey, change: impl FnOnce(&mut Joint)) {
+        let Some(joint) = self.joints.get_mut(&key) else {
+            return;
+        };
+        let was = joint.made.clone();
+        change(&mut joint.made);
+        (joint.made.a, joint.made.b, joint.made.meet) = (was.a, was.b, was.meet);
+        if std::mem::discriminant(&joint.made.hold) != std::mem::discriminant(&was.hold) {
+            joint.given = Given::default();
+        }
+        if joint.made != was {
+            for body in [was.a, Some(was.b)].into_iter().flatten() {
+                self.wake(body);
+            }
+        }
+    }
+
+    /// The joints of `key` begin their pushes anew: it's another body than those
+    /// were for.
+    fn forget_given(&mut self, key: Key) {
+        for joint in self.joints_of.get(&key).into_iter().flatten() {
+            if let Some(joint) = self.joints.get_mut(joint) {
+                joint.given = Given::default();
+            }
+        }
+    }
+
+    /// Takes a joint away, what it held waking: whether there was one.
+    pub fn take_joint(&mut self, key: JointKey) -> bool {
+        let Some(joint) = self.joints.remove(&key) else {
+            return false;
+        };
+        for body in [joint.made.a, Some(joint.made.b)].into_iter().flatten() {
+            if let Some(joints) = self.joints_of.get_mut(&body) {
+                joints.remove(&key);
+                if joints.is_empty() {
+                    self.joints_of.remove(&body);
+                }
+            }
+            self.wake(body);
+            if let Some(kept) = self.slot(body).and_then(|s| self.kept_mut(s)) {
+                kept.stirred = true;
+            }
+        }
+        if let (Some(a), false) = (joint.made.a, joint.made.meet) {
+            let pair = pair_of(a, joint.made.b);
+            if let Some(count) = self.joined.get_mut(&pair) {
+                *count -= 1;
+                if *count == 0 {
+                    self.joined.remove(&pair);
+                }
+            }
+        }
+        true
+    }
+
+    /// The joint called `key` as it was asked for.
+    pub fn joint(&self, key: JointKey) -> Option<&Joint> {
+        self.joints.get(&key).map(|j| &j.made)
+    }
+
+    /// Has the joint called `key` have turned `turned` already, whole turns
+    /// counted: as one joined again had.
+    pub fn recall_joint(&mut self, key: JointKey, turned: f32) {
+        let Some(joint) = self.joints.get(&key) else {
+            return;
+        };
+        let angle = self.turned_now(&joint.made, turned);
+        if let Some(joint) = self.joints.get_mut(&key) {
+            joint.now.angle = angle;
+        }
+    }
+
+    /// How the joint called `key` is.
+    pub fn joint_now(&self, key: JointKey) -> Option<JointNow> {
+        self.joints.get(&key).map(|j| j.now)
+    }
+
+    /// Where the joint's two ends are in the world.
+    pub fn joint_ends(&self, key: JointKey) -> Option<(Place, Place)> {
+        let joint = &self.joints.get(&key)?.made;
+        let on = |body: Key, at: V3| {
+            let kept = self.kept(self.slot(body)?)?;
+            Some(kept.place().moved(kept.turn.turn(at)))
+        };
+        let a = match joint.a {
+            Some(a) => on(a, joint.at_a.near())?,
+            None => joint.at_a,
+        };
+        Some((a, on(joint.b, joint.at_b)?))
+    }
+
+    /// Every joint of what's up, made ready for the small steps.
+    fn gather_joints(&self, work: &mut Work, small: f32) {
+        work.joints.clear();
+        for (key, joint) in &self.joints {
+            let made = &joint.made;
+            let of = |key: Key| {
+                let slot = self.slot(key)?;
+                Some((self.kept(slot)?, work.index[slot as usize]))
+            };
+            let Some((b, index_b)) = of(made.b) else {
+                continue;
+            };
+            let a = made.a.and_then(of);
+            let index_a = a.map_or(0, |(_, index)| index);
+            let moves = |index: u32| index > 0 && !work.hefts[index as usize].is_stiff();
+            if !moves(index_a) && !moves(index_b) {
+                continue;
+            }
+            let rb = b.turn.turn(made.at_b - b.middle);
+            let (at_a, ra, turn_a) = match a {
+                Some((a, _)) => (
+                    a.at,
+                    a.turn.turn(made.at_a.near() - a.middle),
+                    a.turn.then(made.turn_a),
+                ),
+                None => (made.at_a, V3::ZERO, made.turn_a),
+            };
+            let hertz = least(self.settings.joint_stiffness, 0.25 / small);
+            let turn_b = b.turn.then(made.turn_b);
+            work.joints.push(ReadyJoint {
+                key: *key,
+                a: index_a,
+                b: index_b,
+                ra,
+                rb,
+                between: b.at.seen_from(at_a),
+                turn_a,
+                turn_b,
+                hold: made.hold,
+                soft: Soft::new(hertz, self.settings.joint_damping, small),
+                given: joint.given,
+                fastest: if joint.closing { CLOSES } else { MENDS },
+                strongest: strongest(&work.hefts, [index_a, index_b]),
+                turned: joint.now.angle,
+                pulled: V3::ZERO,
+                twisted: V3::ZERO,
+                at_limit: false,
+            });
+        }
+    }
+
+    /// Each joint's pushes kept for the next tick, and those that broke taken
+    /// out.
+    fn put_back_joints(&mut self, work: &Work, seconds: f32, small: f32) {
+        for ready in &work.joints {
+            let now = ready.now(&work.quick, &work.hefts, (seconds, small));
+            let Some(joint) = self.joints.get_mut(&ready.key) else {
+                continue;
+            };
+            // Still being brought together, nobody sleeps.
+            joint.closes = joint.closing && joint.now.off - now.off > 1.0e-4;
+            (joint.given, joint.now) = (ready.given, now);
+            joint.closing &= now.off > 0.02;
+            let over = |most: Option<f32>, is: f32| most.is_some_and(|most| is > most);
+            let made = &joint.made;
+            if over(made.breaks_at, now.pull) || over(made.breaks_twisted, now.twist) {
+                self.take_joint(ready.key);
+                self.broke.push(ready.key);
+            }
+        }
+    }
+}
+
+/// The fastest a joint's ends are brought together, before they've met and
+/// after, in units a second.
+const CLOSES: f32 = 3.0;
+const MENDS: f32 = 30.0;
+
+/// The most a joint of two bodies is given in one small step: far more than any
+/// it holds need.
+fn strongest(hefts: &[Heft], two: [u32; 2]) -> f32 {
+    let [a, b] = two.map(|n| {
+        let ease = hefts[n as usize].ease;
+        let ease = most(ease.x, most(ease.y, ease.z));
+        if ease > 0.0 { 1.0 / ease } else { 1.0 }
+    });
+    1000.0 * least(a, b) + 100.0 * most(a, b)
+}
+
+/// Two bodies' names, the lesser first.
+fn pair_of(a: Key, b: Key) -> (Key, Key) {
+    if a < b { (a, b) } else { (b, a) }
 }
 
 /// One step.
@@ -1077,6 +1412,7 @@ impl Space {
             }
         }
         self.tell();
+        self.report.broke = std::mem::take(&mut self.broke);
         &self.report
     }
 
@@ -1097,9 +1433,11 @@ impl Space {
             for near in self.near.iter_mut().chain(parked) {
                 near.pushes.times(by);
             }
+            self.joints.values_mut().for_each(|j| j.given.times(by));
             self.small = small;
         }
         let mut work = std::mem::take(&mut self.work);
+        self.wake_joined();
         self.set_going(seconds, left);
         self.find_near(&mut work);
         self.look_closer(seconds);
@@ -1107,6 +1445,7 @@ impl Space {
         work.active.extend(self.up.iter().map(|(_, slot)| *slot));
         self.gather_bodies(&mut work, small);
         self.gather_contacts(&mut work, small);
+        self.gather_joints(&mut work, small);
         solver::knock(
             &mut work.quick,
             &work.hefts,
@@ -1118,17 +1457,28 @@ impl Space {
             .gather(&work.contacts, &work.hefts, settings.one_by_one);
         for _ in 0..steps as u32 {
             pull(&mut work, small);
+            for joint in &work.joints {
+                joint.warm(&mut work.quick, &work.hefts);
+            }
             work.ready.warm(&mut work.quick);
+            for joint in &mut work.joints {
+                joint.solve(&mut work.quick, &work.hefts, small, true);
+            }
             work.ready
                 .solve(&mut work.quick, small, true, settings.push_apart);
             let (fastest, spin) = (settings.fastest, settings.fastest_spin);
             solver::go(&mut work.quick, &work.hefts, small, fastest, spin);
+            for joint in &mut work.joints {
+                joint.solve(&mut work.quick, &work.hefts, small, false);
+                joint.count();
+            }
             work.ready
                 .solve(&mut work.quick, small, false, settings.push_apart);
             work.ready.count();
         }
         self.now += f64::from(seconds);
         self.put_back_pushes(&work);
+        self.put_back_joints(&work, seconds, small);
         self.put_back_bodies(&mut work, seconds, left);
         self.fall_asleep_where_still(&mut work, seconds);
         self.work = work;
@@ -1167,7 +1517,7 @@ impl Space {
     }
 
     /// Whether two parts could ever touch.
-    fn may_meet(a: &Kept, part_a: usize, b: &Kept, part_b: usize) -> bool {
+    fn may_meet(&self, a: &Kept, part_a: usize, b: &Kept, part_b: usize) -> bool {
         if a.key == b.key || !(a.made.kind == Kind::Falls || b.made.kind == Kind::Falls) {
             return false;
         }
@@ -1176,6 +1526,7 @@ impl Space {
             && a.parts[part_a].made.layers & b.parts[part_b].made.layers != 0
             && ma.never_tags & mb.tags == 0
             && mb.never_tags & ma.tags == 0
+            && (self.joined.is_empty() || !self.joined.contains_key(&pair_of(a.key, b.key)))
             && !ma.never.contains(&b.key)
             && !mb.never.contains(&a.key)
     }
@@ -1197,7 +1548,7 @@ impl Space {
                     if let Some(other) = self.kept(other_slot)
                         && m < other.parts.len()
                         && !(looks(other) && other.key < kept.key)
-                        && Self::may_meet(kept, n, other, m)
+                        && self.may_meet(kept, n, other, m)
                     {
                         let found = if kept.key < other.key {
                             let id = Id {
@@ -1333,7 +1684,7 @@ impl Space {
         };
         let (i, j) = (n.id.part_a as usize, n.id.part_b as usize);
         !(a.is_active() || b.is_active())
-            || a.parts[i].bounds.meets(&b.parts[j].bounds) && Self::may_meet(a, i, b, j)
+            || a.parts[i].bounds.meets(&b.parts[j].bounds) && self.may_meet(a, i, b, j)
     }
 
     /// Where every pair with ground of triangles touches: more of them are put
@@ -1601,7 +1952,7 @@ impl Space {
         }
         let (i, j) = (n.id.part_a as usize, n.id.part_b as usize);
         let (pa, pb) = (&a.parts[i], &b.parts[j]);
-        if !pa.bounds.meets(&pb.bounds) || !Self::may_meet(a, i, b, j) {
+        if !pa.bounds.meets(&pb.bounds) || !self.may_meet(a, i, b, j) {
             return false;
         }
         // Near, but not so near that they touch.
@@ -1720,12 +2071,17 @@ impl Space {
             let index = work.quick.len();
             work.index[*slot as usize] = index as u32;
             let (v, w) = kept.goes();
+            let v = v.at_most(self.settings.fastest);
+            let w = w.at_most(self.settings.fastest_spin);
             work.quick.push(Quick {
                 v: four(v),
                 w: four(w),
                 ..Quick::default()
             });
             let mut heft = kept.heft();
+            if self.joints_of.contains_key(&kept.key) {
+                heft.steadied();
+            }
             if kept.made.kind == Kind::Falls {
                 let felt = self.felt(kept);
                 let driven = driven(kept, index, gravity, &felt, &mut heft, small);
@@ -2033,7 +2389,7 @@ impl Space {
                     return wanted;
                 };
                 let stands = other.made.kind != Kind::Falls || other.made.held;
-                if !(stands || kept.made.fast) || !Self::may_meet(kept, n, other, m) {
+                if !(stands || kept.made.fast) || !self.may_meet(kept, n, other, m) {
                     return wanted;
                 }
                 let theirs = &other.parts[m];
@@ -2181,6 +2537,29 @@ impl Space {
                     .kept(other)
                     .is_some_and(|k| k.made.kind == Kind::Moved && k.moving != V3::ZERO);
                 if own != u32::MAX && goes {
+                    work.rest[own as usize] = NEVER;
+                }
+            }
+        }
+        for ready in &work.joints {
+            let Some(joint) = self.joints.get(&ready.key) else {
+                continue;
+            };
+            let of = |key: Option<Key>| self.slot(key?);
+            let (a, b) = (of(joint.made.a), of(Some(joint.made.b)));
+            let at = |slot: Option<u32>| slot.map_or(u32::MAX, |s| place[s as usize]);
+            let (n, m) = (at(a), at(b));
+            if n != u32::MAX && m != u32::MAX {
+                let (n, m) = (root(&mut work.roots, n), root(&mut work.roots, m));
+                work.roots[n.max(m) as usize] = n.min(m);
+            }
+            // What's joined to something moved by hand is up while that's going,
+            // and what's still coming together is too.
+            for (own, other) in [(n, b), (m, a)] {
+                let other = other.and_then(|slot| self.kept(slot));
+                let goes =
+                    other.is_some_and(|k| k.made.kind == Kind::Moved && k.moving != V3::ZERO);
+                if own != u32::MAX && (goes || joint.closes) {
                     work.rest[own as usize] = NEVER;
                 }
             }

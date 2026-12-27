@@ -90,7 +90,8 @@ impl World {
             if let Some(joint) = entity.joint.as_deref_mut()
                 && joint.to.is_none()
             {
-                (joint.there, joint.held) = (None, None);
+                joint.forget_there();
+                joint.let_go();
             }
             // Joined to what stayed behind, it holds nothing.
             if let Some(joint) = entity.joint.as_deref_mut()

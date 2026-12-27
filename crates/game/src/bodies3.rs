@@ -12,6 +12,7 @@ use crate::bodies::Happened;
 use crate::body::Moves;
 use crate::character3::{Came, Finds, Steps};
 use crate::in3d::{In3d, Is3, Place3, Shell3, Turn3};
+use crate::joints3::KnownJoint3;
 use crate::kinds::Kind;
 use crate::solid3::{Body3, Collider3, Going3};
 use crate::world::{EntityId, World};
@@ -45,6 +46,11 @@ impl Lent3 {
     #[cfg(test)]
     pub(crate) fn is_there(&self) -> bool {
         self.0.is_some()
+    }
+
+    /// The physics, if it's there.
+    pub(crate) fn get(&self) -> Option<&Bodies3> {
+        self.0.as_deref()
     }
 
     /// The entity in `slot` changed in some way.
@@ -158,6 +164,9 @@ pub(crate) struct Bodies3 {
     areas: BTreeMap<u32, (Area3, Place3)>,
     /// The slots changed since the last step.
     changed: BTreeSet<u32>,
+    /// The joints it knows, and those that what's in each slot has to do with.
+    pub(crate) joints: BTreeMap<EntityId, KnownJoint3>,
+    pub(crate) watching: BTreeMap<u32, BTreeSet<EntityId>>,
     /// Each tag some collider never meets, a bit each.
     tags: BTreeMap<String, u32>,
     /// What game code holds still.
@@ -326,6 +335,8 @@ impl Bodies3 {
             part_of: BTreeMap::new(),
             areas: BTreeMap::new(),
             changed: BTreeSet::new(),
+            joints: BTreeMap::new(),
+            watching: BTreeMap::new(),
             tags: BTreeMap::new(),
             frozen: BTreeSet::new(),
             held: false,
@@ -339,7 +350,7 @@ impl Bodies3 {
 
     /// Whose body `id`'s collider is part of: the nearest with a Body, itself
     /// or what it's in, or itself.
-    fn owner(world: &World, id: EntityId) -> EntityId {
+    pub(crate) fn owner(world: &World, id: EntityId) -> EntityId {
         let mut at = Some(id);
         while let Some(now) = at {
             let is_one = |is: &In3d| is.body.is_some() || is.character.is_some();
@@ -514,7 +525,16 @@ impl Bodies3 {
     }
 
     /// Tells the physics of what's changed since it was last told.
-    fn follow(&mut self, world: &World) {
+    fn follow(&mut self, world: &mut World) {
+        let fresh = self.fresh;
+        let slots = self.follow_bodies(world);
+        if world.has_any(Kind::Joint) || !self.joints.is_empty() {
+            self.follow_joints(world, (!fresh).then_some(&slots));
+        }
+    }
+
+    /// The same of its bodies alone: the slots of what changed.
+    fn follow_bodies(&mut self, world: &World) -> BTreeSet<u32> {
         let mut owners: BTreeSet<EntityId> = BTreeSet::new();
         let mut slots = std::mem::take(&mut self.changed);
         let mut fresh = std::mem::take(&mut self.fresh);
@@ -543,7 +563,7 @@ impl Bodies3 {
                 slots.extend(all.into_iter().map(|id| id.slot() as u32));
             }
         }
-        for slot in slots {
+        for slot in slots.iter().copied() {
             // Whose it was, and whose it is.
             owners.extend(self.part_of.get(&slot));
             let Some(id) = world.at_slot(slot as usize) else {
@@ -559,6 +579,7 @@ impl Bodies3 {
         for owner in owners {
             self.tell(world, owner);
         }
+        slots
     }
 
     /// Tells the physics of the area of `id`, in `slot`, as it is now.
@@ -931,6 +952,13 @@ impl Bodies3 {
         &mut self.space
     }
 
+    /// What the body holding `id` is called in the space, whether `id` is solid
+    /// itself or not.
+    pub(crate) fn key_under(&self, world: &World, id: EntityId) -> Option<Key> {
+        let owner = Self::owner(world, id);
+        self.known.get(&owner).map(|known| known.key)
+    }
+
     /// What the body `id` is part of is called in the space.
     pub(crate) fn key_of(&self, id: EntityId) -> Option<Key> {
         let owner = self.part_of.get(&(id.slot() as u32))?;
@@ -1103,6 +1131,7 @@ impl World {
         bodies.hold(self);
         let report = bodies.space.step(seconds).clone();
         let moved = bodies.write(self, &report.slept);
+        let broke = bodies.write_joints(self, &report.broke);
         let name = |key: &Key| bodies.names.get(key).copied();
         let both = |(a, b): &(Key, Key)| Some((name(a)?, name(b)?));
         let mut happened = Vec::new();
@@ -1131,6 +1160,7 @@ impl World {
             })
         }));
         happened.append(&mut bodies.told);
+        happened.extend(broke.into_iter().map(Happened::Broke));
         happened.extend(report.slept.iter().filter_map(name).map(Happened::Rested));
         happened.extend(report.woke.iter().filter_map(name).map(Happened::Woke));
         happened.extend(report.lost.iter().filter_map(name).map(Happened::Lost));

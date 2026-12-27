@@ -1,0 +1,1776 @@
+format = 2
+
+[[entity]]
+name = "Sun"
+[entity.in3d]
+position = [-4.0, 9.0, -4.0]
+turn = [45.25, 45.0, 0.0]
+[entity.in3d.sun]
+fog = 70.0
+
+[[entity]]
+name = "Hero"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.5, 1.35, 0.5]
+colour = [0.3, 0.42, 0.55]
+[entity.in3d.character]
+
+[[entity]]
+name = "Head"
+parent = 1
+[entity.in3d]
+position = [0.0, 1.38, 0.0]
+[entity.in3d.shape]
+is = "ball"
+size = [0.42, 0.42, 0.42]
+colour = [0.3, 0.42, 0.55]
+
+[[entity]]
+name = "Visor"
+parent = 2
+[entity.in3d]
+position = [0.0, 0.2, 0.17]
+[entity.in3d.shape]
+size = [0.3, 0.1, 0.12]
+colour = [0.12, 0.13, 0.15]
+
+[[entity]]
+name = "Camera"
+parent = 1
+[entity.in3d]
+position = [0.0, 2.665, -4.347]
+turn = [15.0, 0.0, 0.0]
+[entity.in3d.camera]
+angle = 55.0
+[entity.in3d.camera.round]
+
+[[entity]]
+name = "Ground"
+[entity.in3d]
+position = [0.0, -1.0, 0.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [60.0, 1.0, 60.0]
+colour = [0.34, 0.37, 0.35]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Doorway"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "LeftWall"
+parent = 6
+[entity.in3d]
+position = [-2.35, 0.0, 6.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [3.3, 2.6, 0.3]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "RightWall"
+parent = 6
+[entity.in3d]
+position = [2.35, 0.0, 6.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [3.3, 2.6, 0.3]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Lintel"
+parent = 6
+[entity.in3d]
+position = [0.0, 2.2, 6.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [1.4, 0.4, 0.3]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Door"
+parent = 6
+[entity.in3d]
+position = [0.0, 0.03, 6.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [1.3, 2.1, 0.08]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.4
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+springs = [0.4, 0.7]
+limits = [-110.0, 110.0]
+[entity.joint.solid]
+at = [-0.65, 1.0, 0.0]
+
+[[entity]]
+name = "Bridge"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "NearBank"
+parent = 11
+[entity.in3d]
+position = [-9.0, 0.0, 4.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [3.0, 1.6, 4.0]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "FarBank"
+parent = 11
+[entity.in3d]
+position = [-9.0, 0.0, 15.2]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [3.0, 1.6, 4.0]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Slope"
+parent = 11
+[entity.in3d]
+position = [-9.0, 0.0, -0.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "ramp"
+size = [3.0, 1.6, 5.0]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Plank1"
+parent = 11
+[entity.in3d]
+position = [-9.0, 1.5, 6.3]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank2"
+parent = 11
+joined_to = 15
+[entity.in3d]
+position = [-9.0, 1.5, 6.9]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank3"
+parent = 11
+joined_to = 16
+[entity.in3d]
+position = [-9.0, 1.5, 7.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank4"
+parent = 11
+joined_to = 17
+[entity.in3d]
+position = [-9.0, 1.5, 8.1]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank5"
+parent = 11
+joined_to = 18
+[entity.in3d]
+position = [-9.0, 1.5, 8.7]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank6"
+parent = 11
+joined_to = 19
+[entity.in3d]
+position = [-9.0, 1.5, 9.3]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank7"
+parent = 11
+joined_to = 20
+[entity.in3d]
+position = [-9.0, 1.5, 9.9]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank8"
+parent = 11
+joined_to = 21
+[entity.in3d]
+position = [-9.0, 1.5, 10.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank9"
+parent = 11
+joined_to = 22
+[entity.in3d]
+position = [-9.0, 1.5, 11.1]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank10"
+parent = 11
+joined_to = 23
+[entity.in3d]
+position = [-9.0, 1.5, 11.7]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank11"
+parent = 11
+joined_to = 24
+[entity.in3d]
+position = [-9.0, 1.5, 12.3]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "Plank12"
+parent = 11
+joined_to = 25
+[entity.in3d]
+position = [-9.0, 1.5, 12.9]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.0, 0.1, 0.5599999999999999]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.6
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.05, -0.3]
+about = "x"
+
+[[entity]]
+name = "BridgeEnd"
+parent = 26
+[entity.in3d]
+position = [0.0, 0.05, 0.3]
+[entity.joint]
+is = "pin"
+[entity.joint.solid]
+at = [0.0, 0.0, 0.0]
+about = "x"
+
+[[entity]]
+name = "Wrecker"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Mast"
+parent = 28
+[entity.in3d]
+position = [12.0, 0.0, 6.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.4, 5.0, 0.4]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Boom"
+parent = 28
+[entity.in3d]
+position = [10.5, 5.0, 6.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [3.8, 0.3, 0.4]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Link1"
+parent = 28
+[entity.in3d]
+position = [9.0, 4.5, 6.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.12, 0.46, 0.12]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+heavy = 7.0
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.5, 0.0]
+
+[[entity]]
+name = "Link2"
+parent = 28
+joined_to = 31
+[entity.in3d]
+position = [9.0, 4.0, 6.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.12, 0.46, 0.12]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+heavy = 7.0
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.5, 0.0]
+
+[[entity]]
+name = "Link3"
+parent = 28
+joined_to = 32
+[entity.in3d]
+position = [9.0, 3.5, 6.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.12, 0.46, 0.12]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+heavy = 7.0
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.5, 0.0]
+
+[[entity]]
+name = "Link4"
+parent = 28
+joined_to = 33
+[entity.in3d]
+position = [9.0, 3.0, 6.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.12, 0.46, 0.12]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+heavy = 7.0
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.5, 0.0]
+
+[[entity]]
+name = "Link5"
+parent = 28
+joined_to = 34
+[entity.in3d]
+position = [9.0, 2.5, 6.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.12, 0.46, 0.12]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+heavy = 7.0
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.5, 0.0]
+
+[[entity]]
+name = "Link6"
+parent = 28
+joined_to = 35
+[entity.in3d]
+position = [9.0, 2.0, 6.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.12, 0.46, 0.12]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+heavy = 7.0
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 0.5, 0.0]
+
+[[entity]]
+name = "Ball"
+parent = 28
+joined_to = 36
+[entity.in3d]
+position = [9.0, 1.0, 6.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "ball"
+size = [1.0, 1.0, 1.0]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 1.0
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+[entity.joint.solid]
+at = [0.0, 1.0, 0.0]
+
+[[entity]]
+name = "Tin1"
+parent = 28
+[entity.in3d]
+position = [8.1, 0.0, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.15
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin2"
+parent = 28
+[entity.in3d]
+position = [8.7, 0.0, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.15
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin3"
+parent = 28
+[entity.in3d]
+position = [9.3, 0.0, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.15
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin4"
+parent = 28
+[entity.in3d]
+position = [9.9, 0.0, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.15
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin5"
+parent = 28
+[entity.in3d]
+position = [8.1, 0.5, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.15
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin6"
+parent = 28
+[entity.in3d]
+position = [8.7, 0.5, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.15
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin7"
+parent = 28
+[entity.in3d]
+position = [9.3, 0.5, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.15
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin8"
+parent = 28
+[entity.in3d]
+position = [9.9, 0.5, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.15
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin9"
+parent = 28
+[entity.in3d]
+position = [8.1, 1.0, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.15
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin10"
+parent = 28
+[entity.in3d]
+position = [8.7, 1.0, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.15
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin11"
+parent = 28
+[entity.in3d]
+position = [9.3, 1.0, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.15
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin12"
+parent = 28
+[entity.in3d]
+position = [9.9, 1.0, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.15
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin13"
+parent = 28
+[entity.in3d]
+position = [8.1, 1.5, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.15
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin14"
+parent = 28
+[entity.in3d]
+position = [8.7, 1.5, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.15
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin15"
+parent = 28
+[entity.in3d]
+position = [9.3, 1.5, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.15
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Tin16"
+parent = 28
+[entity.in3d]
+position = [9.9, 1.5, 8.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.5, 0.5, 0.5]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.15
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Windmill"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Tower"
+parent = 54
+[entity.in3d]
+position = [16.0, 0.0, 14.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [1.6, 5.0, 1.6]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Sails"
+parent = 54
+[entity.in3d]
+position = [16.0, 4.0, 12.9]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.3, 0.3, 0.3]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.4
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+motor = [50.0, 40.0]
+[entity.joint.solid]
+at = [0.0, 0.0, 0.0]
+about = "z"
+
+[[entity]]
+name = "Sail1"
+parent = 56
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+turn = [0.0, 0.0, 0.0]
+[entity.in3d.shape]
+size = [0.5, 2.6, 0.08]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.2
+
+[[entity]]
+name = "Sail2"
+parent = 56
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+turn = [0.0, 0.0, 90.0]
+[entity.in3d.shape]
+size = [0.5, 2.6, 0.08]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.2
+
+[[entity]]
+name = "Sail3"
+parent = 56
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+turn = [0.0, 0.0, 180.0]
+[entity.in3d.shape]
+size = [0.5, 2.6, 0.08]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.2
+
+[[entity]]
+name = "Sail4"
+parent = 56
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+turn = [0.0, 0.0, 270.0]
+[entity.in3d.shape]
+size = [0.5, 2.6, 0.08]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.2
+
+[[entity]]
+name = "Moving"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Lift"
+parent = 61
+[entity.in3d]
+position = [5.0, 0.02, -7.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.2, 0.2, 2.2]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.5
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "slider"
+limits = [0.0, 3.0]
+motor = [1.2, 100.0]
+[entity.joint.solid]
+at = [0.0, 0.0, 0.0]
+[[entity.code]]
+module = "ThereAndBack"
+values = { speed = 1.2, seconds = 4.0 }
+
+[[entity]]
+name = "Lookout"
+parent = 61
+[entity.in3d]
+position = [7.7, 0.0, -7.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [3.0, 3.1, 3.0]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Cart"
+parent = 61
+[entity.in3d]
+position = [-14.0, 0.5, -10.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.4, 0.3, 1.3]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.8
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Wheel1"
+parent = 61
+joined_to = 64
+[entity.in3d]
+position = [-13.15, 0.4, -9.3]
+turn = [-90.0, 0, 0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.8, 0.2, 0.8]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 1.0
+grip = 1.0
+[entity.in3d.body]
+[entity.joint]
+is = "wheel"
+springs = [6.0, 0.7]
+motor = [400.0, 3.0]
+[entity.joint.solid]
+at = [0.0, 0.1, 0.0]
+[[entity.code]]
+module = "ThereAndBack"
+values = { speed = 400.0, seconds = 3.5 }
+
+[[entity]]
+name = "Wheel2"
+parent = 61
+joined_to = 64
+[entity.in3d]
+position = [-13.15, 0.4, -10.7]
+turn = [90.0, 0, 0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.8, 0.2, 0.8]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 1.0
+grip = 1.0
+[entity.in3d.body]
+[entity.joint]
+is = "wheel"
+springs = [6.0, 0.7]
+motor = [-400.0, 3.0]
+[entity.joint.solid]
+at = [0.0, 0.1, 0.0]
+[[entity.code]]
+module = "ThereAndBack"
+values = { speed = -400.0, seconds = 3.5 }
+
+[[entity]]
+name = "Wheel3"
+parent = 61
+joined_to = 64
+[entity.in3d]
+position = [-14.85, 0.4, -9.3]
+turn = [-90.0, 0, 0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.8, 0.2, 0.8]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 1.0
+grip = 1.0
+[entity.in3d.body]
+[entity.joint]
+is = "wheel"
+springs = [6.0, 0.7]
+motor = [400.0, 3.0]
+[entity.joint.solid]
+at = [0.0, 0.1, 0.0]
+[[entity.code]]
+module = "ThereAndBack"
+values = { speed = 400.0, seconds = 3.5 }
+
+[[entity]]
+name = "Wheel4"
+parent = 61
+joined_to = 64
+[entity.in3d]
+position = [-14.85, 0.4, -10.7]
+turn = [90.0, 0, 0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.8, 0.2, 0.8]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 1.0
+grip = 1.0
+[entity.in3d.body]
+[entity.joint]
+is = "wheel"
+springs = [6.0, 0.7]
+motor = [-400.0, 3.0]
+[entity.joint.solid]
+at = [0.0, 0.1, 0.0]
+[[entity.code]]
+module = "ThereAndBack"
+values = { speed = -400.0, seconds = 3.5 }
+
+[[entity]]
+name = "Limp"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Step1"
+parent = 69
+[entity.in3d]
+position = [-4.0, 0.0, -16.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [5.0, 2.0, 0.9]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Step2"
+parent = 69
+[entity.in3d]
+position = [-4.0, 0.0, -15.1]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [5.0, 1.6, 0.9]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Step3"
+parent = 69
+[entity.in3d]
+position = [-4.0, 0.0, -14.2]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [5.0, 1.2, 0.9]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Step4"
+parent = 69
+[entity.in3d]
+position = [-4.0, 0.0, -13.3]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [5.0, 0.7999999999999998, 0.9]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Step5"
+parent = 69
+[entity.in3d]
+position = [-4.0, 0.0, -12.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [5.0, 0.3999999999999999, 0.9]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "AdaHips"
+parent = 69
+[entity.in3d]
+position = [-5.5, 3.6, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.32, 0.2, 0.2]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "AdaChest"
+parent = 69
+joined_to = 75
+[entity.in3d]
+position = [-5.5, 3.82, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.38, 0.42, 0.22]
+colour = [0.3, 0.42, 0.55]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+limits = [-25.0, 25.0]
+[entity.joint.solid]
+at = [0.0, 0.0, 0.0]
+swings = 30.0
+stiff = 0.05
+
+[[entity]]
+name = "AdaHead"
+parent = 69
+joined_to = 76
+[entity.in3d]
+position = [-5.5, 4.28, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.2, 0.26, 0.22]
+colour = [0.72, 0.56, 0.44]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+limits = [-50.0, 50.0]
+[entity.joint.solid]
+at = [0.0, 0.0, 0.0]
+swings = 35.0
+stiff = 0.01
+
+[[entity]]
+name = "AdaLeftArm"
+parent = 69
+joined_to = 76
+[entity.in3d]
+position = [-5.77, 3.92, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.1, 0.3, 0.1]
+colour = [0.3, 0.42, 0.55]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+limits = [-60.0, 60.0]
+[entity.joint.solid]
+at = [0.0, 0.3, 0.0]
+swings = 100.0
+stiff = 0.005
+
+[[entity]]
+name = "AdaLeftForearm"
+parent = 69
+joined_to = 78
+[entity.in3d]
+position = [-5.77, 3.62, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.09, 0.29, 0.09]
+colour = [0.72, 0.56, 0.44]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+limits = [-140.0, 2.0]
+[entity.joint.solid]
+at = [0.0, 0.29, 0.0]
+about = "x"
+
+[[entity]]
+name = "AdaLeftThigh"
+parent = 69
+joined_to = 75
+[entity.in3d]
+position = [-5.6, 3.18, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.14, 0.42, 0.14]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+limits = [-20.0, 20.0]
+[entity.joint.solid]
+at = [0.0, 0.42, 0.0]
+swings = 70.0
+stiff = 0.01
+
+[[entity]]
+name = "AdaLeftShin"
+parent = 69
+joined_to = 80
+[entity.in3d]
+position = [-5.6, 2.74, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.11, 0.43, 0.12]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+limits = [-2.0, 140.0]
+[entity.joint.solid]
+at = [0.0, 0.43, 0.0]
+about = "x"
+
+[[entity]]
+name = "AdaRightArm"
+parent = 69
+joined_to = 76
+[entity.in3d]
+position = [-5.23, 3.92, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.1, 0.3, 0.1]
+colour = [0.3, 0.42, 0.55]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+limits = [-60.0, 60.0]
+[entity.joint.solid]
+at = [0.0, 0.3, 0.0]
+swings = 100.0
+stiff = 0.005
+
+[[entity]]
+name = "AdaRightForearm"
+parent = 69
+joined_to = 82
+[entity.in3d]
+position = [-5.23, 3.62, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.09, 0.29, 0.09]
+colour = [0.72, 0.56, 0.44]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+limits = [-140.0, 2.0]
+[entity.joint.solid]
+at = [0.0, 0.29, 0.0]
+about = "x"
+
+[[entity]]
+name = "AdaRightThigh"
+parent = 69
+joined_to = 75
+[entity.in3d]
+position = [-5.4, 3.18, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.14, 0.42, 0.14]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+limits = [-20.0, 20.0]
+[entity.joint.solid]
+at = [0.0, 0.42, 0.0]
+swings = 70.0
+stiff = 0.01
+
+[[entity]]
+name = "AdaRightShin"
+parent = 69
+joined_to = 84
+[entity.in3d]
+position = [-5.4, 2.74, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.11, 0.43, 0.12]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+limits = [-2.0, 140.0]
+[entity.joint.solid]
+at = [0.0, 0.43, 0.0]
+about = "x"
+
+[[entity]]
+name = "BoHips"
+parent = 69
+[entity.in3d]
+position = [-4.0, 4.4, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.32, 0.2, 0.2]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "BoChest"
+parent = 69
+joined_to = 86
+[entity.in3d]
+position = [-4.0, 4.62, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.38, 0.42, 0.22]
+colour = [0.3, 0.42, 0.55]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+limits = [-25.0, 25.0]
+[entity.joint.solid]
+at = [0.0, 0.0, 0.0]
+swings = 30.0
+stiff = 0.05
+
+[[entity]]
+name = "BoHead"
+parent = 69
+joined_to = 87
+[entity.in3d]
+position = [-4.0, 5.08, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.2, 0.26, 0.22]
+colour = [0.72, 0.56, 0.44]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+limits = [-50.0, 50.0]
+[entity.joint.solid]
+at = [0.0, 0.0, 0.0]
+swings = 35.0
+stiff = 0.01
+
+[[entity]]
+name = "BoLeftArm"
+parent = 69
+joined_to = 87
+[entity.in3d]
+position = [-4.27, 4.72, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.1, 0.3, 0.1]
+colour = [0.3, 0.42, 0.55]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+limits = [-60.0, 60.0]
+[entity.joint.solid]
+at = [0.0, 0.3, 0.0]
+swings = 100.0
+stiff = 0.005
+
+[[entity]]
+name = "BoLeftForearm"
+parent = 69
+joined_to = 89
+[entity.in3d]
+position = [-4.27, 4.42, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.09, 0.29, 0.09]
+colour = [0.72, 0.56, 0.44]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+limits = [-140.0, 2.0]
+[entity.joint.solid]
+at = [0.0, 0.29, 0.0]
+about = "x"
+
+[[entity]]
+name = "BoLeftThigh"
+parent = 69
+joined_to = 86
+[entity.in3d]
+position = [-4.1, 3.98, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.14, 0.42, 0.14]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+limits = [-20.0, 20.0]
+[entity.joint.solid]
+at = [0.0, 0.42, 0.0]
+swings = 70.0
+stiff = 0.01
+
+[[entity]]
+name = "BoLeftShin"
+parent = 69
+joined_to = 91
+[entity.in3d]
+position = [-4.1, 3.54, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.11, 0.43, 0.12]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+limits = [-2.0, 140.0]
+[entity.joint.solid]
+at = [0.0, 0.43, 0.0]
+about = "x"
+
+[[entity]]
+name = "BoRightArm"
+parent = 69
+joined_to = 87
+[entity.in3d]
+position = [-3.73, 4.72, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.1, 0.3, 0.1]
+colour = [0.3, 0.42, 0.55]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+limits = [-60.0, 60.0]
+[entity.joint.solid]
+at = [0.0, 0.3, 0.0]
+swings = 100.0
+stiff = 0.005
+
+[[entity]]
+name = "BoRightForearm"
+parent = 69
+joined_to = 93
+[entity.in3d]
+position = [-3.73, 4.42, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.09, 0.29, 0.09]
+colour = [0.72, 0.56, 0.44]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+limits = [-140.0, 2.0]
+[entity.joint.solid]
+at = [0.0, 0.29, 0.0]
+about = "x"
+
+[[entity]]
+name = "BoRightThigh"
+parent = 69
+joined_to = 86
+[entity.in3d]
+position = [-3.9, 3.98, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.14, 0.42, 0.14]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+limits = [-20.0, 20.0]
+[entity.joint.solid]
+at = [0.0, 0.42, 0.0]
+swings = 70.0
+stiff = 0.01
+
+[[entity]]
+name = "BoRightShin"
+parent = 69
+joined_to = 95
+[entity.in3d]
+position = [-3.9, 3.54, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.11, 0.43, 0.12]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+limits = [-2.0, 140.0]
+[entity.joint.solid]
+at = [0.0, 0.43, 0.0]
+about = "x"
+
+[[entity]]
+name = "CyHips"
+parent = 69
+[entity.in3d]
+position = [-2.5, 5.2, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.32, 0.2, 0.2]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "CyChest"
+parent = 69
+joined_to = 97
+[entity.in3d]
+position = [-2.5, 5.42, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.38, 0.42, 0.22]
+colour = [0.3, 0.42, 0.55]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+limits = [-25.0, 25.0]
+[entity.joint.solid]
+at = [0.0, 0.0, 0.0]
+swings = 30.0
+stiff = 0.05
+
+[[entity]]
+name = "CyHead"
+parent = 69
+joined_to = 98
+[entity.in3d]
+position = [-2.5, 5.88, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.2, 0.26, 0.22]
+colour = [0.72, 0.56, 0.44]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+limits = [-50.0, 50.0]
+[entity.joint.solid]
+at = [0.0, 0.0, 0.0]
+swings = 35.0
+stiff = 0.01
+
+[[entity]]
+name = "CyLeftArm"
+parent = 69
+joined_to = 98
+[entity.in3d]
+position = [-2.77, 5.52, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.1, 0.3, 0.1]
+colour = [0.3, 0.42, 0.55]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+limits = [-60.0, 60.0]
+[entity.joint.solid]
+at = [0.0, 0.3, 0.0]
+swings = 100.0
+stiff = 0.005
+
+[[entity]]
+name = "CyLeftForearm"
+parent = 69
+joined_to = 100
+[entity.in3d]
+position = [-2.77, 5.22, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.09, 0.29, 0.09]
+colour = [0.72, 0.56, 0.44]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+limits = [-140.0, 2.0]
+[entity.joint.solid]
+at = [0.0, 0.29, 0.0]
+about = "x"
+
+[[entity]]
+name = "CyLeftThigh"
+parent = 69
+joined_to = 97
+[entity.in3d]
+position = [-2.6, 4.78, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.14, 0.42, 0.14]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+limits = [-20.0, 20.0]
+[entity.joint.solid]
+at = [0.0, 0.42, 0.0]
+swings = 70.0
+stiff = 0.01
+
+[[entity]]
+name = "CyLeftShin"
+parent = 69
+joined_to = 102
+[entity.in3d]
+position = [-2.6, 4.34, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.11, 0.43, 0.12]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+limits = [-2.0, 140.0]
+[entity.joint.solid]
+at = [0.0, 0.43, 0.0]
+about = "x"
+
+[[entity]]
+name = "CyRightArm"
+parent = 69
+joined_to = 98
+[entity.in3d]
+position = [-2.23, 5.52, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.1, 0.3, 0.1]
+colour = [0.3, 0.42, 0.55]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+limits = [-60.0, 60.0]
+[entity.joint.solid]
+at = [0.0, 0.3, 0.0]
+swings = 100.0
+stiff = 0.005
+
+[[entity]]
+name = "CyRightForearm"
+parent = 69
+joined_to = 104
+[entity.in3d]
+position = [-2.23, 5.22, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.09, 0.29, 0.09]
+colour = [0.72, 0.56, 0.44]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+limits = [-140.0, 2.0]
+[entity.joint.solid]
+at = [0.0, 0.29, 0.0]
+about = "x"
+
+[[entity]]
+name = "CyRightThigh"
+parent = 69
+joined_to = 97
+[entity.in3d]
+position = [-2.4, 4.78, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.14, 0.42, 0.14]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "ball"
+limits = [-20.0, 20.0]
+[entity.joint.solid]
+at = [0.0, 0.42, 0.0]
+swings = 70.0
+stiff = 0.01
+
+[[entity]]
+name = "CyRightShin"
+parent = 69
+joined_to = 106
+[entity.in3d]
+position = [-2.4, 4.34, -15.8]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.11, 0.43, 0.12]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+heavy = 0.9
+grip = 0.6
+[entity.in3d.body]
+[entity.joint]
+is = "pin"
+limits = [-2.0, 140.0]
+[entity.joint.solid]
+at = [0.0, 0.43, 0.0]
+about = "x"

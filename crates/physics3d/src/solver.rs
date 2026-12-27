@@ -81,9 +81,29 @@ pub(crate) struct Heft {
 }
 
 impl Heft {
+    /// Something long and thin made a little harder to spin about its length, as
+    /// it's joined to others: what spins too easily never rests on a joint.
+    pub(crate) fn steadied(&mut self) {
+        let Some((ways, hard, _)) = self.tumbles else {
+            return;
+        };
+        let greatest = most(hard.x, most(hard.y, hard.z));
+        let at_least = |v: f32| most(v, 0.05 * greatest);
+        let hard = V3::of(hard.three().map(at_least));
+        let ease = V3::of(hard.three().map(|v| 1.0 / v));
+        self.turn_ease = S3::turned(&ways.table(), ease);
+        self.tumbles = Some((ways, hard, ease));
+    }
+
     /// Whether nothing moves it.
     pub(crate) fn is_stiff(&self) -> bool {
         self.ease == V3::ZERO && self.turn_ease == S3::default()
+    }
+
+    /// How easily it's moved and turned the way it's easiest.
+    pub(crate) fn loosest(&self) -> f32 {
+        let [x, y, z, ..] = self.turn_ease.0;
+        most(self.ease.x, most(self.ease.y, self.ease.z)) + x + y + z
     }
 
     /// How easily a push along `n`, one unit long, at `r` moves it that way.
@@ -125,6 +145,22 @@ impl Soft {
             mends: swing / a1,
             firm: a2 * a3,
             gives: a3,
+        }
+    }
+}
+
+impl Soft {
+    /// The same for something that's `heavy` times as hard to move as a push
+    /// alone feels, other things holding it too: it swings as often as told all
+    /// the same.
+    pub(crate) fn for_heavy(self, heavy: f32) -> Self {
+        // What it gives up over what it does, less for something heavier.
+        let gives = self.gives / (most(heavy, 1.0) * most(self.firm, 1.0e-12));
+        let firm = 1.0 / (1.0 + gives);
+        Self {
+            firm,
+            gives: gives * firm,
+            ..self
         }
     }
 }
@@ -267,9 +303,7 @@ impl Block<f32> {
         let straight = n.dot(n.each_by(a.ease + b.ease));
         // Something locked gives a hair's breadth along a way a hair off:
         // that's no giving at all.
-        let trace = |s: &S3| s.0[0] + s.0[1] + s.0[2];
-        let loose = |h: &Heft| most(h.ease.x, most(h.ease.y, h.ease.z)) + trace(&h.turn_ease);
-        let least_gives = 1.0e-6 * (loose(a) + loose(b));
+        let least_gives = 1.0e-6 * (a.loosest() + b.loosest());
         let undone = |gives: f32| {
             if gives > least_gives {
                 1.0 / gives
@@ -791,17 +825,25 @@ pub(crate) fn knock(
                 continue;
             }
             any = true;
+            // Locked along the way, it could only turn out of it: pushed at one
+            // point it goes in at another, harder and harder.
+            let least_gives = 1.0e-3 * (ha.loosest() + hb.loosest());
+            if c.way.dot(c.way.each_by(ha.ease + hb.ease)) <= least_gives {
+                continue;
+            }
             // All its points at once, so what lands flat doesn't start to turn.
             let mut aims = [0.0; MOST_POINTS];
-            for (aim, p) in aims.iter_mut().zip(points) {
+            let mut came_in = [0.0; MOST_POINTS];
+            for ((aim, p), came) in aims.iter_mut().zip(points).zip(&mut came_in) {
                 let is = speed(all, p);
+                *came = is;
                 *aim = if is < 0.0 { -is * c.bounce } else { is };
             }
             let mut given = [0.0; MOST_POINTS];
             for _ in 0..8 {
                 for (i, p) in points.iter().enumerate() {
                     let gives = ha.gives(c.way, p.0) + hb.gives(c.way, p.1);
-                    if gives <= 0.0 {
+                    if gives <= least_gives {
                         continue;
                     }
                     let now = most(given[i] + (aims[i] - speed(all, p)) / gives, 0.0);
@@ -812,6 +854,26 @@ pub(crate) fn knock(
                     }
                     if c.b != 0 {
                         all[c.b as usize].push(hb, push, p.1);
+                    }
+                }
+            }
+            // Nothing goes off with more than it came with, as something locked
+            // struck at several corners could: only so much of it is given.
+            let (mut before, mut more) = (0.0, 0.0);
+            for (i, p) in points.iter().enumerate() {
+                before += given[i] * came_in[i];
+                more += 0.5 * given[i] * (speed(all, p) - came_in[i]);
+            }
+            if before + more > 1.0e-3 * more {
+                let share = 1.0 - within(-before / more, 0.0, 1.0);
+                for (given, p) in given.iter_mut().zip(points) {
+                    let back = c.way * (*given * share);
+                    *given *= 1.0 - share;
+                    if c.a != 0 {
+                        all[c.a as usize].push(ha, back, p.0);
+                    }
+                    if c.b != 0 {
+                        all[c.b as usize].push(hb, -back, p.1);
                     }
                 }
             }

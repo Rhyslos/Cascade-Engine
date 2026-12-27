@@ -1451,6 +1451,11 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                 Box::new(crate::joints::Joint {
                     down: inside.map_or_else(|| joint.down.clone(), |(_, down)| down),
                     held: joint.held.filter(|_| played.is_some() && !gone),
+                    solid: joint.solid.clone().map(|mut solid| {
+                        solid.held = solid.held.filter(|_| played.is_some() && !gone);
+                        solid.there = solid.there.filter(|_| !gone);
+                        solid
+                    }),
                     there: joint.there.filter(|_| !gone),
                     off: joint.off || gone,
                     ..joint.clone()

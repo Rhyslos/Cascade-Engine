@@ -5,6 +5,7 @@
 //! parent's, so a body can have as many as it has children.
 
 use crate::bodies::Bodies;
+use crate::joints3::Solid;
 use crate::kinds::Kind;
 use crate::world::{EntityId, Transform, World};
 use physics::body::Key;
@@ -38,12 +39,27 @@ pub enum Is {
     Wheel,
     /// Is pulled to a place, no harder than so much.
     Pull,
+    /// Turns any way about one point: a shoulder. Only in 3D.
+    Ball,
 }
 
 impl Is {
     /// Each, in order.
     pub const ALL: [Is; 8] = [
         Is::Pin,
+        Is::Rod,
+        Is::Rope,
+        Is::Elastic,
+        Is::Slider,
+        Is::Weld,
+        Is::Wheel,
+        Is::Pull,
+    ];
+
+    /// Each there is in 3D, the one asked for most first.
+    pub const IN_3D: [Is; 9] = [
+        Is::Pin,
+        Is::Ball,
         Is::Rod,
         Is::Rope,
         Is::Elastic,
@@ -64,18 +80,19 @@ impl Is {
             Is::Weld => "Weld",
             Is::Wheel => "Wheel",
             Is::Pull => "Pull",
+            Is::Ball => "Ball",
         }
     }
 
     /// The one called `name`.
     pub fn named(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|is| is.name() == name)
+        Self::IN_3D.into_iter().find(|is| is.name() == name)
     }
 
     /// Whether its limits and its motor are about turning, in degrees, rather
     /// than going along, in units.
     pub fn turns(self) -> bool {
-        matches!(self, Is::Pin | Is::Wheel)
+        matches!(self, Is::Pin | Is::Wheel | Is::Ball)
     }
 
     /// Whether it's as long as its ends are apart.
@@ -141,6 +158,9 @@ pub struct Joint {
     /// How it's joined, once the game has started; kept by a saved game.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub held: Option<Held>,
+    /// What it has of its own in a 3D level.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub solid: Option<Box<Solid>>,
 }
 
 /// How a joint was joined as the game started.
@@ -179,6 +199,7 @@ impl Default for Joint {
             breaks: None,
             off: false,
             held: None,
+            solid: None,
         }
     }
 }
@@ -201,10 +222,27 @@ impl Joint {
 
     /// It without how it was joined: as it's set.
     pub fn settings(&self) -> Self {
-        Self {
+        let mut set = Self {
             to: None,
-            held: None,
             ..self.clone()
+        };
+        set.let_go();
+        set
+    }
+
+    /// Has it be joined anew, as the two stand then.
+    pub fn let_go(&mut self) {
+        self.held = None;
+        if let Some(solid) = &mut self.solid {
+            solid.held = None;
+        }
+    }
+
+    /// Has it forget where on the other it's joined.
+    pub fn forget_there(&mut self) {
+        self.there = None;
+        if let Some(solid) = &mut self.solid {
+            solid.there = None;
         }
     }
 }
@@ -216,6 +254,13 @@ pub fn joint_problem(joint: &Joint) -> Option<String> {
     let within = |v: f32, least: f32, most: f32| v.is_finite() && (least..=most).contains(&v);
     if !near(joint.at) || !joint.there.is_none_or(near) {
         return Some(format!("its ends can be {most} units away at most"));
+    }
+    if let Some(why) = joint
+        .solid
+        .as_deref()
+        .and_then(crate::joints3::solid_problem)
+    {
+        return Some(why);
     }
     if let Some([least, far]) = joint.limits {
         let bound = if joint.is.turns() { 36_000.0 } else { most };
@@ -270,7 +315,8 @@ fn rows_of(joint: &Joint, held: &Held) -> rows::Hold {
     let (sin, cos) = crate::world::turn(turned(joint.way));
     let way = physics::maths::v2(cos, sin);
     match joint.is {
-        Is::Pin => rows::Hold::Pin {
+        // Flat, turning any way is turning the one way there is.
+        Is::Pin | Is::Ball => rows::Hold::Pin {
             limits: limits.map(|(low, high)| (turned(low), turned(high))),
             motor,
             spring: spring.map(|s| (s, turned(joint.rest))),
@@ -557,6 +603,15 @@ impl World {
     /// How the joint of `id` is now, while it holds something.
     pub fn joint_now(&self, id: EntityId) -> Option<JointNow> {
         self.get(id)?.joint.as_deref().filter(|j| !j.off)?;
+        if self.in3d(id).is_some() {
+            let now = self.joint_now3(id)?;
+            return Some(JointNow {
+                pull: now.pull,
+                angle: now.angle.to_degrees(),
+                along: now.along,
+                at_limit: now.at_limit,
+            });
+        }
         let now = self.bodies.get()?.space.joint_now(key_of(id))?;
         Some(JointNow {
             pull: now.pull,
@@ -642,10 +697,10 @@ impl World {
         };
         if joint.off == on {
             joint.off = !on;
-            joint.held = None;
+            joint.let_go();
             // Only one with a length has its ends apart.
             if on && !joint.is.has_length() {
-                joint.there = None;
+                joint.forget_there();
             }
         }
         true

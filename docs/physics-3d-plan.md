@@ -105,7 +105,7 @@ One pull request each. The hours are by the clock, worked out from how 2D went (
 | Level ground; creases and hills | no trips, four shapes, three speeds | ✅ five shapes |
 | 100 floors of random boxes | no hop over a millimetre | ✅ 28 floors, five shapes, three speeds |
 | Column, wall, slope, sliding plate | all | ✅ |
-| A chain of 31 with 100 times a link's weight | holds | with the joints |
+| A chain of 31 with 100 times a link's weight | holds | ✅ |
 | Fast and spinning things | 100 of 100 | ✅ |
 | The hero | every scene, and the project lead's yes or nearly | ✅ every scene; the course waits for the project lead |
 | Three kinds of computer | the same | ✅ two of three: this one and Windows |
@@ -117,7 +117,7 @@ What fails gets one more try, four hours at most. The project lead chose our own
 11. ✅ **Asking the world:** lines, sweeps, what's in a shape, the nearest, room for something, a throw's path; and a blast, sheltered by what's in its way.
 12. ✅ **The hero whole:** carried and turned by what he stands on, shoved, crushed, crouching, flying, any way up.
 13. ✅ **Bodies in the game, whole:** copies, children, visits to other levels, saved games, and everything on their cards.
-14. **Events, calls and nodes; zones, the mouse, the Trace part.**
+14. ✅ **Events and calls; zones, the mouse, the Trace part.** Its flow nodes come before milestone 9.
 15. **The hero and his camera;** carrying and throwing.
 16. **Materials** seen and heard.
 
@@ -131,7 +131,7 @@ What fails gets one more try, four hours at most. The project lead chose our own
 
 ### Milestone 6: joined together (5 to 8 h)
 
-20. **Joints:** ball, hinge, slider, weld, rod, rope, spring, with limits, motors and breaking.
+20. ✅ **Joints:** ball, hinge, slider, weld, rod, rope, spring, with limits, motors and breaking.
 21. **Limbs and machines:** shoulders that lean and twist only so far, wheels that steer, and a strength for what code moves.
 22. **Made by hand:** limits dragged as arcs and cones; ready-made door, bridge, chain, cart, lift and crane.
 

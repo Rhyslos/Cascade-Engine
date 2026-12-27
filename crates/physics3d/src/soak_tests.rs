@@ -1,4 +1,5 @@
 use crate::body::{Body, Kind, Part};
+use crate::joints::{Hold, Joint, Motor, Spring};
 use crate::maths::{Place, Turn, V3, v3};
 use crate::shapes::Shape;
 use crate::shapes::tests::ramp;
@@ -63,6 +64,79 @@ fn any_body(r: &mut Thrown) -> Body {
     }
 }
 
+/// Any joint of `key`, to another or to the world.
+fn any_joint(r: &mut Thrown, key: u64) -> Joint {
+    let two = |r: &mut Thrown| (-r.from(0.0, 2.0), r.from(0.0, 2.0));
+    let spring = |r: &mut Thrown| {
+        (r.below(2) == 0).then(|| Spring {
+            hertz: r.from(0.2, 12.0),
+            damping: r.from(0.0, 2.0),
+        })
+    };
+    let motor = |r: &mut Thrown| {
+        (r.below(2) == 0).then(|| Motor {
+            speed: r.from(-20.0, 20.0),
+            strength: r.from(0.0, 200.0),
+        })
+    };
+    let limits = (r.below(2) == 0).then(|| two(r));
+    let (springs, motor) = (spring(r), motor(r));
+    let hold = match r.below(7) {
+        0 => Hold::Ball {
+            swings: (r.below(2) == 0).then(|| r.from(0.0, 3.0)),
+            twists: limits,
+            stiff: r.from(0.0, 5.0),
+        },
+        1 => Hold::Hinge {
+            limits,
+            motor,
+            spring: springs.map(|s| (s, 0.5)),
+        },
+        2 => Hold::Reach {
+            least: r.from(0.0, 1.0),
+            most: r.from(1.0, 4.0),
+            spring: springs.map(|s| (s, 1.0)),
+            motor,
+        },
+        3 => Hold::Slide {
+            limits,
+            motor,
+            spring: springs.map(|s| (s, 0.5)),
+        },
+        4 => Hold::Wheel {
+            limits,
+            spring: springs,
+            motor,
+            steers: r.from(-1.0, 1.0),
+        },
+        5 => Hold::Weld {
+            gives: springs,
+            turns: springs,
+        },
+        _ => Hold::Pull {
+            spring: Spring {
+                hertz: 5.0,
+                damping: 1.0,
+            },
+            strength: r.from(0.0, 500.0),
+            twist: r.from(0.0, 50.0),
+        },
+    };
+    let (at_a, at_b) = (any_way(r, 3.0), any_way(r, 1.0));
+    Joint {
+        a: (r.below(3) > 0).then(|| 1 + r.below(40)),
+        b: key,
+        at_a: Place::at(at_a),
+        at_b,
+        turn_a: r.turn(),
+        turn_b: r.turn(),
+        hold,
+        meet: r.below(2) == 0,
+        breaks_at: (r.below(3) == 0).then_some(500.0),
+        breaks_twisted: None,
+    }
+}
+
 /// Everything a game may ask, in any order: nothing's ever lost, never out of
 /// bounds, and what's told adds up.
 #[test]
@@ -82,7 +156,14 @@ fn anything_done_in_any_order_keeps_everything_whole() {
             for _ in 0..r.below(3) {
                 let key = 1 + r.below(40);
                 let at = space.state(key).map(|s| s.middle);
-                match r.below(14) {
+                match r.below(17) {
+                    14 | 15 => {
+                        let joint = any_joint(&mut r, key);
+                        space.put_joint(r.below(20), joint);
+                    }
+                    16 => {
+                        space.take_joint(r.below(20));
+                    }
                     0..=3 => {
                         let parts = (0..1 + r.below(3)).map(|_| any_part(&mut r)).collect();
                         let body = any_body(&mut r);

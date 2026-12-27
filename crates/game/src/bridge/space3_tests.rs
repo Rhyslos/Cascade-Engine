@@ -3,6 +3,7 @@ use crate::areas3::Area3;
 use crate::bridge::{Bridge, Names, library_tagged};
 use crate::in3d::{Is3, Shape3};
 use crate::input::{Actions, Devices};
+use crate::joints::{Is, Joint};
 use crate::solid3::{Body3, Collider3};
 use crate::world::Transform;
 
@@ -51,7 +52,7 @@ fn names() -> Names {
 /// Runs `code`, the inside of a module on `who`, for `ticks`: what it printed.
 fn run(world: &mut World, who: EntityId, code: &str, ticks: u64) -> String {
     let source = format!(
-        "import Entity, World, Camera, Colliders, Hit, Bump, Tag, Input, Action from \"game\";\n\nmodule Own {{\n{code}\n}}\nend\n"
+        "import Entity, World, Camera, Colliders, Hit, Bump, JointKind, JointWay, Tag, Input, Action from \"game\";\n\nmodule Own {{\n{code}\n}}\nend\n"
     );
     let bridge = Bridge::cas_with_tables(
         &source,
@@ -102,7 +103,7 @@ fn a_3d_games_library_has_nothing_flat_and_keeps_what_isnt() {
     ] {
         assert!(made.contains(kept), "{kept} is missing:\n{made}");
     }
-    for gone in ["Tile", "Bone", "dropDown", "OneWay", "mirrored", "Joint"] {
+    for gone in ["Tile", "Bone", "dropDown", "OneWay", "mirrored", "Strand"] {
         assert!(!made.contains(gone), "{gone} is there:\n{made}");
     }
     assert_eq!(
@@ -459,4 +460,70 @@ fn code_points_at_things_and_a_trace_looks_ahead() {
         ["[0.0, 0.5, 3.0] true 3", "nothing", "false", "4 true"],
         "{said}"
     );
+}
+
+#[test]
+fn code_joins_things_and_asks_how_they_hold() {
+    let (mut world, id) = yard([0.0, 4.0, 0.0]);
+    let said = run(
+        &mut world,
+        id,
+        "    init {
+        entity.joinTo(nothing, JointKind.Ball, [0, 1, 0]);
+        entity.setJointSwing(30, 0);
+        entity.knock([20, 0, 0]);
+        after 1.5 {
+            print(entity.jointOn, entity.jointTo, entity.jointLean() < 32, entity.position.y > 3.9);
+            entity.joinTo(nothing, JointKind.Pin, [0, 0.5, 0], JointWay.Y);
+            entity.motorStrength: 50;
+            entity.motorSpeed: 90;
+        }
+        after 2.6 {
+            print(entity.jointAngle() > 80, entity.spinning.y > 88, entity.jointPull().round());
+            entity.unjoin();
+        }
+        after 4 { print(entity.position.y < 0.1); }
+    }",
+        260,
+    );
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(
+        lines,
+        ["true nothing true true", "true true 20", "true"],
+        "{said}"
+    );
+}
+
+#[test]
+fn the_sample_workshops_code_turns_a_motor_round() {
+    let (mut world, id) = yard([0.0, 0.02, 0.0]);
+    let slides = Joint {
+        limits: Some([0.0, 3.0]),
+        motor: Some([1.0, 100.0]),
+        ..Joint::new(Is::Slider)
+    };
+    world.get_mut(id).unwrap().joint = Some(Box::new(slides));
+    let source = include_str!("../../../../samples/workshop/code/there_and_back.cas");
+    let bridge = Bridge::cas_with_tables(
+        source,
+        "there_and_back.cas",
+        1,
+        &[],
+        Default::default(),
+        &[],
+        &names(),
+        &[],
+        &[],
+    );
+    let mut bridge = bridge.unwrap_or_else(|e| panic!("{e}"));
+    bridge.put_on(id, "ThereAndBack");
+    let frame = Devices::default().sample(&Actions::default());
+    let mut highs = Vec::new();
+    for tick in 1..=480 {
+        bridge
+            .tick(&mut world, &frame, tick)
+            .unwrap_or_else(|e| panic!("{e}"));
+        highs.push(world.place3(id).unwrap().at[1]);
+    }
+    assert!(highs[235] > 2.9 && highs[475] < 0.1, "{highs:?}");
 }

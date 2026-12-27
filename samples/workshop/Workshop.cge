@@ -1,0 +1,11 @@
+format = 1
+name = "Workshop"
+main = "main.clevel"
+in_3d = true
+
+[game]
+resolution = [320, 180]
+per_unit = 16.0
+scaling = "pixel-perfect"
+ticks_per_second = 60
+movement = "full"

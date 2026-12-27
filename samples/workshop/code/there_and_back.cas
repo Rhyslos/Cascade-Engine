@@ -1,0 +1,15 @@
+-- Turns a joint's motor round every so often: a lift that goes up and down, a cart that
+-- drives there and back.
+import Entity from "game";
+
+module ThereAndBack {
+    float speed: 1 (-2000..2000, "Its motor's speed: metres a second for one that slides, degrees for one that turns");
+    float seconds: 4 (0.5..60, "How long it goes each way");
+    init {
+        entity.motorSpeed: speed;
+        every seconds {
+            entity.motorSpeed: -entity.motorSpeed;
+        }
+    }
+}
+end

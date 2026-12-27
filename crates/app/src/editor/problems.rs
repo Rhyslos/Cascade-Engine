@@ -87,8 +87,17 @@ fn legacy_among_bodies(world: &World) -> Option<Problem> {
 /// Joints that hold nothing, and those between a body and one more than a
 /// hundred times as heavy, which it can't hold well.
 fn joint_problems(world: &World) -> Vec<Problem> {
+    let is_solid = |entity: &game::world::Entity| {
+        let is = entity.in3d.as_deref();
+        entity.collider.is_some() || is.is_some_and(|is| is.collider.is_some())
+    };
     let weighs = |id: EntityId| {
-        let body = world.get(id)?.body.as_deref()?;
+        let entity = world.get(id)?;
+        if let Some(is) = entity.in3d.as_deref() {
+            let weight = is.body.as_ref()?.weight;
+            return weight.or_else(|| world.weight3(id));
+        }
+        let body = entity.body.as_deref()?;
         body.weight.filter(|_| body.is_loose())
     };
     let mut found = Vec::new();
@@ -101,7 +110,8 @@ fn joint_problems(world: &World) -> Vec<Problem> {
             let mut at = Some(id);
             while let Some(here) = at {
                 let entity = world.get(here)?;
-                if entity.body.is_some() {
+                let is = entity.in3d.as_deref();
+                if entity.body.is_some() || is.is_some_and(|is| is.body.is_some()) {
                     return Some(here);
                 }
                 at = entity.parent();
@@ -111,7 +121,7 @@ fn joint_problems(world: &World) -> Vec<Problem> {
         let other = joint.to.filter(|to| world.get(*to).is_some());
         let other = other.and_then(body_of);
         // What has only a collider can hold something that has a body.
-        let own = body_of(id).or(other.filter(|_| entity.collider.is_some()));
+        let own = body_of(id).or(other.filter(|_| is_solid(entity)));
         let uneven = own
             .and_then(weighs)
             .zip(other.and_then(weighs))

@@ -125,3 +125,48 @@ fn a_joint_s_other_end_is_set_from_where_it_s_found() {
         assert_eq!(there, Some(wanted));
     }
 }
+
+#[test]
+fn a_joint_in_3d_has_three_numbers_its_own_kinds_and_a_way() {
+    let mut world = World::default();
+    let arm = world.spawn("Arm", Transform::default());
+    world.get_mut(arm).unwrap().in3d = Some(Box::new(game::in3d::In3d::at([1.0, 2.0, 3.0])));
+    let mut ball = Joint::new(Is::Ball);
+    ball.solid.get_or_insert_default().at = [0.0, 1.0, 0.0];
+    world.get_mut(arm).unwrap().joint = Some(Box::new(ball));
+    let mut pending = Pending::default();
+    let mut window = Window::high(900.0);
+    let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
+        joint_card(ui, &mut world, &mut pending, arm, false);
+    };
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    for name in ["Leans", "Other end: Set", "Leans from: Its Z"] {
+        let at = window.find(name).center();
+        click(&mut window, at, &mut draw);
+        for _ in 0..3 {
+            window.frame(vec![], &mut draw);
+        }
+    }
+    let joint = world.get(arm).unwrap().joint.clone().unwrap();
+    let solid = joint.solid.unwrap();
+    assert_eq!(solid.swings, Some(45.0));
+    assert_eq!(solid.about, About::Z);
+    assert_eq!(solid.there, Some([1.0, 3.0, 3.0]), "where it was found");
+}
+
+#[test]
+fn two_ways_across_another_are_a_quarter_turn_apart() {
+    for (way, to) in [
+        ([0.0, 1.0, 0.0], [2.0, 5.0, 0.0]),
+        ([1.0, 0.0, 0.0], [3.0, 0.0, 0.0]),
+        ([0.0, 0.0, 1.0], [0.0; 3]),
+    ] {
+        let [ahead, side] = across(way, to);
+        for (a, b) in [(ahead, side), (ahead, way), (side, way)] {
+            assert!(dot(a, b).abs() < 1e-5, "{way:?} {ahead:?} {side:?}");
+        }
+        assert!((length(ahead) - 1.0).abs() < 1e-5);
+    }
+}
