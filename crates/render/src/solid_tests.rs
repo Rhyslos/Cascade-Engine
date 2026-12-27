@@ -343,6 +343,90 @@ fn skins_show_their_pictures_and_holes_and_what_is_behind_them() {
     );
 }
 
+/// The colour in the middle of a box's top, seen from above turned `right`, in
+/// `skin` and the light of `day`.
+fn top_of(skin: &Skin<'_>, day: Day, right: f32) -> Option<[i32; 3]> {
+    let (device, queue) = gpu()?;
+    let mut solids = Solids::new(&device, &queue, true);
+    let mesh = Mesh {
+        skin: Some(solids.add_skin(&device, &queue, skin)),
+        ..box_mesh([255; 4])
+    };
+    let mesh = solids.add_mesh(&device, &queue, &mesh)?;
+    let target = Target::new(&device, SIZE);
+    let eye = Eye::looking([0.0, 6.0, 0.0], right, -90.0, Width::Flat(3.0));
+    let seen = Scene {
+        day: Day { fog: None, ..day },
+        ..scene(eye)
+    };
+    let all = [solid(mesh, [0.0; 3], [1.0; 3])];
+    solids.draw(&device, &queue, &target, &seen, &all);
+    Some(pixel(&read(&device, &queue, &target), [80.0, 60.0]))
+}
+
+#[test]
+fn polished_metal_mirrors_whats_over_it_and_dull_metal_all_the_sky() {
+    let day = Day {
+        sun_bright: 0.0,
+        top: [0.1, 0.2, 1.0],
+        foot: [1.0, 0.2, 0.1],
+        ground: [0.0; 3],
+        ..Day::default()
+    };
+    let metal = |rough: f32| Skin {
+        rough,
+        metal: 1.0,
+        ..Skin::default()
+    };
+    let (Some(clear), Some(dull)) = (
+        top_of(&metal(0.05), day, 0.0),
+        top_of(&metal(1.0), day, 0.0),
+    ) else {
+        return;
+    };
+    let bluer = |[r, _, b]: [i32; 3]| b - r;
+    assert!(
+        bluer(clear) > 60 && bluer(clear) > bluer(dull) + 30,
+        "{clear:?} {dull:?}"
+    );
+}
+
+#[test]
+fn a_bump_is_lit_from_the_side_it_leans_to_however_its_looked_at() {
+    // On a box's top the picture goes forward across it, and right down it.
+    let lit = |lean: [u8; 2], to_sun: V3, right: f32| {
+        let pixels = [lean[0], lean[1], 220, 255];
+        let bumps = Picture {
+            size: [1, 1],
+            pixels: &pixels,
+            is_sharp: false,
+            repeats: [true; 2],
+        };
+        let skin = Skin {
+            colour: [0.6, 0.6, 0.6, 1.0],
+            bump_picture: Some(bumps),
+            ..Skin::default()
+        };
+        let day = Day {
+            to_sun,
+            ..Day::default()
+        };
+        top_of(&skin, day, right).map(|[r, g, b]| r + g + b)
+    };
+    let (right, forward) = ([0.8, 0.6, 0.0], [0.0, 0.6, 0.8]);
+    for turned in [0.0, 90.0, 200.0] {
+        for (to, from, sun) in [
+            ([128, 40], [128, 216], right),
+            ([216, 128], [40, 128], forward),
+        ] {
+            let (Some(to), Some(from)) = (lit(to, sun, turned), lit(from, sun, turned)) else {
+                return;
+            };
+            assert!(to > from + 60, "turned {turned}: {to} {from}");
+        }
+    }
+}
+
 #[test]
 fn a_picture_made_smaller_keeps_its_colour_past_see_through_edges() {
     let pixels = [[200, 100, 0, 255], [0; 4], [200, 100, 0, 255], [0; 4]].concat();

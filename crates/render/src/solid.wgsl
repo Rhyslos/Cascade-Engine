@@ -47,6 +47,9 @@ struct Skin {
     // The light it gives off, as it's written; and cut away where it's less
     // solid than this.
     glow: vec4<f32>,
+    // How rough and how much like metal it is, how far its bumps lean, and 1
+    // if the picture of the first two says where little light gets too.
+    feel: vec4<f32>,
 }
 
 @group(2) @binding(0) var<uniform> skin: Skin;
@@ -54,6 +57,12 @@ struct Skin {
 @group(2) @binding(2) var picture_reader: sampler;
 @group(2) @binding(3) var glowing: texture_2d<f32>;
 @group(2) @binding(4) var glow_reader: sampler;
+// Where little light gets, how rough it is and how much like metal.
+@group(2) @binding(5) var feeling: texture_2d<f32>;
+@group(2) @binding(6) var feel_reader: sampler;
+// Which way its bumps lean.
+@group(2) @binding(7) var bumps: texture_2d<f32>;
+@group(2) @binding(8) var bump_reader: sampler;
 // The same for the sun's picture, which has no shadows to read.
 @group(1) @binding(0) var<uniform> cut_skin: Skin;
 @group(1) @binding(1) var cut_picture: texture_2d<f32>;
@@ -186,16 +195,82 @@ fn sunlit(at: vec3<f32>, out: vec3<f32>) -> f32 {
     return mix(lit / 9.0, 1.0, smoothstep(0.85, 1.0, edge));
 }
 
+// The side of something turned `out`, as its bumps lean there.
+fn leaning(s: Seen, out: vec3<f32>) -> vec3<f32> {
+    if skin.feel.z <= 0.0 {
+        return out;
+    }
+    let lean = textureSample(bumps, bump_reader, s.on).xyz * 2.0 - 1.0;
+    // The ways the picture goes across and down on it, from how both change
+    // from dot to dot.
+    let p1 = dpdx(s.at);
+    let p2 = dpdy(s.at);
+    let u1 = dpdx(s.on);
+    let u2 = dpdy(s.on);
+    let a = cross(p2, out);
+    let b = cross(out, p1);
+    let hand = select(-1.0, 1.0, dot(p1, a) > 0.0);
+    let across = (a * u1.x + b * u2.x) * hand;
+    let down = (a * u1.y + b * u2.y) * hand;
+    let long = max(dot(across, across), dot(down, down));
+    if long <= 0.0 {
+        return out;
+    }
+    let by = skin.feel.z / sqrt(long);
+    return normalize(out * max(lean.z, 0.05) + across * lean.x * by - down * lean.y * by);
+}
+
+// The light from all round, seen in something `rough` that way.
+fn mirrored(way: vec3<f32>, rough: f32) -> vec3<f32> {
+    let soft = 0.02 + 0.98 * rough;
+    let over = smoothstep(-soft, soft, way.y);
+    let clear = light_of(sky(vec3(way.x, max(way.y, 0.001), way.z)));
+    let blurred = light_of(mix(world.foot.rgb, world.top.rgb, 0.5));
+    return mix(world.ground.rgb, mix(clear, blurred, rough), over);
+}
+
 // How lit skin of `colour`, given as light, is at a place seen.
 fn seen_in_light(s: Seen, is_front: bool, colour: vec3<f32>, glow: vec3<f32>) -> vec3<f32> {
-    let out = normalize(s.out) * select(-1.0, 1.0, is_front);
+    let flat_out = normalize(s.out) * select(-1.0, 1.0, is_front);
+    let out = leaning(s, flat_out);
+    let feel = textureSample(feeling, feel_reader, s.on).rgb;
+    let open = mix(1.0, feel.r, skin.feel.w);
+    let metal = skin.feel.y * feel.b;
+    // Bumps too fine to see one by one make it rougher, not sparkle.
+    let by_x = dpdx(out);
+    let by_y = dpdy(out);
+    let fine = min(dot(by_x, by_x) + dot(by_y, by_y), 0.2);
+    let rough = clamp(sqrt(pow(skin.feel.x * feel.g, 2.0) + fine), 0.05, 1.0);
+    let to_eye = normalize(select(world.eye.xyz - s.at, -world.ahead.xyz, world.eye.w > 0.0));
+    let seen_on = clamp(dot(out, to_eye), 0.001, 1.0);
+    // What it sends straight back, looked at straight on, and what it scatters.
+    let back = mix(vec3(0.04), colour, metal);
+    let scatters = colour * (1.0 - metal);
+
     let facing = max(dot(out, world.sun_way.xyz), 0.0);
     var sun = 0.0;
-    if facing > 0.0 {
-        sun = facing * sunlit(s.at, out);
+    var shine = vec3(0.0);
+    if facing > 0.0 && dot(flat_out, world.sun_way.xyz) > 0.0 {
+        sun = facing * sunlit(s.at, flat_out);
+        let middle = normalize(world.sun_way.xyz + to_eye);
+        let nh = max(dot(out, middle), 0.0);
+        let vh = max(dot(to_eye, middle), 0.0);
+        let a = rough * rough;
+        let d = (nh * a * a - nh) * nh + 1.0;
+        // Pi's left out of it, as it is from the sun.
+        let spread = a * a / (d * d);
+        let shaded = 0.5 / mix(2.0 * facing * seen_on, facing + seen_on, a);
+        shine = (back + (1.0 - back) * pow(1.0 - vh, 5.0)) * min(spread * shaded, 200.0);
     }
     let round = mix(world.ground.rgb, light_of(mix(world.foot.rgb, world.top.rgb, 0.5)), out.y * 0.5 + 0.5);
-    let light = colour * (world.sun.rgb * sun + round) + glow;
+    // How much of what's all round it sends back, the more the flatter it's
+    // looked along: a fit by Karis to the whole sum.
+    let r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+    let edge = min(r.x * r.x, exp2(-9.28 * seen_on)) * r.x + r.y;
+    let sends = back * (-1.04 * edge + r.z) + max(1.04 * edge + r.w, 0.0);
+    let light = (scatters + shine) * world.sun.rgb * sun
+        + (scatters * round + sends * mirrored(reflect(-to_eye, out), rough)) * open
+        + glow;
     var seen = shown(light);
     if world.fog.z > 0.0 {
         let by = s.at - world.eye.xyz;

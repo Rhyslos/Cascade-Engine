@@ -94,7 +94,9 @@ fn colours_and_pictures_come_with_it() {
     let picture = base64::engine::general_purpose::STANDARD.encode(png(4, [255, 0, 0, 255]));
     let rest = format!(
         r#","materials":[{{"name":"Paint","pbrMetallicRoughness":{{"baseColorFactor":[0.214,1,0,1],
-        "baseColorTexture":{{"index":0}}}},"alphaMode":"MASK","alphaCutoff":0.4,"doubleSided":true}}],
+        "baseColorTexture":{{"index":0}},"metallicFactor":0.5,"roughnessFactor":0.25,
+        "metallicRoughnessTexture":{{"index":0}}}},"occlusionTexture":{{"index":0}},
+        "normalTexture":{{"index":0,"scale":0.7}},"alphaMode":"MASK","alphaCutoff":0.4,"doubleSided":true}}],
         "textures":[{{"source":0}}],"images":[{{"uri":"data:image/png;base64,{picture}"}}]"#
     );
     let model = gltf(&triangle("", r#","material":0"#, &rest)).unwrap();
@@ -105,6 +107,9 @@ fn colours_and_pictures_come_with_it() {
         "half light is written half"
     );
     assert_eq!((paint.cut, paint.both_sides), (Some(0.4), true));
+    assert_eq!((paint.rough, paint.metal), (0.25, 0.5));
+    assert_eq!((paint.feel_picture, paint.has_dark), (Some(0), true));
+    assert_eq!((paint.bump_picture, paint.bumps), (Some(0), 0.7));
     assert_eq!(model.pictures[0].size, [4, 4]);
     assert_eq!(model.pictures[0].pixels[..4], [255, 0, 0, 255]);
     assert_eq!(model.parts[0].corners[1].on, [1.0, 0.0]);
@@ -189,7 +194,7 @@ f -4 -3 -2
 #[test]
 fn an_obj_file_comes_with_its_materials() {
     assert_eq!(needs(HOUSE.as_bytes(), "obj"), ["house.mtl"]);
-    let library = "newmtl Wall\nKd 0 0 0\nmap_Kd -s 1 1 1 brick wall.png\nnewmtl Glass\nKd 0.2 0.4 0.6\nd 0.5\n";
+    let library = "newmtl Wall\nKd 0 0 0\nmap_Kd -s 1 1 1 brick wall.png\nnewmtl Glass\nKd 0.2 0.4 0.6\nd 0.5\nNs 998\nPm 1\n";
     assert_eq!(library_needs(library.as_bytes()), ["brick wall.png"]);
     let mut files = Some_::default();
     files.0.insert("house.mtl".into(), library.into());
@@ -201,6 +206,7 @@ fn an_obj_file_comes_with_its_materials() {
     let [wall, glass] = [0, 1].map(|n| &model.materials[model.parts[n].material]);
     assert_eq!((wall.picture, wall.colour), (Some(0), [1.0; 4]));
     assert_eq!((glass.is_clear, glass.colour[3]), (true, 0.5));
+    assert!(glass.rough < 0.05 && glass.metal == 1.0 && wall.metal == 0.0);
     // Its picture's foot is the last row.
     assert_eq!(model.parts[0].corners[0].on, [0.0, 1.0]);
     assert!(facings(&model).iter().all(|out| out[2] > 0.0));

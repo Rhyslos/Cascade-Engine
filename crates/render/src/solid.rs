@@ -72,6 +72,19 @@ pub struct Skin<'a> {
     pub glow: [f32; 3],
     /// The picture of that.
     pub glow_picture: Option<Picture<'a>>,
+    /// How rough: 0 a mirror, 1 chalk.
+    pub rough: f32,
+    /// How much like metal: 0 or 1, mostly.
+    pub metal: f32,
+    /// Both of those from place to place, multiplied with them: green says how
+    /// rough, blue how much like metal, and red how much light gets there.
+    pub feel_picture: Option<Picture<'a>>,
+    /// Red in that picture counts.
+    pub has_dark: bool,
+    /// Its bumps: which way each place leans, right, up and out.
+    pub bump_picture: Option<Picture<'a>>,
+    /// How far they lean: 1 as the picture has them.
+    pub bumps: f32,
     /// Cut away where it's less solid than this.
     pub cut: Option<f32>,
     /// What's behind it shines through.
@@ -87,6 +100,12 @@ impl Default for Skin<'_> {
             picture: None,
             glow: [0.0; 3],
             glow_picture: None,
+            rough: 0.9,
+            metal: 0.0,
+            feel_picture: None,
+            has_dark: false,
+            bump_picture: None,
+            bumps: 1.0,
             cut: None,
             is_clear: false,
             both_sides: false,
@@ -398,11 +417,12 @@ const fn read_as(sample_type: wgpu::TextureSampleType) -> wgpu::BindingType {
 }
 
 /// `picture` and its smaller copies on the card, and how it's read: one white
-/// dot for none.
+/// dot for none. `is_colour` for one of colours, not of numbers.
 fn pictured(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     picture: Option<Picture<'_>>,
+    is_colour: bool,
 ) -> (wgpu::TextureView, wgpu::Sampler) {
     let white = Picture {
         size: [1, 1],
@@ -429,7 +449,11 @@ fn pictured(
         mip_level_count: copies,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        format: if is_colour {
+            wgpu::TextureFormat::Rgba8UnormSrgb
+        } else {
+            wgpu::TextureFormat::Rgba8Unorm
+        },
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
@@ -558,6 +582,10 @@ impl Solids {
                 entry(2, how),
                 entry(3, smooth),
                 entry(4, how),
+                entry(5, smooth),
+                entry(6, how),
+                entry(7, smooth),
+                entry(8, how),
             ],
         );
 
@@ -775,24 +803,38 @@ impl Solids {
     ) -> SkinId {
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("a skin"),
-            size: 32,
+            size: 48,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
         let [r, g, b] = skin.glow;
-        let numbers = [skin.colour, [r, g, b, skin.cut.unwrap_or(0.0)]];
-        queue.write_buffer(&uniform, 0, bytemuck::cast_slice(&numbers));
-        let [(on, how), (glow, glow_how)] =
-            [skin.picture, skin.glow_picture].map(|p| pictured(device, queue, p));
-        let resources = [
-            uniform.as_entire_binding(),
-            wgpu::BindingResource::TextureView(&on),
-            wgpu::BindingResource::Sampler(&how),
-            wgpu::BindingResource::TextureView(&glow),
-            wgpu::BindingResource::Sampler(&glow_how),
+        let is_there = |on: bool, much: f32| if on { much } else { 0.0 };
+        let numbers = [
+            skin.colour,
+            [r, g, b, skin.cut.unwrap_or(0.0)],
+            [
+                skin.rough,
+                skin.metal,
+                is_there(skin.bump_picture.is_some(), skin.bumps),
+                is_there(skin.feel_picture.is_some() && skin.has_dark, 1.0),
+            ],
         ];
+        queue.write_buffer(&uniform, 0, bytemuck::cast_slice(&numbers));
+        let pictures = [
+            (skin.picture, true),
+            (skin.glow_picture, true),
+            (skin.feel_picture, false),
+            (skin.bump_picture, false),
+        ]
+        .map(|(picture, is_colour)| pictured(device, queue, picture, is_colour));
+        let resources = pictures.iter().flat_map(|(view, how)| {
+            [
+                wgpu::BindingResource::TextureView(view),
+                wgpu::BindingResource::Sampler(how),
+            ]
+        });
         let entries: Vec<wgpu::BindGroupEntry<'_>> = (0..)
-            .zip(resources)
+            .zip(std::iter::once(uniform.as_entire_binding()).chain(resources))
             .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
             .collect();
         let worn = Worn {
