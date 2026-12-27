@@ -57,6 +57,8 @@ pub enum Part {
     Strand,
     /// How it breaks: how hard a hit, into how many bits.
     Breaks,
+    /// What it is in 3D, but for its place.
+    In3d,
     /// Its text in the world.
     Text,
     /// Its components written in code, with their values, as one part.
@@ -69,7 +71,7 @@ pub enum Part {
 
 impl Part {
     /// Every part, in order.
-    pub const ALL: [Part; 25] = [
+    pub const ALL: [Part; 26] = [
         Part::Look,
         Part::Tiles,
         Part::Collider,
@@ -91,6 +93,7 @@ impl Part {
         Part::Joint,
         Part::Strand,
         Part::Breaks,
+        Part::In3d,
         Part::Text,
         Part::Code,
         Part::Tags,
@@ -121,6 +124,7 @@ impl Part {
             Part::Joint => "joint",
             Part::Strand => "strand",
             Part::Breaks => "breaks",
+            Part::In3d => "in 3D",
             Part::Text => "text",
             Part::Code => "code",
             Part::Tags => "tags",
@@ -233,6 +237,11 @@ impl World {
             }
             if !own.contains(&Part::Breaks) {
                 copy.breaks.clone_from(&top.breaks);
+            }
+            if !own.contains(&Part::In3d)
+                && let Some(theirs) = top.in3d.as_deref()
+            {
+                copy.in3d.get_or_insert_default().take_parts_of(theirs);
             }
             if !own.contains(&Part::Text) {
                 copy.text.clone_from(&top.text);

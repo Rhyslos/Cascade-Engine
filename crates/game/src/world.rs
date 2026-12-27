@@ -257,6 +257,8 @@ pub struct Entity {
     pub breaks: Option<Box<crate::breaking::Breaks>>,
     /// Its strands: a rope, grass or a cape, for looks alone.
     pub strand: Option<Box<crate::strands::Strand>>,
+    /// What it is in a 3D level, where it stands included.
+    pub in3d: Option<Box<crate::in3d::In3d>>,
     /// Its Joint: what holds its body to another's, or to a place.
     pub joint: Option<Box<crate::joints::Joint>>,
     /// Its Trace: a line that says what's first in its way.
@@ -695,6 +697,7 @@ impl World {
             trail: None,
             breaks: None,
             strand: None,
+            in3d: None,
             trace: None,
             joint: None,
             sound: None,

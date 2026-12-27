@@ -33,6 +33,7 @@ pub mod flow;
 pub mod grid;
 pub mod history;
 pub mod hitboxes;
+pub mod in3d;
 pub mod input;
 pub mod input_script;
 pub mod jiggle;

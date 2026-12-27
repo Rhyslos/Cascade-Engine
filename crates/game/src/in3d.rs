@@ -1,0 +1,763 @@
+//! An entity in a 3D level: its place, its shape, and whether it's the sun or
+//! a camera. Right is x, up is y and forward is z, as Cas's `Vector3` has
+//! them; a turn is in degrees, made as Cas's `Rotation` makes one: about z,
+//! then x, then y. Its 2D place isn't used.
+
+use crate::world::{EntityId, World};
+use physics::maths::{angle_of, sine_and_cosine};
+use serde::{Deserialize, Serialize};
+
+/// Three numbers: a place, a way, or a size.
+pub type V3 = [f32; 3];
+
+/// The farthest anything is from the middle of a level, in units.
+pub const FARTHEST: f32 = 1.0e6;
+/// The least and the most a shape measures one way, in units.
+pub const SIZES: [f32; 2] = [0.001, 100_000.0];
+
+/// How far `a` goes along `b`.
+pub fn dot(a: V3, b: V3) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// The way at right angles to both: right and up give forward.
+pub fn cross(a: V3, b: V3) -> V3 {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+/// `a` with `by` times `b` added.
+pub fn along(a: V3, b: V3, by: f32) -> V3 {
+    [0, 1, 2].map(|n| a[n] + b[n] * by)
+}
+
+/// How long `v` is.
+pub fn length(v: V3) -> f32 {
+    dot(v, v).sqrt()
+}
+
+/// How something's turned: where its own right, up and forward go, each one
+/// unit long.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Turn3(pub [V3; 3]);
+
+impl Turn3 {
+    /// Not turned.
+    pub const NONE: Self = Self([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
+
+    /// Turned by these degrees: about z, then x, then y.
+    pub fn from_degrees(degrees: V3) -> Self {
+        if degrees == [0.0; 3] {
+            return Self::NONE;
+        }
+        let [(sx, cx), (sy, cy), (sz, cz)] = degrees.map(|d| {
+            // Quarter turns come out whole.
+            let quarters = (f64::from(d) / 90.0).rem_euclid(4.0);
+            if quarters.fract() == 0.0 {
+                return [(0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0)][quarters as usize % 4];
+            }
+            sine_and_cosine(f64::from(d).to_radians())
+        });
+        let ways = [
+            [cz * cy + sz * sx * sy, sz * cx, sz * sx * cy - cz * sy],
+            [cz * sx * sy - sz * cy, cz * cx, sz * sy + cz * sx * cy],
+            [cx * sy, -sx, cx * cy],
+        ];
+        Self(ways.map(|way| way.map(|n| n as f32)))
+    }
+
+    /// Its degrees: [`Turn3::from_degrees`] turned round.
+    pub fn degrees(&self) -> V3 {
+        let [r, u, f] = self.0;
+        let level = (r[1] * r[1] + u[1] * u[1]).sqrt();
+        let x = angle_of(-f[1], level);
+        let (y, z) = if level > 1.0e-4 {
+            (angle_of(f[0], f[2]), angle_of(r[1], u[1]))
+        } else {
+            // Straight up or down, all the rest is about one way.
+            (angle_of(-r[2], r[0]), 0.0)
+        };
+        [x, y, z].map(|a| {
+            let degrees = a.to_degrees();
+            let whole = degrees.round();
+            // A hair off a whole one is that one.
+            let tidy = if (degrees - whole).abs() < 2.0e-4 {
+                whole
+            } else {
+                degrees
+            };
+            if tidy == 0.0 || tidy == -180.0 {
+                tidy.abs()
+            } else {
+                tidy
+            }
+        })
+    }
+
+    /// Where `v` goes, turned so.
+    pub fn turn(&self, v: V3) -> V3 {
+        let [r, u, f] = self.0;
+        along(along(r.map(|n| n * v[0]), u, v[1]), f, v[2])
+    }
+
+    /// `v` as something turned so sees it.
+    pub fn back(&self, v: V3) -> V3 {
+        self.0.map(|way| dot(way, v))
+    }
+
+    /// Something turned as `child` on something turned so.
+    pub fn then(&self, child: &Self) -> Self {
+        Self(child.0.map(|way| self.turn(way))).tidied()
+    }
+
+    /// Turned the other way.
+    pub fn undone(&self) -> Self {
+        let [r, u, f] = self.0;
+        Self([0, 1, 2].map(|n| [r[n], u[n], f[n]]))
+    }
+
+    /// `degrees` about `way`, which is one unit long, as a screw goes into it.
+    pub fn about(way: V3, degrees: f32) -> Self {
+        let (s, c) = sine_and_cosine(f64::from(degrees).to_radians());
+        let (s, c) = (s as f32, c as f32);
+        Self(Self::NONE.0.map(|v| {
+            let turned = along(v.map(|n| n * c), cross(way, v), s);
+            along(turned, way, dot(way, v) * (1.0 - c))
+        }))
+        .tidied()
+    }
+
+    /// Its three ways made one unit long and square to each other again.
+    fn tidied(self) -> Self {
+        let [_, u, f] = self.0;
+        let unit = |v: V3, or: V3| {
+            let long = length(v);
+            if long > 1.0e-6 {
+                v.map(|n| n / long)
+            } else {
+                or
+            }
+        };
+        let f = unit(f, [0.0, 0.0, 1.0]);
+        let r = unit(cross(u, f), [1.0, 0.0, 0.0]);
+        Self([r, cross(f, r), f])
+    }
+}
+
+/// Where something is in 3D, how it's turned and how big it is: from its
+/// parent, or in the world.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Place3 {
+    /// Its place, in units.
+    pub at: V3,
+    /// How it's turned.
+    pub turn: Turn3,
+    /// Its size: 1 as made.
+    pub size: f32,
+}
+
+impl Place3 {
+    /// `child`, given from this, as the world sees it.
+    pub fn then(&self, child: &Self) -> Self {
+        Self {
+            at: self.point(child.at),
+            turn: self.turn.then(&child.turn),
+            size: self.size * child.size,
+        }
+    }
+
+    /// Where a point of its own is in the world.
+    pub fn point(&self, own: V3) -> V3 {
+        along(self.at, self.turn.turn(own), self.size)
+    }
+
+    /// A point of the world as something standing so sees it.
+    pub fn into_own(&self, world: V3) -> V3 {
+        let size = if self.size.abs() > f32::EPSILON {
+            self.size
+        } else {
+            1.0
+        };
+        self.turn
+            .back(along(world, self.at, -1.0))
+            .map(|n| n / size)
+    }
+
+    /// `world`, a place in the world, as something standing so sees it.
+    pub fn inside(&self, world: &Self) -> Self {
+        let size = if self.size.abs() > f32::EPSILON {
+            self.size
+        } else {
+            1.0
+        };
+        Self {
+            at: self.into_own(world.at),
+            turn: self.turn.undone().then(&world.turn),
+            size: world.size / size,
+        }
+    }
+}
+
+/// What a shape is.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Is3 {
+    /// A box.
+    #[default]
+    Box,
+    /// A ball.
+    Ball,
+    /// A cylinder.
+    Cylinder,
+    /// A slope going up forwards.
+    Ramp,
+    /// Steps going up forwards.
+    Stairs,
+}
+
+/// How many steps stairs have.
+const STEPS: u32 = 6;
+/// How many sides a cylinder has, and a ball round its middle.
+const ROUND: u32 = 32;
+
+/// A shape's triangles, for one a unit each way standing on its place: each
+/// corner's place and the way its side is turned, and the corners each goes
+/// between, clockwise seen from outside.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Triangles {
+    /// The corners.
+    pub corners: Vec<(V3, V3)>,
+    /// Three for each triangle.
+    pub each: Vec<[u32; 3]>,
+}
+
+impl Triangles {
+    /// A flat side through `corners`, going round clockwise seen from outside.
+    fn side(&mut self, corners: &[V3]) {
+        let [a, b, c] = [corners[0], corners[1], corners[2]];
+        let out = cross(along(b, a, -1.0), along(c, a, -1.0));
+        let out = out.map(|n| n / length(out).max(1.0e-12));
+        let first = self.corners.len() as u32;
+        self.corners.extend(corners.iter().map(|at| (*at, out)));
+        for n in 1..corners.len() as u32 - 1 {
+            self.each.push([first, first + n, first + n + 1]);
+        }
+    }
+
+    /// A box from `low` to `high`.
+    fn a_box(&mut self, low: V3, high: V3) {
+        let at = |x: usize, y: usize, z: usize| {
+            [[low, high][x][0], [low, high][y][1], [low, high][z][2]]
+        };
+        for side in [
+            [at(0, 0, 0), at(0, 1, 0), at(1, 1, 0), at(1, 0, 0)],
+            [at(1, 0, 1), at(1, 1, 1), at(0, 1, 1), at(0, 0, 1)],
+            [at(0, 0, 1), at(0, 1, 1), at(0, 1, 0), at(0, 0, 0)],
+            [at(1, 0, 0), at(1, 1, 0), at(1, 1, 1), at(1, 0, 1)],
+            [at(0, 1, 0), at(0, 1, 1), at(1, 1, 1), at(1, 1, 0)],
+            [at(0, 0, 1), at(0, 0, 0), at(1, 0, 0), at(1, 0, 1)],
+        ] {
+            self.side(&side);
+        }
+    }
+}
+
+impl Is3 {
+    /// Every one, in the order they're offered.
+    pub const ALL: [Self; 5] = [
+        Self::Box,
+        Self::Ball,
+        Self::Cylinder,
+        Self::Ramp,
+        Self::Stairs,
+    ];
+
+    /// Its name.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Box => "Box",
+            Self::Ball => "Ball",
+            Self::Cylinder => "Cylinder",
+            Self::Ramp => "Ramp",
+            Self::Stairs => "Stairs",
+        }
+    }
+
+    /// Its triangles, a unit each way.
+    pub fn triangles(self) -> Triangles {
+        let mut made = Triangles::default();
+        let way = |n: u32| {
+            let (s, c) =
+                sine_and_cosine(f64::from(n % ROUND) / f64::from(ROUND) * std::f64::consts::TAU);
+            (s as f32, c as f32)
+        };
+        match self {
+            Self::Box => made.a_box([-0.5, 0.0, -0.5], [0.5, 1.0, 0.5]),
+            Self::Ramp => {
+                let (l, r) = (-0.5, 0.5);
+                made.side(&[[l, 0.0, -0.5], [l, 1.0, 0.5], [r, 1.0, 0.5], [r, 0.0, -0.5]]);
+                made.side(&[[r, 0.0, 0.5], [r, 1.0, 0.5], [l, 1.0, 0.5], [l, 0.0, 0.5]]);
+                made.side(&[[l, 0.0, 0.5], [l, 0.0, -0.5], [r, 0.0, -0.5], [r, 0.0, 0.5]]);
+                made.side(&[[l, 0.0, -0.5], [l, 0.0, 0.5], [l, 1.0, 0.5]]);
+                made.side(&[[r, 0.0, -0.5], [r, 1.0, 0.5], [r, 0.0, 0.5]]);
+            }
+            Self::Stairs => {
+                for n in 0..STEPS {
+                    let share = |n: u32| n as f32 / STEPS as f32;
+                    made.a_box(
+                        [-0.5, 0.0, share(n) - 0.5],
+                        [0.5, share(n + 1), share(n + 1) - 0.5],
+                    );
+                }
+            }
+            Self::Cylinder => {
+                let ring = |n: u32, y: f32| {
+                    let (s, c) = way(n);
+                    [s * 0.5, y, c * 0.5]
+                };
+                for n in 0..ROUND {
+                    let first = made.corners.len() as u32;
+                    for (n, y) in [(n, 0.0), (n + 1, 0.0), (n + 1, 1.0), (n, 1.0)] {
+                        let (s, c) = way(n);
+                        made.corners.push((ring(n, y), [s, 0.0, c]));
+                    }
+                    made.each.push([first, first + 1, first + 2]);
+                    made.each.push([first, first + 2, first + 3]);
+                }
+                let top: Vec<V3> = (0..ROUND).map(|n| ring(n, 1.0)).collect();
+                let foot: Vec<V3> = (0..ROUND).rev().map(|n| ring(n, 0.0)).collect();
+                made.side(&top);
+                made.side(&foot);
+            }
+            Self::Ball => {
+                let rows = ROUND / 2;
+                for row in 0..=rows {
+                    let (up, across) = {
+                        let (s, c) = sine_and_cosine(
+                            f64::from(row) / f64::from(rows) * std::f64::consts::PI,
+                        );
+                        (c as f32, s as f32)
+                    };
+                    for n in 0..=ROUND {
+                        let (s, c) = way(n);
+                        let out = [s * across, up, c * across];
+                        let at = [out[0] * 0.5, out[1] * 0.5 + 0.5, out[2] * 0.5];
+                        made.corners.push((at, out));
+                    }
+                }
+                for row in 0..rows {
+                    for n in 0..ROUND {
+                        let a = row * (ROUND + 1) + n;
+                        let b = a + ROUND + 1;
+                        if row + 1 < rows {
+                            made.each.push([a, b, b + 1]);
+                        }
+                        if row > 0 {
+                            made.each.push([a, b + 1, a + 1]);
+                        }
+                    }
+                }
+            }
+        }
+        made
+    }
+
+    /// Its triangles, worked out once.
+    fn known(self) -> &'static Triangles {
+        static KNOWN: std::sync::OnceLock<Vec<Triangles>> = std::sync::OnceLock::new();
+        let known = KNOWN.get_or_init(|| Self::ALL.map(Self::triangles).into());
+        &known[Self::ALL.iter().position(|is| *is == self).unwrap_or(0)]
+    }
+}
+
+/// A shape something has in 3D, standing on its place.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Shape3 {
+    /// What it is.
+    pub is: Is3,
+    /// How wide, high and deep it is, in units.
+    #[serde(with = "crate::short")]
+    pub size: V3,
+    /// Its colour.
+    #[serde(with = "crate::short")]
+    pub colour: [f32; 3],
+    /// It throws no shadow.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_shadow: bool,
+}
+
+impl Default for Shape3 {
+    fn default() -> Self {
+        Self {
+            is: Is3::Box,
+            size: [1.0; 3],
+            colour: [0.72, 0.72, 0.70],
+            no_shadow: false,
+        }
+    }
+}
+
+/// The sun and the sky: its light goes the way its entity's turned.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Sun3 {
+    /// The sun's colour.
+    #[serde(with = "crate::short")]
+    pub colour: [f32; 3],
+    /// How bright it is: 1 as made.
+    #[serde(with = "crate::short")]
+    pub bright: f32,
+    /// The sky straight up.
+    #[serde(with = "crate::short")]
+    pub sky: [f32; 3],
+    /// The sky at its foot, which is the fog's colour too.
+    #[serde(with = "crate::short")]
+    pub foot: [f32; 3],
+    /// How far off fog begins, in units, if there's any.
+    #[serde(with = "crate::short", skip_serializing_if = "Option::is_none")]
+    pub fog: Option<f32>,
+}
+
+impl Default for Sun3 {
+    fn default() -> Self {
+        Self {
+            colour: [1.0, 0.863, 0.659],
+            bright: 1.0,
+            sky: [0.45, 0.66, 0.85],
+            foot: [0.82, 0.88, 0.89],
+            fog: Some(40.0),
+        }
+    }
+}
+
+/// How a new sun is turned: from up on the left, behind the one looking.
+pub const SUN_TURN: V3 = [48.0, 47.0, 0.0];
+
+/// A camera: the game's seen from its place, the way it's turned.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Camera3 {
+    /// How much it sees from top to bottom, in degrees.
+    #[serde(with = "crate::short")]
+    pub angle: f32,
+}
+
+impl Default for Camera3 {
+    fn default() -> Self {
+        Self { angle: 50.0 }
+    }
+}
+
+/// An entity in a 3D level.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct In3d {
+    /// Its place, in units: from its parent, or in the world.
+    #[serde(with = "crate::short")]
+    pub position: V3,
+    /// Its turn, in degrees, kept as they were typed.
+    #[serde(with = "crate::short", skip_serializing_if = "is_unturned")]
+    pub turn: V3,
+    /// Its size: 1 as made.
+    #[serde(with = "crate::short", skip_serializing_if = "is_as_made")]
+    pub size: f32,
+    /// Its shape, if it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shape: Option<Shape3>,
+    /// It's the sun and the sky.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sun: Option<Sun3>,
+    /// It's a camera.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub camera: Option<Camera3>,
+}
+
+fn is_unturned(turn: &V3) -> bool {
+    *turn == [0.0; 3]
+}
+
+fn is_as_made(size: &f32) -> bool {
+    *size == 1.0
+}
+
+impl Default for In3d {
+    fn default() -> Self {
+        Self::at([0.0; 3])
+    }
+}
+
+impl In3d {
+    /// Nothing but a place.
+    pub fn at(position: V3) -> Self {
+        Self {
+            position,
+            turn: [0.0; 3],
+            size: 1.0,
+            shape: None,
+            sun: None,
+            camera: None,
+        }
+    }
+
+    /// Its place, from its parent if it has one.
+    pub fn place(&self) -> Place3 {
+        Place3 {
+            at: self.position,
+            turn: Turn3::from_degrees(self.turn),
+            size: self.size,
+        }
+    }
+
+    /// Puts it at `place`: its degrees are kept if it's turned as it was.
+    pub fn put(&mut self, place: &Place3) {
+        self.position = place.at;
+        self.size = place.size;
+        let off = |a: V3, b: V3| [0, 1, 2].iter().any(|n| (a[*n] - b[*n]).abs() > 1.0e-6);
+        let now = Turn3::from_degrees(self.turn).0;
+        if [0, 1, 2].iter().any(|n| off(now[*n], place.turn.0[*n])) {
+            self.turn = place.turn.degrees();
+        }
+    }
+
+    /// It with only its place: what a copy keeps of its own.
+    pub fn only_place(&self) -> Self {
+        Self {
+            turn: self.turn,
+            size: self.size,
+            ..Self::at(self.position)
+        }
+    }
+
+    /// All but its place as `other` has it.
+    pub fn take_parts_of(&mut self, other: &Self) {
+        self.shape.clone_from(&other.shape);
+        self.sun.clone_from(&other.sun);
+        self.camera.clone_from(&other.camera);
+    }
+
+    /// Whether the two are alike but for their places.
+    pub fn is_like(&self, other: &Self) -> bool {
+        self.shape == other.shape && self.sun == other.sun && self.camera == other.camera
+    }
+}
+
+/// Why `is` can't be used as it is, if it can't.
+pub fn problem(is: &In3d) -> Option<String> {
+    let far = is
+        .position
+        .iter()
+        .any(|v| !v.is_finite() || v.abs() > FARTHEST);
+    if far {
+        return Some(format!(
+            "its place is up to {FARTHEST} units from the middle"
+        ));
+    }
+    if is.turn.iter().any(|v| !v.is_finite() || v.abs() > 1.0e6) {
+        return Some("its turn is three ordinary numbers, in degrees".into());
+    }
+    if !(1.0e-4..=1.0e5).contains(&is.size) {
+        return Some("its size is over 0, up to 100,000".into());
+    }
+    let shares = |c: &[f32; 3]| c.iter().all(|v| (0.0..=1.0).contains(v));
+    if let Some(shape) = &is.shape {
+        if !shape.size.iter().all(|v| (SIZES[0]..=SIZES[1]).contains(v)) {
+            return Some(format!(
+                "its shape is from {} to {} units each way",
+                SIZES[0], SIZES[1]
+            ));
+        }
+        if !shares(&shape.colour) {
+            return Some("its shape's colour is three numbers from 0 to 1".into());
+        }
+    }
+    if let Some(sun) = &is.sun {
+        if ![sun.colour, sun.sky, sun.foot].iter().all(shares) {
+            return Some("the sun's and the sky's colours are three numbers from 0 to 1".into());
+        }
+        if !(0.0..=20.0).contains(&sun.bright) {
+            return Some("the sun is from 0 to 20 bright".into());
+        }
+        if sun.fog.is_some_and(|v| !(0.0..=FARTHEST).contains(&v)) {
+            return Some("fog begins 0 units away or more".into());
+        }
+    }
+    let angle = is.camera.as_ref().map(|c| c.angle);
+    if angle.is_some_and(|a| !(1.0..=170.0).contains(&a)) {
+        return Some("a camera sees from 1 to 170 degrees".into());
+    }
+    None
+}
+
+/// Something met by a line through the level.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Met3 {
+    /// What it is.
+    pub id: EntityId,
+    /// How far along the line, in units.
+    pub far: f32,
+    /// Where.
+    pub at: V3,
+    /// The way its side there is turned.
+    pub out: V3,
+}
+
+/// How far along the line from `from` towards `way` the triangle is met from
+/// its front.
+fn meets(from: V3, way: V3, [a, b, c]: [V3; 3]) -> Option<f32> {
+    let (ab, ac) = (along(b, a, -1.0), along(c, a, -1.0));
+    let out = cross(ab, ac);
+    let towards = -dot(way, out);
+    if towards <= 0.0 {
+        return None;
+    }
+    let by = along(from, a, -1.0);
+    let far = dot(by, out);
+    if far < 0.0 {
+        return None;
+    }
+    let side = cross(by, way);
+    let (u, v) = (dot(ac, side), -dot(ab, side));
+    (u >= 0.0 && v >= 0.0 && u + v <= towards).then(|| far / towards)
+}
+
+impl World {
+    /// The 3D part of `id`, if it has one.
+    pub fn in3d(&self, id: EntityId) -> Option<&In3d> {
+        self.get(id)?.in3d.as_deref()
+    }
+
+    /// Where `id` stands in a 3D level, its parents' places counted.
+    pub fn place3(&self, id: EntityId) -> Option<Place3> {
+        let mut place = self.in3d(id)?.place();
+        let mut up = self.get(id)?.parent();
+        while let Some(parent) = up {
+            if let Some(is) = self.in3d(parent) {
+                place = is.place().then(&place);
+            }
+            up = self.get(parent)?.parent();
+        }
+        Some(place)
+    }
+
+    /// Puts `id` at `place` in the world, whatever it's under.
+    pub fn put3(&mut self, id: EntityId, place: &Place3) {
+        let parent = self
+            .get(id)
+            .and_then(|e| e.parent())
+            .and_then(|p| self.place3(p));
+        let own = parent.map_or(*place, |p| p.inside(place));
+        if let Some(is) = self.get_mut(id).and_then(|e| e.in3d.as_deref_mut()) {
+            is.put(&own);
+        }
+    }
+
+    /// Whether `id` is `top` or under it.
+    fn is_of(&self, id: EntityId, top: EntityId) -> bool {
+        let mut at = Some(id);
+        while let Some(now) = at {
+            if now == top {
+                return true;
+            }
+            at = self.get(now).and_then(|e| e.parent());
+        }
+        false
+    }
+
+    /// What a line from `from` along `way` (one unit long) meets first, but
+    /// for `but` and what's under it, and what's hidden.
+    pub fn met3(&self, from: V3, way: V3, but: Option<EntityId>) -> Option<Met3> {
+        let mut first: Option<Met3> = None;
+        for id in self.having(crate::kinds::Kind::Shape3) {
+            if but.is_some_and(|top| self.is_of(id, top)) || self.hidden(id) {
+                continue;
+            }
+            let Some((shape, place)) = self
+                .in3d(id)
+                .and_then(|is| is.shape.as_ref())
+                .zip(self.place3(id))
+            else {
+                continue;
+            };
+            // As the shape sees the line, itself one unit each way. The way
+            // isn't one unit long there, so how far along stays the same.
+            let shrunk = |v: V3| [0, 1, 2].map(|n| v[n] / shape.size[n]);
+            let own_from = shrunk(place.into_own(from));
+            let own_way = shrunk(place.turn.back(way).map(|n| n / place.size));
+            // Past the ball round it, nothing's met.
+            let to = along([0.0, 0.5, 0.0], own_from, -1.0);
+            let long = dot(own_way, own_way).max(1.0e-20);
+            let off = along(to, own_way, -(dot(to, own_way) / long).max(0.0));
+            if dot(off, off) > 0.7501 {
+                continue;
+            }
+            let known = shape.is.known();
+            for each in &known.each {
+                let three = each.map(|n| known.corners[n as usize].0);
+                let Some(far) = meets(own_from, own_way, three) else {
+                    continue;
+                };
+                if first.is_none_or(|f| far < f.far) {
+                    let out = cross(
+                        along(three[1], three[0], -1.0),
+                        along(three[2], three[0], -1.0),
+                    );
+                    let out = place.turn.turn(shrunk(out));
+                    first = Some(Met3 {
+                        id,
+                        far,
+                        at: along(from, way, far),
+                        out: out.map(|n| n / length(out).max(1.0e-20)),
+                    });
+                }
+            }
+        }
+        first
+    }
+
+    /// The box round `id`'s shape and all that's under it, straight in the
+    /// world: its least and most corner.
+    pub fn box3(&self, id: EntityId) -> Option<[V3; 2]> {
+        let mut found: Option<[V3; 2]> = None;
+        let mut left = vec![id];
+        while let Some(id) = left.pop() {
+            left.extend(self.get(id).map(|e| e.children()).unwrap_or_default());
+            let shape = self.in3d(id).and_then(|is| is.shape.as_ref());
+            let Some((shape, place)) = shape.zip(self.place3(id)) else {
+                continue;
+            };
+            let [w, h, d] = shape.size;
+            for n in 0..8 {
+                let share = |bit: usize| (n >> bit & 1) as f32;
+                let corner =
+                    place.point([(share(0) - 0.5) * w, share(1) * h, (share(2) - 0.5) * d]);
+                let [low, high] = found.get_or_insert([corner; 2]);
+                for n in 0..3 {
+                    low[n] = low[n].min(corner[n]);
+                    high[n] = high[n].max(corner[n]);
+                }
+            }
+        }
+        found
+    }
+
+    /// How far under `id`'s place the first thing below it is, if there's
+    /// any: what `id` would land on.
+    pub fn below3(&self, id: EntityId) -> Option<Met3> {
+        let at = self.place3(id)?.at;
+        self.met3(
+            along(at, [0.0, 1.0, 0.0], 1.0e-3),
+            [0.0, -1.0, 0.0],
+            Some(id),
+        )
+    }
+}
+
+#[cfg(test)]
+#[path = "in3d_tests.rs"]
+mod tests;
