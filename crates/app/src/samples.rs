@@ -35,7 +35,13 @@ const fn sample(
 }
 
 /// Every one, those to play first before those to look at.
-pub(crate) const SAMPLES: [Sample; 11] = [
+pub(crate) const SAMPLES: [Sample; 12] = [
+    sample(
+        "playground",
+        "Playground",
+        true,
+        "Throw balls and bombs, knock down a house, slice what's loose.",
+    ),
     sample(
         "course",
         "Course",

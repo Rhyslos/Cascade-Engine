@@ -273,6 +273,44 @@ fn the_sample_walls_ball_knocks_it_down_and_all_comes_to_rest() {
 }
 
 #[test]
+fn the_sample_playground_stands_until_its_played_with() {
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../samples/playground/main.clevel"
+    );
+    let mut world = crate::level::read(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let was: Vec<(EntityId, String, [f32; 3])> = world
+        .having(Kind::Body3)
+        .into_iter()
+        .map(|id| (id, world.get(id).unwrap().name.clone(), at(&world, id)))
+        .collect();
+    steps(&mut world, 15.0);
+    let moved = |world: &World, id: EntityId, from: [f32; 3]| {
+        crate::in3d::length(crate::in3d::along(at(world, id), from, -1.0))
+    };
+    // What stands: all but what hangs, floats, rolls to its place or dances.
+    let stands = ["Brick", "Tile", "Tin", "Crate", "Stack", "Roof", "Door"];
+    let stands = |name: &str| stands.iter().any(|s| name.starts_with(s));
+    for (id, name, from) in was.iter().filter(|(_, name, _)| stands(name)) {
+        let far = moved(&world, *id, *from);
+        assert!(far < 0.06, "{name} went {far}");
+        let is = world.in3d(*id).unwrap().body.as_ref().unwrap().going;
+        assert!(is.is_some_and(|going| going.asleep), "{name} goes on");
+    }
+    let plank = |name: &str| was.iter().find(|(_, n, _)| n == name).unwrap().0;
+    let low = at(&world, plank("Plank7"))[1];
+    assert!((0.8..2.3).contains(&low), "the bridge hangs: {low}");
+    let mut ball = solid([0.0, 1.6, 2.0], Is3::Ball, [0.3; 3], true);
+    ball.collider.as_mut().unwrap().heavy = 25.0;
+    ball.body.as_mut().unwrap().sets_off = [0.0, 1.0, 30.0];
+    put(&mut world, "Ball", ball);
+    steps(&mut world, 3.0);
+    let bricks = was.iter().filter(|(_, name, _)| name.starts_with("Brick"));
+    let hit = bricks.filter(|(id, _, from)| moved(&world, *id, *from) > 0.2);
+    assert!((1..40).contains(&hit.count()));
+}
+
+#[test]
 fn what_never_meets_goes_through() {
     let mut world = first_level();
     let shelf = |x: f32, layers: u16, never: &[&str]| {

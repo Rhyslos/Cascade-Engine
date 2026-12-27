@@ -154,7 +154,7 @@ These two wait for the pose, and come after 27 to 29 ([3d-tools-plan.md](3d-tool
 
 27. ✅ **Shown and looked back at:** shapes through walls, the hero explained, the last seconds.
 28. ✅ **More than one core,** tried and left out: where things touch, looked at on two cores, saved nothing at 1,000 or 3,000 awake. One core stays, and it's the same on every computer.
-29. **Feel, a yard to play in, the words.** Then two rounds of reviews, for speed and for mistakes.
+29. ✅ **Feel, a yard to play in, the words.** Two rounds of reviews, for speed and for mistakes, come once the limp are in.
 
 **In all: 50 to 80 hours, and 3D itself besides.**
 

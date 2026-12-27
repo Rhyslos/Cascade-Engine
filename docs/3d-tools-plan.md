@@ -37,7 +37,7 @@ These are built properly, once, before what leans on them.
 
 ### One: the physics that stands on its own
 
-Steps 22 (by hand), 23, 24, 27, 28 and 29. *Ends when:* everything but ragdolls is done, and each number of feel is held by a test.
+✅ Steps 22 (by hand), 23, 24, 27, 28 and 29. *Ends when:* everything but ragdolls is done, and each number of feel is held by a test.
 
 ### Two: models that look right and move
 

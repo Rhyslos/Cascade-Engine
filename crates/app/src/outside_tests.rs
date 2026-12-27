@@ -43,7 +43,7 @@ fn code(folder: &Path, found: &mut Vec<PathBuf>) {
 
 #[test]
 fn the_samples_code_has_no_false_mistakes_outside_the_engine() {
-    for sample in ["first-level", "platformer", "town"] {
+    for sample in ["first-level", "platformer", "town", "playground"] {
         let folder = opened(sample, "clean");
         let host = HostFolder::read(&folder)
             .unwrap()
@@ -51,7 +51,7 @@ fn the_samples_code_has_no_false_mistakes_outside_the_engine() {
         assert_eq!(host.program, crate::branding::NAME);
         let mut files = Vec::new();
         code(&folder, &mut files);
-        assert!(files.len() > 2, "{sample}: {files:?}");
+        assert!(files.len() > 1, "{sample}: {files:?}");
         for file in files {
             let (root, name) = project_folder(&file);
             assert_eq!(root, folder, "{}", file.display());

@@ -1,0 +1,22 @@
+format = 1
+
+[[element]]
+name = "Dot"
+pin = "middle"
+offset = [0.0, 0.0]
+size = [2.0, 2.0]
+kind = "panel"
+fill = [1.0, 1.0, 1.0, 0.85]
+edge = [0.0, 0.0, 0.0, 0.5]
+edge_width = 0.5
+corners = 1.0
+
+[[element]]
+name = "Keys"
+pin = "bottom-left"
+offset = [4.0, 4.0]
+size = [300.0, 10.0]
+kind = "text"
+words = "Left: throw   Right, held: hold   G: bomb   F: slice   Q: slow"
+text_size = 7.0
+colour = [1.0, 1.0, 1.0, 0.8]

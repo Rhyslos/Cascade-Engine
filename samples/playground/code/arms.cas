@@ -1,0 +1,61 @@
+-- What the hero does with his hands: throws balls and bombs, holds what's loose out in front of
+-- him, slices it, and slows the world down. It all goes where he looks.
+import Entity, World, Input, Action, Camera, EntityFile, Hit, Tag from "game";
+
+module Arms {
+    float throws: 30 (1..80, "How fast he throws a ball, in metres a second");
+    float lobs: 11 (1..40, "How fast he throws a bomb");
+    float reach: 7 (1..30, "How far away he can take hold of something, in metres");
+    private Entity held: nothing;
+    private Vector3 grip: [0, 0, 0];
+    private float away: 3;
+    update {
+        is Input.isPressed(Action.Throw)? then {
+            throwOne(EntityFile.Ball, throws);
+        }
+        is Input.isPressed(Action.Bomb)? then {
+            throwOne(EntityFile.Bomb, lobs);
+        }
+        is Input.isPressed(Action.Slice)? then {
+            slice();
+        }
+        is Input.isPressed(Action.Slow)? then {
+            World.slow(0.15, 3);
+        }
+        is Input.isPressed(Action.Hold)? then {
+            takeHold();
+        }
+        is not Input.isHeld(Action.Hold)? then {
+            held: nothing;
+        }
+        is held != nothing? then {
+            held.pullTo(Camera.position() + ahead() * away, grip);
+        }
+    }
+    method Vector3 ahead() {
+        return Camera.turn().forward();
+    }
+    method throwOne(EntityFile what, float speed) {
+        Entity thing: World.make(what, Camera.position() + ahead() * 0.9);
+        is thing != nothing? then {
+            thing.moving: ahead() * speed + entity.moving;
+        }
+    }
+    method takeHold() {
+        Hit hit: Input.pointed();
+        is hit == nothing? then { return; }
+        is hit.entity.hasTag(Tag.Loose) && hit.distance < reach? then {
+            held: hit.entity;
+            grip: hit.entity.toOwn(hit.point);
+            away: Maths.max(hit.distance, 1.6);
+        }
+    }
+    method slice() {
+        Hit hit: Input.pointed();
+        is hit == nothing? then { return; }
+        is hit.entity.hasTag(Tag.Loose)? then {
+            hit.entity.slice(hit.point, Camera.turn().right());
+        }
+    }
+}
+end

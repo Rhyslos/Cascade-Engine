@@ -1,0 +1,18 @@
+format = 2
+
+[[entity]]
+name = "Ball"
+tags = ["Loose"]
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+is = "ball"
+size = [0.3, 0.3, 0.3]
+colour = [0.13, 0.14, 0.16]
+[entity.in3d.collider]
+heavy = 25.0
+[entity.in3d.body]
+fast = true
+[[entity.code]]
+module = "Ball"
