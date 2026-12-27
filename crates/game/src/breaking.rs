@@ -89,6 +89,9 @@ pub(crate) struct Hit {
     pub(crate) knock: f32,
 }
 
+/// A cell of a tile map.
+type Cell = (i32, i32);
+
 /// The cells of a tile map that are hit, each where and how hard.
 type CellHits = BTreeMap<(i32, i32), ([f32; 2], f32)>;
 
@@ -490,7 +493,7 @@ impl World {
     fn break_cells(&mut self, id: EntityId, hits: &CellHits, per_unit: f32) {
         let mut round: BTreeSet<(i32, i32)> = BTreeSet::new();
         // One bigger than a cell breaks once, by the hardest hit on it.
-        let mut whole: BTreeMap<Vec<(i32, i32)>, ([f32; 2], f32)> = BTreeMap::new();
+        let mut whole: BTreeMap<Vec<Cell>, ([f32; 2], f32)> = BTreeMap::new();
         if let Some(map) = self.get(id).and_then(|e| e.tiles.as_deref()) {
             for (cell, hit) in hits {
                 let known = whole.entry(cells_of(map, *cell)).or_insert(*hit);

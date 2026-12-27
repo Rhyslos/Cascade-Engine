@@ -97,6 +97,10 @@ pub struct Joint {
     /// the level apart, by its number.
     #[serde(skip)]
     pub to: Option<EntityId>,
+    /// The way down from `to`, a copy, to what's inside it that it's really
+    /// joined to, child by child: only until the copy has its insides.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub down: Vec<usize>,
     /// Where it's joined, from its own entity's place.
     #[serde(with = "crate::short")]
     pub at: [f32; 2],
@@ -162,6 +166,7 @@ impl Default for Joint {
         Self {
             is: Is::Pin,
             to: None,
+            down: Vec::new(),
             at: [0.0, 0.0],
             there: None,
             limits: None,
@@ -592,6 +597,40 @@ impl World {
         let there = from(&now, was.into_local(there));
         if let Some(joint) = self.get_mut(id).and_then(|e| e.joint.as_mut()) {
             joint.there = Some(there);
+        }
+    }
+
+    /// The copy that `id` is inside, and the way down to it from there.
+    pub(crate) fn way_into_copy(&self, id: EntityId) -> Option<(EntityId, Vec<usize>)> {
+        let (mut at, mut way) = (id, Vec::new());
+        while self.get(at)?.in_copy {
+            let parent = self.get(at)?.parent()?;
+            way.push(self.get(parent)?.children().iter().position(|c| *c == at)?);
+            at = parent;
+        }
+        way.reverse();
+        (!way.is_empty()).then_some((at, way))
+    }
+
+    /// Joins to what's inside `copy`, now that it's there, the joints that
+    /// were waiting for it.
+    pub(crate) fn join_inside(&mut self, copy: EntityId) {
+        for id in self.having(crate::kinds::Kind::Joint) {
+            let joint = self.get(id).and_then(|e| e.joint.as_deref());
+            let Some(joint) = joint.filter(|j| j.to == Some(copy) && !j.down.is_empty()) else {
+                continue;
+            };
+            let to = joint.down.iter().try_fold(copy, |at, n| {
+                self.get(at).and_then(|e| e.children().get(*n)).copied()
+            });
+            if let Some(joint) = self.get_mut(id).and_then(|e| e.joint.as_mut()) {
+                joint.down.clear();
+                joint.to = to;
+                if to.is_none() {
+                    // It's gone: held by nothing, not by the world.
+                    (joint.off, joint.there) = (true, None);
+                }
+            }
         }
     }
 

@@ -113,7 +113,7 @@ use crate::colliders::{BIGGEST, Collider, FIRST_LAYER, LAYERS, MOST_POINTS, Shap
 use crate::world::{EntityId, Look, Transform, World};
 use crate::zones::ZoneShape;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// The most categories a level has.
 pub const MOST_CATEGORIES: usize = 1_000;
@@ -513,6 +513,9 @@ struct SavedLimp {
     stiff: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     lasts: Option<f64>,
+    /// Those loosened for good, while the rest only stagger.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    loose: BTreeSet<String>,
     /// Getting up: seconds left and in all.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     rising: Option<[f64; 2]>,
@@ -1401,6 +1404,7 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
                             whole: limp.whole,
                             stiff: written(limp.stiff),
                             lasts: limp.lasts.map(written),
+                            loose: limp.loose.clone(),
                             rising: limp.rising.map(|r| [r.left, r.over].map(written)),
                             way: way.map(|w| w.map(|p| p.map(written))),
                             was_on: limp.was_on,
@@ -1434,7 +1438,10 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
             joint: entity.joint.as_deref().map(|joint| {
                 // Joined to what's gone, it holds nothing: not the world.
                 let gone = joint.to.is_some_and(|to| world.get(to).is_none());
+                let inside = joint.to.filter(|to| !number.contains_key(to));
+                let inside = inside.and_then(|to| world.way_into_copy(to));
                 Box::new(crate::joints::Joint {
+                    down: inside.map_or_else(|| joint.down.clone(), |(_, down)| down),
                     held: joint.held.filter(|_| played.is_some() && !gone),
                     there: joint.there.filter(|_| !gone),
                     off: joint.off || gone,
@@ -1443,10 +1450,11 @@ fn file_of(world: &World, built_in: Option<String>, played: Option<f64>) -> (Fil
             }),
             strand: entity.strand.clone(),
             breaks: entity.breaks.clone(),
-            joined_to: entity
-                .joint
-                .as_deref()
-                .and_then(|joint| number.get(&joint.to?).copied()),
+            joined_to: entity.joint.as_deref().and_then(|joint| {
+                let to = joint.to?;
+                let of_copy = || number.get(&world.way_into_copy(to)?.0);
+                number.get(&to).or_else(of_copy).copied()
+            }),
             light: entity.light.as_deref().map(|light| SavedLight {
                 reach: written(light.reach),
                 colour: light.colour.map(written),
@@ -1631,6 +1639,7 @@ fn read_limp(
         whole: saved.whole,
         stiff: number(saved.stiff)?.clamp(0.0, 1.0),
         lasts: saved.lasts.map(number).transpose()?,
+        loose: saved.loose.clone(),
         was_on: saved.was_on,
         ..Default::default()
     };
@@ -2240,11 +2249,15 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
             }
             let to = match saved.joined_to {
                 None => None,
-                Some(m) => Some(*ids.get(m).filter(|_| m != n).ok_or_else(|| {
-                    LevelError(format!(
-                        "entity {n} is joined to entity {m}, which isn't in the level"
-                    ))
-                })?),
+                Some(m) => Some(
+                    *ids.get(m)
+                        .filter(|_| m != n || !joint.down.is_empty())
+                        .ok_or_else(|| {
+                            LevelError(format!(
+                                "entity {n} is joined to entity {m}, which isn't in the level"
+                            ))
+                        })?,
+                ),
             };
             if let Some(entity) = world.get_mut(ids[n]) {
                 entity.joint = Some(Box::new(crate::joints::Joint {

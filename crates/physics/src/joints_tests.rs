@@ -402,3 +402,56 @@ fn whats_taken_away_takes_its_joints() {
     assert_eq!(s.step(TICK).broke, [4]);
     assert_eq!(s.counts().joints, 0);
 }
+
+const STIFF: Hold = Hold::Weld {
+    gives: None,
+    turns: None,
+};
+
+#[test]
+fn whats_locked_hangs_well_by_a_joint_off_its_middle() {
+    for (across, up, turn) in [
+        (true, false, false),
+        (false, true, false),
+        (false, false, true),
+        (true, false, true),
+        (false, true, true),
+        (true, true, false),
+        (true, true, true),
+    ] {
+        for hold in [PLAIN_PIN, STIFF] {
+            let mut s = space();
+            put(&mut s, 1, (0.0, 0.0), (1.0, 1.0));
+            let body = Body {
+                place: Place::new(2.0, 0.5),
+                lock_across: across,
+                lock_up: up,
+                lock_turn: turn,
+                ..Body::default()
+            };
+            let part = Part::new(Shape::boxed(v2(1.0, 1.0)));
+            s.put(2, body, vec![part]).unwrap();
+            // Pinned at a corner, and to the world by the other.
+            assert!(s.put_joint(1, joint(Some(1), 2, (0.5, 0.5), (-1.5, 0.0), hold)));
+            assert!(s.put_joint(2, joint(None, 1, (-0.5, 0.5), (-0.5, 0.5), PLAIN_PIN)));
+            for tick in 0..900 {
+                if tick == 200 {
+                    s.push(1, v2(30.0, 20.0), None, true);
+                }
+                s.step(TICK);
+                for key in [1, 2] {
+                    let is = s.state(key).unwrap();
+                    let far = is.place.x.abs().max(is.place.y.abs());
+                    let locks = (across, up, turn);
+                    assert!(
+                        is.moving.length() < 60.0 && far < 10.0,
+                        "{locks:?} {tick}: {is:?}"
+                    );
+                }
+                let is = s.state(2).unwrap();
+                assert!(!across || is.place.x == 2.0);
+                assert!(!up || is.place.y == 0.5);
+            }
+        }
+    }
+}

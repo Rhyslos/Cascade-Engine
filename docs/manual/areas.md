@@ -22,12 +22,12 @@ Wind blowing up from a fan, and a breeze across the flag. The arrows show which 
 
 3. Under **What it moves**, untick **Characters too**, or choose tags. A magnet is a Pull that moves only what's tagged Iron.
 
-Water draws itself when its zone is a box, with a line along its top that ripples as things go in. Untick **Drawn, with ripples** to draw your own. Its **Splash** is a [moment](moments.md).
+Water draws itself, whatever shape its zone has, with a line along its top that ripples as things go in. Untick **Drawn, with ripples** to draw your own. Its **Splash** is a [moment](moments.md).
 
 > **Good to know:** weight decides what floats. Wood weighs 0.7 for each square unit, and water 1 as made, so a crate floats seven tenths under.
 
 ## Ropes, vines, grass and flags
-**+ Component › Strands** draws things that hang or grow. **Make it** Rope, Grass or Cape to start from. They bend in the wind and as things go past.
+**+ Component › Strands** draws things that hang or grow. **Make it** Rope, Grass or Cape to start from. They're drawn in two colours, or with a **Picture** along them: a chain's link again every unit, or a flag's whole picture spread over it. They bend in the wind and as things go past.
 
 They're for looks alone: nothing stands on them or is held by them. For a rope that holds something, use the **Chain** in Create.
 

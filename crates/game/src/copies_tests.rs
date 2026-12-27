@@ -225,3 +225,50 @@ fn a_copy_hung_from_a_place_hangs_as_far_from_it_wherever_it_is() {
     world.graft(&file, lamp, copy);
     assert_eq!(there(&world), Some([49.0, 25.0]));
 }
+
+#[test]
+fn a_joint_to_what_s_inside_a_copy_is_joined_to_it_again_when_opened() {
+    use crate::joints::{Is, Joint};
+    let mut file = World::default();
+    let cart = file.spawn("Cart", Transform::default());
+    file.spawn_child(cart, "Seat", Transform::at([0.0, 1.0]));
+    let axle = file.spawn_child(cart, "Axle", Transform::at([1.0, 0.0]));
+    let wheel = file.spawn_child(axle, "Wheel", Transform::default());
+    let mut world = World::default();
+    let copy = world.spawn("Cart", Transform::at([5.0, 0.0]));
+    let made = world.graft(&file, cart, copy);
+    let rope = world.spawn("Rope", Transform::at([5.0, 3.0]));
+    let joint = Joint {
+        to: Some(made[&wheel]),
+        there: Some([0.1, 0.2]),
+        ..Joint::new(Is::Rope)
+    };
+    for id in [copy, rope] {
+        world.get_mut(id).unwrap().joint = Some(Box::new(joint.clone()));
+    }
+    world.get_mut(copy).unwrap().link = Some(Link {
+        file: "Cart".into(),
+        own: vec![Part::Joint],
+    });
+    let joined = |world: &World, name: &str| {
+        let (_, entity) = world.iter().find(|(_, e)| e.name == name).unwrap();
+        let joint = entity.joint.as_deref().unwrap();
+        assert!(joint.there == Some([0.1, 0.2]) && joint.down.is_empty());
+        world.get(joint.to.unwrap()).unwrap().name.clone()
+    };
+    // Its file changed while the level's open.
+    world.ungraft(copy);
+    world.graft(&file, cart, copy);
+    assert_eq!(joined(&world, "Rope"), "Wheel");
+    // Saved and opened.
+    let mut opened = crate::level::read(&crate::level::write(&world)).unwrap();
+    let again = opened.copies()[0];
+    opened.graft(&file, cart, again);
+    assert_eq!(joined(&opened, "Cart"), "Wheel");
+    assert_eq!(joined(&opened, "Rope"), "Wheel");
+    // Gone from its file, it holds nothing.
+    opened.ungraft(again);
+    file.despawn(wheel);
+    opened.graft(&file, cart, again);
+    assert!(opened.get(again).unwrap().joint.as_ref().unwrap().off);
+}

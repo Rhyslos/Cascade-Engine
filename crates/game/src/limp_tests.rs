@@ -406,6 +406,37 @@ fn someone_limp_is_looked_back_at_as_they_lay() {
 }
 
 #[test]
+fn an_arm_loosened_stays_loose_after_a_blow_and_a_blow_passes_after_loosening() {
+    let skeleton = person();
+    for blow_first in [false, true] {
+        let mut world = World::default();
+        let id = stood(&mut world, [0.0, 0.0], false);
+        let blow = |world: &mut World| {
+            let how = (0.6, Some(0.5));
+            assert!(world.go_limp(id, &skeleton, Which::About("Head"), how, 0.0, PER_UNIT));
+        };
+        if blow_first {
+            blow(&mut world);
+        }
+        assert!(go(&mut world, id, &skeleton, Which::From("ArmL"), 0.0));
+        if !blow_first {
+            tick(&mut world, &skeleton);
+            blow(&mut world);
+        }
+        for _ in 0..90 {
+            tick(&mut world, &skeleton);
+        }
+        assert!(world.limb(id, "Head").is_none() && world.limb(id, "Body").is_none());
+        let arm = world.limb(id, "ArmL").expect("the arm's loose still");
+        assert!(world.limb(id, "HandL").is_some());
+        let at = world.world_transform(arm).unwrap().position;
+        let shoulder = pose(&world, id, &skeleton)[2].start;
+        let far = crate::world::length([at[0] - shoulder[0], at[1] - shoulder[1]]);
+        assert!(far < 0.12, "{far}");
+    }
+}
+
+#[test]
 fn a_blow_leaves_who_lies_lying_and_finds_who_gets_up_on_their_feet() {
     let skeleton = person();
     let mut world = World::default();

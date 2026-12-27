@@ -66,6 +66,11 @@ impl Default for Settings {
 /// still.
 const LINGER: f32 = 0.03;
 
+/// What's gone no farther than this since it was put in lies as it was put:
+/// it sleeps after `LIES_AFTER` seconds, not `sleep_after`.
+const LIES: f32 = 0.015;
+const LIES_AFTER: f32 = 0.09;
+
 /// How far a bit's box is grown, so most steps find no new neighbours.
 const ROOM: f32 = 0.1;
 
@@ -407,6 +412,7 @@ impl Space {
             twisted: 0.0,
             awake: true,
             rested: 0.0,
+            unmoved: true,
             lingers: (body.place, Turn::NONE, 0.0),
             group: None,
             went: V2::ZERO,
@@ -420,6 +426,7 @@ impl Space {
             bits,
         };
         kept.weigh();
+        kept.lingers = (kept.at, kept.turn, 0.0);
         self.hang(slot, &mut kept);
         if kept.made.kind == Kind::Falls || kept.made.kind == Kind::Walks {
             self.up.insert((key, slot));
@@ -2522,8 +2529,14 @@ impl Space {
                     } else {
                         kept.rested = 0.0;
                     }
-                    // Something shivering on the spot is as good as still.
                     let (at, turn, long) = kept.lingers;
+                    // A level opens with most things lying where they were left.
+                    let went = kept.at.seen_from(at).length();
+                    kept.unmoved &= went < LIES;
+                    if kept.unmoved && kept.rested > LIES_AFTER && speed < 0.2 * settings.still {
+                        kept.rested = most(kept.rested, settings.sleep_after);
+                    }
+                    // Something shivering on the spot is as good as still.
                     let turned = kept.turn.seen_from(turn).s.abs() * kept.reach;
                     if kept.at.seen_from(at).length() + turned > LINGER
                         || speed > 10.0 * settings.still

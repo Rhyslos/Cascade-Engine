@@ -658,7 +658,7 @@ fn the_last_body_s_end_is_told_whatever_is_asked_before_the_next_tick() {
 
 #[test]
 fn what_touched_in_a_saved_game_isn_t_told_again_and_parts_once() {
-    for (settled, asleep) in [(10, false), (120, true)] {
+    for (settled, asleep) in [(4, false), (120, true)] {
         let mut world = World::default();
         tiled(&mut world);
         let low = crate_at(&mut world, "Low", [0.5, 0.0]);

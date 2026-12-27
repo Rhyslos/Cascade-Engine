@@ -89,8 +89,6 @@ pub struct Sprite {
     pub sorted_at: Option<f32>,
     /// What of its picture it draws.
     pub kind: Kind,
-    /// A shard's `flash`, each from 0 to 255: set by [`Sprite::set_flash`].
-    pub laid: [u8; 4],
 }
 
 /// What of its picture a sprite draws.
@@ -103,8 +101,9 @@ pub enum Kind {
     /// sprites are no bigger for it.
     Ribbon(Slice),
     /// Only a piece of its rectangle ([`Sprite::shard`]): `flash` is that
-    /// piece's corners, and its own flash is in `laid`.
-    Shard,
+    /// piece's corners, and its own flash is here, each from 0
+    /// to 255.
+    Shard([u8; 4]),
 }
 
 /// A place in a picture's part as one number, with room for a 4,096th of it
@@ -119,25 +118,30 @@ fn packed([x, y]: [f32; 2]) -> f32 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Slice {
     /// From so far up the picture to so far up.
-    Up(u16, u16),
+    Up(Share, Share),
     /// From so far across it to so far across.
-    Across(u16, u16),
+    Across(Share, Share),
 }
+
+/// From 0 to 1, in 65,535ths: two bytes, as a whole sprite stays small so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Share([u8; 2]);
 
 impl Slice {
     /// All of it.
-    const ALL: Self = Self::Up(0, u16::MAX);
+    const ALL: Self = Self::Up(Share([0; 2]), Share([255; 2]));
 
     /// The two ends, from 0 to 1.
-    fn ends(self) -> [f32; 2] {
+    pub fn ends(self) -> [f32; 2] {
         let (Self::Up(from, to) | Self::Across(from, to)) = self;
-        [from, to].map(|v| f32::from(v) / f32::from(u16::MAX))
+        [from, to].map(|v| f32::from(u16::from_le_bytes(v.0)) / f32::from(u16::MAX))
     }
 }
 
 /// `share`, from 0 to 1, as a [`Slice`] keeps it.
-fn as_share(share: f32) -> u16 {
-    (share.clamp(0.0, 1.0) * f32::from(u16::MAX)).round() as u16
+fn as_share(share: f32) -> Share {
+    let whole = (share.clamp(0.0, 1.0) * f32::from(u16::MAX)).round() as u16;
+    Share(whole.to_le_bytes())
 }
 
 /// `value`, from 0 to 1, as a whole number up to 255.
@@ -176,7 +180,6 @@ impl Sprite {
             part: None,
             sorted_at: None,
             kind: Kind::Whole,
-            laid: [0; 4],
         }
     }
 
@@ -185,9 +188,8 @@ impl Sprite {
     /// bit shows. The flash it has goes with it.
     pub fn shard(self, [a, b, c, d]: [[f32; 2]; 4]) -> Self {
         Self {
-            laid: self.flash.map(as_byte),
             flash: [a, b, d, c].map(packed),
-            kind: Kind::Shard,
+            kind: Kind::Shard(self.flash.map(as_byte)),
             ..self
         }
     }
@@ -197,7 +199,7 @@ impl Sprite {
         match self.kind {
             Kind::Whole => self.flash,
             Kind::Ribbon(_) => [0.0; 4],
-            Kind::Shard => self.laid.map(|v| f32::from(v) / 255.0),
+            Kind::Shard(laid) => laid.map(|v| f32::from(v) / 255.0),
         }
     }
 
@@ -206,7 +208,7 @@ impl Sprite {
         match self.kind {
             Kind::Whole => self.flash = flash,
             Kind::Ribbon(_) => {}
-            Kind::Shard => self.laid = flash.map(as_byte),
+            Kind::Shard(_) => self.kind = Kind::Shard(flash.map(as_byte)),
         }
     }
 
@@ -1262,7 +1264,7 @@ impl Renderer {
             feet[1] += x * turn[1] + y * turn[0];
         }
         let mut sprite = *sprite;
-        if sprite.kind == Kind::Shard && !is_all_there {
+        if matches!(sprite.kind, Kind::Shard(_)) && !is_all_there {
             // Its corners as they are in what's there of its picture.
             let share = |v: f32, from: u32, long: u32, seen: u32, seen_long: u32| {
                 (from as f32 + v * long as f32 - seen as f32) / seen_long.max(1) as f32
@@ -1278,8 +1280,8 @@ impl Renderer {
         }
         let mut kind = f32::from(u8::from(sprite.adds));
         let mut turn = turn;
-        if sprite.kind == Kind::Shard {
-            let [r, g, b, a] = sprite.laid.map(u32::from);
+        if let Kind::Shard(laid) = sprite.kind {
+            let [r, g, b, a] = laid.map(u32::from);
             // Exact: an `f32` holds every whole number of 24 bits.
             let angle = turn[1].atan2(turn[0]);
             turn = [angle, (r << 16 | g << 8 | b) as f32];

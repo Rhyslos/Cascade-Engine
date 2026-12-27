@@ -483,8 +483,9 @@ mod tests {
         // How much of the picture is shown, all in all.
         let much = |sprites: &[Sprite]| -> f32 {
             let slices = sprites.iter().map(|s| match s.kind {
-                render::Kind::Ribbon(render::Slice::Up(a, b) | render::Slice::Across(a, b)) => {
-                    f32::from(b - a) / f32::from(u16::MAX)
+                render::Kind::Ribbon(slice) => {
+                    let [from, to] = slice.ends();
+                    to - from
                 }
                 _ => 0.0,
             });
@@ -503,7 +504,7 @@ mod tests {
         let first = shown(of(false, 0.0))[0].kind;
         assert!(matches!(
             first,
-            render::Kind::Ribbon(render::Slice::Up(_, u16::MAX))
+            render::Kind::Ribbon(slice @ render::Slice::Up(..)) if slice.ends()[1] == 1.0
         ));
         // One that's gone leaves its colours.
         let mut gone = of(false, 0.0);

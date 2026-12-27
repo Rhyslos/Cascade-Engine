@@ -24,7 +24,7 @@ A glass block that a hard knock breaks into nine.
 It's gone once it breaks, and `Broken` is sent just before.
 
 ## Break tiles
-On the sprite sheet's **Collision** tab, give a tile a strength in **Breaks at**. A hit that hard, or a blast, breaks it out of the map. Whatever is left hanging on nothing but breakable tiles comes down in one piece.
+On the sprite sheet's **Collision** tab, give a tile a strength in **Breaks at**. A hit that hard, or a blast, breaks it out of the map. A piece bigger than one cell breaks as a whole. Whatever is left hanging on nothing but breakable tiles comes down in one piece.
 
 ## Fall limp
 Anyone with a [skeleton](skeletons.md) can go limp, and get up again:
@@ -54,7 +54,7 @@ How far each bone bends while limp, how thick it is, and how much a tail or hair
 
 ## Tips and common problems
 - **Problem:** nothing breaks. **Fix:** lower **As hard as**. Printing `how.strength` in `Bumped` shows how hard it's hit.
-- **Problem:** a tile won't break. **Why:** a piece bigger than one cell doesn't. **Fix:** cut it into single tiles.
+- **Problem:** a tile won't break. **Why:** its strength is 0, which is never, or more than anything hits it with. **Fix:** lower **Breaks at** on its sheet's Collision tab.
 
 ## Related
 - [Physics](physics.md)

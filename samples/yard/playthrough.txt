@@ -43,3 +43,10 @@
 # Stand under the axe until it comes, get up, and go on to the flag.
 1318 release D
 1700 press D
+# Over whatever lies in the way.
+2010 press Space
+2030 release Space
+2070 press Space
+2090 release Space
+2130 press Space
+2150 release Space

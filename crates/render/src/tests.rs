@@ -526,7 +526,7 @@ fn a_piece_of_ribbon_fills_between_its_corners_and_fades_along() {
     let sprite = Sprite::ribbon(picture, [-8.0, -8.0], ribbon);
     assert_eq!(sprite.as_ribbon(), Some(ribbon));
     // Every sprite drawn is copied many times a frame.
-    assert!(std::mem::size_of::<Sprite>() <= 116);
+    assert!(std::mem::size_of::<Sprite>() <= 112);
     let black = [0.0, 0.0, 0.0, 1.0];
     renderer.draw(&device, &queue, &target, &camera, &[sprite], black);
     let shown = read(&device, &queue, &target);

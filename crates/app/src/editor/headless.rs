@@ -812,7 +812,7 @@ end
         let text = std::fs::read_to_string(root.join("playthrough.txt")).expect("its script");
         let playing = Playing {
             script: Script::read(&text).expect("a script"),
-            ticks: Some(2_100),
+            ticks: Some(2_400),
             ..Playing::default()
         };
         let (played, said) = play(&root, &playing);
