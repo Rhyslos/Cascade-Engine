@@ -56,6 +56,7 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::AddShape(Is3::Cylinder), "Add a cylinder", ""),
     (Command::AddShape(Is3::Ramp), "Add a ramp", ""),
     (Command::AddShape(Is3::Stairs), "Add stairs", ""),
+    (Command::AddGround, "Add ground", "hills to shape"),
     (Command::AddArea(What::Water), "Add water", ""),
     (Command::AddArea(What::Wind), "Add wind", ""),
     (

@@ -6,6 +6,7 @@
 use crate::areas3::{Area3, area3_problem};
 use crate::character3::{Character3, Round3, character3_problem, round3_problem};
 use crate::copies::Part;
+use crate::hills::{Ground3, ground3_problem};
 use crate::pointing3::{Trace3, trace3_problem};
 use crate::solid3::{Body3, Collider3, body_problem, collider_problem};
 use crate::world::{EntityId, World};
@@ -851,6 +852,9 @@ pub struct In3d {
     /// The model it shows, if it shows one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<Model3>,
+    /// The ground of hills it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ground: Option<Box<Ground3>>,
     /// What the room standing on its place does to what's in it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub area: Option<Box<Area3>>,
@@ -897,6 +901,7 @@ impl In3d {
             size: 1.0,
             shape: None,
             model: None,
+            ground: None,
             area: None,
             trace: None,
             collider: None,
@@ -966,6 +971,7 @@ impl In3d {
             Part::Look => {
                 self.shape.clone_from(&other.shape);
                 self.model.clone_from(&other.model);
+                self.ground.clone_from(&other.ground);
             }
             Part::Zone => self.area.clone_from(&other.area),
             Part::Trace => self.trace.clone_from(&other.trace),
@@ -1027,6 +1033,8 @@ pub fn first_level() -> World {
     world
 }
 
+/// How far along a line ground is looked for.
+const FAR_SEEN: f32 = 1.0e5;
 /// A new floor's colour.
 const FLOOR: [f32; 3] = [0.25; 3];
 
@@ -1073,6 +1081,9 @@ pub fn problem(is: &In3d) -> Option<String> {
         if !shares(&shape.colour) {
             return Some("its shape's colour is three numbers from 0 to 1".into());
         }
+    }
+    if let Some(why) = is.ground.as_deref().and_then(ground3_problem) {
+        return Some(why);
     }
     if let Some(why) = is.trace.as_deref().and_then(trace3_problem) {
         return Some(why);
@@ -1235,6 +1246,26 @@ impl World {
                 }
             }
         }
+        for id in self.having(crate::kinds::Kind::Ground3) {
+            if but.is_some_and(|top| self.is_of(id, top)) || self.hidden(id) {
+                continue;
+            }
+            let ground = self.in3d(id).and_then(|is| is.ground.as_deref());
+            let Some((ground, place)) = ground.zip(self.place3(id)) else {
+                continue;
+            };
+            let size = place.size.max(f32::EPSILON);
+            let own_way = place.turn.back(way).map(|n| n / size);
+            let far = first.map_or(FAR_SEEN, |f| f.far);
+            if let Some(met) = ground.meets(place.into_own(from), own_way, far) {
+                first = Some(Met3 {
+                    id,
+                    far: met.far,
+                    at: along(from, way, met.far),
+                    out: place.turn.turn(met.out),
+                });
+            }
+        }
         for id in self.having(crate::kinds::Kind::Model3) {
             if but.is_some_and(|top| self.is_of(id, top)) || self.hidden(id) {
                 continue;
@@ -1288,6 +1319,10 @@ impl World {
     /// area's, its model's, or both's.
     pub fn own_box3(&self, id: EntityId) -> Option<[V3; 2]> {
         let is = self.in3d(id)?;
+        if let (Some(ground), None) = (is.ground.as_deref(), &is.shape) {
+            let ([w, d], [low, high]) = (ground.wide(), ground.heights());
+            return Some([[-w / 2.0, low, -d / 2.0], [w / 2.0, high, d / 2.0]]);
+        }
         let size = is.shape.as_ref().map(|shape| shape.size);
         let size = size.or_else(|| Some(is.area.as_deref()?.size));
         let size = size.or_else(|| {

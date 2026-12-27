@@ -473,6 +473,10 @@ impl Editor {
                     ui.close();
                 }
             }
+            if widgets::menu_row(ui, "Ground", "hills to shape").clicked() {
+                *command = Some(Command::AddGround);
+                ui.close();
+            }
         });
         shape.on_hover_text("Add a shape where the view looks: a box, a ball, a ramp…");
         let area = ribbon::row(row, Icon::Zone, "Area");

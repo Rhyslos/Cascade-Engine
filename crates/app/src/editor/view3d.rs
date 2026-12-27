@@ -248,6 +248,7 @@ pub(super) struct Drawn3 {
     water: Option<MeshId>,
     /// Shapes with triangles of their own: rounded and drawn ones.
     own: std::collections::BTreeMap<OwnShape, Option<MeshId>>,
+    grounds: super::ground_card3d::GroundsOnCard,
     pub(super) models: OnCard,
     last: Option<(Scene, Vec<Solid>)>,
 }
@@ -322,6 +323,7 @@ impl Drawn3 {
             shapes,
             water,
             own: std::collections::BTreeMap::new(),
+            grounds: Default::default(),
             models: OnCard::default(),
             last: None,
         }
@@ -341,6 +343,8 @@ impl Drawn3 {
                 continue;
             }
             let mesh = had.remove(&own).unwrap_or_else(|| {
+                // A mesh let go of may have had the same number.
+                self.last = None;
                 let made = shape.own_triangles()?;
                 self.solids
                     .add_mesh(&gpu.device, &gpu.queue, &mesh_from(&made))
@@ -428,6 +432,8 @@ pub(super) fn kind_of(entity: &game::world::Entity) -> (Icon, &'static str) {
         (Icon::Person, "Character")
     } else if let Some(shape) = is.and_then(|is| is.shape.as_ref()) {
         (Icon::Cube, shape.is.name())
+    } else if is.is_some_and(|is| is.ground.is_some()) {
+        (Icon::Cube, "Ground")
     } else if is.is_some_and(|is| is.model.is_some()) {
         (Icon::Cube, "Model")
     } else if let Some(area) = is.and_then(|is| is.area.as_ref()) {
@@ -539,6 +545,7 @@ impl Editor {
             .is_none_or(|shown| shown.target.size() != view.size);
         self.prepare(gpu, view.size, wgpu::FilterMode::Linear);
         self.keep_models(ui.ctx());
+        let brushed = self.brushed3();
         let drawn = self.drawn3.get_or_insert_with(|| Drawn3::new(gpu));
         if Self::put_models(
             &mut self.models,
@@ -550,6 +557,9 @@ impl Editor {
             drawn.last = None;
         }
         drawn.keep_own_shapes(gpu, &self.world);
+        if drawn.grounds.follow(gpu, &mut drawn.solids, &self.world) {
+            drawn.last = None;
+        }
         let Some(target) = &self.shown else {
             return;
         };
@@ -579,6 +589,25 @@ impl Editor {
                     stands: Stands { ways, at: place.at },
                     tint: flashed(world, id, if plain { [0.5; 3] } else { [1.0; 3] }),
                     shades: !model.no_shadow,
+                    picked: is_picked,
+                }))
+            })
+            .flatten();
+        let grounds = world.having(Kind::Ground3);
+        let grounds = grounds
+            .into_iter()
+            .filter(|id| !world.hidden(*id))
+            .filter_map(|id| {
+                let place = place_of(id)?;
+                let ways = place.turn.0.map(|way| way.map(|v| v * place.size));
+                // Outlined all over it would only be in the way of the brush.
+                let is_picked = is_picked(world, picked, id) && brushed != Some(id);
+                let tint = if plain { [0.5; 3] } else { [1.0; 3] };
+                Some(drawn.grounds.pieces(id).map(move |mesh| Solid {
+                    mesh,
+                    stands: Stands { ways, at: place.at },
+                    tint,
+                    shades: true,
                     picked: is_picked,
                 }))
             })
@@ -638,6 +667,7 @@ impl Editor {
                 })
             })
             .chain(of_models)
+            .chain(grounds)
             .chain(pools)
             .collect();
         let grid = (edit && self.snapping.show_grid).then(|| Grid {
@@ -739,6 +769,10 @@ impl Editor {
         self.go_round_and_along3(ui, &response, view);
         if response.hovered() {
             self.near3(ui, view, pointer);
+        }
+        if self.look3.round.is_none() && self.brush_ground3(ui, &response, view) {
+            self.hovered = None;
+            return;
         }
         let handled = self.look3.round.is_none() && self.drag_handles3(ui, &response, view);
         if let Some(at) = response.interact_pointer_pos()

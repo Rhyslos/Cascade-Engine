@@ -405,6 +405,17 @@ impl Kept {
         }
     }
 
+    /// Has its part `n` be another shape where it is.
+    pub(crate) fn reshape(&mut self, n: usize, shape: Shape) {
+        let at = self.at.near();
+        if let Some(part) = self.parts.get_mut(n) {
+            part.made.shape = shape;
+            part.skin = std::sync::OnceLock::new();
+            let solid = part.made.shape.solid();
+            (part.reach, part.now) = (reach(solid), solid.bounds(at + part.from, &part.table));
+        }
+    }
+
     /// How easily it's moved and turned, from its weight and what's locked.
     pub(crate) fn heft(&self) -> Heft {
         if !self.is_loose() {

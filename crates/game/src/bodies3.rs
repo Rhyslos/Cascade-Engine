@@ -11,13 +11,14 @@ use crate::areas3::Area3;
 use crate::bodies::Happened;
 use crate::body::Moves;
 use crate::character3::{Came, Finds, Steps};
+use crate::hills::Ground3;
 use crate::in3d::{In3d, Is3, Place3, Shape3, Shell3, Turn3};
 use crate::joints3::KnownJoint3;
 use crate::kinds::Kind;
 use crate::solid3::{Body3, Collider3, Going3};
 use crate::world::{EntityId, World};
 use physics3d::asking::Among;
-use physics3d::body::{Body, Key, Kind as Goes, Part};
+use physics3d::body::{Body, Key, Kind as Goes, Part, Surface};
 use physics3d::maths::{M3, Place, Turn, V3, v3};
 use physics3d::shapes::{Shape, Unfit};
 use physics3d::solids::{Barrel, Egg, Sided};
@@ -76,6 +77,8 @@ enum As3 {
     Model(Arc<Shell3>),
     /// Wrapped round a model.
     Wrapped(Arc<Shell3>),
+    /// Ground of hills, and what each of its earths is like to touch.
+    Hills(Box<Ground3>, Vec<Collider3>),
 }
 
 impl PartialEq for As3 {
@@ -85,6 +88,7 @@ impl PartialEq for As3 {
             (Self::Model(a), Self::Model(b)) | (Self::Wrapped(a), Self::Wrapped(b)) => {
                 Arc::ptr_eq(a, b)
             }
+            (Self::Hills(a, of_a), Self::Hills(b, of_b)) => a.is_same(b) && of_a == of_b,
             _ => false,
         }
     }
@@ -311,6 +315,24 @@ fn solids_of(own: &Shape3, by: f32) -> Result<Vec<(Shape, V3)>, Unfit> {
     }
 }
 
+/// The piece `which` of `ground`, `by` times its size, `earths` being what each
+/// it's made of is like to touch.
+fn hills(ground: &Ground3, earths: &[Collider3], which: usize, by: f32) -> Shape {
+    let surfaces = earths.iter().map(surface_of).collect();
+    Shape::from(ground.solid(which, by, surfaces))
+}
+
+/// What `collider` is like to touch, but for what it carries along.
+fn surface_of(collider: &Collider3) -> Surface {
+    Surface {
+        grip: collider.grip,
+        bounce: collider.bounce,
+        rolls: collider.rolls,
+        along: v(collider.along),
+        wins: collider.wins,
+    }
+}
+
 /// A piece of a drawn shape that's `size` big, as high as that says.
 fn raised(piece: &[[f32; 2]], [w, h, d]: [f32; 3]) -> Result<(Shape, V3), Unfit> {
     let count = piece.len() as u16;
@@ -462,6 +484,18 @@ impl Bodies3 {
                         };
                         As3::Shape(Box::new(bare))
                     }
+                    // Ground stands still, whatever its body's told.
+                    None if is.ground.is_some() => {
+                        let ground = is.ground.as_deref().filter(|_| !has_body)?;
+                        let earths = ground.earths.iter().map(|earth| {
+                            let mut own = collider.clone();
+                            if !earth.material.is_empty() {
+                                own.material.clone_from(&earth.material);
+                            }
+                            world.materials.felt3(&own)
+                        });
+                        As3::Hills(Box::new(ground.clone()), earths.collect())
+                    }
                     None if falls => As3::Wrapped(world.shell(id)?.clone()),
                     None => As3::Model(world.shell(id)?.clone()),
                 };
@@ -485,6 +519,9 @@ impl Bodies3 {
         for (n, from) in from.iter().enumerate() {
             let turn = turn_of(&from.turn);
             let solids = match &from.is {
+                As3::Hills(ground, earths) => (0..ground.count())
+                    .map(|n| (hills(ground, earths, n, from.by), V3::ZERO))
+                    .collect(),
                 As3::Shape(own) => solids_of(own, from.by).unwrap_or_default(),
                 As3::Wrapped(model) => {
                     let wrapped = model.wrapped().and_then(|w| match from.by {
@@ -509,11 +546,10 @@ impl Bodies3 {
                 let mut part = Part::new(solid);
                 part.at = v(from.at) + turn.turn(at);
                 part.turn = turn;
-                part.surface.grip = from.collider.grip;
-                part.surface.bounce = from.collider.bounce;
-                part.surface.rolls = from.collider.rolls;
-                part.surface.along = turn.turn(v(from.collider.along));
-                part.surface.wins = from.collider.wins;
+                part.surface = Surface {
+                    along: turn.turn(v(from.collider.along)),
+                    ..surface_of(&from.collider)
+                };
                 part.layers = u32::from(from.collider.layers);
                 part.weight = from.collider.heavy;
                 parts.push(part);
@@ -699,6 +735,24 @@ impl Bodies3 {
         body.tags = self.tag_bits(tags);
         if body.held {
             self.frozen.insert(owner);
+        }
+        if let Some(known) = self.known.get_mut(&owner)
+            && known.placed == place
+            && is_alike(&known.body, &body)
+            && let ([was], [now]) = (known.from.as_slice(), from.as_slice())
+            && let (As3::Hills(old, of_old), As3::Hills(new, of_new)) = (&was.is, &now.is)
+            && old.is_as_big(new)
+            && of_old == of_new
+            && (was.by, was.at, was.turn, &was.collider)
+                == (now.by, now.at, now.turn, &now.collider)
+        {
+            // Dug: only those of its pieces are made again.
+            for n in (0..new.count()).filter(|n| !old.is_same_piece(new, *n)) {
+                let shape = hills(new, of_new, n, now.by);
+                self.space.reshape(known.key, n, shape);
+            }
+            known.from = from;
+            return;
         }
         if let Some(known) = self.known.get_mut(&owner) {
             if known.from == from && is_alike(&known.body, &body) {
@@ -1260,9 +1314,10 @@ impl World {
                 .iter()
                 .filter_map(|(k, part)| bodies.made_of(*k, *part))
             {
+                let material = self.earth3(whose, at).unwrap_or(material).to_string();
                 if !material.is_empty() {
                     let at = self.heard_at3(at);
-                    self.feel_hit(material, whose, at, hit.speed);
+                    self.feel_hit(&material, whose, at, hit.speed);
                 }
             }
         }
@@ -1270,7 +1325,10 @@ impl World {
         happened.extend(report.hits.iter().filter_map(|hit| {
             let made_of = |key, part| {
                 let found = bodies.made_of(key, part);
-                found.map_or(String::new(), |(_, material)| material.to_string())
+                let at = hit.at.near().three();
+                found.map_or(String::new(), |(whose, material)| {
+                    self.earth3(whose, at).unwrap_or(material).to_string()
+                })
             };
             Some(Happened::Bumped3 {
                 a: name(&hit.a)?,

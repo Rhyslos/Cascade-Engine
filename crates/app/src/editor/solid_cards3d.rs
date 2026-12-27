@@ -75,6 +75,11 @@ impl<'a> Rows<'a> {
         }
     }
 
+    /// Notes whether a field made elsewhere is held.
+    pub(super) fn hold(&mut self, held: bool) {
+        self.holding |= held;
+    }
+
     /// Whether a field's held.
     pub(super) fn holding(&self) -> bool {
         self.holding
@@ -181,6 +186,7 @@ impl Editor {
             .filter(|_| now.collider.is_some())
             .map(|room| room * now.size.powi(3));
         let is = match (&now.shape, &now.model) {
+            (None, _) if now.ground.is_some() => SolidAs::Shape,
             (Some(_), _) => SolidAs::Shape,
             (None, Some(_)) => SolidAs::Model,
             (None, None) => SolidAs::Nothing,

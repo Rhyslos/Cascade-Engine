@@ -128,6 +128,12 @@ enum Goes {
 }
 
 impl Three {
+    /// Works out whether all of those next to it face as it does.
+    fn tell_level(&mut self) {
+        let is_flat = |n: &Option<V3>| n.is_some_and(|n| n.dot(self.out) > 0.999_9);
+        self.is_level = self.next.iter().all(is_flat);
+    }
+
     fn new([a, b, c]: [V3; 3], surface: u16) -> Option<Self> {
         let (out, twice) = (b - a).cross(c - a).direction();
         let longest = most(
@@ -395,6 +401,101 @@ impl Ground {
         triangles: impl IntoIterator<Item = ([V3; 3], u16)>,
         surfaces: Vec<Surface>,
     ) -> Result<Self, Unfit> {
+        Self::beside(triangles, surfaces, [])
+    }
+
+    /// Ground there's nothing of: a piece of bigger ground that's all hole.
+    pub fn none() -> Self {
+        Self {
+            threes: Vec::new(),
+            rooms: Vec::new(),
+            bounds: Bounds::new(V3::ZERO, V3::ZERO),
+            surfaces: Vec::new(),
+        }
+    }
+
+    /// A piece of ground of even cells, `across` of them each way, much quicker
+    /// than from triangles that don't know each other. `corner` tells where a
+    /// cell's first corner is, the next being one to the right and one ahead;
+    /// `cell` whether it's cut from that corner to the one across, or the other
+    /// way, and which of the `surfaces` it has: none for a hole. Both are asked
+    /// of those right beside the piece as well.
+    pub fn of_cells(
+        across: i32,
+        corner: &dyn Fn(i32, i32) -> V3,
+        cell: &dyn Fn(i32, i32) -> Option<(bool, u16)>,
+        surfaces: Vec<Surface>,
+    ) -> Self {
+        let wide = (across + 2) as usize;
+        let at = |x: i32, z: i32| (z + 1) as usize * wide + (x + 1) as usize;
+        let corners: Vec<V3> = (-1..across + 2)
+            .flat_map(|z| (-1..across + 2).map(move |x| corner(x, z)))
+            .collect();
+        let corner = |x: i32, z: i32| corners[(z + 1) as usize * (wide + 1) + (x + 1) as usize];
+        let mut two: Vec<Option<(bool, [Three; 2])>> = Vec::with_capacity(wide * wide);
+        for z in -1..=across {
+            for x in -1..=across {
+                two.push(cell(x, z).and_then(|(is_first, surface)| {
+                    let (a, b) = (corner(x, z), corner(x + 1, z));
+                    let (c, d) = (corner(x + 1, z + 1), corner(x, z + 1));
+                    let [one, other] = if is_first {
+                        [[a, d, c], [a, c, b]]
+                    } else {
+                        [[a, d, b], [d, c, b]]
+                    };
+                    let both = [Three::new(one, surface)?, Three::new(other, surface)?];
+                    Some((is_first, both))
+                }));
+            }
+        }
+        let mut threes = Vec::with_capacity(2 * (across * across) as usize);
+        for z in 0..across {
+            for x in 0..across {
+                let Some((is_first, both)) = two[at(x, z)] else {
+                    continue;
+                };
+                // The triangle of a cell beside this one that lies along it.
+                let of = |x: i32, z: i32, which: [usize; 2]| {
+                    let (is_first, both) = two[at(x, z)].as_ref()?;
+                    Some(both[which[usize::from(!is_first)]].out)
+                };
+                let left = of(x - 1, z, [1, 1]);
+                let right = of(x + 1, z, [0, 0]);
+                let near = of(x, z - 1, [0, 1]);
+                let ahead = of(x, z + 1, [1, 0]);
+                let [mut one, mut other] = both;
+                let (to_other, to_one) = (Some(other.out), Some(one.out));
+                (one.next, other.next) = if is_first {
+                    ([left, ahead, to_other], [to_one, right, near])
+                } else {
+                    ([left, to_other, near], [ahead, right, to_one])
+                };
+                for mut three in [one, other] {
+                    three.tell_level();
+                    threes.push(three);
+                }
+            }
+        }
+        if threes.is_empty() {
+            return Self::none();
+        }
+        let rooms = rooms_of(&mut threes);
+        Self {
+            bounds: rooms[0].bounds,
+            rooms,
+            threes,
+            surfaces,
+        }
+    }
+
+    /// The same as [`Ground::new`] for a piece of bigger ground: the triangles
+    /// `beside` it are other pieces', here only so nothing trips where they
+    /// meet.
+    pub fn beside(
+        triangles: impl IntoIterator<Item = ([V3; 3], u16)>,
+        surfaces: Vec<Surface>,
+        beside: impl IntoIterator<Item = [V3; 3]>,
+    ) -> Result<Self, Unfit> {
         let mut corners = Corners::default();
         let mut threes: Vec<Three> = Vec::new();
         let mut edges: BTreeMap<(u32, u32), Vec<u32>> = BTreeMap::new();
@@ -430,6 +531,18 @@ impl Ground {
         if threes.is_empty() {
             return Err(Unfit::new("There's no triangle in it to stand on."));
         }
+        let count = threes.len();
+        for three in beside {
+            let Some(made) = Three::new(three, 0) else {
+                continue;
+            };
+            let name = three.map(|p| corners.number(p));
+            for n in 0..3 {
+                let edge = (name[n], name[(n + 1) % 3]);
+                edges.entry(edge).or_default().push(threes.len() as u32);
+            }
+            threes.push(made);
+        }
         for (three, name) in names.iter().enumerate() {
             let own = threes[three].out;
             for n in 0..3 {
@@ -440,6 +553,7 @@ impl Ground {
                 threes[three].next[n] = faces.max_by(|a, b| a.dot(own).total_cmp(&b.dot(own)));
             }
         }
+        threes.truncate(count);
         let mut ground = Self {
             rooms: rooms_of(&mut threes),
             threes,
@@ -448,10 +562,7 @@ impl Ground {
         };
         ground.bounds = ground.rooms[0].bounds;
         ground.close_edges();
-        for three in &mut ground.threes {
-            let is_flat = |n: &Option<V3>| n.is_some_and(|n| n.dot(three.out) > 0.999_9);
-            three.is_level = three.next.iter().all(is_flat);
-        }
+        ground.threes.iter_mut().for_each(Three::tell_level);
         Ok(ground)
     }
 
@@ -514,6 +625,9 @@ impl Ground {
 
     /// Tells `hear` the number of every triangle whose box meets `area`.
     fn near(&self, area: &Bounds, hear: &mut dyn FnMut(usize)) {
+        if self.rooms.is_empty() {
+            return;
+        }
         let mut next = [0u32; 64];
         let mut count = 1;
         while count > 0 {

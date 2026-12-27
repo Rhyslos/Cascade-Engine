@@ -9,6 +9,7 @@ use super::joints::{joint_of, keep as keep_joint};
 use crate::asking3::{Asked3, Hit3, Of3, Thrown3};
 use crate::body::HEAVIEST;
 use crate::body_calls3::Hits;
+use crate::hills::Brush;
 use crate::in3d::{In3d, Place3, Turn3, V3, along, length};
 use crate::joints::{Is, Joint};
 use crate::joints3::About;
@@ -199,6 +200,15 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     -- Pulls its body to a place in the world for this tick, as the mouse drags something: use it in
     -- update. Grip is where on it it's held: nothing for its middle.
     method pullTo(Vector3 place, Vector3 grip: nothing) { }
+    -- Digs its Ground at a place in the world, so deep in the middle and less towards the edge of
+    -- the radius; under 0, it heaps it up.
+    method dig(Vector3 at, float radius, float deep) { }
+    -- Levels its Ground round a place, to that place's height. Share 1 is all the way.
+    method levelGround(Vector3 at, float radius, float share: 1) { }
+    -- Makes a hole in its Ground round a place, or fills it again.
+    method setHole(Vector3 at, float radius, bool on: true) { }
+    -- How high its Ground is at a place, in the world: nothing in a hole or past its sides.
+    method float groundAt(Vector3 at) { return nothing; }
     -- What it stands on is made of, or nothing: for footsteps.
     method Material groundMaterial() { return nothing; }
     -- What its Trace meets first now, or nothing.
@@ -505,7 +515,7 @@ local function met(found)
 		point = V.vector3(found[2], found[3], found[4]),
 		normal = V.vector3(found[5], found[6], found[7]),
 		distance = found[8],
-		material = E.option("Material", engine.material3(found[1])),
+		material = E.option("Material", engine.material_at3(found[1], found[2], found[3], found[4])),
 	})
 end
 local function entities(numbers)
@@ -703,6 +713,23 @@ return {
 		end,
 		steer = function(e, degrees)
 			check(engine.set_joint3(ids[e], "steers", degrees or 0, 0))
+		end,
+		dig = function(e, at, radius, deep)
+			local x, y, z = needs(at, "entity.dig( … )", PLACE)
+			check(engine.dig3(ids[e], { x, y, z }, radius or 1, "raise", -(deep or 1)))
+		end,
+		levelGround = function(e, at, radius, share)
+			local x, y, z = needs(at, "entity.levelGround( … )", PLACE)
+			check(engine.dig3(ids[e], { x, y, z }, radius or 1, "level", share or 1))
+		end,
+		setHole = function(e, at, radius, on)
+			local x, y, z = needs(at, "entity.setHole( … )", PLACE)
+			check(engine.dig3(ids[e], { x, y, z }, radius or 1, "hole", if on == false then 0 else 1))
+		end,
+		groundAt = function(e, at)
+			local up, problem = engine.ground_at3(ids[e], needs(at, "entity.groundAt( … )", PLACE))
+			check(problem)
+			return up
 		end,
 		groundMaterial = function(e)
 			return E.option("Material", engine.ground_material3(ids[e]))
@@ -1299,6 +1326,76 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         context(lua, |c| {
             let id = from_number(&c.world, id)?;
             c.world.material3(id).map(str::to_string)
+        })
+    });
+    call!(lua, engine, "material_at3", |lua,
+                                        (id, x, y, z): (
+        f64,
+        f64,
+        f64,
+        f64
+    )| {
+        let at = kept("A place", x, y, z)?;
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            c.world.material_at3(id, at).map(str::to_string)
+        })
+    });
+    call!(lua, engine, "dig3", |lua,
+                                (id, at, wide, does, by): (
+        f64,
+        Vec<f64>,
+        f64,
+        String,
+        f64
+    )| {
+        let tool = match does.as_str() {
+            "raise" => "entity.dig",
+            "level" => "entity.levelGround",
+            _ => "entity.setHole",
+        };
+        let at = few(tool, &at)?;
+        context(lua, |c| {
+            let has = |is: &In3d| is.ground.is_some();
+            let id = match with(c, id, (tool, "Ground"), has) {
+                Ok(id) => id,
+                Err(why) => return Some(why),
+            };
+            let place = c.world.place3(id)?;
+            let [x, y, z] = place.into_own(at);
+            let size = place.size.max(f32::EPSILON);
+            let does = match does.as_str() {
+                "raise" => Brush::Raise(by as f32 / size),
+                "level" => Brush::Level(y, by as f32),
+                _ => Brush::Hole(by > 0.0),
+            };
+            let is = c.world.get_mut(id).and_then(|e| e.in3d.as_deref_mut());
+            if let Some(ground) = is.and_then(|is| is.ground.as_deref_mut()) {
+                ground.brush([x, z], wide as f32 / size, does);
+            }
+            None
+        })
+    });
+    call!(lua, engine, "ground_at3", |lua,
+                                      (id, x, y, z): (
+        f64,
+        f64,
+        f64,
+        f64
+    )| {
+        let at = kept("entity.groundAt", x, y, z)?;
+        context(lua, |c| {
+            let has = |is: &In3d| is.ground.is_some();
+            let id = match with(c, id, ("entity.groundAt", "Ground"), has) {
+                Ok(id) => id,
+                Err(why) => return (None, Some(why)),
+            };
+            let up = c.world.place3(id).and_then(|place| {
+                let [x, _, z] = place.into_own(at);
+                let ground = c.world.in3d(id)?.ground.as_deref()?;
+                Some(place.point([x, ground.at(x, z)?.0, z])[1])
+            });
+            (up.map(wide), None)
         })
     });
     call!(lua, engine, "set_material3", |lua,

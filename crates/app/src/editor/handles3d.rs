@@ -733,6 +733,10 @@ impl Editor {
     /// The handles, the line down to what's under it, and what a drag has done.
     pub(super) fn draw_handles3(&self, ui: &egui::Ui, view: &View3) {
         let painter = ui.painter_at(view.picture);
+        if self.brushed3().is_some() {
+            self.draw_brush3(ui, &painter, view);
+            return;
+        }
         self.line_down3(ui, &painter, view);
         let Some(seen) = self.seen3(view) else {
             return;
