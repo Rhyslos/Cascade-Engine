@@ -34,6 +34,8 @@ pub struct Walker {
     steepest: f32,
     step: f32,
     pill: Shape,
+    /// How it stands: up is y at first.
+    turn: Turn,
     /// The sole, and a narrower one for where it only grazes an edge.
     soles: [Shape; 2],
 }
@@ -54,7 +56,8 @@ pub struct On {
 /// What one move is to do.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Goes {
-    /// Across, by itself: how far, and which way.
+    /// Across, by itself: how far, and which way. What goes up in it counts for
+    /// nothing.
     pub by: V3,
     /// How far up it goes, or down under 0.
     pub rises: f32,
@@ -117,6 +120,7 @@ impl Walker {
             steepest: steep as f32 - 1.0e-3,
             step,
             pill,
+            turn: Turn::NONE,
             soles: [sole(SOLE)?, sole(SOLE - 0.1)?],
         })
     }
@@ -126,13 +130,34 @@ impl Walker {
         &self.pill
     }
 
+    /// Has it stand with its head the way `up` is from now on.
+    pub fn stands(&mut self, up: V3) {
+        self.turn = upright(V3::UP, up);
+    }
+
+    /// The way its head is.
+    pub fn up(&self) -> V3 {
+        self.turn.turn(V3::UP)
+    }
+
     /// Where its middle is, its feet at `feet`.
     pub fn middle(&self, feet: Place) -> Place {
+        feet.moved(self.up() * (0.5 * self.high))
+    }
+
+    /// The space as it sees it, its feet at `feet`.
+    fn seen<'a>(&self, space: &'a Space, feet: Place) -> Seen<'a> {
+        let turned = (self.turn != Turn::NONE).then(|| (feet, self.turn.table()));
+        Seen { space, turned }
+    }
+
+    /// Where its middle is as it sees the space.
+    fn mid(&self, feet: Place) -> Place {
         feet.moved(V3::UP * (0.5 * self.high))
     }
 
-    fn sweep(&self, space: &Space, feet: Place, by: V3, among: &Among<'_>) -> Option<Met> {
-        space.sweep(&self.pill, &M3::NONE, self.middle(feet), by, among)
+    fn sweep(&self, seen: &Seen<'_>, feet: Place, by: V3, among: &Among<'_>) -> Option<Met> {
+        seen.sweep(&self.pill, self.mid(feet), by, among)
     }
 
     fn is_level(&self, out: V3) -> bool {
@@ -140,7 +165,7 @@ impl Walker {
     }
 
     /// Out of whatever it's into at `feet`, and whether something still holds it.
-    fn out(&self, space: &Space, mut feet: Place, among: &Among<'_>) -> (Place, bool) {
+    fn out(&self, seen: &Seen<'_>, mut feet: Place, among: &Among<'_>) -> (Place, bool) {
         let mut left = FARTHEST_OUT;
         for n in 0..5 {
             let mut worst: Option<(f32, V3)> = None;
@@ -150,7 +175,7 @@ impl Walker {
                     worst = Some((deep, beside.out));
                 }
             };
-            space.beside(&self.pill, &M3::NONE, self.middle(feet), among, &mut hear);
+            seen.beside(&self.pill, self.mid(feet), among, &mut hear);
             let Some((deep, out)) = worst else {
                 return (feet, false);
             };
@@ -164,46 +189,20 @@ impl Walker {
         (feet, false)
     }
 
-    /// What it's into at `feet`, deeper than `deep`: each and how deep.
-    pub fn into(
-        &self,
-        space: &Space,
-        feet: Place,
-        deep: f32,
-        among: &Among<'_>,
-    ) -> Vec<(Key, f32)> {
-        let mut all: Vec<(Key, f32)> = Vec::new();
-        let mut hear = |beside: &Beside| {
-            let is = -beside.nearest();
-            match all.iter_mut().find(|(key, _)| *key == beside.key) {
-                Some((_, most)) if is > *most => *most = is,
-                None if is > deep => all.push((beside.key, is)),
-                _ => {}
-            }
-        };
-        space.beside(&self.pill, &M3::NONE, self.middle(feet), among, &mut hear);
-        all
-    }
-
-    /// Whether there's room for it at `feet`.
-    pub fn fits(&self, space: &Space, feet: Place, among: &Among<'_>) -> bool {
-        self.into(space, feet, 2.0 * SKIN, among).is_empty()
-    }
-
     /// What's under it from where it is to `down` under that.
-    fn floor(&self, space: &Space, feet: Place, down: f32, among: &Among<'_>) -> Option<Floor> {
+    fn floor(&self, seen: &Seen<'_>, feet: Place, down: f32, among: &Among<'_>) -> Option<Floor> {
         let by = |far: f32| V3::UP * -far;
         let rests = |met: &Met, far: f32| feet.y - f64::from(far * met.share);
         // The sole starts where the pill's as wide as it is: nothing's there.
         let up = self.round;
         let from = feet.moved(V3::UP * (up + 0.01));
-        let find = |sole: &Shape| space.sweep(sole, &M3::NONE, from, by(up + down), among);
+        let find = |sole: &Shape| seen.sweep(sole, from, by(up + down), among);
         let [wide, narrow] = &self.soles;
         let sole = find(wide).and_then(|m| match self.is_level(m.out) {
             true => Some(m),
             false => find(narrow),
         });
-        let pill = self.sweep(space, feet.moved(V3::UP * SKIN), by(down + SKIN), among);
+        let pill = self.sweep(seen, feet.moved(V3::UP * SKIN), by(down + SKIN), among);
         let pill = pill.map(|m| (rests(&m, down + SKIN) + f64::from(SKIN), m));
         // Where what the sole's on would be under its middle.
         let sole = sole.map(|m| {
@@ -262,7 +261,7 @@ impl Walker {
     /// how much of `by` it went.
     fn onto(
         &self,
-        space: &Space,
+        seen: &Seen<'_>,
         feet: Place,
         by: V3,
         step: f32,
@@ -273,7 +272,7 @@ impl Walker {
         // Far enough that its sole is on it.
         let least_far = (1.0 - SOLE) * self.round + 1.5 * SKIN;
         let far = most(long, least_far);
-        let room = |by: V3, from: Place| match self.sweep(space, from, by, among) {
+        let room = |by: V3, from: Place| match self.sweep(seen, from, by, among) {
             Some(met) => most(met.share - SKIN / by.length(), 0.0),
             None => 1.0,
         };
@@ -285,7 +284,7 @@ impl Walker {
             return None;
         }
         let down = (raised.y - feet.y) as f32;
-        let floor = self.floor(space, there, down, among)?;
+        let floor = self.floor(seen, there, down, among)?;
         let rises = (floor.high - feet.y) as f32;
         let fits = floor.is_level && rises > 0.0 && rises <= step + SKIN;
         let to = Place {
@@ -299,7 +298,7 @@ impl Walker {
     /// onto steps while it's `on` its feet, and along walls.
     fn across(
         &self,
-        space: &Space,
+        seen: &Seen<'_>,
         mut feet: Place,
         by: V3,
         on: Option<V3>,
@@ -322,7 +321,7 @@ impl Walker {
             let go = v3(left.x, rises, left.z);
             // A little over the ground, so it's never what's in the way.
             let from = feet.moved(V3::UP * SKIN);
-            let Some(hit) = self.sweep(space, from, go, among) else {
+            let Some(hit) = self.sweep(seen, from, go, among) else {
                 feet = feet.moved(go);
                 break;
             };
@@ -336,7 +335,7 @@ impl Walker {
                 continue;
             }
             if step > 0.0
-                && let Some((to, went, on)) = self.onto(space, feet, left, step, among)
+                && let Some((to, went, on)) = self.onto(seen, feet, left, step, among)
             {
                 (feet, ground) = (to, Some(on.out));
                 left = left * (1.0 - went);
@@ -366,7 +365,7 @@ impl Walker {
     }
 
     /// Falls by `down` from `feet`, along whatever is too steep to stand on.
-    fn down(&self, space: &Space, mut feet: Place, down: f32, among: &Among<'_>) -> Place {
+    fn down(&self, seen: &Seen<'_>, mut feet: Place, down: f32, among: &Among<'_>) -> Place {
         let mut left = V3::UP * -down;
         let mut steep: Vec<V3> = Vec::new();
         for _ in 0..TURNS {
@@ -374,7 +373,7 @@ impl Walker {
             if long < 1.0e-5 {
                 break;
             }
-            let Some(hit) = self.sweep(space, feet, left, among) else {
+            let Some(hit) = self.sweep(seen, feet, left, among) else {
                 return feet.moved(left);
             };
             let share = most(hit.share - 0.5 * SKIN / most(long, SKIN), 0.0);
@@ -394,6 +393,33 @@ impl Walker {
         feet
     }
 
+    /// What it's into at `feet`, deeper than `deep`: each and how deep.
+    pub fn into(
+        &self,
+        space: &Space,
+        feet: Place,
+        deep: f32,
+        among: &Among<'_>,
+    ) -> Vec<(Key, f32)> {
+        let mut all: Vec<(Key, f32)> = Vec::new();
+        let mut hear = |beside: &Beside| {
+            let is = -beside.nearest();
+            match all.iter_mut().find(|(key, _)| *key == beside.key) {
+                Some((_, most)) if is > *most => *most = is,
+                None if is > deep => all.push((beside.key, is)),
+                _ => {}
+            }
+        };
+        let table = self.turn.table();
+        space.beside(&self.pill, &table, self.middle(feet), among, &mut hear);
+        all
+    }
+
+    /// Whether there's room for it at `feet`.
+    pub fn fits(&self, space: &Space, feet: Place, among: &Among<'_>) -> bool {
+        self.into(space, feet, 2.0 * SKIN, among).is_empty()
+    }
+
     /// Moves it from `feet` as `goes` says. It keeps to the ground under it
     /// while it's on it and doesn't rise.
     pub fn go(&self, space: &Space, feet: Place, goes: &Goes, among: &Among<'_>) -> Walked {
@@ -403,14 +429,16 @@ impl Walker {
             on,
             carried,
         } = *goes;
-        let on = on.map(|on| on.out);
+        let seen = &self.seen(space, feet);
+        let on = on.map(|on| seen.back(on.out));
+        let (by, carried) = (seen.back(by), seen.back(carried));
         let mut done = Walked::default();
-        let (start, squeezed) = self.out(space, feet, among);
+        let (start, squeezed) = self.out(seen, seen.place(feet), among);
         done.squeezed = squeezed;
         let mut now = start;
         if rises > 0.0 {
             let up = V3::UP * rises;
-            match self.sweep(space, now, up, among) {
+            match self.sweep(seen, now, up, among) {
                 Some(met) => {
                     done.head = true;
                     now = now.moved(up * most(met.share - SKIN / rises, 0.0));
@@ -421,9 +449,9 @@ impl Walker {
         let stays = on.filter(|_| rises <= 0.0);
         let along = v3(carried.x, 0.0, carried.z);
         if along != V3::ZERO {
-            now = self.across(space, now, along, stays, among, &mut Vec::new());
+            now = self.across(seen, now, along, stays, among, &mut Vec::new());
         }
-        now = self.across(space, now, by, stays, among, &mut done.met);
+        now = self.across(seen, now, by, stays, among, &mut done.met);
         if rises <= 0.0 {
             let far = v3(by.x, 0.0, by.z).length();
             // As far down as a step, and as the steepest slope goes in this move.
@@ -433,14 +461,14 @@ impl Walker {
             } else {
                 falls
             };
-            let floor = self.floor(space, now, reach + SKIN, among);
+            let floor = self.floor(seen, now, reach + SKIN, among);
             match floor.filter(|f| f.is_level) {
                 Some(floor) => {
                     now.y = floor.high;
                     done.on = Some(floor.on);
                 }
                 None => {
-                    let fell = self.down(space, now, falls, among);
+                    let fell = self.down(seen, now, falls, among);
                     // Held where it can't get down any farther: wedged, it
                     // stands.
                     if falls > 1.0e-4
@@ -465,7 +493,7 @@ impl Walker {
             let under: Vec<Key> = done.on.iter().filter_map(|on| on.key).collect();
             let all: Vec<Key> = among.but.iter().copied().chain(under).collect();
             among.but = &all;
-            match self.sweep(space, now, up, &among) {
+            match self.sweep(seen, now, up, &among) {
                 Some(met) if carried.y > 0.0 => {
                     done.head = true;
                     now = now.moved(up * met.share);
@@ -474,13 +502,15 @@ impl Walker {
             }
         }
         done.feet = now;
-        done
+        seen.told(done)
     }
 
     /// Whether there's something to stand on in its way `by` from `feet`, up to
     /// `reach` over them, that it could climb onto.
     pub fn bank(&self, space: &Space, feet: Place, by: V3, reach: f32, among: &Among<'_>) -> bool {
-        self.onto(space, feet, v3(by.x, 0.0, by.z), reach, among)
+        let seen = &self.seen(space, feet);
+        let by = seen.back(by);
+        self.onto(seen, seen.place(feet), v3(by.x, 0.0, by.z), reach, among)
             .is_some()
     }
 
@@ -488,16 +518,18 @@ impl Walker {
     /// it meets; out of the water onto a step where there's one in its way.
     pub fn float(&self, space: &Space, feet: Place, by: V3, among: &Among<'_>) -> Walked {
         let mut done = Walked::default();
-        let (mut now, squeezed) = self.out(space, feet, among);
+        let seen = &self.seen(space, feet);
+        let start = seen.place(feet);
+        let (mut now, squeezed) = self.out(seen, start, among);
         done.squeezed = squeezed;
-        let mut left = by;
+        let mut left = seen.back(by);
         let mut sides: Vec<V3> = Vec::new();
         for _ in 0..TURNS {
             let long = left.length();
             if long < 1.0e-5 {
                 break;
             }
-            let Some(hit) = self.sweep(space, now, left, among) else {
+            let Some(hit) = self.sweep(seen, now, left, among) else {
                 now = now.moved(left);
                 break;
             };
@@ -507,7 +539,7 @@ impl Walker {
             let ahead = v3(left.x, 0.0, left.z);
             if !self.is_level(hit.out)
                 && hit.out.y > -0.1
-                && let Some((to, _, on)) = self.onto(space, now, ahead, self.step, among)
+                && let Some((to, _, on)) = self.onto(seen, now, ahead, self.step, among)
             {
                 done.on = Some(on);
                 now = to;
@@ -532,10 +564,86 @@ impl Walker {
             }
             sides.push(hit.out);
         }
-        done.stepped = (now.y - feet.y) as f32;
+        done.stepped = (now.y - start.y) as f32;
         done.feet = now;
+        seen.told(done)
+    }
+}
+
+/// The space as one that walks sees it: up is y to it, whichever way it stands.
+#[derive(Debug)]
+struct Seen<'a> {
+    space: &'a Space,
+    /// Where it's seen from and how that's turned: none for as it is.
+    turned: Option<(Place, M3)>,
+}
+
+impl Seen<'_> {
+    /// The world's way `v` as it's seen.
+    fn back(&self, v: V3) -> V3 {
+        self.turned.as_ref().map_or(v, |(_, table)| table.back(v))
+    }
+
+    /// The world's place `at` as it's seen.
+    fn place(&self, at: Place) -> Place {
+        let turned = self.turned.as_ref();
+        turned.map_or(at, |(from, table)| {
+            Place::at(table.back(at.seen_from(*from)))
+        })
+    }
+
+    fn sweep(&self, shape: &Shape, from: Place, by: V3, among: &Among<'_>) -> Option<Met> {
+        let Some((base, table)) = &self.turned else {
+            return self.space.sweep(shape, &M3::NONE, from, by, among);
+        };
+        let at = base.moved(table.turn(from.near()));
+        let mut met = self.space.sweep(shape, table, at, table.turn(by), among)?;
+        (met.at, met.out) = (self.place(met.at), table.back(met.out));
+        Some(met)
+    }
+
+    fn beside(&self, shape: &Shape, at: Place, among: &Among<'_>, hear: &mut dyn FnMut(&Beside)) {
+        let Some((base, table)) = &self.turned else {
+            return self.space.beside(shape, &M3::NONE, at, among, hear);
+        };
+        let at = base.moved(table.turn(at.near()));
+        // Only which way out and how deep is asked of it.
+        self.space.beside(shape, table, at, among, &mut |beside| {
+            let mut beside = *beside;
+            beside.out = table.back(beside.out);
+            hear(&beside);
+        });
+    }
+
+    /// What a move came to, told as the world has it.
+    fn told(&self, mut done: Walked) -> Walked {
+        let Some((base, table)) = &self.turned else {
+            return done;
+        };
+        done.feet = base.moved(table.turn(done.feet.near()));
+        if let Some(on) = &mut done.on {
+            (on.at, on.out) = (base.moved(table.turn(on.at.near())), table.turn(on.out));
+        }
+        for (_, out) in &mut done.met {
+            *out = table.turn(*out);
+        }
         done
     }
+}
+
+/// The shortest turn that takes the way `from` to the way `to`.
+pub fn upright(from: V3, to: V3) -> Turn {
+    let across = from.cross(to);
+    let (axis, long) = across.direction();
+    let along = from.dot(to);
+    if long < 1.0e-6 {
+        return if along > 0.0 {
+            Turn::NONE
+        } else {
+            Turn::about(from.beside(), HALF_TURN as f32)
+        };
+    }
+    Turn::about(axis, physics::maths::angle_of(long, along) as f32)
 }
 
 /// How fast it may seem to go before it's been put somewhere else instead, in
@@ -573,9 +681,11 @@ impl Walker {
     pub fn body(&self, feet: Place, weight: f32) -> (Body, Vec<Part>) {
         let body = Body {
             place: self.middle(feet),
+            turn: self.turn,
             weight: Some(weight),
             gravity: 0.0,
-            locks: [false, true, false],
+            // Any other way than y can't be locked: it's put back each tick.
+            locks: [false, self.turn == Turn::NONE, false],
             turn_locks: [true; 3],
             ..Body::default()
         };
@@ -604,10 +714,11 @@ impl Walker {
             return;
         };
         let went = walked.feet.seen_from(was) * (1.0 / seconds);
+        let up = self.up();
         let went = if went.length() > JUMPS {
             V3::ZERO
         } else {
-            v3(went.x, 0.0, went.z)
+            went - up * went.dot(up)
         };
         let holds = firm && wants == V3::ZERO;
         if space.made(key).is_some_and(|b| b.held != holds) {
@@ -617,7 +728,7 @@ impl Walker {
         let middle = self.middle(walked.feet);
         let stood = space.state(key).map(|s| s.place.seen_from(middle).length());
         if went != V3::ZERO || wants != V3::ZERO || stood.is_none_or(|by| by > 0.5 * SKIN) {
-            space.place(key, middle, Turn::NONE);
+            space.place(key, middle, self.turn);
             space.set_moving(key, went, V3::ZERO);
         }
         let is_loose = |key: Key| space.made(key).is_some_and(|b| b.kind == Kind::Falls);
@@ -638,7 +749,7 @@ impl Walker {
             space.push(key, back, None);
         }
         if let Some((on, at)) = on {
-            space.push(on, V3::UP * (-pull * weight) - back, Some(at));
+            space.push(on, up * (-pull * weight) - back, Some(at));
         }
     }
 }

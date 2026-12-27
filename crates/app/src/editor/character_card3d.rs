@@ -31,7 +31,7 @@ pub(super) fn carry(own: &mut Character3, before: &Character3, after: &Character
         )+ };
     }
     carry!(high wide run_speed speed_up slow_down jump_height time_up lower_jump grace
-        early_press fastest_fall swims low creeps flies steepest climbs pushes weight firm turns
+        early_press fastest_fall swims low creeps flies any_way steepest climbs pushes weight firm turns
         moves jump crouch on);
 }
 
@@ -173,6 +173,9 @@ fn character_rows(
     let r = fields::checkbox_row(ui, "Flies", &mut c.flies);
     let r = r.on_hover_text("Nothing pulls it down, and it goes where the camera looks");
     rows.note(&r, "flying");
+    let r = fields::checkbox_row(ui, "Stands the way gravity pulls", &mut c.any_way);
+    let r = r.on_hover_text("Round a planet, or on a ceiling: an area pulls it there");
+    rows.note(&r, "standing any way");
     fields::group_heading(ui, "Jumping");
     let mut number = |ui: &mut egui::Ui, row, value: &mut f32, range| {
         rows.number(ui, row, value, range, false);

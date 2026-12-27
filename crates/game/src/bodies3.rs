@@ -21,7 +21,7 @@ use physics3d::maths::{M3, Place, Turn, V3, v3};
 use physics3d::shapes::{Shape, Unfit};
 use physics3d::solids::{Barrel, Egg, Sided};
 use physics3d::space::{Settings, Space};
-use physics3d::walker::{Goes as Moves3, On, Stands, Walker};
+use physics3d::walker::{Goes as Moves3, On, Stands, Walker, upright};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -123,6 +123,11 @@ struct Walks3 {
 }
 
 impl Walks3 {
+    fn stands(&mut self, up: V3) {
+        self.walker.stands(up);
+        self.low.stands(up);
+    }
+
     fn now(&self) -> &Walker {
         if self.is_low { &self.low } else { &self.walker }
     }
@@ -133,6 +138,10 @@ const CRUSHES: u8 = 3;
 /// What loose things push it with slower than this, in metres a second, it
 /// holds on its feet.
 const HOLDS: f32 = 0.3;
+/// How quickly one that stands any way tips to where up is, in radians a second.
+const TIPS: f32 = 6.0;
+/// Pulled less hard than this, there's no down.
+const NO_PULL: f32 = 0.05;
 
 /// The 3D physics of a level, and which entity is which body.
 #[derive(Debug, Clone)]
@@ -601,6 +610,60 @@ impl Bodies3 {
         );
     }
 
+    /// Has the character of `id`, whose head was the way `up`, stand the way
+    /// things fall where it is, if it stands `any_way`, turning to it over a few
+    /// ticks: the way its head is then, and how hard it's pulled, 1 as usual.
+    pub(crate) fn stand_up(
+        &mut self,
+        id: EntityId,
+        any_way: bool,
+        up: V3,
+        seconds: f32,
+    ) -> Option<(V3, f32)> {
+        if !any_way && up == V3::UP {
+            return Some((up, 1.0));
+        }
+        let known = self.known.get_mut(&id)?;
+        let walks = known.walks.as_mut()?;
+        let feet = Place::at(v(known.placed.at));
+        let mut middle = walks.now().middle(feet);
+        if walks.now().up() != up {
+            // Just put in, it stands as it did.
+            walks.stands(up);
+            middle = walks.now().middle(feet);
+        }
+        let (down, hard) = self.space.pull(middle).direction();
+        let to = match any_way {
+            true if hard < NO_PULL => up,
+            true => -down,
+            false => V3::UP,
+        };
+        let share = if any_way {
+            hard / GRAVITY3[1].abs()
+        } else {
+            1.0
+        };
+        if to == up {
+            return Some((up, share));
+        }
+        let turn = upright(up, to).as_way();
+        let to = if turn.length() > TIPS * seconds {
+            let (about, _) = turn.direction();
+            Turn::about(about, TIPS * seconds).turn(up).direction().0
+        } else {
+            to
+        };
+        walks.stands(to);
+        if walks.on.is_none() {
+            // In the air it turns about its middle.
+            let feet = middle.moved(middle.seen_from(walks.now().middle(middle)));
+            known.placed.at = feet.near().three();
+        }
+        let is_up = to == V3::UP;
+        self.space.remake(known.key, |body| body.locks[1] = is_up);
+        Some((to, share))
+    }
+
     /// Moves the character of `id` on by a tick `seconds` long, as `steps` says
     /// of what it finds: where its feet are then, how far round what it's on
     /// turned it in degrees, what it did, and what came of that.
@@ -624,11 +687,13 @@ impl Bodies3 {
             // carries the less the lighter than the rider it is.
             let state = self.space.state(key)?;
             let share = (state.weight / walks.from[4]).min(1.0);
-            Some(v3(speed.x, 0.0, speed.z) * share)
+            let up = walks.now().up();
+            Some((speed - up * speed.dot(up)) * share)
         });
         let carries = carries.unwrap_or(V3::ZERO);
         let spins = on.filter(|(_, key)| by_hand(&self.space, *key));
-        let spins = spins.and_then(|(_, key)| Some(self.space.state(key)?.spinning.y));
+        let up = walks.now().up();
+        let spins = spins.and_then(|(_, key)| Some(self.space.state(key)?.spinning.dot(up)));
         let own = [key];
         let mut among = Among {
             but: &own,
@@ -643,12 +708,13 @@ impl Bodies3 {
         among.but = &but;
         let steps = steps(&Finds {
             on: walks.on,
+            pulls: 1.0,
             carries,
             deep: self.space.deep(feet).unwrap_or(0.0),
             shoved: if walks.from[7] > 0.0 {
                 V3::ZERO
             } else {
-                shoved(&self.space, key, walks.on.and_then(|on| on.key))
+                shoved(&self.space, key, up, walks.on.and_then(|on| on.key))
             },
             is_low: walks.is_low && !walks.walker.fits(&self.space, feet, &among),
         });
@@ -664,8 +730,8 @@ impl Bodies3 {
             walks.now().float(&self.space, feet, by, &among)
         } else {
             let goes = Moves3 {
-                by: v3(by.x, 0.0, by.z),
-                rises: by.y,
+                by: by - up * by.dot(up),
+                rises: by.dot(up),
                 on: walks.on.filter(|_| !steps.leaves),
                 carried: if steps.leaves {
                     V3::ZERO
@@ -681,7 +747,7 @@ impl Bodies3 {
         };
         // Out of the water onto a bank as high as itself.
         let climbs = steps.swims && walked.on.is_none() && {
-            let (ahead, far) = v3(steps.wants.x, 0.0, steps.wants.z).direction();
+            let (ahead, far) = (steps.wants - up * steps.wants.dot(up)).direction();
             let (walker, high) = (walks.now(), walks.from[0]);
             far > 0.0 && walker.bank(&self.space, walked.feet, ahead * 0.1, high, &among)
         };
@@ -712,7 +778,7 @@ impl Bodies3 {
         let stands = Stands {
             was: feet,
             walked: &walked,
-            wants: v3(steps.wants.x, 0.0, steps.wants.z),
+            wants: steps.wants - up * steps.wants.dot(up),
             pushes: walks.from[5],
             pull: self.space.settings().gravity.length(),
             firm: walks.from[7] > 0.0,
@@ -942,16 +1008,16 @@ fn by_hand(space: &Space, key: Key) -> bool {
     made.is_some_and(|b| b.kind == Goes::Moved)
 }
 
-/// How fast what's loose shoves the character called `key` across, but for what
-/// it stands `on`.
-fn shoved(space: &Space, key: Key, on: Option<Key>) -> V3 {
+/// How fast what's loose shoves the character called `key`, whose head is the
+/// way `up`, but for what it stands `on`.
+fn shoved(space: &Space, key: Key, up: V3, on: Option<Key>) -> V3 {
     let mut shoved = V3::ZERO;
     for met in space.meetings(key) {
         let is_loose = space.made(met.other).is_some_and(|b| b.kind == Goes::Falls);
         if !is_loose || on == Some(met.other) {
             continue;
         }
-        let (way, level) = v3(met.way.x, 0.0, met.way.z).direction();
+        let (way, level) = (met.way - up * met.way.dot(up)).direction();
         let speed = space.speed_at(met.other, met.at).unwrap_or(V3::ZERO);
         let lack = speed.dot(way) - HOLDS - shoved.dot(way);
         if level > 0.3 && lack > 0.0 {

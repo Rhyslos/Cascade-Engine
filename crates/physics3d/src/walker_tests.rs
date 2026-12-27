@@ -681,3 +681,59 @@ fn it_goes_the_same_way_every_time() {
         (again.near().three().map(f32::to_bits), other)
     );
 }
+
+#[test]
+fn any_way_up_it_goes_as_it_does_upright() {
+    // A yard with stairs, a ramp and a wall, as it is and tipped over.
+    let scene = |turn: Turn| {
+        let mut space = Space::new(Settings::default());
+        let mut put = |key: Key, size: V3, at: V3, own: Turn| {
+            still(&mut space, key, size, turn.turn(at), turn.then(own));
+        };
+        put(1, v3(200.0, 2.0, 200.0), v3(0.0, -1.0, 0.0), Turn::NONE);
+        for n in 0..5 {
+            let up = 0.3 * (n + 1) as f32;
+            let at = v3(2.0 + 0.4 * (n as f32 + 0.5), 0.5 * up, 0.0);
+            put(10 + n, v3(0.4, up, 30.0), at, Turn::NONE);
+        }
+        put(20, v3(10.0, 1.5, 30.0), v3(9.0, 0.75, 0.0), Turn::NONE);
+        put(21, v3(1.0, 9.0, 30.0), v3(11.0, 0.0, 0.0), Turn::NONE);
+        put(
+            22,
+            v3(6.0, 1.0, 6.0),
+            v3(0.0, 0.0, 8.0),
+            Turn::about(v3(1.0, 0.0, 0.0), -0.5),
+        );
+        space
+    };
+    let plain = scene(Turn::NONE);
+    for (way, angle) in [
+        (v3(0.0, 0.0, 1.0), 0.7),
+        (v3(1.0, 0.0, 0.0), 1.5),
+        (v3(1.0, 0.0, 0.0), HALF_TURN as f32),
+        (v3(0.6, 0.0, 0.8), 2.4),
+    ] {
+        let turn = Turn::about(way, angle);
+        let tipped = scene(turn);
+        for (speed, ticks) in [(v3(5.0, 0.0, 0.7), 240), (v3(0.3, 0.0, 4.0), 160)] {
+            let (mut one, mut other) = (Someone::at(0.0, 0.5, 0.0), Someone::at(0.0, 0.5, 0.0));
+            other.walker.stands(turn.turn(V3::UP));
+            other.feet = Place::at(turn.turn(v3(0.0, 0.5, 0.0)));
+            let mut off_by = 0;
+            for n in 0..ticks {
+                one.tick(&plain, speed);
+                other.tick(&tipped, turn.turn(speed));
+                let off = turn.back(other.near()) - one.near();
+                // Up a step a tick sooner or later, now and then.
+                assert!(off.length() < 0.35, "{way:?} {angle}, {n}: {off:?}");
+                off_by += u32::from(off.length() > 0.02);
+            }
+            assert!(off_by < 6, "{way:?} {angle}: {off_by}");
+            assert!(
+                one.near().y > 1.0,
+                "up the stairs or the ramp: {:?}",
+                one.near()
+            );
+        }
+    }
+}

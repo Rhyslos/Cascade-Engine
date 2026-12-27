@@ -862,6 +862,13 @@ impl Space {
         depths.reduce(most)
     }
 
+    /// How things fall at the place `at`: a speed gained a second.
+    pub fn pull(&self, at: Place) -> V3 {
+        let world = self.settings.gravity;
+        let felt = self.forces.values().map(|f| f.pulls(at, world));
+        felt.fold(world, |all, by| all + by)
+    }
+
     /// What the trees call `holds`: a body, and which of its parts.
     pub(crate) fn held(&self, holds: u64) -> (Option<&Kept>, usize) {
         let (slot, part) = slot_and_part(holds);

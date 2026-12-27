@@ -111,6 +111,16 @@ impl Force for Gravity {
         Felt::pushed(pull * share, V3::ZERO)
     }
 
+    fn pulls(&self, at: Place, pull: V3) -> V3 {
+        if self.room.deep(at, true) < 0.0 {
+            V3::ZERO
+        } else if self.instead {
+            self.pull - pull
+        } else {
+            self.pull
+        }
+    }
+
     fn copy(&self) -> Box<dyn Force> {
         Box::new(self.clone())
     }
@@ -157,6 +167,19 @@ impl Force for Pull {
             firm: S3([turns, turns, turns, 0.0, 0.0, 0.0]).with(&S3::squared(along, -turns)),
             ..Felt::default()
         }
+    }
+
+    fn pulls(&self, at: Place, _: V3) -> V3 {
+        if self.room.deep(at, true) < 0.0 {
+            return V3::ZERO;
+        }
+        let (to, far) = self.to.seen_from(at).direction();
+        let fades = if self.fades > 0.0 {
+            most(1.0 - far / self.fades, 0.0)
+        } else {
+            1.0
+        };
+        to * (self.strength * fades)
     }
 
     fn copy(&self) -> Box<dyn Force> {
