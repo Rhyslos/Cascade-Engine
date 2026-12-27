@@ -397,7 +397,7 @@ impl Default for Shape3 {
         Self {
             is: Is3::Box,
             size: [1.0; 3],
-            colour: [0.72, 0.72, 0.70],
+            colour: [0.55; 3],
             no_shadow: false,
         }
     }
@@ -427,10 +427,10 @@ pub struct Sun3 {
 impl Default for Sun3 {
     fn default() -> Self {
         Self {
-            colour: [1.0, 0.863, 0.659],
+            colour: [1.0, 0.95, 0.87],
             bright: 1.0,
-            sky: [0.45, 0.66, 0.85],
-            foot: [0.82, 0.88, 0.89],
+            sky: [0.27, 0.39, 0.54],
+            foot: [0.60, 0.66, 0.71],
             fog: Some(40.0),
         }
     }
@@ -612,7 +612,7 @@ pub fn first_level() -> World {
 }
 
 /// A new floor's colour.
-const FLOOR: [f32; 3] = [0.36, 0.44, 0.27];
+const FLOOR: [f32; 3] = [0.25; 3];
 
 /// Why `is` can't be used as it is, if it can't.
 pub fn problem(is: &In3d) -> Option<String> {
