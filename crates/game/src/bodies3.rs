@@ -1414,6 +1414,13 @@ impl World {
                 }
             }
         }
+        for splash in &report.splashes {
+            let water = u32::try_from(splash.water).ok();
+            let water = water.and_then(|slot| self.at_slot(slot as usize));
+            if let Some((who, water)) = name(&splash.who).zip(water) {
+                self.splash3(water, who, splash.at.near().three(), splash.speed);
+            }
+        }
         self.note_sliding3(&bodies);
         happened.extend(report.hits.iter().filter_map(|hit| {
             let made_of = |key, part| {

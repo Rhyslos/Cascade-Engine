@@ -233,11 +233,55 @@ fn a_crate_rides_waves_that_go_on_as_they_were_from_a_saved_game() {
     let (text, _) = crate::level::write_played(&world, 0.0).unwrap();
     let mut again = crate::level::read(&text).unwrap();
     let at = [3.0, 0.0, 4.0];
-    assert_eq!(again.water3(at), world.water3(at));
+    let off = again.water3(at).unwrap() - world.water3(at).unwrap();
+    assert!(off.abs() < 0.03, "{off}");
     steps(&mut again, 0.5);
     steps(&mut world, 0.5);
-    assert_eq!(again.water3(at), world.water3(at));
+    // But for the ripples, which aren't kept.
+    let off = again.water3(at).unwrap() - world.water3(at).unwrap();
+    assert!(off.abs() < 0.03, "{off}");
     let calm = world.get_mut(sea).unwrap().in3d.as_mut().unwrap();
     calm.area.as_mut().unwrap().waves = 0.0;
-    assert_eq!(world.water3(at), Some(0.0));
+    assert!(world.water3(at).unwrap().abs() < 0.03);
+}
+
+#[test]
+fn a_splash_plays_its_moment_once_and_ripples_go_out_that_code_may_stir_too() {
+    let mut world = World::default();
+    let pool = Area3 {
+        size: [20.0, 4.0, 20.0],
+        splash: "splashes".into(),
+        ..Area3::default()
+    };
+    let pool = put(&mut world, "Pool", area([0.0, -4.0, 0.0], pool));
+    let boat = put(&mut world, "Boat", crate_of(0.5, [6.0, -0.25, 0.0]));
+    steps(&mut world, 1.0);
+    assert!(
+        world.take_felt(1).is_empty(),
+        "what lies in it doesn't splash"
+    );
+    assert!(!world.sea3(pool, 0.0).unwrap().is_stirred());
+    let falls = put(&mut world, "Falls", crate_of(0.5, [0.0, 3.0, 0.0]));
+    let mut told = Vec::new();
+    for tick in 0..120 {
+        steps(&mut world, 1.0 / 60.0);
+        told.extend(world.take_felt(1000 * (tick + 1)));
+    }
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!((told[0].moment.as_str(), told[0].on), ("splashes", falls));
+    let sea = world.sea3(pool, 0.0).unwrap();
+    assert!(sea.is_stirred());
+    let highest = (0..40).map(|n| sea.high(0.2 * n as f32, 1.0).0.abs());
+    assert!(highest.fold(0.0, f32::max) > 0.02);
+    // Under the boat, by hand: it's lifted.
+    let was = high(&world, boat);
+    let at = world.place3(boat).unwrap().at;
+    assert!(world.stir_water3([at[0], 0.0, at[2]], 1.5, 1.0));
+    let lifted = (0..20).map(|_| {
+        steps(&mut world, 1.0 / 60.0);
+        high(&world, boat) - was
+    });
+    let lifted = lifted.fold(0.0, f32::max);
+    assert!(lifted > 0.02, "{lifted}");
+    assert!(!world.stir_water3([0.0, 9.0, 0.0], 1.0, 1.0), "over it");
 }

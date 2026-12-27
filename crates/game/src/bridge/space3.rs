@@ -247,6 +247,9 @@ const OF_WORLD: &str =
     method Vector3 gravity() { return [0, -20, 0]; }
     -- How high the water is over or under a place, waves and all, or nothing where there's none.
     method float waterAt(Vector3 at) { return nothing; }
+    -- Lifts the water round a place, as something falling in does, and ripples go out from there:
+    -- under 0, it's pressed down. Whether there's water there.
+    method bool stirWater(Vector3 at, float radius: 0.5, float high: 0.3) { return false; }
     -- Sets how gravity pulls bodies.
     method setGravity(Vector3 pull) { }
     -- Pushes everything out from a place at once, hardest at its middle; walls shelter what's behind them. What it pushed.
@@ -817,6 +820,10 @@ return {
 					table.insert(found, V.vector3(numbers[n], numbers[n + 1], numbers[n + 2]))
 				end
 				return V.list(found, "Vector3")
+			end,
+			stirWater = function(_, at, radius, high)
+				local x, y, z = needs(at, "World.stirWater( … )", PLACE)
+				return engine.stir_water3({ x, y, z }, radius or 0.5, high or 0.3)
 			end,
 			waterAt = function(_, at)
 				return engine.water3(needs(at, "World.waterAt( … )", PLACE))
@@ -1941,6 +1948,16 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             let all = within(&c.world, at, distance as f32, &tag).into_iter();
             all.map(to_number).collect::<Vec<f64>>()
         })
+    });
+    call!(lua, engine, "stir_water3", |lua,
+                                       (at, radius, high): (
+        Vec<f64>,
+        f64,
+        f64
+    )| {
+        let at = few("World.stirWater", &at)?;
+        let [radius, high, _] = kept("World.stirWater", radius, high, 0.0)?;
+        context(lua, |c| c.world.stir_water3(at, radius, high))
     });
     call!(lua, engine, "water3", |lua, (x, y, z): (f64, f64, f64)| {
         let at = kept("World.waterAt", x, y, z)?;

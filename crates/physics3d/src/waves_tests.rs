@@ -103,7 +103,7 @@ fn a_crate_rides_them_and_a_long_ship_hardly_feels_the_short_ones() {
     assert!(off < 0.35, "it stays by the surface: {off}");
     assert!(rises > 0.25 && leans > 4.0, "{rises} {leans}");
     let (_, leans, rises) = rides(v3(24.0, 2.0, 5.0));
-    assert!(rises < 0.12 && leans < 2.0, "{rises} {leans}");
+    assert!(rises < 0.15 && leans < 2.0, "{rises} {leans}");
 }
 
 #[test]

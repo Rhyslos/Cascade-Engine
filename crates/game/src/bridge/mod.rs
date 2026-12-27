@@ -203,6 +203,7 @@ pub const CALLS: &[&str] = &[
     "seen3",
     "within3",
     "water3",
+    "stir_water3",
     "gravity3",
     "set_gravity3",
     "camera3",

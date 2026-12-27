@@ -8,6 +8,7 @@
 - **What's in the way, how deep, how near:** `Space::sweep`, `line`, `beside`, `nearest` and `far_apart` (`asking.rs`)
 - **Someone on their feet, walking, climbing stairs, pushing and swimming, any way up:** `Walker` (`walker.rs`)
 - **A solid round any points:** `Sided::wrapped` (`wrapping.rs`)
+- **Stirring water, and how high it is with that:** `Space::stir` and `Space::surface` (`space.rs`)
 - **A model cut into solids that keep its holes:** `carved` (`carving.rs`)
 - **Ground, caves and models to stand on:** `Ground` (`ground.rs`)
 - **Holding two bodies together:** `Space::put_joint` with a `Hold` (`joints.rs`)
@@ -24,6 +25,7 @@
 | `shapes.rs` | Balls, pills, boxes, and any other solid that answers `Convex`: how big and heavy each is, where its middle is and how hard it is to turn. |
 | `solids.rs` | A barrel, an egg and one with flat sides all round, each only answering `Convex`. |
 | `waves.rs` | Waves on water: how high it is anywhere at any time, for the physics and for whoever draws it. |
+| `ripples.rs` | What water does where something went through it: laid out in cells only where it's stirred, spreading and dying down. |
 | `wrapping.rs` | A solid wrapped tightly round points, for rocks, furniture and whatever else falls. |
 | `carving.rs` | A model cut into solids that don't bend inwards, laid out in small cells first: for mugs, chairs and arches that fall. |
 | `spinning.rs` | Carrying a spin on, so long things tumble as real ones do. |

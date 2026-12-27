@@ -8,8 +8,9 @@ use crate::kinds::Kind;
 use crate::world::{EntityId, World};
 use physics3d::areas::{Gravity, Pull, Room, Surface, Thick, Water, Wind};
 use physics3d::asking::Among;
-use physics3d::forces::{Felt, Force, Who};
+use physics3d::forces::{Felt, Force, Sees, Who};
 use physics3d::maths::{Bounds, Place, V3 as Way};
+use physics3d::ripples::Ripples;
 use physics3d::shapes::Shape;
 use physics3d::waves::Waves;
 use serde::{Deserialize, Serialize};
@@ -59,6 +60,10 @@ pub struct Area3 {
     /// The water's colour.
     #[serde(with = "crate::short")]
     pub colour: [f32; 3],
+    /// The moment played where something splashes into its water: empty for
+    /// none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub splash: String,
     /// The layers it's felt on and notices, one bit each: what shares one.
     #[serde(skip_serializing_if = "crate::solid3::is_first")]
     pub layers: u16,
@@ -78,6 +83,8 @@ fn is_nothing(v: &f32) -> bool {
     *v == 0.0
 }
 
+/// The slowest that something splashes into water, in metres a second.
+const SPLASHES: f32 = 1.5;
 /// How long waves are as made.
 const LONG: f32 = 8.0;
 /// The least and the most they are, in metres.
@@ -124,6 +131,7 @@ impl Area3 {
             long: LONG,
             heading: 0.0,
             colour: [0.16, 0.42, 0.55],
+            splash: String::new(),
             layers: 1,
             ball: false,
             off: false,
@@ -236,22 +244,31 @@ impl Area3 {
 
 /// The surface of an area of water, as it is now.
 #[derive(Debug, Clone)]
-pub struct Sea3 {
+pub struct Sea3<'a> {
     level: f32,
     waves: Option<Waves>,
+    ripples: Option<&'a Ripples>,
     now: f64,
 }
 
-impl Sea3 {
+impl Sea3<'_> {
     /// How high it is in the world over the place `x` across and `z` forward,
     /// and the way out of it there.
     pub fn high(&self, x: f32, z: f32) -> (f32, V3) {
-        let Some(waves) = &self.waves else {
-            return (self.level, [0.0, 1.0, 0.0]);
-        };
         let at = Place::new(f64::from(x), 0.0, f64::from(z));
-        let (high, up) = waves.high(at, self.now, 0.0);
-        (high as f32, up.three())
+        let (mut high, mut up) = match &self.waves {
+            Some(waves) => {
+                let (high, up) = waves.high(at, self.now, 0.0);
+                (high as f32, up)
+            }
+            None => (self.level, Way::UP),
+        };
+        if let Some(ripples) = self.ripples {
+            let (more, slope, _) = ripples.at(at, 0.0);
+            high += more;
+            up = (up * (1.0 / up.y.max(0.1)) - slope).unit_or(Way::UP);
+        }
+        (high, up.three())
     }
 
     /// When this is of, in seconds since the level began.
@@ -259,26 +276,53 @@ impl Sea3 {
         self.now
     }
 
-    /// Whether it has waves.
-    pub fn has_waves(&self) -> bool {
-        self.waves.is_some()
+    /// Whether it's anything but flat: it has waves, or something stirred it.
+    pub fn is_stirred(&self) -> bool {
+        self.waves.is_some() || self.ripples.is_some()
     }
 }
 
 impl World {
     /// The surface of the water `id` is, `late` seconds ago: none for what
     /// isn't water, or is off.
-    pub fn sea3(&self, id: EntityId, late: f32) -> Option<Sea3> {
+    pub fn sea3(&self, id: EntityId, late: f32) -> Option<Sea3<'_>> {
         let area = self.in3d(id)?.area.as_deref()?;
         if area.does != What::Water || area.off || self.hidden(id) {
             return None;
         }
         let place = self.place3(id)?;
+        let bodies = self.bodies3.get();
+        let ripples = bodies.and_then(|b| b.space().ripples(id.slot() as u64));
         Some(Sea3 {
+            ripples: ripples.filter(|ripples| !ripples.is_calm()),
             level: place.at[1] + area.size[1] * place.size,
             waves: area.waves_at(&place),
             now: self.area_time - f64::from(late),
         })
+    }
+
+    /// Lifts the water at the place `at`, so far `round` it, by so much, or
+    /// presses it down under 0: ripples go out from there. Whether there's any
+    /// there.
+    pub fn stir_water3(&mut self, at: V3, round: f32, by: f32) -> bool {
+        let mut bodies = self.lend_bodies3();
+        let at = Place::at(Way::of(at));
+        let stirred = bodies
+            .space_mut()
+            .stir(at, round.clamp(0.0, 20.0), by.clamp(-1.5, 1.5));
+        self.take_bodies3(bodies);
+        stirred
+    }
+
+    /// Plays the splash of the water `on` for `who`, that came into it at the
+    /// place `at` going so fast.
+    pub(crate) fn splash3(&mut self, on: EntityId, who: EntityId, at: V3, speed: f32) {
+        let area = self.in3d(on).and_then(|is| is.area.as_deref());
+        let splash = area.map(|a| a.splash.clone()).filter(|s| !s.is_empty());
+        if let Some(splash) = splash.filter(|_| speed > SPLASHES) {
+            let at = self.heard_at3(at);
+            self.play_felt(&splash, who, at, speed);
+        }
     }
 
     /// How high the water is over or under the place `at`: the highest there,
@@ -367,6 +411,22 @@ impl Force for OnLayers {
         self.does.pulls(at, pull)
     }
 
+    fn surface(&self, at: Place, now: f64, sees: Sees) -> Option<(f64, Way)> {
+        self.does.surface(at, now, sees)
+    }
+
+    fn ripples(&self) -> Option<&Ripples> {
+        self.does.ripples()
+    }
+
+    fn ripples_mut(&mut self) -> Option<&mut Ripples> {
+        self.does.ripples_mut()
+    }
+
+    fn current(&self) -> Way {
+        self.does.current()
+    }
+
     fn copy(&self) -> Box<dyn Force> {
         Box::new(self.clone())
     }
@@ -401,6 +461,9 @@ pub fn area3_problem(area: &Area3) -> Option<String> {
             "its waves are from {} to {} metres long, and go some way in degrees",
             LONGS[0], LONGS[1]
         ));
+    }
+    if area.splash.chars().count() > 200 {
+        return Some("its splash's name is too long".to_string());
     }
     let colours = area.colour.iter().all(|c| (0.0..=1.0).contains(c));
     (!colours).then(|| "its colour is three shares from 0 to 1".to_string())

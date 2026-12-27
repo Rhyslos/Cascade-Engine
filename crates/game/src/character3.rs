@@ -177,6 +177,9 @@ pub struct Goes3 {
     pub wall: bool,
     /// It swims.
     pub swims: bool,
+    /// It dived, and swims under water the way it looks.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub dived: bool,
     /// It crouches, or there's no room for it to stand up.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub low: bool,
@@ -200,6 +203,7 @@ impl Default for Goes3 {
             ground: false,
             wall: false,
             swims: false,
+            dived: false,
             low: false,
             climbs: false,
         }
@@ -229,6 +233,8 @@ const LONG_AGO: f32 = 1.0e6;
 const SWIMS: [f32; 2] = [0.66, 0.6];
 /// How deep it floats, of its height.
 const FLOATS: f32 = 0.74;
+/// How deep it's in, of its height, before it's under water without diving.
+const SUNK: f32 = 1.4;
 /// How much slower it wades, in water almost up to where it swims.
 const WADES: f32 = 0.45;
 /// How quickly it turns to face the way it goes, in degrees a second.
@@ -465,9 +471,15 @@ impl Character3 {
             };
         }
         if now.swims {
-            let surface = under < FLOATS + 0.1;
-            // Along the way it looks under water; on top, only diving does.
-            let dives = !surface || asks.ahead * asks.looks.y < -DIVES;
+            // Along the way it looks under water; on top, only diving does, not a
+            // wave going over it.
+            now.dived = if now.dived {
+                under > FLOATS + 0.1
+            } else {
+                asks.crouch || under > SUNK
+            };
+            let dives = now.dived || asks.ahead * asks.looks.y < -DIVES;
+            now.dived = dives;
             let level = v3(asks.looks.x, 0.0, asks.looks.z).length();
             let mut wants = asks.across * self.swims;
             if dives {
@@ -480,8 +492,9 @@ impl Character3 {
             } else if asks.crouch {
                 wants.y = -self.swims;
             } else if !dives || asks.ahead == 0.0 {
-                // Up to where it floats, slowly.
-                wants.y = ((under - FLOATS) * self.high * 4.0).clamp(-1.0, 1.0);
+                // Up to where it floats, slowly from far down.
+                let most = if now.dived { 1.0 } else { self.swims.max(1.0) };
+                wants.y = ((under - FLOATS) * self.high * 4.0).clamp(-most, most);
             }
             let speed = toward(moving, wants, STROKES * seconds);
             // Out of the water it goes with a leap.

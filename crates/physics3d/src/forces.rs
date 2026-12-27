@@ -4,6 +4,7 @@
 
 use crate::body::{Key, Part};
 use crate::maths::{Bounds, M3, Place, S3, V3};
+use crate::ripples::Ripples;
 
 /// A body as something that pushes it sees it.
 #[derive(Debug, Clone, Copy)]
@@ -121,6 +122,15 @@ impl Felt {
     }
 }
 
+/// How a surface is looked at.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Sees {
+    /// As it is right there, ripples and all.
+    Whole,
+    /// As something so big from its middle feels it, but for ripples.
+    Across(f32),
+}
+
 /// Something that pushes things.
 pub trait Force: std::fmt::Debug + Send + Sync {
     /// The box it's felt in, or everywhere.
@@ -140,6 +150,28 @@ pub trait Force: std::fmt::Debug + Send + Sync {
     /// gained a second. Only what pulls as gravity does adds any.
     fn pulls(&self, at: Place, pull: V3) -> V3 {
         let _ = (at, pull);
+        V3::ZERO
+    }
+
+    /// How high its surface is over or under the place `at`, and the way out of
+    /// it there, as `sees` says: none for what has no surface.
+    fn surface(&self, at: Place, now: f64, sees: Sees) -> Option<(f64, V3)> {
+        let _ = (at, now, sees);
+        None
+    }
+
+    /// The ripples on it, for one that has a surface to ripple.
+    fn ripples(&self) -> Option<&Ripples> {
+        None
+    }
+
+    /// The same, to stir.
+    fn ripples_mut(&mut self) -> Option<&mut Ripples> {
+        None
+    }
+
+    /// How fast that flows along.
+    fn current(&self) -> V3 {
         V3::ZERO
     }
 

@@ -3,12 +3,13 @@
 //! handing the next what it made.
 
 use crate::body::{Body, Kept, KeptPart, Key, Kind, Part};
-use crate::forces::{Felt, Force, Who};
+use crate::forces::{Felt, Force, Sees, Who};
 use crate::general::{self, Going};
 use crate::ground::{Ground, MOST_TOUCHES, OnGround};
 use crate::joins::{Still, mended};
 use crate::joints::{self, Given, Joint, JointKey, JointNow, KeptJoint, Ready as ReadyJoint};
 use crate::maths::{Bounds, M3, Place, S3, Turn, V3, least, most, v3, within};
+use crate::ripples::Ripples;
 use crate::shapes::{Shape, Unfit};
 use crate::solver::{self, Contact, Heft, Pushes, Quick, Ready, Soft, four, three};
 use crate::touching::{MARGIN, MOST_POINTS, SLOP, Touch, apart_along, touch_from};
@@ -293,6 +294,21 @@ pub struct Report {
     pub lost: Vec<Key>,
     /// The joints that broke, or lost a body they held.
     pub broke: Vec<JointKey>,
+    /// What came into water.
+    pub splashes: Vec<Splash>,
+}
+
+/// Something came into water.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Splash {
+    /// What.
+    pub who: Key,
+    /// Which force the water is.
+    pub water: u64,
+    /// Where, on its surface.
+    pub at: Place,
+    /// How fast it came down.
+    pub speed: f32,
 }
 
 /// How a body is now.
@@ -422,6 +438,8 @@ pub struct Space {
     changed: BTreeSet<(Key, Key)>,
     woke: Vec<Key>,
     forces: BTreeMap<u64, Box<dyn Force>>,
+    /// What's in which water, and when it last was.
+    wet: BTreeMap<(u64, Key), f64>,
     joints: BTreeMap<JointKey, KeptJoint>,
     /// The joints of each body that has any.
     joints_of: BTreeMap<Key, BTreeSet<JointKey>>,
@@ -942,7 +960,12 @@ impl Space {
 
     /// Adds something that pushes things ([`Force`]), in place of any of the
     /// same name. What it reaches wakes.
-    pub fn put_force(&mut self, name: u64, force: Box<dyn Force>) {
+    pub fn put_force(&mut self, name: u64, mut force: Box<dyn Force>) {
+        // Changed, water goes on rippling as it was.
+        let was = self.forces.get(&name).and_then(|was| was.ripples());
+        if let Some((now, was)) = force.ripples_mut().zip(was) {
+            now.go_on_from(was.clone());
+        }
         self.take_force(name);
         self.wake_in(force.reaches());
         self.forces.insert(name, force);
@@ -961,6 +984,101 @@ impl Space {
     pub fn deep(&self, at: Place) -> Option<f32> {
         let depths = self.forces.values().filter_map(|f| f.deep(at, self.now));
         depths.reduce(most)
+    }
+
+    /// How high the surface of the force `name` is over or under the place `at`,
+    /// and the way out of it there.
+    pub fn surface(&self, name: u64, at: Place) -> Option<(f64, V3)> {
+        self.forces.get(&name)?.surface(at, self.now, Sees::Whole)
+    }
+
+    /// The ripples on the water that's the force `name`.
+    pub fn ripples(&self, name: u64) -> Option<&Ripples> {
+        self.forces.get(&name)?.ripples()
+    }
+
+    /// Lifts the water at the place `at`, so far `round` it, by so much; under
+    /// 0, it's pressed down. Whether there's any there.
+    pub fn stir(&mut self, at: Place, round: f32, by: f32) -> bool {
+        let now = self.now;
+        let mut any = false;
+        for force in self.forces.values_mut() {
+            let is_by = |high: f64| (high - at.y).abs() <= f64::from(most(round, 0.5));
+            let over = V3::UP * most(round, 0.5);
+            let is_in = force.reaches().is_none_or(|b| {
+                let at = at.near();
+                b.meets(&Bounds::new(at - over, at + over))
+            });
+            let high = force.surface(at, now, Sees::Whole).map(|(high, _)| high);
+            if is_in
+                && high.is_some_and(is_by)
+                && let Some(ripples) = force.ripples_mut()
+            {
+                ripples.lift(at, round, by);
+                any = true;
+            }
+        }
+        any
+    }
+
+    /// The water stirred by what goes through it, and what came into it told.
+    fn stir_all(&mut self, seconds: f32) {
+        let has = |force: &dyn Force| force.ripples().is_some();
+        if !self.forces.values().any(|f| has(f.as_ref())) {
+            return;
+        }
+        let mut forces = std::mem::take(&mut self.forces);
+        let mut stirred: Vec<Bounds> = Vec::new();
+        let mut splashes: Vec<Splash> = Vec::new();
+        let mut wet: Vec<(u64, Key)> = Vec::new();
+        for (name, force) in &mut forces {
+            let Some(area) = force.reaches().filter(|_| has(force.as_ref())) else {
+                continue;
+            };
+            let mut slots: BTreeSet<(Key, u32)> = BTreeSet::new();
+            self.near_moving(&area, &mut |holds| {
+                let (slot, _) = slot_and_part(holds);
+                slots.extend(self.kept(slot).map(|k| (k.key, slot)));
+                true
+            });
+            let kept = slots.iter().filter_map(|(_, slot)| self.kept(*slot));
+            let bodies: Vec<(Who<'_>, f64)> = kept
+                .filter_map(|k| {
+                    Some((
+                        self.who(k),
+                        force.surface(k.at, self.now, Sees::Across(k.reach))?.0,
+                    ))
+                })
+                .collect();
+            let is_new = force.ripples().is_some_and(Ripples::is_new);
+            let current = force.current();
+            let Some(ripples) = force.ripples_mut() else {
+                continue;
+            };
+            let is_wet = ripples.step(seconds, current, &bodies);
+            for ((who, high), _) in bodies.iter().zip(is_wet).filter(|(_, wet)| *wet) {
+                wet.push((*name, who.key));
+                if !is_new && !self.wet.contains_key(&(*name, who.key)) {
+                    splashes.push(Splash {
+                        who: who.key,
+                        water: *name,
+                        at: Place { y: *high, ..who.at },
+                        speed: most(-who.moving.y, 0.0),
+                    });
+                }
+            }
+            let level = f64::from(area.high.y);
+            stirred.extend(ripples.wakes(level));
+        }
+        self.forces = forces;
+        // Bobbing out of it for a moment isn't leaving it.
+        let now = self.now;
+        self.wet.retain(|_, was| now - *was < DRIES);
+        self.wet.extend(wet.into_iter().map(|of| (of, now)));
+        self.report.splashes = splashes;
+        for area in stirred {
+            self.wake_in(Some(area));
+        }
     }
 
     /// How things fall at the place `at`: a speed gained a second.
@@ -1496,6 +1614,9 @@ fn pair_of(a: Key, b: Key) -> (Key, Key) {
     if a < b { (a, b) } else { (b, a) }
 }
 
+/// How long something's out of water before it splashes into it again, in
+/// seconds.
+const DRIES: f64 = 0.5;
 /// How fast a moved body that fell behind goes at least to catch up, units and
 /// radians a second.
 const CATCHES_UP: f32 = 1.0;
@@ -1559,6 +1680,7 @@ impl Space {
                 (kept.pushed, kept.twisted) = (V3::ZERO, V3::ZERO);
             }
         }
+        self.stir_all(seconds);
         self.tell();
         self.report.broke = std::mem::take(&mut self.broke);
         &self.report
@@ -2282,7 +2404,19 @@ impl Space {
         if self.forces.is_empty() {
             return all;
         }
-        let who = Who {
+        let who = self.who(kept);
+        let bounds = who.bounds();
+        for force in self.forces.values() {
+            if force.reaches().is_none_or(|r| r.meets(&bounds)) {
+                all = all.with(&force.felt(&who));
+            }
+        }
+        all
+    }
+
+    /// `kept` as what pushes it sees it.
+    fn who<'a>(&self, kept: &'a Kept) -> Who<'a> {
+        Who {
             key: kept.key,
             weight: kept.weight,
             at: kept.at,
@@ -2294,14 +2428,7 @@ impl Space {
             pull: self.settings.gravity * kept.made.gravity,
             now: self.now,
             parts: &kept.parts,
-        };
-        let bounds = who.bounds();
-        for force in self.forces.values() {
-            if force.reaches().is_none_or(|r| r.meets(&bounds)) {
-                all = all.with(&force.felt(&who));
-            }
         }
-        all
     }
 
     /// Every touch made ready to be pushed on.
