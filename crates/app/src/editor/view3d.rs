@@ -14,7 +14,7 @@ use game::in3d::{Is3, Place3, V3, along, dot, length};
 use game::kinds::Kind;
 use game::world::{EntityId, World};
 use render::eye::{Eye, Width};
-use render::solid::{Corner, Day, Grid, Mesh, MeshId, Scene, Solid, Solids, Stands};
+use render::solid::{Behind, Corner, Day, Grid, Mesh, MeshId, Scene, Solid, Solids, Stands};
 
 /// How much the view sees from top to bottom, in degrees.
 const ANGLE: f32 = 50.0;
@@ -31,8 +31,8 @@ const GLIDES: f32 = 0.26;
 /// How far off the middle of the view is when nothing's there, in units.
 const NOTHING_THERE: f32 = 12.0;
 /// A marker's half size, and the compass's, its ends' and how far in it is.
-const MARK: f32 = 11.0;
-const COMPASS: f32 = 30.0;
+const MARK: f32 = 10.0;
+const COMPASS: f32 = 26.0;
 const COMPASS_END: f32 = 8.0;
 /// How far a picked camera's edges and a picked sun's line are drawn, in units.
 const SHOWN_AHEAD: f32 = 2.0;
@@ -49,8 +49,8 @@ pub(super) struct Look3 {
     pub(super) speed: u8,
     /// The right button's held: the mouse looks and the keys fly.
     pub(super) flying: bool,
-    /// Drawn without its colours, all in one grey.
-    plain: bool,
+    /// How the level's drawn.
+    shown: Shown3,
     /// Where the mouse was when flying began, and goes back to.
     flew_from: Option<Pos2>,
     glide: Option<Glide>,
@@ -59,6 +59,42 @@ pub(super) struct Look3 {
     far: f32,
     /// The corner a box that picks is drawn from, and whether it adds.
     boxing: Option<(Pos2, bool)>,
+}
+
+/// How a level's drawn to work on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shown3 {
+    /// In its own colours, in an even white light on a dark ground.
+    Shaded,
+    /// As the game shows it: its sun, its sky and its fog.
+    Lit,
+    /// All in one grey.
+    Plain,
+}
+
+impl Shown3 {
+    const ALL: [(Self, &'static str, &'static str); 3] = [
+        (Self::Shaded, "Shaded", "even light"),
+        (Self::Lit, "Lit", "as the game"),
+        (Self::Plain, "Plain", "all grey"),
+    ];
+}
+
+/// The light a level's worked on in: white, from over the left shoulder.
+const WORK_LIGHT: Day = Day {
+    to_sun: [-0.42, 0.78, -0.46],
+    sun: [1.0; 3],
+    sun_bright: 0.62,
+    top: [0.62, 0.63, 0.65],
+    foot: [0.62, 0.63, 0.65],
+    ground: [0.42; 3],
+    fog: None,
+};
+
+/// `colour` as shares of 1.
+fn shares(colour: Color32) -> [f32; 3] {
+    let [r, g, b, _] = colour.to_array();
+    [r, g, b].map(|v| f32::from(v) / 255.0)
 }
 
 /// On its way somewhere.
@@ -78,7 +114,7 @@ impl Default for Look3 {
             up: -22.0,
             speed: 4,
             flying: false,
-            plain: false,
+            shown: Shown3::Shaded,
             flew_from: None,
             glide: None,
             round: None,
@@ -391,7 +427,7 @@ impl Editor {
         };
         let world = &self.world;
         let picked: &[EntityId] = if edit { self.selection.ids() } else { &[] };
-        let plain = edit && self.look3.plain;
+        let plain = edit && self.look3.shown == Shown3::Plain;
         let solids: Vec<Solid> = world
             .having(Kind::Shape3)
             .into_iter()
@@ -407,43 +443,32 @@ impl Editor {
                             .map(|n| place.turn.0[n].map(|v| v * shape.size[n] * place.size)),
                         at: place.at,
                     },
-                    tint: if plain { [0.75; 3] } else { shape.colour },
+                    tint: if plain { [0.5; 3] } else { shape.colour },
                     shades: !shape.no_shadow,
                     picked: is_picked(world, picked, id),
                 })
             })
             .collect();
-        // Under what's picked, or on what's in the middle of the view.
-        let grid = (edit && self.snapping.show_grid)
-            .then(|| match picked.first() {
-                Some(id) => {
-                    let at = world.place3(*id)?.at;
-                    let under = world.below3(*id).map_or(at[1], |met| met.at[1]);
-                    Some([at[0], under, at[2]])
-                }
-                None => {
-                    let met = world.met3(view.eye.at, view.eye.ways[2], None)?;
-                    (met.out[1] > 0.99).then_some(met.at)
-                }
-            })
-            .flatten()
-            .map(|at| Grid {
-                at,
-                cell: self.snapping.in_3d.cell,
-            });
-        let accent = colour::ACCENT.to_array();
+        let grid = (edit && self.snapping.show_grid).then(|| Grid {
+            height: 0.0,
+            cell: self.snapping.in_3d.cell,
+            axes: [shares(colour::AXIS_X), shares(colour::AXIS_Z)],
+        });
+        let in_game_light = !edit || self.look3.shown == Shown3::Lit;
         let scene = Scene {
             eye: view.eye,
-            day: if self.entity_file {
-                Day::default()
-            } else {
-                day_of(world)
+            day: match (in_game_light, self.entity_file) {
+                (false, _) => WORK_LIGHT,
+                (true, true) => Day::default(),
+                (true, false) => day_of(world),
             },
+            behind: (!in_game_light).then(|| Behind {
+                top: shares(colour::VIEW_TOP),
+                foot: shares(colour::VIEW_FOOT),
+                under: shares(colour::VIEW_UNDER),
+            }),
             grid,
-            outline: (
-                [0, 1, 2].map(|n| f32::from(accent[n]) / 255.0),
-                2.0 * view.per_point,
-            ),
+            outline: (shares(colour::ACCENT), 1.5 * view.per_point),
         };
         let same = !made_again
             && drawn
@@ -811,16 +836,27 @@ impl Editor {
     /// picked sun shines, and the box being drawn.
     fn marks3(&self, ui: &egui::Ui, view: &View3) {
         let painter = ui.painter_at(view.picture);
-        for id in self.selection.ids() {
-            let Some((is, place)) = self.world.in3d(*id).zip(self.world.place3(*id)) else {
+        for (id, entity) in self.world.iter() {
+            let Some(is) = entity.in3d.as_deref().filter(|_| !self.world.hidden(id)) else {
                 continue;
             };
+            if is.camera.is_none() && is.sun.is_none() {
+                continue;
+            }
+            let Some(place) = self.world.place3(id) else {
+                continue;
+            };
+            let ink = if self.selection.has(id) {
+                colour::ACCENT
+            } else {
+                colour::TEXT_META.gamma_multiply(0.6)
+            };
             if let Some(camera) = &is.camera {
-                self.camera_edges3(&painter, view, &place, camera.angle);
+                self.camera_edges3(&painter, view, &place, camera.angle, ink);
             }
             if is.sun.is_some() {
                 let to = along(place.at, place.turn.0[2], SHOWN_AHEAD);
-                line3(&painter, view, [place.at, to], colour::ACCENT);
+                line3(&painter, view, [place.at, to], ink);
             }
         }
         self.draw_handles3(ui, view);
@@ -835,11 +871,13 @@ impl Editor {
             } else {
                 Stroke::new(size::LINE, colour::STRONG_LINE)
             };
-            painter.circle(at, MARK, colour::PILL, ring);
+            let room = Rect::from_center_size(at, egui::Vec2::splat(2.0 * MARK));
+            let radius = size::radius::SMALL;
+            painter.rect(room, radius, colour::PILL, ring, egui::StrokeKind::Inside);
             let ink = if picked {
                 colour::ACCENT
             } else {
-                colour::TEXT_PRIMARY
+                colour::TEXT_BODY
             };
             let room = Rect::from_center_size(at, egui::Vec2::splat(size::ICON_SMALL));
             icons::icon(&painter, room, icon, ink);
@@ -858,7 +896,14 @@ impl Editor {
     }
 
     /// The edges of what a camera standing at `place` sees.
-    fn camera_edges3(&self, painter: &egui::Painter, view: &View3, place: &Place3, angle: f32) {
+    fn camera_edges3(
+        &self,
+        painter: &egui::Painter,
+        view: &View3,
+        place: &Place3,
+        angle: f32,
+        ink: Color32,
+    ) {
         let [w, h] = self.pixels.resolution.map(|n| n.max(1) as f32);
         let up = (angle.to_radians() / 2.0).tan() * SHOWN_AHEAD;
         let across = up * w / h;
@@ -876,8 +921,8 @@ impl Editor {
             corner(1.0, -1.0),
         ];
         for n in 0..4 {
-            line3(painter, view, [place.at, four[n]], colour::ACCENT);
-            line3(painter, view, [four[n], four[(n + 1) % 4]], colour::ACCENT);
+            line3(painter, view, [place.at, four[n]], ink);
+            line3(painter, view, [four[n], four[(n + 1) % 4]], ink);
         }
     }
 
@@ -920,17 +965,20 @@ impl Editor {
     /// How it's drawn, and what's shown over it.
     fn pills3(&mut self, ui: &mut egui::Ui, area: Rect) {
         let [x, top] = [area.left(), area.top()].map(|v| v + size::OVERLAY_INSET);
-        let words = if self.look3.plain { "Plain" } else { "Lit" };
+        let words = Shown3::ALL
+            .iter()
+            .find(|(shown, ..)| *shown == self.look3.shown)
+            .map_or("", |(_, name, _)| *name);
         let spot = pill_at(ui, x, top, words);
         let response = widgets::pill(ui, spot, words, true, false, "drawn pill")
             .on_hover_text("How the level's drawn here");
         egui::Popup::menu(&response).show(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.set_width(size::FILE_MENU_W);
-            for (plain, name) in [(false, "Lit"), (true, "Plain")] {
-                let mark = if self.look3.plain == plain { "✓" } else { "" };
-                if widgets::menu_row(ui, name, mark).clicked() {
-                    self.look3.plain = plain;
+            for (shown, name, what) in Shown3::ALL {
+                let mark = if self.look3.shown == shown { "✓" } else { "" };
+                if widgets::menu_row(ui, name, &format!("{what} {mark}")).clicked() {
+                    self.look3.shown = shown;
                     ui.close();
                 }
             }
@@ -1010,27 +1058,28 @@ impl Editor {
         };
         let under = response.hover_pos().and_then(on);
         let painter = ui.painter();
-        painter.circle_filled(centre, round, colour::PILL.gamma_multiply(0.7));
+        // Over a game's own sky it needs a ground of its own.
+        if self.look3.shown == Shown3::Lit {
+            let ground = colour::PILL.gamma_multiply(0.85);
+            painter.rect_filled(room, size::radius::CONTROL, ground);
+        }
         for (axis, plus, at, _) in &ends {
             let ink = axis_colour(*axis);
-            if *plus {
-                painter.line_segment([centre, *at], Stroke::new(2.0, ink));
-            }
             let lit = under == Some((*axis, *plus));
-            let fill = if *plus || lit {
-                ink
+            if lit {
+                let room = Rect::from_center_size(*at, egui::Vec2::splat(2.0 * COMPASS_END));
+                painter.rect_filled(room, size::radius::SMALL, colour::PRESSED);
+            }
+            // The line stops short of its letter.
+            let to = at.lerp(centre, COMPASS_END / COMPASS);
+            if *plus {
+                painter.line_segment([centre, to], Stroke::new(1.5, ink));
             } else {
-                crate::ui::theme::mix(ink, colour::PILL, 0.35)
-            };
-            painter.circle_filled(*at, COMPASS_END, fill);
+                painter.line_segment([centre, to], Stroke::new(1.0, ink.gamma_multiply(0.35)));
+            }
             if *plus || lit {
-                painter.text(
-                    *at,
-                    Align2::CENTER_CENTER,
-                    ["X", "Y", "Z"][*axis],
-                    text::small(),
-                    colour::ON_ACCENT,
-                );
+                let letter = ["X", "Y", "Z"][*axis];
+                painter.text(*at, Align2::CENTER_CENTER, letter, text::mono(), ink);
             }
         }
         let response = response.on_hover_text(match under {
@@ -1072,7 +1121,7 @@ pub(super) fn line3(painter: &egui::Painter, view: &View3, [a, b]: [V3; 2], ink:
         _ => (a, b),
     };
     if let Some(((from, _), (to, _))) = view.screen_of(a).zip(view.screen_of(b)) {
-        painter.line_segment([from, to], Stroke::new(1.5, ink));
+        painter.line_segment([from, to], Stroke::new(1.0, ink));
     }
 }
 

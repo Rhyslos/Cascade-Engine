@@ -102,13 +102,27 @@ impl Default for Day {
     }
 }
 
-/// The grid lying in the level.
+/// The grid lying in the level, as far as can be seen: every tenth line
+/// stronger, and the two through the middle of the level in their own colours.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Grid {
-    /// Its middle.
-    pub at: V3,
+    /// How high up it lies.
+    pub height: f32,
     /// How wide a cell is, in units.
     pub cell: f32,
+    /// The colours of the lines going across and forward through the middle.
+    pub axes: [[f32; 3]; 2],
+}
+
+/// What's behind a level that isn't seen in its own sky: plain colours.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Behind {
+    /// Straight up.
+    pub top: [f32; 3],
+    /// Just over the horizon.
+    pub foot: [f32; 3],
+    /// Under it.
+    pub under: [f32; 3],
 }
 
 /// What's seen in a picture, besides the solids.
@@ -118,6 +132,8 @@ pub struct Scene {
     pub eye: Eye,
     /// Its light.
     pub day: Day,
+    /// What's behind it all, in place of its sky.
+    pub behind: Option<Behind>,
     /// The grid, if it's shown.
     pub grid: Option<Grid>,
     /// The colour and width, in pixels, of the line round what's picked.
@@ -154,6 +170,11 @@ struct Uniforms {
     ground: [f32; 4],
     fog: [f32; 4],
     grid: [f32; 4],
+    grid_across: [f32; 4],
+    grid_forward: [f32; 4],
+    behind_top: [f32; 4],
+    behind_foot: [f32; 4],
+    behind_under: [f32; 4],
 }
 
 #[repr(C)]
@@ -876,6 +897,13 @@ fn uniforms(scene: &Scene, sun: &Sun, size: [u32; 2]) -> Uniforms {
     let is_flat = matches!(eye.width, Width::Flat(_));
     let fog = day.fog.filter(|_| !is_flat);
     let [begins, thick] = fog.unwrap_or([0.0, 1.0]);
+    let behind = scene.behind.unwrap_or(Behind {
+        top: day.top,
+        foot: day.foot,
+        under: day.foot,
+    });
+    let own = if scene.behind.is_some() { 1.0 } else { 0.0 };
+    let [across, forward] = scene.grid.map_or([[0.0; 3]; 2], |g| g.axes);
     Uniforms {
         clip: eye.to_clip(size),
         sun_clip: sun.to_clip(),
@@ -894,7 +922,18 @@ fn uniforms(scene: &Scene, sun: &Sun, size: [u32; 2]) -> Uniforms {
             if fog.is_some() { 1.0 } else { 0.0 },
             sun.dot / (2.0 * sun.reach),
         ],
-        grid: scene.grid.map_or([0.0; 4], |g| four(g.at, g.cell.max(0.0))),
+        // Lying round what's under the eye, and reaching farther the higher
+        // it's seen from.
+        grid: scene.grid.map_or([0.0; 4], |g| {
+            let high = (eye.at[1] - g.height).abs();
+            let far = (g.cell * 150.0).max(high * 40.0);
+            [g.cell.max(0.0), g.height, far, 0.0]
+        }),
+        grid_across: four(across, 0.0),
+        grid_forward: four(forward, 0.0),
+        behind_top: four(behind.top, own),
+        behind_foot: four(behind.foot, 0.0),
+        behind_under: four(behind.under, 0.0),
     }
 }
 

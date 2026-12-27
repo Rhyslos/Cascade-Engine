@@ -49,6 +49,7 @@ fn scene(eye: Eye) -> Scene {
             fog: None,
             ..Day::default()
         },
+        behind: None,
         grid: None,
         outline: ([0.36, 0.61, 1.0], 2.0),
     }
@@ -217,14 +218,17 @@ fn whats_picked_has_a_line_round_it_and_the_grid_lies_on_the_floor() {
     let eye = Eye::looking([0.0, 5.0, 0.0], 0.0, -90.0, Width::Flat(6.0));
     let mut seen = scene(eye);
     seen.grid = Some(Grid {
-        at: [0.0, 0.02, 0.0],
+        height: 0.02,
         cell: 1.0,
+        axes: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
     });
     solids.draw(&device, &queue, &target, &seen, &[floor]);
     let pixels = read(&device, &queue, &target);
-    // Twenty pixels a unit: a line through the middle, and none beside it.
-    let (line, beside) = (pixel(&pixels, [80.0, 50.0]), pixel(&pixels, [90.0, 50.0]));
-    assert!(line[0] > beside[0] + 30, "{line:?} {beside:?}");
+    // Twenty pixels a unit: the line forward through the middle in its own
+    // colour, one a unit beside it, and none between.
+    let [middle, line, beside] = [80.0, 100.0, 90.0].map(|x| pixel(&pixels, [x, 50.0]));
+    assert!(middle[2] > middle[0] + 40, "{middle:?}");
+    assert!(line[0] > beside[0] + 3, "{line:?} {beside:?}");
 }
 
 #[test]
