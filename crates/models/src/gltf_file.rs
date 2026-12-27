@@ -1,15 +1,17 @@
 //! Reading glTF 2.0: `.glb`, or `.gltf` with the files it names. Its shapes are
 //! put where its scene has them and joined by material.
 
+use crate::animation::{Animation, Between, Moves, Track};
 use crate::beside::{Files, is_beside, plain};
 use crate::model::{
     Corner, Limits, Material, Model, Part, Picture, Trouble, V3, cross, less, unit, written,
 };
 use crate::pictures;
+use crate::skeleton::{self, Bone, Hook, Hung, Rows, Skeleton, Stand};
 use base64::Engine as _;
 use gltf::accessor::{DataType, Dimensions};
 use gltf::mesh::Mode;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The most pieces a file's scene may have.
 const MOST_PIECES: usize = 200_000;
@@ -349,14 +351,16 @@ fn read_material(of: &gltf::Material<'_>, pictures: &mut Pictures<'_>) -> (Mater
 }
 
 /// The bones a piece hangs on, as they stand.
-struct Hung {
+struct OnBones {
+    /// Its skeleton's first hook of them.
+    first: usize,
     /// For each corner, up to four bones and how much of each.
     by: Vec<([u16; 4], [f32; 4])>,
     /// Where each bone puts what hangs on it.
     bones: Vec<Table>,
 }
 
-impl Hung {
+impl OnBones {
     /// Where corner `n` is put, all its bones together.
     fn table(&self, n: usize) -> Option<Table> {
         let (which, shares) = self.by.get(n)?;
@@ -378,6 +382,8 @@ impl Hung {
 /// One piece of its scene: where it's put.
 struct Piece<'a> {
     node: gltf::Node<'a>,
+    /// Which one it's in, of those found.
+    on: Option<usize>,
     stands: Table,
 }
 
@@ -386,29 +392,30 @@ fn pieces(file: &gltf::Gltf) -> Result<Vec<Piece<'_>>, Trouble> {
     let looped = || damaged("its pieces are in each other without end");
     let scene = file.default_scene().or_else(|| file.scenes().next());
     let mut found: Vec<Piece<'_>> = Vec::new();
-    let mut waiting: Vec<(gltf::Node<'_>, Table)> = match scene {
+    let mut waiting: Vec<(gltf::Node<'_>, Option<usize>, Table)> = match scene {
         Some(scene) => scene
             .nodes()
             .take(MOST_PIECES + 1)
-            .map(|n| (n, STRAIGHT))
+            .map(|n| (n, None, STRAIGHT))
             .collect(),
         None => file
             .nodes()
             .take(MOST_PIECES + 1)
-            .map(|n| (n, STRAIGHT))
+            .map(|n| (n, None, STRAIGHT))
             .collect(),
     };
     waiting.reverse();
-    while let Some((node, on)) = waiting.pop() {
+    while let Some((node, on, whole)) = waiting.pop() {
         // One piece may name millions in a small file.
         let inside = node.children().len();
         if found.len() + waiting.len() + inside >= MOST_PIECES {
             return Err(looped());
         }
-        let stands = then(&on, &node.transform().matrix());
-        let children: Vec<_> = node.children().map(|c| (c, stands)).collect();
+        let stands = then(&whole, &node.transform().matrix());
+        let own = Some(found.len());
+        let children: Vec<_> = node.children().map(|c| (c, own, stands)).collect();
         waiting.extend(children.into_iter().rev());
-        found.push(Piece { node, stands });
+        found.push(Piece { node, on, stands });
     }
     Ok(found)
 }
@@ -457,8 +464,9 @@ pub(crate) fn read(bytes: &[u8], files: &dyn Files, limits: &Limits) -> Result<M
     };
     let pieces = pieces(&file)?;
     let stands: HashMap<usize, Table> = pieces.iter().map(|p| (p.node.index(), p.stands)).collect();
+    let mut hangs = Hangs::of(&file, &pieces, &buffers);
     let mut all = (0usize, 0usize);
-    for piece in &pieces {
+    for (n, piece) in pieces.iter().enumerate() {
         let Some(mesh) = piece.node.mesh() else {
             continue;
         };
@@ -477,10 +485,14 @@ pub(crate) fn read(bytes: &[u8], files: &dyn Files, limits: &Limits) -> Result<M
                 return Err(Trouble::too_many(limits));
             }
             let material = shape.material().index().unwrap_or(plain);
-            let hung = piece
-                .node
-                .skin()
-                .and_then(|skin| hung_on(&skin, &shape, &buffers, &stands));
+            let skin = piece.node.skin();
+            let mut hung = skin
+                .as_ref()
+                .and_then(|skin| hung_on(skin, &shape, &buffers, &stands));
+            let hook = hangs.as_mut().and_then(|h| h.hook_of(n, piece));
+            if let (Some(hung), Some(skin), Some(hangs)) = (&mut hung, &skin, &hangs) {
+                hung.first = hangs.skins.get(skin.index()).copied().unwrap_or(0);
+            }
             let left_out = &mut model.left_out;
             let part = &mut model.parts[material];
             let first = part.triangles.len();
@@ -488,7 +500,7 @@ pub(crate) fn read(bytes: &[u8], files: &dyn Files, limits: &Limits) -> Result<M
                 &shape,
                 &buffers,
                 piece,
-                hung,
+                (hung, hook),
                 &moved[material],
                 part,
                 left_out,
@@ -497,12 +509,221 @@ pub(crate) fn read(bytes: &[u8], files: &dyn Files, limits: &Limits) -> Result<M
             model.piece(name, material, first);
         }
     }
-    if file.animations().len() > 0 {
-        let words = "Its animations: models stand still for now.";
-        model.left_out.push(words.to_string());
+    if let Some(hangs) = hangs.filter(|h| h.hooks.len() <= usize::from(u16::MAX)) {
+        model.animations = animations(&file, &buffers, &hangs, &mut model.left_out);
+        model.skeleton = Some(Skeleton {
+            bones: hangs.bones,
+            hooks: hangs.hooks,
+            root: skeleton::STRAIGHT,
+        });
     }
     model.materials = materials;
     model.finished()
+}
+
+/// `table` as the engine has it, its right being the file's left.
+fn ours_rows(table: &Table) -> Rows {
+    let sign = |n: usize| if n == 0 { -1.0 } else { 1.0 };
+    [0, 1, 2].map(|r| [0, 1, 2, 3].map(|c| table[c][r] * sign(r) * sign(c)))
+}
+
+/// How `node` stands in the one it's in, as the engine has it.
+fn stand_of(node: &gltf::Node<'_>) -> Stand {
+    let ([x, y, z], [a, b, c, w], size) = node.transform().decomposed();
+    Stand {
+        at: [-x, y, z],
+        turn: skeleton::tidy([a, -b, -c, w]),
+        size,
+    }
+}
+
+/// What a file's corners hang on, as it's gathered.
+struct Hangs {
+    bones: Vec<Bone>,
+    /// Which bone each piece of the scene is, if it's one; and by the file's own
+    /// numbers.
+    bone_of: Vec<Option<usize>>,
+    by_node: HashMap<usize, usize>,
+    hooks: Vec<Hook>,
+    /// Each skin's first hook.
+    skins: Vec<usize>,
+    /// The hook of each piece that hangs on no skin.
+    own: HashMap<usize, u16>,
+}
+
+impl Hangs {
+    /// The skeleton `file` has: none if nothing in it can move.
+    fn of(file: &gltf::Gltf, pieces: &[Piece<'_>], buffers: &[Vec<u8>]) -> Option<Self> {
+        let mut moves: HashSet<usize> = file
+            .skins()
+            .flat_map(|skin| skin.joints().map(|n| n.index()).collect::<Vec<_>>())
+            .collect();
+        for animation in file.animations() {
+            moves.extend(animation.channels().map(|c| c.target().node().index()));
+        }
+        let mut is_bone: Vec<bool> = (pieces.iter())
+            .map(|p| moves.contains(&p.node.index()))
+            .collect();
+        // What holds a bone is one, and what's between a bone and a shape on it.
+        for n in (0..pieces.len()).rev() {
+            if is_bone[n]
+                && let Some(on) = pieces[n].on
+            {
+                is_bone[on] = true;
+            }
+        }
+        for n in 0..pieces.len() {
+            let node = &pieces[n].node;
+            let is_loose = node.mesh().is_some() && node.skin().is_none();
+            let mut up = pieces[n].on.filter(|_| is_loose);
+            while let Some(at) = up.filter(|at| !is_bone[*at]) {
+                up = pieces[at].on;
+            }
+            let mut left = up.is_some().then_some(n);
+            while let Some(at) = left.filter(|at| !is_bone[*at]) {
+                is_bone[at] = true;
+                left = pieces[at].on;
+            }
+        }
+        if !is_bone.contains(&true) {
+            return None;
+        }
+        let mut made = Self {
+            bones: Vec::new(),
+            bone_of: vec![None; pieces.len()],
+            by_node: HashMap::new(),
+            hooks: Vec::new(),
+            skins: Vec::new(),
+            own: HashMap::new(),
+        };
+        for (n, piece) in pieces.iter().enumerate().filter(|(n, _)| is_bone[*n]) {
+            let own = made.bones.len();
+            made.bone_of[n] = Some(own);
+            made.by_node.insert(piece.node.index(), own);
+            let name = piece.node.name().filter(|name| !name.is_empty());
+            made.bones.push(Bone {
+                name: name.map_or_else(|| format!("Bone {}", own + 1), str::to_string),
+                on: piece.on.and_then(|on| made.bone_of[on]),
+                stands: stand_of(&piece.node),
+            });
+        }
+        let get = |buffer: gltf::Buffer<'_>| buffers.get(buffer.index()).map(Vec::as_slice);
+        for skin in file.skins() {
+            made.skins.push(made.hooks.len());
+            let undone_ok = skin.inverse_bind_matrices().is_none_or(|a| {
+                a.dimensions() == Dimensions::Mat4 && a.data_type() == DataType::F32
+            });
+            let undone: Vec<Table> = (skin.reader(get).read_inverse_bind_matrices())
+                .filter(|_| undone_ok)
+                .map(Iterator::collect)
+                .unwrap_or_default();
+            for (n, joint) in skin.joints().enumerate() {
+                made.hooks.push(Hook {
+                    bone: made.by_node.get(&joint.index()).copied(),
+                    own: ours_rows(undone.get(n).unwrap_or(&STRAIGHT)),
+                });
+            }
+        }
+        Some(made)
+    }
+
+    /// The hook of the piece `n`, `piece`, as one that hangs on no skin.
+    fn hook_of(&mut self, n: usize, piece: &Piece<'_>) -> Option<u16> {
+        if let Some(known) = self.own.get(&n) {
+            return Some(*known);
+        }
+        let hook = u16::try_from(self.hooks.len()).ok()?;
+        let bone = self.bone_of[n];
+        self.hooks.push(Hook {
+            bone,
+            own: match bone {
+                Some(_) => skeleton::STRAIGHT,
+                None => ours_rows(&piece.stands),
+            },
+        });
+        self.own.insert(n, hook);
+        Some(hook)
+    }
+}
+
+/// The most keys all a file's animations have together.
+const MOST_KEYS: usize = 8_000_000;
+
+/// The file's animations, of the bones `hangs` has.
+fn animations(
+    file: &gltf::Gltf,
+    buffers: &[Vec<u8>],
+    hangs: &Hangs,
+    left_out: &mut Vec<String>,
+) -> Vec<Animation> {
+    use gltf::animation::Interpolation;
+    use gltf::animation::util::ReadOutputs;
+    let get = |buffer: gltf::Buffer<'_>| buffers.get(buffer.index()).map(Vec::as_slice);
+    let mut left = MOST_KEYS;
+    let mut made: Vec<Animation> = Vec::new();
+    for (n, animation) in file.animations().enumerate() {
+        let mut one = Animation::default();
+        for channel in animation.channels() {
+            let reader = channel.reader(get);
+            let Some(bone) = hangs.by_node.get(&channel.target().node().index()) else {
+                continue;
+            };
+            let input = channel.sampler().input();
+            if input.data_type() != DataType::F32 || input.dimensions() != Dimensions::Scalar {
+                continue;
+            }
+            let Some(room) = left.checked_sub(input.count()) else {
+                left_out.push("Some of its animations: they're too long.".to_string());
+                return made;
+            };
+            left = room;
+            let Some((times, keys)) = reader.read_inputs().zip(reader.read_outputs()) else {
+                continue;
+            };
+            let moves = match keys {
+                ReadOutputs::Translations(all) => {
+                    Moves::At(all.map(|[x, y, z]| [-x, y, z]).collect())
+                }
+                ReadOutputs::Rotations(all) => {
+                    Moves::Turn(all.into_f32().map(|[x, y, z, w]| [x, -y, -z, w]).collect())
+                }
+                ReadOutputs::Scales(all) => Moves::Size(all.collect()),
+                ReadOutputs::MorphTargetWeights(_) => {
+                    left_out.push("The shapes its faces are pulled into.".to_string());
+                    continue;
+                }
+            };
+            let track = Track {
+                bone: *bone,
+                times: times.collect(),
+                between: match channel.sampler().interpolation() {
+                    Interpolation::Step => Between::Step,
+                    Interpolation::Linear => Between::Line,
+                    Interpolation::CubicSpline => Between::Curve,
+                },
+                moves,
+            };
+            if track.is_whole() {
+                one.long = one.long.max(track.times.last().copied().unwrap_or(0.0));
+                one.tracks.push(track);
+            }
+        }
+        // Some programs put the skeleton's name before its own.
+        let name = animation.name().unwrap_or_default();
+        let name = name.rsplit('|').next().unwrap_or_default().trim();
+        let mut name = if name.is_empty() {
+            format!("Animation {}", n + 1)
+        } else {
+            name.to_string()
+        };
+        while made.iter().any(|a| a.name == name) {
+            name.push_str(" again");
+        }
+        if !one.tracks.is_empty() {
+            made.push(Animation { name, ..one });
+        }
+    }
+    made
 }
 
 /// The bones `shape` hangs on.
@@ -511,7 +732,7 @@ fn hung_on(
     shape: &gltf::Primitive<'_>,
     buffers: &[Vec<u8>],
     stands: &HashMap<usize, Table>,
-) -> Option<Hung> {
+) -> Option<OnBones> {
     let get = |buffer: gltf::Buffer<'_>| buffers.get(buffer.index()).map(Vec::as_slice);
     let is_kind = |semantic: gltf::Semantic, kinds: &[DataType]| {
         shape
@@ -549,7 +770,11 @@ fn hung_on(
             then(stands, undone.get(n).unwrap_or(&STRAIGHT))
         })
         .collect();
-    Some(Hung { by, bones })
+    Some(OnBones {
+        first: 0,
+        by,
+        bones,
+    })
 }
 
 /// Adds one shape's triangles to `part`, put where `piece` stands.
@@ -557,7 +782,7 @@ fn read_shape(
     shape: &gltf::Primitive<'_>,
     buffers: &[Vec<u8>],
     piece: &Piece<'_>,
-    hung: Option<Hung>,
+    (hung, hook): (Option<OnBones>, Option<u16>),
     moved: &Moved,
     part: &mut Part,
     left_out: &mut Vec<String>,
@@ -648,6 +873,25 @@ fn read_shape(
             let [r, g, b] = [c[0], c[1], c[2]].map(written);
             [r, g, b, c[3]].map(|v| (within(v, 0.0, 1.0, 1.0) * 255.0).round() as u8)
         });
+        if let Some(hook) = hook {
+            let at = places[n];
+            let kept = ours(at, own, [0.0; 2], [255; 4]);
+            let on_bones = hung.as_ref().and_then(|h| Some((h, h.by.get(n)?)));
+            let (hooks, shares) = match on_bones {
+                Some((h, (which, shares))) => {
+                    let last = h.bones.len().saturating_sub(1);
+                    let of = |n: u16| (h.first + usize::from(n).min(last)) as u16;
+                    (which.map(of), skeleton::shares_of(*shares))
+                }
+                None => ([hook, 0, 0, 0], [255, 0, 0, 0]),
+            };
+            part.hung.push(Hung {
+                at: kept.at,
+                out: kept.out,
+                hooks,
+                shares,
+            });
+        }
         part.corners.push(ours(
             at,
             out,

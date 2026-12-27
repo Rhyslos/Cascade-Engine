@@ -1504,18 +1504,13 @@ fn row_from<R>(ui: &mut Ui, label: &str, align: egui::Align, add: impl FnOnce(&m
     let across = Layout::left_to_right(align);
     ui.allocate_ui_with_layout(wanted, across, |ui| {
         ui.spacing_mut().item_spacing.x = size::GAP;
-        let (rect, _) =
+        let (rect, response) =
             ui.allocate_exact_size(vec2(size::FIELD_LABEL_W, size::FIELD_H), Sense::hover());
-        let label_w = width_of(ui, label, text::row());
-        let shown = if label_w > rect.width() { "…" } else { label };
-        words(
-            ui,
-            rect,
-            Align2::LEFT_CENTER,
-            shown,
-            text::row(),
-            colour::TEXT_LABEL,
-        );
+        if width_of(ui, label, text::row()) > rect.width() {
+            response.on_hover_text(label);
+        }
+        let (font, ink) = (text::row(), colour::TEXT_LABEL);
+        super::widgets::words_cut(ui, rect, Align2::LEFT_CENTER, label, font, ink);
         add(ui)
     })
     .inner

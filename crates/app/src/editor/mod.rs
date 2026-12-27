@@ -37,6 +37,7 @@ mod ends;
 mod input_page;
 mod material_looks;
 mod material_page;
+mod model_motion;
 mod model_page;
 mod moment_page;
 mod new_files;

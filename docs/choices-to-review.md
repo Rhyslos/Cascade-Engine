@@ -1469,3 +1469,7 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **How a model is on its page is kept beside its file,** in the small file with its ID, so the model's own file is never changed and can be saved again from where it was made. *Alternative:* a file of its own for each.
 - **A model feels like the material most of it wears,** unless its Collider says another. *Alternative:* each piece like its own.
 - **Wires are drawn for models of up to 60,000 triangles,** over plain clay. *Alternative:* for any, slower.
+- **Everything a file's animations can move becomes a bone,** a chest's lid as a knee, so one way of moving serves both. *Alternative:* only what the file calls a skeleton.
+- **What code and pages call an animation is what follows the last | in its name,** as some programs put the skeleton's name first. *Alternative:* the whole name.
+- **Clicking an animation on a model's page plays it over and over,** and a second click has it stand as it's made again. *Alternative:* once through.
+- **A model's page sees it from its front,** so one that faces the wrong way shows at once. *Alternative:* from behind, as a game's camera often is.

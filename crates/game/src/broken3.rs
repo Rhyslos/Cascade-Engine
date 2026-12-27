@@ -159,17 +159,12 @@ impl Broken3 {
             left.triangles()
         });
         let mut parts: BTreeMap<usize, Part> = BTreeMap::new();
-        let mut within = Part {
-            material: 0,
-            corners: Vec::new(),
-            triangles: Vec::new(),
-        };
+        let mut within = Part::default();
         for (of, corners) in cells {
             let part = match of {
                 Some(n) => parts.entry(n).or_insert_with(|| Part {
                     material: model.parts[n].material,
-                    corners: Vec::new(),
-                    triangles: Vec::new(),
+                    ..Part::default()
                 }),
                 None => &mut within,
             };

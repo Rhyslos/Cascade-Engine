@@ -530,6 +530,7 @@ fn piece_mesh(
     let mesh = Mesh {
         corners: corners.collect(),
         triangles: made.each.clone(),
+        holds: Vec::new(),
         skin: None,
     };
     solids.add_mesh(device, queue, &mesh)

@@ -1,6 +1,9 @@
 //! A model as it's read: its triangles by material, those materials and their
 //! pictures, and what was left out.
 
+use crate::animation::Animation;
+use crate::skeleton::{Hung, Skeleton};
+
 /// Three numbers: a place or a way.
 pub(crate) type V3 = [f32; 3];
 
@@ -158,6 +161,8 @@ pub struct Part {
     pub corners: Vec<Corner>,
     /// The three corners of each.
     pub triangles: Vec<[u32; 3]>,
+    /// For a model with a skeleton: each corner as it hangs on that.
+    pub hung: Vec<Hung>,
 }
 
 /// One of the pieces its file has it in, by name: some of a part's triangles.
@@ -181,6 +186,10 @@ pub struct Model {
     pub parts: Vec<Part>,
     /// The pieces its file has it in.
     pub pieces: Vec<Piece>,
+    /// Its bones, if it has any.
+    pub skeleton: Option<Skeleton>,
+    /// Its animations.
+    pub animations: Vec<Animation>,
     /// Its materials: at least one.
     pub materials: Vec<Material>,
     /// Its pictures.
@@ -236,6 +245,17 @@ impl Model {
         }
         if self.materials.is_empty() {
             self.materials.push(Material::default());
+        }
+        let hangs = |p: &Part| {
+            let is_fine = |h: &Hung| h.at.iter().chain(&h.out).all(|v| v.is_finite());
+            p.hung.len() == p.corners.len() && p.hung.iter().all(is_fine)
+        };
+        if !self.parts.iter().all(hangs) {
+            self.skeleton = None;
+        }
+        if self.skeleton.is_none() {
+            self.animations.clear();
+            self.parts.iter_mut().for_each(|p| p.hung.clear());
         }
         let mut bounds: Option<[V3; 2]> = None;
         for corner in self.parts.iter().flat_map(|p| &p.corners) {

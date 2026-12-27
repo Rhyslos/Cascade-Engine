@@ -73,6 +73,7 @@ fn of_shape(bit: &Broken3, colour: V3, wears: Option<Option<V3>>) -> Vec<(Mesh, 
     let mesh = |triangles: Vec<[u32; 3]>| Mesh {
         corners: corners.clone(),
         triangles,
+        holds: Vec::new(),
         skin: None,
     };
     if wears.is_none() || own.is_none() {

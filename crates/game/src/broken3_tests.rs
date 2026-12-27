@@ -30,6 +30,7 @@ fn frame() -> Model {
             material: 0,
             corners: corners.collect(),
             triangles: triangles.each.clone(),
+            ..Part::default()
         }],
         materials: vec![Material::default()],
         ..Model::default()
@@ -147,6 +148,7 @@ fn how_long_a_model_takes_to_break() {
             material: 0,
             corners,
             triangles,
+            ..Part::default()
         }],
         materials: vec![Material::default()],
         ..Model::default()

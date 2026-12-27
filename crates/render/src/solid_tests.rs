@@ -43,6 +43,7 @@ fn solid(mesh: MeshId, at: V3, size: V3) -> Solid {
         wears: None,
         stands: stands(at, size),
         tint: [1.0; 3],
+        hooks: None,
         shades: true,
         picked: false,
         stays_out: false,
@@ -138,7 +139,7 @@ fn a_box_is_drawn_where_its_seen_and_throws_its_shadow_away_from_the_sun() {
         scene.day.to_sun = [-0.7, 0.7, 0.0];
         let floor = solid(grey, [0.0, -1.0, 0.0], [30.0, 1.0, 30.0]);
         let crate_ = solid(red, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]);
-        solids.draw(&device, &queue, &target, &scene, &[crate_, floor]);
+        solids.draw(&device, &queue, &target, &scene, &[crate_, floor], &[]);
         let pixels = read(&device, &queue, &target);
         let at = |p: V3| pixel(&pixels, eye.to_pixel(p, SIZE).unwrap().0);
         let [r, g, _] = at([0.0, 1.0, 0.0]);
@@ -155,10 +156,11 @@ fn a_box_is_drawn_where_its_seen_and_throws_its_shadow_away_from_the_sun() {
         );
         // Something that throws none.
         let bright = Solid {
+            hooks: None,
             shades: false,
             ..crate_
         };
-        solids.draw(&device, &queue, &target, &scene, &[bright, floor]);
+        solids.draw(&device, &queue, &target, &scene, &[bright, floor], &[]);
         let pixels = read(&device, &queue, &target);
         let under = pixel(&pixels, eye.to_pixel([1.0, 0.0, 0.0], SIZE).unwrap().0);
         assert!((under[0] - left[0]).abs() < 12, "{under:?}");
@@ -183,7 +185,7 @@ fn whats_nearer_is_in_front_whatever_the_order() {
         let near = solid(red, [0.0; 3], [1.0; 3]);
         let far = solid(blue, [0.0, 0.0, 3.0], [1.0; 3]);
         for list in [[near, far], [far, near]] {
-            solids.draw(&device, &queue, &target, &scene(eye), &list);
+            solids.draw(&device, &queue, &target, &scene(eye), &list, &[]);
             let [r, _, b] = pixel(&read(&device, &queue, &target), [80.0, 60.0]);
             assert!(r > b + 40, "{width:?}: {r} {b}");
         }
@@ -197,6 +199,7 @@ fn whats_nearer_is_in_front_whatever_the_order() {
         &target,
         &scene(eye),
         &[solid(red, [0.0; 3], [1.0; 3])],
+        &[],
     );
     let [r, g, b] = pixel(&read(&device, &queue, &target), [80.0, 60.0]);
     assert!(b >= r && g > 100);
@@ -215,7 +218,7 @@ fn whats_picked_has_a_line_round_it_and_the_grid_lies_on_the_floor() {
     let eye = Eye::looking([0.0, 0.5, -6.0], 0.0, 0.0, Width::Flat(3.0));
     let mut picked = solid(grey, [0.0; 3], [1.0; 3]);
     picked.picked = true;
-    solids.draw(&device, &queue, &target, &scene(eye), &[picked]);
+    solids.draw(&device, &queue, &target, &scene(eye), &[picked], &[]);
     let pixels = read(&device, &queue, &target);
     // Forty pixels a unit: its right edge is at 100.
     let [r, _, b] = pixel(&pixels, [100.0, 60.0]);
@@ -231,7 +234,7 @@ fn whats_picked_has_a_line_round_it_and_the_grid_lies_on_the_floor() {
         cell: 1.0,
         axes: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
     });
-    solids.draw(&device, &queue, &target, &seen, &[floor]);
+    solids.draw(&device, &queue, &target, &seen, &[floor], &[]);
     let pixels = read(&device, &queue, &target);
     // Twenty pixels a unit: the line forward through the middle in its own
     // colour, one a unit beside it, and none between.
@@ -302,7 +305,7 @@ fn skins_show_their_pictures_and_holes_and_what_is_behind_them() {
     let far = solid(red, [0.0, -1.0, 3.0], [3.0, 3.0, 1.0]);
     let look = |solids: &mut Solids, mesh| {
         let near = solid(mesh, [0.0; 3], [1.0; 3]);
-        solids.draw(&device, &queue, &target, &scene(eye), &[near, far]);
+        solids.draw(&device, &queue, &target, &scene(eye), &[near, far], &[]);
         let pixels = read(&device, &queue, &target);
         // Forty pixels a unit: well inside either half.
         [70.0, 90.0].map(|x| pixel(&pixels, [x, 60.0]))
@@ -329,7 +332,7 @@ fn skins_show_their_pictures_and_holes_and_what_is_behind_them() {
         ways: [[0.4, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 3.0]],
         at: [-0.4, 0.0, 0.0],
     });
-    solids.draw(&device, &queue, &target, &in_room, &[near, far]);
+    solids.draw(&device, &queue, &target, &in_room, &[near, far], &[]);
     let pixels = read(&device, &queue, &target);
     let [dry, wet] = [70.0, 90.0].map(|x| pixel(&pixels, [x, 60.0]));
     assert!(dry[2] < 60 && wet[2] > 60, "{dry:?} {wet:?}");
@@ -361,7 +364,7 @@ fn top_of(skin: &Skin<'_>, day: Day, right: f32) -> Option<[i32; 3]> {
         ..scene(eye)
     };
     let all = [solid(mesh, [0.0; 3], [1.0; 3])];
-    solids.draw(&device, &queue, &target, &seen, &all);
+    solids.draw(&device, &queue, &target, &seen, &all, &[]);
     Some(pixel(&read(&device, &queue, &target), [80.0, 60.0]))
 }
 
@@ -475,7 +478,7 @@ fn a_picture_laid_in_units_keeps_its_size_and_isnt_mirrored_on_any_side() {
         let seen = Scene { day, ..scene(eye) };
         // Four units each way: two pictures across it, from its middle.
         let all = [solid(mesh, [0.0, -1.0, 0.0], [4.0, 4.0, 4.0])];
-        solids.draw(&device, &queue, &target, &seen, &all);
+        solids.draw(&device, &queue, &target, &seen, &all, &[]);
         let pixels = read(&device, &queue, &target);
         // Twenty pixels a unit; the middle of each half in turn.
         let across = [50.0, 70.0, 90.0, 110.0].map(|x| pixel(&pixels, [x, 50.0]));
@@ -494,7 +497,7 @@ fn a_picture_laid_in_units_keeps_its_size_and_isnt_mirrored_on_any_side() {
     let mesh = solids.add_mesh(&device, &queue, &mesh).unwrap();
     let seen = scene(Eye::looking([0.0, 1.0, -20.0], 0.0, 0.0, Width::Flat(6.0)));
     let all = [solid(mesh, [0.0, -1.0, 0.0], [4.0, 4.0, 4.0])];
-    solids.draw(&device, &queue, &target, &seen, &all);
+    solids.draw(&device, &queue, &target, &seen, &all, &[]);
     let there = pixel(&read(&device, &queue, &target), [50.0, 60.0]);
     assert!(there.iter().sum::<i32>() > 30, "{there:?}");
 }
@@ -509,6 +512,108 @@ fn a_picture_made_smaller_keeps_its_colour_past_see_through_edges() {
         "{made:?}"
     );
     assert_eq!(smaller(&[9; 12], [3, 1]), [9; 4]);
+}
+
+#[test]
+fn what_hangs_on_hooks_goes_where_they_go_with_its_shadow_and_its_line() {
+    let Some((device, queue)) = gpu() else {
+        return;
+    };
+    let mut solids = Solids::new(&device, &queue, true);
+    // A box, all of it on its second hook.
+    let mut mesh = box_mesh([255, 0, 0, 255]);
+    let hold = Hold {
+        hooks: [1, 0, 0, 0],
+        shares: [255, 0, 0, 0],
+    };
+    mesh.holds = vec![hold; mesh.corners.len()];
+    let bends = solids.add_mesh(&device, &queue, &mesh).unwrap();
+    mesh.holds.pop();
+    assert!(
+        solids.add_mesh(&device, &queue, &mesh).is_none(),
+        "one too few"
+    );
+    let target = Target::new(&device, SIZE);
+    // Far out of sight, and two bodies' hooks bring it back: one to the left,
+    // one as wide as two to the right.
+    let away = |x: f32, wide: f32| {
+        [
+            [wide, 0.0, 0.0, 100.0 + x],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+        ]
+    };
+    let nothing = [[0.0; 4]; 3];
+    let mut hooks = vec![nothing; 300];
+    (hooks[7 + 1], hooks[290 + 1]) = (away(-1.5, 1.0), away(1.5, 2.0));
+    let at = |hooks: u32, picked: bool| Solid {
+        hooks: Some(hooks),
+        picked,
+        ..solid(bends, [-100.0, 0.0, 0.0], [1.0; 3])
+    };
+    let eye = Eye::looking([0.0, 0.0, -20.0], 0.0, 0.0, Width::Flat(8.0));
+    let seen = Scene {
+        outline: ([0.0, 1.0, 0.0], 2.0),
+        ..scene(eye)
+    };
+    let all = [at(7, false), at(290, true)];
+    solids.draw(&device, &queue, &target, &seen, &all, &hooks);
+    let pixels = read(&device, &queue, &target);
+    let per = SIZE[1] as f32 / 8.0;
+    let middle = [SIZE[0] as f32 / 2.0, SIZE[1] as f32 / 2.0];
+    let there = |x: f32, y: f32| pixel(&pixels, [middle[0] + x * per, middle[1] - y * per]);
+    let is_red = |[r, g, b]: [i32; 3]| r > 100 && g < 80 && b < 80;
+    assert!(is_red(there(-1.5, 0.5)) && is_red(there(1.5, 0.5)));
+    assert!(is_red(there(2.3, 0.5)), "it's twice as wide");
+    assert!(!is_red(there(-2.3, 0.5)) && !is_red(there(0.0, 0.5)));
+    let [r, g, _] = pixel(
+        &pixels,
+        [middle[0] + 2.5 * per + 1.0, middle[1] - 0.5 * per],
+    );
+    assert!(g > 150 && r < 120, "the line round it: {r} {g}");
+}
+
+/// How long a crowd of figures takes, each with a skeleton of its own.
+#[test]
+#[ignore = "takes a while"]
+fn scale_a_crowd_that_bends() {
+    let Some((device, queue)) = gpu() else {
+        return;
+    };
+    let mut solids = Solids::new(&device, &queue, true);
+    let mut mesh = box_mesh([200, 180, 160, 255]);
+    let hold = |n: usize| Hold {
+        hooks: [n as u16 % 60, 0, 0, 0],
+        shares: [255, 0, 0, 0],
+    };
+    mesh.holds = (0..mesh.corners.len()).map(hold).collect();
+    let bends = solids.add_mesh(&device, &queue, &mesh).unwrap();
+    let target = Target::new(&device, SIZE);
+    let straight = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+    ];
+    let hooks = vec![straight; 1_000 * 60];
+    let all: Vec<Solid> = (0..1_000)
+        .map(|n| Solid {
+            hooks: Some(60 * n),
+            ..solid(bends, [n as f32 % 32.0, 0.0, n as f32 / 32.0], [0.4; 3])
+        })
+        .collect();
+    let seen = scene(Eye::looking(
+        [16.0, 10.0, -10.0],
+        0.0,
+        -30.0,
+        Width::Angle(60.0),
+    ));
+    for _ in 0..3 {
+        solids.draw(&device, &queue, &target, &seen, &all, &hooks);
+        println!(
+            "1,000 with 60 hooks each, ready in {:.2} ms",
+            solids.ready_ms()
+        );
+    }
 }
 
 #[test]
@@ -546,7 +651,7 @@ fn scale_5000_boxes_in_3d() {
     let eye = Eye::looking([0.0, 12.0, -20.0], 0.0, -20.0, Width::Angle(48.0));
     let mut took = Vec::new();
     for _ in 0..11 {
-        solids.draw(&device, &queue, &target, &scene(eye), &all);
+        solids.draw(&device, &queue, &target, &scene(eye), &all, &[]);
         took.push(solids.ready_ms());
     }
     took.sort_by(f64::total_cmp);
