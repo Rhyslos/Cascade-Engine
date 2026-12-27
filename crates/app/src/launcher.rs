@@ -15,6 +15,8 @@ use eframe::egui::{self, Align, Layout, Ui, pos2, vec2};
 
 #[path = "launcher_projects.rs"]
 mod projects;
+#[path = "launcher_samples.rs"]
+mod samples;
 
 /// The settings key the skipped build is kept under.
 const SKIPPED_BUILD_KEY: &str = "skipped_build";
@@ -26,6 +28,7 @@ const OWN_WINDOW_KEY: &str = "launcher_window";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Page {
     Projects,
+    Samples,
     Updates,
 }
 
@@ -112,6 +115,7 @@ impl eframe::App for Launcher {
             )
             .show(ui, |ui| match self.page {
                 Page::Projects => opening = self.projects_page(ui),
+                Page::Samples => opening = self.samples_page(ui),
                 Page::Updates => self.updates_page(ui),
             });
         if let Some(opening) = opening {
@@ -174,11 +178,13 @@ impl Launcher {
                 ui.spacing_mut().item_spacing = vec2(0.0, size::MENU_GAP);
                 let pages = [
                     (Icon::FourSquares, "Projects", Page::Projects),
+                    (Icon::Play, "Samples", Page::Samples),
                     (Icon::Import, "Updates", Page::Updates),
                 ];
                 for (icon, label, page) in pages {
                     if widgets::menu_item(ui, icon, label, self.page == page).clicked() {
                         self.page = page;
+                        self.problem = None;
                     }
                 }
                 if widgets::menu_item(ui, Icon::Book, "Documentation", false).clicked()

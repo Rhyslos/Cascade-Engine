@@ -39,6 +39,8 @@ The program: the launcher, the editor's window, and what both stand on.
 | `branding.rs` | The program's name and everything spelled from it: the only place it's written. |
 | `command_line.rs` | Checking and playing a project with no window (`--check-project`, `--play`), and exporting it (`--export`). |
 | `launcher.rs` | The launcher's window: its column of pages and the page in front. |
+| `launcher_samples.rs` | The launcher's Samples page: the games that come with Cascade; a click opens your own copy of one. |
+| `samples.rs` | The sample games that come inside the program (built in by `build.rs`), each told of in a sentence, and copying one to a folder. |
 | `launcher_projects.rs` | The launcher's Projects page: recent projects, New project and Open. |
 | `updates.rs` | Offering a newer build and installing it, on the launcher. |
 | `editor_window.rs` | The editor's window: what it opens on, and asking before it closes. |

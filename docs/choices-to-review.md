@@ -1454,3 +1454,5 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Looking back works in 3D as in 2D,** with the same bar. *Alternative:* none sensible.
 - **Show › Every collider in 3D draws lines through everything,** no farther than 60 metres and 400 things: blue what code moves, green who walks, faint what stands. *Alternative:* see-through solids, prettier and heavier.
 - **A picked character's card says in words why it does what it does** while the game runs: what it stands on, what's in its way and by how much. *Alternative:* a panel of its own with numbers.
+- **The samples have a page of their own on the launcher,** 3D first. A click makes a copy in your projects' folder and opens it, and after that opens the same copy; a right-click makes another. *Alternative:* a row of samples under your own projects.
+- **The samples are inside the program,** two and a half megabytes of it, so they're there with no network and always fit the build. *Alternative:* fetched when asked for.

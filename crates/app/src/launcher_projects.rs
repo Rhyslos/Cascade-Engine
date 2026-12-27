@@ -640,6 +640,22 @@ fn project_card(ui: &mut Ui, root: &std::path::Path) -> egui::Response {
             colour::ERROR_TEXT,
         ),
     };
+    let kind = match &read {
+        Ok(p) if p.file.in_3d => "3D",
+        Ok(_) => "2D",
+        Err(_) => "",
+    };
+    card(ui, &name, kind, &note, ink).on_hover_text("Open it in the editor")
+}
+
+/// A card to click: its name, a quiet word at its corner, and a note under them.
+pub(super) fn card(
+    ui: &mut Ui,
+    name: &str,
+    corner: &str,
+    note: &str,
+    ink: egui::Color32,
+) -> egui::Response {
     let size = vec2(
         size::launcher::PROJECT_CARD_W,
         size::launcher::PROJECT_CARD_H,
@@ -663,27 +679,26 @@ fn project_card(ui: &mut Ui, root: &std::path::Path) -> egui::Response {
         ui,
         inner,
         egui::Align2::LEFT_TOP,
-        &name,
+        name,
         text::card_name(),
         colour::TEXT_EMPHASIS,
     );
-    if let Ok(p) = &read {
-        let kind = if p.file.in_3d { "3D" } else { "2D" };
-        widgets::words(
-            ui,
-            inner,
-            egui::Align2::RIGHT_TOP,
-            kind,
-            text::small(),
-            colour::TEXT_META,
-        );
-    }
+    widgets::words(
+        ui,
+        inner,
+        egui::Align2::RIGHT_TOP,
+        corner,
+        text::small(),
+        colour::TEXT_META,
+    );
     let below = egui::Rect::from_min_max(inner.min + vec2(0.0, 22.0), inner.max);
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(below));
+    // Lines as close as in any words, not as far apart as rows of buttons.
+    let layout = egui::Layout::top_down(egui::Align::Min);
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(below).layout(layout));
     child.add(
         egui::Label::new(egui::RichText::new(note).font(text::small()).color(ink))
             .selectable(false)
             .wrap(),
     );
-    response.on_hover_text("Open it in the editor")
+    response
 }
