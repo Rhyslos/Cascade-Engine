@@ -1365,7 +1365,7 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **A model that needs files beside it comes into a folder of its own** with them in it, so two chairs' `wood.png` never meet. A `.glb` has everything in it and goes in as it is. *Alternative:* everything into one folder.
 - **A model dropped in the level stands on what's under the mouse,** by its lowest corner, whatever its file calls its middle. *Alternative:* its file's own middle there.
 - **What's dropped in the level lands on the grid's steps** along the ground, while the magnet is on. *Alternative:* right under the mouse.
-- **A model isn't solid until it's given a Collider,** and then as the box round it, until the ground of triangles is built. *Alternative:* solid as it's dropped.
+- **A model isn't solid until it's given a Collider.** Standing still or moved by code, it's then solid just as it looks, caves and all; one that falls is the box round it, until models can be cut into solids. *Alternative:* solid as it's dropped.
 - **Models are shown with their colours, pictures, glow, holes and glass,** but not yet shine, roughness or bumps, and standing still: their animations come later. What isn't shown is said on its card, and a file it lacks in Problems too. *Alternative:* waiting until all of it can be shown.
 - **A model's size is as its file has it,** a unit a metre, and its card says how big that is. One that comes in far too big or small is set right with its Size. *Alternative:* guessing its scale.
 - **Double-clicking a model in the Library puts it in the level.** *Alternative:* a page to look at it on its own.
@@ -1375,3 +1375,5 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **What bobs in the water calms within seconds,** as if it made waves. *Alternative:* bobbing on longer.
 - **3D's wind is ten times as strong as real wind,** so 10 metres a second takes a cardboard box along and leaves a wooden crate. *Alternative:* real, where a gale moves next to nothing.
 - **Water in 3D is one see-through colour for now.** Its own look, with waves and depth, comes later. *Alternative:* waiting with water until it's pretty.
+- **Ground made of triangles is solid from its front only,** as it's drawn, so a hill's inside is empty. *Alternative:* from both sides, where something fast could be caught inside a wall.
+- **Steps and gaps up to 1.2 cm between separate solid things count as level.** *Alternative:* 2 cm, kinder to sloppy levels but swallowing real lips.

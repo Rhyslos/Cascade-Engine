@@ -102,11 +102,32 @@ impl Touch {
     }
 
     /// The same told from the second's side, `apart` from the first.
-    pub(crate) fn turned_round(mut self, apart: V3) -> Self {
+    pub(crate) fn turned_round(self, apart: V3) -> Self {
+        self.flipped().seen_from(apart)
+    }
+
+    /// The same with the second told first, its points from where they were.
+    pub(crate) fn flipped(mut self) -> Self {
         self.way = -self.way;
         self.bends.reverse();
+        self
+    }
+
+    /// The same, its points told from the place `at`.
+    pub(crate) fn seen_from(mut self, at: V3) -> Self {
         for p in &mut self.points[..self.count as usize] {
-            p.at -= apart;
+            p.at -= at;
+        }
+        self
+    }
+
+    /// The same once the second has moved `by`, where [`Touch::before`] told it
+    /// as it was.
+    pub(crate) fn after(mut self, by: V3) -> Self {
+        let on = by.dot(self.way);
+        for p in &mut self.points[..self.count as usize] {
+            p.gap += on;
+            p.at += by * 0.5;
         }
         self
     }

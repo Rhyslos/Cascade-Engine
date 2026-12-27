@@ -332,6 +332,121 @@ fn a_crate_on_fine_ground_touches_it_once_and_sleeps() {
     assert!(!state.awake && (state.place.y - 0.5).abs() < 0.004);
 }
 
+/// Boxes of any size side by side, their tops at 0 but for up to `rough` of
+/// them: as boxes, or as closed models.
+fn boxes(space: &mut Space, seed: usize, rough: f32, as_models: bool) {
+    let mut key = LAND;
+    let (mut x, mut i) = (-5.0f32, seed * 1_000);
+    while x < 45.0 {
+        let wide = 1.05 + 0.9 * mix(i, 0, 1);
+        let (mut z, mut j) = (-3.0f32, 0);
+        while z < 3.0 {
+            let long = 1.2 + mix(i, j, 2);
+            let half = 0.5 + 0.4 * mix(i, j, 3);
+            let top = rough * mix(i, j, 4);
+            let middle = v3(x + 0.5 * wide, top - half, z + 0.5 * long);
+            let shape = if as_models {
+                let half = v3(0.5 * wide, half, 0.5 * long);
+                ground_of(box_of(-half, half), 0.0)
+            } else {
+                Shape::a_box(wide, 2.0 * half, long)
+            };
+            let body = Body {
+                kind: Kind::Still,
+                place: Place::at(middle),
+                ..Body::default()
+            };
+            let mut part = Part::new(shape);
+            (part.surface.grip, part.surface.rolls) = (0.0, 0.0);
+            space.put(key, body, vec![part]).unwrap();
+            (key, j, z) = (key + 1, j + 1, z + long);
+        }
+        (i, x) = (i + 1, x + wide);
+    }
+}
+
+#[test]
+fn nothing_trips_on_a_floor_of_separate_boxes() {
+    let level: &High = &|_, _| 0.0;
+    let mut tripped: Vec<String> = Vec::new();
+    // Up to a centimetre higher and lower is as good as level.
+    for (floors, rough, as_models) in [(12, 0.0, false), (6, 0.01, false), (10, 0.0, true)] {
+        for seed in 0..floors {
+            for (name, shape, up) in movers() {
+                for speed in [2.0, 10.0, 25.0] {
+                    let mut space = space();
+                    boxes(&mut space, seed, rough, as_models);
+                    let [hop, slowest, spin] = slides(&mut space, shape.clone(), up, speed, level);
+                    let allowed = if as_models {
+                        [0.003, 0.99, 2.0]
+                    } else if rough > 0.0 {
+                        [0.012, 0.9, 5.0]
+                    } else {
+                        [0.001, 0.99, 1.0]
+                    };
+                    if hop > allowed[0] || slowest < allowed[1] || spin > allowed[2] {
+                        tripped.push(format!(
+                            "{name} at {speed} on floor {seed}, rough {rough}, {as_models}: {hop} {slowest} {spin}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(tripped.is_empty(), "{}", tripped.join("\n"));
+}
+
+#[test]
+fn a_wall_and_a_kerb_of_boxes_still_stop_things() {
+    for seed in 0..6 {
+        for (name, shape, up) in movers() {
+            for speed in [2.0, 10.0, 25.0] {
+                for kerb in [1.0, 0.05] {
+                    let mut space = space();
+                    boxes(&mut space, seed, 0.0, false);
+                    for n in 0..8 {
+                        let body = Body {
+                            kind: Kind::Still,
+                            place: Place::at(v3(8.0, 0.5 * kerb, n as f32 - 3.5)),
+                            ..Body::default()
+                        };
+                        let part = Part::new(Shape::a_box(1.0, kerb, 1.0));
+                        space
+                            .put(LAND + 9_000 + n as u64, body, vec![part])
+                            .unwrap();
+                    }
+                    let body = Body {
+                        place: Place::at(v3(0.0, up + 0.05, 0.31)),
+                        moving: v3(speed, 0.0, 0.0),
+                        ..Body::default()
+                    };
+                    let mut part = Part::new(shape.clone());
+                    (part.surface.grip, part.surface.rolls) = (0.0, 0.0);
+                    space.put(1, body, vec![part]).unwrap();
+                    let (mut farthest, mut lowest) = (0.0f32, f32::INFINITY);
+                    for _ in 0..240 {
+                        space.step(TICK);
+                        let at = space.state(1).unwrap().middle.near();
+                        farthest = farthest.max(at.x);
+                        if at.x > 40.0 || at.z.abs() > 2.5 {
+                            break;
+                        }
+                        lowest = lowest.min(at.y);
+                    }
+                    let is_flat = matches!(shape, Shape::Box { .. });
+                    if kerb > 0.5 || (is_flat && speed < 3.0) {
+                        assert!(
+                            farthest < 7.8,
+                            "{name} at {speed} got past {kerb}: {farthest}"
+                        );
+                    }
+                    assert!(lowest > 0.05, "{name} at {speed} fell through: {lowest}");
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn what_cant_be_ground_says_why_and_slivers_are_left_out() {
     let one = [v3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)];
@@ -341,6 +456,9 @@ fn what_cant_be_ground_says_why_and_slivers_are_left_out() {
     assert!(made(vec![[one[0]; 3]]).is_err());
     assert!(made(vec![[v3(f32::NAN, 0.0, 0.0), one[1], one[2]]]).is_err());
     assert!(Ground::new([(one, 1)], vec![Surface::default()]).is_err());
+    let twice = made(vec![one]).unwrap().sized(2.0);
+    assert_eq!(twice.threes[0].corners()[1], v3(0.0, 0.0, 2.0));
+    assert_eq!(twice.bounds.high.x, 2.0);
     let mut space = space();
     let falls = space.put(
         1,

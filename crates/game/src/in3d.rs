@@ -7,6 +7,7 @@ use crate::areas3::{Area3, area3_problem};
 use crate::solid3::{Body3, Collider3, body_problem, collider_problem};
 use crate::world::{EntityId, World};
 use physics::maths::{angle_of, sine_and_cosine};
+use physics3d::ground::Ground;
 use serde::{Deserialize, Serialize};
 
 /// Three numbers: a place, a way, or a size.
@@ -439,9 +440,49 @@ pub struct Model3 {
     pub no_shadow: bool,
 }
 
-/// The triangles of the project's models, by their files' IDs: what the world
-/// knows of them.
-pub type Shells = std::collections::BTreeMap<String, std::sync::Arc<models::Shell>>;
+/// What the world knows of a model: its triangles, and as ground to stand on,
+/// made ready once it's asked for.
+#[derive(Debug, Clone)]
+pub struct Shell3 {
+    shell: models::Shell,
+    ground: std::sync::OnceLock<Option<std::sync::Arc<Ground>>>,
+}
+
+/// More triangles than this are made ready to stand on only once something
+/// does.
+const READY: usize = 200_000;
+
+impl Shell3 {
+    /// The model with these triangles.
+    pub fn new(shell: models::Shell) -> Self {
+        let made = Self {
+            shell,
+            ground: std::sync::OnceLock::new(),
+        };
+        if made.shell.triangles().len() <= READY {
+            made.ground();
+        }
+        made
+    }
+
+    /// Its triangles.
+    pub fn shell(&self) -> &models::Shell {
+        &self.shell
+    }
+
+    /// As ground, at its own size: none for one with nothing to stand on.
+    pub(crate) fn ground(&self) -> Option<&std::sync::Arc<Ground>> {
+        let made = self.ground.get_or_init(|| {
+            let triangles = self.shell.triangles().iter();
+            let all = triangles.map(|t| (t.map(physics3d::maths::V3::of), 0));
+            Ground::new(all, Vec::new()).ok().map(std::sync::Arc::new)
+        });
+        made.as_ref()
+    }
+}
+
+/// The project's models, by their files' IDs, as the world knows them.
+pub type Shells = std::collections::BTreeMap<String, std::sync::Arc<Shell3>>;
 
 /// The sun and the sky: its light goes the way its entity's turned.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -875,7 +916,7 @@ impl World {
             // stays the same.
             let size = place.size.max(f32::EPSILON);
             let own_way = place.turn.back(way).map(|n| n / size);
-            let Some(met) = shell.meets(place.into_own(from), own_way) else {
+            let Some(met) = shell.shell().meets(place.into_own(from), own_way) else {
                 continue;
             };
             if first.is_none_or(|f| met.far < f.far) {
@@ -909,7 +950,7 @@ impl World {
     }
 
     /// The triangles of the model `id` shows, if it's known.
-    pub fn shell(&self, id: EntityId) -> Option<&std::sync::Arc<models::Shell>> {
+    pub fn shell(&self, id: EntityId) -> Option<&std::sync::Arc<Shell3>> {
         self.shells.get(&self.in3d(id)?.model.as_ref()?.file)
     }
 
@@ -920,7 +961,7 @@ impl World {
         let size = is.shape.as_ref().map(|shape| shape.size);
         let size = size.or_else(|| Some(is.area.as_deref()?.size));
         let shape = size.map(|[w, h, d]| [[-w / 2.0, 0.0, -d / 2.0], [w / 2.0, h, d / 2.0]]);
-        match (shape, self.shell(id).map(|s| s.bounds())) {
+        match (shape, self.shell(id).map(|s| s.shell().bounds())) {
             (Some([a, b]), Some([c, d])) => Some([
                 [0, 1, 2].map(|n| a[n].min(c[n])),
                 [0, 1, 2].map(|n| b[n].max(d[n])),

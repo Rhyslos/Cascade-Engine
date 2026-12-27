@@ -133,6 +133,11 @@ pub trait Convex: std::fmt::Debug + Send + Sync {
     /// round z: how water pushes on it.
     fn skin(&self, hear: &mut dyn FnMut([V3; 3]));
 
+    /// Its flat sides: the way each faces, and how far along that it is.
+    fn flats(&self, hear: &mut dyn FnMut(V3, f32)) {
+        let _ = hear;
+    }
+
     /// How much it measures where it's thinnest, from its middle out.
     fn thin(&self) -> f32 {
         let [x, y, z] = AXES.map(|way| {
@@ -403,6 +408,19 @@ impl Convex for Shape {
             }
             Self::Other(other) => other.skin(hear),
             Self::Ground(ground) => ground.skin(hear),
+        }
+    }
+
+    fn flats(&self, hear: &mut dyn FnMut(V3, f32)) {
+        match self {
+            Self::Box { half, .. } => {
+                for (axis, far) in AXES.into_iter().zip(half.three()) {
+                    hear(axis, far);
+                    hear(-axis, far);
+                }
+            }
+            Self::Other(other) => other.flats(hear),
+            _ => {}
         }
     }
 }

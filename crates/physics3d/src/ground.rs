@@ -23,6 +23,10 @@ const SAME: f32 = 2.0e-4;
 pub const MOST_TRIANGLES: usize = 4_000_000;
 /// The most ways one thing touches one piece of ground at once.
 pub(crate) const MOST_TOUCHES: usize = 8;
+/// Where something on ground is pushed one way: the touch, which of the ground's
+/// surfaces it's on, and how far it has to go, if it isn't there yet.
+pub(crate) type OnGround = (Touch, u16, V3);
+
 /// How many triangles a room has at most.
 const FEW: usize = 4;
 /// Two ways as near as this are one, and wider if there are too many.
@@ -113,6 +117,8 @@ enum Goes {
     Keep,
     /// The triangle's own way.
     Turn,
+    /// Its own way too, as the next one goes on flat.
+    Level,
     /// The next one's.
     Leave,
 }
@@ -166,6 +172,9 @@ impl Three {
             // Out over the edge, along this one and back along the next.
             let over = edge.cross(self.out).unit_or(V3::ZERO);
             let back = -edge.cross(next).unit_or(V3::ZERO);
+            if next.dot(self.out) > 0.999 {
+                return Goes::Level;
+            }
             if next.dot(over) < 0.01 || way.dot(over) < -0.02 {
                 return Goes::Turn;
             }
@@ -211,10 +220,24 @@ impl Three {
             if way.dot(self.out) < 0.999_5 && gap > high + SLOP {
                 match self.judge(way) {
                     Goes::Keep => {
-                        return general::told(&flat, &level, other, turn, apart, &between());
+                        let mut found = between();
+                        // Barely in, the shortest way out may be told as another:
+                        // where they'd part this way is where they touch.
+                        if found.way.dot(way) < 0.99 {
+                            let by = way * (MARGIN - gap);
+                            found = general::between(&flat, &level, other, turn, apart + by);
+                            found.on_b -= by;
+                            found.way = way;
+                        }
+                        return general::told(&flat, &level, other, turn, apart, &found);
                     }
                     Goes::Leave => return Touch::NONE,
-                    Goes::Turn => {}
+                    // Pushed sideways where the flat goes on, it's held by what it
+                    // lies on there, not flung out of this one's far side.
+                    Goes::Level if way.dot(self.out) < 0.7 && gap - high > 2.0 * SLOP => {
+                        return Touch::NONE;
+                    }
+                    Goes::Turn | Goes::Level => {}
                 }
             }
         }
@@ -350,15 +373,12 @@ impl Corners {
 
 impl Ground {
     /// Ground of `triangles`, each going round the way it faces as x goes to y
-    /// round z, and which of the `surfaces` it has. Those with no size are left
-    /// out.
+    /// round z, and which of the `surfaces` it has: with none of those, it's as
+    /// the part it's the shape of. Triangles with no size are left out.
     pub fn new(
         triangles: impl IntoIterator<Item = ([V3; 3], u16)>,
         surfaces: Vec<Surface>,
     ) -> Result<Self, Unfit> {
-        if surfaces.is_empty() {
-            return Err(Unfit::new("Ground has at least one surface."));
-        }
         let mut corners = Corners::default();
         let mut threes: Vec<Three> = Vec::new();
         let mut edges: BTreeMap<(u32, u32), Vec<u32>> = BTreeMap::new();
@@ -371,7 +391,7 @@ impl Ground {
                     SIZES[1]
                 )));
             }
-            if usize::from(surface) >= surfaces.len() {
+            if !surfaces.is_empty() && usize::from(surface) >= surfaces.len() {
                 return Err(Unfit::new("A triangle has a surface the ground hasn't."));
             }
             let Some(made) = Three::new(three, surface) else {
@@ -417,6 +437,21 @@ impl Ground {
             three.is_level = three.next.iter().all(is_flat);
         }
         Ok(ground)
+    }
+
+    /// The same, `by` times its size.
+    pub fn sized(&self, by: f32) -> Self {
+        let mut sized = self.clone();
+        for three in &mut sized.threes {
+            three.middle = three.middle * by;
+            three.at = three.at.map(|p| p * by);
+        }
+        let grown = |b: Bounds| Bounds::new(b.low * by, b.high * by);
+        for room in &mut sized.rooms {
+            room.bounds = grown(room.bounds);
+        }
+        sized.bounds = grown(self.bounds);
+        sized
     }
 
     /// An edge no other goes along may still lie on others' flats: there they
@@ -483,6 +518,35 @@ impl Ground {
         }
     }
 
+    /// The triangles within `near` of `at`: the way each faces, how far along
+    /// that it is, and its number.
+    pub(crate) fn flats_near(&self, at: V3, near: f32, hear: &mut dyn FnMut(V3, f32, usize)) {
+        self.near(&Bounds::new(at, at).grown(near), &mut |n| {
+            let three = &self.threes[n];
+            let off = at - three.middle;
+            if (off - three.nearest(off)).length_squared() <= near * near {
+                hear(three.out, three.corners()[0].dot(three.out), n);
+            }
+        });
+    }
+
+    /// The triangle numbered `which` as a flat side.
+    pub(crate) fn flat(&self, which: usize, side: &mut Side) {
+        let three = &self.threes[which];
+        side.set(which as u32, &three.corners(), three.out);
+    }
+
+    /// Whether `at` is behind a triangle, no more than `deep`.
+    pub(crate) fn is_under(&self, at: V3, deep: f32) -> bool {
+        let mut is_under = false;
+        self.near(&Bounds::new(at, at).grown(deep), &mut |n| {
+            let three = &self.threes[n];
+            let high = (at - three.middle).dot(three.out);
+            is_under |= high <= 0.0 && high >= -deep && three.holds(at - three.out * high);
+        });
+        is_under
+    }
+
     /// How many triangles it has.
     pub fn count(&self) -> usize {
         self.threes.len()
@@ -502,7 +566,7 @@ impl Ground {
         turn: &M3,
         apart: V3,
         by: V3,
-        found: &mut Vec<(Touch, u16)>,
+        found: &mut Vec<OnGround>,
     ) {
         found.clear();
         let solid = other.solid();
@@ -529,6 +593,7 @@ impl Ground {
             } else {
                 three.touch(other, turn, off)
             };
+            let mut ahead = V3::ZERO;
             if touch.is_none() && is_fast && by.dot(three.out) < 0.0 {
                 // Level with it already, it's held by those it lies on.
                 let high = apart_along(&flat(n), &level, solid, turn, off, three.out);
@@ -537,11 +602,12 @@ impl Ground {
                 }
                 if let Some(part) = general::cast(&flat(n), &level, solid, turn, off, by) {
                     let to_go = by * part;
+                    ahead = to_go;
                     touch = three.touch(other, turn, off + to_go).before(to_go);
                 }
             }
             if !touch.is_none() {
-                Pushed::put(&mut parts, &touch, three, n);
+                Pushed::put(&mut parts, &touch, three, n, ahead);
             }
         });
         let mut wide = ONE_WAY[1..].iter();
@@ -553,7 +619,7 @@ impl Ground {
             };
             Pushed::join(&mut parts, *near);
         }
-        found.extend(parts.iter().map(|p| (p.made(), p.surface)));
+        found.extend(parts.iter().map(|p| (p.made(), p.surface, p.ahead)));
     }
 
     /// How much of its way `by` `other` goes before it meets a triangle from
@@ -588,24 +654,30 @@ struct Pushed {
     way: V3,
     surface: u16,
     bends: [f32; 2],
+    /// How far there is to go until it's pushed so.
+    ahead: V3,
     points: Vec<Cut>,
 }
 
 impl Pushed {
-    fn put(parts: &mut Vec<Self>, touch: &Touch, three: &Three, which: usize) {
+    fn put(parts: &mut Vec<Self>, touch: &Touch, three: &Three, which: usize, ahead: V3) {
         let points = touch.points().iter().map(|p| Cut {
             at: three.middle + p.at,
             high: p.gap,
             name: (which as u32).wrapping_mul(0x9e37_79b1) ^ p.name,
         });
-        let is_one =
-            |p: &&mut Self| p.surface == three.surface && p.way.dot(touch.way) > ONE_WAY[0];
+        let is_one = |p: &&mut Self| {
+            p.surface == three.surface
+                && p.way.dot(touch.way) > ONE_WAY[0]
+                && (p.ahead - ahead).length_squared() < SAME
+        };
         match parts.iter_mut().find(is_one) {
             Some(part) => part.points.extend(points),
             None => parts.push(Self {
                 way: touch.way,
                 surface: three.surface,
                 bends: touch.bends,
+                ahead,
                 points: points.collect(),
             }),
         }

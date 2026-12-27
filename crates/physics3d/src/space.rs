@@ -5,7 +5,8 @@
 use crate::body::{Body, Kept, KeptPart, Key, Kind, Part};
 use crate::forces::{Felt, Force, Who};
 use crate::general;
-use crate::ground::{Ground, MOST_TOUCHES};
+use crate::ground::{Ground, MOST_TOUCHES, OnGround};
+use crate::joins::{Still, mended};
 use crate::maths::{Bounds, M3, Place, S3, Turn, V3, least, most, v3, within};
 use crate::shapes::{Shape, Unfit};
 use crate::solver::{self, Contact, Heft, Pushes, Quick, Ready, Soft, four, three};
@@ -198,6 +199,17 @@ struct Near {
     ground: Option<u16>,
 }
 
+/// What a pair's touch was before it was looked at anew.
+#[derive(Debug, Clone)]
+struct Was {
+    id: Id,
+    touch: Touch,
+    pushes: Pushes,
+    /// How far the second goes on, as the first sees it, till they touch as
+    /// they're told to.
+    to_go: V3,
+}
+
 /// Bodies asleep together, and what was near them.
 #[derive(Debug, Clone, Default)]
 struct Group {
@@ -357,6 +369,8 @@ pub struct Space {
     still: Tree,
     near: Vec<Near>,
     in_order: bool,
+    /// What was looked at anew in this step, in the order of their names.
+    was: Vec<Was>,
     groups: Vec<Option<Group>>,
     free_groups: Vec<u32>,
     pairs: BTreeMap<(Key, Key), Pair>,
@@ -1220,6 +1234,7 @@ impl Space {
 
     /// Where each near pair touches now, and what that wakes.
     fn look_closer(&mut self, seconds: f32) {
+        self.was.clear();
         loop {
             let mut near = std::mem::take(&mut self.near);
             let mut wakes: Vec<u32> = Vec::new();
@@ -1239,6 +1254,7 @@ impl Space {
             });
             self.near = near;
             self.put_in_order();
+            self.mend_joins(&mut wakes);
             if wakes.is_empty() {
                 return;
             }
@@ -1269,7 +1285,7 @@ impl Space {
     /// in where something's pushed more ways than before.
     fn look_at_ground(&mut self, near: &mut Vec<Near>, seconds: f32, wakes: &mut Vec<u32>) {
         let mut more: Vec<Near> = Vec::new();
-        let mut found: Vec<(Touch, u16)> = Vec::new();
+        let mut found: Vec<OnGround> = Vec::new();
         let mut from = 0;
         while from < near.len() {
             let first = near[from].id;
@@ -1283,12 +1299,13 @@ impl Space {
             let had: Vec<(Touch, Pushes)> = all.iter().map(|n| (n.touch, n.pushes)).collect();
             let mut taken = [false; MOST_TOUCHES + 1];
             for (which, n) in all.iter_mut().enumerate() {
-                let (touch, surface) = found.get(which).copied().unwrap_or((Touch::NONE, 0));
+                let none = (Touch::NONE, 0, V3::ZERO);
+                let (touch, surface, _) = found.get(which).copied().unwrap_or(none);
                 n.ground = Some(surface);
                 n.pushes = had_before(&had, &mut taken, &touch);
                 n.touch = touch;
             }
-            for (which, (touch, surface)) in found.iter().enumerate().skip(all.len()) {
+            for (which, (touch, surface, _)) in found.iter().enumerate().skip(all.len()) {
                 let id = Id {
                     which: which as u32,
                     ..first
@@ -1303,10 +1320,25 @@ impl Space {
                     ..all[0].clone()
                 });
             }
-            let turned = self.how_turned(&all[0]);
+            let is_ahead = found.iter().any(|(.., to_go)| *to_go != V3::ZERO);
+            let turned = self.how_turned(&all[0]).filter(|_| !is_ahead);
             for n in all.iter_mut() {
                 n.looked = turned.and_then(|t| self.look_of(n, t));
                 self.tell_touch(n, wakes);
+            }
+            // Those that aren't there yet, for the joins with what's beside it.
+            for (which, (touch, _, to_go)) in found.iter().enumerate() {
+                if *to_go != V3::ZERO {
+                    self.was.push(Was {
+                        id: Id {
+                            which: which as u32,
+                            ..first
+                        },
+                        touch: *touch,
+                        pushes: Pushes::default(),
+                        to_go: *to_go,
+                    });
+                }
             }
         }
         for mut n in more {
@@ -1324,7 +1356,7 @@ impl Space {
         &mut self,
         all: &mut [Near],
         seconds: f32,
-        found: &mut Vec<(Touch, u16)>,
+        found: &mut Vec<OnGround>,
     ) -> bool {
         let n = &all[0];
         let (Some(a), Some(b)) = (self.kept(n.a), self.kept(n.b)) else {
@@ -1351,7 +1383,7 @@ impl Space {
             for n in all.iter() {
                 let look = n.looked.as_ref();
                 let touch = look.map(|l| l.carried(&n.touch, &pa.table, &pb.table, apart));
-                found.push((touch.unwrap_or(n.touch), n.ground.unwrap_or(0)));
+                found.push((touch.unwrap_or(n.touch), n.ground.unwrap_or(0), V3::ZERO));
             }
             return true;
         }
@@ -1371,13 +1403,110 @@ impl Space {
             table.back(by),
             found,
         );
-        for (touch, _) in found.iter_mut() {
-            *touch = touch.stood(table);
+        for (touch, _, to_go) in found.iter_mut() {
+            (*touch, *to_go) = (touch.stood(table), table.turn(*to_go));
             if !is_a {
-                *touch = touch.turned_round(apart);
+                (*touch, *to_go) = (touch.turned_round(apart), -*to_go);
             }
         }
         true
+    }
+
+    /// Every touch of something loose with one of several still parts looked at
+    /// again as if those were one ([`crate::joins`]).
+    fn mend_joins(&mut self, wakes: &mut Vec<u32>) {
+        // The loose part's slot and number, the still one's, and the pair's.
+        let mut all: Vec<([u32; 4], usize)> = Vec::new();
+        for (n, near) in self.near.iter().enumerate() {
+            let (Some(a), Some(b)) = (self.kept(near.a), self.kept(near.b)) else {
+                continue;
+            };
+            let (own, other) = ([near.a, near.id.part_a], [near.b, near.id.part_b]);
+            let of = |own: [u32; 2], other: [u32; 2]| ([own[0], own[1], other[0], other[1]], n);
+            if a.is_loose() && a.is_active() && !b.is_loose() {
+                all.push(of(own, other));
+            } else if b.is_loose() && b.is_active() && !a.is_loose() {
+                all.push(of(other, own));
+            }
+        }
+        all.sort_unstable();
+        self.was.sort_by_key(|w| w.id);
+        let mut made: Vec<(usize, Touch, V3)> = Vec::new();
+        for these in all.chunk_by(|(p, _), (q, _)| p[..2] == q[..2]) {
+            let is_one = these.iter().all(|(p, _)| p[2..] == these[0].0[2..]);
+            if is_one || these.iter().all(|(_, n)| self.near[*n].touch.is_none()) {
+                continue;
+            }
+            let [slot, part, ..] = these[0].0;
+            let Some(own) = self.kept(slot) else {
+                continue;
+            };
+            let own_part = &own.parts[part as usize];
+            let mut stills: Vec<Still<'_>> = Vec::with_capacity(these.len());
+            let mut last = None;
+            let mut mes = Vec::with_capacity(these.len());
+            for (p, _) in these {
+                if last != Some(&p[2..])
+                    && let Some(other) = self.kept(p[2])
+                {
+                    let part = &other.parts[p[3] as usize];
+                    stills.push(Still {
+                        shape: &part.made.shape,
+                        table: &part.table,
+                        at: other.at.seen_from(own.at) + part.from - own_part.from,
+                    });
+                }
+                last = Some(&p[2..]);
+                mes.push(stills.len().saturating_sub(1));
+            }
+            for ((_, n), me) in these.iter().zip(mes) {
+                let near = &self.near[*n];
+                if near.touch.is_none() {
+                    continue;
+                }
+                let is_a = near.a == slot;
+                let was = self.was.binary_search_by_key(&near.id, |w| w.id).ok();
+                let to_go = was.map_or(V3::ZERO, |w| self.was[w].to_go);
+                // Where they'll meet, if that's not yet: out of the still one and
+                // from the loose one's middle.
+                let there = near.touch.after(to_go);
+                let mut there_stills = std::borrow::Cow::Borrowed(&stills);
+                if to_go != V3::ZERO {
+                    let by = if is_a { to_go } else { -to_go };
+                    there_stills.to_mut().iter_mut().for_each(|s| s.at += by);
+                }
+                let still_at = there_stills[me].at;
+                let seen = if is_a {
+                    there.flipped()
+                } else {
+                    there.seen_from(-still_at)
+                };
+                let solid = own_part.made.shape.solid();
+                let Some(now) = mended(solid, &own_part.table, &seen, &there_stills, me) else {
+                    continue;
+                };
+                let now = if is_a {
+                    now.flipped()
+                } else {
+                    now.seen_from(still_at)
+                };
+                made.push((*n, now.before(to_go), to_go));
+            }
+        }
+        for (n, now, to_go) in made {
+            let mut near = self.near[n].clone();
+            let was = self.was.binary_search_by_key(&near.id, |w| w.id).ok();
+            let (touch, pushes) = match was {
+                Some(w) => (self.was[w].touch, self.was[w].pushes),
+                None => (near.touch, near.pushes),
+            };
+            near.pushes = pushes_kept(&touch, &pushes, &now);
+            near.touch = now;
+            let turned = self.how_turned(&near).filter(|_| to_go == V3::ZERO);
+            near.looked = turned.and_then(|t| self.look_of(&near, t));
+            self.tell_touch(&mut near, wakes);
+            self.near[n] = near;
+        }
     }
 
     /// How the second of a pair is turned as the first sees it: none if either
@@ -1437,6 +1566,7 @@ impl Space {
             return true;
         }
         let mut now = touch(&pa.made.shape, &pa.table, &pb.made.shape, &pb.table, apart);
+        let mut ahead = V3::ZERO;
         if now.is_none() {
             // What'll meet within the step touches where it'll meet, so
             // nothing's well in before it's noticed.
@@ -1446,6 +1576,7 @@ impl Space {
                 let (sa, sb) = (pa.made.shape.solid(), pb.made.shape.solid());
                 if let Some(part) = general::cast(sa, &pa.table, sb, &pb.table, apart, by) {
                     let to_go = by * part;
+                    ahead = to_go;
                     let there = apart + to_go;
                     now = touch(&pa.made.shape, &pa.table, &pb.made.shape, &pb.table, there)
                         .before(to_go);
@@ -1453,11 +1584,21 @@ impl Space {
             }
         }
         // Last step's pushes, for the points that are the same ones.
+        let was = Was {
+            id: n.id,
+            touch: n.touch,
+            pushes: n.pushes,
+            to_go: ahead,
+        };
+        let is_by_still = a.is_loose() != b.is_loose() && !now.is_none();
         n.pushes = pushes_kept(&n.touch, &n.pushes, &now);
         n.looked = turned
             .filter(|_| !now.is_none() && now.nearest() < SLOP)
             .map(|turned| Look::of(&now, &pa.table, &pb.table, apart, turned));
         n.touch = now;
+        if is_by_still {
+            self.was.push(was);
+        }
         self.tell_touch(n, wakes);
         true
     }

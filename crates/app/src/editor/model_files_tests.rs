@@ -138,7 +138,10 @@ fn a_changed_model_is_read_again_and_a_damaged_one_is_a_problem() {
             .into_iter()
             .map(|p| p.words)
             .collect();
-        (editor.world.shell(id).map(|s| s.bounds()[1][1]), words)
+        (
+            editor.world.shell(id).map(|s| s.shell().bounds()[1][1]),
+            words,
+        )
     };
     let (top, words) = change(&CRATE.replace(" 2 ", " 30 "));
     assert_eq!((top, words.len()), (Some(30.0), 0));
@@ -199,4 +202,45 @@ fn a_models_file_is_kept_in_the_level_and_carried_to_all_that_are_picked() {
     let again = game::level::read(&text).unwrap();
     let (_, entity) = again.iter().next().unwrap();
     assert_eq!(entity.in3d.as_deref(), Some(&now));
+}
+
+#[test]
+fn a_model_that_stands_still_is_solid_as_it_looks() {
+    let (mut editor, root, outside) = project("solid");
+    // A ramp: two units up over four, and what's under it.
+    let ramp = "v -2 0 -2\nv 2 0 -2\nv 2 0 2\nv -2 0 2\nv 2 2 -2\nv 2 2 2
+f 1 4 6 5\nf 1 5 2\nf 4 3 6\nf 2 5 6 3\nf 1 2 3 4\n";
+    std::fs::write(outside.join("ramp.obj"), ramp).unwrap();
+    editor.import_files(&[outside.join("ramp.obj")], None);
+    let id = place(&mut editor, "ramp.obj", [0.0; 3]);
+    let is = editor.world.get_mut(id).unwrap().in3d.as_mut().unwrap();
+    is.collider = Some(Collider3 {
+        grip: 3.0,
+        ..Collider3::default()
+    });
+    let crate_ = editor
+        .world
+        .spawn("Crate", game::world::Transform::default());
+    editor.world.get_mut(crate_).unwrap().in3d = Some(Box::new(In3d {
+        shape: Some(game::in3d::Shape3 {
+            size: [0.6; 3],
+            ..Default::default()
+        }),
+        collider: Some(Collider3 {
+            grip: 3.0,
+            ..Collider3::default()
+        }),
+        body: Some(Body3::default()),
+        ..In3d::at([0.0, 1.17, 0.0])
+    }));
+    editor.play();
+    for tick in 1..=240 {
+        assert!(editor.run_tick(tick));
+    }
+    let place = editor.world.place3(crate_).unwrap();
+    // It lies on the slope, half way up, leaning as it does.
+    assert!((0.7..1.2).contains(&place.at[1]), "{:?}", place.at);
+    let lean = place.turn.0[1][1];
+    assert!((lean - 0.894).abs() < 0.02, "{lean}");
+    let _ = std::fs::remove_dir_all(root.parent().unwrap());
 }
