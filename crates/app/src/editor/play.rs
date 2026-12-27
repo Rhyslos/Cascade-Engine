@@ -133,6 +133,7 @@ impl Editor {
         self.stops.ran = 0;
         // What Listen plays counts its time from the editor's start.
         self.placed_sounds.leave(&mut self.sounds);
+        self.give_models_now();
         self.play.start(&self.world);
         self.keep_seconds();
         let rules = self.level_rules();
@@ -292,6 +293,8 @@ impl Editor {
         }
         self.placed_sounds.leave(&mut self.sounds);
         self.world = world;
+        self.give_models_now();
+        self.forget_models_elsewhere();
         self.particles.left_level();
         self.trails.clear();
         self.soft.clear();
@@ -906,6 +909,7 @@ impl Editor {
             .map_or(0, game::bridge::Bridge::last_tick);
         match ran {
             Ok(mut changed) => {
+                self.give_models_now();
                 // Cameras follow what they follow, after game code.
                 let seconds = 1.0 / self.ticks_per_second.max(1) as f32;
                 let per_unit = self.pixels.per_unit.max(1.0);

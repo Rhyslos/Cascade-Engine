@@ -137,6 +137,11 @@ pub(crate) enum Kind {
     /// A sprite sheet (`.csheet`): a picture cut into named pieces, kept
     /// apart from it, shown wherever a picture with pieces can be.
     Sheet,
+    /// A 3D model (`.glb`, `.gltf` or `.obj`): put on entities by its ID.
+    Model,
+    /// A file a 3D model needs beside it (`.bin`, `.mtl`, `.jpg`): no ID,
+    /// since the model names it by its place.
+    ModelPart,
     /// Anything else: listed, but without an ID.
     Other,
 }
@@ -150,6 +155,8 @@ impl Kind {
             .unwrap_or_default();
         match extension.as_str() {
             "png" => Self::Picture,
+            e if models::is_model(e) => Self::Model,
+            "bin" | "mtl" | "jpg" | "jpeg" => Self::ModelPart,
             e if e == game::clips::EXTENSION => Self::Clips,
             e if e == game::tiles::EXTENSION => Self::TileMap,
             e if e == game::tables::EXTENSION => Self::Table,
@@ -189,6 +196,7 @@ impl Kind {
                 | Self::Sound
                 | Self::MadeSound
                 | Self::Sheet
+                | Self::Model
         )
     }
 
@@ -234,6 +242,8 @@ impl Kind {
             Self::Font => "Font",
             Self::Lines => "Lines",
             Self::Conversation => "Conversation",
+            Self::Model => "3D model",
+            Self::ModelPart => "Part of a model",
             Self::Other => "File",
         }
     }

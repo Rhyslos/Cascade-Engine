@@ -23,6 +23,7 @@ mod level_sprites;
 mod library;
 mod loading_picture;
 mod log;
+mod model_needs;
 mod old_endings;
 mod one_copy;
 mod outside;

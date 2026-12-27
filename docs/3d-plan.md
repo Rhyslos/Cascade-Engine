@@ -20,7 +20,7 @@ One pull request each.
 3. ✅ **A 3D project and its view:** the choice in the launcher; flying, picking, the compass. *Ends when:* a new 3D project opens on its floor and can be flown through.
 4. ✅ **Handles:** move, turn and size, with snapping and the height line.
 5. ⬜ **Straight-on views, and two side by side.**
-6. ⬜ **Models:** `.glb` files brought in, pictured in the Library, and dragged into the level.
+6. ✅ **Models:** `.glb`, `.gltf` and `.obj` files brought in, pictured in the Library, and dragged into the level.
 7. ⬜ **Playing:** the game seen through its camera, and `entity.position` and its turn from Cas.
 
 Then the physics.

@@ -101,7 +101,7 @@ fn read_library(
         .flatten();
     let Some(bytes) = bytes else {
         model
-            .left_out
+            .missing
             .push(format!("Its materials: the file {name} isn't beside it."));
         return;
     };
@@ -161,7 +161,7 @@ fn read_library(
                             Some(model.pictures.len() - 1)
                         }
                         Err(why) => {
-                            model.left_out.push(format!("The picture {name}: {why}."));
+                            model.missing.push(format!("The picture {name}: {why}."));
                             None
                         }
                     }

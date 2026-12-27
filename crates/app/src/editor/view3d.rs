@@ -4,13 +4,14 @@
 
 use super::Editor;
 use super::commands::Command;
+use super::model_files::OnCard;
 use super::view_pills::pill_at;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{colour, size, text};
 use crate::ui::{tool_bar, widgets};
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Stroke, pos2, vec2};
 use eframe::{egui_wgpu, wgpu};
-use game::in3d::{Is3, Place3, V3, along, dot, length};
+use game::in3d::{In3d, Is3, Place3, V3, along, dot, length};
 use game::kinds::Kind;
 use game::world::{EntityId, World};
 use render::eye::{Eye, Width};
@@ -242,6 +243,7 @@ impl View3 {
 pub(super) struct Drawn3 {
     solids: Solids,
     shapes: Vec<Option<MeshId>>,
+    pub(super) models: OnCard,
     last: Option<(Scene, Vec<Solid>)>,
 }
 
@@ -273,8 +275,15 @@ impl Drawn3 {
         Self {
             solids,
             shapes,
+            models: OnCard::default(),
             last: None,
         }
+    }
+
+    /// Lets go of the models `world` doesn't show.
+    pub(super) fn keep_models_of(&mut self, world: &World) {
+        self.models.keep_only(&mut self.solids, world);
+        self.last = None;
     }
 }
 
@@ -345,6 +354,8 @@ pub(super) fn kind_of(entity: &game::world::Entity) -> (Icon, &'static str) {
         (Icon::Camera, "Camera")
     } else if let Some(shape) = is.and_then(|is| is.shape.as_ref()) {
         (Icon::Cube, shape.is.name())
+    } else if is.is_some_and(|is| is.model.is_some()) {
+        (Icon::Cube, "Model")
     } else {
         (Icon::Empty, "Entity")
     }
@@ -423,24 +434,56 @@ impl Editor {
             .as_ref()
             .is_none_or(|shown| shown.target.size() != view.size);
         self.prepare(gpu, view.size, wgpu::FilterMode::Linear);
+        self.keep_models(ui.ctx());
         let drawn = self.drawn3.get_or_insert_with(|| Drawn3::new(gpu));
+        if Self::put_models(
+            &mut self.models,
+            &self.world,
+            gpu,
+            &mut drawn.solids,
+            &mut drawn.models,
+        ) {
+            drawn.last = None;
+        }
         let Some(target) = &self.shown else {
             return;
         };
         let world = &self.world;
         let picked: &[EntityId] = if edit { self.selection.ids() } else { &[] };
         let plain = edit && self.look3.shown == Shown3::Plain;
+        let place_of = |id: EntityId| {
+            if edit {
+                world.place3(id)
+            } else {
+                self.between.place3(world, id)
+            }
+        };
+        let models = &drawn.models;
+        let of_models = world.having(Kind::Model3);
+        let of_models = of_models
+            .into_iter()
+            .filter(|id| !world.hidden(*id))
+            .filter_map(|id| {
+                let model = world.in3d(id)?.model.as_ref()?;
+                let place = place_of(id)?;
+                let ways = place.turn.0.map(|way| way.map(|v| v * place.size));
+                let is_picked = is_picked(world, picked, id);
+                Some(models.parts(&model.file).iter().map(move |part| Solid {
+                    mesh: *part,
+                    stands: Stands { ways, at: place.at },
+                    tint: if plain { [0.5; 3] } else { [1.0; 3] },
+                    shades: !model.no_shadow,
+                    picked: is_picked,
+                }))
+            })
+            .flatten();
         let solids: Vec<Solid> = world
             .having(Kind::Shape3)
             .into_iter()
             .filter(|id| !world.hidden(*id))
             .filter_map(|id| {
                 let shape = world.in3d(id)?.shape.as_ref()?;
-                let place = if edit {
-                    world.place3(id)?
-                } else {
-                    self.between.place3(world, id)?
-                };
+                let place = place_of(id)?;
                 let which = Is3::ALL.iter().position(|is| *is == shape.is)?;
                 Some(Solid {
                     mesh: drawn.shapes[which]?,
@@ -454,6 +497,7 @@ impl Editor {
                     picked: is_picked(world, picked, id),
                 })
             })
+            .chain(of_models)
             .collect();
         let grid = (edit && self.snapping.show_grid).then(|| Grid {
             height: 0.0,
@@ -475,6 +519,7 @@ impl Editor {
             }),
             grid,
             outline: (shares(colour::ACCENT), 1.5 * view.per_point),
+            plain,
         };
         let same = !made_again
             && drawn
@@ -517,13 +562,14 @@ impl Editor {
         self.world.met3(from, way, None).map(|met| met.id)
     }
 
-    /// What's in the level with no shape to see, where its marker goes, how far
+    /// What's in the level with nothing to see, where its marker goes, how far
     /// ahead that is and its icon.
     fn marked3(&self, view: &View3) -> Vec<(EntityId, Pos2, f32, Icon)> {
         self.world
             .iter()
             .filter(|(id, e)| {
-                e.in3d.as_deref().is_some_and(|is| is.shape.is_none()) && !self.world.hidden(*id)
+                let is_seen = |is: &In3d| is.shape.is_some() || self.world.shell(*id).is_some();
+                e.in3d.as_deref().is_some_and(|is| !is_seen(is)) && !self.world.hidden(*id)
             })
             .filter_map(|(id, e)| {
                 let (at, ahead) = view.screen_of(self.world.place3(id)?.at)?;
@@ -589,10 +635,18 @@ impl Editor {
             return;
         };
         let (from, way) = view.line(at);
-        let place = along(from, way, far_along(&self.world, (from, way)));
+        let mut place = along(from, way, far_along(&self.world, (from, way)));
+        // On the grid's steps along the ground, as a handle would put it.
+        let step = self.snapping.steps3().step;
+        if step > 0.0 {
+            for n in [0, 2] {
+                place[n] = (place[n] / step).round() * step + 0.0;
+            }
+        }
         let onto = self.under3(view, at);
         match dragged.kind {
             File::Entity => self.place_copy_at(&dragged, [0.0; 2], Some(place)),
+            File::Model => self.place_model(&dragged, place),
             File::Code | File::Flow => {
                 if let Some(id) = onto {
                     self.drop_code(id, &dragged.path);
@@ -603,7 +657,7 @@ impl Editor {
             }
             File::Picture | File::Sprite | File::TileMap => {
                 self.message = Some(format!(
-                    "{} is for a 2D game: a 3D level has shapes",
+                    "{} is for a 2D game: a 3D level has shapes and models",
                     dragged.name
                 ));
             }

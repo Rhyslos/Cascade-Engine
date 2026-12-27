@@ -143,6 +143,8 @@ pub(crate) mod colour {
     pub(crate) const KIND_MOMENT: Color32 = Color32::from_rgb(0xf0, 0x7a, 0xb8);
     /// The line a dragged part has snapped to.
     pub(crate) const SNAP_LINE: Color32 = KIND_MOMENT;
+    /// A 3D model's.
+    pub(crate) const KIND_MODEL: Color32 = Color32::from_rgb(0x8f, 0xa8, 0xc8);
     pub(crate) const KIND_CODE: Color32 = Color32::from_rgb(0xeb, 0x55, 0x5d);
     /// A flow's: a mint, beside code's red.
     pub(crate) const KIND_FLOW: Color32 = Color32::from_rgb(0x74, 0xd0, 0xb4);

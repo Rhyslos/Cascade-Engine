@@ -117,12 +117,12 @@ fn a_picture_that_isnt_there_is_left_out_and_said() {
     let bytes = triangle("", r#","material":0"#, rest);
     let model = gltf(&bytes).unwrap();
     assert_eq!(model.materials[0].picture, None);
-    assert!(model.left_out[0].contains("Bark") && model.left_out[0].contains("bark old.png"));
+    assert!(model.missing[0].contains("Bark") && model.missing[0].contains("bark old.png"));
     assert_eq!(needs(&bytes, "gltf"), ["bark old.png"]);
     let mut files = Some_::default();
     files.0.insert("bark old.png".into(), png(2, [9; 4]));
     let model = read(&bytes, "gltf", &files, &Limits::default()).unwrap();
-    assert!(model.left_out.is_empty() && model.pictures.len() == 1);
+    assert!(model.missing.is_empty() && model.pictures.len() == 1);
 }
 
 #[test]
@@ -195,7 +195,7 @@ fn an_obj_file_comes_with_its_materials() {
     files.0.insert("house.mtl".into(), library.into());
     files.0.insert("brick wall.png".into(), png(2, [7; 4]));
     let model = read(HOUSE.as_bytes(), "OBJ", &files, &Limits::default()).unwrap();
-    assert!(model.left_out.is_empty(), "{:?}", model.left_out);
+    assert!(model.missing.is_empty(), "{:?}", model.missing);
     assert_eq!(model.triangles(), 3);
     assert_eq!(model.bounds, [[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]);
     let [wall, glass] = [0, 1].map(|n| &model.materials[model.parts[n].material]);
@@ -211,7 +211,7 @@ fn an_obj_file_comes_with_its_materials() {
             .any(|c| c.colour == [255, 0, 0, 255])
     );
     let alone = read(HOUSE.as_bytes(), "obj", &NoFiles, &Limits::default()).unwrap();
-    assert!(alone.left_out[0].contains("house.mtl"));
+    assert!(alone.missing[0].contains("house.mtl"));
     let why = read(b"v 0 0 0\nf 1 2 3", "obj", &NoFiles, &Limits::default());
     assert!(why.unwrap_err().0.contains("line 2"));
 }
@@ -294,14 +294,31 @@ fn a_line_meets_what_looking_at_every_triangle_says() {
         if turn % 5 == 0 {
             way[1] = 0.0;
         }
-        let slow = all
-            .iter()
-            .filter_map(|t| Shell::new(vec![*t]).meets(from, way))
-            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let slow = (0..)
+            .zip(&all)
+            .filter_map(|(n, t)| Some((n, Shell::new(vec![*t]).meets(from, way)?)))
+            .min_by(|a, b| a.1.far.total_cmp(&b.1.far));
         let quick = shell.meets(from, way);
-        assert_eq!(quick.map(|q| q.0), slow.map(|s| s.0));
+        assert_eq!(
+            quick.map(|q| (q.which, q.far)),
+            slow.map(|(n, s)| (n, s.far))
+        );
         met += usize::from(quick.is_some());
     }
     assert!(met > 100, "{met}");
     assert_eq!(Shell::default().meets([0.0; 3], [0.0, 0.0, 1.0]), None);
+}
+
+#[test]
+fn a_models_picture_shows_it_whole_with_nothing_round_it() {
+    let mut files = Some_::default();
+    let library = "newmtl Wall\nKd 1 0 0\nnewmtl Glass\nKd 0 1 0\n";
+    files.0.insert("house.mtl".into(), library.into());
+    let model = read(HOUSE.as_bytes(), "obj", &files, &Limits::default()).unwrap();
+    let picture = portrait(&model, &Shell::of(&model), 32);
+    assert_eq!(picture.len(), 32 * 32 * 4);
+    let dot = |x: usize, y: usize| &picture[4 * (y * 32 + x)..][..4];
+    assert_eq!(dot(0, 0)[3], 0, "nothing in the corner");
+    let middle = dot(16, 16);
+    assert!(middle[3] == 255 && middle[0] > 60, "{middle:?}");
 }

@@ -426,6 +426,22 @@ impl Default for Shape3 {
     }
 }
 
+/// A model an entity shows, from one of the project's model files, standing as
+/// the file has it.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Model3 {
+    /// The model file, by its ID.
+    pub file: String,
+    /// It throws no shadow.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_shadow: bool,
+}
+
+/// The triangles of the project's models, by their files' IDs: what the world
+/// knows of them.
+pub type Shells = std::collections::BTreeMap<String, std::sync::Arc<models::Shell>>;
+
 /// The sun and the sky: its light goes the way its entity's turned.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -517,6 +533,9 @@ pub struct In3d {
     /// Its shape, if it has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shape: Option<Shape3>,
+    /// The model it shows, if it shows one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<Model3>,
     /// Its shape is solid.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub collider: Option<Collider3>,
@@ -553,6 +572,7 @@ impl In3d {
             turn: [0.0; 3],
             size: 1.0,
             shape: None,
+            model: None,
             collider: None,
             body: None,
             sun: None,
@@ -592,6 +612,7 @@ impl In3d {
     /// All but its place as `other` has it.
     pub fn take_parts_of(&mut self, other: &Self) {
         self.shape.clone_from(&other.shape);
+        self.model.clone_from(&other.model);
         self.collider.clone_from(&other.collider);
         self.body.clone_from(&other.body);
         self.sun.clone_from(&other.sun);
@@ -604,6 +625,7 @@ impl In3d {
             sun: is.sun.clone(),
             camera: is.camera.clone(),
             shape: is.shape.clone(),
+            model: is.model.clone(),
             collider: is.collider.clone(),
             body: is.body.clone(),
             ..Self::default()
@@ -832,7 +854,69 @@ impl World {
                 }
             }
         }
+        for id in self.having(crate::kinds::Kind::Model3) {
+            if but.is_some_and(|top| self.is_of(id, top)) || self.hidden(id) {
+                continue;
+            }
+            let Some((shell, place)) = self.shell(id).zip(self.place3(id)) else {
+                continue;
+            };
+            // Its way isn't one unit long as the model sees it, so how far along
+            // stays the same.
+            let size = place.size.max(f32::EPSILON);
+            let own_way = place.turn.back(way).map(|n| n / size);
+            let Some(met) = shell.meets(place.into_own(from), own_way) else {
+                continue;
+            };
+            if first.is_none_or(|f| met.far < f.far) {
+                let out = place.turn.turn(met.out);
+                first = Some(Met3 {
+                    id,
+                    far: met.far,
+                    at: along(from, way, met.far),
+                    out: out.map(|n| n / length(out).max(1.0e-20)),
+                });
+            }
+        }
         first
+    }
+
+    /// The project's models, as the world knows them.
+    pub fn shells(&self) -> &std::sync::Arc<Shells> {
+        &self.shells
+    }
+
+    /// Lets the world know the project's models: what shows one is solid as it
+    /// is now.
+    pub fn set_shells(&mut self, shells: &std::sync::Arc<Shells>) {
+        if std::sync::Arc::ptr_eq(&self.shells, shells) {
+            return;
+        }
+        self.shells = shells.clone();
+        for id in self.having(crate::kinds::Kind::Model3) {
+            self.bodies3.mark(id.slot() as u32);
+        }
+    }
+
+    /// The triangles of the model `id` shows, if it's known.
+    pub fn shell(&self, id: EntityId) -> Option<&std::sync::Arc<models::Shell>> {
+        self.shells.get(&self.in3d(id)?.model.as_ref()?.file)
+    }
+
+    /// The box round what `id` itself shows, as it has it: its shape's, its
+    /// model's, or both's.
+    pub fn own_box3(&self, id: EntityId) -> Option<[V3; 2]> {
+        let shape = self.in3d(id)?.shape.as_ref().map(|shape| {
+            let [w, h, d] = shape.size;
+            [[-w / 2.0, 0.0, -d / 2.0], [w / 2.0, h, d / 2.0]]
+        });
+        match (shape, self.shell(id).map(|s| s.bounds())) {
+            (Some([a, b]), Some([c, d])) => Some([
+                [0, 1, 2].map(|n| a[n].min(c[n])),
+                [0, 1, 2].map(|n| b[n].max(d[n])),
+            ]),
+            (one, other) => one.or(other),
+        }
     }
 
     /// The box round `id`'s shape and all that's under it, straight in the
@@ -842,15 +926,11 @@ impl World {
         let mut left = vec![id];
         while let Some(id) = left.pop() {
             left.extend(self.get(id).map(|e| e.children()).unwrap_or_default());
-            let shape = self.in3d(id).and_then(|is| is.shape.as_ref());
-            let Some((shape, place)) = shape.zip(self.place3(id)) else {
+            let Some((own, place)) = self.own_box3(id).zip(self.place3(id)) else {
                 continue;
             };
-            let [w, h, d] = shape.size;
             for n in 0..8 {
-                let share = |bit: usize| (n >> bit & 1) as f32;
-                let corner =
-                    place.point([(share(0) - 0.5) * w, share(1) * h, (share(2) - 0.5) * d]);
+                let corner = place.point([0, 1, 2].map(|bit| own[n >> bit & 1][bit]));
                 let [low, high] = found.get_or_insert([corner; 2]);
                 for n in 0..3 {
                     low[n] = low[n].min(corner[n]);

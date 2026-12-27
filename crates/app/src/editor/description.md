@@ -55,7 +55,7 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `component_menu.rs` | Properties' top row: what's picked, + Component and + Code. Open it to offer a new part. |
 | `look_card.rs` | The Look card, and choosing pictures, pieces and clips. |
 | `handles3d.rs` | A 3D level's handles: moving, turning and sizing what's picked, the line down to what's under it, and its tool bar. |
-| `cards3d.rs` | Properties in a 3D level: Place, Shape, Sky and light, and Camera; and adding new things there. |
+| `cards3d.rs` | Properties in a 3D level: Place, Shape, Model, Sky and light, and Camera; and adding new things there. |
 | `camera_card.rs` | The Camera and Parallax cards. |
 | `body_card.rs` | The Body card: how an entity falls and is pushed about, and giving it a body with a shape. |
 | `collider_card.rs` | The Collider and Zone cards. |
@@ -99,7 +99,8 @@ The editor (`Editor`): one bar across the top, the Level list on the left, the p
 | `strands.rs` | The Strands card, and strands and the water's surface drawn. |
 | `templates_joined.rs` | The templates made of bodies joined together: door, seesaw, bridge, chain, cart, lift and axe. |
 | `templates.rs` | Ready-made entities to start a new one from. |
-| `importing.rs` | Bringing pictures, sounds and fonts into the project. |
+| `importing.rs` | Bringing pictures, sounds, fonts and 3D models into the project, a model with the files it needs. |
+| `model_files.rs` | The project's 3D models read from their files on threads of their own, put on the graphics card, and given to the level so they can be met; their pictures in the Library. |
 | `picture_view.rs` | A picture on its own tab, to see it large. |
 | `console.rs` | The Console: what the editor and game code said. |
 | `problems.rs` | Mistakes in the level and the project's files, each with its fix. Open it to add a check. |

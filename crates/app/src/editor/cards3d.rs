@@ -10,7 +10,7 @@ use crate::ui::fields::{self, Axis, Number};
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui;
-use game::in3d::{self, Camera3, In3d, Is3, Shape3, Sun3, V3};
+use game::in3d::{self, Camera3, In3d, Is3, Model3, Shape3, Sun3, V3};
 use game::kinds::Kind;
 use game::solid3::{Body3, Collider3};
 use game::world::{EntityId, Transform, World};
@@ -89,6 +89,19 @@ pub(super) fn carried3(own: &In3d, before: &In3d, after: &In3d, dragged: bool) -
         (own, Some(_), None) => *own = None,
         _ => {}
     }
+    match (&mut now.model, &before.model, &after.model) {
+        (Some(own), Some(before), Some(after)) => {
+            if after.file != before.file {
+                own.file.clone_from(&after.file);
+            }
+            if after.no_shadow != before.no_shadow {
+                own.no_shadow = after.no_shadow;
+            }
+        }
+        (own @ None, None, Some(after)) => *own = Some(after.clone()),
+        (own, Some(_), None) => *own = None,
+        _ => {}
+    }
     if after.sun != before.sun {
         now.sun.clone_from(&after.sun);
     }
@@ -140,6 +153,7 @@ impl Editor {
         }
         let (mut holding, dragged) = self.place_card3(ui, &picked, &mut after);
         holding |= self.shape_card3(ui, &picked, &mut after);
+        self.model_card3(ui, &picked, &mut after);
         holding |= self.solid_cards3(ui, &picked, &mut after);
         if !picked.many() {
             holding |= self.sun_card3(ui, &picked, &mut after);
@@ -189,8 +203,10 @@ impl Editor {
         } else {
             picked.name.clone()
         };
+        let models = self.model_choices();
         let can = [
             ("Shape", after.shape.is_none()),
+            ("Model", after.model.is_none() && !models.is_empty()),
             ("Collider", after.collider.is_none()),
             ("Body", after.body.is_none()),
             (
@@ -224,6 +240,12 @@ impl Editor {
                         ui.close();
                         match name {
                             "Shape" => after.shape = Some(Shape3::default()),
+                            "Model" => {
+                                after.model = models.first().map(|(file, _)| Model3 {
+                                    file: file.clone(),
+                                    ..Model3::default()
+                                });
+                            }
                             "Collider" => after.collider = Some(Collider3::default()),
                             "Body" => {
                                 after.body = Some(Body3::default());
@@ -390,6 +412,65 @@ impl Editor {
             pending.step = Some(format!("Take {}'s shape", picked.name));
         }
         holding
+    }
+
+    /// The model it shows: which, how big, and what of it isn't shown.
+    fn model_card3(&mut self, ui: &mut egui::Ui, picked: &Picked, now: &mut In3d) {
+        if now.model.is_none() {
+            return;
+        }
+        let choices = self.model_choices();
+        let mixed = {
+            let mut all = picked.ids.iter().map(|id| self.world.in3d(*id));
+            !all.all(|is| is.map(|is| &is.model) == Some(&now.model))
+        };
+        let (pending, models) = (&mut self.pending, &self.models);
+        let Some(model) = &mut now.model else {
+            return;
+        };
+        let remove = std::cell::Cell::new(false);
+        fields::card_folding(
+            ui,
+            "Model",
+            |ui| {
+                if widgets::menu_row(ui, "Remove the model", "").clicked() {
+                    remove.set(true);
+                    ui.close();
+                }
+            },
+            |ui| {
+                fields::row(ui, "File", |ui| {
+                    let known = choices.iter().position(|(id, _)| *id == model.file);
+                    let mut at = known.unwrap_or(choices.len());
+                    let mut names: Vec<&str> = choices.iter().map(|(_, n)| n.as_str()).collect();
+                    if known.is_none() {
+                        names.push("Missing");
+                    }
+                    if fields::dropdown(ui, "Model's file", &mut at, &names, f32::INFINITY)
+                        && let Some((id, _)) = choices.get(at)
+                    {
+                        model.file.clone_from(id);
+                        pending.step = Some(picked.change("model"));
+                    }
+                });
+                if !mixed {
+                    for line in about_model(models, &model.file) {
+                        widgets::sentence(ui, &line);
+                    }
+                }
+                fields::row(ui, "Shadow", |ui| {
+                    let mut throws = !model.no_shadow;
+                    let label = "Model throws a shadow";
+                    let r = fields::checkbox_words(ui, label, "Throws one", &mut throws);
+                    model.no_shadow = !throws;
+                    pending.note(&r, || picked.change("shadow"));
+                });
+            },
+        );
+        if remove.get() {
+            now.model = None;
+            pending.step = Some(format!("Take {}'s model", picked.name));
+        }
     }
 
     /// The sun and the sky. Whether a field's held.
@@ -618,6 +699,40 @@ impl Editor {
         self.add3(is.name(), "Add a shape", made);
     }
 
+    /// Puts the model `dragged` in the level as a new entity, its lowest corner
+    /// at `place`, picked: one undo step.
+    pub(super) fn place_model(&mut self, dragged: &super::library_panel::Dragged, place: V3) {
+        let Some(id) = &dragged.id else {
+            return;
+        };
+        if !self.in_3d() {
+            self.message = Some(format!(
+                "{} is a 3D model: it's for a project in 3D, which File › New project makes",
+                dragged.name
+            ));
+            return;
+        }
+        let file = id.as_str().to_string();
+        let low = self.models.lowest(&file).unwrap_or(0.0);
+        let made = In3d {
+            model: Some(Model3 {
+                file,
+                ..Model3::default()
+            }),
+            ..In3d::at([place[0], place[1] - low, place[2]])
+        };
+        let name = super::commands::free_name(&self.world, &dragged.name);
+        let id = self.world.spawn(&name, Transform::at([0.0; 2]));
+        if let Some(entity) = self.world.get_mut(id) {
+            entity.in3d = Some(Box::new(made));
+        }
+        self.put_under_the_top(id);
+        let step = format!("Place {name}");
+        self.commit(&step);
+        self.selection.only(id);
+        self.message = Some(step);
+    }
+
     /// Adds the sun and sky, or picks the one there is.
     pub(super) fn add_sun3(&mut self) {
         if let Some(id) = sun_of(&self.world) {
@@ -644,6 +759,46 @@ impl Editor {
         self.add3("Camera", "Add a camera", made);
         self.message = Some("Added a camera that sees what you see now".to_string());
     }
+}
+
+/// What's said of the model `file` on its card.
+fn about_model(models: &super::model_files::ModelFiles, file: &str) -> Vec<String> {
+    if let Some(why) = models.wrong(file) {
+        return vec![format!("It can't be read. {why}")];
+    }
+    let Some(about) = models.about(file) else {
+        return Vec::new();
+    };
+    let [w, h, d] = about.measures.map(short);
+    let count = |n: usize, one: &str| match n {
+        1 => format!("1 {one}"),
+        n => format!("{} {one}s", thousands(n)),
+    };
+    let mut said = vec![format!(
+        "{w} × {h} × {d} m in its file. {}, {}.",
+        count(about.triangles, "triangle"),
+        count(about.materials, "material"),
+    )];
+    if !about.missing.is_empty() {
+        said.push(format!("Missing: {}", about.missing.join(" ")));
+    }
+    if !about.left_out.is_empty() {
+        said.push(format!("Not shown: {}", about.left_out.join(" ")));
+    }
+    said
+}
+
+/// `n` with its thousands apart: 12,400.
+fn thousands(n: usize) -> String {
+    let digits = n.to_string();
+    let mut said = String::new();
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            said.push(',');
+        }
+        said.push(digit);
+    }
+    said
 }
 
 /// How far off fog begins when it's turned on, in units.

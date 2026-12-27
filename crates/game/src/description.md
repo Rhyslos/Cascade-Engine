@@ -48,7 +48,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `links.rs` | Events linked to methods in the editor. |
 | `copies.rs` | Entities that are copies of a saved entity's file. |
 | `bridge` | What game code calls the engine through. |
-| `in3d.rs` | An entity in a 3D level: its place, turn and size, its shape, the sun and sky, a camera, and what a line through the level meets. |
+| `in3d.rs` | An entity in a 3D level: its place, turn and size, its shape or model, the sun and sky, a camera, and what a line through the level meets. |
 | `input.rs` | Named actions, and the keys, mouse and gamepad behind them. |
 | `input_script.rs` | Playing a game with a script of input. |
 | `pointing.rs` | What the mouse points at in the world. |

@@ -48,6 +48,7 @@ The program: the launcher, the editor's window, and what both stand on.
 | `outside.rs` | Leaves the engine's library in a project's hidden `.cas-host` folder, so Ledger checks its code as the engine does. |
 | `project.rs` | The project file (`.cge`): its settings, making, opening, renaming and deleting a project, and the recent ones. |
 | `library.rs` | A project's folder: every file with its kind and an ID that survives renames, and what changed since the last look. |
+| `model_needs.rs` | Which files a 3D model needs beside it, for importing and exporting. |
 | `level_file.rs` | Level and saved entity files on disk, and the computer's Open and Save windows. |
 | `level_sprites.rs` | Turning a level into the sprites that draw it, and the box each entity is seen in. |
 | `rip.rs` | A picture's `.rip` file: its named parts and where to show them. |

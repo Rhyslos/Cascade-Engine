@@ -1,12 +1,13 @@
 //! Bringing files into the project from elsewhere on the computer:
-//! pictures, sounds and fonts. File › Import… and the Library's right-click
+//! pictures, sounds, fonts and 3D models. File › Import… and the Library's right-click
 //! Import… show the computer's window for picking files (on a thread of its
 //! own, so the editor keeps drawing), and files dropped onto the editor's
 //! window are brought in too. Each is copied, never moved: into the folder
 //! the Library shows when it's chosen there (or dropped on the Library),
 //! otherwise into its kind's folder at the project's top (`art`, `sounds`,
 //! `fonts`…) or the top folder. A name the folder has already gets a number
-//! (`coin 2.png`). A file of a kind the project can't use is left out, and
+//! (`coin 2.png`). A model that needs files beside it gets a folder of its
+//! own, with them in it. A file of a kind the project can't use is left out, and
 //! the editor says which kinds it can.
 
 use super::Editor;
@@ -28,14 +29,16 @@ type Picked = (Vec<PathBuf>, bool);
 const TOO_QUICK: std::time::Duration = std::time::Duration::from_millis(400);
 
 /// The kinds of file brought in, with their endings.
-const BROUGHT: [(Kind, &[&str]); 3] = [
+const BROUGHT: [(Kind, &[&str]); 4] = [
     (Kind::Picture, &["png"]),
     (Kind::Sound, &["wav", "ogg"]),
     (Kind::Font, &["ttf", "otf"]),
+    (Kind::Model, &models::EXTENSIONS),
 ];
 
 /// What to say when a file can't be used.
-const KINDS_WORDS: &str = "pictures (.png), sounds (.wav, .ogg) and fonts (.ttf, .otf)";
+const KINDS_WORDS: &str =
+    "pictures (.png), sounds (.wav, .ogg), fonts (.ttf, .otf) and 3D models (.glb, .gltf, .obj)";
 
 /// The kind of the file at `path`, if it's one brought in.
 pub(super) fn kind_brought(path: &Path) -> Option<Kind> {
@@ -62,6 +65,53 @@ pub(super) fn free_place(folder: &Path, name: &str) -> PathBuf {
         .unwrap_or(first)
 }
 
+/// Copies the model at `path`, called `name`, into the folder `into`, with what
+/// it needs beside it, in a folder of its own then: where it is now. What it
+/// needs and isn't there is `trouble`.
+fn copy_model(
+    path: &Path,
+    into: &Path,
+    name: &str,
+    trouble: &mut Vec<String>,
+) -> std::io::Result<PathBuf> {
+    let needs = crate::model_needs::of(path);
+    if needs.is_empty() {
+        let place = free_place(into, name);
+        return std::fs::copy(path, &place).map(|_| place);
+    }
+    let stem = Path::new(name).file_stem().unwrap_or_default();
+    let home = free_place(into, &stem.to_string_lossy());
+    std::fs::create_dir_all(&home)?;
+    let from = path.parent().unwrap_or(Path::new(""));
+    let mut missing = Vec::new();
+    for need in &needs {
+        let to = home.join(need);
+        if let Some(folder) = to.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        if !from.join(need).is_file() {
+            missing.push(need.as_str());
+        } else if let Err(why) = std::fs::copy(from.join(need), to) {
+            trouble.push(format!("{need} couldn't be copied: {why}"));
+        }
+    }
+    if !missing.is_empty() {
+        trouble.push(format!(
+            "{name} needs {}, which {} beside it: put {} in {} in the project",
+            missing.join(", "),
+            if missing.len() == 1 {
+                "isn't"
+            } else {
+                "aren't"
+            },
+            if missing.len() == 1 { "it" } else { "them" },
+            home.file_name().unwrap_or_default().to_string_lossy(),
+        ));
+    }
+    let place = home.join(name);
+    std::fs::copy(path, &place).map(|_| place)
+}
+
 impl Editor {
     /// Shows the computer's window for picking files to bring in, into
     /// `folder` (its place in the Library), or each into its kind's folder.
@@ -76,16 +126,18 @@ impl Editor {
         let (sender, receiver) = channel();
         std::thread::spawn(move || {
             let asked = std::time::Instant::now();
-            let mut window = rfd::FileDialog::new().set_title("Import pictures, sounds and fonts");
+            let mut window =
+                rfd::FileDialog::new().set_title("Import pictures, sounds, fonts and models");
             let every: Vec<&str> = BROUGHT
                 .iter()
                 .flat_map(|(_, e)| e.iter().copied())
                 .collect();
             window = window
-                .add_filter("Pictures, sounds and fonts", &every)
+                .add_filter("All that can be imported", &every)
                 .add_filter("Pictures", &["png"])
                 .add_filter("Sounds", &["wav", "ogg"])
-                .add_filter("Fonts", &["ttf", "otf"]);
+                .add_filter("Fonts", &["ttf", "otf"])
+                .add_filter("3D models", &models::EXTENSIONS);
             let picked = window.pick_files().unwrap_or_default();
             let unseen = picked.is_empty() && asked.elapsed() < TOO_QUICK;
             let _ = sender.send((picked, unseen));
@@ -143,7 +195,19 @@ impl Editor {
         let mut brought: Vec<String> = Vec::new();
         let mut left_out: Vec<String> = Vec::new();
         let mut trouble: Vec<String> = Vec::new();
+        // What a model among them needs comes with it, not by itself too.
+        let mut with_models: Vec<PathBuf> = Vec::new();
         for path in paths {
+            if kind_brought(path) == Some(Kind::Model) {
+                let folder = path.parent().unwrap_or(Path::new(""));
+                let needs = crate::model_needs::of(path);
+                with_models.extend(needs.iter().map(|name| folder.join(name)));
+            }
+        }
+        for path in paths {
+            if with_models.contains(path) {
+                continue;
+            }
             let name = path
                 .file_name()
                 .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
@@ -164,9 +228,15 @@ impl Editor {
                         .map(|(_, f)| f.clone())
                 })
                 .unwrap_or_default();
-            let place = free_place(&root.join(&into), &name);
-            match std::fs::copy(path, &place) {
-                Ok(_) => brought.push(
+            let into = root.join(&into);
+            let copied = if kind == Kind::Model {
+                copy_model(path, &into, &name, &mut trouble)
+            } else {
+                let place = free_place(&into, &name);
+                std::fs::copy(path, &place).map(|_| place)
+            };
+            match copied {
+                Ok(place) => brought.push(
                     place
                         .strip_prefix(&root)
                         .map_or(name.clone(), |p| p.to_string_lossy().replace('\\', "/")),

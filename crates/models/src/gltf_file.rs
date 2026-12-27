@@ -198,7 +198,7 @@ struct Pictures<'a> {
     left: u64,
     made: Vec<Picture>,
     known: HashMap<(usize, Option<usize>), Option<usize>>,
-    left_out: Vec<String>,
+    missing: Vec<String>,
 }
 
 impl Pictures<'_> {
@@ -236,7 +236,7 @@ impl Pictures<'_> {
                 let name = picture
                     .name()
                     .map_or_else(|| format!("number {}", picture.index() + 1), str::to_string);
-                self.left_out.push(format!("The picture {name}: {why}."));
+                self.missing.push(format!("The picture {name}: {why}."));
                 None
             }
         };
@@ -415,7 +415,7 @@ pub(crate) fn read(bytes: &[u8], files: &dyn Files, limits: &Limits) -> Result<M
         left: limits.picture_bytes,
         made: Vec::new(),
         known: HashMap::new(),
-        left_out: Vec::new(),
+        missing: Vec::new(),
     };
     let (mut materials, mut moved): (Vec<Material>, Vec<Moved>) = file
         .materials()
@@ -432,7 +432,7 @@ pub(crate) fn read(bytes: &[u8], files: &dyn Files, limits: &Limits) -> Result<M
                 ..Part::default()
             })
             .collect(),
-        left_out: std::mem::take(&mut pictures.left_out),
+        missing: std::mem::take(&mut pictures.missing),
         pictures: std::mem::take(&mut pictures.made),
         ..Model::default()
     };

@@ -513,3 +513,49 @@ fn a_picture_s_looks_come_with_it() {
     assert_eq!(chosen.unused, ["spare.png"]);
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn a_model_goes_in_with_what_it_needs_and_nothing_it_doesn_t() {
+    let inside = std::env::temp_dir().join(format!("cas-export-models-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&inside);
+    std::fs::create_dir_all(&inside).unwrap();
+    let root = crate::project::create_in(&inside, "Yard", true)
+        .unwrap()
+        .root;
+    for (folder, name) in [("used", "crate"), ("not", "barrel")] {
+        let folder = root.join(folder);
+        std::fs::create_dir_all(folder.join("looks")).unwrap();
+        let model = "mtllib its.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl Wood\nf 1 2 3\n";
+        std::fs::write(folder.join(format!("{name}.obj")), model).unwrap();
+        let look = "newmtl Wood\nmap_Kd looks/planks.png\n";
+        std::fs::write(folder.join("its.mtl"), look).unwrap();
+        image::RgbaImage::from_pixel(9, 9, image::Rgba([1, 2, 3, 255]))
+            .save(folder.join("looks/planks.png"))
+            .unwrap();
+    }
+    let library = crate::library::Library::open(&root);
+    let file = library.at("used/crate.obj").unwrap().id.unwrap();
+    let main = root.join("main.clevel");
+    let mut world = crate::level_file::read(&main).unwrap();
+    let id = world.spawn("Crate", game::world::Transform::default());
+    world.get_mut(id).unwrap().in3d = Some(Box::new(game::in3d::In3d {
+        model: Some(game::in3d::Model3 {
+            file: file.as_str().into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }));
+    crate::level_file::save(&main, &world).unwrap();
+    let ready = Ready::open(&root).unwrap();
+    let to = inside.join("Yard.cpack");
+    let written = write_pack(&ready, &Settings::default(), &to, None, &|_, _| true).unwrap();
+    let pack = pack::Pack::open(&to).unwrap();
+    for name in ["crate.obj", "its.mtl", "looks/planks.png"] {
+        let there = std::fs::read(root.join("used").join(name)).unwrap();
+        assert_eq!(pack.read(&format!("used/{name}")).unwrap(), there, "{name}");
+        assert!(!pack.has(&format!("not/{name}")), "{name}");
+    }
+    assert!(!pack.has("not/barrel.obj"));
+    assert!(written.unused.contains(&"not/barrel.obj".to_string()));
+    let _ = std::fs::remove_dir_all(inside);
+}

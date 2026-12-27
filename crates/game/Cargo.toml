@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 physics.workspace = true
 physics3d.workspace = true
+models.workspace = true
 cas.workspace = true
 corosensei = "0.3"
 jiff = "1.1"

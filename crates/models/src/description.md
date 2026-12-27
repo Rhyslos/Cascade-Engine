@@ -4,6 +4,7 @@
 
 - **Reading a model:** `read` (`lib.rs`), with `Folder` for the files beside it
 - **What a line through a model meets:** `Shell` (`shell.rs`)
+- **A small picture of a model:** `portrait` (`portrait.rs`)
 - **Which other files a model needs, to bring along:** `needs` and `library_needs` (`lib.rs`)
 
 ## The files
@@ -16,5 +17,6 @@
 | `obj_file.rs` | OBJ, and the materials in its `.mtl`. |
 | `pictures.rs` | A model's pictures: PNG and JPEG, made smaller if they're too big. |
 | `shell.rs` | A model's triangles in a tree of boxes, for asking what a line meets. |
+| `portrait.rs` | A small picture of a model for a list of files, with no graphics card. |
 | `beside.rs` | Which files beside a model may be read. |
 | `tests.rs` | Small models of each kind, and thousands of damaged ones. |

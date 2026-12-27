@@ -22,6 +22,7 @@ impl Editor {
         self.copy_files.clear();
         self.history = History::new(&world);
         self.world = world;
+        self.forget_models_elsewhere();
         self.selection.clear();
         self.dragging = None;
         self.level = level_panel::LevelPanel::default();

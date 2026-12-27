@@ -20,18 +20,34 @@ struct Room {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Shell {
     triangles: Vec<[V3; 3]>,
+    /// Which each was as they were given.
+    which: Vec<u32>,
     rooms: Vec<Room>,
     bounds: [V3; 2],
 }
 
-fn bounds_of(triangles: &[[V3; 3]]) -> [V3; 2] {
+/// Where a line meets a triangle.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Met {
+    /// How much of the line's way it is there.
+    pub far: f32,
+    /// The way the triangle faces, not of any length.
+    pub out: V3,
+    /// Which triangle, as they were given.
+    pub which: u32,
+}
+
+fn bounds_of(triangles: &[(u32, [V3; 3])]) -> [V3; 2] {
     let start = [[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]];
-    triangles.iter().flatten().fold(start, |[low, high], at| {
-        [
-            [0, 1, 2].map(|n| low[n].min(at[n])),
-            [0, 1, 2].map(|n| high[n].max(at[n])),
-        ]
-    })
+    triangles
+        .iter()
+        .flat_map(|(_, t)| t)
+        .fold(start, |[low, high], at| {
+            [
+                [0, 1, 2].map(|n| low[n].min(at[n])),
+                [0, 1, 2].map(|n| high[n].max(at[n])),
+            ]
+        })
 }
 
 impl Shell {
@@ -45,7 +61,8 @@ impl Shell {
     }
 
     /// One of these, each with its corners clockwise seen from outside.
-    pub fn new(mut triangles: Vec<[V3; 3]>) -> Self {
+    pub fn new(triangles: Vec<[V3; 3]>) -> Self {
+        let mut triangles: Vec<(u32, [V3; 3])> = (0..).zip(triangles).collect();
         let mut rooms = Vec::with_capacity(triangles.len() / 2);
         let bounds = if triangles.is_empty() {
             [[0.0; 3]; 2]
@@ -78,15 +95,17 @@ impl Shell {
             let long = less(high, low);
             let axis = (0..3).fold(0, |a, n| if long[n] > long[a] { n } else { a });
             let half = part.len() / 2;
-            let middle = |t: &[V3; 3]| t[0][axis] + t[1][axis] + t[2][axis];
+            let middle = |(_, t): &(u32, [V3; 3])| t[0][axis] + t[1][axis] + t[2][axis];
             part.select_nth_unstable_by(half, |a, b| middle(a).total_cmp(&middle(b)));
             rooms.push(room(0, 0));
             // The first half is next; the second says where it came.
             waiting.push((from + half, to, own));
             waiting.push((from, from + half, usize::MAX));
         }
+        let (which, triangles) = triangles.into_iter().unzip();
         Self {
             triangles,
+            which,
             rooms,
             bounds,
         }
@@ -102,10 +121,8 @@ impl Shell {
         &self.triangles
     }
 
-    /// The first triangle met from its front by a line from `from` along
-    /// `way`: how much of `way` it is there, and the way the triangle faces,
-    /// not of any length.
-    pub fn meets(&self, from: V3, way: V3) -> Option<(f32, V3)> {
+    /// The first triangle met from its front by a line from `from` along `way`.
+    pub fn meets(&self, from: V3, way: V3) -> Option<Met> {
         let over = way.map(|v| 1.0 / v);
         let enters = |room: &Room| {
             let (mut near, mut far) = (0.0f32, f32::INFINITY);
@@ -120,14 +137,14 @@ impl Shell {
             }
             (near <= far * 1.000_01).then_some(near)
         };
-        let mut best: Option<(f32, V3)> = None;
+        let mut best: Option<Met> = None;
         let mut waiting: Vec<u32> = Vec::with_capacity(32);
         if !self.rooms.is_empty() {
             waiting.push(0);
         }
         while let Some(at) = waiting.pop() {
             let room = &self.rooms[at as usize];
-            let is_nearer = enters(room).is_some_and(|near| best.is_none_or(|(b, _)| near < b));
+            let is_nearer = enters(room).is_some_and(|near| best.is_none_or(|b| near < b.far));
             if !is_nearer {
                 continue;
             }
@@ -136,11 +153,12 @@ impl Shell {
                 continue;
             }
             let few = room.first as usize..(room.first + room.count) as usize;
-            for three in &self.triangles[few] {
+            for (three, which) in self.triangles[few.clone()].iter().zip(&self.which[few]) {
                 if let Some((far, out)) = met(from, way, three)
-                    && best.is_none_or(|(b, _)| far < b)
+                    && best.is_none_or(|b| far < b.far)
                 {
-                    best = Some((far, out));
+                    let which = *which;
+                    best = Some(Met { far, out, which });
                 }
             }
         }

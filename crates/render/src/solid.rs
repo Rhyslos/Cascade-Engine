@@ -204,6 +204,8 @@ pub struct Scene {
     pub grid: Option<Grid>,
     /// The colour and width, in pixels, of the line round what's picked.
     pub outline: ([f32; 3], f32),
+    /// Every shape's drawn without its skin.
+    pub plain: bool,
 }
 
 /// A colour as it's written, as light.
@@ -324,6 +326,8 @@ pub struct Solids {
     skin_layout: wgpu::BindGroupLayout,
     /// The first is plain, for what has none.
     skins: Vec<Option<Worn>>,
+    /// Skins are left off, as what's being drawn says.
+    plain: bool,
     instances: wgpu::Buffer,
     pictures: Option<Pictures>,
     /// How long getting the last picture ready took, in milliseconds.
@@ -746,6 +750,7 @@ impl Solids {
             ready_ms: 0.0,
             skin_layout,
             skins: Vec::new(),
+            plain: false,
         };
         made.add_skin(device, queue, &Skin::default());
         made
@@ -811,7 +816,8 @@ impl Solids {
     /// The skin `mesh` wears, and which it is.
     fn worn(&self, mesh: MeshId) -> Option<(&Worn, usize)> {
         let loaded = self.meshes.get(mesh.0)?.as_ref()?;
-        let own = self.skins.get(loaded.skin).and_then(Option::as_ref);
+        let own = self.skins.get(loaded.skin).filter(|_| !self.plain);
+        let own = own.and_then(Option::as_ref);
         let own = own.map(|worn| (worn, loaded.skin));
         own.or_else(|| Some((self.skins.first()?.as_ref()?, 0)))
     }
@@ -908,6 +914,7 @@ impl Solids {
         solids: &[Solid],
     ) {
         let start = std::time::Instant::now();
+        self.plain = scene.plain;
         let size = target.size();
         let sun = Sun::over(scene, self.shadow_dots);
         let sides = sides(&scene.eye, size);

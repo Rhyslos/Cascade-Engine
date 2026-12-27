@@ -33,6 +33,8 @@ fn goes(kind: Kind) -> Goes {
         | Kind::Moment
         | Kind::MadeSound
         | Kind::Font
+        | Kind::Model
+        | Kind::ModelPart
         | Kind::Lines => Goes::Whole,
         Kind::Sound => Goes::Sound,
         Kind::Entity | Kind::Sprite => Goes::Text(without_built_in),

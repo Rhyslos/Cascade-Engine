@@ -305,6 +305,7 @@ impl Editor {
             Kind::Moment => &["moments", "effects"],
             Kind::Sound | Kind::MadeSound => &["sounds", "audio", "sound"],
             Kind::Font => &["fonts"],
+            Kind::Model => &["models", "meshes"],
             _ => &[],
         };
         let Some(library) = &self.library else {

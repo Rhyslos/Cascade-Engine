@@ -57,6 +57,7 @@ fn scene(eye: Eye) -> Scene {
         behind: None,
         grid: None,
         outline: ([0.36, 0.61, 1.0], 2.0),
+        plain: false,
     }
 }
 

@@ -158,7 +158,9 @@ pub struct Model {
     pub pictures: Vec<Picture>,
     /// Its least and its greatest corner.
     pub bounds: [V3; 2],
-    /// What was left out, in words.
+    /// The files it needs that aren't there or can't be read, in words.
+    pub missing: Vec<String>,
+    /// What it has that isn't shown, in words.
     pub left_out: Vec<String>,
 }
 
