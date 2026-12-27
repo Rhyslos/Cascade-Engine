@@ -6,10 +6,12 @@
 //! level, as an undo step) or thrown away (and Undo brings it back). A
 //! change picked in the list picks what it changed, in the game too.
 
+use super::cards3d::carried3;
 use game::body::Body;
 use game::cameras::Camera;
 use game::clips::{Facing, Playing};
 use game::colliders::Collider;
+use game::in3d::In3d;
 use game::parallax::Parallax;
 use game::tiles::TileMap;
 use game::world::{EntityId, Look, Transform, World};
@@ -55,6 +57,11 @@ pub(super) enum Field {
     Parallax(Option<Parallax>),
     /// Its trigger zone given, taken away or changed, whole.
     Zone(Option<game::zones::Zone>),
+    /// In a 3D level, its 3D part before the edit and after it, as set: only
+    /// what differs between the two is kept.
+    In3d(Box<In3d>, Box<In3d>),
+    /// That part given or taken away, whole.
+    WholeIn3d(Option<Box<In3d>>),
     Parent(Option<EntityId>),
 }
 
@@ -72,6 +79,7 @@ pub(super) enum Edit {
         camera: Option<Box<Camera>>,
         parallax: Option<Parallax>,
         zone: Option<game::zones::Zone>,
+        in3d: Option<Box<In3d>>,
         parent: Option<EntityId>,
     },
     Removed,
@@ -106,6 +114,7 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
                     camera: now.camera.clone(),
                     parallax: now.parallax,
                     zone: now.zone.clone(),
+                    in3d: now.in3d.as_deref().map(|i| Box::new(i.settings())),
                     parent: now.parent(),
                 },
             ));
@@ -163,6 +172,19 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
         }
         if was.zone != now.zone {
             fields.push(Field::Zone(now.zone.clone()));
+        }
+        match (was.in3d.as_deref(), now.in3d.as_deref()) {
+            (Some(was), Some(now)) if was != now => {
+                let (was, now) = (was.settings(), now.settings());
+                if was != now {
+                    fields.push(Field::In3d(Box::new(was), Box::new(now)));
+                }
+            }
+            (was, now) if was.is_some() != now.is_some() => {
+                let now = now.map(|i| Box::new(i.settings()));
+                fields.push(Field::WholeIn3d(now));
+            }
+            _ => {}
         }
         if was.parent() != now.parent() {
             fields.push(Field::Parent(now.parent()));
@@ -276,6 +298,9 @@ impl Review {
             if entity.body != now.body {
                 entity.body.clone_from(&now.body);
             }
+            if entity.in3d != now.in3d {
+                entity.in3d.clone_from(&now.in3d);
+            }
         }
     }
 
@@ -378,6 +403,7 @@ impl Review {
                     camera,
                     parallax,
                     zone,
+                    in3d,
                     parent,
                 } => {
                     let made = level.spawn(name, *local);
@@ -389,6 +415,7 @@ impl Review {
                         entity.camera.clone_from(camera);
                         entity.parallax = *parallax;
                         entity.zone.clone_from(zone);
+                        entity.in3d.clone_from(in3d);
                     }
                     if let Some(parent) = parent {
                         let parent = self.in_level(*parent);
@@ -491,6 +518,12 @@ impl Review {
                             Field::Camera(camera) => entity.camera = camera.map(Box::new),
                             Field::Parallax(layer) => entity.parallax = *layer,
                             Field::Zone(zone) => entity.zone.clone_from(zone),
+                            Field::In3d(before, after) => {
+                                if let Some(own) = &mut entity.in3d {
+                                    **own = carried3(own, before, after, false);
+                                }
+                            }
+                            Field::WholeIn3d(whole) => entity.in3d.clone_from(whole),
                             Field::Parent(_) => {}
                         }
                     }

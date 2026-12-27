@@ -310,3 +310,53 @@ fn what_the_game_took_away_is_never_part_of_an_edit() {
         "the coin's going isn't the edit's"
     );
 }
+
+#[test]
+fn in_3d_only_the_edit_is_kept_never_where_the_game_threw_it() {
+    use game::in3d::{In3d, Shape3};
+    use game::solid3::{Body3, Collider3, Going3};
+    let mut level = World::default();
+    let ball = level.spawn("Ball", Transform::at([0.0; 2]));
+    level.get_mut(ball).unwrap().in3d = Some(Box::new(In3d {
+        shape: Some(Shape3::default()),
+        collider: Some(Collider3::default()),
+        body: Some(Body3::default()),
+        ..In3d::at([0.0, 5.0, 0.0])
+    }));
+    let mut world = level.clone();
+    let mut review = Review::default();
+    review.start(&world);
+    let is = |world: &mut World, change: &dyn Fn(&mut In3d)| {
+        change(world.get_mut(ball).unwrap().in3d.as_deref_mut().unwrap());
+    };
+    // The game has it fall.
+    is(&mut world, &|is| {
+        is.position = [1.0, 2.0, 0.0];
+        is.body.as_mut().unwrap().going = Some(Going3::default());
+    });
+    review.game_changed(ball, &world);
+    review.record(&world, "Nothing");
+    assert!(review.changes.is_empty(), "falling isn't an edit");
+    // It's made bouncier and moved forward by hand, and something's added.
+    is(&mut world, &|is| {
+        is.position[2] = 4.0;
+        is.collider.as_mut().unwrap().bounce = 0.8;
+    });
+    review.record(&world, "Change Ball");
+    let ramp = world.spawn("Ramp", Transform::at([0.0; 2]));
+    let mut made = In3d::at([7.0, 0.0, 0.0]);
+    made.shape = Some(Shape3::default());
+    world.get_mut(ramp).unwrap().in3d = Some(Box::new(made.clone()));
+    review.record(&world, "Add a shape");
+    review.stop();
+    for _ in 0..2 {
+        let change = review.take(0).unwrap();
+        review.apply(&change, &mut level);
+    }
+    let kept = level.in3d(ball).unwrap();
+    assert_eq!(kept.position, [0.0, 5.0, 4.0]);
+    assert_eq!(kept.collider.as_ref().unwrap().bounce, 0.8);
+    assert!(kept.body.as_ref().unwrap().going.is_none());
+    let (id, _) = level.iter().find(|(_, e)| e.name == "Ramp").unwrap();
+    assert_eq!(level.in3d(id), Some(&made));
+}
