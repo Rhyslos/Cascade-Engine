@@ -475,6 +475,20 @@ impl Editor {
             }
         });
         shape.on_hover_text("Add a shape where the view looks: a box, a ball, a ramp…");
+        let area = ribbon::row(row, Icon::Zone, "Area");
+        egui::Popup::menu(&area).show(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.set_width(size::FILE_MENU_W);
+            for does in super::area_card3d::ALL {
+                if widgets::menu_row(ui, does.name(), "").clicked() {
+                    *command = Some(Command::AddArea(does));
+                    ui.close();
+                }
+            }
+        });
+        area.on_hover_text(
+            "Add a room that does something to what's in it: water, wind, its own gravity…",
+        );
         let sun = ribbon::row(row, Icon::Sun, "Sun");
         if sun.clicked() {
             *command = Some(Command::AddSun);

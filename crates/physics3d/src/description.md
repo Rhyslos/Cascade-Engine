@@ -23,6 +23,8 @@
 | `general.rs` | Where any two solids touch, how far apart they are, and what one meets as it moves. |
 | `body.rs` | What a body and its parts are told to be, and what's kept of them. |
 | `forces.rs` | What pushes things without touching them, asked once a tick what it does to each. |
+| `areas.rs` | Water, wind, gravity of a place, a pull and thick air: each a `Force`, felt in a `Room`. Water's height is asked of a `Surface`. |
+| `flow.rs` | What moving air or water does to a body's skin, and what's under a surface: how it's held up, slowed and righted. |
 | `space.rs` | The space bodies are in: putting them in, changing them, one step from start to end, sleep, and what's told after. Start here. |
 | `solver.rs` | One tick's pushes worked out in small steps: contacts, one or four at a time to the last bit the same, bounces, and the order they go in. |
 | `lanes.rs` | One number, or four worked on together, so the solver is written once. |

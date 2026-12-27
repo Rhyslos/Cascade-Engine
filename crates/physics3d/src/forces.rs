@@ -18,11 +18,17 @@ pub struct Who<'a> {
     pub moving: V3,
     /// How fast it spins.
     pub spinning: V3,
+    /// How hard it is to turn about each axis.
+    pub hard: S3,
     /// How far its farthest point is from its middle.
     pub reach: f32,
+    /// Its share of gravity.
+    pub gravity: f32,
     /// What pulls it down as things are, its own share counted: a speed gained
     /// a second.
     pub pull: V3,
+    /// How long the space has gone on, in seconds.
+    pub now: f64,
     pub(crate) parts: &'a [crate::body::KeptPart],
 }
 
@@ -36,6 +42,16 @@ impl Who<'_> {
     /// How fast the place `from` its middle goes.
     pub fn speed_at(&self, from: V3) -> V3 {
         self.moving + self.spinning.cross(from)
+    }
+
+    /// Its skin in triangles, their corners from its middle as the world's ways
+    /// lie, each going round the way it faces as x goes to y round z.
+    pub fn skin(&self, hear: &mut dyn FnMut([V3; 3])) {
+        for part in self.parts {
+            part.made.shape.solid().skin(&mut |three| {
+                hear(three.map(|p| part.from + part.table.turn(p)));
+            });
+        }
     }
 
     /// The box round it.
@@ -109,6 +125,13 @@ pub trait Force: std::fmt::Debug + Send + Sync {
 
     /// What it does to a body now.
     fn felt(&self, who: &Who<'_>) -> Felt;
+
+    /// How far under its surface the place `at` is, `now` seconds since the
+    /// start: none for what isn't something to be under, or outside it.
+    fn deep(&self, at: Place, now: f64) -> Option<f32> {
+        let _ = (at, now);
+        None
+    }
 
     /// One the same.
     fn copy(&self) -> Box<dyn Force>;

@@ -1369,3 +1369,9 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Models are shown with their colours, pictures, glow, holes and glass,** but not yet shine, roughness or bumps, and standing still: their animations come later. What isn't shown is said on its card, and a file it lacks in Problems too. *Alternative:* waiting until all of it can be shown.
 - **A model's size is as its file has it,** a unit a metre, and its card says how big that is. One that comes in far too big or small is set right with its Size. *Alternative:* guessing its scale.
 - **Double-clicking a model in the Library puts it in the level.** *Alternative:* a page to look at it on its own.
+- **Water, wind and the rest are areas in 3D,** made with Create › Area: a room standing on its place, which can be turned and sized. A project in 2D has them on zones. *Alternative:* zones first, then areas on them.
+- **Water's surface is the top of its room, flat,** and what's in it is held up by exactly how much of it is under. *Alternative:* a rough guess by its middle, cheaper and bobbing more.
+- **Something hollow doesn't float by the air in it yet:** a boat made of planks floats as its planks do. *Alternative:* a mark on a boat for the room inside it that stays dry. I'd build that with the hero, when there's someone to be aboard.
+- **What bobs in the water calms within seconds,** as if it made waves. *Alternative:* bobbing on longer.
+- **3D's wind is ten times as strong as real wind,** so 10 metres a second takes a cardboard box along and leaves a wooden crate. *Alternative:* real, where a gale moves next to nothing.
+- **Water in 3D is one see-through colour for now.** Its own look, with waves and depth, comes later. *Alternative:* waiting with water until it's pretty.

@@ -1,0 +1,166 @@
+use super::*;
+use crate::in3d::{In3d, Is3, Shape3, first_level};
+use crate::kinds::Kind;
+use crate::solid3::{Body3, Collider3};
+use crate::world::{EntityId, Transform, World};
+
+fn put(world: &mut World, name: &str, is: In3d) -> EntityId {
+    let id = world.spawn(name, Transform::default());
+    world.get_mut(id).unwrap().in3d = Some(Box::new(is));
+    id
+}
+
+fn area(at: V3, area: Area3) -> In3d {
+    In3d {
+        area: Some(Box::new(area)),
+        ..In3d::at(at)
+    }
+}
+
+/// Half as high as it's wide: as wide as it's high, it would float on a corner.
+fn crate_of(heavy: f32, at: V3) -> In3d {
+    In3d {
+        shape: Some(Shape3 {
+            is: Is3::Box,
+            size: [1.0, 0.5, 1.0],
+            ..Shape3::default()
+        }),
+        collider: Some(Collider3 {
+            heavy,
+            ..Collider3::default()
+        }),
+        body: Some(Body3::default()),
+        ..In3d::at(at)
+    }
+}
+
+fn steps(world: &mut World, seconds: f32) {
+    for _ in 0..(seconds * 60.0).round() as u32 {
+        world.step_bodies(1.0 / 60.0, 16.0);
+    }
+}
+
+fn high(world: &World, id: EntityId) -> f32 {
+    world.place3(id).unwrap().at[1]
+}
+
+#[test]
+fn a_crate_floats_in_a_pool_until_its_water_is_let_out() {
+    let mut world = first_level();
+    let pool = put(&mut world, "Pool", area([0.0; 3], Area3::default()));
+    let light = put(&mut world, "Light", crate_of(0.5, [0.0, 4.0, 0.0]));
+    let heavy = put(&mut world, "Heavy", crate_of(2.5, [2.0, 4.0, 0.0]));
+    let dry = put(&mut world, "Dry", crate_of(0.5, [8.0, 4.0, 0.0]));
+    steps(&mut world, 12.0);
+    assert!((high(&world, light) - 2.75).abs() < 0.03, "half under 3");
+    assert!(high(&world, heavy).abs() < 0.03, "on the bottom");
+    assert!(high(&world, dry).abs() < 0.03, "beside it");
+    let water = |world: &mut World, change: &dyn Fn(&mut In3d)| {
+        let mut is = world.in3d(pool).unwrap().clone();
+        change(&mut is);
+        world.get_mut(pool).unwrap().in3d = Some(Box::new(is));
+    };
+    // Lower, then none at all: what slept in it wakes.
+    water(&mut world, &|is| is.position[1] = -1.0);
+    steps(&mut world, 8.0);
+    assert!((high(&world, light) - 1.75).abs() < 0.03);
+    water(&mut world, &|is| is.area.as_mut().unwrap().off = true);
+    steps(&mut world, 3.0);
+    assert!(high(&world, light).abs() < 0.03);
+    water(&mut world, &|is| is.area.as_mut().unwrap().off = false);
+    steps(&mut world, 8.0);
+    assert!((high(&world, light) - 1.75).abs() < 0.03);
+    world.despawn(pool);
+    steps(&mut world, 3.0);
+    assert!(high(&world, light).abs() < 0.03);
+}
+
+#[test]
+fn each_kind_of_area_does_what_it_says_the_way_its_entity_is_turned() {
+    let mut world = World::default();
+    let far = |n: usize| 30.0 * n as f32;
+    let all = [What::Wind, What::Gravity, What::Pull, What::Slow];
+    let ids: Vec<EntityId> = all
+        .into_iter()
+        .enumerate()
+        .map(|(n, does)| {
+            let mut room = area([far(n), 0.0, 0.0], Area3::new(does));
+            room.turn = [0.0, 90.0, 0.0];
+            put(&mut world, does.name(), room);
+            let mut one = crate_of(0.05, [far(n), 2.5, 0.0]);
+            if does == What::Wind {
+                one.body.as_mut().unwrap().gravity = 0.0;
+            }
+            put(&mut world, "One", one)
+        })
+        .collect();
+    steps(&mut world, 0.4);
+    let going = |n: usize| {
+        let body = world.in3d(ids[n]).unwrap().body.clone();
+        body.unwrap().going.unwrap().moving
+    };
+    let [x, _, z] = going(0);
+    assert!(x > 1.0 && z.abs() < 0.01, "wind goes its way, turned");
+    assert!((going(1)[1] - 2.0).abs() < 0.05, "falls up");
+    let [_, y, _] = world.place3(ids[2]).unwrap().at;
+    assert!((1.5..3.0).contains(&y), "held up near the middle: {y}");
+    assert!(going(3)[1] > -6.0, "slowed: {:?}", going(3));
+}
+
+#[test]
+fn an_area_is_kept_in_the_level_and_one_that_cant_be_is_refused() {
+    let mut world = World::default();
+    let wanted = area(
+        [1.0, 0.0, 2.0],
+        Area3 {
+            way: [1.5, 0.0, 0.0],
+            heavy: 1.2,
+            ..Area3::default()
+        },
+    );
+    let id = put(&mut world, "River", wanted.clone());
+    assert_eq!(world.having(Kind::Area3), [id]);
+    let again = crate::level::read(&crate::level::write(&world)).unwrap();
+    let river = again.having(Kind::Area3)[0];
+    assert_eq!(again.in3d(river), Some(&wanted));
+    let bad = |change: fn(&mut Area3)| {
+        let mut area = Area3::default();
+        change(&mut area);
+        area3_problem(&area).is_some()
+    };
+    assert!(!bad(|_| {}));
+    assert!(bad(|a| a.size[1] = 0.0));
+    assert!(bad(|a| a.heavy = f32::NAN));
+    assert!(bad(|a| a.way[2] = 1.0e9));
+    assert!(bad(|a| a.colour[0] = 2.0));
+}
+
+#[test]
+fn in_the_sample_pool_each_floats_as_deep_as_it_weighs() {
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../samples/pool/main.clevel"
+    );
+    let mut world = crate::level::read(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let ids: Vec<(EntityId, String)> = world.iter().map(|(id, e)| (id, e.name.clone())).collect();
+    let of = |name: &str| ids.iter().find(|(_, n)| n == name).unwrap().0;
+    steps(&mut world, 60.0);
+    // Wood as high as it's wide floats on an edge, as it does.
+    for (name, heavy) in [("Cork", 0.2), ("Ice", 0.92)] {
+        let [low, top] = world.box3(of(name)).unwrap().map(|p| p[1]);
+        let under = (3.0 - low) / (top - low);
+        assert!((under - heavy).abs() < 0.03, "{name}: {under}");
+    }
+    for name in ["Brick", "Stone"] {
+        let [low, _] = world.box3(of(name)).unwrap();
+        assert!(low[1].abs() < 0.05, "{name}: {low:?}");
+    }
+    for (id, name) in &ids {
+        let going = world.in3d(*id).and_then(|is| is.body.as_ref()?.going);
+        assert!(going.is_none_or(|g| g.asleep), "{name}: {going:?}");
+        if name.starts_with("Plank") {
+            let up = world.place3(*id).unwrap().turn.0[1][1];
+            assert!(up.abs() > 0.99, "{name} lies flat: {up}");
+        }
+    }
+}

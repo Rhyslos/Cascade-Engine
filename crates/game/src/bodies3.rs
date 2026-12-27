@@ -6,6 +6,7 @@
 //! shape and those of what's in it that have a Collider. Any other shape with
 //! a Collider stands still.
 
+use crate::areas3::Area3;
 use crate::bodies::Happened;
 use crate::body::Moves;
 use crate::in3d::{In3d, Is3, Place3, Turn3};
@@ -75,6 +76,9 @@ struct Bodies3 {
     names: BTreeMap<Key, EntityId>,
     /// Whose body what's in each slot is part of.
     part_of: BTreeMap<u32, EntityId>,
+    /// The areas it knows, by their entities' slots, each as it was then and
+    /// where it stood.
+    areas: BTreeMap<u32, (Area3, Place3)>,
     /// The slots changed since the last step.
     changed: BTreeSet<u32>,
     /// Everything's to be looked at: it's new.
@@ -88,7 +92,7 @@ fn v(of: [f32; 3]) -> V3 {
 }
 
 /// How `turn` is in the physics, and back.
-fn turn_of(turn: &Turn3) -> Turn {
+pub(crate) fn turn_of(turn: &Turn3) -> Turn {
     Turn::to_ways(turn.0.map(v))
 }
 
@@ -223,6 +227,7 @@ impl Bodies3 {
             known: BTreeMap::new(),
             names: BTreeMap::new(),
             part_of: BTreeMap::new(),
+            areas: BTreeMap::new(),
             changed: BTreeSet::new(),
             fresh: true,
             next_loose: 1,
@@ -332,7 +337,7 @@ impl Bodies3 {
         let mut owners: BTreeSet<EntityId> = BTreeSet::new();
         let mut slots = std::mem::take(&mut self.changed);
         if std::mem::take(&mut self.fresh) {
-            for kind in [Kind::Collider3, Kind::Body3] {
+            for kind in [Kind::Collider3, Kind::Body3, Kind::Area3] {
                 let all = world.having(kind);
                 slots.extend(all.into_iter().map(|id| id.slot() as u32));
             }
@@ -341,9 +346,11 @@ impl Bodies3 {
             // Whose it was, and whose it is.
             owners.extend(self.part_of.get(&slot));
             let Some(id) = world.at_slot(slot as usize) else {
+                self.tell_area(world, slot, None);
                 continue;
             };
             for id in Self::branch(world, id) {
+                self.tell_area(world, id.slot() as u32, Some(id));
                 owners.extend(self.part_of.get(&(id.slot() as u32)));
                 owners.insert(Self::owner(world, id));
             }
@@ -351,6 +358,28 @@ impl Bodies3 {
         for owner in owners {
             self.tell(world, owner);
         }
+    }
+
+    /// Tells the physics of the area of `id`, in `slot`, as it is now.
+    fn tell_area(&mut self, world: &World, slot: u32, id: Option<EntityId>) {
+        let now = id.filter(|id| !world.hidden(*id)).and_then(|id| {
+            let area = world.in3d(id)?.area.as_deref()?.clone();
+            Some((area, world.place3(id)?))
+        });
+        if self.areas.get(&slot) == now.as_ref() {
+            return;
+        }
+        let force = now.as_ref().and_then(|(area, place)| area.force(place));
+        match force {
+            Some(force) => self.space.put_force(u64::from(slot), force),
+            None => {
+                self.space.take_force(u64::from(slot));
+            }
+        }
+        match now {
+            Some(now) => self.areas.insert(slot, now),
+            None => self.areas.remove(&slot),
+        };
     }
 
     /// Tells the physics how `owner`'s body is now.

@@ -1,5 +1,6 @@
 //! What a body is told to be when it's put in, and what's kept of it.
 
+use crate::flow::Face;
 use crate::maths::{Bounds, M3, Place, S3, Turn, V3, least, most, v3};
 use crate::shapes::{Bulk, Shape, Unfit, reach};
 use crate::solver::Heft;
@@ -186,6 +187,8 @@ pub(crate) struct KeptPart {
     pub(crate) from: V3,
     /// How it's turned in the world.
     pub(crate) table: M3,
+    /// The flat pieces of its skin, once they're asked for.
+    pub(crate) skin: std::sync::OnceLock<std::sync::Arc<[Face]>>,
     pub(crate) leaf: u32,
     pub(crate) bounds: Bounds,
     /// The box round all it may touch in this step.
@@ -256,6 +259,7 @@ impl Kept {
                 reach: reach(part.shape.solid()),
                 from: V3::ZERO,
                 table: M3::default(),
+                skin: std::sync::OnceLock::new(),
                 leaf: 0,
                 bounds: Bounds::NONE,
                 touches: Bounds::NONE,

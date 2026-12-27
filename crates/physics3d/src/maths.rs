@@ -202,6 +202,26 @@ pub struct M3 {
 }
 
 impl M3 {
+    /// `of`, told in these ways, as the world's ways lie.
+    pub fn squares(&self, of: &S3) -> S3 {
+        let [a, b, c] = self.ways;
+        let whole = of.whole();
+        // Each of the three ways first, then those by the ways again.
+        let [x, y, z] = whole.ways.map(|way| self.turn(way));
+        let one = |n: usize, m: usize| {
+            let by = |v: V3| v.three();
+            by(x)[n] * by(a)[m] + by(y)[n] * by(b)[m] + by(z)[n] * by(c)[m]
+        };
+        S3([
+            one(0, 0),
+            one(1, 1),
+            one(2, 2),
+            one(0, 1),
+            one(0, 2),
+            one(1, 2),
+        ])
+    }
+
     /// Where `v` goes.
     #[inline(always)]
     pub fn turn(&self, v: V3) -> V3 {
@@ -282,6 +302,21 @@ impl S3 {
             a.x * da.y + b.x * db.y + c.x * dc.y,
             a.x * da.z + b.x * db.z + c.x * dc.z,
             a.y * da.z + b.y * db.z + c.y * dc.z,
+        ])
+    }
+
+    /// `v` times itself, `by` times: what goes `by` hard along it and not at all
+    /// beside it.
+    #[inline(always)]
+    pub fn squared(v: V3, by: f32) -> S3 {
+        let d = v * by;
+        S3([
+            v.x * d.x,
+            v.y * d.y,
+            v.z * d.z,
+            v.x * d.y,
+            v.x * d.z,
+            v.y * d.z,
         ])
     }
 

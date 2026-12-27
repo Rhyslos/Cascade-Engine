@@ -65,6 +65,8 @@ pub(super) enum Command {
     PutDown,
     /// Adds a shape to a 3D level.
     AddShape(game::in3d::Is3),
+    /// Adds an area to a 3D level: water, wind…
+    AddArea(game::areas::What),
     /// Adds the sun and sky to a 3D level.
     AddSun,
     /// Adds a path in the middle of the view, to draw its points.
@@ -386,6 +388,7 @@ impl Editor {
             (Command::Undo, _) => self.step(true),
             (Command::Redo, _) => self.step(false),
             (Command::AddShape(is), _) => self.add_shape3(is),
+            (Command::AddArea(does), _) => self.add_area3(does),
             (Command::PutDown, _) => self.put_down3(),
             (Command::AddSun, _) => self.add_sun3(),
             (Command::AddCamera, _) if self.in_3d() => self.add_camera3(),

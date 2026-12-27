@@ -89,6 +89,14 @@ pub(super) fn carried3(own: &In3d, before: &In3d, after: &In3d, dragged: bool) -
         (own, Some(_), None) => *own = None,
         _ => {}
     }
+    match (&mut now.area, &before.area, &after.area) {
+        (Some(own), Some(before), Some(after)) => {
+            super::area_card3d::carry(own, before, after, dragged);
+        }
+        (own @ None, None, Some(after)) => *own = Some(after.clone()),
+        (own, Some(_), None) => *own = None,
+        _ => {}
+    }
     match (&mut now.model, &before.model, &after.model) {
         (Some(own), Some(before), Some(after)) => {
             if after.file != before.file {
@@ -154,6 +162,7 @@ impl Editor {
         let (mut holding, dragged) = self.place_card3(ui, &picked, &mut after);
         holding |= self.shape_card3(ui, &picked, &mut after);
         self.model_card3(ui, &picked, &mut after);
+        holding |= self.area_card3(ui, &picked, &mut after);
         holding |= self.solid_cards3(ui, &picked, &mut after);
         if !picked.many() {
             holding |= self.sun_card3(ui, &picked, &mut after);
@@ -207,6 +216,7 @@ impl Editor {
         let can = [
             ("Shape", after.shape.is_none()),
             ("Model", after.model.is_none() && !models.is_empty()),
+            ("Area", after.area.is_none()),
             ("Collider", after.collider.is_none()),
             ("Body", after.body.is_none()),
             (
@@ -246,6 +256,7 @@ impl Editor {
                                     ..Model3::default()
                                 });
                             }
+                            "Area" => after.area = Some(Box::default()),
                             "Collider" => after.collider = Some(Collider3::default()),
                             "Body" => {
                                 after.body = Some(Body3::default());
@@ -805,7 +816,7 @@ fn thousands(n: usize) -> String {
 const FOG_FROM: f32 = 40.0;
 
 /// A colour's box; `changed` hears a change. Whether it's held.
-fn colour_field(
+pub(super) fn colour_field(
     ui: &mut egui::Ui,
     name: &str,
     colour: &mut [f32; 3],

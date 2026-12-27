@@ -11,11 +11,12 @@ use crate::ui::theme::{colour, size, text};
 use crate::ui::{tool_bar, widgets};
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Stroke, pos2, vec2};
 use eframe::{egui_wgpu, wgpu};
+use game::areas::What;
 use game::in3d::{In3d, Is3, Place3, V3, along, dot, length};
 use game::kinds::Kind;
 use game::world::{EntityId, World};
 use render::eye::{Eye, Width};
-use render::solid::{Behind, Corner, Day, Grid, Mesh, MeshId, Scene, Solid, Solids, Stands};
+use render::solid::{Behind, Corner, Day, Grid, Mesh, MeshId, Scene, Skin, Solid, Solids, Stands};
 
 /// How much the view sees from top to bottom, in degrees.
 const ANGLE: f32 = 50.0;
@@ -243,8 +244,31 @@ impl View3 {
 pub(super) struct Drawn3 {
     solids: Solids,
     shapes: Vec<Option<MeshId>>,
+    /// A box of water, and how it looks.
+    water: Option<MeshId>,
     pub(super) models: OnCard,
     last: Option<(Scene, Vec<Solid>)>,
+}
+
+/// How far within its room water is drawn, in units.
+const WITHIN: f32 = 0.01;
+/// How much water hides of what's in it.
+const WATER_SOLID: f32 = 0.6;
+
+/// The triangles of the shape `is`, one unit each way.
+fn mesh_of(is: Is3) -> Mesh {
+    let known = is.known();
+    let corners = known.corners.iter().map(|(at, out)| Corner {
+        at: *at,
+        out: *out,
+        colour: [255; 4],
+        on: [0.0; 2],
+    });
+    Mesh {
+        corners: corners.collect(),
+        triangles: known.each.clone(),
+        skin: None,
+    }
 }
 
 impl Drawn3 {
@@ -253,28 +277,30 @@ impl Drawn3 {
         let mut solids = Solids::new(&gpu.device, &gpu.queue, without);
         let shapes = Is3::ALL
             .iter()
-            .map(|is| {
-                let known = is.known();
-                let mesh = Mesh {
-                    corners: known
-                        .corners
-                        .iter()
-                        .map(|(at, out)| Corner {
-                            at: *at,
-                            out: *out,
-                            colour: [255; 4],
-                            on: [0.0; 2],
-                        })
-                        .collect(),
-                    triangles: known.each.clone(),
-                    skin: None,
-                };
-                solids.add_mesh(&gpu.device, &gpu.queue, &mesh)
-            })
+            .map(|is| solids.add_mesh(&gpu.device, &gpu.queue, &mesh_of(*is)))
             .collect();
+        let clear = solids.add_skin(
+            &gpu.device,
+            &gpu.queue,
+            &Skin {
+                colour: [1.0, 1.0, 1.0, WATER_SOLID],
+                is_clear: true,
+                both_sides: true,
+                ..Skin::default()
+            },
+        );
+        let water = solids.add_mesh(
+            &gpu.device,
+            &gpu.queue,
+            &Mesh {
+                skin: Some(clear),
+                ..mesh_of(Is3::Box)
+            },
+        );
         Self {
             solids,
             shapes,
+            water,
             models: OnCard::default(),
             last: None,
         }
@@ -356,6 +382,8 @@ pub(super) fn kind_of(entity: &game::world::Entity) -> (Icon, &'static str) {
         (Icon::Cube, shape.is.name())
     } else if is.is_some_and(|is| is.model.is_some()) {
         (Icon::Cube, "Model")
+    } else if let Some(area) = is.and_then(|is| is.area.as_ref()) {
+        (Icon::Zone, area.does.name())
     } else {
         (Icon::Empty, "Entity")
     }
@@ -477,6 +505,30 @@ impl Editor {
                 }))
             })
             .flatten();
+        let water = drawn.water;
+        let pools = world.having(Kind::Area3);
+        let pools = pools.into_iter().filter_map(|id| {
+            let area = world.in3d(id)?.area.as_deref()?;
+            if area.does != What::Water || area.off || world.hidden(id) {
+                return None;
+            }
+            let place = place_of(id)?;
+            // A hair within its room, or it would flicker with the walls and the
+            // floor right at its sides.
+            let size = area
+                .size
+                .map(|s| (s * place.size - 2.0 * WITHIN).max(WITHIN));
+            Some(Solid {
+                mesh: water?,
+                stands: Stands {
+                    ways: [0, 1, 2].map(|n| place.turn.0[n].map(|v| v * size[n])),
+                    at: along(place.at, place.turn.0[1], 2.0 * WITHIN),
+                },
+                tint: if plain { [0.4; 3] } else { area.colour },
+                shades: false,
+                picked: false,
+            })
+        });
         let solids: Vec<Solid> = world
             .having(Kind::Shape3)
             .into_iter()
@@ -498,6 +550,7 @@ impl Editor {
                 })
             })
             .chain(of_models)
+            .chain(pools)
             .collect();
         let grid = (edit && self.snapping.show_grid).then(|| Grid {
             height: 0.0,
@@ -910,7 +963,7 @@ impl Editor {
             let Some(is) = entity.in3d.as_deref().filter(|_| !self.world.hidden(id)) else {
                 continue;
             };
-            if is.camera.is_none() && is.sun.is_none() {
+            if is.camera.is_none() && is.sun.is_none() && is.area.is_none() {
                 continue;
             }
             let Some(place) = self.world.place3(id) else {
@@ -921,6 +974,9 @@ impl Editor {
             } else {
                 colour::TEXT_META.gamma_multiply(0.6)
             };
+            if let Some(area) = is.area.as_deref() {
+                super::area_card3d::draw(&painter, view, &place, area, ink);
+            }
             if let Some(camera) = &is.camera {
                 self.camera_edges3(&painter, view, &place, camera.angle, ink);
             }
