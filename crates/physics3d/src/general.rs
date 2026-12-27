@@ -5,9 +5,9 @@
 //! rests is a hair into what it rests on, and how far apart they are is then
 //! measured on them as they are.
 
-use crate::maths::{M3, V3, least, most};
+use crate::maths::{M3, Turn, V3, least, most};
 use crate::shapes::{Convex, Side};
-use crate::touching::{MARGIN, Point, Touch, apart_along, lie};
+use crate::touching::{MARGIN, Point, SLOP, Touch, apart_along, lie};
 
 /// How far a sharp shape is drawn in while the way is looked for, in units, and
 /// at most what share of its size where it's thinnest.
@@ -449,7 +449,24 @@ pub fn far_apart(a: &dyn Convex, turn_a: &M3, b: &dyn Convex, turn_b: &M3, apart
         Ok(found) => (found.far - round, found.way),
         Err(_) => {
             let way = between(a, turn_a, b, turn_b, apart).way;
-            (apart_along(a, turn_a, b, turn_b, apart, way), way)
+            let along = |way: V3| (apart_along(a, turn_a, b, turn_b, apart, way), way);
+            // A way a hair off a wide side's tells far more than there is.
+            let (mut side_a, mut side_b) = (Side::default(), Side::default());
+            a.side(turn_a.back(way), &mut side_a);
+            b.side(-turn_b.back(way), &mut side_b);
+            let mut best = along(way);
+            for (side, out) in [
+                (&side_a, turn_a.turn(side_a.out)),
+                (&side_b, -turn_b.turn(side_b.out)),
+            ] {
+                if side.is_flat() && out.dot(way) > ALONG {
+                    let told = along(out);
+                    if told.0 > best.0 {
+                        best = told;
+                    }
+                }
+            }
+            best
         }
     }
 }
@@ -482,6 +499,76 @@ pub fn cast(
         }
     }
     Some(part)
+}
+
+/// Something going from where it stands: how far its middle goes, how far it
+/// turns about that, and where its shape is from there.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Going {
+    /// How far its middle goes.
+    pub(crate) by: V3,
+    /// How far it turns, as a way.
+    pub(crate) turns: V3,
+    /// Where the shape is from the middle, and how it's turned, to begin with.
+    pub(crate) from: V3,
+    pub(crate) table: M3,
+    /// How far the shape's farthest point is from the middle.
+    pub(crate) reach: f32,
+}
+
+impl Going {
+    /// Where the shape is from where the middle was, and how it's turned, once
+    /// it's gone `share` of its way.
+    pub(crate) fn at(&self, share: f32) -> (V3, M3) {
+        let turn = Turn::NONE.turned_by(self.turns * share).table();
+        (
+            self.by * share + turn.turn(self.from),
+            turn.then(&self.table),
+        )
+    }
+
+    /// The most any point of it comes nearer along `way` over all its way.
+    pub(crate) fn comes(&self, way: V3) -> f32 {
+        // Turning, a point goes across its arm, so none along the line it turns
+        // about.
+        self.by.dot(way) + self.turns.cross(way).length() * self.reach
+    }
+}
+
+/// How much of its way `a` goes, turning as it does, before it meets `b`, which
+/// is turned and `apart` from where `a`'s middle was: none if it never does. If
+/// it touches it already, how much till it's `into` it by more than a hair.
+pub(crate) fn cast_turning(
+    a: &dyn Convex,
+    going: &Going,
+    b: &dyn Convex,
+    turn_b: &M3,
+    apart: V3,
+    into: f32,
+) -> Option<f32> {
+    let mut share = 0.0;
+    let mut goal = None;
+    for _ in 0..2 * MOST_LOOKS {
+        let (at, table) = going.at(share);
+        let (gap, way) = far_apart(a, &table, b, turn_b, apart - at);
+        let goal = *goal.get_or_insert(if gap > SLOP {
+            0.0
+        } else {
+            least(gap, 0.0) - into
+        });
+        if gap - goal <= NEAR_ENOUGH {
+            return Some(share);
+        }
+        let comes = going.comes(way);
+        if comes <= 0.0 {
+            return None;
+        }
+        share += (gap - goal - 0.5 * NEAR_ENOUGH) / comes;
+        if share > 1.0 {
+            return None;
+        }
+    }
+    Some(share)
 }
 
 /// Where any two shapes touch.

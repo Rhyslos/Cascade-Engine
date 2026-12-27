@@ -5,6 +5,7 @@
 - **Places, ways, turns, tables and boxes in 3D:** `maths.rs`; its plain sums (sines, angles, square roots) are `physics::maths`'s
 - **A new shape:** answer `Convex` (`shapes.rs`), and it lands on everything else at once
 - **Something new that pushes things:** answer `Force` (`forces.rs`), and give it to `Space::put_force`
+- **What's in the way, how deep, how near:** `Space::sweep`, `line` and `beside` (`asking.rs`)
 - **A solid round any points:** `Sided::wrapped` (`wrapping.rs`)
 - **Ground, caves and models to stand on:** `Ground` (`ground.rs`)
 - **How far apart two shapes are, and what one meets as it moves:** `far_apart` and `cast` (`general.rs`)
@@ -28,6 +29,7 @@
 | `joins.rs` | Still things side by side pushed against as if they were one, so nothing trips on a floor of separate boxes. |
 | `body.rs` | What a body and its parts are told to be, and what's kept of them. |
 | `forces.rs` | What pushes things without touching them, asked once a tick what it does to each. |
+| `asking.rs` | Asking what's where: what a line or a shape meets on its way, and what a shape touches where it's put. |
 | `areas.rs` | Water, wind, gravity of a place, a pull and thick air: each a `Force`, felt in a `Room`. Water's height is asked of a `Surface`. |
 | `flow.rs` | What moving air or water does to a body's skin, and what's under a surface: how it's held up, slowed and righted. |
 | `space.rs` | The space bodies are in: putting them in, changing them, one step from start to end, sleep, and what's told after. Start here. |

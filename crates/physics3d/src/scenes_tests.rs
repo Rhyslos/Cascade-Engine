@@ -643,7 +643,7 @@ fn it_goes_the_same_way_on_every_computer() {
     let mut space = Space::new(Settings::default());
     heap(&mut space, 80, &mut Thrown(5));
     steps(&mut space, 6.0);
-    assert_eq!(space.fingerprint(), 2_808_156_416_286_793_973);
+    assert_eq!(space.fingerprint(), 2_743_721_989_086_551_077);
 }
 
 #[test]

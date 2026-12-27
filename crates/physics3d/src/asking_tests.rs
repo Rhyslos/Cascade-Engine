@@ -1,0 +1,184 @@
+use super::*;
+use crate::body::{Body, Part};
+use crate::ground::Ground;
+use crate::maths::{Turn, v3};
+use crate::space::Settings;
+
+fn still(space: &mut Space, key: Key, shape: Shape, at: V3, turn: Turn) {
+    let body = Body {
+        kind: Kind::Still,
+        place: Place::at(at),
+        turn,
+        ..Body::default()
+    };
+    space.put(key, body, vec![Part::new(shape)]).unwrap();
+}
+
+/// A number from -1 to 1, the same every time.
+fn thrown(n: u32) -> f32 {
+    let mut x = n.wrapping_mul(0x9E37_79B1) ^ 0x5bd1_e995;
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x85EB_CA77);
+    x ^= x >> 13;
+    (x & 0xffff) as f32 / 32_768.0 - 1.0
+}
+
+/// Boxes, balls and a hill, thrown about.
+fn clutter() -> Space {
+    let mut space = Space::new(Settings::default());
+    for n in 0..60u32 {
+        let at = v3(
+            thrown(n) * 10.0,
+            2.0 + thrown(n + 100) * 3.0,
+            thrown(n + 200) * 10.0,
+        );
+        let turn = Turn::about(v3(0.6, 0.8, 0.0), 3.0 * thrown(n + 300));
+        let shape = if n % 2 == 0 {
+            Shape::a_box(1.0, 0.4, 2.0)
+        } else {
+            Shape::ball(0.6)
+        };
+        still(&mut space, u64::from(n) + 1, shape, at, turn);
+    }
+    let mut hill = Vec::new();
+    let high = |x: i32, z: i32| {
+        v3(
+            x as f32,
+            0.6 * thrown((x * 31 + z * 7 + 900) as u32) - 2.0,
+            z as f32,
+        )
+    };
+    for x in -12..12 {
+        for z in -12..12 {
+            hill.push([high(x, z), high(x, z + 1), high(x + 1, z)]);
+            hill.push([high(x + 1, z + 1), high(x + 1, z), high(x, z + 1)]);
+        }
+    }
+    let ground = Ground::new(hill.into_iter().map(|t| (t, 0)), Vec::new()).unwrap();
+    still(&mut space, 900, ground.into(), V3::ZERO, Turn::NONE);
+    space
+}
+
+#[test]
+fn a_sweep_stops_where_small_steps_first_touch() {
+    let space = clutter();
+    let shapes = [
+        Shape::ball(0.3),
+        Shape::Pill {
+            half: 0.5,
+            round: 0.3,
+        },
+        Shape::a_box(0.5, 0.5, 0.8),
+    ];
+    let any = Among::default();
+    let gap_at = |shape: &Shape, turn: &M3, at: Place| {
+        let mut least = f32::INFINITY;
+        space.beside(shape, turn, at, &any, &mut |b| {
+            least = least.min(b.nearest())
+        });
+        least
+    };
+    let (mut met, mut free) = (0, 0);
+    for n in 0..400u32 {
+        let shape = &shapes[(n % 3) as usize];
+        let turn = Turn::about(V3::UP, thrown(n + 11)).table();
+        let from = Place::at(v3(thrown(n + 1_000) * 9.0, 6.5, thrown(n + 2_000) * 9.0));
+        let by = v3(thrown(n + 3_000) * 5.0, -10.0, thrown(n + 4_000) * 5.0);
+        let told = space.sweep(shape, &turn, from, by, &any);
+        let steps = 2_000;
+        let first = (0..=steps).find(|s| {
+            let share = *s as f32 / steps as f32;
+            gap_at(shape, &turn, from.moved(by * share)) <= 0.0
+        });
+        match (told, first) {
+            (Some(told), Some(first)) => {
+                met += 1;
+                let off = (told.share - first as f32 / steps as f32).abs() * by.length();
+                assert!(off < 0.03, "{n}: {told:?} {first}");
+                assert!(told.out.dot(by) < 0.0);
+            }
+            (None, None) => free += 1,
+            // Brushing past by a hair may be told either way.
+            (Some(told), None) => {
+                let gap = gap_at(shape, &turn, from.moved(by * told.share));
+                assert!(gap < 0.004, "{n}: {told:?} {gap}");
+            }
+            (None, Some(first)) => {
+                let share = (first as f32 + 4.0) / steps as f32;
+                let gap = gap_at(shape, &turn, from.moved(by * share));
+                assert!(gap > -0.01, "{n}: missed, {gap} in");
+            }
+        }
+    }
+    assert!(met > 200, "{met} {free}");
+}
+
+#[test]
+fn a_line_meets_whats_first_and_only_whats_asked_for() {
+    let mut space = Space::new(Settings::default());
+    let one = Shape::a_box(1.0, 1.0, 1.0);
+    still(&mut space, 1, one.clone(), v3(3.0, 0.0, 0.0), Turn::NONE);
+    still(&mut space, 2, one.clone(), v3(6.0, 0.0, 0.0), Turn::NONE);
+    let falls = Body {
+        place: Place::new(1.5, 0.0, 0.0),
+        ..Body::default()
+    };
+    space.put(3, falls, vec![Part::new(one)]).unwrap();
+    let by = v3(10.0, 0.0, 0.0);
+    let line = |among: Among<'_>| space.line(Place::default(), by, &among).unwrap();
+    let met = line(Among::default());
+    assert_eq!((met.key, met.out), (3, v3(-1.0, 0.0, 0.0)));
+    assert!((met.at.x - 1.0).abs() < 0.002 && (met.share - 0.1).abs() < 0.001);
+    let firm = Among {
+        only_firm: true,
+        ..Among::default()
+    };
+    assert_eq!(line(firm).key, 1);
+    assert_eq!(
+        line(Among {
+            but: &[1, 3],
+            ..Among::default()
+        })
+        .key,
+        2
+    );
+    let none = Among {
+        layers: 2,
+        ..Among::default()
+    };
+    assert!(space.line(Place::default(), by, &none).is_none());
+}
+
+#[test]
+fn whats_beside_is_told_from_outside_with_how_far_it_is() {
+    let mut space = Space::new(Settings::default());
+    still(
+        &mut space,
+        1,
+        Shape::a_box(4.0, 1.0, 4.0),
+        v3(0.0, -0.5, 0.0),
+        Turn::NONE,
+    );
+    still(
+        &mut space,
+        2,
+        Shape::a_box(1.0, 4.0, 4.0),
+        v3(1.31, 0.0, 0.0),
+        Turn::NONE,
+    );
+    let pill = Shape::Pill {
+        half: 0.5,
+        round: 0.8,
+    };
+    let mut found = Vec::new();
+    let at = Place::new(0.0, 1.29, 0.0);
+    space.beside(&pill, &M3::NONE, at, &Among::default(), &mut |b| {
+        found.push(*b)
+    });
+    assert_eq!(found.len(), 2);
+    assert!((found[0].out - V3::UP).length() < 1.0e-3);
+    assert!((found[0].nearest() + 0.01).abs() < 1.0e-3);
+    assert!((found[1].out - v3(-1.0, 0.0, 0.0)).length() < 1.0e-3);
+    assert!((found[1].nearest() - 0.01).abs() < 1.0e-3);
+    assert!((found[1].points()[0].0.x - 0.805).abs() < 0.01);
+}
