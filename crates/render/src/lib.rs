@@ -1,5 +1,6 @@
-//! Draws Cascade's 2D world into an off-screen picture: sprites, seen through
-//! a [`Camera`]. The window then shows that picture, so later it can be
+//! Draws Cascade's worlds into an off-screen picture: 2D's sprites, seen
+//! through a [`Camera`], and 3D's solid shapes ([`solid`]), seen by an
+//! [`eye::Eye`]. The window then shows that picture, so later it can be
 //! scaled pixel-perfect or used anywhere.
 //!
 //! - [`Renderer`] holds what the GPU needs once: the drawing program and
@@ -17,8 +18,10 @@
 //! walks behind a tree and in front of it again.
 
 mod camera;
+pub mod eye;
 mod lights;
 mod pixels;
+pub mod solid;
 
 pub use camera::{Camera, ZOOMS};
 pub use lights::LightShape;

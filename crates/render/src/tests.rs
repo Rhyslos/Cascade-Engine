@@ -70,7 +70,7 @@ fn within_a_layer_the_lower_feet_are_in_front() {
 
 /// A GPU, or none on a machine without one (the test then passes,
 /// saying so).
-fn gpu() -> Option<(wgpu::Device, wgpu::Queue)> {
+pub(crate) fn gpu() -> Option<(wgpu::Device, wgpu::Queue)> {
     let instance = wgpu::Instance::default();
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
@@ -79,7 +79,7 @@ fn gpu() -> Option<(wgpu::Device, wgpu::Queue)> {
 }
 
 /// `target`'s pixels, four bytes each, row by row.
-fn read(device: &wgpu::Device, queue: &wgpu::Queue, target: &Target) -> Vec<u8> {
+pub(crate) fn read(device: &wgpu::Device, queue: &wgpu::Queue, target: &Target) -> Vec<u8> {
     target.pixels(device, queue).unwrap()
 }
 
