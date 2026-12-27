@@ -155,18 +155,3 @@ fn a_joint_in_3d_has_three_numbers_its_own_kinds_and_a_way() {
     assert_eq!(solid.about, About::Z);
     assert_eq!(solid.there, Some([1.0, 3.0, 3.0]), "where it was found");
 }
-
-#[test]
-fn two_ways_across_another_are_a_quarter_turn_apart() {
-    for (way, to) in [
-        ([0.0, 1.0, 0.0], [2.0, 5.0, 0.0]),
-        ([1.0, 0.0, 0.0], [3.0, 0.0, 0.0]),
-        ([0.0, 0.0, 1.0], [0.0; 3]),
-    ] {
-        let [ahead, side] = across(way, to);
-        for (a, b) in [(ahead, side), (ahead, way), (side, way)] {
-            assert!(dot(a, b).abs() < 1e-5, "{way:?} {ahead:?} {side:?}");
-        }
-        assert!((length(ahead) - 1.0).abs() < 1e-5);
-    }
-}

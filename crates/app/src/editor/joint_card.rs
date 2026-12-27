@@ -3,14 +3,13 @@
 
 use super::Editor;
 use super::properties::Pending;
-use super::view3d::{View3, line3};
 use super::viewport::View;
 use crate::ui::fields::{self, Axis, Number};
 use crate::ui::theme::colour;
 use crate::ui::widgets;
 use eframe::egui::{self, Stroke};
 use game::colliders::BIGGEST;
-use game::in3d::{SIZES, V3, along, cross, dot, length};
+use game::in3d::{SIZES, V3};
 use game::joints::{HARDEST, Is, Joint, STIFFEST};
 use game::joints3::{About, GIVES};
 use game::world::{EntityId, World};
@@ -469,115 +468,6 @@ fn solid_rows(
         shown.solid = Some(Box::new(solid));
     }
     holding
-}
-
-/// Draws the joint of `id` over a 3D level's view: a line between its two
-/// ends, a ring on what holds it, and for one that's `picked` what it turns
-/// about and how far it goes.
-pub(super) fn draw3(
-    painter: &egui::Painter,
-    view: &View3,
-    world: &World,
-    id: EntityId,
-    picked: bool,
-) {
-    let joint = world.get(id).and_then(|e| e.joint.as_deref());
-    let Some((joint, ([there, at], way))) = joint.zip(world.joint_ends3(id)) else {
-        return;
-    };
-    let ink = colour::JOINT.gamma_multiply(match (joint.off, picked) {
-        (true, _) => 0.25,
-        (_, true) => 1.0,
-        _ => 0.6,
-    });
-    line3(painter, view, [there, at], ink);
-    let line = Stroke::new(if picked { 2.0 } else { 1.5 }, ink);
-    if let Some((spot, _)) = view.screen_of(there) {
-        painter.circle_stroke(spot, 5.0, line);
-    }
-    if let Some((spot, _)) = view.screen_of(at) {
-        painter.circle_filled(spot, 2.5, ink);
-    }
-    if !picked || joint.is.has_length() || matches!(joint.is, Is::Weld | Is::Pull) {
-        return;
-    }
-    let thin = ink.gamma_multiply(0.7);
-    let far = arc3(world, id);
-    let solid = joint.solid.as_deref().cloned().unwrap_or_default();
-    if joint.is == Is::Slider {
-        let [low, high] = joint.limits.unwrap_or([-1.0, 1.0]);
-        line3(
-            painter,
-            view,
-            [low, high].map(|far| along(there, way, far)),
-            ink,
-        );
-        return;
-    }
-    line3(
-        painter,
-        view,
-        [-far, far].map(|to| along(there, way, to)),
-        thin,
-    );
-    // Two ways across the one it turns about: towards its middle, if that's
-    // off it, and the other.
-    let middle = world.place3(id).map_or(at, |place| place.point([0.0; 3]));
-    let [ahead, side] = across(way, along(middle, there, -1.0));
-    // Its limits are from how it stood.
-    let since = world.joint_now(id).map_or(0.0, |now| now.angle);
-    let round = |from: V3, to_ahead: f32, turned: f32| {
-        let turned = turned - since;
-        let (sin, cos) = turned.to_radians().sin_cos();
-        along(along(from, ahead, to_ahead * cos), side, to_ahead * sin)
-    };
-    let arc = |from: V3, wide: f32, [low, high]: [f32; 2]| {
-        let step = (high - low) / 24.0;
-        for n in 0..24 {
-            let [a, b] = [n, n + 1].map(|n| round(from, wide, low + step * n as f32));
-            line3(painter, view, [a, b], thin);
-        }
-    };
-    match (joint.is, joint.limits, solid.swings) {
-        (Is::Ball, _, Some(most)) => {
-            let (sin, cos) = most.to_radians().sin_cos();
-            let rim = along(there, way, far * cos);
-            arc(rim, far * sin, [0.0, 360.0]);
-            for turned in [0.0, 90.0, 180.0, 270.0] {
-                line3(painter, view, [there, round(rim, far * sin, turned)], thin);
-            }
-        }
-        (Is::Pin, Some(limits), _) => {
-            arc(there, far, limits);
-            for end in limits {
-                line3(painter, view, [there, round(there, far, end)], thin);
-            }
-        }
-        (Is::Pin | Is::Wheel, ..) => arc(there, 0.5 * far, [0.0, 360.0]),
-        _ => {}
-    }
-}
-
-/// How far from its middle a turning joint of something is drawn in
-/// 3D, in metres: as suits how big it is.
-fn arc3(world: &World, id: EntityId) -> f32 {
-    let shape = world.in3d(id).and_then(|is| is.shape.as_ref());
-    let biggest = shape.map_or(1.0, |shape| shape.size.into_iter().fold(0.0, f32::max));
-    let size = world.place3(id).map_or(1.0, |place| place.size);
-    (0.5 * biggest * size).clamp(0.1, 1.0)
-}
-
-/// Two ways across `way`, each a quarter turn from the other about it: the
-/// first towards `to`, if that's any way across it.
-fn across(way: V3, to: V3) -> [V3; 2] {
-    let off = |to: V3| {
-        let flat = along(to, way, -dot(to, way));
-        let far = length(flat);
-        (far > 0.02).then(|| flat.map(|v| v / far))
-    };
-    let ways = [to, [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
-    let ahead = ways.into_iter().find_map(off).unwrap_or([0.0, 1.0, 0.0]);
-    [ahead, cross(way, ahead)]
 }
 
 /// The rows for where a joint's two ends are, its other's `found` there until

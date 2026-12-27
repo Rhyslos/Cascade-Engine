@@ -74,6 +74,7 @@ mod held_mouse;
 mod importing;
 mod input_devices_page;
 mod joint_card;
+mod joint_handles3d;
 mod level_card;
 mod level_panel;
 mod library_panel;
