@@ -303,7 +303,8 @@ impl Flow {
     /// What it does to the part of `who` under `level`, and what that part is.
     pub(crate) fn under(&self, who: &Who<'_>, level: &Level) -> (Felt, Under) {
         let (mut felt, mut under) = (Felt::default(), Under::default());
-        for part in who.parts {
+        let hollow = who.hollows.iter().map(|part| (part, false));
+        for (part, is_solid) in who.parts.iter().map(|part| (part, true)).chain(hollow) {
             let seen = self.seen(who, part);
             let own = Level {
                 up: part.table.back(level.up),
@@ -319,7 +320,10 @@ impl Flow {
             if high > part.reach {
                 for face in faces_of(part) {
                     wet.takes_in(seen.from + face.middle, face.out, face.size, from);
-                    seen.pushes(face.middle, face.out, face.size, &mut sums);
+                    // The solid round a hollow is what the water goes by.
+                    if is_solid {
+                        seen.pushes(face.middle, face.out, face.size, &mut sums);
+                    }
                 }
                 felt = felt.with(&sums.felt(&part.table));
                 under = under.with(&wet.turned(&part.table));
@@ -334,7 +338,10 @@ impl Flow {
                 let above = &above[..corners.len()];
                 if above.iter().all(|a| *a < 0.0) {
                     wet.takes_in(seen.from + face.middle, face.out, face.size, from);
-                    seen.pushes(face.middle, face.out, face.size, &mut sums);
+                    // The solid round a hollow is what the water goes by.
+                    if is_solid {
+                        seen.pushes(face.middle, face.out, face.size, &mut sums);
+                    }
                 } else if above.iter().any(|a| *a < 0.0) {
                     let (cut, count, edge) = cut(corners, above);
                     let face = Face {
@@ -342,7 +349,10 @@ impl Flow {
                         ..Face::new(&cut[..count])
                     };
                     wet.takes_in(seen.from + face.middle, face.out, face.size, from);
-                    seen.pushes(face.middle, face.out, face.size, &mut sums);
+                    // The solid round a hollow is what the water goes by.
+                    if is_solid {
+                        seen.pushes(face.middle, face.out, face.size, &mut sums);
+                    }
                     if let [Some(p), Some(q)] = edge {
                         wet.goes_through(seen.from + p, seen.from + q, &own, from);
                     }

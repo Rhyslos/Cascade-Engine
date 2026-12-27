@@ -1438,3 +1438,9 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Ripples aren't kept in saved games,** as they're gone within seconds. *Alternative:* keeping them, which makes saves bigger.
 - **Code stirs water** with `World.stirWater(at, radius, high)`, for a fall of water or a spell. *Alternative:* only things stir it.
 - **A hero swimming on top stays there in waves and ripples,** and goes under only by looking down, crouching, or falling in deep. *Alternative:* under as soon as a wave goes over its head.
+- **An area of water may hold only so much:** ticked on its Area card, it's a tank, so many percent full, and its water lies level however it's tipped. On something with a Body it's a hold: the sea stays out, its air floats the ship, and its water weighs on it. *Alternative:* a card of its own for tanks.
+- **Water runs through an Opening,** another thing an area does: a hole, a door or a tap, between whatever's right behind it and right ahead. Its card says what those are. *Alternative:* picking the two tanks by hand.
+- **A tank with no lid runs over its rim,** and the sea comes in over it. What runs out falls into a tank under there, or is gone. *Alternative:* it lies on the ground as a puddle, which comes no sooner than a game asks.
+- **Air always finds a way out,** so a hold fills through one hole. *Alternative:* air is caught in what's shut, as in a diving bell.
+- **How water that runs looks comes with water's look:** for now its level only goes up and down. *Alternative:* a plain blue stream until then.
+- **Code reads and sets `entity.howFull`,** and asks `entity.waterRuns()` of an opening, to play its rush. Doors and taps are `entity.areaOn`. *Alternative:* cubic metres in place of a share.

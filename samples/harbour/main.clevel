@@ -1,0 +1,602 @@
+format = 2
+
+[[entity]]
+name = "Sun"
+[entity.in3d]
+position = [-4.0, 9.0, -4.0]
+turn = [45.25, 45.0, 0.0]
+[entity.in3d.sun]
+fog = 90.0
+
+[[entity]]
+name = "Sea"
+[entity.in3d]
+position = [0.0, -12.0, 0.0]
+[entity.in3d.area]
+does = "water"
+size = [120.0, 12.0, 120.0]
+waves = 0.12
+long = 9.0
+heading = 60.0
+
+[[entity]]
+name = "Bed"
+[entity.in3d]
+position = [0.0, -13.0, 0.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [120.0, 1.0, 120.0]
+colour = [0.3, 0.32, 0.3]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Hero"
+[entity.in3d]
+position = [0.0, 1.3, -9.0]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.5, 1.35, 0.5]
+colour = [0.3, 0.42, 0.55]
+[entity.in3d.character]
+
+[[entity]]
+name = "Head"
+parent = 3
+[entity.in3d]
+position = [0.0, 1.38, 0.0]
+[entity.in3d.shape]
+is = "ball"
+size = [0.42, 0.42, 0.42]
+colour = [0.3, 0.42, 0.55]
+
+[[entity]]
+name = "Visor"
+parent = 4
+[entity.in3d]
+position = [0.0, 0.2, 0.17]
+[entity.in3d.shape]
+size = [0.3, 0.1, 0.12]
+colour = [0.12, 0.13, 0.15]
+
+[[entity]]
+name = "Camera"
+parent = 3
+[entity.in3d]
+position = [0.0, 2.665, -4.347]
+turn = [15.0, 0.0, 0.0]
+[entity.in3d.camera]
+angle = 60.0
+[entity.in3d.camera.round]
+far = 7.0
+
+[[entity]]
+name = "Quay"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Stones"
+parent = 7
+[entity.in3d]
+position = [0.0, -12.0, -10.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [40.0, 13.3, 14.0]
+colour = [0.46, 0.47, 0.5]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Gangway"
+parent = 7
+[entity.in3d]
+position = [0.0, 1.2, -2.75]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [1.4, 0.1, 1.7]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Steps"
+parent = 7
+[entity.in3d]
+position = [-8.0, -2.5, -1.0]
+turn = [0, 180, 0]
+[entity.in3d.shape]
+is = "stairs"
+size = [3.0, 3.8, 5.0]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Tower"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Post1"
+parent = 11
+[entity.in3d]
+position = [7.7, 1.3, -10.3]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.25, 2.6, 0.25]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Post2"
+parent = 11
+[entity.in3d]
+position = [10.3, 1.3, -10.3]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.25, 2.6, 0.25]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Post3"
+parent = 11
+[entity.in3d]
+position = [7.7, 1.3, -7.7]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.25, 2.6, 0.25]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Post4"
+parent = 11
+[entity.in3d]
+position = [10.3, 1.3, -7.7]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.25, 2.6, 0.25]
+colour = [0.12, 0.13, 0.15]
+[entity.in3d.collider]
+
+[[entity]]
+name = "CisternFloor"
+parent = 11
+[entity.in3d]
+position = [9.0, 3.9, -9.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [3.0, 0.2, 3.0]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+
+[[entity]]
+name = "CisternLeft"
+parent = 11
+[entity.in3d]
+position = [7.6, 4.1, -9.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.2, 1.4, 3.0]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+
+[[entity]]
+name = "CisternRight"
+parent = 11
+[entity.in3d]
+position = [10.4, 4.1, -9.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.2, 1.4, 3.0]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+
+[[entity]]
+name = "CisternBack"
+parent = 11
+[entity.in3d]
+position = [9.0, 4.1, -10.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.6, 1.4, 0.2]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+
+[[entity]]
+name = "CisternFront"
+parent = 11
+[entity.in3d]
+position = [9.0, 4.1, -7.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.6, 1.4, 0.2]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Cistern"
+parent = 11
+[entity.in3d]
+position = [9.0, 4.1, -9.0]
+[entity.in3d.area]
+does = "water"
+size = [2.6, 1.4, 2.6]
+full = 0.95
+colour = [0.2, 0.5, 0.6]
+
+[[entity]]
+name = "TroughFloor"
+parent = 11
+[entity.in3d]
+position = [9.0, 1.3, -5.9]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [3.0, 0.2, 3.0]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "TroughLeft"
+parent = 11
+[entity.in3d]
+position = [7.6, 1.5, -5.9]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.2, 1.0, 3.0]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "TroughRight"
+parent = 11
+[entity.in3d]
+position = [10.4, 1.5, -5.9]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.2, 1.0, 3.0]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "TroughBack"
+parent = 11
+[entity.in3d]
+position = [9.0, 1.5, -7.3]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.6, 1.0, 0.2]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "TroughFront"
+parent = 11
+[entity.in3d]
+position = [9.0, 1.5, -4.5]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [2.6, 1.0, 0.2]
+colour = [0.62, 0.62, 0.6]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Trough"
+parent = 11
+[entity.in3d]
+position = [9.0, 1.5, -5.9]
+[entity.in3d.area]
+does = "water"
+size = [2.6, 1.0, 2.6]
+full = 0.0
+colour = [0.2, 0.5, 0.6]
+
+[[entity]]
+name = "Tap"
+parent = 11
+[entity.in3d]
+position = [9.0, 4.11, -7.6]
+turn = [0, 0, 0]
+[entity.in3d.area]
+does = "opening"
+size = [0.5, 0.35, 1.2]
+[[entity.code]]
+module = "Valve"
+values = { every_so_often = 9.0 }
+
+[[entity]]
+name = "Duck1"
+parent = 11
+[entity.in3d]
+position = [8.3, 1.6, -5.9]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.35, 0.25, 0.45]
+colour = [0.9, 0.75, 0.2]
+[entity.in3d.collider]
+heavy = 0.3
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Duck2"
+parent = 11
+[entity.in3d]
+position = [9.0, 1.6, -5.9]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.35, 0.25, 0.45]
+colour = [0.9, 0.75, 0.2]
+[entity.in3d.collider]
+heavy = 0.3
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Duck3"
+parent = 11
+[entity.in3d]
+position = [9.7, 1.6, -5.9]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.35, 0.25, 0.45]
+colour = [0.9, 0.75, 0.2]
+[entity.in3d.collider]
+heavy = 0.3
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Afloat"
+[entity.in3d]
+position = [0.0, 0.0, 0.0]
+
+[[entity]]
+name = "Ship"
+parent = 32
+[entity.in3d]
+position = [0.0, -1.0, 2.75]
+[entity.in3d.shape]
+size = [4.0, 0.2, 9.0]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+[entity.in3d.body]
+weight = 36.0
+
+[[entity]]
+name = "Port"
+parent = 33
+[entity.in3d]
+position = [-1.9, 0.2, 0.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.2, 2.1999999999999997, 9.0]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Starboard"
+parent = 33
+[entity.in3d]
+position = [1.9, 0.2, 0.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.2, 2.1999999999999997, 9.0]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Stern"
+parent = 33
+[entity.in3d]
+position = [0.0, 0.2, -4.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [3.6, 2.1999999999999997, 0.2]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Bow"
+parent = 33
+[entity.in3d]
+position = [0.0, 0.2, 4.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [3.6, 2.1999999999999997, 0.2]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+
+[[entity]]
+name = "LeftWall"
+parent = 33
+[entity.in3d]
+position = [-1.2, 0.2, 0.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [1.2, 1.9999999999999998, 0.2]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+
+[[entity]]
+name = "RightWall"
+parent = 33
+[entity.in3d]
+position = [1.2, 0.2, 0.0]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [1.2, 1.9999999999999998, 0.2]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+
+[[entity]]
+name = "Deck"
+parent = 33
+[entity.in3d]
+position = [0.0, 2.2, -3.6]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [3.6, 0.2, 1.4]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.2
+
+[[entity]]
+name = "Ladder"
+parent = 33
+[entity.in3d]
+position = [0.0, 0.2, -1.65]
+turn = [0, 180, 0]
+[entity.in3d.shape]
+is = "stairs"
+size = [1.2, 2.15, 2.5]
+colour = [0.5, 0.36, 0.22]
+[entity.in3d.collider]
+heavy = 0.1
+
+[[entity]]
+name = "AftHold"
+parent = 33
+[entity.in3d]
+position = [0.0, 0.2, -2.2]
+[entity.in3d.area]
+does = "water"
+size = [3.6, 2.1999999999999997, 4.2]
+full = 0.0
+[[entity.code]]
+module = "Pump"
+
+[[entity]]
+name = "ForeHold"
+parent = 33
+[entity.in3d]
+position = [0.0, 0.2, 2.2]
+[entity.in3d.area]
+does = "water"
+size = [3.6, 2.1999999999999997, 4.2]
+full = 0.0
+[[entity.code]]
+module = "Pump"
+
+[[entity]]
+name = "Doorway"
+parent = 33
+[entity.in3d]
+position = [0.0, 0.2, 0.0]
+turn = [0, 0, 0]
+[entity.in3d.area]
+does = "opening"
+size = [1.2, 2.0, 0.4]
+
+[[entity]]
+name = "Leak"
+parent = 33
+[entity.in3d]
+position = [1.9, 0.35, 3.0]
+turn = [0, -90, 0]
+[entity.in3d.area]
+does = "opening"
+size = [0.6, 0.4, 0.5]
+off = true
+[[entity.code]]
+module = "Valve"
+
+[[entity]]
+name = "Cargo1"
+parent = 32
+[entity.in3d]
+position = [-1.2, -0.8, 5.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.7, 0.7, 0.7]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.35
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Cargo2"
+parent = 32
+[entity.in3d]
+position = [-0.3, -0.8, 5.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.7, 0.7, 0.7]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.35
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Cargo3"
+parent = 32
+[entity.in3d]
+position = [0.6, -0.8, 5.4]
+turn = [0, 0, 0]
+[entity.in3d.shape]
+size = [0.7, 0.7, 0.7]
+colour = [0.62, 0.26, 0.2]
+[entity.in3d.collider]
+heavy = 0.35
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Barrel1"
+parent = 32
+[entity.in3d]
+position = [5.0, 0.5, 4.0]
+turn = [0, 0, 80]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.7, 1.0, 0.7]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.4
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Barrel2"
+parent = 32
+[entity.in3d]
+position = [6.6, 0.5, 5.0]
+turn = [0, 0, 80]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.7, 1.0, 0.7]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.4
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Barrel3"
+parent = 32
+[entity.in3d]
+position = [8.2, 0.5, 4.0]
+turn = [0, 0, 80]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.7, 1.0, 0.7]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.4
+grip = 0.6
+[entity.in3d.body]
+
+[[entity]]
+name = "Barrel4"
+parent = 32
+[entity.in3d]
+position = [9.8, 0.5, 5.0]
+turn = [0, 0, 80]
+[entity.in3d.shape]
+is = "cylinder"
+size = [0.7, 1.0, 0.7]
+colour = [0.62, 0.46, 0.3]
+[entity.in3d.collider]
+heavy = 0.4
+grip = 0.6
+[entity.in3d.body]

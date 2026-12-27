@@ -10,14 +10,16 @@ use eframe::egui::{self, Color32};
 use game::areas::{HARDEST, MOST, What};
 use game::areas3::{Area3, HIGHEST_WAVES, LONGS};
 use game::in3d::{In3d, Place3, SIZES, along};
+use game::world::World;
 
 /// What an area may do, the one asked for most first.
-pub(super) const ALL: [What; 6] = [
+pub(super) const ALL: [What; 7] = [
     What::Water,
     What::Wind,
     What::Gravity,
     What::Pull,
     What::Slow,
+    What::Opening,
     What::Notices,
 ];
 
@@ -33,6 +35,9 @@ fn about(does: What) -> &'static str {
         }
         What::Pull => "Pulls to its middle, or pushes away with a strength under 0.",
         What::Slow => "Slows whatever goes through it.",
+        What::Opening => {
+            "A hole or a door water runs through, from what's behind it to what's ahead: tanks, a ship's hold, the sea or the air."
+        }
         What::Notices => {
             "Does nothing by itself: code hears what comes in and goes out, as of every area."
         }
@@ -68,7 +73,7 @@ pub(super) fn carry(own: &mut Area3, before: &Area3, after: &Area3, dragged: boo
             }
         )+ };
     }
-    carry!(strength round reach adds heavy waves long heading colour layers ball off);
+    carry!(strength round reach adds heavy waves long heading full lid colour layers ball off);
     if after.splash != before.splash {
         own.splash.clone_from(&after.splash);
     }
@@ -195,6 +200,7 @@ impl Editor {
         now: &mut In3d,
     ) -> bool {
         let (layers, moments) = (self.layer_names(), self.moment_choices());
+        let joins = joins(&self.world, picked);
         let Some(area) = now.area.as_deref_mut() else {
             return false;
         };
@@ -213,7 +219,7 @@ impl Editor {
                     ui.close();
                 }
             },
-            |ui| area_rows(ui, &mut rows, area, (&layers, &moments)),
+            |ui| area_rows(ui, &mut rows, area, (&layers, &moments, &joins)),
         );
         let holding = rows.holding;
         if remove.get() {
@@ -232,17 +238,36 @@ impl Editor {
         let name = match does {
             What::Slow => "ThickAir",
             What::Notices => "Zone",
+            What::Opening => "Hole",
             other => other.name(),
         };
         self.add3(name, "Add an area", made);
     }
 }
 
+/// What the opening that's picked is between, in words.
+fn joins(world: &World, picked: &Picked) -> String {
+    let [id] = picked.ids.as_slice() else {
+        return String::new();
+    };
+    let Some(sides) = world.joins3(*id) else {
+        return String::new();
+    };
+    let [behind, ahead] = sides.map(|id| {
+        let whose = id.and_then(|id| world.get(id));
+        whose.map_or("the air", |e| e.name.as_str())
+    });
+    if sides[0] == sides[1] {
+        return format!("Nothing runs through it: it has {behind} on both sides.");
+    }
+    format!("Behind it is {behind}, and ahead of it {ahead}.")
+}
+
 fn area_rows(
     ui: &mut egui::Ui,
     rows: &mut Rows<'_>,
     area: &mut Area3,
-    (layers, moments): (&[String], &[(String, String)]),
+    (layers, moments, joins): (&[String], &[(String, String)], &str),
 ) {
     fields::row(ui, "Does", |ui| {
         let mut at = ALL.iter().position(|d| *d == area.does).unwrap_or(0);
@@ -262,7 +287,7 @@ fn area_rows(
         let sides = [(Axis::W, "wide"), (Axis::H, "high"), (Axis::D, "deep")];
         rows.three(ui, "Room", sides, &mut area.size, SIZES);
     }
-    if area.does != What::Water {
+    if !matches!(area.does, What::Water | What::Opening) {
         let r = fields::checkbox_row(ui, "A ball", &mut area.ball);
         rows.pending.note(&r, || rows.picked.change("area"));
     }
@@ -273,13 +298,36 @@ fn area_rows(
             rows.number(ui, ("Heavy", " t/m³"), &mut area.heavy, [0.0, MOST]);
             rows.three(ui, "Flows", ways, &mut area.way, any);
             rows.number(ui, ("Thick", ""), &mut area.strength, [0.0, MOST]);
-            rows.number(
-                ui,
-                ("Waves", " m high"),
-                &mut area.waves,
-                [0.0, HIGHEST_WAVES],
-            );
-            if area.waves > 0.0 {
+            let mut is_tank = area.full.is_some();
+            let r = fields::checkbox_row(ui, "Only so much", &mut is_tank);
+            if r.changed() {
+                area.full = is_tank.then_some(0.5);
+            }
+            rows.pending.note(&r, || rows.picked.change("area"));
+            if let Some(full) = &mut area.full {
+                let mut share = *full * 100.0;
+                rows.number(ui, ("Full", "%"), &mut share, [0.0, 100.0]);
+                if share != *full * 100.0 {
+                    *full = share / 100.0;
+                }
+                fields::row(ui, "Lid", |ui| {
+                    let label = "Nothing gets over its rim";
+                    let r = fields::checkbox_words(ui, "Area has a lid", label, &mut area.lid);
+                    rows.pending.note(&r, || rows.picked.change("area"));
+                });
+                widgets::sentence(
+                    ui,
+                    "Other water stays out of it: in something with a Body, it's a hold that floats it by its air.",
+                );
+            } else {
+                rows.number(
+                    ui,
+                    ("Waves", " m high"),
+                    &mut area.waves,
+                    [0.0, HIGHEST_WAVES],
+                );
+            }
+            if area.waves > 0.0 && area.full.is_none() {
                 rows.number(ui, ("Long", " m"), &mut area.long, LONGS);
                 rows.number(ui, ("Head", "°"), &mut area.heading, [-360.0, 360.0]);
                 let most = area.highest_waves();
@@ -322,6 +370,7 @@ fn area_rows(
             rows.number(ui, ("Fades by", " m"), &mut area.reach, [0.0, SIZES[1]]);
         }
         What::Slow => rows.number(ui, ("Slows", ""), &mut area.strength, [0.0, HARDEST]),
+        What::Opening => widgets::sentence(ui, joins),
         What::Notices => {}
     }
     fields::row(ui, "Layers", |ui| {

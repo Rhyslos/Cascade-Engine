@@ -8,6 +8,7 @@ use crate::kinds::Kind;
 use crate::world::{EntityId, World};
 use physics3d::areas::{Gravity, Pull, Room, Surface, Thick, Water, Wind};
 use physics3d::asking::Among;
+use physics3d::body::Key;
 use physics3d::forces::{Felt, Force, Sees, Who};
 use physics3d::maths::{Bounds, Place, V3 as Way};
 use physics3d::ripples::Ripples;
@@ -57,6 +58,13 @@ pub struct Area3 {
     /// entity.
     #[serde(with = "crate::short", skip_serializing_if = "is_nothing")]
     pub heading: f32,
+    /// It holds only so much water, and is this full of it, 0 to 1: none never
+    /// runs out or over, as a sea.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub full: Option<f32>,
+    /// What holds only so much has a lid: nothing runs out or in over its rim.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub lid: bool,
     /// The water's colour.
     #[serde(with = "crate::short")]
     pub colour: [f32; 3],
@@ -110,6 +118,7 @@ impl Area3 {
             size: match does {
                 What::Water => [10.0, 3.0, 10.0],
                 What::Notices => [2.0; 3],
+                What::Opening => [0.5, 0.5, 0.5],
                 _ => [6.0, 6.0, 6.0],
             },
             way: match does {
@@ -121,7 +130,7 @@ impl Area3 {
                 What::Wind | What::Water => 1.0,
                 What::Pull => 30.0,
                 What::Slow => 3.0,
-                What::Gravity | What::Notices => 0.0,
+                What::Gravity | What::Notices | What::Opening => 0.0,
             },
             round: 0.0,
             reach: 0.0,
@@ -130,6 +139,8 @@ impl Area3 {
             waves: 0.0,
             long: LONG,
             heading: 0.0,
+            full: None,
+            lid: false,
             colour: [0.16, 0.42, 0.55],
             splash: String::new(),
             layers: 1,
@@ -138,8 +149,9 @@ impl Area3 {
         }
     }
 
-    /// What it does to bodies, standing at `place`: nothing when it's off.
-    pub(crate) fn force(&self, place: &Place3) -> Option<Box<dyn Force>> {
+    /// What it does to bodies, standing at `place` on a body that goes so fast
+    /// there, if it's on one: nothing when it's off.
+    pub(crate) fn force(&self, place: &Place3, on: Option<(Key, Way)>) -> Option<Box<dyn Force>> {
         if self.off {
             return None;
         }
@@ -160,7 +172,7 @@ impl Area3 {
         };
         let way = Way::of(place.turn.turn(self.way));
         let does: Box<dyn Force> = match self.does {
-            What::Notices => return None,
+            What::Notices | What::Opening => return None,
             What::Wind => Box::new(Wind {
                 room,
                 goes: way,
@@ -184,6 +196,17 @@ impl Area3 {
                 spin_slows: self.strength,
             }),
             What::Water => {
+                if let Some(tank) = self.tank(place) {
+                    // It goes along with what it's in.
+                    let along = on.map_or(Way::ZERO, |(_, goes)| goes);
+                    let water = Water {
+                        heavy: self.heavy,
+                        current: way + along,
+                        thick: self.strength,
+                        ..Water::in_tank(tank, on.map(|(key, _)| key))
+                    };
+                    return Some(self.on_layers(Box::new(water)));
+                }
                 let water = Water {
                     heavy: self.heavy,
                     current: way,
@@ -199,13 +222,17 @@ impl Area3 {
                 })
             }
         };
-        Some(if self.layers == 1 {
-            does
-        } else {
-            Box::new(OnLayers {
-                layers: u32::from(self.layers),
-                does,
-            })
+        Some(self.on_layers(does))
+    }
+
+    /// `does`, felt only by what's on its layers.
+    fn on_layers(&self, does: Box<dyn Force>) -> Box<dyn Force> {
+        if self.layers == 1 {
+            return does;
+        }
+        Box::new(OnLayers {
+            layers: u32::from(self.layers),
+            does,
         })
     }
 
@@ -215,7 +242,7 @@ impl Area3 {
         let way = place.turn.turn(turned.0[2]);
         let size = place.size;
         let level = f64::from(place.at[1] + self.size[1] * size);
-        (self.does == What::Water && self.waves > 0.0)
+        (self.does == What::Water && self.waves > 0.0 && self.full.is_none())
             .then(|| Waves::new(level, self.waves * size, self.long * size, Way::of(way)))
     }
 
@@ -226,7 +253,7 @@ impl Area3 {
 
     /// Whether its room is a ball.
     pub fn is_ball(&self) -> bool {
-        self.ball && self.does != What::Water
+        self.ball && !matches!(self.does, What::Water | What::Opening)
     }
 
     /// The middle of its room, standing at `place`, and how far its sides are
@@ -291,11 +318,18 @@ impl World {
             return None;
         }
         let place = self.place3(id)?;
+        let tank = area.tank(&place);
+        if tank.is_some_and(|tank| tank.full <= 0.0) {
+            return None;
+        }
         let bodies = self.bodies3.get();
         let ripples = bodies.and_then(|b| b.space().ripples(id.slot() as u64));
         Some(Sea3 {
             ripples: ripples.filter(|ripples| !ripples.is_calm()),
-            level: place.at[1] + area.size[1] * place.size,
+            level: match tank {
+                Some(tank) => tank.level() as f32,
+                None => place.at[1] + area.size[1] * place.size,
+            },
             waves: area.waves_at(&place),
             now: self.area_time - f64::from(late),
         })
@@ -326,8 +360,15 @@ impl World {
     }
 
     /// How high the water is over or under the place `at`: the highest there,
-    /// and none where there isn't any.
+    /// and none where there isn't any. In a tank or a ship's hold, only what's
+    /// in there counts.
     pub fn water3(&self, at: V3) -> Option<f32> {
+        let middle = Place::at(Way::of(at));
+        for id in self.having(Kind::Area3) {
+            if self.tank3(id).is_some_and(|tank| tank.has(middle, 0.05)) {
+                return Some(self.sea3(id, 0.0)?.high(at[0], at[2]).0);
+            }
+        }
         let mut highest: Option<f32> = None;
         for id in self.having(Kind::Area3) {
             let Some((sea, place)) = self.sea3(id, 0.0).zip(self.place3(id)) else {
@@ -427,6 +468,22 @@ impl Force for OnLayers {
         self.does.current()
     }
 
+    fn is_kept_out(&self) -> bool {
+        self.does.is_kept_out()
+    }
+
+    fn keeps_out(&self, who: &Who<'_>) -> f32 {
+        self.does.keeps_out(who)
+    }
+
+    fn is_dry_from(&self, at: Place) -> bool {
+        self.does.is_dry_from(at)
+    }
+
+    fn stands_on(&self) -> Option<Key> {
+        self.does.stands_on()
+    }
+
     fn copy(&self) -> Box<dyn Force> {
         Box::new(self.clone())
     }
@@ -461,6 +518,9 @@ pub fn area3_problem(area: &Area3) -> Option<String> {
             "its waves are from {} to {} metres long, and go some way in degrees",
             LONGS[0], LONGS[1]
         ));
+    }
+    if !area.full.is_none_or(|full| (0.0..=1.0).contains(&full)) {
+        return Some("it's from 0, empty, to 1, full".to_string());
     }
     if area.splash.chars().count() > 200 {
         return Some("its splash's name is too long".to_string());

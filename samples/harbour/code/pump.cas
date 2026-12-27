@@ -1,0 +1,12 @@
+-- Pumps water out of a hold for as long as P is held.
+import Entity, Input, Action from "game";
+
+module Pump {
+    float speed: 0.08 (0..1, "How much of the hold it empties a second");
+    update {
+        is Input.isHeld(Action.Pump)? then {
+            entity.howFull: Maths.max(entity.howFull - speed * delta, 0);
+        }
+    }
+}
+end

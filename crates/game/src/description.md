@@ -15,6 +15,7 @@ The running game, apart from the editor and from drawing: everything a game need
 - **Boxes and points as something stands:** `Transform::then` and `into_local`; `grid::around`, `grid::meet`, `colliders::box_area`
 - **Places, turns and what a line meets in a 3D level:** `World::place3`, `put3`, `met3`, `below3`, `box3`, and `Turn3` (`in3d.rs`)
 - **A model as solids:** `Shell3::cut`, or `cut_soon` where nothing may wait for it (`in3d.rs`)
+- **How full a tank or a ship's hold is, and what runs through a hole:** `World::tank3`, `runs3`, `joins3` (`tanks3.rs`)
 - **How high the water is, waves and all:** `World::water3` over a place, `World::sea3` for all of one's surface (`areas3.rs`)
 - **Starting a level:** `World::start_level`, `World::start_saved`
 - **The games saved in a folder:** `saves::saved_in`, `saves::saved_on`, `saves::delete`
@@ -63,6 +64,7 @@ The running game, apart from the editor and from drawing: everything a game need
 | `body_calls3.rs` | What game code asks of bodies and characters in a 3D level: speed, knocks, rest, what they touch and stand on. |
 | `body_ground.rs` | A tile map's edges traced as ground for bodies, so nothing trips where two tiles meet. |
 | `moving.rs` | Legacy movement: moving against upright boxes, tiles and lines, as before there were bodies. Kept to the last bit. |
+| `tanks3.rs` | Water in a 3D level that's only so much: tanks, baths and ships' holds, and how it runs between them and the sea through what's open. |
 | `areas.rs` | Zones that move what's in them, for bodies and characters; gusts; and blasts. |
 | `breaking.rs` | Things broken into bits that wear their part of the picture; tiles broken out of their map, and what's left hanging coming down. |
 | `carrying.rs` | Carrying, dropping and tossing things, and pulling a body to the mouse. |

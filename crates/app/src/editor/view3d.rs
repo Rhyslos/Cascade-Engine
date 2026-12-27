@@ -612,6 +612,7 @@ impl Editor {
                     tint: flashed(world, id, if plain { [0.5; 3] } else { [1.0; 3] }),
                     shades: !model.no_shadow,
                     picked: is_picked,
+                    stays_out: false,
                 }))
             })
             .flatten();
@@ -631,6 +632,7 @@ impl Editor {
                     tint,
                     shades: true,
                     picked: is_picked,
+                    stays_out: false,
                 }))
             })
             .flatten();
@@ -653,7 +655,12 @@ impl Editor {
                     tint,
                     shades: false,
                     picked: false,
+                    stays_out: area.full.is_none(),
                 });
+            }
+            if area.full.is_some() {
+                // An empty tank.
+                return None;
             }
             // A hair within its room, or it would flicker with the walls and the
             // floor right at its sides.
@@ -669,6 +676,7 @@ impl Editor {
                 tint,
                 shades: false,
                 picked: false,
+                stays_out: true,
             })
         });
         let solids: Vec<Solid> = world
@@ -699,6 +707,7 @@ impl Editor {
                     tint: flashed(world, id, if plain { [0.5; 3] } else { shape.colour }),
                     shades: !shape.no_shadow,
                     picked: is_picked(world, picked, id),
+                    stays_out: false,
                 })
             })
             .chain(of_models)
@@ -726,6 +735,7 @@ impl Editor {
             grid,
             outline: (shares(colour::ACCENT), 1.5 * view.per_point),
             plain,
+            dry: super::water3d::dry_rooms(world, place_of, view.eye.at),
         };
         let same = !made_again
             && drawn

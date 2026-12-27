@@ -4,10 +4,10 @@
 use super::view3d::WITHIN;
 use eframe::egui_wgpu;
 use game::areas3::{Area3, Sea3};
-use game::in3d::{Place3, V3, along};
+use game::in3d::{Place3, V3, along, length};
 use game::kinds::Kind;
 use game::world::{EntityId, World};
-use render::solid::{Corner, Mesh, MeshId, SkinId, Solids};
+use render::solid::{Corner, MOST_DRY, Mesh, MeshId, SkinId, Solids, Stands};
 use std::collections::BTreeMap;
 
 /// How many lines a surface is laid out in, at most, each way.
@@ -31,6 +31,35 @@ pub(super) struct Waters {
 /// and when.
 type From3 = (EntityId, Area3, Place3, V3, f64);
 
+/// The dry rooms of the level nearest to `eye`: its tanks, that other water
+/// doesn't come into.
+pub(super) fn dry_rooms(
+    world: &World,
+    place_of: impl Fn(EntityId) -> Option<Place3>,
+    eye: V3,
+) -> [Option<Stands>; MOST_DRY] {
+    let all = world.having(Kind::Area3).into_iter().filter_map(|id| {
+        let area = world.in3d(id)?.area.as_deref()?;
+        let place = place_of(id).filter(|_| area.full.is_some() && !world.hidden(id))?;
+        area.tank(&place)?;
+        let [w, h, d] = area.size.map(|v| 0.5 * v * place.size);
+        let turn = &place.turn.0;
+        let half = [w, h, d];
+        Some(Stands {
+            ways: [0, 1, 2].map(|n| turn[n].map(|v| v * half[n])),
+            at: along(place.at, turn[1], h),
+        })
+    });
+    let mut all: Vec<Stands> = all.collect();
+    let far = |s: &Stands| length(along(s.at, eye, -1.0));
+    all.sort_by(|a, b| far(a).total_cmp(&far(b)));
+    let mut rooms = [None; MOST_DRY];
+    for (room, stands) in rooms.iter_mut().zip(all) {
+        *room = Some(stands);
+    }
+    rooms
+}
+
 impl Waters {
     /// The surface of the water `id` is, for one with waves.
     pub(super) fn of(&self, id: EntityId) -> Option<MeshId> {
@@ -52,8 +81,14 @@ impl Waters {
             .filter_map(|id| {
                 let area = world.in3d(id)?.area.as_deref()?;
                 let sea = world.sea3(id, late)?;
-                let area = sea.is_stirred().then(|| area.clone())?;
-                let now = sea.now();
+                let is_stirred = sea.is_stirred();
+                let area = (is_stirred || area.full.is_some()).then(|| area.clone())?;
+                // Lying still, a tank's looks the same from anywhere.
+                let (eye, now) = if is_stirred {
+                    (eye, sea.now())
+                } else {
+                    ([0.0; 3], 0.0)
+                };
                 Some((id, area, place_of(id)?, eye, now))
             })
             .collect();
@@ -72,10 +107,13 @@ impl Waters {
             } else {
                 RIPPLED
             };
-            let mesh = Mesh {
-                skin,
-                ..laid_out(&sea, place, area.size, (eye, cell))
+            let is_upright = place.turn.0[1][1] > 0.999;
+            let laid = if area.full.is_some() && !(is_upright && sea.is_stirred()) {
+                in_tank(area, place)
+            } else {
+                laid_out(&sea, place, area.size, (eye, cell))
             };
+            let mesh = Mesh { skin, ..laid };
             let mesh = solids.add_mesh(&gpu.device, &gpu.queue, &mesh);
             self.kept.extend(mesh.map(|mesh| (*id, mesh)));
         }
@@ -127,6 +165,22 @@ fn shaded(out: V3) -> [u8; 4] {
     let light = (1.0 + 2.0 * leans * out[1].max(0.0)).clamp(0.45, 1.0);
     let light = (light * 255.0) as u8;
     [light, light, light, 255]
+}
+
+/// The water of the tank `area` is at `place`, however that's turned.
+fn in_tank(area: &Area3, place: &Place3) -> Mesh {
+    let mut mesh = Mesh::default();
+    for (corners, out) in area.water_skin(place, WITHIN) {
+        let first = mesh.corners.len() as u32;
+        mesh.corners.extend(corners.map(|at| Corner {
+            at,
+            out,
+            colour: [255; 4],
+            on: [0.0; 2],
+        }));
+        mesh.triangles.push([first, first + 1, first + 2]);
+    }
+    mesh
 }
 
 /// The water of `sea`, a room `size` big standing at `place`: its surface,

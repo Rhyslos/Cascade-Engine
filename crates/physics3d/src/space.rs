@@ -402,6 +402,8 @@ struct Work {
     strong: Vec<Strong>,
     /// The slots of what isn't to fall asleep.
     restless: Vec<u32>,
+    /// What leans on the bodies that carry the water it's in.
+    leans: Vec<(Key, V3, Place)>,
     contacts: Vec<Contact>,
     joints: Vec<ReadyJoint>,
     knocks: Vec<f32>,
@@ -982,7 +984,10 @@ impl Space {
 
     /// How far under water the place `at` is: none if it isn't.
     pub fn deep(&self, at: Place) -> Option<f32> {
-        let depths = self.forces.values().filter_map(|f| f.deep(at, self.now));
+        let is_dry = self.forces.values().any(|f| f.is_dry_from(at));
+        let forces = self.forces.values();
+        let forces = forces.filter(|f| !(is_dry && f.is_kept_out()));
+        let depths = forces.filter_map(|f| f.deep(at, self.now));
         depths.reduce(most)
     }
 
@@ -1027,6 +1032,19 @@ impl Space {
         if !self.forces.values().any(|f| has(f.as_ref())) {
             return;
         }
+        // What's in a ship's hold doesn't stir the sea.
+        let mut dry: BTreeSet<Key> = BTreeSet::new();
+        for room in self.forces.values().filter(|f| has(f.as_ref())) {
+            let area = room.reaches().filter(|_| !room.is_kept_out());
+            self.near_moving(&area.unwrap_or(Bounds::NONE), &mut |holds| {
+                let kept = self.kept(slot_and_part(holds).0);
+                dry.extend(
+                    kept.filter(|k| room.keeps_out(&self.who(k)) > 0.5)
+                        .map(|k| k.key),
+                );
+                true
+            });
+        }
         let mut forces = std::mem::take(&mut self.forces);
         let mut stirred: Vec<Bounds> = Vec::new();
         let mut splashes: Vec<Splash> = Vec::new();
@@ -1044,10 +1062,16 @@ impl Space {
             let kept = slots.iter().filter_map(|(_, slot)| self.kept(*slot));
             let bodies: Vec<(Who<'_>, f64)> = kept
                 .filter_map(|k| {
-                    Some((
-                        self.who(k),
-                        force.surface(k.at, self.now, Sees::Across(k.reach))?.0,
-                    ))
+                    let who = self.who(k);
+                    let is_in = if force.is_kept_out() {
+                        !dry.contains(&k.key)
+                    } else {
+                        force.keeps_out(&who) > 0.5
+                    };
+                    let (high, _) = force
+                        .surface(k.at, self.now, Sees::Across(k.reach))
+                        .filter(|_| is_in)?;
+                    Some((who, high))
                 })
                 .collect();
             let is_new = force.ripples().is_some_and(Ripples::is_new);
@@ -1678,6 +1702,13 @@ impl Space {
         for slot in self.ups() {
             if let Some(kept) = self.kept_mut(slot) {
                 (kept.pushed, kept.twisted) = (V3::ZERO, V3::ZERO);
+            }
+        }
+        for (key, push, at) in std::mem::take(&mut self.work.leans) {
+            let kept = self.slot(key).and_then(|slot| self.kept_mut(slot));
+            if let Some(kept) = kept.filter(|kept| kept.awake) {
+                kept.pushed += push;
+                kept.twisted += at.seen_from(kept.at).cross(push);
             }
         }
         self.stir_all(seconds);
@@ -2357,6 +2388,7 @@ impl Space {
         work.driven.clear();
         work.strong.clear();
         work.restless.clear();
+        work.leans.clear();
         let gravity = self.settings.gravity;
         for slot in &work.active {
             let Some(kept) = self.kept(*slot).filter(|k| k.is_active()) else {
@@ -2377,7 +2409,7 @@ impl Space {
                 heft.steadied();
             }
             if kept.made.kind == Kind::Falls {
-                let felt = self.felt(kept);
+                let felt = self.felt(kept, &mut work.leans);
                 if felt.restless {
                     work.restless.push(*slot);
                 }
@@ -2398,20 +2430,40 @@ impl Space {
         }
     }
 
-    /// What every force together does to a body.
-    fn felt(&self, kept: &Kept) -> Felt {
+    /// What every force together does to a body, and what leans on another for
+    /// that: which, how hard and where.
+    fn felt(&self, kept: &Kept, leans: &mut Vec<(Key, V3, Place)>) -> Felt {
         let mut all = Felt::default();
         if self.forces.is_empty() {
             return all;
         }
         let who = self.who(kept);
         let bounds = who.bounds();
-        for force in self.forces.values() {
-            if force.reaches().is_none_or(|r| r.meets(&bounds)) {
-                all = all.with(&force.felt(&who));
+        let near = |f: &dyn Force| f.reaches().is_none_or(|r| r.meets(&bounds));
+        let kept_out = self.keeps_out(&who);
+        for force in self.forces.values().filter(|f| near(f.as_ref())) {
+            if kept_out > 0.0 && force.is_kept_out() {
+                if kept_out < 1.0 {
+                    all = all.with(&force.felt(&who).times(1.0 - kept_out));
+                }
+                continue;
             }
+            let felt = force.felt(&who);
+            // What a tank's water holds up, whatever carries that does.
+            if let Some(on) = force.stands_on().filter(|on| *on != who.key)
+                && felt.push != V3::ZERO
+            {
+                leans.push((on, -felt.push, who.at));
+            }
+            all = all.with(&felt);
         }
         all
+    }
+
+    /// How much of `who` is in rooms that keep other water out, 0 to 1.
+    fn keeps_out(&self, who: &Who<'_>) -> f32 {
+        let all = self.forces.values().map(|f| f.keeps_out(who));
+        least(all.fold(0.0, |all, one| all + one), 1.0)
     }
 
     /// `kept` as what pushes it sees it.
@@ -2428,6 +2480,7 @@ impl Space {
             pull: self.settings.gravity * kept.made.gravity,
             now: self.now,
             parts: &kept.parts,
+            hollows: &kept.hollows,
         }
     }
 
