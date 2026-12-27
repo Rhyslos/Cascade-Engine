@@ -20,6 +20,7 @@ pub mod breaking;
 pub mod bridge;
 pub mod cameras;
 pub mod carrying;
+mod carrying3;
 pub mod character;
 pub mod character3;
 pub mod clips;

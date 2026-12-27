@@ -15,6 +15,10 @@ def entity(name, at, parts, parent=None):
         to = parts[parts.index("joined_to") :].split("\n", 1)[0] + "\n"
         parts = parts.replace(to, "")
         under += to
+    if "tagged " in parts:
+        tag = parts[parts.index("tagged ") :].split("\n", 1)[0]
+        parts = parts.replace(tag + "\n", "")
+        under += f'tags = ["{tag.split()[1]}"]\n'
     out.append(
         f'[[entity]]\nname = "{name}"\n{under}[entity.in3d]\nposition = {[round(v, 3) for v in at]}\n{parts}'
     )
@@ -43,7 +47,9 @@ def block(name, at, size, colour, turn=(0, 0, 0), kind=None, more="", parent=Non
     return entity(name, at, parts + more, parent)
 
 
-def loose(name, at, size, colour, heavy, turn=(0, 0, 0), kind=None, more="", grip=0.6):
+def loose(name, at, size, colour, heavy, turn=(0, 0, 0), kind=None, more="", grip=0.6, tag=None):
+    if tag:
+        more = f"tagged {tag}\n" + more
     parts = turned(*turn) + shape(size, colour, kind)
     solid = f"[entity.in3d.collider]\nheavy = {heavy}\ngrip = {grip}\n[entity.in3d.body]\n"
     return entity(name, at, parts + solid + more)
@@ -59,7 +65,7 @@ def joint(kind, at, to=None, own="", **settings):
 
 
 def module(name, values):
-    return f'[[entity.code]]\nmodule = "{name}"\nvalues = {{ {values} }}\n'
+    return f'[[entity.code]]\nmodule = "{name}"\n' + (f"values = {{ {values} }}\n" if values else "")
 
 
 GROUND = [0.34, 0.37, 0.35]
@@ -76,7 +82,9 @@ entity("Sun", [-4.0, 9.0, -4.0], turned(45.25, 45.0, 0.0) + "[entity.in3d.sun]\n
 hero = entity(
     "Hero",
     [0.0, 0.0, 0.0],
-    shape([0.5, 1.35, 0.5], BLUE, "cylinder") + "[entity.in3d.character]\n",
+    shape([0.5, 1.35, 0.5], BLUE, "cylinder")
+    + "[entity.in3d.trace]\nfrom = [0.0, 0.5, 0.2]\nto = [0.0, 0.3, 1.3]\nreach = 0.25\n[entity.in3d.character]\n"
+    + module("Hands", ""),
 )
 head = entity("Head", [0.0, 1.38, 0.0], shape([0.42, 0.42, 0.42], BLUE, "ball"), hero)
 entity("Visor", [0.0, 0.2, 0.17], shape([0.3, 0.1, 0.12], DARK), head)
@@ -87,6 +95,11 @@ entity(
     hero,
 )
 block("Ground", [0.0, -1.0, 0.0], [60.0, 1.0, 60.0], GROUND)
+
+group("Crates")
+# To pick up and throw: the last is heavy enough to slow him.
+for n, (size, heavy) in enumerate([(0.5, 0.3), (0.5, 0.8), (0.7, 0.9), (1.0, 0.9)]):
+    loose(f"Crate{n + 1}", [2.2 + 1.1 * n, 0.0, 2.5], [size] * 3, WARM, heavy, tag="Crate")
 
 group("Doorway")
 for side, x in [("Left", -2.35), ("Right", 2.35)]:

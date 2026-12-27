@@ -12,7 +12,7 @@ use crate::ui::{tool_bar, widgets};
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Stroke, pos2, vec2};
 use eframe::{egui_wgpu, wgpu};
 use game::areas::What;
-use game::in3d::{In3d, Is3, Place3, V3, along, dot, length};
+use game::in3d::{In3d, Is3, Place3, Turn3, V3, along, dot, length};
 use game::kinds::Kind;
 use game::world::{EntityId, World};
 use render::eye::{Eye, Width};
@@ -426,7 +426,7 @@ impl Editor {
         );
         self.held_mouse.picture = Some(area);
         let camera = self.world.camera3().and_then(|id| {
-            let angle = self.world.in3d(id)?.camera.as_ref()?.angle;
+            let angle = self.world.sees3(id)?;
             Some((self.between.place3(&self.world, id)?, angle))
         });
         let Some((place, angle)) = camera else {
@@ -440,9 +440,11 @@ impl Editor {
             );
             return;
         };
+        let shaken = self.world.shaken3(self.clock.ticks());
+        let shaken = Turn3::from_degrees(shaken);
         let eye = Eye {
             at: place.at,
-            ways: place.turn.0,
+            ways: place.turn.then(&shaken).0,
             width: Width::Angle(angle),
         };
         let view = View3::over(area, eye, ui.ctx().pixels_per_point());

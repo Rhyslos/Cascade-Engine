@@ -167,6 +167,10 @@ pub(crate) struct Bodies3 {
     /// The joints it knows, and those that what's in each slot has to do with.
     pub(crate) joints: BTreeMap<EntityId, KnownJoint3>,
     pub(crate) watching: BTreeMap<u32, BTreeSet<EntityId>>,
+    /// What's held to a place for now, or by someone.
+    pub(crate) pulled: BTreeSet<EntityId>,
+    /// Those that go through something: what the physics knows of it.
+    pub(crate) apart: BTreeSet<EntityId>,
     /// Each tag some collider never meets, a bit each.
     tags: BTreeMap<String, u32>,
     /// What game code holds still.
@@ -337,6 +341,8 @@ impl Bodies3 {
             changed: BTreeSet::new(),
             joints: BTreeMap::new(),
             watching: BTreeMap::new(),
+            pulled: BTreeSet::new(),
+            apart: BTreeSet::new(),
             tags: BTreeMap::new(),
             frozen: BTreeSet::new(),
             held: false,
@@ -528,6 +534,7 @@ impl Bodies3 {
     fn follow(&mut self, world: &mut World) {
         let fresh = self.fresh;
         let slots = self.follow_bodies(world);
+        self.follow_apart(world);
         if world.has_any(Kind::Joint) || !self.joints.is_empty() {
             self.follow_joints(world, (!fresh).then_some(&slots));
         }
@@ -845,7 +852,9 @@ impl Bodies3 {
         let spins = on.filter(|(_, key)| by_hand(&self.space, *key));
         let up = walks.now().up();
         let spins = spins.and_then(|(_, key)| Some(self.space.state(key)?.spinning.dot(up)));
-        let own = [key];
+        // Itself, and what it carries.
+        let mut own = vec![key];
+        own.extend(self.space.made(key).iter().flat_map(|made| &made.never));
         let mut among = Among {
             layers: walks.meets.0,
             tags: walks.meets.1,
@@ -857,7 +866,12 @@ impl Bodies3 {
             let still = |key: &Key| into.iter().any(|(k, _)| k == key);
             walks.through.retain(still);
         }
-        let but: Vec<Key> = walks.through.iter().copied().chain(own).collect();
+        let but: Vec<Key> = walks
+            .through
+            .iter()
+            .copied()
+            .chain(own.iter().copied())
+            .collect();
         among.but = &but;
         let steps = steps(&Finds {
             on: walks.on,
@@ -942,6 +956,11 @@ impl Bodies3 {
         Some((walked.feet.near().three(), turned, steps, came))
     }
 
+    /// What the body of `id` weighs, in tonnes.
+    pub(crate) fn weight(&self, id: EntityId) -> Option<f32> {
+        Some(self.space.state(self.key_of(id)?)?.weight)
+    }
+
     /// The space they're in.
     pub(crate) fn space(&self) -> &Space {
         &self.space
@@ -955,7 +974,11 @@ impl Bodies3 {
     /// What the body holding `id` is called in the space, whether `id` is solid
     /// itself or not.
     pub(crate) fn key_under(&self, world: &World, id: EntityId) -> Option<Key> {
-        let owner = Self::owner(world, id);
+        self.key_as_owner(Self::owner(world, id))
+    }
+
+    /// What the body of `owner` itself is called in the space.
+    pub(crate) fn key_as_owner(&self, owner: EntityId) -> Option<Key> {
         self.known.get(&owner).map(|known| known.key)
     }
 
@@ -992,7 +1015,10 @@ impl Bodies3 {
         far: f32,
         round: f32,
     ) -> f32 {
-        let but: Vec<Key> = self.known.get(&whose).map(|k| k.key).into_iter().collect();
+        let own = self.known.get(&whose).map(|k| k.key);
+        let made = own.and_then(|key| self.space.made(key));
+        let mut but: Vec<Key> = own.into_iter().collect();
+        but.extend(made.iter().flat_map(|made| &made.never));
         let among = Among {
             but: &but,
             only_firm: true,
@@ -1129,9 +1155,11 @@ impl World {
         let mut bodies = self.lend_bodies3();
         bodies.asked = bodies.asked.saturating_sub(1);
         bodies.hold(self);
+        bodies.follow_holds(self);
         let report = bodies.space.step(seconds).clone();
         let moved = bodies.write(self, &report.slept);
         let broke = bodies.write_joints(self, &report.broke);
+        let dropped = bodies.write_holds(self);
         let name = |key: &Key| bodies.names.get(key).copied();
         let both = |(a, b): &(Key, Key)| Some((name(a)?, name(b)?));
         let mut happened = Vec::new();
@@ -1161,6 +1189,8 @@ impl World {
         }));
         happened.append(&mut bodies.told);
         happened.extend(broke.into_iter().map(Happened::Broke));
+        let let_go = |(by, what)| Happened::Dropped { by, what };
+        happened.extend(dropped.into_iter().map(let_go));
         happened.extend(report.slept.iter().filter_map(name).map(Happened::Rested));
         happened.extend(report.woke.iter().filter_map(name).map(Happened::Woke));
         happened.extend(report.lost.iter().filter_map(name).map(Happened::Lost));

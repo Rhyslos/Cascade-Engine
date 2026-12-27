@@ -20,6 +20,7 @@ use cas::mlua::{self, Lua};
 /// games.
 const KEPT: &[&str] = &[
     "Entity",
+    "Camera",
     "Action",
     "Input",
     "Tag",
@@ -60,6 +61,11 @@ const KEPT_OF_ENTITY: &[&str] = &[
     "Bumped",
     "Crushed",
     "JointBroke",
+    "Dropped",
+    "carried",
+    "carriedBy",
+    "drop",
+    "passThrough",
     "jointOn",
     "jointTo",
     "motorSpeed",
@@ -125,6 +131,12 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     bool frozen: false;
     -- Its ready-made character flies: nothing pulls it down, and it goes where the camera looks.
     bool characterFlies: false;
+    -- Whether the game's seen through its camera. On, every other is off.
+    bool cameraOn: true;
+    -- How much its camera sees from top to bottom, in degrees.
+    float cameraAngle: 50;
+    -- How far off what it goes round its camera is: 0 sees with its eyes.
+    float cameraFar: 4.5;
     -- Whether its Trace looks.
     bool traceOn: true;
     -- Where its Trace ends, from its own place: it goes along as the entity turns.
@@ -173,6 +185,14 @@ const OF_ENTITY: &str = "    -- Sent by an area as something that moves comes in
     method setJointSwing(float lean: nothing, float stiff: 0) { }
     -- Steers its wheel, in degrees to the right.
     method steer(float degrees) { }
+    -- Carries something whose body falls, its middle held at a place from its own. Walls still stop
+    -- it, and the two pass through each other. It carries one thing at a time.
+    method carry(Entity what, Vector3 at: [0, 1, 0.8]) { }
+    -- Lets go of what it carries, going this fast: World.throwPath shows the way it will go.
+    method toss(Vector3 speed) { }
+    -- Pulls its body to a place in the world for this tick, as the mouse drags something: use it in
+    -- update. Grip is where on it it's held: nothing for its middle.
+    method pullTo(Vector3 place, Vector3 grip: nothing) { }
     -- What its Trace meets first now, or nothing.
     method Hit trace() { return nothing; }
     -- The first thing on the line between two places, itself left out, or nothing.
@@ -214,16 +234,20 @@ const OF_INPUT: &str = "    -- Where the mouse points: on the first solid thing 
     method Hit pointed() { return nothing; }
 ";
 
-/// The modules only a 3D game has.
-const OWN: &str = "-- The camera the game's seen through.
-export single module Camera {
-    -- Where it is, in the world.
+/// What of `Camera` a 3D game keeps as it is.
+const KEPT_OF_CAMERA: &[&str] = &["zoom", "isMoving", "flash", "fadeOut", "fadeIn"];
+
+/// What `Camera` has of its own in 3D.
+const OF_CAMERA: &str = "    -- Where it is, in the world.
     method Vector3 position() { return [0, 0, 0]; }
     -- How it's turned.
     method Rotation turn() { return [0, 0, 0]; }
-}
+    -- Shakes the camera by up to this many degrees, dying away over the seconds.
+    method shake(float intensity, float seconds, Entity camera: nothing) { }
+";
 
--- What a joint is: what the two it joins can still do.
+/// The modules only a 3D game has.
+const OWN: &str = "-- What a joint is: what the two it joins can still do.
 export state JointKind = [Pin, Ball, Rod, Rope, Elastic, Slider, Weld, Wheel, Pull];
 
 -- Which of an entity's own ways a joint goes by.
@@ -333,6 +357,7 @@ pub(super) fn library(flat: &str) -> String {
                         "Entity" => OF_ENTITY,
                         "World" => OF_WORLD,
                         "Input" => OF_INPUT,
+                        "Camera" => OF_CAMERA,
                         _ => "",
                     });
                     made.push_str("}\n");
@@ -351,6 +376,7 @@ pub(super) fn library(flat: &str) -> String {
                 "World" => !member.contains("Vector2") && !NOT_OF_WORLD.contains(&name),
                 "Sound" => !member.contains("Vector2"),
                 "Input" => name != "pointer",
+                "Camera" => KEPT_OF_CAMERA.contains(&name),
                 _ => true,
             };
             if kept && stays {
@@ -469,7 +495,7 @@ end
 local STRENGTH = "how hard, across, up and forward, like `[0, 5, 0]`"
 
 local get, set = {}, {}
-for _, name in { "weight", "gravity", "grip", "bounce" } do
+for _, name in { "weight", "gravity", "grip", "bounce", "cameraAngle", "cameraFar" } do
 	get[name] = function(id)
 		local value, problem = engine.number3(id, name)
 		check(problem)
@@ -479,7 +505,7 @@ for _, name in { "weight", "gravity", "grip", "bounce" } do
 		check(engine.set_number3(id, name, value))
 	end
 end
-for _, name in { "characterOn", "characterFlies", "areaOn", "bodyOn", "colliderOn", "frozen", "traceOn" } do
+for _, name in { "characterOn", "characterFlies", "areaOn", "bodyOn", "colliderOn", "frozen", "traceOn", "cameraOn" } do
 	get[name] = function(id)
 		local value, problem = engine.switch3(id, name)
 		check(problem)
@@ -614,6 +640,24 @@ return {
 			local name = if kind == nil then "Pin" else V.option_path(kind)
 			local way = if about == nil then "Y" else V.option_path(about)
 			check(engine.join_to3(ids[e], if other == nil then nil else ids[other], name, { x, y, z }, way))
+		end,
+		carry = function(e, what, at)
+			if what == nil then
+				V.stop("entity.carry( … ) was given nothing: give it the entity to carry.")
+			end
+			local x, y, z = 0, 1, 0.8
+			if at ~= nil then
+				x, y, z = needs(at, "entity.carry( … )", "a place from its own, like `[0, 1, 0.8]`")
+			end
+			check(engine.carry3(ids[e], ids[what], { x, y, z }))
+		end,
+		toss = function(e, speed)
+			local x, y, z = needs(speed, "entity.toss( … )", "a speed, like `[0, 4, 9]`")
+			engine.toss3(ids[e], { x, y, z })
+		end,
+		pullTo = function(e, place, grip)
+			local x, y, z = needs(place, "entity.pullTo( … )", "a place in the world, like `[0, 2, 5]`")
+			check(engine.pull_to3(ids[e], { x, y, z }, if grip == nil then nil else { grip.x, grip.y, grip.z }))
 		end,
 		jointLean = function(e)
 			return engine.joint_leans3(ids[e])
@@ -814,6 +858,16 @@ fn kept(tool: &str, x: f64, y: f64, z: f64) -> mlua::Result<V3> {
 fn read_number(c: &Context, id: f64, name: &str) -> Result<f64, String> {
     let tool = format!("entity.{name}");
     let value = match name {
+        "cameraAngle" => {
+            let id = with(c, id, (&tool, "Camera"), |is| is.camera.is_some())?;
+            let camera = c.world.in3d(id).and_then(|is| is.camera.as_ref());
+            camera.map(|c| c.angle)
+        }
+        "cameraFar" => {
+            let id = goes_round(c, id)?;
+            let camera = c.world.in3d(id).and_then(|is| is.camera.as_ref());
+            camera.and_then(|c| Some(c.round.as_ref()?.far))
+        }
         "grip" | "bounce" => {
             let id = with(c, id, (&tool, "Collider"), |is| is.collider.is_some())?;
             let collider = c.world.in3d(id).and_then(|is| is.collider.as_ref());
@@ -835,18 +889,34 @@ fn read_number(c: &Context, id: f64, name: &str) -> Result<f64, String> {
     Ok(wide(value.unwrap_or(1.0)))
 }
 
+/// The entity `id` if it has a camera that goes round something.
+fn goes_round(c: &Context, id: f64) -> Result<EntityId, String> {
+    let tool = "entity.cameraFar";
+    let id = with(c, id, (tool, "Camera"), |is| is.camera.is_some())?;
+    let camera = c.world.in3d(id).and_then(|is| is.camera.as_ref());
+    if camera.is_some_and(|c| c.round.is_some()) {
+        return Ok(id);
+    }
+    let name = c.world.get(id).map_or("It", |e| e.name.as_str());
+    Err(format!(
+        "{tool} is for a camera that goes round something, and {name}'s doesn't: tick Goes round what it's in on its Camera card."
+    ))
+}
+
 fn set_number(c: &mut Context, id: f64, name: &str, value: Option<f64>) -> Result<(), String> {
     let tool = format!("entity.{name}");
-    let is_collider = matches!(name, "grip" | "bounce");
-    let id = if is_collider {
-        with(c, id, (&tool, "Collider"), |is| is.collider.is_some())?
-    } else {
-        with(c, id, (&tool, "Body"), has_body)?
+    let id = match name {
+        "grip" | "bounce" => with(c, id, (&tool, "Collider"), |is| is.collider.is_some())?,
+        "cameraAngle" => with(c, id, (&tool, "Camera"), |is| is.camera.is_some())?,
+        "cameraFar" => goes_round(c, id)?,
+        _ => with(c, id, (&tool, "Body"), has_body)?,
     };
     let (low, high) = match name {
         "weight" => (0.0, HEAVIEST),
         "gravity" => (-crate::body::MOST_GRAVITY, crate::body::MOST_GRAVITY),
         "grip" => (0.0, crate::solid3::MOST_GRIP),
+        "cameraAngle" => (1.0, 170.0),
+        "cameraFar" => (0.0, 1000.0),
         _ => (0.0, 1.0),
     };
     if value.is_none() && name != "weight" {
@@ -868,6 +938,13 @@ fn set_number(c: &mut Context, id: f64, name: &str, value: Option<f64>) -> Resul
     let Some(is) = c.world.get_mut(id).and_then(|e| e.in3d.as_deref_mut()) else {
         return Ok(());
     };
+    if let Some((camera, value)) = is.camera.as_mut().zip(value) {
+        match (name, &mut camera.round) {
+            ("cameraAngle", _) => camera.angle = value,
+            ("cameraFar", Some(round)) => round.far = value,
+            _ => {}
+        }
+    }
     match (name, &mut is.body, &mut is.character, &mut is.collider) {
         ("weight", Some(body), ..) => body.weight = value,
         ("weight", _, Some(character), _) => character.weight = value.unwrap_or(0.08),
@@ -888,14 +965,22 @@ fn switch(c: &mut Context, id: f64, name: &str, on: Option<bool>) -> Result<bool
         "bodyOn" | "frozen" => "Body",
         "colliderOn" => "Collider",
         "traceOn" => "Trace",
+        "cameraOn" => "Camera",
         _ => "Character",
     };
     let id = with(c, id, (&tool, needs), |is| read_switch(is, name).is_some())?;
-    let was = c
-        .world
-        .in3d(id)
-        .and_then(|is| read_switch(is, name))
-        .unwrap_or(false);
+    let is_on = c.world.in3d(id).and_then(|is| read_switch(is, name));
+    let was = match name {
+        "cameraOn" => c.world.camera3() == Some(id),
+        _ => is_on.unwrap_or(false),
+    };
+    if let Some(on) = on.filter(|on| *on != was)
+        && name == "cameraOn"
+    {
+        c.world.see_through3(id, on);
+        c.changed.insert(id);
+        return Ok(on);
+    }
     if let Some(on) = on.filter(|on| *on != was)
         && let Some(is) = c.world.get_mut(id).and_then(|e| e.in3d.as_deref_mut())
     {
@@ -913,6 +998,7 @@ fn read_switch(is: &In3d, name: &str) -> Option<bool> {
     match name {
         "areaOn" => is.area.as_ref().map(|a| !a.off),
         "traceOn" => is.trace.as_ref().map(|t| !t.off),
+        "cameraOn" => is.camera.as_ref().map(|c| !c.off),
         "bodyOn" => body.map(|b| !b.off),
         "frozen" => body.map(|b| b.going.is_some_and(|g| g.frozen)),
         "colliderOn" => is.collider.as_ref().map(|c| !c.off),
@@ -1068,6 +1154,54 @@ fn asks(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 _ => About::Y,
             };
             keep_joint(c, id, joint)
+        })
+    });
+    call!(lua, engine, "carry3", |lua,
+                                  (by, what, at): (
+        f64,
+        f64,
+        Vec<f64>
+    )| {
+        let at = few("entity.carry", &at)?;
+        context(lua, |c| {
+            let by = from_number(&c.world, by)?;
+            let Some(what) = from_number(&c.world, what) else {
+                return Some(
+                    "entity.carry( … ) was given something that isn't there any more.".to_string(),
+                );
+            };
+            let done = c.world.carry3(by, what, at);
+            done.err().map(|why| format!("entity.carry( … ): {why}."))
+        })
+    });
+    call!(lua, engine, "toss3", |lua, (id, speed): (f64, Vec<f64>)| {
+        let speed = few("entity.toss", &speed)?;
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            let what = c.world.carried_by(id)?;
+            c.world.drop_held(what);
+            c.world.set_speed3(what, Some(speed), None);
+            Some(())
+        })
+        .map(|_| ())
+    });
+    call!(lua, engine, "pull_to3", |lua,
+                                    (id, to, on): (
+        f64,
+        Vec<f64>,
+        Option<Vec<f64>>
+    )| {
+        let to = few("entity.pullTo", &to)?;
+        let on = on.map(|on| few("entity.pullTo", &on)).transpose()?;
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            let done = c.world.pull_to3(id, to, on);
+            (!done).then(|| {
+                let name = c.world.get(id).map_or("It", |e| e.name.as_str());
+                format!(
+                    "entity.pullTo( … ): {name} has no body that falls: give it one with + Component › Body."
+                )
+            })
         })
     });
     call!(lua, engine, "set_joint3", |lua,

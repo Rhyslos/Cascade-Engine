@@ -205,6 +205,7 @@ fn a_3d_level_opens_as_it_was_saved() {
         "Camera",
         In3d {
             camera: Some(Camera3 {
+                off: true,
                 angle: 60.0,
                 round: Some(crate::character3::Round3::default()),
             }),

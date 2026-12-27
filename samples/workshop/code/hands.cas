@@ -1,0 +1,28 @@
+-- The hero picks up a crate in front of him, carries it, and throws it the way he faces.
+-- His Trace says what's there.
+import Entity, Input, Action, Hit, Tag from "game";
+
+module Hands {
+    float throws: 9 (0..40, "How fast he throws, in metres a second");
+    update {
+        is Input.isPressed(Action.Use)? then {
+            use();
+        }
+    }
+    method use() {
+        is entity.carried() == nothing? then {
+            pick_up();
+        } or {
+            Vector3 ahead: entity.turn.forward();
+            entity.toss([ahead.x * throws, 3, ahead.z * throws]);
+        }
+    }
+    method pick_up() {
+        Hit hit: entity.trace();
+        is hit == nothing? then { return; }
+        is hit.entity.hasTag(Tag.Crate)? then {
+            entity.carry(hit.entity, [0, 1.1, 0.9]);
+        }
+    }
+}
+end

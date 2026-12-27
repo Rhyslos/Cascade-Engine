@@ -62,6 +62,9 @@ pub struct Character3 {
     /// How fast it swims, in metres a second.
     #[serde(with = "crate::short")]
     pub swims: f32,
+    /// How fast it runs while the sprint action's held, in metres a second.
+    #[serde(with = "crate::short")]
+    pub sprints: f32,
     /// How high it is crouching, in metres.
     #[serde(with = "crate::short")]
     pub low: f32,
@@ -101,6 +104,8 @@ pub struct Character3 {
     pub jump: String,
     /// The input action it crouches with while it's held, by name.
     pub crouch: String,
+    /// The input action it sprints with while it's held, by name.
+    pub sprint: String,
     /// On: it moves itself. Off: it stays where it is.
     pub on: bool,
     /// How it goes while the game runs: none before.
@@ -123,6 +128,7 @@ impl Default for Character3 {
             early_press: 0.1,
             fastest_fall: 30.0,
             swims: 3.0,
+            sprints: 8.0,
             low: 1.0,
             creeps: 2.0,
             flies: false,
@@ -137,6 +143,7 @@ impl Default for Character3 {
             moves: "Move".to_string(),
             jump: "Jump".to_string(),
             crouch: "Crouch".to_string(),
+            sprint: "Sprint".to_string(),
             on: true,
             going: None,
         }
@@ -231,6 +238,8 @@ const STROKES: f32 = 9.0;
 /// Looking down steeper than this it dives from the surface: how far down its
 /// way forward goes.
 const DIVES: f32 = 0.5;
+/// How much slower it goes carrying as much as it can push.
+const SLOWED: f32 = 0.6;
 /// Ground that grips less than this is slid on.
 const SLIPPERY: f32 = 0.4;
 
@@ -359,6 +368,9 @@ struct Asks {
     ahead: f32,
     jump: crate::input::ActionState,
     crouch: bool,
+    sprints: bool,
+    /// How fast it can go with what it carries, 1 as usual.
+    laden: f32,
 }
 
 /// What's true of where a character is, as its tick starts.
@@ -497,10 +509,12 @@ impl Character3 {
         let wading = 1.0 - WADES * (under / SWIMS[0]).clamp(0.0, 1.0);
         let fast = if now.low && grounded {
             self.creeps.min(self.run_speed)
+        } else if asks.sprints {
+            self.sprints
         } else {
             self.run_speed
         };
-        let wants = asks.across * (fast * wading);
+        let wants = asks.across * (fast * wading * asks.laden);
         let time = if asks.across == Way::ZERO {
             self.slow_down
         } else {
@@ -579,7 +593,41 @@ impl World {
     /// The camera the game's seen through in a 3D level.
     pub fn camera3(&self) -> Option<EntityId> {
         let all = self.having(crate::kinds::Kind::Camera3);
-        all.into_iter().find(|id| !self.hidden(*id))
+        let is_on = |id: &EntityId| {
+            let camera = self.in3d(*id).and_then(|is| is.camera.as_ref());
+            camera.is_some_and(|c| !c.off) && !self.hidden(*id)
+        };
+        all.into_iter().find(is_on)
+    }
+
+    /// How much the camera `id` sees from top to bottom in degrees, zoomed as
+    /// it is.
+    pub fn sees3(&self, id: EntityId) -> Option<f32> {
+        let angle = f64::from(self.in3d(id)?.camera.as_ref()?.angle);
+        let zoom = self.zoom();
+        if zoom == 1.0 {
+            return Some(angle as f32);
+        }
+        // Closer by as many times as it's zoomed.
+        let half = physics::maths::sine_and_cosine(angle.to_radians() / 2.0);
+        let half = angle_of(half.0 as f32 / zoom, half.1 as f32);
+        Some((2.0 * half).to_degrees() as f32)
+    }
+
+    /// Has the game seen through the camera `id`, and no other: or not, as `on`
+    /// says.
+    pub fn see_through3(&mut self, id: EntityId, on: bool) {
+        for camera in self.having(crate::kinds::Kind::Camera3) {
+            let off = if camera == id { !on } else { on };
+            let is = self.in3d(camera).and_then(|is| is.camera.as_ref());
+            if is.is_some_and(|c| c.off != off && (off || camera == id))
+                && let Some(entity) = self.get_mut(camera)
+                && let Some(is) = entity.in3d.as_deref_mut()
+                && let Some(camera) = &mut is.camera
+            {
+                camera.off = off;
+            }
+        }
     }
 
     /// Runs every character of a 3D level that's on for a tick `seconds` long,
@@ -604,6 +652,9 @@ impl World {
             let Some((mut c, place)) = is.filter(|c| c.on).cloned().zip(self.place3(id)) else {
                 continue;
             };
+            // What it carries slows it, by how much of what it could push it is.
+            let load = self.carried_by(id).and_then(|what| bodies.weight(what));
+            let laden = 1.0 - SLOWED * (load.unwrap_or(0.0) / c.pushes.max(0.01)).min(1.0);
             let [x, y] = frame.get(&c.moves).axis;
             let long = (x * x + y * y).sqrt().max(1.0);
             let (x, y) = (x / long, y / long);
@@ -626,6 +677,8 @@ impl World {
                 ahead: y,
                 jump: frame.get(&c.jump),
                 crouch: frame.get(&c.crouch).held,
+                sprints: frame.get(&c.sprint).held,
+                laden,
             };
             let mut to = place;
             let mut goes = was;

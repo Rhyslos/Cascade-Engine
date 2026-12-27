@@ -806,6 +806,8 @@ impl Space {
         };
         let mut made = kept.made.clone();
         change(&mut made);
+        let is_new = |other: &Key| !kept.made.never.contains(other);
+        let parted: Vec<Key> = made.never.iter().copied().filter(is_new).collect();
         if made.kind != kept.made.kind {
             // Its boxes go in another tree and it's in another list: put in
             // again as it stands.
@@ -842,6 +844,9 @@ impl Space {
         }
         if is_other {
             self.forget_given(key);
+        }
+        for other in parted {
+            self.part_pair(key, other);
         }
         self.rehang(slot, V3::ZERO);
     }

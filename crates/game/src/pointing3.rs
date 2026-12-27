@@ -77,7 +77,7 @@ impl World {
     pub fn points3(&self, at: [f32; 2]) -> Option<(V3, V3)> {
         let id = self.camera3()?;
         let place = self.place3(id)?;
-        let angle = self.in3d(id)?.camera.as_ref()?.angle;
+        let angle = self.sees3(id)?;
         let half = physics::maths::sine_and_cosine(f64::from(angle).to_radians() / 2.0);
         let wide = (half.0 / half.1) as f32;
         let way = place.turn.turn([at[0] * wide, at[1] * wide, 1.0]);

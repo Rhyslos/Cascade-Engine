@@ -2665,7 +2665,8 @@ fn made(file: &File) -> Result<(World, Vec<EntityId>), LevelError> {
     }
     for (what, by, hold) in &file.carried {
         let numbers = hold.at.iter().chain(&hold.on).chain([&hold.angle]);
-        let fine = numbers.into_iter().all(|v| v.is_finite());
+        let fine = numbers.into_iter().all(|v| v.is_finite())
+            && hold.solid.is_none_or(|solid| solid.is_fine());
         let (Some(&what), Some(&by)) = (ids.get(*what), ids.get(*by)) else {
             return Err(LevelError(format!(
                 "entity {by} carries entity {what}, and one isn't in the level"

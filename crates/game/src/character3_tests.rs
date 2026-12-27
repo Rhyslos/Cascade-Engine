@@ -599,3 +599,30 @@ fn the_sample_course_can_be_walked() {
     }
     assert!(off <= 1, "off the ground {off} times");
 }
+
+#[test]
+fn it_sprints_while_the_keys_held_and_a_load_slows_it() {
+    let pace_of = |keys: &[&str], load: Option<f32>| {
+        let mut game = Game::new([0.0; 3]);
+        game.ticks(5);
+        if let Some(heavy) = load {
+            let mut is = solid(Is3::Box, [1.0; 3], [0.0, 2.5, 0.0]);
+            is.collider.as_mut().unwrap().heavy = heavy;
+            is.body = Some(Body3::default());
+            let load = add(&mut game.world, "Load", is);
+            game.world.carry3(game.hero, load, [0.0, 2.6, 0.0]).unwrap();
+        }
+        for key in keys {
+            game.keys.set(key, true);
+        }
+        game.ticks(60);
+        assert_eq!(game.world.carried_by(game.hero).is_some(), load.is_some());
+        pace(&game.goes())
+    };
+    assert!((pace_of(&["W"], None) - 5.0).abs() < 0.05);
+    assert!((pace_of(&["W", "ShiftLeft"], None) - 8.0).abs() < 0.05);
+    assert!((pace_of(&["W", "C", "ShiftLeft"], None) - 2.0).abs() < 0.05);
+    let light = pace_of(&["W"], Some(0.05));
+    let heavy = pace_of(&["W"], Some(1.5));
+    assert!(light > 4.8 && (heavy - 2.0).abs() < 0.1, "{light} {heavy}");
+}
