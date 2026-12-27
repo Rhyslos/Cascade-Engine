@@ -685,6 +685,21 @@ impl In3d {
         }
     }
 
+    /// It as set, with nothing of a game's run.
+    pub fn settings(&self) -> Self {
+        let mut set = self.clone();
+        if let Some(body) = &mut set.body {
+            body.going = None;
+        }
+        if let Some(character) = &mut set.character {
+            character.going = None;
+        }
+        if let Some(round) = set.camera.as_mut().and_then(|c| c.round.as_mut()) {
+            round.now = None;
+        }
+        set
+    }
+
     /// It with only its place: what a copy keeps of its own.
     pub fn only_place(&self) -> Self {
         Self {
@@ -709,15 +724,10 @@ impl In3d {
     /// Whether the two are alike but for their places.
     pub fn is_like(&self, other: &Self) -> bool {
         let kept = |is: &Self| Self {
-            sun: is.sun.clone(),
-            camera: is.camera.clone(),
-            shape: is.shape.clone(),
-            model: is.model.clone(),
-            area: is.area.clone(),
-            collider: is.collider.clone(),
-            body: is.body.clone(),
-            character: is.character.clone(),
-            ..Self::default()
+            position: [0.0; 3],
+            turn: [0.0; 3],
+            size: 1.0,
+            ..is.settings()
         };
         kept(self) == kept(other)
     }
