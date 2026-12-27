@@ -115,6 +115,12 @@ pub trait Convex: std::fmt::Debug + Send + Sync {
         0.0
     }
 
+    /// Whether its core is all corners with nothing round between: what's
+    /// nearest on it's then told to the last bit, wherever it's looked for from.
+    fn has_corners(&self) -> bool {
+        false
+    }
+
     /// How big it is as it rolls: none for what doesn't. Rolling slows down by
     /// itself by this and its surface.
     fn rolls(&self) -> f32 {
@@ -279,6 +285,13 @@ fn towards(size: f32, way: f32) -> f32 {
 }
 
 impl Convex for Shape {
+    fn has_corners(&self) -> bool {
+        match self {
+            Self::Other(other) => other.has_corners(),
+            _ => true,
+        }
+    }
+
     #[inline]
     fn farthest(&self, way: V3) -> V3 {
         match self {

@@ -2,7 +2,8 @@
 //! and one with flat sides all round. Each only answers [`Convex`], as one from
 //! outside would.
 
-use crate::maths::{HALF_TURN, V3, least, most, v3};
+use crate::lanes::Many;
+use crate::maths::{Bounds, HALF_TURN, M3, V3, least, most, v3};
 use crate::shapes::{Bulk, Convex, Inside, MOST_CORNERS, SIZES, Side, Unfit};
 
 /// Whether a measure fits between the least and the most there are.
@@ -200,6 +201,8 @@ pub struct Sided {
     corners: Vec<V3>,
     /// Each side: the way it faces, and its corners in order.
     sides: Vec<(V3, Vec<u16>)>,
+    /// Its corners, and the ways its sides face, to look through quickly.
+    looked: [Many; 2],
     bulk: Bulk,
     thin: f32,
 }
@@ -259,7 +262,9 @@ impl Sided {
         if bulk.size <= 0.0 || !fits(thin) {
             return Err(Unfit::new("A solid needs some thickness."));
         }
+        let faces: Vec<V3> = made.iter().map(|(out, _)| *out).collect();
         Ok(Self {
+            looked: [Many::of(&corners), Many::of(&faces)],
             corners,
             sides: made,
             bulk,
@@ -277,16 +282,27 @@ impl Sided {
     }
 }
 
+/// The lesser of two counts.
+fn least_of(a: usize, b: usize) -> usize {
+    if a < b { a } else { b }
+}
+
 impl Convex for Sided {
+    fn has_corners(&self) -> bool {
+        true
+    }
+
     fn farthest(&self, way: V3) -> V3 {
-        let mut best = (self.corners[0], self.corners[0].dot(way));
-        for corner in &self.corners[1..] {
-            let far = corner.dot(way);
-            if far > best.1 {
-                best = (*corner, far);
-            }
-        }
-        best.0
+        let which = self.looked[0].farthest(way);
+        self.corners[least_of(which, self.corners.len() - 1)]
+    }
+
+    fn bounds(&self, at: V3, turn: &M3) -> Bounds {
+        // How far each axis of the world goes along its own ways.
+        let [r, u, f] = turn.ways;
+        let own = [v3(r.x, u.x, f.x), v3(r.y, u.y, f.y), v3(r.z, u.z, f.z)];
+        let [x, y, z] = own.map(|way| self.looked[0].spread(way));
+        Bounds::new(at + v3(x.0, y.0, z.0), at + v3(x.1, y.1, z.1))
     }
 
     fn drawn_in(&self, way: V3, by: f32) -> V3 {
@@ -296,19 +312,13 @@ impl Convex for Sided {
     }
 
     fn side(&self, way: V3, side: &mut Side) {
-        let mut best = (0, f32::NEG_INFINITY);
-        for (n, (out, _)) in self.sides.iter().enumerate() {
-            let faces = out.dot(way);
-            if faces > best.1 {
-                best = (n, faces);
-            }
-        }
-        let (out, of) = &self.sides[best.0];
+        let which = least_of(self.looked[1].farthest(way), self.sides.len() - 1);
+        let (out, of) = &self.sides[which];
         let mut corners = [V3::ZERO; MOST_CORNERS];
         for (at, n) in corners.iter_mut().zip(of) {
             *at = self.corners[usize::from(*n)];
         }
-        side.set(best.0 as u32, &corners[..of.len()], *out);
+        side.set(which as u32, &corners[..of.len()], *out);
     }
 
     fn bulk(&self) -> Bulk {

@@ -191,6 +191,8 @@ pub(crate) struct KeptPart {
     pub(crate) skin: std::sync::OnceLock<std::sync::Arc<[Face]>>,
     pub(crate) leaf: u32,
     pub(crate) bounds: Bounds,
+    /// The box round it where it lies now.
+    pub(crate) now: Bounds,
     /// The box round all it may touch in this step.
     pub(crate) touches: Bounds,
 }
@@ -267,6 +269,7 @@ impl Kept {
                 skin: std::sync::OnceLock::new(),
                 leaf: 0,
                 bounds: Bounds::NONE,
+                now: Bounds::NONE,
                 touches: Bounds::NONE,
                 made: Part {
                     turn: part.turn.tidied(),
@@ -397,6 +400,8 @@ impl Kept {
         for part in &mut self.parts {
             part.from = turn.turn(part.made.at - self.middle);
             part.table = turn.then(part.made.turn).table();
+            let solid = part.made.shape.solid();
+            part.now = solid.bounds(self.at.near() + part.from, &part.table);
         }
     }
 
@@ -437,10 +442,6 @@ impl Kept {
 
     /// The box round part `n` where it is now.
     pub(crate) fn bounds_of(&self, n: usize) -> Bounds {
-        let part = &self.parts[n];
-        part.made
-            .shape
-            .solid()
-            .bounds(self.at.near() + part.from, &part.table)
+        self.parts[n].now
     }
 }

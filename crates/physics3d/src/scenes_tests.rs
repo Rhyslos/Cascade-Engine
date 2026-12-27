@@ -643,7 +643,7 @@ fn it_goes_the_same_way_on_every_computer() {
     let mut space = Space::new(Settings::default());
     heap(&mut space, 80, &mut Thrown(5));
     steps(&mut space, 6.0);
-    assert_eq!(space.fingerprint(), 2_743_721_989_086_551_077);
+    assert_eq!(space.fingerprint(), 2_508_067_076_679_580_977);
 }
 
 #[test]
@@ -746,4 +746,32 @@ fn scale_crates_in_a_heap() {
             counts.points, took[150], took[299]
         );
     }
+}
+
+/// Something standing on its rim, spinning and tilted any way.
+#[test]
+fn barrels_rocking_on_their_rims_come_to_rest() {
+    let mut thrown = Thrown(1);
+    let mut up = Vec::new();
+    for n in 0..100 {
+        let mut space = Space::new(Settings::default());
+        floor(&mut space);
+        let (half, round) = (thrown.from(0.15, 0.6), thrown.from(0.2, 0.5));
+        let part = Part::new(Shape::Other(Arc::new(Barrel::new(half, round).unwrap())));
+        let tilt = thrown.from(0.02, 1.0);
+        let one = Body {
+            turn: Turn::about(v3(1.0, 0.0, 0.0), tilt),
+            ..body(v3(0.0, 2.0, 0.0))
+        };
+        space.put(2, one, vec![part]).unwrap();
+        let spin = [0; 3].map(|_| thrown.from(-6.0, 6.0));
+        space.set_moving(2, V3::ZERO, V3::of(spin));
+        steps(&mut space, 25.0);
+        let is = space.state(2).unwrap();
+        // One on its side may roll on.
+        if is.awake && is.turn.turn(V3::UP).y.abs() > 0.5 {
+            up.push((n, half, round, tilt, is));
+        }
+    }
+    assert!(up.is_empty(), "{up:#?}");
 }

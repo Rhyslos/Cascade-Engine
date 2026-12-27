@@ -10,7 +10,7 @@ use crate::joins::{Still, mended};
 use crate::maths::{Bounds, M3, Place, S3, Turn, V3, least, most, v3, within};
 use crate::shapes::{Shape, Unfit};
 use crate::solver::{self, Contact, Heft, Pushes, Quick, Ready, Soft, four, three};
-use crate::touching::{MARGIN, MOST_POINTS, SLOP, Touch, touch};
+use crate::touching::{MARGIN, MOST_POINTS, SLOP, Touch, apart_along, touch_from};
 use crate::tree::Tree;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -183,6 +183,18 @@ fn had_before(had: &[(Touch, Pushes)], taken: &mut [bool], now: &Touch) -> Pushe
     pushes_kept(&had[best].0, &had[best].1, now)
 }
 
+/// How many times as long as it takes to sleep a heap is still before one that
+/// shivers in it counts for nothing, and how many times as fast as what's still
+/// that one may go.
+const LONG: f32 = 4.0;
+const SHIVERS: f32 = 4.0;
+/// How long what stays awake has been still.
+const NEVER: f32 = -1.0;
+
+/// How much harder it is to roll on a rim than on a round side: what rocks on
+/// one comes to rest.
+const ON_ITS_RIM: f32 = 6.0;
+
 /// Two parts near each other.
 #[derive(Debug, Clone)]
 struct Near {
@@ -197,6 +209,8 @@ struct Near {
     /// One of them is ground of triangles, and which of its surfaces is
     /// touched.
     ground: Option<u16>,
+    /// The last way found between them.
+    way: Option<V3>,
 }
 
 /// What a pair's touch was before it was looked at anew.
@@ -353,6 +367,9 @@ struct Work {
     arrives: Vec<u32>,
     roots: Vec<u32>,
     rest: Vec<f32>,
+    /// Of each group: how many are in it, how many have been still for long, and
+    /// whether all the others go slowly.
+    heaps: Vec<(u32, u32, bool)>,
 }
 
 /// Bodies, and everything about how they move.
@@ -1225,6 +1242,7 @@ impl Space {
                     looked: None,
                     pushes: Pushes::default(),
                     holds: false,
+                    way: None,
                     ground: ground.then_some(0),
                 });
                 self.in_order = false;
@@ -1589,23 +1607,40 @@ impl Space {
             self.tell_touch(n, wakes);
             return true;
         }
-        let mut now = touch(&pa.made.shape, &pa.table, &pb.made.shape, &pb.table, apart);
+        let (sa, sb) = (pa.made.shape.solid(), pb.made.shape.solid());
+        let gravity = self.settings.gravity;
+        let by = b.may_go(gravity, seconds) - a.may_go(gravity, seconds);
+        // Kept apart the same way as before, all through the step.
+        if n.touch.is_none()
+            && let Some(way) = n.way
+            && apart_along(sa, &pa.table, sb, &pb.table, apart, way) + least(by.dot(way), 0.0)
+                > MARGIN
+        {
+            self.tell_touch(n, wakes);
+            return true;
+        }
+        let known = n.way.filter(|_| sa.has_corners() && sb.has_corners());
+        let mut way = known.unwrap_or(apart);
+        let touches = |apart: V3, first: V3| {
+            let (a, b) = (&pa.made.shape, &pb.made.shape);
+            touch_from(a, &pa.table, b, &pb.table, apart, first)
+        };
+        let mut now = touches(apart, way);
         let mut ahead = V3::ZERO;
-        if now.is_none() {
+        if now.is_none() && by.length_squared() > 0.25 * MARGIN * MARGIN {
             // What'll meet within the step touches where it'll meet, so
             // nothing's well in before it's noticed.
-            let gravity = self.settings.gravity;
-            let by = b.may_go(gravity, seconds) - a.may_go(gravity, seconds);
-            if by.length_squared() > 0.25 * MARGIN * MARGIN {
-                let (sa, sb) = (pa.made.shape.solid(), pb.made.shape.solid());
-                if let Some(part) = general::cast(sa, &pa.table, sb, &pb.table, apart, by) {
-                    let to_go = by * part;
-                    ahead = to_go;
-                    let there = apart + to_go;
-                    now = touch(&pa.made.shape, &pa.table, &pb.made.shape, &pb.table, there)
-                        .before(to_go);
-                }
+            let part = general::cast_from(sa, &pa.table, sb, &pb.table, apart, by, &mut way);
+            n.way = Some(way);
+            if let Some(part) = part {
+                ahead = by * part;
+                let there = apart + ahead;
+                let first = if known.is_some() { way } else { there };
+                now = touches(there, first).before(ahead);
             }
+        }
+        if !now.is_none() {
+            n.way = Some(now.way);
         }
         // Last step's pushes, for the points that are the same ones.
         let was = Was {
@@ -1764,6 +1799,8 @@ impl Space {
                 continue;
             }
             let count = n.touch.points().len();
+            // On its rim a barrel rolls too, though the rest of its end is near.
+            let on = n.touch.points().iter().filter(|p| p.gap < SLOP).count();
             let [round_a, round_b] = n.touch.bends;
             let (round_a, round_b) = (
                 pa.made.shape.solid().round() + round_a,
@@ -1780,7 +1817,11 @@ impl Space {
                 grip,
                 bounce,
                 belt: belt(b, sb.along) - belt(a, sa.along),
-                rolls: if count <= 2 { rolls } else { 0.0 },
+                rolls: match on {
+                    0..=2 if count > 2 => ON_ITS_RIM * rolls,
+                    0..=2 => rolls,
+                    _ => 0.0,
+                },
                 round: most(pa.made.shape.solid().rolls(), pb.made.shape.solid().rolls()),
                 round_a,
                 round_b,
@@ -2099,7 +2140,8 @@ impl Space {
                 continue;
             };
             place[*slot as usize] = n as u32;
-            work.rest.push(rested(kept, &settings, seconds));
+            let rest = rested(kept, &settings, seconds);
+            work.rest.push(if kept.made.sleeps { rest } else { NEVER });
         }
         let is_rested = |r: &f32| *r >= settings.sleep_after && r.is_finite();
         if !work.rest.iter().any(is_rested) {
@@ -2126,13 +2168,32 @@ impl Space {
                     .kept(other)
                     .is_some_and(|k| k.made.kind == Kind::Moved && k.moving != V3::ZERO);
                 if own != u32::MAX && goes {
-                    work.rest[own as usize] = 0.0;
+                    work.rest[own as usize] = NEVER;
                 }
             }
+        }
+        // Before they're made each group's least.
+        work.heaps.clear();
+        work.heaps.resize(count, (0, 0, true));
+        for (n, slot) in work.active.iter().enumerate() {
+            let rest = work.rest[n];
+            let top = root(&mut work.roots, n as u32) as usize;
+            let heap = &mut work.heaps[top];
+            let is_long = rest >= LONG * settings.sleep_after;
+            let goes = self.kept(*slot).map_or(0.0, speed_of);
+            heap.0 += 1;
+            heap.1 += u32::from(is_long);
+            heap.2 &= rest != NEVER && (rest > 0.0 || goes < SHIVERS * settings.still);
         }
         for n in 0..count as u32 {
             let top = root(&mut work.roots, n) as usize;
             work.rest[top] = least(work.rest[top], work.rest[n as usize]);
+        }
+        for (n, (all, long, slowly)) in work.heaps.iter().enumerate() {
+            // One that shivers doesn't keep a whole heap awake.
+            if *slowly && *all >= 5 && 10 * (all - long) <= *all + 5 {
+                work.rest[n] = most(work.rest[n], settings.sleep_after);
+            }
         }
         let mut sleeping: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
         for (n, slot) in work.active.iter().enumerate() {
@@ -2224,9 +2285,14 @@ impl Space {
     }
 }
 
+/// How fast any point of `kept` may be going.
+fn speed_of(kept: &Kept) -> f32 {
+    most(kept.moving.length(), kept.spinning.length() * kept.reach)
+}
+
 /// How long `kept` has been still, this tick counted.
 fn rested(kept: &mut Kept, settings: &Settings, seconds: f32) -> f32 {
-    let speed = most(kept.moving.length(), kept.spinning.length() * kept.reach);
+    let speed = speed_of(kept);
     if kept.made.sleeps && speed < settings.still {
         kept.rested += seconds;
     } else {
@@ -2239,13 +2305,13 @@ fn rested(kept: &mut Kept, settings: &Settings, seconds: f32) -> f32 {
     if kept.unmoved && kept.rested > LIES_AFTER && speed < 0.2 * settings.still {
         kept.rested = most(kept.rested, settings.sleep_after);
     }
-    // Something shivering on the spot is as good as still.
+    // Something shivering on the spot is as good as still, however hard.
     let turned = 2.0 * kept.turn.seen_from(turn).v.length() * kept.reach;
-    if went + turned > LINGER || speed > 10.0 * settings.still {
+    if went + turned > LINGER {
         kept.lingers = (kept.at, kept.turn, 0.0);
     } else {
         kept.lingers.2 = long + seconds;
-        if kept.made.sleeps && long > 4.0 * settings.sleep_after {
+        if kept.made.sleeps && long > 3.0 * settings.sleep_after {
             kept.rested = most(kept.rested, settings.sleep_after);
         }
     }
