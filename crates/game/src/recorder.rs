@@ -1,13 +1,16 @@
 //! The last seconds of play, kept: how everything stood a second at a time,
 //! and all the physics was told since. Any tick of them is made again from
 //! the last whole second before it, by telling it the same: it comes out the
-//! same to the last bit ([`Recorder::at`]). The game around it isn't run
+//! same to the last bit ([`Recorder::at`]). In 3D, where everything went is
+//! written down instead. The game around it isn't run
 //! again: what its code did is what the physics is told.
 
 use crate::body_calls::{Ask, Never};
 use crate::carrying::Holds;
+use crate::in3d::V3;
 use crate::materials::Materials;
 use crate::mover::AllFeet;
+use crate::solid3::Going3;
 use crate::world::{EntityId, Slot, Transform, World};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -29,6 +32,18 @@ pub(crate) enum Told {
     Asked(EntityId, Ask),
     /// It stepped, with what else there is to know.
     Stepped(Box<Stepped>),
+    /// Where the 3D physics took things, by their slots.
+    Went(Vec<Went>),
+}
+
+/// Where the 3D physics took an entity: its place and turn from its parent, and
+/// how it goes.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Went {
+    slot: u32,
+    position: V3,
+    turn: V3,
+    going: Option<Going3>,
 }
 
 /// What a step went by, besides the entities.
@@ -161,6 +176,27 @@ impl World {
         std::mem::take(&mut self.recording)
     }
 
+    /// Writes down where the 3D physics took `moved`, each of which it wrote to
+    /// the level with nothing written down.
+    pub(crate) fn note_went(&mut self, moved: &[EntityId]) {
+        if !self.recording.is_on() {
+            return;
+        }
+        let went = moved.iter().filter_map(|id| {
+            let is = self.in3d(*id)?;
+            Some(Went {
+                slot: id.slot() as u32,
+                position: is.position,
+                turn: is.turn,
+                going: is.body.as_ref().and_then(|body| body.going),
+            })
+        });
+        let went: Vec<Went> = went.collect();
+        if let Some(log) = self.recording.0.as_mut().filter(|_| !went.is_empty()) {
+            log.told.push(Told::Went(went));
+        }
+    }
+
     /// The step's done: writing goes on.
     pub(crate) fn noted_step(&mut self, recording: Recording) {
         self.recording = recording;
@@ -205,7 +241,20 @@ impl World {
                 self.bodies.set_walked(&by.walked);
                 self.set_gravity(by.gravity);
                 self.set_materials(by.materials.clone());
-                self.step_bodies(by.seconds, by.per_unit);
+                self.step_flat(by.seconds, by.per_unit);
+            }
+            Told::Went(went) => {
+                for one in went {
+                    let id = self.at_slot(one.slot as usize);
+                    let is = id.and_then(|id| self.get_mut(id)?.in3d.as_deref_mut());
+                    let Some(is) = is else {
+                        continue;
+                    };
+                    (is.position, is.turn) = (one.position, one.turn);
+                    if let Some(body) = &mut is.body {
+                        body.going = one.going;
+                    }
+                }
             }
         }
     }

@@ -1451,3 +1451,6 @@ The project lead gave the whole of it over ("this time I'll let you take the rei
 - **Bits that go for good shrink to nothing** in the last 0.6 seconds, where they fade in 2D. *Alternative:* fading, which costs more to draw.
 - **In 3D something breaks at 4 as made,** tonnes times metres a second: a crate of half a tonne that falls three metres is 5. *Alternative:* by what it's made of, once materials say how strong they are.
 - **Code uses the same names as in 2D:** `entity.breakApart(bits, at)`, `entity.slice(at, facing)` and `Broken`. *Alternative:* none sensible.
+- **Looking back works in 3D as in 2D,** with the same bar. *Alternative:* none sensible.
+- **Show › Every collider in 3D draws lines through everything,** no farther than 60 metres and 400 things: blue what code moves, green who walks, faint what stands. *Alternative:* see-through solids, prettier and heavier.
+- **A picked character's card says in words why it does what it does** while the game runs: what it stands on, what's in its way and by how much. *Alternative:* a panel of its own with numbers.

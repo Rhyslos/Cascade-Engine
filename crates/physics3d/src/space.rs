@@ -1176,6 +1176,15 @@ impl Space {
         })
     }
 
+    /// Each part of a body: its shape, where its middle is and how it's turned.
+    pub fn parts(&self, key: Key) -> impl Iterator<Item = (&Shape, Place, &M3)> {
+        let kept = self.slot(key).and_then(|slot| self.kept(slot));
+        kept.into_iter().flat_map(|kept| {
+            let parts = kept.parts.iter();
+            parts.map(|p| (&p.made.shape, kept.at.moved(p.from), &p.table))
+        })
+    }
+
     /// How long it's gone on, in seconds: what waves go by.
     pub fn now(&self) -> f64 {
         self.now

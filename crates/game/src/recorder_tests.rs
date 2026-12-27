@@ -232,3 +232,73 @@ fn scale_keeping_1000_crates_awake() {
         all / 240.0
     );
 }
+
+#[test]
+fn a_3d_level_s_last_seconds_stand_as_they_did_and_go_on_from_there() {
+    use crate::in3d::{In3d, Shape3};
+    use crate::solid3::{Body3, Collider3};
+    let mut world = World::default();
+    let mut add = |name: &str, at: [f32; 3], size: [f32; 3], falls: bool| {
+        let id = world.spawn(name, Transform::default());
+        world.get_mut(id).unwrap().in3d = Some(Box::new(In3d {
+            shape: Some(Shape3 {
+                size,
+                ..Shape3::default()
+            }),
+            collider: Some(Collider3::default()),
+            body: falls.then(Body3::default),
+            ..In3d::at(at)
+        }));
+        id
+    };
+    add("Floor", [0.0, -1.0, 0.0], [40.0, 1.0, 40.0], false);
+    let mut crates = Vec::new();
+    for n in 0..12 {
+        let at = [0.3 * (n % 3) as f32, 0.6 + 1.1 * n as f32, 0.0];
+        crates.push(add("Crate", at, [1.0; 3], true));
+    }
+    world.get_mut(crates[11]).unwrap().breaks = Some(Box::new(crate::breaking::Breaks {
+        hard: 3.0,
+        lasts: 2.0,
+        ..Default::default()
+    }));
+    let of = |world: &World| -> Vec<(EntityId, Option<In3d>)> {
+        let all = world.iter();
+        all.map(|(id, e)| (id, e.in3d.as_deref().cloned()))
+            .collect()
+    };
+    let mut recorder = Recorder::new(4, 60);
+    let mut stood = Vec::new();
+    for tick in 0..400_u64 {
+        world.step_bodies(TICK, PER_UNIT);
+        let done = world.break_due(TICK, PER_UNIT);
+        for id in done.broken.iter().chain(&done.faded) {
+            world.despawn(*id);
+        }
+        if tick % 60 == 30 {
+            let hits = crate::body_calls3::Hits::Once;
+            world.knock3(crates[2], [2.0, 6.0, 1.0], None, hits);
+            crates[0] = crates[3];
+        }
+        recorder.note(&mut world, tick);
+        stood.push(of(&world));
+    }
+    let (first, last) = recorder.kept().unwrap();
+    assert_eq!(last, 399);
+    for tick in [first, 200, 299, 333, last] {
+        let back = recorder.at(tick, None).unwrap();
+        assert_eq!(of(&back), stood[tick as usize], "{tick}");
+    }
+    // A tick on from one shown, and the physics by itself from there.
+    let shown = recorder.at(300, None).unwrap();
+    let mut back = recorder.at(301, Some((300, shown))).unwrap();
+    assert_eq!(of(&back), stood[301]);
+    back.step_alone(&|_| None, 0.0, TICK, PER_UNIT);
+    let high = |all: &[(EntityId, Option<In3d>)]| {
+        all.iter()
+            .filter_map(|(_, is)| Some(is.as_ref()?.position[1]))
+            .sum::<f32>()
+    };
+    assert!((high(&of(&back)) - high(&stood[302])).abs() < 0.05);
+    assert!(back.body_counts().bodies > 10);
+}

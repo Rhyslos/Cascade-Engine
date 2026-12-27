@@ -486,7 +486,7 @@ impl Editor {
         self.draw_gizmo(ui, &view, &shapes);
         self.paint_outline(ui, &view);
         self.draw_scatter_ring(ui, &view);
-        self.frame_rate(ui, &view);
+        self.frame_rate(ui, view.picture);
         self.view_pills(ui, area);
         let tool_bar = self.tool_bar(ui, area);
         let paint_bar = self.paint_bar(ui, area, tool_bar.top());
@@ -1223,12 +1223,12 @@ impl Editor {
             self.camera_area_boxes(ui, view);
             self.path_lines(ui, view);
         }
-        self.frame_rate(ui, view);
+        self.frame_rate(ui, view.picture);
     }
 
     /// The frames a second the editor draws, at the view's top left, while
     /// playing with Project settings › While playing › Show the frame rate.
-    fn frame_rate(&self, ui: &egui::Ui, view: &View) {
+    pub(super) fn frame_rate(&self, ui: &egui::Ui, picture: egui::Rect) {
         if !self.running() || !self.debugging().frame_rate {
             return;
         }
@@ -1238,7 +1238,7 @@ impl Editor {
         } else {
             "– fps".to_string()
         };
-        let at = view.picture.left_top() + egui::vec2(size::GAP, size::GAP);
+        let at = picture.left_top() + egui::vec2(size::GAP, size::GAP);
         ui.painter().text(
             at,
             egui::Align2::LEFT_TOP,

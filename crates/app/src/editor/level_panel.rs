@@ -852,7 +852,10 @@ impl Editor {
             *command = Some(Command::PutDown);
             ui.close();
         }
-        let has_body = self.world.get(id).is_some_and(|e| e.body.is_some());
+        let entity = self.world.get(id);
+        let has_body = entity.is_some_and(|e| {
+            e.body.is_some() || e.in3d.as_deref().is_some_and(|is| is.body.is_some())
+        });
         if has_body
             && widgets::menu_row(ui, "Let it settle", "")
                 .on_hover_text(
