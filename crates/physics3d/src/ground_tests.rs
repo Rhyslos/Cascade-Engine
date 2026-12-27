@@ -227,7 +227,45 @@ fn things_come_to_rest_on_fine_and_rough_ground_and_none_is_lost() {
         }
         asleep += i32::from(!state.awake);
     }
-    assert!(asleep > 240, "{asleep} of 300 lie still");
+    assert!(asleep > 285, "{asleep} of 300 lie still");
+}
+
+#[test]
+fn a_thousand_small_fast_things_thrown_at_rough_ground_all_stay_on_it() {
+    let rough: &High = &|x, z| 0.5 * (x * 0.9).sin() * (z * 0.7).cos() + 0.2 * (x * 2.3).cos();
+    let mut space = space();
+    let land = ground_of(hills(rough, 60.0, 60.0, 0.5, 0.3), 0.8);
+    stand(&mut space, LAND, land);
+    for n in 0..1_000u64 {
+        let i = n as usize;
+        let at = v3(
+            25.0 + 40.0 * mix(i, 1, 1),
+            4.0 + 6.0 * (mix(i, 4, 1) + 0.5),
+            40.0 * mix(i, 2, 2),
+        );
+        let body = Body {
+            place: Place::at(at),
+            turn: Turn::about(v3(0.6, 0.0, 0.8), 3.0 * mix(i, 3, 3)),
+            moving: v3(8.0 * mix(i, 5, 5), -60.0, 8.0 * mix(i, 6, 6)),
+            spinning: v3(40.0 * mix(i, 7, 7), 0.0, 40.0 * mix(i, 8, 8)),
+            ..Body::default()
+        };
+        let shape = match i % 3 {
+            0 => Shape::ball(0.1),
+            1 => Shape::a_box(0.2, 0.2, 0.2),
+            _ => Shape::a_box(0.8, 0.06, 0.06),
+        };
+        space.put(1 + n, body, vec![Part::new(shape)]).unwrap();
+    }
+    for _ in 0..180 {
+        space.step(TICK);
+    }
+    for n in 0..1_000u64 {
+        let at = space.state(1 + n).unwrap().middle.near();
+        if (-4.0..54.0).contains(&at.x) && at.z.abs() < 29.0 {
+            assert!(at.y > rough(at.x, at.z) - 0.1, "{n} went through: {at:?}");
+        }
+    }
 }
 
 /// The twelve triangles of a box, facing out.
@@ -445,6 +483,84 @@ fn a_wall_and_a_kerb_of_boxes_still_stop_things() {
             }
         }
     }
+}
+
+/// Two triangles across the way, facing back along it, `x` ahead: nothing
+/// behind them.
+fn sheet(x: f32) -> Shape {
+    let [a, b, c, d] =
+        [[-4.0, -4.0], [-4.0, 4.0], [4.0, -4.0], [4.0, 4.0]].map(|[y, z]| v3(x, y, z));
+    ground_of(vec![[a, b, c], [d, c, b]], 0.4)
+}
+
+#[test]
+fn fast_and_spinning_things_never_go_through_a_thin_wall_or_a_sheet() {
+    let pole = Shape::a_box(2.0, 0.1, 0.1);
+    let walls = [
+        ("wall", Shape::a_box(0.05, 8.0, 8.0), v3(5.0, 0.0, 0.0)),
+        ("sheet", sheet(5.0), V3::ZERO),
+    ];
+    let mut through: Vec<String> = Vec::new();
+    for (what, wall, at) in walls {
+        for (name, shape) in [("ball", Shape::ball(0.1)), ("pole", pole.clone())] {
+            for n in 0..50 {
+                let mut space = Space::new(Settings {
+                    gravity: V3::ZERO,
+                    ..Settings::default()
+                });
+                let body = Body {
+                    kind: Kind::Still,
+                    place: Place::at(at),
+                    ..Body::default()
+                };
+                space
+                    .put(LAND, body, vec![Part::new(wall.clone())])
+                    .unwrap();
+                let spin = v3(mix(n, 1, 1), mix(n, 1, 2), mix(n, 1, 3)) * 120.0;
+                let body = Body {
+                    place: Place::at(v3(0.04 * n as f32, mix(n, 1, 4), mix(n, 1, 5))),
+                    turn: Turn::about(v3(0.0, 0.6, 0.8), 6.0 * mix(n, 1, 6)),
+                    moving: v3(20.0 + 2.0 * n as f32, 4.0 * mix(n, 1, 7), 0.0),
+                    spinning: spin,
+                    ..Body::default()
+                };
+                space.put(1, body, vec![Part::new(shape.clone())]).unwrap();
+                for _ in 0..90 {
+                    space.step(TICK);
+                    let state = space.state(1).unwrap();
+                    let is_by_it = state.middle.y.abs() < 3.0 && state.middle.z.abs() < 3.0;
+                    if state.middle.x > 5.0 && is_by_it {
+                        through.push(format!("{name} {n} went through a {what}"));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    assert!(through.is_empty(), "{}", through.join("\n"));
+}
+
+#[test]
+fn what_passes_two_centimetres_over_a_corner_isnt_touched() {
+    let mut space = Space::new(Settings {
+        gravity: V3::ZERO,
+        ..Settings::default()
+    });
+    stand(&mut space, LAND, Shape::a_box(1.0, 1.0, 1.0));
+    let body = Body {
+        place: Place::new(-8.0, 0.62, 0.0),
+        moving: v3(60.0, 0.0, 0.0),
+        spinning: v3(30.0, 0.0, 0.0),
+        ..Body::default()
+    };
+    space
+        .put(1, body, vec![Part::new(Shape::ball(0.1))])
+        .unwrap();
+    for _ in 0..30 {
+        space.step(TICK);
+    }
+    let state = space.state(1).unwrap();
+    assert!((state.middle.x - 22.0).abs() < 1.0e-3 && (state.middle.y - 0.62).abs() < 1.0e-5);
 }
 
 #[test]

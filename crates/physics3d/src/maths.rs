@@ -502,6 +502,17 @@ impl Turn {
         .tidied()
     }
 
+    /// Turned on by just `by`, however far that is: the way it turns about, as
+    /// long as the angle.
+    pub fn turned_by(self, by: V3) -> Turn {
+        let (way, angle) = by.direction();
+        if angle > 0.0 {
+            Turn::about(way, angle).then(self)
+        } else {
+            self
+        }
+    }
+
     /// The same turn, one unit long again.
     #[inline(always)]
     pub fn tidied(self) -> Turn {

@@ -4,7 +4,7 @@
 
 use crate::body::{Body, Kept, KeptPart, Key, Kind, Part};
 use crate::forces::{Felt, Force, Who};
-use crate::general;
+use crate::general::{self, Going};
 use crate::ground::{Ground, MOST_TOUCHES, OnGround};
 use crate::joins::{Still, mended};
 use crate::maths::{Bounds, M3, Place, S3, Turn, V3, least, most, v3, within};
@@ -843,6 +843,30 @@ impl Space {
     pub fn deep(&self, at: Place) -> Option<f32> {
         let depths = self.forces.values().filter_map(|f| f.deep(at, self.now));
         depths.reduce(most)
+    }
+
+    /// What the trees call `holds`: a body, and which of its parts.
+    pub(crate) fn held(&self, holds: u64) -> (Option<&Kept>, usize) {
+        let (slot, part) = slot_and_part(holds);
+        let kept = self.kept(slot);
+        (kept.filter(|k| part < k.parts.len()), part)
+    }
+
+    /// Every part whose box a box, `half` round `from`, meets on its way `by`:
+    /// `look` is told each and answers how much of the way still counts.
+    pub(crate) fn along(&self, from: V3, half: V3, by: V3, look: &mut impl FnMut(u64, f32) -> f32) {
+        self.still.along(from, half, by, look);
+        self.loose.along(from, half, by, look);
+    }
+
+    /// Every part whose box meets `area`.
+    pub(crate) fn near_box(&self, area: &Bounds, hear: &mut impl FnMut(u64)) {
+        let mut look = |holds: u64| {
+            hear(holds);
+            true
+        };
+        self.still.near(area, &mut look);
+        self.loose.near(area, &mut look);
     }
 
     /// Wakes what's loose in `area`, or everywhere.
@@ -1930,14 +1954,24 @@ impl Space {
     /// How much of its way a fast body goes before it meets something it
     /// would have skipped past: nothing if it wouldn't have.
     fn meets_on_the_way(&self, kept: &Kept) -> Option<f32> {
-        let far = kept.went.length();
-        if far < 0.5 * kept.thin {
+        let turns = kept.turned.as_way();
+        let swings = turns.length() * kept.reach;
+        if kept.went.length() + swings < 0.5 * kept.thin {
             return None;
         }
+        // Turning so little that no end of it goes far, it's as good as going
+        // straight.
+        let is_turning = swings > 0.25 * kept.thin;
+        // What touches already may swing in this far before it's stopped.
+        let into = least(4.0 * SLOP, 0.25 * kept.thin);
         let mut first: Option<f32> = None;
         for (n, part) in kept.parts.iter().enumerate() {
             let own = kept.bounds_of(n);
-            let (from, half) = ((own.low + own.high) * 0.5, (own.high - own.low) * 0.5);
+            let (mut from, mut half) = ((own.low + own.high) * 0.5, (own.high - own.low) * 0.5);
+            if is_turning {
+                let far = kept.reach + SLOP;
+                (from, half) = (kept.at.near(), v3(far, far, far));
+            }
             let solid = part.made.shape.solid();
             let mut look = |holds: u64, wanted: f32| {
                 let (slot, m) = slot_and_part(holds);
@@ -1957,7 +1991,29 @@ impl Space {
                 }) - kept.went;
                 let shape = theirs.made.shape.solid();
                 let (ours, their_table) = (&part.table, &theirs.table);
-                let met = if let Shape::Ground(ground) = &theirs.made.shape {
+                let going = Going {
+                    by: -by,
+                    turns,
+                    from: part.from,
+                    table: *ours,
+                    reach: kept.reach,
+                };
+                let met = if is_turning {
+                    let apart = apart + part.from;
+                    if let Shape::Ground(ground) = &theirs.made.shape {
+                        let own = |v: V3| their_table.back(v);
+                        let going = Going {
+                            by: own(going.by),
+                            turns: own(turns),
+                            from: own(part.from),
+                            table: their_table.flipped().then(ours),
+                            ..going
+                        };
+                        ground.meets_turning(solid, &going, own(-apart), into)
+                    } else {
+                        general::cast_turning(solid, &going, shape, their_table, apart, into)
+                    }
+                } else if let Shape::Ground(ground) = &theirs.made.shape {
                     let turn = their_table.flipped().then(ours);
                     let own = |v: V3| their_table.back(-v);
                     ground.meets(solid, &turn, own(apart), own(by))
@@ -1971,7 +2027,8 @@ impl Space {
                 };
                 if let Some(met) = met {
                     // A hair past it, so it's touched next step.
-                    let into = met + 0.5 * SLOP / most(by.length(), 1.0e-6);
+                    let far = most(by.length() + if is_turning { swings } else { 0.0 }, 1.0e-6);
+                    let into = met + 0.5 * SLOP / far;
                     if into < 1.0 && first.is_none_or(|f| into < f) {
                         first = Some(into);
                     }

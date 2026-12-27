@@ -6,7 +6,7 @@
 //! really there is turned to the triangle's own way, or left to the next.
 
 use crate::body::Surface;
-use crate::general;
+use crate::general::{self, Going};
 use crate::maths::{Bounds, M3, V3, least, most, within};
 use crate::shapes::{Bulk, Convex, SIZES, Shape, Side, Unfit};
 use crate::touching::{Cut, MARGIN, MOST_POINTS, SLOP, Touch, apart_along, four_of, lie_within};
@@ -187,20 +187,23 @@ impl Three {
 
     /// Where `other`, turned by `turn` and with its middle `apart` from this
     /// one's, touches it, all as the ground's ways lie.
-    fn touch(&self, shape: &Shape, turn: &M3, apart: V3) -> Touch {
+    ///
+    /// Where it leaves that to the next ones, the way it would have been pushed
+    /// and how far off it is, should none of them take it.
+    fn touch(&self, shape: &Shape, turn: &M3, apart: V3) -> (Touch, Option<(V3, f32)>) {
         let (flat, level) = (Flat(self), M3::NONE);
+        let mut left = None;
         // Solid from outside only.
         if apart.dot(self.out) < 0.0 {
-            return Touch::NONE;
+            return (Touch::NONE, None);
         }
         let other = shape.solid();
         let along = |way: V3| apart_along(&flat, &level, other, turn, apart, way);
         let high = along(self.out);
         if high > MARGIN {
-            return Touch::NONE;
+            return (Touch::NONE, None);
         }
         if !self.is_level {
-            let between = || general::between(&flat, &level, other, turn, apart);
             // The common ones have a quicker way to where they'd be pushed.
             let (way, gap) = match shape {
                 Shape::Ball { round } => {
@@ -210,32 +213,22 @@ impl Three {
                 }
                 Shape::Box { half, rounded: 0.0 } => self.way_to_box(*half, turn, apart),
                 _ => {
-                    let way = between().way;
+                    let way = general::between(&flat, &level, other, turn, apart).way;
                     (way, along(way))
                 }
             };
             if gap > MARGIN {
-                return Touch::NONE;
+                return (Touch::NONE, None);
             }
+            left = Some((way, gap));
             if way.dot(self.out) < 0.999_5 && gap > high + SLOP {
                 match self.judge(way) {
-                    Goes::Keep => {
-                        let mut found = between();
-                        // Barely in, the shortest way out may be told as another:
-                        // where they'd part this way is where they touch.
-                        if found.way.dot(way) < 0.99 {
-                            let by = way * (MARGIN - gap);
-                            found = general::between(&flat, &level, other, turn, apart + by);
-                            found.on_b -= by;
-                            found.way = way;
-                        }
-                        return general::told(&flat, &level, other, turn, apart, &found);
-                    }
-                    Goes::Leave => return Touch::NONE,
+                    Goes::Keep => return (self.pushed(other, turn, apart, way, gap), None),
+                    Goes::Leave => return (Touch::NONE, Some((way, gap))),
                     // Pushed sideways where the flat goes on, it's held by what it
                     // lies on there, not flung out of this one's far side.
                     Goes::Level if way.dot(self.out) < 0.7 && gap - high > 2.0 * SLOP => {
-                        return Touch::NONE;
+                        return (Touch::NONE, Some((way, gap)));
                     }
                     Goes::Turn | Goes::Level => {}
                 }
@@ -244,7 +237,24 @@ impl Three {
         let (mut own, mut side) = (Side::default(), Side::default());
         own.set(0, &self.at, self.out);
         other.side(-turn.back(self.out), &mut side);
-        lie_within(&own, &side.stood(apart, turn), other.round(), 0.0, HAIR).bent([0.0, side.bends])
+        let lies = lie_within(&own, &side.stood(apart, turn), other.round(), 0.0, HAIR);
+        let left = left.filter(|_| lies.is_none());
+        (lies.bent([0.0, side.bends]), left)
+    }
+
+    /// Where `other` touches it, pushed `way`, along which they're `gap` apart.
+    fn pushed(&self, other: &dyn Convex, turn: &M3, apart: V3, way: V3, gap: f32) -> Touch {
+        let (flat, level) = (Flat(self), M3::NONE);
+        let mut found = general::between(&flat, &level, other, turn, apart);
+        // Barely in, the shortest way out may be told as another: where they'd
+        // part this way is where they touch.
+        if found.way.dot(way) < 0.99 {
+            let by = way * (MARGIN - gap);
+            found = general::between(&flat, &level, other, turn, apart + by);
+            found.on_b -= by;
+            found.way = way;
+        }
+        general::told(&flat, &level, other, turn, apart, &found)
     }
 
     /// The nearest place on it to `p`, both from its middle.
@@ -279,7 +289,9 @@ impl Three {
         let mut best = (V3::ZERO, f32::NEG_INFINITY);
         let mut look = |way: V3, low: f32, high: f32, reach: f32, long: f32| {
             for (gap, way) in [(low - reach, -way), (-reach - high, way)] {
-                if gap > best.1 * long && way.dot(out) > -0.02 * long {
+                // Clear of it any way, it's not touched; pushed, only out of its front.
+                let is_out = way.dot(out) > -0.02 * long;
+                if gap > best.1 * long && (is_out || gap > MARGIN * long) {
                     best = (way * (1.0 / long), gap / long);
                 }
             }
@@ -518,6 +530,106 @@ impl Ground {
         }
     }
 
+    /// The first triangle `other` meets from outside, going `by`: how much of
+    /// its way there is to it, the way out of the ground there, and its
+    /// surface. One it touches already is met at once if it goes into it.
+    pub(crate) fn met(
+        &self,
+        other: &dyn Convex,
+        turn: &M3,
+        apart: V3,
+        by: V3,
+    ) -> Option<(f32, V3, u16)> {
+        let area = other.bounds(apart, turn).grown(SLOP).swept(by);
+        let level = M3::NONE;
+        let mut first: Option<(f32, V3, u16)> = None;
+        self.near(&area, &mut |n| {
+            let three = &self.threes[n];
+            let off = apart - three.middle;
+            if off.dot(three.out) < 0.0 || by.dot(three.out) >= 0.0 {
+                return;
+            }
+            let flat = Flat(three);
+            let Some(share) = general::cast(&flat, &level, other, turn, off, by) else {
+                return;
+            };
+            if first.is_some_and(|(f, ..)| share >= f) {
+                return;
+            }
+            let there = off + by * share;
+            let (gap, way) = general::far_apart(&flat, &level, other, turn, there);
+            if share <= 0.0 && gap < -MARGIN {
+                return;
+            }
+            let is_own = three.is_level || three.judge(way) != Goes::Keep;
+            let out = if is_own { three.out } else { way };
+            if by.dot(out) < 0.0 {
+                first = Some((share, out, three.surface));
+            }
+        });
+        first
+    }
+
+    /// The same for something that turns as it goes, `apart` being where its
+    /// middle is: and what touches a triangle already goes on till it's `into`
+    /// it.
+    pub(crate) fn meets_turning(
+        &self,
+        other: &dyn Convex,
+        going: &Going,
+        apart: V3,
+        into: f32,
+    ) -> Option<f32> {
+        let far = V3::of([going.reach + 2.0 * SLOP; 3]);
+        let area = Bounds::new(apart - far, apart + far).swept(going.by);
+        let mut first: Option<f32> = None;
+        self.near(&area, &mut |n| {
+            let three = &self.threes[n];
+            let off = apart - three.middle;
+            let (at, table) = going.at(0.0);
+            if (off + at).dot(three.out) < 0.0 {
+                return;
+            }
+            let (flat, level) = (Flat(three), M3::NONE);
+            let deep = |share: f32| {
+                let (at, table) = going.at(share);
+                apart_along(&flat, &level, other, &table, off + at, three.out)
+            };
+            let is_on = deep(0.0) <= SLOP
+                && general::far_apart(&flat, &level, other, &table, off + at).0 <= SLOP;
+            let met = if is_on {
+                // Until it's well through the flat, if it's still over it then.
+                let goal = least(deep(0.0), 0.0) - into;
+                let comes = going.comes(-three.out);
+                let mut share = 0.0;
+                let mut met = None;
+                while comes > 0.0 && share <= 1.0 && met.is_none() {
+                    let left = deep(share) - goal;
+                    if left <= 0.001 {
+                        met = Some(share);
+                    }
+                    share += most(left, 0.001) / comes;
+                }
+                met.filter(|share| {
+                    let (at, table) = going.at(*share);
+                    general::far_apart(&flat, &level, other, &table, off + at).0 <= SLOP
+                })
+            } else {
+                general::cast_turning(other, going, &flat, &level, -off, into).filter(|share| {
+                    // Out of its front: its back is no side.
+                    let (at, _) = going.at(*share);
+                    (off + at).dot(three.out) >= 0.0
+                })
+            };
+            if let Some(met) = met
+                && first.is_none_or(|f| met < f)
+            {
+                first = Some(met);
+            }
+        });
+        first
+    }
+
     /// The triangles within `near` of `at`: the way each faces, how far along
     /// that it is, and its number.
     pub(crate) fn flats_near(&self, at: V3, near: f32, hear: &mut dyn FnMut(V3, f32, usize)) {
@@ -577,6 +689,9 @@ impl Ground {
         let bounds = solid.bounds(apart, turn).grown(MARGIN);
         let area = if is_fast { bounds.swept(by) } else { bounds };
         let mut parts: Vec<Pushed> = Vec::new();
+        // The deepest of what every triangle left to the next: what it would push
+        // nearly its own way, and sideways.
+        let mut left: [Option<(usize, V3, f32)>; 2] = [None; 2];
         let (flat, level) = (|n: usize| Flat(&self.threes[n]), M3::NONE);
         self.near(&area, &mut |n| {
             let three = &self.threes[n];
@@ -588,11 +703,19 @@ impl Ground {
             if is_past && !is_fast {
                 return;
             }
-            let mut touch = if is_past {
-                Touch::NONE
+            let (mut touch, doubt) = if is_past {
+                (Touch::NONE, None)
             } else {
                 three.touch(other, turn, off)
             };
+            if let Some((way, gap)) = doubt {
+                // Nearly its own way, only a ridge's breadth beside it; or
+                // sideways, the next one's to take.
+                let slot = &mut left[usize::from(way.dot(three.out) < 0.9)];
+                if slot.is_none_or(|(_, _, least)| gap < least) {
+                    *slot = Some((n, way, gap));
+                }
+            }
             let mut ahead = V3::ZERO;
             if touch.is_none() && is_fast && by.dot(three.out) < 0.0 {
                 // Level with it already, it's held by those it lies on.
@@ -603,13 +726,30 @@ impl Ground {
                 if let Some(part) = general::cast(&flat(n), &level, solid, turn, off, by) {
                     let to_go = by * part;
                     ahead = to_go;
-                    touch = three.touch(other, turn, off + to_go).before(to_go);
+                    touch = three.touch(other, turn, off + to_go).0.before(to_go);
                 }
             }
             if !touch.is_none() {
                 Pushed::put(&mut parts, &touch, three, n, ahead);
             }
         });
+        // On a corner where hollows and ridges meet, each may leave it to the
+        // others: something has to hold it, that way or, sideways, any.
+        for (n, (which, way, gap)) in left
+            .into_iter()
+            .enumerate()
+            .filter_map(|(n, l)| Some((n, l?)))
+        {
+            let holds = |p: &Pushed| p.ahead == V3::ZERO && (n == 1 || p.way.dot(way) > 0.7);
+            if parts.iter().any(holds) {
+                continue;
+            }
+            let (n, three) = (which, &self.threes[which]);
+            let touch = three.pushed(solid, turn, apart - three.middle, way, gap);
+            if !touch.is_none() {
+                Pushed::put(&mut parts, &touch, three, n, V3::ZERO);
+            }
+        }
         let mut wide = ONE_WAY[1..].iter();
         while parts.len() > MOST_TOUCHES {
             let Some(near) = wide.next() else {
@@ -718,7 +858,13 @@ impl Pushed {
         if self.points.len() <= MOST_POINTS {
             self.points.iter().for_each(put);
         } else {
-            let mut four = four_of(&self.points, self.way);
+            // Of those that touch, or all if there are few: picked by where they
+            // lie, not by which is a hair deeper, or they'd be others each tick.
+            let mut level: Vec<Cut> = self.points.clone();
+            for point in &mut level {
+                point.high = most(point.high, SLOP);
+            }
+            let mut four = four_of(&level, self.way);
             four.sort_unstable();
             let mut last = usize::MAX;
             for n in four {
