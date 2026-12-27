@@ -643,7 +643,7 @@ fn it_goes_the_same_way_on_every_computer() {
     let mut space = Space::new(Settings::default());
     heap(&mut space, 80, &mut Thrown(5));
     steps(&mut space, 6.0);
-    assert_eq!(space.fingerprint(), 2_508_067_076_679_580_977);
+    assert_eq!(space.fingerprint(), 10_553_154_408_697_779_366);
 }
 
 #[test]
@@ -774,4 +774,68 @@ fn barrels_rocking_on_their_rims_come_to_rest() {
         }
     }
     assert!(up.is_empty(), "{up:#?}");
+}
+
+#[test]
+fn rounded_barrels_and_boxes_stand_lie_and_roll_as_sharp_ones_do() {
+    let mut space = awake(20.0);
+    floor(&mut space);
+    space.resurface(1, |_, surface| surface.rolls = 0.0);
+    for n in 0..5 {
+        let barrel = Barrel::new(0.5, 0.4).unwrap().rounded(0.08);
+        let up = 0.5 + n as f32;
+        put(
+            &mut space,
+            10 + n,
+            v3(0.0, up, 0.0),
+            Shape::Other(Arc::new(barrel)),
+        );
+        let crate_of = Shape::Box {
+            half: v3(0.5, 0.5, 0.5),
+            rounded: 0.08,
+        };
+        put(&mut space, 20 + n, v3(5.0, up, 0.0), crate_of);
+    }
+    let log = Barrel::new(0.6, 0.4).unwrap().rounded(0.2);
+    let mut part = Part::new(Shape::Other(Arc::new(log)));
+    part.surface.rolls = 0.0;
+    let laid = Body {
+        turn: Turn::about(v3(1.0, 0.0, 0.0), std::f32::consts::FRAC_PI_2),
+        moving: v3(6.0, 0.0, 0.0),
+        spinning: v3(0.0, 0.0, -15.0),
+        ..body(v3(-20.0, 0.4, 10.0))
+    };
+    space.put(2, laid, vec![part]).unwrap();
+    steps(&mut space, 5.0);
+    let end = at(&space, 2);
+    assert!(
+        (end.x - 10.0).abs() < 0.5 && (end.z - 10.0).abs() < 0.05,
+        "{end:?}"
+    );
+    space.remove(2);
+    steps(&mut space, 5.0);
+    for (key, x) in [(14, 0.0), (24, 5.0)] {
+        let top = at(&space, key);
+        assert!((top - v3(x, 4.5, 0.0)).length() < 0.03, "{top:?}");
+    }
+    assert!(fastest(&space) < 0.02, "{}", fastest(&space));
+}
+
+#[test]
+fn a_fully_rounded_barrel_weighs_what_a_ball_or_a_pill_does() {
+    let bulk = |shape: &dyn crate::shapes::Convex| shape.bulk();
+    let ball = bulk(&Barrel::new(1.0, 1.0).unwrap().rounded(1.0));
+    let true_ball = bulk(&Shape::ball(1.0));
+    let pill = bulk(&Barrel::new(1.5, 0.5).unwrap().rounded(0.5));
+    let true_pill = bulk(&Shape::Pill {
+        half: 1.0,
+        round: 0.5,
+    });
+    for (a, b) in [(ball, true_ball), (pill, true_pill)] {
+        assert!((a.size / b.size - 1.0).abs() < 0.01, "{a:?} {b:?}");
+        for way in [v3(1.0, 0.0, 0.0), V3::UP] {
+            let [x, y] = [a, b].map(|bulk| bulk.hard.of(way).dot(way));
+            assert!((x / y - 1.0).abs() < 0.015, "{a:?} {b:?}");
+        }
+    }
 }

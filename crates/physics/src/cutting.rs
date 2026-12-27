@@ -137,6 +137,18 @@ pub fn is_inside(ring: &[V2], p: V2) -> bool {
     inside
 }
 
+/// `points`, an outline drawn any way that doesn't cross itself, as pieces that
+/// don't bend inwards, each going round the way x goes to y: or why it can't be.
+pub fn pieces(points: &[[f32; 2]]) -> Result<Vec<Vec<[f32; 2]>>, Unfit> {
+    let points: Vec<V2> = points.iter().map(|p| V2::from(*p)).collect();
+    let bits = cut(&points, &[])?;
+    let corners = |bit: &Bit| {
+        let all = &bit.points[..usize::from(bit.count)];
+        all.iter().map(|p| [p.x, p.y]).collect()
+    };
+    Ok(bits.iter().map(corners).collect())
+}
+
 /// The bits filling `points` less its `holes`.
 pub(crate) fn cut(points: &[V2], holes: &[Vec<V2>]) -> Result<Vec<Bit>, Unfit> {
     if points.len() + holes.iter().map(Vec::len).sum::<usize>() > MOST_POINTS {

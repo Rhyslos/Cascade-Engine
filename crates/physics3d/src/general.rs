@@ -451,6 +451,36 @@ pub fn far_apart(a: &dyn Convex, turn_a: &M3, b: &dyn Convex, turn_b: &M3, apart
     far_apart_from(a, turn_a, b, turn_b, apart, apart)
 }
 
+/// How far apart two shapes are along `way`, or a side of either that faces
+/// nearly that way: never more than there is.
+fn along_sides(
+    a: &dyn Convex,
+    turn_a: &M3,
+    b: &dyn Convex,
+    turn_b: &M3,
+    apart: V3,
+    way: V3,
+) -> (f32, V3) {
+    let along = |way: V3| (apart_along(a, turn_a, b, turn_b, apart, way), way);
+    // Along a way a hair off a wide side's it's far from what there is.
+    let (mut side_a, mut side_b) = (Side::default(), Side::default());
+    a.side(turn_a.back(way), &mut side_a);
+    b.side(-turn_b.back(way), &mut side_b);
+    let mut best = along(way);
+    for (side, out) in [
+        (&side_a, turn_a.turn(side_a.out)),
+        (&side_b, -turn_b.turn(side_b.out)),
+    ] {
+        if side.is_flat() && out.dot(way) > ALONG {
+            let told = along(out);
+            if told.0 > best.0 {
+                best = told;
+            }
+        }
+    }
+    best
+}
+
 /// The same, looked for from `first`.
 fn far_apart_from(
     a: &dyn Convex,
@@ -474,24 +504,7 @@ fn far_apart_from(
         Ok(found) => (found.far - round, found.way),
         Err(_) => {
             let way = between_from(a, turn_a, b, turn_b, apart, first).way;
-            let along = |way: V3| (apart_along(a, turn_a, b, turn_b, apart, way), way);
-            // A way a hair off a wide side's tells far more than there is.
-            let (mut side_a, mut side_b) = (Side::default(), Side::default());
-            a.side(turn_a.back(way), &mut side_a);
-            b.side(-turn_b.back(way), &mut side_b);
-            let mut best = along(way);
-            for (side, out) in [
-                (&side_a, turn_a.turn(side_a.out)),
-                (&side_b, -turn_b.turn(side_b.out)),
-            ] {
-                if side.is_flat() && out.dot(way) > ALONG {
-                    let told = along(out);
-                    if told.0 > best.0 {
-                        best = told;
-                    }
-                }
-            }
-            best
+            along_sides(a, turn_a, b, turn_b, apart, way)
         }
     }
 }
@@ -588,9 +601,28 @@ pub(crate) fn cast_turning(
 ) -> Option<f32> {
     let mut share = 0.0;
     let mut goal = None;
-    for _ in 0..2 * MOST_LOOKS {
+    let mut first = None;
+    // The nearest places on something round are found only nearly, and tell of
+    // more room than there is: along the way between them there's never more.
+    let is_round = !(a.has_corners() && b.has_corners());
+    let look = |share: f32| {
         let (at, table) = going.at(share);
-        let (gap, way) = far_apart(a, &table, b, turn_b, apart - at);
+        let apart = apart - at;
+        let (gap, way) = far_apart(a, &table, b, turn_b, apart);
+        if is_round {
+            let told = along_sides(a, &table, b, turn_b, apart, way);
+            // Far less is only a way a little off a wide side's, unless it's
+            // told straight out of one.
+            let is_straight = told.1 != way;
+            if told.0 < gap && (is_straight || gap - told.0 < 4.0 * SLOP) {
+                return told;
+            }
+        }
+        (gap, way)
+    };
+    for _ in 0..2 * MOST_LOOKS {
+        let (gap, way) = look(share);
+        first.get_or_insert(way);
         let goal = *goal.get_or_insert(if gap > SLOP {
             0.0
         } else {
@@ -605,6 +637,14 @@ pub(crate) fn cast_turning(
         }
         share += (gap - goal - 0.5 * NEAR_ENOUGH) / comes;
         if share > 1.0 {
+            return None;
+        }
+    }
+    // Looked for long enough: what rolls along what it touches comes no nearer,
+    // and ends its way on the same side of it.
+    if let (Some(goal), Some(first)) = (goal.filter(|goal| *goal < 0.0), first) {
+        let (gap, way) = look(1.0);
+        if is_round && gap > goal && way.dot(first) > 0.9 {
             return None;
         }
     }

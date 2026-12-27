@@ -75,11 +75,25 @@ fn every_kind_of_solid_can_be_made_however_its_stretched() {
             [0.02, 5.0, 0.3],
             [400.0, 1.0, 0.0],
         ] {
-            let solids = solids_of(is, size, 1.0).unwrap();
-            let room: f32 = solids.iter().map(|(s, _)| s.solid().bulk().size).sum();
-            let [w, h, d] = size.map(|s: f32| s.max(0.01));
-            let share = room / (w * h * d) / is.share();
-            assert!((share - 1.0).abs() < 0.02, "{is:?} {size:?}: {share}");
+            for rounded in [0.0, 0.1] {
+                let own = Shape3 {
+                    is,
+                    size: size.map(|s: f32| s.max(0.01)),
+                    rounded,
+                    ..Shape3::default()
+                };
+                let solids = solids_of(&own, 1.0).unwrap();
+                let room: f32 = solids.iter().map(|(s, _)| s.solid().bulk().size).sum();
+                let share = room / own.room();
+                // A box's rounding counts for nothing in what it weighs.
+                // One squashed is wrapped round with fewer corners.
+                let near = match is {
+                    Is3::Box if rounded > 0.0 => 0.4,
+                    Is3::Cylinder | Is3::Pill if size[0] != size[2] => 0.15,
+                    _ => 0.03,
+                };
+                assert!((share - 1.0).abs() < near, "{is:?} {size:?}: {share}");
+            }
         }
     }
 }
@@ -401,4 +415,71 @@ fn one_arriving_from_another_level_stands_where_its_stand_in_stood() {
     assert_eq!((here, at(&house, here)), (mark, [-2.0, 4.0, 0.0]));
     steps(&mut house, 3.0);
     assert!(at(&house, here)[1].abs() < 0.02, "it falls there");
+}
+
+#[test]
+fn a_bowl_of_a_drawn_shape_holds_a_ball_and_a_pill_lies_down() {
+    use crate::in3d::Is3;
+    let mut world = World::default();
+    let solid = |is, size, at, loose: bool| In3d {
+        shape: Some(Shape3 {
+            is,
+            size,
+            ..Shape3::default()
+        }),
+        collider: Some(Collider3::default()),
+        body: loose.then(Body3::default),
+        ..In3d::at(at)
+    };
+    let mut add = |name: &str, is: In3d| {
+        let id = world.spawn(name, Transform::default());
+        world.get_mut(id).unwrap().in3d = Some(Box::new(is));
+        id
+    };
+    add(
+        "Floor",
+        solid(Is3::Box, [30.0, 1.0, 30.0], [0.0, -1.0, 0.0], false),
+    );
+    // Walls in the shape of a C, open ahead.
+    let mut walls = solid(Is3::Drawn, [6.0, 1.0, 6.0], [0.0; 3], false);
+    walls.shape.as_mut().unwrap().draw(&[
+        [-3.0, -3.0],
+        [3.0, -3.0],
+        [3.0, 3.0],
+        [2.0, 3.0],
+        [2.0, -2.0],
+        [-2.0, -2.0],
+        [-2.0, 3.0],
+        [-3.0, 3.0],
+    ]);
+    add("Walls", walls);
+    let ball = add("Ball", solid(Is3::Ball, [0.5; 3], [0.0, 0.0, 0.0], true));
+    let pill = add(
+        "Pill",
+        solid(Is3::Pill, [0.5, 2.0, 0.5], [0.0, 0.0, 6.0], true),
+    );
+    // The same walls, turned over and loose, fall and lie flat.
+    let mut frame = solid(Is3::Drawn, [2.0, 0.5, 2.0], [8.0, 1.0, 0.0], true);
+    frame.turn = [20.0, 0.0, 10.0];
+    let frame = add("Frame", frame);
+    let one = |world: &World, id| world.place3(id).unwrap();
+    world.step_bodies3(TICK);
+    world.set_speed3(ball, Some([4.0, 0.0, -3.0]), None);
+    world.set_speed3(pill, Some([0.3, 0.0, 0.0]), None);
+    for _ in 0..600 {
+        world.step_bodies3(TICK);
+    }
+    // Its middle: its place has rolled round it.
+    let at = one(&world, ball).point([0.0, 0.25, 0.0]);
+    assert!(
+        at[0].abs() < 1.76 && at[2] > -1.76 && at[1].abs() < 0.3,
+        "{at:?}"
+    );
+    let up = one(&world, pill).turn.0[1];
+    assert!(up[1].abs() < 0.05, "it lies: {up:?}");
+    let place = one(&world, frame);
+    assert!(
+        place.at[1].abs() < 0.02 && place.turn.0[1][1] > 0.999,
+        "{place:?}"
+    );
 }

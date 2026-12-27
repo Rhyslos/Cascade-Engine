@@ -11,7 +11,7 @@ use crate::ui::theme::{colour, mix, size, text};
 use crate::ui::tool_bar::{ToolButton, tool_bar};
 use crate::ui::widgets;
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Shape, Stroke, vec2};
-use game::in3d::{Place3, SIZES, Turn3, V3, along, cross, dot, length};
+use game::in3d::{In3d, Is3, Place3, SIZES, Shape3, Turn3, V3, along, cross, dot, length};
 use game::world::EntityId;
 
 /// How long an arrow is, where a square lies along two of them, how big a ring
@@ -49,6 +49,17 @@ pub(super) enum Handle3 {
     Side(usize),
     /// The dot in the middle: its whole size.
     Whole,
+    /// A drawn shape's corner.
+    Corner(usize),
+    /// The dot between a corner and the next: a new corner.
+    Between(usize),
+}
+
+impl Handle3 {
+    /// Whether it changes the shape itself.
+    fn is_of_shape(self) -> bool {
+        matches!(self, Self::Side(_) | Self::Corner(_) | Self::Between(_))
+    }
 }
 
 /// A handle being dragged.
@@ -57,8 +68,8 @@ pub(super) struct Drag3 {
     handle: Handle3,
     /// Each thing dragged, as it stood in the world.
     starts: Vec<(EntityId, Place3)>,
-    /// What the shape dragged by a side measured.
-    measured: V3,
+    /// The shape dragged by a side or a corner, as it was.
+    was: Option<Shape3>,
     /// Where the handles were, and the flat the mouse is followed on.
     pivot: V3,
     flat: V3,
@@ -147,8 +158,8 @@ struct Seen3<'a> {
     /// The way from the eye to them.
     looking: V3,
     tool: Tool,
-    /// The one shape picked alone: where it stands and what it measures.
-    shape: Option<(Place3, V3)>,
+    /// The one shape picked alone, and where it stands.
+    shape: Option<(Place3, &'a Shape3)>,
 }
 
 impl Seen3<'_> {
@@ -209,17 +220,44 @@ impl Seen3<'_> {
 
     /// The dot on the shape's side along `axis`, and the middle it grows from.
     fn side(&self, axis: usize) -> Option<[Pos2; 2]> {
-        let (place, measures) = self.shape.filter(|_| self.tool == Tool::Size)?;
-        let [from, to] = side_ends(&place, measures, axis);
+        let (place, shape) = self.shape.filter(|_| self.tool == Tool::Size)?;
+        let [from, to] = side_ends(&place, shape.size, axis);
         // A little off the side, so a thin shape's dots don't lie on each other.
         let to = along(to, place.turn.0[axis], OFF * self.unit);
         Some([self.on_screen(from)?, self.on_screen(to)?])
+    }
+
+    /// The corners of a drawn shape, on its top: each, and the dot between it
+    /// and the next.
+    fn corners(&self) -> Vec<[Option<Pos2>; 2]> {
+        let drawn = self
+            .shape
+            .filter(|(_, shape)| self.tool == Tool::Size && shape.is == Is3::Drawn);
+        let Some((place, shape)) = drawn else {
+            return Vec::new();
+        };
+        let all = shape.corners();
+        let top = |[x, z]: [f32; 2]| self.on_screen(place.point([x, shape.size[1], z]));
+        (0..all.len())
+            .map(|n| {
+                let (a, b) = (all[n], all[(n + 1) % all.len()]);
+                [top(a), top([0, 1].map(|i| 0.5 * (a[i] + b[i])))]
+            })
+            .collect()
     }
 
     /// The handle under the window point `at`.
     fn under(&self, at: Pos2) -> Option<Handle3> {
         if self.tool == Tool::Select {
             return None;
+        }
+        let near = |spot: Option<Pos2>| spot.is_some_and(|spot| spot.distance(at) <= DOT + 3.0);
+        let corners = self.corners();
+        if let Some(n) = corners.iter().position(|[corner, _]| near(*corner)) {
+            return Some(Handle3::Corner(n));
+        }
+        if let Some(n) = corners.iter().position(|[_, between]| near(*between)) {
+            return Some(Handle3::Between(n));
         }
         for axis in 0..3 {
             if self
@@ -309,7 +347,7 @@ impl Editor {
         (n > 0.0).then(|| [0, 1, 2].map(|i| all.iter().map(|at| at[i]).sum::<f32>() / n))
     }
 
-    fn seen3<'a>(&self, view: &'a View3) -> Option<Seen3<'a>> {
+    fn seen3<'a>(&'a self, view: &'a View3) -> Option<Seen3<'a>> {
         let at = self.handles_at3()?;
         let (middle, ahead) = view.screen_of(at)?;
         let off = along(at, view.eye.at, -1.0);
@@ -317,8 +355,7 @@ impl Editor {
             [one] => self
                 .world
                 .place3(*one)
-                .zip(self.world.in3d(*one).and_then(|is| is.shape.as_ref()))
-                .map(|(place, shape)| (place, shape.size)),
+                .zip(self.world.in3d(*one).and_then(|is| is.shape.as_ref())),
             _ => None,
         };
         Some(Seen3 {
@@ -409,8 +446,8 @@ impl Editor {
             Handle3::Along(axis) => facing(axis_way(axis)),
             Handle3::Across(axis) | Handle3::About(axis) => axis_way(axis),
             Handle3::Side(axis) => {
-                let (place, measures) = seen.shape?;
-                pivot = side_ends(&place, measures, axis)[0];
+                let (place, shape) = seen.shape?;
+                pivot = side_ends(&place, shape.size, axis)[0];
                 facing(place.turn.0[axis])
             }
             // By the thing itself: at the height it's held.
@@ -422,6 +459,11 @@ impl Editor {
             }
             Handle3::Over => [0.0, 1.0, 0.0],
             Handle3::Whole => seen.looking,
+            Handle3::Corner(_) | Handle3::Between(_) => {
+                let (place, shape) = seen.shape?;
+                pivot = place.point([0.0, shape.size[1], 0.0]);
+                place.turn.0[1]
+            }
         };
         // Level with the eye, the ground gives nothing to follow.
         let flat = if handle == Handle3::Over && dot(line.1, flat).abs() < EDGE_ON {
@@ -432,7 +474,7 @@ impl Editor {
         Some(Drag3 {
             handle,
             starts,
-            measured: seen.shape.map_or([1.0; 3], |(_, measures)| measures),
+            was: seen.shape.map(|(_, shape)| shape.clone()),
             pivot,
             flat,
             from: crosses(line, pivot, flat)?,
@@ -474,6 +516,8 @@ impl Editor {
                 self.turn3(drag, axis, stepped(turned, steps.turns));
             }
             Handle3::Side(axis) => self.measure3(drag, axis, to, steps.step),
+            Handle3::Corner(n) => self.draw3_corner(drag, n, false, to, steps.step),
+            Handle3::Between(n) => self.draw3_corner(drag, n + 1, true, to, steps.step),
             Handle3::Whole => {
                 let grown = 2.0f32.powf((drag.pressed.y - now.y) / DOUBLES);
                 let grown = if free {
@@ -531,18 +575,84 @@ impl Editor {
         let (id, start) = drag.starts[0];
         let far = dot(along(to, drag.from, -1.0), start.turn.0[axis]) / start.size;
         let share = if axis == 1 { 1.0 } else { 2.0 };
+        let Some(mut shape) = drag.was.clone() else {
+            return;
+        };
         let measures =
-            stepped(drag.measured[axis] + far * share, step).clamp(SIZES[0].max(step), SIZES[1]);
-        let shape = self
-            .world
-            .get_mut(id)
-            .and_then(|e| e.in3d.as_deref_mut()?.shape.as_mut());
-        if let Some(shape) = shape {
-            shape.size = drag.measured;
-            shape.size[axis] = measures;
-        }
+            stepped(shape.size[axis] + far * share, step).clamp(SIZES[0].max(step), SIZES[1]);
+        shape.size[axis] = measures;
+        self.keep_shape3(id, shape);
         let way = ["wide", "high", "deep"][axis];
         drag.words = format!("{} m {way}", plain(measures * start.size));
+    }
+
+    /// Has `id` be the shape `shape`.
+    fn keep_shape3(&mut self, id: EntityId, shape: Shape3) {
+        let is = self.world.get_mut(id).and_then(|e| e.in3d.as_deref_mut());
+        if let Some(own) = is.and_then(|is| is.shape.as_mut()) {
+            *own = shape;
+        }
+    }
+
+    /// Puts the corner `n` of the shape `drag` holds, a new one if `is_new`,
+    /// where the mouse is, at `to`: left as it was where it can't be.
+    fn draw3_corner(&mut self, drag: &mut Drag3, n: usize, is_new: bool, to: V3, step: f32) {
+        let (id, start) = drag.starts[0];
+        let Some(mut shape) = drag.was.clone() else {
+            return;
+        };
+        let mut corners = shape.corners();
+        if is_new {
+            corners.insert(n, [0.0; 2]);
+        }
+        let [x, _, z] = start.into_own(to).map(|v| stepped(v, step));
+        corners[n] = [x, z];
+        shape.draw(&corners);
+        let is = In3d {
+            shape: Some(shape),
+            ..In3d::default()
+        };
+        if let Some(why) = game::in3d::problem(&is) {
+            drag.words = why;
+            return;
+        }
+        if let Some(shape) = is.shape {
+            self.keep_shape3(id, shape);
+        }
+        drag.words = format!("{} m right, {} m forward", plain(x), plain(z));
+    }
+
+    /// Takes away the corner of a drawn shape under the window point `at`:
+    /// whether there was one.
+    pub(super) fn take_corner3(&mut self, view: &View3, at: Pos2) -> bool {
+        let under = self.seen3(view).and_then(|seen| seen.under(at));
+        let (Some(Handle3::Corner(n)), [id]) = (under, self.selection.ids()) else {
+            return false;
+        };
+        let id = *id;
+        let shape = self.world.in3d(id).and_then(|is| is.shape.clone());
+        let Some(mut shape) = shape.filter(|_| !self.world.get(id).is_some_and(|e| e.in_copy))
+        else {
+            return true;
+        };
+        let mut corners = shape.corners();
+        corners.remove(n);
+        shape.draw(&corners);
+        let is = In3d {
+            shape: Some(shape),
+            ..In3d::default()
+        };
+        if corners.len() < 3 || game::in3d::problem(&is).is_some() {
+            self.message = Some("Its other corners need that one".into());
+            return true;
+        }
+        if let Some(shape) = is.shape {
+            self.keep_shape3(id, shape);
+        }
+        let step = selection::step_name(&self.world, "Take a corner from", &[id]);
+        self.commit(&step);
+        self.message = Some(step);
+        true
     }
 
     /// Puts what `drag` held back as it was.
@@ -550,25 +660,16 @@ impl Editor {
         for (id, start) in &drag.starts {
             self.world.put3(*id, start);
         }
-        if matches!(drag.handle, Handle3::Side(_)) {
-            let shape = self
-                .world
-                .get_mut(drag.starts[0].0)
-                .and_then(|e| e.in3d.as_deref_mut()?.shape.as_mut());
-            if let Some(shape) = shape {
-                shape.size = drag.measured;
-            }
+        if let (true, Some(was)) = (drag.handle.is_of_shape(), &drag.was) {
+            self.keep_shape3(drag.starts[0].0, was.clone());
         }
     }
 
     /// Lets go of what `drag` held: a step to undo, if anything changed.
     fn let_go3(&mut self, drag: &Drag3) {
-        let measured = matches!(drag.handle, Handle3::Side(_))
-            && self
-                .world
-                .in3d(drag.starts[0].0)
-                .and_then(|is| is.shape.as_ref())
-                .is_some_and(|shape| shape.size != drag.measured);
+        let shape = self.world.in3d(drag.starts[0].0);
+        let shape = shape.and_then(|is| is.shape.as_ref());
+        let measured = drag.handle.is_of_shape() && shape != drag.was.as_ref();
         let changed = measured
             || drag
                 .starts
@@ -581,6 +682,7 @@ impl Editor {
             Handle3::Along(_) | Handle3::Across(_) | Handle3::Over => "Move",
             Handle3::About(_) => "Turn",
             Handle3::Side(_) | Handle3::Whole => "Resize",
+            Handle3::Corner(_) | Handle3::Between(_) => "Draw",
         };
         let ids: Vec<EntityId> = drag.starts.iter().map(|(id, _)| *id).collect();
         let step = selection::step_name(&self.world, what, &ids);
@@ -687,6 +789,7 @@ impl Editor {
                 painter.rect(room, 0.0, own, round, egui::StrokeKind::Outside);
             }
         }
+        self.draw_corners3(&painter, &seen, ink);
         if seen.tool != Tool::Turn {
             let handle = if seen.tool == Tool::Size {
                 Handle3::Whole
@@ -701,6 +804,34 @@ impl Editor {
         if let Some(drag) = self.dragged3.as_ref().filter(|d| !d.words.is_empty()) {
             let at = seen.middle + vec2(22.0, 26.0);
             words_at(ui, &painter, at, &drag.words, true);
+        }
+    }
+
+    /// A drawn shape's outline on its top, its corners and the dots between.
+    fn draw_corners3(
+        &self,
+        painter: &egui::Painter,
+        seen: &Seen3<'_>,
+        ink: impl Fn(Handle3, Color32) -> Color32,
+    ) {
+        let corners = seen.corners();
+        for (n, [corner, between]) in corners.iter().enumerate() {
+            let next = corners[(n + 1) % corners.len()][0];
+            if let (Some(a), Some(b)) = (corner, next) {
+                painter.line_segment([*a, b], Stroke::new(1.0, colour::PIVOT));
+            }
+            if let Some(at) = between {
+                let own = ink(Handle3::Between(n), colour::PIVOT.gamma_multiply(0.6));
+                painter.circle_filled(*at, 0.6 * DOT, own);
+            }
+        }
+        for (n, [corner, _]) in corners.iter().enumerate() {
+            if let Some(at) = corner {
+                let room = Rect::from_center_size(*at, egui::Vec2::splat(2.0 * DOT));
+                let own = ink(Handle3::Corner(n), Color32::WHITE);
+                let round = Stroke::new(1.0, colour::VIEWPORT);
+                painter.rect(room, 0.0, own, round, egui::StrokeKind::Outside);
+            }
         }
     }
 

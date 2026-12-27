@@ -3,7 +3,7 @@
 //! outside would.
 
 use crate::lanes::Many;
-use crate::maths::{Bounds, HALF_TURN, M3, V3, least, most, v3};
+use crate::maths::{Bounds, HALF_TURN, M3, V3, least, most, v3, within};
 use crate::shapes::{Bulk, Convex, Inside, MOST_CORNERS, SIZES, Side, Unfit};
 
 /// Whether a measure fits between the least and the most there are.
@@ -18,19 +18,39 @@ const RING: usize = 16;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Barrel {
     half: f32,
-    round: f32,
+    wide: f32,
+    /// How round the edges of its two ends are, all round the rest of it.
+    edge: f32,
 }
 
 impl Barrel {
     /// `half` from its middle to either end, `round` from there to its side.
     pub fn new(half: f32, round: f32) -> Result<Self, Unfit> {
         if fits(half) && fits(round) {
-            Ok(Self { half, round })
+            Ok(Self {
+                half,
+                wide: round,
+                edge: 0.0,
+            })
         } else {
             Err(Unfit::new(format!(
                 "A barrel is from {} to {} units each way.",
                 SIZES[0], SIZES[1]
             )))
+        }
+    }
+
+    /// The same as big, the edges of its ends rounded by `edge`: as much as it
+    /// has room for, at most.
+    pub fn rounded(self, edge: f32) -> Self {
+        let least_core = 0.5 * SIZES[0];
+        let room = most(least(self.half, self.wide) + self.edge - least_core, 0.0);
+        let edge = within(edge, 0.0, room);
+        let by = edge - self.edge;
+        Self {
+            half: self.half - by,
+            wide: self.wide - by,
+            edge,
         }
     }
 
@@ -61,53 +81,78 @@ impl Barrel {
 }
 
 impl Convex for Barrel {
+    fn round(&self) -> f32 {
+        self.edge
+    }
+
     fn farthest(&self, way: V3) -> V3 {
-        Self::far(way, self.half, self.round)
+        Self::far(way, self.half, self.wide)
     }
 
     fn drawn_in(&self, way: V3, by: f32) -> V3 {
-        Self::far(way, self.half - by, self.round - by)
+        Self::far(way, self.half - by, self.wide - by)
     }
 
     fn side(&self, way: V3, side: &mut Side) {
         let long = way.length();
         let up = if way.y < 0.0 { -1.0 } else { 1.0 };
         if way.y.abs() > 0.7 * long {
-            let ring = self.end(up * self.half, self.round);
+            let ring = self.end(up * self.half, self.wide);
             side.set(if up > 0.0 { 1 } else { 2 }, &ring, v3(0.0, up, 0.0));
         } else if way.y.abs() < 0.1 * long {
             let far = self.farthest(way);
             let foot = v3(far.x, -self.half, far.z);
             side.set(3, &[foot, v3(far.x, self.half, far.z)], V3::ZERO);
-            side.bends = self.round;
+            side.bends = self.wide;
         } else {
             side.set(0, &[self.farthest(way)], V3::ZERO);
         }
     }
 
     fn bulk(&self) -> Bulk {
-        let r2 = self.round * self.round;
-        let size = 2.0 * HALF_TURN as f32 * r2 * self.half;
-        let across = size * (0.25 * r2 + self.half * self.half / 3.0);
-        Bulk::even(size, v3(across, 0.5 * size * r2, across))
+        let (r, h) = (self.wide + self.edge, self.half + self.edge);
+        let r2 = r * r;
+        let size = 2.0 * HALF_TURN as f32 * r2 * h;
+        if self.edge <= 0.0 {
+            let across = size * (0.25 * r2 + h * h / 3.0);
+            return Bulk::even(size, v3(across, 0.5 * size * r2, across));
+        }
+        // Its rounded ends in thin slices, the two alike.
+        const SLICES: u32 = 32;
+        let thick = self.edge / SLICES as f32;
+        let straight = 2.0 * HALF_TURN as f32 * r2 * self.half;
+        let mut all = straight;
+        let mut about = 0.5 * straight * r2;
+        let mut across = straight * (0.25 * r2 + self.half * self.half / 3.0);
+        for n in 0..SLICES {
+            let up = (n as f32 + 0.5) * thick;
+            let out = self.wide + most(self.edge * self.edge - up * up, 0.0).sqrt();
+            let (out2, at) = (out * out, self.half + up);
+            let slice = 2.0 * HALF_TURN as f32 * out2 * thick;
+            all += slice;
+            about += 0.5 * slice * out2;
+            across += slice * (0.25 * out2 + at * at);
+        }
+        Bulk::even(all, v3(across, about, across))
     }
 
     fn flats(&self, hear: &mut dyn FnMut(V3, f32)) {
-        hear(V3::UP, self.half);
-        hear(-V3::UP, self.half);
+        hear(V3::UP, self.half + self.edge);
+        hear(-V3::UP, self.half + self.edge);
     }
 
     fn skin(&self, hear: &mut dyn FnMut([V3; 3])) {
         // Out a little, so it takes up as much room as the round one.
-        let round = self.round * 1.013;
-        let (top, foot) = (self.end(self.half, round), self.end(-self.half, round));
+        let round = (self.wide + self.edge) * 1.013;
+        let half = self.half + self.edge;
+        let (top, foot) = (self.end(half, round), self.end(-half, round));
         for ring in [&top, &foot] {
             for n in 1..RING - 1 {
                 hear([ring[0], ring[n], ring[n + 1]]);
             }
         }
         for n in 0..RING {
-            let at = |n: usize, up: f32| self.rim(n, up * self.half, round);
+            let at = |n: usize, up: f32| self.rim(n, up * half, round);
             let (a, b) = (at(n, -1.0), at(n + 1, -1.0));
             let (c, d) = (at(n + 1, 1.0), at(n, 1.0));
             hear([b, a, d]);
@@ -116,11 +161,11 @@ impl Convex for Barrel {
     }
 
     fn thin(&self) -> f32 {
-        least(self.half, self.round)
+        least(self.half, self.wide) + self.edge
     }
 
     fn rolls(&self) -> f32 {
-        self.round
+        self.wide + self.edge
     }
 }
 

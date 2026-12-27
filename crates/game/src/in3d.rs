@@ -235,6 +235,11 @@ pub enum Is3 {
     Ramp,
     /// Steps going up forwards.
     Stairs,
+    /// A cylinder with round ends.
+    Pill,
+    /// An outline drawn on the ground, as high as it's made: a wall, a path,
+    /// a pond's edge.
+    Drawn,
 }
 
 /// How many steps stairs have.
@@ -284,14 +289,117 @@ impl Triangles {
     }
 }
 
+impl Triangles {
+    /// How much room is inside them, going all round something.
+    fn room(&self) -> f32 {
+        let of = |each: &[u32; 3]| {
+            let [a, b, c] = each.map(|n| self.corners[n as usize].0);
+            dot(a, cross(b, c)) / 6.0
+        };
+        self.each.iter().map(of).sum()
+    }
+
+    /// The outline `points`, cut into `pieces`, raised one unit.
+    fn raised(&mut self, points: &[[f32; 2]], pieces: &[Vec<[f32; 2]>]) {
+        for piece in pieces {
+            let at = |up: f32| move |[x, z]: &[f32; 2]| [*x, up, *z];
+            // Going round as x goes to z, a side faces down.
+            let foot: Vec<V3> = piece.iter().map(at(0.0)).collect();
+            let top: Vec<V3> = piece.iter().rev().map(at(1.0)).collect();
+            self.side(&foot);
+            self.side(&top);
+        }
+        let next = points.iter().cycle().skip(1);
+        let edges: Vec<([f32; 2], [f32; 2])> = points.iter().copied().zip(next.copied()).collect();
+        let twice: f32 = edges.iter().map(|(a, b)| a[0] * b[1] - b[0] * a[1]).sum();
+        for (a, b) in edges.into_iter().filter(|(a, b)| a != b) {
+            let (a, b) = if twice < 0.0 { (b, a) } else { (a, b) };
+            let at = |[x, z]: [f32; 2], up: f32| [x, up, z];
+            self.side(&[at(a, 0.0), at(a, 1.0), at(b, 1.0), at(b, 0.0)]);
+        }
+    }
+
+    /// Something `size` big whose edges are rounded by `edge`: a box, or a
+    /// cylinder whose upright side stays as round as it is.
+    fn rounded(&mut self, size: V3, edge: f32, is_box: bool) {
+        /// How many bands go over an edge.
+        const BANDS: u32 = 6;
+        let half = size.map(|v| 0.5 * v);
+        let turn = |share: f64| {
+            let (s, c) = sine_and_cosine(share * std::f64::consts::TAU);
+            (s as f32, c as f32)
+        };
+        // Each way round: the way out there, and where the middle of its bend
+        // is from the middle of the whole.
+        let mut around: Vec<([f32; 2], [f32; 2])> = Vec::new();
+        if is_box {
+            for quarter in 0..4 {
+                for n in 0..=BANDS {
+                    let share = (f64::from(quarter) + f64::from(n) / f64::from(BANDS)) / 4.0;
+                    let (s, c) = turn(share);
+                    let to = |half: f32, share: f64| {
+                        let positive = if share < 0.5 { 1.0 } else { -1.0 };
+                        positive * (half - edge)
+                    };
+                    // Right of the middle for the first two quarters, ahead
+                    // for the first and the last.
+                    let right = to(half[0], f64::from(quarter) / 4.0);
+                    let ahead = to(half[2], f64::from((quarter + 1) % 4) / 4.0);
+                    around.push(([s, c], [right, ahead]));
+                }
+            }
+        } else {
+            for n in 0..ROUND {
+                let (s, c) = turn(f64::from(n) / f64::from(ROUND));
+                around.push(([s, c], [s * (half[0] - edge), c * (half[2] - edge)]));
+            }
+        }
+        let count = around.len() as u32;
+        let mut rows = Vec::new();
+        for (up, first) in [(half[1] - edge, 0), (edge - half[1], BANDS)] {
+            for n in 0..=BANDS {
+                let (s, c) = turn(f64::from(first + n) / f64::from(4 * BANDS));
+                rows.push((up, s, c));
+            }
+        }
+        for (up, across, high) in &rows {
+            for ([s, c], [x, z]) in &around {
+                let out = [s * across, *high, c * across];
+                let at = [
+                    x + out[0] * edge,
+                    half[1] + up + out[1] * edge,
+                    z + out[2] * edge,
+                ];
+                self.corners.push((at, out));
+            }
+        }
+        for row in 0..rows.len() as u32 - 1 {
+            for n in 0..count {
+                let next = (n + 1) % count;
+                let [a, b] = [n, next].map(|n| row * count + n);
+                let [c, d] = [n, next].map(|n| (row + 1) * count + n);
+                self.each.extend([[a, c, d], [a, d, b]]);
+            }
+        }
+        // The flat of its top and of its foot.
+        let last = (rows.len() as u32 - 1) * count;
+        for n in 1..count - 1 {
+            self.each.push([0, n, n + 1]);
+            self.each.push([last, last + n + 1, last + n]);
+        }
+    }
+}
+
 impl Is3 {
     /// Every one, in the order they're offered.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::Box,
         Self::Ball,
         Self::Cylinder,
         Self::Ramp,
         Self::Stairs,
+        Self::Pill,
+        Self::Drawn,
     ];
 
     /// Its name.
@@ -302,16 +410,24 @@ impl Is3 {
             Self::Cylinder => "Cylinder",
             Self::Ramp => "Ramp",
             Self::Stairs => "Stairs",
+            Self::Pill => "Pill",
+            Self::Drawn => "Drawn",
         }
     }
 
-    /// How much of the box round it it fills.
-    pub fn share(self) -> f32 {
+    /// Whether its edges can be rounded.
+    pub fn has_edges(self) -> bool {
+        matches!(self, Self::Box | Self::Cylinder)
+    }
+
+    /// How much of the box round it it fills, about.
+    fn share(self) -> f32 {
         use std::f32::consts::{FRAC_PI_4, FRAC_PI_6};
         match self {
             Self::Box => 1.0,
             Self::Ball => FRAC_PI_6,
-            Self::Cylinder => FRAC_PI_4,
+            Self::Cylinder | Self::Pill => FRAC_PI_4,
+            Self::Drawn => 1.0,
             Self::Ramp => 0.5,
             // Each step whole from the ground up.
             Self::Stairs => 0.5 + 0.5 / STEPS as f32,
@@ -327,7 +443,7 @@ impl Is3 {
             (s as f32, c as f32)
         };
         match self {
-            Self::Box => made.a_box([-0.5, 0.0, -0.5], [0.5, 1.0, 0.5]),
+            Self::Box | Self::Drawn => made.a_box([-0.5, 0.0, -0.5], [0.5, 1.0, 0.5]),
             Self::Ramp => {
                 let (l, r) = (-0.5, 0.5);
                 made.side(&[[l, 0.0, -0.5], [l, 1.0, 0.5], [r, 1.0, 0.5], [r, 0.0, -0.5]]);
@@ -345,7 +461,7 @@ impl Is3 {
                     );
                 }
             }
-            Self::Cylinder => {
+            Self::Cylinder | Self::Pill => {
                 let ring = |n: u32, y: f32| {
                     let (s, c) = way(n);
                     [s * 0.5, y, c * 0.5]
@@ -414,6 +530,14 @@ pub struct Shape3 {
     /// How wide, high and deep it is, in units.
     #[serde(with = "crate::short")]
     pub size: V3,
+    /// How round its edges are, in units: a box's or a cylinder's, as far as
+    /// half its thinnest side.
+    #[serde(with = "crate::short", skip_serializing_if = "is_sharp")]
+    pub rounded: f32,
+    /// A drawn one's corners in order, right and forward, as shares of its
+    /// width and depth: from -0.5 to 0.5.
+    #[serde(with = "crate::short", skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<[f32; 2]>,
     /// Its colour.
     #[serde(with = "crate::short")]
     pub colour: [f32; 3],
@@ -427,9 +551,117 @@ impl Default for Shape3 {
         Self {
             is: Is3::Box,
             size: [1.0; 3],
+            rounded: 0.0,
+            points: Vec::new(),
             colour: [0.55; 3],
             no_shadow: false,
         }
+    }
+}
+
+fn is_sharp(rounded: &f32) -> bool {
+    *rounded == 0.0
+}
+
+/// The most corners a drawn shape has.
+pub const MOST_DRAWN: usize = 200;
+/// A new drawn shape's corners: an L.
+const DRAWN: [[f32; 2]; 6] = [
+    [-0.5, -0.5],
+    [0.5, -0.5],
+    [0.5, 0.0],
+    [0.0, 0.0],
+    [0.0, 0.5],
+    [-0.5, 0.5],
+];
+/// Outlines are cut into pieces at this many times their size, where the
+/// smallest things told apart are small.
+const CUT_AT: f32 = 16.0;
+
+impl Shape3 {
+    /// A drawn one's corners: an L until it's drawn.
+    pub fn drawn(&self) -> &[[f32; 2]] {
+        if self.points.is_empty() {
+            &DRAWN
+        } else {
+            &self.points
+        }
+    }
+
+    /// Its corners in units, right and forward from its place.
+    pub fn corners(&self) -> Vec<[f32; 2]> {
+        let [w, _, d] = self.size;
+        self.drawn().iter().map(|[x, z]| [x * w, z * d]).collect()
+    }
+
+    /// Has it be drawn through `corners`, in units: as wide and deep as they
+    /// reach either way.
+    pub fn draw(&mut self, corners: &[[f32; 2]]) {
+        let reach = |n: usize| corners.iter().fold(0.0, |far: f32, c| far.max(c[n].abs()));
+        let sizes = [0, 1].map(|n| (2.0 * reach(n)).clamp(SIZES[0], SIZES[1]));
+        (self.size[0], self.size[2]) = (sizes[0], sizes[1]);
+        let share = |c: &[f32; 2]| [0, 1].map(|n| (c[n] / sizes[n]).clamp(-0.5, 0.5));
+        self.points = corners.iter().map(share).collect();
+    }
+
+    /// How round its edges are: no more than it has room for.
+    pub fn edges(&self) -> f32 {
+        let [w, h, d] = self.size;
+        let room = 0.5 * w.min(h).min(d);
+        match self.is {
+            Is3::Pill => room,
+            is if is.has_edges() => self.rounded.min(room),
+            _ => 0.0,
+        }
+    }
+
+    /// Its outline in pieces that don't bend inwards, as shares: or why it
+    /// can't be.
+    pub(crate) fn pieces(&self) -> Result<Vec<Vec<[f32; 2]>>, String> {
+        let big: Vec<[f32; 2]> = (self.drawn().iter())
+            .map(|p| p.map(|v| v * CUT_AT))
+            .collect();
+        let pieces = physics::cutting::pieces(&big).map_err(|why| why.to_string())?;
+        let small = |piece: Vec<[f32; 2]>| piece.iter().map(|p| p.map(|v| v / CUT_AT)).collect();
+        Ok(pieces.into_iter().map(small).collect())
+    }
+
+    /// How much room it takes up, in cubic units.
+    pub fn room(&self) -> f32 {
+        let [w, h, d] = self.size;
+        if self.edges() > 0.0
+            && let Some(made) = self.own_triangles()
+        {
+            return made.room();
+        }
+        let share = match self.is {
+            Is3::Drawn => {
+                let points = self.drawn();
+                let twice = |n: usize| {
+                    let ([ax, az], [bx, bz]) = (points[n], points[(n + 1) % points.len()]);
+                    ax * bz - bx * az
+                };
+                0.5 * (0..points.len()).map(twice).sum::<f32>().abs()
+            }
+            is => is.share(),
+        };
+        share * w * h * d
+    }
+
+    /// Its own triangles, for one that isn't an even one pulled to its size:
+    /// a drawn one's a unit each way, others' as big as they are.
+    pub fn own_triangles(&self) -> Option<Triangles> {
+        let mut made = Triangles::default();
+        if self.is == Is3::Drawn {
+            made.raised(self.drawn(), &self.pieces().ok()?);
+            return Some(made);
+        }
+        let edge = self.edges();
+        if edge <= 0.0 {
+            return None;
+        }
+        made.rounded(self.size, edge, self.is == Is3::Box);
+        Some(made)
     }
 }
 
@@ -823,6 +1055,21 @@ pub fn problem(is: &In3d) -> Option<String> {
                 SIZES[0], SIZES[1]
             ));
         }
+        if !(0.0..=SIZES[1]).contains(&shape.rounded) {
+            return Some("its edges are rounded by 0 or more".into());
+        }
+        if shape.points.len() > MOST_DRAWN
+            || !(shape.points.iter().flatten()).all(|v| (-0.501..=0.501).contains(v))
+        {
+            return Some(format!(
+                "its outline has up to {MOST_DRAWN} corners, within its size"
+            ));
+        }
+        if shape.is == Is3::Drawn
+            && let Err(why) = shape.pieces()
+        {
+            return Some(why);
+        }
         if !shares(&shape.colour) {
             return Some("its shape's colour is three numbers from 0 to 1".into());
         }
@@ -963,7 +1210,11 @@ impl World {
             if dot(off, off) > 0.7501 {
                 continue;
             }
-            let known = shape.is.known();
+            let drawn = (shape.is == Is3::Drawn).then(|| shape.own_triangles());
+            let known = match &drawn {
+                Some(Some(drawn)) => drawn,
+                _ => shape.is.known(),
+            };
             for each in &known.each {
                 let three = each.map(|n| known.corners[n as usize].0);
                 let Some(far) = meets(own_from, own_way, three) else {
